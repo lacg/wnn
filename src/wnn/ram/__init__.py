@@ -17,6 +17,7 @@
 # --------------------------------------------------------------------
 
 from .Memory import Memory
-from .Memory import MemoryVal
+from .RAMEnums import MemoryVal
 from .RAMLayer import RAMLayer
-from .RAMTransformer import RAMTransformer
+from .RAMMultiStepTransformer import RAMMultiStepTransformer
+from .RAMOneStepTransformer import RAMOneStepTransformer
