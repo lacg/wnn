@@ -3,7 +3,8 @@
   score_cell.py <controller> <cell> <out.npz> [--rival-tail]
     controller: wnn_s1..wnn_s5 | mpcofA | mpcofC | pid | lqi | <EXTRA_WNN arm>_sN (cells.py)
                 | mlpa_sN / mlpb_sN (CTRL-84 MLP baseline, ctrl84/mlp_ids.py: the VAL-selected head flown
-                  on the paired l2bnm sN run's plant/episodes, through ControllerEvaluator.score_mlp)
+                  on the paired l2bnmw sN run's plant/episodes, through ControllerEvaluator.score_mlp;
+                  primary cell `all`, `nom` = reference)
     cell      : a cells.CELLS id
 
 REPORT-ONLY. No training, no selection: the WNN is the published winner

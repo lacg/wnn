@@ -4,9 +4,13 @@ the VAL units, and save the selected head for the TEST scorer. Prereg: docs/ctrl
   mlp_baseline.py --arm a|b --seed N [--hp all|i,j] [--dry-run] [--rounds R --episodes E --folds K]
                   [--val-units U] [--val-episodes V] [--device auto|mps|cpu] [--out-dir DIR]
 
-Pairing: the MLP for seed N trains under the l2bnm sN run's OWN argv (parsed from its .out header):
-the same EpisodeConfig (cf21, L4C weather, wear +-20 % per episode, lag 0.20 s, nominal-mass anchor,
-specific-force IMU, rotor drag), the same trainer config (ControllerEvaluator.packed_train_config:
+Pairing: the MLP for seed N trains under the l2bnmw sN run's OWN argv (parsed from its .out header;
+l2bnmw = the adopted base, Luiz 28/11): the same EpisodeConfig (cf21, L4C weather, nominal-mass anchor,
+specific-force IMU, rotor drag) and the same TRAINING spread (wear +-30 % per episode and plant lag
+T_e ~ U(0.15, 0.30) s on every DAgger rollout + per-round eval — packed_train_config carries them —
+and on the trainer evaluator's search pools, train_spread=True as phased_ga's; the VAL / TEST pools
+keep the preset wear +-20 % and lag 0.20 s, exactly as the WNN's), mlp_ids.check_base_train refuses
+any other parse; the same trainer config (ControllerEvaluator.packed_train_config:
 mpcof teacher, rounds x episodes, tilt curriculum 8->30 deg, gate off, checkpoint rule), the same CRN
 training fold seeds (train_seed*100 + k, k < 5, accumulated) and the same feature layout (the
 winner's spec). No GA. Per pre-declared HP config: train, then score on the run's 20 VAL units
@@ -42,7 +46,7 @@ def log(msg):
 
 
 def load_pair(seed: int):
-	"""(tag, args, ec0, spec, seeds, thresholds) of the paired l2bnm sN run."""
+	"""(tag, args, ec0, spec, seeds) of the paired l2bnmw sN run."""
 	import cells as C
 	import ctrl_gap_student_trace as T
 	from wnn.control import phased_ga as P
@@ -67,7 +71,8 @@ def train_evaluator(a, ec0, spec, seeds, thr):
 	from wnn.control.phased_ga import _rg_config
 	return ControllerEvaluator(spec, num_eval_episodes=a.eval_episodes, seed=seeds.train, episode_config=ec0,
 	                           thresholds=thr, rg_config=_rg_config(a, ec0, seeds.train), max_train_workers=1,
-	                           num_eval_folds=a.num_eval_folds, score_crn=True, max_eval_workers_gpu=False)
+	                           num_eval_folds=a.num_eval_folds, score_crn=True, max_eval_workers_gpu=False,
+	                           train_spread=True)  # the WNN's SEARCH evaluator construction (phased_ga, CTRL-87)
 
 
 def score_units(a, ec0, spec, thr, payload, units, episodes):
@@ -117,6 +122,7 @@ def main():
 	import ctrl_gap_student_trace as T
 	from wnn.control.mlp_payload import param_count
 	tag, a, ec0, spec, seeds = load_pair(o.seed)
+	spread = M.check_base_train(ec0)
 	val_units = T.val_units(tag)
 	K = int(a.num_eval_folds)
 	fold_seeds = [seeds.train * 100 + k for k in range(K)][: (o.folds or K)]
@@ -128,6 +134,9 @@ def main():
 	    f"{param_count(nf, hidden, spec.num_motors)} params | train folds {fold_seeds} | "
 	    f"VAL {len(units)} units {units[0]}..{units[-1]} x {v_eps} eps | HP {hps} of {len(HP_GRID)}"
 	    + (" | SMOKE (shrunk; not a cohort result)" if smoke else ""))
+	log(f"  training spread (= {M.BASE_ARM}): anchor {spread['anchor_mass']} | wear +-{ec0.train_asym_mag():.2f} | "
+	    f"lag U{tuple(spread['train_motor_lag_range'])} s | VAL/TEST preset wear +-{float(ec0.disturbance.motor_asym_mag):.2f}, "
+	    f"lag {float(ec0.motor_lag_s):.2f} s")
 	if o.dry_run:
 		for i in hps:
 			log(f"  hp{i}: {HP_GRID[i]} batch {BATCH}")

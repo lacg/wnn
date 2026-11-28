@@ -89,7 +89,7 @@ fn ctrl84_mlp_forward_cpu_gpu_bit_identical()
 		return;
 	};
 	let n = 384usize;
-	for (hidden, act, seed) in [(vec![64usize, 64], MlpAct::Relu, 1u64), (vec![576, 576], MlpAct::Relu, 2), (vec![32], MlpAct::Relu, 3)]
+	for (hidden, act, seed) in [(vec![64usize, 64], MlpAct::Relu, 1u64), (vec![615, 615], MlpAct::Relu, 2), (vec![32], MlpAct::Relu, 3)]
 	{
 		let w = 0.6 / (*hidden.iter().max().unwrap() as f32).sqrt();
 		let h = random_head(24, &hidden, act, w, 0.5, seed);
@@ -140,6 +140,47 @@ fn ctrl84_mlp_rollout_cpu_matches_gpu()
 		{
 			let r = rel(gpu[i], cpu[i]);
 			assert!(r <= 2e-3, "{hidden:?} {name}: gpu {} cpu {} rel {r:.3e} > 2e-3 (CTRL-54 aggregate tolerance)", gpu[i], cpu[i]);
+		}
+	}
+}
+
+/// r70: the MLP head on the golden joint-OOD plant — the CTRL-87 per-episode lag spread + the
+/// CTRL-89 inertia / latency draws — i.e. FC_MLP(10) and FC_EP_JIT(9) (+ FC_EP_LAG(8)) composed in
+/// one specialization. CPU == GPU within the ctrl89 tolerance policy, and the jitter moves the row.
+#[test]
+fn cpu_fallback_matches_gpu_ctrl84_mlp_joint_ood()
+{
+	use crate::plant_jitter::PlantJitter;
+	let dt = crate::abi38_pins::DT;
+	let eps = crate::abi38_pins::EPS;
+	let steps = 500usize;
+	let off = stage2_with(real_life_plant(Spelling::Legacy));
+	let mut joint = off.clone();
+	joint.ep_plant = PlantJitter::new(0.20, Some((8.0, 12.0)), dt).unwrap().per_episode(777, eps);
+	joint.ep_motor_lag = crate::train_lag_range::TrainLagRange::new(0.16, 0.24).unwrap().per_episode(777, eps);
+	joint.validate(eps).expect("joint fixture");
+	assert_eq!(joint.gpu_stride(), 9);
+	let close = |g: f64, c: f64, rel: f64, floor: f64, what: &str| {
+		let tol = floor.max(c.abs() * rel);
+		assert!((g - c).abs() <= tol, "{what}: gpu={g} cpu={c} tol={tol}");
+	};
+	for (hidden, seed) in [(vec![64usize, 64], 31u64), (vec![96], 32)]
+	{
+		let c = mlp_student(&hidden, seed);
+		let base = cpu_rows_on(&c, &off, steps);
+		let cpu = cpu_rows_on(&c, &joint, steps);
+		assert!(base.iter().zip(cpu.iter()).any(|(x, y)| (x - y).abs() > 1e-9), "{hidden:?}: the joint plant did not move the MLP row");
+		let Some(gpu) = gpu_rows_on(&c, &joint, steps)
+		else
+		{
+			return;
+		};
+		eprintln!("[ctrl84] joint-OOD rollout {hidden:?}: cpu err {:.6} stable {} | gpu err {:.6} stable {}", cpu[1], cpu[2], gpu[1], gpu[2]);
+		close(gpu[1], cpu[1], 2e-2, 1e-4, &format!("{hidden:?} err"));
+		close(gpu[0], cpu[0], 5e-2, 1e-3, &format!("{hidden:?} reward"));
+		for (i, name) in [(13usize, "pos"), (14, "alt")]
+		{
+			close(gpu[i], cpu[i], 5e-2, 1e-3, &format!("{hidden:?} {name}"));
 		}
 	}
 }
@@ -275,7 +316,7 @@ fn ctrl84_bench_per_decision_cost()
 	let reps = 2000usize;
 	let mut rng = SmallRng::seed_from_u64(9);
 	let x: Vec<f32> = (0..24).map(|_| rng.gen_range(-1.0f32..1.0)).collect();
-	for (name, hidden) in [("a 2x64", vec![64usize, 64]), ("b 2x576", vec![576, 576])]
+	for (name, hidden) in [("a 2x64", vec![64usize, 64]), ("b 2x615", vec![615, 615])]
 	{
 		let h = random_head(24, &hidden, MlpAct::Relu, 0.1, 0.5, 5);
 		let mut out = [0.0f32; 4];
@@ -310,7 +351,7 @@ fn ctrl84_bench_per_decision_cost()
 		eprintln!("[ctrl84-bench] {label}: {us:.2} µs per 10-tick decision window (1 decision + 9 holds)");
 	};
 	time_decisions(&mut c, &format!("WNN lookup (256 neurons x 24 bits, {WNN_KEYS} keys)"));
-	for hidden in [vec![64usize, 64], vec![576, 576]]
+	for hidden in [vec![64usize, 64], vec![615, 615]]
 	{
 		let mut m = c.clone();
 		m.set_mlp_head_core(random_head(m.num_features(), &hidden, MlpAct::Relu, 0.1, 0.5, 6)).unwrap();
