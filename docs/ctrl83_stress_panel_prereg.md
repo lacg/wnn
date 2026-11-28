@@ -339,3 +339,8 @@ less equal-thrust T/W margin than the worst in-range episode (1.44), and 0.5 % c
 before this amendment on ABI 70 is an `all_a70` number. `allz90` (CTRL-90 secondary) follows the same rule:
 wear U(0.512, 1.00) (×1.2 upper clamped to the healthy motor) + T/W floor 1.44, other axes unchanged
 (acceptance 43.6 %). Every controller is re-scored on the corrected `all`.
+
+**Amendment 5 results (28/11, ABI 70, every gate incl. G5 + the row-B row-A match passed):** full table
+`logs/controller/ctrl83/stress_table_all_a5_floor_2811.txt`, job log `all_a5_floor_2811.log`. Fails /3500 on the
+corrected `all`: MPCOF eq-info (row B) 4 · WNN l2b Σ12 over 5 seeds (2|1|3|2|4) · l2bnm Σ51 (3 seeds) · l2bnmw Σ23
+(3 seeds) · MPCOF est-fed 35 · PID 516 · LQI 2376. Crash columns are n/a pending the Rust export above.
