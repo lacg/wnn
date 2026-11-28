@@ -24,6 +24,10 @@ Gates (exit 2 on failure, nothing written):
      with the weather seed and episode count already equal, that fixes T_e per episode, since
      both calls draw it with the same Rust function). Run in every WNN job.
   G3 the cell's stress actually reached the call (the stressed kwarg differs from nominal).
+  G5 floored cells (`all`, `allz90`, Amendment 5): every flown episode clears the cell's T/W floor and every unit
+     flies exactly 100 (cells.floor_args, applied to the CAPTURED call of both scorers; G2 then compares the
+     SELECTED calls, so WNN and rivals provably fly the same accepted episodes). The per-unit count of the first
+     100 pool episodes accepted is stored in meta["floor"].
   G4 cell nom only: WNN reproduces its logged END headline (ctrl80/rescore_end.py tolerances);
      rivals reproduce the per-unit rival lines the run printed ("vs PID[est]",
      "vs MPCOF>rate(h10)[est]"; 0.01 deg print precision).
@@ -135,31 +139,51 @@ def load_run(controller):
 
 
 class Capture:
-	"""Wrap one wnn.control._accel scorer; keep every call."""
-	def __init__(self, name):
+	"""Wrap one wnn.control._accel scorer; keep every call. On a floored cell (cells.floor_of) the call is first
+	reduced to the cell's accepted episodes (cells.floor_args, role 'wnn' | 'rival'): the RECORDED call is the one
+	flown, and self.kept holds the accepted-of-the-first-100 count per call."""
+	def __init__(self, name, cell=None, role=None):
 		import wnn.control._accel as A
 		self.A, self.name, self.real, self.calls = A, name, getattr(A, name), []
+		self.floor, self.role, self.kept = (C.floor_of(cell) if cell else None), role, []
 		setattr(A, name, self)
 
 	def __call__(self, *aa, **kk):
+		if self.floor is not None:
+			aa, kk = self._select(aa, kk)
 		self.calls.append((aa, kk))
 		return self.real(*aa, **kk)
 
+	def _select(self, aa, kk):
+		names = list(inspect.signature(self.real).parameters)
+		out, kept = C.floor_args(bound(self.real, aa, kk), self.role, self.floor)
+		self.kept.append(kept)
+		return tuple(out[names[i]] for i in range(len(aa))), {k: out[k] for k in kk}
 
-def rival_call(a, ec, unit, rv):
-	"""(metrics dict, captured (args, kwargs)) of one rival row on one unit."""
+
+def pool_episodes(a, cell):
+	"""Episodes DRAWN per unit: the floor's pool on a floored cell, else the run's TEST count."""
+	return C.FLOOR_POOL if C.floor_of(cell) is not None else int(a.test_episodes)
+
+
+def rival_call(a, ec, unit, rv, cell=None):
+	"""(metrics dict, captured (args, kwargs), real scorer, accepted count) of one rival row on one unit; cell = the
+	floored cell whose T/W selection applies (None = the call as drawn)."""
 	from wnn.control import classical_baseline as CB
 	_, tid, hold, est, label = rv
 	hold = int(a.action_repeat) if hold is None else hold
-	cap = Capture("score_classical_baseline")
+	cap = Capture("score_classical_baseline", cell, "rival")
 	try:
-		draw = CB.HoldoutDraw(seed=unit, episodes=a.test_episodes, steps=ec.steps_per_episode, eval_folds=a.num_eval_folds)
+		draw = CB.HoldoutDraw(seed=unit, episodes=pool_episodes(a, cell) if cell else a.test_episodes,
+		                      steps=ec.steps_per_episode, eval_folds=a.num_eval_folds)
 		r = CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label)
 	finally:
 		setattr(cap.A, cap.name, cap.real)
 	if len(cap.calls) != 1:
 		die(f"rival {rv[0]} made {len(cap.calls)} scorer calls, expected 1")
-	return r, cap.calls[0], cap.real
+	if len(cap.calls[0][0][1]) != 4 * a.test_episodes:
+		die(f"rival {rv[0]} u{unit}: flew {len(cap.calls[0][0][1]) // 4} episodes, expected {a.test_episodes}")
+	return r, cap.calls[0], cap.real, (cap.kept[0] if cap.kept else None)
 
 
 def rival_episodes(real, call, n):
@@ -181,9 +205,10 @@ def score_rival(controller, cell, tail):
 	rv = [r for r in C.RIVALS if r[0] == controller][0]
 	tag, txt, a, ec0 = load_run("wnn_s1")
 	ec = C.apply(cell, ec0)
-	U, EPS = [], []
+	U, EPS, KEPT = [], [], []
 	for unit in UNITS:
-		r, call, real = rival_call(a, ec, unit, rv)
+		r, call, real, kept = rival_call(a, ec, unit, rv, cell)
+		KEPT.append(kept)
 		n = a.test_episodes
 		st = float(r["stable_rate"])
 		U.append([unit, st, r["mean_attitude_error_deg"], r["mean_steady_error_deg"], r["mean_position_error_m"],
@@ -194,7 +219,7 @@ def score_rival(controller, cell, tail):
 				die(f"{controller} u{unit}: prefix-differenced episodes do not average to the row")
 			for i, (x, y) in enumerate(zip(e, s)):
 				EPS.append([unit, i, float(x), round(float(y))])  # raw; the report caps both sides
-	return tag, a, np.array(U), np.array(EPS) if EPS else np.zeros((0, 4))
+	return tag, a, np.array(U), np.array(EPS) if EPS else np.zeros((0, 4)), KEPT
 
 
 def score_wnn(controller, cell):
@@ -213,11 +238,11 @@ def score_wnn(controller, cell):
 	ec = C.apply(cell, ec0)
 	axis = C.CELL[cell][1]
 	real = A.score_controllers_cpu
-	U, EPS = [], []
+	U, EPS, KEPT = [], [], []
 	for unit in UNITS:
-		cap = Capture("score_controllers_cpu")
+		cap = Capture("score_controllers_cpu", cell, "wnn")
 		try:
-			ev = ControllerEvaluator(spec, num_eval_episodes=a.test_episodes, seed=unit, episode_config=ec, thresholds=thr,
+			ev = ControllerEvaluator(spec, num_eval_episodes=pool_episodes(a, cell), seed=unit, episode_config=ec, thresholds=thr,
 			                         rg_config=_rg_config(a, ec, unit), max_train_workers=1, num_eval_folds=a.num_eval_folds,
 			                         max_eval_workers_gpu=False)
 			m = ev.score_genomes([genome])[0]
@@ -229,12 +254,17 @@ def score_wnn(controller, cell):
 		ax = []
 		row = real(*aa, **{**kk, "axis_out": ax, "episode_errs": True, "tail_diverged_err_deg": CAP_DEG})[0]
 		ne = int(row[N_MET]); ep = list(row[N_MET + 1:N_MET + 1 + ne])
+		if ne != a.test_episodes:
+			die(f"{tag} u{unit}: flew {ne} episodes, expected {a.test_episodes}")
+		KEPT.append(cap.kept[0] if cap.kept else None)
 		if abs(math.degrees(row[1]) - m.mean_attitude_error_deg) > 1e-9 or abs(math.degrees(row[5]) - m.mean_steady_error_deg) > 1e-9:
 			die(f"{tag} u{unit}: G1 re-issued row != scored metrics")
 		# G2: the rivals fly this plant too (cheap: one MPCOF est-fed call on the same config).
 		wkw = bound(real, aa, kk)
-		_, rcall, rreal = rival_call(a, ec, unit, C.RIVALS[0])
+		_, rcall, rreal, rkept = rival_call(a, ec, unit, C.RIVALS[0], cell)
 		plant_identity(wkw, bound(rreal, *rcall), unit)
+		if rkept != KEPT[-1]:
+			die(f"u{unit}: G5 the WNN and rival floors accepted {KEPT[-1]} vs {rkept} of the first 100")
 		# G3: the stress reached the call.
 		if axis in AXIS_KW and unit == UNITS[0]:
 			nom_kw = _nominal_kw(a, ec0, unit)
@@ -257,11 +287,11 @@ def score_wnn(controller, cell):
 		          m.mean_position_hold_m, round((1 - st) * a.test_episodes)])
 		for i, e in enumerate(ep):
 			EPS.append([unit, i, float(e), -1])
-	return tag, a, np.array(U), np.array(EPS)
+	return tag, a, np.array(U), np.array(EPS), KEPT
 
 
 def _nominal_kw(a, ec0, unit):
-	_, rcall, rreal = rival_call(a, ec0, unit, C.RIVALS[0])
+	_, rcall, rreal, _ = rival_call(a, ec0, unit, C.RIVALS[0])
 	return bound(rreal, *rcall)
 
 
@@ -303,9 +333,9 @@ def main():
 	import wnn.control._accel as A
 	t0 = time.time()
 	if C.is_wnn(o.controller):
-		tag, a, U, EPS = score_wnn(o.controller, o.cell)
+		tag, a, U, EPS, KEPT = score_wnn(o.controller, o.cell)
 	else:
-		tag, a, U, EPS = score_rival(o.controller, o.cell, o.rival_tail)
+		tag, a, U, EPS, KEPT = score_rival(o.controller, o.cell, o.rival_tail)
 	txt = open(f"/Users/lacg/wnn/logs/controller/ctrl48/{tag}.out", errors="replace").read()
 	g4 = gate_nominal(o.controller, tag, txt, U) if o.cell == "nom" else "G4 n/a (stressed cell)"
 	abi = int(__import__("ram_controller").ABI_VERSION)
@@ -315,11 +345,16 @@ def main():
 	        if len(EPS) else "p99.9 n/a")
 	meta = dict(controller=o.controller, cell=o.cell, cell_def=C.CELL[o.cell][2], tag=tag, abi=abi,
 	            seconds=round(time.time() - t0, 1), gate=g4, units=len(U), episodes=int(a.test_episodes))
+	fl = C.floor_of(o.cell)
+	if fl is not None:
+		meta["floor"] = dict(tw_floor=fl, pool=C.FLOOR_POOL, accepted_first100=[int(k) for k in KEPT],
+		                     acceptance=round(sum(KEPT) / (len(KEPT) * a.test_episodes), 4))
 	tmp = o.out + ".tmp.npz"
 	np.savez(tmp, units=U, eps=EPS, meta=json.dumps(meta))
 	os.replace(tmp, o.out)
 	print(f"[ctrl83] {o.controller:8s} {o.cell:7s} stable {100*m[1]:.2f} err {m[2]:.3f} steady {m[3]:.3f} pos {m[4]:.4f} "
-	      f"fails {fails}/{len(U)*a.test_episodes} worst-unit err {U[:, 2].max():.3f} {tail} | ABI {abi} | {meta['seconds']}s | {g4}", flush=True)
+	      f"fails {fails}/{len(U)*a.test_episodes} worst-unit err {U[:, 2].max():.3f} {tail} | ABI {abi} | {meta['seconds']}s | {g4}"
+	      + (f" | G5 floor T/W>={fl:g}: acceptance {100 * meta['floor']['acceptance']:.1f}%" if fl is not None else ""), flush=True)
 
 
 if __name__ == "__main__":

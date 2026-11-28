@@ -9,7 +9,8 @@ test: classical_baseline's own samplers, nothing re-derived), runs the test, and
 [rescore] rows A / B / C. Gates: the test's self_check (this build == the installed wheel
 on unit 1 of THIS fixture), and row A here == score_cell.py's mpcofA row of the same cell
 when that cache exists (exit 2 on mismatch). Read-only on src/: cargo builds the test binary
-into the shared target dir, nothing is edited.
+into the shared target dir, nothing is edited. Floored cells (Amendment 5): the fixture holds the cell's accepted
+episodes (cells.floor_args on the pool), so the probe flies exactly score_cell.py's episodes; the row-A gate checks it.
 """
 import json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,9 +34,20 @@ def write_fixture(cell, out_dir):
 	from wnn.control._accel import score_classical_baseline
 	_, _, a, ec0 = load_run("wnn_s1")
 	ec = C.apply(cell, ec0)
+	fl = C.floor_of(cell)
+	n = int(a.test_episodes)
 	os.makedirs(out_dir, exist_ok=True)
 	for i, unit in enumerate(int(u) for u in a.test_seeds):
-		f = F._with_defaults(F._fields(a, ec, unit), score_classical_baseline)
+		if fl is None:
+			f = F._with_defaults(F._fields(a, ec, unit), score_classical_baseline)
+		else:
+			# Amendment 5: the SAME pool + selection score_cell.py applies to the captured rival call (cells.floor_args).
+			a.test_episodes = C.FLOOR_POOL
+			try:
+				f = F._with_defaults(F._fields(a, ec, unit), score_classical_baseline)
+			finally:
+				a.test_episodes = n
+			f, _ = C.floor_args(f, "rival", fl, n)
 		lines = [F._line("unit_seed", unit)] + [F._line(k, v) for k, v in f.items()]
 		if i == 0:
 			call = {k: v for k, v in f.items() if k not in ("init_qs", "init_omegas", "steps", "stable_deg")}

@@ -39,6 +39,21 @@ The Amendment-2 cell (wear +-30 %, mass +-25 %, lag U(0.15, 0.30), noise x2) is 
 (diagnostic): every number quoted as "all" before this amendment is an all_v1 number (caches renamed
 data/<k>__all_v1.npz; their meta still says cell "all" — that is the v1 definition).
 
+CELL `all` CORRECTED (Luiz 28/11/2026 after the sanity audit, prereg Amendment 5; no Rust, ABI 70):
+  wear is a LOSS only: per-motor thrust factor U(0.64, 1.00) (Zhang's x0.8 on l2b's 0.80 low bound; the old upper
+    1.44 meant motors 44 % stronger than THRUST_MAX). Exact by the same base x mag trick: base 0.82, mag 0.36/1.64.
+  T/W FLOOR 1.44 (= the worst in-range episode): an episode is flown only if its equal-thrust T/W
+    4 * k_thrust * min(motor factor) / (episode mass * g) >= 1.44. Wear is per UNIT, mass per EPISODE, so a unit keeps
+    100 episodes: each unit's episodes are drawn from a POOL of FLOOR_POOL (prefix-stable: its first 100 are the
+    un-floored cell's 100), slot i < 100 keeps its own episode when accepted, and a rejected slot takes the next
+    accepted pool episode i >= 100 (in pool order). The selection (floor_args) is a pure function of the call's own
+    arguments, applied to the CAPTURED scorer call (score_cell.py) and to the row-B fixture (rowb.py), so every scorer
+    flies the identical 100 episodes per unit; the weather / lag / inertia / latency draws stay keyed on the SLOT
+    index (disturbance_episode_seed(dist_seed, slot)), identical on every scorer. No whole unit can be rejected
+    (worst motor 0.64 at the lightest mass 0.62 is T/W 2.1). The other levels are unchanged.
+  The Amendment-4 cell (wear U(0.64, 1.44), no floor) is kept, scorable, as `all_a70` (diagnostic); caches renamed
+  data/<k>__all_a70.* (their meta still says cell "all").
+
 CTRL-83 fairness fixes (ABI 66, Luiz 28/11 "fix it properly"):
   D1  a lag cell changes the PLANT's lag only. Every controller's design-time model stays
       at the nominal T = 0.20 (EpisodeConfig.model_motor_lag_s): MPCOF / LQI are no longer
@@ -55,6 +70,7 @@ CTRL-83 fairness fixes (ABI 66, Luiz 28/11 "fix it properly"):
       distribution shift, not a stress (see the ABI-66 D2 note).
 """
 import dataclasses as dc
+import numpy as np
 
 # Training values of the adopted base (l2b, argv of every *_l2b_full_s{1..5}.out):
 #   --disturbance L4C  -> motor_asym_mag 0.20, torque_scale_jitter 0.20, ADIS16448 noise
@@ -93,10 +109,13 @@ ALL_LEVELS_V1 = dict(wear=0.30, mass=0.25, lag_range=(0.15, 0.30), noise=2.0)
 # (exact); mass = symmetric jitter (fallback for 0.68-1.38, see the module doc); lag_range s; noise = fixed multiplier;
 # inertia -> EpisodeConfig.inertia_jitter (diag scale U(0.8, 1.2); l2b trained the nominal inertia);
 # latency_ms -> EpisodeConfig.control_latency_ms (Zhang's 10 ms observation latency x0.8 / x1.2). ABI 70.
-ALL_LEVELS = dict(wear_range=(0.64, 1.44), mass=0.38, lag_range=(0.16, 0.24), noise=1.2,
-                  inertia=0.20, latency_ms=(8.0, 12.0))
+# CELL `all_a70`: the Amendment-4 cell (wear up to x1.44, no T/W floor), kept for its caches (diagnostic).
+ALL_LEVELS_A70 = dict(wear_range=(0.64, 1.44), mass=0.38, lag_range=(0.16, 0.24), noise=1.2,
+                      inertia=0.20, latency_ms=(8.0, 12.0))
+# CELL `all` (Amendment 5, Luiz 28/11): wear LOSS only U(0.64, 1.00) + the T/W floor 1.44; the rest as all_a70.
+ALL_LEVELS = {**ALL_LEVELS_A70, "wear_range": (0.64, 1.00), "tw_floor": 1.44}
 # CELL `all_a69`: the Amendment-3 cell as scored on ABI 69 (no inertia / latency), kept for its caches (diagnostic).
-ALL_LEVELS_A69 = {k: v for k, v in ALL_LEVELS.items() if k not in ("inertia", "latency_ms")}
+ALL_LEVELS_A69 = {k: v for k, v in ALL_LEVELS_A70.items() if k not in ("inertia", "latency_ms")}
 
 
 def _wear_range(lo, hi):
@@ -133,15 +152,81 @@ def _all_v1(ec):
 # training ranges = the honest OOD read for an arm trained on `all`. From ABI 70 the arm trains the FULL golden cell
 # (--train-motor-asym-range 0.64 1.44, --train-mass-jitter 0.38, --train-noise-scale 1.2, --train-motor-lag-range
 # 0.16 0.24, --train-inertia-jitter 0.20, --train-latency-range 8 12), so every axis is derived by the same rule:
-#   wear    factor 0.64-1.44      -> U(0.512, 1.728)  (exact, base x mag)
+#   wear    factor 0.64-1.00      -> U(0.512, 1.00)   (Amendment 5: loss only, the x1.2 upper is clamped to 1.00;
+#                                                      was 0.64-1.44 -> U(0.512, 1.728) before the fix)
+#   T/W     floor 1.44 (Amendment 5, the same feasibility floor as `all`; the arm trains WITHOUT one — no such code)
 #   mass    factor 0.62-1.38      -> 0.496-1.656      -> ±0.656 (SYMMETRIC FALLBACK, max deviation; harsher low end)
 #   lag     U(0.16, 0.24) s       -> U(0.128, 0.288)  (exact)
 #   noise   x1.2 (a point)        -> x1.44            (the interval's worst case, as `all`)
 #   inertia scale 0.8-1.2         -> 0.64-1.44        -> ±0.44 (SYMMETRIC FALLBACK: inertia_jitter has no base factor)
 #   latency 8-12 ms               -> (6.4, 14.4) ms   (exact; the scorer rounds to physics steps)
 # Report-only for l2bnmwz (+ its l2bnmw pair); NOT a headline.
-ALLZ90_LEVELS = dict(wear_range=(0.512, 1.728), mass=0.656, lag_range=(0.128, 0.288), noise=1.44,
-                     inertia=0.44, latency_ms=(6.4, 14.4))
+ALLZ90_LEVELS = dict(wear_range=(0.512, 1.00), mass=0.656, lag_range=(0.128, 0.288), noise=1.44,
+                     inertia=0.44, latency_ms=(6.4, 14.4), tw_floor=1.44)
+
+# --- Amendment 5: the T/W floor (a deterministic selection on the scorer call's own arguments; no Rust) ---
+FLOOR_POOL = 1000   # episodes drawn per unit for a floored cell; the first N_EPISODES are the un-floored cell's
+N_EPISODES = 100    # episodes flown per unit (TEST preset), floored or not
+# Per-episode arguments of each scorer signature: name -> values per episode. floor_args refuses any OTHER argument
+# carrying a multiple of the pool size, so a new per-episode kwarg cannot slip through unselected.
+_FLOOR_ROLE = {
+	"wnn": dict(ep=dict(q0=4, omega0=3, init_z=1, init_vz=1, ep_mass=1, ep_collective_frac=1, init_x=1, init_y=1),
+	            mass="ep_mass", k="k_thrust", g="gravity", n="num_episodes"),
+	"rival": dict(ep=dict(init_qs=4, init_omegas=3, s1_init_z=1, s1_init_vz=1, s1_mass=1, s1_collective_frac=1,
+	                      s2_init_x=1, s2_init_y=1),
+	              mass="s1_mass", k="af_k_thrust", g="af_gravity", n=None),
+}
+
+
+def floor_of(cell_id):
+	"""The cell's T/W floor (None = no floor: the call is untouched)."""
+	f = CELL_LEVELS.get(cell_id, {}).get("tw_floor")
+	return None if f is None else float(f)
+
+
+def tw_equal_thrust(motor_asym, mass, k_thrust, gravity):
+	"""Equal-thrust T/W per episode: 4 x the weakest motor's max thrust / weight (the audit's feas.py definition)."""
+	return 4.0 * float(k_thrust) * min(float(x) for x in motor_asym) / (np.asarray(mass, dtype=float) * float(gravity))
+
+
+def floor_slots(tw, n, floor):
+	"""Slot i < n keeps pool episode i if accepted, else takes the next accepted pool episode >= n (pool order)."""
+	ok = np.asarray(tw) >= floor
+	tail = iter(int(j) for j in np.flatnonzero(ok[n:]) + n)
+	idx = []
+	for i in range(n):
+		j = i if ok[i] else next(tail, None)
+		if j is None:
+			raise SystemExit(f"ctrl83 floor: the pool of {len(ok)} episodes holds < {n} with T/W >= {floor}")
+		idx.append(j)
+	return idx, int(ok[:n].sum())
+
+
+def floor_args(named, role, floor, n=N_EPISODES):
+	"""{arg: value} of ONE scorer call drawn on a pool -> (the same call on exactly n accepted episodes, number of the
+	first n pool episodes accepted). role 'wnn' = score_controllers_cpu/_metal, 'rival' = score_classical_baseline."""
+	R = _FLOOR_ROLE[role]
+	pool = len(named[R["mass"]])
+	asym, k, g = named["dist_motor_asym"], named[R["k"]], named[R["g"]]
+	tw = tw_equal_thrust(asym, named[R["mass"]], k, g)
+	idx, kept = floor_slots(tw, n, floor)
+	out = dict(named)
+	for key, s in R["ep"].items():
+		v = named.get(key)
+		if v is None or len(v) != s * pool:
+			raise SystemExit(f"ctrl83 floor: {key} has {None if v is None else len(v)} values, want {s} x {pool}")
+		sel = [v[j * s + t] for j in idx for t in range(s)]
+		out[key] = np.asarray(sel, dtype=v.dtype) if isinstance(v, np.ndarray) else sel
+	for key, v in named.items():
+		if key in R["ep"] or isinstance(v, (str, bytes)) or not hasattr(v, "__len__"):
+			continue
+		if len(v) and len(v) % pool == 0:
+			raise SystemExit(f"ctrl83 floor: {key} carries {len(v)} values (a multiple of the pool {pool}) but is not selected")
+	if R["n"] is not None:
+		out[R["n"]] = n
+	if not (tw_equal_thrust(asym, out[R["mass"]], k, g) >= floor).all():
+		raise SystemExit("ctrl83 floor: a selected episode is below the floor")
+	return out, kept
 
 
 def _plant_jitter(L):
@@ -184,15 +269,18 @@ def _noise(k):
 # (in-range reference + G4). The former primary one-factor cells (wear30 .. noise2) are diagnostic.
 CELLS = (
 	("nom", "anchor", "training values", True, lambda ec: ec),
-	("all", "joint", "Zhang on l2b: wear U(0.64,1.44) + mass ±38% + lag T_e~U(0.16,0.24) s + noise x1.2"
-	                 " + inertia ±20% + latency 8-12 ms", True, _zhang_joint("all", ALL_LEVELS)),
+	("all", "joint", "Zhang on l2b, loss-only wear U(0.64,1.00) + mass ±38% + lag T_e~U(0.16,0.24) s + noise x1.2"
+	                 " + inertia ±20% + latency 8-12 ms, T/W >= 1.44", True, _zhang_joint("all", ALL_LEVELS)),
+	# Amendment 4's cell (wear up to x1.44 = stronger than THRUST_MAX, no T/W floor), kept for its caches.
+	("all_a70", "joint", "Zhang on l2b, ABI 70, NO floor: wear U(0.64,1.44) + mass ±38% + lag T_e~U(0.16,0.24) s"
+	                     " + noise x1.2 + inertia ±20% + latency 8-12 ms", False, _zhang_joint("all_a70", ALL_LEVELS_A70)),
 	# Amendment 3's cell as scored on ABI 69 (before inertia / latency joined; kept for its caches).
 	("all_a69", "joint", "Zhang on l2b, ABI 69: wear U(0.64,1.44) + mass ±38% + lag T_e~U(0.16,0.24) s + noise x1.2",
 	 False, _zhang_joint("all_a69", ALL_LEVELS_A69)),
 	# Amendment 2's joint cell, superseded by Amendment 3 (kept scorable; every pre-amendment "all" number).
 	("all_v1", "joint", "wear ±30% + mass ±25% + lag T_e~U(0.15,0.30) s + noise x2", False, _all_v1),
-	("allz90", "joint", "Zhang on l2bnmwz's own training: wear U(0.512,1.728) + mass ±65.6% + lag U(0.128,0.288) s"
-	                    " + noise x1.44 + inertia ±44% + latency 6.4-14.4 ms (CTRL-90 secondary)", False,
+	("allz90", "joint", "Zhang on l2bnmwz's own training: wear U(0.512,1.00) + mass ±65.6% + lag U(0.128,0.288) s"
+	                    " + noise x1.44 + inertia ±44% + latency 6.4-14.4 ms, T/W >= 1.44 (CTRL-90 secondary)", False,
 	 _zhang_joint("allz90", ALLZ90_LEVELS)),
 	("wear30", "wear", "motor_asym_mag 0.30", False, _wear(0.30)),
 	("mass25", "mass", "mass_jitter 0.25", False, _mass(0.25)),
@@ -240,7 +328,7 @@ EXTRA_WNN = {
 }
 # Each joint cell's LEVELS: the ONE source its transform AND score_cell.py's G3 gate read (a cell and its gate
 # cannot disagree; tests/controller_ctrl83_cells.py pins it).
-CELL_LEVELS = {"all": ALL_LEVELS, "all_a69": ALL_LEVELS_A69, "all_v1": ALL_LEVELS_V1, "allz90": ALLZ90_LEVELS}
+CELL_LEVELS = {"all": ALL_LEVELS, "all_a70": ALL_LEVELS_A70, "all_a69": ALL_LEVELS_A69, "all_v1": ALL_LEVELS_V1, "allz90": ALLZ90_LEVELS}
 # The lag range each joint cell draws per episode (score_cell.py G3).
 CELL_LAG_RANGE = {c: L["lag_range"] for c, L in CELL_LEVELS.items()}
 EXTRA_CONTROLLERS = tuple(f"{arm}_s{s}" for arm in EXTRA_WNN for s in WNN_SEEDS)

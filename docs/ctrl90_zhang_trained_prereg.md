@@ -86,3 +86,17 @@ A readout failure is logged as `Z90 STRESS FAIL` and does not stop the block.
 - Launch approved on ABI 70 (arm trained on the FULL golden cell: wear U(0.64,1.44), mass ±0.38, lag U(0.16,0.24), noise ×1.2, inertia ±0.20, latency 8–12 ms).
 - **Rule C is proportional on the golden cell:** drop if the arm's total fails over the seeds exceed the control's total by more than 5%. (The old "+2 fails" bar is meaningless at ~600 fails/seed.)
 - Read = rules A–D on the golden cell `all` vs l2bnmw sN; in-range TEST is a reference row; `allz90` is the secondary OOD read.
+
+## Amendment 3 (Luiz 28/11/2026, after the golden-cell audit; s1 of the first launch VOIDED, see runs.log `Z90 STOPPED`)
+- The golden cell `all` was mis-specified (per-motor wear factor up to 1.44 > THRUST_MAX). It is now ctrl83 prereg
+  Amendment 5: wear LOSS-only U(0.64, 1.00) + equal-thrust T/W floor 1.44 (other axes unchanged).
+- **Arm training wear:** `--train-motor-asym-range 0.64 1.00` (replaces `0.64 1.44`; resolver token
+  `per_episode:0.219512 ... asym:0.64,1`). Mass ±0.38, noise ×1.2, lag U(0.16, 0.24), inertia ±0.20 and latency 8–12 ms
+  are unchanged.
+- **No training-side T/W floor exists** (no trainer, calibration sampler or GA-search pool rejects draws by T/W, and
+  adding one is Rust/trainer code). The arm therefore trains on the UN-floored draws: about 43 % of its training
+  episodes are below the cell's floor. `all` stays in-distribution in RANGE, but the arm's training distribution is
+  harsher and heavier than the floored test distribution. Flag this in any read.
+- **Secondary `allz90`:** wear U(0.512, 1.00) (×1.2 upper clamped to the healthy motor) + T/W floor 1.44; lag, mass,
+  noise, inertia and latency as before.
+- Rule A–D (with Amendment 2's proportional C) reads on the corrected `all`, vs l2bnmw sN re-scored on it.
