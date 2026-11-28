@@ -321,10 +321,15 @@ EXTRA_WNN = {
 	"l2bnmw": "C-S2-d_wposx2_a68_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmw_full_s{s}",
 	# CTRL-90 (prereg docs/ctrl90_zhang_trained_prereg.md): l2bnmw trained ON the full Zhang `all` ranges (ABI 70).
 	"l2bnmwz": "C-S2-d_wposx2_a70_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmwz_full_s{s}",
-	# CTRL-91 (prereg docs/ctrl91_integral_rateerr_prereg.md): l2bnmw + roll/pitch integral leak 0.9995 (i) /
+	# CTRL-91 (prereg docs/ctrl91_integral_rateerr_prereg.md, STOPPED 28/11: base reverted, s1 voided): l2bnmw +
+	# roll/pitch integral leak 0.9995 (i) /
 	# + --obs-rate-err (r), ABI 70.
 	"l2bnmwi": "C-S2-d_wposx2_a70_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmwi_full_s{s}",
 	"l2bnmwr": "C-S2-d_wposx2_a70_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmwr_full_s{s}",
+	# CTRL-91b (prereg Amendment 1, Luiz 28/11): the same two levers RE-FLOWN on the reverted base l2bnm (the
+	# l2bnmw-based CTRL-91 block above was stopped, its partial s1 voided), ABI 70.
+	"l2bnmi": "C-S2-d_wposx2_a70_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmi_full_s{s}",
+	"l2bnmr": "C-S2-d_wposx2_a70_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmr_full_s{s}",
 }
 # Each joint cell's LEVELS: the ONE source its transform AND score_cell.py's G3 gate read (a cell and its gate
 # cannot disagree; tests/controller_ctrl83_cells.py pins it).
