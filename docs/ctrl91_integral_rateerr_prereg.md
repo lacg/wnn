@@ -85,3 +85,43 @@ the logged END).
 ~1 min of stress scoring per END: ~6.2 h. The driver waits for the CTRL-90 block (`Z90 DONE`, ~3 h after its
 16:10 EST start) and for no controller running, then starts by itself. Yields to the IDS worker (one controller run
 at a time).
+
+## Amendment 1 (28/11/2026, before any CTRL-91b flight): base reverted to l2bnm; the arms re-fly as `l2bnmi` / `l2bnmr`
+
+Luiz 28/11 reverted the controller base from l2bnmw to **l2bnm** (= l2b + `--anchor-mass nominal`, flown on ABI 66,
+tags `C-S2-d_wposx2_a66_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnm_full_sN`, N = 1..3). The l2bnmw-based block
+(`ab_lev91.sh`) was stopped and its partial `l2bnmwi` s1 voided (`ctrl48/void/*.stopped_base_reverted_20261128`);
+nothing from it is read. The same two levers fly on l2bnm, driver `logs/controller/ctrl91/ab_lev91b.sh` (ABI 70):
+
+```
+arm     | flag appended             | what moves (resolver token)                       | what does NOT move
+--------+---------------------------+---------------------------------------------------+-----------------------------
+l2bnmi  | --integral-leak 0.9995    | integral_leak 0.99 -> 0.9995 (roll_i, pitch_i)    | yaw integral: l2bnm pins
+        |                           |                                                   | --yaw-integral-leak 0.9995
+l2bnmr  | --obs-rate-err            | rate-err ON, tau 0.05 s, axes roll,pitch,yaw (7)  | everything else
+```
+
+Tags `C-S2-d_wposx2_a70_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_<arm>_full_sN`. Argv = the flown l2bnm sN DEDUPED
+argv + exactly the arm flag (so the training spread is l2bnm's: wear ±0.20 per episode, lag fixed 0.20 s; no
+`--train-*` flag). Cross-ABI (66 → 70): the seven parser keys added since ABI 66 (`--train-motor-asym-mag`,
+`--train-motor-asym-range`, `--train-motor-lag-range`, `--train-mass-jitter`, `--train-noise-scale`,
+`--train-inertia-jitter`, `--train-latency-range`) must resolve to their flag-off default on both argvs (driver token
+`new66 off`, abort otherwise); flag-off == the previous build is pinned by `tests/controller_ctrl87_flag_off.py`
+(68 vs 66) and `tests/controller_ctrl89_flag_off.py` (70 vs 69). The driver aborts if anything but the arm token
+moves in the resolver digest.
+
+**Read (replaces the l2bnmw pairing above).** Pairs `<arm> sN` vs **l2bnm sN**, N = 1, 2, 3, each arm on its own,
+rules A-D on the golden cell `all` (the Amendment-5 cell of `docs/ctrl83_stress_panel_prereg.md`: loss-only wear
+U(0.64, 1.00) per motor + mass ±38 % + lag U(0.16, 0.24) s + noise ×1.2 + inertia ±20 % + latency 8-12 ms, T/W
+floor 1.44; the l2bnm sN `all` / `nom` rows already exist, ABI 70 grid, `ctrl83/data/l2bnm_sN__{all,nom}.npz`).
+Drop at n=3 if, on `all`: (A) err not lower than l2bnm's on a majority of seeds; (B) steady higher on a majority;
+(C) the arm's total fails over the 3 seeds exceed l2bnm's total by more than 5 % (proportional: drop if
+Σfails_arm > 1.05 × Σfails_l2bnm); (D) more fails than l2bnm on a majority. Stable floored from fails; the whole
+vector shown as values. `nom` stays a reference row (gate G4, no veto).
+
+**Comparator.** MPCOF eq-info (row B) is THE comparator row in every table, printed first in each cell; MPCOF
+est-fed is labelled "MPCOF est-fed (row A)"; PID firmware and LQI follow. `ctrl83/stress_table.py` defaults to
+l2bnm + l2bnmi + l2bnmr (the retired l2b / l2bnmw / l2bnmwz rows only behind `--legacy`).
+
+**Timing.** 6 flights seed-major (s1: i, r; s2: i, r; s3: i, r), ~1 h each (l2bnm s1-s3 ~1 h) + ~1 min of stress
+scoring per END: ~6.2 h. Starts as soon as no controller is running; yields to the IDS worker.
