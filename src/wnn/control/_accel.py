@@ -227,7 +227,13 @@ import os
 # EpisodeConfig.search_jitter_kwargs() overrides it) and train_inertia_jitter=0.0 /
 # train_latency_ms=None on RewardGatedConfigPacked (EpisodeConfig.train_jitter_kwargs()).
 # Per-episode joint plant-inertia scale + command transport delay, drawn from the weather seed.
-EXPECTED_ABI = 70
+# ABI 71 (28/11/2026, Luiz, CTRL-84 MLP baseline; additive on top of 70, default = ABI 70
+# bit-identical; rebased as r70): WnnController.set_mlp_head /
+# clear_mlp_head / mlp_head_info / mlp_head_export / mlp_last_outputs (a dense head on the
+# pre-thermometer features in place of the output-layer lookup, both scorers; Metal FC_MLP(10))
+# and dagger_train_mlp (the DAgger loop with a PyTorch fit callback in place of the RAM write).
+# Python: mlp_payload.py / mlp_fitter.py / mlp_dagger.py, ControllerEvaluator.score_mlp.
+EXPECTED_ABI = 71
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
