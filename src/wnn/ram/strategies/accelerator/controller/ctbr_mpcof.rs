@@ -80,6 +80,12 @@ pub(crate) struct CtbrMpcOf
 	/// A CTBR label has been asked for (the host is a cascade) — integrals() then
 	/// reports this observer, not the motor-level one.
 	active: bool,
+	/// CTRL-92 (ABI 72): Some ⇒ the PRIVILEGED teacher armed for this episode
+	/// (arm_privileged, privileged.rs). None on every shipped path — label() is then
+	/// the ABI-70 law, untouched.
+	privileged: Option<Box<crate::privileged::Governor>>,
+	/// CTRL-92: the allocator's collective shed of the last decision, held with it.
+	dc_held: f64,
 }
 
 impl CtbrMpcOf
@@ -111,6 +117,8 @@ impl CtbrMpcOf
 			tick: 0,
 			held: [0.0; 3],
 			active: false,
+			privileged: None,
+			dc_held: 0.0,
 		}
 	}
 
@@ -128,6 +136,7 @@ impl CtbrMpcOf
 		self.obs.reset();
 		self.tick = 0;
 		self.held = [0.0; 3];
+		self.dc_held = 0.0;
 		for (_, _, p) in self.planners.iter_mut()
 		{
 			p.iter_mut().for_each(|m| m.reset());
@@ -165,6 +174,57 @@ impl CtbrMpcOf
 		self.tick += 1;
 		self.shadow.step(self.held, [gyro[0] as f64, gyro[1] as f64, gyro[2] as f64], 0.0);
 		self.held
+	}
+
+	/// CTRL-92 (ABI 72): arm the PRIVILEGED teacher for THIS episode — call after
+	/// reset() and after the episode's plant draw, every episode (privileged.rs):
+	/// the planner and observer are rebuilt on the true torque gains and lag, the
+	/// observer starts at the asymmetry offset of the true factors at the true hover,
+	/// and label_privileged() governs saturation. `anchor_pwm` = the collective the
+	/// host's flown stack rides on (Governor::new).
+	pub(crate) fn arm_privileged(&mut self, plant: &crate::privileged::TruePlant, anchor_pwm: Option<f64>) -> Result<(), String>
+	{
+		let gov = crate::privileged::Governor::new(*plant, &self.shadow, anchor_pwm)?;
+		let dt = self.axes[0].dt as f32;
+		let c = plant.planner_gains();
+		let alpha = crate::actuator_lag::motor_lag_alpha(plant.actuator.design_lag_s(), dt);
+		let rate = self.shadow;
+		self.axes = [0, 1, 2].map(|i| axis_plant(&rate, c[i], dt, alpha, i));
+		self.planners.clear();
+		self.obs.set_privileged_gains(c, rate.out_limit_n());
+		self.obs.set_actuator(plant.actuator, dt);
+		self.obs.seed_dhat(plant.asym_accel(gov.p_true()));
+		self.privileged = Some(Box::new(gov));
+		self.dc_held = 0.0;
+		Ok(())
+	}
+
+	pub(crate) fn privileged(&self) -> bool
+	{
+		self.privileged.is_some()
+	}
+
+	/// CTRL-92: the privileged teacher's FULL cascade label [collective deviation, p,
+	/// q, r] — label()'s decision/hold protocol, the saturation governor applied on
+	/// decision ticks (its collective shed held with the setpoint). `pd` = the caller's
+	/// altitude-PD deviation this tick.
+	pub(crate) fn label_privileged(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3], n_o: usize, pd: f64) -> [f64; 4]
+	{
+		self.active = true;
+		let n_o = n_o.max(1);
+		if self.tick % n_o == 0
+		{
+			let sp = self.decide(q, gyro, target_rpy, n_o);
+			let gov = self.privileged.as_deref().expect("label_privileged: arm_privileged first");
+			let (sp, dc, _) = gov.govern(&self.shadow, sp, gyro, pd, CTBR_MPC_RATE_MAX[2]);
+			self.held = sp;
+			self.dc_held = dc;
+		}
+		self.tick += 1;
+		self.shadow.step(self.held, [gyro[0] as f64, gyro[1] as f64, gyro[2] as f64], 0.0);
+		let gov = self.privileged.as_deref().expect("label_privileged: arm_privileged first");
+		let h = self.held;
+		[gov.label_collective(pd, self.dc_held), h[0], h[1], h[2]]
 	}
 
 	fn decide(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3], n_o: usize) -> [f64; 3]

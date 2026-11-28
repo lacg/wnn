@@ -76,7 +76,7 @@ def _dist_packed_fields(rg) -> tuple:
 	return _dist_packed_fields_ec(getattr(rg, "episode_config", None))
 
 
-def _train_asym_kwargs(ec) -> dict:
+def _train_asym_kwargs(ec, priv: bool = True) -> dict:
 	"""ABI 38: the per-episode training motor-asymmetry magnitude for a
 	RewardGatedConfigPacked — every training host (DAgger, per-round eval,
 	calibration sampler, MEMORY recorder) draws base·(1 + U(−mag, +mag)) per
@@ -95,7 +95,11 @@ def _train_asym_kwargs(ec) -> dict:
 	lag = ec.train_lag_kwargs() if hasattr(ec, "train_lag_kwargs") else {}
 	# CTRL-89 (ABI 70): the training plant jitter (inertia / latency), absent when off.
 	jit = ec.train_jitter_kwargs() if hasattr(ec, "train_jitter_kwargs") else {}
-	return {"dist_motor_asym_mag": float(mag), **lag, **jit}
+	# CTRL-92 (ABI 72): the privileged teacher (a TRAINING-host switch), absent when off.
+	# priv=False: a reference rollout flown by a teacher with no privileged law (the PID-flown
+	# calibration sampler) — the switch belongs to the mpcof DAgger teacher only.
+	pk = ec.teacher_priv_kwargs() if (priv and hasattr(ec, "teacher_priv_kwargs")) else {}
+	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk}
 
 
 def train_asym_token(ec) -> str:
@@ -129,6 +133,14 @@ def train_plant_token(ec) -> str:
 	parts = (([f"mass:{float(m):g}"] if m is not None else []) + ([f"noise:x{float(k):g}"] if k is not None else [])
 	         + ([f"asym:{float(r[0]):g},{float(r[1]):g}"] if r is not None else []))
 	return "+".join(parts)
+
+
+def teacher_priv_token(ec) -> str:
+	"""CTRL-92 provenance: 'privileged' / 'privileged+drop_infeasible' under --teacher-privileged
+	[--teacher-drop-infeasible], else '' (not printed: every earlier line is unchanged)."""
+	if not getattr(ec, "teacher_privileged", False):
+		return ""
+	return "privileged" + ("+drop_infeasible" if getattr(ec, "teacher_drop_infeasible", False) else "")
 
 
 def train_lag_token(ec) -> str:
@@ -1719,7 +1731,8 @@ def reference_packed_config(ec, teacher: str = "pid", teacher_hover_mode: str = 
 		dist_gyro_bias_walk=dist_gbw, dist_accel_sigma=dist_acs,
 		dist_dropout_prob=dist_dp, dist_dropout_len_steps=dist_dls,
 		dist_obs_delay_steps=dist_ods, dist_torque_scale_jitter=dist_tsj,
-		**_train_asym_kwargs(ec),
+		# CTRL-92: the privileged teacher rides along only when THIS rollout's teacher is mpcof.
+		**_train_asym_kwargs(ec, priv=(teacher == "mpcof")),
 		teacher_hover_mode=_TEACHER_HOVER_MODES[teacher_hover_mode],
 		**_plant_train_kwargs(ec),
 		**ec.motor_lag_kwargs(),

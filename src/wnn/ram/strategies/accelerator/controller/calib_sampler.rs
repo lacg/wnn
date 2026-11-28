@@ -216,6 +216,9 @@ impl CalibEpisode<'_>
 		controller.reset(yaw_from_quat_rs(init_q));
 		controller.seed_att_estimator(init_q); // ABI 32 (no-op when off)
 		anchor_controller(controller, cfg, collective);
+		// CTRL-92: the privileged teacher flies this episode's true plant (the teacher
+		// flies here through ExpertPilot — no transport, so it rides the inner hover).
+		let _ = crate::privileged::arm_training_episode(teacher, sim, cfg, None);
 		collective
 	}
 }

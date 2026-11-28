@@ -48,6 +48,9 @@ mod genome_cells; // opaque Rust-side cell store (Stage B: cells never cross FFI
 mod memory_ops; // GA-Memory cell-value operators (counter_rng, Rust-first)
 mod optimal; // LQR + MPC DAGGER teachers (hand-rolled, no deps)
 mod overactuated;
+mod privileged; // CTRL-92 (ABI 72): the privileged DAgger teacher — true plant + priority allocation under saturation
+#[cfg(test)]
+mod ctrl92_privileged_tests; // CTRL-92: priority allocation, governor, flag-off identity, host arming, drop-infeasible
 mod pid_firmware; // firmware-sourced cascaded attitude PID (twin of wnn/control/pid_firmware.py)
 mod position_loop; // scope C stage 2: outermost position loop handing a TILT REF to a teacher
 mod position_score; // scope C stage 2: score the full-state cascade in METRES
@@ -735,7 +738,20 @@ mod metal_controller;
 ///   plant only (every design model keeps the nominal inertia). Latency: n_e physics steps
 ///   (uniform integers in [round(lo/dt), round(hi/dt)], ≤ 32) between every controller's
 ///   recorded command and the actuator. Zeros resolve to OFF on every host.
-pub const ABI_VERSION: u32 = 70;
+/// - 71: reserved (the CTRL MLP branch; the two rebase at merge).
+/// - 72 (28/11/2026, Luiz, CTRL-92; additive, default = ABI 70 bit-identical): the
+///   PRIVILEGED DAgger teacher ("learning by cheating", privileged.rs).
+///   `teacher_privileged=false, teacher_drop_infeasible=false` on RewardGatedConfigPacked:
+///   the mpcof cascade teacher reads the episode's TRUE plant (per-motor thrust factor,
+///   mass, lag, inertia, torque scale) in every training host (DAgger, calibration
+///   sampler, MEMORY recorder), plans on the true torque gains / lag, anchors its
+///   collective at the true hover and governs saturation by priority allocation
+///   (roll/pitch, then collective, then yaw) mapped back to the same CTBR label;
+///   drop-infeasible skips training on episodes whose yaw-sacrificing hover T/W < 1.
+///   `teacher_privileged=false, episode_out=None` on score_classical_baseline (the VAL
+///   probe of the teacher itself; episode_out = per-episode (err deg, stable)).
+///   The student, the WNN scorers and every rival row are unchanged.
+pub const ABI_VERSION: u32 = 72;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

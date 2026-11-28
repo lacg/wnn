@@ -117,6 +117,20 @@ impl CascadeDhat
 		Ok(())
 	}
 
+	/// CTRL-92 (ABI 72, privileged teacher only): the TRUE torque gains c (privileged.rs
+	/// TruePlant::planner_gains) and the clamp they imply. Never called on a shipped path.
+	pub(crate) fn set_privileged_gains(&mut self, c: [f64; 3], out_limit_n: f64)
+	{
+		self.c = c;
+		self.clamp = [c[0] * out_limit_n, c[1] * out_limit_n, c[2] * out_limit_n];
+	}
+
+	/// CTRL-92: start the estimate at `d` (clamped) — after reset(), privileged teacher only.
+	pub(crate) fn seed_dhat(&mut self, d: [f64; 3])
+	{
+		self.dhat = std::array::from_fn(|a| d[a].clamp(-self.clamp[a], self.clamp[a]));
+	}
+
 	/// The (gyro just read, pwm applied last tick) pair; the first call after reset
 	/// is the t = 0 placeholder (prime only).
 	pub(crate) fn observe(&mut self, gyro: [f32; 3], applied_pwm: [f64; 4])

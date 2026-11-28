@@ -196,6 +196,15 @@ impl Driver<'_>
 			_ => None,
 		}
 	}
+	/// CTRL-92: arm the cascade driver's privileged teacher on the episode's true plant
+	/// (no-op unless its cfg has teacher_privileged; the teacher flies — inner hover).
+	fn arm_privileged(&mut self, sim: &AttitudeSim)
+	{
+		if let Driver::Cascade(c) = self
+		{
+			let _ = crate::privileged::arm_training_episode(c.teacher, sim, c.cfg, None);
+		}
+	}
 	/// Whether this driver is the training cascade (it seeds the yaw anchor from
 	/// the episode's true yaw, as the trainer and scorer do).
 	fn is_cascade(&self) -> bool
@@ -293,6 +302,12 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 		c.set_collective_anchor(s.cfg.collective_pwm(ep, s.gravity, s.k_thrust));
 	}
 	driver.arm_weather(sim, ep);
+	// CTRL-92: the privileged teacher flies this episode's true plant (translating
+	// cascade recorder only: the mass draw is the stage-1 one).
+	if s1.is_some()
+	{
+		driver.arm_privileged(sim);
+	}
 	// CTRL-39: the command that flew last step, as the student's applied-actuator
 	// state must read it (the calibration sampler's protocol): at t = 0 the anchor.
 	let mut flown_prev = [c.collective_anchor(); 4];
