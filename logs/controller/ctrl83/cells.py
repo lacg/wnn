@@ -233,6 +233,10 @@ EXTRA_WNN = {
 	"l2bnmw": "C-S2-d_wposx2_a68_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmw_full_s{s}",
 	# CTRL-90 (prereg docs/ctrl90_zhang_trained_prereg.md): l2bnmw trained ON the full Zhang `all` ranges (ABI 70).
 	"l2bnmwz": "C-S2-d_wposx2_a70_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmwz_full_s{s}",
+	# CTRL-91 (prereg docs/ctrl91_integral_rateerr_prereg.md): l2bnmw + roll/pitch integral leak 0.9995 (i) /
+	# + --obs-rate-err (r), ABI 70.
+	"l2bnmwi": "C-S2-d_wposx2_a70_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmwi_full_s{s}",
+	"l2bnmwr": "C-S2-d_wposx2_a70_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmwr_full_s{s}",
 }
 # Each joint cell's LEVELS: the ONE source its transform AND score_cell.py's G3 gate read (a cell and its gate
 # cannot disagree; tests/controller_ctrl83_cells.py pins it).
