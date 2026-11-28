@@ -81,3 +81,8 @@ A readout failure is logged as `Z90 STRESS FAIL` and does not stop the block.
 ## Cost
 
 3 flights × ~l2bnmw's wall time (one at a time, yields to the IDS worker), plus ~1 min of stress scoring per END.
+
+## Amendment 2 (Luiz 28/11/2026 ~16:10 EST)
+- Launch approved on ABI 70 (arm trained on the FULL golden cell: wear U(0.64,1.44), mass ±0.38, lag U(0.16,0.24), noise ×1.2, inertia ±0.20, latency 8–12 ms).
+- **Rule C is proportional on the golden cell:** drop if the arm's total fails over the seeds exceed the control's total by more than 5%. (The old "+2 fails" bar is meaningless at ~600 fails/seed.)
+- Read = rules A–D on the golden cell `all` vs l2bnmw sN; in-range TEST is a reference row; `allz90` is the secondary OOD read.
