@@ -187,3 +187,11 @@ pins the worker ABI, so those flows re-compute their test cells instead of reusi
 IDS-78 7633-7635 (queued) -> IDS-76 s1, s2, s3 -> IDS-79 s1, s2, s3, so flow ids are IDS-78 < IDS-76 < IDS-79.
 IDS-76 and IDS-79 are created only after the swap is verified, with `scripts/queue_ids78_79_unswr.py --queue ids76`
 then `--queue ids79` (their descriptions say worker ABI 30).
+
+## IDS-76 decision (29/11/2026, Luiz): fold rotation NOT ADOPTED
+
+Read at n=3 (TEST, best_f1 · margin_val_cal, paired by seed vs E 7591-7593): F1 95.35|95.35|95.32 (μ 95.339) vs
+95.37|95.47|95.26 (μ 95.365) — lower on 2/3, the pre-registered direction failed; FPR 0.237|0.271|0.218 (μ 0.242) vs
+0.278|0.257|0.270 (μ 0.268) — lower on 2/3, not consistent; acc unchanged. `ids_fold_rotation` stays available (default
+off). Possible later arm, separately pre-registered: rotation on the E500 recipe (twice the per-generation search, so more
+room for fixed-fold overfitting) — only if E500 is adopted.
