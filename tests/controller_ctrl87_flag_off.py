@@ -35,7 +35,9 @@ VARIANTS = {"off": [], "nominal": ["--train-motor-asym-mag", "0.2", "--train-mot
 NEW_KEYS = ("anchor_mass", "train_motor_asym_mag", "train_motor_lag_range",
             # later arguments a previous build may lack (they must resolve to None here).
             "train_inertia_jitter", "train_latency_range", "train_mass_jitter", "train_noise_scale",
-            "train_motor_asym_range")
+            "train_motor_asym_range",
+            # ABI 72 (CTRL-92; off = False, pinned by controller_ctrl92_flag_off.py).
+            "teacher_privileged", "teacher_drop_infeasible")
 
 
 def dump(variant: str) -> dict:
