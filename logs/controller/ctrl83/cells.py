@@ -334,6 +334,9 @@ EXTRA_WNN = {
 	# allocation teacher + drop-infeasible (p), on l2bnm.
 	"l2bnmri": "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmri_full_s{s}",
 	"l2bnmp": "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_full_s{s}",
+	# CTRL-95 (prereg docs/ctrl95_privileged_on_integrals_prereg.md, ABI 73): l2bnmi (THE base, adopted 29/11) + the
+	# privileged allocation teacher + drop-infeasible.
+	"l2bnmpi": "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmpi_full_s{s}",
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
