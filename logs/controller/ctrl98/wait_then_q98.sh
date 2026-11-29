@@ -7,14 +7,16 @@
 cd /Users/lacg/wnn || exit 1
 RUNS=logs/controller/ctrl48/runs.log
 log() { echo "$(date -u +%FT%TZ) $*" >> $RUNS; }
-log "Q98 waiter armed (pid $$, ctrl98/wait_then_q98.sh): l2bnmi / l2bnmp / l2bnmpi s4-s5 start after 'Q97 DONE' and no controller running"
-until grep -q "Q97 DONE" $RUNS; do
-	if grep -qE "Q97 (ABORT|HOLD)" $RUNS; then
-		log "Q98 HOLD: CTRL-97 WNN block did not finish ($(grep -E 'Q97 (ABORT|HOLD)' $RUNS | tail -1 | cut -c1-200)); CTRL-98 not started"
+# The trigger is the driver's own line 'Q97 DONE queue [...]'. NEVER write that literal in a line this waiter logs:
+# the first version matched its own "armed" line and started early (29/11 11:59 EST, stopped in preflight, nothing flew).
+log "Q98 waiter armed (pid $$, ctrl98/wait_then_q98.sh): l2bnmi / l2bnmp / l2bnmpi s4-s5 start after the l2bnmiz block (CTRL-97 WNN) is done and no controller running"
+until grep -qE "Z Q97 DONE queue \[" $RUNS; do
+	if grep -qE "Z Q97 (ABORT|HOLD):" $RUNS; then
+		log "Q98 HOLD: CTRL-97 WNN block did not finish ($(grep -E 'Z Q97 (ABORT|HOLD):' $RUNS | tail -1 | cut -c1-200)); CTRL-98 not started"
 		exit 1
 	fi
 	sleep 120
 done
 until ! pgrep -f "MacOS/Python -u -m wnn.control.phased_g[a]" >/dev/null && ! pgrep -f "queue_(p[i]|i[z]).sh" >/dev/null; do sleep 120; done
-log "Q98 start condition met (Q97 DONE, no controller running)"
+log "Q98 start condition met (l2bnmiz block done, no controller running)"
 bash logs/controller/ctrl98/queue_n5.sh
