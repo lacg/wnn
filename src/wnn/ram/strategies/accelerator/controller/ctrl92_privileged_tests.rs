@@ -183,6 +183,15 @@ fn ctrl92_refusals()
 	let c = ctbr_student(0, 10, 0x9200);
 	assert!(crate::episode_regime::validate_privileged_regime(&c, &pid).unwrap_err().contains("mpcof"));
 	assert!(crate::episode_regime::validate_privileged_regime(&c, &cfg).is_ok());
+	// ABI 73: privileged + expert_drives is refused (the teacher would fly the true plant).
+	let mut bc = cfg.clone();
+	bc.expert_drives = true;
+	assert!(crate::episode_regime::validate_privileged_regime(&c, &bc).unwrap_err().contains("expert_drives"));
+	assert!(crate::episode_regime::validate_ctbr_regime(&c, &bc).unwrap_err().contains("expert_drives"));
+	let mut bc_off = bc.clone();
+	bc_off.teacher_privileged = false;
+	bc_off.teacher_drop_infeasible = false;
+	assert!(crate::episode_regime::validate_privileged_regime(&c, &bc_off).is_ok(), "expert_drives alone stays legal");
 	let af = AirframeRs::from_cfg(&cfg);
 	let p = plant([0.9, 1.0, 1.1, 1.0], MASS as f64);
 	assert!(af.teacher(0).arm_privileged(&p, None).is_err(), "PID has no privileged law");

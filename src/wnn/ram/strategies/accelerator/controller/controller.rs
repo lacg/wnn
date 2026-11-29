@@ -3602,8 +3602,6 @@ impl AttitudeSim
 		self.motor_filt_init = false;
 	}
 
-	/// The actuator this plant flies (lag up/down + idle floor) — what every twin of
-	/// its filter is armed from.
 	/// CTRL-92 (ABI 72): the TRUE plant this episode flies, read-only — the privileged
 	/// teacher's knowledge (privileged.rs). Call AFTER the episode's plant draw (mass,
 	/// weather / wear, lag, inertia). Never read by any student or scorer path.
@@ -3627,6 +3625,8 @@ impl AttitudeSim
 		}
 	}
 
+	/// The actuator this plant flies (lag up/down + idle floor) — what every twin of
+	/// its filter is armed from.
 	pub(crate) fn actuator(&self) -> crate::actuator_spec::ActuatorSpec
 	{
 		crate::actuator_spec::ActuatorSpec {

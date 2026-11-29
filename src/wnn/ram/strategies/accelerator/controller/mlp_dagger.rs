@@ -100,7 +100,9 @@ pub(crate) fn dagger_train_mlp_with(
 		let mut n_trained = 0usize;
 		for traj in &trajs
 		{
-			if episode_passes_gate_rs(traj.cumulative_reward, &round_scores, &history_scores, cfg)
+			// ABI 73 (v73 merge): the CTRL-92 drop-infeasible rule skips these episodes exactly as the
+			// WNN's trainers do (false whenever teacher_drop_infeasible is off ⇒ unchanged).
+			if !traj.teacher_infeasible && episode_passes_gate_rs(traj.cumulative_reward, &round_scores, &history_scores, cfg)
 			{
 				record_trajectory(controller, traj, cfg, &mut rec);
 				n_trained += 1;

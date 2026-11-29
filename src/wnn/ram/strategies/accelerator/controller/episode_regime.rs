@@ -440,6 +440,14 @@ pub(crate) fn validate_privileged_regime(controller: &WnnController, cfg: &Rewar
 	{
 		return Err("teacher_privileged: the privileged teacher labels the cascade banks — needs a CTBR student (--output-mode ctbr)".into());
 	}
+	// ABI 73: under expert_drives the TEACHER flies its own label, so a privileged teacher would
+	// FLY the true plant (a cheating pilot, not a cheating labeller) and the student would only
+	// ever see states no deployable controller reaches. Refused, not silently downgraded.
+	if cfg.expert_drives
+	{
+		return Err("teacher_privileged refuses expert_drives: the teacher would fly the true plant itself \
+		            (privileged LABELS only; the student must drive — DAgger)".into());
+	}
 	// The teacher ids (all mpcof) were refused at construction (validate_privileged).
 	cfg.validate_privileged()
 }
