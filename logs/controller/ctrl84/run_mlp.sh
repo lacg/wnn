@@ -3,45 +3,49 @@
 #
 #   run_mlp.sh <a|b> <seed> [--dry-run]
 #
-# 1. mlp_baseline.py: DAgger (Rust rollouts, MLP forward in Rust; PyTorch fit) under the paired
-#    l2bnmw sN run's argv AND its training spread (wear +-30 %, lag U(0.15, 0.30) s, nominal-mass
-#    anchor), the 8-config HP grid, selection on the 20 VAL units  -> data/mlp<arm>_s<N>.npz
-# 2. ctrl83/score_cell.py, the selected head ONCE per cell (G1 re-issue, G2 plant identity with the
-#    rivals, G3 stress reached, + the joint cell's lag-range / inertia / latency gates):
-#      all  (PRIMARY, the golden joint-OOD cell: Zhang + inertia + latency) -> ctrl83/data/mlp<arm>_s<N>__all.npz
-#      nom  (reference: the 35 in-range TEST units)                          -> ctrl83/data/mlp<arm>_s<N>__nom.npz
-# 3. one line per cell in ctrl48/runs.log: "N84 MLP <id> cell <c> ..." (TEST whole vector; report-only).
+# 1. mlp_baseline.py: DAgger (Rust rollouts, MLP forward in Rust; PyTorch fit) under the paired l2bnm sN
+#    run's argv and training conditions (nominal-mass anchor, NO training spread), the 8-config HP grid,
+#    selection on the 20 VAL units                                   -> <mlp_ids.DATA>/mlp<arm>_s<N>.npz
+# 2. the selected head scored ONCE per read, through the WNN's own scorer call and gates:
+#      all-in 120 s (PRIMARY): ctrl83/allin.py score -> ctrl93/long_score.py (G1, G2 plant identity with the
+#        rivals, G5 T/W floor, steps reached)  -> <shared>/ctrl83/data/mlp<arm>_s<N>__all__120s.{npz,json}
+#        (= what scripts/ctrl_seed_table.py --experiment all-in --horizon 120 reads)
+#      nom 2 s (reference): ctrl83/score_cell.py   -> <shared>/ctrl83/data/mlp<arm>_s<N>__nom.npz
+# 3. one line per read in ctrl48/runs.log: "N84 MLP <id> ..." (TEST whole vector; report-only).
 #
-# Env: WNN_PY (python, default the wnn venv), WNN_SRC (src tree, default this checkout's), CTRL84_SITE
-# (prepend to PYTHONPATH — e.g. an UNPACKED ABI-71 wheel; never installed by this script). nice 15, CPU scorer.
-# Never touches wnn.control.phased_ga as a process (argv); the run is a plain python driver.
+# Env: WNN_PY (python, default the wnn venv), CTRL84_SITE (PREPENDED to PYTHONPATH — an UNPACKED ABI-71
+# wheel; never installed by this script). The src tree is ALWAYS this checkout's ($REPO/src). nice 15, CPU
+# scorer. Never runs wnn.control.phased_ga as a process (argv); the run is a plain python driver.
 set -euo pipefail
 ARM=${1:?arm a|b}; SEED=${2:?seed 1..5}; DRY=${3:-}
 HERE=${0:A:h}
 REPO=${HERE:h:h:h}
+SHARED=/Users/lacg/wnn/logs/controller
 PY=${WNN_PY:-/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python}
-SRC=${WNN_SRC:-$REPO/src}
-export PYTHONPATH="${CTRL84_SITE:+$CTRL84_SITE:}$SRC"
+export PYTHONPATH="${CTRL84_SITE:+$CTRL84_SITE:}$REPO/src"
 export WNN_CONTROLLER_GPU_EVAL=0
+export ALLIN_DATA="$SHARED/ctrl83/data"
 ID="mlp${ARM}_s${SEED}"
-LOG="$HERE/data/${ID}.log"
-mkdir -p "$HERE/data"
-ABI=$(cd /tmp && $PY -c "import ram_controller as c; print(c.ABI_VERSION)")
-if [[ "$ABI" -lt 71 ]]; then echo "[ctrl84] ram_controller ABI $ABI < 71 on PYTHONPATH=$PYTHONPATH — set CTRL84_SITE to an ABI-71 build" >&2; exit 2; fi
-# The primary cell must exist (Luiz 28/11: arms are judged on `all`).
-$PY -c "import sys; sys.path.insert(0, '$REPO/logs/controller/ctrl83'); import cells; sys.exit(0 if 'all' in cells.CELL else 1)" \
-	|| { echo "[ctrl84] ctrl83/cells.py defines no cell 'all' — the primary read" >&2; exit 2; }
-CELLS=(all nom)
+DATA=$(cd /tmp && $PY -c "import sys; sys.path.insert(0, '$HERE'); import mlp_ids; print(mlp_ids.DATA)")
+LOG="$DATA/${ID}.log"
+mkdir -p "$DATA" "$ALLIN_DATA"
+# The facade (this tree's wnn.control._accel, EXPECTED_ABI 71) must import the PYTHONPATH wheel, not the venv's.
+ABI=$(cd /tmp && $PY -c "import ram_controller as c, wnn.control._accel as A; print(c.ABI_VERSION, A.EXPECTED_ABI, c.__file__)")
+echo "[ctrl84] ram_controller ABI / facade EXPECTED_ABI / module: $ABI"
+if [[ "${ABI%% *}" != 71 ]]; then echo "[ctrl84] ram_controller ABI ${ABI%% *} != 71 on PYTHONPATH=$PYTHONPATH — set CTRL84_SITE to an ABI-71 build" >&2; exit 2; fi
+ABI=71
 if [[ "$DRY" == "--dry-run" ]]; then
 	nice -n 15 $PY "$HERE/mlp_baseline.py" --arm "$ARM" --seed "$SEED" --dry-run
-	echo "[ctrl84] dry run (ABI $ABI): would then score $ID on cells ${CELLS[*]} (all = PRIMARY, nom = reference) via ctrl83/score_cell.py"
+	echo "[ctrl84] dry run (ABI $ABI): would then score $ID on all-in 120 s (PRIMARY, ctrl83/allin.py -> $ALLIN_DATA) and nom 2 s (reference, ctrl83/score_cell.py)"
 	exit 0
 fi
 nice -n 15 $PY "$HERE/mlp_baseline.py" --arm "$ARM" --seed "$SEED" 2>&1 | tee "$LOG"
-for CELL in $CELLS; do
-	OUT="$REPO/logs/controller/ctrl83/data/${ID}__${CELL}.npz"
-	ROLE=$([[ "$CELL" == all ]] && echo PRIMARY || echo reference)
-	LINE=$(nice -n 15 $PY "$REPO/logs/controller/ctrl83/score_cell.py" "$ID" "$CELL" "$OUT" 2>&1 | tail -1)
-	echo "$LINE" | tee -a "$LOG"
-	echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) N84 MLP $ID cell $CELL ($ROLE; TEST, report-only, ABI $ABI): $LINE" >> /Users/lacg/wnn/logs/controller/ctrl48/runs.log
-done
+# PRIMARY: all-in at 120 s. allin.py skips a cached score; a gate failure exits non-zero (set -e stops here).
+LINE=$(RAYON_NUM_THREADS=1 nice -n 15 $PY "$REPO/logs/controller/ctrl83/allin.py" score "$ID" --horizon 120 2>&1 | tee -a "$LOG" | tail -1)
+echo "$LINE"
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) N84 MLP $ID all-in 120s (PRIMARY; TEST, report-only, ABI $ABI): $LINE" >> "$SHARED/ctrl48/runs.log"
+# Reference: nom (in-range TEST, 2 s).
+OUT="$ALLIN_DATA/${ID}__nom.npz"
+LINE=$(nice -n 15 $PY "$REPO/logs/controller/ctrl83/score_cell.py" "$ID" nom "$OUT" 2>&1 | tee -a "$LOG" | tail -1)
+echo "$LINE"
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) N84 MLP $ID cell nom (reference; TEST, report-only, ABI $ABI): $LINE" >> "$SHARED/ctrl48/runs.log"

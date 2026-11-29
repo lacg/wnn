@@ -89,7 +89,7 @@ fn ctrl84_mlp_forward_cpu_gpu_bit_identical()
 		return;
 	};
 	let n = 384usize;
-	for (hidden, act, seed) in [(vec![64usize, 64], MlpAct::Relu, 1u64), (vec![615, 615], MlpAct::Relu, 2), (vec![32], MlpAct::Relu, 3)]
+	for (hidden, act, seed) in [(vec![64usize, 64], MlpAct::Relu, 1u64), (vec![574, 574], MlpAct::Relu, 2), (vec![32], MlpAct::Relu, 3)]
 	{
 		let w = 0.6 / (*hidden.iter().max().unwrap() as f32).sqrt();
 		let h = random_head(24, &hidden, act, w, 0.5, seed);
@@ -316,7 +316,7 @@ fn ctrl84_bench_per_decision_cost()
 	let reps = 2000usize;
 	let mut rng = SmallRng::seed_from_u64(9);
 	let x: Vec<f32> = (0..24).map(|_| rng.gen_range(-1.0f32..1.0)).collect();
-	for (name, hidden) in [("a 2x64", vec![64usize, 64]), ("b 2x615", vec![615, 615])]
+	for (name, hidden) in [("a 2x64", vec![64usize, 64]), ("b 2x574", vec![574, 574])]
 	{
 		let h = random_head(24, &hidden, MlpAct::Relu, 0.1, 0.5, 5);
 		let mut out = [0.0f32; 4];
@@ -351,7 +351,7 @@ fn ctrl84_bench_per_decision_cost()
 		eprintln!("[ctrl84-bench] {label}: {us:.2} µs per 10-tick decision window (1 decision + 9 holds)");
 	};
 	time_decisions(&mut c, &format!("WNN lookup (256 neurons x 24 bits, {WNN_KEYS} keys)"));
-	for hidden in [vec![64usize, 64], vec![615, 615]]
+	for hidden in [vec![64usize, 64], vec![574, 574]]
 	{
 		let mut m = c.clone();
 		m.set_mlp_head_core(random_head(m.num_features(), &hidden, MlpAct::Relu, 0.1, 0.5, 6)).unwrap();

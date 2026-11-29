@@ -4,21 +4,21 @@ the VAL units, and save the selected head for the TEST scorer. Prereg: docs/ctrl
   mlp_baseline.py --arm a|b --seed N [--hp all|i,j] [--dry-run] [--rounds R --episodes E --folds K]
                   [--val-units U] [--val-episodes V] [--device auto|mps|cpu] [--out-dir DIR]
 
-Pairing: the MLP for seed N trains under the l2bnmw sN run's OWN argv (parsed from its .out header;
-l2bnmw = the adopted base, Luiz 28/11): the same EpisodeConfig (cf21, L4C weather, nominal-mass anchor,
-specific-force IMU, rotor drag) and the same TRAINING spread (wear +-30 % per episode and plant lag
-T_e ~ U(0.15, 0.30) s on every DAgger rollout + per-round eval — packed_train_config carries them —
-and on the trainer evaluator's search pools, train_spread=True as phased_ga's; the VAL / TEST pools
-keep the preset wear +-20 % and lag 0.20 s, exactly as the WNN's), mlp_ids.check_base_train refuses
-any other parse; the same trainer config (ControllerEvaluator.packed_train_config:
-mpcof teacher, rounds x episodes, tilt curriculum 8->30 deg, gate off, checkpoint rule), the same CRN
-training fold seeds (train_seed*100 + k, k < 5, accumulated) and the same feature layout (the
-winner's spec). No GA. Per pre-declared HP config: train, then score on the run's 20 VAL units
-(the stage-select units, same evaluator construction as TEST). Selection (lexicographic, VAL only):
-fewest fails, then lowest mean err, then lowest steady. The TEST units are never touched here —
-run_mlp.sh scores the selected head once through ctrl83/score_cell.py.
+Pairing: the MLP for seed N trains under the l2bnm sN run's OWN argv (parsed from its .out header;
+l2bnm = l2b + --anchor-mass nominal = the base, reverted by Luiz 28/11): the same EpisodeConfig (cf21,
+L4C weather, nominal-mass anchor, specific-force IMU, rotor drag) and NO training spread (l2bnm flew
+none: training, search, VAL and TEST all fly the preset wear +-20 % and lag 0.20 s);
+mlp_ids.check_base_train refuses a parse with any training range set. The trainer evaluator is built
+train_spread=True as phased_ga's search evaluator (a no-op with no range set: byte-identical calls).
+The same trainer config (ControllerEvaluator.packed_train_config: mpcof teacher, rounds x episodes,
+tilt curriculum 8->30 deg, gate off, checkpoint rule), the same CRN training fold seeds
+(train_seed*100 + k, k < 5, accumulated) and the same feature layout (the winner's spec). No GA.
+Per pre-declared HP config: train, then score on the run's 20 VAL units (the stage-select units,
+same evaluator construction as TEST). Selection (lexicographic, VAL only): fewest fails, then lowest
+mean err, then lowest steady. The TEST units are never touched here — run_mlp.sh scores the selected
+head once on all-in (ctrl83/allin.py, 120 s, PRIMARY) and once on nom (ctrl83/score_cell.py, reference).
 
-Writes (out-dir, default ctrl84/data): mlp<arm>_s<N>__hp<i>.npz per config, mlp<arm>_s<N>.npz = the
+Writes (out-dir, default mlp_ids.DATA): mlp<arm>_s<N>__hp<i>.npz per config, mlp<arm>_s<N>.npz = the
 selected head, mlp<arm>_s<N>__val.json = the VAL table + selection + timings.
 """
 import argparse, itertools, json, math, os, sys, time
@@ -46,7 +46,7 @@ def log(msg):
 
 
 def load_pair(seed: int):
-	"""(tag, args, ec0, spec, seeds) of the paired l2bnmw sN run."""
+	"""(tag, args, ec0, spec, seeds) of the paired l2bnm sN run."""
 	import cells as C
 	import ctrl_gap_student_trace as T
 	from wnn.control import phased_ga as P
@@ -134,9 +134,8 @@ def main():
 	    f"{param_count(nf, hidden, spec.num_motors)} params | train folds {fold_seeds} | "
 	    f"VAL {len(units)} units {units[0]}..{units[-1]} x {v_eps} eps | HP {hps} of {len(HP_GRID)}"
 	    + (" | SMOKE (shrunk; not a cohort result)" if smoke else ""))
-	log(f"  training spread (= {M.BASE_ARM}): anchor {spread['anchor_mass']} | wear +-{ec0.train_asym_mag():.2f} | "
-	    f"lag U{tuple(spread['train_motor_lag_range'])} s | VAL/TEST preset wear +-{float(ec0.disturbance.motor_asym_mag):.2f}, "
-	    f"lag {float(ec0.motor_lag_s):.2f} s")
+	log(f"  training conditions (= {M.BASE_ARM}): anchor {spread['anchor_mass']} | training spread {spread['spread']} | "
+	    f"train/VAL/TEST plant wear +-{float(ec0.disturbance.motor_asym_mag):.2f}, lag {float(ec0.motor_lag_s):.2f} s")
 	if o.dry_run:
 		for i in hps:
 			log(f"  hp{i}: {HP_GRID[i]} batch {BATCH}")
