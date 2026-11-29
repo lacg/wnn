@@ -13,5 +13,8 @@
  "fails": 20,
  "abi": 70,
  "wall_s": 470.7,
- "gate": "probe gate ok"
+ "gate": "probe gate ok",
+ "pos_ok": 12.300282273890089,
+ "episodes_ok": 3480,
+ "pos_ok_method": "prefix differencing (allin_pos.py)"
 }
