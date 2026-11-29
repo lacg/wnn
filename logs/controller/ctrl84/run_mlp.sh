@@ -21,7 +21,7 @@
 # scorer. Never runs wnn.control.phased_ga as a process (argv); the run is a plain python driver.
 set -euo pipefail
 ARM=${1:?arm a|b|c}; SEED=${2:?seed 1..5}; DRY=${3:-}
-case $ARM in a|b) H=${CTRL84_ALLIN_H:-120};; *) H=${CTRL84_ALLIN_H:-10};; esac
+H=${CTRL84_ALLIN_H:-10}   # all-in 10 s = THE standard for every arm (29/11 00:05 EST: the 120 s read for b was single-threaded, hours per seed, and no longer reported)
 HERE=${0:A:h}
 REPO=${HERE:h:h:h}
 SHARED=/Users/lacg/wnn/logs/controller
