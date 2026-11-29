@@ -15,7 +15,11 @@ column per pair, "ΔX−Y err/steady/pos", for any two arms (e.g. --delta 'D+F:D
 Label arms by their recipe (D, D+F, Y, Y+F), never a bare "B" that means different bases in different tables.
 
 EXPERIMENT SOURCE (Luiz 28/11 evening: ONE experiment, ONE table) — THE standard controller table:
-  ctrl_seed_table.py --experiment all-in --horizon 120
+  ctrl_seed_table.py --experiment all-in                 (= --horizon 10, THE standard since 28/11 ~22:00 EST)
+  ctrl_seed_table.py --experiment all-in --horizon 50    ENDURANCE check (RAPTOR 2025, 50 s) — FINAL WINNERS ONLY
+  ctrl_seed_table.py --experiment all-in --horizon 120   history (the 28/11 120 s caches; not shown by default)
+The standard horizon is 10 s (Molchanov 2019, Crazyflie, 10 s hover; the literature spans 5-50 s: Zhang 2022 5 s,
+L1Quad 2023 5 s, RAPTOR 2025 50 s). Any other horizon prints as "all-in + <H> s".
 Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
 logs/controller/ctrl83/allin.py), NOT the runs.log TEST END lines; cells / min still come from runs.log. Rows: the MPCOF
 eq-info reference on top, the WNN arms (default l2bnm, l2bnmi, l2bnmr, l2bnmri, l2bnmp; legacy l2b only with --legacy-l2b; --arm
@@ -51,9 +55,11 @@ UNIT = {"stable": "%", "err": "°", "steady": "°", "pos": "m", "fails": f"/{UNI
 EXP_COLUMNS = ("stable", "err", "steady", "pos", "pos_ok", "fails") + TIEBREAK
 EXP_HEAD = {"pos": "pos m (all eps)", "pos_ok": "pos m (non-failed eps)"}
 ALLIN_DATA = REPO / "logs/controller/ctrl83/data"
+ENDURANCE_H = 50.0  # all-in at 50 s (RAPTOR 2025): the endurance check, FINAL WINNERS ONLY, never a normal arm
 # Human-facing experiment names (Luiz 28/11): the internal cell id stays `all` (cells.py, the flying driver uses it);
-# every label says "all-in", a variant "all-in + <what differs>". The default horizon is the experiment's own.
-EXPERIMENTS = {"all-in": dict(cell="all", horizon=120.0, units=35, eps=100,
+# every label says "all-in", a variant "all-in + <what differs>". The default horizon is the experiment's own: 10 s
+# (Luiz 28/11 ~22:00 EST; Molchanov 2019 10 s hover). 50 s = the endurance check (RAPTOR 2025), final winners only.
+EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 	desc="every perturbation drawn per episode: loss-only wear U(0.64,1.00) · mass ±38% · lag U(0.16,0.24) s · "
 	"noise ×1.2 · inertia ±20% · latency 8–12 ms · T/W ≥ 1.44 (resampled)")}
 # l2bnmi / l2bnmr: s1-s2 (i) / s1 (r) flown on ABI 70, the rest re-flown on ABI 73 (CTRL-94; v73 is flag-off
@@ -66,7 +72,8 @@ REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
 # CTRL-84 MLP baseline (logs/controller/ctrl84/mlp_ids.py ARMS): controller ids mlp<arm>_s<N>, seed N paired with
 # l2bnm sN; scored on all-in by ctrl83/allin.py score mlp<arm>_sN (summary tag None, so it never shadows a WNN row).
-MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574"))
+MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574 (= WNN 4 B/key size)"),
+	("c", "MLP (c) 2×366 (= WNN compact size)"))
 
 
 def floor_to(x: float, digits: int) -> float:
@@ -371,8 +378,10 @@ def single_row(label, d, ncols):
 
 def experiment_header(name, horizon):
 	e = EXPERIMENTS[name]
-	return "experiment: %s, %g s, %d units × %d eps = %d eps per controller (TEST, CF2.1); %s" % (
-		experiment_label(name, horizon), horizon, e["units"], e["eps"], e["units"] * e["eps"], e["desc"])
+	role = {e["horizon"]: "THE standard", ENDURANCE_H: "ENDURANCE check, final winners only",
+		120.0: "history: the 28/11 120 s caches"}.get(horizon, "variant")
+	return "experiment: %s, %g s (%s), %d units × %d eps = %d eps per controller (TEST, CF2.1); %s" % (
+		experiment_label(name, horizon), horizon, role, e["units"], e["eps"], e["units"] * e["eps"], e["desc"])
 
 
 def main_experiment(a):
@@ -401,7 +410,7 @@ def main():
 	ap.add_argument("--arm", action="append", help="LABEL=regex-on-tag with {s} (required without --experiment)")
 	ap.add_argument("--seeds", help="e.g. 1-10 or 1,3,5 (default 1-3 with --experiment)")
 	ap.add_argument("--experiment", choices=tuple(EXPERIMENTS), help="score source: the cached experiment, not END lines")
-	ap.add_argument("--horizon", type=float, help="episode seconds of the experiment (default: the experiment's own, 120)")
+	ap.add_argument("--horizon", type=float, help="episode seconds of the experiment (default: the experiment's own, 10 = THE standard; 50 = endurance, final winners only; 120 = the 28/11 history caches)")
 	ap.add_argument("--legacy-l2b", action="store_true", help="with --experiment: add the legacy l2b arm")
 	ap.add_argument("--style", choices=("box", "pair", "arms"), default="box")
 	ap.add_argument("--ref", action="append", default=[], help="LABEL=stable,err,steady,pos,fails (one value, all arms)")

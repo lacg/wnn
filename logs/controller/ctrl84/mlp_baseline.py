@@ -1,7 +1,7 @@
 """CTRL-84 driver: DAgger-train the MLP baseline for ONE (size, seed), select its hyperparameters on
 the VAL units, and save the selected head for the TEST scorer. Prereg: docs/ctrl84_mlp_baseline_prereg.md.
 
-  mlp_baseline.py --arm a|b --seed N [--hp all|i,j] [--dry-run] [--rounds R --episodes E --folds K]
+  mlp_baseline.py --arm a|b|c --seed N [--hp all|i,j] [--dry-run] [--rounds R --episodes E --folds K]
                   [--val-units U] [--val-episodes V] [--device auto|mps|cpu] [--out-dir DIR]
 
 Pairing: the MLP for seed N trains under the l2bnm sN run's OWN argv (parsed from its .out header;

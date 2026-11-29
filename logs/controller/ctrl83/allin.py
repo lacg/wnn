@@ -3,16 +3,18 @@
 all-in = cell `all` of cells.py (Amendment 5; the internal id stays `all` so the flying CTRL-91b driver and
 run_grid.py keep working). Every perturbation is drawn at once, per episode: loss-only wear U(0.64, 1.00), mass
 ±38 %, plant lag T_e ~ U(0.16, 0.24) s, sensor noise x1.2, inertia ±20 %, control latency 8-12 ms, T/W >= 1.44 floor
-with pool resampling. Default horizon 120 s (steps_per_episode only, no Rust change; the ctrl93 long-flight probe
-showed this). 35 TEST units x 100 episodes = 3500 episodes per controller. A variant is "all-in + <what differs>"
+with pool resampling. Default horizon 10 s = THE standard (Luiz 28/11 ~22:00 EST; Molchanov 2019, Crazyflie 10 s
+hover; literature 5-50 s: Zhang 2022 5 s, L1Quad 2023 5 s, RAPTOR 2025 50 s). steps_per_episode only, no Rust change.
+--horizon 50 = the ENDURANCE check (RAPTOR), FINAL WINNERS ONLY, never a normal arm. The 120 s caches (28/11) stay as
+history and are not shown by default. 35 TEST units x 100 episodes = 3500 episodes per controller. A variant is "all-in + <what differs>"
 (e.g. "all-in + 2 s" = the ctrl83 2 s caches).
 
-  allin.py score <controller> [--horizon 120]   score one controller (skips when its cache exists)
-  allin.py run [--horizon 120] [--controllers k1,k2] [--streams 3]   score the standard set, resumable
+  allin.py score <controller> [--horizon 10]    score one controller (skips when its cache exists)
+  allin.py run [--horizon 10]  [--controllers k1,k2] [--streams 3]   score the standard set, resumable
   allin.py tag <run tag | controller id>        print the controller id (for allin_after_end.sh)
 
 controller = a cells.py id: l2bnm_sN / l2bnmi_sN / l2bnmr_sN / wnn_sN (legacy l2b) | mpcofA | pid | lqi | mpcofB
-             | mlpa_sN / mlpb_sN (CTRL-84 MLP baseline, ctrl84/mlp_ids.py: the VAL-selected head on the paired
+             | mlpa_sN / mlpb_sN / mlpc_sN (CTRL-84 MLP baseline, ctrl84/mlp_ids.py: the VAL-selected head on the paired
                l2bnm sN run's plant, the same long_score.py call + gates; summary tag = None, paired = the WNN tag).
 Env: CTRL84_SITE is PREPENDED to the scorer's PYTHONPATH (an UNPACKED wheel, e.g. ABI 71 beside the installed
 one; never installed); the src tree is THIS checkout's. ALLIN_DATA overrides the cache dir (default ./data).
@@ -173,7 +175,8 @@ def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("cmd", choices=("score", "run", "tag", "lane"))
 	ap.add_argument("what", nargs="*")
-	ap.add_argument("--horizon", type=float, default=120.0)
+	ap.add_argument("--horizon", type=float, default=10.0,
+	                help="episode seconds: 10 = THE standard; 50 = endurance, final winners only; 120 = 28/11 history")
 	ap.add_argument("--controllers", default=",".join(STANDARD_WNN + RIVAL_IDS))
 	ap.add_argument("--streams", type=int, default=3)
 	o = ap.parse_args()

@@ -1,0 +1,20 @@
+{
+ "controller": "l2bnm_s1",
+ "tag": "C-S2-d_wposx2_a66_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnm_full_s1",
+ "experiment": "all-in",
+ "cell": "all",
+ "horizon_s": 10.0,
+ "units": 35,
+ "episodes": 3500,
+ "stable": 100.0,
+ "err": 0.9592994591143403,
+ "steady": 1.0190610608064181,
+ "pos": 0.5044930994281759,
+ "fails": 0,
+ "abi": 73,
+ "wall_s": 44.3,
+ "gate": "probe gate ok",
+ "pos_ok": 0.5044930994281759,
+ "episodes_ok": 3500,
+ "pos_ok_method": "0 fails: pos_ok == pos"
+}

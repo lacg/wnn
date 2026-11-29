@@ -28,6 +28,27 @@ Driver `logs/controller/ctrl84/run_mlp.sh`.
    The MLP is read against it alongside the paired WNN.
 4. **Arm (b) is re-derived from l2bnm's TRUE keys: 2 × 574** (r70's 2 × 615 matched l2bnmw).
 
+**Amendment std10 + (c) (Luiz 28/11 ~22:00 EST; (a) / (b) were mid-campaign, unchanged):**
+1. **The standard read is all-in at 10 s** (same cell `all`, same 35 TEST units × 100 episodes; only the horizon
+   changes). Rationale: Molchanov 2019 (Crazyflie, 10 s hover); the literature spans 5–50 s (Zhang 2022 5 s,
+   L1Quad 2023 5 s, RAPTOR 2025 50 s). Every verdict below that says "all-in 120 s" now reads **all-in 10 s**.
+   The 120 s caches stay as history (`--horizon 120`), not shown by default. All-in at **50 s** (RAPTOR) is the
+   ENDURANCE check, for FINAL WINNERS ONLY, never a normal arm (`--horizon 50`; not scheduled).
+   - (a) / (b) keep the 120 s read the in-flight campaign was launched with (`run_mlp.sh` a|b default 120); their
+     10 s standard read is a separate `allin.py score mlp{a,b}_sN` (default `--horizon 10`) after the campaign.
+   - (c) and anything new score at 10 s directly (`run_mlp.sh` default for every arm but a / b).
+2. **New arm (c) = compact-memory matched, EQUAL MEMORY: 2 × 366.** Derived the way (b) was, but against the
+   WNN's compact pef64 encoding instead of 4 B per TRUE key: l2bnm s1/s2/s3 `bytes_pef64` = 511,760 / 632,932 /
+   593,096 B (`experiments/h743_keys.json`), mean 579,262.7 B → / 4 B = 144,815.7 fp32 params. params(h) =
+   h² + 30 h + 4 (24 features, 4 motors) → **2 × 366 = 144,940 params = 579,760 B** (+0.09 %; 2 × 365 =
+   144,179, −0.44 %). One size for all seeds.
+   - **(b) = matched to the loose 4 B/key size** (1.387 MB ≈ 2.4× the compact one); **(c) = matched to the compact
+     size, equal memory.**
+   - (c) flies seeds 1–3 AFTER the a/b loop: `logs/controller/ctrl84/after_ab_then_c.sh` waits for
+     "CTRL-84 MLP campaign DONE" in ctrl48/runs.log, re-scores (a)/(b) at 10 s, runs `run_mlp.sh c 1..3`, and logs
+     "CTRL-84 MLP (c) DONE". Same HP grid, VAL selection, gates and pairing as (a) / (b).
+   - The standard table carries a row "MLP (c) 2×366 (= WNN compact size)".
+
 **Amendment r73-fair (28/11, after an independent review; the campaign was stopped and every MLP payload
 flown before it is VOID — `logs/controller/ctrl84/void/`; no cohort result existed yet):**
 1. **Standardisation is refit, not frozen (the MLP was disadvantaged).** Before: shift/scale were fixed
@@ -108,9 +129,10 @@ Not equal by construction:
 |---|---|---|---|---|---|
 | (a) | 2 × 64, ReLU | 6,020 | 24.3 kB | 6.2 kB | 5,912 |
 | (b) | 2 × 574, ReLU | 346,700 | 1.387 MB | 347 kB | 345,572 |
+| (c) | 2 × 366, ReLU | 144,940 | 0.580 MB | 145 kB | 144,228 |
 
 Bytes include the 2 × 24 standardisation floats: (a) 24,272 B fp32 / 6,212 B int8; (b) 1,386,992 B fp32 /
-346,892 B int8. MACs include the 24 standardisation multiplies.
+346,892 B int8; (c) 579,952 B fp32 / 145,132 B int8. MACs include the 24 standardisation multiplies.
 
 **"Matched" for (b) = fp32 weight bytes ≈ the WNN's table bytes.**
 - The l2bnm winners hold **296,260 / 386,398 / 356,077 TRUE keys** (s1/s2/s3; `experiments/h743_keys.json`,
@@ -126,6 +148,9 @@ Bytes include the 2 × 24 standardisation floats: (a) 24,272 B fp32 / 6,212 B in
 - **Disclosure (Amendment r73-fair):** the 1.385 MB is the WNN at 4 B per TRUE key. Its compact pef64
   encoding is 0.512 / 0.633 / 0.593 MB (`experiments/h743_keys.json`), so (b) is ~2.4× the WNN's most
   compact form — generous to the MLP.
+
+**"Matched" for (c) = fp32 weight bytes ≈ the WNN's COMPACT pef64 bytes (equal memory; Amendment std10 + (c)).**
+- mean `bytes_pef64` 579,262.7 B / 4 B = 144,815.7 params → 2 × 366 = 144,940 (+0.09 %); 2 × 365 = 144,179 (−0.44 %).
 
 ## Seeds and pairing
 
@@ -170,13 +195,14 @@ on the 35 CF2.1 TEST units 99990101..135 × 100 episodes.
   - the MPCOF eq-info ref row on top
   - the WNN l2bnm row per seed
   - the rivals
-  - MLP (a) 2×64 and MLP (b) 2×574, per seed with their own μ / Σ
+  - MLP (a) 2×64, MLP (b) 2×574 (= WNN 4 B/key size) and MLP (c) 2×366 (= WNN compact size), per seed with
+    their own μ / Σ
 
 ## Hypotheses (decision rule, Luiz's usual whole-vector reading)
 
 All verdicts are judged on **all-in 120 s**. The same check on `nom` is reported as a reference row,
 not a verdict. The noise yardstick is l2bnm's own seed-to-seed SD on all-in 120 s (s1–s3).
-- **H1 (parity at no multiplies):** the WNN is within noise of the MLP. For each of arm (a) and arm (b),
+- **H1 (parity at no multiplies):** the WNN is within noise of the MLP. For each of arm (a), (b) and (c),
   on all-in, err and steady differ by less than that SD in mean over the paired seeds, and fails are not
   worse by more than 2 in total.
 - **H2 (MLP clearly ahead → feasibility framing):** on all-in, the MLP is better on err OR steady on
@@ -192,6 +218,7 @@ not a verdict. The noise yardstick is l2bnm's own seed-to-seed SD on all-in 120 
 | WNN l2bnm | 0 | ~0 (384 threshold compares, 256 × 24-bit address gathers, vote count) | ≈ 256 neurons × ~11 binary-search probes × 4 B ≈ 11 kB of a 1.4 MB table | 5.99 per 10-tick window (whole controller, 346k random keys) |
 | MLP (a) | 5,912 | 6,020 | 24.3 kB | 2.37 forward; 3.16 per window |
 | MLP (b) | 345,572 | 346,700 | 1.39 MB | re-measure at 2 × 574 (2 × 576: 260.96 forward; 270.08 per window) |
+| MLP (c) | 144,228 | 144,940 | 0.58 MB | not yet measured (2 × 366) |
 
 Measured 28/11 (release, nice 15, the box loaded by the IDS worker).
 - The (b) row is re-measured at 2 × 574 by the same bench before the cohort.

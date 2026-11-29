@@ -1,8 +1,8 @@
 """all-in: pos over the NON-FAILED episodes (Luiz 29/11: failed episodes drift metres away and inflate the all-episodes
 mean). REPORT-ONLY. Adds `pos_ok` (+ `episodes_ok`) to data/<k>__all__<H>s.json; the all-episodes `pos` is unchanged.
 
-  allin_pos.py <controller> [--horizon 120] [--part i/N]   (rivals: N parallel parts, then `--merge`)
-  allin_pos.py <controller> --merge [--horizon 120]
+  allin_pos.py <controller> [--horizon 10] [--part i/N]   (rivals: N parallel parts, then `--merge`)
+  allin_pos.py <controller> --merge [--horizon 10]
 
 No scorer has a per-episode pos output, and a single-episode re-issue would fly another weather (the weather is keyed
 on the SLOT index, dist_seed + e). So: PREFIX DIFFERENCING on the scored call (the score_cell.rival_episodes method).
@@ -159,7 +159,7 @@ def merge(k, h):
 def main():
 	ap = argparse.ArgumentParser()
 	ap.add_argument("controller")
-	ap.add_argument("--horizon", type=float, default=120.0)
+	ap.add_argument("--horizon", type=float, default=10.0)  # THE standard (Luiz 28/11); 50 = endurance, final winners only
 	ap.add_argument("--part", default="0/1")
 	ap.add_argument("--merge", action="store_true")
 	o = ap.parse_args()
