@@ -162,3 +162,19 @@ of CTRL-98 (`..._a73_..._gt_l2bnmi_full_s{4,5}`), so they start only after CTRL-
 controller runs (waiter `ctrl97/wait_then_iz45.sh`; a CTRL-98 abort or hold -> `Q97b HOLD`, nothing starts). Each END:
 all-in 10 s + the latency curve, as for s1-s3. Read at n = 5: the same vector vs l2bnmi sN (err / steady / pos both
 ways / fails), values shown; adoption is Luiz's call. The MLP rows stay at n = 3 (their seeds pair with s1-s3).
+
+## Amendment 3 (29/11/2026 ~17:40 EST, before any flight): the stacked arm l2bnmpiz
+
+Luiz: "agreed, let's stack a n=3 with it and if it goes well and closer to the others, line up an n=5 right after".
+**l2bnmpiz** = l2bnmi + the six l2bnmiz domain-randomisation flags + the two l2bnmpi teacher flags
+(`--teacher-privileged --teacher-drop-infeasible`). Hypothesis: l2bnmiz (randomised training plant) and l2bnmpi (labels
+from a teacher that knows the true plant) reach the same position gain by different routes; with both, the privileged
+teacher labels each randomised episode for ITS plant, so the gains may stack and the attitude cost of either may shrink.
+Same driver (`ctrl97/queue_iz.sh`), same checks; the resolver must move ONLY the train/new66 tokens (as l2bnmiz) and
+the priv token (as l2bnmpi). References = the flown l2bnmi sN. Starts after the l2bnmiz s4-s5 queue (waiter
+`ctrl97/wait_then_pz.sh`). Each END: all-in 10 s + the latency curve.
+
+**Auto-continue rule (fixed now, mechanical, `ctrl97/stack_rule.py`):** after s1-s3, fly s4 and s5 iff l2bnmpiz is no
+worse than the WORSE of its two parents (l2bnmiz, l2bnmpi) on every column mean over s1-s3 (err, steady, pos all eps,
+pos non-failed eps) AND its total fails <= the worse parent's total + 1. Otherwise it stops at n = 3 ('Q97c STOP').
+Adoption is a separate decision, Luiz's, on the whole vector vs l2bnmi.

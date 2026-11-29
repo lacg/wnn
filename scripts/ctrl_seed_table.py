@@ -69,7 +69,7 @@ EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 DEFAULT_ARMS = (("l2bnmi (base)", r"_a7[03]_.*_gt_l2bnmi_full_s{s}$"), ("l2bnmpi", r"_a73_.*_gt_l2bnmpi_full_s{s}$"),
 	("l2bnmp", r"_a73_.*_gt_l2bnmp_full_s{s}$"), ("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"),
 	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"),
-	("l2bnmiz (DR)", r"_a73_.*_gt_l2bnmiz_full_s{s}$"))
+	("l2bnmiz (DR)", r"_a73_.*_gt_l2bnmiz_full_s{s}$"), ("l2bnmpiz (DR+priv)", r"_a73_.*_gt_l2bnmpiz_full_s{s}$"))
 LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
 REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))

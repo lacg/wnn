@@ -21,7 +21,7 @@ L=${Q97_L:-$SAVE}
 RUNS=$L/runs.log
 VENV=/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv
 ABI=73
-ALL_ARMS="l2bnmiz"
+ALL_ARMS="l2bnmiz l2bnmpiz"
 QUEUE=${Q97_QUEUE:-l2bnmiz:1 l2bnmiz:2 l2bnmiz:3}
 DRY=${Q97_DRY:-0}
 PREREG=docs/ctrl97_mlp_fairness_prereg.md
@@ -55,6 +55,7 @@ flags_of()
 {
 	case "$1" in
 		l2bnmiz) echo "$DR_FLAGS";;
+		l2bnmpiz) echo "$DR_FLAGS --teacher-privileged --teacher-drop-infeasible";;
 		*) echo "";;
 	esac
 }
@@ -62,11 +63,13 @@ tok_of()
 {
 	case "$1" in
 		l2bnmiz) echo "$REF_TOK";;
+		l2bnmpiz) echo "ileak 0.9995 0.9995 rerr None 7 priv privileged+drop_infeasible";;
 	esac
 }
 what_of()
 {
 	case "$1" in
+		l2bnmpiz) echo "l2bnmi + domain randomisation (the six l2bnmiz flags) + the PRIVILEGED allocation teacher (the two l2bnmpi flags): do the two routes to the position gain stack (CTRL-97 Amendment 3; all-in 10 s vs l2bnmi, auto-continue to s4-s5 only if no worse than the worse parent on every column)";;
 		l2bnmiz) echo "l2bnmi (THE base) + domain randomisation over the all-in ranges (the six ABI-70 training-only flags, latency 8-12 ms included; identical to the DR MLPs): the WNN counterpart of the DR-trained MLP, so both learners get the same treatment (CTRL-97; all-in 10 s vs l2bnmi + the latency curve)";;
 	esac
 }
@@ -134,7 +137,7 @@ build()
 	case "$vr" in "OK $((31337000 + s)) "*" dense_hold lag 0.2 None test-wear 0.2 | anchor nominal nominal | train per_episode:0.2 fixed - - | $REF_TOK | $CALIB | new66 off | 5 35 99990101 99990135 | "*) ;;
 		*) abort "$ref: l2bnmi s$s does not resolve to the l2bnmi base: $vr";; esac
 	want=${vr/| $REF_TOK |/| $(tok_of $arm) |}
-	case "$want" in *"| $REF_TOK |"*) ;; *) abort "$ref: the reference lever tokens are not '$REF_TOK'";; esac
+	case "$vr" in *"| $REF_TOK |"*) ;; *) abort "$ref: the reference lever tokens are not '$REF_TOK'";; esac
 	case "$want" in *"$REF_TRAIN"*"$REF_NEW"*) ;; *) abort "$ref: the reference train / new66 tokens are not '$REF_TRAIN' / '$REF_NEW'";; esac
 	want=${want/"$REF_TRAIN"/"$ARM_TRAIN"}; want=${want/"$REF_NEW"/"$ARM_NEW"}
 	[ "$v" = "$want" ] || abort "$tag: phased_ga refuses / mis-resolves the arm (want '$want'): $v"
@@ -144,7 +147,7 @@ allin()
 	local tag=$1 arm=$2 out rc r p
 	out=$(cd $ROOT && nice -n 15 logs/controller/ctrl83/allin_after_end.sh $tag 2>&1)
 	rc=$?
-	r=$(echo "$out" | grep -E "^│ $arm +│" | head -1 | tr -s ' ')
+	r=$(echo "$out" | grep -E "^│ $arm( \([^)]*\))? +│" | head -1 | tr -s ' ')
 	p=$(echo "$out" | grep '^\[allin-pos\]' | tail -1 | cut -c1-300)
 	if [ $rc -eq 0 ]; then
 		log "Q97 ALLIN $tag (all-in 10 s) rc=0: $r ${p:+| $p}"
@@ -154,14 +157,15 @@ allin()
 }
 curve()
 {
-	local tag=$1 s=$2 ms out rc line=""
+	local tag=$1 s=$2 ms out rc line="" a
+	a=${tag##*_gt_}; a=${a%_full_s*}
 	for ms in 0 2 4 6 8 10 12; do
-		out=$(cd /tmp && PYTHONPATH=$PP RAYON_NUM_THREADS=1 nice -n 15 $VENV/bin/python $ROOT/logs/controller/ctrl97/score97.py curve l2bnmiz_s$s $ms 2>&1)
+		out=$(cd /tmp && PYTHONPATH=$PP RAYON_NUM_THREADS=1 nice -n 15 $VENV/bin/python $ROOT/logs/controller/ctrl97/score97.py curve ${a}_s$s $ms 2>&1)
 		rc=$?
-		[ $rc -eq 0 ] || { log "Q97 CURVE FAIL l2bnmiz_s$s ${ms} ms rc=$rc: $(echo "$out" | tail -2 | tr '\n' ' ' | cut -c1-400)"; continue; }
+		[ $rc -eq 0 ] || { log "Q97 CURVE FAIL ${a}_s$s ${ms} ms rc=$rc: $(echo "$out" | tail -2 | tr '\n' ' ' | cut -c1-400)"; continue; }
 		line="$line ${ms}ms:$(echo "$out" | grep '^\[ctrl97\]' | tail -1 | grep -oE 'fails [0-9]+' | cut -d' ' -f2)f/$(echo "$out" | grep '^\[ctrl97\]' | tail -1 | grep -oE 'err [0-9.]+' | cut -d' ' -f2)"
 	done
-	log "Q97 CURVE l2bnmiz_s$s (fails/err deg per fixed latency, all-in levels, 10 s):$line"
+	log "Q97 CURVE ${a}_s$s (fails/err deg per fixed latency, all-in levels, 10 s):$line"
 }
 # --- preflight ---
 for e in $QUEUE; do
