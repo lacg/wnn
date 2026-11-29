@@ -18,7 +18,7 @@ EXPERIMENT SOURCE (Luiz 28/11 evening: ONE experiment, ONE table) — THE standa
   ctrl_seed_table.py --experiment all-in --horizon 120
 Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
 logs/controller/ctrl83/allin.py), NOT the runs.log TEST END lines; cells / min still come from runs.log. Rows: the MPCOF
-eq-info reference on top, the WNN arms (default l2bnm, l2bnmi, l2bnmr; legacy l2b only with --legacy-l2b; --arm
+eq-info reference on top, the WNN arms (default l2bnm, l2bnmi, l2bnmr, l2bnmri, l2bnmp; legacy l2b only with --legacy-l2b; --arm
 overrides), then the rivals as single rows (est-fed MPCOF, PID, LQI) and the MLP slot. A finished run whose all-in
 score is not cached yet prints "p" (run logs/controller/ctrl83/allin_after_end.sh <tag>).
 
@@ -56,8 +56,11 @@ ALLIN_DATA = REPO / "logs/controller/ctrl83/data"
 EXPERIMENTS = {"all-in": dict(cell="all", horizon=120.0, units=35, eps=100,
 	desc="every perturbation drawn per episode: loss-only wear U(0.64,1.00) · mass ±38% · lag U(0.16,0.24) s · "
 	"noise ×1.2 · inertia ±20% · latency 8–12 ms · T/W ≥ 1.44 (resampled)")}
-DEFAULT_ARMS = (("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"), ("l2bnmi", r"_a70_.*_gt_l2bnmi_full_s{s}$"),
-	("l2bnmr", r"_a70_.*_gt_l2bnmr_full_s{s}$"))
+# l2bnmi / l2bnmr: s1-s2 (i) / s1 (r) flown on ABI 70, the rest re-flown on ABI 73 (CTRL-94; v73 is flag-off
+# identical), so both tag patterns pair as one arm.
+DEFAULT_ARMS = (("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"), ("l2bnmi", r"_a7[03]_.*_gt_l2bnmi_full_s{s}$"),
+	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"),
+	("l2bnmp", r"_a73_.*_gt_l2bnmp_full_s{s}$"))
 LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
 REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
