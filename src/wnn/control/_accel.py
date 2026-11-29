@@ -227,7 +227,12 @@ import os
 # EpisodeConfig.search_jitter_kwargs() overrides it) and train_inertia_jitter=0.0 /
 # train_latency_ms=None on RewardGatedConfigPacked (EpisodeConfig.train_jitter_kwargs()).
 # Per-episode joint plant-inertia scale + command transport delay, drawn from the weather seed.
-EXPECTED_ABI = 70
+# ABI 71: reserved (the controller MLP branch; the two rebase at merge).
+# ABI 72 (28/11/2026, Luiz, CTRL-92; additive, default = ABI 70 bit-identical): the PRIVILEGED
+# DAgger teacher — teacher_privileged=False / teacher_drop_infeasible=False on
+# RewardGatedConfigPacked (EpisodeConfig.teacher_priv_kwargs()) and teacher_privileged=False /
+# episode_out=None on score_classical_baseline (the VAL probe of the teacher itself).
+EXPECTED_ABI = 72
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

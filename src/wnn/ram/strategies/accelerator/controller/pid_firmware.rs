@@ -389,6 +389,16 @@ impl RateStageFw
 		}
 	}
 
+	/// CTRL-92 (ABI 72): the per-axis force (N) a rate update on `rate_sp` / `gyro` would
+	/// hold, computed on a COPY — this loop does not move. The privileged teacher's
+	/// prediction of what its setpoint makes the inner loop command (privileged.rs).
+	pub(crate) fn predict_update(&self, rate_sp: [f64; 3], gyro: [f64; 3]) -> [f64; 3]
+	{
+		let mut c = *self;
+		c.update(rate_sp, gyro);
+		c.held
+	}
+
 	/// One 1 kHz sim tick: run the rate loop on the update ticks (`rate_sp` is
 	/// read only then), hold its per-axis force otherwise, and mix. `coll_dev` is
 	/// the collective as a pwm deviation from `hover_pwm()`, added uniformly to

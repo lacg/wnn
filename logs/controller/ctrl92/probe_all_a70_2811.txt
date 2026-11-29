@@ -1,0 +1,51 @@
+[ctrl92-probe] wheel ABI 72 | cells /tmp/ctrl92_ctrl83/cells.py | cell all_a70 floor None | VAL units [163226054, 163226055, 163226056, 163226057, 163226058, 163226059, 163226060, 163226061, 163226062, 163226063, 163226064, 163226065, 163226066, 163226067, 163226068, 163226069, 163226070, 163226071, 163226072, 163226073]
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+
+== A est-fed: fail% / mean err deg (normal MPCOF | PRIVILEGED) ==
+slice                            n          normal      privileged
+ALL                           2000    20.8%   4.75     7.0%   2.82
+eqT/W [0.00,1.00)                3     0.0%   3.74   100.0%  72.13
+eqT/W [1.00,1.25)              303    37.0%  10.59    26.1%   7.60
+eqT/W [1.25,1.44)              342    24.6%   4.63    11.4%   2.61
+eqT/W [1.44,1.60)              285    20.7%   3.90     3.9%   1.97
+eqT/W [1.60,2.00)              556    17.6%   3.74     1.3%   1.55
+eqT/W [2.00,9.00)              511    12.1%   2.95     0.0%   1.59
+unit min motor [0.6,0.7)       400    40.5%  10.60    16.5%   5.38
+unit min motor [0.7,0.8)       800    16.9%   3.43     5.6%   2.54
+unit min motor [0.8,0.9)       600    17.3%   3.39     4.0%   1.93
+unit min motor [0.9,1.5)       200     7.0%   2.44     2.0%   1.52
+yaw-sacrifice T/W < 1            0       n/a             n/a      
+
+== C oracle-fed: fail% / mean err deg (normal MPCOF | PRIVILEGED) ==
+slice                            n          normal      privileged
+ALL                           2000    11.8%   3.70     4.5%   2.26
+eqT/W [0.00,1.00)                3     0.0%   2.67   100.0%  71.84
+eqT/W [1.00,1.25)              303    26.1%   9.55    19.8%   6.65
+eqT/W [1.25,1.44)              342    13.5%   3.29     5.6%   1.96
+eqT/W [1.44,1.60)              285    12.3%   2.64     1.8%   1.37
+eqT/W [1.60,2.00)              556     7.6%   2.57     0.7%   1.07
+eqT/W [2.00,9.00)              511     6.5%   2.34     0.0%   1.22
+unit min motor [0.6,0.7)       400    28.5%   9.15    12.7%   4.64
+unit min motor [0.7,0.8)       800     8.4%   2.46     3.2%   1.98
+unit min motor [0.8,0.9)       600     7.5%   2.33     1.8%   1.42
+unit min motor [0.9,1.5)       200     4.5%   1.90     1.5%   1.11
+yaw-sacrifice T/W < 1            0       n/a             n/a      

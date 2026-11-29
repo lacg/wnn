@@ -1949,6 +1949,29 @@ impl AttitudeMpcOfRs
 		}
 	}
 
+	/// CTRL-92 (ABI 72): arm the PRIVILEGED cascade teacher for this episode
+	/// (CtbrMpcOf::arm_privileged). Refused without the cascade law.
+	pub(crate) fn ctbr_arm_privileged(&mut self, plant: &crate::privileged::TruePlant, anchor_pwm: Option<f64>) -> Result<(), String>
+	{
+		match self.ctbr.as_mut()
+		{
+			Some(c) => c.arm_privileged(plant, anchor_pwm),
+			None => Err("teacher_privileged: mpcof has no cascade law attached (needs the af_pid_* firmware rate loop)".into()),
+		}
+	}
+
+	/// The cascade label: [coll_dev, ctbr_rate] — or, once arm_privileged ran, the
+	/// privileged teacher's governed label (CTRL-92).
+	pub(crate) fn ctbr_label_full(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3], n_o: usize, coll_dev: f64) -> Result<[f64; 4], String>
+	{
+		if let Some(c) = self.ctbr.as_mut().filter(|c| c.privileged())
+		{
+			return Ok(c.label_privileged(q, gyro, target_rpy, n_o, coll_dev));
+		}
+		let r = self.ctbr_rate(q, gyro, target_rpy, n_o)?;
+		Ok([coll_dev, r[0], r[1], r[2]])
+	}
+
 	/// DAgger (ABI 39 fix, 06/11/2026): plan from the vehicle's REAL inner loop
 	/// (CtbrMpcOf::sync_inner). No-op without the cascade law.
 	pub(crate) fn ctbr_sync_inner(&mut self, real: &crate::pid_firmware::RateStageFw)
@@ -2358,7 +2381,8 @@ impl Teacher
 				[q[0] as f64, q[1] as f64, q[2] as f64, q[3] as f64],
 				[target_rpy[0] as f64, target_rpy[1] as f64, target_rpy[2] as f64],
 			),
-			Teacher::MpcOf(m) => m.ctbr_rate(q, gyro, target_rpy, outer_steps)?,
+			// CTRL-92: [coll_dev, rates] unless the privileged teacher is armed.
+			Teacher::MpcOf(m) => return m.ctbr_label_full(q, gyro, target_rpy, outer_steps, coll_dev),
 			Teacher::Pid(_) => return Err("CTBR teacher 'pid' needs the airframe's firmware cascade gains (the legacy single-loop PID has no attitude stage)".into()),
 			Teacher::Lqr(_) | Teacher::Mpc(_) | Teacher::Lqi(_) =>
 			{
@@ -2366,6 +2390,18 @@ impl Teacher
 			}
 		};
 		Ok([coll_dev, r[0], r[1], r[2]])
+	}
+
+	/// CTRL-92 (ABI 72): arm the PRIVILEGED teacher with this episode's TRUE plant
+	/// (privileged.rs). Only the mpcof cascade law has one; every other teacher is refused.
+	/// Call after reset() and after the episode's plant draw, every episode.
+	pub(crate) fn arm_privileged(&mut self, plant: &crate::privileged::TruePlant, anchor_pwm: Option<f64>) -> Result<(), String>
+	{
+		match self
+		{
+			Teacher::MpcOf(m) => m.ctbr_arm_privileged(plant, anchor_pwm),
+			_ => Err("teacher_privileged: only the mpcof cascade teacher (id 4) has a privileged law".into()),
+		}
 	}
 
 	/// DAgger on a cascade student: hand the teacher the inner rate loop that is

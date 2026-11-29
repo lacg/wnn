@@ -3568,6 +3568,29 @@ impl AttitudeSim
 
 	/// The actuator this plant flies (lag up/down + idle floor) — what every twin of
 	/// its filter is armed from.
+	/// CTRL-92 (ABI 72): the TRUE plant this episode flies, read-only — the privileged
+	/// teacher's knowledge (privileged.rs). Call AFTER the episode's plant draw (mass,
+	/// weather / wear, lag, inertia). Never read by any student or scorer path.
+	pub(crate) fn true_plant(&self) -> crate::privileged::TruePlant
+	{
+		let (factor, ts) = match self.dist.as_ref()
+		{
+			Some(d) => (d.motor_asym, if d.torque_scale_jitter != 0.0 { self.torque_scale } else { [1.0; 3] }),
+			None => ([1.0; 4], [1.0; 3]),
+		};
+		crate::privileged::TruePlant {
+			factor: factor.map(|v| v as f64),
+			mass: self.mass as f64,
+			actuator: self.actuator(),
+			inertia: self.inertia,
+			torque_scale: ts.map(|v| v as f64),
+			arm_length: self.arm_length,
+			k_drag: self.k_drag,
+			k_thrust: self.k_thrust as f64,
+			gravity: self.gravity as f64,
+		}
+	}
+
 	pub(crate) fn actuator(&self) -> crate::actuator_spec::ActuatorSpec
 	{
 		crate::actuator_spec::ActuatorSpec {
