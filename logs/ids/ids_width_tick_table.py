@@ -93,13 +93,14 @@ def mean_row(per_seed: list[list[dict]]) -> tuple:
 				cols[k].append("–")
 			continue
 		mean = lambda key: sum(d["raw"][key] for d in done) / len(done)  # noqa: E731
-		lo = min(d["raw"]["bits"][0] for d in done)
-		hi = max(d["raw"]["bits"][1] for d in done)
+		bb = [d["raw"]["bits"] for d in done if d["raw"].get("bits")]
+		lo = min(b[0] for b in bb) if bb else None
+		hi = max(b[1] for b in bb) if bb else None
 		cols["f1"].append("%.3f" % mean("f1"))
 		cols["fpr"].append("%.3f" % mean("fpr"))
 		cols["acc"].append("%.2f" % mean("acc"))
 		cols["size"].append("%.2fM/%d" % (mean("cells") / 1e6, round(mean("neurons"))))
-		cols["bits"].append(str(lo) if lo == hi else "%d-%d" % (lo, hi))
+		cols["bits"].append("?" if lo is None else (str(lo) if lo == hi else "%d-%d" % (lo, hi)))
 		cols["hours"].append("%.1f" % (sum(float(d["hours"]) for d in done) / len(done)))
 	label = "mean s%s (paired)" % ",".join(str(i + 1) for i in common) if common else "mean (none)"
 	return (label,) + tuple(" | ".join(cols[k]) for k in KEYS)
