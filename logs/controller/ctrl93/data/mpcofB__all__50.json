@@ -1,0 +1,32 @@
+{
+ "cell": "all",
+ "seconds": 50.0,
+ "rows": {
+  "A": {
+   "stable": 100.0,
+   "err": 0.482,
+   "steady": 0.627,
+   "pos": 0.332,
+   "fails": 0,
+   "episodes": 3500
+  },
+  "B": {
+   "stable": 100.0,
+   "err": 0.445,
+   "steady": 0.624,
+   "pos": 0.333,
+   "fails": 0,
+   "episodes": 3500
+  },
+  "C": {
+   "stable": 100.0,
+   "err": 0.312,
+   "steady": 0.287,
+   "pos": 0.332,
+   "fails": 0,
+   "episodes": 3500
+  }
+ },
+ "gate": "row-A gate ok",
+ "abi_wheel": 70
+}

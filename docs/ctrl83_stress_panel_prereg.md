@@ -301,3 +301,46 @@ kwargs, so they fly the same draws.
   `all_a69` none.
 - **Read caveat.** l2b, l2bnm and l2bnmw trained at the nominal inertia with no delay: both new axes are OOD for them.
   The CTRL-90 arm `l2bnmwz` trains the full cell (docs/ctrl90_zhang_trained_prereg.md Amendment 1).
+
+## 13. Amendment 5 (Luiz 28/11, after the golden-cell sanity audit `ctrl83/audit_2811/`): wear LOSS-only + T/W floor 1.44; crash column (controller ABI 70, no Rust)
+
+**Why.** The Amendment-3/4 `all` applied Zhang ×0.8/×1.2 to the per-motor thrust factor: U(0.64, 1.44), i.e. motors up
+to 44 % stronger than THRUST_MAX (not wear) and up to a 2.1:1 motor ratio on one airframe. 29 % of its episodes had
+less equal-thrust T/W margin than the worst in-range episode (1.44), and 0.5 % could not hover at all.
+
+**Decisions (Luiz 28/11).**
+1. **Wear is a loss only.** Per-motor factor U(0.64, 1.00) (Zhang's ×0.8 on l2b's 0.80 low bound; the upper bound is
+   the healthy motor). Exact with the existing base × mag composition (base 0.82, mag 0.36/1.64): no code.
+2. **T/W floor 1.44.** An episode is flown only if 4 · k_thrust · min(motor factor) / (m_episode · g) ≥ 1.44.
+   Wear is per UNIT and mass per EPISODE, so no unit is rejected (worst motor 0.64 at the lightest mass is T/W 2.1).
+   Implementation: each unit's episodes are drawn from a pool of 1000 (prefix-stable: its first 100 are the un-floored
+   draw). Slot i < 100 keeps its own episode when accepted; a rejected slot takes the next accepted pool episode
+   (i ≥ 100, pool order). `cells.floor_args` applies this to the CAPTURED scorer call (WNN CPU scorer and
+   score_classical_baseline, score_cell.py) and to the row-B fixture (rowb.py). It is a pure function of the call's
+   own arguments, so every scorer flies the identical 100 accepted episodes per unit. The Metal scorer takes the same
+   arguments, so the selection is scorer-agnostic by construction. The weather / lag / inertia / latency draws stay
+   keyed on the SLOT index, identical on every scorer. New gate **G5**: every flown episode clears the floor, every
+   unit flies exactly 100, and the WNN and rival selections accept the same count per unit (G2 then compares the
+   selected calls). The per-unit acceptance is stored in each cache's `meta["floor"]`.
+3. **Crash rate next to the 5° precision rate.** Crash = divergence (the existing |ω| > 50 rad/s / NaN rule) OR max
+   tilt > **60°**. The threshold is a justified round number: a quad at 60° tilt keeps only cos 60° = 0.5 of its thrust
+   vertical, so at the floor (T/W 1.44) it cannot hold altitude (1.44 · 0.5 < 1) and is falling, not stabilising.
+   **The scorers expose neither a per-episode max tilt nor (rivals, row B) a per-episode divergence flag**, so
+   `stress_table.py` carries the columns `crash-free %` and `crashes` as n/a. Rust needed (one ABI bump): a
+   per-episode [diverged, max_tilt_rad] export next to `episode_errs` on score_controllers_cpu,
+   score_controllers_metal (kernel twin + parity sweep), score_classical_baseline, and the rival_probe row B
+   `[rescore]` line.
+4. Other levels unchanged: mass ±0.38, lag U(0.16, 0.24) s, noise ×1.2, inertia ±0.20, latency 8–12 ms.
+   **Acceptance with the floor: 56.8 % of draws** (per unit 35–99 %). The floor plus mass ±0.38 rejects 43 % of
+   draws, and the accepted mass distribution skews light: heavy episodes survive only on units with healthy motors.
+
+**Cells.** The Amendment-4 cell is kept, scorable, as **`all_a70`** (diagnostic). Its caches were renamed
+`data/<k>__all_a70.*` and `fixtures/all_a70`, and their stored meta still reads cell "all". Every "all" number scored
+before this amendment on ABI 70 is an `all_a70` number. `allz90` (CTRL-90 secondary) follows the same rule:
+wear U(0.512, 1.00) (×1.2 upper clamped to the healthy motor) + T/W floor 1.44, other axes unchanged
+(acceptance 43.6 %). Every controller is re-scored on the corrected `all`.
+
+**Amendment 5 results (28/11, ABI 70, every gate incl. G5 + the row-B row-A match passed):** full table
+`logs/controller/ctrl83/stress_table_all_a5_floor_2811.txt`, job log `all_a5_floor_2811.log`. Fails /3500 on the
+corrected `all`: MPCOF eq-info (row B) 4 · WNN l2b Σ12 over 5 seeds (2|1|3|2|4) · l2bnm Σ51 (3 seeds) · l2bnmw Σ23
+(3 seeds) · MPCOF est-fed 35 · PID 516 · LQI 2376. Crash columns are n/a pending the Rust export above.

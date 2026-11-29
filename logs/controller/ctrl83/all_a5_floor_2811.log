@@ -1,0 +1,17 @@
+[ctrl83] 15 pending jobs, estimated 0.13 h serial
+[ctrl83] wnn_s1   all     stable 99.94 err 1.314 steady 0.523 pos 0.4068 fails 2/3500 worst-unit err 2.435 p99.9(cap 8) 4.536 | ABI 70 | 22.7s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] wnn_s2   all     stable 99.97 err 1.416 steady 0.602 pos 0.4053 fails 1/3500 worst-unit err 2.222 p99.9(cap 8) 4.589 | ABI 70 | 22.8s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] wnn_s3   all     stable 99.91 err 1.473 steady 0.583 pos 0.3994 fails 3/3500 worst-unit err 2.234 p99.9(cap 8) 4.981 | ABI 70 | 22.2s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] wnn_s4   all     stable 99.94 err 1.410 steady 0.537 pos 0.4214 fails 2/3500 worst-unit err 2.149 p99.9(cap 8) 4.419 | ABI 70 | 26.8s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] wnn_s5   all     stable 99.89 err 1.439 steady 0.633 pos 0.3858 fails 4/3500 worst-unit err 2.227 p99.9(cap 8) 5.179 | ABI 70 | 37.1s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] l2bnm_s1 all     stable 99.46 err 1.473 steady 0.610 pos 0.3870 fails 19/3500 worst-unit err 2.699 p99.9(cap 8) 7.385 | ABI 70 | 22.8s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] l2bnm_s2 all     stable 99.43 err 1.559 steady 0.706 pos 0.3795 fails 20/3500 worst-unit err 2.802 p99.9(cap 8) 7.365 | ABI 70 | 22.4s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] l2bnm_s3 all     stable 99.66 err 1.378 steady 0.589 pos 0.3750 fails 12/3500 worst-unit err 2.505 p99.9(cap 8) 6.731 | ABI 70 | 34.0s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] l2bnmw_s1 all     stable 99.74 err 1.578 steady 0.799 pos 0.3678 fails 9/3500 worst-unit err 2.570 p99.9(cap 8) 6.947 | ABI 70 | 32.9s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] l2bnmw_s2 all     stable 99.71 err 1.602 steady 0.813 pos 0.3608 fails 10/3500 worst-unit err 2.484 p99.9(cap 8) 7.021 | ABI 70 | 23.4s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] l2bnmw_s3 all     stable 99.89 err 1.445 steady 0.622 pos 0.3650 fails 4/3500 worst-unit err 2.416 p99.9(cap 8) 5.551 | ABI 70 | 26.6s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] mpcofA   all     stable 99.00 err 1.571 steady 0.819 pos 0.3787 fails 35/3500 worst-unit err 2.789 p99.9(cap 8) 8.000 | ABI 70 | 78.2s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] pid      all     stable 85.26 err 3.634 steady 2.976 pos 0.3897 fails 516/3500 worst-unit err 6.205 p99.9(cap 8) 7.260 | ABI 70 | 66.2s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] lqi      all     stable 32.11 err 7.645 steady 5.592 pos 0.6038 fails 2376/3500 worst-unit err 13.047 p99.9(cap 8) 8.000 | ABI 70 | 102.1s | G4 n/a (stressed cell) | G5 floor T/W>=1.44: acceptance 56.8%
+[ctrl83] mpcofB   all     stable 99.89 err 0.911 steady 0.318 pos 0.3920 fails 4/3500 (cargo probe; self-check ok)
+[ctrl83] grid complete

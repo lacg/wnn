@@ -14,6 +14,14 @@ Arm patterns are regexes on the run TAG with {s} = the seed number; the LAST mat
 column per pair, "ΔX−Y err/steady/pos", for any two arms (e.g. --delta 'D+F:D' --delta 'Y+F:Y'); works with either style.
 Label arms by their recipe (D, D+F, Y, Y+F), never a bare "B" that means different bases in different tables.
 
+EXPERIMENT SOURCE (Luiz 28/11 evening: ONE experiment, ONE table) — THE standard controller table:
+  ctrl_seed_table.py --experiment all-in --horizon 120
+Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
+logs/controller/ctrl83/allin.py), NOT the runs.log TEST END lines; cells / min still come from runs.log. Rows: the MPCOF
+eq-info reference on top, the WNN arms (default l2bnm, l2bnmi, l2bnmr; legacy l2b only with --legacy-l2b; --arm
+overrides), then the rivals as single rows (est-fed MPCOF, PID, LQI) and the MLP slot. A finished run whose all-in
+score is not cached yet prints "p" (run logs/controller/ctrl83/allin_after_end.sh <tag>).
+
 TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = TRUE keys of the published winner (experiments/h743_keys.json, a
 missing finished winner is counted once via scripts/count_true_keys.py) and `min (tb)` = START→END wall minutes from
 runs.log. They help decide between arms that TIE on the main metrics; they never outvote stable/err/steady/pos/fails.
@@ -38,6 +46,18 @@ VENV_PY = REPO / "wnn/bin/python"
 METRICS = ("stable", "err", "steady", "pos", "fails")
 TIEBREAK = ("cells", "min")
 UNIT = {"stable": "%", "err": "°", "steady": "°", "pos": "m", "fails": f"/{UNITS_EPS}", "cells": "M (tb)", "min": "(tb)"}
+ALLIN_DATA = REPO / "logs/controller/ctrl83/data"
+# Human-facing experiment names (Luiz 28/11): the internal cell id stays `all` (cells.py, the flying driver uses it);
+# every label says "all-in", a variant "all-in + <what differs>". The default horizon is the experiment's own.
+EXPERIMENTS = {"all-in": dict(cell="all", horizon=120.0, units=35, eps=100,
+	desc="every perturbation drawn per episode: loss-only wear U(0.64,1.00) · mass ±38% · lag U(0.16,0.24) s · "
+	"noise ×1.2 · inertia ±20% · latency 8–12 ms · T/W ≥ 1.44 (resampled)")}
+DEFAULT_ARMS = (("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"), ("l2bnmi", r"_a70_.*_gt_l2bnmi_full_s{s}$"),
+	("l2bnmr", r"_a70_.*_gt_l2bnmr_full_s{s}$"))
+LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
+REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
+RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
+MLP_ROW = "MLP — not built/installed yet"
 
 
 def floor_to(x: float, digits: int) -> float:
@@ -93,6 +113,23 @@ def load_cells(tags) -> dict:
 	return {t: cache[t]["true_keys"] for t in tags if t in cache}
 
 
+def experiment_label(name: str, horizon: float) -> str:
+	e = EXPERIMENTS[name]
+	return name if horizon == e["horizon"] else "%s + %g s" % (name, horizon)
+
+
+def load_experiment(name: str, horizon: float):
+	"""({run tag: summary}, {controller id: summary}) of the cached experiment scores at this horizon."""
+	cell = EXPERIMENTS[name]["cell"]
+	by_tag, by_k = {}, {}
+	for p in sorted(ALLIN_DATA.glob("*__%s__%gs.json" % (cell, horizon))):
+		d = json.loads(p.read_text())
+		by_k[d["controller"]] = d
+		if d.get("tag"):
+			by_tag[d["tag"]] = d
+	return by_tag, by_k
+
+
 def lookup(pattern: str, seed: int, ends: dict, starts: dict):
 	"""(tag or None, state) for one arm at one seed."""
 	rx = re.compile(pattern.replace("{s}", str(seed)))
@@ -110,14 +147,22 @@ def fmt_tb(cells, mins) -> dict:
 
 def seed_values(arms, seed, log):
 	"""Per arm: dict of formatted metric strings + the raw row (or the state word)."""
-	ends, starts, minutes, cells = log
+	ends, starts, minutes, cells, exp = log
 	out = []
 	for _, pat in arms:
 		tag, state = lookup(pat, seed, ends, starts)
 		if tag is None:
 			out.append({"state": state})
 			continue
-		err, steady, pos, fails = row = ends[tag]
+		if exp is not None:
+			if tag not in exp:
+				out.append({"state": "p", **fmt_tb(cells.get(tag), minutes.get(tag))})
+				continue
+			d = exp[tag]
+			row = (d["err"], d["steady"], d["pos"], d["fails"])
+		else:
+			row = ends[tag]
+		err, steady, pos, fails = row
 		out.append({"raw": row, "stable": "%.1f" % stable_pct(fails, UNITS_EPS, 1), "err": "%.2f" % err,
 			"steady": "%.2f" % steady, "pos": "%.3f" % pos, "fails": "%d" % fails, **fmt_tb(cells.get(tag), minutes.get(tag))})
 	return out
@@ -224,7 +269,7 @@ def arm_summary(cells, key):
 	if len(done) < 2 or key in TIEBREAK:
 		return vals
 	if key == "fails":
-		return "%s  Σ%d" % (vals, sum(c["raw"][3] for c in done))
+		return "%s  Σ%d/%d" % (vals, sum(c["raw"][3] for c in done), UNITS_EPS * len(done))
 	if key == "stable":
 		return "%s  μ%.2f" % (vals, stable_pct(sum(c["raw"][3] for c in done), UNITS_EPS * len(done), 2))
 	i = {"err": 0, "steady": 1, "pos": 2}[key]
@@ -254,8 +299,8 @@ def render_pair(h, rows, refs):
 	return "\n".join([fmt(h)] + [fmt(r) for r in refs] + [fmt(r) for r in rows])
 
 
-def render_box(h, rows, refs):
-	allr = [h] + refs + rows
+def render_box(h, rows, refs, tail=()):
+	allr = [h] + refs + rows + list(tail)
 	w = [max(len(r[i]) for r in allr) + 2 for i in range(len(h))]
 	rule = lambda l, m, r, ch="─": l + m.join(ch * x for x in w) + r  # noqa: E731
 	line = lambda r: "│" + "│".join((" " + r[i]).ljust(w[i]) if i == 0 else r[i].center(w[i]) for i in range(len(h))) + "│"  # noqa: E731
@@ -267,6 +312,8 @@ def render_box(h, rows, refs):
 	out += [line(r) for r in body]
 	if foot:
 		out += [rule("├", "┼", "┤")] + [line(r) for r in foot]
+	if tail:
+		out += [rule("├", "┼", "┤")] + [line(r) for r in tail]
 	out.append(rule("└", "┴", "┘"))
 	return "\n".join(out)
 
@@ -279,20 +326,63 @@ def parse_seeds(text: str) -> list[int]:
 	return out
 
 
+def single_row(label, d, ncols):
+	"""One controller scored once on the experiment (reference / rival): plain values, fails with its denominator."""
+	if d is None:
+		return [label, "pending"] + ["–"] * (ncols - 2)
+	vals = ["%.2f" % d["stable"], "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
+		"%d/%d" % (d["fails"], d["episodes"])]
+	return [label] + vals + [""] * (ncols - 1 - len(vals))
+
+
+def experiment_header(name, horizon):
+	e = EXPERIMENTS[name]
+	return "experiment: %s, %g s, %d units × %d eps = %d eps per controller (TEST, CF2.1); %s" % (
+		experiment_label(name, horizon), horizon, e["units"], e["eps"], e["units"] * e["eps"], e["desc"])
+
+
+def main_experiment(a):
+	arms = [tuple(x.split("=", 1)) for x in a.arm] if a.arm else list(DEFAULT_ARMS) + ([LEGACY_ARM] if a.legacy_l2b else [])
+	ends, starts, minutes = parse_log(Path(a.log).read_text(errors="replace").splitlines())
+	seeds = parse_seeds(a.seeds or "1-3")
+	horizon = a.horizon if a.horizon is not None else EXPERIMENTS[a.experiment]["horizon"]
+	by_tag, by_k = load_experiment(a.experiment, horizon)
+	shown = {lookup(p, s, ends, starts)[0] for _, p in arms for s in seeds} - {None}
+	log = (ends, starts, minutes, load_cells(shown), by_tag)
+	h = header([lab for lab, _ in arms], "arms")
+	rows = build_rows_arms(arms, seeds, log)
+	refs = [single_row(REF_ROW[1], by_k.get(REF_ROW[0]), len(h))]
+	tail = [single_row(lab, by_k.get(k), len(h)) for k, lab in RIVAL_ROWS] + [[MLP_ROW] + ["–"] * (len(h) - 1)]
+	print(experiment_header(a.experiment, horizon))
+	print("seeds: " + " | ".join("s%d" % x for x in seeds) + "   (WNN cells list the seeds in this order, then the arm's own"
+		" mean μ / total Σ with its denominator; fails /3500 per seed; reference and rival rows = one score each;"
+		" (tb) = tie-breakers only, from runs.log: cells = TRUE keys of the published winner, min = wall minutes)")
+	print(render_box(h, rows, refs, tail))
+	print("f = flying (START logged, no END yet) · p = END logged, %s score pending (logs/controller/ctrl83/"
+		"allin_after_end.sh <tag>) · – = not flown" % experiment_label(a.experiment, horizon))
+
+
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument("--arm", action="append", required=True, help="LABEL=regex-on-tag with {s}")
-	ap.add_argument("--seeds", required=True, help="e.g. 1-10 or 1,3,5")
+	ap.add_argument("--arm", action="append", help="LABEL=regex-on-tag with {s} (required without --experiment)")
+	ap.add_argument("--seeds", help="e.g. 1-10 or 1,3,5 (default 1-3 with --experiment)")
+	ap.add_argument("--experiment", choices=tuple(EXPERIMENTS), help="score source: the cached experiment, not END lines")
+	ap.add_argument("--horizon", type=float, help="episode seconds of the experiment (default: the experiment's own, 120)")
+	ap.add_argument("--legacy-l2b", action="store_true", help="with --experiment: add the legacy l2b arm")
 	ap.add_argument("--style", choices=("box", "pair", "arms"), default="box")
 	ap.add_argument("--ref", action="append", default=[], help="LABEL=stable,err,steady,pos,fails (one value, all arms)")
 	ap.add_argument("--delta", action="append", default=[], help="X:Y arm labels -> a ΔX−Y err/steady/pos column")
 	ap.add_argument("--log", default=str(RUNS_LOG))
 	a = ap.parse_args()
+	if a.experiment:
+		return main_experiment(a)
+	if not a.arm or not a.seeds:
+		ap.error("--arm and --seeds are required without --experiment")
 	arms = [tuple(x.split("=", 1)) for x in a.arm]
 	ends, starts, minutes = parse_log(Path(a.log).read_text(errors="replace").splitlines())
 	seeds = parse_seeds(a.seeds)
 	shown = {lookup(p, s, ends, starts)[0] for _, p in arms for s in seeds} - {None}
-	log = (ends, starts, minutes, load_cells(shown))
+	log = (ends, starts, minutes, load_cells(shown), None)
 	labels = [lab for lab, _ in arms]
 	pairs = [tuple(labels.index(x) for x in d.split(":")) for d in a.delta]
 	h = header(labels, a.style, pairs)

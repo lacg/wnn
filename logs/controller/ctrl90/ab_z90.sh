@@ -2,7 +2,9 @@
 # CTRL-90 (Luiz 28/11/2026): l2bnmwz = l2bnmw TRAINED ON the Zhang golden cell's ranges (ctrl83 prereg Amendment 3),
 # prereg docs/ctrl90_zhang_trained_prereg.md. Derived from ctrl87/ab_nm87.sh (same checks).
 #   l2bnmwz = l2bnmw TRAINED ON THE FULL golden cell `all` (ABI 70, training-only flags: TEST / VAL keep l2bnmw's):
-#             --train-motor-asym-mag 0.30 -> --train-motor-asym-range 0.64 1.44   (in place; the cell's exact factor)
+#             --train-motor-asym-mag 0.30 -> --train-motor-asym-range 0.64 1.00   (in place; the cell's exact LOSS-only
+#             factor, ctrl83 Amendment 5 / CTRL-90 Amendment 3; the cell's T/W floor 1.44 is NOT trained: no training-side
+#             floor exists, the arm trains on the un-floored draws)
 #             --train-motor-lag-range 0.15 0.30 -> 0.16 0.24   (in place; exactly the cell's T_e range, NARROWER)
 #             + --train-mass-jitter 0.38 --train-noise-scale 1.2 --train-inertia-jitter 0.20 --train-latency-range 8 12
 #             (appended: the reference carries none of them; rebuild_argv.py refuses any it does)
@@ -42,13 +44,13 @@ CALIB="eps:200,regime:flown,ladder:quantile,yaw:dense,tilt:dense,gyroz:dense,gyr
 # latency 8-12 ms).
 LAG_FLAG=--train-motor-lag-range
 REF_WEAR="--train-motor-asym-mag 0.30"
-ARM_WEAR="--train-motor-asym-range 0.64 1.44"
+ARM_WEAR="--train-motor-asym-range 0.64 1.00"
 REF_LAG="$LAG_FLAG 0.15 0.30"
 ARM_LAG="$LAG_FLAG 0.16 0.24"
 EXTRA="--train-mass-jitter 0.38 --train-noise-scale 1.2 --train-inertia-jitter 0.20 --train-latency-range 8 12"
 # Resolved train tokens: asym, lag, plant (mass/noise/asym-range), jitter (inertia/latency); '-' = off.
 REF_TRAIN="per_episode:0.3 uniform:0.15,0.3 - -"
-ARM_TRAIN="per_episode:0.384615 uniform:0.16,0.24 mass:0.38+noise:x1.2+asym:0.64,1.44 inertia:0.2+latency:8,12ms"
+ARM_TRAIN="per_episode:0.219512 uniform:0.16,0.24 mass:0.38+noise:x1.2+asym:0.64,1 inertia:0.2+latency:8,12ms"
 # Reported cells (ctrl83 Amendment 3): nom (in-range + G4) and `all` (the Zhang golden cell; the rule reads here).
 # Secondary (report-only): allz90 = Zhang on the arm's OWN training ranges, scored on the arm AND its l2bnmw pair.
 PRIMARY=nom,all
@@ -66,7 +68,7 @@ row()
 	[ -z "$r" ] && r=$(grep -aE "\[(test|report)-seeds\] ${g%%#*} MULTI-SEED" $1 | tail -1)
 	echo "genome=$g $(echo "$r" | grep -oE 'stable=[^ ]+  err=[^ ]+  steady=[^ ]+|alt=[^ ]+|pos=[^ ]+|pos_hold=[^ ]+|dz_hold=[^ ]+|stable_fail=[^ ]+' | tr '\n' ' ')"
 }
-what_of() { echo "l2bnmw trained ON the full Zhang golden cell (wear U(0.64,1.44) + mass ±0.38 + noise x1.2 + lag U(0.16,0.24) s + inertia ±0.20 + latency 8-12 ms): covered-range robustness on \`all\` vs l2bnmw (rule A-D on the golden cell)"; }
+what_of() { echo "l2bnmw trained ON the full Zhang golden cell (wear U(0.64,1.00) + mass ±0.38 + noise x1.2 + lag U(0.16,0.24) s + inertia ±0.20 + latency 8-12 ms): covered-range robustness on \`all\` vs l2bnmw (rule A-D on the golden cell)"; }
 tag_of() { echo ${PFX}_a70_${MID}_gt_$2_full_s$1; }
 ref_of() { echo ${PFX}_a68_${MID}_gt_l2bnmw_full_s$1; }
 count() { echo "$1" | grep -o -- "$2" | wc -l | tr -d ' '; }
