@@ -138,3 +138,17 @@ n = 3: the read is directional. A survivor or a reversal goes to n = 5 on Luiz's
   - payloads: `ctrl97/data/mlp<arm>{cap,dr}_sN.npz` (+ `.json` / `__val.json`).
 - Scoring queue: `ctrl97/jobs97.py` (lanes, claim files, max 3 tries per job, log `ctrl97/lanes.log`). DR training:
   `ctrl97/dr_lane.sh <seed>`.
+
+## Amendment 1 (29/11/2026, at launch, before any read): capped (b) is BLOCKED
+
+The Rust MLP head accepts hidden widths 1..=1024 (`ValueError: mlp head: hidden width 1148 outside 1..=1024`). The
+exact cap doubles each hidden layer, so (b) 2×574 becomes 2×1148. Every other exact construction needs the same
+doubling, and Luiz's brief rules out a Rust change ("if something needs Rust, stop and report"). The capped (b) payloads
+are built (`ctrl97/data/mlpbcap_sN.npz`, exact) but are NOT scored: their jobs are marked blocked in
+`ctrl97/data/claims/*.fail`. The table row "MLP (b) capped" stays empty.
+
+Until Luiz rules on a width raise, the capped half of the read covers **arms a and c only**, and the prose says "for
+the capped variant, (b) not tested". Everything else is unchanged: (b) raw and (b) DR are scored as planned.
+
+The mlpacap_s1 all-in score was produced by the harness smoke test at launch. It is the same scorer call as the queued
+job (cached, not re-run), and it was not looked at for any decision.

@@ -36,8 +36,8 @@ DR_FLAGS="--train-motor-asym-range 0.64 1.00 --train-mass-jitter 0.38 --train-no
 # the ABI-73 parser, checked by hand against the six flags).
 REF_TRAIN="| train per_episode:0.2 fixed - - |"
 REF_NEW="| new66 off |"
-ARM_TRAIN="__ARM_TRAIN__"
-ARM_NEW="__ARM_NEW__"
+ARM_TRAIN="| train per_episode:0.219512 uniform:0.16,0.24 mass:0.38+noise:x1.2+asym:0.64,1 inertia:0.2+latency:8,12ms |"
+ARM_NEW="| new66 MOVED train_motor_asym_range,train_motor_lag_range,train_mass_jitter,train_noise_scale,train_inertia_jitter,train_latency_range |"
 PFX=C-S2-d_wposx2
 MID=rf_c200_dc_biasin_ms01_P_both_L1_yld
 PP=${Q97_PP:-$ROOT/src}
@@ -136,7 +136,6 @@ build()
 	case "$want" in *"| $REF_TOK |"*) ;; *) abort "$ref: the reference lever tokens are not '$REF_TOK'";; esac
 	case "$want" in *"$REF_TRAIN"*"$REF_NEW"*) ;; *) abort "$ref: the reference train / new66 tokens are not '$REF_TRAIN' / '$REF_NEW'";; esac
 	want=${want/"$REF_TRAIN"/"$ARM_TRAIN"}; want=${want/"$REF_NEW"/"$ARM_NEW"}
-	[ "$DRY" = 1 ] && [ "$ARM_TRAIN" = "__ARM_TRAIN__" ] && { VAL_REF=$vr; VAL_ARM=$v; return; }
 	[ "$v" = "$want" ] || abort "$tag: phased_ga refuses / mis-resolves the arm (want '$want'): $v"
 }
 allin()
@@ -179,7 +178,7 @@ for e in $QUEUE; do
 	a=${e%%:*}; s=${e##*:}
 	(cd $ROOT/logs/controller/ctrl83 && $VENV/bin/python -c "import cells as C; assert C.is_wnn('${a}_s$s') and C.wnn_tag('${a}_s$s') == '$(tag_of $s $a)'") \
 		|| abort "ctrl83/cells.py does not map ${a}_s$s to $(tag_of $s $a) (the all-in readout would fail)"
-	python3 -c "import re, sys; sys.path.insert(0, '$ROOT/scripts'); import ctrl_seed_table as T; d = dict(T.DEFAULT_ARMS); assert re.search(d['$a'].replace('{s}', '$s'), '$(tag_of $s $a)')" \
+	python3 -c "import re, sys; sys.path.insert(0, '$ROOT/scripts'); import ctrl_seed_table as T; d = {k.split()[0]: v for k, v in T.DEFAULT_ARMS}; assert re.search(d['$a'].replace('{s}', '$s'), '$(tag_of $s $a)')" \
 		|| abort "scripts/ctrl_seed_table.py DEFAULT_ARMS does not show $(tag_of $s $a) as $a s$s"
 done
 N=0
