@@ -10,7 +10,8 @@ RUNS=logs/controller/ctrl48/runs.log
 TAG=C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_full_s1
 J=logs/controller/ctrl83/data/l2bnmp_s1__all__10s.json
 log() { echo "$(date -u +%FT%TZ) $*" >> $RUNS; }
-end_line() { grep -a "END $TAG rc=" $RUNS | tail -1; }
+# only the END after the LAST START of the tag (the first l2bnmp s1 flight ENDed rc=1 before the re-fly)
+end_line() { awk -v t="$TAG" 'index($0, "START " t " ") {e = ""} index($0, "END " t " rc=") {e = $0} END {print e}' $RUNS; }
 until [ -n "$(end_line)" ]; do sleep 120; done
 case "$(end_line)" in
 	*" rc=0 "*) ;;
