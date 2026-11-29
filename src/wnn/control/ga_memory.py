@@ -114,7 +114,15 @@ def _recorder_plant_kwargs(ec, num_episodes: int, seed: int, teacher: str = "pid
 	# the universe was recorded on a climbing/falling vehicle). The plant has ONE
 	# owner: no af_* / motor_lag_s kwargs alongside it (Rust refuses both).
 	from .evaluator import reference_packed_config
-	plant["reference_cfg"] = reference_packed_config(ec, teacher, teacher_hover_mode)
+	# CTRL-92 fix (29/11/2026): the recorder's reference driver is the TEACHER flying the plant
+	# (expert_drives), which the privileged teacher refuses by design (privileged LABELS only).
+	# The address universe is recorded with the NORMAL teacher -- exactly what every pre-ABI-72
+	# lineage recorded -- so --teacher-privileged changes only the DAgger labels.
+	rec_ec = ec
+	if getattr(ec, "teacher_privileged", False) or getattr(ec, "teacher_drop_infeasible", False):
+		import dataclasses
+		rec_ec = dataclasses.replace(ec, teacher_privileged=False, teacher_drop_infeasible=False)
+	plant["reference_cfg"] = reference_packed_config(rec_ec, teacher, teacher_hover_mode)
 	return plant
 
 
