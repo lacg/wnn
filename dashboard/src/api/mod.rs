@@ -4,7 +4,7 @@
 
 use axum::{
 	Json, Router,
-	extract::{Path, Query, State, WebSocketUpgrade},
+	extract::{DefaultBodyLimit, Path, Query, State, WebSocketUpgrade},
 	http::StatusCode,
 	response::IntoResponse,
 	routing::{get, patch, post},
@@ -56,6 +56,22 @@ pub struct AppState
 	pub current_log_path: RwLock<Option<String>>,
 	pub live_progress: std::sync::Mutex<std::collections::HashMap<i64, LiveProgressEntry>>,
 }
+
+/// Request-body cap for every JSON route (axum's implicit default is 2 MiB).
+///
+/// The binding payload is the worker's `POST /api/best-genomes`: one entry per
+/// threshold decode mode (10 today), and EACH entry repeats the genome's full
+/// `connections_json` (comma-joined input-bit indices). Measured 29/11/2026:
+/// - flow 7639 (unswr, 975 neurons x 80 bits = 78,000 connections) -> 312 KB per
+///   entry x 10 modes = ~3.0 MiB -> 413 under the 2 MiB default;
+/// - largest genome in the DB (5000 neurons; biggest stored connections_json
+///   492 KB) -> ~4.8 MiB;
+/// - realistic 46M worst case (a winner config transferred to the 46M dataset,
+///   up to 5000 neurons x 100 bits = 500k connections x ~6 chars) -> ~3 MB per
+///   entry x 10 modes = ~30 MiB.
+/// 64 MiB is ~2x that worst case. The dashboard is a local, single-worker
+/// service, so the larger cap costs nothing in practice.
+const MAX_REQUEST_BODY_BYTES: usize = 64 * 1024 * 1024;
 
 pub fn routes(state: Arc<AppState>) -> Router
 {
@@ -166,5 +182,6 @@ pub fn routes(state: Arc<AppState>) -> Router
 		.route("/api/watch", post(set_watch_log).get(get_watch_log))
 		// WebSocket (database polling)
 		.route("/ws", get(websocket_handler))
+		.layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
 		.with_state(state)
 }
