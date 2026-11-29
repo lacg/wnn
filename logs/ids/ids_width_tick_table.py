@@ -22,9 +22,9 @@ CLASSICAL = (
 	("XGB raw top-20", "95.60±0.00", "0.427±0.000", "99.34±0.00", "6K nodes"),
 	("RF raw top-20", "95.81±0.07", "0.288±0.027", "99.39±0.01", "1.16M nodes"),
 )
-_A = " | ".join(ARMS)
-HEADER = ("seed", "F1 %% (%s)" % _A, "FPR %% (%s)" % _A, "acc %% (%s)" % _A,
-	"cells/neurons (%s)" % _A, "bits (%s)" % _A, "hours (%s)" % _A)
+# 29/11 (Luiz): ARMS ON ROWS, seeds inside each cell ("E500   s1 | s2 | s3"), then the arm's own mean over its finished seeds.
+HEADER = ("arm", "F1 % (s1|s2|s3  μ)", "FPR % (s1|s2|s3  μ)", "acc % (s1|s2|s3  μ)",
+	"cells/neurons (s1|s2|s3)", "bits (s1|s2|s3)", "hours (s1|s2|s3)")
 
 
 def flow_for(db, arm: str, seed: int):
@@ -108,8 +108,22 @@ def mean_row(per_seed: list[list[dict]]) -> tuple:
 	return (label,) + tuple(" | ".join(cols[k]) for k in KEYS)
 
 
-def render(classical: list[tuple], seeds: list[tuple], mean: tuple) -> str:
-	allrows = classical + seeds + [mean, HEADER]
+def arm_row(per_seed: list[list[dict]], a: int) -> tuple:
+	"""One ROW per arm: each cell = the seeds in order (s1|s2|s3), then the arm's own mean μ over its finished seeds."""
+	cells = [per_seed[i][a] for i in range(len(per_seed))]
+	done = [c for c in cells if "raw" in c]
+	out = [ARMS[a]]
+	for k in KEYS:
+		vals = " | ".join(c.get(k, c.get("state", "–")) for c in cells)
+		if len(done) >= 2 and k in ("f1", "fpr", "acc"):
+			fmt = {"f1": "%.3f", "fpr": "%.3f", "acc": "%.2f"}[k]
+			vals += "  μ" + fmt % (sum(d["raw"][k] for d in done) / len(done))
+		out.append(vals)
+	return tuple(out)
+
+
+def render(classical: list[tuple], seeds: list[tuple], mean: tuple | None = None) -> str:
+	allrows = classical + seeds + ([mean] if mean else []) + [HEADER]
 	widths = [max(len(r[i]) for r in allrows) + 2 for i in range(len(HEADER))]
 
 	def rule(left, mid, right, ch="─"):
@@ -122,7 +136,9 @@ def render(classical: list[tuple], seeds: list[tuple], mean: tuple) -> str:
 	out = [rule("┌", "┬", "┐"), line(HEADER), rule("├", "┼", "┤")]
 	out += [line(r) for r in classical]
 	out += [rule("╞", "╪", "╡", "═")] + [line(r) for r in seeds]
-	out += [rule("├", "┼", "┤"), line(mean), rule("└", "┴", "┘")]
+	if mean:
+		out += [rule("├", "┼", "┤"), line(mean)]
+	out += [rule("└", "┴", "┘")]
 	return "\n".join(out)
 
 
@@ -130,8 +146,9 @@ def main():
 	db = sqlite3.connect(DB, uri=True)
 	classical = [(name, f1, fpr, acc, size, "—", "—") for name, f1, fpr, acc, size in CLASSICAL]
 	per_seed = [[cell_values(db, a, s) for a in ARMS] for s in SEEDS]
-	seeds = [seed_row(cells, "s%d (r%d)" % (i + 1, s)) for i, (s, cells) in enumerate(zip(SEEDS, per_seed))]
-	print(render(classical, seeds, mean_row(per_seed)))
+	arms = [arm_row(per_seed, a) for a in range(len(ARMS))]
+	print("seeds: " + " | ".join("s%d (r%d)" % (i + 1, s) for i, s in enumerate(SEEDS)) + "   (every arm cell lists the seeds in this order, then the arm's own mean μ over its finished seeds)")
+	print(render(classical, arms))
 	print("f = flying (running; hours column = elapsed) · q = queued · p = paused · – = no flow")
 
 
