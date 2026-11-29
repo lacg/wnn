@@ -2,6 +2,8 @@
 
   long_score.py <controller> <cell> <seconds> <out.npz>
     controller: l2bnm_s1..s3 | mpcofA | pid | lqi      (row B = rowb_long.py, the cargo probe)
+                | mlpa_sN / mlpb_sN (CTRL-84: the VAL-selected MLP head flown on the paired l2bnm sN run's
+                  plant / episodes / spec via ControllerEvaluator.score_mlp — the SAME Rust call + gates)
     cell      : nom | all  (ctrl83/cells.py; `all` = Amendment 5, T/W >= 1.44 floor + pool resampling)
     seconds   : episode length; steps = seconds / dt (dt = 1 ms)
 
@@ -19,10 +21,12 @@ Gates (exit 2): WNN G1 (the evaluator's metrics == the one call's row) every uni
 G5 floor (both sides accept the same count) on unit 1; steps reached both calls.
 """
 import dataclasses as dc, json, math, os, sys, time
-sys.path.insert(0, "/Users/lacg/wnn/logs/controller/ctrl83")
+# This checkout's ctrl83 (score_cell / cells), not a fixed path: a branch's scorer must import its own gates.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ctrl83"))
 import numpy as np
 import score_cell as S     # sets WNN_CONTROLLER_GPU_EVAL=0 at import
 import cells as C
+M = S.M                    # ctrl84/mlp_ids.py (score_cell imports it from its sibling ctrl84/)
 
 SENT = 1.0e6              # diverged-episode sentinel (deg) in the WNN episode-tail sink
 RIVAL = {r[0]: r for r in C.RIVALS}
@@ -52,7 +56,9 @@ def axes_get(ax, name):
 	return float(ax[AXIS_FIELDS.index(name)])
 
 
-def score_wnn(controller, cell, seconds):
+def score_wnn(controller, cell, seconds, mlp=None):
+	"""mlp (CTRL-84): an MlpPayload; `controller` is then the paired WNN id whose run supplies argv / plant /
+	episodes / spec / thresholds, and the scored controller is that head (ev.score_mlp), not the winner."""
 	import wnn.control._accel as A
 	from wnn.control.phased_ga import _test_thresholds, _rg_config, _ctl_load
 	from wnn.control.evaluator import ControllerEvaluator
@@ -71,7 +77,7 @@ def score_wnn(controller, cell, seconds):
 			ev = ControllerEvaluator(spec, num_eval_episodes=S.pool_episodes(a, cell), seed=unit, episode_config=ec,
 			                         thresholds=thr, rg_config=_rg_config(a, ec, unit), max_train_workers=1,
 			                         num_eval_folds=a.num_eval_folds, max_eval_workers_gpu=False)
-			m = ev.score_genomes([genome])[0]
+			m = ev.score_genomes([genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
 		finally:
 			A.score_controllers_cpu = real
 		aa, kk = cap.calls[0]
@@ -135,13 +141,18 @@ def main():
 	if cell not in ("nom", "all"):
 		sys.exit("cell must be nom | all")
 	t0 = time.time()
-	if C.is_wnn(controller):
+	if M.is_mlp(controller):
+		from wnn.control.mlp_payload import MlpPayload
+		tag, a, steps, U = score_wnn(M.base_id(controller), cell, seconds,
+		                             mlp=MlpPayload.load(M.payload_path(controller)))
+	elif C.is_wnn(controller):
 		tag, a, steps, U = score_wnn(controller, cell, seconds)
 	else:
 		tag, a, steps, U = score_rival(controller, cell, seconds)
 	meta = dict(controller=controller, cell=cell, seconds=seconds, steps=steps, tag=tag, units=len(U),
 	            episodes=int(a.test_episodes), abi=int(__import__("ram_controller").ABI_VERSION),
-	            wall_s=round(time.time() - t0, 1), err_yaw_units="deg" if C.is_wnn(controller) else "scorer-native")
+	            wall_s=round(time.time() - t0, 1), err_yaw_units="deg" if (C.is_wnn(controller) or M.is_mlp(controller)) else "scorer-native",
+	            mlp_payload=M.payload_path(controller) if M.is_mlp(controller) else None)
 	tmp = out + ".tmp.npz"
 	np.savez(tmp, units=U, meta=json.dumps(meta))
 	os.replace(tmp, out)

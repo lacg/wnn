@@ -83,6 +83,7 @@ fn rival_first_eight_values_are_the_pinned_row()
 			s1.init_x.clone(), s1.init_y.clone(), 1.0, 1.0, 0.5236,
 			0.20, false, 0.0, true, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
+			false, None, // CTRL-92: not privileged, no episode output
 		)
 		.expect("rival must score");
 		assert_eq!(format!("{:?}", crate::dagger_train::rival_first8(now)), format!("{pinned:?}"), "teacher {teacher}");

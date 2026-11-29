@@ -11,7 +11,11 @@ showed this). 35 TEST units x 100 episodes = 3500 episodes per controller. A var
   allin.py run [--horizon 120] [--controllers k1,k2] [--streams 3]   score the standard set, resumable
   allin.py tag <run tag | controller id>        print the controller id (for allin_after_end.sh)
 
-controller = a cells.py id: l2bnm_sN / l2bnmi_sN / l2bnmr_sN / wnn_sN (legacy l2b) | mpcofA | pid | lqi | mpcofB.
+controller = a cells.py id: l2bnm_sN / l2bnmi_sN / l2bnmr_sN / wnn_sN (legacy l2b) | mpcofA | pid | lqi | mpcofB
+             | mlpa_sN / mlpb_sN (CTRL-84 MLP baseline, ctrl84/mlp_ids.py: the VAL-selected head on the paired
+               l2bnm sN run's plant, the same long_score.py call + gates; summary tag = None, paired = the WNN tag).
+Env: CTRL84_SITE is PREPENDED to the scorer's PYTHONPATH (an UNPACKED wheel, e.g. ABI 71 beside the installed
+one; never installed); the src tree is THIS checkout's. ALLIN_DATA overrides the cache dir (default ./data).
 Scorers (never reimplemented): WNN + rivals = ctrl93/long_score.py (ControllerEvaluator.score_genomes /
 classical_baseline.teacher_metrics, the score_cell.py gates G1/G2/G5), row B = ctrl93/rowb_long.py (cargo probe,
 self-check + row-A gate).
@@ -23,11 +27,14 @@ match it (exit 2, nothing kept).
 import argparse, json, math, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "ctrl84"))
 import cells as C
+import mlp_ids as M  # CTRL-84: the MLP baseline as a scorable controller kind
 
 PY = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python"
 P93 = os.path.join(HERE, "..", "ctrl93")
-DATA = os.path.join(HERE, "data")
+DATA = os.environ.get("ALLIN_DATA", os.path.join(HERE, "data"))
+SRC = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src"))  # this checkout's src tree
 LOG = os.path.join(DATA, "allin.log")
 CELL = "all"           # internal id of the all-in cell (cells.py, Amendment 5)
 EXPERIMENT = "all-in"
@@ -46,7 +53,7 @@ def done(k, h):
 
 def controller_id(x):
 	"""A cells.py controller id from a controller id or a full run tag."""
-	if x in C.ALL_CONTROLLERS:
+	if x in C.ALL_CONTROLLERS or M.is_mlp(x):
 		return x
 	for k in C.ALL_CONTROLLERS:
 		if C.is_wnn(k) and C.wnn_tag(k) == x:
@@ -66,7 +73,8 @@ def summary_npz(k, h, npz):
 		sys.exit(f"allin: {npz} has no pos column (pre-28/11 long_score)")
 	n = int(len(U) * meta["episodes"])
 	fails = int(U[:, 4].sum())
-	return dict(controller=k, tag=meta["tag"] if C.is_wnn(k) else None, experiment=EXPERIMENT, cell=CELL, horizon_s=h,
+	extra = dict(paired=meta["tag"], mlp_payload=meta.get("mlp_payload")) if M.is_mlp(k) else {}
+	return dict(controller=k, tag=meta["tag"] if C.is_wnn(k) else None, **extra, experiment=EXPERIMENT, cell=CELL, horizon_s=h,
 	            units=int(len(U)), episodes=n, stable=floor_pct(fails, n), err=float(U[:, 2].mean()),
 	            steady=float(U[:, 3].mean()), pos=float(U[:, 8].mean()), fails=fails, abi=meta["abi"], wall_s=meta["wall_s"])
 
@@ -87,7 +95,7 @@ def gate_vs_probe(k, h, s):
 def score(k, h):
 	if done(k, h):
 		return
-	env = {**os.environ, "PYTHONPATH": "/Users/lacg/wnn/src"}
+	env = {**os.environ, "PYTHONPATH": ":".join(x for x in (os.environ.get("CTRL84_SITE"), SRC) if x)}
 	if k == "mpcofB":
 		out = base(k, h) + ".json"
 		tmp = base(k, h) + ".probe.json"
@@ -150,7 +158,7 @@ def run(h, ks, streams):
 def lane(h, ks):
 	for k in ks:
 		t0 = time.time()
-		env_r = "3" if not C.is_wnn(k) else "1"
+		env_r = "3" if not (C.is_wnn(k) or M.is_mlp(k)) else "1"
 		os.environ["RAYON_NUM_THREADS"] = env_r
 		p = subprocess.run([PY, os.path.abspath(__file__), "score", k, "--horizon", str(h)], capture_output=True, text=True)
 		line = [l for l in p.stdout.splitlines() if l.startswith("[allin]")]

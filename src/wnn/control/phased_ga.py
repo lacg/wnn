@@ -364,6 +364,7 @@ from wnn.control.evaluator import (
 	train_lag_token,
 	train_jitter_token,
 	train_plant_token,
+	teacher_priv_token,
 	resolve_output_decode,
 )
 from wnn.control.arch_strategy import (
@@ -3474,6 +3475,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "drawn from the episode's weather seed, the same for every controller and told "
 	                     "to none; TEST / VAL / held-out fly no added delay. Needs --translation and a "
 	                     "--disturbance. Unset = no added delay (off).")
+	ap.add_argument("--teacher-privileged", action="store_true", default=False,
+	                help="CTRL-92 (ABI 72): the PRIVILEGED DAgger teacher (learning by cheating) — the mpcof "
+	                     "cascade teacher reads each TRAINING episode's true plant (per-motor wear, mass, "
+	                     "lag, inertia), anchors its collective at the true hover and, under saturation, "
+	                     "allocates roll/pitch first, then collective, then yaw — labelled in the same "
+	                     "CTBR banks. Teacher-only: the student, TEST / VAL / held-out and the rivals are "
+	                     "unchanged. Needs --teacher mpcof, --output-mode ctbr, --translation, a --disturbance.")
+	ap.add_argument("--teacher-drop-infeasible", action="store_true", default=False,
+	                help="CTRL-92 (with --teacher-privileged): train on no episode whose yaw-sacrificing "
+	                     "hover thrust-to-weight is below 1 (physically infeasible for any allocator).")
 	ap.add_argument("--train-mass-jitter", type=float, default=None, metavar="M",
 	                help="ABI 70 (golden-cell training ranges): the TRAINING mass spread — every "
 	                     "training episode (DAgger rollouts + per-round eval, calibration sampler, "
@@ -4921,7 +4932,26 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		                   else float(args.train_noise_scale)),
 		train_motor_asym_range=(None if getattr(args, "train_motor_asym_range", None) is None
 		                        else tuple(float(x) for x in args.train_motor_asym_range)),
+		# CTRL-92 (ABI 72): the privileged teacher (False = off, byte-identical).
+		teacher_privileged=bool(getattr(args, "teacher_privileged", False)),
+		teacher_drop_infeasible=bool(getattr(args, "teacher_drop_infeasible", False)),
 	)
+	try:
+		ec.validate_teacher_privileged()
+	except ValueError as e:
+		raise SystemExit(f"--teacher-privileged / --teacher-drop-infeasible: {e}")
+	if ec.teacher_privileged:
+		_need = {"--teacher mpcof": getattr(args, "teacher", "pid") == "mpcof"
+		         and not getattr(args, "teacher_schedule", "") and not getattr(args, "teacher_blend", ""),
+		         "--output-mode ctbr": getattr(args, "output_mode", "pwm") == "ctbr"}
+		_missing = [k for k, v in _need.items() if not v]
+		if _missing:
+			raise SystemExit(f"--teacher-privileged needs {', '.join(_missing)}: the privileged law is the mpcof "
+			                 "cascade teacher, labelling the CTBR banks the student flies.")
+		# ABI 73: the Rust trainer refuses it too (validate_privileged_regime); fail at argv, before calibration.
+		if getattr(args, "expert_drives", False):
+			raise SystemExit("--teacher-privileged refuses --expert-drives: the teacher would FLY the true plant "
+			                 "(privileged labels only; the student must drive).")
 	try:
 		ec.validate_train_spread()
 	except ValueError as e:
@@ -5231,7 +5261,12 @@ def main():
 	                         anchor="nominal" if getattr(args, "anchor_mass", "true") == "nominal" else "",
 	                         train_lag=train_lag_token(ec),
 	                         train_jitter=train_jitter_token(ec),
-	                         train_plant=train_plant_token(ec)).line())
+	                         train_plant=train_plant_token(ec),
+	                         teacher_priv=teacher_priv_token(ec)).line())
+	if ec.teacher_privileged:
+		print(f"[TEACHER-PRIV] DAgger teacher = PRIVILEGED mpcof ({teacher_priv_token(ec)}): true per-episode plant "
+		      "(wear, mass, lag, inertia) + priority allocation roll/pitch > collective > yaw, training hosts only; "
+		      "student / TEST / VAL / rivals unchanged", flush=True)
 	from wnn.control.provenance import env_header_line
 	from wnn.control.evaluator import eval_mode_from_env
 	print(env_header_line(eval_mode_from_env()), flush=True)

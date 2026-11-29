@@ -292,6 +292,8 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	"controller_train_mass_jitter",      # ABI 70: training + search mass spread ±M (phased_ga-only, refused here)
 	"controller_train_noise_scale",      # ABI 70: training + search sensor-noise multiplier (phased_ga-only, refused here)
 	"controller_train_motor_asym_range", # ABI 70: training + search per-motor wear factor U(lo, hi) (phased_ga-only, refused here)
+	"controller_teacher_privileged",     # ABI 72 (CTRL-92): privileged DAgger teacher (phased_ga-only, refused here)
+	"controller_teacher_drop_infeasible",  # ABI 72 (CTRL-92): skip training on yaw-sacrifice T/W < 1 episodes (phased_ga-only, refused here)
 	"controller_delta_leak_yaw",  # ABI 63 (CTRL-74): the yaw bank's own output leak (None = --delta-leak)
 	"controller_delta_max_yaw",
 	"controller_yaw_trim_ff",  # ABI 58: yaw-rate feed-forward cT*cresid_z on the CTBR yaw setpoint  # ABI 57: the yaw bank's own delta_max (None = --delta-max)  # lever 1 (ABI 55): yaw heading from the student's Mahony estimate

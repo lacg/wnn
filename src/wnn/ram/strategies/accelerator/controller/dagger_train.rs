@@ -448,6 +448,18 @@ pub struct RewardGatedConfigPacked
 	pub train_inertia_jitter: f32,
 	#[pyo3(get)]
 	pub train_latency_ms: Option<(f32, f32)>,
+	/// CTRL-92 (ABI 72, OPT-IN, `--teacher-privileged`): the DAgger teacher reads the
+	/// episode's TRUE plant (per-motor thrust factor, mass, lag, inertia, torque scale)
+	/// and governs saturation by priority allocation (privileged.rs). Teacher-only: the
+	/// student, the scorers and the rivals never see it. Needs the mpcof cascade teacher,
+	/// a CTBR student, translation and the weather. false ⇒ the ABI-70 trainer.
+	#[pyo3(get)]
+	pub teacher_privileged: bool,
+	/// CTRL-92 (`--teacher-drop-infeasible`, needs teacher_privileged): a training
+	/// episode whose yaw-sacrificing hover T/W is below 1 (physically infeasible for any
+	/// allocator) is rolled out but never trained on.
+	#[pyo3(get)]
+	pub teacher_drop_infeasible: bool,
 }
 
 #[pymethods]
@@ -499,6 +511,7 @@ impl RewardGatedConfigPacked
 		anchor_nominal_mass = false,
 		train_motor_lag_range = None,
 		train_inertia_jitter = 0.0, train_latency_ms = None,
+		teacher_privileged = false, teacher_drop_infeasible = false,
 ))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn new(
@@ -597,6 +610,8 @@ impl RewardGatedConfigPacked
 		train_motor_lag_range: Option<(f32, f32)>,
 		train_inertia_jitter: f32,
 		train_latency_ms: Option<(f32, f32)>,
+		teacher_privileged: bool,
+		teacher_drop_infeasible: bool,
 	) -> PyResult<Self>
 	{
 		let cfg = Self {
@@ -695,7 +710,10 @@ impl RewardGatedConfigPacked
 			train_motor_lag_range,
 			train_inertia_jitter,
 			train_latency_ms,
+			teacher_privileged,
+			teacher_drop_infeasible,
 		};
+		cfg.validate_privileged().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		if anchor_nominal_mass && !translation
 		{
 			return Err(pyo3::exceptions::PyValueError::new_err(
@@ -726,6 +744,34 @@ impl RewardGatedConfigPacked
 		crate::plant_opts::PlantOpts::new(self.imu_specific_force, self.rotor_drag)
 			.and_then(|p| p.with_actuator(self.motor_lag_s, self.motor_lag_down_s, self.pwm_min))
 			.expect("RewardGatedConfigPacked: plant options validated at construction")
+	}
+
+	/// CTRL-92 (ABI 72): the privileged teacher's config-level refusals (the CTBR-student
+	/// and teacher-id checks run in validate_ctbr_regime, which sees the controller).
+	pub(crate) fn validate_privileged(&self) -> Result<(), String>
+	{
+		if self.teacher_drop_infeasible && !self.teacher_privileged
+		{
+			return Err("teacher_drop_infeasible needs teacher_privileged (the feasibility test reads the true plant)".into());
+		}
+		if self.teacher_privileged && !(self.translation && self.dist_enabled)
+		{
+			return Err(
+				"teacher_privileged needs translation (the true mass) and the weather (the true per-motor wear)".into(),
+			);
+		}
+		let all_mpcof = std::iter::once(self.teacher)
+			.chain(self.teacher_schedule.iter().copied())
+			.chain(self.teacher_blend.iter().copied())
+			.all(|id| id == 4);
+		if self.teacher_privileged && !all_mpcof
+		{
+			return Err(
+				"teacher_privileged: every teacher the config selects must be mpcof (id 4) — the privileged law is its cascade"
+					.into(),
+			);
+		}
+		Ok(())
 	}
 
 	/// CTRL-87 (ABI 68): the training lag spread, validated (None ⇒ the fixed lag).
@@ -939,6 +985,10 @@ pub struct TrajectoryRs
 	// produced at each step (WnnController::cascade_rate_err_last, read right AFTER
 	// controller_step_4). ReplayObs.rate_err. Empty when the block is off.
 	pub rate_err: Vec<[f32; 3]>,
+	/// CTRL-92 (`teacher_drop_infeasible`): this episode's yaw-sacrificing hover T/W is
+	/// below 1 — rolled out (the gate pool keeps its score) but never trained on.
+	/// false whenever the flag is off.
+	pub teacher_infeasible: bool,
 	pub cumulative_reward: f64,
 	pub mean_attitude_error_rad: f64,
 	pub diverged: bool,
@@ -1978,6 +2028,12 @@ pub(crate) fn rollout_and_label_inner(
 	// reset (reset seeds from whatever anchor is current), so the episode opens
 	// at hover rather than free-falling from the legacy 0.5 neutral.
 	anchor_controller(controller, cfg, ep_collective_pwm);
+	// CTRL-92 (ABI 72): the privileged teacher reads this episode's TRUE plant (drawn
+	// above) and rides the collective of the stack that flies its label: the student's
+	// anchor (its transport) under DAgger, the inner hover when the teacher flies itself
+	// (expert_drives: ExpertPilot carries no transport). Off ⇒ no call, no read.
+	let anchor = (!cfg.expert_drives).then(|| controller.collective_anchor() as f64);
+	let infeasible = crate::privileged::arm_training_episode(teacher, sim, cfg, anchor);
 	// QSR/PLN decode coin: a fresh per-episode seed from the SAME RNG stream (this
 	// is a CPU-only collection rollout — no GPU twin to match; it just needs
 	// reproducible per-episode stochasticity). GATED on is_stochastic so
@@ -2005,6 +2061,7 @@ pub(crate) fn rollout_and_label_inner(
 
 	let mut traj = TrajectoryRs::default();
 	traj.init_yaw = init_yaw; // yaw-anchor: remember for the training replay
+	traj.teacher_infeasible = infeasible;
 	traj.gyros = Vec::with_capacity(cfg.steps_per_episode);
 	traj.accels = Vec::with_capacity(cfg.steps_per_episode);
 	traj.targets = Vec::with_capacity(cfg.steps_per_episode);
@@ -2334,27 +2391,27 @@ pub fn train_on_trajectory_rs(
 /// One bptt window's slices of a trajectory — THE chunking both trainers use
 /// (bptt_window steps, reset on the first chunk only). Tightly coupled helper of
 /// train_on_trajectory_rs / plan_trajectory_rs.
-struct TrajWindow
+pub(crate) struct TrajWindow
 {
-	g: Vec<[f32; 3]>,
-	a: Vec<[f32; 3]>,
-	tg: Vec<[f32; 3]>,
-	pp: Vec<[f32; 4]>,
+	pub(crate) g: Vec<[f32; 3]>,
+	pub(crate) a: Vec<[f32; 3]>,
+	pub(crate) tg: Vec<[f32; 3]>,
+	pub(crate) pp: Vec<[f32; 4]>,
 	// Option A: per-chunk integral targets for the state layer (None if the
 	// trajectory didn't record them — the walk then uses the indirect state solve).
-	ig: Option<Vec<[f32; 3]>>,
+	pub(crate) ig: Option<Vec<[f32; 3]>>,
 	// L4: per-record |attitude err| for the magnitude-priority commit.
-	ae: Option<Vec<f32>>,
+	pub(crate) ae: Option<Vec<f32>>,
 	// DOB Fix A: the applied-pwm stream for the replay's observer.
-	sp: Option<Vec<[f32; 4]>>,
+	pub(crate) sp: Option<Vec<[f32; 4]>>,
 	// True-delta label baseline.
-	lb: Option<Vec<[f32; 4]>>,
+	pub(crate) lb: Option<Vec<[f32; 4]>>,
 	// Stale-altitude-features fix: the per-step observation streams.
-	ro: Option<ReplayObs>,
-	first: bool,
+	pub(crate) ro: Option<ReplayObs>,
+	pub(crate) first: bool,
 }
 
-fn traj_windows(traj: &TrajectoryRs, cfg: &RewardGatedConfigPacked) -> Vec<TrajWindow>
+pub(crate) fn traj_windows(traj: &TrajectoryRs, cfg: &RewardGatedConfigPacked) -> Vec<TrajWindow>
 {
 	let w = cfg.bptt_window;
 	let n = traj.steps;
@@ -3185,7 +3242,8 @@ pub(crate) fn dagger_train_inplace_with(
 			let gated: Vec<&TrajectoryRs> = trajs
 				.iter()
 				.filter(|t| {
-					episode_passes_gate_rs(t.cumulative_reward, &round_scores, &history_scores, cfg)
+					!t.teacher_infeasible
+						&& episode_passes_gate_rs(t.cumulative_reward, &round_scores, &history_scores, cfg)
 				})
 				.collect();
 			if !gated.is_empty()
@@ -3278,7 +3336,10 @@ pub(crate) fn dagger_train_inplace_with(
 			{
 				let gated: Vec<&TrajectoryRs> = trajs
 					.iter()
-					.filter(|t| episode_passes_gate_rs(t.cumulative_reward, &round_scores, &history_scores, cfg))
+					.filter(|t| {
+						!t.teacher_infeasible
+							&& episode_passes_gate_rs(t.cumulative_reward, &round_scores, &history_scores, cfg)
+					})
 					.collect();
 				cells_written += train_round_gpu(controller, &gated, cfg);
 				n_trained += gated.len();
@@ -3288,7 +3349,8 @@ pub(crate) fn dagger_train_inplace_with(
 			{
 				for traj in &trajs
 				{
-					if episode_passes_gate_rs(traj.cumulative_reward, &round_scores, &history_scores, cfg)
+					if !traj.teacher_infeasible
+						&& episode_passes_gate_rs(traj.cumulative_reward, &round_scores, &history_scores, cfg)
 					{
 						let (sw, ow) = train_on_trajectory_rs(controller, traj, cfg);
 						cells_written += sw + ow;
@@ -4037,6 +4099,10 @@ pub fn eval_ensemble_closed_loop(
 	// (plant_jitter.rs; drawn from dist_seed per episode). The rival's design (af) keeps
 	// the nominal inertia; the delay is in the plant, after the rival's last_applied.
 	inertia_jitter = 0.0, control_latency_ms = None,
+	// CTRL-92 (ABI 72): fly the PRIVILEGED mpcof cascade teacher (true plant + priority
+	// allocation; the VAL probe of the teacher itself). false ⇒ the ABI-70 row exactly.
+	// episode_out: a Python list ⇒ two floats per episode appended (mean err deg, stable).
+	teacher_privileged = false, episode_out = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4102,11 +4168,14 @@ pub fn score_classical_baseline(
 	train_motor_lag_range: Option<(f32, f32)>,
 	inertia_jitter: f32,
 	control_latency_ms: Option<(f32, f32)>,
+	teacher_privileged: bool,
+	episode_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	let mut probe = axis_out.map(|_| crate::rival_probe::RivalProbe::measure_only());
+	let mut eps: Option<Vec<[f64; 2]>> = episode_out.map(|_| Vec::new());
 	let stress_kw = crate::stress_opts::StressKwargs { model_motor_lag_s, payload_step_s, payload_mass_scale };
-	let row = score_classical_baseline_probed(
+	let row = score_classical_baseline_core(
 		teacher_id,
 		init_qs,
 		init_omegas,
@@ -4165,7 +4234,17 @@ pub fn score_classical_baseline(
 		train_motor_lag_range,
 		(inertia_jitter, control_latency_ms),
 		probe.as_mut(),
+		teacher_privileged,
+		eps.as_mut(),
 	)?;
+	if let (Some(list), Some(v)) = (episode_out, eps.as_ref())
+	{
+		for e in v
+		{
+			list.append(e[0])?;
+			list.append(e[1])?;
+		}
+	}
 	if let (Some(list), Some(p)) = (axis_out, probe.as_ref())
 	{
 		for v in p.report().axes.flat()
@@ -4251,7 +4330,143 @@ pub(crate) fn score_classical_baseline_probed(
 	ep_lag_range: Option<(f32, f32)>,
 	// CTRL-89 (ABI 70): (inertia_jitter, control_latency_ms); (0.0, None) ⇒ the ABI-68 row.
 	jitter_kw: (f32, Option<(f32, f32)>),
+	probe: Option<&mut crate::rival_probe::RivalProbe>,
+) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
+{
+	score_classical_baseline_core(
+		teacher_id,
+		init_qs,
+		init_omegas,
+		steps,
+		stable_deg,
+		dist_enabled,
+		dist_tau_bias,
+		dist_gust_sigma,
+		dist_gust_tau_c,
+		dist_motor_asym,
+		dist_gyro_sigma,
+		dist_gyro_bias_walk,
+		dist_accel_sigma,
+		dist_seed,
+		dist_dropout_prob,
+		dist_dropout_len_steps,
+		dist_obs_delay_steps,
+		dist_torque_scale_jitter,
+		af_arm_length,
+		af_k_thrust,
+		af_k_drag,
+		af_inertia,
+		af_gravity,
+		af_dt,
+		af_pid_att,
+		af_pid_rate,
+		af_pid_out_limit_n,
+		af_pid_hover_n,
+		af_pid_attitude_hz,
+		af_pid_lpf_hz,
+		use_estimator,
+		est_kp,
+		est_ki,
+		translation,
+		s1_target_altitude,
+		s1_init_z,
+		s1_init_vz,
+		s1_mass,
+		s1_collective_frac,
+		alt_pd_omega,
+		alt_pd_zeta,
+		alt_pd_max_delta,
+		s2_init_x,
+		s2_init_y,
+		pos_omega_n,
+		pos_zeta,
+		pos_max_tilt_rad,
+		motor_lag_s,
+		imu_specific_force,
+		rotor_drag,
+		att_err_tilt_ref,
+		ctbr_outer_hold,
+		alt_integral,
+		actuator_extras,
+		stress_kw,
+		ep_lag_range,
+		jitter_kw,
+		probe,
+		false,
+		None,
+	)
+}
+
+/// CTRL-92 (ABI 72): `score_classical_baseline_probed` + the privileged teacher and the
+/// per-episode output. `privileged = false, ep_out = None` IS the probed scorer.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn score_classical_baseline_core(
+	teacher_id: u8,
+	init_qs: Vec<f32>,     // 4 floats per episode (w, x, y, z)
+	init_omegas: Vec<f32>, // 3 floats per episode
+	steps: usize,
+	stable_deg: f64,
+	dist_enabled: bool,
+	dist_tau_bias: [f32; 3],
+	dist_gust_sigma: f32,
+	dist_gust_tau_c: f32,
+	dist_motor_asym: [f32; 4],
+	dist_gyro_sigma: f32,
+	dist_gyro_bias_walk: f32,
+	dist_accel_sigma: f32,
+	dist_seed: u64,
+	dist_dropout_prob: f32,
+	dist_dropout_len_steps: u32,
+	dist_obs_delay_steps: u32,
+	dist_torque_scale_jitter: f32,
+	af_arm_length: f32,
+	af_k_thrust: f32,
+	af_k_drag: f32,
+	af_inertia: [f32; 3],
+	af_gravity: f32,
+	af_dt: f32,
+	af_pid_att: [f64; 12],
+	af_pid_rate: [f64; 12],
+	af_pid_out_limit_n: f64,
+	af_pid_hover_n: f64,
+	af_pid_attitude_hz: f64,
+	af_pid_lpf_hz: f64,
+	use_estimator: bool,
+	est_kp: f64,
+	est_ki: f64,
+	translation: bool,
+	s1_target_altitude: f32,
+	s1_init_z: Vec<f32>,
+	s1_init_vz: Vec<f32>,
+	s1_mass: Vec<f32>,
+	s1_collective_frac: Vec<f32>,
+	alt_pd_omega: f64,
+	alt_pd_zeta: f64,
+	alt_pd_max_delta: f64,
+	s2_init_x: Vec<f32>,
+	s2_init_y: Vec<f32>,
+	pos_omega_n: f64,
+	pos_zeta: f64,
+	pos_max_tilt_rad: f64,
+	motor_lag_s: f32,
+	imu_specific_force: bool,
+	rotor_drag: f32,
+	att_err_tilt_ref: bool,
+	ctbr_outer_hold: usize,
+	alt_integral: u8,
+	// CTRL-86 S1/S2: (spin-down settling time, idle floor); (0, 0) ⇒ the ABI-64 actuator.
+	actuator_extras: (f32, f32),
+	// CTRL-83 (ABI 66): design-model lag + payload step; StressKwargs::OFF ⇒ the ABI-65 row.
+	stress_kw: crate::stress_opts::StressKwargs,
+	// CTRL-83 cell `all` (ABI 69): the per-episode plant-lag range; None ⇒ the ABI-68 row.
+	ep_lag_range: Option<(f32, f32)>,
+	// CTRL-89 (ABI 70): (inertia_jitter, control_latency_ms); (0.0, None) ⇒ the ABI-68 row.
+	jitter_kw: (f32, Option<(f32, f32)>),
 	mut probe: Option<&mut crate::rival_probe::RivalProbe>,
+	// CTRL-92 (ABI 72): fly the PRIVILEGED teacher (true plant + priority allocation).
+	privileged: bool,
+	// CTRL-92: per-episode (mean err deg, stable 0/1) appended when Some (the VAL probe).
+	mut ep_out: Option<&mut Vec<[f64; 2]>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	let (plant, att_ref) = crate::stage1::stage1_extras(
@@ -4452,6 +4667,13 @@ pub(crate) fn score_classical_baseline_probed(
 	}
 	let target = [0.0_f32, 0.0, 0.0];
 	// ABI 38: the cascade rival's outer-over-rate composition (None ⇒ motor-level).
+	if privileged && !(ctbr_outer_hold > 0 && translation && dist_enabled)
+	{
+		return Err(pyo3::exceptions::PyValueError::new_err(
+			"score_classical_baseline: teacher_privileged needs the cascade rival (ctbr_outer_hold > 0, mpcof), \
+			 translation (the true mass) and the weather (the true wear)",
+		));
+	}
 	let mut over_rate = if ctbr_outer_hold > 0
 	{
 		let pid = af.pid_fw.as_ref().ok_or_else(|| {
@@ -4561,6 +4783,14 @@ pub(crate) fn score_classical_baseline_probed(
 				dist_obs_delay_steps,
 				dist_torque_scale_jitter,
 			);
+		}
+		// CTRL-92: the privileged rival reads this episode's TRUE plant (every draw above
+		// is in) and flies through CtbrOverRate — no transport, so it rides the inner hover.
+		if privileged
+		{
+			teacher
+				.arm_privileged(&sim.true_plant(), None)
+				.map_err(pyo3::exceptions::PyValueError::new_err)?;
 		}
 
 		if let Some(p) = probe.as_deref_mut()
@@ -4772,9 +5002,14 @@ pub(crate) fn score_classical_baseline_probed(
 		}
 		let mean_err = ep_sum_err / steps_done.max(1) as f64;
 		sum_mean_err += mean_err;
-		if !diverged && mean_err <= stable_thresh_rad
+		let ep_stable = !diverged && mean_err <= stable_thresh_rad;
+		if ep_stable
 		{
 			n_stable += 1;
+		}
+		if let Some(v) = ep_out.as_deref_mut()
+		{
+			v.push([mean_err.to_degrees(), if ep_stable { 1.0 } else { 0.0 }]);
 		}
 		if tail_cnt > 0
 		{
@@ -5143,6 +5378,7 @@ mod rival_plant_tests
 			0.0, 0.0, // CTRL-86: actuator extras off
 			None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
+			false, None, // CTRL-92: not privileged, no episode output
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -5355,6 +5591,8 @@ mod d0_hover_anchor_tests
 			train_motor_lag_range: None,
 			train_inertia_jitter: 0.0,
 			train_latency_ms: None,
+			teacher_privileged: false,
+			teacher_drop_infeasible: false,
 		}
 	}
 
@@ -5892,6 +6130,8 @@ mod motor_lag_axis_f_tests
 			train_motor_lag_range: None,
 			train_inertia_jitter: 0.0,
 			train_latency_ms: None,
+			teacher_privileged: false,
+			teacher_drop_infeasible: false,
 		}
 	}
 
@@ -5976,6 +6216,7 @@ mod motor_lag_axis_f_tests
 			2.0, 1.0, 0.25, vec![], vec![], 1.0, 1.0, 0.5236,
 			motor_lag_s, false, 0.0, false, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
+			false, None, // CTRL-92: not privileged, no episode output
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

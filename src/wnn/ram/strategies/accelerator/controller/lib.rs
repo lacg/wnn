@@ -48,6 +48,9 @@ mod genome_cells; // opaque Rust-side cell store (Stage B: cells never cross FFI
 mod memory_ops; // GA-Memory cell-value operators (counter_rng, Rust-first)
 mod optimal; // LQR + MPC DAGGER teachers (hand-rolled, no deps)
 mod overactuated;
+mod privileged; // CTRL-92 (ABI 72): the privileged DAgger teacher — true plant + priority allocation under saturation
+#[cfg(test)]
+mod ctrl92_privileged_tests; // CTRL-92: priority allocation, governor, flag-off identity, host arming, drop-infeasible
 mod pid_firmware; // firmware-sourced cascaded attitude PID (twin of wnn/control/pid_firmware.py)
 mod position_loop; // scope C stage 2: outermost position loop handing a TILT REF to a teacher
 mod position_score; // scope C stage 2: score the full-state cascade in METRES
@@ -155,6 +158,10 @@ mod att_estimator; // ABI 32: the WNN's Mahony attitude estimate (obs_att_estima
 mod mahony_f32; // ABI 61: the WNN's Mahony filter + heading in f32, bit-identical to the Metal kernel
 mod att_err_ref; // CTRL-17 G5 (ABI 32): attitude error vs the position loop tilt reference
 mod plant_opts; // ABI 32: specific-force IMU + rotor drag as ONE value every sim host applies
+mod mlp_head; // CTRL-84 (ABI 71): the MLP baseline head (dense net in place of the output-layer lookup)
+mod mlp_dagger; // CTRL-84 (ABI 71): DAgger with the MLP student (the WNN loop, fit callback in place of the write)
+#[cfg(test)]
+mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollout parity, determinism, DAgger smoke, cost bench
 mod stage1; // scope C stage 1 vertical-channel config (scorer parameter object) // Phase-0 N-rotor allocation substrate (not wired; docs/OVERACTUATED_RESIDUAL_DESIGN.md)
 
 // ABI 35: GPU-resident sn>0 bptt walk host (macOS/Metal only).
@@ -735,7 +742,32 @@ mod metal_controller;
 ///   plant only (every design model keeps the nominal inertia). Latency: n_e physics steps
 ///   (uniform integers in [round(lo/dt), round(hi/dt)], ≤ 32) between every controller's
 ///   recorded command and the actuator. Zeros resolve to OFF on every host.
-pub const ABI_VERSION: u32 = 70;
+/// - 71 (28/11/2026, Luiz, CTRL-84 MLP baseline; additive on top of 70, default = ABI 70
+///   bit-identical; rebased onto 70 as r70): an optional
+///   MLP head on WnnController (mlp_head.rs — WnnController.set_mlp_head / clear_mlp_head /
+///   mlp_head_info / mlp_last_outputs) that replaces the output-layer lookup with a dense net
+///   on the pre-thermometer features (everything else of the controller unchanged; sn=0,
+///   deterministic modes only); dagger_train_mlp (mlp_dagger.rs: the DAgger loop with a fit
+///   callback in place of the RAM write); both scorers fly it (score_controllers_cpu via
+///   step(); score_controllers_metal via the FC_MLP(10) specialization, the heads' blob
+///   appended to the thresholds buffer, RolloutParams 206 → 213 words). No head ⇒ the ABI-70
+///   pipelines and rows, pinned in ctrl84_mlp_tests.rs.
+/// - 72 (28/11/2026, Luiz, CTRL-92; additive, default = ABI 70 bit-identical): the
+///   PRIVILEGED DAgger teacher ("learning by cheating", privileged.rs).
+///   `teacher_privileged=false, teacher_drop_infeasible=false` on RewardGatedConfigPacked:
+///   the mpcof cascade teacher reads the episode's TRUE plant (per-motor thrust factor,
+///   mass, lag, inertia, torque scale) in every training host (DAgger, calibration
+///   sampler, MEMORY recorder), plans on the true torque gains / lag, anchors its
+///   collective at the true hover and governs saturation by priority allocation
+///   (roll/pitch, then collective, then yaw) mapped back to the same CTBR label;
+///   drop-infeasible skips training on episodes whose yaw-sacrificing hover T/W < 1.
+///   `teacher_privileged=false, episode_out=None` on score_classical_baseline (the VAL
+///   probe of the teacher itself; episode_out = per-episode (err deg, stable)).
+///   The student, the WNN scorers and every rival row are unchanged.
+/// - 73 (28/11/2026, Luiz, ctrl-v73): ONE controller version = 71 (MLP head) + 72
+///   (privileged teacher) merged, both default-off (flag-off = ABI 70 rows). The privileged
+///   teacher is refused together with expert_drives (validate_privileged_regime).
+pub const ABI_VERSION: u32 = 73;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1798,6 +1830,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_class::<dagger_train::RewardGatedConfigPacked>()?;
 	m.add_class::<dagger_train::TrainStats>()?;
 	m.add_function(wrap_pyfunction!(dagger_train::dagger_train_inplace, m)?)?;
+	m.add_function(wrap_pyfunction!(mlp_dagger::dagger_train_mlp, m)?)?; // CTRL-84 (ABI 71)
 	m.add_function(wrap_pyfunction!(
 		dagger_train::dagger_train_batch_inplace,
 		m

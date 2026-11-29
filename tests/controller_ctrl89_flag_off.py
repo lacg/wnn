@@ -37,7 +37,8 @@ L2BNM = ["--anchor-mass", "nominal"]
 VARIANTS = {"off": L2BNM, "zeros": L2BNM + ["--train-inertia-jitter", "0", "--train-latency-range", "0", "0"],
             "spread": L2BNM + ["--train-inertia-jitter", "0.30", "--train-latency-range", "2", "12"]}
 NEW_KEYS = ("anchor_mass", "train_motor_asym_mag", "train_motor_lag_range", "train_inertia_jitter", "train_latency_range",
-            "train_mass_jitter", "train_noise_scale", "train_motor_asym_range")  # + the ABI-70 training ranges
+            "train_mass_jitter", "train_noise_scale", "train_motor_asym_range",  # + the ABI-70 training ranges
+            "teacher_privileged", "teacher_drop_infeasible")  # + ABI 72 (off = False; controller_ctrl92_flag_off.py)
 STRESS = {"inertia_jitter": 0.20, "control_latency_ms": (8.0, 12.0)}  # the proposed golden-cell values
 
 

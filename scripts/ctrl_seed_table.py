@@ -61,7 +61,9 @@ DEFAULT_ARMS = (("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"), ("l2bnmi", r"_a70_.*_
 LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
 REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
-MLP_ROW = "MLP — not built/installed yet"
+# CTRL-84 MLP baseline (logs/controller/ctrl84/mlp_ids.py ARMS): controller ids mlp<arm>_s<N>, seed N paired with
+# l2bnm sN; scored on all-in by ctrl83/allin.py score mlp<arm>_sN (summary tag None, so it never shadows a WNN row).
+MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574"))
 
 
 def floor_to(x: float, digits: int) -> float:
@@ -288,6 +290,22 @@ def arm_summary(cells, key):
 	return "%s  μ%.3f" % (vals, statistics.mean(c["raw"][i] for c in done))
 
 
+def mlp_cell(d):
+	"""One MLP seed's all-in summary as a seed_values cell (tie-breakers n/a: no TRUE keys, no runs.log wall time)."""
+	if d is None:
+		return {"state": "–", "tb": (None, None), "cells": "–", "min": "–"}
+	row = (d["err"], d["steady"], d["pos"], d["fails"], d.get("pos_ok"))
+	return {"raw": row, "stable": "%.1f" % stable_pct(d["fails"], UNITS_EPS, 1), "err": "%.2f" % d["err"],
+		"steady": "%.2f" % d["steady"], "pos": "%.3f" % d["pos"], "pos_ok": "?" if d.get("pos_ok") is None else "%.3f" % d["pos_ok"], "fails": "%d" % d["fails"],
+		"tb": (None, None), "cells": "–", "min": "–"}
+
+
+def mlp_rows(seeds, by_k, columns=EXP_COLUMNS):
+	"""CTRL-84: one row per MLP arm in the arms layout (seeds in order, then the arm's own μ / Σ)."""
+	return [[lab] + [arm_summary([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds], k) for k in columns]
+		for arm, lab in MLP_ARMS]
+
+
 def build_rows_arms(arms, seeds, log, columns=COLUMNS):
 	"""TRANSPOSED (style 'arms', Luiz 25/11: 12-arm factorial): one ROW per arm, each cell = the seeds in order
 	(s1|s2|...) then that arm's own mean over its finished seeds (μ; fails = Σ)."""
@@ -365,7 +383,7 @@ def main_experiment(a):
 	h = ["arm"] + [EXP_HEAD[k] if k in EXP_HEAD else f"{k} {UNIT[k]}" for k in EXP_COLUMNS]
 	rows = build_rows_arms(arms, seeds, log, EXP_COLUMNS)
 	refs = [single_row(REF_ROW[1], by_k.get(REF_ROW[0]), len(h))]
-	tail = [single_row(lab, by_k.get(k), len(h)) for k, lab in RIVAL_ROWS] + [[MLP_ROW] + ["–"] * (len(h) - 1)]
+	tail = [single_row(lab, by_k.get(k), len(h)) for k, lab in RIVAL_ROWS] + mlp_rows(seeds, by_k)
 	print(experiment_header(a.experiment, horizon))
 	print("seeds: " + " | ".join("s%d" % x for x in seeds) + "   (WNN cells list the seeds in this order, then the arm's own"
 		" mean μ / total Σ with its denominator; fails /3500 per seed; reference and rival rows = one score each;"

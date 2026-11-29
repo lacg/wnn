@@ -364,6 +364,7 @@ impl ExpertPilot
 ///     whose cascade is another would imitate a controller it does not fly.
 pub(crate) fn validate_ctbr_regime(controller: &WnnController, cfg: &RewardGatedConfigPacked) -> Result<(), String>
 {
+	validate_privileged_regime(controller, cfg)?;
 	let Some(c) = controller.ctbr_ref()
 	else
 	{
@@ -424,6 +425,31 @@ pub(crate) fn validate_ctbr_regime(controller: &WnnController, cfg: &RewardGated
 		}
 	}
 	Ok(())
+}
+
+/// CTRL-92 (ABI 72): the privileged teacher labels the CASCADE banks, so it needs a CTBR
+/// student (the config-level refusals — every teacher mpcof, translation, weather — ran at
+/// construction and are re-checked here).
+pub(crate) fn validate_privileged_regime(controller: &WnnController, cfg: &RewardGatedConfigPacked) -> Result<(), String>
+{
+	if !cfg.teacher_privileged
+	{
+		return Ok(());
+	}
+	if controller.ctbr_ref().is_none()
+	{
+		return Err("teacher_privileged: the privileged teacher labels the cascade banks — needs a CTBR student (--output-mode ctbr)".into());
+	}
+	// ABI 73: under expert_drives the TEACHER flies its own label, so a privileged teacher would
+	// FLY the true plant (a cheating pilot, not a cheating labeller) and the student would only
+	// ever see states no deployable controller reaches. Refused, not silently downgraded.
+	if cfg.expert_drives
+	{
+		return Err("teacher_privileged refuses expert_drives: the teacher would fly the true plant itself \
+		            (privileged LABELS only; the student must drive — DAgger)".into());
+	}
+	// The teacher ids (all mpcof) were refused at construction (validate_privileged).
+	cfg.validate_privileged()
 }
 
 /// G5 (ABI 32): the attitude-error reference a config scores against — the

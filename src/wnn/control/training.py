@@ -582,6 +582,32 @@ class EpisodeConfig:
 	train_mass_jitter: float | None = None
 	train_noise_scale: float | None = None
 	train_motor_asym_range: tuple | None = None
+	# --- CTRL-92 (ABI 72): the PRIVILEGED DAgger teacher ("learning by cheating"). The mpcof
+	# cascade teacher reads each TRAINING episode's true plant (per-motor wear, mass, lag,
+	# inertia) and governs saturation by priority allocation (roll/pitch, collective, yaw);
+	# every training host (DAgger, calibration sampler, MEMORY recorder) via
+	# teacher_priv_kwargs(). The student, TEST / VAL / held-out scorers and the rivals are
+	# unchanged. teacher_drop_infeasible: train on no episode whose yaw-sacrificing hover
+	# T/W < 1. False = off (byte-identical).
+	teacher_privileged: bool = False
+	teacher_drop_infeasible: bool = False
+
+	def teacher_priv_kwargs(self) -> dict:
+		"""CTRL-92: `teacher_privileged=` / `teacher_drop_infeasible=` for RewardGatedConfigPacked,
+		only when on (every existing config stays byte-identical)."""
+		out = {}
+		if self.teacher_privileged:
+			out["teacher_privileged"] = True
+		if self.teacher_drop_infeasible:
+			out["teacher_drop_infeasible"] = True
+		return out
+
+	def validate_teacher_privileged(self) -> None:
+		"""CTRL-92 refusals (RewardGatedConfigPacked refuses the same)."""
+		if self.teacher_drop_infeasible and not self.teacher_privileged:
+			raise ValueError("teacher_drop_infeasible needs teacher_privileged (the feasibility test reads the true plant)")
+		if self.teacher_privileged and (not self.translation or self.disturbance is None):
+			raise ValueError("teacher_privileged needs translation (the true mass) and a disturbance (the true wear)")
 
 	def train_jitter_kwargs(self) -> dict:
 		"""CTRL-89: `train_inertia_jitter=` / `train_latency_ms=` for RewardGatedConfigPacked, each
@@ -994,6 +1020,10 @@ def refuse_python_abi32_plant(config, site: str) -> None:
 		raise NotImplementedError(f"{site}: the CTRL-87 training spread (train_motor_asym_mag / "
 		                          "train_motor_lag_range / train_mass_jitter / train_noise_scale / "
 		                          "train_motor_asym_range) is flown by the Rust trainer and scorers only")
+	# CTRL-92: the privileged teacher exists only in the Rust trainer.
+	if getattr(config, "teacher_privileged", False) or getattr(config, "teacher_drop_infeasible", False):
+		raise NotImplementedError(f"{site}: the CTRL-92 privileged teacher (teacher_privileged / "
+		                          "teacher_drop_infeasible) is flown by the Rust trainer only")
 	# CTRL-89: so is the plant jitter (inertia scale / control latency), stress or training.
 	if (float(getattr(config, "inertia_jitter", 0.0) or 0.0) != 0.0 or getattr(config, "control_latency_ms", None) is not None
 			or getattr(config, "train_inertia_jitter", None) is not None or getattr(config, "train_latency_ms", None) is not None):

@@ -227,7 +227,19 @@ import os
 # EpisodeConfig.search_jitter_kwargs() overrides it) and train_inertia_jitter=0.0 /
 # train_latency_ms=None on RewardGatedConfigPacked (EpisodeConfig.train_jitter_kwargs()).
 # Per-episode joint plant-inertia scale + command transport delay, drawn from the weather seed.
-EXPECTED_ABI = 70
+# ABI 71 (28/11/2026, Luiz, CTRL-84 MLP baseline; additive on top of 70, default = ABI 70
+# bit-identical; rebased as r70): WnnController.set_mlp_head /
+# clear_mlp_head / mlp_head_info / mlp_head_export / mlp_last_outputs (a dense head on the
+# pre-thermometer features in place of the output-layer lookup, both scorers; Metal FC_MLP(10))
+# and dagger_train_mlp (the DAgger loop with a PyTorch fit callback in place of the RAM write).
+# Python: mlp_payload.py / mlp_fitter.py / mlp_dagger.py, ControllerEvaluator.score_mlp.
+# ABI 72 (28/11/2026, Luiz, CTRL-92; additive, default = ABI 70 bit-identical): the PRIVILEGED
+# DAgger teacher — teacher_privileged=False / teacher_drop_infeasible=False on
+# RewardGatedConfigPacked (EpisodeConfig.teacher_priv_kwargs()) and teacher_privileged=False /
+# episode_out=None on score_classical_baseline (the VAL probe of the teacher itself).
+# ABI 73 (28/11/2026, Luiz, ctrl-v73): ONE controller version = 71 (MLP) + 72 (privileged
+# teacher) merged; refuses --teacher-privileged with --expert-drives (episode_regime.rs).
+EXPECTED_ABI = 73
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
