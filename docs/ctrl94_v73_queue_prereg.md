@@ -74,3 +74,7 @@ stop the queue. The table is `python3 scripts/ctrl_seed_table.py --experiment al
 
 1-1.5 h per run at nice 5 (CTRL-91b on ABI 70: 85 / 72 / 55 min), plus ~10 min background all-in per END.
 9 runs ≈ 11-13 h.
+
+## Amendment (Luiz 29/11): rule C when the control has 0 fails
+Rule C (total fails > control total + 5%) is degenerate when the control has 0 fails (any single fail trips it).
+Luiz: read it as a PASS in that case — l2bnmp (1 fail / 10500 vs 0) passes C; rule D still applies.
