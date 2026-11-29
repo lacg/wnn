@@ -649,6 +649,7 @@ pub(crate) fn mlp_population(controllers: &[&WnnController]) -> Result<Option<Ml
 		}
 		return Ok(None);
 	};
+	h0.gpu_fits().map_err(|e| format!("score_controllers_metal: {e}"))?;
 	let hid = h0.hidden();
 	let dims = [h0.in_dim() as u32, hid[0] as u32, hid.get(1).copied().unwrap_or(0) as u32, h0.out_dim() as u32];
 	let mut blobs = Vec::new();
@@ -670,6 +671,7 @@ impl ControllerRolloutEvaluator
 	#[cfg(test)]
 	pub(crate) fn mlp_forward_gpu(&self, h: &crate::mlp_head::MlpHead, feats: &[f32], n: usize) -> Result<Vec<f32>, String>
 	{
+		h.gpu_fits()?;
 		let func = self
 			.library
 			.get_function("controller_mlp_forward", Some(metal::FunctionConstantValues::new()))

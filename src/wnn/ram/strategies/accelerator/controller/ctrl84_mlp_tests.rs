@@ -20,7 +20,7 @@ use crate::mlp_head::{param_count, MlpAct, MlpHead};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 
-fn random_head(in_dim: usize, hidden: &[usize], act: MlpAct, w_scale: f32, bias_out: f32, seed: u64) -> MlpHead
+pub(crate) fn random_head(in_dim: usize, hidden: &[usize], act: MlpAct, w_scale: f32, bias_out: f32, seed: u64) -> MlpHead
 {
 	let mut rng = SmallRng::seed_from_u64(seed);
 	let n = param_count(in_dim, hidden, 4);
@@ -36,7 +36,7 @@ fn random_head(in_dim: usize, hidden: &[usize], act: MlpAct, w_scale: f32, bias_
 }
 
 /// A cascade student flying a gentle MLP head (small weights around the neutral decode).
-fn mlp_student(hidden: &[usize], seed: u64) -> crate::controller::WnnController
+pub(crate) fn mlp_student(hidden: &[usize], seed: u64) -> crate::controller::WnnController
 {
 	let mut c = ctbr_student(0, 10, 0x8400 + seed);
 	let h = random_head(c.num_features(), hidden, MlpAct::Relu, 0.02, c.neutral_pub(), seed);
