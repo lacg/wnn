@@ -1,6 +1,6 @@
 ---
 name: ctrl-seed-table
-description: Per-seed controller comparison table (TEST, 35 CF2.1 units) from runs.log — the B | F pair table with Δ columns and the M | Y | D box table with the MPCOF eq-info reference row. Use for every controller A/B readout, the hourly tick's controller tables, and whenever Luiz asks "show the table", "pair table", "B vs F", "how is F doing per seed", or "M / Y / D table".
+description: THE standard controller table — the "all-in" experiment at 120 s (every perturbation at once, 35 CF2.1 TEST units x 100 eps) with the MPCOF eq-info reference row, the WNN arms per seed, the rivals (est-fed, PID, LQI) and the MLP slot; plus the legacy runs.log per-seed tables (B | F pair, M | Y | D box). Use for every controller A/B readout, every tick run-END, and whenever Luiz asks "show the table", "the standard table", "all-in", "pair table", "B vs F", "how is F doing per seed".
 ---
 
 # Controller per-seed table
@@ -8,7 +8,25 @@ description: Per-seed controller comparison table (TEST, 35 CF2.1 units) from ru
 ONE script renders every per-seed controller table: `scripts/ctrl_seed_table.py`. Run it and paste its output
 VERBATIM in a fenced block — never retype numbers, never compute a cell by hand.
 
-## DEFAULT = `--style arms` (Luiz 28/11, said twice)
+## DEFAULT = the all-in standard table (Luiz 28/11 evening: ONE experiment, ONE table)
+```bash
+python3 scripts/ctrl_seed_table.py --experiment all-in --horizon 120
+```
+- **all-in** = every perturbation drawn at once per episode: loss-only wear U(0.64, 1.00), mass ±38 %, lag
+  U(0.16, 0.24) s, noise ×1.2, inertia ±20 %, latency 8–12 ms, T/W ≥ 1.44 floor (resampled); 120 s episodes;
+  35 TEST units × 100 eps = 3500 per controller. Internal cell id = `all` (logs/controller/ctrl83/cells.py, kept for
+  the drivers); every human-facing label says **all-in**, a variant "all-in + <what differs>" (e.g. `--horizon 2`
+  would print "all-in + 2 s"). Never write "golden cell", "in range", "nom", "allz90" or "joint-OOD (Zhang)" in a table.
+- Rows: MPCOF eq-info (ref, row B) on top · WNN arms l2bnm (base), l2bnmi, l2bnmr per seed (`--legacy-l2b` adds l2b;
+  `--arm` overrides) · rivals as single rows: est-fed (MPCOF est-fed), PID, LQI · the MLP slot. No in-range rows.
+- WNN values come from the all-in caches (logs/controller/ctrl83/data/<k>__all__120s.json, written by
+  logs/controller/ctrl83/allin.py), NOT the runs.log END lines; cells M / min (tie-breakers) still from runs.log.
+  `p` = END logged, all-in score not cached yet.
+- **After every controller END:** `logs/controller/ctrl83/allin_after_end.sh <tag or id>` scores the new winner
+  (~7 min, 1 core, nice 15) and prints this table — paste it VERBATIM.
+- New arm: add it to cells.EXTRA_WNN (id `<arm>_sN`) and, for the default rows, to DEFAULT_ARMS in the script.
+
+## Legacy runs.log tables: `--style arms` (Luiz 28/11, said twice) — in-range TEST END lines
 Arms on ROWS, seeds inside each cell (`s1|s2|s3  μmean`, fails `Σtotal`), MPCOF eq-info ref row on top, every arm
 of the lineage in ONE table. Use this for every readout and every tick run-END. `--style pair` / `box` (seeds on rows)
 only when Luiz asks for them by name. Example (CTRL-87):

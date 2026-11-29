@@ -10,7 +10,8 @@ thermometer thresholds are fitted on the NOMINAL 2 s config (ec0, untouched), ex
 Episodes per unit = the run's TEST count (100), so the floored cell uses cells.floor_args unchanged and the
 row-B probe (asserts 100/unit) flies the identical episodes.
 
-Per unit stored: [unit, stable, err deg, steady deg, fails, diverged, episodes_hold, err_yaw deg].
+Per unit stored: [unit, stable, err deg, steady deg, fails, diverged, episodes_hold, err_yaw deg, pos m]
+(pos = column 8, added 28/11 for the all-in standard table; caches written before it have 8 columns).
   WNN    diverged = exact (episode-tail sink sentinel: a diverged episode = SENT); episodes_hold from axis_out.
   rival  diverged = n/a here (the classical scorer has no per-episode output); episodes_hold from axes=True,
          so a run of length H/0.8 gives "diverged before H" = episodes_all - episodes_hold (report.py).
@@ -92,7 +93,7 @@ def score_wnn(controller, cell, seconds):
 				S.die(f"u{unit}: G5 the WNN and rival floors accepted {cap.kept[0]} vs {rkept}")
 		st = float(row[2])
 		U.append([unit, st, math.degrees(row[1]), math.degrees(row[5]), round((1 - st) * ne), int((ep >= SENT).sum()),
-		          axes_get(ax, "episodes_hold"), math.degrees(axes_get(ax, "err_yaw"))])
+		          axes_get(ax, "episodes_hold"), math.degrees(axes_get(ax, "err_yaw")), m.mean_position_error_m])
 	return tag, a, steps, np.array(U)
 
 
@@ -125,7 +126,7 @@ def score_rival(controller, cell, seconds):
 		if int(ax["episodes_all"]) != n:
 			S.die(f"{controller} u{unit}: axes episodes_all {ax['episodes_all']} != {n}")
 		U.append([unit, st, r["mean_attitude_error_deg"], r["mean_steady_error_deg"], round((1 - st) * n), -1,
-		          float(ax["episodes_hold"]), float(ax["err_yaw"])])
+		          float(ax["episodes_hold"]), float(ax["err_yaw"]), r["mean_position_error_m"]])
 	return tag, a, steps, np.array(U)
 
 
@@ -146,7 +147,7 @@ def main():
 	os.replace(tmp, out)
 	m = U.mean(0)
 	print(f"[ctrl93] {controller:9s} {cell:4s} {seconds:6.1f}s stable {100*m[1]:.2f} err {m[2]:.3f} steady {m[3]:.3f} "
-	      f"fails {int(U[:,4].sum())} div {int(U[:,5].sum()) if U[0,5] >= 0 else 'n/a'} hold-reached {int(U[:,6].sum())} "
+	      f"pos {m[8]:.4f} fails {int(U[:,4].sum())} div {int(U[:,5].sum()) if U[0,5] >= 0 else 'n/a'} hold-reached {int(U[:,6].sum())} "
 	      f"| {meta['wall_s']}s", flush=True)
 
 
