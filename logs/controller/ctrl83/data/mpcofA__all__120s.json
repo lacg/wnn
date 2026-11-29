@@ -1,0 +1,20 @@
+{
+ "controller": "mpcofA",
+ "tag": null,
+ "experiment": "all-in",
+ "cell": "all",
+ "horizon_s": 120.0,
+ "units": 35,
+ "episodes": 3500,
+ "stable": 100.0,
+ "err": 1.1746396662986491,
+ "steady": 2.427093531945652,
+ "pos": 0.3299027169957374,
+ "fails": 0,
+ "abi": 70,
+ "wall_s": 115.0,
+ "gate": "probe gate ok",
+ "pos_ok": 0.3299027169957374,
+ "episodes_ok": 3500,
+ "pos_ok_method": "0 fails: pos_ok == pos"
+}

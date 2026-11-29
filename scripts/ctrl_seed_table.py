@@ -46,6 +46,10 @@ VENV_PY = REPO / "wnn/bin/python"
 METRICS = ("stable", "err", "steady", "pos", "fails")
 TIEBREAK = ("cells", "min")
 UNIT = {"stable": "%", "err": "°", "steady": "°", "pos": "m", "fails": f"/{UNITS_EPS}", "cells": "M (tb)", "min": "(tb)"}
+# Experiment tables (Luiz 29/11): pos both ways — over ALL episodes and over the NON-FAILED ones (failed episodes
+# drift metres away and inflate the all-episodes mean).
+EXP_COLUMNS = ("stable", "err", "steady", "pos", "pos_ok", "fails") + TIEBREAK
+EXP_HEAD = {"pos": "pos m (all eps)", "pos_ok": "pos m (non-failed eps)"}
 ALLIN_DATA = REPO / "logs/controller/ctrl83/data"
 # Human-facing experiment names (Luiz 28/11): the internal cell id stays `all` (cells.py, the flying driver uses it);
 # every label says "all-in", a variant "all-in + <what differs>". The default horizon is the experiment's own.
@@ -136,7 +140,12 @@ def lookup(pattern: str, seed: int, ends: dict, starts: dict):
 	done = [t for t in ends if rx.search(t)]
 	if done:
 		return done[-1], "done"
-	return None, "f" if any(rx.search(t) for t in starts) else "–"
+	started = [t for t in starts if rx.search(t)]
+	if not started:
+		return None, "–"
+	t = started[-1]
+	void = not (RUNS_LOG.parent / f"{t}.out").exists() and any((RUNS_LOG.parent / "void").glob(f"{t}.out.*"))
+	return None, "v" if void else "f"
 
 
 def fmt_tb(cells, mins) -> dict:
@@ -159,11 +168,12 @@ def seed_values(arms, seed, log):
 				out.append({"state": "p", **fmt_tb(cells.get(tag), minutes.get(tag))})
 				continue
 			d = exp[tag]
-			row = (d["err"], d["steady"], d["pos"], d["fails"])
+			row = (d["err"], d["steady"], d["pos"], d["fails"], d.get("pos_ok"))
 		else:
 			row = ends[tag]
-		err, steady, pos, fails = row
-		out.append({"raw": row, "stable": "%.1f" % stable_pct(fails, UNITS_EPS, 1), "err": "%.2f" % err,
+		err, steady, pos, fails = row[:4]
+		pos_ok = row[4] if len(row) > 4 else None
+		out.append({"raw": row, "pos_ok": "?" if pos_ok is None else "%.3f" % pos_ok, "stable": "%.1f" % stable_pct(fails, UNITS_EPS, 1), "err": "%.2f" % err,
 			"steady": "%.2f" % steady, "pos": "%.3f" % pos, "fails": "%d" % fails, **fmt_tb(cells.get(tag), minutes.get(tag))})
 	return out
 
@@ -272,15 +282,17 @@ def arm_summary(cells, key):
 		return "%s  Σ%d/%d" % (vals, sum(c["raw"][3] for c in done), UNITS_EPS * len(done))
 	if key == "stable":
 		return "%s  μ%.2f" % (vals, stable_pct(sum(c["raw"][3] for c in done), UNITS_EPS * len(done), 2))
-	i = {"err": 0, "steady": 1, "pos": 2}[key]
+	i = {"err": 0, "steady": 1, "pos": 2, "pos_ok": 4}[key]
+	if any(len(c["raw"]) <= i or c["raw"][i] is None for c in done):
+		return vals
 	return "%s  μ%.3f" % (vals, statistics.mean(c["raw"][i] for c in done))
 
 
-def build_rows_arms(arms, seeds, log):
+def build_rows_arms(arms, seeds, log, columns=COLUMNS):
 	"""TRANSPOSED (style 'arms', Luiz 25/11: 12-arm factorial): one ROW per arm, each cell = the seeds in order
 	(s1|s2|...) then that arm's own mean over its finished seeds (μ; fails = Σ)."""
 	per_seed = [seed_values(arms, s, log) for s in seeds]
-	return [[lab] + [arm_summary([ps[a] for ps in per_seed], k) for k in COLUMNS] for a, (lab, _) in enumerate(arms)]
+	return [[lab] + [arm_summary([ps[a] for ps in per_seed], k) for k in columns] for a, (lab, _) in enumerate(arms)]
 
 
 def header(labels, style, pairs=()):
@@ -330,8 +342,9 @@ def single_row(label, d, ncols):
 	"""One controller scored once on the experiment (reference / rival): plain values, fails with its denominator."""
 	if d is None:
 		return [label, "pending"] + ["–"] * (ncols - 2)
+	po = d.get("pos_ok")
 	vals = ["%.2f" % d["stable"], "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
-		"%d/%d" % (d["fails"], d["episodes"])]
+		"?" if po is None else "%.3f" % po, "%d/%d" % (d["fails"], d["episodes"])]
 	return [label] + vals + [""] * (ncols - 1 - len(vals))
 
 
@@ -349,8 +362,8 @@ def main_experiment(a):
 	by_tag, by_k = load_experiment(a.experiment, horizon)
 	shown = {lookup(p, s, ends, starts)[0] for _, p in arms for s in seeds} - {None}
 	log = (ends, starts, minutes, load_cells(shown), by_tag)
-	h = header([lab for lab, _ in arms], "arms")
-	rows = build_rows_arms(arms, seeds, log)
+	h = ["arm"] + [EXP_HEAD[k] if k in EXP_HEAD else f"{k} {UNIT[k]}" for k in EXP_COLUMNS]
+	rows = build_rows_arms(arms, seeds, log, EXP_COLUMNS)
 	refs = [single_row(REF_ROW[1], by_k.get(REF_ROW[0]), len(h))]
 	tail = [single_row(lab, by_k.get(k), len(h)) for k, lab in RIVAL_ROWS] + [[MLP_ROW] + ["–"] * (len(h) - 1)]
 	print(experiment_header(a.experiment, horizon))
@@ -358,7 +371,7 @@ def main_experiment(a):
 		" mean μ / total Σ with its denominator; fails /3500 per seed; reference and rival rows = one score each;"
 		" (tb) = tie-breakers only, from runs.log: cells = TRUE keys of the published winner, min = wall minutes)")
 	print(render_box(h, rows, refs, tail))
-	print("f = flying (START logged, no END yet) · p = END logged, %s score pending (logs/controller/ctrl83/"
+	print("f = flying (START logged, no END yet) · v = voided (stopped, .out moved to ctrl48/void) · p = END logged, %s score pending (logs/controller/ctrl83/"
 		"allin_after_end.sh <tag>) · – = not flown" % experiment_label(a.experiment, horizon))
 
 
@@ -393,7 +406,7 @@ def main():
 	print(order + " fails = count, /3500 per seed;"
 		" (tb) = tie-breakers only: cells = TRUE keys of the published winner, min = wall minutes)")
 	print((render_pair if a.style == "pair" else render_box)(h, rows, refs))
-	print("f = flying (START logged, no END yet) · – = not flown")
+	print("f = flying (START logged, no END yet) · v = voided (stopped, .out moved to ctrl48/void) · – = not flown")
 
 
 if __name__ == "__main__":

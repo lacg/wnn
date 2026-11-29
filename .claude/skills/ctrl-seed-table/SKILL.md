@@ -17,6 +17,9 @@ python3 scripts/ctrl_seed_table.py --experiment all-in --horizon 120
   35 TEST units × 100 eps = 3500 per controller. Internal cell id = `all` (logs/controller/ctrl83/cells.py, kept for
   the drivers); every human-facing label says **all-in**, a variant "all-in + <what differs>" (e.g. `--horizon 2`
   would print "all-in + 2 s"). Never write "golden cell", "in range", "nom", "allz90" or "joint-OOD (Zhang)" in a table.
+- pos both ways (Luiz 29/11): `pos m (all eps)` and `pos m (non-failed eps)` (failed episodes drift metres away and
+  inflate the all-eps mean); non-failed = logs/controller/ctrl83/allin_pos.py (exact prefix differencing; a 0-fail
+  controller has pos_ok == pos). `?` = not computed yet. `v` = voided run.
 - Rows: MPCOF eq-info (ref, row B) on top · WNN arms l2bnm (base), l2bnmi, l2bnmr per seed (`--legacy-l2b` adds l2b;
   `--arm` overrides) · rivals as single rows: est-fed (MPCOF est-fed), PID, LQI · the MLP slot. No in-range rows.
 - WNN values come from the all-in caches (logs/controller/ctrl83/data/<k>__all__120s.json, written by
