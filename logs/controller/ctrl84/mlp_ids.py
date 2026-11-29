@@ -34,7 +34,13 @@ BASE_ARM = "l2bnm"  # the paired WNN arm (ctrl83/cells.py EXTRA_WNN) — the bas
 BASE_TRAIN = dict(anchor_mass="nominal")
 TRAIN_RANGE_FIELDS = ("train_motor_asym_mag", "train_motor_lag_range", "train_inertia_jitter", "train_latency_ms",
                       "train_mass_jitter", "train_noise_scale", "train_motor_asym_range")
-MLP_IDS = tuple(f"mlp{a}_s{s}" for a in ARMS for s in SEEDS)
+# CTRL-97 (docs/ctrl97_mlp_fairness_prereg.md): two VARIANTS of each head, scorable under their own ids
+# mlp<arm><variant>_s<N>, payloads in ctrl97/data (never in DATA):
+#   cap = the SAME weights with every hidden activation capped at its in-range p99.5 (TRAIN-seed features; the exact
+#         doubled 2-layer ReLU net, ctrl97/mlp_cap.py); dr = retrained with domain randomisation over the all-in ranges
+#         (the ABI-70 training-only flags, HP grid selected on VAL, ctrl97/mlp_dr.py).
+VARIANT_DATA = {"": DATA, "cap": os.path.join(SHARED_LOGS, "ctrl97", "data"), "dr": os.path.join(SHARED_LOGS, "ctrl97", "data")}
+MLP_IDS = tuple(f"mlp{a}{v}_s{s}" for v in VARIANT_DATA for a in ARMS for s in SEEDS)
 
 
 def is_mlp(k: str) -> bool:
@@ -46,8 +52,13 @@ def arm_seed(k: str) -> tuple:
 	return arm, int(s)
 
 
+def variant(k: str) -> str:
+	"""'' (the VAL-selected original) | 'cap' | 'dr' (CTRL-97)."""
+	return arm_seed(k)[0][1:]
+
+
 def payload_path(k: str) -> str:
-	return os.path.join(DATA, f"{k}.npz")
+	return os.path.join(VARIANT_DATA[variant(k)], f"{k}.npz")
 
 
 def base_id(k: str) -> str:

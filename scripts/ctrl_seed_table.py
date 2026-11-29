@@ -68,14 +68,20 @@ EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 # privileged teacher), then l2bnmp, the previous base l2bnm, and the not-adopted l2bnmr / l2bnmri.
 DEFAULT_ARMS = (("l2bnmi (base)", r"_a7[03]_.*_gt_l2bnmi_full_s{s}$"), ("l2bnmpi", r"_a73_.*_gt_l2bnmpi_full_s{s}$"),
 	("l2bnmp", r"_a73_.*_gt_l2bnmp_full_s{s}$"), ("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"),
-	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"))
+	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"),
+	("l2bnmiz (DR)", r"_a73_.*_gt_l2bnmiz_full_s{s}$"))
 LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
 REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
 # CTRL-84 MLP baseline (logs/controller/ctrl84/mlp_ids.py ARMS): controller ids mlp<arm>_s<N>, seed N paired with
 # l2bnm sN; scored on all-in by ctrl83/allin.py score mlp<arm>_sN (summary tag None, so it never shadows a WNN row).
 MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574 (= WNN 4 B/key size)"),
-	("c", "MLP (c) 2×366 (= WNN compact size)"))
+	("c", "MLP (c) 2×366 (= WNN compact size)"),
+	# CTRL-97 (docs/ctrl97_mlp_fairness_prereg.md): the same heads with hidden activations capped at their in-range
+	# p99.5 (TRAIN features; same weights, exact doubled net), and retrained with domain randomisation over the
+	# all-in ranges (HP grid selected on VAL). Ids mlp<arm>cap_sN / mlp<arm>dr_sN (ctrl84/mlp_ids.py).
+	("acap", "MLP (a) capped"), ("bcap", "MLP (b) capped"), ("ccap", "MLP (c) capped"),
+	("adr", "MLP (a) DR"), ("bdr", "MLP (b) DR"), ("cdr", "MLP (c) DR"))
 
 
 def floor_to(x: float, digits: int) -> float:

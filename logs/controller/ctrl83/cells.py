@@ -337,6 +337,9 @@ EXTRA_WNN = {
 	# CTRL-95 (prereg docs/ctrl95_privileged_on_integrals_prereg.md, ABI 73): l2bnmi (THE base, adopted 29/11) + the
 	# privileged allocation teacher + drop-infeasible.
 	"l2bnmpi": "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmpi_full_s{s}",
+	# CTRL-97 (prereg docs/ctrl97_mlp_fairness_prereg.md, ABI 73): l2bnmi + domain randomisation over the all-in
+	# ranges (the six ABI-70 training-only flags, latency included) = the WNN counterpart of the DR-trained MLP.
+	"l2bnmiz": "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmiz_full_s{s}",
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
