@@ -71,7 +71,8 @@ what_of()
 	esac
 }
 tag_of() { echo ${PFX}_a73_${MID}_gt_$2_full_s$1; }
-ref_of() { [ "$1" = 3 ] && echo ${PFX}_a73_${MID}_gt_l2bnmi_full_s3 || echo ${PFX}_a70_${MID}_gt_l2bnmi_full_s$1; }
+# s1/s2 references flew on ABI 70, s3 and the CTRL-98 s4/s5 on ABI 73 (v73 is flag-off identical to ABI 70).
+ref_of() { [ "$1" -ge 3 ] && echo ${PFX}_a73_${MID}_gt_l2bnmi_full_s$1 || echo ${PFX}_a70_${MID}_gt_l2bnmi_full_s$1; }
 count() { echo "$1" | grep -o -- "$2" | wc -l | tr -d ' '; }
 ctrl_busy() { pgrep -f "MacOS/Python -u -m wnn.control.phased_g[a]" >/dev/null; }
 abi_ok()
@@ -166,7 +167,7 @@ curve()
 for e in $QUEUE; do
 	a=${e%%:*}; s=${e##*:}
 	case " $ALL_ARMS " in *" $a "*) ;; *) abort "unknown arm '$a' in the queue";; esac
-	case "$s" in 1|2|3) ;; *) abort "bad seed '$s' in the queue";; esac
+	case "$s" in 1|2|3|4|5) ;; *) abort "bad seed '$s' in the queue";; esac
 done
 git -C $ROOT ls-files --error-unmatch $PREREG >/dev/null 2>&1 || abort "prereg $PREREG is not committed"
 git -C $ROOT diff --quiet HEAD -- $PREREG || abort "prereg $PREREG has uncommitted edits"

@@ -152,3 +152,13 @@ the capped variant, (b) not tested". Everything else is unchanged: (b) raw and (
 
 The mlpacap_s1 all-in score was produced by the harness smoke test at launch. It is the same scorer call as the queued
 job (cached, not re-run), and it was not looked at for any decision.
+
+## Amendment 2 (29/11/2026 ~17:10 EST, after the l2bnmiz n=3 read): l2bnmiz goes to n = 5
+
+Luiz, after seeing l2bnmiz s1-s3 on all-in 10 s (pos better 3/3, 0.279 m vs 0.538 m; err flat, 0.871 vs 0.864 deg; steady
+lower 2/3; 0 fails / 10500): "yes" to n = 5. Runs l2bnmiz s4 and s5, same driver (`ctrl97/queue_iz.sh`,
+`Q97_QUEUE="l2bnmiz:4 l2bnmiz:5"`), same six training flags, same checks. Reference of each argv = the FLOWN l2bnmi sN
+of CTRL-98 (`..._a73_..._gt_l2bnmi_full_s{4,5}`), so they start only after CTRL-98 has logged its completion and no
+controller runs (waiter `ctrl97/wait_then_iz45.sh`; a CTRL-98 abort or hold -> `Q97b HOLD`, nothing starts). Each END:
+all-in 10 s + the latency curve, as for s1-s3. Read at n = 5: the same vector vs l2bnmi sN (err / steady / pos both
+ways / fails), values shown; adoption is Luiz's call. The MLP rows stay at n = 3 (their seeds pair with s1-s3).
