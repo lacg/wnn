@@ -28,6 +28,39 @@ Driver `logs/controller/ctrl84/run_mlp.sh`.
    The MLP is read against it alongside the paired WNN.
 4. **Arm (b) is re-derived from l2bnm's TRUE keys: 2 × 574** (r70's 2 × 615 matched l2bnmw).
 
+**Amendment r73-fair (28/11, after an independent review; the campaign was stopped and every MLP payload
+flown before it is VOID — `logs/controller/ctrl84/void/`; no cohort result existed yet):**
+1. **Standardisation is refit, not frozen (the MLP was disadvantaged).** Before: shift/scale were fixed
+   once, from fold 0 round 0, where the student is the zero-weight hold policy (round-0 err 32°, 0 %
+   stable), so they came from crash states. In the saved heads the integrators roll_i / pitch_i /
+   yaw_err_i (features 11/12/14) had std ≈ 48 / 36 / 200, scale 0.021 / 0.028 / 0.005, compressing those
+   inputs ~100× once the policy flew. Now (`src/wnn/control/mlp_fitter.py`):
+   - shift/scale are refit at EVERY fit on the aggregated TRAINING records (never VAL or TEST);
+   - the statistic is robust: shift = median, scale = 1 / (IQR / 1.349). The aggregate always keeps the
+     early crash rounds. In a 2-fold smoke (~30 % of kept records from crash rounds) the std of features
+     11/12/14 was 15.4 / 12.5 / 72.7, the IQR width 1.9 / 2.0 / 16.8, the flying-state std 2.8 / 2.7 / 10.1.
+     The IQR tracks the operating point. A feature with IQR 0 that still varies uses its std; a constant
+     feature keeps its previous stats (the 3 `tgt_*` inputs stay at scale 0);
+   - each change is folded EXACTLY into the first layer before training continues, so the network's
+     function is unchanged at the switch. With z = (x − μ)·s, z' = (x − μ')·s':
+     W1' = W1·diag(s / s') and b1' = b1 + W1·(s ⊙ (μ' − μ)). Adam's moments are not remapped (no exact map
+     exists once μ moves). The exported head carries the refit shift/scale with the refolded W1/b1;
+     `tests/controller_ctrl84_mlp_fitter.py` checks that the head's outputs are identical before and
+     after a refit, through a numpy twin of the Rust forward.
+   - Smoke scales of features 11/12/14: 0.0205 / 0.0280 / 0.0053 before → 0.428 / 0.483 / 0.056 after.
+2. **Data after the best checkpoint is dropped (the MLP was favoured).** The WNN's `restore_cells`
+   (dagger_train.rs) drops every cell write made after a fold's best-checkpoint round, and fold k+1 starts
+   from those restored cells. The MLP fitter kept the records of the later rounds. Now the fitter snapshots
+   its whole state after every round's fit: kept records, weights, Adam state, shift/scale. At a fold's end
+   it restores the snapshot of the round the Rust rule kept: first strict maximum of the round fitness
+   from −∞, nothing restored when the rule is off or no round qualifies. Records after the best round are
+   dropped, and the next fold continues from that state. The trainer asserts that the restored state IS
+   the head Rust kept, bit for bit (weights, shift, scale).
+3. **Disclosure: "matched size" (b) is generous to the MLP.** (b) is matched to the WNN at 4 B per TRUE
+   key (1.385 MB, §Arms). The WNN's compact pef64 encoding of the same l2bnm winners is
+   **0.512 / 0.633 / 0.593 MB** (s1–s3, `experiments/h743_keys.json` `bytes_pef64`; mean 0.579 MB). So (b)
+   at fp32 is ~2.4× the WNN's most compact form. The paper states this.
+
 r70 (superseded) paired with l2bnmw, i.e. l2bnm + the training spread wear ±30 % / lag U(0.15, 0.30) s.
 **This document is written before any cohort training.** The only MLPs flown so far are the smoke runs
 (§Smoke). They are shrunk and are not results.
@@ -41,7 +74,7 @@ exactly the same data, inputs and outputs, and what does each cost per decision?
 
 | | WNN l2bnm sN | MLP arm (a) / (b), seed N |
 |---|---|---|
-| inputs | the 24 pre-thermometer features of `compute_features` (Rust, one source of truth), thermometer-encoded | the SAME 24 features, standardised (mean/std of the first fit's records; the 3 constant `tgt_*` inputs get scale 0 — the WNN drops them too) |
+| inputs | the 24 pre-thermometer features of `compute_features` (Rust, one source of truth), thermometer-encoded | the SAME 24 features, standardised (median / IQR refit at every fit on the aggregated training records, folded exactly into layer 1 — Amendment r73-fair; the 3 constant `tgt_*` inputs get scale 0 — the WNN drops them too) |
 | what is learned | per bank (T, p, q, r) the raw decode in [0, 1] — BINARY antagonist vote, 64 levels | per bank the raw decode in [0, 1]: linear output, clamped to [0, 1] at deploy |
 | downstream | CTBR alphabet (range 0.25/4.2/4.2/2.0, γ 1/2/2/3), delta law (leak 0.7, δmax 0.6, yaw 0.5), firmware rate PID at 500 Hz, 100 Hz outer loop | identical code (the head replaces only `raw_bank_decode`) |
 | training target | the teacher label encoded to that raw decode (`output_target_at`), written as thermometer bits | the same value (`output_target_at`), MSE regression |
@@ -90,6 +123,9 @@ Bytes include the 2 × 24 standardisation floats: (a) 24,272 B fp32 / 6,212 B in
   345,523 params (−0.21 %).
 - One (b) size for all seeds, not one per seed. Equivalently, the parameter count ≈ the TRUE-key count.
 - At int8, (b) would be 4× smaller than the WNN. That is reported as a cost row, not flown.
+- **Disclosure (Amendment r73-fair):** the 1.385 MB is the WNN at 4 B per TRUE key. Its compact pef64
+  encoding is 0.512 / 0.633 / 0.593 MB (`experiments/h743_keys.json`), so (b) is ~2.4× the WNN's most
+  compact form — generous to the MLP.
 
 ## Seeds and pairing
 

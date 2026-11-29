@@ -5,8 +5,10 @@ fold k+1 continues from fold k) becomes, for the MLP: ONE controller carrying th
 fold after fold by ram_controller.dagger_train_mlp with the SAME packed config
 (evaluator.packed_train_config: teacher, rounds, episodes per round, tilt curriculum, gate,
 weather, plant, anchor) and the SAME fold seeds, the fitter aggregating every round's records
-across folds. Each fold ends on the head the best-checkpoint rule kept (as the WNN's cells do),
-and the next fold's fitter warm-starts from it.
+across folds. Each fold ends on the head the best-checkpoint rule kept (as the WNN's cells do):
+the fitter restores its state at that round (MlpFitter.end_fold — the records gathered after it are
+dropped, as restore_cells drops the WNN's later writes), checked equal to the head Rust kept, and
+the next fold continues from it.
 """
 
 from __future__ import annotations
@@ -47,16 +49,24 @@ class MlpDaggerTrainer:
 		stats = []
 		for k, seed in enumerate(fold_seeds):
 			ts = ra.dagger_train_mlp(c, cfg, fitter, target, int(seed))
-			kept = MlpPayload.from_rust(nf, nm, c.mlp_head_export())
-			fitter.load_payload(kept)
+			best = fitter.end_fold(list(ts.iter_fitness), bool(cfg.keep_best_checkpoint))
+			self._check_kept(fitter, MlpPayload.from_rust(nf, nm, c.mlp_head_export()), k, best)
 			st = dict(fold=k, seed=int(seed), iter_fitness=list(ts.iter_fitness),
 			          iter_mean_err_deg=list(ts.iter_mean_err_deg), iter_stable_rate=list(ts.iter_stable_rate),
 			          iter_records=list(ts.iter_cells_written), iter_n_trained=list(ts.iter_n_trained),
-			          records_total=fitter.n_records)
+			          best_round=best, records_total=fitter.n_records)
 			stats.append(st)
 			log(f"[ctrl84] fold {k + 1}/{len(fold_seeds)} seed {seed}: rounds {cfg.num_rounds} x {cfg.episodes_per_round} eps | "
 			    f"round eval err {['%.2f' % e for e in st['iter_mean_err_deg']]} stable {['%.2f' % s for s in st['iter_stable_rate']]} | "
-			    f"records {fitter.n_records} | last fit loss {fitter.fit_log[-1]['loss'] if fitter.fit_log else float('nan'):.3e}")
+			    f"best round {best} | records kept {fitter.n_records} | last fit loss {fitter.fit_log[-1]['loss'] if fitter.fit_log else float('nan'):.3e}")
 		meta = dict(fit=vars(self.fit_cfg) | {"hidden": list(self.fit_cfg.hidden)}, folds=[int(s) for s in fold_seeds],
 		            rounds=int(cfg.num_rounds), episodes_per_round=int(cfg.episodes_per_round), records=fitter.n_records)
 		return MlpPayload.from_rust(nf, nm, c.mlp_head_export(), meta=meta), stats, fitter
+
+	@staticmethod
+	def _check_kept(fitter: MlpFitter, kept: MlpPayload, fold: int, best) -> None:
+		"""The fitter's restored state must BE the head Rust kept (weights + standardisation)."""
+		mine = fitter.payload()
+		for name in ("params", "shift", "scale"):
+			if not (getattr(mine, name) == getattr(kept, name)).all():
+				raise RuntimeError(f"[ctrl84] fold {fold}: fitter state at best round {best} != the head Rust kept ({name})")
