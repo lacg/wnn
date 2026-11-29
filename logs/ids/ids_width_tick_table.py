@@ -76,6 +76,9 @@ def cell_values(db, arm: str, seed: int) -> dict:
 
 
 KEYS = ("f1", "fpr", "acc", "size", "bits", "hours")
+# 29/11 (Luiz): IDS-78 GA Connections ran 60 gens on every seed but never beat its seeded elite -> the published genome
+# IS E's genome (same hash), so its numbers equal E's by construction. Label it so it is not read as an independent result.
+ARM_LABEL = {"E+conn": "E+conn (no gain: = E genome)"}
 STATE_WORD = {"running": "f", "queued": "q", "paused": "p"}  # short words keep the table narrow (Luiz 24/11)
 
 
@@ -112,7 +115,7 @@ def arm_row(per_seed: list[list[dict]], a: int) -> tuple:
 	"""One ROW per arm: each cell = the seeds in order (s1|s2|s3), then the arm's own mean μ over its finished seeds."""
 	cells = [per_seed[i][a] for i in range(len(per_seed))]
 	done = [c for c in cells if "raw" in c]
-	out = [ARMS[a]]
+	out = [ARM_LABEL.get(ARMS[a], ARMS[a])]
 	for k in KEYS:
 		vals = " | ".join(c.get(k, c.get("state", "–")) for c in cells)
 		if len(done) >= 2 and k in ("f1", "fpr", "acc"):
