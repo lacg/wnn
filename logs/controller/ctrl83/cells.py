@@ -344,7 +344,8 @@ EXTRA_WNN = {
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
 EXTRA_WNN_SEED = {
-	"l2bnmi": {3: "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmi_full_s{s}"},
+	# CTRL-98 (docs/ctrl98_n5_extension_prereg.md): l2bnmi s4/s5 fly on ABI 73 too.
+	"l2bnmi": {s: "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmi_full_s{s}" for s in (3, 4, 5)},
 	"l2bnmr": {s: "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmr_full_s{s}" for s in (2, 3)},
 }
 # Each joint cell's LEVELS: the ONE source its transform AND score_cell.py's G3 gate read (a cell and its gate

@@ -395,7 +395,7 @@ def experiment_header(name, horizon):
 def main_experiment(a):
 	arms = [tuple(x.split("=", 1)) for x in a.arm] if a.arm else list(DEFAULT_ARMS) + ([LEGACY_ARM] if a.legacy_l2b else [])
 	ends, starts, minutes = parse_log(Path(a.log).read_text(errors="replace").splitlines())
-	seeds = parse_seeds(a.seeds or "1-3")
+	seeds = parse_seeds(a.seeds or "1-5")  # CTRL-98: l2bnmi / l2bnmp / l2bnmpi to n=5 (Luiz 29/11)
 	horizon = a.horizon if a.horizon is not None else EXPERIMENTS[a.experiment]["horizon"]
 	by_tag, by_k = load_experiment(a.experiment, horizon)
 	shown = {lookup(p, s, ends, starts)[0] for _, p in arms for s in seeds} - {None}
