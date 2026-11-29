@@ -4948,6 +4948,10 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		if _missing:
 			raise SystemExit(f"--teacher-privileged needs {', '.join(_missing)}: the privileged law is the mpcof "
 			                 "cascade teacher, labelling the CTBR banks the student flies.")
+		# ABI 73: the Rust trainer refuses it too (validate_privileged_regime); fail at argv, before calibration.
+		if getattr(args, "expert_drives", False):
+			raise SystemExit("--teacher-privileged refuses --expert-drives: the teacher would FLY the true plant "
+			                 "(privileged labels only; the student must drive).")
 	try:
 		ec.validate_train_spread()
 	except ValueError as e:
