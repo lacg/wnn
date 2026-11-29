@@ -41,7 +41,7 @@ def hours(start: str, end: str | None) -> float:
 
 
 def result(db, flow_id: int) -> dict | None:
-	row = db.execute("select t.threshold_metadata, t.logical_cells, t.genome_hash from test_summaries t "
+	row = db.execute("select t.threshold_metadata, t.logical_cells, t.genome_hash, t.logical_neurons from test_summaries t "
 		"join experiments e on e.id=t.experiment_id where t.flow_id=? and e.phase_type in ('ga_neurons', 'ga_connections') "
 		"and t.test_point='final' and t.genome_type='best_f1' order by e.id desc limit 1", (flow_id,)).fetchone()
 	if not row:
@@ -50,8 +50,10 @@ def result(db, flow_id: int) -> dict | None:
 	tiers = db.execute("select g.tiers_json from genomes g join experiments e on e.id=g.experiment_id "
 		"where e.flow_id=? and g.genome_hash=?", (flow_id, row[2])).fetchone()
 	bits = json.loads(tiers[0])["bits_per_neuron"] if tiers else []
+	# 29/11: a winner whose /api/best-genomes upload failed (HTTP 413, E500) has no genome row: neurons fall back to
+	# test_summaries.logical_neurons; bits stay unknown ("?") rather than a fake 0.
 	return {"f1": m["macro_f1"] * 100, "fpr": m["fpr"] * 100, "acc": m["acc"] * 100, "cells": row[1],
-		"neurons": len(bits), "bits": (min(bits), max(bits)) if bits else None}
+		"neurons": len(bits) if bits else (row[3] or 0), "bits": (min(bits), max(bits)) if bits else None}
 
 
 def cell_values(db, arm: str, seed: int) -> dict:
@@ -67,7 +69,7 @@ def cell_values(db, arm: str, seed: int) -> dict:
 	r = result(db, fid)
 	if not r:
 		return {"state": "no-row"}
-	lo, hi = r["bits"] or (0, 0)
+	lo, hi = r["bits"] or ("?", "?")
 	return {"f1": "%.2f" % r["f1"], "fpr": "%.3f" % r["fpr"], "acc": "%.2f" % r["acc"],
 		"size": "%.2fM/%d" % (r["cells"] / 1e6, r["neurons"]), "bits": str(lo) if lo == hi else "%d-%d" % (lo, hi),
 		"hours": "%.1f" % hours(started, completed), "raw": r}
