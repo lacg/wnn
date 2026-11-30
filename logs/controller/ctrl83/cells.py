@@ -347,7 +347,11 @@ EXTRA_WNN = {
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
 EXTRA_WNN_SEED = {
 	# CTRL-98 (docs/ctrl98_n5_extension_prereg.md): l2bnmi s4/s5 fly on ABI 73 too.
-	"l2bnmi": {s: "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmi_full_s{s}" for s in (3, 4, 5)},
+	"l2bnmi": {**{s: "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmi_full_s{s}" for s in (3, 4, 5)},
+		**{s: "C-S2-d_wposx2_a74_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmi_full_s{s}" for s in range(6, 11)}},
+	# CTRL-99: s6-s10 of l2bnmp / l2bnmiz fly on controller ABI 74 (flag-off identical to 73).
+	"l2bnmp": {s: "C-S2-d_wposx2_a74_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_full_s{s}" for s in range(6, 11)},
+	"l2bnmiz": {s: "C-S2-d_wposx2_a74_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmiz_full_s{s}" for s in range(6, 11)},
 	"l2bnmr": {s: "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmr_full_s{s}" for s in (2, 3)},
 }
 # Each joint cell's LEVELS: the ONE source its transform AND score_cell.py's G3 gate read (a cell and its gate
@@ -355,7 +359,9 @@ EXTRA_WNN_SEED = {
 CELL_LEVELS = {"all": ALL_LEVELS, "all_a70": ALL_LEVELS_A70, "all_a69": ALL_LEVELS_A69, "all_v1": ALL_LEVELS_V1, "allz90": ALLZ90_LEVELS}
 # The lag range each joint cell draws per episode (score_cell.py G3).
 CELL_LAG_RANGE = {c: L["lag_range"] for c, L in CELL_LEVELS.items()}
-EXTRA_CONTROLLERS = tuple(f"{arm}_s{s}" for arm in EXTRA_WNN for s in WNN_SEEDS)
+# CTRL-99 (docs/ctrl99_n10_extension_prereg.md): the extra WNN arms reach seed 10; the l2b reference (wnn_sN) stays 1-5.
+EXTRA_SEEDS = tuple(range(1, 11))
+EXTRA_CONTROLLERS = tuple(f"{arm}_s{s}" for arm in EXTRA_WNN for s in EXTRA_SEEDS)
 ALL_CONTROLLERS = CONTROLLERS + EXTRA_CONTROLLERS
 
 

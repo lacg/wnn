@@ -66,10 +66,10 @@ EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 # identical), so both tag patterns pair as one arm.
 # Order (Luiz 29/11): l2bnmi = THE BASE (adopted 29/11) first, then the CTRL-95 arm on it (l2bnmpi = l2bnmi + the
 # privileged teacher), then l2bnmp, the previous base l2bnm, and the not-adopted l2bnmr / l2bnmri.
-DEFAULT_ARMS = (("l2bnmi (base)", r"_a7[03]_.*_gt_l2bnmi_full_s{s}$"), ("l2bnmpi", r"_a73_.*_gt_l2bnmpi_full_s{s}$"),
-	("l2bnmp", r"_a73_.*_gt_l2bnmp_full_s{s}$"), ("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"),
+DEFAULT_ARMS = (("l2bnmi (base)", r"_a7[034]_.*_gt_l2bnmi_full_s{s}$"), ("l2bnmpi", r"_a73_.*_gt_l2bnmpi_full_s{s}$"),
+	("l2bnmp", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"), ("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"),
 	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"),
-	("l2bnmiz (DR)", r"_a73_.*_gt_l2bnmiz_full_s{s}$"), ("l2bnmpiz (DR+priv)", r"_a73_.*_gt_l2bnmpiz_full_s{s}$"))
+	("l2bnmiz (DR)", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"), ("l2bnmpiz (DR+priv)", r"_a73_.*_gt_l2bnmpiz_full_s{s}$"))
 LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
 REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
@@ -395,7 +395,7 @@ def experiment_header(name, horizon):
 def main_experiment(a):
 	arms = [tuple(x.split("=", 1)) for x in a.arm] if a.arm else list(DEFAULT_ARMS) + ([LEGACY_ARM] if a.legacy_l2b else [])
 	ends, starts, minutes = parse_log(Path(a.log).read_text(errors="replace").splitlines())
-	seeds = parse_seeds(a.seeds or "1-5")  # CTRL-98: l2bnmi / l2bnmp / l2bnmpi to n=5 (Luiz 29/11)
+	seeds = parse_seeds(a.seeds or "1-10")  # CTRL-99 (was 1-5, CTRL-98: l2bnmi / l2bnmp / l2bnmpi to n=5 (Luiz 29/11)
 	horizon = a.horizon if a.horizon is not None else EXPERIMENTS[a.experiment]["horizon"]
 	by_tag, by_k = load_experiment(a.experiment, horizon)
 	shown = {lookup(p, s, ends, starts)[0] for _, p in arms for s in seeds} - {None}

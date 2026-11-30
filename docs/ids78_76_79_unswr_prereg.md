@@ -195,3 +195,10 @@ Read at n=3 (TEST, best_f1 · margin_val_cal, paired by seed vs E 7591-7593): F1
 0.278|0.257|0.270 (μ 0.268) — lower on 2/3, not consistent; acc unchanged. `ids_fold_rotation` stays available (default
 off). Possible later arm, separately pre-registered: rotation on the E500 recipe (twice the per-generation search, so more
 room for fixed-fold overfitting) — only if E500 is adopted.
+
+## IDS-79 decision (30/11/2026, Luiz): E500 (max_neurons 500) NOT ADOPTED
+
+TEST best_f1 · margin_val_cal vs E, paired by seed: s1 95.52 vs 95.37 (FPR 0.282 vs 0.278), s2 95.40 vs 95.47 (FPR
+0.266 vs 0.257) — s2 lost on F1 and FPR, so the pre-registered "dF1 > 0 on 3/3" can no longer be met. Cost: 2x cells
+(2.6M vs 1.3M) and ~2x hours. s3 (flow 7641) runs to completion for the record (IDS is never stopped); it does not
+change the decision. The per-cluster cap / duplicate-neuron work (worker ABI 31) is the follow-up on cells.
