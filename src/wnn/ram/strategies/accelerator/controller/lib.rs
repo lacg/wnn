@@ -161,6 +161,8 @@ mod plant_opts; // ABI 32: specific-force IMU + rotor drag as ONE value every si
 mod mlp_head; // CTRL-84 (ABI 71): the MLP baseline head (dense net in place of the output-layer lookup)
 mod mlp_dagger; // CTRL-84 (ABI 71): DAgger with the MLP student (the WNN loop, fit callback in place of the write)
 #[cfg(test)]
+mod ctrl97_mlp_width_tests; // CTRL-97 (ABI 74): CPU MLP widths to 4096, 2x1148 forward, GPU refusal above 1024
+#[cfg(test)]
 mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollout parity, determinism, DAgger smoke, cost bench
 mod stage1; // scope C stage 1 vertical-channel config (scorer parameter object) // Phase-0 N-rotor allocation substrate (not wired; docs/OVERACTUATED_RESIDUAL_DESIGN.md)
 
@@ -767,7 +769,11 @@ mod metal_controller;
 /// - 73 (28/11/2026, Luiz, ctrl-v73): ONE controller version = 71 (MLP head) + 72
 ///   (privileged teacher) merged, both default-off (flag-off = ABI 70 rows). The privileged
 ///   teacher is refused together with expert_drives (validate_privileged_regime).
-pub const ABI_VERSION: u32 = 73;
+/// - 74 (29/11/2026, Luiz, CTRL-97 Amendment 1): the CPU MLP head accepts layer widths up to
+///   4096 (was 1024) so the activation-capped (b) head (2x1148) scores. The Metal kernel keeps
+///   its 1024-float private buffers and REFUSES a wider head (MlpHead::gpu_fits) instead of
+///   overrunning them. No other change: flag-off / MLP-off and every <=1024 head = ABI 73.
+pub const ABI_VERSION: u32 = 74;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

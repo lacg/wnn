@@ -167,6 +167,14 @@ pub(crate) fn gpu_rows_on(c: &WnnController, s1: &Stage1Cfg, steps: usize) -> Op
 /// gpu_rows_on on a plant with motor lag `lag` (CTRL-83).
 pub(crate) fn gpu_rows_lag(c: &WnnController, s1: &Stage1Cfg, steps: usize, lag: f32) -> Option<Vec<f64>>
 {
+	let mut rows = gpu_score_lag(c, s1, steps, lag)?.expect("gpu score");
+	Some(rows.swap_remove(0))
+}
+
+/// The Metal score call behind gpu_rows_lag, its Result kept (CTRL-97: a refusal is a test outcome).
+/// None = no GPU / WNN_SKIP_GPU_TESTS.
+pub(crate) fn gpu_score_lag(c: &WnnController, s1: &Stage1Cfg, steps: usize, lag: f32) -> Option<Result<Vec<Vec<f64>>, String>>
+{
 	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok()
 	{
 		return None;
@@ -187,10 +195,8 @@ pub(crate) fn gpu_rows_lag(c: &WnnController, s1: &Stage1Cfg, steps: usize, lag:
 		torque_scale_jitter: 0.2,
 		seed: 777,
 	};
-	let mut rows = ev
-		.score(&[c], &q0, &w0, crate::abi38_pins::EPS, steps, (DT, ARM, KT, INERTIA, G), KD, lag, [0.0; 3], Some(d), None, None, None, Some(s1))
-		.expect("gpu score");
-	Some(rows.swap_remove(0))
+	Some(ev
+		.score(&[c], &q0, &w0, crate::abi38_pins::EPS, steps, (DT, ARM, KT, INERTIA, G), KD, lag, [0.0; 3], Some(d), None, None, None, Some(s1)))
 }
 
 /// One classical rival on the stage-2 episodes with the real-life plant.

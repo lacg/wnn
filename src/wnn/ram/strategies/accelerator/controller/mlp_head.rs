@@ -72,8 +72,16 @@ impl MlpAct
 	}
 }
 
-/// The widest hidden layer the Metal kernel's thread-private buffers hold.
-pub(crate) const MLP_MAX_WIDTH: usize = 1024;
+/// The widest layer (input or hidden) the CPU head accepts. ABI 74 (29/11/2026, Luiz,
+/// CTRL-97 Amendment 1): raised 1024 -> 4096 so the activation-capped (b) head (each hidden
+/// layer doubled by the exact cap construction: 2x574 -> 2x1148) scores. The CPU forward has
+/// no fixed-size buffer, so this is a sanity bound, not a layout one.
+pub(crate) const MLP_MAX_WIDTH: usize = 4096;
+/// The widest layer the Metal kernel holds: its thread-private `bufa`/`bufb`/`x` arrays are
+/// 1024 floats (`#define MLP_MAX_WIDTH 1024` in controller_rollout.metal) and are NOT raised
+/// (4096 would be 48 KB of private stack per rollout thread). A head wider than this is
+/// REFUSED by both GPU paths (`MlpHead::gpu_fits`), never truncated.
+pub(crate) const MLP_GPU_MAX_WIDTH: usize = 1024;
 /// Hidden layers the kernel unrolls (1 or 2). The CPU path takes the same bound so a head
 /// that scores on the CPU always scores on the GPU.
 pub(crate) const MLP_MAX_HIDDEN_LAYERS: usize = 2;
@@ -222,6 +230,22 @@ impl MlpHead
 		v.extend_from_slice(&self.scale);
 		v.extend_from_slice(&self.params);
 		v
+	}
+
+	/// Ok when the Metal kernel's fixed buffers hold every layer of this head (input and hidden;
+	/// the output is MAX_ROTORS-bounded by set_mlp_head_core). The GPU paths call this BEFORE any
+	/// dispatch, so a head wider than the kernel fails loudly instead of overrunning `bufa`.
+	pub(crate) fn gpu_fits(&self) -> Result<(), String>
+	{
+		let widest = self.hidden.iter().copied().chain(std::iter::once(self.in_dim)).max().unwrap_or(0);
+		if widest > MLP_GPU_MAX_WIDTH
+		{
+			return Err(format!(
+				"mlp head: layer width {widest} > the Metal kernel's {MLP_GPU_MAX_WIDTH} \
+				 (controller_rollout.metal MLP_MAX_WIDTH); score this head on the CPU (WNN_CONTROLLER_GPU_EVAL=0)"
+			));
+		}
+		Ok(())
 	}
 
 	/// Same widths/activation (the GPU population must be uniform in shape).
