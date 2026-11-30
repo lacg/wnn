@@ -1,40 +1,46 @@
-# IDS focused-graft phase: design (draft, 30/11/2026)
+# IDS focused-graft phase: design (draft rev 2, 30/11/2026)
 
-Status: DESIGN ONLY. No code, no build, no flow. Evidence: `docs/ids_fuzzers_s_separation.md` (IDS-85) and
-`docs/ids_outside_s_and_width.md` (IDS-86). Precedent reused throughout: `docs/ids_receptive_fields_design.md`
-(versioned per-dataset map in `wnn/ids/`, domain-blind connectivity class in `connectivity/`, factory attaches it to
-the evaluators, `[RF]` provenance line).
+Status: DESIGN ONLY. No code, no build, no flow.
+
+Rev 2 follows Luiz's decision of 30/11: the graft's width W and count q (per stratum) are **searched inside the flow**,
+on the same K-fold TRAIN fitness the grid phase uses (`ids_k_folds=5`: train on 4 folds, score the held-out fold,
+average). VAL goes back to threshold calibration only (Luiz 22/11: no VAL in genome selection or stopping).
+
+Evidence for the search range: `docs/ids_fuzzers_s_separation.md` (IDS-85) and `docs/ids_outside_s_and_width.md`
+(IDS-86). `docs/ids_focused_fine_sweep_and_strata.md` will refine the range when it lands. Plumbing precedent:
+`docs/ids_receptive_fields_design.md` (a versioned per-dataset map in `wnn/ids/`, a domain-blind connectivity class in
+`connectivity/`, attached to the evaluators by the factory, plus a provenance log line).
 
 **No new neuron semantics.** A focused neuron is an ordinary neuron of the flow's memory mode and write rule. Only its
-connections, and its width, are chosen differently. Memory, cells, decode, kernels and exporters are untouched.
+connections and its width are chosen differently.
 
 ## 1. What the phase does
 
-A new last phase, `phase_type: "graft"`, runs after GA Neurons:
+A new last phase, `phase_type: "graft"`, runs after GA Neurons.
 
-1. **Winners.** It re-derives the GA's reported winners exactly as `Experiment._select_test_genomes` does: the GA's
-   final population and its CV metrics, through `fitness_calculator.bests()`, give best_ce, best_acc, best_f1,
-   best_fpr and best_fitness. It also takes the GA's `best_genome`. Identical genomes are grafted once, by
-   genome_hash.
-2. **Strata, on TRAIN only.** It reads the per-dataset strata map (`strata_v1`): the S and T rules on raw
-   `sttl` / `ct_state_ttl`, the positive class (`Fuzzers`) against benign, and the feature sets per stratum.
-3. **Separating bits, on TRAIN only.** Rule `rfgain80_v1` (§3) picks each stratum's pool of encoded bits. The bit
-   lists and the rule version are recorded.
-4. **Graft.** In every cluster, q neurons are replaced by focused neurons of width W. Each one holds
-   `ids_graft_anchor_bits` (default 2) anchor bits plus W − anchors distinct bits from the pool. This is ONE seeded
-   draw: no best-of-k, and no VAL anywhere in the construction.
-5. **Retrain and score** through the existing Rust paths:
-   - `evaluator.evaluate_batch` for the K-fold CV iteration row;
-   - `_validate_one_genome` for the full-train retrain, VAL calibration and the TEST report.
-6. **Checkpoint.** It writes the `final` test checkpoint of the graft experiment ("after-graft") in `test_summaries`,
-   with the same 7 threshold modes, plus one `iterations` row. The dashboard then shows Grid | GA | Graft.
+1. **Sources.** The phase re-derives the GA's reported winners exactly as `Experiment._select_test_genomes` does.
+   `fitness_calculator.bests()` over the GA's final population and its CV metrics gives best_ce, best_acc,
+   best_f1, best_fpr and best_fitness. The GA's `best_genome` is added. Each distinct genome (by genome_hash) is one
+   source.
+2. **Strata.** Strata are read on TRAIN only, from the per-dataset map `strata_v1`: S and T rules on raw
+   `sttl` / `ct_state_ttl`, positive `Fuzzers` vs benign, and the feature sets per stratum.
+3. **Search, per source** (§3). Every candidate (W_s, q_s) per stratum, plus the ungrafted baseline, is scored as a
+   5-fold CV mean.
+   - In fold k, the separating-bit pools are re-derived from the 4 training folds only (rule `rfgain80_v1`). The
+     held-out fold never enters bit selection.
+   - The graft draw is one seed per source: no best-of-k, and no VAL.
+4. **Select.** The winner is chosen with the grid's fitness calculator, under a CV-FPR feasibility bound that the
+   baseline always meets. Ties go to the baseline, then the smaller W, then the smaller q.
+5. **Refit.** The winning (W, q) is rebuilt on pools derived from the full TRAIN, with the same seed. It is retrained
+   and scored through the existing test path: full-train retrain, VAL threshold calibration, TEST report.
+6. **Report.** The phase writes the after-graft `final` checkpoint in `test_summaries` (5 genome types, same 7
+   threshold modes) and one `iterations` row per source. The dashboard shows Grid | GA | Graft. If a source's
+   winner is the baseline, its after-graft row equals its GA row. That is a reportable result, not a failure.
 
-**Control.** `ids_graft_pool = "anchored_random" | "random"` grafts the same q × W neurons into the same victim slots,
-from the same seed, drawn from ALL encoded bits:
-- `anchored_random` keeps the anchors. It isolates *focus*.
-- `random` drops the anchors. It isolates *width + count*.
-
-Which control the prereg needs is an experiment-design call (flag F3).
+**Paired control (kept).** `ids_graft_pool = "anchored_random" | "random"` runs the identical search: same candidates,
+same victims, same seeds. Focused neurons are drawn from ALL encoded bits instead of the pools. `anchored_random` keeps
+the anchors and isolates *focus*; `random` drops them and isolates *width + count*. Victims never depend on the pool,
+so the control replaces the same neurons.
 
 ## 2. Where each piece lives
 
@@ -42,297 +48,426 @@ One class per file. Enums sit with their class.
 
 | file | new/mod | responsibility |
 |---|---|---|
-| `src/wnn/ids/graft_strata/strata_v1/unsw-nb15.json` | new | Versioned map with `anchor_features` (`sttl`, `ct_state_ttl`, `dttl`) and `strata[]`. Each stratum has `name`, `rule` (raw column → allowed values), `positive` (category name), `negative` (`"benign"`) and `feature_sets` (list of lists). v1 has S and T, with the IDS-85/86 k3 sets: S `[[sbytes,Spkts,ct_srv_dst],[sbytes,ct_srv_dst,smeansz]]`, T `[[sbytes,ct_srv_dst,ct_src_dport_ltm],[smeansz,ct_srv_dst,ct_src_dport_ltm]]`. CICIDS / CIC-IoT get no file until measured; the graft is refused there. |
-| `src/wnn/ids/graft_strata_map.py` | new | `GraftStrataMap` (frozen dataclass): loads and validates the file, computes the per-TRAIN-row stratum id from the retained raw columns, and resolves anchor bits from `encoder.feature_bit_ranges()`. Hook: `ids_graft_strata_map="auto_tree_v1"` would select a finder class instead of a file (§8). |
-| `src/wnn/ids/separating_bit_selector.py` | new | `SeparatingBitSelector` + `SeparatingBitRule` enum (`RFGAIN80_V1`). Per stratum: bucket TRAIN rows, fit the RF, sum split gain per cut bit, keep the 80 % set (§3). |
-| `src/wnn/ram/strategies/connectivity/focused_graft.py` | new | `FocusedGraft` (frozen dataclass, domain-blind) + `GraftPool` enum (`FOCUSED`, `ANCHORED_RANDOM`, `RANDOM`) + `GraftReplaceRule` enum (`RANDOM_LASTCOPY`). Holds per-stratum pools, anchor bits, widths, q, seed and versions. `graft(genome) -> (ClusterGenome, GraftRecord)`, `check_abi(genome)`, `provenance()`. |
-| `src/wnn/ram/strategies/connectivity/graft_strategy.py` | new | `GraftStrategy`: the same `optimize()` / `set_tracker()` surface as `GridSearchStrategy`. It grafts the winners, scores them once by CV, records one iteration, and returns an `OptimizerResult` that carries `typed_selection`. |
-| `src/wnn/ram/experiments/graft_settings.py` | new | `GraftSettings` (typed dataclass, §5). |
-| `src/wnn/ram/experiments/ids_param_resolution.py` | mod | `resolve_graft(params) -> GraftSettings \| None` and `check_graft_phase(params, phase_types)`. |
-| `src/wnn/ram/experiments/IdsEvaluatorSettings.py` | mod | New field `graft: GraftSettings \| None`. |
-| `src/wnn/ram/experiments/IdsEvaluatorFactory.py` | mod | `focused_graft(dataset, s)` builds the `FocusedGraft` or returns None, and attaches it with `evaluator.set_focused_graft`, exactly like `receptive_fields()`. It passes `retain_train_columns` to `load()` only when the graft is on. |
-| `src/wnn/ids/dataset.py` + the UNSW loader | mod | `IDSDataset.train_columns: dict[str, np.ndarray] \| None`, filled only for the requested raw columns, TRAIN rows only, before `release_source_data`. Default `()` retains nothing. |
-| `src/wnn/ram/experiments/experiment.py` | mod | `ExperimentType.GRAFT = 8`. A `run()` branch builds `GraftStrategy`. `_run_test_eval(..., selected=None)` uses `result.typed_selection` when present. |
-| `src/wnn/ram/strategies/connectivity/framework` (`OptimizerResult`) | mod | Optional `typed_selection: list[tuple[genome, GenomeType, metrics]] \| None = None`. |
-| `src/wnn/ram/experiments/flow.py` | mod | `_pending_phase_type_and_iters` / `_running_phase_type` map GRAFT to `("graft", 1)`. Graft provenance goes to `update_experiment_extra_metrics`. |
-| `src/wnn/ram/experiments/worker.py` | mod | `_build_experiment_configs`: `phase_type == "graft"` → `ExperimentType.GRAFT`. The legacy `type_map` gets `"graft"`. It calls `check_graft_phase`. |
-| `src/wnn/ram/experiments/params.py` | mod | KNOWN_PARAMS entries (§5). |
-| `dashboard/src/models/mod.rs` | mod | `ExperimentType::Graft` (serde `"graft"`). |
-| `dashboard/src/db/parse.rs` | mod | `compute_max_iterations_from_phase_type("graft") = Some(1)`. |
-| `dashboard/src/db/flows.rs`, `dashboard/src/api/flows.rs` | mod | `Graft => "graft"` in the branch that holds GridSearch / LambdaSweep (no `_{target}` suffix). |
-| `dashboard/frontend/src/lib/flowTemplates.ts`, `flowNew/PhaseListEditor.svelte`, `flow/AddExperimentForm.svelte` | mod | `'graft'` as an experiment/phase type option. The optimize checkboxes are hidden, as for grid. |
-| `dashboard/frontend/src/lib/components/flow/ExperimentsTable.svelte`, `routes/flows/[id]/+page.svelte` | mod | A `GRAFT` badge and phase group. `expTypeFromPhase('graft') = 'graft'`, so duplication keeps the phase. |
-| `logs/ids/ids_width_tick_table.py` (+ the Rule-7 5-table builder used for IDS reports) | mod | A Graft column next to Grid / GA. |
+| `src/wnn/ids/graft_strata/strata_v1/unsw-nb15.json` | new | `anchor_features` (`sttl`, `ct_state_ttl`, `dttl`) and `strata[]`. Each stratum has `name`, `rule` (raw column → allowed values), `positive` (category), `negative` (`"benign"`) and `feature_sets`. v1 has S `[[sbytes,Spkts,ct_srv_dst],[sbytes,ct_srv_dst,smeansz]]` and T `[[sbytes,ct_srv_dst,ct_src_dport_ltm],[smeansz,ct_srv_dst,ct_src_dport_ltm]]`. No file for CICIDS / CIC-IoT yet, so the phase is refused there. |
+| `src/wnn/ids/graft_strata_map.py` | new | `GraftStrataMap`: loads and validates the map, gives the stratum id per TRAIN row from the retained raw columns, and resolves the anchor bits from the encoder. Hook: `ids_graft_strata_map="auto_tree_v1"` would select a finder instead of a file (§10). |
+| `src/wnn/ids/separating_bit_selector.py` | new | `SeparatingBitSelector` + `SeparatingBitRule` (`RFGAIN80_V1`). `pools(row_idx) -> tuple[frozenset[int], ...]` per stratum, over the given TRAIN rows: the 4 training folds, or all of TRAIN for the refit. |
+| `src/wnn/ram/strategies/connectivity/focused_graft.py` | new | `FocusedGraft` (domain-blind) + `GraftPool` and `GraftReplaceRule` enums. `graft(genome, candidate, pools) -> ClusterGenome`, `check_abi(genome)`, `provenance()`. |
+| `src/wnn/ram/strategies/connectivity/graft_candidate.py` | new | `GraftCandidate` (frozen): `widths: tuple[int, ...]` and `qs: tuple[int, ...]`, one per stratum. It also owns `tie_key()`. |
+| `src/wnn/ram/strategies/connectivity/graft_fold_genomes.py` | new | `GraftFoldGenomes` (frozen): one candidate's K per-fold genomes. This is the opaque "genome" the grid core ranks. |
+| `src/wnn/ram/strategies/connectivity/graft_search.py` | new | `_GraftGridCore(GenericGridSearch)` with top_k=1 and population=1, so it makes no variants. Its hooks are `_enumerate_points` = candidates in tie order, `_make_genome` = the per-fold genomes, `_evaluate` = the per-fold CV mean (§3.4), and `_fitness` = the flow's calculator plus the FPR gate (§3.5). |
+| `src/wnn/ram/strategies/connectivity/graft_strategy.py` | new | `GraftStrategy`: the same `optimize()` / `set_tracker()` surface as `GridSearchStrategy`. For each source it runs `_GraftGridCore`, refits the winner, records an iteration, and returns an `OptimizerResult` with `typed_selection`. |
+| `src/wnn/ram/experiments/graft_settings.py` | new | `GraftSettings` (§5). |
+| `src/wnn/ram/experiments/ids_param_resolution.py` | mod | `resolve_graft(params)` and `check_graft_phase(params, phase_types)`. |
+| `src/wnn/ram/experiments/IdsEvaluatorSettings.py`, `IdsEvaluatorFactory.py` | mod | A `graft` field, and `focused_graft(dataset, s)` attached with `evaluator.set_focused_graft`, the same pattern as `receptive_fields()`. `load(retain_train_columns=...)` is passed only when the graft is on. |
+| `src/wnn/ids/dataset.py` + the UNSW loader | mod | `IDSDataset.train_columns`: the requested raw columns, TRAIN rows only, retained before `release_source_data`. The default retains nothing. |
+| `src/wnn/ram/architecture/ids_evaluator.py` | mod | `evaluate_per_fold_mean(fold_genomes: list[GraftFoldGenomes]) -> list[Metrics]`. A thin wrapper over the new Rust entry (§7). |
+| `src/wnn/ram/experiments/experiment.py` | mod | `ExperimentType.GRAFT = 8`. A `run()` branch. `_run_test_eval(..., selected=None)` uses `result.typed_selection` when present. |
+| `OptimizerResult` (`connectivity/framework`) | mod | Optional `typed_selection`. |
+| `src/wnn/ram/experiments/flow.py`, `worker.py`, `params.py` | mod | `"graft"` phase mapping (max iterations 1) and KNOWN_PARAMS. Search provenance goes to `update_experiment_extra_metrics`. |
+| `src/wnn/ram/fitness/` (IDS calculator) | mod | An optional upper-bound gate routed to ram_core `gated_combine_flat_bounds` (§3.5). |
+| `ram_core` `core/fitness.rs` | mod | Generalize the viability gate's bounds (§7). |
+| worker crate `ids_cache.rs` + `pyapi/ids_cache_api.rs` | mod | The per-fold-genome K-fold mean (§7). |
+| `dashboard/src/models/mod.rs`, `db/parse.rs`, `db/flows.rs`, `api/flows.rs` | mod | `ExperimentType::Graft` (serde `"graft"`); max iterations 1; phase_type `"graft"`. |
+| `dashboard/frontend/...` (`flowTemplates.ts`, `PhaseListEditor.svelte`, `AddExperimentForm.svelte`, `ExperimentsTable.svelte`, `routes/flows/[id]/+page.svelte`) | mod | A `'graft'` option, a `GRAFT` badge, and duplication support. The test-summary views already group by `(experiment_id, test_point)`. |
+| `logs/ids/ids_width_tick_table.py` + the Rule-7 5-table builder | mod | A Graft column, plus the chosen (W, q) per source. |
 
-The test-summary views (`TestProgressionChart`, `TestProgressionTable`) already group by `(experiment_id, test_point)`.
-The third experiment's rows render with no change.
+## 3. The search
 
-## 3. Rules (deterministic, versioned)
+### 3.1 Where it lives (question a)
 
-**Strata (`strata_v1`).** A TRAIN row is in stratum s iff every `rule` column's raw value is in the allowed set. The
-raw columns are retained by the loader. Rules are not decoded from bits: cut-E's `sttl` cuts are
-`[0.5, 61, 62.5, 253, 254.5]`, so a bit rule cannot separate 253 from 254. Strata are never computed on VAL or TEST.
-Scoring stays global (one tau, the production vote).
+I chose **its own small grid inside the graft phase**, on `GenericGridSearch`. The template's single copy of
+evaluate → rank → trim is reused; with top_k=1 and population=1 it makes no expansion variants and no extra RNG draws.
+The K-fold machinery is reused through the evaluator's fold partition (`get_fold_indices`) and the Rust K-fold
+trainer.
 
-**Separating bits (`rfgain80_v1`).** This reproduces `logs/ids/ids_fuzzers_s/p1d.py`. For each stratum and each
-feature set:
-1. Rows: TRAIN rows of the stratum, positive = the category, negative = benign.
-2. Bucket of a feature = the popcount of its threshold bits in the encoded row. This equals the script's
-   `searchsorted(thr, v, side="right")`. The invalid-flag bit is excluded. This needs a small accessor on
-   ThermometerEncoder that returns each feature's threshold sub-range, if one does not already exist.
-3. Fit `RandomForestClassifier(n_estimators=200, random_state=20421)`. The constant is part of the rule version; it
-   is not the flow seed, so the pool is a property of (dataset, encoder, rule).
-4. Sum the weighted impurity decrease per split. Map threshold t to bucket `k = floor(t) + 1`, which is bit
-   `start + k - 1`.
-5. Per feature, keep the bits holding 80 % of that feature's gain, plus the first bit past 80 %.
+Rejected:
+- **A graft axis on the existing grid phase.** The grid runs BEFORE the GA, but the graft acts on GA winners. Adding
+  the axis there would multiply the neurons × bits grid by the graft candidates and graft random grid genomes, which
+  is not what was measured.
+- **Coarse-to-fine.** The candidate set is small (≤ 40), so a full grid costs minutes (§3.6). A fine stage around the
+  winner can be added later as a second `_GraftGridCore` run. Not v1.
 
-The pool is the union over feature sets. The anchor bits are every threshold bit of `anchor_features`, 14 bits on
-cut-E unswr. Recorded: the rule version, `sklearn.__version__`, the row counts and the sorted bit list per stratum.
+### 3.2 Candidates (question b)
 
-**Graft draw (`random_lastcopy_v1`), per source genome.** Let `rng_v = default_rng([graft_seed, hash_int(genome),
-0xV1])`.
-1. **Victims.** In each cluster, draw `Σ_s q_s` distinct positions with `rng_v`.
-2. **Copies (the IDS-50 ordinal).** The sampling key is the identity plus the occurrence ordinal among copies
-   (`neuron_sample_key.rs`; ids85-neuron-position-invariance 5216d3eb). For every identity with r victims among its m
-   copies, move the r victims to that identity's r LAST occurrences. Every surviving neuron then keeps its ordinal,
-   so it keeps its mask and its cells, bit-for-bit. The multiset removed is unchanged. The IDS-85/86 measurements
-   used a plain random drop, which also re-drew some survivors' masks (draw-like noise of about 0.2 % of reads).
-   v1 removes that confound.
-3. **Fill.** Focused neurons take the victim slots in ascending position, strata in map order.
-4. **Connections.** Neuron i of stratum s uses `rng_c = default_rng([graft_seed, hash_int(genome), s, i])`. It draws
-   `anchor_bits` distinct anchors, then W − anchors distinct bits from (pool_s ∪ anchors) minus those already
-   chosen, kept in drawn order. This is the `draw_focused` of `p2_width.py`.
-   - `anchored_random`: pool_s = all encoded bits.
-   - `random`: no anchors, W distinct bits from all bits.
+The candidates are indexed per stratum (Rule 3: no `q_T` field):
+- `ids_graft_widths = [[W choices for S], [W choices for T], ...]`
+- `ids_graft_qs = [[q choices for S], [q choices for T], ...]`
 
-   Victims depend only on (seed, genome), not on the pool, so the control and the focused arm replace the SAME
-   neurons (a paired control).
-5. **Result.** A new genome with per-neuron `bits_per_neuron` and the same `neurons_per_cluster`. Equal count is
-   IDS-86 variant (a). Equal cells (b) is a later rule value, not v1.
+A candidate takes one (W_s, q_s) per stratum. q_s = 0 switches stratum s off, and its W is then ignored
+(deduplicated). The baseline (all q = 0, the source unchanged) is always included.
 
-**ABI guard.** `FocusedGraft.check_abi(grafted)` raises before any training when both hold:
-- some cluster mixes widths with max > 64;
-- `require_accel().ABI_VERSION < 32` (`MIXED_WIDE_MIN_ABI = 32`, the IDS-83 fix on branch ids-mixed-width-fix,
-  8c03b72d).
+Recommended prereg range from the VAL evidence (IDS-86), which experiment-design must confirm:
+- S: W ∈ {80, 120, 160}, q ∈ {0, 16, 32, 64, 100}.
+- T: W ∈ {80}, q ∈ {0, 32, 64}. W_T is fixed at 80, the only width measured for T. The "optional q_T" is a
+  per-stratum list `[0]` or `[0, 32, 64]`.
 
-This is broader than "W > 64". Grafting W = 48 into 80-bit E also mixes widths with max 80, and ABI 31 mis-scores it.
-Homogeneous W = 80 into 80-bit E passes on ABI 31. The check also runs at ingestion (worker), against the source
-widths from the flow's `max_bits`, so a doomed flow fails before the grid.
+That gives (3 × 4 + 1) × 3 = **39 candidates**, baseline included. Hard limits checked at ingestion:
+- W ∈ [anchors + 1, 256];
+- Σ_s q_s < the source cluster's neuron count;
+- W − anchors ≤ |pool ∪ anchors| − anchors, checked at runtime per fold pool.
+
+### 3.3 Per-fold pools: no leak, and the cost
+
+Yes, pools must be re-derived per fold. The pool is a supervised fit on labels. A pool fitted on all of TRAIN would let
+the held-out fold's labels choose the bits that fold is scored with. That inflates CV by exactly the effect being
+measured, and it would favour larger q (more focused neurons get more benefit from the leak).
+
+So in fold k:
+1. `rows_k` = the 4 training folds, from `evaluator.get_fold_indices(k)`, the same partition the Rust trainer uses.
+2. `pools_k = selector.pools(rows_k)`: per stratum, an RF over stratum rows within `rows_k` only.
+3. Each candidate's fold-k genome uses `pools_k`.
+
+**Cost of the pools.** 5 folds × strata × feature sets RF fits, plus one full-TRAIN fit for the refit: on unswr
+5 × 2 × 2 + 4 = **24 fits**. Each is 200 trees on 3–7K stratum rows, a few seconds. That is about **1–2 minutes per
+flow**, shared by every source and candidate. Pools do not depend on the source genome, W or q; they are computed once
+per fold.
+
+The fold-k pools differ slightly from the full-TRAIN pool (4/5 of the rows). The refit genome therefore holds the same
+victims and draw seeds but a full-TRAIN pool. This is standard CV practice (select the hyper-parameter by CV, refit on
+all of TRAIN). The test report is the refit genome.
+
+### 3.4 Per-fold genomes and scoring
+
+For a source genome G and candidate c:
+
+**Victims (`random_lastcopy_v1`, kept).**
+1. One permutation per cluster from `rng_v = default_rng([seed, hash(G), 0x56])`.
+2. Victims = the first Σq positions. They are nested across q: the q=16 victims ⊂ the q=32 victims. Candidates are
+   therefore paired, and victims do not depend on the fold or the pool.
+3. For every identity with r victims among its m copies, the victims move to that identity's last r occurrences.
+   Survivors keep their IDS-50 occurrence ordinal, and so their sampling mask and cells.
+
+**Focused neuron i of stratum s.**
+- `rng_c = default_rng([seed, hash(G), s, i, W_s])` draws `anchor_bits` anchors, then W − anchors distinct bits from
+  (pool_s,k ∪ anchors).
+- The rng does not depend on the fold. When the pools of two folds overlap, the draws share their structure.
+
+**Scoring.**
+- Candidate c's CV metric = the mean over k of (train its fold-k genome on the folds other than k, score fold k).
+- Genomes differ per fold, so the existing `evaluate_genomes_kfold_mean_hybrid` (one genome for all folds) cannot be
+  used.
+- One new Rust entry takes the K per-fold genome sets and runs the SAME per-fold trainer and the SAME averaging
+  (§7). Averaging per-fold tuples in Python would be a second CV-mean implementation; rejected.
+- The `iterations` row per source holds every candidate's CV metrics (candidate = genome evaluation, role INIT, the
+  candidate in its config label). This CV is honest: no fold's pool saw its own held-out rows.
+
+### 3.5 Selection and the FPR bound (questions b, d)
+
+**Fitness.** `_fitness` uses the experiment's own fitness calculator, the one the grid uses (for E:
+`fitness_aggregation="desirability"` with E's weights and anchors). It runs over the candidate set of one source,
+baseline included.
+
+**FPR bound inside the K-fold fitness.** A candidate is feasible iff
+`CV_FPR(c) ≤ CV_FPR(baseline) + ids_graft_fpr_margin`.
+- The bound is RELATIVE to the source's own CV FPR. IDS-86's absolute cap (VAL FPR ≤ 0.288 against E's 0.255) is a
+  VAL number. CV FPR is calibrated on the fold-train scores and sits on another scale, so the absolute value does not
+  transfer. The margin does.
+- Proposed default 0.00033, i.e. +0.033 pp, the IDS-86 cap's distance above E. Experiment-design ratifies it (F4).
+- The bound uses CV (TRAIN) numbers only.
+- Enforcement is the ONE viability gate, ram_core `gated_combine_flat_bounds`, with Deb's rules: feasible always
+  beats infeasible, and the base combine is computed over the feasible subset only. It needs the §7 generalization so
+  that an IDS calculator can pass FPR as its only bound.
+- The baseline is always feasible, so the winner is always feasible.
+
+**Ties.** Candidates are enumerated in `GraftCandidate.tie_key()` order:
+1. the baseline first;
+2. then the largest W among active strata, ascending;
+3. then Σq ascending;
+4. then per-stratum (W_s, q_s) in map order.
+
+`GenericGridSearch._rank_configs` sorts stably on the score, so equal scores keep enumeration order: the baseline
+wins a tie, then the smaller W, then the smaller q. No extra tie code is needed.
+
+**ABI-32 guard.** Any candidate whose genome mixes widths in a cluster with max > 64 needs worker ABI ≥ 32 (IDS-83
+fix, `ids-mixed-width-fix`, 8c03b72d). This includes W=48 grafted into 80b E, not only W > 64. The check runs at
+ingestion over the whole candidate set against `max_bits` and the flow's bounds, and again in
+`FocusedGraft.check_abi` before any training. The flow is **refused**; candidates are never silently dropped, because
+that would change the searched space.
+
+### 3.6 Cost per flow (question c)
+
+Measured scale (E, flows 7591–7593, `wnn.db`):
+- grid phase: 56 iteration rows, about 3.5–3.8 s each, about **3.5 min** per flow;
+- GA Neurons: 80–110 generations at about 450–476 s each, **10–15 h** per flow.
+
+A GA generation scores about 50 E-size genomes (2 × 250 × 80b, rate .25) as 5-fold CV means, so about **9 s per
+genome-CV**.
+
+Graft search per flow:
+
+| item | count | time |
+|---|---|---|
+| pool fits (RF) | 24 | ~1–2 min |
+| distinct sources (E: winners often coincide) | 2–3 (max 6) | — |
+| candidate CV evals | 39 × 2.5 ≈ 100 (max 234) | ~15 min (max ~35 min) at ~9 s; W160 / large-q candidates cost somewhat more |
+| refit test evals | ≤ 5 + the baseline cache hits | ~ as today's after-GA checkpoint |
+| **total** | | **~20 min typical, ≤ ~45 min**: ~5–10× the grid phase, ~2–4 % of the GA phase |
+
+With `ids_neuron_cache=true` (ABI 31; off in E), kept neurons are identical across candidates within a fold, so only
+the focused neurons would train per candidate. This is a possible later saving, not assumed.
 
 ## 4. Data flow
 
 ```
-worker ingestion: validate_flow_params -> resolve_graft(params) -> check_graft_phase(params, phase_types)
-IdsEvaluatorFactory.create: load(retain_train_columns = map.rule_columns if graft else ())
-   -> focused_graft(dataset, s): GraftStrataMap -> SeparatingBitSelector (pool=focused only) -> FocusedGraft
-   -> evaluator.set_focused_graft(fg); log "[GRAFT] map=strata_v1/unsw-nb15.json rule=rfgain80_v1 S=205b T=195b anchors=14b ..."
-flow loop: ... GA Neurons (state.population, state.evals) -> experiment GRAFT
-Experiment.run(GRAFT):
-   init test eval  = GA winners again (genome_hash cache hits, no compute)
-   GraftStrategy.optimize: winners = fitness_calculator.bests(pop, evals) (+ best_genome)
-      -> fg.graft(each distinct) -> fg.check_abi -> evaluator.evaluate_batch(grafts)   [Rust CV, TRAIN folds]
-      -> tracker.record_iteration(1 row) + genome evaluations
-      -> OptimizerResult(final_population=grafts, population_metrics, typed_selection=[(graft(w_t), t, m)])
-   final test eval = _run_test_eval(selected=typed_selection) -> _validate_one_genome x 5   [Rust full-train, VAL cal, TEST]
-   flow: update_experiment_extra_metrics(exp, {"graft": fg.provenance_dict() + per-type GraftRecord})
+ingestion: validate_flow_params -> resolve_graft -> check_graft_phase (placement, refusals, ABI over the candidate set)
+factory:   load(retain_train_columns=map.rule_columns) -> GraftStrataMap -> SeparatingBitSelector -> FocusedGraft
+           -> evaluator.set_focused_graft; log "[GRAFT] map=strata_v1/unsw-nb15.json rule=rfgain80_v1 candidates=39 ..."
+GRAFT experiment:
+  init test eval = GA winners (genome_hash cache hits)
+  pools_k for k in 0..4 from get_fold_indices(k) train rows; pools_all from all of TRAIN     [once]
+  for each distinct source G:
+     _GraftGridCore: candidates (tie order) -> GraftFoldGenomes(G, c, pools_0..4)
+        -> evaluator.evaluate_per_fold_mean   [Rust: fold-k genome trained on the other folds, scored on fold k, ONE mean impl]
+        -> fitness calculator + FPR gate (ram_core gated_combine_flat_bounds) -> stable rank -> winner c*
+     refit: FocusedGraft.graft(G, c*, pools_all) (c* = baseline -> G itself)
+     tracker: one iteration row (all candidates' CV metrics)
+  final test eval = _run_test_eval(selected=typed_selection)   [full-train retrain, VAL calibration, TEST report]
+  extra_metrics.graft = map/rule versions, sklearn version, pools_all bits, per-fold pool sizes, per source: c*, CV table
 ```
 
-**Label preservation (flag F2).** The after-graft `best_f1` row is the graft of the GA's `best_f1`. The grafts are
-NOT re-ranked by `bests()`. Re-ranking would only use CV (TRAIN), so it would not leak, but it would break the
-per-type Grid | GA | Graft pairing that Rule 7 reads.
+The after-graft `best_f1` row is the refit graft of the GA's `best_f1` source (label-preserving). The grafts are not
+re-ranked across sources.
 
-**CV row honesty.** The pools were selected on all of TRAIN, held-out folds included. So the after-graft CV
-`iterations` row is mildly optimistic. Nothing selects on it, and it is never reported; only the TEST checkpoint is.
-
-## 5. Params and the full-stack path
-
-`GraftSettings` (frozen, typed; `None` = off):
+## 5. Params
 
 ```python
 @dataclass(frozen=True)
 class GraftSettings:
-	strata_map: str            # "strata_v1" (file) | later "auto_tree_v1" (finder)
-	strata: tuple[str, ...]    # names from the map, map order
-	bit_rule: str              # "rfgain80_v1"
-	widths: tuple[int, ...]    # one per stratum
-	qs: tuple[int, ...]        # per cluster, one per stratum
-	anchor_bits: int           # >= 0; 0 only with pool="random"
-	replace_rule: str          # "random_lastcopy_v1"
-	pool: str                  # "focused" | "anchored_random" | "random"
+	strata_map: str                          # "strata_v1" | later "auto_tree_v1"
+	strata: tuple[str, ...]                  # names, map order
+	bit_rule: str                            # "rfgain80_v1"
+	widths: tuple[tuple[int, ...], ...]      # candidate W per stratum
+	qs: tuple[tuple[int, ...], ...]          # candidate q per stratum (0 = stratum off)
+	anchor_bits: int                         # default 2; 0 only with pool="random"
+	fpr_margin: float                        # CV FPR bound above the baseline
+	replace_rule: str                        # "random_lastcopy_v1"
+	pool: str                                # "focused" | "anchored_random" | "random"
 	seed: int
 ```
 
-| key (KNOWN_PARAMS) | values / default | read at |
-|---|---|---|
-| `ids_graft_strata_map` | `"off"` (default) \| `"strata_v1"` | `resolve_graft` |
-| `ids_graft_strata` | list of names; default = all strata in the map | `resolve_graft` |
-| `ids_graft_bit_rule` | `"rfgain80_v1"` (only value) | `resolve_graft` |
-| `ids_graft_width` | int, or list with one per stratum. REQUIRED when on, in [anchors+1, 256]. | `resolve_graft` |
-| `ids_graft_q` | int, or list with one per stratum. REQUIRED when on, Σq < min neurons per cluster. | `resolve_graft` (+ a runtime check per genome) |
-| `ids_graft_anchor_bits` | int, default 2 | `resolve_graft` |
-| `ids_graft_replace_rule` | `"random_lastcopy_v1"` (only value; `"train_impact"` is refused, §7) | `resolve_graft` |
-| `ids_graft_pool` | `"focused"` (default) \| `"anchored_random"` \| `"random"` | `resolve_graft` |
-| `ids_graft_seed` | int, default = the flow `seed` | `resolve_graft` |
+| key (KNOWN_PARAMS) | values / default |
+|---|---|
+| `ids_graft_strata_map` | `"off"` (default) \| `"strata_v1"` |
+| `ids_graft_strata` | list of names; default all in the map |
+| `ids_graft_bit_rule` | `"rfgain80_v1"` |
+| `ids_graft_widths` | list of lists, one per stratum. REQUIRED when on. |
+| `ids_graft_qs` | list of lists, one per stratum. REQUIRED when on. 0 is allowed and the baseline is implicit. |
+| `ids_graft_anchor_bits` | int, default 2 |
+| `ids_graft_fpr_margin` | float ≥ 0. REQUIRED when on (a prereg number, no silent default). |
+| `ids_graft_replace_rule` | `"random_lastcopy_v1"` (`"train_impact"` is refused, §7) |
+| `ids_graft_pool` | `"focused"` (default) \| `"anchored_random"` \| `"random"` |
+| `ids_graft_seed` | int, default = the flow `seed` |
 
-**Refusals.** Each raises a ValueError at ingestion, so the flow fails before any work:
-- any `ids_graft_*` key set while the map is `"off"`, or with no graft phase;
-- a graft phase without the map;
-- a graft phase that is not the last experiment, or that has no searched or grid phase before it;
-- `ids_receptive_fields="family"`: focused neurons are cross-family by design;
-- `ids_streaming`, hierarchical or multiclass classification (all unmeasured in v1);
-- no map file for the dataset;
-- the positive category not in `category_names`;
-- a list length that does not match the strata.
+Rev 1's `ids_graft_width` / `ids_graft_q` are replaced; nothing shipped, so there is no back-compat.
 
-**Hop-by-hop (Rule 6).**
-1. Svelte: flow form or JSON params → `POST /api/flows`. `params` is the free-form HashMap; no Rust field is needed.
-2. The experiment row gets `phase_type: "graft"` from the `experiment_type: "graft"` serde variant. Max iterations
-   is 1.
-3. Worker: `flows.config_json.params` → `validate_flow_params` (KNOWN_PARAMS) → `resolve_graft` → `GraftSettings` in
-   `IdsEvaluatorSettings.graft`.
-4. `IdsEvaluatorFactory` → `FocusedGraft` on the evaluators → `Experiment` (GRAFT branch) → `GraftStrategy`.
-5. Rust: no new entry point. `IDSCacheWrapper` K-fold evaluation and the full-train test evaluation receive ordinary
-   genomes.
-6. Back to the DB: an `iterations` row; `test_summaries` rows (`init` and `final` under the graft experiment);
-   `experiments.extra_metrics.graft` (provenance + bit lists).
-7. Svelte reads the existing endpoints and renders the third column.
+**Refusals.** Each raises a ValueError at ingestion:
+- any `ids_graft_*` key with the map `"off"`, or without a graft phase;
+- a graft phase without the map, or one that is not last, or one with no searched or grid phase before it;
+- `ids_receptive_fields="family"`;
+- `ids_streaming`, hierarchical or multiclass classification;
+- `ids_k_folds < 2` (the search needs CV);
+- `ids_fold_rotation=true` (the fold partition must be fixed across the search);
+- a missing map file, or an unknown positive category;
+- list lengths that do not match the strata;
+- any candidate violating the §3.2 limits or the ABI guard.
+
+**Full-stack path (Rule 6).**
+1. Svelte form or JSON → `POST /api/flows` (`params` is the free HashMap).
+2. `experiment_type: "graft"` → `phase_type "graft"`, max iterations 1.
+3. Worker: KNOWN_PARAMS → `resolve_graft` → `IdsEvaluatorSettings.graft`.
+4. Factory → `FocusedGraft` on the evaluators → `Experiment` (GRAFT) → `GraftStrategy` → `_GraftGridCore`.
+5. Rust:
+   - `IDSCacheWrapper.evaluate_genomes_kfold_per_fold_mean_hybrid` (new);
+   - the fitness gate (ram_core);
+   - the existing test path.
+6. DB:
+   - one `iterations` row per source, with genome evaluations per candidate;
+   - `test_summaries` (`init` and `final` under the graft experiment);
+   - `experiments.extra_metrics.graft`.
+7. Svelte renders the third column through the existing endpoints.
 
 **Off = bit-identical, no RNG.** With the map `"off"`:
-- `resolve_graft` returns None without reading anything else;
+- `resolve_graft` returns None;
 - the loader retains no columns;
-- no selector, no `FocusedGraft`, no draw;
-- no experiment row of type GRAFT exists, so `_pick_train_subset`'s module-level `random` call sequence is
-  unchanged.
+- no selector, graft or search object is built;
+- no GRAFT row exists, so `_pick_train_subset`'s module-level `random` sequence is untouched;
+- the Rust additions are new entry points only;
+- the gate refactor is pinned bit-for-bit by the existing golden test.
 
 ## 6. Creating a flow (POST /api/flows)
 
 ```json
 {
-  "name": "unswr E + graft S64xW128 + T32xW80 s1",
+  "name": "unswr E + graft search S{80,120,160}x{0,16,32,64,100} T{80}x{0,32,64} s1",
   "config": {
     "params": {
-      "architecture_type": "ids", "ids_dataset": "unsw-nb15", "ids_split": "random_3way",
-      "seed": 20421,
+      "architecture_type": "ids", "ids_dataset": "unsw-nb15", "ids_split": "random_3way", "seed": 20421,
       "ids_graft_strata_map": "strata_v1", "ids_graft_strata": ["S", "T"],
-      "ids_graft_width": [128, 80], "ids_graft_q": [64, 32],
-      "ids_graft_anchor_bits": 2, "ids_graft_pool": "focused"
+      "ids_graft_widths": [[80, 120, 160], [80]],
+      "ids_graft_qs": [[0, 16, 32, 64, 100], [0, 32, 64]],
+      "ids_graft_anchor_bits": 2, "ids_graft_fpr_margin": 0.00033, "ids_graft_pool": "focused"
     },
     "experiments": [
       {"name": "Grid Search (neurons x bits)", "phase_type": "grid_search", "experiment_type": "grid_search"},
       {"name": "GA Neurons", "phase_type": "ga_neurons", "experiment_type": "ga"},
-      {"name": "Focused Graft", "phase_type": "graft", "experiment_type": "graft"}
+      {"name": "Focused Graft (K-fold search)", "phase_type": "graft", "experiment_type": "graft"}
     ]
   }
 }
 ```
 
-Add the rest of E's params (write rule, vote share, sample rate, bits/neurons bounds) unchanged. After creating the flow, verify the experiment count is 3
-(Rule 2).
+Add the rest of E's params unchanged. The control flow is identical except for `"ids_graft_pool": "anchored_random"`.
+After creating the flow, verify it has 3 experiment rows (Rule 2).
 
-## 7. Rust: gaps and deploy
+## 7. Rust gaps and deploy
 
-- **Nothing new in Rust for v1.** Retraining, CV scoring, test scoring, mixed per-neuron widths and the identity
-  sampling key all exist. The one prerequisite is the **ABI-32 worker wheel** (IDS-83 fix, built, armed for swap).
-  The graft branch should be cut from `ids-mixed-width-fix`, because `accel.py` asserts `EXPECTED_ABI == 32` there.
-- **No ABI bump. No wheel build or swap for this change.** Worker Python lands at a worker-idle restart, after the
-  ABI-32 swap. The dashboard binary is rebuilt and restarted for the `Graft` enum variant.
-- **Deferred items that WOULD need Rust:**
-  - `replace_rule="train_impact"` (lowest TRAIN impact first): a per-neuron leave-one-out TRAIN score is a
-    neurons × rows loop. It needs a worker-crate function, for example `IDSCacheWrapper.neuron_train_impact(genome,
-    folds)`. Refused in v1.
-  - `strata_map="auto_tree_v1"` (the shallow tree on out-of-fold TRAIN errors, being prototyped): it needs per-row
-    out-of-fold scores from the K-fold pass. If `export_neuron_outputs` cannot target a fold's held-out rows, that is
-    a new worker-crate export. The tree itself is a library fit, like the next bullet.
-- **Python library fit (flag F1).** `rfgain80_v1` is an sklearn RF in Python. It runs once per flow on a few thousand
-  stratum rows, taking seconds. It is an encoder-fit-class TRAIN preprocessing step with the same precedent as
-  `xgb_split_cuts.py` (IDS-70 cut-E). It is not a search loop or a metric, so I place it in Python and do not port an
-  RF to Rust. If you read Rust-first strictly here, the alternative is a Rust single-pass rule. That would be a
-  different rule, and the IDS-85/86 evidence would not transfer to it.
+Rev 1 needed no Rust. Rev 2 needs two small changes:
+
+1. **Worker crate: per-fold genome K-fold mean (additive).**
+   `IDSCacheWrapper.evaluate_genomes_kfold_per_fold_mean_hybrid(bits_flat, neurons_flat, connections_flat,
+   num_genomes, folds, empty_value, neuron_sample_rate, rng_seed)`.
+   - The flats hold `len(folds) × num_genomes` genomes, fold-major. Genome g of fold `folds[j]` is at index
+     `j × num_genomes + g`.
+   - It returns `num_genomes` tuples `(ce, acc, f1, fpr, threshold, ms)`.
+   - **Promote, not duplicate:** the existing `try_evaluate_genomes_ids_kfold_mean_hybrid` becomes the special case
+     in which every fold gets the same genome set. Both call one per-fold-train-and-average function. The existing
+     `kfold_mean_is_the_per_fold_average_bit_for_bit` test pins the old path. A new test checks that the per-fold
+     entry with identical sets equals the old mean bit-for-bit.
+   - It goes through `validate_flat_genomes_py`, `validate_folds` and `neuron_cache_guard`.
+   - **Worker ABI 32 → 33** (additive surface). A wheel build and a worker-idle swap are needed. It must sit on top
+     of the ABI-32 mixed-width fix.
+2. **ram_core `fitness.rs`: generalize the viability gate.**
+   - Today `gated_combine_flat_bounds` requires the controller's stable/err pair, with `extra: &[GateUpperBound]`.
+     The IDS FPR bound is one `GateUpperBound`.
+   - Proposal: make the mandatory pair optional, so a caller may pass bounds only. The controller's call is
+     unchanged and pinned bit-for-bit by `gate_two_input_golden_over_random_pools`.
+   - It is a `ram_core` change, so **both wheels rebuild**. The controller wheel installs anytime; the worker wheel
+     rides the same ABI-33 swap.
+   - Expose it to the IDS fitness calculator through the existing fitness pyapi.
+   - Verify while building: gated mode with the `desirability` base combine. Whether the gate composes with
+     desirability or desirability's anchors already make it emergent is a point for the fitness owner.
+
+Rejected alternatives:
+- Python mean of per-fold tuples: a second CV-mean implementation.
+- A Python feasibility filter: a second gate. Luiz 18/11: no duplicated gate code.
+
+Still deferred:
+- `replace_rule="train_impact"` would need a per-neuron leave-one-out TRAIN score in Rust.
+- `auto_tree_v1` would need out-of-fold per-row scores, if `export_neuron_outputs` cannot target a fold.
+
+**Python library fit (F1).** `rfgain80_v1` is an sklearn RF. It is TRAIN preprocessing of the encoder-fit class
+(precedent: `xgb_split_cuts.py`), not a search loop or a metric, so it stays in Python.
+
+**Dashboard.** Rebuild and restart the dashboard binary for the `Graft` variant.
 
 ## 8. Checkpoint and resume
 
-- The graft is one deterministic step. `Experiment._save_checkpoint` stores the grafted genomes,
-  `population_metrics` and the `GraftRecord`s in the checkpoint JSON.
-- **Stopped during the graft:** the flow resumes at the graft index from the GA checkpoint. The rerun gives the same
-  pools, victims and draws, so the same genome_hashes, and the test cache serves any genome already scored.
-  `GraftStrategy` checks `shutdown_check` between genomes and returns `StopReason.SHUTDOWN`.
-- **Stopped after the graft:** `_load_skipped_experiment` loads its checkpoint like any phase. The DB fallback
-  `_load_from_database` matches only `ga_*` / `ts_*`. For a graft with no checkpoint, recompute it (cheap and
-  deterministic) instead of extending that fallback.
-- The test-cache key needs no graft term: genome_hash pins the grafted genome, and scoring is unchanged (as with RF).
+- Each source's search is deterministic: the pools are deterministic in (rows, rule), and victims and draws are
+  seeded.
+- `GraftStrategy` checks `shutdown_check` between sources. It writes a per-source partial file (`exp_NN/graft_src_<hash>.json`:
+  candidate CV table + winner) so a resume skips finished sources.
+- A stopped graft resumes from the GA checkpoint. Finished sources load their partial file; an unfinished source
+  reruns, with the same numbers.
+- A completed graft checkpoint (`_save_checkpoint`) stores the refit genomes, `population_metrics`, the CV tables and
+  `typed_selection`. `_load_skipped_experiment` loads it like any phase. With no checkpoint, recompute (cheap,
+  deterministic) rather than extend `_load_from_database` (GA/TS only).
+- No test-cache key change: genome_hash pins the refit genome.
 
 ## 9. Test plan
 
 1. **Flag-off bit-identity.**
-   - Unit: `IdsEvaluatorSettings.from_params({...E params...}).graft is None`, and `load()` gets
-     `retain_train_columns=()`.
-   - End-to-end: a tiny grid+GA unswr flow (budget 2 gens) before and after the change gives identical genome_hashes,
-     `iterations` rows and `test_summaries` values.
-2. **Pool parity with the evidence.** On unswr random_3way with E's encoder, `rfgain80_v1` gives exactly the 205-bit
-   S pool (`logs/ids/ids_fuzzers_s/p1d_sepbits.json`) and the 195-bit T pool (`p1b_T_sepbits.json`).
-3. **Determinism.**
-   - Grafting the same genome twice (two processes) gives identical connections.
-   - Two genome types sharing a genome give one graft.
-   - `focused` and `anchored_random` with the same seed choose identical victim positions.
-4. **Copy-ordinal invariance (Rust-backed).** On E7591 (217/250 copies), every surviving neuron's exported TRAIN
-   cells are bit-identical before and after the graft (`export_trained`). A unit test checks that the canonicalized
-   victims are the last occurrences.
-5. **ABI guard.** With `ABI_VERSION` monkeypatched to 31:
-   - W=128 into 80b raises before training;
-   - W=48 into 80b raises;
-   - W=80 into 80b passes.
+   - Unit: settings are None and no columns are retained.
+   - End-to-end: a tiny grid+GA unswr flow before and after gives identical hashes, iterations and `test_summaries`.
+   - Rust: the existing kfold-mean and gate golden tests pass unchanged.
+2. **Pool parity.** The full-TRAIN pools equal `p1d_sepbits.json` (205 bits, S) and `p1b_T_sepbits.json`
+   (195 bits, T).
+3. **No-leak.**
+   - `pools(rows_k)` is computed from `get_fold_indices(k)[0]` only.
+   - A unit test: flipping the labels of fold-k held-out rows leaves `pools_k` unchanged and changes `pools_j` for
+     j ≠ k.
+4. **Per-fold mean promotion.** With identical sets per fold, the new entry equals `evaluate_genomes_kfold_mean_hybrid`
+   bit-for-bit (`cargo test`, worker crate).
+5. **Determinism and pairing.**
+   - A search run twice gives the same CV table and winner.
+   - The q=16 victims ⊂ the q=32 victims.
+   - `focused` and `anchored_random` choose identical victims.
+   - A shared source is searched once.
+6. **Ties.** Candidates with equal synthetic scores give the baseline first, then the smaller W, then the smaller q.
+7. **FPR gate.**
+   - A candidate above `baseline + margin` never wins.
+   - The baseline is always feasible.
+   - The gate refactor's controller golden test passes unchanged.
+8. **Copy-ordinal invariance.** Survivors' exported TRAIN cells are bit-identical after a graft (E7591).
+9. **ABI guard.** With ABI monkeypatched to 31:
+   - a candidate set containing W=128 or W=48 into 80b refuses at ingestion;
+   - an all-W=80 set passes.
+10. **Refusals.** One case per refusal in §5.
+11. **Dashboard.** The §6 POST creates 3 rows, and duplication keeps the graft phase.
+12. **Smoke.** On a tiny unswr flow:
+    - `extra_metrics.graft` holds the CV tables, the winners and the bit lists;
+    - `test_summaries` holds the after-graft 5 types × 7 modes;
+    - the phase wall time is in line with §3.6.
 
-   On the real ABI-32 wheel, W=128 scores and matches IDS-86's method check (separate-group combination equals the
-   in-genome result).
-6. **Refusals.** One case per refusal in §5.
-7. **Dashboard.**
-   - `POST /api/flows` with the §6 body creates 3 experiment rows, the graft row with `phase_type="graft"` and
-     max_iterations 1.
-   - Duplicating the flow keeps the graft phase.
-8. **Smoke.** One tiny unswr flow on the worker. after-graft `test_summaries` hold 5 genome types × 7 modes, and
-   `extra_metrics.graft` holds the bit lists and versions.
+## 10. Relation to directed mutation
 
-## 10. Duplication check
+A separate architect pass is designing a reusable "directed mutation" operator for the GA (IDS + controller). The
+graft is plausibly a special case of it:
+- the victim rule picks which neurons to replace;
+- the pool picks their bits;
+- the anchors are a constraint on the draw;
+- "applied once to GA winners and searched over (W, q)" would become one schedule of the operator.
 
-- **Not a Lamarckian `genesis_mode`.** Neurogenesis also adds or replaces neurons, but it is an iterative,
-  stats-guided Rust loop (`evaluate_genomes_adaptive`) over a population. The graft is a one-shot pool draw with no
-  training statistics. Folding it in would give a genesis mode with no genesis. A separate `ExperimentType` is the
-  smaller change.
-- **Not a ReceptiveFields family.** A focused neuron resembles a family with cross budget 0. But the anchor minimum
-  and the "only q neurons" scope do not fit the projection, which applies to every neuron. The graft reuses RF's
-  plumbing pattern (versioned map, factory attach, provenance), not its class. The two are refused together.
-- **Not `xgb_split_cuts`.** That module creates thresholds; this one scores existing threshold bits by gain. They are
-  different outputs. If a third tree-on-TRAIN use appears, promote both into one `representations/tree_splits.py`.
-- **The analysis scripts** (`logs/ids/ids_outside_s/p2_width.py` `draw_focused`, `p1d.py`) are git-ignored one-offs.
-  The phase becomes the single implementation; test 2 pins parity with them.
+This design keeps them separate. The graft is a post-GA phase with its own K-fold search, and does not reach into GA
+breeding.
 
-## 11. Flags for Luiz / experiment-design
+If directed mutation lands, these graft pieces would move under it:
+- `FocusedGraft`'s victim and draw rules;
+- `SeparatingBitSelector`'s per-fold pools, as the operator's "direction";
+- `GraftStrataMap`.
 
-- **F1.** sklearn RF in the worker for the bit rule (see §7). Accept it under the xgb-cuts precedent, or require a
-  Rust rule, which would mean new evidence.
-- **F2.** After-graft rows are reported per source genome type (label-preserving), not re-ranked.
-- **F3.** Which control the prereg needs: `anchored_random` (isolates focus) and/or `random` (isolates width + count).
-  Also n: IDS-86's honest gain is about +0.14 VAL, roughly 1.5–2 draw-SD.
-- **F4.** v1 is equal-count (variant a) only. IDS-86's points fully inside the FPR cap were (a) W160/W120 q64. The
-  doc's W128 q64 example has a worst draw of 0.293–0.297, above the 0.288 cap.
-- **F5.** The victim rule changes from "random drop" (measured) to "random, last copy" (removes mask re-draws). Treat
-  it as a clean-up, not a new lever.
-- **F6.** The graft must be the last phase in v1. A GA after it would mutate focused neurons (unmeasured).
+`GraftStrategy` would remain as the post-GA schedule. Do not merge before both designs are ratified, to avoid two
+victim rules.
 
-## 12. Build order and estimate
+## 11. Duplication check
 
-1. Base the branch on `ids-mixed-width-fix` (ABI 32). Add `GraftSettings`, `resolve_graft`, `check_graft_phase`,
-   KNOWN_PARAMS and the refusal tests. (0.5 d)
-2. Strata map file, `GraftStrataMap`, and the loader `retain_train_columns` hook with the bit-identity unit test.
-   (0.5 d)
-3. `SeparatingBitSelector` + the encoder threshold-range accessor + the pool parity test. (0.5 d)
-4. `FocusedGraft` (victims, last-copy canonicalization, draws, ABI guard) + determinism, ordinal and guard tests.
-   (0.5 d)
-5. `GraftStrategy`, `ExperimentType.GRAFT`, `typed_selection` in `_run_test_eval`, flow/worker wiring, extra_metrics
-   provenance. (1 d)
-6. Dashboard Rust enum and branches + Svelte options and badge. (0.5 d)
-7. Report scripts: Graft column. (0.25 d)
-8. End-to-end bit-identity run + smoke flow, then land at a worker-idle restart after the ABI-32 swap. (0.5 d)
+- **The grid machinery is reused** through `GenericGridSearch` with top_k=1 and population=1. No new search loop.
+- **The K-fold mean is promoted, not copied** (§7.1). **The viability gate is generalized, not copied** (§7.2).
+- **Not a Lamarckian `genesis_mode`.** That is iterative, stats-guided Rust adaptation; the graft is a seeded pool
+  draw with a CV search.
+- **Not a ReceptiveFields family.** It reuses RF's plumbing pattern, not its class, and the two are refused together.
+- **Not `xgb_split_cuts`.** That creates thresholds; this scores existing threshold bits. If a third tree-on-TRAIN use
+  appears, promote both into one `representations/tree_splits.py`.
+- **The IDS-85/86 scripts** (`p1d.py`, `p2_width.py`) are git-ignored one-offs. The phase becomes the single
+  implementation, with parity pinned by test 2.
 
-**Total about 4–4.5 dev days.** Runtime cost per flow: 2–5 distinct grafted genomes × (5-fold CV + one full-train
-test evaluation), about the cost of one GA generation plus 5 test checkpoints.
+## 12. Flags for Luiz / experiment-design
+
+- **F1.** sklearn RF in the worker for the bit rule (§7).
+- **F2.** Label-preserving after-graft rows (graft of GA `best_f1` reported as `best_f1`).
+- **F3.** Which control: `anchored_random` and/or `random`. Also n: the honest VAL gain was about +0.14, roughly
+  1.5–2 draw-SD. CV selection now replaces the hand-picked point, so the expected TEST gain is at most that.
+- **F4.** The FPR margin and the candidate grid are prereg numbers (§3.2, §3.5).
+- **F5.** Victims are random with last-copy canonicalization (removes mask re-draws) and nested across q. A clean-up,
+  not a lever.
+- **F6.** The graft is the last phase in v1.
+- **F7.** The CV FPR bound is relative to the source's own CV FPR, because VAL's absolute cap does not transfer to
+  the CV scale.
+- **F8.** Worker ABI 33 + a ram_core gate refactor are now required. Rev 1 needed no Rust.
+
+## 13. Build order and estimate
+
+1. Base the branch on `ids-mixed-width-fix` (ABI 32). Add `GraftSettings`, `GraftCandidate`, resolution, refusals,
+   KNOWN_PARAMS and the ABI check over the candidate set. (0.75 d)
+2. Rust worker crate: per-fold mean (promote the existing mean) + `cargo test` parity. ram_core gate
+   generalization + golden tests. pyapi, ABI 33. (1 d)
+3. Strata map + the loader column hook. (0.5 d)
+4. `SeparatingBitSelector` with per-fold rows + the parity and no-leak tests. (0.5 d)
+5. `FocusedGraft` (nested victims, last-copy rule, draws) + the determinism and ordinal tests. (0.5 d)
+6. `_GraftGridCore`, `GraftStrategy`, `ExperimentType.GRAFT`, `typed_selection`, the partial-file resume, flow/worker
+   wiring, extra_metrics. (1.25 d)
+7. Dashboard Rust + Svelte. (0.5 d)
+8. Report scripts. (0.25 d)
+9. Bit-identity run + smoke flow. Run the pre-deploy wheel review. Worker wheel ABI 33 swapped at idle; controller
+   wheel rebuilt for the ram_core change. (0.75 d)
+
+**Total about 6 dev days** (rev 1: 4–4.5). Runtime about 20 min per flow, at most about 45 min (§3.6).
