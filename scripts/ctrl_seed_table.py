@@ -392,6 +392,98 @@ def experiment_header(name, horizon):
 		experiment_label(name, horizon), horizon, role, e["units"], e["eps"], e["units"] * e["eps"], e["desc"])
 
 
+# COMPACT experiment view (Luiz 30/11: the 10-seed arms table wrapped and was unreadable). Two narrow tables:
+#   1. SUMMARY  — one row per arm, each cell = the arm's mean over its finished seeds (fails = total / denominator);
+#   2. PER SEED — only for the arms in the current read (--focus, default: the arms flying or with the most seeds),
+#      one row per arm x metric (err, steady, pos, fails), columns = seeds. The wide table stays under --wide.
+SUMMARY_KEYS = ("stable", "err", "steady", "pos", "pos_ok", "fails", "cells", "min")
+SUMMARY_HEAD = {"stable": "stable %", "err": "err °", "steady": "steady °", "pos": "pos m", "pos_ok": "pos ok m",
+	"fails": "fails", "cells": "cells M", "min": "min"}
+SEED_KEYS = (("err", "err °", "%.2f"), ("steady", "steady °", "%.2f"), ("pos", "pos m", "%.3f"), ("fails", "fails", "%d"))
+RAW_I = {"err": 0, "steady": 1, "pos": 2, "fails": 3, "pos_ok": 4}
+
+
+def mean_or_dash(vals, fmt):
+	vals = [v for v in vals if v is not None]
+	return fmt % statistics.mean(vals) if vals else "–"
+
+
+def summary_cells(cells):
+	"""One arm's compact summary: n, then the mean of each metric over its finished seeds."""
+	done = [c for c in cells if "raw" in c]
+	fly = sum(1 for c in cells if c.get("state") == "f")
+	n = "%d%s" % (len(done), "+f" if fly else "")
+	if not done:
+		return [n] + ["–"] * len(SUMMARY_KEYS)
+	fails = sum(c["raw"][3] for c in done)
+	raw = lambda i: [c["raw"][i] if len(c["raw"]) > i else None for c in done]  # noqa: E731
+	tb = lambda j: [c["tb"][j] for c in done if c.get("tb") and c["tb"][j] is not None]  # noqa: E731
+	return [n, "%.2f" % stable_pct(fails, UNITS_EPS * len(done), 2), mean_or_dash(raw(0), "%.3f"), mean_or_dash(raw(1), "%.3f"),
+		mean_or_dash(raw(2), "%.3f"), mean_or_dash(raw(4), "%.3f"), "%d/%d" % (fails, UNITS_EPS * len(done)),
+		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash(tb(1), "%.0f")]
+
+
+def single_summary(label, d):
+	if d is None:
+		return [label, "–", "pending"] + ["–"] * (len(SUMMARY_KEYS) - 1)
+	po = d.get("pos_ok")
+	return [label, "1", "%.2f" % d["stable"], "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
+		"?" if po is None else "%.3f" % po, "%d/%d" % (d["fails"], d["episodes"]), "", ""]
+
+
+def focus_arms(arms, per_arm, focus):
+	"""Arms in the current read: --focus labels, else the base + every arm flying or with the most finished seeds."""
+	if focus:
+		return [i for i, (lab, _) in enumerate(arms) if lab.split(" (")[0] in focus]
+	done = [sum(1 for c in cells if "raw" in c) for cells in per_arm]
+	top = max(done) if done else 0
+	pick = {i for i, cells in enumerate(per_arm) if done[i] == top or any(c.get("state") == "f" for c in cells)}
+	return sorted(pick | {0})
+
+
+def per_seed_rows(arms, per_arm, idx, seeds):
+	rows = []
+	for i in idx:
+		cells = per_arm[i]
+		for key, lab, fmt in SEED_KEYS:
+			vals = [fmt % c["raw"][RAW_I[key]] if "raw" in c else c.get("state", "–") for c in cells]
+			done = [c["raw"][RAW_I[key]] for c in cells if "raw" in c]
+			tot = ("Σ%d" % sum(done)) if key == "fails" else (mean_or_dash(done, "μ" + fmt))
+			rows.append([arms[i][0] if key == "err" else "", lab] + vals + [tot if done else "–"])
+	return rows
+
+
+def render_plain(h, rows, seps=()):
+	w = [max(len(str(r[i])) for r in [h] + rows) for i in range(len(h))]
+	line = lambda r: "  ".join(str(r[i]).ljust(w[i]) if i < 2 else str(r[i]).rjust(w[i]) for i in range(len(h))).rstrip()  # noqa: E731
+	out = [line(h), "─" * len(line(h))]
+	for k, r in enumerate(rows):
+		if k in seps:
+			out.append("─" * len(line(h)))
+		out.append(line(r))
+	return "\n".join(out)
+
+
+def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
+	per_seed = [seed_values(arms, s, log) for s in seeds]
+	per_arm = [[ps[i] for ps in per_seed] for i in range(len(arms))]
+	h = ["arm", "n"] + [SUMMARY_HEAD[k] for k in SUMMARY_KEYS]
+	rows = [single_summary(REF_ROW[1], by_k.get(REF_ROW[0]))]
+	rows += [[lab] + summary_cells(per_arm[i]) for i, (lab, _) in enumerate(arms)]
+	rows += [single_summary(lab, by_k.get(k)) for k, lab in RIVAL_ROWS]
+	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in MLP_ARMS]
+	print(experiment_header(a.experiment, horizon))
+	print("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; cells, min = tie-breakers")
+	print(render_plain(h, rows, seps=(1, 1 + len(arms))))
+	idx = focus_arms(arms, per_arm, set(a.focus.split(",")) if a.focus else None)
+	shown = [s for s in seeds if any("raw" in per_arm[i][seeds.index(s)] or per_arm[i][seeds.index(s)].get("state") == "f" for i in idx)]
+	cols = [seeds.index(s) for s in shown]
+	prow = per_seed_rows(arms, [[per_arm[i][c] for c in cols] for i in range(len(arms))], idx, shown)
+	print()
+	print("PER SEED — arms in the current read (--focus to change); f = flying, p = score pending, – = not flown")
+	print(render_plain(["arm", "metric"] + ["s%d" % s for s in shown] + ["μ / Σ"], prow, seps=tuple(range(len(SEED_KEYS), len(prow), len(SEED_KEYS)))))
+
+
 def main_experiment(a):
 	arms = [tuple(x.split("=", 1)) for x in a.arm] if a.arm else list(DEFAULT_ARMS) + ([LEGACY_ARM] if a.legacy_l2b else [])
 	ends, starts, minutes = parse_log(Path(a.log).read_text(errors="replace").splitlines())
@@ -400,6 +492,8 @@ def main_experiment(a):
 	by_tag, by_k = load_experiment(a.experiment, horizon)
 	shown = {lookup(p, s, ends, starts)[0] for _, p in arms for s in seeds} - {None}
 	log = (ends, starts, minutes, load_cells(shown), by_tag)
+	if not a.wide:
+		return main_experiment_compact(a, arms, seeds, log, by_k, horizon)
 	h = ["arm"] + [EXP_HEAD[k] if k in EXP_HEAD else f"{k} {UNIT[k]}" for k in EXP_COLUMNS]
 	rows = build_rows_arms(arms, seeds, log, EXP_COLUMNS)
 	refs = [single_row(REF_ROW[1], by_k.get(REF_ROW[0]), len(h))]
@@ -424,6 +518,8 @@ def main():
 	ap.add_argument("--ref", action="append", default=[], help="LABEL=stable,err,steady,pos,fails (one value, all arms)")
 	ap.add_argument("--delta", action="append", default=[], help="X:Y arm labels -> a ΔX−Y err/steady/pos column")
 	ap.add_argument("--log", default=str(RUNS_LOG))
+	ap.add_argument("--wide", action="store_true", help="with --experiment: the old wide arms x seeds table (default: compact summary + per-seed table)")
+	ap.add_argument("--focus", help="with --experiment: comma list of arm labels for the per-seed table (default: base + flying / most-seeded arms)")
 	a = ap.parse_args()
 	if a.experiment:
 		return main_experiment(a)
