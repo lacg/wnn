@@ -179,6 +179,7 @@ pub(crate) fn stage2() -> Stage1Cfg
 		stress: crate::stress_opts::StressOpts::OFF,
 		ep_motor_lag: Vec::new(),
 		ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+		pos_sensor: None,
 	};
 	c.validate(EPS).expect("abi38 stage-2 fixture must validate");
 	c
@@ -259,7 +260,7 @@ pub(crate) fn rival(teacher: u8, lag: f32) -> (f64, f64, f64, f64, f64, f64, f64
 		s1.init_x.clone(), s1.init_y.clone(), 1.0, 1.0, 0.5236,
 		lag, false, 0.0, true, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 		0.0, None, // CTRL-89: jitter off
-			false, None, // CTRL-92: not privileged, no episode output
+			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")

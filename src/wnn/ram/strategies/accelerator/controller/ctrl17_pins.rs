@@ -112,7 +112,7 @@ pub(crate) fn pin_translation_cfg(xy: f32) -> RewardGatedConfigPacked
 		false, // CTRL-83 D2: anchor_nominal_mass off (true-mass anchor)
 		None, // CTRL-87: train_motor_lag_range off (the fixed lag)
 		0.0, None, // CTRL-89: train plant jitter off
-		false, false, // CTRL-92: privileged teacher off, drop-infeasible off
+		false, false, None, // CTRL-92: privileged teacher off, drop-infeasible off; CTRL-100: no position sensor
 	)
 	.expect("pin config must validate");
 	c.teacher = 0;

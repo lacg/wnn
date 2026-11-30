@@ -127,6 +127,15 @@ constant bool FC_MLP [[function_constant(10)]];
 constant bool MLP = is_function_constant_defined(FC_MLP) ? FC_MLP : false;
 #define MLP_MAX_WIDTH 1024
 
+// CTRL-100 (ABI 75): the POSITION SENSOR (pos_sensor.rs) between the translational truth and
+// the student's alt_err / vz / e_x / e_y / v_x / v_y inputs. Set ONLY for a dispatch whose
+// episodes carry a sensor; every other pipeline leaves it undefined ⇒ false ⇒ the sensor
+// block (and its per-thread ring) is dead-stripped ⇒ the ABI-74 codegen.
+constant bool FC_POS_SENSOR [[function_constant(11)]];
+constant bool PSENS = is_function_constant_defined(FC_POS_SENSOR) ? FC_POS_SENSOR : false;
+// The delay ring's capacity — pos_sensor::POS_SENSOR_RING (delay < it).
+#define PS_RING 128u
+
 // One rotor of the geometry buffer — 48 B, all-float, mirrors the Rust-side
 // RotorGpu upload. k_thrust is the EFFECTIVE coefficient (nominal x per-rotor
 // asym baked at upload; tilt/position error arrive as a perturbed table), so
@@ -420,6 +429,12 @@ struct Params
 	uint mlp_act;
 	uint mlp_off;
 	uint mlp_stride;
+	// ABI 75 (CTRL-100), appended in lockstep with RolloutParams: the position sensor, read
+	// only under FC_POS_SENSOR (pos_sensor.rs PosSensorSpec::gpu_fields):
+	// ps_f = [σ_pos, σ_vel, σ_alt, σ_vz, vel_scale_err, alt_offset, drop_prob, hold_xy·dt],
+	// ps_u = [delay_steps, hold_xy, hold_z, pos_mode (1 = integrated)].
+	float ps_f[8];
+	uint ps_u[4];
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -534,6 +549,149 @@ inline float dist_gauss(uint seed, uint step, uint axis, uint channel)
 	float u1 = fmax(dist_uniform(seed, step, axis, channel, 0u), 1e-7f);
 	float u2 = dist_uniform(seed, step, axis, channel, 1u);
 	return sqrt(-2.0f * log(u1)) * cos(DIST_TWO_PI * u2);
+}
+
+// ---- CTRL-100 (ABI 75): the position sensor — bit-for-bit twin of pos_sensor.rs ---------
+// (PosSensor::new / observe / advance; one read per physical step, then the commit and the
+// ring push, exactly what AttitudeSim::step does after the host's pos_obs()).
+constant uint DIST_CH_POS_SENSOR = 11u;
+
+struct PsState
+{
+	float held[6];
+	float drift[2];
+	float scale[2];
+	float off;
+	uint ns[6];
+	uint ds[2];
+	bool have[2];
+};
+
+inline float ps_unit(uint h)
+{
+	return float(h >> 8) / 16777216.0f;
+}
+
+// pos_sensor::fmix32 (MurmurHash3 finalizer) / ps_uniform / ps_gauss.
+inline uint ps_fmix(uint h)
+{
+	h ^= h >> 16;
+	h *= 0x85ebca6bu;
+	h ^= h >> 13;
+	h *= 0xc2b2ae35u;
+	h ^= h >> 16;
+	return h;
+}
+
+inline float ps_uniform(uint seed, uint t, uint k)
+{
+	return ps_unit(ps_fmix(dist_hash(seed, t, 0u, DIST_CH_POS_SENSOR, k)));
+}
+
+inline float ps_gauss(uint seed, uint t)
+{
+	float u1 = fmax(ps_uniform(seed, t, 0u), 1e-7f);
+	float u2 = ps_uniform(seed, t, 1u);
+	return sqrt(-2.0f * log(u1)) * cos(DIST_TWO_PI * u2);
+}
+
+// pos_sensor::pos_seed — the episode seed is the channel-15 coin seed (< 2^32, so
+// dist_seed32 is the identity on the CPU side).
+inline uint ps_seed(uint ep, uint k)
+{
+	return dist_hash(ep, 0u, k, DIST_CH_POS_SENSOR, 2u);
+}
+
+inline void ps_init(constant Params &P, thread PsState &S, uint ep)
+{
+	for (uint k = 0u; k < 6u; k++)
+	{
+		S.ns[k] = ps_seed(ep, k);
+		S.held[k] = 0.0f;
+	}
+	S.ds[0] = ps_seed(ep, 6u);
+	S.ds[1] = ps_seed(ep, 7u);
+	float k = P.ps_f[4], a = P.ps_f[5];
+	for (uint i = 0u; i < 2u; i++)
+	{
+		S.scale[i] = (k > 0.0f) ? fma(2.0f * k, ps_unit(ps_seed(ep, 8u + i)), 1.0f - k) : 1.0f;
+		S.drift[i] = 0.0f;
+		S.have[i] = false;
+	}
+	S.off = (a > 0.0f) ? fma(2.0f * a, ps_unit(ps_seed(ep, 10u)), -a) : 0.0f;
+}
+
+inline bool ps_dropped(constant Params &P, thread const PsState &S, uint g, uint t)
+{
+	return P.ps_f[6] > 0.0f && ps_uniform(S.ds[g], t, 0u) < P.ps_f[6];
+}
+
+// PosSensor::fresh_xy, committed (drift advances on every refresh, dropped or not).
+inline void ps_refresh_xy(constant Params &P, thread PsState &S, thread const float *src, uint t)
+{
+	float f[6];
+	for (uint a = 0u; a < 2u; a++)
+	{
+		float v = src[3u + a];
+		float vm = (P.ps_f[4] > 0.0f) ? S.scale[a] * v : v;
+		if (P.ps_f[1] > 0.0f)
+			vm = fma(P.ps_f[1], ps_gauss(S.ns[3u + a], t), vm);
+		float xm = src[a];
+		if (P.ps_u[3] == 1u)
+		{
+			S.drift[a] = fma(vm - v, P.ps_f[7], S.drift[a]);
+			xm = xm + S.drift[a];
+		}
+		if (P.ps_f[0] > 0.0f)
+			xm = fma(P.ps_f[0], ps_gauss(S.ns[a], t), xm);
+		f[a] = xm;
+		f[3u + a] = vm;
+	}
+	if (!(ps_dropped(P, S, 0u, t) && S.have[0]))
+	{
+		S.held[0] = f[0];
+		S.held[1] = f[1];
+		S.held[3] = f[3];
+		S.held[4] = f[4];
+		S.have[0] = true;
+	}
+}
+
+// PosSensor::fresh_z, committed.
+inline void ps_refresh_z(constant Params &P, thread PsState &S, thread const float *src, uint t)
+{
+	float z = src[2], w = src[5];
+	if (P.ps_f[5] > 0.0f)
+		z = z + S.off;
+	if (P.ps_f[2] > 0.0f)
+		z = fma(P.ps_f[2], ps_gauss(S.ns[2], t), z);
+	if (P.ps_f[3] > 0.0f)
+		w = fma(P.ps_f[3], ps_gauss(S.ns[5], t), w);
+	if (!(ps_dropped(P, S, 1u, t) && S.have[1]))
+	{
+		S.held[2] = z;
+		S.held[5] = w;
+		S.have[1] = true;
+	}
+}
+
+// One physical step: `io` holds the truth [x, y, z, vx, vy, vz] in and the measurement out.
+inline void ps_step(constant Params &P, thread PsState &S, thread float *ring, uint t, thread float *io)
+{
+	uint d = P.ps_u[0];
+	uint ts = (t >= d) ? (t - d) : 0u;
+	float src[6];
+	for (uint i = 0u; i < 6u; i++)
+		src[i] = (ts == t) ? io[i] : ring[(ts % PS_RING) * 6u + i];
+	if (t % P.ps_u[1] == 0u)
+		ps_refresh_xy(P, S, src, t);
+	if (t % P.ps_u[2] == 0u)
+		ps_refresh_z(P, S, src, t);
+	for (uint i = 0u; i < 6u; i++)
+	{
+		ring[(t % PS_RING) * 6u + i] = io[i];
+		io[i] = S.held[i];
+	}
 }
 
 // Mirror of controller.rs decoded_to_delta: map a Strategy-5 decode in [0,1] to a
@@ -1854,6 +2012,12 @@ kernel void controller_rollout(
 	// channel 15 gives the per-episode coin seed used DIRECTLY as the counter-hash
 	// seed for the per-timestep decode coin (channel DIST_CH_MEM_COIN) below.
 	uint coin_seed = dist_hash(P.dist_seed, P.dist_ep_offset + e, 0u, DIST_CH_EP_SEED, 0u);
+	// CTRL-100: this episode's position sensor, keyed on the same per-episode seed the CPU
+	// scorers and the rivals arm it with (disturbance_episode_seed(dist_seed, e)).
+	PsState ps_s;
+	float ps_ring[PS_RING * 6u]; // dead-stripped unless PSENS
+	if (PSENS)
+		ps_init(P, ps_s, coin_seed);
 	float gust[3] = {0.0f, 0.0f, 0.0f};
 	float gyro_bias[3] = {0.0f, 0.0f, 0.0f};
 	// W2.4 D5/D6 observation-channel state — bit-twin of AttitudeSim's
@@ -2064,8 +2228,12 @@ kernel void controller_rollout(
 		// alt_err is target − z; vz is +up.
 		if (P.translation_on != 0u)
 		{
+			// CTRL-100: the MEASURED state [x, y, z, vx, vy, vz] (the truth when PSENS is off).
+			float ps_io[6] = {xpos, ypos, zpos, vxh, vyh, vz};
+			if (PSENS)
+				ps_step(P, ps_s, ps_ring, t, ps_io);
 			F.vert_collective_cmd = coll_anchor;
-			F.vert_alt_err = P.target_altitude - zpos;
+			F.vert_alt_err = P.target_altitude - ps_io[2];
 			// L3 of block 10: the student reads the altitude law's INPUT — the error
 			// reshaped by the integral of the previous steps' errors — and then the
 			// integral advances, held while the PD's unclamped command is at its limit.
@@ -2074,18 +2242,18 @@ kernel void controller_rollout(
 			{
 				float ae0 = F.vert_alt_err;
 				float e_eff = P.alt_int_g[0] * ae0 + P.alt_int_g[1] * alt_I;
-				float vz_eff = P.alt_int_g[2] * vz;
+				float vz_eff = P.alt_int_g[2] * ps_io[5];
 				float az_des = P.alt_int_g[4] * e_eff - P.alt_int_g[5] * vz_eff;
 				if (fabs(az_des) < P.alt_int_g[6])
 					alt_I = clamp(alt_I + ae0 * P.dt, -P.alt_int_g[3], P.alt_int_g[3]);
 				F.vert_alt_err = e_eff;
 			}
-			F.vert_vz = vz;
+			F.vert_vz = ps_io[5];
 			// STAGE 2: target is the ORIGIN, so the error is just −position.
-			F.horiz_err_x = -xpos;
-			F.horiz_err_y = -ypos;
-			F.horiz_vx = vxh;
-			F.horiz_vy = vyh;
+			F.horiz_err_x = -ps_io[0];
+			F.horiz_err_y = -ps_io[1];
+			F.horiz_vx = ps_io[3];
+			F.horiz_vy = ps_io[4];
 		}
 
 		// ABI 32: tick the WNN's attitude estimator ONCE per physical step on the

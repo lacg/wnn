@@ -242,7 +242,10 @@ import os
 # ABI 74 (29/11/2026, Luiz, CTRL-97 Amendment 1): CPU MLP head widths up to 4096 (was 1024) for
 # the capped (b) head 2x1148; the Metal kernel stays at 1024 and refuses wider heads loudly.
 # Nothing else moves: flag-off / MLP-off / every <=1024 head = ABI 73.
-EXPECTED_ABI = 74
+# ABI 75 (30/11/2026, Luiz, CTRL-100; additive, default = ABI 74 bit-identical): the POSITION
+# SENSOR — pos_sensor=None (11 floats, wnn.control.training.PosSensorConfig.kwarg()) on both WNN
+# scorers, score_classical_baseline and RewardGatedConfigPacked (EpisodeConfig.pos_sensor).
+EXPECTED_ABI = 75
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

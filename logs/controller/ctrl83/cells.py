@@ -70,6 +70,7 @@ CTRL-83 fairness fixes (ABI 66, Luiz 28/11 "fix it properly"):
       distribution shift, not a stress (see the ABI-66 D2 note).
 """
 import dataclasses as dc
+import os
 import numpy as np
 
 # Training values of the adopted base (l2b, argv of every *_l2b_full_s{1..5}.out):
@@ -390,3 +391,25 @@ def jitter_levels(cell_id):
 
 def apply(cell_id, ec):
 	return CELL[cell_id][4](ec)
+
+
+def pos_sensor_spec():
+	"""CTRL-100 (ABI 75): ALLIN_POS_SENSOR = a preset of wnn.control.pos_sensor_config.PRESETS
+	(mocap | flow) or the 11 comma-separated Rust-layout values; unset/empty = no sensor."""
+	return os.environ.get("ALLIN_POS_SENSOR", "").strip()
+
+
+def with_pos_sensor(ec):
+	"""The scored config with the ALLIN_POS_SENSOR position sensor on EVERY controller (WNN, MLP,
+	rivals, row B — all read EpisodeConfig.stress_kwargs()); unchanged when the variable is unset."""
+	spec = pos_sensor_spec()
+	if not spec:
+		return ec
+	from wnn.control.pos_sensor_config import parse_pos_sensor
+	return dc.replace(ec, pos_sensor=parse_pos_sensor(spec))
+
+
+def pos_sensor_tag():
+	"""Cache-name suffix of a pos-sensor variant ('' without one), e.g. '+pos-flow'."""
+	spec = pos_sensor_spec()
+	return "" if not spec else "+pos-" + spec.replace(",", "_")

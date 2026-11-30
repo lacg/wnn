@@ -76,6 +76,7 @@ fn regime(xy: f32, steps: usize, expert_drives: bool) -> RewardGatedConfigPacked
 		train_latency_ms: None,
 		teacher_privileged: false,
 		teacher_drop_infeasible: false,
+		pos_sensor: None,
 	}
 }
 

@@ -220,6 +220,7 @@ fn recorder_draws(xy: Option<(f32, f32)>) -> Stage1Cfg
 		stress: crate::stress_opts::StressOpts::OFF,
 		ep_motor_lag: Vec::new(),
 		ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+		pos_sensor: None,
 	}
 }
 

@@ -99,7 +99,9 @@ def _train_asym_kwargs(ec, priv: bool = True) -> dict:
 	# priv=False: a reference rollout flown by a teacher with no privileged law (the PID-flown
 	# calibration sampler) — the switch belongs to the mpcof DAgger teacher only.
 	pk = ec.teacher_priv_kwargs() if (priv and hasattr(ec, "teacher_priv_kwargs")) else {}
-	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk}
+	# CTRL-100 (ABI 75): the STUDENT's position sensor in every training host, absent when off.
+	ps = ec.pos_sensor_kwargs() if hasattr(ec, "pos_sensor_kwargs") else {}
+	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk, **ps}
 
 
 def train_asym_token(ec) -> str:

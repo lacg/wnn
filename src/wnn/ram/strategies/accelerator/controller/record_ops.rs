@@ -156,8 +156,12 @@ impl Driver<'_>
 			// CTRL-87 (ABI 68): a training lag spread also needs the training weather — its
 			// draw is keyed on the episode's weather seed (arm_cfg_disturbance).
 			// CTRL-89 (ABI 70): so does the training plant jitter (inertia / latency).
+			// CTRL-100 (ABI 75): so does the student's position sensor (armed there).
 			if c.cfg.dist_enabled
-				&& (c.cfg.dist_motor_asym_mag > 0.0 || c.cfg.train_motor_lag_range.is_some() || !c.cfg.plant_jitter().is_off())
+				&& (c.cfg.dist_motor_asym_mag > 0.0
+					|| c.cfg.train_motor_lag_range.is_some()
+					|| !c.cfg.plant_jitter().is_off()
+					|| c.cfg.pos_sensor.is_some())
 			{
 				let seed = crate::controller::disturbance_episode_seed(RECORDER_WEATHER_SALT, ep as u64);
 				crate::dagger_train::arm_cfg_disturbance(sim, c.cfg, seed);
@@ -327,15 +331,15 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 		// will actually visit.
 		if let Some(s) = s1
 		{
+			// CTRL-100: the student's MEASURED state (the truth without a sensor).
+			let [hx, hy, hz, hvx, hvy, hvz] = sim.pos_obs();
 			c.set_vertical_obs(
 				s.cfg.collective_pwm(ep, s.gravity, s.k_thrust),
-				alt_err_eff.unwrap_or(s.cfg.target_altitude - sim.altitude_rs()),
-				sim.vertical_velocity_rs(),
+				alt_err_eff.unwrap_or(s.cfg.target_altitude - hz),
+				hvz,
 			);
 			// G2: the live horizontal observation (zeros while xy is unarmed —
 			// the sim never leaves the origin), the scorer's exact expression.
-			let [hx, hy] = sim.position_xy_rs();
-			let [hvx, hvy] = sim.velocity_xy_rs();
 			c.set_horizontal_obs(-hx, -hy, hvx, hvy);
 		}
 		let q = sim.quaternion();
@@ -546,6 +550,7 @@ mod tests
 			stress: crate::stress_opts::StressOpts::OFF,
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+			pos_sensor: None,
 		};
 		cfg.validate(eps).expect("fixture must be well-formed");
 

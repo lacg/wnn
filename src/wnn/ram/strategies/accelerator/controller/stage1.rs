@@ -69,6 +69,10 @@ pub struct Stage1Cfg
 	/// (plant_jitter.rs) — EpisodePlant::OFF ⇒ the ABI-68 rollout. The models stay nominal.
 	/// The GPU twin is the 2-float [s_e, n_e] tail of buffer 30's record (FC_EP_JIT).
 	pub ep_plant: crate::plant_jitter::EpisodePlant,
+	/// CTRL-100 (ABI 75): the position sensor every controller flown on these episodes reads
+	/// (pos_sensor.rs; armed per episode on disturbance_episode_seed(dist_seed, e)). None ⇒
+	/// the truth, the ABI-74 rollout. The GPU twin is the Params ps_* block (FC_POS_SENSOR).
+	pub pos_sensor: Option<crate::pos_sensor::PosSensorSpec>,
 }
 
 /// ABI 32: the scorer kwargs (imu_specific_force, rotor_drag, att_err_tilt_ref +
@@ -292,6 +296,7 @@ mod tests
 			stress: StressOpts::OFF,
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+			pos_sensor: None,
 		}
 	}
 
@@ -344,6 +349,7 @@ mod tests
 			stress: StressOpts::OFF,
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+			pos_sensor: None,
 		};
 		// Stage-1 (horizontal off): stride 6 with zero-padded x0/y0.
 		assert_eq!(

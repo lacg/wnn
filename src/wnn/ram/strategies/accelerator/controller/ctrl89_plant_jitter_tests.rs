@@ -94,7 +94,7 @@ fn rival_jl(
 		s1.init_x.clone(), s1.init_y.clone(), 1.0, 1.0, 0.5236,
 		LAG, true, ROTOR_DRAG, true, if teacher == 3 { 0 } else { 10 }, 0, None, s1.plant.motor_lag_down_s, s1.plant.pwm_min,
 		None, None, 1.0, lag_range,
-		j, lat, false, None,
+		j, lat, false, None, None,
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")

@@ -23,6 +23,7 @@ import numpy as np
 
 if TYPE_CHECKING:  # avoid a runtime import cycle
 	from wnn.control.airframe import Airframe
+	from wnn.control.pos_sensor_config import PosSensorConfig
 
 from wnn.control.airframe import require_inner_loop  # CTRL-86: refuse unflyable airframes
 from wnn.control._accel import (
@@ -591,6 +592,25 @@ class EpisodeConfig:
 	# T/W < 1. False = off (byte-identical).
 	teacher_privileged: bool = False
 	teacher_drop_infeasible: bool = False
+	# --- CTRL-100 (ABI 75): the POSITION SENSOR (wnn.control.pos_sensor_config.PosSensorConfig):
+	# noise / delay / zero-order hold / dead-reckoning drift / per-episode scale + altitude offset
+	# / drops on (x, y, z, vx, vy, vz). EVERY controller that reads them flies it, from this one
+	# field: the WNN student in every training host (pos_sensor_kwargs() -> _train_asym_kwargs),
+	# TEST / VAL / GA-search scoring and the classical rivals (stress_kwargs()). The DAgger teachers
+	# keep the truth. None (or all-off) = the truth, byte-identical calls.
+	pos_sensor: "PosSensorConfig | None" = None
+
+	def pos_sensor_kwargs(self) -> dict:
+		"""CTRL-100: `pos_sensor=` (11 floats) for every Rust host, only when on (every existing
+		call stays byte-identical). Validated against this config (translation, weather, ring)."""
+		ps = self.pos_sensor
+		if ps is None or ps.is_off():
+			return {}
+		ps.validate(float(self.dt), bool(self.translation), self.disturbance is not None)
+		if str(self.alt_integral) != "off":
+			raise ValueError("the position sensor refuses alt_integral (the truth-fed teacher and the "
+			                 "sensor-fed student would need separate altitude integrators)")
+		return {"pos_sensor": ps.kwarg()}
 
 	def teacher_priv_kwargs(self) -> dict:
 		"""CTRL-92: `teacher_privileged=` / `teacher_drop_infeasible=` for RewardGatedConfigPacked,
@@ -777,6 +797,10 @@ class EpisodeConfig:
 				out["inertia_jitter"] = float(self.inertia_jitter)
 			if self.control_latency_ms is not None:
 				out["control_latency_ms"] = (float(self.control_latency_ms[0]), float(self.control_latency_ms[1]))
+		# CTRL-100 (ABI 75): the position sensor every SCORER flies (WNN CPU / Metal, the rivals,
+		# the row-B fixture). Not a stress-only knob — the trainer gets the same value through
+		# _train_asym_kwargs — but riding here reaches every scorer call from one place.
+		out.update(self.pos_sensor_kwargs())
 		return out
 
 	def anchor_nominal(self) -> bool:
