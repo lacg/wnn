@@ -72,3 +72,10 @@ agent (.claude/agents/paper-scout.md) and by hand.
 - [Wu 2023 — L1Quad](wu2023_l1quad.md) — 11 uncertainty types one at a time on real 0.62 kg quad; 100–500 g weight × speed RMSE sweep in appendix.
 - [Eschmann 2025 — RAPTOR foundation policy](eschmann2025_raptor_foundation_policy.md) — 1000 sampled quads (t2w U(1.5,5), T_m↓ U(0.03,0.3)); OOD = t2w≈12, flexible frame, mixed props.
 - Zhang 2022 + Molchanov 2019 notes: robustness-protocol addenda appended (Zhang Table I train vs test = endpoints ×0.8/×1.2, joint, 100 eps).
+- [Taffanel 2021 — Lighthouse accuracy/precision](taffanel2021_lighthouse_positioning.md) — onboard LH1/LH2 vs Qualisys: Euclid err 2–4 cm (§V) / ~1 cm (§VI, inconsistent); EKF jitter 3.9/0.7 mm; no latency.
+- [Preiss 2017 — Crazyswarm](preiss2017_crazyswarm.md) — mocap→radio→CF latency measured (8–23 ms est. +3 ms; 26 ms @49 CFs); 100 Hz broadcast; hover err vs update rate Table II.
+- [Zhao 2022 — UTIL UWB TDOA dataset](zhao2022_util_uwb_tdoa_dataset.md) — Crazyflie-Bolt UWB TDoA2/3 vs Vicon, OFFLINE ESKF 3-D RMSE ~0.10–0.15 m LOS, 0.2–0.9 m cluttered.
+- [Greiff 2017 — Crazyflie thesis §6.5 flow+laser EKF](greiff2017_crazyflie_modelling_control_thesis.md) — hover √V[z] 1.6 cm (flow+laser) vs 5.2 cm (UWB); xy drift linear but unquantified.
+- [Yu 2025 — TinySense](yu2025_tinysense.md) — stock CF2.0 + Flow deck v2 EKF vs OptiTrack: vx RMSE 0.075 m/s, z RMSE 0.021 m; baro (TinySense) z 0.136 m.
+- [Brunacci 2026 — Fly, Track, Land](brunacci2026_fly_track_land_magnetic.md) — CF2.1 Flow deck v2 EKF hover 3-D RMSE mean 3.72 cm; 0.6 m out-and-back → >0.5 m error, 0/5.
+- [Bitcraze firmware estimator noise defaults](bitcraze_firmware_estimator_noise_defaults.md) — flow std 2.0 px @~100 Hz, ToF 40 Hz exp-std model, extPosStdDev 0.01 m (tuning, not measured).
