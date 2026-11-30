@@ -1,10 +1,14 @@
-# IDS focused-graft phase: design (draft rev 2, 30/11/2026)
+# IDS focused-graft phase: design (draft rev 3, 30/11/2026)
 
 Status: DESIGN ONLY. No code, no build, no flow.
 
 Rev 2 follows Luiz's decision of 30/11: the graft's width W and count q (per stratum) are **searched inside the flow**,
 on the same K-fold TRAIN fitness the grid phase uses (`ids_k_folds=5`: train on 4 folds, score the held-out fold,
 average). VAL goes back to threshold calibration only (Luiz 22/11: no VAL in genome selection or stopping).
+
+Rev 3 (Luiz, 30/11): the width axis is an arbitrary list at 8-bit resolution. Rev 3 prices the full fine grid, adds
+`ids_graft_search = "grid" | "coarse_fine"`, and adds a parsimony guard so that 8-bit steps do not select noise
+(§3.7, §3.8).
 
 Evidence for the search range: `docs/ids_fuzzers_s_separation.md` (IDS-85) and `docs/ids_outside_s_and_width.md`
 (IDS-86). `docs/ids_focused_fine_sweep_and_strata.md` will refine the range when it lands. Plumbing precedent:
@@ -29,8 +33,9 @@ A new last phase, `phase_type: "graft"`, runs after GA Neurons.
    - In fold k, the separating-bit pools are re-derived from the 4 training folds only (rule `rfgain80_v1`). The
      held-out fold never enters bit selection.
    - The graft draw is one seed per source: no best-of-k, and no VAL.
-4. **Select.** The winner is chosen with the grid's fitness calculator, under a CV-FPR feasibility bound that the
-   baseline always meets. Ties go to the baseline, then the smaller W, then the smaller q.
+4. **Select.** Candidates are scored with the grid's fitness calculator, under a CV-FPR feasibility bound that the
+   baseline always meets. The pick is the parsimony rule (§3.8): the first candidate in the order baseline →
+   smaller W → smaller q whose CV fitness is within one paired SE of the best. It is not the argmax.
 5. **Refit.** The winning (W, q) is rebuilt on pools derived from the full TRAIN, with the same seed. It is retrained
    and scored through the existing test path: full-train retrain, VAL threshold calibration, TEST report.
 6. **Report.** The phase writes the after-graft `final` checkpoint in `test_summaries` (5 genome types, same 7
@@ -80,31 +85,40 @@ evaluate → rank → trim is reused; with top_k=1 and population=1 it makes no 
 The K-fold machinery is reused through the evaluator's fold partition (`get_fold_indices`) and the Rust K-fold
 trainer.
 
-Rejected:
-- **A graft axis on the existing grid phase.** The grid runs BEFORE the GA, but the graft acts on GA winners. Adding
-  the axis there would multiply the neurons × bits grid by the graft candidates and graft random grid genomes, which
-  is not what was measured.
-- **Coarse-to-fine.** The candidate set is small (≤ 40), so a full grid costs minutes (§3.6). A fine stage around the
-  winner can be added later as a second `_GraftGridCore` run. Not v1.
+`ids_graft_search` picks the schedule:
+- `"grid"` (default): one `_GraftGridCore` pass over the full candidate product (§3.2).
+- `"coarse_fine"`: two `_GraftGridCore` passes (§3.7).
+
+Both end in the same parsimony selection over every candidate they evaluated (§3.8).
+
+Rejected: **a graft axis on the existing grid phase.** The grid runs BEFORE the GA, but the graft acts on GA winners.
+Adding the axis there would multiply the neurons × bits grid and graft random grid genomes, which is not what was
+measured.
 
 ### 3.2 Candidates (question b)
 
 The candidates are indexed per stratum (Rule 3: no `q_T` field):
-- `ids_graft_widths = [[W choices for S], [W choices for T], ...]`
-- `ids_graft_qs = [[q choices for S], [q choices for T], ...]`
+- `ids_graft_widths = [[W choices for S], [W choices for T], ...]`: arbitrary lists, any resolution.
+- `ids_graft_qs = [[q choices for S], [q choices for T], ...]`.
 
 A candidate takes one (W_s, q_s) per stratum. q_s = 0 switches stratum s off, and its W is then ignored
 (deduplicated). The baseline (all q = 0, the source unchanged) is always included.
 
-Recommended prereg range from the VAL evidence (IDS-86), which experiment-design must confirm:
-- S: W ∈ {80, 120, 160}, q ∈ {0, 16, 32, 64, 100}.
-- T: W ∈ {80}, q ∈ {0, 32, 64}. W_T is fixed at 80, the only width measured for T. The "optional q_T" is a
-  per-stratum list `[0]` or `[0, 32, 64]`.
+**Recommended prereg grid: 8-bit steps across the knee.** The fine sweep (`docs/ids_focused_fine_sweep_and_strata.md`,
+pending) will name the exact knee range. Until then:
+- S: W ∈ {80, 88, …, 160} (11 values), q ∈ {0, 16, 32, 64, 100}.
+- T: W ∈ {80}, q ∈ {0, 32, 64}. 80 is the only width measured for T, and the "optional q_T" is the per-stratum list
+  (`[0]` turns T off).
 
-That gives (3 × 4 + 1) × 3 = **39 candidates**, baseline included. Hard limits checked at ingestion:
+Candidate count:
+- Nominal: 11 × 5 × 3 = **165**.
+- Distinct: (11 × 4 + 1) × 3 = **135**. The q_S = 0 column collapses across the 11 widths.
+
+Hard limits checked at ingestion:
 - W ∈ [anchors + 1, 256];
 - Σ_s q_s < the source cluster's neuron count;
-- W − anchors ≤ |pool ∪ anchors| − anchors, checked at runtime per fold pool.
+- W − anchors ≤ |pool ∪ anchors| − anchors, checked at runtime per fold pool. The S pool is ~205 bits, so W=160 fits;
+  W > ~210 does not.
 
 ### 3.3 Per-fold pools: no leak, and the cost
 
@@ -169,14 +183,14 @@ baseline included.
   that an IDS calculator can pass FPR as its only bound.
 - The baseline is always feasible, so the winner is always feasible.
 
-**Ties.** Candidates are enumerated in `GraftCandidate.tie_key()` order:
+**Tie order (= parsimony order).** Candidates are enumerated in `GraftCandidate.tie_key()` order:
 1. the baseline first;
 2. then the largest W among active strata, ascending;
 3. then Σq ascending;
 4. then per-stratum (W_s, q_s) in map order.
 
-`GenericGridSearch._rank_configs` sorts stably on the score, so equal scores keep enumeration order: the baseline
-wins a tie, then the smaller W, then the smaller q. No extra tie code is needed.
+`GenericGridSearch._rank_configs` sorts stably on the score, so exact ties keep this order. The final pick is NOT the
+argmax: it is the parsimony rule of §3.8, which walks this same order.
 
 **ABI-32 guard.** Any candidate whose genome mixes widths in a cluster with max > 64 needs worker ABI ≥ 32 (IDS-83
 fix, `ids-mixed-width-fix`, 8c03b72d). This includes W=48 grafted into 80b E, not only W > 64. The check runs at
@@ -191,34 +205,113 @@ Measured scale (E, flows 7591–7593, `wnn.db`):
 - GA Neurons: 80–110 generations at about 450–476 s each, **10–15 h** per flow.
 
 A GA generation scores about 50 E-size genomes (2 × 250 × 80b, rate .25) as 5-fold CV means, so about **9 s per
-genome-CV**.
+candidate CV** (5 fold-trainings + scorings). I add +20 % for the wider (≤ 160b) focused neurons. Pools: 24 RF fits,
+~1–2 min, shared. Refit test evaluations: ≤ 5, as today's after-GA checkpoint.
 
-Graft search per flow:
+Distinct sources per flow (the GA winners often coincide): typical 2.5, worst case 6.
 
-| item | count | time |
-|---|---|---|
-| pool fits (RF) | 24 | ~1–2 min |
-| distinct sources (E: winners often coincide) | 2–3 (max 6) | — |
-| candidate CV evals | 39 × 2.5 ≈ 100 (max 234) | ~15 min (max ~35 min) at ~9 s; W160 / large-q candidates cost somewhat more |
-| refit test evals | ≤ 5 + the baseline cache hits | ~ as today's after-GA checkpoint |
-| **total** | | **~20 min typical, ≤ ~45 min**: ~5–10× the grid phase, ~2–4 % of the GA phase |
+| schedule | candidates per source | typical (2.5 sources) | worst (6 sources) |
+|---|---|---|---|
+| `grid`, rev-2 coarse (3 W) | 39 | ~15 min | ~35 min |
+| **`grid`, full fine (11 W, 8-bit)** | **135 distinct (165 nominal)** | **~60 min** (135 × 2.5 × 10.8 s) | **~2.4 h** (135 × 6 × 10.8 s) |
+| `coarse_fine` (§3.7) | 39 + ≤ 48 = ≤ 87 (~80 typical) | ~35–40 min | ~1.5 h |
+
+Plus ~2 min for pools and ~5–10 min for refit test evaluations.
+
+Against the phases:
+- full fine grid: about **17×** the grid phase (typical), and **~5–10 %** of the GA phase in wall time;
+- coarse_fine: about 10×, and ~3–6 %.
+
+These are estimates from the GA's per-genome rate. The smoke flow measures the real per-candidate time (test 12).
 
 With `ids_neuron_cache=true` (ABI 31; off in E), kept neurons are identical across candidates within a fold, so only
-the focused neurons would train per candidate. This is a possible later saving, not assumed.
+the focused neurons would train per candidate. This could cut the fine-grid cost several-fold. It is a possible later
+saving, not assumed.
+
+### 3.7 Coarse-to-fine (`ids_graft_search = "coarse_fine"`)
+
+Deterministic, VAL-free, same folds, pools, victims, seeds and tie order as `grid`. Every candidate's genome depends
+only on (source, candidate, fold pools, seed), never on the pass, so a candidate evaluated in both passes is evaluated
+once (memoized by candidate).
+
+1. **Coarse pass:** S W ∈ `ids_graft_coarse_widths` (default {80, 120, 160}) × the q lists of §3.2. That is 39
+   candidates.
+2. **Coarse pick:** the §3.8 parsimony rule over the coarse set gives c₀. If c₀ is the baseline, stop: the source is
+   not grafted.
+3. **Fine pass:** for each stratum flagged in `ids_graft_refine` (a per-stratum bool list; prereg `[true, false]`),
+   with q_s* > 0 in c₀:
+   - W_s ∈ {W_s* + 8j : j = −3..3}, clipped to [min, max] of that stratum's coarse widths;
+   - q_s ∈ {q_s* + 8j : j = −3..3}, clipped to [min positive q, max q] of its q list.
+
+   Unflagged strata keep c₀'s (W, q). Step 8 and radius 3 steps (±24) come from `ids_graft_fine_step` (default 8) and
+   `ids_graft_fine_radius` (default 3).
+
+   That gives ≤ 7 × 7 = 49 candidates, ≤ 48 new (c₀ is reused). Near an edge it gives 4 × 7 or 4 × 4. The fine pass
+   also adds q at 8-step resolution, which the full grid's 5-value q list does not have.
+4. **Final pick:** the §3.8 parsimony rule over the UNION of the coarse and fine candidates, the baseline included.
+   Rank-based calculators (harmonic) depend on the set, so the fitness is recomputed over the union. Desirability is
+   per-candidate, so nothing changes for it.
+
+**Cost against the full grid:** ≤ 87 against 135 candidates per source, about 0.6×. It also covers fine q.
+
+**Risk:** coarse-to-fine assumes the fitness is unimodal in W around the coarse winner. IDS-86 VAL is consistent with
+that (a rise from 80 to 120, flat beyond). But on a plateau the coarse pick is itself near-noise (§3.8), so the two
+schedules can settle on different points of the same plateau. Both are honest. Pick one schedule in the prereg and
+never report the better of the two.
+
+### 3.8 Resolution vs noise: the parsimony guard
+
+**Is an 8-bit step resolvable?** Probably not, on the plateau. In IDS-86 (VAL, 15 draws per point), 120 vs 128 vs
+160 bits differed by less than the draw SD (0.06–0.09 pp F1). Only the 80 → 120 step was about 1 SD. That makes the
+expected gain per 8-bit step on the plateau about 0.01–0.02 pp, well below both noise sources in the CV fitness:
+- **Fold noise.** It is averaged over 5 folds, but it is largely common to all candidates. Paired differences remove
+  most of it.
+- **Draw noise.** Each candidate is ONE seeded draw, and its connections change with W. The draw-SD (~0.06–0.09 pp)
+  is not averaged at all.
+
+An argmax over 11 widths × 4 q on a plateau therefore mostly selects the luckiest draw (the winner's curse). The
+pick, and its CV score, would be biased upward.
+
+**Guard: the paired one-standard-error rule** (Breiman et al. 1984; Hastie et al., ESL §7.10).
+1. Let b = the best candidate by CV-mean fitness among the feasible ones.
+2. For each candidate c, compute its per-fold fitness f_c,k, using the same calculator, applied per fold.
+3. Compute `SE_c = SD_k(f_c,k − f_b,k) / √5`.
+4. Select the FIRST candidate in parsimony (tie) order whose mean fitness is within `1 × SE_c` of b's.
+
+The baseline is first in that order, so **if the ungrafted winner is within one SE of the best graft, the phase does
+not graft.** Otherwise it takes the smallest W, then the smallest q, that is statistically indistinguishable from the
+best.
+
+`ids_graft_select = "one_se"` (recommended) | `"one_sd"` | `"argmax"`:
+- `one_se` uses the paired SE. It removes the fold noise common to all candidates.
+- `one_sd` is Luiz's suggestion: `SD_k(f_c,k − f_b,k)`, about √5 ≈ 2.2× wider. It is more conservative and
+  prefers smaller W and q more strongly.
+- `argmax` is kept only for diagnostics.
+
+`one_sd` and `one_se` differ only in the width of the tolerance band. That is a prereg choice (F9).
+
+Neither guard averages the draw noise. That would need several seeded draws per candidate (×k cost), which is not v1.
+The guard makes the pick parsimonious; it does not remove the noise from the reported CV score. The report number is
+TEST, so no CV score of the pick is reported anyway.
+
+**Needs:** per-fold metrics from Rust (§7.1 returns them alongside the mean). The selection itself goes in ram_core
+next to the gate (§7.2): `parsimony_select(mean, per_fold, feasible, order, mode)`. It is a ranking rule, so it lives
+in Rust. The controller could reuse it.
 
 ## 4. Data flow
 
 ```
 ingestion: validate_flow_params -> resolve_graft -> check_graft_phase (placement, refusals, ABI over the candidate set)
 factory:   load(retain_train_columns=map.rule_columns) -> GraftStrataMap -> SeparatingBitSelector -> FocusedGraft
-           -> evaluator.set_focused_graft; log "[GRAFT] map=strata_v1/unsw-nb15.json rule=rfgain80_v1 candidates=39 ..."
+           -> evaluator.set_focused_graft; log "[GRAFT] map=strata_v1/unsw-nb15.json rule=rfgain80_v1 search=grid candidates=135 select=one_se ..."
 GRAFT experiment:
   init test eval = GA winners (genome_hash cache hits)
   pools_k for k in 0..4 from get_fold_indices(k) train rows; pools_all from all of TRAIN     [once]
   for each distinct source G:
      _GraftGridCore: candidates (tie order) -> GraftFoldGenomes(G, c, pools_0..4)
         -> evaluator.evaluate_per_fold_mean   [Rust: fold-k genome trained on the other folds, scored on fold k, ONE mean impl]
-        -> fitness calculator + FPR gate (ram_core gated_combine_flat_bounds) -> stable rank -> winner c*
+        -> fitness calculator + FPR gate (ram_core gated_combine_flat_bounds) -> parsimony_select (one_se) -> winner c*
+        (coarse_fine: coarse pass -> c0 -> fine pass around c0 -> parsimony_select over the union)
      refit: FocusedGraft.graft(G, c*, pools_all) (c* = baseline -> G itself)
      tracker: one iteration row (all candidates' CV metrics)
   final test eval = _run_test_eval(selected=typed_selection)   [full-train retrain, VAL calibration, TEST report]
@@ -236,8 +329,14 @@ class GraftSettings:
 	strata_map: str                          # "strata_v1" | later "auto_tree_v1"
 	strata: tuple[str, ...]                  # names, map order
 	bit_rule: str                            # "rfgain80_v1"
-	widths: tuple[tuple[int, ...], ...]      # candidate W per stratum
+	widths: tuple[tuple[int, ...], ...]      # candidate W per stratum (any list; 8-bit steps recommended)
 	qs: tuple[tuple[int, ...], ...]          # candidate q per stratum (0 = stratum off)
+	search: str                              # "grid" | "coarse_fine"
+	coarse_widths: tuple[tuple[int, ...], ...]  # coarse_fine only, per stratum
+	refine: tuple[bool, ...]                 # coarse_fine only, per stratum
+	fine_step: int                           # coarse_fine only, default 8
+	fine_radius: int                         # coarse_fine only, in steps, default 3
+	select: str                              # "one_se" | "one_sd" | "argmax"
 	anchor_bits: int                         # default 2; 0 only with pool="random"
 	fpr_margin: float                        # CV FPR bound above the baseline
 	replace_rule: str                        # "random_lastcopy_v1"
@@ -252,6 +351,11 @@ class GraftSettings:
 | `ids_graft_bit_rule` | `"rfgain80_v1"` |
 | `ids_graft_widths` | list of lists, one per stratum. REQUIRED when on. |
 | `ids_graft_qs` | list of lists, one per stratum. REQUIRED when on. 0 is allowed and the baseline is implicit. |
+| `ids_graft_search` | `"grid"` (default) \| `"coarse_fine"` |
+| `ids_graft_coarse_widths` | list of lists, one per stratum. Default `[[80,120,160], …]`; coarse_fine only (refused with grid). |
+| `ids_graft_refine` | list of bools, one per stratum. REQUIRED with coarse_fine. |
+| `ids_graft_fine_step` / `ids_graft_fine_radius` | int, default 8 / 3. coarse_fine only. |
+| `ids_graft_select` | `"one_se"` (default) \| `"one_sd"` \| `"argmax"` |
 | `ids_graft_anchor_bits` | int, default 2 |
 | `ids_graft_fpr_margin` | float ≥ 0. REQUIRED when on (a prereg number, no silent default). |
 | `ids_graft_replace_rule` | `"random_lastcopy_v1"` (`"train_impact"` is refused, §7) |
@@ -298,13 +402,14 @@ Rev 1's `ids_graft_width` / `ids_graft_q` are replaced; nothing shipped, so ther
 
 ```json
 {
-  "name": "unswr E + graft search S{80,120,160}x{0,16,32,64,100} T{80}x{0,32,64} s1",
+  "name": "unswr E + graft search S{80..160/8}x{0,16,32,64,100} T{80}x{0,32,64} one_se s1",
   "config": {
     "params": {
       "architecture_type": "ids", "ids_dataset": "unsw-nb15", "ids_split": "random_3way", "seed": 20421,
       "ids_graft_strata_map": "strata_v1", "ids_graft_strata": ["S", "T"],
-      "ids_graft_widths": [[80, 120, 160], [80]],
+      "ids_graft_widths": [[80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160], [80]],
       "ids_graft_qs": [[0, 16, 32, 64, 100], [0, 32, 64]],
+      "ids_graft_search": "grid", "ids_graft_select": "one_se",
       "ids_graft_anchor_bits": 2, "ids_graft_fpr_margin": 0.00033, "ids_graft_pool": "focused"
     },
     "experiments": [
@@ -328,7 +433,8 @@ Rev 1 needed no Rust. Rev 2 needs two small changes:
    num_genomes, folds, empty_value, neuron_sample_rate, rng_seed)`.
    - The flats hold `len(folds) × num_genomes` genomes, fold-major. Genome g of fold `folds[j]` is at index
      `j × num_genomes + g`.
-   - It returns `num_genomes` tuples `(ce, acc, f1, fpr, threshold, ms)`.
+   - It returns `num_genomes` tuples `(ce, acc, f1, fpr, threshold, ms)` (the mean), plus the per-fold tuples the
+     parsimony rule needs (§3.8).
    - **Promote, not duplicate:** the existing `try_evaluate_genomes_ids_kfold_mean_hybrid` becomes the special case
      in which every fold gets the same genome set. Both call one per-fold-train-and-average function. The existing
      `kfold_mean_is_the_per_fold_average_bit_for_bit` test pins the old path. A new test checks that the per-fold
@@ -344,6 +450,8 @@ Rev 1 needed no Rust. Rev 2 needs two small changes:
    - It is a `ram_core` change, so **both wheels rebuild**. The controller wheel installs anytime; the worker wheel
      rides the same ABI-33 swap.
    - Expose it to the IDS fitness calculator through the existing fitness pyapi.
+   - Add `parsimony_select(mean_scores, per_fold_scores, feasible, order, mode)` beside it (one_se / one_sd /
+     argmax; §3.8), with `cargo test` cases.
    - Verify while building: gated mode with the `desirability` base combine. Whether the gate composes with
      desirability or desirability's anchors already make it emergent is a point for the fitness owner.
 
@@ -392,7 +500,13 @@ Still deferred:
    - The q=16 victims ⊂ the q=32 victims.
    - `focused` and `anchored_random` choose identical victims.
    - A shared source is searched once.
-6. **Ties.** Candidates with equal synthetic scores give the baseline first, then the smaller W, then the smaller q.
+6. **Ties and parsimony.**
+   - Candidates with equal synthetic scores give the baseline first, then the smaller W, then the smaller q.
+   - On synthetic per-fold scores, one_se picks the first candidate in order within one paired SE; one_sd is wider;
+     argmax picks the best.
+   - A baseline within one SE is chosen (no graft).
+   - coarse_fine on a synthetic unimodal surface finds the fine optimum and evaluates no candidate twice.
+   - coarse_fine is deterministic across runs.
 7. **FPR gate.**
    - A candidate above `baseline + margin` never wins.
    - The baseline is always feasible.
@@ -453,21 +567,26 @@ victim rules.
 - **F7.** The CV FPR bound is relative to the source's own CV FPR, because VAL's absolute cap does not transfer to
   the CV scale.
 - **F8.** Worker ABI 33 + a ram_core gate refactor are now required. Rev 1 needed no Rust.
+- **F9.** Selection guard: `one_se` (recommended; paired SE) or Luiz's `one_sd` (about 2.2× wider, more
+  parsimonious). Also the schedule: `grid` (135 candidates, ~1 h typical, ~2.4 h worst) or `coarse_fine` (≤ 87,
+  ~35–40 min typical, ~1.5 h worst). Fix both in the prereg; never report the better of two.
+- **F10.** The 8-bit grid's knee range is provisional until `docs/ids_focused_fine_sweep_and_strata.md` lands.
 
 ## 13. Build order and estimate
 
 1. Base the branch on `ids-mixed-width-fix` (ABI 32). Add `GraftSettings`, `GraftCandidate`, resolution, refusals,
    KNOWN_PARAMS and the ABI check over the candidate set. (0.75 d)
-2. Rust worker crate: per-fold mean (promote the existing mean) + `cargo test` parity. ram_core gate
-   generalization + golden tests. pyapi, ABI 33. (1 d)
+2. Rust worker crate: per-fold mean (promote the existing mean, also returning per-fold tuples) + `cargo test`
+   parity. ram_core gate generalization + `parsimony_select` + golden tests. pyapi, ABI 33. (1.25 d)
 3. Strata map + the loader column hook. (0.5 d)
 4. `SeparatingBitSelector` with per-fold rows + the parity and no-leak tests. (0.5 d)
 5. `FocusedGraft` (nested victims, last-copy rule, draws) + the determinism and ordinal tests. (0.5 d)
-6. `_GraftGridCore`, `GraftStrategy`, `ExperimentType.GRAFT`, `typed_selection`, the partial-file resume, flow/worker
-   wiring, extra_metrics. (1.25 d)
+6. `_GraftGridCore`, `GraftStrategy` (grid + coarse_fine with candidate memo), `ExperimentType.GRAFT`,
+   `typed_selection`, the partial-file resume, flow/worker wiring, extra_metrics. (1.75 d)
 7. Dashboard Rust + Svelte. (0.5 d)
 8. Report scripts. (0.25 d)
 9. Bit-identity run + smoke flow. Run the pre-deploy wheel review. Worker wheel ABI 33 swapped at idle; controller
    wheel rebuilt for the ram_core change. (0.75 d)
 
-**Total about 6 dev days** (rev 1: 4–4.5). Runtime about 20 min per flow, at most about 45 min (§3.6).
+**Total about 6.75 dev days** (rev 2: 6). Runtime per flow (§3.6): full fine grid ~1 h typical / ~2.4 h worst;
+coarse_fine ~35–40 min typical / ~1.5 h worst.
