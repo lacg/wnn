@@ -8,6 +8,11 @@
 A neuron that has seen its address votes, with the confidence of its cell. A neuron that has **never seen** its
 address says "I don't know" and drops out of the vote.
 
+> **Correction (30/11, later):** E (flows 7591–7593) runs `memory_mode: BINARY` with `ids_write_rule: vote`,
+> `ids_vote_share: 0.02`, not QUAD_WEIGHTED. Under that read an unseen address reads 0 (FALSE), not 0.25. The
+> abstain gates (`docs/ids_abstain_gates.md`) accounted for this; the section below describes QUAD only.
+> Results: none of A/C/I1/I2 passed; A was not adopted (Luiz: keep the lower FPR).
+
 ## What happens today (QUAD_WEIGHTED)
 
 - A cell starts at `WEAK_FALSE` = 0.25 (`neuron_memory.rs:35`). "Never written" and "written weakly false" are the
