@@ -82,8 +82,9 @@ pub(crate) const MLP_MAX_WIDTH: usize = 4096;
 /// (4096 would be 48 KB of private stack per rollout thread). A head wider than this is
 /// REFUSED by both GPU paths (`MlpHead::gpu_fits`), never truncated.
 pub(crate) const MLP_GPU_MAX_WIDTH: usize = 1024;
-/// Hidden layers the kernel unrolls (1 or 2). The CPU path takes the same bound so a head
-/// that scores on the CPU always scores on the GPU.
+/// Hidden layers the kernel unrolls (1 or 2). The CPU path takes the same LAYER bound; WIDTHS
+/// differ (CPU up to 4096, GPU 1024), so a CPU-scorable head can still be GPU-refused: see
+/// `MlpHead::gpu_fits`.
 pub(crate) const MLP_MAX_HIDDEN_LAYERS: usize = 2;
 
 #[derive(Clone, Debug)]
