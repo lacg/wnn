@@ -85,8 +85,12 @@ class PosSensorConfig:
 # The two sourced cases of docs/position_sensor_params_sources.md ("Recommended DEFAULTS") —
 # NAMED presets for re-scoring, never a default: an unset sensor is the truth.
 PRESETS = {
+	# 100 Hz poses (Preiss 2017: broadcast every 10 ms), ~7 % of 10 ms packets lost, 10 ms delay.
+	# The rate matters: refreshed at the 1 kHz physics rate, fresh noise would average down ~sqrt(10)
+	# and a drop would cost 1 ms instead of a 10 ms packet.
 	"mocap": PosSensorConfig(sigma_pos=0.001, sigma_vel=0.01, sigma_alt=0.001, sigma_vz=0.01,
-	                         delay_ms=10.0, drop_prob=0.07),
+	                         delay_ms=10.0, rate_xy_hz=100.0, rate_z_hz=100.0, drop_prob=0.07),
+	# Flow loop 10 ms (~100 Hz) for x, y, vx, vy; ToF 25 ms (40 Hz) for z, vz (firmware, doc case 2).
 	"flow": PosSensorConfig(sigma_vel=0.075, sigma_alt=0.02, sigma_vz=0.075, delay_ms=10.0,
 	                        rate_xy_hz=100.0, rate_z_hz=40.0, pos_mode="integrated",
 	                        vel_scale_err=0.10, alt_offset=0.10),

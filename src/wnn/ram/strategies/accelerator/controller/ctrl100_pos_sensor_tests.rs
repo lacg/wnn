@@ -31,8 +31,8 @@ const DIST_SEED: u64 = 777;
 type Kw = [f32; POS_SENSOR_KW_LEN];
 type Row8 = (f64, f64, f64, f64, f64, f64, f64, f64);
 
-/// Lab mocap (docs/position_sensor_params_sources.md case 1), with the 7 % drops.
-const MOCAP: Kw = [0.001, 0.01, 0.001, 0.01, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.07];
+/// Lab mocap (docs/position_sensor_params_sources.md case 1): 100 Hz poses, 10 ms, 7 % drops.
+const MOCAP: Kw = [0.001, 0.01, 0.001, 0.01, 10.0, 100.0, 100.0, 0.0, 0.0, 0.0, 0.07];
 /// Onboard Flow deck (case 2): integrated xy at 100 Hz, z at 40 Hz, scale ±10 %, offset ±0.1 m.
 const FLOW: Kw = [0.0, 0.075, 0.02, 0.075, 10.0, 100.0, 40.0, 1.0, 0.10, 0.10, 0.0];
 const OFF: Kw = [0.0; POS_SENSOR_KW_LEN];

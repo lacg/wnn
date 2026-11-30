@@ -46,7 +46,7 @@ class OneCall(S.Capture):
 
 
 def long_ec(ec0, cell, seconds):
-	ec = C.with_pos_sensor(C.apply(cell, ec0))  # CTRL-100: ALLIN_POS_SENSOR (unset = unchanged)
+	ec = C.with_pos_sensor(C.apply(cell, ec0))  # CTRL-100: the sensor comes ONLY from ALLIN_POS_SENSOR (unset = the truth)
 	steps = int(round(seconds / float(ec.dt)))
 	return dc.replace(ec, steps_per_episode=steps), steps
 

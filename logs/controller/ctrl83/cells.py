@@ -390,7 +390,9 @@ def jitter_levels(cell_id):
 
 
 def apply(cell_id, ec):
-	return CELL[cell_id][4](ec)
+	# CTRL-100: the scoring position sensor comes ONLY from ALLIN_POS_SENSOR, never from the run's
+	# training argv (a sensor-trained arm is scored like every other controller of the cell).
+	return with_pos_sensor(CELL[cell_id][4](ec))
 
 
 def pos_sensor_spec():
@@ -400,16 +402,25 @@ def pos_sensor_spec():
 
 
 def with_pos_sensor(ec):
-	"""The scored config with the ALLIN_POS_SENSOR position sensor on EVERY controller (WNN, MLP,
-	rivals, row B — all read EpisodeConfig.stress_kwargs()); unchanged when the variable is unset."""
+	"""The SCORED config's position sensor, from ALLIN_POS_SENSOR ONLY: the requested sensor on EVERY
+	controller (WNN, MLP, rivals, row B — all read EpisodeConfig.stress_kwargs()), and the TRUTH
+	(pos_sensor=None) when the variable is unset — a run's training sensor (rebuilt from its argv by
+	load_run) never leaks into a scoring row."""
 	spec = pos_sensor_spec()
 	if not spec:
-		return ec
+		return dc.replace(ec, pos_sensor=None) if getattr(ec, "pos_sensor", None) is not None else ec
 	from wnn.control.pos_sensor_config import parse_pos_sensor
 	return dc.replace(ec, pos_sensor=parse_pos_sensor(spec))
 
 
 def pos_sensor_tag():
-	"""Cache-name suffix of a pos-sensor variant ('' without one), e.g. '+pos-flow'."""
+	"""Cache-name suffix of a pos-sensor variant ('' without one): '+pos-<spec>-<8 hex>', the hex a
+	hash of the RESOLVED kwarg values, so an edited preset never reuses a stale cache."""
 	spec = pos_sensor_spec()
-	return "" if not spec else "+pos-" + spec.replace(",", "_")
+	if not spec:
+		return ""
+	import hashlib, json
+	from wnn.control.pos_sensor_config import parse_pos_sensor
+	h = hashlib.sha1(json.dumps(parse_pos_sensor(spec).kwarg()).encode()).hexdigest()[:8]
+	name = spec if "," not in spec else "custom"
+	return f"+pos-{name}-{h}"

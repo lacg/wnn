@@ -24,7 +24,7 @@ def write_fixture(cell, seconds, out_dir):
 	from score_cell import load_run
 	from wnn.control._accel import score_classical_baseline
 	_, _, a, ec0 = load_run("l2bnm_s1")
-	ec = C.with_pos_sensor(C.apply(cell, ec0))  # CTRL-100: ALLIN_POS_SENSOR (unset = unchanged)
+	ec = C.with_pos_sensor(C.apply(cell, ec0))  # CTRL-100: the sensor comes ONLY from ALLIN_POS_SENSOR (unset = the truth)
 	ec = dc.replace(ec, steps_per_episode=int(round(seconds / float(ec.dt))))
 	fl = C.floor_of(cell)
 	n = int(a.test_episodes)
