@@ -1,0 +1,54 @@
+  [FEATURES] ranking=legacy source=TOP20_RF_FEATURES (legacy) top=20: ['ct_dst_sport_ltm', 'ct_src_dport_ltm', 'ct_srv_dst', 'ct_state_ttl', 'Dintpkt', 'dmeansz', 'Dpkts', 'dttl', 'dur', 'sbytes', 'Sintpkt', 'Sjit', 'smeansz', 'Spkts', 'sttl', 'swin', 'tcprtt', 'proto', 'service', 'state']
+  Loading from HuggingFace: lacg030175/UNSW-NB15 (random_3way)...
+  Random_3way split: 1,267,407 train, 158,426 test, 158,426 val
+  Using 43 features
+  [CUTS] cut_method=info_gain_mc seed=20421 fitted on TRAIN (1,267,407 rows): 1104 total bits {'ct_dst_sport_ltm': 17, 'ct_src_dport_ltm': 21, 'ct_srv_dst': 24, 'ct_state_ttl': 5, 'Dintpkt': 39, 'dmeansz': 154, 'Dpkts': 51, 'dttl': 4, 'dur': 61, 'sbytes': 379, 'Sintpkt': 59, 'Sjit': 44, 'smeansz': 152, 'Spkts': 54, 'sttl': 5, 'swin': 1, 'tcprtt': 17, 'proto': 4, 'service': 10, 'state': 3}
+  Encoder: 1104 total bits (distributive, 64 bits/feature, feature_selection=top20, 20 features, cut_method=info_gain_mc)
+  Train: 1,219,123 normal, 48,284 attack
+  Test:  152,390 normal, 6,036 attack
+  Val:   152,391 normal, 6,035 attack
+[MARKER_TRAINER] GPU init: Apple M4 Max | est_simt_lanes=1280 | max_threads/tg=1024 | recommended_working_set=55.7GB
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 1751.27ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 2561.21ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 946.24ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 827.69ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 857.76ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 493 neurons × 1267407 examples (1 chunks of ≤5000000) in 834.75ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 1267407 examples (1 chunks of ≤5000000) in 1479.95ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 1267407 examples (1 chunks of ≤5000000) in 1775.29ms
+th0.02_r0.1 done 38.9 s
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 821.72ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 1659.55ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 1192.35ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 1701.05ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 859.53ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 493 neurons × 1267407 examples (1 chunks of ≤5000000) in 1440.65ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 1267407 examples (1 chunks of ≤5000000) in 847.74ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 1267407 examples (1 chunks of ≤5000000) in 828.30ms
+th0.2_r0.1 done 37.0 s
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 915.35ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 929.45ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 894.46ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 3861.74ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 2921.16ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 493 neurons × 1267407 examples (1 chunks of ≤5000000) in 1822.63ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 1267407 examples (1 chunks of ≤5000000) in 1817.27ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 1267407 examples (1 chunks of ≤5000000) in 1583.78ms
+th0.02_r0.15 done 49.5 s
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 891.95ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 2148.24ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 2751.59ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 1240.68ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 500 neurons × 1267407 examples (1 chunks of ≤5000000) in 1796.22ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 493 neurons × 1267407 examples (1 chunks of ≤5000000) in 906.21ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 1267407 examples (1 chunks of ≤5000000) in 2203.74ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 1267407 examples (1 chunks of ≤5000000) in 1041.34ms
+th0.2_r0.15 done 40.3 s
+readouts r1000
+readouts r1001
+readouts r1002
+readouts r1003
+readouts r1004
+readouts E7591
+readouts E7592
+readouts E7593
