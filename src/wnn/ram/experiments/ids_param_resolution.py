@@ -220,6 +220,121 @@ def resolve_fold_rotation(params: dict) -> bool:
 	return value
 
 
+DEFAULT_NEURON_CACHE_GB = 4.0
+
+
+def resolve_neuron_cache(params: dict) -> bool:
+	"""ids_neuron_cache (worker ABI 31): the K-fold fitness scores genomes from
+	cached per-neuron held-out bits and trains only uncached neurons — same
+	results. Absent/None/False -> False (today's path). Only a real bool is
+	accepted. True outside the proven scope RAISES here, at flow ingestion, before
+	any training: the flow-level conditions AND every way a genome's bit widths
+	could come to differ or be dense (_neuron_cache_width_refusals; bits-searching
+	phases are refused per experiment by require_neuron_cache_phase). The Rust
+	cache refuses the same conditions again, as a ValueError."""
+	value = params.get("ids_neuron_cache")
+	if value is None:
+		return False
+	if not isinstance(value, bool):
+		raise ValueError(f"ids_neuron_cache={value!r}: expected true or false")
+	if value:
+		_require_neuron_cache_scope(params)
+	return value
+
+
+def _require_neuron_cache_scope(params: dict) -> None:
+	"""Every flow-level condition ids_neuron_cache=true is refused under."""
+	out_of_scope = [reason for reason, hit in (
+		("memory_mode must be BINARY", resolve_memory_mode(params) != "BINARY"),
+		("ids_write_rule must be 'vote'", resolve_write_rule(params) != "vote"),
+		("ids_single_cluster is out of scope (needs 2+ clusters)", bool(params.get("ids_single_cluster", False))),
+		("hierarchical classification is not plumbed", params.get("ids_classification", "binary") == "hierarchical"),
+		("ids_coverage_aware is out of scope", bool(params.get("ids_coverage_aware", False))),
+		("ids_fold_rotation is out of scope", resolve_fold_rotation(params)),
+		("ids_receptive_fields is out of scope", resolve_receptive_fields(params) != "off"),
+		("ids_streaming is out of scope (needs the in-memory IDS cache)", bool(params.get("ids_streaming", False))),
+		("ids_k_folds must be > 1 (the cache serves the K-fold fitness)", params.get("ids_k_folds", 5) <= 1),
+		("neuron_sample_rate must be in (0, 1)", not 0.0 < float(params.get("neuron_sample_rate", 0.25)) < 1.0),
+	) if hit] + _neuron_cache_width_refusals(params)
+	if out_of_scope:
+		raise ValueError("ids_neuron_cache=true is refused: " + "; ".join(out_of_scope))
+
+
+# The IDS flow default for min_bits (worker._apply_ids_config reads the same).
+IDS_DEFAULT_MIN_BITS = 4
+# Rust adaptive SPARSE_THRESHOLD: a width at or below it is a DENSE group, which
+# the neuron vote cache refuses.
+NEURON_CACHE_DENSE_BITS = 12
+
+
+def _neuron_cache_width_refusals(params: dict) -> list[str]:
+	"""Why this flow's genomes could mix bit widths or hold a dense width — the
+	cache serves ONE sparse width per genome, and the GA crosses genomes, so the
+	whole flow must be one width: min_bits == max_bits > 12 and a bits_grid of
+	just that width. Only then are ga_joint_mutation and a blending
+	ga_crossover_bits harmless (every parent and bound is the same width — e.g.
+	the fixed-80-bit flows run blend_cluster); otherwise they are named too."""
+	min_bits = params.get("min_bits", IDS_DEFAULT_MIN_BITS)
+	max_bits = params.get("max_bits", IDS_DEFAULT_MAX_BITS)
+	grid = list(params.get("bits_grid") or [])
+	reasons = []
+	if min_bits != max_bits:
+		reasons.append(f"min_bits={min_bits} != max_bits={max_bits} (genomes could mix bit widths; set them equal)")
+	if grid and set(grid) != {max_bits}:
+		reasons.append(f"bits_grid={grid} must be the single width [max_bits={max_bits}]")
+	if reasons:
+		reasons += _neuron_cache_width_mixers(params)
+	for name in ("stage_min_bits", "stage_max_bits", "stage_bits_grid"):
+		if params.get(name):
+			reasons.append(f"{name}={params[name]!r} (per-stage bit widths) is out of scope")
+	dense = sorted({b for b in [min_bits, max_bits, *grid] if b <= NEURON_CACHE_DENSE_BITS})
+	if dense:
+		reasons.append(f"min_bits / max_bits / bits_grid hold the dense width(s) {dense} "
+			f"(must be > {NEURON_CACHE_DENSE_BITS})")
+	return reasons
+
+
+def _neuron_cache_width_mixers(params: dict) -> list[str]:
+	"""The GA knobs that change a child's bit widths (named only when the flow's
+	widths can differ at all)."""
+	reasons = []
+	if params.get("ga_joint_mutation"):
+		reasons.append("ga_joint_mutation=true mutates bit widths")
+	rule = params.get("ga_crossover_bits") or "inherit"
+	if rule != "inherit":
+		reasons.append(f"ga_crossover_bits={rule!r} blends the parents' bit widths")
+	return reasons
+
+
+def require_neuron_cache_phase(params: dict, phase_name: str, optimize_bits: bool, adaptation: bool) -> None:
+	"""Refuse, at flow ingestion, an experiment the neuron vote cache cannot
+	serve: a bits-optimizing phase (it breeds genomes of other widths) and a
+	genesis / adaptation phase (it rewires and re-sizes neurons in place). A
+	no-op unless ids_neuron_cache=true."""
+	if not resolve_neuron_cache(params):
+		return
+	if optimize_bits:
+		raise ValueError(f"ids_neuron_cache=true is refused: experiment {phase_name!r} has optimize_bits=true "
+			"(a bits phase breeds genomes of other bit widths)")
+	if adaptation:
+		raise ValueError(f"ids_neuron_cache=true is refused: experiment {phase_name!r} is a genesis / adaptation "
+			"phase (it changes neurons' bit widths in place)")
+
+
+def resolve_neuron_cache_gb(params: dict) -> float:
+	"""ids_neuron_cache_gb: byte cap (GB) of the neuron vote cache, default 4.0.
+	Refused when set without ids_neuron_cache=true (it would be inert) or not a
+	positive number."""
+	value = params.get("ids_neuron_cache_gb")
+	if value is None:
+		return DEFAULT_NEURON_CACHE_GB
+	if not resolve_neuron_cache(params):
+		raise ValueError(f"ids_neuron_cache_gb={value!r} has no effect without ids_neuron_cache=true")
+	if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+		raise ValueError(f"ids_neuron_cache_gb={value!r}: expected a positive number of GB")
+	return float(value)
+
+
 def resolve_kfold_per_gen(params: dict) -> int:
 	"""ids_kfold_per_gen: explicit value, else k_folds under the strict "all"
 	rule (every fold, every generation) and the historical 1 under "phase"."""

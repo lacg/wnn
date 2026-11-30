@@ -64,6 +64,12 @@ class GridSearchConfig:
 	# exceeds it are EXCLUDED loudly, like tier_total_cap; leaderboard seeds are
 	# fitted (Rust neuron_budget). None = no total cap (original).
 	max_neurons_total: Optional[int] = None
+	# Flow param max_neurons_per_cluster: one neuron cap per cluster. Each
+	# neurons_grid level is read as a fraction of the largest cap and cluster c
+	# gets that fraction of ITS cap, floored at min_neurons (neuron_caps.py);
+	# equal caps = the uniform grid. None = uniform cells (original).
+	max_neurons_per_cluster: Optional[list[int]] = None
+	min_neurons: int = 1
 	# ids_receptive_fields="family" (worker ABI 27): every genome this strategy
 	# builds or edits in Python is projected onto per-neuron feature families
 	# (Rust does the GA children / TS neighbours / genesis). None = off: no
@@ -206,8 +212,9 @@ class GridSearchStrategy:
 	                       initial_population: Optional[list]) -> list:
 		"""[(neurons, bits, genome-or-None)] from the grid or a leaderboard pop."""
 		if cfg.grid_source == "leaderboard" and initial_population:
-			from wnn.ram.strategies.connectivity.neuron_budget import fit_genome
-			seeds = [fit_genome(g, cfg.max_neurons_total, 1) for g in initial_population]
+			from wnn.ram.strategies.connectivity.neuron_caps import fit_genome
+			seeds = [fit_genome(g, cfg.max_neurons_per_cluster, cfg.max_neurons_total, 1)
+			         for g in initial_population]
 			if cfg.receptive_fields is not None:
 				seeds = [self._project_rf(g.clone()) for g in seeds]
 			config_list = [
@@ -223,6 +230,8 @@ class GridSearchStrategy:
 			return config_list
 		if cfg.tier_neuron_centres and cfg.tier_bits_centres:
 			return self._build_tiered_config_list(cfg)
+		if cfg.max_neurons_per_cluster is not None:
+			return self._build_capped_config_list(cfg)
 		total = cfg.max_neurons_total
 		fits = lambda n: total is None or n * cfg.num_clusters <= total
 		config_list = [(neurons, bits, None)
@@ -241,6 +250,31 @@ class GridSearchStrategy:
 			raise RuntimeError(f"Grid has 0 configs within max_neurons_total {total} "
 			                   f"({cfg.num_clusters} clusters, neurons {cfg.neurons_grid}) — refusing an empty grid")
 		return config_list
+
+	def _build_capped_config_list(self, cfg: GridSearchConfig) -> list:
+		"""Per-cluster-cap grid: one pre-built genome per (level, bits), cluster c
+		holding the level's fraction of its own cap. Levels whose shape exceeds
+		max_neurons_total are excluded LOUDLY, like the uniform grid's."""
+		from wnn.ram.strategies.connectivity.neuron_caps import level_shape
+
+		caps, total = cfg.max_neurons_per_cluster, cfg.max_neurons_total
+		assert len(caps) == cfg.num_clusters, f"{len(caps)} caps != {cfg.num_clusters} clusters"
+		shapes = [(level, level_shape(level, caps, cfg.min_neurons)) for level in cfg.neurons_grid]
+		kept = [(level, shape) for level, shape in shapes if total is None or sum(shape) <= total]
+		self._log(f"\n{'='*70}")
+		self._log(f"Grid Search — PER-CLUSTER CAPS ({len(kept) * len(cfg.bits_grid)} configs)")
+		self._log(f"  caps:    {caps} (min_neurons {cfg.min_neurons})")
+		self._log(f"  neurons: {[shape for _, shape in kept]}")
+		self._log(f"  bits:    {cfg.bits_grid}")
+		for level, shape in shapes:
+			if (level, shape) not in kept:
+				self._log(f"  ⚠️ EXCLUDED level {level} {shape}: total {sum(shape)} exceeds max_neurons_total {total}")
+		self._log(f"{'='*70}")
+		if not kept:
+			raise RuntimeError(f"Grid has 0 configs within max_neurons_total {total} "
+			                   f"(caps {caps}, levels {cfg.neurons_grid}) — refusing an empty grid")
+		return [(level, bits, self._create_genome_from_shape(shape, [bits] * cfg.num_clusters))
+		        for level, shape in kept for bits in cfg.bits_grid]
 
 	def _build_tiered_config_list(self, cfg: GridSearchConfig) -> list:
 		"""Support-tiered grid: one pre-built genome per GLOBAL multiplier pair
@@ -328,6 +362,8 @@ class GridSearchStrategy:
 		if not HAS_GENOME_TRACKING:
 			return None
 		cfg = self._config
+		if cfg.max_neurons_per_cluster is not None:
+			return self._capped_genome_config(genome)
 		tiers = [TierConfig(
 			tier=0,
 			clusters=cfg.num_clusters,
@@ -335,6 +371,24 @@ class GridSearchStrategy:
 			bits=genome.bits_per_neuron[0] if genome.bits_per_neuron else 0,
 		)]
 		return GenomeConfig(tiers=tiers)
+
+	def _capped_genome_config(self, genome: 'ClusterGenome') -> 'GenomeConfig':
+		"""Per-cluster-cap cells are not uniform: one tier per cluster, so the
+		tracker stores (and the dashboard shows) every cluster's own count."""
+		offsets = genome.cluster_neuron_offsets
+		return GenomeConfig(tiers=[
+			TierConfig(tier=c, clusters=1, neurons=n, bits=genome.bits_per_neuron[offsets[c]] if n else 0,
+			           start_cluster=c, end_cluster=c + 1)
+			for c, n in enumerate(genome.neurons_per_cluster)])
+
+
+def _neurons_label(genome: 'ClusterGenome') -> str:
+	"""Log label for a grid cell's neurons: the count when every cluster has the
+	same (the original `n=250`), else each cluster's own (`n=500/250`)."""
+	counts = genome.neurons_per_cluster
+	if len(set(counts)) <= 1:
+		return f"{counts[0] if counts else 0:3d}"
+	return "/".join(str(n) for n in counts)
 
 
 @dataclass
@@ -417,7 +471,8 @@ class _IDSGridSearchCore(GenericGridSearch):
 	def _make_variant(self, point: _IDSPoint):
 		# Tiered points carry a per-class shape — a variant is the SAME shape
 		# with fresh random connections, never a uniform rebuild.
-		if point.genome is not None and self._s._config.tier_neuron_centres:
+		cfg = self._s._config
+		if point.genome is not None and (cfg.tier_neuron_centres or cfg.max_neurons_per_cluster is not None):
 			g = point.genome
 			bits_per_cluster = [g.bits_per_neuron[off] for off in g.cluster_neuron_offsets[:-1]]
 			return self._s._create_genome_from_shape(g.neurons_per_cluster, bits_per_cluster)
@@ -504,7 +559,7 @@ class _IDSGridSearchCore(GenericGridSearch):
 		top_k = self._s._config.top_k
 		for i, (point, _genome, metric, score) in enumerate(ranked):
 			marker = " ★" if i < top_k else ""
-			self._log(f"  {i+1:2d}. n={point.neurons:3d}, b={point.bits:2d}: "
+			self._log(f"  {i+1:2d}. n={_neurons_label(_genome)}, b={point.bits:2d}: "
 			          f"CE={metric.ce:.4f}  Acc={metric.acc:.2%}  Fit={score:.4f}{marker}")
 
 	# ---- eval + tracker plumbing -----------------------------------------
@@ -560,7 +615,7 @@ class _IDSGridSearchCore(GenericGridSearch):
 		n = genome.neurons_per_cluster[0] if genome.neurons_per_cluster else 0
 		b = genome.bits_per_neuron[0] if genome.bits_per_neuron else 0
 		ce, acc = metric.ce, metric.acc
-		self._log(f"  [{self._completion_num}/{len(self._config_list)}] n={n:3d}, b={b:2d}: "
+		self._log(f"  [{self._completion_num}/{len(self._config_list)}] n={_neurons_label(genome)}, b={b:2d}: "
 		          f"CE={ce:.4f}  Acc={acc:.2%}  ({elapsed:.1f}s)")
 		self._best_ce = min(self._best_ce, ce)
 		self._best_acc = max(self._best_acc, acc)
@@ -598,7 +653,7 @@ class _IDSGridSearchCore(GenericGridSearch):
 		ce, acc = metric.ce, metric.acc
 		n = genome.neurons_per_cluster[0] if genome.neurons_per_cluster else 0
 		b = genome.bits_per_neuron[0] if genome.bits_per_neuron else 0
-		self._log(f"  [{idx_in_new+1}/{num_new}] n={n:3d}, b={b:2d}: CE={ce:.4f}  Acc={acc:.2%}")
+		self._log(f"  [{idx_in_new+1}/{num_new}] n={_neurons_label(genome)}, b={b:2d}: CE={ce:.4f}  Acc={acc:.2%}")
 		if not (self._s._tracker and self._s._tracker_experiment_id):
 			return
 		try:

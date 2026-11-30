@@ -287,6 +287,7 @@ impl BitwiseCacheWrapper
 			total_input_bits,
 			phase_type: phase,
 			max_neurons_total: None,
+			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
 		};
@@ -510,6 +511,7 @@ impl BitwiseCacheWrapper
 			dedupe_fill: true,
 			crossover_bits: ram_core::crossover_bits::CrossoverBits::Inherit,
 			max_neurons_total: None,
+			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
 		};

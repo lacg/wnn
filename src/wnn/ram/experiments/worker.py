@@ -25,12 +25,15 @@ from typing import Optional
 from wnn.ram.fitness import FitnessCalculatorType
 from wnn.ram.experiments.dashboard_client import DashboardClient, DashboardClientConfig
 from wnn.ram.experiments.flow import Flow, FlowConfig
+from wnn.ram.experiments.flow_dir_name import flow_dir_name
 from wnn.ram.experiments.experiment import ExperimentConfig, ExperimentType, GridSource
 from wnn.ram.experiments.experiment_setting_resolver import ExperimentSettingResolver
 from wnn.ram.experiments.inert_params import refuse_inert_experiment_knobs
 from wnn.ram.experiments.tracker import create_tracker, ExperimentTracker
 from wnn.ram.experiments import scheduler
-from wnn.ram.experiments.ids_param_resolution import IDS_DEFAULT_MAX_BITS, LM_MEMORY_MODES, memory_mode_code, resolve_memory_mode
+from wnn.ram.experiments.ids_param_resolution import (
+    IDS_DEFAULT_MAX_BITS, LM_MEMORY_MODES, memory_mode_code, require_neuron_cache_phase, resolve_memory_mode,
+)
 
 # How often to send heartbeats (seconds)
 HEARTBEAT_INTERVAL = 30
@@ -71,6 +74,23 @@ def _max_neurons_total_param(params: dict) -> Optional[int]:
     if total <= 0 or total != raw:
         raise ValueError(f"max_neurons_total={raw!r}: expected a positive integer")
     return total
+
+
+def _max_neurons_per_cluster_param(params: dict) -> Optional[list[int]]:
+    """Flow param max_neurons_per_cluster: one positive int cap per cluster, or
+    absent/None = the global max_neurons. Refused next to the params that already
+    fix per-cluster shapes or grid levels (ambiguous); the per-cluster checks
+    (count, min/max_neurons) run once the cluster count is known (experiment.py)."""
+    from wnn.ram.strategies.connectivity.neuron_caps import parse_caps
+    caps = parse_caps(params.get("max_neurons_per_cluster"))
+    if caps is None:
+        return None
+    clash = [k for k in ("neurons_grid", "stage_neurons_grid", "tiered_neurons_grid", "ids_tier_sizing")
+             if params.get(k)]
+    if clash:
+        raise ValueError(f"max_neurons_per_cluster={caps} cannot be combined with {clash}: the grid levels "
+                         f"are derived from min_neurons/max_neurons and scaled to each cluster's cap")
+    return caps
 
 
 class FlowWorker:
@@ -172,7 +192,7 @@ class FlowWorker:
         date_dir = self._log_dir / now.strftime("%Y/%m/%d")
         date_dir.mkdir(parents=True, exist_ok=True)
 
-        safe_name = flow_name.lower().replace(" ", "_").replace("/", "_")
+        safe_name = flow_dir_name(flow_name)
         timestamp = now.strftime("%H%M%S")
         log_file = date_dir / f"{safe_name}_{timestamp}.log"
 
@@ -983,7 +1003,7 @@ class FlowWorker:
         context_size = params.get("context_size", self.context_size)
 
         # Setup checkpoint directory
-        safe_name = flow_name.lower().replace(" ", "_").replace("/", "_")
+        safe_name = flow_dir_name(flow_name)
         checkpoint_dir = self.checkpoint_base_dir / safe_name
 
         # Detect architecture type
@@ -1501,6 +1521,8 @@ class FlowWorker:
             )
             max_iters = self._resolve_max_iters(settings, experiment_type, is_adaptation, num_grid_configs)
             refuse_inert_experiment_knobs(params, self._experiment_kind(experiment_type, is_adaptation))
+            # ids_neuron_cache: a bits / genesis phase is refused here, before any training.
+            require_neuron_cache_phase(params, str(exp_data.get("name") or phase_type), optimize_bits, is_adaptation)
 
             # Determine cluster_type from architecture_type
             from wnn.ram.experiments.experiment import ClusterType
@@ -1606,6 +1628,7 @@ class FlowWorker:
                 ga_dedupe_fill=bool(params.get("ga_dedupe_fill", True)),
                 ga_crossover_bits=_crossover_bits_param(params),
                 max_neurons_total=_max_neurons_total_param(params),
+                max_neurons_per_cluster=_max_neurons_per_cluster_param(params),
                 immigrant_fraction=float(params.get("immigrant_fraction", 0.0)),
                 ga_joint_mutation=bool(params.get("ga_joint_mutation", False)),
             )

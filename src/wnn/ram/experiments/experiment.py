@@ -15,6 +15,7 @@ from typing import Any, Callable, Optional
 from enum import IntEnum
 
 from wnn.ram.strategies.connectivity.neuron_budget import validate_budget
+from wnn.ram.strategies.connectivity.neuron_caps import cap_bounds, validate_caps
 from wnn.ram.metrics import IDSMetrics, Metrics, GenomeType, FitnessWeights
 from wnn.ram.fitness import FitnessCalculatorType, FitnessCalculatorFactory
 from wnn.ram.strategies.factory import OptimizerStrategyFactory, OptimizerStrategyType
@@ -252,6 +253,9 @@ class ExperimentConfig:
 	# Whole-genome neuron budget (sum over clusters); max_neurons stays per cluster.
 	# None = no total cap. Enforced on grid cells, GA/TS genomes (Rust neuron_budget).
 	max_neurons_total: Optional[int] = None
+	# One neuron cap per cluster instead of max_neurons (min_neurons stays global;
+	# max_neurons_total applies on top). None = the global cap. neuron_caps.py.
+	max_neurons_per_cluster: Optional[list[int]] = None
 	# Fraction of each generation's offspring slots given to fresh immigrants (P2).
 	immigrant_fraction: float = 0.0
 	# PhaseType.JOINT: neurons crossover + neurons → bits → connections mutation.
@@ -494,6 +498,20 @@ class Experiment:
 			f"train-label base-rate entropy (automatic; no per-run setting)")
 		return anchor
 
+	def _neuron_caps(self, cfg: 'ExperimentConfig', num_clusters: int, min_neurons: int,
+	                 max_neurons: int, is_adaptation: bool) -> Optional[list[int]]:
+		"""The flow's max_neurons_per_cluster, validated against this phase's
+		cluster count and neuron band (None = the global max_neurons)."""
+		caps = cfg.max_neurons_per_cluster
+		if caps is None:
+			return None
+		if is_adaptation or cfg.ids_tier_sizing:
+			raise NotImplementedError(
+				"max_neurons_per_cluster is not supported with adaptation phases or ids_tier_sizing")
+		validate_caps(caps, num_clusters, min_neurons, max_neurons)
+		self.log(f"  Per-cluster neuron caps: {caps} (min_neurons {min_neurons} global)")
+		return list(caps)
+
 	def _tier_centres(self, cfg: 'ExperimentConfig', num_clusters: int):
 		"""(neuron_centres, bits_centres, grid_total_cap) — ONE joint allocation
 		made at the BEGINNING, per Luiz 28/08: the cap is a PLANNING budget, not
@@ -710,6 +728,7 @@ class Experiment:
 		max_neurons = cfg.bitwise_max_neurons if cfg.bitwise_max_neurons is not None else cfg.max_neurons
 		min_accuracy_floor = cfg.min_accuracy_floor if cfg.min_accuracy_floor > 0 else 0.0
 		validate_budget(cfg.max_neurons_total, num_clusters, min_neurons)
+		neuron_caps = self._neuron_caps(cfg, num_clusters, min_neurons, max_neurons, is_adaptation)
 
 		# Support-tiered sizing (MCST): per-class centres from this stage's own
 		# train-label supports. Computed once here; feeds the tiered grid AND
@@ -759,11 +778,12 @@ class Experiment:
 			dedupe_fill=cfg.ga_dedupe_fill,
 			crossover_bits=cfg.ga_crossover_bits,
 			max_neurons_total=cfg.max_neurons_total,
+			max_neurons_per_cluster=neuron_caps,
 			joint_mutation=cfg.ga_joint_mutation,
 			receptive_fields=receptive_fields,
 			neuron_bounds_per_cluster=(
 				[(max(1, int(c * 0.5 + 0.5)), max(1, int(c * 1.5 + 0.5))) for c in tier[0]]
-				if tier else None),
+				if tier else cap_bounds(neuron_caps, min_neurons)),
 			bits_bounds_per_cluster=(
 				[(max(cfg.ids_tier_bits_min, min(cfg.ids_tier_bits_max, int(b * 0.5 + 0.5))),
 				  max(cfg.ids_tier_bits_min, min(cfg.ids_tier_bits_max, int(b * 1.5 + 0.5))))
@@ -798,6 +818,8 @@ class Experiment:
 				tier_bits_centres=tier[1] if tier else None,
 				tier_total_cap=tier[2] if tier else None,
 				max_neurons_total=cfg.max_neurons_total,
+				max_neurons_per_cluster=neuron_caps,
+				min_neurons=min_neurons,
 				tier_bits_min=cfg.ids_tier_bits_min,
 				tier_bits_max=cfg.ids_tier_bits_max,
 				receptive_fields=receptive_fields,
@@ -1152,12 +1174,15 @@ class Experiment:
 		phase_result = result.to_phase_result()
 
 		# Save compressed
+		# IDS-81: record the worker ABI so a resume never reuses a completed
+		# phase from another trainer lineage (worker_abi_guard).
+		from wnn.ram.strategies.phased.worker_abi_guard import installed_worker_abi, stamp_metadata
 		data = {
 			"phase_result": phase_result.serialize(),
-			"_metadata": {
+			"_metadata": stamp_metadata({
 				"elapsed_seconds": result.elapsed_seconds,
 				"improvement_percent": result.improvement_percent,
-			},
+			}, installed_worker_abi()),
 		}
 		# Save population metrics for cross-experiment reuse (avoids re-evaluation on resume)
 		if result.population_metrics is not None:

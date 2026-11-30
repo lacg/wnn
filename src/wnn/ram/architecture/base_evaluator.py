@@ -435,6 +435,7 @@ class BaseEvaluator(ABC):
 		mutable_clusters: Optional[list[int]] = None,
 		phase_type: int = 0,
 		max_neurons_total: Optional[int] = None,
+		max_neurons_per_cluster: Optional[list[int]] = None,
 	) -> list[ClusterGenome]:
 		"""Search for neighbor genomes above accuracy threshold.
 
@@ -444,6 +445,8 @@ class BaseEvaluator(ABC):
 		"""
 		if max_neurons_total is not None:
 			raise NotImplementedError("max_neurons_total lives in the Rust IDS neighbour path (IDSEvaluator) only")
+		if max_neurons_per_cluster is not None:
+			raise NotImplementedError("max_neurons_per_cluster lives in the Rust IDS neighbour path (IDSEvaluator) only")
 		self._current_phase = "ts_neighbors"
 		if train_subset_idx is None:
 			train_subset_idx = self.next_train_idx()
@@ -561,6 +564,7 @@ class BaseEvaluator(ABC):
 		dedupe_fill: bool = True,
 		crossover_bits: str = "inherit",
 		max_neurons_total: Optional[int] = None,
+		max_neurons_per_cluster: Optional[list[int]] = None,
 	) -> OffspringSearchResult:
 		"""Search for GA offspring above accuracy threshold.
 
@@ -580,6 +584,8 @@ class BaseEvaluator(ABC):
 			raise NotImplementedError("ga_crossover_bits lives in the Rust IDS offspring path (IDSEvaluator) only")
 		if max_neurons_total is not None:
 			raise NotImplementedError("max_neurons_total lives in the Rust IDS offspring path (IDSEvaluator) only")
+		if max_neurons_per_cluster is not None:
+			raise NotImplementedError("max_neurons_per_cluster lives in the Rust IDS offspring path (IDSEvaluator) only")
 		if not population:
 			return OffspringSearchResult(genomes=[], evaluated=0, viable=0)
 
@@ -731,6 +737,7 @@ class BaseEvaluator(ABC):
 		generation: Optional[int] = None,
 		total_generations: Optional[int] = None,
 		max_neurons_total: Optional[int] = None,
+		max_neurons_per_cluster: Optional[list[int]] = None,
 	) -> list[list[ClusterGenome]]:
 		"""Search neighbors for multiple source genomes.
 
@@ -752,6 +759,7 @@ class BaseEvaluator(ABC):
 				logger=logger, generation=generation,
 				total_generations=total_generations,
 				max_neurons_total=max_neurons_total,
+				max_neurons_per_cluster=max_neurons_per_cluster,
 			)
 			results.append(neighbors)
 		return results

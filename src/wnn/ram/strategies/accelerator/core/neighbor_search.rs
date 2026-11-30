@@ -87,6 +87,9 @@ pub struct MutationConfig
 	/// Flow param `max_neurons_total`: cap on the genome's SUM of neurons
 	/// (`max_neurons` caps each cluster). None = no total cap (original).
 	pub max_neurons_total: Option<usize>,
+	/// Flow param `max_neurons_per_cluster`: cluster c's own neuron cap, used
+	/// instead of `max_neurons` (one per cluster). None = the global cap (original).
+	pub max_neurons_per_cluster: Option<Vec<usize>>,
 	/// Flow param `max_bit_delta` (08/11/2026, IDS-54): the largest bits step one
 	/// BITS mutation may take. 0 = auto (10% of min + max) — the original.
 	pub max_bit_delta: usize,
@@ -98,6 +101,17 @@ pub struct MutationConfig
 
 impl MutationConfig
 {
+	/// Neuron cap of cluster `c`: its own cap when the flow set per-cluster caps,
+	/// else the global `max_neurons`.
+	fn cluster_max_neurons(&self, c: usize) -> usize
+	{
+		match &self.max_neurons_per_cluster
+		{
+			Some(caps) => caps[c],
+			None => self.max_neurons,
+		}
+	}
+
 	/// Bits step range: `max_bit_delta` when set, else 10% of (min + max), min 1.
 	fn bits_delta_max(&self) -> i32
 	{
@@ -315,11 +329,14 @@ pub fn mutate_genome(
 {
 	let g = mutate_genome_phase(bits_per_neuron, neurons_per_cluster, connections, config, rng);
 	// Every GA child and TS neighbour passes through here: the one place the
-	// whole-genome budget is enforced in Rust (no RNG → default bit-identical).
-	let g = match config.max_neurons_total
+	// per-cluster caps and the whole-genome budget are enforced in Rust (no RNG
+	// → default bit-identical). Crossover children inherit a parent's count per
+	// cluster; this is what cuts a child of an over-cap parent (resumed seed).
+	let caps = config.max_neurons_per_cluster.as_deref();
+	let g = match (caps, config.max_neurons_total)
 	{
-		Some(total) => crate::neuron_budget::fit_genome(&g.0, &g.1, &g.2, total, config.min_neurons),
-		None => g,
+		(None, None) => g,
+		(caps, total) => crate::neuron_budget::fit_genome_capped(&g.0, &g.1, &g.2, caps, total, config.min_neurons),
 	};
 	project_receptive_fields(g, config.receptive_fields.as_deref(), rng)
 }
@@ -426,7 +443,7 @@ fn mutate_neurons_phase(
 			let delta = rng.gen_range(-delta_max..=delta_max);
 			let new_n = (new_neurons[c] as i32 + delta)
 				.max(config.min_neurons as i32)
-				.min(config.max_neurons as i32) as usize;
+				.min(config.cluster_max_neurons(c) as i32) as usize;
 			new_neurons[c] = new_n;
 		}
 	}
@@ -1069,6 +1086,8 @@ pub struct GAConfig
 	pub crossover_bits: crate::crossover_bits::CrossoverBits,
 	/// Flow param `max_neurons_total` (see MutationConfig).
 	pub max_neurons_total: Option<usize>,
+	/// Flow param `max_neurons_per_cluster` (see MutationConfig; None = global cap).
+	pub max_neurons_per_cluster: Option<Vec<usize>>,
 	/// Flow param `max_bit_delta` (see MutationConfig; 0 = auto).
 	pub max_bit_delta: usize,
 	/// Flow param `ids_receptive_fields` (see MutationConfig; None = off).
@@ -2049,6 +2068,7 @@ fn mutate_ga(
 		total_input_bits: config.total_input_bits,
 		phase_type: config.phase_type,
 		max_neurons_total: config.max_neurons_total,
+		max_neurons_per_cluster: config.max_neurons_per_cluster.clone(),
 		max_bit_delta: config.max_bit_delta,
 		receptive_fields: config.receptive_fields.clone(),
 	};
@@ -2395,6 +2415,7 @@ mod tests
 			total_input_bits: 64,
 			phase_type: PhaseType::Bits,
 			max_neurons_total: None,
+			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
 		};
@@ -2420,6 +2441,7 @@ mod tests
 			total_input_bits: 64,
 			phase_type: phase,
 			max_neurons_total: None,
+			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
 		}
@@ -2915,3 +2937,7 @@ mod rf_tests;
 #[cfg(test)]
 #[path = "neighbor_search_knob_tests.rs"]
 mod knob_tests;
+
+#[cfg(test)]
+#[path = "neighbor_search_cap_tests.rs"]
+mod cap_tests;

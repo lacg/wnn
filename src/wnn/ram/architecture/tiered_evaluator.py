@@ -429,6 +429,7 @@ class TieredEvaluator(BaseEvaluator):
         mutable_clusters: Optional[list[int]] = None,
         phase_type: int = 0,
         max_neurons_total: Optional[int] = None,
+        max_neurons_per_cluster: Optional[list[int]] = None,
     ) -> list[ClusterGenome]:
         """
         Search for neighbor genomes above accuracy threshold, entirely in Rust.
@@ -460,6 +461,8 @@ class TieredEvaluator(BaseEvaluator):
         """
         import time
 
+        if max_neurons_per_cluster is not None:
+            raise NotImplementedError("max_neurons_per_cluster is IDS-only (IDSEvaluator)")
         # Auto-advance rotation if no explicit index
         if train_subset_idx is None:
             train_subset_idx = self.next_train_idx()
@@ -545,6 +548,7 @@ class TieredEvaluator(BaseEvaluator):
         dedupe_fill: bool = True,
         crossover_bits: str = "inherit",
         max_neurons_total: Optional[int] = None,
+        max_neurons_per_cluster: Optional[list[int]] = None,
     ) -> OffspringSearchResult:
         """
         Search for GA offspring above accuracy threshold, entirely in Rust.
@@ -583,6 +587,8 @@ class TieredEvaluator(BaseEvaluator):
         # NEURONS silently — refuse both rather than run a different GA.
         if dedupe_neurons or phase_type == 5 or crossover_bits != "inherit" or max_neurons_total is not None:
             raise NotImplementedError("ga_dedupe_neurons / ga_joint_mutation / ga_crossover_bits / max_neurons_total are IDS-only (IDSEvaluator)")
+        if max_neurons_per_cluster is not None:
+            raise NotImplementedError("max_neurons_per_cluster is IDS-only (IDSEvaluator)")
         if not population:
             return []
 

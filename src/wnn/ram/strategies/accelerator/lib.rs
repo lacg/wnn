@@ -276,6 +276,10 @@ mod multistage;
 
 #[path = "adaptation.rs"]
 mod adaptation;
+// How LM adaptation reads a ClusterStorage cell under the flow's memory mode (IDS-81).
+pub mod lm_cell_read;
+#[cfg(test)]
+mod lm_cell_read_tests;
 
 #[cfg(target_os = "macos")]
 #[path = "metal_stats.rs"]
@@ -337,6 +341,9 @@ mod ce_path_tests;
 // ids_calib_sample: search-time threshold calibration subsample (02/11/2026).
 #[cfg(all(test, target_os = "macos"))]
 mod calib_sample_tests;
+// IDS-81 swap pin: live IDS configs bit-identical across the swap (#[ignore]d).
+#[cfg(all(test, target_os = "macos"))]
+mod ids81_live_pin_tests;
 // ids_fold_rotation: per-generation K-fold re-partition; generation 0 = today's folds (ABI 30).
 #[cfg(all(test, target_os = "macos"))]
 mod ids_fold_rotation_tests;
@@ -348,6 +355,8 @@ mod receptive_fields_genesis_tests;
 mod marker_probe;
 // IDS-50: the rate < 1 neuron-sampling mask keyed on neuron identity (ABI 25).
 mod neuron_sample_key;
+// ids_neuron_cache: per-neuron held-out vote cache of the K-fold fitness (ABI 31).
+mod neuron_cache;
 #[cfg(all(test, target_os = "macos"))]
 mod sample_key_parity_tests;
 // The legacy clamped nudge trains deterministically on CPU and GPU (08/11/2026).
@@ -527,7 +536,17 @@ use pyapi::*;
 /// flag-off path is bit-identical to ABI 29 (ids_fold_rotation_tests + the Python
 /// flag-off pin). Bumped so a Python tree that sends ids_fold_rotation cannot run on
 /// a wheel without the method.
-pub const ABI_VERSION: u32 = 30;
+/// 31 (29/11/2026, IDS neuron vote cache): additive — IDSCacheWrapper.set_neuron_cache
+/// / neuron_cache_stats (flow params ids_neuron_cache + ids_neuron_cache_gb). ON: the
+/// K-fold fitness (evaluate_genomes_kfold_hybrid / _kfold_mean_hybrid, search_offspring,
+/// search_neighbors) trains only the (neuron, ordinal, fold) slots no earlier call
+/// trained and scores every genome from cached per-row bits through the production
+/// scorer — bit-identical (neuron_cache/neuron_cache_tests.rs), BINARY + vote + 2+
+/// clusters + uniform sparse bits + rate < 1 only, everything else REFUSED
+/// (neuron_cache/vote_cache_scope.rs). OFF (default) never enters the module: every
+/// flag-off path is bit-identical to ABI 30. Bumped so a Python tree that sends
+/// ids_neuron_cache cannot run on a wheel without the method.
+pub const ABI_VERSION: u32 = 31;
 
 #[pymodule]
 fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>
@@ -539,6 +558,8 @@ fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>
 	// Whole-genome neuron budget (max_neurons_total, ABI 21) — pyapi/neuron_budget_api.rs.
 	m.add_function(wrap_pyfunction!(neuron_budget_counts, m)?)?;
 	m.add_function(wrap_pyfunction!(neuron_budget_fit_genome, m)?)?;
+	// Per-cluster neuron caps (max_neurons_per_cluster) — same file.
+	m.add_function(wrap_pyfunction!(neuron_cap_fit_genome, m)?)?;
 	// Receptive fields (ids_receptive_fields, ABI 27) — pyapi/receptive_fields_api.rs.
 	m.add_function(wrap_pyfunction!(rf_project_connections, m)?)?;
 	m.add_function(wrap_pyfunction!(rf_neuron_fields, m)?)?;

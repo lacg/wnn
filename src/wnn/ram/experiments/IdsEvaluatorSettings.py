@@ -23,6 +23,8 @@ from wnn.ram.experiments.ids_param_resolution import (
 	resolve_cut_method,
 	resolve_kfold_per_gen,
 	resolve_memory_mode,
+	resolve_neuron_cache,
+	resolve_neuron_cache_gb,
 	IDS_DEFAULT_MAX_BITS,
 	resolve_offspring_folds,
 	resolve_receptive_fields,
@@ -60,6 +62,8 @@ class IdsEvaluatorSettings:
 	two_cluster_fitness_f1: str
 	offspring_folds: str
 	fold_rotation: bool
+	neuron_cache: bool
+	neuron_cache_gb: float
 	calib_sample: int
 	num_negatives: Optional[int]
 	feature_selection: str
@@ -109,6 +113,8 @@ class IdsEvaluatorSettings:
 			two_cluster_fitness_f1=resolve_two_cluster_fitness_f1(params),
 			offspring_folds=resolve_offspring_folds(params),
 			fold_rotation=resolve_fold_rotation(params),
+			neuron_cache=resolve_neuron_cache(params),
+			neuron_cache_gb=resolve_neuron_cache_gb(params),
 			calib_sample=resolve_calib_sample(params),
 			num_negatives=0 if bool(params.get("ids_suppress_negatives", False)) else None,
 			feature_selection=params.get("ids_feature_selection", "all"),

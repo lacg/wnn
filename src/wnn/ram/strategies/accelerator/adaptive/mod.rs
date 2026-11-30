@@ -60,6 +60,7 @@ pub use unit_table::{cell_weight_quarters, UnitTable};
 mod eval_single;
 pub use eval_single::*;
 mod neuron_outputs;
+mod vote_export;
 pub use neuron_outputs::NeuronOutputs;
 mod calib_sample;
 pub use calib_sample::CalibSet;
@@ -71,3 +72,5 @@ mod gating_eval;
 pub use gating_eval::*;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod axonogenesis_mode_tests;

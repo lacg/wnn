@@ -106,6 +106,11 @@ class ArchitectureConfig:
 	# (max_neurons caps each cluster). Over budget = every cluster shrinks in
 	# proportion (Rust neuron_budget.rs). None = per-cluster cap only (original).
 	max_neurons_total: int | None = None
+	# Flow param max_neurons_per_cluster (29/11/2026): cluster c's own neuron cap,
+	# used instead of max_neurons (neuron_caps.py). The Rust GA/TS operators read
+	# this list; the Python builders read the same caps as neuron_bounds_per_cluster.
+	# None = the global cap (original).
+	max_neurons_per_cluster: Optional[list[int]] = None
 	# IDS-26 (flow param ga_joint_mutation): the GA runs PhaseType.JOINT —
 	# NEURONS crossover + neurons → bits → connections mutation on every child.
 	# Chosen ONLY by this flag; _derive_phase_type's mapping is untouched.

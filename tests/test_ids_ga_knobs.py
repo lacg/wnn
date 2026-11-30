@@ -18,6 +18,7 @@ from wnn.ram.strategies.connectivity.architecture_config import ArchitectureConf
 from wnn.ram.strategies.connectivity.architecture_ga import ArchitectureGAStrategy
 from wnn.ram.strategies.optimization_dimension import PhaseType
 from wnn.ram.metrics import IDSMetrics
+from wnn.ram.strategies.connectivity.neuron_caps import cap_bounds
 
 
 class RecordingEvaluator:
@@ -34,11 +35,13 @@ class RecordingEvaluator:
 	                     tournament_size, train_subset_idx, eval_subset_idx, seed, logger, generation,
 	                     total_generations, return_best_n, mutable_clusters, phase_type, fitness_scores,
 	                     cluster_crossover_ratio, pool_shuffle_ratio, assortative_mating_ratio, dedupe_neurons,
-	                     dedupe_fill, crossover_bits="inherit", max_neurons_total=None):
+	                     dedupe_fill, crossover_bits="inherit", max_neurons_total=None,
+	                     max_neurons_per_cluster=None):
 		self.search_calls.append(dict(target_count=target_count, phase_type=phase_type,
 		                              bits_rate=bits_mutation_rate, neurons_rate=neurons_mutation_rate,
 		                              dedupe=dedupe_neurons, fill=dedupe_fill, train_idx=train_subset_idx,
-		                              crossover_bits=crossover_bits, max_neurons_total=max_neurons_total))
+		                              crossover_bits=crossover_bits, max_neurons_total=max_neurons_total,
+		                              max_neurons_per_cluster=max_neurons_per_cluster))
 		genomes = [_with_metrics(self._strategy.create_random_genome()) for _ in range(target_count)]
 		return type("R", (), {"genomes": genomes})()
 
@@ -53,13 +56,16 @@ def _with_metrics(genome):
 
 
 def _strategy(immigrant_fraction=0.0, dedupe=False, joint=False, opt=(True, True, False), fill=True,
-              crossover_bits="inherit", max_neurons_total=None, num_clusters=1):
+              crossover_bits="inherit", max_neurons_total=None, num_clusters=1,
+              max_neurons_per_cluster=None):
 	arch = ArchitectureConfig(
 		num_clusters=num_clusters, min_bits=4, max_bits=34, min_neurons=5, max_neurons=500,
 		default_bits=10, default_neurons=20, total_input_bits=32,
 		optimize_neurons=opt[0], optimize_bits=opt[1], optimize_connections=opt[2],
 		dedupe_neurons=dedupe, dedupe_fill=fill, joint_mutation=joint, crossover_bits=crossover_bits,
 		max_neurons_total=max_neurons_total,
+		max_neurons_per_cluster=max_neurons_per_cluster,
+		neuron_bounds_per_cluster=cap_bounds(max_neurons_per_cluster, 5),
 	)
 	cfg = GAConfig(population_size=10, generations=3, immigrant_fraction=immigrant_fraction, mutation_rate=0.1)
 	s = ArchitectureGAStrategy(arch_config=arch, ga_config=cfg, seed=42)
@@ -242,3 +248,36 @@ def test_immigrants_fit_the_total_budget():
 		assert all(n >= 5 for n in g.neurons_per_cluster)
 		assert len(g.bits_per_neuron) == sum(g.neurons_per_cluster)
 		assert len(g.connections) == sum(g.bits_per_neuron)
+
+
+# ---- max_neurons_per_cluster ---------------------------------------------------
+
+def test_per_cluster_caps_reach_rust_and_default_to_none():
+	s = _strategy(max_neurons_per_cluster=[500, 250], num_clusters=2)
+	s._generate_offspring(_population(s), n_needed=8, threshold=0.0, generation=0)
+	assert s._cached_evaluator.search_calls[0]["max_neurons_per_cluster"] == [500, 250]
+	s = _strategy(num_clusters=2)
+	s._generate_offspring(_population(s), n_needed=8, threshold=0.0, generation=0)
+	assert s._cached_evaluator.search_calls[0]["max_neurons_per_cluster"] is None
+
+
+def test_per_cluster_caps_refused_on_python_fallback():
+	s = _strategy(max_neurons_per_cluster=[500, 250], num_clusters=2)
+	s._cached_evaluator = None
+	with pytest.raises(NotImplementedError):
+		s._generate_offspring(_population(s), n_needed=4, threshold=0.0, generation=0)
+
+
+@pytest.mark.parametrize("caps", [[500, 250], [250, 500]])
+def test_immigrants_and_seed_mutants_stay_inside_their_cluster_cap(caps):
+	s = _strategy(max_neurons_per_cluster=caps, num_clusters=2)
+	seen = [[], []]
+	g = s.create_random_genome()
+	for _ in range(200):
+		for genome in (s.create_random_genome(), s.mutate_genome(g, 1.0)):
+			for c, n in enumerate(genome.neurons_per_cluster):
+				assert 5 <= n <= caps[c], (genome.neurons_per_cluster, caps)
+				seen[c].append(n)
+		g = s.mutate_genome(g, 1.0)
+	large = caps.index(500)
+	assert max(seen[large]) > 250, "the 500 cluster must be free to pass 250"

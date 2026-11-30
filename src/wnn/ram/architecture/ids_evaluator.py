@@ -27,6 +27,7 @@ from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 from wnn.ram.metrics import IDSMetrics, Metrics
 from wnn.ram.footprint import Footprint
 from wnn.ram.architecture.base_evaluator import BaseEvaluator, EvalResult, OffspringSearchResult
+from wnn.ram.strategies.connectivity.neuron_caps import rust_search_args
 
 
 def _compute_class_weights(labels: np.ndarray, num_classes: int, multiplier: float = 1.0) -> "list[int]":
@@ -121,6 +122,8 @@ class IDSEvaluator(BaseEvaluator):
 		reuse_cache: Optional[Any] = None,  # M2: share an existing IDSCacheWrapper instead of building one
 		calib_sample: int = 0,  # ids_calib_sample: search-threshold calibration rows (0 = every train row)
 		fold_rotation: bool = False,  # ids_fold_rotation: re-draw the K-fold partition every GA generation
+		neuron_cache: bool = False,  # ids_neuron_cache: K-fold fitness from cached per-neuron held-out bits
+		neuron_cache_gb: float = 4.0,  # ids_neuron_cache_gb: byte cap (GB) of that cache
 	):
 		if classification == "binary":
 			y_train = dataset.y_train_binary
@@ -488,6 +491,7 @@ class IDSEvaluator(BaseEvaluator):
 				f"(each part becomes one fold)"
 			)
 		self._fold_rotation = self._validated_fold_rotation(fold_rotation, k_folds, self._offspring_folds)
+		self._neuron_cache = self._enabled_neuron_cache(neuron_cache, neuron_cache_gb, k_folds)
 
 		# Phase 5 F-prep: pre-shuffled K-fold permutation. Stored alongside
 		# the existing Rust-side stratified partitioning — not yet used to
@@ -534,6 +538,41 @@ class IDSEvaluator(BaseEvaluator):
 				"ids_fold_rotation=true needs a rebuilt ram_accelerator (IDSCacheWrapper.set_fold_generation "
 				"is missing, ABI < 30). Rebuild the worker wheel and swap it at worker-idle via scripts/worker_swap.py.")
 		return True
+
+	def _enabled_neuron_cache(self, neuron_cache: bool, neuron_cache_gb: float, k_folds: int) -> bool:
+		"""ids_neuron_cache (worker ABI 31): turn the Rust K-fold neuron vote cache
+		on. Off never calls the setter (so a flow without the flag runs on any
+		wheel); on REFUSES loudly where it cannot serve — streaming, no K-fold,
+		fold rotation, receptive fields (set_receptive_fields), a stale wheel — and
+		the Rust setter refuses the rest of the scope (memory mode, write rule,
+		clusters, coverage). Called after every other cache setter."""
+		if not neuron_cache:
+			return False
+		if self._cache is None:
+			raise NotImplementedError("ids_neuron_cache=true needs the in-memory IDS cache (not the streaming path)")
+		if k_folds <= 1:
+			raise ValueError("ids_neuron_cache=true needs k_folds > 1 (it serves the K-fold fitness)")
+		if self._fold_rotation:
+			raise ValueError("ids_neuron_cache=true is refused with ids_fold_rotation=true")
+		if getattr(self._cache, "set_neuron_cache", None) is None:
+			raise RuntimeError(
+				"ids_neuron_cache=true needs a rebuilt ram_accelerator (IDSCacheWrapper.set_neuron_cache "
+				"is missing, ABI < 31). Rebuild the worker wheel and swap it at worker-idle via scripts/worker_swap.py.")
+		self._cache.set_neuron_cache(True, float(neuron_cache_gb))
+		return True
+
+	@property
+	def neuron_cache(self) -> bool:
+		"""True when the K-fold fitness runs through the neuron vote cache."""
+		return self._neuron_cache
+
+	def neuron_cache_stats(self) -> Optional[dict]:
+		"""The neuron vote cache's counters (None when it is off)."""
+		if not self._neuron_cache:
+			return None
+		names = ("calls", "genomes_scored", "genomes_trained", "hits", "misses", "neurons_trained",
+			"evictions", "invalidations", "entries", "bytes")
+		return dict(zip(names, self._cache.neuron_cache_stats()))
 
 	@property
 	def fold_rotation(self) -> bool:
@@ -1474,6 +1513,7 @@ class IDSEvaluator(BaseEvaluator):
 		mutable_clusters: Optional[list[int]] = None,
 		phase_type: int = 0,
 		max_neurons_total: Optional[int] = None,
+		max_neurons_per_cluster: Optional[list[int]] = None,
 	) -> list[ClusterGenome]:
 		if train_subset_idx is None:
 			train_subset_idx = self.next_train_idx()
@@ -1515,6 +1555,8 @@ class IDSEvaluator(BaseEvaluator):
 			max_bit_delta=getattr(self, "_max_bit_delta", 0),
 			# ABI 27: ids_receptive_fields (empty when off -> the ABI-26 call).
 			**self._rf_kwargs(),
+			# max_neurons_per_cluster (empty when unset -> the pre-caps call).
+			**rust_search_args(max_neurons_per_cluster),
 		)
 
 		genomes = []
@@ -1560,6 +1602,7 @@ class IDSEvaluator(BaseEvaluator):
 		dedupe_fill: bool = True,
 		crossover_bits: str = "inherit",
 		max_neurons_total: Optional[int] = None,
+		max_neurons_per_cluster: Optional[list[int]] = None,
 	) -> OffspringSearchResult:
 		if not population:
 			return OffspringSearchResult(genomes=[], evaluated=0, viable=0)
@@ -1632,6 +1675,8 @@ class IDSEvaluator(BaseEvaluator):
 			max_bit_delta=getattr(self, "_max_bit_delta", 0),
 			# ABI 27: ids_receptive_fields (empty when off -> the ABI-26 call).
 			**self._rf_kwargs(),
+			# max_neurons_per_cluster (empty when unset -> the pre-caps call).
+			**rust_search_args(max_neurons_per_cluster),
 		)
 
 		genomes = []

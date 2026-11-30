@@ -553,7 +553,8 @@ fn train_one_genome_cpu(
 ///   evaluate_genome_hybrid's single-cluster branch).
 ///
 /// Returns None (→ caller runs the normal export path) unless EVERY genome in
-/// the batch is eligible: env gate on, single-cluster, OI + QUAD, provided
+/// the batch is eligible: env gate on, single-cluster, OI + QUAD_WEIGHTED with
+/// coverage-aware scoring off (`eval_in_place_admits`), provided
 /// connections, and individually over the batch budget. Winner saves,
 /// validation multi-threshold scoring and k-fold accumulate exports never
 /// route through here — they consume real exports via train_single_via_marker
@@ -590,12 +591,7 @@ fn try_eval_in_place_batch(
 	{
 		return None;
 	}
-	// The probe merges OI counters — only meaningful when this mode trains
-	// through them (env AND `CellMode::uses_oi_counters`).
-	// The per-flow vote writer also uses counters but bins by sign — the probe
-	// kernel only knows the QUAD OI binning, so vote keeps the export path.
-	if ram_core::cell_mode::CounterBin::for_training(cfg.write_rule, cfg.memory_mode)
-		!= Some(ram_core::cell_mode::CounterBin::Oi)
+	if !eval_in_place_admits(cfg.memory_mode, cfg.write_rule, settings.coverage_aware)
 	{
 		return None;
 	}
@@ -684,6 +680,31 @@ fn try_eval_in_place_batch(
 		out.push((g, ce, acc, f1, fpr, threshold, ms));
 	}
 	Some(out)
+}
+
+/// The mode/scorer half of the eval-in-place gate: may the probe score this
+/// configuration bit-identically to the export path?
+///
+/// - The probe merges OI counters — only meaningful when this mode trains
+///   through them (env AND `CellMode::uses_oi_counters`). The per-flow vote
+///   writer also uses counters but bins by sign — the probe kernel only knows
+///   the QUAD OI binning, so vote keeps the export path.
+/// - The probe READS as QUAD_WEIGHTED (`wnn_quad_weight_x4`). QUAD_BINARY and
+///   QSR share the OI trainer but read differently (threshold / seeded coin),
+///   so they keep the export path (IDS-81: the 13/10 gate let them through).
+/// - The probe scores a miss as WEAK_FALSE; coverage-aware scoring reads a
+///   miss as 0, so `coverage_aware` keeps the export path too (IDS-81).
+#[cfg(target_os = "macos")]
+pub(crate) fn eval_in_place_admits(
+	memory_mode: u8,
+	write_rule: ram_core::cell_mode::WriteRule,
+	coverage_aware: bool,
+) -> bool
+{
+	memory_mode == ram_core::neuron_memory::QUAD_WEIGHTED
+		&& !coverage_aware
+		&& ram_core::cell_mode::CounterBin::for_training(write_rule, memory_mode)
+			== Some(ram_core::cell_mode::CounterBin::Oi)
 }
 
 /// True iff the multiplicity layer would train some genome in [start, end)
@@ -1844,6 +1865,92 @@ fn evaluate_genomes_parallel_hybrid_impl(
 	// Sort results back into genome-index order. 6-tuple: 5 metrics + per_genome_ms.
 	assemble_sorted_results(all_results, num_genomes)
 }
+
+/// Train `num_genomes` genomes exactly as `evaluate_genomes_parallel_hybrid`
+/// trains them (same budget batch size, same per-batch routing, same seed,
+/// `train_batch` itself) and hand each trained export to `sink` instead of
+/// scoring it. Exports are dropped batch by batch, so the peak is one batch.
+/// The IDS neuron vote cache trains its uncached neurons through this: the
+/// cells it harvests come from the production trainer, not a second one.
+/// Stops with `Err` on the cooperative cancel flag or the sink's error.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn train_genomes_each_export(
+	genomes_bits_flat: &[usize],
+	genomes_neurons_flat: &[usize],
+	genomes_connections_flat: &[i64],
+	num_genomes: usize,
+	num_clusters: usize,
+	train_input_bits: &ram_core::packed_bits::PackedBits,
+	train_targets: &[i64],
+	train_negatives: &[i64],
+	num_train: usize,
+	num_negatives: usize,
+	total_input_bits: usize,
+	settings: ram_core::neuron_memory::EvalSettings,
+	neuron_sample_rate: f32,
+	rng_seed: u64,
+	class_weights: Option<&[u32]>,
+	sink: &mut dyn FnMut(usize, &GenomeExport) -> Result<(), String>,
+) -> Result<(), String>
+{
+	let GenomeOffsets { bpn_offsets, conn_offsets, conn_sizes } =
+		compute_genome_offsets(genomes_bits_flat, genomes_neurons_flat, num_genomes, num_clusters);
+	let (packed_train_input, words_per_example) = ram_core::neuron_memory::pack_packed_to_u64(train_input_bits);
+	let cfg = HybridBatchConfig {
+		genomes_bits_flat,
+		genomes_neurons_flat,
+		genomes_connections_flat,
+		num_clusters,
+		total_input_bits,
+		use_provided_connections: !genomes_connections_flat.is_empty(),
+		memory_mode: settings.memory_mode,
+		write_rule: settings.write_rule(),
+		train_input_bits,
+		train_targets,
+		train_negatives,
+		num_train,
+		num_negatives,
+		empty_value: settings.empty_value,
+		neuron_sample_rate,
+		rng_seed,
+		class_weights,
+		packed_train_input,
+		words_per_example,
+		genome_bpn_offsets: &bpn_offsets,
+		conn_offsets: &conn_offsets,
+		conn_sizes: &conn_sizes,
+	};
+	let cpu_cores = rayon::current_num_threads();
+	let batch_size = std::env::var("WNN_BATCH_SIZE")
+		.ok()
+		.and_then(|s| s.parse::<usize>().ok())
+		.unwrap_or_else(|| cfg.budget_batch_size(num_genomes, cpu_cores))
+		.max(1);
+	let num_batches = num_genomes.div_ceil(batch_size);
+	for batch_idx in 0..num_batches
+	{
+		if ram_core::cancel::check_cancel()
+		{
+			return Err(TRAIN_CANCELLED.to_string());
+		}
+		let batch_start = batch_idx * batch_size;
+		let batch_end = (batch_start + batch_size).min(num_genomes);
+		let exports = train_batch(&cfg, batch_idx, batch_start, batch_end, batch_end - batch_start, cpu_cores, num_batches);
+		// A cancel mid-batch leaves empty exports behind: never hand them on.
+		if ram_core::cancel::check_cancel()
+		{
+			return Err(TRAIN_CANCELLED.to_string());
+		}
+		for (genome_idx, export, _) in &exports
+		{
+			sink(*genome_idx, export)?;
+		}
+	}
+	Ok(())
+}
+
+/// The error `train_genomes_each_export` stops with on the cancel flag.
+pub(crate) const TRAIN_CANCELLED: &str = "cancelled";
 
 /// Same as evaluate_genomes_parallel_hybrid but with optional threshold override.
 /// - None: train-calibrated threshold (58d57c6, current default)

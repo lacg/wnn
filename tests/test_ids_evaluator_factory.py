@@ -61,7 +61,7 @@ def test_flat_binary_matches_the_worker(captured):
 	common = dict(classification="binary", empty_value=0.0, memory_mode=2, seed=20419, run_seed=20419,
 		coverage_aware=False, write_rule="lattice", vote_share=None, two_cluster_fitness_f1="macro", offspring_folds="all", num_negatives=None, neuron_sample_rate=1.0, balance_classes=True,
 		single_cluster=True, undersample_majority=False, flip_labels=False, class_weight_multiplier=1.0,
-		calib_sample=0, fold_rotation=False)
+		calib_sample=0, fold_rotation=False, neuron_cache=False, neuron_cache_gb=4.0)
 	assert optimizer.args == {**common, "dataset": optimizer.args["dataset"], "num_parts": 5, "k_folds": 5,
 		"kfold_per_gen": 5, "reuse_cache": None}
 	assert test.args == {**common, "dataset": optimizer.args["dataset"], "num_parts": 1, "k_folds": 1,
@@ -88,6 +88,24 @@ def test_fold_rotation_reaches_the_optimizer_only(captured):
 def test_fold_rotation_refused_on_hierarchical(captured):
 	with pytest.raises(NotImplementedError, match="flat classification only"):
 		IdsEvaluatorFactory(lambda m: None).create({**SR1, "ids_classification": "hierarchical", "ids_fold_rotation": True})
+
+
+VOTE_K2 = {**SR1, "ids_single_cluster": False, "memory_mode": "BINARY", "ids_write_rule": "vote",
+	"ids_vote_share": 0.02, "neuron_sample_rate": 0.25, "balance_classes": False,
+	"min_bits": 80, "max_bits": 80, "bits_grid": [80]}
+
+
+def test_neuron_cache_reaches_the_optimizer_only(captured):
+	"""ids_neuron_cache serves the SEARCH's K-fold fitness: the optimizer evaluator
+	turns it on; the test evaluator (no K-fold call) never does."""
+	optimizer, test = IdsEvaluatorFactory(lambda m: None).create({**VOTE_K2, "ids_neuron_cache": True, "ids_neuron_cache_gb": 2})
+	assert (optimizer.args["neuron_cache"], optimizer.args["neuron_cache_gb"]) == (True, 2.0)
+	assert test.args["neuron_cache"] is False
+
+
+def test_neuron_cache_refused_on_hierarchical(captured):
+	with pytest.raises(ValueError, match="hierarchical classification is not plumbed"):
+		IdsEvaluatorFactory(lambda m: None).create({**VOTE_K2, "ids_classification": "hierarchical", "ids_neuron_cache": True})
 
 
 def test_settings_defaults_are_the_workers():

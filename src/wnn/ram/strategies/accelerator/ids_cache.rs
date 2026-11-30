@@ -120,6 +120,12 @@ pub struct IDSCache
 	/// bit-identical). Validation paths (full train/eval) never read it.
 	calib: CalibConfig,
 
+	/// Per-neuron held-out vote cache of the K-fold fitness path (flow param
+	/// `ids_neuron_cache`, via set_neuron_cache; worker ABI 31). None (the
+	/// default) = every K-fold call trains every genome, bit-exact today's
+	/// path. Owned here: the cached bits are of THIS cache's rows and folds.
+	neuron_cache: Option<std::sync::Mutex<crate::neuron_cache::NeuronVoteCache>>,
+
 	// Live progress for observer thread
 	pub live_progress: Arc<RwLock<Option<LiveProgress>>>,
 }
@@ -506,6 +512,7 @@ impl IDSCache
 			write_vote: None,
 			fitness_attack_f1: false,
 			calib: CalibConfig::default(),
+			neuron_cache: None,
 		}
 	}
 
@@ -755,6 +762,88 @@ impl IDSCache
 		true
 	}
 
+	// ── Neuron vote cache (ids_neuron_cache) ───────────────────────────
+
+	/// Turn the K-fold neuron vote cache on with a `max_bytes` cap
+	/// (`Some`) or off (`None`, dropping what it holds). Turning it on
+	/// REFUSES a configuration outside the proven scope
+	/// (`neuron_cache::VoteCacheScope`): call it after the mode / write-rule /
+	/// coverage setters. Re-enabling with the same cap keeps the entries.
+	pub fn set_neuron_cache(&mut self, max_bytes: Option<usize>) -> Result<(), String>
+	{
+		let Some(cap) = max_bytes
+		else
+		{
+			self.neuron_cache = None;
+			return Ok(());
+		};
+		crate::neuron_cache::VoteCacheScope::cache(self)?;
+		let same_cap = self.neuron_cache.as_ref().and_then(|m| m.lock().ok()).is_some_and(|c| c.cap_bytes() == cap);
+		if !same_cap
+		{
+			self.neuron_cache = Some(std::sync::Mutex::new(crate::neuron_cache::NeuronVoteCache::new(cap)));
+		}
+		Ok(())
+	}
+
+	/// Why a K-fold call with these genomes would be refused by the neuron
+	/// vote cache; `Ok` when the cache is off or the call is in scope. The
+	/// PyO3 entry points ask first, so a refusal is a ValueError there.
+	pub fn neuron_cache_admits(
+		&self,
+		genomes_bits_flat: &[usize],
+		genomes_neurons_flat: &[usize],
+		genomes_connections_flat: &[i64],
+		num_genomes: usize,
+		neuron_sample_rate: f32,
+	) -> Result<(), String>
+	{
+		if self.neuron_cache.is_none()
+		{
+			return Ok(());
+		}
+		crate::neuron_cache::VoteCacheScope::cache(self)?;
+		let genomes = ram_core::super_genome::FlatGenome::split_batch(
+			genomes_bits_flat,
+			genomes_neurons_flat,
+			genomes_connections_flat,
+			num_genomes,
+			self.num_genome_clusters,
+		);
+		crate::neuron_cache::VoteCacheScope::call(&genomes, neuron_sample_rate)
+	}
+
+	/// True when the neuron vote cache is on.
+	pub fn neuron_cache_enabled(&self) -> bool
+	{
+		self.neuron_cache.is_some()
+	}
+
+	/// The neuron vote cache's counters; None when it is off.
+	pub fn neuron_cache_stats(&self) -> Option<crate::neuron_cache::VoteCacheStats>
+	{
+		self.neuron_cache.as_ref().and_then(|m| m.lock().ok()).map(|c| c.stats())
+	}
+
+	/// Seed of the fold partition currently held.
+	pub(crate) fn fold_seed(&self) -> u64
+	{
+		self.fold_seed
+	}
+
+	/// True when the held partition is not the construction-time one
+	/// (`ids_fold_rotation` at a generation > 0).
+	pub(crate) fn fold_rotated(&self) -> bool
+	{
+		self.fold_seed != self.fold_base_seed
+	}
+
+	/// Targets of fold `idx`'s rows, in fold order.
+	pub(crate) fn fold_targets(&self, idx: usize) -> &[i64]
+	{
+		&self.train_folds[idx].targets
+	}
+
 	// ── Accessors ──────────────────────────────────────────────────────
 
 	pub fn next_train_idx(&mut self) -> usize
@@ -785,7 +874,7 @@ impl IDSCache
 	}
 
 	/// `kfold_train_set` plus its row list (see train_subset_with_rows).
-	fn kfold_train_set_with_rows(&self, held_out: usize) -> (crate::ids_fold::IDSFold, IDSSubset)
+	pub(crate) fn kfold_train_set_with_rows(&self, held_out: usize) -> (crate::ids_fold::IDSFold, IDSSubset)
 	{
 		let others = self.train_folds.iter().enumerate().filter(move |(i, _)| *i != held_out).map(|(_, f)| f);
 		let fold = crate::ids_fold::IDSFold::concat(others);
@@ -943,7 +1032,86 @@ pub fn evaluate_genomes_ids_cached_hybrid(
 /// Merges all subsets except `held_out_fold` for training, uses the held-out
 /// fold as the eval set. This gives a more robust estimate of F1/FPR since
 /// every example eventually serves as both train and eval.
+///
+/// `Err` only with the neuron vote cache ON (`ids_neuron_cache`): a call or
+/// genome outside its proven scope is REFUSED — never scored by a silent
+/// uncached fallback, never a panic. With the cache off this is always `Ok`
+/// and the body is today's path. Every production caller (the PyO3 entry
+/// points and the Rust search closures) goes through this form.
+pub fn try_evaluate_genomes_ids_kfold_hybrid(
+	cache: &IDSCache,
+	genomes_bits_flat: &[usize],
+	genomes_neurons_flat: &[usize],
+	genomes_connections_flat: &[i64],
+	num_genomes: usize,
+	held_out_fold: usize,
+	empty_value: f32,
+	neuron_sample_rate: f32,
+	rng_seed: u64,
+) -> Result<Vec<(f64, f64, f64, f64, f64, u32)>, String>
+{
+	// ids_neuron_cache: train only the neurons no earlier call trained, score
+	// from cached bits (bit-identical; out-of-scope calls are an `Err`).
+	if let Some(store) = cache.neuron_cache.as_ref()
+	{
+		return crate::neuron_cache::evaluate_kfold_cached(
+			cache,
+			store,
+			genomes_bits_flat,
+			genomes_neurons_flat,
+			genomes_connections_flat,
+			num_genomes,
+			held_out_fold,
+			empty_value,
+			neuron_sample_rate,
+			rng_seed,
+		);
+	}
+	Ok(evaluate_genomes_ids_kfold_uncached(
+		cache,
+		genomes_bits_flat,
+		genomes_neurons_flat,
+		genomes_connections_flat,
+		num_genomes,
+		held_out_fold,
+		empty_value,
+		neuron_sample_rate,
+		rng_seed,
+	))
+}
+
+/// `try_evaluate_genomes_ids_kfold_hybrid` for the Rust tests (cache-off
+/// callers, and cache-on callers whose genomes are in scope by construction).
+#[cfg(test)]
 pub fn evaluate_genomes_ids_kfold_hybrid(
+	cache: &IDSCache,
+	genomes_bits_flat: &[usize],
+	genomes_neurons_flat: &[usize],
+	genomes_connections_flat: &[i64],
+	num_genomes: usize,
+	held_out_fold: usize,
+	empty_value: f32,
+	neuron_sample_rate: f32,
+	rng_seed: u64,
+) -> Vec<(f64, f64, f64, f64, f64, u32)>
+{
+	try_evaluate_genomes_ids_kfold_hybrid(
+		cache,
+		genomes_bits_flat,
+		genomes_neurons_flat,
+		genomes_connections_flat,
+		num_genomes,
+		held_out_fold,
+		empty_value,
+		neuron_sample_rate,
+		rng_seed,
+	)
+	.expect("in-scope K-fold call")
+}
+
+/// The uncached K-fold evaluation: train every genome on the other folds,
+/// score the held-out one.
+fn evaluate_genomes_ids_kfold_uncached(
 	cache: &IDSCache,
 	genomes_bits_flat: &[usize],
 	genomes_neurons_flat: &[usize],
@@ -1002,6 +1170,51 @@ pub fn evaluate_genomes_ids_kfold_hybrid(
 /// Rust-bred offspring, immigrants, TS neighbours) under
 /// `ids_offspring_folds="all"` — before 16/10/2026 offspring and immigrants were
 /// scored on ONE phase-fixed fold while the rest of the pool had the mean.
+/// `Err` as `try_evaluate_genomes_ids_kfold_hybrid` (neuron vote cache refusals).
+pub fn try_evaluate_genomes_ids_kfold_mean_hybrid(
+	cache: &IDSCache,
+	genomes_bits_flat: &[usize],
+	genomes_neurons_flat: &[usize],
+	genomes_connections_flat: &[i64],
+	num_genomes: usize,
+	folds: &[usize],
+	empty_value: f32,
+	neuron_sample_rate: f32,
+	rng_seed: u64,
+) -> Result<Vec<(f64, f64, f64, f64, f64, u32)>, String>
+{
+	assert!(!folds.is_empty(), "evaluate_genomes_ids_kfold_mean_hybrid: no folds");
+	let mut acc = vec![(0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64, 0u32); num_genomes];
+	for &fold in folds
+	{
+		let per_fold = try_evaluate_genomes_ids_kfold_hybrid(
+			cache,
+			genomes_bits_flat,
+			genomes_neurons_flat,
+			genomes_connections_flat,
+			num_genomes,
+			fold,
+			empty_value,
+			neuron_sample_rate,
+			rng_seed,
+		)?;
+		for (a, (ce, ac, f1, fpr, thr, ms)) in acc.iter_mut().zip(per_fold)
+		{
+			a.0 += ce;
+			a.1 += ac;
+			a.2 += f1;
+			a.3 += fpr;
+			a.4 += thr;
+			a.5 = a.5.saturating_add(ms);
+		}
+	}
+	let n = folds.len() as f64;
+	Ok(acc.into_iter().map(|(ce, ac, f1, fpr, thr, ms)| (ce / n, ac / n, f1 / n, fpr / n, thr / n, ms)).collect())
+}
+
+/// `try_evaluate_genomes_ids_kfold_mean_hybrid` for the Rust tests (see
+/// `evaluate_genomes_ids_kfold_hybrid`).
+#[cfg(test)]
 pub fn evaluate_genomes_ids_kfold_mean_hybrid(
 	cache: &IDSCache,
 	genomes_bits_flat: &[usize],
@@ -1014,33 +1227,18 @@ pub fn evaluate_genomes_ids_kfold_mean_hybrid(
 	rng_seed: u64,
 ) -> Vec<(f64, f64, f64, f64, f64, u32)>
 {
-	assert!(!folds.is_empty(), "evaluate_genomes_ids_kfold_mean_hybrid: no folds");
-	let mut acc = vec![(0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64, 0u32); num_genomes];
-	for &fold in folds
-	{
-		let per_fold = evaluate_genomes_ids_kfold_hybrid(
-			cache,
-			genomes_bits_flat,
-			genomes_neurons_flat,
-			genomes_connections_flat,
-			num_genomes,
-			fold,
-			empty_value,
-			neuron_sample_rate,
-			rng_seed,
-		);
-		for (a, (ce, ac, f1, fpr, thr, ms)) in acc.iter_mut().zip(per_fold)
-		{
-			a.0 += ce;
-			a.1 += ac;
-			a.2 += f1;
-			a.3 += fpr;
-			a.4 += thr;
-			a.5 = a.5.saturating_add(ms);
-		}
-	}
-	let n = folds.len() as f64;
-	acc.into_iter().map(|(ce, ac, f1, fpr, thr, ms)| (ce / n, ac / n, f1 / n, fpr / n, thr / n, ms)).collect()
+	try_evaluate_genomes_ids_kfold_mean_hybrid(
+		cache,
+		genomes_bits_flat,
+		genomes_neurons_flat,
+		genomes_connections_flat,
+		num_genomes,
+		folds,
+		empty_value,
+		neuron_sample_rate,
+		rng_seed,
+	)
+	.expect("in-scope K-fold call")
 }
 
 /// Evaluate genomes using full cached IDS data (for final evaluation).

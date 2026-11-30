@@ -136,6 +136,7 @@ fn search_neighbors_satisfies_the_budget()
 			total_input_bits: 200,
 			phase_type: phase,
 			max_neurons_total: None,
+			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: Some(rfs.clone()),
 		};

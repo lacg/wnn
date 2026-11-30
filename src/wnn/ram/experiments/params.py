@@ -56,6 +56,22 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# fitness_aggregation="desirability". Steers the search only (not in the
 	# test-cache key).
 	"ids_fold_rotation",
+	# ids_neuron_cache (29/11/2026, worker ABI 31): bool, default false (today's
+	# path, bit-identical). true = the K-fold GA fitness keeps, per (neuron,
+	# occurrence ordinal, fold), one bit per held-out row and trains only the
+	# neurons no earlier call trained; every genome is scored from those bits by
+	# the production scorer — SAME results, fewer train dispatches. Refused (never
+	# a silent uncached run) outside the proven scope: memory_mode BINARY,
+	# ids_write_rule="vote", 2+ clusters, flat classification, in-memory storage,
+	# ids_k_folds > 1, neuron_sample_rate < 1, no coverage-aware scoring / fold
+	# rotation / receptive fields, and ONE sparse bit width for the whole flow:
+	# min_bits == max_bits > 12, bits_grid = [that width], no optimize_bits or
+	# genesis experiment (ga_joint_mutation / a blending ga_crossover_bits are fine
+	# at one width). Steers nothing (not in the test-cache key).
+	"ids_neuron_cache",
+	# ids_neuron_cache_gb: float GB, default 4.0 — byte cap of the cached bits
+	# (least-recently-used entries dropped past it). Only with ids_neuron_cache.
+	"ids_neuron_cache_gb",
 	# ids_calib_sample (02/11/2026, worker ABI 24): int rows. The single-cluster
 	# binary SEARCH fitness calibrates each genome x fold decision threshold on a
 	# FIXED stratified subsample of the fold's train rows (by target and, where
@@ -92,6 +108,13 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# all clusters (max_neurons caps each cluster). Over-budget grid cells are excluded;
 	# GA/TS genomes shrink every cluster in proportion (Rust neuron_budget.rs).
 	"max_neurons_total",
+	# max_neurons_per_cluster (list[int], default None): one neuron cap per cluster
+	# (cluster 0 first) used instead of max_neurons by the grid, GA, TS and SA;
+	# min_neurons stays global, max_neurons_total still applies on top. Validated
+	# (one cap per cluster, min_neurons <= cap <= max_neurons, max(caps) ==
+	# max_neurons); refused with neurons_grid / ids_tier_sizing. Rule + grid
+	# shapes: wnn/ram/strategies/connectivity/neuron_caps.py.
+	"max_neurons_per_cluster",
 	"adaptation_iterations", "genesis_mode", "start_from_experiment",
 	# Fitness
 	"fitness_calculator", "fitness_percentile", "min_accuracy_floor",

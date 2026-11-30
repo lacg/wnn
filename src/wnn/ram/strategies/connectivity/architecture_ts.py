@@ -223,6 +223,7 @@ class ArchitectureTSStrategy(ArchitectureStrategyMixin, GenericTSStrategy['Clust
 				mutable_clusters=arch_cfg.mutable_clusters,
 				phase_type=int(self._phase_type),
 				max_neurons_total=arch_cfg.max_neurons_total,
+				max_neurons_per_cluster=arch_cfg.max_neurons_per_cluster,
 			)
 
 			# Convert to (genome, Metrics) tuples, rank by fitness, return best n_neighbors
@@ -341,6 +342,7 @@ class ArchitectureTSStrategy(ArchitectureStrategyMixin, GenericTSStrategy['Clust
 				generation=iteration,
 				total_generations=cfg.iterations,
 				max_neurons_total=arch_cfg.max_neurons_total,
+				max_neurons_per_cluster=arch_cfg.max_neurons_per_cluster,
 			)
 		finally:
 			if hasattr(evaluator, 'set_progress_callback'):

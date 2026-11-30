@@ -413,6 +413,53 @@ impl IDSCacheWrapper
 		self.inner.calib_sample()
 	}
 
+	/// K-fold neuron vote cache (29/11/2026, worker ABI 31; flow params
+	/// `ids_neuron_cache` + `ids_neuron_cache_gb`). ON: every K-fold fitness
+	/// call of this cache (evaluate_genomes_kfold_hybrid / _kfold_mean_hybrid,
+	/// search_offspring, search_neighbors with train_folds) trains only the
+	/// (neuron, ordinal, fold) slots no earlier call trained and scores each
+	/// genome from cached per-row bits — bit-identical results. `max_gb` caps
+	/// the cached bits (least-recently-used entries are dropped past it).
+	/// OFF (the default; `enabled=False` also drops the entries) is today's
+	/// path. Turning it ON outside the proven scope raises ValueError (BINARY
+	/// + ids_write_rule="vote" + 2+ clusters, no coverage-aware scoring, no
+	/// fold rotation): call it after set_memory_mode / set_write_rule /
+	/// set_coverage_aware. Out-of-scope CALLS (rate >= 1, mixed or dense bit
+	/// widths, receptive fields) raise too — never a silent uncached run.
+	#[pyo3(signature = (enabled, max_gb=4.0))]
+	fn set_neuron_cache(&mut self, enabled: bool, max_gb: f64) -> PyResult<()>
+	{
+		if enabled && !(max_gb.is_finite() && max_gb > 0.0)
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err(format!(
+				"ids_neuron_cache_gb={max_gb} must be a positive number of GB"
+			)));
+		}
+		let cap = enabled.then(|| (max_gb * 1e9) as usize);
+		self.inner.set_neuron_cache(cap).map_err(pyo3::exceptions::PyValueError::new_err)
+	}
+
+	/// The neuron vote cache's counters, None when it is off: (calls,
+	/// genomes_scored, genomes_trained, hits, misses, neurons_trained,
+	/// evictions, invalidations, entries, bytes).
+	fn neuron_cache_stats(&self) -> Option<(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64)>
+	{
+		self.inner.neuron_cache_stats().map(|s| {
+			(
+				s.calls,
+				s.genomes_scored,
+				s.genomes_trained,
+				s.hits,
+				s.misses,
+				s.neurons_trained,
+				s.evictions,
+				s.invalidations,
+				s.entries,
+				s.bytes,
+			)
+		})
+	}
+
 	/// Evaluate genomes using hybrid CPU+GPU with a specific train subset.
 	#[allow(clippy::too_many_arguments)]
 	fn evaluate_genomes_hybrid(
@@ -513,8 +560,9 @@ impl IDSCacheWrapper
 			num_genomes,
 			self.inner.num_genome_clusters(),
 		)?;
+		self.neuron_cache_guard(&genomes_bits_flat, &genomes_neurons_flat, &genomes_connections_flat, num_genomes, neuron_sample_rate, false)?;
 		py.allow_threads(|| {
-			Ok(ids_cache::evaluate_genomes_ids_kfold_hybrid(
+			ids_cache::try_evaluate_genomes_ids_kfold_hybrid(
 				&self.inner,
 				&genomes_bits_flat,
 				&genomes_neurons_flat,
@@ -524,8 +572,9 @@ impl IDSCacheWrapper
 				empty_value,
 				neuron_sample_rate,
 				rng_seed,
-			))
+			)
 		})
+		.map_err(pyo3::exceptions::PyValueError::new_err)
 	}
 
 	/// The K-fold CV mean over `folds` (`ids_cache::evaluate_genomes_ids_kfold_
@@ -554,8 +603,9 @@ impl IDSCacheWrapper
 			self.inner.num_genome_clusters(),
 		)?;
 		validate_folds(&folds, self.inner.num_parts())?;
+		self.neuron_cache_guard(&genomes_bits_flat, &genomes_neurons_flat, &genomes_connections_flat, num_genomes, neuron_sample_rate, false)?;
 		py.allow_threads(|| {
-			Ok(ids_cache::evaluate_genomes_ids_kfold_mean_hybrid(
+			ids_cache::try_evaluate_genomes_ids_kfold_mean_hybrid(
 				&self.inner,
 				&genomes_bits_flat,
 				&genomes_neurons_flat,
@@ -565,8 +615,9 @@ impl IDSCacheWrapper
 				empty_value,
 				neuron_sample_rate,
 				rng_seed,
-			))
+			)
 		})
+		.map_err(pyo3::exceptions::PyValueError::new_err)
 	}
 
 	/// Evaluate genomes with training-time adaptation (*genesis).
@@ -1061,6 +1112,7 @@ impl IDSCacheWrapper
         train_folds = None,
         neuron_sample_rate = 1.0,
         max_neurons_total = None,
+        max_neurons_per_cluster = None,
         max_bit_delta = 0,
         rf_bit_family = None,
         rf_cross = 0.2
@@ -1096,6 +1148,9 @@ impl IDSCacheWrapper
 		neuron_sample_rate: f32,
 		// ABI 21 (flow param `max_neurons_total`): whole-genome neuron cap.
 		max_neurons_total: Option<usize>,
+		// Flow param `max_neurons_per_cluster`: one neuron cap per cluster, used
+		// instead of `max_neurons`. None = the global cap (bit-identical).
+		max_neurons_per_cluster: Option<Vec<usize>>,
 		// ABI 26 (flow param `max_bit_delta`): largest BITS step; 0 = auto.
 		max_bit_delta: usize,
 		// ABI 27 (flow param `ids_receptive_fields`): bit -> family map; None = off.
@@ -1106,6 +1161,8 @@ impl IDSCacheWrapper
 		if let Some(folds) = &train_folds
 		{
 			validate_folds(folds, self.inner.num_parts())?;
+			// ids_neuron_cache: the K-fold fitness of the neighbours is cached.
+			self.neuron_cache_guard(&[], &[], &[], 0, neuron_sample_rate, rf_bit_family.is_some())?;
 		}
 		let num_clusters = base_neurons.len();
 		let total_input_bits = self.inner.total_features();
@@ -1129,11 +1186,15 @@ impl IDSCacheWrapper
 			total_input_bits,
 			phase_type: phase,
 			max_neurons_total,
+			max_neurons_per_cluster: per_cluster_caps_arg(max_neurons_per_cluster, num_clusters, min_neurons)?,
 			max_bit_delta,
 			receptive_fields: receptive_fields_arg(rf_bit_family, rf_cross, total_input_bits)?,
 		};
 
 		let lp_arc = self.inner.live_progress.clone();
+		// An evaluation the neuron vote cache refuses mid-search (an out-of-scope
+		// bred genome) lands here and becomes a ValueError below — never a panic.
+		let refusal = crate::neuron_cache::SearchRefusal::default();
 
 		let result = py.allow_threads(|| {
 			let log_path_ref = log_path.as_deref();
@@ -1144,9 +1205,9 @@ impl IDSCacheWrapper
 			               conns: &[i64],
 			               count: usize|
 			 -> Vec<(f64, f64, f64, f64)> {
-				match &train_folds
+				refusal.rows(count, || match &train_folds
 				{
-					Some(folds) => ids_cache::evaluate_genomes_ids_kfold_mean_hybrid(
+					Some(folds) => ids_cache::try_evaluate_genomes_ids_kfold_mean_hybrid(
 						cache,
 						bits,
 						neurons,
@@ -1157,7 +1218,7 @@ impl IDSCacheWrapper
 						neuron_sample_rate,
 						0,
 					),
-					None => ids_cache::evaluate_genomes_ids_cached_hybrid(
+					None => Ok(ids_cache::evaluate_genomes_ids_cached_hybrid(
 						cache,
 						bits,
 						neurons,
@@ -1167,11 +1228,8 @@ impl IDSCacheWrapper
 						empty_value,
 						1.0,
 						0,
-					),
-				}
-				.into_iter()
-				.map(|(ce, acc, f1, fpr, _, _)| (ce, acc, f1, fpr))
-				.collect()
+					)),
+				})
 			};
 
 			let lp_ref = Some(&lp_arc);
@@ -1236,6 +1294,10 @@ impl IDSCacheWrapper
 		{
 			*guard = None;
 		}
+		if let Some(refused) = refusal.into_refusal()
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err(refused));
+		}
 		result
 	}
 
@@ -1273,6 +1335,7 @@ impl IDSCacheWrapper
         train_folds = None,
         crossover_bits = "inherit",
         max_neurons_total = None,
+        max_neurons_per_cluster = None,
         max_bit_delta = 0,
         rf_bit_family = None,
         rf_cross = 0.2
@@ -1329,6 +1392,9 @@ impl IDSCacheWrapper
 		// ABI 21 (flow param `max_neurons_total`): cap on the genome's SUM of
 		// neurons, enforced on every offspring (None = per-cluster cap only).
 		max_neurons_total: Option<usize>,
+		// Flow param `max_neurons_per_cluster`: one neuron cap per cluster, used
+		// instead of `max_neurons`. None = the global cap (bit-identical).
+		max_neurons_per_cluster: Option<Vec<usize>>,
 		// ABI 26 (flow param `max_bit_delta`): largest BITS step; 0 = auto.
 		max_bit_delta: usize,
 		// ABI 27 (flow param `ids_receptive_fields`): bit -> family map; None = off.
@@ -1344,6 +1410,8 @@ impl IDSCacheWrapper
 		{
 			validate_folds(folds, self.inner.num_parts())?;
 		}
+		// ids_neuron_cache: every offspring is scored on the K-fold path.
+		self.neuron_cache_guard(&[], &[], &[], 0, neuron_sample_rate, rf_bit_family.is_some())?;
 		let num_clusters = if !population.is_empty()
 		{
 			population[0].1.len()
@@ -1382,11 +1450,15 @@ impl IDSCacheWrapper
 			crossover_bits: ram_core::crossover_bits::CrossoverBits::parse(crossover_bits)
 				.map_err(pyo3::exceptions::PyValueError::new_err)?,
 			max_neurons_total,
+			max_neurons_per_cluster: per_cluster_caps_arg(max_neurons_per_cluster, num_clusters, min_neurons)?,
 			max_bit_delta,
 			receptive_fields: receptive_fields_arg(rf_bit_family, rf_cross, total_input_bits)?,
 		};
 
 		let lp_arc = self.inner.live_progress.clone();
+		// An evaluation the neuron vote cache refuses mid-search (an out-of-scope
+		// bred genome) lands here and becomes a ValueError below — never a panic.
+		let refusal = crate::neuron_cache::SearchRefusal::default();
 
 		let result = py.allow_threads(|| {
 			let log_path_ref = log_path.as_deref();
@@ -1408,9 +1480,9 @@ impl IDSCacheWrapper
 			               conns: &[i64],
 			               count: usize|
 			 -> Vec<(f64, f64, f64, f64)> {
-				match &train_folds
+				refusal.rows(count, || match &train_folds
 				{
-					Some(folds) => ids_cache::evaluate_genomes_ids_kfold_mean_hybrid(
+					Some(folds) => ids_cache::try_evaluate_genomes_ids_kfold_mean_hybrid(
 						cache,
 						bits,
 						neurons,
@@ -1421,7 +1493,7 @@ impl IDSCacheWrapper
 						neuron_sample_rate,
 						0,
 					),
-					None => ids_cache::evaluate_genomes_ids_kfold_hybrid(
+					None => ids_cache::try_evaluate_genomes_ids_kfold_hybrid(
 						cache,
 						bits,
 						neurons,
@@ -1432,10 +1504,7 @@ impl IDSCacheWrapper
 						neuron_sample_rate,
 						0,
 					),
-				}
-				.into_iter()
-				.map(|(ce, acc, f1, fpr, _, _)| (ce, acc, f1, fpr))
-				.collect()
+				})
 			};
 
 			let lp_ref = Some(&lp_arc);
@@ -1503,7 +1572,38 @@ impl IDSCacheWrapper
 		{
 			*guard = None;
 		}
+		if let Some(refused) = refusal.into_refusal()
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err(refused));
+		}
 		result
+	}
+}
+
+impl IDSCacheWrapper
+{
+	/// The neuron vote cache's refusal of a K-fold call as a ValueError (a
+	/// no-op when the cache is off). Zero genomes checks the cache-level scope
+	/// and the rate only — the search entry points, whose genomes are bred in
+	/// Rust (an out-of-scope bred genome is refused by its evaluation and
+	/// surfaces as a ValueError through `SearchRefusal`).
+	fn neuron_cache_guard(
+		&self,
+		genomes_bits_flat: &[usize],
+		genomes_neurons_flat: &[usize],
+		genomes_connections_flat: &[i64],
+		num_genomes: usize,
+		neuron_sample_rate: f32,
+		receptive_fields: bool,
+	) -> PyResult<()>
+	{
+		if receptive_fields && self.inner.neuron_cache_enabled()
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err("ids_neuron_cache: receptive fields are out of scope"));
+		}
+		self.inner
+			.neuron_cache_admits(genomes_bits_flat, genomes_neurons_flat, genomes_connections_flat, num_genomes, neuron_sample_rate)
+			.map_err(pyo3::exceptions::PyValueError::new_err)
 	}
 }
 

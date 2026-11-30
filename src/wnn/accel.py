@@ -162,7 +162,13 @@ import os
 #   generation; generation 0 = the fixed folds). Reached only through
 #   IDSEvaluator.begin_generation_folds when the flag is on; every flag-off path is
 #   bit-identical to ABI 29. Landed at a worker-idle swap together with this Python.
-EXPECTED_ABI = 30
+# 31 (29/11/2026, IDS neuron vote cache): additive — IDSCacheWrapper.set_neuron_cache /
+#   neuron_cache_stats (flow params ids_neuron_cache + ids_neuron_cache_gb). ON: the
+#   K-fold fitness trains only uncached (neuron, ordinal, fold) slots and scores every
+#   genome from cached held-out bits — bit-identical; out-of-scope configurations are
+#   REFUSED. Reached only through IDSEvaluator(neuron_cache=True); every flag-off path
+#   is bit-identical to ABI 30. Lands at a worker-idle swap together with this Python.
+EXPECTED_ABI = 31
 
 BUILD_HINT = (
 	"Rebuild the accelerator: cd src/wnn/ram/strategies/accelerator && "
