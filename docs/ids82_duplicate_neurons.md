@@ -1,4 +1,4 @@
-# IDS-80: duplicate neurons in the E / E500 GA genomes
+# IDS-82: duplicate neurons in the E / E500 GA genomes
 
 Read-only investigation, 30/11/2026 (approved by Luiz). No code, DB, flow or worker changes. The offline compute
 was TRAIN 5-fold CV only, run with `nice -n 15` and `RAYON_NUM_THREADS=6` beside the live worker (flow 7641).
