@@ -491,3 +491,40 @@ literature rows (context only).
 | D10 | PID row = the ported firmware position controller, AS-IS (Luiz 01/12: stock 1.1 m/s cap, ±20° clamp, no ff; source docs/papers/crazyflie_position_pid_firmware.md); the derived-outer PID kept as diagnostic | yes |
 | D11 | TT-1 MPC preview: build only behind the G0c gate | yes, gated |
 | D12 | ABI 78 (77 is CTRL-88 part 2's) | 78, or the next free number at merge |
+
+---
+
+## Amendment 1 — Stage-0 results and the tracking law (Luiz 01/12/2026: option 2)
+
+**Stage-0 probe** (`ctrl101_tests::ctrl101_stage0_probe`, cargo test only; commits 60d8cc95 + b5c681cb; nominal CF2.1,
+mocap, 40° clamp, 100 eps/T; RMSE3 m):
+
+| law | T = 15 | T = 5.5 | T = 3.5 |
+|---|---|---|---|
+| TT-0 as in §3 | 0.184 | 0.183 | 0.216 |
+| TT-0 + drag ff (k = 0.78 1/s) | 0.022 | 0.119 | 0.257 |
+| **TT-0 + drag ff + lead 0.15 s (ADOPTED)** | **0.0032** | **0.027** | **0.120** |
+| TT-0 + lead 0.15 s, no drag ff | 0.195 | 0.250 | 0.276 |
+| row B as in §3 | 0.183 | 0.183 | 0.203 |
+| row B + drag ff | 0.019 | 0.101 | 0.210 |
+
+Gates: G0a PASS (100 % at T = 15, 5.5); G0c TT-1 NOT built (0.216 < 0.36 m, and 0.120 with the adopted law); G0b
+pending the firmware PID port (D10, Phase B). Row A and LQI lose track at T ≤ 5.5 (est-fed attitude bias under
+sustained acceleration; row B's bias compensation holds).
+
+**What §3 missed:** rotor drag. The nominal plant's drag (0.78 1/s) at the T = 15 cruise speed exceeds the reference's
+peak acceleration; with ωn = 1 it becomes a ~0.18 m lag at every T. The lead only helps once drag is compensated;
+τ = 0.15 s is best at every T (a fixed inner-loop delay, ~ the motor lag).
+
+**ADOPTED tracking law (option 2):**
+- Teacher (privileged) AND the model-based rivals (row B, row A, LQI): `a_ff = a_ref(t+τ) + k_d·v_ref(t+τ)`,
+  τ = 0.15 s, k_d = the airframe rotor-drag constant (true plant for the teacher; the nominal airframe constant for
+  rivals — eq-info, not privileged). The p and v error terms stay at time t.
+- WNN: the `ar_x, ar_y` input rows read **a_ref(t+τ)**, same τ — information parity with the rivals (it is the same
+  host table read 150 steps later). This supersedes D4 for the first arm. The student's tilt-reference law (D2) uses
+  a_ref(t+τ) too, **without** a drag term (airframe constant = model; the WNN stays model-free and learns drag).
+- Firmware PID: as-is (D10), no ff, no lead.
+- Design ambiguities resolved in the probe and kept: collective ff for tilt only (a_z = 0 in n; altitude PD stays
+  additive, no double count); under the clamp n = (g + a_z)/(cos φ cos θ); metric window (t_r, t_r + 4T] half-open;
+  "nominal" = no perturbation draws (factors 1, nominal mass, noise ×1, mocap, real lag/drag), not the CTRL-83 `nom` cell.
+- ABI: tracking = controller ABI 78 (77 reserved for CTRL-88 part 2; whichever merges first takes 77).
