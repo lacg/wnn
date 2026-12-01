@@ -1511,6 +1511,7 @@ pub fn compute_neuron_and_cluster_stats_gpu(
 	num_clusters: usize,
 	config: &AdaptationConfig,
 	memory_mode: u8,
+	empty_value: f32,
 ) -> (Vec<NeuronStats>, Vec<ClusterStats>)
 {
 	let total_neurons: usize = neurons_per_cluster.iter().sum();
@@ -1569,6 +1570,7 @@ pub fn compute_neuron_and_cluster_stats_gpu(
 			&sample_indices_u32,
 			num_clusters,
 			memory_mode,
+			empty_value,
 		);
 
 	// Build NeuronStats
@@ -1576,7 +1578,8 @@ pub fn compute_neuron_and_cluster_stats_gpu(
 		.map(|n| {
 			let n_bits = bits_per_neuron[n];
 			let total_cells = 1usize << n_bits;
-			let fill_rate = filled_counts[n].min(total_cells as u32) as f32 / total_cells.max(1) as f32;
+			// usize: `total_cells as u32` is 0 at 32 bits (fill read 0).
+			let fill_rate = (filled_counts[n] as usize).min(total_cells) as f32 / total_cells.max(1) as f32;
 			let error_rate = if n_sample > 0
 			{
 				error_counts[n] as f32 / n_sample as f32
@@ -1698,10 +1701,10 @@ pub fn compute_batch_stats_gpu(
 	num_clusters_per_genome: usize,
 	config: &AdaptationConfig,
 	memory_mode: u8,
+	empty_value: f32,
 ) -> Vec<(Vec<NeuronStats>, Vec<ClusterStats>)>
 {
 	use crate::metal_stats::{BatchedClusterMeta, BatchedNeuronMeta};
-	use ram_core::neuron_memory::{EMPTY_U8, QSR, QUAD_BINARY, QUAD_WEIGHTED};
 
 	let num_genomes = genomes.len();
 	if num_genomes == 0
@@ -1722,11 +1725,8 @@ pub fn compute_batch_stats_gpu(
 		config.total_input_bits,
 	);
 
-	let empty_cell = match memory_mode
-	{
-		QUAD_BINARY | QUAD_WEIGHTED | QSR => 1u32,
-		_ => EMPTY_U8 as u32,
-	};
+	// The storage's own unwritten cell (BINARY = FALSE, not EMPTY).
+	let empty_cell = ram_core::metal_sparse::default_cell_for_mode(memory_mode);
 
 	// =========================================================================
 	// Marshal all genomes into concatenated arrays
@@ -1891,6 +1891,8 @@ pub fn compute_batch_stats_gpu(
 		total_neurons,
 		total_clusters,
 		empty_cell,
+		memory_mode,
+		empty_value,
 	);
 
 	// =========================================================================
@@ -1912,7 +1914,7 @@ pub fn compute_batch_stats_gpu(
 					let global_n = n_start + local_n;
 					let n_bits = bpn[local_n];
 					let total_cells = 1usize << n_bits;
-					let fill_rate = result.neuron_filled[global_n].min(total_cells as u32) as f32
+					let fill_rate = (result.neuron_filled[global_n] as usize).min(total_cells) as f32
 						/ total_cells.max(1) as f32;
 					let error_rate = if n_sample > 0
 					{

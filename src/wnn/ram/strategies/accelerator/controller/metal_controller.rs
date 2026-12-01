@@ -4307,8 +4307,9 @@ impl ControllerTrainer
 		num_records: usize,
 		rel_pos: &[u32],
 		combo_vals: &[u8],
-	) -> Vec<(u64, u8)>
+	) -> Result<Vec<(u64, u8)>, String>
 	{
+		plant_width_ok(sbpn)?;
 		let ncombo = combo_vals.len();
 		// ≤ one distinct addr per record × ncombo combos, 50% load.
 		let cap = ((num_records.saturating_mul(2 * ncombo)).max(16)).next_power_of_two();
@@ -4369,7 +4370,7 @@ impl ControllerTrainer
 			}
 		}
 		entries.sort_by_key(|&(k, _)| k);
-		entries
+		Ok(entries)
 	}
 
 	/// P4 (Type-1 planting): GPU split_plant_latch. Selects the latch neuron on the
@@ -4426,7 +4427,7 @@ impl ControllerTrainer
 			num_records,
 			&[tp as u32, sp as u32],
 			&combo_vals,
-		);
+		)?;
 		Ok((Some(c), entries))
 	}
 
@@ -4534,7 +4535,7 @@ impl ControllerTrainer
 				num_records,
 				&rel_pos,
 				&combo_vals,
-			));
+			)?);
 			written.push(c);
 		}
 		Ok((Some(chain), written, per_neuron))
@@ -4754,7 +4755,10 @@ impl ControllerTrainer
 		coarse_target: usize,
 	) -> Result<(usize, usize, usize, Vec<usize>), String>
 	{
-		let (_nm, _lv, n_state, _sbpn, _ob, bpf, window) = controller.gpu_dims();
+		let (_nm, _lv, n_state, sbpn, _ob, bpf, window) = controller.gpu_dims();
+		// Refuse BEFORE any plant is applied back, so the CPU-split fallback
+		// starts from an untouched controller (and fails loudly there).
+		plant_width_ok(sbpn)?;
 		let (num_features, ..) = controller.obs_params();
 		let frame_bits = num_features * bpf;
 		let sensor_window = window * frame_bits;
@@ -5066,6 +5070,23 @@ pub fn run_controller_train_parity_test() -> Vec<(String, bool, String)>
 }
 
 // Deterministic xorshift for the self-contained fixture (no Math.random in tests).
+/// State-splitting plants mask individual address bits (`1 << (sbpn-1-p)`): a
+/// raw-address operation, undefined once the state layer is wide (hashed, > 64
+/// bits) — the GPU kernel's shift then exceeds 63. Twin of the CPU assert in
+/// WnnController::split_visited_bases (WNN-3 #5).
+fn plant_width_ok(sbpn: usize) -> Result<(), String>
+{
+	if sbpn > ram_core::neuron_memory::WIDE_ADDRESS_THRESHOLD
+	{
+		return Err(format!(
+			"GPU state-splitting plant: state layer is {sbpn} bits, wider than {} (hashed address); \
+			 splitting decodes address bits",
+			ram_core::neuron_memory::WIDE_ADDRESS_THRESHOLD
+		));
+	}
+	Ok(())
+}
+
 fn xs(state: &mut u64) -> u64
 {
 	let mut x = *state;
@@ -7029,8 +7050,13 @@ pub fn run_controller_plant_latch_parity_test() -> Vec<(String, bool, String)>
 
 fn controller_plant_latch_parity_once(high_on: bool) -> Result<(usize, usize, usize), String>
 {
-	let (num_motors, levels, n_state, sbpn, obpn, bpf, window) =
-		(4usize, 8usize, 8usize, 12usize, 12usize, 4usize, 4usize);
+	controller_plant_latch_parity_at(high_on, 12)
+}
+
+fn controller_plant_latch_parity_at(high_on: bool, sbpn: usize) -> Result<(usize, usize, usize), String>
+{
+	let (num_motors, levels, n_state, obpn, bpf, window) =
+		(4usize, 8usize, 8usize, 12usize, 4usize, 4usize);
 	let num_features = 9usize;
 	let frame_bits = num_features * bpf; // 36
 	let sensor_window = window * frame_bits; // 144
@@ -8761,6 +8787,22 @@ mod tests
 	parity_sweep_test!(parity_sep_walk, run_controller_sep_walk_parity_test);
 	parity_sweep_test!(parity_accumulator, run_controller_accumulator_parity_test);
 	parity_sweep_test!(parity_plant_latch, run_controller_plant_latch_parity_test);
+
+	/// WNN-3 #5: a 72-bit (hashed) state layer is refused by the GPU planter
+	/// with Err — before the fix the kernel shifted by up to 71 and returned
+	/// garbage cells, and only the CPU reference's assert caught it.
+	#[test]
+	fn gpu_plant_refuses_wide_state_layer()
+	{
+		if ControllerTrainer::new().is_err()
+		{
+			eprintln!("skipping: no Metal device");
+			return;
+		}
+		let err = super::controller_plant_latch_parity_at(true, 72).expect_err("sbpn=72 must be refused");
+		assert!(err.contains("wider than 64"), "unexpected error: {err}");
+		assert!(super::controller_plant_latch_parity_at(true, 64).is_ok(), "64 bits is still a raw address");
+	}
 	parity_sweep_test!(
 		parity_plant_counter,
 		run_controller_plant_counter_parity_test

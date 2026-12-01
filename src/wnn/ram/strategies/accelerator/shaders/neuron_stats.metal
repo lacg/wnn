@@ -14,7 +14,6 @@ using namespace metal;
 
 // Bit-packing constants (must match neuron_memory.rs)
 
-// Quad weights for vote computation (QUAD_WEIGHTED mode)
 
 // Per-neuron metadata — describes storage layout for heterogeneous configs
 struct NeuronMeta
@@ -36,6 +35,8 @@ struct StatsParams
 	uint words_per_example; // Packed u64 words per example
 	uint num_clusters;			// Number of clusters
 	uint empty_cell_value;	// Empty cell value (2 for ternary, 1 for quad)
+	uint memory_mode;				// WNN_MODE_* — cell semantics via wnn_cell_weight
+	float empty_value;			// TERNARY EMPTY read value (wnn_cell_weight)
 };
 
 // Per-cluster metadata for Pass 2
@@ -143,7 +144,9 @@ kernel void compute_neuron_stats_kernel(
 		uint ex = sample_indices[s];
 		device const ulong *packed_row = packed_input + ex * params.words_per_example;
 
-		// Compute address
+		// Compute address. The LM ClusterStorage keys sparse cells by the
+		// u32-truncated address (`address as u32` on write/read), so the
+		// low 32 bits are exactly the stored key — no wider key exists.
 		uint address = wnn_compute_address(packed_row, my_conns, meta.bits);
 
 		// Read cell value
@@ -163,8 +166,9 @@ kernel void compute_neuron_stats_kernel(
 					ulong(address), params.empty_cell_value);
 		}
 
-		// Compute vote using quad weights (always QUAD_WEIGHTED in bitwise path)
-		float vote_val = WNN_QUAD_WEIGHTS[min(cell, 3u)];
+		// Vote through the mode's own read (twin of LmCellRead::vote →
+		// cell_to_weight); WNN_QUAD_WEIGHTS here read a TERNARY TRUE as 0.25.
+		float vote_val = wnn_cell_weight(cell, params.memory_mode, params.empty_value);
 		uchar vote = (vote_val >= 0.5f) ? 1 : 0;
 
 		// Store vote for Pass 2

@@ -571,7 +571,14 @@ use pyapi::*;
 /// combine incl. desirability) and fitness_parsimony_select (one_se / one_sd / argmax).
 /// Every pre-33 path is bit-identical. Bumped so a Python tree with a graft phase cannot
 /// run on a wheel without the methods.
-pub const ABI_VERSION: u32 = 33;
+/// 34 (01/12/2026, WNN-3 Rust fixes): neuron_budget_fit_genome / neuron_cap_fit_genome
+/// validate the genome lengths and raise ValueError (was a panic); the LM bitwise GPU
+/// adaptation stats read cells through wnn_cell_weight (mode + empty_value) with the
+/// storage's own unwritten cell, and the bitwise GPU address cap is the adaptive 128M
+/// (1 GB). IDS (QUAD_WEIGHTED / BINARY vote, ids_cache, metal_genome_eval) is
+/// bit-identical to ABI 33 (ids81 / ids86 pins); ram_core also changed (SparseTrainer
+/// weight saturation, wgpu empty-buffer pad), so both wheels are rebuilt.
+pub const ABI_VERSION: u32 = 34;
 
 #[pymodule]
 fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>

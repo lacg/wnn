@@ -204,7 +204,9 @@ impl SparseTrainer
 			}
 			Accum::Oi(maps) =>
 			{
-				let delta = if target_true { weight as i32 } else { -(weight as i32) };
+				// Saturate: `weight as i32` sign-flipped a weight ≥ 2^31 (WNN-3 #6).
+				let w = weight.min(i32::MAX as u32) as i32;
+				let delta = if target_true { w } else { -w };
 				let mut e = maps[neuron].entry(address).or_insert(OI_INITIAL);
 				*e = oi_apply_nudge(*e, delta);
 			}
@@ -535,6 +537,30 @@ mod tests
 		t.commit(&m);
 		// obs==1 with net +3 → still WEAK_TRUE (obs gates the strong bins).
 		assert_eq!(m.read_cell_or_default(0, 3), QUAD_WEAK_TRUE as u8);
+	}
+
+	/// WNN-3 #6: a vote weight ≥ 2^31 saturates instead of sign-flipping in the
+	/// OI `i32` delta — two positives at weight u32::MAX commit TRUE (own
+	/// cluster) and FALSE (the other), as weight 1 would.
+	#[test]
+	fn huge_weight_saturates_not_sign_flips()
+	{
+		let l = ClusterLayout {
+			num_clusters: 2,
+			neurons_per_cluster: 1,
+			bits_per_neuron: 2,
+		};
+		let conns = vec![0i64, 1, 0, 1];
+		let input = PackedBits::from_bool_slice(&[true, true, true, true], 2);
+		for w in [1u32, 1 << 31, u32::MAX]
+		{
+			let t = SparseTrainer::new(CellMode::QuadWeighted, l);
+			t.accumulate(&input, &conns, &[0, 0], Some(&[w, w])).unwrap();
+			let m = new_memory(CellMode::QuadWeighted, l);
+			t.commit(&m);
+			assert_eq!(m.read_cell_or_default(0, 3), QUAD_TRUE as u8, "weight {w}: own cluster");
+			assert_eq!(m.read_cell_or_default(1, 3), QUAD_FALSE as u8, "weight {w}: other cluster");
+		}
 	}
 
 	/// `read_cell_or_default` reads a miss as the mode's default cell (what the

@@ -1462,8 +1462,10 @@ pub(crate) fn train_into(
 }
 
 /// Try to compute addresses on GPU. Returns None if GPU unavailable or fails.
-/// Maximum GPU output size: 256M addresses = 1GB output buffer.
-const MAX_GPU_ADDRESSES: usize = 256_000_000;
+/// Maximum GPU output size — THE adaptive cap (u64 addresses since 28/08:
+/// 128M x 8 B = 1.0 GB). This path kept its own 256M copy when the adaptive
+/// one was halved, so its output buffer could reach 2 GB (WNN-3 #3).
+const MAX_GPU_ADDRESSES: usize = crate::adaptive::MAX_GPU_ADDRESSES;
 
 fn try_gpu_address_computation(
 	connections: &[i64],
@@ -2781,6 +2783,7 @@ pub fn evaluate_genomes_adaptive(
 								num_clusters,
 								adapt_config,
 								memory_mode,
+								empty_value,
 							)
 						}
 						None => (0..batch_size)
@@ -2860,6 +2863,7 @@ pub fn evaluate_genomes_adaptive(
 										num_clusters,
 										adapt_config,
 										memory_mode,
+										empty_value,
 									),
 									None => adaptation::compute_combined_stats(
 										&adapt_bits[i],
@@ -3293,5 +3297,18 @@ mod binary_mode_tests
 		{
 			assert_eq!(storage.read_cell(0, a), storage2.read_cell(0, a));
 		}
+	}
+}
+
+#[cfg(test)]
+mod gpu_address_cap_tests
+{
+	/// WNN-3 #3: the bitwise GPU address buffer (Vec<u64>) stays under the
+	/// same 1 GiB peak as the adaptive path — one constant, not two copies.
+	#[test]
+	fn bitwise_gpu_address_cap_is_the_adaptive_cap_and_fits_1gib()
+	{
+		assert_eq!(super::MAX_GPU_ADDRESSES, crate::adaptive::MAX_GPU_ADDRESSES);
+		assert!(super::MAX_GPU_ADDRESSES * std::mem::size_of::<u64>() <= 1 << 30);
 	}
 }

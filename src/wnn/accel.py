@@ -183,7 +183,11 @@ import os
 #   over any base combine incl. desirability) and fitness_parsimony_select (one_se /
 #   one_sd / argmax). Every pre-33 path is bit-identical. Reached only by a flow with a
 #   graft phase. Lands at a worker-idle swap AFTER the ABI-32 swap.
-EXPECTED_ABI = 33
+# 34 (01/12/2026, WNN-3 Rust fixes): neuron_budget_fit_genome / neuron_cap_fit_genome
+#   raise ValueError on mismatched genome lengths (was a Rust panic); LM bitwise GPU
+#   adaptation stats read cells through the mode's own semantics; bitwise GPU address
+#   cap 128M (1 GB). IDS live paths bit-identical to ABI 33. Lands at a worker-idle swap.
+EXPECTED_ABI = 34
 
 BUILD_HINT = (
 	"Rebuild the accelerator: cd src/wnn/ram/strategies/accelerator && "
