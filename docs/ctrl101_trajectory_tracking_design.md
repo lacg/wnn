@@ -488,6 +488,6 @@ literature rows (context only).
 | D7 | crash = `is_unstable` OR tracking error > 1.0 m | 1.0 m |
 | D8 | waypoint details: K = 6, legs 5 s, dwell 0.5 s, teacher v_max 1.0 m/s, z fixed (or ±0.25 m) | as stated, z fixed |
 | D9 | all-in tracking episodes per unit: 100 (standard) vs 20 (if rival CPU cost bites) | 100 |
-| D10 | PID row = the ported firmware position controller (needs sourcing); the derived-outer PID kept as diagnostic | yes |
+| D10 | PID row = the ported firmware position controller, AS-IS (Luiz 01/12: stock 1.1 m/s cap, ±20° clamp, no ff; source docs/papers/crazyflie_position_pid_firmware.md); the derived-outer PID kept as diagnostic | yes |
 | D11 | TT-1 MPC preview: build only behind the G0c gate | yes, gated |
 | D12 | ABI 78 (77 is CTRL-88 part 2's) | 78, or the next free number at merge |
