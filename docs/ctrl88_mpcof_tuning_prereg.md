@@ -1,8 +1,8 @@
 # CTRL-88 — tune the MPCOF rival on VAL, report it once on TEST; then the tuned MPCOF as the WNN's teacher (prereg)
 
-**Status: DRAFT (01/12/2026). Not frozen. Nothing has been run for this document.** Luiz reviews it and freezes it. The
-freeze is a commit that changes this line to `FROZEN` and records the commit hash below. No VAL number for CTRL-88 may
-exist before that commit.
+**Status: FROZEN (Luiz 01/12/2026). Nothing has been run for this document before this commit.** The freeze commit is the one that set this line (see `git log -- docs/ctrl88_mpcof_tuning_prereg.md`). No VAL number for CTRL-88 existed before it.
+
+**Decisions at freeze (Luiz 01/12):** D0 = APPROVED as written (knobs, 160-config grid, VAL set 1761778187..1761778206, §1.3 rule) with **C2 steady +0.010° and C3 pos +0.005 m KEPT**. D2 = **(a) ratio κ = T_d / 0.20** carried to the privileged teacher. D1 = **YES**: after TEST the tuned row B becomes THE comparator row (untuned stays as history). D3 = **all-in 10 s mocap per cell** (the current standard): BOTH the untuned and the tuned rows A/B/C are re-scored on the CTRL-83 panel cells under 10 s mocap; the published 2 s perfect-sensing panel stays as history only. The 0.648° in the story was measured on TEST units (CTRL-83 fd_check); the paper says so.
 
 Frozen at commit: `<none yet>`
 
