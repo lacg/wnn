@@ -20,10 +20,11 @@ only the seed changes for the fresh seeds.
 import argparse
 import json
 import sqlite3
+import ssl
 import urllib.request
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
-API = "http://localhost:3000/api/flows"
+API = "https://localhost:3000/api/flows"  # dashboard serves TLS (self-signed, local only)
 TEMPLATE_FLOW = 7591
 TUNING_HOSTS = {20421: 7591, 20422: 7592, 20423: 7593}
 FRESH_SEEDS = [20424, 20425]
@@ -67,7 +68,7 @@ def base_name(name: str, seed: int) -> str:
 
 
 def body(name: str, template: str, params: dict, experiments: list) -> dict:
-	return {"name": name, "config": {"template": template, "params": params, "experiments": experiments}}
+	return {"name": name, "config": {"template": template, "params": params}, "experiments": experiments}
 
 
 def graft_only(host_name: str, template: str, host_params: dict, seed: int, source: int, arm: str) -> dict:
@@ -93,7 +94,10 @@ def batch_later(name: str, template: str, params: dict, sources: dict) -> list:
 
 def post(b: dict) -> dict:
 	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})
-	with urllib.request.urlopen(req) as r:
+	ctx = ssl.create_default_context()
+	ctx.check_hostname = False
+	ctx.verify_mode = ssl.CERT_NONE
+	with urllib.request.urlopen(req, context=ctx) as r:
 		return json.load(r)
 
 
