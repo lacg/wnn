@@ -1,4 +1,12 @@
-# CTRL-102 — the training-horizon ladder (prereg, 01/12/2026, DRAFT — Luiz freezes)
+# CTRL-102 — the training-horizon ladder (prereg, 01/12/2026, FROZEN by Luiz 01/12)
+
+**FROZEN (Luiz 01/12/2026), scope reduced:** trajectory tracking (Plane CTRL-101) is now the main work, so ONLY the
+cheap part of the ladder flies now: (0) **h2 = one ABI-76 CONTROL re-fly of the 2 s base s1** (identical recipe, only the
+save paths move; proves the ABI-75 -> 76 training path is unchanged; read = bit/near identity vs l2bnmp_mocap s1), then
+(1) **h10 s1-s3** (`C102Q_QUEUE="2:1 10:1 10:2 10:3"`, ~15 h). h30 / h60 are DEFERRED until tracking exists (measured
+on the task that matters); h120 not planned. Decisions: the 2 s -> 10 -> 30 -> 60 ladder accepted; the treatment is
+"train on longer episodes" (one knob moves DAgger data, GA fitness, VAL stage-select, in-run TEST and calibration
+together — accepted); rule C = zero fails (base 0 on s1-s3); the memory gate and restart-from-zero risk accepted.
 
 Plane CTRL-102. Luiz, 01/12/2026: CTRL-88 table first (done, 485044b2), then THIS ladder, then CTRL-88 part 2.
 
