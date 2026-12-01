@@ -6,7 +6,7 @@
 # reorders IDS work:
 #   (a) waits until the worker is IDLE: no 'running' and no 'queued' flow in the DB and no flow_runner
 #       process, on two polls 120 s apart (the IDS-86 queue drained);
-#   (b) re-runs the graft test suites on the branch, then merges ids87-graft-transfer into the main
+#   (b) requires FULL: PASS from the detached IDS-86 full regression, re-runs the graft test suites on the branch, then merges ids87-graft-transfer into the main
 #       tree's current branch;
 #   (c) restarts the worker through scripts/worker_swap.py --auto-detect-running (no running flow ->
 #       immediate clean stop + relaunch with the old worker's WNN_*/RAYON_* env; nothing to requeue)
@@ -50,7 +50,12 @@ wait_idle() {
 }
 
 test_branch() {
-	( cd "$WT" && PYTHONPATH=$WT/src:$WT nice -n 5 "$PY" -m pytest tests/test_ids_graft_unit.py tests/test_ids_graft_e2e.py tests/test_ids_graft_flag_off.py -q ) \
+	# IDS-86 must be unchanged by the new code: the detached full-procedure regression (flow 7645 re-run on the
+	# branch vs its stored partials) has to have printed FULL: PASS (ids87_ids86_regression.py).
+	grep -q "^FULL: PASS" "$R/logs/ids/ids87/ids86_regression_full_7645.txt" 2>/dev/null \
+		|| fail "IDS-86 full regression (logs/ids/ids87/ids86_regression_full_7645.txt) is not FULL: PASS — nothing merged"
+	say "IDS-86 full regression: $(grep '^FULL:' "$R/logs/ids/ids87/ids86_regression_full_7645.txt")"
+	( cd "$WT"&& PYTHONPATH=$WT/src:$WT nice -n 5 "$PY" -m pytest tests/test_ids_graft_unit.py tests/test_ids_graft_e2e.py tests/test_ids_graft_flag_off.py -q ) \
 		> "$R/logs/ids/ids87/deploy_pytest.log" 2>&1 || fail "graft test suites fail on $BR (logs/ids/ids87/deploy_pytest.log) — nothing merged"
 	say "graft suites on $BR: $(tail -1 "$R/logs/ids/ids87/deploy_pytest.log")"
 }

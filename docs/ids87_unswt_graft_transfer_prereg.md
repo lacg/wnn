@@ -247,7 +247,9 @@ explained.
      re-run with the new code vs its stored partials (`ids86_regression_knee_*.txt`,
      `ids86_regression_full_7645.txt`):
      - knee on 7591, 7592 and 7593: **IDENTICAL** (pools, per-fold pool sizes, every CV metric, every pick);
-     - full 7645: RUNNING at commit time (its line is added when it lands).
+     - full 7645 (294 candidates × 5 folds, about 3 h while sharing the GPU with the worker): running **detached**
+       at 01/12 20:2x UTC. The deploy waiter **refuses to merge unless that log ends `FULL: PASS`**, so the code
+       cannot land on the worker without it.
 5. **L — overlap audit (information, not a gate).** Count unswt TEST rows whose feature vectors also occur in the
    unswr rows read by the IDS-85/86/86b analyses (hash join on raw features; no label, no prediction, no score). It
    sizes the §8 leakage; it does not change the protocol.
@@ -310,7 +312,8 @@ main-tree edit would reach the next IDS-86 flow mid-cohort. The code therefore l
 - At 01/12 the earliest such point is after the IDS-86 queue drains. 7654 and 7655 are full E + GA + graft flows,
   about 11 h each on unswr, so that is about 02/12 evening (my estimate, not measured), later if the IDS-86
   r20424/25 controls are queued first.
-- `scripts/ids87_deploy_waiter.sh` (detached) waits for idle, re-runs the graft suites, merges the branch into the
+- `scripts/ids87_deploy_waiter.sh` (detached) waits for idle, requires `FULL: PASS` from the IDS-86 full
+  regression, re-runs the graft suites, merges the branch into the
   main tree, and restarts the worker through `scripts/worker_swap.py --auto-detect-running`. No flow is running at
   that point, so nothing is interrupted.
 - It then verifies the new worker and `KNOWN_PARAMS`, validates the 9 bodies (dry run) and pushes.
