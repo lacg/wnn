@@ -1,23 +1,30 @@
-# IDS-87: the IDS-86 focused graft transferred to unswt (temporal_3way), preregistration (01/12/2026)
+# IDS-87b: the IDS-86 focused graft on unswt (temporal_3way) with strata re-derived on unswt TRAIN (`strata_t1`), preregistration (01/12/2026)
 
-Status: **READY-TO-FREEZE** (01/12/2026). Luiz freezes it. No IDS-87 flow is posted and no graft TEST cell is
-scored before the freezing commit. The two pre-flight blockers (§0) are resolved by Luiz's 01/12 decisions B1-a and
-B2-a. The TRAIN-only checks pass (P PASS, D completes with no refusal); the checks that score VAL/TEST (R, V) are
-specified in §4 and run after the freeze and after the B1-a/B2-a code is live on the worker.
+Status: **READY-TO-FREEZE** (IDS-87b, 01/12/2026). Luiz freezes it. No IDS-87b flow is posted and no graft TEST cell
+is scored before the freezing commit. Same TRAIN-only checks as IDS-87:
+- P: PASS;
+- D: non-baseline pick on 3/3 hosts.
+The VAL/TEST checks (R, V) run after the freeze, on the deployed B1-a/B2-a code.
 
-> **Read before freezing: check D already fixes the G outcome at n = 3.** On the 5-fold TRAIN CV the frozen
-> procedure picks **baseline** for the reporting source (best_f1) on **all three** hosts. No graft candidate beats
-> baseline CV F1 on 7600 or 7602 (0 of 39 coarse candidates); on 7601 one does, by +0.003 pp, inside one SE. The
-> CV-FPR bound is not what binds; F1 is. A baseline pick refits to the source genome itself, so G's TEST cell equals
-> E's, dF1 = 0 on 3/3 seeds and the §5 rule returns **NOT ADOPT** whatever TEST says. This is a TRAIN-side result
-> of the frozen procedure (no VAL, no TEST). Changing the procedure because of it (for example a relative FPR
-> margin, or other ranges) would be a new, TRAIN-CV-informed procedure and needs its own prereg; that design
-> question goes to experiment-design. Posting the 9 flows as frozen still records RA/RW and the 7 threshold modes,
-> but cannot change the G decision.
+> **IDS-87b supersedes the IDS-87 (strata_v1) version (Luiz 01/12, option 2).**
+>
+> With `strata_v1`, found on unswr, check D picked **baseline** on all three hosts. G would have equalled E, and the
+> rule would have returned NOT ADOPT whatever TEST said.
+>
+> IDS-87b re-derives the strata from **unswt TRAIN 5-fold CV only** (`docs/ids87b_unswt_strata.md`):
+> - the anchor patterns S (254,1), T (254,2) and U (62,1), each with its positive category;
+> - one 7-feature pool set per stratum;
+> - the widths, by the unchanged B1-a rule.
+>
+> Check D with `strata_t1` picks a graft on **3/3** hosts, each above baseline CV F1 by more than 1 SE: S48q48 +0.072,
+> S54q32 +0.121, S51q56 +0.158 pp. CV FPR goes down on all three. These are TRAIN-CV selection numbers, not results.
+>
+> The decision rule (§5) is unchanged. No unswt VAL or TEST number was read for any of this.
 
 **What is transferred.** The IDS-86 graft **procedure** (`docs/ids86_focused_graft_prereg.md` §2 + Amendment 1,
 design rev 3 `docs/ids_focused_graft_phase_design.md`), unchanged, onto the adopted unswt E winners (IDS-73 cut E,
-dedupe on, adopted 22/11). The framing is **frozen-procedure transfer, strata found on unswr**.
+dedupe on, adopted 22/11). The **strata are unswt's own**, derived on unswt TRAIN (`strata_t1`). The framing is
+**frozen procedure, strata derived on unswt TRAIN**.
 
 Vocabulary follows CLAUDE.md:
 - TRAIN = fit, including the 5-fold CV that selects the graft;
@@ -43,6 +50,12 @@ unswt number, and it rescales widths only:
 - q, the q fine step (8) and the radius (3) are **unchanged**. q counts neurons, and the unswt winners have the
   same ~250-neuron clusters as unswr (250 + 249), so the replaced fraction is the same as on IDS-86 (Σq ≤ 164 of
   249 after clipping).
+- **IDS-87b:** the same rule, applied to the `strata_t1` sources, gives:
+  - S: 74 / 219 = 0.338 (the S ladder);
+  - T: 53 / 209 = 0.254 (the T width);
+  - U: 37 / 209 = 0.177 (the T width);
+  - fine W step round(8 · 0.338) = 3.
+  The ladder is in §2.
 
 **B2. Σq exceeded the smallest cluster of some non-reporting sources.** The largest Σq is 188 (conservative). Four
 winners have a 45–49-neuron cluster: 7600 best_ce (47) and best_fpr (48 / 47), and 7602 best_ce (45) and best_fpr
@@ -63,9 +76,15 @@ winners have a 45–49-neuron cluster: 7600 best_ce (47) and best_fpr (48 / 47),
 **Claim.** The IDS-86 post-GA graft (TTL-anchored, S/T-focused neurons replacing E neurons, (W, q) chosen on
 5-fold TRAIN CV under the one-SE guard and the CV-FPR bound) makes unswt E better on TEST, paired on the same genome.
 
-The strata (`strata_v1`, unchanged):
-- S = `sttl==254 & ct_state_ttl==1` (unswt TRAIN: 33,009 rows; 11,704 Fuzzers, 7,557 benign);
-- T = `sttl==254 & ct_state_ttl==2` (unswt TRAIN: 78,859 rows; 6,035 Fuzzers, 2,735 benign).
+The strata (`strata_t1`, IDS-87b; rule and derivation in `docs/ids87b_unswt_strata.md` §1-§2, unswt TRAIN only):
+- S = `sttl==254 & ct_state_ttl==1`, Fuzzers vs benign (unswt TRAIN: 33,009 rows; 11,704 Fuzzers, 7,557 benign).
+  Features: sbytes, smeansz, ct_srv_dst, ct_dst_sport_ltm, service, dmeansz, Sintpkt.
+- T = `sttl==254 & ct_state_ttl==2`, Fuzzers vs benign (78,859 rows; 6,035 Fuzzers, 2,735 benign).
+  Features: sbytes, ct_srv_dst, ct_src_dport_ltm, ct_dst_sport_ltm, Spkts, proto, Sjit.
+- U = `sttl==62 & ct_state_ttl==1`, Analysis vs benign (16,346 rows; 551 Analysis, 1,148 benign).
+  Features: ct_dst_sport_ltm, smeansz, dur, sbytes, tcprtt, Sjit, Sintpkt.
+
+On TRAIN-CV, S holds 67 % of E's OOF errors, T 23 % and U 9 %.
 
 **Expected on TEST:** macro F1 up (direction only; no magnitude carried over from unswr, whose base rate,
 partition and encoder differ); FPR not up beyond the §5 margin.
@@ -76,20 +95,21 @@ partition and encoder differ); FPR not up beyond the §5 margin.
 
 The graft keys are the IDS-86 §2 keys **verbatim**, including Amendment 1 (the focused draw seed
 `default_rng([seed, hash(G), s, c, j, W_s])`; refusal with `undersample_majority=true`). They are imported, not
-retyped, from `scripts/ids86_queue_graft_flows.py` (`GRAFT_COMMON`, `ARMS`). The exceptions are the three width keys
-of B1-a, which `scripts/ids87_queue_graft_flows.py` derives with the §0 rule. It asserts that the rule still gives
-the ladder below (`IDS87_LADDER`):
+retyped, from `scripts/ids86_queue_graft_flows.py` (`GRAFT_COMMON`, `ARMS`). The exceptions are:
+- the IDS-87b strata keys (`T1_KEYS`): map, strata, qs and refine;
+- the three width keys of B1-a, which `scripts/ids87_queue_graft_flows.py` derives with the §0 rule. It asserts that
+  the rule still gives the ladder below (`IDS87_LADDER`).
 
 ```
-ids_graft_strata_map        strata_v1
-ids_graft_strata            ["S", "T"]
+ids_graft_strata_map        strata_t1                                     IDS-87b (IDS-87: strata_v1)
+ids_graft_strata            ["S", "T", "U"]                               IDS-87b (IDS-87: ["S", "T"])
 ids_graft_bit_rule          rfgain80_v1
-ids_graft_widths            [[22,25,27,29,31,33,36,38,40,42,45], [24]]    B1-a (IDS-86: [[80..160 step 8], [80]])
-ids_graft_qs                [[0,16,32,64,100], [0,32,64]]                 unchanged (B2-a skips Σq >= smallest cluster)
+ids_graft_widths            [[27,30,32,35,38,41,43,46,49,51,54], [20], [14]]   B1-a on the t1 sources 74 / 53 / 37 (IDS-86: [[80..160 step 8], [80]])
+ids_graft_qs                [[0,16,32,64,100], [0,32,64], [0,32]]          S, T = IDS-86 S, T; U capped at 32 (validator: largest Σq < max_neurons 250)
 ids_graft_search            coarse_fine
-ids_graft_coarse_widths     [[22,33,45], [24]]                            B1-a (IDS-86: [[80,120,160], [80]])
-ids_graft_refine            [true, false]
-ids_graft_fine_step_w       2                                             B1-a: the fine W step (IDS-86: = fine_step, 8)
+ids_graft_coarse_widths     [[27,41,54], [20], [14]]                      B1-a
+ids_graft_refine            [true, false, false]                          S refined (as IDS-86 S); T, U coarse only (as IDS-86 T)
+ids_graft_fine_step_w       3                                             B1-a: round(8 · 74/219)
 ids_graft_fine_step / _radius   8 / 3                                     the q step and radius, unchanged
 ids_graft_select            one_se
 ids_graft_fpr_margin        0.00033
@@ -101,11 +121,11 @@ ids_graft_source_flow       7600 | 7601 | 7602
 ```
 
 **Reachable widths:**
-- S: the coarse points {22, 33, 45}, plus the fine pass's ±3 steps of 2 around the coarse pick, clipped to
-  [22, 45]: {22, 24, 26, 28}, {27, 29, …, 39} and {39, 41, 43, 45}.
-- T: {24} only (T is not refined).
-- Every reachable width fits its source (S 61 bits, T 64 bits; check P).
-- Every graft neuron is ≤ 45 bits, so no cluster mixes a neuron wider than 64 bits. The ABI-32 guard is not
+- S: the coarse points {27, 41, 54}, plus the fine pass's ±3 steps of 3 around the coarse pick, clipped to
+  [27, 54]: {27, 30, 33, 36}, {32, 35, …, 50} and {45, 48, 51, 54}.
+- T: {20} only; U: {14} only (neither is refined).
+- Every reachable width fits its source (S 74 bits, T 53, U 37; check P).
+- Every graft neuron is ≤ 54 bits, so no cluster mixes a neuron wider than 64 bits. The ABI-32 guard is not
   triggered; the worker is ABI 34 anyway.
 
 As on IDS-86, `ids_graft_widths` is the ladder written out. With `coarse_fine` the search visits only the coarse
@@ -147,15 +167,18 @@ Consequences:
 **Full-TRAIN refit pools — pinned by a pre-TEST check, not reused from IDS-86.** The IDS-86 pins
 (1180d782c0bca6f9 / a6f74fe963453ab5) are unswr pools and cannot reproduce on a different split and encoder. The
 unswt pins are computed by `scripts/ids87_graft_pool_check.py` (TRAIN only), logged, and frozen by the freezing
-commit. Provisional values (01/12, identical on all three hosts; the cut-E encoder came out the same for each seed):
+commit. IDS-87b values (`strata_t1`, 01/12, identical on all three hosts; the cut-E encoder came out the same for
+each seed; `logs/ids/ids87b/graft_pool_check_t1.txt` and `ids87b_pools.py` agree):
 
 | stratum | bits (separating + anchor) | pool hash (with anchors) |
 |---|---|---|
-| S | 50 + 11 = 61 | **19a704736241a1de** |
-| T | 53 + 11 = 64 | **2ed64f6a573e852e** |
+| S | 63 + 11 = 74 | **1efdca4ec066a2ec** |
+| T | 42 + 11 = 53 | **8d8b8faba01c8438** |
+| U | 26 + 11 = 37 | **8f03f3d029351484** |
 
 A flow's refit pools must reproduce these. If they do not, the run is invalid until explained. Per-fold pools are
-logged, not pinned. If the B1 resolution changes only widths, these pins stand.
+logged, not pinned. (The superseded `strata_v1` pins on unswt were S 61 bits 19a704736241a1de, T 64 bits
+2ed64f6a573e852e.)
 
 **Report path:** as IDS-86 §2. Sources are the GA's reported winners, re-derived as `_select_test_genomes` does and
 checked against the source flow's GA `final` rows by genome hash. The pick is refit on full TRAIN with the same
@@ -191,45 +214,53 @@ RA and RW run the whole selection procedure with their own pool (procedure-level
   seed) + graft phase, as IDS-86 did for its fresh seeds. Their RA/RW controls are graft-only flows on the completed
   new hosts.
 - Pairing is exact: arm and control share the GA winner.
-- **None of r20421-23 is a tuning genome on unswt** (no unswt VAL analysis set any range), but see §8 on the strata.
+- **None of r20421-23 is a tuning genome on unswt** (no unswt VAL analysis set any range). Their TRAIN-CV OOF errors located strata_t1 (§8).
 
 **Pre-TEST checks.** All must pass before any graft TEST cell is read; any mismatch stops the protocol until
 explained.
 
-1. **P — pools and feasibility (TRAIN only). Status 01/12: PASS on the B1-a/B2-a bodies.**
-   - Script: `scripts/ids87_graft_pool_check.py`; output `logs/ids/ids87/graft_pool_check_train_b1a.txt`.
-   - It reports encoder bits, anchor bits (11), strata sizes and the full-TRAIN pools (the §2 pins, unchanged).
+1. **P — pools and feasibility (TRAIN only). Status 01/12: PASS on the IDS-87b (strata_t1) bodies.**
+   - Script: `scripts/ids87_graft_pool_check.py`; output `logs/ids/ids87b/graft_pool_check_t1.txt`.
+   - It reports encoder bits, anchor bits (11), strata sizes and the full-TRAIN pools (the §2 pins).
    - Every reachable width fits its source.
-   - Every best_f1 source keeps 39 of 39 coarse candidates, and every source keeps at least one non-baseline
+   - Every best_f1 source keeps 78 of 78 coarse candidates, and every source keeps at least one non-baseline
      candidate.
-   - Its first run on the unscaled keys failed (B1, B2): `graft_pool_check_train.txt`.
+   - History: the IDS-87 strata_v1 run is `logs/ids/ids87/graft_pool_check_train_b1a.txt` (PASS). The first run on
+     the unscaled keys failed (B1, B2): `graft_pool_check_train.txt`.
 2. **R — E re-score bit-identity on worker ABI 34** (specified, not run: it scores VAL and TEST). Re-score the three stored best_f1 winners on the deployed
    worker with no search (as `logs/ids/ids86/e_rescore_abi34.txt`). VAL `margin_val_cal` F1 must equal 92.759 /
    92.466 / 92.655; the stored TEST cells must equal F1 92.893 / 92.541 / 92.775 and FPR 3.897 / 2.962 / 3.622; the
    winners loaded by `ids_graft_source_flow` must have the stored genome hashes (27572f9b…, 350bd061…, fc599772…;
    already confirmed read-only by check P's loader). This matters more than on IDS-86: the hosts were flown on
    ABI 29 with **mixed 32–34-bit clusters**, a code path the IDS-86 re-score (uniform 80b) did not cover.
-3. **D — the full IDS-87 procedure on TRAIN CV. Status 01/12: RUN, completes for every source with no refusal.**
-   - Script: `scripts/ids87_graft_dry_run.py`, on the B1-a/B2-a branch code, for the G arm and every source.
-     VAL is dropped and TEST is replaced by two TRAIN rows.
-   - Output: `logs/ids/ids87/check_d_dry_run_G_{7600,7601,7602}.txt`. It took 82 s, 195 s and 86 s (run alongside
-     the worker; results do not depend on load).
-   - Per-fold pool sizes are S 49–54 and T 52–53.
-   - B2-a skipped 31/39 coarse candidates (14/43 fine) on the small-cluster sources and graded the rest.
+3. **D — the full IDS-87b procedure on TRAIN CV. Status 01/12: RUN; a non-baseline pick on 3/3 hosts.**
+   - Script: `scripts/ids87_graft_dry_run.py`, on the branch code, for the G arm and every source. VAL is dropped
+     and TEST is replaced by two TRAIN rows.
+   - Output: `logs/ids/ids87b/check_d_dry_run_t1_G_{7600,7601,7602}.txt`. It took 135 s, 437 s and 186 s.
+   - Table: `logs/ids/ids87b/check_d_table_t1.txt`. SE is over the 5 paired per-fold F1 differences.
+   - Per-fold pool sizes: S 63–65, T 40–44, U 22–26.
+   - B2-a skipped 63–69 of 78 coarse candidates on the four small-cluster sources and graded the rest.
 
-   | host | best_f1 source | CV F1 base | best graft candidate (CV F1, CV FPR) | pick |
+   | host | best_f1 source | CV F1 base (FPR) | pick: CV F1 (FPR), dF1 ± SE | candidates > base / > base + 1 SE |
    |---|---|---|---|---|
-   | 7600 | 27572f9b… | 94.151, FPR 8.916 | S45q16 (94.135, 8.759) — 0/39 above base | **baseline** |
-   | 7601 | 350bd061… | 94.165, FPR 9.946 | S45q16 (94.168, 9.887) — 1/39 above base, within one SE | **baseline** |
-   | 7602 | fc599772… | 94.210, FPR 9.727 | S45q16 T24q32 (94.198, 9.637) — 0/39 above base | **baseline** |
+   | 7600 | 27572f9b… | 94.151 (8.916) | **S48q48**: 94.223 (8.412), +0.072 ± 0.021 | 50 / 43 of 99 |
+   | 7601 | 350bd061… | 94.165 (9.946) | **S54q32**: 94.286 (9.537), +0.121 ± 0.027 | 43 / 39 of 99 |
+   | 7602 | fc599772… | 94.210 (9.727) | **S51q56**: 94.368 (9.039), +0.158 ± 0.019 | 43 / 40 of 99 |
 
-   - These are TRAIN CV numbers that drive the selection, not results.
-   - Non-reporting sources picked baseline, except 7600 best_ce (S37q16) and 7601 best_ce (S43q48 T24q32).
-   - Consequence: see the box under Status.
+   - These are TRAIN CV numbers that drive the selection, not results. They are the best of 99 on the folds that
+     also located the strata, so they are optimistic.
+   - Every pick is S only.
+   - Non-reporting sources picked: 7600 best_ce S35q32; 7601 best_ce S54q100 and best_acc S51q80; baseline for every
+     best_fpr and for 7602 best_ce.
+   - The strata_v1 version (IDS-87) picked baseline on 3/3: `logs/ids/ids87/check_d_dry_run_G_*.txt`.
+   - **Width confound:** every pick is at W 48–54, above strata_v1's reach (≤ 45), because the t1 S source is larger.
+     On TEST, arm RA separates focus from width + count. Information only (TRAIN CV, `logs/ids/ids87b/check_d_table_t1_RA.txt`):
+     the RA arm through the same procedure picks **baseline on 3/3**, with at most 2 of 77 candidates above base.
+     On CV the gain is therefore the focused pool, not the width.
 4. **V — graft-path parity on VAL** (as IDS-86 §4.2, `scripts/ids86_graft_parity_val.py`).
    - Production in-cluster graft vs the separate-group combination, on the 3 hosts, within float tolerance.
-   - The candidate is fixed here, because unswt has no VAL knee: **S22q16** (the first non-baseline candidate in
-     tie order).
+   - The candidate is fixed here, because unswt has no VAL knee: **S27q16** (the first S candidate in tie order;
+     the IDS-87 choice was S22q16 under strata_v1).
    - Specified, not run. It scores VAL, so it runs after the freeze, on the deployed code.
    - Because every graft neuron is ≤ 64 bits, this is the IDS-83-free path.
 6. **C — the B1-a/B2-a code leaves IDS-86 unchanged (code regression, TRAIN only). Status 01/12: see below.**
@@ -332,14 +363,14 @@ Readout order:
 
 - **Not a GA result**, and not a procedure tuned on unswt: the graft is the IDS-86 recipe (plus the B1/B2
   resolution, stated as such) applied without unswt VAL.
-- **Not "the strata generalise across splits" as a clean result**: the strata and ranges were found on unswr
-  (§8).
+- **Not "the unswr strata generalise across splits"**: IDS-87b uses unswt's own TRAIN-derived strata, and
+  `strata_v1` was not adopted for unswt (its check D picked baseline 3/3).
 - **Not that the focused bits are the active ingredient**, unless G beats RA on TEST in the same direction.
 - **No VAL number, no CV score of the pick, never the best of the TEST cells.**
 - **Not "beats XGB"** as a graft claim: E already leads XGB raw on mean F1 (92.74 vs 92.38) with FPR 3.49 vs 3.59;
   the graft claim is only G vs E, paired.
 - **No ordering of G vs E from a provisional read** (any read before all 3 seeds complete).
-- No transfer to cicids or ciciot (`strata_v1` exists only for unsw-nb15).
+- No transfer to cicids or ciciot (`strata_v1` and `strata_t1` exist only for unsw-nb15).
 
 ## 8. Selection and leakage notes
 
@@ -347,28 +378,40 @@ Readout order:
 victims and draws (seeded), the (W, q) selection (5-fold CV, one-SE, relative CV-FPR bound), the refit. The
 held-out fold never enters its own pool.
 
-**Found on unswr, frozen here (not clean for unswt TEST):**
-- the strata S and T (located from unswr VAL error decompositions, IDS-85/86), their feature sets, the anchor
-  features;
-- the width / q ranges, the 2-anchor rule and the 0.033 pp margin (set from unswr VAL, IDS-86/86b).
+**IDS-87b: the strata are derived on unswt TRAIN only (clean for unswt TEST).** The derivation is in
+`docs/ids87b_unswt_strata.md`. Every choice below was made on unswt TRAIN through 5-fold TRAIN CV, with no unswt VAL
+or TEST row in any model, threshold or count:
+- the anchor patterns S, T and U;
+- the positive categories;
+- the 7-feature set per stratum;
+- the U q cap (a validator bound, not a data choice).
 
-unswr and unswt are two partitions of the same UNSW-NB15 corpus (unswr: random_3way, 1,584,259 rows; unswt:
-temporal_3way, 257,673 rows, whose 175,341 TRAIN / 82,332 TEST+VAL sizes match the published UNSW-NB15
-training / testing sets). Some unswt TEST rows are therefore likely to have been visible to the unswr analyses that chose the rules
-(check L sizes it). The pools are re-derived per fold from unswt TRAIN, so the bits are clean; **the choice of rule
-is not**. The framing is therefore **"frozen-procedure transfer, strata found on unswr"**.
+**What IDS-87b removes.** unswr and unswt are two partitions of the same UNSW-NB15 corpus:
+- unswr: random_3way, 1,584,259 rows;
+- unswt: temporal_3way, 257,673 rows. Its 175,341 TRAIN / 82,332 TEST+VAL sizes match the published UNSW-NB15
+  training / testing sets.
 
-**Stricter alternative, NOT done:** re-derive the strata (and ranges) on unswt TRAIN only, by the IDS-85/86 error
-decomposition run on unswt 5-fold TRAIN CV out-of-fold predictions instead of VAL, freeze, then graft. That removes
-the cross-split visibility at the cost of a new analysis; it is the version to run if the transfer is to be a
-paper claim rather than an internal lever.
+So the unswr analyses that found `strata_v1` (IDS-85/86, on unswr VAL and TRAIN) very likely saw rows that sit in
+unswt TEST. Check L sizes this. IDS-87b reads no unswr row, so that row-level visibility is gone.
+
+**Still carried over from unswr, at the recipe level:**
+- the method (anchor-cell error decomposition, rfgain80, one-SE, B1-a width scaling);
+- the anchor features (sttl, ct_state_ttl, dttl). They are re-confirmed on unswt TRAIN: S, T and U hold 99.8 % of
+  E's OOF errors.
+- k = 7 features (from the unswr wide7 probe);
+- the q ranges, the 2-anchor rule and the 0.033 pp margin (IDS-86/86b).
+
+None of these carries a unswt row.
+
+**Optimism inside TRAIN.** The strata were located from the hosts' own OOF errors on the same folds the graft CV
+selects on. This inflates the pick's CV (check D), which is never reported. TEST is untouched.
 
 **Selection on CV is a best-of-many on TRAIN**; it inflates only the pick's CV score, which is never reported.
 TEST stays a single read of the refit.
 
-**Validation of the bodies (01/12, branch code, `python scripts/ids87_queue_graft_flows.py --quiet`):** 9 bodies,
-9 validated:
-- `KNOWN_PARAMS` (no unknown key; `ids_graft_fine_step_w` is registered on the branch);
+**Validation of the bodies (01/12, branch code, `python scripts/ids87_queue_graft_flows.py --quiet`, IDS-87b
+`strata_t1`, `logs/ids/ids87b/body_validation_t1.txt`):** 9 bodies, 9 validated:
+- `KNOWN_PARAMS` (no unknown key; `ids_graft_fine_step_w` and the `strata_t1` map are registered on the branch);
 - `check_graft_phase` at ABI 34 (one `graft` phase, last and only, with `ids_graft_source_flow`);
 - no non-`ids_graft_*` diff against each source flow.
 

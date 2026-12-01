@@ -199,7 +199,8 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# §5): a last phase "graft" grafts TTL-anchored, stratum-focused neurons into the GA
 	# winners, (W, q) per stratum searched on the 5-fold TRAIN CV (VAL-free), then reported
 	# through the after-graft test checkpoint. ids_graft_strata_map "off" (default — no graft
-	# object, no RNG draw, bit-identical) | "strata_v1". Every other ids_graft_* key is
+	# object, no RNG draw, bit-identical) | "strata_v1" | "strata_t1" (IDS-87b, unswt TRAIN-derived;
+	# graft_settings.STRATA_MAPS). Every other ids_graft_* key is
 	# refused with the map off. ids_graft_source_flow: graft a COMPLETED flow's GA winners
 	# (read-only; the new flow holds only the graft phase).
 	"ids_graft_strata_map", "ids_graft_strata", "ids_graft_bit_rule", "ids_graft_widths", "ids_graft_qs",

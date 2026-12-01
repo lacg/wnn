@@ -16,6 +16,9 @@ MAX_GRAFT_WIDTH = 256
 SEARCHES = ("grid", "coarse_fine")
 SELECTS = ("one_se", "one_sd", "argmax")
 POOLS = ("focused", "anchored_random", "random")
+# The registered strata maps (src/wnn/ids/graft_strata/<map>/<dataset>.json): strata_v1 = IDS-86
+# (found on unswr VAL); strata_t1 = IDS-87b (re-derived on unswt TRAIN 5-fold CV only).
+STRATA_MAPS = ("strata_v1", "strata_t1")
 COARSE_ONLY = ("ids_graft_coarse_widths", "ids_graft_refine", "ids_graft_fine_step", "ids_graft_fine_radius",
 	"ids_graft_fine_step_w")
 
@@ -49,8 +52,8 @@ class GraftSettings:
 		if map_name == "off":
 			cls._refuse_keys_without_map(params)
 			return None
-		if map_name != "strata_v1":
-			raise ValueError(f"ids_graft_strata_map={map_name!r}: expected 'off' or 'strata_v1'")
+		if map_name not in STRATA_MAPS:
+			raise ValueError(f"ids_graft_strata_map={map_name!r}: expected 'off' or one of {STRATA_MAPS} (e.g. 'strata_v1')")
 		strata = cls._strata(params, map_name)
 		s = cls._build(params, map_name, strata)
 		s._validate(params)
@@ -60,7 +63,7 @@ class GraftSettings:
 	def _refuse_keys_without_map(params: dict) -> None:
 		stray = sorted(k for k in params if k.startswith(GRAFT_PREFIX) and k != "ids_graft_strata_map")
 		if stray:
-			raise ValueError(f"{stray} need ids_graft_strata_map='strata_v1' (it is 'off')")
+			raise ValueError(f"{stray} need ids_graft_strata_map='strata_v1' or another map of {STRATA_MAPS} (it is 'off')")
 
 	@staticmethod
 	def _strata(params: dict, map_name: str) -> tuple[str, ...]:

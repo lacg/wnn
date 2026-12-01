@@ -64,7 +64,7 @@ def dataset_report(params: dict):
 	for k, st in enumerate(smap.strata):
 		member = smap.member_mask(ds, k)
 		pos, neg = smap.label_masks(ds, k)
-		print(f"stratum {st.name}: TRAIN rows {int(member.sum())}, Fuzzers {int((member & pos).sum())}, benign {int((member & neg).sum())}")
+		print(f"stratum {st.name}: TRAIN rows {int(member.sum())}, {st.positive} {int((member & pos).sum())}, benign {int((member & neg).sum())}")
 	sel = SeparatingBitSelector(smap, ds)
 	pools = sel.pools(np.arange(len(ds.y_train_binary)))
 	for k, (st, pool) in enumerate(zip(smap.strata, pools)):

@@ -141,6 +141,19 @@ def test_off_is_none_and_on_resolves():
 	assert s.pool == "focused" and s.anchor_bits == 2 and s.replace_rule == "random_lastcopy_v1"
 
 
+def test_strata_t1_resolves_three_strata():
+	"""IDS-87b: strata_t1 (unswt TRAIN-derived) is a registered map with S, T, U; strata_v1 is unchanged."""
+	from wnn.ids.graft_strata_map import GraftStrataMap
+	t1 = {"ids_graft_strata_map": "strata_t1", "ids_graft_widths": [[30], [20], [20]],
+		"ids_graft_qs": [[0, 32], [0, 32], [0, 32]], "ids_graft_fpr_margin": 0.00033}
+	s = _resolve(t1)
+	assert s.strata_map == "strata_t1" and s.strata == ("S", "T", "U")
+	m = GraftStrataMap.load("strata_t1", "unsw-nb15")
+	assert m.anchor_features == ("sttl", "ct_state_ttl", "dttl")
+	assert all(len(st.feature_sets) == 1 and len(st.feature_sets[0]) == 7 for st in m.strata)
+	assert _resolve(ON).strata == ("S", "T")
+
+
 @pytest.mark.parametrize("extra, match", [
 	({"ids_graft_qs": [[0, 32]]}, "ids_graft_qs"),                                    # stray key, map off
 	({**ON, "ids_graft_strata_map": "v9"}, "strata_v1"),
