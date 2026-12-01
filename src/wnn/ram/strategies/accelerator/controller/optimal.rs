@@ -1821,6 +1821,16 @@ impl AttitudeMpcOfRs
 		}
 	}
 
+	/// PROBE ONLY (CTRL-88): the cascade law's MPC stage weights. Refused without it.
+	pub(crate) fn set_ctbr_mpc_weights(&mut self, w: crate::ctbr_axis_mpc::AxisWeights) -> Result<(), String>
+	{
+		match self.ctbr.as_mut()
+		{
+			Some(c) => c.set_weights(w),
+			None => Err("set_ctbr_mpc_weights: this mpcof has no cascade law attached".into()),
+		}
+	}
+
 	fn ctbr_active(&self) -> Option<&crate::ctbr_mpcof::CtbrMpcOf>
 	{
 		self.ctbr.as_deref().filter(|c| c.active())
@@ -2457,6 +2467,16 @@ impl Teacher
 		{
 			Teacher::MpcOf(m) => m.set_ctbr_observer_gain(l),
 			_ => Err("set_ctbr_observer_gain: only the mpcof cascade teacher has the offset-free observer".into()),
+		}
+	}
+
+	/// PROBE ONLY (CTRL-88): the MPCOF cascade's MPC stage weights; every other teacher is refused.
+	pub(crate) fn set_ctbr_mpc_weights(&mut self, w: crate::ctbr_axis_mpc::AxisWeights) -> Result<(), String>
+	{
+		match self
+		{
+			Teacher::MpcOf(m) => m.set_ctbr_mpc_weights(w),
+			_ => Err("set_ctbr_mpc_weights: only the mpcof cascade teacher has the MPC planner".into()),
 		}
 	}
 

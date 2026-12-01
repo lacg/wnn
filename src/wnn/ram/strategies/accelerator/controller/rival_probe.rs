@@ -3,6 +3,8 @@
 //!
 //!   * stage −1 — the MPCOF cascade's offset-free observer at another gain
 //!     (`observer_gain`; CascadeDhat::set_observer_gain on the TEACHER's instance only);
+//!   * CTRL-88 — the MPCOF cascade planner's stage weights (`mpc_weights`;
+//!     CtbrMpcOf::set_weights), for the VAL tuning grid of docs/ctrl88_mpcof_tuning_prereg.md;
 //!   * F1 — the est-fed MPCOF cascade with the Mahony specific-force bias compensated
 //!     (`bias_comp`): the attitude reference handed to the teacher is shifted by the
 //!     prediction of att_bias_pred::AttBiasPredictor, the student's `--obs-att-bias-pred`
@@ -112,6 +114,8 @@ use crate::axis_split::{AxisAcc, HoldPolicy};
 pub(crate) struct RivalProbe
 {
 	observer_gain: Option<f64>,
+	/// CTRL-88: the MPCOF cascade planner's stage weights (None = CTBR_MPC_WEIGHTS).
+	mpc_weights: Option<crate::ctbr_axis_mpc::AxisWeights>,
 	bias_comp: bool,
 	abp: Option<AttBiasPredictor>,
 	last_pred: [f64; 2],
@@ -147,6 +151,13 @@ impl RivalProbe
 	pub(crate) fn with_observer_gain(mut self, l: f64) -> Self
 	{
 		self.observer_gain = Some(l);
+		self
+	}
+
+	/// CTRL-88 (docs/ctrl88_mpcof_tuning_prereg.md): the planner's (q_att, q_rate, r).
+	pub(crate) fn with_mpc_weights(mut self, q_att: f64, q_rate: f64, r: f64) -> Self
+	{
+		self.mpc_weights = Some(crate::ctbr_axis_mpc::AxisWeights { q_att, q_rate, r });
 		self
 	}
 
@@ -217,6 +228,10 @@ impl RivalProbe
 		if let Some(l) = self.observer_gain
 		{
 			teacher.set_ctbr_observer_gain(l)?;
+		}
+		if let Some(w) = self.mpc_weights
+		{
+			teacher.set_ctbr_mpc_weights(w)?;
 		}
 		if self.bias_comp
 		{

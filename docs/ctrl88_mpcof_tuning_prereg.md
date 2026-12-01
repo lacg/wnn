@@ -196,9 +196,10 @@ extra cost.
    same pass, else exit 2) and tuned A/B/C.
 2. **The CTRL-83 stress panel**, diagnostic, as the story asks. These are the 14 panel cells of
    `docs/ctrl83_stress_panel_abi66.txt` (nom, wear30, mass25, lag30, lag10, noise2, wear25, wear40, mass35, lag40,
-   noise3, pay25, pay50, drop20) plus `all` at the panel's own 2 s. They are scored under the panel's own definition
-   (2 s, perfect sensing) so they line up with the published panel. Untuned and tuned A/B/C are scored in the same pass
-   on the current build; the untuned rows are re-scored rather than copied, because the panel was on ABI 66/70.
+   noise3, pay25, pay50, drop20). **Per D3 (Luiz, at freeze) they are scored under all-in 10 s mocap per cell** (the
+   current standard), not the panel's original 2 s perfect-sensing definition. Untuned and tuned A/B/C are scored in
+   the same pass on the current build; the untuned rows are re-scored rather than copied. The published 2 s
+   perfect-sensing panel stays as history only.
    - The tuned T_d replaces the design value in every cell. On the lag cells the plant changes while the design stays at
      T_d (D1 semantics).
    - Since 28/11 the one-factor cells are diagnostic and never reported as a robustness number. That stays true.
@@ -242,7 +243,10 @@ wheel is untouched, and `self_check` (`rival_probe_tests.rs:427`) keeps tying th
   **Budget ≤ 1.5 h wall.**
 - **TEST:** the headline is one probe pass (≈ 30 s plus the fixture). The panel is 15 cells × (fixture + two passes of
   about 10 s), ≈ 30 min. **Budget ≤ 1 h.**
-- **Resources:** CPU only, `nice -n 15`, `RAYON_NUM_THREADS=3`, a few hundred MB RSS.
+- **Resources:** CPU only, `nice -n 15`, `RAYON_NUM_THREADS=3`, a few hundred MB RSS. (As implemented, 01/12: `nice -n
+  10`, `RAYON_NUM_THREADS=6`, private `CARGO_TARGET_DIR=/Volumes/20260401-WDBlack-SN850X-2TB/cargo-target-ctrl88`, per
+  the coordinator. The VAL test also flies row A per configuration, as a diagnostic, so the §1.3 "VAL row A of the
+  winner" comes from the same pass: 480 row-scorings, none of A / C selects.)
   - It runs in the single controller slot: never beside a controller GA run, and never against the IDS worker for
     memory.
   - No running process, worker, dashboard or DB is touched.
@@ -357,8 +361,9 @@ The l2bnmp_mocap s1-s5 runs took 47-63 min each (C100Q, 01/12), so 5 runs ≈ 5 
 - **D1 (after TEST).** Does the tuned row B become THE comparator? (§1.5)
 - **D2 (at freeze).** How T_d reaches the privileged teacher: (a) ratio κ, recommended, or (b) weights and gain only.
   (§2.2)
-- **D3.** The panel re-score under the panel's own 2 s perfect-sensing definition (proposed, comparable with the
-  published panel), or under all-in 10 s mocap per cell (more current, but no published row to sit beside).
+- **D3 (DECIDED at freeze: all-in 10 s mocap per cell).** The options were the panel's own 2 s perfect-sensing
+  definition (comparable with the published panel) or all-in 10 s mocap per cell (more current, but no published row to
+  sit beside).
 
 ## 4. Out of scope
 

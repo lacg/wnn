@@ -86,6 +86,9 @@ pub(crate) struct CtbrMpcOf
 	privileged: Option<Box<crate::privileged::Governor>>,
 	/// CTRL-92: the allocator's collective shed of the last decision, held with it.
 	dc_held: f64,
+	/// CTRL-88 (PROBE ONLY): the planner's stage weights. CTBR_MPC_WEIGHTS on every
+	/// shipped path; only set_weights (the rival probe's VAL / TEST tuning) moves it.
+	weights: AxisWeights,
 }
 
 impl CtbrMpcOf
@@ -119,6 +122,7 @@ impl CtbrMpcOf
 			active: false,
 			privileged: None,
 			dc_held: 0.0,
+			weights: CTBR_MPC_WEIGHTS,
 		}
 	}
 
@@ -141,6 +145,21 @@ impl CtbrMpcOf
 		{
 			p.iter_mut().for_each(|m| m.reset());
 		}
+	}
+
+	/// PROBE ONLY (CTRL-88, docs/ctrl88_mpcof_tuning_prereg.md §1.6 R1): the planner's
+	/// stage weights (all three axes). Every planner is rebuilt lazily on the new weights;
+	/// the shipped CTBR_MPC_WEIGHTS reproduce the shipped law bit for bit.
+	pub(crate) fn set_weights(&mut self, w: AxisWeights) -> Result<(), String>
+	{
+		let ok = |x: f64| x.is_finite() && x > 0.0;
+		if !(ok(w.q_att) && ok(w.q_rate) && ok(w.r))
+		{
+			return Err(format!("CtbrMpcOf: MPC weights {w:?} must be finite and > 0"));
+		}
+		self.weights = w;
+		self.planners.clear();
+		Ok(())
 	}
 
 	/// PROBE ONLY (stage −1): the observer gain of this teacher's CascadeDhat.
@@ -267,9 +286,9 @@ impl CtbrMpcOf
 		{
 			return i;
 		}
-		let axes = self.axes;
+		let (axes, w) = (self.axes, self.weights);
 		let p = (0..3)
-			.map(|a| CtbrAxisMpc::build(&axes[a], n_o, phase, CTBR_MPC_WEIGHTS, CTBR_MPC_HORIZON, CTBR_MPC_RATE_MAX[a]))
+			.map(|a| CtbrAxisMpc::build(&axes[a], n_o, phase, w, CTBR_MPC_HORIZON, CTBR_MPC_RATE_MAX[a]))
 			.collect();
 		self.planners.push((n_o, phase, p));
 		self.planners.len() - 1

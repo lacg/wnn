@@ -19,7 +19,8 @@ import cells as C
 import rowb as R
 
 
-def write_fixture(cell, seconds, out_dir):
+def write_fixture(cell, seconds, out_dir, units=None):
+	"""units=None: the run's 35 TEST units (row B). CTRL-88 passes its VAL units (same builder, only the list differs)."""
 	import ctrl_indi_val_fixture as F
 	from score_cell import load_run
 	from wnn.control._accel import score_classical_baseline
@@ -29,7 +30,7 @@ def write_fixture(cell, seconds, out_dir):
 	fl = C.floor_of(cell)
 	n = int(a.test_episodes)
 	os.makedirs(out_dir, exist_ok=True)
-	for i, unit in enumerate(int(u) for u in a.test_seeds):
+	for i, unit in enumerate(int(u) for u in (a.test_seeds if units is None else units)):
 		if fl is None:
 			f = F._with_defaults(F._fields(a, ec, unit), score_classical_baseline)
 		else:

@@ -774,3 +774,201 @@ fn rotvec_rel_known_rotations()
 	let r = rotvec_rel([c1, s1, 0.0, 0.0], [c2, s2, 0.0, 0.0]);
 	assert!((r[0] - 0.05).abs() < 1e-6 && r[1].abs() < 1e-7 && r[2].abs() < 1e-7, "{r:?}");
 }
+
+// ---------------------------------------------------------------------------------
+// CTRL-88 (docs/ctrl88_mpcof_tuning_prereg.md, FROZEN 01/12/2026): tune the MPCOF
+// rival on VAL, report once on TEST. Knobs: design lag T_d (fixture key
+// model_motor_lag_s), the planner's q_att / q_rate (RivalProbe::with_mpc_weights,
+// r fixed at 1), the observer gain l (RivalProbe::with_observer_gain).
+// ---------------------------------------------------------------------------------
+
+/// The shipped point of the CTRL-88 grid: (T_d, q_att, q_rate, l).
+const CTRL88_SHIPPED: (f64, f64, f64, f64) = (0.20, 100.0, 0.5, 0.02);
+const CTRL88_TD: [f64; 5] = [0.05, 0.10, 0.15, 0.20, 0.25];
+const CTRL88_QATT: [f64; 4] = [50.0, 100.0, 200.0, 400.0];
+const CTRL88_QRATE: [f64; 4] = [0.125, 0.25, 0.5, 1.0];
+const CTRL88_L: [f64; 2] = [0.02, 0.05];
+
+/// Override at the shipped weights (and the shipped weights + shipped gain, the grid's
+/// shipped point) is the shipped scorer bit for bit — rows B (est + bias comp) and C
+/// (oracle); other weights move the row; non-cascade teachers and bad weights are refused.
+#[test]
+fn ctrl88_mpc_weights_override_at_shipped_is_the_shipped_scorer()
+{
+	let w = crate::ctbr_mpcof::CTBR_MPC_WEIGHTS;
+	assert_eq!((w.q_att, w.q_rate, w.r), (CTRL88_SHIPPED.1, CTRL88_SHIPPED.2, 1.0), "grid shipped point != the const");
+	assert_eq!(crate::ctbr_mpcof::CTBR_MPC_L_GAIN, CTRL88_SHIPPED.3);
+	// Row B: est-fed + bias comp.
+	let mut b0 = RivalProbe::measure_only().with_bias_comp();
+	let shipped_b = small(4, true, Some(&mut b0)).unwrap();
+	let mut b1 = RivalProbe::measure_only().with_bias_comp().with_mpc_weights(w.q_att, w.q_rate, w.r);
+	assert_eq!(bits(shipped_b), bits(small(4, true, Some(&mut b1)).unwrap()), "row B: shipped weights moved the score");
+	let mut b2 = RivalProbe::measure_only().with_bias_comp().with_mpc_weights(w.q_att, w.q_rate, w.r).with_observer_gain(CTRL88_SHIPPED.3);
+	assert_eq!(bits(shipped_b), bits(small(4, true, Some(&mut b2)).unwrap()), "row B: the grid's shipped point moved the score");
+	// Row C: oracle-fed, and row A: est-fed, unprobed vs override.
+	for use_est in [false, true]
+	{
+		let shipped = small(4, use_est, None).unwrap();
+		let mut p = RivalProbe::measure_only().with_mpc_weights(w.q_att, w.q_rate, w.r);
+		assert_eq!(bits(shipped), bits(small(4, use_est, Some(&mut p)).unwrap()), "est {use_est}: shipped weights moved the score");
+		let mut q = RivalProbe::measure_only().with_mpc_weights(200.0, 0.25, 1.0);
+		assert_ne!(bits(shipped), bits(small(4, use_est, Some(&mut q)).unwrap()), "est {use_est}: other weights changed nothing");
+	}
+	// r is redundant: scaling every weight by the same factor leaves the minimiser — and so
+	// the flight — unchanged up to the QP's floating-point path (checked to 1e-9 °).
+	let mut s = RivalProbe::measure_only().with_mpc_weights(2.0 * w.q_att, 2.0 * w.q_rate, 2.0 * w.r);
+	let scaled = small(4, true, Some(&mut s)).unwrap();
+	let base = small(4, true, None).unwrap();
+	assert!((scaled.1 - base.1).abs() < 1e-6 && (scaled.2 - base.2).abs() < 1e-6, "scaled weights moved err/steady: {scaled:?} vs {base:?}");
+	let mut pid = RivalProbe::measure_only().with_mpc_weights(200.0, 0.5, 1.0);
+	assert!(small(0, true, Some(&mut pid)).is_err(), "PID has no MPC planner: must be refused");
+	let mut bad = RivalProbe::measure_only().with_mpc_weights(100.0, 0.0, 1.0);
+	assert!(small(4, true, Some(&mut bad)).is_err(), "q_rate 0 must be refused");
+}
+
+impl Unit
+{
+	/// A copy of this unit with one fixture key set (CTRL-88: the design lag).
+	fn with_value(&self, key: &str, v: f64) -> Unit
+	{
+		let mut f = self.f.clone();
+		f.insert(key.to_string(), vec![v]);
+		Unit { seed: self.seed, dist_seed: self.dist_seed, f }
+	}
+}
+
+/// The probe of one CTRL-88 row at one configuration. `shipped_explicit` = false flies
+/// the shipped point with NO override (the plain row), the identity the grid gates on.
+fn ctrl88_probe(row: char, qa: f64, qr: f64, l: f64, overrides: bool) -> RivalProbe
+{
+	let p = if row == 'B' { RivalProbe::measure_only().with_bias_comp() } else { RivalProbe::measure_only() };
+	if overrides { p.with_mpc_weights(qa, qr, 1.0).with_observer_gain(l) } else { p }
+}
+
+/// Every unit's design lag set to `td` (the knob replaces the cell's D1 design value).
+fn ctrl88_units_at(units: &[Unit], td: f64) -> Vec<Unit>
+{
+	units.iter().map(|u| u.with_value("model_motor_lag_s", td)).collect()
+}
+
+/// Fly one row on every unit; per-unit (stable, err°, steady°, pos m, fails, hold r/p/y °).
+fn ctrl88_fly(units: &[Unit], row: char, qa: f64, qr: f64, l: f64, overrides: bool) -> Vec<[f64; 8]>
+{
+	let use_est = row != 'C';
+	fly(units, use_est, &move || ctrl88_probe(row, qa, qr, l, overrides))
+		.iter()
+		.zip(units)
+		.map(|((r, p), u)| {
+			let fails = ((1.0 - r.0) * u.episodes() as f64).round();
+			let h = p.axes.hold_abs.map(f64::to_degrees);
+			[r.0, r.1, r.2, r.4, fails, h[0], h[1], h[2]]
+		})
+		.collect()
+}
+
+fn ctrl88_json(tag: &str, row: char, k: (f64, f64, f64, f64), units: &[Unit], per: &[[f64; 8]]) -> String
+{
+	let col = |i: usize| per.iter().map(|x| format!("{:.17e}", x[i])).collect::<Vec<_>>().join(",");
+	let seeds = units.iter().map(|u| u.seed.to_string()).collect::<Vec<_>>().join(",");
+	format!(
+		"[{tag}] {{\"row\":\"{row}\",\"td\":{},\"q_att\":{},\"q_rate\":{},\"l\":{},\"units\":[{seeds}],\"stable\":[{}],\"err\":[{}],\"steady\":[{}],\"pos\":[{}],\"fails\":[{}],\"hold_roll\":[{}],\"hold_pitch\":[{}],\"hold_yaw\":[{}]}}",
+		k.0, k.1, k.2, k.3, col(0), col(1), col(2), col(3), col(4), col(5), col(6), col(7)
+	)
+}
+
+/// The fixture's own design lag must be the shipped T_d (cell `all`, D1 = 0.20).
+fn ctrl88_assert_shipped_design(units: &[Unit])
+{
+	for u in units
+	{
+		let td = u.f.get("model_motor_lag_s").unwrap_or_else(|| panic!("unit {}: fixture has no model_motor_lag_s (not cell `all`?)", u.seed));
+		assert_eq!(td[0], CTRL88_SHIPPED.0, "unit {}: fixture design lag {} != shipped {}", u.seed, td[0], CTRL88_SHIPPED.0);
+	}
+}
+
+/// Gate: the shipped point flown THROUGH the overrides (T_d rewritten to 0.20, weights and
+/// gain passed explicitly) equals the plain row, bit for bit, on every unit.
+fn ctrl88_gate_shipped(units: &[Unit])
+{
+	let (td, qa, qr, l) = CTRL88_SHIPPED;
+	let u2 = ctrl88_units_at(units, td);
+	for row in ['A', 'B', 'C']
+	{
+		let plain = ctrl88_fly(units, row, qa, qr, l, false);
+		let over = ctrl88_fly(&u2, row, qa, qr, l, true);
+		for (a, b) in plain.iter().zip(&over)
+		{
+			assert_eq!(a.map(f64::to_bits), b.map(f64::to_bits), "row {row}: the override at the shipped point is not the plain row");
+		}
+	}
+	println!("[ctrl88-gate] shipped point via the overrides == the plain rows A/B/C, bit for bit, on {} units", units.len());
+}
+
+/// CTRL-88 PART 1, VAL (prereg §1.2-1.3): the 160-configuration grid on the 20 VAL units
+/// 1761778187..1761778206, rows A / B / C per configuration (B selects, in grid88.py;
+/// A and C are diagnostics). One `[ctrl88-val]` JSON line per (configuration, row).
+#[test]
+#[ignore = "CTRL-88 VAL grid: needs WNN_CTRL88_VAL_FIXTURE (logs/controller/ctrl88/fix88.py val); minutes of CPU"]
+fn ctrl88_val_grid()
+{
+	let units = units_from("WNN_CTRL88_VAL_FIXTURE", false);
+	let seeds: Vec<u64> = units.iter().map(|u| u.seed).collect();
+	assert_eq!(seeds, (1761778187..=1761778206).collect::<Vec<u64>>(), "exactly the 20 pre-registered CTRL-88 VAL units");
+	assert!(units.iter().all(|u| u.episodes() == 100), "100 episodes per unit");
+	self_check(&units);
+	ctrl88_assert_shipped_design(&units);
+	ctrl88_gate_shipped(&units);
+	let mut n = 0;
+	for td in CTRL88_TD
+	{
+		let ut = ctrl88_units_at(&units, td);
+		for qa in CTRL88_QATT
+		{
+			for qr in CTRL88_QRATE
+			{
+				for l in CTRL88_L
+				{
+					for row in ['B', 'C', 'A']
+					{
+						let per = ctrl88_fly(&ut, row, qa, qr, l, true);
+						println!("{}", ctrl88_json("ctrl88-val", row, (td, qa, qr, l), &ut, &per));
+					}
+					n += 1;
+				}
+			}
+		}
+	}
+	assert_eq!(n, 160);
+	println!("[ctrl88-val] DONE {n} configurations x rows B/C/A on {} VAL units", units.len());
+}
+
+/// CTRL-88 PART 1, TEST (prereg §1.5), ONCE per cell: untuned and tuned rows A / B / C on
+/// the 35 TEST units. The tuned knobs come ONLY from WNN_CTRL88_KNOBS="td q_att q_rate l",
+/// which logs/controller/ctrl88/test88.py reads from the COMMITTED frozen.json.
+#[test]
+#[ignore = "CTRL-88 TEST, once: needs WNN_CTRL88_TEST_FIXTURE + WNN_CTRL88_KNOBS (test88.py only)"]
+fn ctrl88_test_once()
+{
+	let units = units_from("WNN_CTRL88_TEST_FIXTURE", true);
+	let seeds: Vec<u64> = units.iter().map(|u| u.seed).collect();
+	assert_eq!(seeds, (99990101..=99990135).collect::<Vec<u64>>(), "exactly the 35 published test units");
+	assert!(units.iter().all(|u| u.episodes() == 100), "100 episodes per unit");
+	self_check(&units);
+	let k: Vec<f64> = std::env::var("WNN_CTRL88_KNOBS")
+		.expect("set WNN_CTRL88_KNOBS (test88.py)")
+		.split_whitespace()
+		.map(|x| x.parse().expect("WNN_CTRL88_KNOBS: bad number"))
+		.collect();
+	assert_eq!(k.len(), 4, "WNN_CTRL88_KNOBS = td q_att q_rate l");
+	let (td, qa, qr, l) = (k[0], k[1], k[2], k[3]);
+	let ut = ctrl88_units_at(&units, td);
+	for row in ['A', 'B', 'C']
+	{
+		let (_, qa0, qr0, l0) = CTRL88_SHIPPED;
+		let un = ctrl88_fly(&units, row, qa0, qr0, l0, false);
+		println!("{}", ctrl88_json("ctrl88-test-untuned", row, CTRL88_SHIPPED, &units, &un));
+		let tu = ctrl88_fly(&ut, row, qa, qr, l, true);
+		println!("{}", ctrl88_json("ctrl88-test-tuned", row, (td, qa, qr, l), &ut, &tu));
+	}
+	println!("[ctrl88-test] DONE");
+}
