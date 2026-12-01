@@ -38,7 +38,7 @@
 //! fixed TERNARY empty value.
 
 use ram_core::cell_mode::CellMode;
-use ram_core::neuron_memory::{BINARY, EMPTY_U8, PLN, QUAD_WEIGHTS, TERNARY};
+use ram_core::neuron_memory::{BINARY, EMPTY_U8};
 
 /// TERNARY untrained-cell decode weight — the PLN expected-value convention
 /// (Luiz rule 12/07/2026: the controller ALWAYS runs TERNARY at 0.5; with
@@ -148,17 +148,15 @@ pub fn neutral_decode_for(mode: u8, decode: u8) -> f32
 	}
 }
 
+///
+/// DERIVED, never tabled: the decode of an untrained bank (every sparse read =
+/// EMPTY_U8) under the mode's default topology — `cell_weight(EMPTY_U8, mode)`
+/// for the cumulative modes, the 0.5 antagonist remap for BINARY. A table once
+/// gave QUAD_BINARY 0.75 while its untrained cell reads 1.0 (WNN-3 #9).
 #[inline]
 pub fn neutral_decode(mode: u8) -> f32
 {
-	match mode
-	{
-		// PLN shares TERNARY's 3-state cells; its stochastic u-coin has expected
-		// value 0.5, so the neutral (and residual anchor) is the same 0.5.
-		TERNARY | PLN => TERNARY_EMPTY_VALUE,
-		BINARY => 0.5,
-		_ => QUAD_WEIGHTS[EMPTY_U8 as usize],
-	}
+	decode_motor_cells(&[EMPTY_U8; 2], mode, default_output_decode(mode))
 }
 
 /// Cell → forward weight. Delegates to the substrate's canonical
@@ -358,13 +356,16 @@ mod tests
 	}
 
 	use super::*;
-	use ram_core::neuron_memory::{FALSE_U8, QSR, QUAD_BINARY, QUAD_WEIGHTED, TRUE_U8};
+	use ram_core::neuron_memory::{FALSE_U8, PLN, QSR, QUAD_BINARY, QUAD_WEIGHTED, TERNARY, TRUE_U8};
 
 	#[test]
 	fn neutral_per_mode()
 	{
 		assert_eq!(neutral_decode(QUAD_WEIGHTED), 0.75);
-		assert_eq!(neutral_decode(QUAD_BINARY), 0.75);
+		// QUAD_BINARY reads the untrained cell (EMPTY_U8 = WEAK_TRUE) as 1.0.
+		assert_eq!(neutral_decode(QUAD_BINARY), 1.0);
+		assert_eq!(neutral_decode(QSR), 0.75);
+		assert_eq!(neutral_decode(PLN), 0.5);
 		assert_eq!(neutral_decode(TERNARY), 0.5);
 		assert_eq!(neutral_decode(BINARY), 0.5);
 	}
@@ -393,7 +394,7 @@ mod tests
 	{
 		// The ABI-11 invariant, per mode: a bank of unwritten cells (sparse
 		// read = EMPTY) decodes exactly to neutral_decode(mode).
-		for mode in [TERNARY, QUAD_WEIGHTED, BINARY]
+		for mode in [TERNARY, QUAD_BINARY, QUAD_WEIGHTED, BINARY, QSR, PLN]
 		{
 			let cells = vec![EMPTY_U8; 256];
 			assert_eq!(
