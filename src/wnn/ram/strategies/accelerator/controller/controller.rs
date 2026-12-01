@@ -576,6 +576,10 @@ pub struct AttitudeSim
 	// controller that reads it (pos_sensor.rs). None ⇒ pos_obs() IS the truth (ABI 74).
 	// Armed per episode by the hosts (arm_pos_sensor); its history is episode-scoped.
 	pos_sensor: Option<crate::pos_sensor::PosSensor>,
+	// CTRL-101 (ABI 78): this episode's REFERENCE (ref_table.rs), row = step_idx. None ⇒ the
+	// position-hold task (target = origin), every host on its pre-tracking path. Armed per
+	// episode by the hosts AFTER reset (reset() disarms it).
+	reference: Option<std::sync::Arc<crate::ref_table::RefTable>>,
 }
 
 // Overactuated Phase-1 core (plain Rust, String errors): keeps the fallible
@@ -652,6 +656,12 @@ impl AttitudeSim
 		self.vz
 	}
 
+	/// The plant's linear rotor-drag constant k_d (1/s; 0 = off).
+	pub(crate) fn rotor_drag_rs(&self) -> f32
+	{
+		self.rotor_drag
+	}
+
 	/// CTRL-100: the translational truth [x, y, z, vx, vy, vz].
 	pub(crate) fn pos_truth(&self) -> crate::pos_sensor::PosState
 	{
@@ -674,6 +684,48 @@ impl AttitudeSim
 	pub(crate) fn arm_pos_sensor(&mut self, spec: Option<crate::pos_sensor::PosSensorSpec>, ep_seed: u64)
 	{
 		self.pos_sensor = spec.map(|s| crate::pos_sensor::PosSensor::new(s, ep_seed));
+	}
+
+	/// CTRL-101 (ABI 78): arm (Some) or disarm (None) this episode's reference. Call after
+	/// reset (reset disarms); the row read at a step is the step counter's.
+	pub(crate) fn arm_reference(&mut self, r: Option<std::sync::Arc<crate::ref_table::RefTable>>)
+	{
+		self.reference = r;
+	}
+
+	/// CTRL-101: (this episode's reference, the current row = physical steps taken), or None
+	/// on the position-hold task. Pre-step it is the start-of-step row k; after step() it is
+	/// row k + 1 — the post-step metric reference.
+	#[inline]
+	pub(crate) fn reference(&self) -> Option<(&crate::ref_table::RefTable, usize)>
+	{
+		self.reference.as_deref().map(|r| (r, self.step_idx as usize))
+	}
+
+	/// CTRL-101: the horizontal TRUE position relative to the target at the current row —
+	/// [x, y] (the hold metric's operand, bit for bit) without a reference, [x − p_ref_x,
+	/// y − p_ref_y] with one. Every metric site squares it or takes |·|.
+	#[inline]
+	pub(crate) fn horiz_offset(&self) -> [f32; 2]
+	{
+		match self.reference()
+		{
+			None => [self.x, self.y],
+			Some((t, k)) =>
+			{
+				let p = t.p_ref(k);
+				[self.x - p[0], self.y - p[1]]
+			}
+		}
+	}
+
+	/// CTRL-101: the 3-D reference − TRUE position at the current row (z_ref = `target_z`); the
+	/// origin target when no reference is armed (−position, the hold metric).
+	#[inline]
+	pub(crate) fn ref_error_truth(&self, target_z: f32) -> [f32; 3]
+	{
+		let p = self.reference().map_or([0.0f32; 2], |(t, k)| t.p_ref(k));
+		[p[0] - self.x, p[1] - self.y, target_z - self.z]
 	}
 
 	fn advance_pos_sensor(&mut self)
@@ -1106,6 +1158,7 @@ impl AttitudeSim
 			geometry: None,
 			rotor_asym: None,
 			pos_sensor: None,
+			reference: None,
 		}
 	}
 
@@ -1122,6 +1175,8 @@ impl AttitudeSim
 		self.gust = [0.0, 0.0, 0.0];
 		self.gyro_bias = [0.0, 0.0, 0.0];
 		self.step_idx = 0;
+		// CTRL-101: the reference is episode-scoped; the host re-arms it after reset.
+		self.reference = None;
 		// Motor-lag filter is episode-scoped: re-seeded on the first step of the
 		// next episode (see apply_motor_lag), so no cross-episode carry.
 		self.motor_filt = [0.0; 8];
@@ -2147,6 +2202,55 @@ impl WnnController
 		Ok(())
 	}
 
+	/// CTRL-101 (ABI 78): append the tracking-reference rows at the layout's VERY tail —
+	/// ev (2) when `vel_err`, then ar (2) when `acc_ref` — `thresholds` their thermometer
+	/// rows. Refused unless the student already reads e_x/e_y and v_x/v_y (the tracking task
+	/// needs the horizontal channel), and, with obs_tilt_ref_err, ar without ev (the law's
+	/// tracking branch damps on the velocity error). Must be the LAST layout-changing enable.
+	pub(crate) fn enable_track_obs(&mut self, vel_err: bool, acc_ref: bool, thresholds: Vec<f32>) -> Result<(), String>
+	{
+		let t = crate::track_obs::TrackObs::new(vel_err, acc_ref);
+		if !t.any()
+		{
+			return if thresholds.is_empty() { Ok(()) } else { Err("track obs: thresholds given with both rows off".into()) };
+		}
+		if !(self.obs_pos_err_xy && self.obs_vel_xy)
+		{
+			return Err("obs_vel_err_xy / obs_acc_ref_xy need obs_pos_err_xy and obs_vel_xy (the tracking task's horizontal channel)".into());
+		}
+		if self.tilt_ref_err.is_some() && !vel_err
+		{
+			return Err("obs_acc_ref_xy with obs_tilt_ref_err needs obs_vel_err_xy: the tracking tilt law damps on v_ref − v".into());
+		}
+		if thresholds.len() != t.count() * self.bits_per_feature
+		{
+			return Err(format!(
+				"track obs: need {} thermometer thresholds ({} rows × {} bits), got {}",
+				t.count() * self.bits_per_feature,
+				t.count(),
+				self.bits_per_feature,
+				thresholds.len()
+			));
+		}
+		self.thresholds.extend_from_slice(&thresholds);
+		self.num_features += t.count();
+		self.last_feature_vector = vec![0.0f32; self.num_features];
+		self.track_obs = t;
+		Ok(())
+	}
+
+	/// CTRL-101: the tracking rows (the GPU hosts' and Python's view).
+	pub(crate) fn track_obs(&self) -> crate::track_obs::TrackObs
+	{
+		self.track_obs
+	}
+
+	/// CTRL-101: the reference observation the NEXT step() addresses on (ReplayObs.ref_obs).
+	pub fn ref_obs(&self) -> [f32; 4]
+	{
+		self.ref_obs
+	}
+
 	/// L1 of block 10 (ABI 51): measure roll_err / pitch_err (and their integrals)
 	/// against the position loop's tilt reference, bias-corrected (tilt_ref_err.rs).
 	/// The arguments are the position loop's plant and shape (b_xy = gravity). Refused
@@ -2585,7 +2689,7 @@ impl WnnController
 	fn replay_obs_required(&self) -> bool
 	{
 		self.vert_horiz_obs_required() || self.obs_pwm || self.att_est.is_some() || self.cascade_obs.is_some() || self.att_bias.is_some()
-			|| self.yaw_from_att_est
+			|| self.yaw_from_att_est || self.track_obs.any()
 	}
 
 	/// Fail-LOUD guard (Fix A shape): a controller whose vertical/horizontal
@@ -2656,6 +2760,15 @@ impl WnnController
 			 (got yaw_heading {:?}, need {} steps) — the replay has no live Mahony quaternion and \
 			 would dead-reckon a heading deploy never used (ABI 55)",
 			obs.map(|o| o.yaw_heading.len()),
+			w
+		);
+		let trk_ok = !self.track_obs.any() || obs.map(|o| o.ref_obs.len() == w).unwrap_or(false);
+		assert!(
+			trk_ok,
+			"{site}: a tracking-reference row (obs_vel_err_xy / obs_acc_ref_xy) is on but the replay \
+			 reference stream is missing or misaligned (got ref_obs {:?}, need {} steps) — the replay \
+			 would address on a STALE reference (CTRL-101)",
+			obs.map(|o| o.ref_obs.len()),
 			w
 		);
 		let abp_ok = self.att_bias.is_none() || obs.map(|o| o.att_bias.len() == w).unwrap_or(false);
@@ -2745,6 +2858,14 @@ impl WnnController
 			if let (Some(p), Some(v)) = (self.att_bias.as_mut(), o.att_bias.get(t))
 			{
 				p.set_replay(*v);
+			}
+			// CTRL-101: the recorded reference observation (only with a tracking row on).
+			if self.track_obs.any()
+			{
+				if let Some(r) = o.ref_obs.get(t)
+				{
+					self.ref_obs = *r;
+				}
 			}
 			// ABI 55: the recorded Mahony heading (only with the option on).
 			if self.yaw_from_att_est
@@ -3319,6 +3440,8 @@ impl WnnController
 			att_est: None,
 			vote_tally: None,
 			att_bias: None,
+			track_obs: crate::track_obs::TrackObs::OFF,
+			ref_obs: [0.0f32; 4],
 			tilt_ref_err: None,
 			yaw_trim_err: None,
 			yaw_trim_p: None,
@@ -3912,13 +4035,17 @@ pub struct ReplayObs
 	// AFTER the step). The replay has no flown rate loop and no filter history, so it
 	// applies them as an override. Empty on a trajectory without the block.
 	pub rate_err: Vec<[f32; 3]>,
+	// CTRL-101 (ABI 78): the tracking-reference observation [ev_x, ev_y, ar_x, ar_y] the
+	// rollout fed, per step (WnnController::ref_obs, read right AFTER the step). Empty
+	// unless a tracking row is on.
+	pub ref_obs: Vec<[f32; 4]>,
 }
 
 #[pymethods]
 impl ReplayObs
 {
 	#[new]
-	#[pyo3(signature = (vert, horiz, pwm_dev = vec![], att_up = vec![], cascade = vec![], dhat = vec![], att_bias = vec![], yaw_heading = vec![], rate_err = vec![]))]
+	#[pyo3(signature = (vert, horiz, pwm_dev = vec![], att_up = vec![], cascade = vec![], dhat = vec![], att_bias = vec![], yaw_heading = vec![], rate_err = vec![], ref_obs = vec![]))]
 	fn new(
 		vert: Vec<[f32; 3]>,
 		horiz: Vec<[f32; 4]>,
@@ -3929,9 +4056,10 @@ impl ReplayObs
 		att_bias: Vec<[f32; 2]>,
 		yaw_heading: Vec<f32>,
 		rate_err: Vec<[f32; 3]>,
+		ref_obs: Vec<[f32; 4]>,
 	) -> Self
 	{
-		Self { vert, horiz, pwm_dev, att_up, cascade, dhat, att_bias, yaw_heading, rate_err }
+		Self { vert, horiz, pwm_dev, att_up, cascade, dhat, att_bias, yaw_heading, rate_err, ref_obs }
 	}
 }
 
@@ -3964,6 +4092,7 @@ impl ReplayObs
 				att_bias: Vec::new(),
 				yaw_heading: Vec::new(),
 				rate_err: Vec::new(),
+				ref_obs: Vec::new(),
 			})
 		}
 		else
@@ -3989,6 +4118,16 @@ impl ReplayObs
 		if rate_err.len() >= end
 		{
 			self.rate_err = rate_err[start..end].to_vec();
+		}
+		self
+	}
+
+	/// CTRL-101: attach the window [start, end) of a trajectory's reference stream.
+	pub fn with_ref_obs(mut self, ref_obs: &[[f32; 4]], start: usize, end: usize) -> Self
+	{
+		if ref_obs.len() >= end
+		{
+			self.ref_obs = ref_obs[start..end].to_vec();
 		}
 		self
 	}
@@ -4297,6 +4436,11 @@ pub struct WnnController
 	// CTRL-46 item 3 (--obs-att-bias-pred): the onboard predictor of the Mahony
 	// estimator's specific-force bias, 2 features at the layout tail. None ⇒ off.
 	att_bias: Option<crate::att_bias_pred::AttBiasPredictor>,
+	// CTRL-101 (ABI 78, --obs-vel-err-xy / --obs-acc-ref-xy): the tracking reference rows at
+	// the layout's VERY tail (after the att-bias block), [ev_x, ev_y] then [ar_x, ar_y].
+	// ref_obs holds this step's [ev_x, ev_y, ar_x, ar_y] (set_reference_obs). Off ⇒ no rows.
+	track_obs: crate::track_obs::TrackObs,
+	ref_obs: [f32; 4],
 	// L1 of block 10 (ABI 51, --obs-tilt-ref-err): measure roll_err / pitch_err
 	// against the position loop's tilt reference, bias-corrected (tilt_ref_err.rs).
 	// None ⇒ target − estimate, bit-identical.
@@ -4518,6 +4662,8 @@ impl WnnController
 		yaw_trim_ff = false,
 		delta_leak_yaw = None,
 		obs_yaw_lead = None,
+		obs_vel_err_xy = false,
+		obs_acc_ref_xy = false,
 	))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn new(
@@ -4592,9 +4738,23 @@ impl WnnController
 		// CTRL-80 (ABI 64, --obs-yaw-lead): τ (s) of the yaw LEAD input yaw_err − τ·gyro_z,
 		// one feature directly after the yaw-anchor pair (yaw_lead.rs). None ⇒ off.
 		obs_yaw_lead: Option<f32>,
+		// CTRL-101 (ABI 78, --obs-vel-err-xy / --obs-acc-ref-xy): the tracking-reference rows
+		// [ev_x, ev_y] / [ar_x, ar_y] at the layout's VERY tail (track_obs.rs). false ⇒ off.
+		obs_vel_err_xy: bool,
+		obs_acc_ref_xy: bool,
 	) -> PyResult<Self>
 	{
 		let mut thresholds = thresholds;
+		// CTRL-101: the tracking rows are the VERY tail (after the att-bias block).
+		let n_trk = crate::track_obs::TrackObs::new(obs_vel_err_xy, obs_acc_ref_xy).count() * bits_per_feature;
+		if thresholds.len() < n_trk
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err(format!(
+				"thresholds length {} is shorter than the tracking rows' {n_trk}",
+				thresholds.len()
+			)));
+		}
+		let trk_thresholds = thresholds.split_off(thresholds.len() - n_trk);
 		// CTRL-80: the lead input's rows sit in the MIDDLE of the ladder (head-relative
 		// slot, so independent of the tail blocks below); new_core sizes the ladder without them.
 		let lead_layout = crate::yaw_lead::YawChannelLayout {
@@ -4730,7 +4890,23 @@ impl WnnController
 		{
 			c.enable_yaw_trim_ff().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		}
+		// CTRL-101: LAST (its rows are the tail; its refusals read tilt_ref_err).
+		c.enable_track_obs(obs_vel_err_xy, obs_acc_ref_xy, trk_thresholds).map_err(pyo3::exceptions::PyValueError::new_err)?;
 		Ok(c)
+	}
+
+	/// CTRL-101 (ABI 78): the --obs-vel-err-xy row pair is on.
+	#[getter]
+	pub fn obs_vel_err_xy(&self) -> bool
+	{
+		self.track_obs.vel_err()
+	}
+
+	/// CTRL-101 (ABI 78): the --obs-acc-ref-xy row pair is on.
+	#[getter]
+	pub fn obs_acc_ref_xy(&self) -> bool
+	{
+		self.track_obs.acc_ref()
 	}
 
 	/// L1 of block 10: the tilt-reference error option — None when off, else the
@@ -4921,6 +5097,14 @@ impl WnnController
 	pub fn set_horizontal_obs(&mut self, err_x: f32, err_y: f32, vx: f32, vy: f32)
 	{
 		self.horiz_obs = [err_x, err_y, vx, vy];
+	}
+
+	/// CTRL-101 (ABI 78): hand the controller its tracking-reference observation for THIS
+	/// step — [ev_x, ev_y, ar_x, ar_y] = [v_ref − v, a_ref(t + τ)] (ref_table::RefTable::
+	/// student_obs). Held until overwritten; inert while both tracking rows are off.
+	pub fn set_reference_obs(&mut self, r: [f32; 4])
+	{
+		self.ref_obs = r;
 	}
 
 	/// ARM D accessor for the GPU scorer's RolloutParams.
@@ -6997,7 +7181,7 @@ impl WnnController
 		{
 			(Some(law), Some(abp)) =>
 			{
-				let t = law.effective_target(target, self.horiz_obs, abp);
+				let t = law.effective_target_track(target, self.horiz_obs, self.track_obs.law_ref(self.ref_obs), abp);
 				(t[0], t[1])
 			}
 			_ => (target[0], target[1]),
@@ -7192,6 +7376,7 @@ impl WnnController
 		}
 		self.append_cascade_features(&mut feats, gyro, cas_early);
 		self.append_att_bias_features(&mut feats, abp_early);
+		self.track_obs.append(&mut feats, self.ref_obs);
 		self.last_feature_vector.clone_from(&feats);
 		feats
 	}
@@ -9553,7 +9738,7 @@ mod sn0_tests
 			dep_feats.push(deploy.compute_features(g[t], a[t], tg[t]));
 			deploy.set_pwm_accumulator(pp[t]);
 		}
-		let ro = ReplayObs { vert: vec![[0.0; 3]; n], horiz: vec![[0.0; 4]; n], pwm_dev, att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![] };
+		let ro = ReplayObs { vert: vec![[0.0; 3]; n], horiz: vec![[0.0; 4]; n], pwm_dev, att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] };
 		// REPLAY with the stream restored.
 		let mut replay = sn0_controller_obs_pwm();
 		replay.reset(0.0);
@@ -9597,7 +9782,7 @@ mod sn0_tests
 		);
 		// The guard is the fail-LOUD half: an obs_pwm controller must refuse a
 		// stream without the accumulator.
-		let short = ReplayObs { vert: vec![[0.0; 3]; n], horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![] };
+		let short = ReplayObs { vert: vec![[0.0; 3]; n], horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] };
 		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 			sn0_controller_obs_pwm().replay_obs_guard(Some(&short), n, "test")
 		}));
@@ -10833,12 +11018,12 @@ mod sn0_tests
 	fn vertical_stream(n: usize) -> ReplayObs
 	{
 		let vert: Vec<[f32; 3]> = (0..n).map(|t| [0.7, -4.0 + 0.5 * t as f32, 4.0 - 0.5 * t as f32]).collect();
-		ReplayObs { vert, horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![] }
+		ReplayObs { vert, horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] }
 	}
 
 	fn constant_stream(n: usize, v: [f32; 3]) -> ReplayObs
 	{
-		ReplayObs { vert: vec![v; n], horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![] }
+		ReplayObs { vert: vec![v; n], horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] }
 	}
 
 	fn distinct_output_addresses_per_neuron(c: &WnnController) -> Vec<usize>

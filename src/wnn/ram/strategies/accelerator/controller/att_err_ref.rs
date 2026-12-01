@@ -89,10 +89,18 @@ impl AttErrRef
 	}
 
 	/// The reference quaternion (w, x, y, z) at the sim's CURRENT state, or None
-	/// for LEVEL. Target is the origin, so e = −position.
+	/// for LEVEL. Hold: target is the origin, so e = −position. CTRL-101 (ABI 78): with a
+	/// reference armed it is the TRACKING tilt (track_law::track_tilt_lin — the linearised
+	/// teacher law with the Amendment-1 feed-forward, k_d = the sim's rotor drag), so correct
+	/// tracking tilt is not charged as attitude error; on a zero table it is the hold law.
 	pub fn ref_quat(&self, sim: &AttitudeSim) -> Option<[f32; 4]>
 	{
 		let pl = self.pos.as_ref()?;
+		if let Some((tab, k)) = sim.reference()
+		{
+			let (roll, pitch) = crate::track_law::track_tilt_lin(pl, tab, k, sim.pos_truth(), sim.rotor_drag_rs() as f64);
+			return Some(rp_to_quat(roll, pitch));
+		}
 		let [x, y] = sim.position_xy_rs();
 		let [vx, vy] = sim.velocity_xy_rs();
 		let (roll, pitch) = pl.tilt_ref(-(x as f64), vx as f64, -(y as f64), vy as f64);

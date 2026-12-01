@@ -101,6 +101,91 @@ pub(crate) fn rollout_one(
 	k_drag: f32,
 	inertia: [f32; 3],
 	gravity: f32,
+	motor_lag_s: f32,
+	target: [f32; 3],
+	dist_enabled: bool,
+	dist_tau_bias: [f32; 3],
+	dist_gust_sigma: f32,
+	dist_gust_tau_c: f32,
+	dist_motor_asym: [f32; 4],
+	dist_gyro_sigma: f32,
+	dist_gyro_bias_walk: f32,
+	dist_accel_sigma: f32,
+	dist_seed: u64,
+	dist_dropout_prob: f32,
+	dist_dropout_len_steps: u32,
+	dist_obs_delay_steps: u32,
+	dist_torque_scale_jitter: f32,
+	levels_per_motor: usize,
+	num_motors: usize,
+	geometry: Option<&[[f32; 9]]>,
+	rotor_asym: Option<&[f32]>,
+	alloc: Option<&crate::optimal::AllocBaseline>,
+	residual_scale: f32,
+	residual_clamp: f32,
+	trace: Option<&mut Vec<Vec<f64>>>,
+	stage1: Option<&crate::stage1::Stage1Cfg>,
+	axes: Option<&mut crate::axis_split::AxisAcc>,
+	ep_errs: Option<&mut crate::episode_tail::EpisodeErrSink>,
+) -> [f64; ROW_METRICS]
+{
+	rollout_one_core(
+		c,
+		q0,
+		omega0,
+		num_eps,
+		steps,
+		dt,
+		arm,
+		k_thrust,
+		k_drag,
+		inertia,
+		gravity,
+		motor_lag_s,
+		target,
+		dist_enabled,
+		dist_tau_bias,
+		dist_gust_sigma,
+		dist_gust_tau_c,
+		dist_motor_asym,
+		dist_gyro_sigma,
+		dist_gyro_bias_walk,
+		dist_accel_sigma,
+		dist_seed,
+		dist_dropout_prob,
+		dist_dropout_len_steps,
+		dist_obs_delay_steps,
+		dist_torque_scale_jitter,
+		levels_per_motor,
+		num_motors,
+		geometry,
+		rotor_asym,
+		alloc,
+		residual_scale,
+		residual_clamp,
+		trace,
+		stage1,
+		axes,
+		ep_errs,
+		None,
+	)
+}
+
+/// rollout_one with the CTRL-101 per-episode tracking sink: Some(buf) ⇒ push
+/// ref_table::TRACK_SINK floats per episode (needs stage1.track). Measurement only.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rollout_one_core(
+	c: &mut WnnController,
+	q0: &[f32],
+	omega0: &[f32],
+	num_eps: usize,
+	steps: usize,
+	dt: f32,
+	arm: f32,
+	k_thrust: f32,
+	k_drag: f32,
+	inertia: [f32; 3],
+	gravity: f32,
 	// AXIS F (19/09/2026): Molchanov eq. (7) motor lag as the 2% SETTLING time
 	// T (s), the same quantity score_controllers_metal's motor_lag_s carries.
 	// 0.0 = OFF = the anchor plant (set_motor_lag is not even called).
@@ -150,6 +235,7 @@ pub(crate) fn rollout_one(
 	// ABI 59 (CTRL-58): OPT-IN per-episode tail sink — each episode's mean err (deg, diverged
 	// → the gate's err limit). Measurement only; None on every call that did not ask.
 	mut ep_errs: Option<&mut crate::episode_tail::EpisodeErrSink>,
+	mut track_sink: Option<&mut Vec<f64>>,
 ) -> [f64; ROW_METRICS]
 {
 	let mut sim = AttitudeSim::new(dt, arm, k_thrust, k_drag, inertia, gravity);
@@ -292,6 +378,11 @@ pub(crate) fn rollout_one(
 			{
 				sim.set_horizontal_state(s1.init_x[ep], s1.init_y[ep], 0.0, 0.0);
 			}
+			// CTRL-101 (ABI 78): this episode's reference (None ⇒ hold, nothing armed).
+			if let Some(t) = s1.track.as_ref()
+			{
+				sim.arm_reference(Some(t.for_episode(ep)));
+			}
 			// STAGE 1: anchor the delta accumulator at this episode's commanded
 			// collective (AFTER c.reset, which seeds from the current anchor), so
 			// the episode opens at hover instead of free-falling from step one.
@@ -355,11 +446,17 @@ pub(crate) fn rollout_one(
 		let mut last_exc_abs = 0.0f64;
 		let mut last_exc_rel = 0.0f64;
 		let (mut ep_itae, mut ep_iae, mut ep_ise) = (0.0f64, 0.0f64, 0.0f64);
+		// CTRL-101: this episode's tracking record (None on the hold task).
+		let mut trk = stage1.and_then(|s| s.track.as_ref()).map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
 		for _t in 0..steps
 		{
 			if sim.is_unstable()
 			{
 				diverged = true;
+				if let Some((te, ..)) = trk.as_mut()
+				{
+					te.crash(_t);
+				}
 				break;
 			}
 			// CTRL-83 D3 (ABI 66): the payload step, at the START of its step (kernel twin).
@@ -377,11 +474,12 @@ pub(crate) fn rollout_one(
 				// L3: alt_err is the altitude law's input — integrator-shaped when on
 				// (the trainer's feed_live_obs twin), target − z otherwise. vz stays raw.
 				// CTRL-100: every input reads the MEASURED state (the truth when no sensor).
-				let [hx, hy, hz, hvx, hvy, hvz] = sim.pos_obs();
-				let (alt_err, _) = alt_int.shape(s1.target_altitude - hz, hvz);
-				c.set_vertical_obs(s1.collective_pwm(ep, gravity, k_thrust), alt_err, hvz);
-				// STAGE 2: target is the ORIGIN, so the error is just −position.
-				c.set_horizontal_obs(-hx, -hy, hvx, hvy);
+				let m = sim.pos_obs();
+				let (alt_err, _) = alt_int.shape(s1.target_altitude - m[2], m[5]);
+				c.set_vertical_obs(s1.collective_pwm(ep, gravity, k_thrust), alt_err, m[5]);
+				// STAGE 2: target is the ORIGIN, so the error is just −position (CTRL-101:
+				// the armed reference's row otherwise — episode_regime::feed_horizontal_obs).
+				crate::episode_regime::feed_horizontal_obs(c, &sim, m);
 			}
 			// ABI 56 (measurement only): the true heading at the IMU sample this step reads.
 			let yaw_true_feed = axes.as_ref().map(|_| crate::controller::quat_to_euler_f64(sim.quaternion()).2);
@@ -522,7 +620,7 @@ pub(crate) fn rollout_one(
 				None => compute_reward(err, 0.0, 0, 0.0, 0.0) as f64,
 				Some(s1) =>
 				{
-					let [hx, hy] = sim.position_xy_rs();
+					let [hx, hy] = sim.horiz_offset();
 					crate::controller::compute_reward_stage2(
 						err,
 						0.0,
@@ -541,8 +639,13 @@ pub(crate) fn rollout_one(
 			// STAGE 1+2 metric: 3D Euclidean position error per step (kernel twin).
 			if let Some(s1) = stage1
 			{
-				let [hx, hy] = sim.position_xy_rs();
+				let [hx, hy] = sim.horiz_offset();
 				let ae = (s1.target_altitude - sim.altitude_rs()) as f64;
+				// CTRL-101: the per-episode tracking record (TRUE position, post-step row).
+				if let Some((te, w0, crash_m)) = trk.as_mut()
+				{
+					te.sample(_t + 1, [-(hx as f64), -(hy as f64), ae], _t + 1 > *w0, *crash_m);
+				}
 				let pos3d = ((hx * hx + hy * hy) as f64 + ae * ae).sqrt();
 				ep_sum_poserr += pos3d;
 				if _t >= tail_start
@@ -604,6 +707,10 @@ pub(crate) fn rollout_one(
 		if let Some(t) = ep_errs.as_deref_mut()
 		{
 			t.push(mean_err, diverged);
+		}
+		if let (Some(sink), Some((te, ..))) = (track_sink.as_deref_mut(), trk.as_ref())
+		{
+			sink.extend_from_slice(&te.flat());
 		}
 		sum_jerk += if ep_jerk_count > 0
 		{
@@ -843,6 +950,12 @@ pub(crate) fn rollout_one(
 	// drift / drops on (x, y, z, vx, vy, vz), drawn per episode from disturbance_episode_seed
 	// (dist_seed, e), identically for the rivals. None (or all-off) ⇒ the truth, ABI 74.
 	pos_sensor = None,
+	// CTRL-101 (ABI 78), translation + horizontal only: the REFERENCE the episodes track —
+	// (flat f32 table [p, v, a] × rows, lead steps, per_episode, window start w0, crash m)
+	// (ref_table.rs; tables from track_reference_table). None ⇒ position hold, ABI 76.
+	// track_out (opt-in, needs track): per controller, per episode, the 7-float tracking sink
+	// [Σ‖e‖², Σ‖e_xy‖², Σ‖e_xy‖, max‖e‖, crashed, crash step (−1 none), n_W] appended.
+	track = None, track_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_cpu(
@@ -918,6 +1031,8 @@ pub fn score_controllers_cpu(
 	inertia_jitter: f32,
 	control_latency_ms: Option<(f32, f32)>,
 	pos_sensor: Option<Vec<f32>>,
+	track: crate::stage1::TrackKwarg,
+	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	if controllers.is_empty()
@@ -1008,6 +1123,7 @@ pub fn score_controllers_cpu(
 			ep_motor_lag,
 			ep_plant,
 			pos_sensor,
+			track: crate::stage1::scorer_track(&track, num_episodes, steps, "score_controllers_cpu").map_err(verr)?,
 		};
 		cfg
 			.validate(num_episodes)
@@ -1115,12 +1231,15 @@ pub fn score_controllers_cpu(
 	let mut rows: Vec<Vec<f64>> = Vec::with_capacity(n_ctrl);
 	let want_axes = axis_out.is_some();
 	let mut splits: Vec<[f64; 14]> = Vec::new();
+	crate::stage1::require_track_for_out(track.is_some() && translation, track_out.is_some(), "score_controllers_cpu").map_err(verr)?;
+	let want_track = track_out.is_some();
+	let mut track_rows: Vec<f64> = Vec::new();
 	for chunk_ctrls in controllers.chunks(chunk)
 	{
 		// Clone THIS chunk under the GIL, roll it out GIL-free, drop the clones before
 		// the next chunk → peak clone memory = chunk × per-genome, not N × per-genome.
 		let mut owned: Vec<WnnController> = chunk_ctrls.iter().map(|c| (**c).clone()).collect();
-		let chunk_rows: Vec<(Vec<f64>, [f64; 14])> = py.allow_threads(|| {
+		let chunk_rows: Vec<(Vec<f64>, [f64; 14], Vec<f64>)> = py.allow_threads(|| {
 			owned
 				.par_iter_mut()
 				.map(|c| {
@@ -1128,12 +1247,13 @@ pub fn score_controllers_cpu(
 					// whole rollout (13-wide zero row, discarded on the unwinding resume).
 					if ram_core::cancel::check_cancel()
 					{
-						return (vec![0.0f64; 14], [f64::NAN; 14]);
+						return (vec![0.0f64; 14], [f64::NAN; 14], Vec::new());
 					}
 
 					let mut acc = want_axes.then(crate::axis_split::AxisAcc::default);
 					let mut tail = episode_errs.then(|| crate::episode_tail::EpisodeErrSink::new(tail_diverged_err_deg));
-					let row = rollout_one(
+					let mut tsink = want_track.then(Vec::new);
+					let row = rollout_one_core(
 						c,
 						&q0,
 						&omega0,
@@ -1171,6 +1291,7 @@ pub fn score_controllers_cpu(
 						stage1_cfg.as_ref(),
 						acc.as_mut(),
 						tail.as_mut(),
+						tsink.as_mut(),
 					)
 					.to_vec();
 					let row = match tail
@@ -1179,17 +1300,25 @@ pub fn score_controllers_cpu(
 						None => row,
 					};
 					let flat = acc.map_or([f64::NAN; 14], |a| a.split(crate::axis_split::HoldPolicy::FallbackWhole).flat());
-					(row, flat)
+					(row, flat, tsink.unwrap_or_default())
 				})
 				.collect()
 		});
-		for (row, flat) in chunk_rows
+		for (row, flat, trk) in chunk_rows
 		{
 			rows.push(row);
 			if want_axes
 			{
 				splits.push(flat);
 			}
+			track_rows.extend(trk);
+		}
+	}
+	if let Some(list) = track_out
+	{
+		for v in &track_rows
+		{
+			list.append(*v)?;
 		}
 	}
 	drop(controllers); // release the Python borrows

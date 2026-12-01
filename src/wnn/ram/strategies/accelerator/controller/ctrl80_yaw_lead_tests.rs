@@ -193,6 +193,7 @@ fn via_ctor(thresholds: Vec<f32>, oconn: Vec<i64>, lead: Option<f32>) -> pyo3::P
 		false, // yaw_trim_ff
 		None, // delta_leak_yaw
 		lead, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 }
 

@@ -48,14 +48,13 @@ pub(crate) struct Fig8
 
 /// One reference kind (§1.1). Hold = the position-hold task (P ≡ 0).
 #[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(not(test), allow(dead_code))] // Phase A wires the hosts; today only tests fly it
+
 pub(crate) enum RefTraj
 {
 	Hold,
 	Fig8(Fig8),
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 impl Fig8
 {
 	/// `dir` must be ±1, `period_s` > 0, `ramp_s` >= 0 (0 = no ramp, s = t).
@@ -146,7 +145,6 @@ impl Fig8
 	}
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 impl RefTraj
 {
 	pub(crate) fn sample(&self, t: f64) -> RefSample

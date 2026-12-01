@@ -35,7 +35,7 @@ fn rival(teacher: u8, use_est: bool, hold: usize, steps: usize, translation: boo
 		v(&s1.init_x), v(&s1.init_y), 1.0, 1.0, 0.5236,
 		0.20, false, 0.0, translation, hold,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), None,
-		probe,
+		probe, &None, None,
 	)
 	.expect("rival must score")
 }
@@ -84,6 +84,7 @@ fn rival_first_eight_values_are_the_pinned_row()
 			0.20, false, 0.0, true, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
+			None, None,
 		)
 		.expect("rival must score");
 		assert_eq!(format!("{:?}", crate::dagger_train::rival_first8(now)), format!("{pinned:?}"), "teacher {teacher}");
@@ -105,7 +106,7 @@ fn position_teacher_hold_column_equals_direct_recomputation()
 		false, [0.0; 3], 0.0, 0.1, [1.0; 4], 0.0, 0.0, 0.0, 0, 0.0, 0, 0, 0.0,
 		ARM, KT, KD, INERTIA, G, DT,
 		[0.0; 12], [0.0; 12], 0.0, 0.0, 0.0, 0.0,
-		false, 2.0, 0.1, 0.0, false, 0.0, false, 0, 0.0, 0.0,
+		false, 2.0, 0.1, 0.0, false, 0.0, false, 0, 0.0, 0.0, None, None,
 	)
 	.expect("position teacher scores");
 	// The same cascade, by hand.

@@ -66,6 +66,53 @@ impl TiltRefErr
 		let (roll_ref, pitch_ref) = self.tilt_ref(horiz);
 		[(target[0] + roll_ref) + abp[0], (target[1] + pitch_ref) + abp[1]]
 	}
+
+	/// CTRL-101 (ABI 78, design §2 D2 + Amendment 1): the TRACKING branch of the law, on the
+	/// student's tracking rows — ev = v_ref − v and, when the student reads it, ar =
+	/// a_ref(t + τ) (no drag term: an airframe constant is a model; the WNN learns drag):
+	///   pitch = clamp(((ar_x + ωn²·e_x) + 2ζωn·ev_x)/g),  roll = clamp(−((ar_y + ωn²·e_y) + 2ζωn·ev_y)/g)
+	/// (without ar: (ωn²·e + 2ζωn·ev)/g). A SEPARATE branch, not the hold law with zeros
+	/// folded in (0 + x and c·(−v) can flip a zero's sign). f32 twin of the kernel's
+	/// tilt_ref_rp_track (same expressions, same order).
+	#[inline]
+	pub(crate) fn tilt_ref_track(&self, horiz: [f32; 4], ev: [f32; 2], ar: Option<[f32; 2]>) -> (f32, f32)
+	{
+		let w2 = self.omega_n * self.omega_n;
+		let c2 = 2.0 * self.zeta * self.omega_n;
+		let ax = match ar
+		{
+			Some(a) => (a[0] + w2 * horiz[0]) + c2 * ev[0],
+			None => w2 * horiz[0] + c2 * ev[0],
+		};
+		let ay = match ar
+		{
+			Some(a) => (a[1] + w2 * horiz[1]) + c2 * ev[1],
+			None => w2 * horiz[1] + c2 * ev[1],
+		};
+		let pitch = (ax / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
+		let roll = (-ay / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
+		(roll, pitch)
+	}
+
+	/// effective_target with the tracking branch when the student reads a velocity error
+	/// (`track` = TrackObs::law_ref); None ⇒ effective_target, bit for bit.
+	#[inline]
+	pub(crate) fn effective_target_track(
+		&self,
+		target: [f32; 3],
+		horiz: [f32; 4],
+		track: Option<([f32; 2], Option<[f32; 2]>)>,
+		abp: [f32; 2],
+	) -> [f32; 2]
+	{
+		let Some((ev, ar)) = track
+		else
+		{
+			return self.effective_target(target, horiz, abp);
+		};
+		let (roll_ref, pitch_ref) = self.tilt_ref_track(horiz, ev, ar);
+		[(target[0] + roll_ref) + abp[0], (target[1] + pitch_ref) + abp[1]]
+	}
 }
 
 #[cfg(test)]

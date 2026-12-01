@@ -140,6 +140,8 @@ impl<'a> CascadeDriver<'a>
 /// disturbance_episode_seed(RECORDER_WEATHER_SALT, ep) — a stream of its own,
 /// disjoint from the trainer's loop rng and from every scorer pool.
 const RECORDER_WEATHER_SALT: u64 = 0x7EC0_4DE5_A5A3_0038;
+/// CTRL-101 (ABI 78): the recorder's per-episode reference draw (Driver::arm_reference).
+const RECORDER_TRACK_SALT: u64 = 0x7EC0_4DE5_C101_0078;
 
 impl Driver<'_>
 {
@@ -165,6 +167,23 @@ impl Driver<'_>
 			{
 				let seed = crate::controller::disturbance_episode_seed(RECORDER_WEATHER_SALT, ep as u64);
 				crate::dagger_train::arm_cfg_disturbance(sim, c.cfg, seed);
+			}
+		}
+	}
+
+	/// CTRL-101 (ABI 78): on a tracking training config the cascade recorder flies the
+	/// TRAINING reference mix (track_spec.rs), one draw per episode from its own salted seed
+	/// (the recorder has no loop rng). Call after the episode's starts are set. No-op else.
+	fn arm_reference(&self, sim: &mut AttitudeSim, ep: usize)
+	{
+		if let Driver::Cascade(c) = self
+		{
+			if let Some(spec) = c.cfg.track.as_ref()
+			{
+				use rand::SeedableRng;
+				let seed = crate::controller::disturbance_episode_seed(RECORDER_TRACK_SALT, ep as u64);
+				let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
+				crate::episode_regime::arm_track_episode(sim, c.cfg, spec, &mut rng);
 			}
 		}
 	}
@@ -304,6 +323,8 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 			sim.set_horizontal_state(s.cfg.init_x[ep], s.cfg.init_y[ep], 0.0, 0.0);
 		}
 		c.set_collective_anchor(s.cfg.collective_pwm(ep, s.gravity, s.k_thrust));
+		// CTRL-101: the training reference mix (cascade recorder on a tracking config).
+		driver.arm_reference(sim, ep);
 	}
 	driver.arm_weather(sim, ep);
 	// CTRL-92: the privileged teacher flies this episode's true plant (translating
@@ -340,7 +361,8 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 			);
 			// G2: the live horizontal observation (zeros while xy is unarmed —
 			// the sim never leaves the origin), the scorer's exact expression.
-			c.set_horizontal_obs(-hx, -hy, hvx, hvy);
+			// CTRL-101: against the armed reference when tracking.
+			crate::episode_regime::feed_horizontal_obs(c, sim, [hx, hy, hz, hvx, hvy, hvz]);
 		}
 		let q = sim.quaternion();
 		driver.lend_flown_rate_stage(c); // CTRL-38 a1 (no-op unless obs_rate_i)
@@ -551,6 +573,7 @@ mod tests
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 			pos_sensor: None,
+			track: None,
 		};
 		cfg.validate(eps).expect("fixture must be well-formed");
 

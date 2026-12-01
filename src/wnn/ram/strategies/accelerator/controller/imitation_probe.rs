@@ -464,6 +464,7 @@ pub(crate) fn closed_loop_scorer(cfg: &RewardGatedConfigPacked, c: &WnnControlle
 		ep_motor_lag: Vec::new(),
 		ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 		pos_sensor: None,
+		track: None,
 	};
 	let mut cc = c.clone();
 	let row = crate::cpu_score::rollout_one(
@@ -724,6 +725,7 @@ pub(crate) fn from_fixture(path: &str) -> (WnnController, RewardGatedConfigPacke
 		false, // yaw_trim_ff (ABI 58)
 		None, // delta_leak_yaw (ABI 63)
 		None, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 	.expect("fixture controller");
 	c.set_target_levels_core(kw.get("target_levels").map(|v| v.parse().unwrap()).unwrap_or(0)).unwrap();

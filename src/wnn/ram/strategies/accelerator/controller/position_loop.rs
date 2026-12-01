@@ -111,7 +111,6 @@ impl PositionLoop
 	/// CTRL-101 TT-0: the desired horizontal acceleration for one axis on a MOVING
 	/// reference — feed-forward + position error + VELOCITY error (not −v).
 	#[inline]
-	#[cfg_attr(not(test), allow(dead_code))] // Phase A wires the hosts; today only tests fly it
 	fn accel_des_track(&self, err: f64, vel_err: f64, a_ref: f64) -> f64
 	{
 		a_ref + self.omega_n * self.omega_n * err + 2.0 * self.zeta * self.omega_n * vel_err
@@ -132,7 +131,6 @@ impl PositionLoop
 	/// |a_des + (g + az)·ẑ| exactly (body z in WORLD is (cosφ sinθ, −sinφ, cosφ cosθ));
 	/// clamped, the vertical wins over the horizontal. The hold law `tilt_ref` is
 	/// untouched and stays the linearisation of this one.
-	#[cfg_attr(not(test), allow(dead_code))]
 	pub fn tilt_ref_track(&self, e: [f64; 2], ev: [f64; 2], a_ref: [f64; 2], az: f64) -> TrackTilt
 	{
 		let ax = self.accel_des_track(e[0], ev[0], a_ref[0]);
@@ -144,11 +142,21 @@ impl PositionLoop
 		TrackTilt { roll, pitch, n: gz / (roll.cos() * pitch.cos()) }
 	}
 
+	/// CTRL-101 Phase A: the small-angle linearisation of tilt_ref_track (the G5 metric
+	/// reference under tracking): (roll, pitch) = clamp(∓((a_ff + ωn²·e) + 2ζωn·ev)/b_xy).
+	/// With a_ff = 0 and ev = −v it is tilt_ref, bit for bit.
+	#[inline]
+	pub fn tilt_ref_track_lin(&self, e: [f64; 2], ev: [f64; 2], a_ff: [f64; 2]) -> (f64, f64)
+	{
+		let pitch = (self.accel_des_track(e[0], ev[0], a_ff[0]) / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
+		let roll = (-self.accel_des_track(e[1], ev[1], a_ff[1]) / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
+		(roll, pitch)
+	}
+
 	/// CTRL-101 TT-0: the collective feed-forward (pwm) that delivers specific thrust `n`
 	/// from a stack anchored at `anchor_pwm` (the pwm that delivers g): thrust ∝ pwm², so
 	/// anchor·(√(n/g) − 1). This is the 1/cos θ term the altitude PD lacks
 	/// (altitude_pd.rs assumes cos θ ≈ 1); 0 at level hover.
-	#[cfg_attr(not(test), allow(dead_code))]
 	pub fn collective_ff(&self, anchor_pwm: f64, n: f64) -> f64
 	{
 		anchor_pwm * ((n / self.b_xy).sqrt() - 1.0)
@@ -157,7 +165,6 @@ impl PositionLoop
 
 /// CTRL-101 TT-0 output of `PositionLoop::tilt_ref_track` (radians, m/s²).
 #[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(not(test), allow(dead_code))]
 pub struct TrackTilt
 {
 	pub roll: f64,

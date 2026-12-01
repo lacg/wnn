@@ -65,6 +65,10 @@ use crate::position_loop::PositionLoop;
 	// CTRL-86 S1/S2 (ABI 65): the plant actuator's spin-down settling time (0 ⇒
 	// symmetric) and armed-idle floor (0 ⇒ none). Real-life plant (translation) only.
 	motor_lag_down_s = 0.0, pwm_min = 0.0,
+	// CTRL-101 (ABI 78): the reference the teacher tracks (the scorers' `track` kwarg; the
+	// teacher reads the truth, its feed-forward drag = rotor_drag) + the opt-in 7-float
+	// per-episode tracking sink. None ⇒ the hold bar, ABI 76.
+	track = None, track_out = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_position_teacher(
@@ -117,6 +121,8 @@ pub fn score_position_teacher(
 	alt_integral: u8,
 	motor_lag_down_s: f32,
 	pwm_min: f32,
+	track: crate::stage1::TrackKwarg,
+	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64)>
 {
 	let err = |m: String| pyo3::exceptions::PyValueError::new_err(m);
@@ -176,6 +182,16 @@ pub fn score_position_teacher(
 	let alt_int0 = crate::altitude_integrator::AltIntegralMode::from_u8(alt_integral)
 		.and_then(|mode| crate::altitude_integrator::AltitudeIntegrator::new(mode, &pd, af_gravity as f64, af_dt))
 		.map_err(err)?;
+	// CTRL-101: the reference + the tracking law (anchor = this scorer's true hover).
+	let track = crate::stage1::scorer_track(&track, num_episodes, steps, "score_position_teacher").map_err(err)?;
+	crate::stage1::require_track_for_out(track.is_some(), track_out.is_some(), "score_position_teacher").map_err(err)?;
+	let hover0 = (mass as f64 * af_gravity as f64 / (4.0 * af_k_thrust as f64)).sqrt();
+	let track_law = match track.as_ref()
+	{
+		Some(_) => Some(crate::track_law::TrackLaw::new(pos, rotor_drag as f64, hover0).map_err(err)?),
+		None => None,
+	};
+	let mut tsink: Vec<f64> = Vec::new();
 
 	let af = AirframeRs {
 		dt: af_dt,
@@ -253,6 +269,10 @@ pub fn score_position_teacher(
 		sim.set_translation_core(mass).map_err(err)?;
 		sim.set_vertical_state(pz, 0.0);
 		sim.set_horizontal_state(px, py, 0.0, 0.0);
+		if let Some(t) = track.as_ref()
+		{
+			sim.arm_reference(Some(t.for_episode(ep)));
+		}
 		if let Some(e) = est.as_mut()
 		{
 			e.reset(init_q);
@@ -282,11 +302,16 @@ pub fn score_position_teacher(
 		let mut done = 0usize;
 		let mut last_applied = [0.5f64; 4];
 		let mut diverged = false;
+		let mut trk = track.as_ref().map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
 		for t in 0..steps
 		{
 			if sim.is_unstable()
 			{
 				diverged = true;
+				if let Some((te, ..)) = trk.as_mut()
+				{
+					te.crash(t);
+				}
 				break;
 			}
 			let (gyro, accel) = sim.read_imu();
@@ -302,24 +327,34 @@ pub fn score_position_teacher(
 			teacher.observe(gyro, last_applied);
 			// L3: the altitude-law inputs (target altitude 0 ⇒ e = −z); off = raw.
 			let alt_law = alt_int.shape(-sim.altitude_rs(), sim.vertical_velocity_rs());
-			let cmd = teacher.step_full_state(
-				q,
-				gyro,
-				0.0,
-				&pos,
-				&pd,
-				-(x as f64),
-				vx as f64,
-				-(y as f64),
-				vy as f64,
-				alt_law.0 as f64,
-				alt_law.1 as f64,
-			);
+			let trk_cmd = track_law.as_ref().and_then(|l| sim.reference().map(|(tab, k)| l.command(tab, k, sim.pos_truth(), 0.0)));
+			let cmd = match trk_cmd
+			{
+				Some(c) => teacher.step_full_state_track(q, gyro, c.target, &pd, alt_law.0 as f64, alt_law.1 as f64, c.coll_ff),
+				None => teacher.step_full_state(
+					q,
+					gyro,
+					0.0,
+					&pos,
+					&pd,
+					-(x as f64),
+					vx as f64,
+					-(y as f64),
+					vy as f64,
+					alt_law.0 as f64,
+					alt_law.1 as f64,
+				),
+			};
 			let pwm = [cmd[0] as f32, cmd[1] as f32, cmd[2] as f32, cmd[3] as f32];
 			sim.step(pwm);
 			last_applied = cmd;
-			let (x, y) = sim.position_xy();
+			// CTRL-101: relative to the reference row (hold: [x, y], bit for bit).
+			let [x, y] = sim.horiz_offset();
 			let pe = ((x * x + y * y + sim.altitude_rs() * sim.altitude_rs()) as f64).sqrt();
+			if let Some((te, w0, crash_m)) = trk.as_mut()
+			{
+				te.sample(t + 1, [-(x as f64), -(y as f64), -(sim.altitude_rs() as f64)], t + 1 > *w0, *crash_m);
+			}
 			// G5: LEVEL = the legacy call; TILT = vs the position loop's reference.
 			let ae = att_ref.error(&sim) as f64;
 			ep_pos += pe;
@@ -333,9 +368,13 @@ pub fn score_position_teacher(
 			}
 			done += 1;
 		}
+		if let Some((te, ..)) = trk.as_ref()
+		{
+			tsink.extend_from_slice(&te.flat());
+		}
 		let d = done.max(1) as f64;
 		sum_pos_err += ep_pos / d;
-		let (fx, fy) = sim.position_xy();
+		let [fx, fy] = sim.horiz_offset();
 		sum_final_err += ((fx * fx + fy * fy + sim.altitude_rs() * sim.altitude_rs()) as f64).sqrt();
 		let mean_att = ep_att / d;
 		sum_att_err += mean_att;
@@ -352,6 +391,13 @@ pub fn score_position_teacher(
 		}
 	}
 
+	if let Some(list) = track_out
+	{
+		for v in &tsink
+		{
+			list.append(*v)?;
+		}
+	}
 	let n = num_episodes.max(1) as f64;
 	Ok((
 		sum_pos_err / n,

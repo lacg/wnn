@@ -36,8 +36,13 @@ use crate::controller::{disturbance_episode_seed, AttitudeSim};
 use crate::dagger_train::AirframeRs;
 use crate::optimal::Teacher;
 use crate::position_loop::PositionLoop;
-use crate::ref_traj::Fig8;
+use crate::ref_table::RefTable;
+use crate::ref_traj::{Fig8, RefTraj};
 use crate::rival_probe::RivalProbe;
+use crate::track_law::TrackLaw;
+
+/// Phase A: the probe's episode record IS the scorers' per-episode tracking sink.
+pub(crate) type EpisodeOut = crate::ref_table::TrackEpisode;
 
 /// The CF2.1 Brushless airframe + nominal sensing, verbatim from the CTRL-83 fixtures.
 pub(crate) mod cf21
@@ -149,57 +154,21 @@ pub(crate) struct TrackCfg
 	pub(crate) base_seed: u64,
 	/// The plant's rotor drag (1/s); the nominal CF2.1 cell flies 0.78.
 	pub(crate) rotor_drag: f32,
-	/// DIAGNOSTIC, NOT §3: the flown row adds k·v_ref to its feed-forward (the rotor-drag
-	/// deceleration at the reference speed; k = the airframe constant). 0 = TT-0 as designed.
+	/// The k_d of the feed-forward k·v_ref(t + τ) (Amendment 1: the airframe constant).
+	/// 0 = TT-0 as §3 first wrote it.
 	pub(crate) drag_ff: f64,
-	/// DIAGNOSTIC, NOT §3: single-time lead τ (s) — the FEED-FORWARD terms read a_ref and
-	/// v_ref at t + τ; the error terms (e, ev) stay at t. 0 = TT-0 as designed.
+	/// τ (s): the FEED-FORWARD terms read a_ref and v_ref at t + τ (the table's lead rows);
+	/// the error terms (e, ev) stay at t. 0 = TT-0 as §3 first wrote it.
 	pub(crate) lead_s: f64,
 }
 
 impl TrackCfg
 {
+	/// The Stage-0 spec rows (§3 as written: no drag ff, no lead).
 	pub(crate) const STAGE0: TrackCfg =
 		TrackCfg { max_tilt_deg: 40.0, laps: 4.0, ramp_s: 1.0, crash_m: 1.0, base_seed: 31337101, rotor_drag: cf21::ROTOR_DRAG, drag_ff: 0.0, lead_s: 0.0 };
-}
-
-/// One episode's tracking record.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct EpisodeOut
-{
-	pub(crate) crashed: bool,
-	pub(crate) crash_step: Option<usize>,
-	pub(crate) sum_e3_sq: f64,
-	pub(crate) sum_exy_sq: f64,
-	pub(crate) max_e3: f64,
-	pub(crate) n_w: usize,
-}
-
-impl EpisodeOut
-{
-	pub(crate) fn rmse3(&self) -> f64
-	{
-		(self.sum_e3_sq / self.n_w.max(1) as f64).sqrt()
-	}
-
-	pub(crate) fn rmse_xy(&self) -> f64
-	{
-		(self.sum_exy_sq / self.n_w.max(1) as f64).sqrt()
-	}
-
-	fn crash(&mut self, step: usize)
-	{
-		self.crashed = true;
-		self.crash_step = Some(step);
-	}
-
-	fn record(&mut self, dxy2: f64, dz2: f64)
-	{
-		self.sum_exy_sq += dxy2;
-		self.sum_e3_sq += dxy2 + dz2;
-		self.max_e3 = self.max_e3.max((dxy2 + dz2).sqrt());
-		self.n_w += 1;
-	}
+	/// Amendment 1 (ADOPTED, Luiz 01/12/2026): drag ff at the airframe constant + 0.15 s lead.
+	pub(crate) const ADOPTED: TrackCfg = TrackCfg { drag_ff: cf21::ROTOR_DRAG as f64, lead_s: 0.15, ..TrackCfg::STAGE0 };
 }
 
 /// The nominal pwm that delivers g (nominal mass, k_thrust) — every row's anchor.
@@ -245,10 +214,7 @@ struct Rig
 	est: Option<crate::mahony_f32::MahonyF32>,
 	probe: Option<RivalProbe>,
 	pd: AltitudePd,
-	pl: PositionLoop,
-	anchor: f64,
-	drag_ff: f64,
-	lead_s: f64,
+	law: TrackLaw,
 	last: [f32; 4],
 }
 
@@ -274,10 +240,7 @@ impl Rig
 			est: crate::mahony_f32::rival_estimator(!row.privileged(), cf21::DT, cf21::EST_KP, cf21::EST_KI),
 			probe,
 			pd: AltitudePd::from_plant(nominal_mass() as f64, cf21::G as f64, cf21::KT as f64, wn, z, md)?,
-			pl: PositionLoop::from_plant(cf21::G as f64, 1.0, 1.0, cfg.max_tilt_deg.to_radians())?,
-			anchor: hover_pwm(),
-			drag_ff: cfg.drag_ff,
-			lead_s: cfg.lead_s,
+			law: TrackLaw::new(PositionLoop::from_plant(cf21::G as f64, 1.0, 1.0, cfg.max_tilt_deg.to_radians())?, cfg.drag_ff, hover_pwm())?,
 			last: [0.5; 4],
 		})
 	}
@@ -325,8 +288,8 @@ impl Rig
 		if self.row.privileged() { self.sim.pos_truth() } else { self.sim.pos_obs() }
 	}
 
-	/// This step's pwm at time `t_s` against `traj`.
-	fn control(&mut self, t_s: f64, traj: &Fig8) -> Result<[f32; 4], String>
+	/// This step's pwm at row k of the reference table (the shared tracking law).
+	fn control(&mut self, k: usize, tab: &RefTable) -> Result<[f32; 4], String>
 	{
 		let (gyro, accel) = self.sim.read_imu();
 		let q = match self.est.as_mut()
@@ -335,28 +298,11 @@ impl Rig
 			None => self.sim.quaternion(),
 		};
 		let s = self.translational();
-		let r = traj.sample(t_s);
 		self.teacher.observe(gyro, self.last.map(|v| v as f64));
-		let coll = self.pd.delta((0.0f32 - s[2]) as f64, s[5] as f64);
-		let e = [r.p[0] - s[0] as f64, r.p[1] - s[1] as f64];
-		let ev = [r.v[0] - s[3] as f64, r.v[1] - s[4] as f64];
-		let tt = self.pl.tilt_ref_track(e, ev, self.feed_forward(t_s, traj), 0.0);
-		let coll = coll + self.pl.collective_ff(self.anchor, tt.n);
-		let tgt = [tt.roll as f32, tt.pitch as f32, 0.0];
-		let pwm = self.command(q, gyro, tgt, [s[3], s[4]], coll)?;
+		let c = self.law.command(tab, k, s, 0.0);
+		let coll = self.pd.delta((0.0f32 - s[2]) as f64, s[5] as f64) + c.coll_ff;
+		let pwm = self.command(q, gyro, c.target, [s[3], s[4]], coll)?;
 		Ok(pwm.map(|v| v as f32))
-	}
-
-	/// The feed-forward acceleration: a_ref (+ k·v_ref), both read at t + lead. With
-	/// drag_ff = lead_s = 0 it is a_ref(t), the §3 term, operand for operand.
-	fn feed_forward(&self, t_s: f64, traj: &Fig8) -> [f64; 2]
-	{
-		let f = traj.sample(t_s + self.lead_s);
-		if self.drag_ff == 0.0
-		{
-			return f.a;
-		}
-		[f.a[0] + self.drag_ff * f.v[0], f.a[1] + self.drag_ff * f.v[1]]
 	}
 
 	/// The cascade (label → firmware rate loop) or the motor-level law + collective.
@@ -393,6 +339,7 @@ pub(crate) fn fly_episode(row: TrackRow, traj: &Fig8, cfg: &TrackCfg, ep: u64) -
 	let dt = cf21::DT as f64;
 	let steps = (traj.episode_s(cfg.laps) / dt).round() as usize;
 	let w0 = (traj.ramp_s() / dt).round() as usize;
+	let tab = RefTable::build(&RefTraj::Fig8(*traj), steps, dt, RefTable::lead_steps(cfg.lead_s, dt)?);
 	let mut rig = Rig::new(row, cfg)?;
 	rig.begin(disturbance_episode_seed(cfg.base_seed, ep))?;
 	let mut out = EpisodeOut::default();
@@ -403,11 +350,12 @@ pub(crate) fn fly_episode(row: TrackRow, traj: &Fig8, cfg: &TrackCfg, ep: u64) -
 			out.crash(k);
 			break;
 		}
-		let pwm = rig.control(k as f64 * 1e-3, traj)?;
+		let pwm = rig.control(k, &tab)?;
 		let p = rig.advance(pwm);
-		if !score_step(&mut out, traj.sample((k + 1) as f64 * 1e-3).p, p, k + 1 > w0, cfg.crash_m)
+		let r = tab.p_ref(k + 1);
+		let d = [r[0] as f64 - p[0] as f64, r[1] as f64 - p[1] as f64, -(p[2] as f64)];
+		if !out.sample(k + 1, d, k + 1 > w0, cfg.crash_m)
 		{
-			out.crash(k + 1);
 			break;
 		}
 	}
@@ -416,23 +364,6 @@ pub(crate) fn fly_episode(row: TrackRow, traj: &Fig8, cfg: &TrackCfg, ep: u64) -
 		out.crash(steps);
 	}
 	Ok(out)
-}
-
-/// Accumulate one step; false = the D7 crash (non-finite or 3-D error > crash_m).
-fn score_step(out: &mut EpisodeOut, p_ref: [f64; 2], p: [f32; 3], in_window: bool, crash_m: f64) -> bool
-{
-	let (dx, dy, dz) = (p_ref[0] - p[0] as f64, p_ref[1] - p[1] as f64, -(p[2] as f64));
-	let (dxy2, dz2) = (dx * dx + dy * dy, dz * dz);
-	let e3 = (dxy2 + dz2).sqrt();
-	if !e3.is_finite() || e3 > crash_m
-	{
-		return false;
-	}
-	if in_window
-	{
-		out.record(dxy2, dz2);
-	}
-	true
 }
 
 /// `episodes` episodes of `row` at period `period_s` (rayon over episodes; deterministic:

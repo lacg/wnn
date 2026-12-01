@@ -77,6 +77,7 @@ fn regime(xy: f32, steps: usize, expert_drives: bool) -> RewardGatedConfigPacked
 		teacher_privileged: false,
 		teacher_drop_infeasible: false,
 		pos_sensor: None,
+		track: None,
 	}
 }
 

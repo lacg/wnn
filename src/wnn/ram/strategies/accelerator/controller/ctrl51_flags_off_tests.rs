@@ -54,6 +54,7 @@ fn via_ctor(tilt_ref_err: Option<(f32, f32, f32, f32)>) -> WnnController
 		false, // yaw_trim_ff (ABI 58)
 		None, // delta_leak_yaw (ABI 63)
 		None, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 	.expect("ctor")
 }

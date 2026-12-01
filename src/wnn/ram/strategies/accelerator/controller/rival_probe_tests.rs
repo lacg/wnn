@@ -39,7 +39,7 @@ fn small(teacher: u8, use_est: bool, probe: Option<&mut RivalProbe>) -> pyo3::Py
 		s1.init_x.clone(), s1.init_y.clone(), 1.0, 1.0, 0.5236,
 		0.20, true, 0.0, true, 10,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), None, // alt_integral off; no per-episode lag; CTRL-89 jitter off
-		probe,
+		probe, &None, None,
 	)
 	.map(crate::dagger_train::rival_first8)
 }
@@ -282,7 +282,7 @@ impl Unit
 			self.b("att_err_tilt_ref"),
 			self.s("ctbr_outer_hold") as usize,
 			tw.alt_integral, (0.0, 0.0), self.stress_kw(), self.ep_lag_range(), self.jitter_kw(), self.pos_sensor().as_deref(),
-			probe,
+			probe, &None, None,
 		)
 		.map(crate::dagger_train::rival_first8)
 		.unwrap_or_else(|e| panic!("unit {}: {e}", self.seed))

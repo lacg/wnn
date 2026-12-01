@@ -195,10 +195,10 @@ impl RivalProbe
 	}
 
 	/// MEASUREMENT ONLY: the position error after the plant stepped (target = origin at
-	/// `target_alt`), split into fifths of the episode.
+	/// `target_alt`; CTRL-101: the reference row when one is armed), split into fifths.
 	pub(crate) fn record_position(&mut self, t: usize, steps: usize, sim: &AttitudeSim, target_alt: f32)
 	{
-		let [x, y] = sim.position_xy_rs();
+		let [x, y] = sim.horiz_offset();
 		let [vx, vy] = sim.velocity_xy_rs();
 		let dz = (target_alt - sim.altitude_rs()) as f64;
 		let (x, y) = (x as f64, y as f64);

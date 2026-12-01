@@ -1,0 +1,363 @@
+//! CTRL-101 Phase A §1.2 (docs/ctrl101_trajectory_tracking_design.md): the HOST-BUILT f32
+//! reference TABLE every consumer reads — the CPU hosts (student feed, teacher, rivals,
+//! scorers, recorder) and the Metal kernels — so the student's reference inputs are
+//! bit-identical on both sides by construction (no in-kernel trigonometry).
+//!
+//! ROW k = the reference at the START of physical step k (t = k·dt), the f64 `RefTraj`
+//! sample cast once to f32: [p_x, p_y, v_x, v_y, a_x, a_y] (WORLD, m, m/s, m/s²).
+//! A table for an episode of `steps` physical steps carries `steps + 1 + lead` rows: row
+//! `steps` is the post-step metric reference of the last step and the `lead` tail rows
+//! serve the Amendment-1 lead read at t + τ (τ = lead·dt).
+//!
+//! AMENDMENT 1 (Luiz 01/12/2026, option 2) — who reads what at step k:
+//!   * student: e = p(k) − p_meas, ev = v(k) − v_meas, ar = a(k + lead) (no drag term);
+//!   * teacher / model-based rivals / the G5 metric reference: e and ev at k, feed-forward
+//!     a(k + lead) + k_d·v(k + lead) (k_d = the rotor-drag constant).
+
+use std::sync::Arc;
+
+use crate::ref_traj::RefTraj;
+
+/// Floats per table row: [p_x, p_y, v_x, v_y, a_x, a_y].
+pub(crate) const REF_COLS: usize = 6;
+
+/// One episode's reference, row per physical step (see the module doc).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RefTable
+{
+	rows: Vec<[f32; REF_COLS]>,
+	lead: usize,
+}
+
+impl RefTable
+{
+	/// Rows a table needs for an episode of `steps` physical steps and a lead of `lead` steps.
+	pub(crate) fn rows_for(steps: usize, lead: usize) -> usize
+	{
+		steps + 1 + lead
+	}
+
+	/// The lead in physical steps for τ = `lead_s` (refuses a negative / non-finite τ).
+	pub(crate) fn lead_steps(lead_s: f64, dt: f64) -> Result<usize, String>
+	{
+		if !(lead_s.is_finite() && lead_s >= 0.0 && dt > 0.0)
+		{
+			return Err(format!("reference lead must be finite and >= 0 (got {lead_s} s, dt {dt})"));
+		}
+		Ok((lead_s / dt).round() as usize)
+	}
+
+	/// THE table: row k = `traj` at t = k·dt, f64 → f32 once.
+	pub(crate) fn build(traj: &RefTraj, steps: usize, dt: f64, lead: usize) -> RefTable
+	{
+		let rows = (0..Self::rows_for(steps, lead)).map(|k| Self::row_of(traj, k as f64 * dt)).collect();
+		RefTable { rows, lead }
+	}
+
+	fn row_of(traj: &RefTraj, t: f64) -> [f32; REF_COLS]
+	{
+		let r = traj.sample(t);
+		[r.p[0], r.p[1], r.v[0], r.v[1], r.a[0], r.a[1]].map(|x| x as f32)
+	}
+
+	/// A table handed in flat (Python / a test), validated: whole rows, enough of them.
+	pub(crate) fn from_flat(flat: &[f32], steps: usize, lead: usize) -> Result<RefTable, String>
+	{
+		let need = Self::rows_for(steps, lead);
+		if flat.len() != need * REF_COLS
+		{
+			return Err(format!(
+				"reference table: {} floats != {need} rows × {REF_COLS} (steps {steps} + 1 + lead {lead})",
+				flat.len()
+			));
+		}
+		if flat.iter().any(|x| !x.is_finite())
+		{
+			return Err("reference table: non-finite entry".into());
+		}
+		let rows = flat.chunks_exact(REF_COLS).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]]).collect();
+		Ok(RefTable { rows, lead })
+	}
+
+	pub(crate) fn flat(&self) -> Vec<f32>
+	{
+		self.rows.iter().flatten().copied().collect()
+	}
+
+	pub(crate) fn lead(&self) -> usize
+	{
+		self.lead
+	}
+
+	pub(crate) fn len(&self) -> usize
+	{
+		self.rows.len()
+	}
+
+	/// Row k, clamped to the last row (a host flying past its table holds the last row).
+	#[inline]
+	pub(crate) fn row(&self, k: usize) -> [f32; REF_COLS]
+	{
+		self.rows[k.min(self.rows.len() - 1)]
+	}
+
+	#[inline]
+	pub(crate) fn p_ref(&self, k: usize) -> [f32; 2]
+	{
+		let r = self.row(k);
+		[r[0], r[1]]
+	}
+
+	/// The student's observation at step k from its MEASURED state [x, y, z, vx, vy, vz]:
+	/// (horizontal [e_x, e_y, v_x, v_y], reference [ev_x, ev_y, ar_x, ar_y]) — f32, the
+	/// expressions the Metal kernel evaluates (one subtraction each).
+	#[inline]
+	pub(crate) fn student_obs(&self, k: usize, m: [f32; 6]) -> ([f32; 4], [f32; 4])
+	{
+		let (r, l) = (self.row(k), self.row(k + self.lead));
+		([r[0] - m[0], r[1] - m[1], m[3], m[4]], [r[2] - m[3], r[3] - m[4], l[4], l[5]])
+	}
+
+	/// Position and velocity errors at step k against a state [x, y, z, vx, vy, vz] (f64).
+	#[inline]
+	pub(crate) fn errors(&self, k: usize, s: [f32; 6]) -> ([f64; 2], [f64; 2])
+	{
+		let r = self.row(k).map(|x| x as f64);
+		let d = |a: f64, b: f32| a - b as f64;
+		([d(r[0], s[0]), d(r[1], s[1])], [d(r[2], s[3]), d(r[3], s[4])])
+	}
+
+	/// Amendment 1: the teacher / rival feed-forward a(k + lead) + k_d·v(k + lead) (f64).
+	#[inline]
+	pub(crate) fn feed_forward(&self, k: usize, k_d: f64) -> [f64; 2]
+	{
+		let l = self.row(k + self.lead).map(|x| x as f64);
+		[l[4] + k_d * l[2], l[5] + k_d * l[3]]
+	}
+}
+
+/// The reference a scorer call flies: ONE table shared by every episode (TEST / VAL:
+/// one reference per T), or one per episode (a randomised fold).
+#[derive(Clone, Debug)]
+pub(crate) struct ScorerRef
+{
+	tables: Vec<Arc<RefTable>>,
+	per_episode: bool,
+	/// Tracking-metric window start (steps; the ramp): W = (w0, steps].
+	pub(crate) w0: usize,
+	/// D7 lost-track threshold (m).
+	pub(crate) crash_m: f64,
+}
+
+impl ScorerRef
+{
+	/// From the scorer kwargs. `flat` = rows × 6 (shared) or episodes × rows × 6.
+	pub(crate) fn from_kwargs(
+		flat: &[f32],
+		per_episode: bool,
+		episodes: usize,
+		steps: usize,
+		lead: usize,
+		w0: usize,
+		crash_m: f64,
+	) -> Result<ScorerRef, String>
+	{
+		if !(crash_m.is_finite() && crash_m > 0.0) || w0 >= steps
+		{
+			return Err(format!("track: crash_m must be > 0 and the window start {w0} < steps {steps} (crash_m {crash_m})"));
+		}
+		let n = if per_episode { episodes } else { 1 };
+		let per = RefTable::rows_for(steps, lead) * REF_COLS;
+		if flat.len() != n * per
+		{
+			return Err(format!("track: reference table has {} floats, need {n} × {per} (per_episode {per_episode})", flat.len()));
+		}
+		let tables = flat.chunks_exact(per).map(|c| RefTable::from_flat(c, steps, lead).map(Arc::new)).collect::<Result<_, _>>()?;
+		Ok(ScorerRef { tables, per_episode, w0, crash_m })
+	}
+
+	pub(crate) fn for_episode(&self, ep: usize) -> Arc<RefTable>
+	{
+		self.tables[if self.per_episode { ep } else { 0 }].clone()
+	}
+
+	pub(crate) fn per_episode(&self) -> bool
+	{
+		self.per_episode
+	}
+
+	pub(crate) fn lead(&self) -> usize
+	{
+		self.tables[0].lead()
+	}
+
+	/// Every table, concatenated (the Metal upload).
+	pub(crate) fn flat(&self) -> Vec<f32>
+	{
+		self.tables.iter().flat_map(|t| t.flat()).collect()
+	}
+
+	pub(crate) fn rows(&self) -> usize
+	{
+		self.tables[0].len()
+	}
+}
+
+/// §6.3 per-episode tracking sink: [Σ‖e‖², Σ‖e_xy‖², Σ‖e_xy‖, max‖e‖, crashed, crash step, n_W]
+/// over the window W (TRUE position after each plant step), crash = D7 (non-finite or 3-D
+/// error > crash_m at ANY step, ramp included) or the sim's own instability. After a crash
+/// nothing more is accumulated (success-conditioned metrics read successful episodes only).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct TrackEpisode
+{
+	pub(crate) crashed: bool,
+	pub(crate) crash_step: Option<usize>,
+	pub(crate) sum_e3_sq: f64,
+	pub(crate) sum_exy_sq: f64,
+	pub(crate) sum_exy: f64,
+	pub(crate) max_e3: f64,
+	pub(crate) n_w: usize,
+}
+
+/// Floats per episode in the flat sink (`TrackEpisode::flat`).
+pub(crate) const TRACK_SINK: usize = 7;
+
+impl TrackEpisode
+{
+	pub(crate) fn rmse3(&self) -> f64
+	{
+		(self.sum_e3_sq / self.n_w.max(1) as f64).sqrt()
+	}
+
+	pub(crate) fn rmse_xy(&self) -> f64
+	{
+		(self.sum_exy_sq / self.n_w.max(1) as f64).sqrt()
+	}
+
+	pub(crate) fn crash(&mut self, step: usize)
+	{
+		if !self.crashed
+		{
+			self.crashed = true;
+			self.crash_step = Some(step);
+		}
+	}
+
+	/// One post-step sample: `step` = steps flown so far (k + 1), `d` = [dx, dy, dz] = ref − p.
+	/// Returns false at the D7 crash.
+	pub(crate) fn sample(&mut self, step: usize, d: [f64; 3], in_window: bool, crash_m: f64) -> bool
+	{
+		if self.crashed
+		{
+			return false;
+		}
+		let dxy2 = d[0] * d[0] + d[1] * d[1];
+		let e3 = (dxy2 + d[2] * d[2]).sqrt();
+		if !e3.is_finite() || e3 > crash_m
+		{
+			self.crash(step);
+			return false;
+		}
+		if in_window
+		{
+			self.sum_exy_sq += dxy2;
+			self.sum_e3_sq += e3 * e3;
+			self.sum_exy += dxy2.sqrt();
+			self.max_e3 = self.max_e3.max(e3);
+			self.n_w += 1;
+		}
+		true
+	}
+
+	/// The flat sink row (crash step −1 when none).
+	pub(crate) fn flat(&self) -> [f64; TRACK_SINK]
+	{
+		let cs = self.crash_step.map_or(-1.0, |s| s as f64);
+		[self.sum_e3_sq, self.sum_exy_sq, self.sum_exy, self.max_e3, self.crashed as u8 as f64, cs, self.n_w as f64]
+	}
+}
+
+#[cfg(test)]
+mod tests
+{
+	use super::*;
+	use crate::ref_traj::Fig8;
+
+	fn fig8(t: f64) -> RefTraj
+	{
+		RefTraj::Fig8(Fig8::test(t, 1.0).unwrap())
+	}
+
+	/// Row k is the f64 definition at t = k·dt cast once; the table has steps + 1 + lead rows.
+	#[test]
+	fn rows_are_the_definition_cast_once()
+	{
+		let tr = fig8(3.5);
+		let t = RefTable::build(&tr, 2000, 0.001, 150);
+		assert_eq!(t.len(), 2151);
+		for k in [0usize, 1, 999, 1500, 2150]
+		{
+			let s = tr.sample(k as f64 * 0.001);
+			assert_eq!(t.row(k), [s.p[0], s.p[1], s.v[0], s.v[1], s.a[0], s.a[1]].map(|x| x as f32));
+		}
+		assert_eq!(t.row(99_999), t.row(2150), "past the end the last row holds");
+	}
+
+	#[test]
+	fn hold_table_is_all_zero_and_flat_round_trips()
+	{
+		let h = RefTable::build(&RefTraj::Hold, 100, 0.001, 150);
+		assert!(h.flat().iter().all(|&x| x == 0.0));
+		let t = RefTable::build(&fig8(5.5), 100, 0.001, 150);
+		assert_eq!(RefTable::from_flat(&t.flat(), 100, 150).unwrap(), t);
+		assert!(RefTable::from_flat(&t.flat()[6..], 100, 150).is_err());
+		assert!(RefTable::from_flat(&t.flat(), 101, 150).is_err());
+	}
+
+	/// The student reads ar at k + lead and e / ev at k; the feed-forward adds k_d·v(k + lead).
+	#[test]
+	fn reads_follow_amendment_1()
+	{
+		let t = RefTable::build(&fig8(3.5), 3000, 0.001, 150);
+		let m = [0.1f32, -0.2, 0.0, 0.3, 0.4, 0.0];
+		let (h, r) = t.student_obs(1200, m);
+		let (now, lead) = (t.row(1200), t.row(1350));
+		assert_eq!(h, [now[0] - 0.1, now[1] + 0.2, 0.3, 0.4]);
+		assert_eq!(r, [now[2] - 0.3, now[3] - 0.4, lead[4], lead[5]]);
+		let ff = t.feed_forward(1200, 0.78);
+		assert_eq!(ff[0], lead[4] as f64 + 0.78 * lead[2] as f64);
+		let (e, ev) = t.errors(1200, m);
+		assert_eq!(e[0], now[0] as f64 - 0.1f32 as f64);
+		assert_eq!(ev[1], now[3] as f64 - 0.4f32 as f64);
+		assert_eq!(RefTable::lead_steps(0.15, 0.001).unwrap(), 150);
+		assert!(RefTable::lead_steps(-0.1, 0.001).is_err());
+	}
+
+	#[test]
+	fn scorer_ref_shared_and_per_episode()
+	{
+		let a = RefTable::build(&fig8(3.5), 50, 0.001, 10).flat();
+		let b = RefTable::build(&RefTraj::Hold, 50, 0.001, 10).flat();
+		let shared = ScorerRef::from_kwargs(&a, false, 7, 50, 10, 0, 1.0).unwrap();
+		assert_eq!(*shared.for_episode(6), *shared.for_episode(0));
+		let both: Vec<f32> = a.iter().chain(b.iter()).copied().collect();
+		let per = ScorerRef::from_kwargs(&both, true, 2, 50, 10, 0, 1.0).unwrap();
+		assert_eq!(per.for_episode(1).flat(), b);
+		assert!(ScorerRef::from_kwargs(&both, true, 3, 50, 10, 0, 1.0).is_err());
+		assert!(ScorerRef::from_kwargs(&a, false, 3, 50, 10, 50, 1.0).is_err(), "window start must be inside the episode");
+	}
+
+	#[test]
+	fn sink_accumulates_inside_the_window_and_stops_at_the_crash()
+	{
+		let mut s = TrackEpisode::default();
+		assert!(s.sample(1, [0.3, 0.4, 0.0], false, 1.0));
+		assert_eq!(s.n_w, 0);
+		assert!(s.sample(2, [0.3, 0.4, 0.0], true, 1.0));
+		assert!((s.sum_exy - 0.5).abs() < 1e-15 && (s.sum_e3_sq - 0.25).abs() < 1e-15 && s.n_w == 1);
+		assert!(!s.sample(3, [1.0, 0.1, 0.0], true, 1.0));
+		assert!(!s.sample(4, [0.0, 0.0, 0.0], true, 1.0), "nothing after a crash");
+		assert_eq!((s.crashed, s.crash_step, s.n_w), (true, Some(3), 1));
+		assert_eq!(s.flat()[4..], [1.0, 3.0, 1.0]);
+	}
+}

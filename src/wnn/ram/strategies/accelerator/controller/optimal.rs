@@ -2363,6 +2363,27 @@ impl Teacher
 		self.step_with_collective(q, gyro, target_rpy, pd, alt_err, vz)
 	}
 
+	/// CTRL-101 (ABI 78): the TRACKING twin of step_full_state — the attitude target is the
+	/// tracking law's (track_law.rs, exact flatness map) and the collective is the altitude
+	/// PD's correction PLUS the law's 1/cos feed-forward. step_full_state stays the hold law.
+	#[inline]
+	#[allow(clippy::too_many_arguments)]
+	pub fn step_full_state_track(
+		&mut self,
+		q: [f32; 4],
+		gyro: [f32; 3],
+		target_rpy: [f32; 3],
+		pd: &crate::altitude_pd::AltitudePd,
+		alt_err: f64,
+		vz: f64,
+		coll_ff: f64,
+	) -> [f64; 4]
+	{
+		let base = self.step_rs(q, gyro, target_rpy);
+		let d = pd.delta(alt_err, vz) + coll_ff;
+		base.map(|b| (b + d).clamp(0.0, 1.0))
+	}
+
 	/// ABI 38 (CTRL-27): the teacher's OUTER decision in the cascade's bank
 	/// coordinates, [collective deviation, p_sp, q_sp, r_sp] (ctbr.rs). The
 	/// collective is the caller's (the altitude PD's deviation — the same term

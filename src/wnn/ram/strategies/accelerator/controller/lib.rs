@@ -56,10 +56,17 @@ mod pid_firmware; // firmware-sourced cascaded attitude PID (twin of wnn/control
 mod position_loop; // scope C stage 2: outermost position loop handing a TILT REF to a teacher
 mod position_score; // scope C stage 2: score the full-state cascade in METRES
 mod ref_traj; // CTRL-101 §1.1: THE reference definition (figure-8 / hold), f64
+mod ref_table; // CTRL-101 Phase A §1.2 (ABI 78): the host-built f32 reference table + the per-episode tracking sink
+mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
+mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
+mod track_obs; // CTRL-101 Phase A §2 (ABI 78): the student's tracking-reference rows (ev, ar)
+mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference tables (TEST / VAL / randomised folds)
 #[cfg(test)]
 mod ctrl101_track_probe; // CTRL-101 Stage 0: nominal tracking rig for the teacher / rival probe (test-only)
 #[cfg(test)]
 mod ctrl101_tests; // CTRL-101: TT-0 law physics, hold pin, teacher smoke, #[ignore] Stage-0 probe
+#[cfg(test)]
+mod ctrl101_phase_a_tests; // CTRL-101 Phase A (ABI 78): hold pins on a zero table, draw order, rows + replay, trainer / rival / calibration tracking
 mod record_ops; // reference-rollout recorders (address universe, input entropy)
 #[cfg(test)]
 mod abi32_tests; // ABI 32 behaviour + CPU/Metal parity (plant, G5, dx/dy, estimator)
@@ -799,7 +806,19 @@ mod metal_controller;
 ///   QUAD_BINARY's neutral is 1.0 (was 0.75; never flown). Shared ram_core fixes
 ///   ride along. The BINARY recipes (l2bnmp) and every <= 64-bit state layer are
 ///   bit-identical to ABI 75.
-pub const ABI_VERSION: u32 = 76;
+/// - 77: reserved for CTRL-88 part 2 (design doc §8.1 / D12).
+/// - 78 (01/12/2026, Luiz, CTRL-101 Phase A; additive, default = ABI 76 bit-identical):
+///   figure-8 TRAJECTORY TRACKING. A host-built f32 reference table (ref_table.rs; builders
+///   track_reference_table / track_fold_tables / track_test_steps) rides on the sim per episode;
+///   the scorers take `track=(table, lead, per_episode, w0, crash_m)` + an opt-in 7-float
+///   per-episode `track_out` sink (score_controllers_cpu / _metal, score_classical_baseline,
+///   score_position_teacher); RewardGatedConfigPacked(track=[7 floats], track_spec.rs) draws the
+///   TRAIN mix after the collective jitter; the teacher and rivals fly the Amendment-1 law
+///   (track_law.rs: a_ref(t+τ) + k_d·v_ref(t+τ), exact flatness map, 1/cos collective ff);
+///   WnnController(obs_vel_err_xy=, obs_acc_ref_xy=) appends [ev_x, ev_y] / [ar_x, ar_y =
+///   a_ref(t+τ)] at the layout's very tail (+ the same two kwargs on dagger_train_batch_inplace,
+///   ReplayObs.ref_obs); --obs-tilt-ref-err gains its tracking branch. None / False ⇒ ABI 76.
+pub const ABI_VERSION: u32 = 78;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1484,6 +1503,7 @@ fn recorder_stage1_cfg(
 				ep_motor_lag: Vec::new(),
 				ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 				pos_sensor: None,
+				track: None,
 			};
 			cfg
 				.validate(n_eps)
@@ -1875,6 +1895,10 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	)?)?;
 	m.add_function(wrap_pyfunction!(dagger_train::score_classical_baseline, m)?)?;
 	m.add_function(wrap_pyfunction!(position_score::score_position_teacher, m)?)?;
+	// CTRL-101 Phase A (ABI 78): the reference-table builders (the scorers' `track` kwarg).
+	m.add_function(wrap_pyfunction!(track_pyapi::track_reference_table, m)?)?;
+	m.add_function(wrap_pyfunction!(track_pyapi::track_fold_tables, m)?)?;
+	m.add_function(wrap_pyfunction!(track_pyapi::track_test_steps, m)?)?;
 	// D1 diagnostic trace exports (06/08/2026). ADDITIVE ONLY — no scoring path is
 	// touched and no ABI bump, deliberately: a live chain imports this wheel mid-run,
 	// and additive-without-bump keeps old-source/new-wheel AND new-source/old-wheel

@@ -140,7 +140,31 @@ pub(crate) fn draw_translation_episode(
 	// lineage trains on what a real outer loop knows (anchor_nominal_mass).
 	let m_anchor = if cfg.anchor_nominal_mass { cfg.af_mass } else { m };
 	let hover = (m_anchor * cfg.af_gravity / (4.0 * cfg.af_k_thrust)).sqrt();
-	(hover * (1.0 + jitter_sym(rng, cfg.collective_jitter))).clamp(0.0, 1.0)
+	let collective = (hover * (1.0 + jitter_sym(rng, cfg.collective_jitter))).clamp(0.0, 1.0);
+	// CTRL-101 (ABI 78): the episode's reference, drawn AFTER the collective jitter (track
+	// off ⇒ nothing drawn, nothing armed — the ABI-76 sequence).
+	if let Some(spec) = cfg.track.as_ref()
+	{
+		arm_track_episode(sim, cfg, spec, rng);
+	}
+	collective
+}
+
+/// CTRL-101 (ABI 78): draw this TRAINING episode's reference (track_spec.rs), build its
+/// table and arm it on the sim. An at-speed start adds v_ref(0) to the drawn velocity (the
+/// drawn x0 / y0 are the offset from p_ref(0) = 0, so they stand).
+pub(crate) fn arm_track_episode(sim: &mut AttitudeSim, cfg: &RewardGatedConfigPacked, spec: &crate::track_spec::TrackSpec, rng: &mut SmallRng)
+{
+	let draw = spec.draw(rng, false);
+	let lead = crate::ref_table::RefTable::lead_steps(spec.lead_s(), cfg.dt).expect("track lead validated by TrackSpec");
+	let tab = crate::ref_table::RefTable::build(&draw.traj, cfg.steps_per_episode, cfg.dt, lead);
+	if draw.at_speed
+	{
+		let [x, y, _, vx, vy, _] = sim.pos_truth();
+		let r = tab.row(0);
+		sim.set_horizontal_state(x, y, vx + r[2], vy + r[3]);
+	}
+	sim.arm_reference(Some(std::sync::Arc::new(tab)));
 }
 
 /// Anchor the delta accumulator at the episode's commanded collective. Call AFTER
@@ -180,10 +204,30 @@ pub(crate) fn feed_live_obs(
 	// when none is armed). The teacher's alt_law (`alt_err` here) is the truth's; with a
 	// sensor the student's alt_err is target − measured z (validate_pos_sensor refuses the
 	// L3 integrator, so this is the integrator-off expression).
-	let [hx, hy, hz, hvx, hvy, hvz] = sim.pos_obs();
+	let m = sim.pos_obs();
+	let [_, _, hz, _, _, hvz] = m;
 	let alt_err = if cfg.pos_sensor.is_some() { cfg.target_altitude - hz } else { alt_err };
 	controller.set_vertical_obs(collective_pwm, alt_err, hvz);
-	controller.set_horizontal_obs(-hx, -hy, hvx, hvy);
+	feed_horizontal_obs(controller, sim, m);
+}
+
+/// The student's horizontal (and, CTRL-101, reference) observation at THIS step from its
+/// measured state `m`: the origin target (e = −p) on the hold task — the ABI-76 expression
+/// — or the armed reference's row (e = p_ref − p, ev = v_ref − v, ar = a_ref(t + τ)). The one
+/// definition every CPU host (trainer, calibration, recorder, scorers) feeds through.
+#[inline]
+pub(crate) fn feed_horizontal_obs(controller: &mut WnnController, sim: &AttitudeSim, m: [f32; 6])
+{
+	match sim.reference()
+	{
+		None => controller.set_horizontal_obs(-m[0], -m[1], m[3], m[4]),
+		Some((tab, k)) =>
+		{
+			let (h, r) = tab.student_obs(k, m);
+			controller.set_horizontal_obs(h[0], h[1], h[2], h[3]);
+			controller.set_reference_obs(r);
+		}
+	}
 }
 
 /// The teacher's outer loops for a config: the altitude PD under translation and
@@ -192,6 +236,19 @@ pub(crate) struct OuterLoops
 {
 	alt_pd: Option<AltitudePd>,
 	pos: Option<PositionLoop>,
+	/// CTRL-101 (ABI 78): the tracking law, flown whenever the sim carries a reference
+	/// (hold-kind episodes included: their table is zero). None ⇒ the ABI-76 teacher.
+	track: Option<crate::track_law::TrackLaw>,
+}
+
+/// CTRL-101: the training teacher's tracking law for a config (None unless `cfg.track`):
+/// the config's position loop, the TRUE plant's drag (Amendment 1), the nominal hover.
+pub(crate) fn track_law_for(cfg: &RewardGatedConfigPacked) -> Option<crate::track_law::TrackLaw>
+{
+	cfg.track.as_ref()?;
+	let pl = pos_loop_for(cfg)?;
+	let anchor = crate::dagger_train::nominal_hover_pwm(cfg.af_pid_hover_n, cfg.af_mass, cfg.af_gravity, cfg.af_k_thrust);
+	Some(crate::track_law::TrackLaw::new(pl, cfg.track_drag_k(), anchor).expect("track law derives from the validated config"))
 }
 
 impl OuterLoops
@@ -201,7 +258,15 @@ impl OuterLoops
 		OuterLoops {
 			alt_pd: alt_pd_for(cfg),
 			pos: pos_loop_for(cfg),
+			track: track_law_for(cfg),
 		}
+	}
+
+	/// CTRL-101: this step's tracking command on the TRUE state, when tracking is armed.
+	fn track_cmd(&self, sim: &AttitudeSim, yaw_ref: f32) -> Option<crate::track_law::TrackCmd>
+	{
+		let (law, (tab, k)) = (self.track.as_ref()?, sim.reference()?);
+		Some(law.command(tab, k, sim.pos_truth(), yaw_ref))
 	}
 
 	/// The teacher's command at the current sim state: the full disclosed cascade
@@ -221,6 +286,10 @@ impl OuterLoops
 	{
 		let alt_err = alt_law.0 as f64;
 		let vz = alt_law.1 as f64;
+		if let (Some(c), Some(pd)) = (self.track_cmd(sim, target[2]), self.alt_pd.as_ref())
+		{
+			return teacher.step_full_state_track(q, gyro, c.target, pd, alt_err, vz, c.coll_ff);
+		}
 		match (self.pos.as_ref(), self.alt_pd.as_ref())
 		{
 			(Some(pl), Some(pd)) =>
@@ -266,6 +335,12 @@ impl OuterLoops
 		let alt_err = alt_law.0 as f64;
 		let vz = alt_law.1 as f64;
 		let coll = self.alt_pd.as_ref().map_or(0.0, |pd| pd.delta(alt_err, vz));
+		if let Some(c) = self.track_cmd(sim, target[2]).filter(|_| self.alt_pd.is_some())
+		{
+			return teacher
+				.ctbr_label(q, gyro, c.target, outer_steps, coll + c.coll_ff)
+				.expect("CTBR teacher validated before the first episode (validate_train_regime)");
+		}
 		let tgt = match self.pos.as_ref()
 		{
 			// The full cascade: step_full_state's tilt reference, verbatim.
@@ -502,7 +577,17 @@ pub(crate) fn step_reward(sim: &AttitudeSim, cfg: &RewardGatedConfigPacked, atti
 	{
 		return compute_reward(attitude_err, 0.0, 0, 0.0, 0.0) as f64;
 	}
-	let [hx, hy] = sim.position_xy_rs();
+	// target = origin ⇒ err = −pos; squared, so the sign is moot. CTRL-101: with a
+	// reference armed, the error to p_ref (post-step row).
+	let [hx, hy] = match sim.reference()
+	{
+		None => sim.position_xy_rs(),
+		Some(_) =>
+		{
+			let e = sim.ref_error_truth(cfg.target_altitude);
+			[e[0], e[1]]
+		}
+	};
 	compute_reward_stage2(
 		attitude_err,
 		0.0,
@@ -511,7 +596,6 @@ pub(crate) fn step_reward(sim: &AttitudeSim, cfg: &RewardGatedConfigPacked, atti
 		0.0,
 		cfg.target_altitude - sim.altitude_rs(),
 		cfg.lambda_alt,
-		// target = origin ⇒ err = −pos; squared, so the sign is moot
 		hx,
 		hy,
 		cfg.lambda_pos,

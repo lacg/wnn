@@ -73,6 +73,38 @@ pub struct Stage1Cfg
 	/// (pos_sensor.rs; armed per episode on disturbance_episode_seed(dist_seed, e)). None ⇒
 	/// the truth, the ABI-74 rollout. The GPU twin is the Params ps_* block (FC_POS_SENSOR).
 	pub pos_sensor: Option<crate::pos_sensor::PosSensorSpec>,
+	/// CTRL-101 (ABI 78): the reference these episodes track (ref_table.rs ScorerRef: one table
+	/// shared, or one per episode) + the tracking-metric window and crash threshold. Needs the
+	/// horizontal channel. None ⇒ position hold (target = origin), the ABI-76 rollout. The GPU
+	/// twin is the FC_TRACK specialization reading the table from buffer 30's tail.
+	pub track: Option<crate::ref_table::ScorerRef>,
+}
+
+/// CTRL-101 (ABI 78): the scorers' `track` kwarg — (flat table, lead steps, per_episode,
+/// window start step w0, crash threshold m) — validated into a ScorerRef. None ⇒ hold.
+pub type TrackKwarg = Option<(Vec<f32>, usize, bool, usize, f64)>;
+
+/// CTRL-101: a `track_out` sink without a reference would silently fill nothing.
+pub fn require_track_for_out(track_on: bool, out_asked: bool, site: &str) -> Result<(), String>
+{
+	if out_asked && !track_on
+	{
+		return Err(format!("{site}: track_out needs track (and translation): there is no reference to score against"));
+	}
+	Ok(())
+}
+
+/// CTRL-101: TrackKwarg → ScorerRef for a call of `episodes` × `steps` (shared by every host).
+pub fn scorer_track(kw: &TrackKwarg, episodes: usize, steps: usize, site: &str) -> Result<Option<crate::ref_table::ScorerRef>, String>
+{
+	let Some((flat, lead, per_ep, w0, crash_m)) = kw.as_ref()
+	else
+	{
+		return Ok(None);
+	};
+	crate::ref_table::ScorerRef::from_kwargs(flat, *per_ep, episodes, steps, *lead, *w0, *crash_m)
+		.map(Some)
+		.map_err(|e| format!("{site}: {e}"))
 }
 
 /// ABI 32: the scorer kwargs (imu_specific_force, rotor_drag, att_err_tilt_ref +
@@ -139,6 +171,10 @@ impl Stage1Cfg
 		if !self.lambda_pos.is_finite()
 		{
 			return Err("Stage1Cfg: lambda_pos must be finite".into());
+		}
+		if self.track.is_some() && !self.has_horizontal()
+		{
+			return Err("Stage1Cfg: track needs the horizontal channel (init_x / init_y): the reference is a horizontal target".into());
 		}
 		for (name, len) in [
 			("init_z", self.init_z.len()),
@@ -297,6 +333,7 @@ mod tests
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 			pos_sensor: None,
+			track: None,
 		}
 	}
 
@@ -350,6 +387,7 @@ mod tests
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 			pos_sensor: None,
+			track: None,
 		};
 		// Stage-1 (horizontal off): stride 6 with zero-padded x0/y0.
 		assert_eq!(

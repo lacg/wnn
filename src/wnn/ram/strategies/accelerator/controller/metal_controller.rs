@@ -2130,6 +2130,7 @@ pub fn score_controllers_metal(
 			ep_motor_lag,
 			ep_plant,
 			pos_sensor,
+			track: None,
 		};
 		// CTRL-83 D2: rebase the draws ONCE, host-side, so the kernel's in-shader hover
 		// reads the same anchor the CPU scorer does (validated first: the rebase divides
@@ -5247,6 +5248,7 @@ fn build_parity_fixture_variant(
 		fixture_ctbr(variant),
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 	.map_err(|e| format!("{e}"))?;
 	for _ in 0..(n_state * 4)
@@ -5304,7 +5306,7 @@ fn build_parity_fixture_variant(
 	let total_steps = gyros.len() / 3;
 	let cpu_obs: Vec<ReplayObs> = cpu_g
 		.iter()
-		.map(|g| ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![] })
+		.map(|g| ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] })
 		.collect();
 	Ok(ParityFixture {
 		c,
@@ -7138,6 +7140,7 @@ fn controller_plant_latch_parity_at(high_on: bool, sbpn: usize) -> Result<(usize
 		None, // ctbr OFF (ABI 38: the motor-level controller)
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -7333,6 +7336,7 @@ fn controller_plant_counter_parity_once() -> Result<(usize, usize, usize), Strin
 		None, // ctbr OFF (ABI 38: the motor-level controller)
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -7516,6 +7520,7 @@ fn controller_plant_bidir_parity_once() -> Result<(usize, usize, usize), String>
 		None, // ctbr OFF (ABI 38: the motor-level controller)
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8200,6 +8205,7 @@ fn controller_record_obs_pwm_parity_once() -> Result<(usize, usize, usize, bool)
 		false, 1, 1.0, false, false, 2.0, 0.1, None,
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8222,7 +8228,7 @@ fn controller_record_obs_pwm_parity_once() -> Result<(usize, usize, usize, bool)
 		{
 			pwm_flat.extend_from_slice(v);
 		}
-		cpu_obs.push(ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev, att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![] });
+		cpu_obs.push(ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev, att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] });
 	}
 	let (tau, target_min) = (0.05f32, 2usize);
 	let trainer = ControllerTrainer::new()?;
@@ -8282,7 +8288,7 @@ fn controller_record_obs_pwm_parity_once() -> Result<(usize, usize, usize, bool)
 	let const_obs: Vec<ReplayObs> = f
 		.cpu_g
 		.iter()
-		.map(|g| ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![[0.0; 4]; g.len()], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![] })
+		.map(|g| ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![[0.0; 4]; g.len()], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] })
 		.collect();
 	let mut c2 = c.clone();
 	let (rows_const, ..) = c2.split_record_pub(
@@ -8358,6 +8364,7 @@ fn controller_record_att_est_parity_once() -> Result<(usize, usize, usize, bool)
 		true, 2.0, 0.1, None, // obs_att_estimator ON; ctbr OFF
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8397,6 +8404,7 @@ fn controller_record_att_est_parity_once() -> Result<(usize, usize, usize, bool)
 			att_bias: vec![],
 			yaw_heading: vec![],
 			rate_err: vec![],
+			ref_obs: vec![],
 		});
 	}
 	let (tau, target_min) = (0.05f32, 2usize);
@@ -8453,6 +8461,7 @@ fn controller_record_att_est_parity_once() -> Result<(usize, usize, usize, bool)
 			att_bias: vec![],
 			yaw_heading: vec![],
 			rate_err: vec![],
+			ref_obs: vec![],
 		})
 		.collect();
 	let mut c2 = c.clone();
@@ -8509,6 +8518,7 @@ fn controller_record_vertical_obs_parity_once() -> Result<(usize, usize, usize, 
 		false, 1, 1.0, false, false, 2.0, 0.1, None,
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
+		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8529,7 +8539,7 @@ fn controller_record_vertical_obs_parity_once() -> Result<(usize, usize, usize, 
 		{
 			vert_flat.extend_from_slice(v);
 		}
-		cpu_obs.push(ReplayObs { vert, horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![] });
+		cpu_obs.push(ReplayObs { vert, horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] });
 	}
 	let (tau, target_min) = (0.05f32, 2usize);
 	let trainer = ControllerTrainer::new()?;
@@ -8590,7 +8600,7 @@ fn controller_record_vertical_obs_parity_once() -> Result<(usize, usize, usize, 
 	let const_obs: Vec<ReplayObs> = f
 		.cpu_g
 		.iter()
-		.map(|g| ReplayObs { vert: vec![[0.7, 0.0, 0.0]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![] })
+		.map(|g| ReplayObs { vert: vec![[0.7, 0.0, 0.0]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] })
 		.collect();
 	let mut c2 = c.clone();
 	let (rows_const, ..) = c2.split_record_pub(
@@ -10380,6 +10390,7 @@ mod tests
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 			pos_sensor: None,
+			track: None,
 		};
 		s1.validate(num_eps).expect("fixture config must validate");
 
@@ -10467,6 +10478,7 @@ mod tests
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 			pos_sensor: None,
+			track: None,
 		};
 		let gpu_noalt = ev
 			.score(
@@ -10562,6 +10574,7 @@ mod tests
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 			pos_sensor: None,
+			track: None,
 		};
 		s2.validate(num_eps).expect("stage-2 fixture must validate");
 
@@ -10682,6 +10695,7 @@ mod tests
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 			pos_sensor: None,
+			track: None,
 		};
 		let gpu_nopos = ev
 			.score(

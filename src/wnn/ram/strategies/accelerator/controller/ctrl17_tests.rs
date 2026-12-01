@@ -221,6 +221,7 @@ fn recorder_draws(xy: Option<(f32, f32)>) -> Stage1Cfg
 		ep_motor_lag: Vec::new(),
 		ep_plant: crate::plant_jitter::EpisodePlant::OFF,
 		pos_sensor: None,
+		track: None,
 	}
 }
 

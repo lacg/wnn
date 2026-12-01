@@ -1,0 +1,96 @@
+//! CTRL-101 Phase A (ABI 78): the PyO3 surface that BUILDS reference tables. Python never
+//! re-derives the reference (CLAUDE.md "no Python shortcuts"): it asks for the f32 table
+//! here and hands it back to the scorers as their `track` kwarg.
+//!
+//!   track_reference_table — ONE figure-8 table (TEST / VAL: phase 0, d = +1, ψ_r = 0 by
+//!                           default), rows = steps + 1 + lead, flat [p, v, a] × rows;
+//!   track_fold_tables     — one table PER EPISODE, drawn from the TRAIN spec (track_spec.rs)
+//!                           on a counter-seeded rng per episode — a randomised scorer fold.
+//!                           Scorer episodes start from hover, so every draw is a RAMP start.
+
+use pyo3::prelude::*;
+use rand::SeedableRng;
+
+use crate::ref_table::RefTable;
+use crate::ref_traj::{Fig8, RefTraj};
+use crate::track_spec::TrackSpec;
+
+/// Salt of the per-episode fold-table seeds (disturbance_episode_seed(seed ^ salt, e)).
+const FOLD_TRACK_SALT: u64 = 0xC101_F01D_7AB1_E578;
+
+fn verr(e: String) -> PyErr
+{
+	pyo3::exceptions::PyValueError::new_err(e)
+}
+
+/// One figure-8 reference table for an episode of `steps` physical steps.
+#[pyfunction]
+#[pyo3(signature = (period_s, steps, dt = 0.001, lead_s = 0.15, ramp_s = 1.0, phase_s = 0.0, direction = 1.0, rotation_rad = 0.0))]
+#[allow(clippy::too_many_arguments)]
+pub fn track_reference_table(
+	period_s: f64,
+	steps: usize,
+	dt: f64,
+	lead_s: f64,
+	ramp_s: f64,
+	phase_s: f64,
+	direction: f64,
+	rotation_rad: f64,
+) -> PyResult<Vec<f32>>
+{
+	let f = Fig8::new(period_s, phase_s, direction, rotation_rad, ramp_s).map_err(verr)?;
+	let lead = RefTable::lead_steps(lead_s, dt).map_err(verr)?;
+	Ok(RefTable::build(&RefTraj::Fig8(f), steps, dt, lead).flat())
+}
+
+/// `episodes` per-episode tables drawn from the TRAIN spec `spec` (the 7 track floats),
+/// episode e from its own counter seed — the order of episodes never changes a draw.
+#[pyfunction]
+#[pyo3(signature = (spec, seed, episodes, steps, dt = 0.001))]
+pub fn track_fold_tables(spec: Vec<f32>, seed: u64, episodes: usize, steps: usize, dt: f64) -> PyResult<Vec<f32>>
+{
+	let spec = TrackSpec::from_kwarg(Some(&spec)).map_err(verr)?.expect("Some in, Some out");
+	let lead = RefTable::lead_steps(spec.lead_s(), dt).map_err(verr)?;
+	let mut out = Vec::with_capacity(episodes * RefTable::rows_for(steps, lead) * crate::ref_table::REF_COLS);
+	for e in 0..episodes
+	{
+		let s = crate::controller::disturbance_episode_seed(seed ^ FOLD_TRACK_SALT, e as u64);
+		let draw = spec.draw(&mut rand::rngs::SmallRng::seed_from_u64(s), true);
+		out.extend(RefTable::build(&draw.traj, steps, dt, lead).flat());
+	}
+	Ok(out)
+}
+
+/// The TEST reference's (steps, window start w0) for `laps` laps after a `ramp_s` ramp at
+/// period `period_s` — one definition of the §6.1 window for every Python caller.
+#[pyfunction]
+#[pyo3(signature = (period_s, laps = 4.0, ramp_s = 1.0, dt = 0.001))]
+pub fn track_test_steps(period_s: f64, laps: f64, ramp_s: f64, dt: f64) -> PyResult<(usize, usize)>
+{
+	let f = Fig8::test(period_s, ramp_s).map_err(verr)?;
+	if !(laps > 0.0 && dt > 0.0)
+	{
+		return Err(verr(format!("track_test_steps: laps and dt must be > 0 (got {laps}, {dt})")));
+	}
+	Ok(((f.episode_s(laps) / dt).round() as usize, (f.ramp_s() / dt).round() as usize))
+}
+
+#[cfg(test)]
+mod tests
+{
+	use super::*;
+
+	#[test]
+	fn test_table_is_the_definition_and_fold_tables_are_per_episode()
+	{
+		let t = track_reference_table(5.5, 100, 0.001, 0.15, 1.0, 0.0, 1.0, 0.0).unwrap();
+		assert_eq!(t, RefTable::build(&RefTraj::Fig8(Fig8::test(5.5, 1.0).unwrap()), 100, 0.001, 150).flat());
+		let spec = vec![3.5, 20.0, 0.25, 0.25, 1.0, 1.0, 0.15];
+		let a = track_fold_tables(spec.clone(), 7, 5, 100, 0.001).unwrap();
+		let b = track_fold_tables(spec, 7, 3, 100, 0.001).unwrap();
+		assert_eq!(a.len(), 5 * 251 * 6);
+		assert_eq!(&a[..b.len()], &b[..], "episode e's table does not depend on the fold size");
+		assert_eq!(track_test_steps(3.5, 4.0, 1.0, 0.001).unwrap(), (15_000, 1000));
+		assert_eq!(track_test_steps(15.0, 4.0, 1.0, 0.001).unwrap(), (61_000, 1000));
+	}
+}

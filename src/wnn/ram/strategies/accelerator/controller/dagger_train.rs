@@ -468,6 +468,12 @@ pub struct RewardGatedConfigPacked
 	/// the weather; refuses alt_integral (the student's and the teacher's altitude laws would
 	/// need separate integrators). None ⇒ the ABI-74 trainer.
 	pub pos_sensor: Option<crate::pos_sensor::PosSensorSpec>,
+	/// CTRL-101 Phase A (ABI 78, OPT-IN, `--track fig8`): every training episode (DAgger
+	/// rollouts + per-round eval, calibration sampler) draws its reference (track_spec.rs,
+	/// after the collective jitter) and arms it on the sim; the student's e_x/e_y read
+	/// p_ref − p, the teacher flies the Amendment-1 tracking law. Needs the horizontal
+	/// channel. None ⇒ the ABI-76 trainer (no draw, no table).
+	pub(crate) track: Option<crate::track_spec::TrackSpec>,
 }
 
 #[pymethods]
@@ -521,6 +527,7 @@ impl RewardGatedConfigPacked
 		train_inertia_jitter = 0.0, train_latency_ms = None,
 		teacher_privileged = false, teacher_drop_infeasible = false,
 		pos_sensor = None,
+		track = None,
 ))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn new(
@@ -622,10 +629,12 @@ impl RewardGatedConfigPacked
 		teacher_privileged: bool,
 		teacher_drop_infeasible: bool,
 		pos_sensor: Option<Vec<f32>>,
+		track: Option<Vec<f32>>,
 	) -> PyResult<Self>
 	{
 		let pos_sensor = crate::pos_sensor::PosSensorSpec::from_kwarg(pos_sensor.as_deref(), dt as f32)
 			.map_err(pyo3::exceptions::PyValueError::new_err)?;
+		let track = crate::track_spec::TrackSpec::from_kwarg(track.as_deref()).map_err(pyo3::exceptions::PyValueError::new_err)?;
 		let cfg = Self {
 			num_rounds,
 			episodes_per_round,
@@ -725,8 +734,10 @@ impl RewardGatedConfigPacked
 			teacher_privileged,
 			teacher_drop_infeasible,
 			pos_sensor,
+			track,
 		};
 		cfg.validate_pos_sensor().map_err(pyo3::exceptions::PyValueError::new_err)?;
+		cfg.validate_track().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_privileged().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		if anchor_nominal_mass && !translation
 		{
@@ -808,6 +819,26 @@ impl RewardGatedConfigPacked
 				"RewardGatedConfigPacked",
 			),
 		}
+	}
+
+	/// CTRL-101 (ABI 78): tracking needs the horizontal channel (translation, xy_offset > 0):
+	/// the tracking teacher IS the position loop. z_ref stays constant, so the altitude
+	/// channel (PD, L3 integrator) is untouched.
+	pub(crate) fn validate_track(&self) -> Result<(), String>
+	{
+		if self.track.is_some() && !(self.translation && self.xy_offset > 0.0)
+		{
+			return Err("track needs translation and the horizontal channel (xy_offset > 0): the tracking teacher is the position loop".into());
+		}
+		Ok(())
+	}
+
+	/// CTRL-101: the teacher's tracking feed-forward drag constant k_d (Amendment 1: the
+	/// TRUE plant's rotor drag for the privileged / training teacher — cfg.rotor_drag is the
+	/// plant every training sim flies).
+	pub(crate) fn track_drag_k(&self) -> f64
+	{
+		self.rotor_drag as f64
 	}
 
 	/// CTRL-100 (ABI 75): the student's position sensor needs translation and the weather
@@ -1019,6 +1050,9 @@ pub struct TrajectoryRs
 	// produced at each step (WnnController::cascade_rate_err_last, read right AFTER
 	// controller_step_4). ReplayObs.rate_err. Empty when the block is off.
 	pub rate_err: Vec<[f32; 3]>,
+	// CTRL-101 (ABI 78): the tracking-reference observation [ev_x, ev_y, ar_x, ar_y] fed at
+	// each step (WnnController::ref_obs). ReplayObs.ref_obs. Empty unless a tracking row is on.
+	pub ref_obs: Vec<[f32; 4]>,
 	/// CTRL-92 (`teacher_drop_infeasible`): this episode's yaw-sacrificing hover T/W is
 	/// below 1 — rolled out (the gate pool keeps its score) but never trained on.
 	/// false whenever the flag is off.
@@ -2293,6 +2327,11 @@ pub(crate) fn rollout_and_label_inner(
 		{
 			traj.yaw_heading.push(controller.yaw_heading_est());
 		}
+		// CTRL-101: and the reference observation it addressed on.
+		if controller.track_obs().any()
+		{
+			traj.ref_obs.push(controller.ref_obs());
+		}
 		// H3: when outputs are decoupled, the output banks are CONTROLS, so the
 		// training TARGETS (teacher + student MOTOR pwms) must be un-mixed into
 		// control space [T,τr,τp,τy]. Single point ⇒ all downstream paths (split /
@@ -2487,6 +2526,7 @@ pub(crate) fn traj_windows(traj: &TrajectoryRs, cfg: &RewardGatedConfigPacked) -
 						.with_att_bias(&traj.att_bias, start, end)
 						.with_yaw_heading(&traj.yaw_heading, start, end)
 						.with_rate_err(&traj.rate_err, start, end)
+						.with_ref_obs(&traj.ref_obs, start, end)
 				}),
 			first: start == 0,
 		});
@@ -2833,7 +2873,28 @@ pub(crate) fn flatten_gated(gated: &[&TrajectoryRs]) -> GatedFlat
 		let (sn, cs) = (0.5 * t.init_yaw).sin_cos();
 		f.init_q.extend_from_slice(&[cs, 0.0, 0.0, sn]);
 	}
+	append_ref_stream(&mut f.horiz_obs, gated.iter().map(|t| (t.gyros.len(), t.ref_obs.as_slice())));
 	f
+}
+
+/// CTRL-101 (ABI 78): the tracking-reference stream rides in the horiz_obs buffer AFTER
+/// its total_steps × 4 horizontal values (the train / record kernels have no free buffer
+/// slot — the ABI-62 cas_rerr_off precedent): total_steps × 4 more, [ev_x, ev_y, ar_x, ar_y]
+/// per step, zero-filled for a trajectory without one. Nothing is appended when no
+/// trajectory carries the stream, so a tracking-off batch is byte-identical.
+pub(crate) fn append_ref_stream<'a>(horiz_obs: &mut Vec<f32>, eps: impl Iterator<Item = (usize, &'a [[f32; 4]])> + Clone)
+{
+	if eps.clone().all(|(_, r)| r.is_empty())
+	{
+		return;
+	}
+	for (n, r) in eps
+	{
+		for s in 0..n
+		{
+			horiz_obs.extend_from_slice(&r.get(s).copied().unwrap_or([0.0; 4]));
+		}
+	}
 }
 
 thread_local! {
@@ -2893,6 +2954,11 @@ fn applied_streams_guard(controller: &WnnController, gated: &[&TrajectoryRs])
 			!controller.cascade_rate_err_on() || t.rate_err.len() == n,
 			"try_gpu_split: obs_rate_err is on but a trajectory carries {} rate-error records for {n} steps (ABI 62)",
 			t.rate_err.len()
+		);
+		assert!(
+			!controller.track_obs().any() || t.ref_obs.len() == n,
+			"try_gpu_split: a tracking row is on but a trajectory carries {} reference records for {n} steps (CTRL-101)",
+			t.ref_obs.len()
 		);
 	}
 }
@@ -3329,6 +3395,7 @@ pub(crate) fn dagger_train_inplace_with(
 							att_bias: t.att_bias.clone(),
 							yaw_heading: t.yaw_heading.clone(),
 							rate_err: t.rate_err.clone(),
+							ref_obs: t.ref_obs.clone(),
 						})
 						.collect();
 					let (_r, _cf, planted, _pr, saturation, wishes) = controller.split_train_loop(
@@ -3565,6 +3632,10 @@ pub fn dagger_train_inplace(
 	// after the yaw-anchor pair; the trainer's controllers must carry the SAME layout as the
 	// ladder they are handed. None ⇒ off.
 	obs_yaw_lead = None,
+	// CTRL-101 (ABI 78): the tracking-reference rows — same invariant (they CHANGE the layout:
+	// +2 / +4 features at the very tail). false ⇒ off.
+	obs_vel_err_xy = false,
+	obs_acc_ref_xy = false,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn dagger_train_batch_inplace(
@@ -3654,6 +3725,8 @@ pub fn dagger_train_batch_inplace(
 	yaw_trim_ff: bool,
 	delta_leak_yaw: Option<f32>,
 	obs_yaw_lead: Option<f32>,
+	obs_vel_err_xy: bool,
+	obs_acc_ref_xy: bool,
 ) -> PyResult<Vec<(Py<WnnController>, TrainStats)>>
 {
 	use rayon::prelude::*;
@@ -3762,7 +3835,7 @@ pub fn dagger_train_batch_inplace(
 					2.0, // est_kp — the rivals' Mahony default (TeacherFeed / est_kp)
 					0.1, // est_ki
 					ctbr.clone(),
-					obs_att_bias_pred, yaw_integral_leak, obs_tilt_ref_err, obs_yaw_trim_err, obs_yaw_trim_err_p, obs_yaw_from_att_est, delta_max_yaw, yaw_trim_ff, delta_leak_yaw, obs_yaw_lead,
+					obs_att_bias_pred, yaw_integral_leak, obs_tilt_ref_err, obs_yaw_trim_err, obs_yaw_trim_err_p, obs_yaw_from_att_est, delta_max_yaw, yaw_trim_ff, delta_leak_yaw, obs_yaw_lead, obs_vel_err_xy, obs_acc_ref_xy,
 				)?;
 				controller
 					.set_target_levels_core(target_levels)
@@ -4144,6 +4217,11 @@ pub fn eval_ensemble_closed_loop(
 	// (position loop, altitude PD, the probe's bias compensation) — the SAME kwarg, spec and
 	// per-episode draws as the WNN scorers (pos_sensor.rs). None ⇒ the truth, ABI 74.
 	pos_sensor = None,
+	// CTRL-101 (ABI 78), translation + horizontal only: the SAME `track` kwarg as the WNN
+	// scorers (the reference table the episodes track); the rival flies the Amendment-1
+	// tracking law with k_d = rotor_drag (the nominal airframe constant). track_out: the
+	// 7-float per-episode tracking sink (score_controllers_cpu's layout). None ⇒ hold.
+	track = None, track_out = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4212,10 +4290,13 @@ pub fn score_classical_baseline(
 	teacher_privileged: bool,
 	episode_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	pos_sensor: Option<Vec<f32>>,
+	track: crate::stage1::TrackKwarg,
+	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	let mut probe = axis_out.map(|_| crate::rival_probe::RivalProbe::measure_only());
 	let mut eps: Option<Vec<[f64; 2]>> = episode_out.map(|_| Vec::new());
+	let mut tsink: Option<Vec<f64>> = track_out.map(|_| Vec::new());
 	let stress_kw = crate::stress_opts::StressKwargs { model_motor_lag_s, payload_step_s, payload_mass_scale };
 	let row = score_classical_baseline_core(
 		teacher_id,
@@ -4279,6 +4360,8 @@ pub fn score_classical_baseline(
 		probe.as_mut(),
 		teacher_privileged,
 		eps.as_mut(),
+		&track,
+		tsink.as_mut(),
 	)?;
 	if let (Some(list), Some(v)) = (episode_out, eps.as_ref())
 	{
@@ -4286,6 +4369,13 @@ pub fn score_classical_baseline(
 		{
 			list.append(e[0])?;
 			list.append(e[1])?;
+		}
+	}
+	if let (Some(list), Some(v)) = (track_out, tsink.as_ref())
+	{
+		for x in v
+		{
+			list.append(*x)?;
 		}
 	}
 	if let (Some(list), Some(p)) = (axis_out, probe.as_ref())
@@ -4376,6 +4466,9 @@ pub(crate) fn score_classical_baseline_probed(
 	// CTRL-100 (ABI 75): the position-sensor kwarg; None ⇒ the ABI-74 row.
 	pos_sensor: Option<&[f32]>,
 	probe: Option<&mut crate::rival_probe::RivalProbe>,
+	// CTRL-101 (ABI 78): the reference + the opt-in tracking sink (row B on the figure-8).
+	track: &crate::stage1::TrackKwarg,
+	track_sink: Option<&mut Vec<f64>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	score_classical_baseline_core(
@@ -4440,6 +4533,8 @@ pub(crate) fn score_classical_baseline_probed(
 		probe,
 		false,
 		None,
+		track,
+		track_sink,
 	)
 }
 
@@ -4515,6 +4610,10 @@ pub(crate) fn score_classical_baseline_core(
 	privileged: bool,
 	// CTRL-92: per-episode (mean err deg, stable 0/1) appended when Some (the VAL probe).
 	mut ep_out: Option<&mut Vec<[f64; 2]>>,
+	// CTRL-101 (ABI 78): the reference the episodes track (None ⇒ hold) and the opt-in
+	// per-episode tracking sink (ref_table::TRACK_SINK floats per episode).
+	track: &crate::stage1::TrackKwarg,
+	mut track_sink: Option<&mut Vec<f64>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	let (plant, att_ref) = crate::stage1::stage1_extras(
@@ -4608,6 +4707,8 @@ pub(crate) fn score_classical_baseline_core(
 			ep_motor_lag,
 			ep_plant,
 			pos_sensor,
+			track: crate::stage1::scorer_track(track, num_episodes, steps, "score_classical_baseline")
+				.map_err(pyo3::exceptions::PyValueError::new_err)?,
 		};
 		cfg
 			.validate(num_episodes)
@@ -4618,6 +4719,8 @@ pub(crate) fn score_classical_baseline_core(
 	{
 		None
 	};
+	crate::stage1::require_track_for_out(s1.as_ref().is_some_and(|c| c.track.is_some()), track_sink.is_some(), "score_classical_baseline")
+		.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	// Nominal mass for the PD gains: the firmware cascade's own hover thrust
 	// over g when supplied, else the mean episode draw (centred on nominal).
 	let alt_pd = if let Some(cfg) = s1.as_ref()
@@ -4673,6 +4776,18 @@ pub(crate) fn score_classical_baseline_core(
 	else
 	{
 		None
+	};
+	// CTRL-101 (Amendment 1): the rivals' tracking law — the derived position loop, the
+	// NOMINAL airframe drag constant (the scorer's rotor_drag kwarg: eq-info, never the
+	// per-episode plant), the nominal hover as the collective anchor. None on the hold task.
+	let track_law = match (pos_loop.as_ref(), s1.as_ref().filter(|c| c.track.is_some()))
+	{
+		(Some(pl), Some(cfg)) =>
+		{
+			let anchor = nominal_hover_pwm(af_pid_hover_n, mean_mass(cfg), af_gravity, af_k_thrust);
+			Some(crate::track_law::TrackLaw::new(*pl, rotor_drag as f64, anchor).map_err(pyo3::exceptions::PyValueError::new_err)?)
+		}
+		_ => None,
 	};
 	let stable_thresh_rad = stable_deg.to_radians();
 	let tail_start = ((steps as f64) * 0.80).ceil() as usize;
@@ -4812,6 +4927,11 @@ pub(crate) fn score_classical_baseline_core(
 			cfg.ep_plant.apply(&mut sim, ep);
 			// CTRL-100: the SAME position sensor and draws the WNN scorers arm (cpu_score twin).
 			sim.arm_pos_sensor(cfg.pos_sensor, crate::controller::disturbance_episode_seed(dist_seed, ep as u64));
+			// CTRL-101: the SAME reference the WNN scorers arm (None ⇒ hold).
+			if let Some(t) = cfg.track.as_ref()
+			{
+				sim.arm_reference(Some(t.for_episode(ep)));
+			}
 		}
 		// Warm-start from the episode's initial attitude (converged-filter
 		// assumption; the same yaw anchor the WNN gets at reset).
@@ -4873,11 +4993,17 @@ pub(crate) fn score_classical_baseline_core(
 		let (mut tail_pos, mut tail_dz) = (0.0_f64, 0.0_f64); // ABI 51 hold window
 		let mut steps_done = 0_usize;
 		let mut diverged = false;
+		// CTRL-101: this episode's tracking record (None on the hold task).
+		let mut trk = s1.as_ref().and_then(|c| c.track.as_ref()).map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
 		for t in 0..steps
 		{
 			if sim.is_unstable()
 			{
 				diverged = true;
+				if let Some((te, ..)) = trk.as_mut()
+				{
+					te.crash(t);
+				}
 				break;
 			}
 			// CTRL-83 D3: the SAME payload step the WNN scorers fly (cpu_score / kernel twin).
@@ -4916,6 +5042,11 @@ pub(crate) fn score_classical_baseline_core(
 					last_applied[3] as f64,
 				],
 			);
+			// CTRL-101 (Amendment 1): the rival's tracking command on what it MEASURES —
+			// k_d = the nominal airframe constant (eq-info). None on the hold task.
+			let trk_cmd = track_law
+				.as_ref()
+				.and_then(|l| sim.reference().map(|(tab, k)| l.command(tab, k, [mx, my, mz, mvx, mvy, mvz], 0.0)));
 			// STAGE 1: the DISCLOSED cascade — the same expert DAgger trains with.
 			let cmd = if let Some(o) = over_rate.as_mut()
 			{
@@ -4923,6 +5054,11 @@ pub(crate) fn score_classical_baseline_core(
 				// firmware rate PID underneath (episode_regime::expert_ctbr's shape).
 				let (coll, tgt) = match (s1.as_ref(), alt_pd.as_ref())
 				{
+					(Some(_), Some(pd)) if trk_cmd.is_some() =>
+					{
+						let c = trk_cmd.expect("guarded");
+						(pd.delta(alt_law.0 as f64, alt_law.1 as f64) + c.coll_ff, c.target)
+					}
 					(Some(_), Some(pd)) =>
 					{
 						let coll = pd.delta(alt_law.0 as f64, alt_law.1 as f64);
@@ -4961,6 +5097,12 @@ pub(crate) fn score_classical_baseline_core(
 			{
 				match (s1.as_ref(), alt_pd.as_ref(), pos_loop.as_ref())
 				{
+				// CTRL-101: the tracking cascade (the teacher's law, the rival's k_d).
+				(Some(_), Some(pd), Some(_)) if trk_cmd.is_some() =>
+				{
+					let c = trk_cmd.expect("guarded");
+					teacher.step_full_state_track(q, gyro, c.target, pd, alt_law.0 as f64, alt_law.1 as f64, c.coll_ff)
+				}
 				// STAGE 2: the FULL cascade — position loop sets the tilt reference
 				// the attitude teacher then tracks. Target is the origin, so the
 				// horizontal error is just -position.
@@ -5015,8 +5157,13 @@ pub(crate) fn score_classical_baseline_core(
 			{
 				let dz = (cfg.target_altitude - sim.altitude_rs()) as f64;
 				ep_sum_poserr += dz.abs();
-				let (x, y) = sim.position_xy();
+				// CTRL-101: relative to the reference row (hold: [x, y], bit for bit).
+				let [x, y] = sim.horiz_offset();
 				let pos3d = ((x as f64).powi(2) + (y as f64).powi(2) + dz * dz).sqrt();
+				if let Some((te, w0, crash_m)) = trk.as_mut()
+				{
+					te.sample(t + 1, [-(x as f64), -(y as f64), dz], t + 1 > *w0, *crash_m);
+				}
 				ep_sum_pos3d += pos3d;
 				ep_sum_dx += (x as f64).abs();
 				ep_sum_dy += (y as f64).abs();
@@ -5064,6 +5211,10 @@ pub(crate) fn score_classical_baseline_core(
 		if let Some(v) = ep_out.as_deref_mut()
 		{
 			v.push([mean_err.to_degrees(), if ep_stable { 1.0 } else { 0.0 }]);
+		}
+		if let (Some(sink), Some((te, ..))) = (track_sink.as_deref_mut(), trk.as_ref())
+		{
+			sink.extend_from_slice(&te.flat());
 		}
 		if tail_cnt > 0
 		{
@@ -5433,6 +5584,7 @@ mod rival_plant_tests
 			None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
+			None, None,
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -5648,6 +5800,7 @@ mod d0_hover_anchor_tests
 			teacher_privileged: false,
 			teacher_drop_infeasible: false,
 			pos_sensor: None,
+			track: None,
 		}
 	}
 
@@ -6188,6 +6341,7 @@ mod motor_lag_axis_f_tests
 			teacher_privileged: false,
 			teacher_drop_infeasible: false,
 			pos_sensor: None,
+			track: None,
 		}
 	}
 
@@ -6273,6 +6427,7 @@ mod motor_lag_axis_f_tests
 			motor_lag_s, false, 0.0, false, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
+			None, None,
 		)
 		.map(rival_first8)
 		.expect("baseline scores")
