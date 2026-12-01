@@ -79,6 +79,17 @@ POS_ARMS = (("l2bnmp mocap", r"_a75_.*_gt_l2bnmp_mocap_full_s{s}$"), ("l2bnmp pe
 	("l2bnmiz mocap", r"_a75_.*_gt_l2bnmiz_mocap_full_s{s}$"), ("l2bnmiz perfect", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"))
 LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
 REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
+# CTRL-88 (Luiz 01/12, D1 = yes): the TUNED MPCOF row B is THE comparator wherever it was scored (all-in 10 s mocap,
+# cache mpcofBt__...); the untuned row stays as a history row. Perfect-sensing tables keep the untuned row (no tuned score).
+TUNED_REF_ROW = ("mpcofBt", "MPCOF eq-info TUNED (ref)")
+UNTUNED_HISTORY = "MPCOF untuned (history)"
+
+
+def ref_summaries(by_k):
+	"""Reference rows on top: the tuned row B + the untuned history row when the tuned one exists, else the untuned ref."""
+	if by_k.get(TUNED_REF_ROW[0]) is not None:
+		return [single_summary(TUNED_REF_ROW[1], by_k[TUNED_REF_ROW[0]]), single_summary(UNTUNED_HISTORY, by_k.get(REF_ROW[0]))]
+	return [single_summary(REF_ROW[1], by_k.get(REF_ROW[0]))]
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
 # CTRL-84 MLP baseline (logs/controller/ctrl84/mlp_ids.py ARMS): controller ids mlp<arm>_s<N>, seed N paired with
 # l2bnm sN; scored on all-in by ctrl83/allin.py score mlp<arm>_sN (summary tag None, so it never shadows a WNN row).
@@ -485,14 +496,15 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 	per_seed = [seed_values(arms, s, log) for s in seeds]
 	per_arm = [[ps[i] for ps in per_seed] for i in range(len(arms))]
 	h = ["arm", "n"] + [SUMMARY_HEAD[k] for k in SUMMARY_KEYS]
-	rows = [single_summary(REF_ROW[1], by_k.get(REF_ROW[0]))]
+	rows = ref_summaries(by_k)
+	nref = len(rows)
 	rows += [[lab] + summary_cells(per_arm[i]) for i, (lab, _) in enumerate(arms)]
 	rows += [single_summary(lab, by_k.get(k)) for k, lab in RIVAL_ROWS]
 	if not a.pos_sensor:  # no MLP is scored under a position sensor
 		rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in MLP_ARMS]
 	print(experiment_header(a.experiment, horizon, a.pos_sensor))
 	print("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; cells, min = tie-breakers")
-	print(render_plain(h, rows, seps=(1, 1 + len(arms))))
+	print(render_plain(h, rows, seps=(nref, nref + len(arms))))
 	idx = focus_arms(arms, per_arm, set(a.focus.split(",")) if a.focus else None)
 	shown = [s for s in seeds if any("raw" in per_arm[i][seeds.index(s)] or per_arm[i][seeds.index(s)].get("state") == "f" for i in idx)]
 	cols = [seeds.index(s) for s in shown]

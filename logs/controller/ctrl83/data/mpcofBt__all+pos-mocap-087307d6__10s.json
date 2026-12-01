@@ -1,0 +1,20 @@
+{
+ "controller": "mpcofBt",
+ "tag": null,
+ "experiment": "all-in + pos sensor mocap",
+ "cell": "all",
+ "horizon_s": 10.0,
+ "units": 35,
+ "episodes": 3500,
+ "stable": 100.0,
+ "err": 0.432,
+ "steady": 0.313,
+ "pos": 0.349,
+ "fails": 0,
+ "abi": 76,
+ "gate": "CTRL-88 TEST once (reproduction gate passed)",
+ "pos_ok": 0.349,
+ "episodes_ok": 3500,
+ "pos_ok_method": "0 fails: pos_ok == pos",
+ "source": "logs/controller/ctrl88/test_once.log (CTRL-88 frozen winner T_d 0.25 / q_att 100 / q_rate 0.125 / l 0.02; commit 2b0caaa1)"
+}
