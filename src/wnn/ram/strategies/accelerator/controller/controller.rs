@@ -281,6 +281,9 @@ pub const DIST_CH_MOTOR_LAG: u32 = 8;
 /// (plant_jitter.rs) — one uniform each per episode on ram_core::counter_rng. Host-side only.
 pub const DIST_CH_INERTIA: u32 = 9;
 pub const DIST_CH_LATENCY: u32 = 10;
+/// CTRL-100 (ABI 75): the position sensor's noise / drop / scale / offset streams
+/// (pos_sensor.rs, hashed per stream first). Metal twin: DIST_CH_POS_SENSOR.
+pub const DIST_CH_POS_SENSOR: u32 = 11;
 pub const DIST_CH_EP_SEED: u32 = 15;
 
 // 2π as the SAME f32 literal used in the Metal twin (DIST_TWO_PI) so Box-Muller
@@ -569,6 +572,10 @@ pub struct AttitudeSim
 	// Per-rotor thrust multipliers for the geometry path (N-rotor D3 twin of
 	// Disturbance.motor_asym, which stays quad-only).
 	rotor_asym: Option<Vec<f32>>,
+	// CTRL-100 (ABI 75): the position sensor between the translational truth and every
+	// controller that reads it (pos_sensor.rs). None ⇒ pos_obs() IS the truth (ABI 74).
+	// Armed per episode by the hosts (arm_pos_sensor); its history is episode-scoped.
+	pos_sensor: Option<crate::pos_sensor::PosSensor>,
 }
 
 // Overactuated Phase-1 core (plain Rust, String errors): keeps the fallible
@@ -643,6 +650,40 @@ impl AttitudeSim
 	pub(crate) fn vertical_velocity_rs(&self) -> f32
 	{
 		self.vz
+	}
+
+	/// CTRL-100: the translational truth [x, y, z, vx, vy, vz].
+	pub(crate) fn pos_truth(&self) -> crate::pos_sensor::PosState
+	{
+		[self.x, self.y, self.z, self.vx, self.vy, self.vz]
+	}
+
+	/// CTRL-100: what a controller MEASURES of [x, y, z, vx, vy, vz] at this step (pure;
+	/// the truth, bit for bit, when no sensor is armed).
+	pub(crate) fn pos_obs(&self) -> crate::pos_sensor::PosState
+	{
+		match self.pos_sensor.as_ref()
+		{
+			None => self.pos_truth(),
+			Some(p) => p.observe(self.step_idx, self.pos_truth()),
+		}
+	}
+
+	/// CTRL-100: arm (Some) or disarm (None) this episode's position sensor, keyed on the
+	/// episode seed. Call after reset; the history starts empty either way.
+	pub(crate) fn arm_pos_sensor(&mut self, spec: Option<crate::pos_sensor::PosSensorSpec>, ep_seed: u64)
+	{
+		self.pos_sensor = spec.map(|s| crate::pos_sensor::PosSensor::new(s, ep_seed));
+	}
+
+	fn advance_pos_sensor(&mut self)
+	{
+		let truth = self.pos_truth();
+		let t = self.step_idx;
+		if let Some(p) = self.pos_sensor.as_mut()
+		{
+			p.advance(t, truth);
+		}
 	}
 
 	/// CTRL-83 D3 (ABI 66): change the translating plant's mass MID-EPISODE (a payload
@@ -870,6 +911,12 @@ impl AttitudeSim
 		self.frozen_until_step = 0;
 		self.imu_cache = None;
 		self.imu_ring_steps = [u64::MAX; IMU_RING_LEN];
+		// CTRL-100: the position sensor's history restarts with the step counter (reset /
+		// set_disturbance zero it); its per-episode draws persist.
+		if let Some(p) = self.pos_sensor.as_mut()
+		{
+			p.clear();
+		}
 	}
 
 	pub(crate) fn step_n_core(&mut self, motor_pwm: &[f32]) -> Result<(), String>
@@ -1058,6 +1105,7 @@ impl AttitudeSim
 			torque_scale: [1.0, 1.0, 1.0],
 			geometry: None,
 			rotor_asym: None,
+			pos_sensor: None,
 		}
 	}
 
@@ -1282,6 +1330,9 @@ impl AttitudeSim
 	pub fn step(&mut self, motor_pwm: [f32; 4])
 	{
 		let pwm = self.actuate(motor_pwm);
+		// CTRL-100: commit the position sensor's held values / drift and record this
+		// step's truth for its delay — before physics, like the IMU ring below.
+		self.advance_pos_sensor();
 		// W2.4 D5/D6: advance the observation-channel state (freeze transition +
 		// ring push) BEFORE physics — read_imu() at this step saw exactly these
 		// values. Zero fields ⇒ no-op (bit-identical legacy step).

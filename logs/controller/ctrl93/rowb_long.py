@@ -10,7 +10,9 @@ long_score.py's mpcofA at the same (cell, seconds) when that cache exists.
 """
 import dataclasses as dc, json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, "/Users/lacg/wnn/logs/controller/ctrl83")
+# This checkout's ctrl83 (cells / rowb — rowb.ACC is repo-relative, so the probe is built from
+# THIS checkout's Rust), like long_score.py.
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "ctrl83"))
 sys.path.insert(0, "/Users/lacg/wnn/scripts")
 import numpy as np
 import cells as C
@@ -22,7 +24,7 @@ def write_fixture(cell, seconds, out_dir):
 	from score_cell import load_run
 	from wnn.control._accel import score_classical_baseline
 	_, _, a, ec0 = load_run("l2bnm_s1")
-	ec = C.apply(cell, ec0)
+	ec = C.with_pos_sensor(C.apply(cell, ec0))  # CTRL-100: the sensor comes ONLY from ALLIN_POS_SENSOR (unset = the truth)
 	ec = dc.replace(ec, steps_per_episode=int(round(seconds / float(ec.dt))))
 	fl = C.floor_of(cell)
 	n = int(a.test_episodes)
@@ -49,7 +51,7 @@ def write_fixture(cell, seconds, out_dir):
 
 def main():
 	cell, seconds, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
-	fix = os.path.join(HERE, "data", "fixtures", f"{cell}_{seconds:g}s")
+	fix = os.path.join(HERE, "data", "fixtures", f"{cell}{C.pos_sensor_tag()}_{seconds:g}s")
 	write_fixture(cell, seconds, fix)
 	env = {**os.environ, "PYO3_PYTHON": R.PY, "WNN_RIVAL_RESCORE_FIXTURE": fix,
 	       "RAYON_NUM_THREADS": os.environ.get("RAYON_NUM_THREADS", "3")}
@@ -66,7 +68,7 @@ def main():
 	if sorted(rows) != ["A", "B", "C"]:
 		print(f"CTRL93 GATE FAIL: expected rows A/B/C, got {sorted(rows)}", file=sys.stderr)
 		sys.exit(2)
-	a_npz = os.path.join(HERE, "data", f"mpcofA__{cell}__{seconds:g}.npz")
+	a_npz = os.path.join(HERE, "data", f"mpcofA__{cell}{C.pos_sensor_tag()}__{seconds:g}.npz")
 	gate = "row-A gate n/a (no mpcofA cache yet)"
 	if os.path.exists(a_npz):
 		U = np.load(a_npz)["units"]

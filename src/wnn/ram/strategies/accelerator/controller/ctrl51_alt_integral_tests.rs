@@ -219,7 +219,7 @@ fn rival_of(
 		c.pos_omega as f64, c.pos_zeta as f64, c.pos_max_tilt_rad as f64,
 		0.0, false, 0.0, false, hold, mode, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 		0.0, None, // CTRL-89: jitter off
-			false, None, // CTRL-92: not privileged, no episode output
+			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 	)
 }
 
@@ -273,7 +273,7 @@ fn rival_droop_is_removed_on_the_translating_plant()
 		2.0, 1.0, 0.25, vec![], vec![], 1.0, 1.0, 0.5236,
 		0.0, false, 0.0, false, 0, 1, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 		0.0, None, // CTRL-89: jitter off
-			false, None, // CTRL-92: not privileged, no episode output
+			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 	)
 	.is_err(), "alt_integral without translation must be refused");
 }

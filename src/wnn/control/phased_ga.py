@@ -3485,6 +3485,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	ap.add_argument("--teacher-drop-infeasible", action="store_true", default=False,
 	                help="CTRL-92 (with --teacher-privileged): train on no episode whose yaw-sacrificing "
 	                     "hover thrust-to-weight is below 1 (physically infeasible for any allocator).")
+	_add_pos_sensor_args(ap)
 	ap.add_argument("--train-mass-jitter", type=float, default=None, metavar="M",
 	                help="ABI 70 (golden-cell training ranges): the TRAINING mass spread — every "
 	                     "training episode (DAgger rollouts + per-round eval, calibration sampler, "
@@ -4935,7 +4936,13 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		# CTRL-92 (ABI 72): the privileged teacher (False = off, byte-identical).
 		teacher_privileged=bool(getattr(args, "teacher_privileged", False)),
 		teacher_drop_infeasible=bool(getattr(args, "teacher_drop_infeasible", False)),
+		# CTRL-100 (ABI 75): the position sensor (None = the truth, byte-identical).
+		pos_sensor=pos_sensor_from_args(args),
 	)
+	try:
+		ec.pos_sensor_kwargs()
+	except ValueError as e:
+		raise SystemExit(f"--pos-sensor-* / --alt-sensor-*: {e}")
 	try:
 		ec.validate_teacher_privileged()
 	except ValueError as e:
@@ -4959,6 +4966,51 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		                 f"--train-latency-range / --train-mass-jitter / --train-noise-scale / "
 		                 f"--train-motor-asym-range: {e}")
 	return ec
+
+
+def _add_pos_sensor_args(ap) -> None:
+	"""CTRL-100 (ABI 75): the POSITION SENSOR flags (wnn.control.pos_sensor_config). Every
+	controller that reads (x, y, z, vx, vy, vz) — the WNN student in training, TEST / VAL /
+	GA-search scoring and the classical rivals (PID / MPCOF / LQI, row B) — reads them through
+	this model; the DAgger teachers keep the truth. Every flag unset = the truth (ABI 74). Values:
+	docs/position_sensor_params_sources.md. Needs --translation and a --disturbance."""
+	g = ap.add_argument_group("position sensor (CTRL-100)")
+	g.add_argument("--pos-sensor-noise", type=float, nargs=2, default=None, metavar=("SIGMA_POS", "SIGMA_VEL"),
+	               help="white Gaussian noise per axis on x, y (m) and vx, vy (m/s)")
+	g.add_argument("--alt-sensor-noise", type=float, nargs=2, default=None, metavar=("SIGMA_ALT", "SIGMA_VZ"),
+	               help="white Gaussian noise on z (m) and vz (m/s)")
+	g.add_argument("--pos-sensor-delay", type=float, default=0.0, metavar="MS",
+	               help="every channel reads the truth MS ms ago (quantized to dt, < 128 steps)")
+	g.add_argument("--pos-sensor-rate", type=float, default=0.0, metavar="HZ",
+	               help="zero-order hold of x, y, vx, vy at HZ (0 = every physics step)")
+	g.add_argument("--alt-sensor-rate", type=float, default=0.0, metavar="HZ",
+	               help="zero-order hold of z, vz at HZ (0 = every physics step)")
+	g.add_argument("--pos-sensor-mode", choices=("white", "integrated"), default="white",
+	               help="integrated = dead reckoning: x, y drift by the integral of the vx, vy error")
+	g.add_argument("--pos-sensor-vel-scale", type=float, default=0.0, metavar="K",
+	               help="per-episode vx, vy scale error U(1-K, 1+K) per axis")
+	g.add_argument("--alt-sensor-offset", type=float, default=0.0, metavar="A",
+	               help="per-episode altitude offset U(-A, A) m")
+	g.add_argument("--pos-sensor-drop", type=float, default=0.0, metavar="P",
+	               help="per refresh: the measurement is lost with probability P and the last one held")
+
+
+def pos_sensor_from_args(args):
+	"""CTRL-100: the PosSensorConfig the flags spell, or None when every flag is unset."""
+	from wnn.control.pos_sensor_config import PosSensorConfig
+	pn = getattr(args, "pos_sensor_noise", None) or (0.0, 0.0)
+	an = getattr(args, "alt_sensor_noise", None) or (0.0, 0.0)
+	ps = PosSensorConfig(
+		sigma_pos=float(pn[0]), sigma_vel=float(pn[1]), sigma_alt=float(an[0]), sigma_vz=float(an[1]),
+		delay_ms=float(getattr(args, "pos_sensor_delay", 0.0) or 0.0),
+		rate_xy_hz=float(getattr(args, "pos_sensor_rate", 0.0) or 0.0),
+		rate_z_hz=float(getattr(args, "alt_sensor_rate", 0.0) or 0.0),
+		pos_mode=str(getattr(args, "pos_sensor_mode", "white") or "white"),
+		vel_scale_err=float(getattr(args, "pos_sensor_vel_scale", 0.0) or 0.0),
+		alt_offset=float(getattr(args, "alt_sensor_offset", 0.0) or 0.0),
+		drop_prob=float(getattr(args, "pos_sensor_drop", 0.0) or 0.0),
+	)
+	return None if ps.is_off() else ps
 
 
 def _apply_bptt_device(args) -> None:

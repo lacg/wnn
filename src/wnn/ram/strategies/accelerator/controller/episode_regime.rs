@@ -162,7 +162,8 @@ pub(crate) fn anchor_controller(
 /// Target is the origin at `target_altitude`, so the errors are target − state.
 /// `alt_err` is this step's `sense_altitude(..).0` — the altitude error the altitude
 /// law reads (L3: reshaped by the integrator when on, target − z otherwise). The
-/// vz observation stays the raw velocity.
+/// vz observation stays the raw velocity. CTRL-100: with a position sensor armed the
+/// student reads the MEASURED state; the teacher (OuterLoops) keeps the truth.
 pub(crate) fn feed_live_obs(
 	controller: &mut WnnController,
 	sim: &AttitudeSim,
@@ -175,9 +176,13 @@ pub(crate) fn feed_live_obs(
 	{
 		return;
 	}
-	controller.set_vertical_obs(collective_pwm, alt_err, sim.vertical_velocity_rs());
-	let [hx, hy] = sim.position_xy_rs();
-	let [hvx, hvy] = sim.velocity_xy_rs();
+	// CTRL-100 (ABI 75): the student reads its position SENSOR (the truth, bit for bit,
+	// when none is armed). The teacher's alt_law (`alt_err` here) is the truth's; with a
+	// sensor the student's alt_err is target − measured z (validate_pos_sensor refuses the
+	// L3 integrator, so this is the integrator-off expression).
+	let [hx, hy, hz, hvx, hvy, hvz] = sim.pos_obs();
+	let alt_err = if cfg.pos_sensor.is_some() { cfg.target_altitude - hz } else { alt_err };
+	controller.set_vertical_obs(collective_pwm, alt_err, hvz);
 	controller.set_horizontal_obs(-hx, -hy, hvx, hvy);
 }
 

@@ -15,6 +15,7 @@ mod design_model; // CTRL-83 D1 (ABI 66): the controllers' design-time actuator 
 mod payload_step; // CTRL-83 D3 (ABI 66): mid-episode payload (mass) step
 mod stress_opts; // CTRL-83 (ABI 66): D1 + D3 as ONE scorer-side value on Stage1Cfg
 mod train_lag_range; // CTRL-87 (ABI 68): per-episode TRAINING motor-lag spread (trainer + search scorers)
+mod pos_sensor; // CTRL-100 (ABI 75): position / velocity / altitude MEASUREMENT model (noise, delay, hold, drift, drops)
 mod plant_jitter; // CTRL-89 (ABI 70): per-episode plant inertia scale + control latency (stress cell + training spread)
 mod altitude_integrator; // L3 (ABI 51): altitude integrator in front of the altitude PD (--alt-integral)
 mod altitude_pd; // scope C stage 1: outer altitude loop handing a collective to a teacher
@@ -119,6 +120,8 @@ mod ctrl83_all_cell_tests; // CTRL-83 cell `all` (ABI 69): rivals fly the WNN sc
 mod ctrl87_train_spread_tests; // CTRL-87 (ABI 68): training lag spread — [0.20,0.20] pin, hosts, CPU/GPU parity, draw, nominal twin
 #[cfg(test)]
 mod ctrl89_plant_jitter_tests; // CTRL-89 (ABI 70): plant inertia + control latency — zeros pin, trivial-draw pin, CPU/GPU parity, 1-step delay, nominal models
+#[cfg(test)]
+mod ctrl100_pos_sensor_tests; // CTRL-100 (ABI 75): position sensor — flag-off pins, trivial-spec pin, CPU/GPU parity (mocap / flow deck / each mechanism), every host moves, refusals
 #[cfg(test)]
 mod ctrl83_stress_tests; // CTRL-83 (ABI 66): D1 mismatch keeps the models nominal, D2 anchor, D3 payload CPU/GPU parity
 #[cfg(test)]
@@ -773,7 +776,18 @@ mod metal_controller;
 ///   4096 (was 1024) so the activation-capped (b) head (2x1148) scores. The Metal kernel keeps
 ///   its 1024-float private buffers and REFUSES a wider head (MlpHead::gpu_fits) instead of
 ///   overrunning them. No other change: flag-off / MLP-off and every <=1024 head = ABI 73.
-pub const ABI_VERSION: u32 = 74;
+/// - 75 (30/11/2026, Luiz, CTRL-100; additive, default = ABI 74 bit-identical): the
+///   POSITION SENSOR (pos_sensor.rs) between the translational truth and every controller
+///   that reads it. `pos_sensor=None` — a list of POS_SENSOR_KW_LEN (11) floats [σ_pos m,
+///   σ_vel m/s, σ_alt m, σ_vz m/s, delay ms, rate_xy Hz, rate_z Hz (0 = every step),
+///   pos_mode (0 white, 1 integrated = dead-reckoning drift), vel_scale_err, alt_offset m,
+///   drop_prob] — on score_controllers_cpu / score_controllers_metal (FC_POS_SENSOR(11),
+///   RolloutParams + 12 words) / score_classical_baseline (the rivals' position loop, altitude
+///   PD and the probe's bias compensation) and RewardGatedConfigPacked (the STUDENT in every
+///   training host; the DAgger teachers keep the truth). Draws: counter hashes on channel 11
+///   of disturbance_episode_seed(dist_seed, e) (scorers) / the weather seed (trainer). None or
+///   all-off ⇒ the truth: pinned to the ABI-64 cf21 digests in ctrl100_pos_sensor_tests.
+pub const ABI_VERSION: u32 = 75;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1457,6 +1471,7 @@ fn recorder_stage1_cfg(
 				stress: crate::stress_opts::StressOpts::OFF,
 				ep_motor_lag: Vec::new(),
 				ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+				pos_sensor: None,
 			};
 			cfg
 				.validate(n_eps)

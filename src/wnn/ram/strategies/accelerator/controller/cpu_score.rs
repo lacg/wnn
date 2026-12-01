@@ -285,6 +285,8 @@ pub(crate) fn rollout_one(
 			// CTRL-89 (ABI 70): this episode's plant inertia scale + control latency (the models
 			// keep the nominal airframe). EpisodePlant::OFF ⇒ nothing is called.
 			s1.ep_plant.apply(&mut sim, ep);
+			// CTRL-100 (ABI 75): this episode's position sensor (None ⇒ the truth).
+			sim.arm_pos_sensor(s1.pos_sensor, disturbance_episode_seed(dist_seed, ep as u64));
 			// STAGE 2: horizontal start (displaced at rest; target = origin).
 			if s1.has_horizontal()
 			{
@@ -374,11 +376,11 @@ pub(crate) fn rollout_one(
 			{
 				// L3: alt_err is the altitude law's input — integrator-shaped when on
 				// (the trainer's feed_live_obs twin), target − z otherwise. vz stays raw.
-				let (alt_err, _) = alt_int.shape(s1.target_altitude - sim.altitude_rs(), sim.vertical_velocity_rs());
-				c.set_vertical_obs(s1.collective_pwm(ep, gravity, k_thrust), alt_err, sim.vertical_velocity_rs());
+				// CTRL-100: every input reads the MEASURED state (the truth when no sensor).
+				let [hx, hy, hz, hvx, hvy, hvz] = sim.pos_obs();
+				let (alt_err, _) = alt_int.shape(s1.target_altitude - hz, hvz);
+				c.set_vertical_obs(s1.collective_pwm(ep, gravity, k_thrust), alt_err, hvz);
 				// STAGE 2: target is the ORIGIN, so the error is just −position.
-				let [hx, hy] = sim.position_xy_rs();
-				let [hvx, hvy] = sim.velocity_xy_rs();
 				c.set_horizontal_obs(-hx, -hy, hvx, hvy);
 			}
 			// ABI 56 (measurement only): the true heading at the IMU sample this step reads.
@@ -836,6 +838,11 @@ pub(crate) fn rollout_one(
 	// drawn host-side from the episode's weather seed (plant_jitter.rs), identically for the
 	// rivals (score_classical_baseline). Every model stays nominal. 0.0 / None ⇒ ABI 68.
 	inertia_jitter = 0.0, control_latency_ms = None,
+	// CTRL-100 (ABI 75), translation only, default-inert: the POSITION SENSOR every scored
+	// controller reads (pos_sensor.rs, layout POS_SENSOR_KW_LEN) — noise / delay / hold /
+	// drift / drops on (x, y, z, vx, vy, vz), drawn per episode from disturbance_episode_seed
+	// (dist_seed, e), identically for the rivals. None (or all-off) ⇒ the truth, ABI 74.
+	pos_sensor = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_cpu(
@@ -910,6 +917,7 @@ pub fn score_controllers_cpu(
 	train_motor_lag_range: Option<(f32, f32)>,
 	inertia_jitter: f32,
 	control_latency_ms: Option<(f32, f32)>,
+	pos_sensor: Option<Vec<f32>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	if controllers.is_empty()
@@ -962,6 +970,7 @@ pub fn score_controllers_cpu(
 	{
 		return Err(verr("score_controllers_cpu: att_err_tilt_ref needs translation=True".to_string()));
 	}
+	let pos_sensor = crate::pos_sensor::scorer_spec(pos_sensor.as_deref(), dt, translation, dist_enabled, "score_controllers_cpu").map_err(verr)?;
 	// L3: the student's altitude integrator (OFF at mode 0, nothing else read).
 	if alt_integral != 0 && !translation
 	{
@@ -998,6 +1007,7 @@ pub fn score_controllers_cpu(
 			stress,
 			ep_motor_lag,
 			ep_plant,
+			pos_sensor,
 		};
 		cfg
 			.validate(num_episodes)

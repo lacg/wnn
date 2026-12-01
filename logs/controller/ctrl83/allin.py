@@ -40,13 +40,20 @@ SRC = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src"))  # this check
 LOG = os.path.join(DATA, "allin.log")
 CELL = "all"           # internal id of the all-in cell (cells.py, Amendment 5)
 EXPERIMENT = "all-in"
+
+
+def experiment():
+	"""The experiment name the summary carries: "all-in", or "all-in + pos sensor <SPEC>" (CTRL-100)."""
+	spec = C.pos_sensor_spec()
+	return EXPERIMENT + (f" + pos sensor {spec}" if spec else "")
 RIVAL_IDS = ("mpcofB", "mpcofA", "pid", "lqi")
 STANDARD_WNN = ("l2bnm_s1", "l2bnm_s2", "l2bnm_s3", "l2bnmi_s1", "l2bnmi_s2", "l2bnmi_s3",
                 "l2bnmr_s1", "l2bnmr_s2", "l2bnmr_s3")
 
 
 def base(k, h):
-	return os.path.join(DATA, f"{k}__{CELL}__{h:g}s")
+	# CTRL-100: a pos-sensor variant ("all-in + pos sensor") caches beside, never over, the standard one.
+	return os.path.join(DATA, f"{k}__{CELL}{C.pos_sensor_tag()}__{h:g}s")
 
 
 def done(k, h):
@@ -76,7 +83,7 @@ def summary_npz(k, h, npz):
 	n = int(len(U) * meta["episodes"])
 	fails = int(U[:, 4].sum())
 	extra = dict(paired=meta["tag"], mlp_payload=meta.get("mlp_payload")) if M.is_mlp(k) else {}
-	return dict(controller=k, tag=meta["tag"] if C.is_wnn(k) else None, **extra, experiment=EXPERIMENT, cell=CELL, horizon_s=h,
+	return dict(controller=k, tag=meta["tag"] if C.is_wnn(k) else None, **extra, experiment=experiment(), cell=CELL, horizon_s=h,
 	            units=int(len(U)), episodes=n, stable=floor_pct(fails, n), err=float(U[:, 2].mean()),
 	            steady=float(U[:, 3].mean()), pos=float(U[:, 8].mean()), fails=fails, abi=meta["abi"], wall_s=meta["wall_s"])
 
@@ -84,7 +91,7 @@ def summary_npz(k, h, npz):
 def gate_vs_probe(k, h, s):
 	"""The ctrl93 probe cache at the same (controller, horizon) must be reproduced (prefix-identical scorer calls)."""
 	import numpy as np
-	p = os.path.join(P93, "data", f"{k}__{CELL}__{h:g}.npz")
+	p = os.path.join(P93, "data", f"{k}__{CELL}{C.pos_sensor_tag()}__{h:g}.npz")
 	if not os.path.exists(p):
 		return "probe gate n/a"
 	U = np.load(p)["units"]
@@ -107,7 +114,7 @@ def score(k, h):
 			sys.stderr.write(p.stderr[-2000:]); sys.exit(p.returncode)
 		r = json.load(open(tmp))
 		b = r["rows"]["B"]
-		s = dict(controller=k, tag=None, experiment=EXPERIMENT, cell=CELL, horizon_s=h, units=35, episodes=b["episodes"],
+		s = dict(controller=k, tag=None, experiment=experiment(), cell=CELL, horizon_s=h, units=35, episodes=b["episodes"],
 		         stable=floor_pct(b["fails"], b["episodes"]), err=b["err"], steady=b["steady"], pos=b["pos"],
 		         fails=b["fails"], abi=r["abi_wheel"], gate=r["gate"])
 		json.dump(s, open(out + ".tmp", "w"), indent=1)
@@ -179,7 +186,15 @@ def main():
 	                help="episode seconds: 10 = THE standard; 50 = endurance, final winners only; 120 = 28/11 history")
 	ap.add_argument("--controllers", default=",".join(STANDARD_WNN + RIVAL_IDS))
 	ap.add_argument("--streams", type=int, default=3)
+	ap.add_argument("--pos-sensor", default=None, metavar="SPEC",
+	                help="CTRL-100 (controller ABI >= 75): 'all-in + pos sensor' — every controller (WNN, MLP, "
+	                     "rivals, row B) reads the position sensor SPEC: a preset (mocap | flow, "
+	                     "docs/position_sensor_params_sources.md) or 11 comma-separated values "
+	                     "sigma_pos,sigma_vel,sigma_alt,sigma_vz,delay_ms,rate_xy_hz,rate_z_hz,mode(0 white|1 integrated),"
+	                     "vel_scale_err,alt_offset_m,drop_prob. Cached as <k>__all+pos-<SPEC>__<H>s. Unset = the standard all-in.")
 	o = ap.parse_args()
+	if o.pos_sensor:
+		os.environ["ALLIN_POS_SENSOR"] = o.pos_sensor  # inherited by every lane / scorer subprocess
 	os.makedirs(DATA, exist_ok=True)
 	if o.cmd == "tag":
 		print(controller_id(o.what[0]))

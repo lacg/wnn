@@ -443,6 +443,10 @@ struct RolloutParams
 	mlp_act: u32,
 	mlp_off: u32,
 	mlp_stride: u32,
+	// + 12 (ABI 75, CTRL-100), appended in lockstep with the shader twin: the position sensor
+	// (PosSensorSpec::gpu_fields), read only under FC_POS_SENSOR(11).
+	ps_f: [f32; 8],
+	ps_u: [u32; 4],
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -616,7 +620,8 @@ pub struct ControllerRolloutEvaluator
 	// ABI 68: keyed (.., ep_lag) — FC_EP_LAG(8) composes (and alone selects this map).
 	// ABI 70: keyed (.., ep_jit) — FC_EP_JIT(9) composes (and alone selects this map).
 	// ABI 71: keyed (.., mlp) — FC_MLP(10) composes (and alone selects this map).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool, bool, bool, bool, bool, bool), ComputePipelineState>>,
+	// ABI 75: keyed (.., pos_sensor) — FC_POS_SENSOR(11) composes (and alone selects this map).
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool, bool, bool, bool, bool, bool, bool), ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -789,9 +794,10 @@ impl ControllerRolloutEvaluator
 		ep_lag: bool,
 		ep_jit: bool,
 		mlp: bool,
+		psens: bool,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = (cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp);
+		let key = (cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens);
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -840,6 +846,11 @@ impl ControllerRolloutEvaluator
 		if mlp
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 10);
+		}
+		// ABI 75: the position sensor (set ONLY when on, so every ABI-74 key is the ABI-74 pipeline).
+		if psens
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 11);
 		}
 		let func = self
 			.library
@@ -1224,10 +1235,19 @@ impl ControllerRolloutEvaluator
 			return Err("score_controllers_metal: the MLP head is not carried by the N-rotor geometry pipeline".into());
 		}
 		let mlp_on = mlp.is_some();
+		// ABI 75 (CTRL-100): the position sensor rides the stage-1 config (translation-only,
+		// so never on the N-rotor pipeline, which refuses translation).
+		let ps_spec = stage1.and_then(|s| s.pos_sensor);
+		let psens = ps_spec.is_some();
+		if psens && geometry.is_some()
+		{
+			return Err("score_controllers_metal: pos_sensor is not carried by the N-rotor geometry pipeline".into());
+		}
+		let (ps_f, ps_u) = crate::pos_sensor::PosSensorSpec::gpu_fields(ps_spec.as_ref());
 		let geom_pipeline = match geometry
 		{
 			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on)?),
-			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on =>
+			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens =>
 			{
 				Some(self.cascade_obs_pipeline(
 					cas_on,
@@ -1239,6 +1259,7 @@ impl ControllerRolloutEvaluator
 					ep_lag,
 					ep_jit,
 					mlp_on,
+					psens,
 				)?)
 			}
 			None => None,
@@ -1534,6 +1555,8 @@ impl ControllerRolloutEvaluator
 				mlp_act: mlp.as_ref().map_or(0, |m| m.act),
 				mlp_off,
 				mlp_stride: mlp.as_ref().map_or(0, |m| m.stride),
+				ps_f,
+				ps_u,
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -1912,6 +1935,9 @@ impl ControllerRolloutEvaluator
 	// drawn host-side from the episode's weather seed (plant_jitter.rs), identically for the
 	// rivals (score_classical_baseline). Every model stays nominal. 0.0 / None ⇒ ABI 68.
 	inertia_jitter = 0.0, control_latency_ms = None,
+	// CTRL-100 (ABI 75): twin of score_controllers_cpu's — the position sensor (pos_sensor.rs
+	// layout), keyed on disturbance_episode_seed(dist_seed, e). None ⇒ the ABI-74 pipeline.
+	pos_sensor = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_metal(
@@ -1997,9 +2023,11 @@ pub fn score_controllers_metal(
 	train_motor_lag_range: Option<(f32, f32)>,
 	inertia_jitter: f32,
 	control_latency_ms: Option<(f32, f32)>,
+	pos_sensor: Option<Vec<f32>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	let verr = pyo3::exceptions::PyValueError::new_err;
+	let pos_sensor = crate::pos_sensor::scorer_spec(pos_sensor.as_deref(), dt, translation, dist_enabled, "score_controllers_metal").map_err(verr)?;
 	let (plant, att_ref) = crate::stage1::stage1_extras(
 		imu_specific_force,
 		rotor_drag,
@@ -2101,6 +2129,7 @@ pub fn score_controllers_metal(
 			stress,
 			ep_motor_lag,
 			ep_plant,
+			pos_sensor,
 		};
 		// CTRL-83 D2: rebase the draws ONCE, host-side, so the kernel's in-shader hover
 		// reads the same anchor the CPU scorer does (validated first: the rebase divides
@@ -8836,7 +8865,8 @@ mod tests
 		// + 3 (ABI 66, CTRL-83): twin_settling_time_s + payload_step_idx + payload_mass_scale.
 		// (ABI 68, CTRL-87: no new word — the lag spread is the FC_EP_LAG(8) specialization.)
 		// + 7 (ABI 71, CTRL-84): mlp_in/h0/h1/out/act/off/stride.
-		assert_eq!(mem::size_of::<RolloutParams>(), 213 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 12 (ABI 75, CTRL-100): ps_f[8] + ps_u[4], the position sensor = 225.
+		assert_eq!(mem::size_of::<RolloutParams>(), 225 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============
@@ -10307,6 +10337,7 @@ mod tests
 			stress: crate::stress_opts::StressOpts::OFF,
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+			pos_sensor: None,
 		};
 		s1.validate(num_eps).expect("fixture config must validate");
 
@@ -10393,6 +10424,7 @@ mod tests
 			stress: crate::stress_opts::StressOpts::OFF,
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+			pos_sensor: None,
 		};
 		let gpu_noalt = ev
 			.score(
@@ -10487,6 +10519,7 @@ mod tests
 			stress: crate::stress_opts::StressOpts::OFF,
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+			pos_sensor: None,
 		};
 		s2.validate(num_eps).expect("stage-2 fixture must validate");
 
@@ -10606,6 +10639,7 @@ mod tests
 			stress: crate::stress_opts::StressOpts::OFF,
 			ep_motor_lag: Vec::new(),
 			ep_plant: crate::plant_jitter::EpisodePlant::OFF,
+			pos_sensor: None,
 		};
 		let gpu_nopos = ev
 			.score(

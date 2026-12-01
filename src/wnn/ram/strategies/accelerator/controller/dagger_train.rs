@@ -460,6 +460,14 @@ pub struct RewardGatedConfigPacked
 	/// allocator) is rolled out but never trained on.
 	#[pyo3(get)]
 	pub teacher_drop_infeasible: bool,
+	/// CTRL-100 (ABI 75, OPT-IN, `--pos-sensor-*`): the POSITION SENSOR the STUDENT reads in
+	/// every training host (DAgger rollouts + per-round eval, calibration sampler, MEMORY
+	/// recorder) — armed in arm_cfg_disturbance on the episode's weather seed. The TEACHERS
+	/// keep the truth (a privileged labeller: the label is what the cascade would command on
+	/// the true state; the student learns it from what it can measure). Needs translation and
+	/// the weather; refuses alt_integral (the student's and the teacher's altitude laws would
+	/// need separate integrators). None ⇒ the ABI-74 trainer.
+	pub pos_sensor: Option<crate::pos_sensor::PosSensorSpec>,
 }
 
 #[pymethods]
@@ -512,6 +520,7 @@ impl RewardGatedConfigPacked
 		train_motor_lag_range = None,
 		train_inertia_jitter = 0.0, train_latency_ms = None,
 		teacher_privileged = false, teacher_drop_infeasible = false,
+		pos_sensor = None,
 ))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn new(
@@ -612,8 +621,11 @@ impl RewardGatedConfigPacked
 		train_latency_ms: Option<(f32, f32)>,
 		teacher_privileged: bool,
 		teacher_drop_infeasible: bool,
+		pos_sensor: Option<Vec<f32>>,
 	) -> PyResult<Self>
 	{
+		let pos_sensor = crate::pos_sensor::PosSensorSpec::from_kwarg(pos_sensor.as_deref(), dt as f32)
+			.map_err(pyo3::exceptions::PyValueError::new_err)?;
 		let cfg = Self {
 			num_rounds,
 			episodes_per_round,
@@ -712,7 +724,9 @@ impl RewardGatedConfigPacked
 			train_latency_ms,
 			teacher_privileged,
 			teacher_drop_infeasible,
+			pos_sensor,
 		};
+		cfg.validate_pos_sensor().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_privileged().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		if anchor_nominal_mass && !translation
 		{
@@ -794,6 +808,26 @@ impl RewardGatedConfigPacked
 				"RewardGatedConfigPacked",
 			),
 		}
+	}
+
+	/// CTRL-100 (ABI 75): the student's position sensor needs translation and the weather
+	/// (its draws' seed), and refuses the L3 altitude integrator (one integrator cannot
+	/// serve the truth-fed teacher and the sensor-fed student).
+	pub(crate) fn validate_pos_sensor(&self) -> Result<(), String>
+	{
+		if self.pos_sensor.is_none()
+		{
+			return Ok(());
+		}
+		if !(self.translation && self.dist_enabled)
+		{
+			return Err("pos_sensor needs translation and the weather (its per-episode draws are keyed on the weather seed)".into());
+		}
+		if self.alt_integral != 0
+		{
+			return Err("pos_sensor refuses alt_integral: the teacher (truth) and the student (sensor) would need separate altitude integrators".into());
+		}
+		Ok(())
 	}
 
 	/// CTRL-89 (ABI 70): the training plant jitter, validated (OFF ⇒ the ABI-68 trainer).
@@ -1751,6 +1785,9 @@ pub(crate) fn arm_cfg_disturbance(sim: &mut AttitudeSim, cfg: &RewardGatedConfig
 	// the same weather seed. The teachers (AirframeRs, nominal inertia) and the student's
 	// twins never read the sim's inertia or see the delayed command. OFF calls nothing.
 	cfg.plant_jitter().arm(sim, ep_seed);
+	// CTRL-100 (ABI 75): the student's position sensor, from the same weather seed (None ⇒
+	// the truth). The teachers read the sim's truth directly (episode_regime::OuterLoops).
+	sim.arm_pos_sensor(cfg.pos_sensor, ep_seed);
 }
 
 fn teacher_default(id: u8, cfg: &RewardGatedConfigPacked) -> Teacher
@@ -4103,6 +4140,10 @@ pub fn eval_ensemble_closed_loop(
 	// allocation; the VAL probe of the teacher itself). false ⇒ the ABI-70 row exactly.
 	// episode_out: a Python list ⇒ two floats per episode appended (mean err deg, stable).
 	teacher_privileged = false, episode_out = None,
+	// CTRL-100 (ABI 75), translation only: the POSITION SENSOR the rival's outer loops read
+	// (position loop, altitude PD, the probe's bias compensation) — the SAME kwarg, spec and
+	// per-episode draws as the WNN scorers (pos_sensor.rs). None ⇒ the truth, ABI 74.
+	pos_sensor = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4170,6 +4211,7 @@ pub fn score_classical_baseline(
 	control_latency_ms: Option<(f32, f32)>,
 	teacher_privileged: bool,
 	episode_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	pos_sensor: Option<Vec<f32>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	let mut probe = axis_out.map(|_| crate::rival_probe::RivalProbe::measure_only());
@@ -4233,6 +4275,7 @@ pub fn score_classical_baseline(
 		stress_kw,
 		train_motor_lag_range,
 		(inertia_jitter, control_latency_ms),
+		pos_sensor.as_deref(),
 		probe.as_mut(),
 		teacher_privileged,
 		eps.as_mut(),
@@ -4330,6 +4373,8 @@ pub(crate) fn score_classical_baseline_probed(
 	ep_lag_range: Option<(f32, f32)>,
 	// CTRL-89 (ABI 70): (inertia_jitter, control_latency_ms); (0.0, None) ⇒ the ABI-68 row.
 	jitter_kw: (f32, Option<(f32, f32)>),
+	// CTRL-100 (ABI 75): the position-sensor kwarg; None ⇒ the ABI-74 row.
+	pos_sensor: Option<&[f32]>,
 	probe: Option<&mut crate::rival_probe::RivalProbe>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
@@ -4391,6 +4436,7 @@ pub(crate) fn score_classical_baseline_probed(
 		stress_kw,
 		ep_lag_range,
 		jitter_kw,
+		pos_sensor,
 		probe,
 		false,
 		None,
@@ -4462,6 +4508,8 @@ pub(crate) fn score_classical_baseline_core(
 	ep_lag_range: Option<(f32, f32)>,
 	// CTRL-89 (ABI 70): (inertia_jitter, control_latency_ms); (0.0, None) ⇒ the ABI-68 row.
 	jitter_kw: (f32, Option<(f32, f32)>),
+	// CTRL-100 (ABI 75): the position-sensor kwarg; None ⇒ the ABI-74 row.
+	pos_sensor: Option<&[f32]>,
 	mut probe: Option<&mut crate::rival_probe::RivalProbe>,
 	// CTRL-92 (ABI 72): fly the PRIVILEGED teacher (true plant + priority allocation).
 	privileged: bool,
@@ -4529,6 +4577,8 @@ pub(crate) fn score_classical_baseline_core(
 		"score_classical_baseline",
 	)
 	.map_err(pyo3::exceptions::PyValueError::new_err)?;
+	let pos_sensor = crate::pos_sensor::scorer_spec(pos_sensor, af_dt, translation, dist_enabled, "score_classical_baseline")
+		.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	// SCOPE C STAGE 1 (14/08/2026): fly the rival on the SAME randomized plant
 	// the WNN flies — per-episode mass draws, altitude offsets, the vehicle
 	// allowed to fall — with the SAME cascade DAgger trains with (attitude
@@ -4557,6 +4607,7 @@ pub(crate) fn score_classical_baseline_core(
 			stress,
 			ep_motor_lag,
 			ep_plant,
+			pos_sensor,
 		};
 		cfg
 			.validate(num_episodes)
@@ -4759,6 +4810,8 @@ pub(crate) fn score_classical_baseline_core(
 			}
 			// CTRL-89: this episode's plant inertia scale + control latency (cpu_score twin).
 			cfg.ep_plant.apply(&mut sim, ep);
+			// CTRL-100: the SAME position sensor and draws the WNN scorers arm (cpu_score twin).
+			sim.arm_pos_sensor(cfg.pos_sensor, crate::controller::disturbance_episode_seed(dist_seed, ep as u64));
 		}
 		// Warm-start from the episode's initial attitude (converged-filter
 		// assumption; the same yaw anchor the WNN gets at reset).
@@ -4842,11 +4895,14 @@ pub(crate) fn score_classical_baseline_core(
 			{
 				p.observe_feed(q, sim.quaternion());
 			}
+			// CTRL-100: what the rival MEASURES of the translational state this step (the
+			// truth, bit for bit, without a sensor). Metrics below keep reading the truth.
+			let [mx, my, mz, mvx, mvy, mvz] = sim.pos_obs();
 			// L3: this step's altitude-law inputs (alt_err_eff, vz_eff), sensed once at
 			// the start-of-step snapshot. Integrator off ⇒ exactly (target − z, vz).
 			let alt_law = match s1.as_ref()
 			{
-				Some(cfg) => alt_int.shape(cfg.target_altitude - sim.altitude_rs(), sim.vertical_velocity_rs()),
+				Some(cfg) => alt_int.shape(cfg.target_altitude - mz, mvz),
 				None => (0.0, 0.0),
 			};
 			// Offset-free MPC observer (no-op for pid/lqr/mpc/lqi) — same call the
@@ -4874,8 +4930,7 @@ pub(crate) fn score_classical_baseline_core(
 						{
 							Some(pl) =>
 							{
-								let (x, y) = sim.position_xy();
-								let (vx, vy) = sim.velocity_xy();
+								let (x, y, vx, vy) = (mx, my, mvx, mvy);
 								let (r, p) = pl.tilt_ref(-(x as f64), vx as f64, -(y as f64), vy as f64);
 								[r as f32, p as f32, 0.0]
 							}
@@ -4888,7 +4943,7 @@ pub(crate) fn score_classical_baseline_core(
 				// Probe only (F1): the reference shifted by the predicted Mahony bias.
 				let tgt = match probe.as_deref_mut()
 				{
-					Some(p) => p.compensated_target(tgt, sim.velocity_xy_rs(), q),
+					Some(p) => p.compensated_target(tgt, [mvx, mvy], q),
 					None => tgt,
 				};
 				let label = teacher
@@ -4911,8 +4966,7 @@ pub(crate) fn score_classical_baseline_core(
 				// horizontal error is just -position.
 				(Some(_), Some(pd), Some(pl)) =>
 				{
-					let (x, y) = sim.position_xy();
-					let (vx, vy) = sim.velocity_xy();
+					let (x, y, vx, vy) = (mx, my, mvx, mvy);
 					teacher.step_full_state(
 						q,
 						gyro,
@@ -5378,7 +5432,7 @@ mod rival_plant_tests
 			0.0, 0.0, // CTRL-86: actuator extras off
 			None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
-			false, None, // CTRL-92: not privileged, no episode output
+			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -5593,6 +5647,7 @@ mod d0_hover_anchor_tests
 			train_latency_ms: None,
 			teacher_privileged: false,
 			teacher_drop_infeasible: false,
+			pos_sensor: None,
 		}
 	}
 
@@ -6132,6 +6187,7 @@ mod motor_lag_axis_f_tests
 			train_latency_ms: None,
 			teacher_privileged: false,
 			teacher_drop_infeasible: false,
+			pos_sensor: None,
 		}
 	}
 
@@ -6216,7 +6272,7 @@ mod motor_lag_axis_f_tests
 			2.0, 1.0, 0.25, vec![], vec![], 1.0, 1.0, 0.5236,
 			motor_lag_s, false, 0.0, false, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
-			false, None, // CTRL-92: not privileged, no episode output
+			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 		)
 		.map(rival_first8)
 		.expect("baseline scores")
