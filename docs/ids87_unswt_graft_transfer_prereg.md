@@ -1,6 +1,6 @@
 # IDS-87b: the IDS-86 focused graft on unswt (temporal_3way) with strata re-derived on unswt TRAIN (`strata_t1`), preregistration (01/12/2026)
 
-Status: **READY-TO-FREEZE** (IDS-87b, 01/12/2026). Luiz freezes it. No IDS-87b flow is posted and no graft TEST cell
+Status: **FROZEN** (IDS-87b; Luiz 01/12/2026: "freeze IDS-87b as drafted, with U's q capped at 32, and post it after the deploy"). This commit is the freezing commit. No IDS-87b flow is posted and no graft TEST cell
 is scored before the freezing commit. Same TRAIN-only checks as IDS-87:
 - P: PASS;
 - D: non-baseline pick on 3/3 hosts.
