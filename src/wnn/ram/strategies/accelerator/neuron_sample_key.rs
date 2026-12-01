@@ -15,6 +15,13 @@
 //! keys is invariant under any permutation of a cluster's neurons and under
 //! adding/removing other neurons.
 //!
+//! IDS-85 (30/11/2026): invariance is of the MULTISET, not per position. The
+//! k-th copy of a neuron (genome order) always draws mask k, so reordering or
+//! subsetting COPIES moves masks between them: per-position cells change while
+//! cluster scores (fitness) do not. Compare per-neuron exports across genomes
+//! by (identity, occurrence ordinal), never by position
+//! (`neuron_position_invariance_tests.rs`).
+//!
 //! CPU (`skip_sample`) and GPU (`marker_train.metal::should_skip_sample`) share
 //! the hash: `seed + key * 1000003 + ex * 2654435761`, xorshift32. At
 //! rate >= 1.0 both return before reading the key — rate 1.0 is bit-identical

@@ -362,6 +362,8 @@ mod neuron_sample_key;
 mod neuron_cache;
 #[cfg(all(test, target_os = "macos"))]
 mod sample_key_parity_tests;
+#[cfg(test)]
+mod neuron_position_invariance_tests;
 // The legacy clamped nudge trains deterministically on CPU and GPU (08/11/2026).
 #[cfg(all(test, target_os = "macos"))]
 mod legacy_nudge_determinism_tests;
