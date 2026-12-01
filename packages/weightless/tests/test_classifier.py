@@ -131,3 +131,12 @@ def test_binary_decision_function_is_a_margin():
 	d = clf.decision_function(X)
 	assert d.shape == (len(y),)
 	assert ((d > 0).astype(int) == clf.predict(X)).mean() > 0.95
+
+
+def test_pln_expected_read_ignores_empty_value():
+	"""PLN's expected read is TERNARY at a FIXED 0.5: the user's empty_value must not leak in (Plane WNN-3 #8)."""
+	X, y = make_bits(n=200, total_bits=64)
+	kw = dict(neurons_per_class=20, bits_per_neuron=16, cell_mode="pln", random_state=3)
+	a = WiSARDClassifier(empty_value=0.0, **kw).fit(X[:60], y[:60])
+	b = WiSARDClassifier(empty_value=0.5, **kw).fit(X[:60], y[:60])
+	np.testing.assert_array_equal(a.predict_proba(X[60:]), b.predict_proba(X[60:]))

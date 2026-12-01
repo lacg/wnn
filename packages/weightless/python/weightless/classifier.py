@@ -188,9 +188,12 @@ class WiSARDClassifier(ClassifierMixin, BaseEstimator):
 		X = validate_data(self, X, reset=False, dtype=None, ensure_2d=True)
 		bits = _as_bits(X)
 		read_mode = int(self._mode.expected_read_mode) if expected else None
+		# PLN's expected read is TERNARY at a FIXED 0.5 (the untrained cell's
+		# expectation), never the user's empty_value (WNN-3 #8).
+		empty = 0.5 if expected and self._mode is CellMode.PLN else float(self.empty_value)
 		flat = self._model.forward(
 			_pack(bits),
-			float(self.empty_value),
+			empty,
 			bool(self.coverage_aware),
 			int(self.random_state or 0),
 			self.backend,

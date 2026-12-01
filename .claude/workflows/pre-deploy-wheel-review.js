@@ -10,9 +10,18 @@ export const meta = {
 	],
 }
 
-// args: { base?: string, wheel?: 'worker'|'controller'|'auto' }
-const BASE = (args && args.base) || 'main'
-const WHEEL = (args && args.wheel) || 'auto'
+// args: { base: string (REQUIRED), wheel?: 'worker'|'controller'|'auto' } — an OBJECT or a JSON STRING.
+// The Workflow tool delivers `args` as a STRING, so `args.base` was always undefined and the scope
+// silently fell back to main...HEAD (the 27/11 mis-scoped review; Plane WNN-3 #10). Parse, FAIL LOUD.
+let _A = args
+if (typeof _A === 'string') {
+  try { _A = JSON.parse(_A) } catch (e) { _A = null }
+}
+if (!_A || !_A.base) {
+  throw new Error('pre-deploy-wheel-review: args.base is REQUIRED (e.g. {"base":"origin/main"}); refusing to default to main. Got args of type ' + (typeof args))
+}
+const BASE = _A.base
+const WHEEL = _A.wheel || 'auto'
 
 const ACCEL = 'src/wnn/ram/strategies/accelerator'
 

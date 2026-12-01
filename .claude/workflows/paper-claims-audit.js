@@ -10,10 +10,16 @@ export const meta = {
 	],
 }
 
-// args: { docs?: string[], db?: string, focus?: string }
-const DOCS = (args && args.docs) || ['docs/ids_results.md']
-const DB = (args && args.db) || '/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db'
-const FOCUS = (args && args.focus) || 'all quantitative claims'
+// args: { docs?: string[], db?: string, focus?: string } — an OBJECT or a JSON STRING (the Workflow tool
+// delivers a STRING; reading `args.docs` on it was always undefined -> silent defaults; Plane WNN-3 #10).
+let _A = args
+if (typeof _A === 'string') {
+  try { _A = JSON.parse(_A) } catch (e) { throw new Error('paper-claims-audit: args is not valid JSON: ' + args) }
+}
+_A = _A || {}
+const DOCS = _A.docs || ['docs/ids_results.md']
+const DB = _A.db || '/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db'
+const FOCUS = _A.focus || 'all quantitative claims'
 
 const CLAIMS_SCHEMA = {
 	type: 'object',

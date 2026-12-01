@@ -188,14 +188,10 @@ class IDSEvaluator(BaseEvaluator):
 		if classification == "binary" and hasattr(dataset, "y_test_multi") and dataset.y_test_multi is not None:
 			self._y_test_multi = [int(y) for y in dataset.y_test_multi]
 
-		# Import and create Rust cache
-		try:
-			import ram_accelerator
-		except ImportError:
-			raise ImportError(
-				"ram_accelerator not available. Build with: "
-				"cd src/wnn/ram/strategies/accelerator && maturin develop --release"
-			)
+		# Import and create Rust cache through the ABI-gated facade (WNN-3 #1):
+		# a stale wheel must fail loudly here, not run the flow.
+		from wnn.accel import require_accel
+		ram_accelerator = require_accel()
 
 		# Detect streaming mode: if X_train is a StreamingEncoded, we route
 		# through IDSGenomeStreamer (per-genome streaming eval) instead of
@@ -1235,7 +1231,8 @@ class IDSEvaluator(BaseEvaluator):
 
 	def _build_streamer(self, genome: ClusterGenome):
 		"""Construct a fresh IDSGenomeStreamer wrapper for this genome."""
-		import ram_accelerator
+		from wnn.accel import require_accel
+		ram_accelerator = require_accel()
 
 		return ram_accelerator.IDSGenomeStreamerWrapper(
 			bits_flat=list(genome.bits_per_neuron),
@@ -1323,7 +1320,8 @@ class IDSEvaluator(BaseEvaluator):
 		generation). The -1.0 oracle sentinel resolves on EVAL scores,
 		matching evaluate_at_thresholds_ids_cached.
 		"""
-		import ram_accelerator
+		from wnn.accel import require_accel
+		ram_accelerator = require_accel()
 
 		streamer = self._build_streamer(genome)
 		self._streaming_train_pass(streamer, self._train_stream)
@@ -1363,7 +1361,8 @@ class IDSEvaluator(BaseEvaluator):
 		Python list (~11M for the 1.4M×K=8 subsample — fine; a 46M
 		multiclass run would want a numpy passthrough here first).
 		"""
-		import ram_accelerator
+		from wnn.accel import require_accel
+		ram_accelerator = require_accel()
 
 		streamer = self._build_streamer(genome)
 		self._streaming_train_pass(
