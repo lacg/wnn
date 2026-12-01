@@ -30,7 +30,9 @@ SENT = L.SENT
 
 
 def base(k, h):
-	return os.path.join(HERE, "data", f"{k}__all__{h:g}s")
+	# CTRL-100: a pos-sensor variant (ALLIN_POS_SENSOR set) reads/extends its own cache, beside the standard one
+	# (cells.pos_sensor_tag; '' without the variable or before ABI 75's cells.py).
+	return os.path.join(HERE, "data", f"{k}__all{getattr(C, 'pos_sensor_tag', lambda: '')()}__{h:g}s")
 
 
 def passed(real, aa, kk):

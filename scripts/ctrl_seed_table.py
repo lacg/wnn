@@ -18,6 +18,8 @@ EXPERIMENT SOURCE (Luiz 28/11 evening: ONE experiment, ONE table) — THE standa
   ctrl_seed_table.py --experiment all-in                 (= --horizon 10, THE standard since 28/11 ~22:00 EST)
   ctrl_seed_table.py --experiment all-in --horizon 50    ENDURANCE check (RAPTOR 2025, 50 s) — FINAL WINNERS ONLY
   ctrl_seed_table.py --experiment all-in --horizon 120   history (the 28/11 120 s caches; not shown by default)
+  ctrl_seed_table.py --experiment all-in --pos-sensor mocap   CTRL-100: "all-in + pos sensor mocap" (retrained arms,
+                                                         paired with their perfect-sensing runs; rivals re-scored)
 The standard horizon is 10 s (Molchanov 2019, Crazyflie, 10 s hover; the literature spans 5-50 s: Zhang 2022 5 s,
 L1Quad 2023 5 s, RAPTOR 2025 50 s). Any other horizon prints as "all-in + <H> s".
 Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
@@ -70,6 +72,11 @@ DEFAULT_ARMS = (("l2bnmi (base)", r"_a7[034]_.*_gt_l2bnmi_full_s{s}$"), ("l2bnmp
 	("l2bnmp", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"), ("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"),
 	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"),
 	("l2bnmiz (DR)", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"), ("l2bnmpiz (DR+priv)", r"_a73_.*_gt_l2bnmpiz_full_s{s}$"))
+# CTRL-100 (docs/ctrl100_mocap_retrain_prereg.md): the MOCAP read (--pos-sensor mocap). Each candidate twice, paired by
+# seed: retrained AND scored under the lab-mocap sensor (cache <k>__all+pos-mocap-<hash>__<H>s.json), then the same
+# arm's perfect-sensing run from the standard all-in cache (<k>__all__<H>s.json). Rivals / row B: the mocap cache only.
+POS_ARMS = (("l2bnmp mocap", r"_a75_.*_gt_l2bnmp_mocap_full_s{s}$"), ("l2bnmp perfect", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"),
+	("l2bnmiz mocap", r"_a75_.*_gt_l2bnmiz_mocap_full_s{s}$"), ("l2bnmiz perfect", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"))
 LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
 REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
@@ -137,16 +144,23 @@ def load_cells(tags) -> dict:
 	return {t: cache[t]["true_keys"] for t in tags if t in cache}
 
 
-def experiment_label(name: str, horizon: float) -> str:
+def experiment_label(name: str, horizon: float, pos: str = None) -> str:
 	e = EXPERIMENTS[name]
-	return name if horizon == e["horizon"] else "%s + %g s" % (name, horizon)
+	lab = name if horizon == e["horizon"] else "%s + %g s" % (name, horizon)
+	return lab + (" + pos sensor %s" % pos if pos else "")
 
 
-def load_experiment(name: str, horizon: float):
-	"""({run tag: summary}, {controller id: summary}) of the cached experiment scores at this horizon."""
+def load_experiment(name: str, horizon: float, pos: str = None):
+	"""({run tag: summary}, {controller id: summary}) of the cached experiment scores at this horizon. pos (CTRL-100) =
+	the 'all-in + pos sensor <pos>' caches (<k>__<cell>+pos-<pos>-<hash>__<H>s.json, ctrl83/cells.pos_sensor_tag)."""
 	cell = EXPERIMENTS[name]["cell"]
 	by_tag, by_k = {}, {}
-	for p in sorted(ALLIN_DATA.glob("*__%s__%gs.json" % (cell, horizon))):
+	glob = "*__%s+pos-%s-*__%gs.json" % (cell, pos, horizon) if pos else "*__%s__%gs.json" % (cell, horizon)
+	paths = sorted(ALLIN_DATA.glob(glob))
+	hashes = {p.name.split("__")[1] for p in paths}
+	if len(hashes) > 1:
+		raise SystemExit("ctrl_seed_table: %d different '%s' sensor caches %s (an edited preset?) — keep one" % (len(hashes), pos, sorted(hashes)))
+	for p in paths:
 		d = json.loads(p.read_text())
 		by_k[d["controller"]] = d
 		if d.get("tag"):
@@ -384,12 +398,15 @@ def single_row(label, d, ncols):
 	return [label] + vals + [""] * (ncols - 1 - len(vals))
 
 
-def experiment_header(name, horizon):
+def experiment_header(name, horizon, pos=None):
 	e = EXPERIMENTS[name]
 	role = {e["horizon"]: "THE standard", ENDURANCE_H: "ENDURANCE check, final winners only",
 		120.0: "history: the 28/11 120 s caches"}.get(horizon, "variant")
+	if pos:
+		role += "; '<arm> mocap' rows + reference + rivals scored under the %s position sensor, '<arm> perfect' rows = the" \
+			" same arm's perfect-sensing run from the standard cache, paired by seed" % pos
 	return "experiment: %s, %g s (%s), %d units × %d eps = %d eps per controller (TEST, CF2.1); %s" % (
-		experiment_label(name, horizon), horizon, role, e["units"], e["eps"], e["units"] * e["eps"], e["desc"])
+		experiment_label(name, horizon, pos), horizon, role, e["units"], e["eps"], e["units"] * e["eps"], e["desc"])
 
 
 # COMPACT experiment view (Luiz 30/11: the 10-seed arms table wrapped and was unreadable). Two narrow tables:
@@ -471,8 +488,9 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 	rows = [single_summary(REF_ROW[1], by_k.get(REF_ROW[0]))]
 	rows += [[lab] + summary_cells(per_arm[i]) for i, (lab, _) in enumerate(arms)]
 	rows += [single_summary(lab, by_k.get(k)) for k, lab in RIVAL_ROWS]
-	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in MLP_ARMS]
-	print(experiment_header(a.experiment, horizon))
+	if not a.pos_sensor:  # no MLP is scored under a position sensor
+		rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in MLP_ARMS]
+	print(experiment_header(a.experiment, horizon, a.pos_sensor))
 	print("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; cells, min = tie-breakers")
 	print(render_plain(h, rows, seps=(1, 1 + len(arms))))
 	idx = focus_arms(arms, per_arm, set(a.focus.split(",")) if a.focus else None)
@@ -485,15 +503,20 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 
 
 def main_experiment(a):
-	arms = [tuple(x.split("=", 1)) for x in a.arm] if a.arm else list(DEFAULT_ARMS) + ([LEGACY_ARM] if a.legacy_l2b else [])
+	default = list(POS_ARMS) if a.pos_sensor else list(DEFAULT_ARMS) + ([LEGACY_ARM] if a.legacy_l2b else [])
+	arms = [tuple(x.split("=", 1)) for x in a.arm] if a.arm else default
 	ends, starts, minutes = parse_log(Path(a.log).read_text(errors="replace").splitlines())
-	seeds = parse_seeds(a.seeds or "1-10")  # CTRL-99 (was 1-5, CTRL-98: l2bnmi / l2bnmp / l2bnmpi to n=5 (Luiz 29/11)
+	seeds = parse_seeds(a.seeds or ("1-5" if a.pos_sensor else "1-10"))  # CTRL-99 (was 1-5, CTRL-98: l2bnmi / l2bnmp / l2bnmpi to n=5 (Luiz 29/11)
 	horizon = a.horizon if a.horizon is not None else EXPERIMENTS[a.experiment]["horizon"]
-	by_tag, by_k = load_experiment(a.experiment, horizon)
+	by_tag, by_k = load_experiment(a.experiment, horizon, a.pos_sensor)
+	if a.pos_sensor:  # the '<arm> perfect' rows: WNN tags of the standard cache (rivals / row B stay the sensor's)
+		by_tag = {**load_experiment(a.experiment, horizon)[0], **by_tag}
 	shown = {lookup(p, s, ends, starts)[0] for _, p in arms for s in seeds} - {None}
 	log = (ends, starts, minutes, load_cells(shown), by_tag)
 	if not a.wide:
 		return main_experiment_compact(a, arms, seeds, log, by_k, horizon)
+	if a.pos_sensor:
+		raise SystemExit("--pos-sensor: compact view only (no --wide)")
 	h = ["arm"] + [EXP_HEAD[k] if k in EXP_HEAD else f"{k} {UNIT[k]}" for k in EXP_COLUMNS]
 	rows = build_rows_arms(arms, seeds, log, EXP_COLUMNS)
 	refs = [single_row(REF_ROW[1], by_k.get(REF_ROW[0]), len(h))]
@@ -519,6 +542,9 @@ def main():
 	ap.add_argument("--delta", action="append", default=[], help="X:Y arm labels -> a ΔX−Y err/steady/pos column")
 	ap.add_argument("--log", default=str(RUNS_LOG))
 	ap.add_argument("--wide", action="store_true", help="with --experiment: the old wide arms x seeds table (default: compact summary + per-seed table)")
+	ap.add_argument("--pos-sensor", metavar="SPEC", help="with --experiment (CTRL-100): the 'all-in + pos sensor SPEC' read "
+		"(e.g. mocap): the sensor caches for the reference + rivals + '<arm> mocap' rows, paired with the same arms' "
+		"perfect-sensing rows (default seeds 1-5)")
 	ap.add_argument("--focus", help="with --experiment: comma list of arm labels for the per-seed table (default: base + flying / most-seeded arms)")
 	a = ap.parse_args()
 	if a.experiment:

@@ -342,6 +342,11 @@ EXTRA_WNN = {
 	"l2bnmiz": "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmiz_full_s{s}",
 	# CTRL-97 Amendment 3: l2bnmiz + the privileged allocation teacher (both routes to the position gain stacked).
 	"l2bnmpiz": "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmpiz_full_s{s}",
+	# CTRL-100 (prereg docs/ctrl100_mocap_retrain_prereg.md, controller ABI 75): the two base candidates RETRAINED with
+	# the lab-mocap position sensor (= pos_sensor_config.PRESETS["mocap"]); flown argv = the perfect-sensing a73 sN +
+	# the mocap flags. Scored under mocap (allin.py --pos-sensor mocap, cache beside the perfect-sensing one).
+	"l2bnmp_mocap": "C-S2-d_wposx2_a75_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_full_s{s}",
+	"l2bnmiz_mocap": "C-S2-d_wposx2_a75_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmiz_mocap_full_s{s}",
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
