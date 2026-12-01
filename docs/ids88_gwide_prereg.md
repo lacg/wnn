@@ -42,6 +42,12 @@ neutral. The T pool barely changes: it gains 7 dur bits, 3 Spkts and 1 proto.
 | VAL, best F1 at FPR ≤ 0.288 | +0.154 | 9/9 | |
 | TRAIN-CV | +0.054 | 9/9 (per genome +0.054 / +0.054 / +0.053) | +0.010 pp |
 
+**Two reasons the VAL number overstates the effect.**
+- **Winner's curse.** wide7 was the one live probe of ~8 VAL probe families (`ids_graft_gap_to_rf_raw.md` §2: A1–A3,
+  B, C, D, E, F, G). The probe that came out on top among ~8 is biased upward by its selection.
+- **In-sample threshold optimism.** The VAL +0.167 is scored at the F1-optimal threshold fitted on VAL itself
+  (`margin_val_cal` on VAL), so it is optimistic. On TEST the threshold is fitted on VAL and applied out of sample.
+
 **Expected on TEST, paired with the same host's G.**
 - F1: about +0.05 to +0.15 pp. The TRAIN-CV/VAL ratio is 0.32, and G − E was about 1:1 from VAL to TEST.
 - FPR: up by about +0.01 to +0.02 pp, staying under 0.288.
@@ -111,7 +117,7 @@ than G" unless G also picked the baseline.
 | **G** | IDS-86 graft (strata_v1), already flown | **control**: the adopted unswr recipe |
 | **GW** | G-wide graft (strata_v2wide) on the same source winners | **primary arm** |
 | E | GA Neurons checkpoint of the source | reported, not in the decision |
-| RA / RW | IDS-86's anchored-random and random controls | reported from IDS-86 as-is, **not re-flown** |
+| RA / RW | IDS-86 rows, pre-IDS-87 code, not re-flown | information only, not in the decision |
 
 **Pairing is exact.** GW and G share:
 - the host GA winners;
@@ -120,12 +126,10 @@ than G" unless G also picked the baseline.
 
 They differ only in the separating-bit pool. That is the only thing the hypothesis is about.
 
-**Why RA and RW are not needed.**
-- `FocusedGraft._source_bits` reads the stratum pool only for `pool=focused`. RA and RW draw from every encoded bit.
-  Victims, the candidate grid, the selection and the seeds do not depend on the map's feature sets.
-- So an RA or RW flow under strata_v2wide would be **bit-identical** to IDS-86's RA or RW flow on the same source:
-  7646/7647, 7649/7650, 7652/7653, and the later r20424-25 controls.
-- Re-flying them would add flow-hours and no information. Their IDS-86 rows are reported next to GW unchanged.
+**Why RA and RW are not re-flown.** The hypothesis is about the focused pool's feature sets. RA and RW do not use
+the focused pool: they draw from every encoded bit, so the feature sets cannot change what they select. Their rows are
+the IDS-86 rows (7646/7647, 7649/7650, 7652/7653, and the later r20424-25 controls). Those rows were flown on pre-IDS-87
+code and are reported next to GW as information only.
 
 **Why there is no S-only arm.** An S-only arm (v2wide S with v1 T) would split the S and T contributions. It is not
 needed for the adopt decision, and TRAIN-CV already attributes the gain to S. It is not flown, and §7 does not claim a
@@ -141,17 +145,17 @@ per-stratum split.
 | r20424 | 7654 (E + G in-flow) | 7654's graft phase | graft-only, src 7654 | running since 01/12 15:13 EST |
 | r20425 | 7655 (E + G in-flow) | 7655's graft phase | graft-only, src 7655 | queued after 7654 |
 
-**Tuning seeds vs fresh seeds. The tuning results are NOT clean.**
+**Tuning seeds vs fresh seeds.**
 - r20421-23 (sources 7591-7593) are the tuning genomes. The two feature sets were chosen on their VAL (IDS-85 and
   IDS-86 decompositions, and the `ids_graft_gap_widepool` VAL probe), plus a TRAIN-CV leave-one-out on the same
   genomes.
-- A positive TEST delta on these seeds is partly expected by construction: the features were picked because they
-  helped these genomes.
+- TEST is independent of VAL. So the tuning seeds are TEST-clean, but they give an upper-side estimate of the effect
+  on genomes the features were chosen on.
+- The G control was itself adopted after reading s1–s3 TEST. So the tuning-seed bias of the paired delta has no
+  known sign.
 - r20424-25 are fresh genomes: no G-wide analysis touched them.
-- The VAL partition is shared by every seed (one random_3way split). So "fresh" means fresh genomes, not fresh data.
-  The recipe-level choice still used VAL. TEST was never used by anything, so TEST is the clean partition for every
-  seed.
-- Tuning and fresh seeds are always reported separately as well as pooled, and the decision rule (§6) needs the fresh
+- The VAL partition is shared by every seed (one random_3way split), so "fresh" means fresh genomes, not fresh data.
+- Tuning and fresh seeds are always reported separately as well as pooled. The decision rule (§6) needs both fresh
   seeds.
 
 **n = 5 for the decision look** (3 tuning + 2 fresh). Extension to n = 10 uses r20426-30:
@@ -179,17 +183,21 @@ All checks must pass before any GW TEST cell is read. Any failure stops the read
    - The refit pool hashes logged by the flow equal the §2 pins.
    - The GA-winner genome hashes loaded through `ids_graft_source_flow` equal those its paired G graft loaded, from
      the 7645/7648/7651 logs and the 7654/7655 graft phase.
+   - For 7654/7655: the graft-only path with strata_v1 reproduces the in-flow G's pick (W_S, q_S, q_T) and refit pool
+     hashes (TRAIN-only dry run `--arm G`). On a mismatch, fly a graft-only G on that source and use it as the paired
+     control.
 3. **TRAIN-CV dry run on the tuning sources.**
-   - Run `scripts/ids88_graft_dry_run.py --flow {7591,7592,7593} --arm GW`, and `--arm G` on the same harness for the
-     paired CV read.
-   - It runs the full in-flow procedure on TRAIN only: VAL dropped, TEST replaced by two TRAIN rows, nothing written.
-     It records the (W_S, q_S, q_T) pick and the CV F1/FPR for every source.
-   - **Pass** = it runs and every pick satisfies the frozen CV-FPR margin.
-   - Information: whether the in-flow re-search keeps a non-baseline S pick, and whether the GW − G CV delta at the
-     picks is near the +0.054 measured at G's picks.
-   - A CV result in either direction does not change the procedure. Re-tuning on it would be selection on the
-     outcome.
-   - Not yet run: about 40 min per source, and it would share the machine with 7654.
+   - Run `scripts/ids88_graft_dry_run.py --flow {7591,7592,7593}` with `--arm G` and `--arm GW`. It runs the full
+     in-flow procedure on TRAIN only: VAL dropped, TEST replaced by two TRAIN rows, nothing written to the DB. It
+     records every source's (W_S, q_S, q_T) pick and CV F1/FPR, and dumps the full-precision provenance.
+     `scripts/ids88_check3_compare.py` compares the G runs with the DB.
+   - **Pass** = `--arm G` on the deployed tree reproduces the logged in-flow pick and CV F1 of 7645/7648/7651 exactly.
+     The compare script checks every source's chosen candidate and the whole candidate table's CV metrics for float
+     equality, plus the refit pool hashes. GW's refit pools must equal the §2 pins.
+   - The GW picks are information. A CV result in either direction does not change the procedure: re-tuning on it
+     would be selection on the outcome. The CV score of a pick is a selection number (best of ~87), never a result.
+   - The GW pick table is committed before any GW TEST cell exists.
+   - Result: see Check-3 record below.
 4. **Deploy check.** `strata_v2wide` resolves on the worker's tree, and the bodies validate there (§9).
 
 ## 6. Primary metric and decision rule
@@ -197,35 +205,40 @@ All checks must pass before any GW TEST cell is read. Any failure stops the read
 **Primary cell.**
 - TEST, GA `best_f1` source · `margin_val_cal`, macro F1, from the graft checkpoint.
 - dF1_s = F1(GW, s) − F1(G, s); dFPR_s and dAcc_s likewise.
+- A seed is **positive** only if dF1 > 0 at stored full precision. Ties, including both arms picking the baseline,
+  are **not positive**.
 - A seed where GW picks the baseline but G did not is scored as-is (dF1 = E − G).
-- A seed where both pick the baseline has dF1 = 0, which counts as **not better**.
 
-**FPR guard.** "Not worse elsewhere" for this lever. Both parts are required:
-- **(F1) RF-raw cap (IDS-86, unchanged):** GW's mean TEST FPR ≤ **0.288 %** (RF raw top-20, 5 seeds). Two or more
-  seeds above 0.288 fail the cap.
-- **(F2) Cost vs G:** mean dFPR (GW − G) ≤ **+0.033 pp**. This is the frozen in-flow `ids_graft_fpr_margin`, the FPR
-  tolerance the procedure already grants a graft over its baseline. G's TEST FPR is about 0.253, so F1 and F2 bind at
-  almost the same point.
-- Luiz's 30/11 rule (IDS-77) is that "F1 levers must not cost FPR beyond RF 0.288". F1 is that rule. F2 stops GW
-  being read as a win while it spends all of G's FPR headroom.
+**FPR guard.**
+- **(F1) RF-raw cap, IDS-86 verbatim:** GW mean TEST FPR (best_f1·margin_val_cal) ≤ 0.288 %, and no more than one
+  seed above 0.288 %.
+- **(F2) Paired cost:** mean dFPR (GW − G) ≤ +0.033 pp.
+- **(F3) Tail:** no single GW seed has TEST FPR above RF raw top-20's maximum per-seed TEST FPR, pinned at
+  **0.324 %**.
+  - The value is 0.3241682525100072, from seed 20421.
+  - RF raw top-20 per-seed TEST FPR over r20419-23 is 0.2795 / 0.2540 / 0.3242 / 0.3032 / 0.2809 (mean 0.288).
+  - Source: `logs/ids/unsw_headroom_1611/bl_random_3way_raw.jsonl`, `model: rf`, `enc: raw`.
+  - A breach turns ADOPT into Luiz decides; it does not mean NOT ADOPT.
+- If ADOPT is reached with mean dFPR > 0, it is reported as "F1 +x pp at an FPR cost of +y pp (Pareto move)", never
+  as "better on FPR".
+- **Known false-fail rate.** If GW's true mean TEST FPR is 0.275, the guard fails with probability about 0.38–0.50
+  from seed-to-seed FPR noise alone. A fail is still read as a fail.
 
-**Accuracy.** GW's mean TEST accuracy is not below G's.
-
-**At n = 5 (3 tuning + 2 fresh).** "Consistently better in the expected direction, not worse elsewhere, no magnitude
-bar":
+**At n = 5 (3 tuning + 2 fresh).**
 - **ADOPT** (G-wide replaces G as the unswr graft recipe) needs all of:
-  - dF1 > 0 on ≥ 4/5 seeds, **including both fresh seeds**;
+  - ≥ 4/5 positive, including both fresh seeds (r20424, r20425);
   - mean dF1 > 0;
-  - FPR guard met;
-  - accuracy not below G.
-- **EXTEND to n = 10** (r20426-30) when:
-  - 4/5 positive and mean > 0, guard and accuracy met, but a fresh seed is not positive; or
-  - 3/5 positive with mean dF1 > 0, both fresh positive, guard met.
-- **NOT ADOPT** in every other case, including any guard failure. G stays.
+  - F1–F3;
+  - mean dAcc ≥ 0.
+- **EXTEND to n = 10** (r20426–30) if:
+  - (i) ≥ 4/5 positive and the guard met, but a fresh seed is not positive; or
+  - (ii) exactly 3/5 positive with both fresh positive, mean dF1 > 0, and the guard met.
+- **Luiz decides** if the only failing conditions are dAcc < 0 or an F3 breach.
+- **NOT ADOPT** otherwise, including any F1 or F2 failure. G stays.
 
 **At n = 10.**
-- **ADOPT:** dF1 > 0 on ≥ 8/10 seeds with ≥ 5/7 fresh, mean dF1 > 0, guard met, and accuracy not below G.
-- **Luiz decides:** 7/10 with mean > 0 and the guard met.
+- **ADOPT:** ≥ 8/10 positive with ≥ 5/7 fresh, mean dF1 > 0, the guard met, and dAcc ≥ 0.
+- **Luiz decides:** 7/10 with mean dF1 > 0 and the guard met.
 - **NOT ADOPT:** anything else.
 
 **Reported for every seed, tuning and fresh separately and pooled:**
@@ -245,21 +258,23 @@ Pareto points (platt/beta) are reported as information. The primary cell is neve
 | 0.92 (≈ +0.14) | 0.831 | 0.946 | 0.960 |
 
 How to read the table:
-- Under no effect, the tuning seeds are likely biased positive (§4), so the real false-adopt rate sits between the
-  "both fresh" figure (0.25 × P(tuning ≥ 2/3)) and 0.25.
-- The fresh-seed requirement trades power for protection against that bias. That trade is open item §10.2.
+- The tuning-seed bias has no known sign (§4). Requiring both fresh seeds bounds the false-adopt rate at 0.25 whatever
+  the tuning seeds do.
+- That protection costs power against the IDS-86-style rule.
 
 ## 7. Stop / extend
 
 No flow is stopped (IDS is never stopped). "Stop" means the readout closes.
 
-Readout order:
+Readout order (the 3 tuning GW flows fly first):
 1. Checks 1 and 3 complete, then the deploy (check 4).
 2. The 3 tuning GW flows complete. Check 2 is read from each, and their TEST cells are read once each, as a
    **provisional n = 3 read, labelled tuning-only**. There is no decision and no ordering of GW against G at n = 3.
 3. The 2 fresh GW flows (sources 7654/7655 after they complete) complete, with check 2, then TEST.
 4. The decision at n = 5. Extension happens only under EXTEND, with this procedure unchanged and no re-tuning on VAL
    or CV in between.
+
+After the n = 3 read, §6 may not be amended except to repair a failed check.
 
 ## 8. What will NOT be claimed
 
@@ -308,23 +323,22 @@ IDS-86's next flow. There are two ways to deploy at worker idle; Luiz picks one:
   then for the next idle. It requires check 1 PASS and the graft suites, fast-forwards, restarts the worker, and
   validates the bodies. This means a second worker restart after the IDS-87 cohort drains.
 
-## 10. Open items for Luiz and the experiment-design review (before freeze)
+## 10. Review record (before freeze)
 
-1. **FPR risk.**
-   - VAL mean GW FPR is 0.293, already above 0.288, against G's 0.273 on VAL. G's TEST FPR (0.253) ran 0.02 below its
-     VAL, so the expected TEST GW FPR is about 0.27.
-   - One VAL draw reached 0.366. That was s2 at G's pick; it is 95.979 F1 at FPR ≤ 0.288.
-   - The question: is "≥ 2 seeds above 0.288 fails" (IDS-86) tight enough given Luiz's "keep lower FPR", or should
-     **any** seed above 0.288 fail?
-   - Is F2 = +0.033 pp right, or should "not worse elsewhere" mean mean dFPR ≤ 0? That would likely fail by
-     construction, given the measured +0.01–0.02 pp.
-2. **n and fresh-seed weight.**
-   - Only 2 of 5 seeds are clean. The rule requires both fresh seeds positive (power 0.55 at +0.08).
-   - Alternatives:
-     - (a) decide on fresh seeds only, starting at n = 2 and going straight to r20426-30;
-     - (b) the IDS-86-style 4/5 pooled rule (power 0.72, but it counts contaminated seeds);
-     - (c) as drafted.
-3. **Tuning-seed bias size.** Should the 3 tuning GW flows be flown at all before the fresh ones, given they cannot
-   carry the decision? They cost about 2 h. They give the paired n = 3 read and check 2 early.
-4. **Check 3 compute.** Run the TRAIN-CV dry run now, next to 7654 (about 2 h with `nice`), or after IDS-86 drains?
-5. **Deploy option A vs B** (§9).
+Experiment-design reviewed this draft on 01/12/2026 and ruled CHANGES-NEEDED (wording only). The six changes were
+applied verbatim:
+1. §6: the FPR guard F1–F3 (F3 pinned at 0.324 %), its false-fail rate, and the decision rule with full-precision
+   positives and a "Luiz decides" branch.
+2. §5 check 3: the pass criterion is now G identity, which can fail.
+3. §5 check 2: strata_v1 graft-only reproduction for 7654/7655.
+4. §1/§4: the bias text, the winner's curse and the in-sample threshold note.
+5. §7: the amendment lock after n = 3. The tuning GW flows fly first.
+6. §3: the RA/RW relabel.
+
+The earlier open items (FPR rule, n, tuning flows, check-3 timing) are settled by these changes.
+
+Still Luiz's: the deploy option, A or B (§9).
+
+## Check-3 record
+
+(filled below, committed before any GW TEST cell exists)

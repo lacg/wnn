@@ -1,6 +1,7 @@
 """IDS-88 pre-TEST check 3 (READ-ONLY, TRAIN 5-fold CV only): the FULL in-flow GW graft procedure
 (strata_v2wide map, IDS-86 coarse_fine / one_se / fpr_margin unchanged) on a completed source flow's
-GA winners, every source the graft phase would graft. Optionally the IDS-86 G params on the same
+GA winners, every source the graft phase would graft. Writes the phase provenance (full precision)
+to <out-dir>/check3_<arm>_<flow>.json; scripts/ids88_check3_compare.py checks --arm G against the DB. Optionally the IDS-86 G params on the same
 source (--arm G) for the paired CV read: same harness, so the two CV rows differ only by the map.
 
 Same harness as scripts/ids86_graft_dry_run.py / ids87_graft_dry_run.py (read-only sqlite shim,
@@ -11,6 +12,7 @@ pick is a selection number (best of ~87 candidates on TRAIN): never a result.
 """
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -32,6 +34,7 @@ def main() -> None:
 	ap = argparse.ArgumentParser()
 	ap.add_argument("--flow", type=int, required=True, choices=[src for src, _ in TUNING.values()])
 	ap.add_argument("--arm", default="GW", choices=["GW", "G"])
+	ap.add_argument("--out-dir", default="/Users/lacg/wnn/logs/ids/ids88")
 	a = ap.parse_args()
 	t0 = time.time()
 	from wnn.ram.experiments.IdsEvaluatorFactory import IdsEvaluatorFactory
@@ -56,6 +59,9 @@ def main() -> None:
 	result = GraftStrategy(opt, calc, s.graft, print, lambda p, e: [], None, None).graft_sources(sources)
 	print(f"\n=== IDS-88 check 3: flow {a.flow} arm {a.arm}, settings {s.graft.to_dict()} ===")
 	report(result, time.time() - t0)
+	out = Path(a.out_dir) / f"check3_{a.arm}_{a.flow}.json"
+	out.write_text(json.dumps(result.provenance))  # full precision, same shape as extra_metrics_json.graft
+	print(f"provenance -> {out}")
 
 
 if __name__ == "__main__":
