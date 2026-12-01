@@ -224,9 +224,29 @@ impl Unit
 		self.score_tweaked(use_est, Tweak::default(), probe)
 	}
 
+	/// CTRL-101 (ABI 78): the fixture's TEST reference `track_fig8 T ramp_s lead_s crash_m`
+	/// (written by logs/controller/ctrl101/track.py), as the scorers' `track` kwarg: the table
+	/// from the Rust builder (phase 0, d = +1, no rotation), window start = the ramp. None when
+	/// the line is absent (every older fixture: the hold task).
+	fn track(&self) -> crate::stage1::TrackKwarg
+	{
+		let v = self.f.get("track_fig8")?;
+		assert_eq!(v.len(), 4, "track_fig8: expected T ramp_s lead_s crash_m");
+		let (steps, dt) = (self.s("steps") as usize, self.s("af_dt"));
+		let table = crate::track_pyapi::track_reference_table(v[0], steps, dt, v[2], v[1], 0.0, 1.0, 0.0).expect("track_fig8 table");
+		let lead = crate::ref_table::RefTable::lead_steps(v[2], dt).expect("lead");
+		Some((table, lead, false, (v[1] / dt).round() as usize, v[3]))
+	}
+
 	/// The same row with the TASK changed (position-loop ω_n, episode length) — the
 	/// what-ifs of docs/ctrl_gap_after_block9.md §C. Default = the fixture's own values.
 	fn score_tweaked(&self, use_est: bool, tw: Tweak, probe: Option<&mut RivalProbe>) -> Row
+	{
+		self.score_full(use_est, tw, probe, &None, None)
+	}
+
+	/// score_tweaked with the CTRL-101 reference + per-episode tracking sink.
+	fn score_full(&self, use_est: bool, tw: Tweak, probe: Option<&mut RivalProbe>, track: &crate::stage1::TrackKwarg, sink: Option<&mut Vec<f64>>) -> Row
 	{
 		crate::dagger_train::score_classical_baseline_probed(
 			tw.teacher.unwrap_or(4),
@@ -281,8 +301,8 @@ impl Unit
 			self.s("rotor_drag") as f32,
 			self.b("att_err_tilt_ref"),
 			self.s("ctbr_outer_hold") as usize,
-			tw.alt_integral, (0.0, 0.0), self.stress_kw(), self.ep_lag_range(), self.jitter_kw(), self.pos_sensor().as_deref(),
-			probe, &None, None,
+			tw.alt_integral, (0.0, 0.0), tw.stress.unwrap_or_else(|| self.stress_kw()), self.ep_lag_range(), self.jitter_kw(), self.pos_sensor().as_deref(),
+			probe, track, sink,
 		)
 		.map(crate::dagger_train::rival_first8)
 		.unwrap_or_else(|e| panic!("unit {}: {e}", self.seed))
@@ -298,6 +318,8 @@ struct Tweak
 	/// (None = MPCOF, Some(0) = the firmware PID cascade).
 	alt_integral: u8,
 	teacher: Option<u8>,
+	/// CTRL-101: a stress override (the CTRL-88 tuned row's design lag); None = the fixture's.
+	stress: Option<crate::stress_opts::StressKwargs>,
 }
 
 pub(crate) fn units() -> Vec<Unit>
@@ -630,6 +652,65 @@ fn test_units_rival_rows_rescore_f32_lineage()
 		arms.push(a);
 	}
 	print_table("CTRL-69 — MPCOF rows A/B/C re-scored on the f32 (ABI 61/62) lineage, TEST (35 units × 100 episodes)", &units, &arms, 0);
+}
+
+/// CTRL-101 Phase A (ABI 78): the MPCOF rows on the figure-8 TEST reference the fixture carries
+/// (`track_fig8`, logs/controller/ctrl101/track.py), REPORT-ONLY, the 35 TEST units × 100
+/// episodes: row A (est-fed), row B (est-fed + bias comp) and row B88 (B with the CTRL-88 TUNED
+/// knobs: T_d 0.25 design lag, q_att 100, q_rate 0.125, l 0.02) — every row flies the
+/// Amendment-1 law (k_d = the airframe rotor-drag constant, lead τ). Prints per row the §6.1
+/// aggregation of the per-episode sink.
+#[test]
+#[ignore = "REPORT-ONLY tracking read on the 35 test units: needs WNN_RIVAL_TRACK_FIXTURE"]
+fn test_units_rival_rows_track()
+{
+	let units = units_from("WNN_RIVAL_TRACK_FIXTURE", true);
+	assert_eq!(units.iter().map(|u| u.seed).collect::<Vec<u64>>(), (99990101..=99990135).collect::<Vec<u64>>());
+	assert!(units.iter().all(|u| u.track().is_some()), "every unit must carry track_fig8");
+	let (_, qa, qr, l) = crate::ctrl101_track_probe::CTRL88_TUNED;
+	let tuned = || RivalProbe::measure_only().with_mpc_weights(qa, qr, 1.0).with_observer_gain(l).with_bias_comp();
+	let b = || RivalProbe::measure_only().with_bias_comp();
+	let rows: [(&str, &(dyn Fn() -> RivalProbe + Sync), bool); 3] = [("A", &RivalProbe::measure_only, false), ("B", &b, false), ("B88", &tuned, true)];
+	for (row, make, ctrl88) in rows
+	{
+		let sinks: Vec<Vec<f64>> = {
+			use rayon::prelude::*;
+			units
+				.par_iter()
+				.map(|u| {
+					let mut p = make();
+					let mut s = Vec::new();
+					let mut tw = Tweak::default();
+					if ctrl88
+					{
+						tw.stress = Some(crate::stress_opts::StressKwargs { model_motor_lag_s: Some(crate::ctrl101_track_probe::CTRL88_TUNED.0 as f32), ..u.stress_kw() });
+					}
+					u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s));
+					s
+				})
+				.collect()
+		};
+		let eps: Vec<crate::ref_table::TrackEpisode> = sinks.iter().flat_map(|s| s.chunks(crate::ref_table::TRACK_SINK).map(track_episode_of)).collect();
+		let c = crate::ctrl101_track_probe::CellSummary::of(&eps);
+		println!(
+			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} max {:.4} fails {}/{}",
+			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.max_e3, c.crashes(), c.episodes
+		);
+	}
+}
+
+/// A flat 7-float sink row back into the record CellSummary aggregates.
+fn track_episode_of(s: &[f64]) -> crate::ref_table::TrackEpisode
+{
+	crate::ref_table::TrackEpisode {
+		crashed: s[4] != 0.0,
+		crash_step: (s[5] >= 0.0).then_some(s[5] as usize),
+		sum_e3_sq: s[0],
+		sum_exy_sq: s[1],
+		sum_exy: s[2],
+		max_e3: s[3],
+		n_w: s[6] as usize,
+	}
 }
 
 /// The cascade student's output law as flown in block 8/9 ("both": --ctbr-delta-law

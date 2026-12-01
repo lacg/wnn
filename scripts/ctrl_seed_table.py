@@ -20,6 +20,8 @@ EXPERIMENT SOURCE (Luiz 28/11 evening: ONE experiment, ONE table) — THE standa
   ctrl_seed_table.py --experiment all-in --horizon 120   history (the 28/11 120 s caches; not shown by default)
   ctrl_seed_table.py --experiment all-in --pos-sensor mocap   CTRL-100: "all-in + pos sensor mocap" (retrained arms,
                                                          paired with their perfect-sensing runs; rivals re-scored)
+  ctrl_seed_table.py --experiment track [--cell all|nom] [--track-T 15,5.5,3.5]   CTRL-101: the figure-8 TRACKING read
+                                                         (logs/controller/ctrl101/track.py caches), one table per T + literature
 The standard horizon is 10 s (Molchanov 2019, Crazyflie, 10 s hover; the literature spans 5-50 s: Zhang 2022 5 s,
 L1Quad 2023 5 s, RAPTOR 2025 50 s). Any other horizon prints as "all-in + <H> s".
 Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
@@ -63,7 +65,21 @@ ENDURANCE_H = 50.0  # all-in at 50 s (RAPTOR 2025): the endurance check, FINAL W
 # (Luiz 28/11 ~22:00 EST; Molchanov 2019 10 s hover). 50 s = the endurance check (RAPTOR 2025), final winners only.
 EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 	desc="every perturbation drawn per episode: loss-only wear U(0.64,1.00) · mass ±38% · lag U(0.16,0.24) s · "
-	"noise ×1.2 · inertia ±20% · latency 8–12 ms · T/W ≥ 1.44 (resampled)")}
+	"noise ×1.2 · inertia ±20% · latency 8–12 ms · T/W ≥ 1.44 (resampled)"),
+	# CTRL-101 Phase A: the figure-8 TRACKING read (logs/controller/ctrl101/track.py), one table per period T.
+	"track": dict(cell="all", horizon=None, units=35, eps=100,
+	desc="figure-8 2 m × 1 m, TEST reference (phase 0, +1, no rotation, 1 s ramp + 4 laps), per T; window (t_r, t_r + 4T]")}
+TRACK_DATA = REPO / "logs/controller/ctrl101/data"
+TRACK_RIVALS = (("mpcofA", "row A: MPCOF est-fed"), ("pid", "PID (derived-outer DIAGNOSTIC; firmware position PID = Phase B)"),
+	("lqi", "LQI est-fed"))
+TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "err °", "steady °", "fails")
+# Context only, unpaired (real flight, different hardware / sensing — never a comparison): T = 15 / 5.5 / 3.5.
+TRACK_LITERATURE = (
+	("Eschmann Table III RMSE e (m): RL", "0.08 / 0.17 / 0.24"),
+	("Eschmann Table III RMSE e (m): PID", "0.23 / 0.72 / 0.88"),
+	("Eschmann Table III RMSE e (m): geometric", "0.06 / 0.16 / 0.36"),
+	("SimpleFlight MED (m, 100 Hz)", "0.016 / 0.028 / 0.051"),
+	("RAPTOR RMSE (m)", "0.12 @ T=10, 0.19 @ T=5.5"))
 # l2bnmi / l2bnmr: s1-s2 (i) / s1 (r) flown on ABI 70, the rest re-flown on ABI 73 (CTRL-94; v73 is flag-off
 # identical), so both tag patterns pair as one arm.
 # Order (Luiz 30/11, after CTRL-99 n=10): l2bnmp = THE BASE (l2bnm + privileged allocation teacher) first, then the
@@ -542,6 +558,40 @@ def main_experiment(a):
 		"allin_after_end.sh <tag>) · – = not flown" % experiment_label(a.experiment, horizon))
 
 
+def _track_cache(k: str, cell: str, t: float):
+	p = TRACK_DATA / f"{k}__track_{cell}_fig8_T{t:g}.json"
+	return json.loads(p.read_text()) if p.exists() else None
+
+
+def _track_cells(s) -> list:
+	if s is None:
+		return ["–"] * len(TRACK_COLS)
+	f = lambda v, d: "nan" if v is None or v != v else f"{v:.{d}f}"
+	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), 4), f(s.get("rmse_xy"), 4), f(s.get("med_xy"), 4),
+	        f(s.get("max3"), 4), f(s.get("err"), 3), f(s.get("steady"), 3), f"{s.get('fails', '–')}/{s.get('episodes', '–')}"]
+
+
+def main_track(a):
+	"""CTRL-101: one table per T — the MPCOF row-B reference (B88 = CTRL-88 tuned) on top, the WNN arms (every
+	cached non-rival controller, sorted), the rivals, the MLP slot; then the LITERATURE block (context only)."""
+	cell = a.cell or EXPERIMENTS["track"]["cell"]
+	periods = [float(x) for x in (a.track_T or "15,5.5,3.5").split(",")]
+	rivals = {"mpcofB"} | {k for k, _ in TRACK_RIVALS}
+	print(f"experiment: track ({cell}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable")
+	for t in periods:
+		wnn = sorted(p.name.split("__")[0] for p in TRACK_DATA.glob(f"*__track_{cell}_fig8_T{t:g}.json")
+		             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []
+		rows = [["row B88 (MPCOF tuned, THE comparator)"] + _track_cells(_track_cache("mpcofB", cell, t))]
+		rows += [[k] + _track_cells(_track_cache(k, cell, t)) for k in wnn]
+		rows += [[lab] + _track_cells(_track_cache(k, cell, t)) for k, lab in TRACK_RIVALS]
+		rows.append(["MLP (CTRL-84 recipe + tracking inputs): later"] + ["–"] * len(TRACK_COLS))
+		print(f"\nT = {t:g} s ({cell})")
+		print(render_box(["controller", *TRACK_COLS], rows, []))
+	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
+	for lab, v in TRACK_LITERATURE:
+		print(f"  {lab}: {v}")
+
+
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("--arm", action="append", help="LABEL=regex-on-tag with {s} (required without --experiment)")
@@ -558,7 +608,11 @@ def main():
 		"(e.g. mocap): the sensor caches for the reference + rivals + '<arm> mocap' rows, paired with the same arms' "
 		"perfect-sensing rows (default seeds 1-5)")
 	ap.add_argument("--focus", help="with --experiment: comma list of arm labels for the per-seed table (default: base + flying / most-seeded arms)")
+	ap.add_argument("--cell", choices=("nom", "all"), help="with --experiment track: nom (literature table) | all (THE read, default)")
+	ap.add_argument("--track-T", help="with --experiment track: comma list of periods (default 15,5.5,3.5)")
 	a = ap.parse_args()
+	if a.experiment == "track":
+		return main_track(a)
 	if a.experiment:
 		return main_experiment(a)
 	if not a.arm or not a.seeds:
