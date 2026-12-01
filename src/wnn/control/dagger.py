@@ -411,6 +411,8 @@ def train_dagger(
 		delta_max_yaw=delta_max_yaw_kw(spec),  # ABI 57
 		delta_leak_yaw=delta_leak_yaw_kw(spec),  # ABI 63 (CTRL-74)
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
+		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
+		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),

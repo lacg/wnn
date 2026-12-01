@@ -37,11 +37,12 @@ VERT = (0.71, 0.83, 0.97)
 HORIZ = (1.13, 1.27, 1.39, 1.51)
 
 
-def _spec(on: dict, ctbr: "dict | None" = None, lead: "float | None" = None) -> ControllerSpec:
+def _spec(on: dict, ctbr: "dict | None" = None, lead: "float | None" = None, track: tuple = (False, False)) -> ControllerSpec:
 	kw = {f: bool(on.get(f, False)) for f in FLAGS if f != "dhat"}
 	return ControllerSpec(num_motors=4, levels_per_motor=2, bits_per_feature=2, input_window_k=1,
 	                      state_neurons=0, state_bits_per_neuron=0, output_bits_per_neuron=4,
-	                      dhat_b=DHAT_B if on.get("dhat") else None, ctbr=ctbr, obs_yaw_lead=lead, **kw)
+	                      dhat_b=DHAT_B if on.get("dhat") else None, ctbr=ctbr, obs_yaw_lead=lead,
+	                      obs_vel_err_xy=track[0], obs_acc_ref_xy=track[1], **kw)
 
 
 def _controller(spec: ControllerSpec):
@@ -159,6 +160,63 @@ def test_yaw_lead_slot_count_and_value():
 	      f"(+ cascade tails), value == yaw_err - tau*gyro_z, refused without obs_yaw_err")
 
 
+REF = (2.11, 2.23, 2.37, 2.41)   # CTRL-101 sentinels: [ev_x, ev_y, ar_x, ar_y]
+TRACKS = ((True, False), (False, True), (True, True))
+
+
+def test_track_rows_count_and_position():
+	"""CTRL-101 (ABI 78): the tracking rows are the layout's VERY tail — after the cascade
+	blocks and every other block — in every flag combination that carries the horizontal
+	channel (COUNT) and at the indices feature_layout names (POSITION: sentinels handed
+	through set_reference_obs); refused by the wheel without e_x / v_x."""
+	n = 0
+	hz = [f for f in FLAGS if f not in ("obs_pos_err_xy", "obs_vel_xy")]
+	for bits in itertools.product((False, True), repeat=len(hz)):
+		on = {**dict(zip(hz, bits)), "obs_pos_err_xy": True, "obs_vel_xy": True}
+		base = len(feature_names(_spec(on)))
+		for tr in TRACKS:
+			spec = _spec(on, track=tr)
+			names = feature_names(spec)
+			k = 2 * sum(tr)
+			assert _controller(spec).num_features() == len(names) == base + k, (on, tr)
+			assert names[base:] == (["ev_x", "ev_y"] * tr[0] + ["ar_x", "ar_y"] * tr[1]), names[base:]
+			n += 1
+	every = {f: True for f in FLAGS}
+	for ctbr in [None] + _cascade_dicts()[1:]:
+		on = every if ctbr is None else {**every, "obs_pwm": False, "dhat": False}
+		for tr in TRACKS:
+			spec = _spec(on, ctbr=ctbr, track=tr)
+			assert _controller(spec).num_features() == len(feature_names(spec)), (ctbr, tr)
+			_assert_track_positions(spec)
+	for bad in ({"obs_peraxis_p": True}, {"obs_pos_err_xy": True}, {"obs_vel_xy": True}):
+		try:
+			_controller(_spec(bad, track=(True, True)))
+		except ValueError as e:
+			assert "obs_pos_err_xy" in str(e), e
+		else:
+			raise AssertionError(f"tracking rows without the horizontal channel accepted: {bad}")
+	c = _controller(_spec(every, track=(True, True)))
+	assert c.obs_vel_err_xy and c.obs_acc_ref_xy and not _controller(_spec(every)).obs_vel_err_xy
+	print(f"✓ tracking rows (ABI 78): tail slot + count over {n} combinations, sentinel positions with every "
+	      f"block on (+ cascade tails), refused without the horizontal channel")
+
+
+def _assert_track_positions(spec: ControllerSpec) -> None:
+	c = _controller(spec)
+	c.reset()
+	c.set_vertical_obs(*VERT)
+	c.set_horizontal_obs(*HORIZ)
+	c.set_reference_obs(list(REF))
+	c.step([0.011, 0.022, 0.0], [0.0, 0.0, 9.81], list(TARGET))
+	vec = [float(v) for v in c.get_last_feature_vector()]
+	names = feature_names(spec)
+	exp = {**_expected(spec), "ev_x": REF[0], "ev_y": REF[1], "ar_x": REF[2], "ar_y": REF[3]}
+	for i, nm in enumerate(names):
+		if nm in exp:
+			assert abs(vec[i] - exp[nm]) < 1e-5, f"{nm} expected at index {i} = {exp[nm]}, Rust has {vec[i]}"
+	assert sum(nm in ("ev_x", "ev_y", "ar_x", "ar_y") for nm in names) == 2 * (spec.obs_vel_err_xy + spec.obs_acc_ref_xy)
+
+
 def test_recipe_family_sizes():
 	"""The CTRL-37/38 posx2 recipe layout (22 features) has the design's family sizes."""
 	from wnn.control.feature_layout import BANK_FAMILIES
@@ -176,4 +234,5 @@ if __name__ == "__main__":
 	test_positions_with_every_block_on()
 	test_count_every_flag_combination()
 	test_yaw_lead_slot_count_and_value()
+	test_track_rows_count_and_position()
 	print("\nAll feature-layout parity tests passed.")

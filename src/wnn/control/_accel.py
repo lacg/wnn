@@ -248,7 +248,14 @@ import os
 # ABI 76 (01/12/2026, WNN-3 Rust fixes): GPU state-splitting planters refuse a > 64-bit state
 # layer (CPU-split fallback); neutral_decode derived from the untrained-bank decode
 # (QUAD_BINARY 0.75 -> 1.0, never flown). BINARY recipes and <= 64-bit layers = ABI 75.
-EXPECTED_ABI = 76
+# ABI 77: reserved for CTRL-88 part 2.
+# ABI 78 (01/12/2026, Luiz, CTRL-101 Phase A; additive, default = ABI 76 bit-identical):
+# figure-8 TRACKING — track_reference_table / track_fold_tables / track_test_steps; the scorers'
+# track=(table, lead, per_episode, w0, crash_m) + track_out (7 floats / episode) on
+# score_controllers_cpu|metal, score_classical_baseline, score_position_teacher;
+# RewardGatedConfigPacked(track=[7 floats]); WnnController / dagger_train_batch_inplace
+# (obs_vel_err_xy=, obs_acc_ref_xy=); ReplayObs(ref_obs=). wnn.control.track builds the kwargs.
+EXPECTED_ABI = 78
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

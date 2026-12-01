@@ -600,6 +600,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
                yaw_trim_ff: bool = False,
                delta_leak_yaw: float | None = None,
                obs_yaw_lead: float | None = None,
+               obs_vel_err_xy: bool = False, obs_acc_ref_xy: bool = False,
                dt: float = 0.001,
                decouple_outputs: bool = False, bits_per_feature: int = 8,
                feature_balance_ratio: float = 0.0,
@@ -663,6 +664,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
 		yaw_trim_ff=yaw_trim_ff,
 		delta_leak_yaw=delta_leak_yaw,
 		obs_yaw_lead=obs_yaw_lead,
+		obs_vel_err_xy=obs_vel_err_xy, obs_acc_ref_xy=obs_acc_ref_xy,  # ABI 78 (CTRL-101)
 		dt=dt,
 		decouple_outputs=decouple_outputs,
 		feature_balance_ratio=feature_balance_ratio,
@@ -3486,6 +3488,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                help="CTRL-92 (with --teacher-privileged): train on no episode whose yaw-sacrificing "
 	                     "hover thrust-to-weight is below 1 (physically infeasible for any allocator).")
 	_add_pos_sensor_args(ap)
+	from wnn.control.tracking import add_track_args
+	add_track_args(ap)  # CTRL-101 (ABI 78)
 	ap.add_argument("--train-mass-jitter", type=float, default=None, metavar="M",
 	                help="ABI 70 (golden-cell training ranges): the TRAINING mass spread — every "
 	                     "training episode (DAgger rollouts + per-round eval, calibration sampler, "
@@ -4865,6 +4869,9 @@ def episode_config_from_args(args) -> EpisodeConfig:
 	resolve_abi32_plant(args)  # ABI 32 (idempotent): real-life defaults under translation
 	resolve_ctrl46_args(args)  # CTRL-46 (idempotent): write rule, label attitude, abp
 	resolve_yaw_channel_args(args)  # ARM 2/3 (12/11/2026)
+	from wnn.control.tracking import resolve_track_args, track_from_args
+	resolve_track_args(args)  # CTRL-101 (ABI 78)
+	_track = track_from_args(args)
 	dist = DisturbanceConfig.preset(args.disturbance, seed=911)
 	if getattr(args, "motor_fault", None):
 		if dist is None:
@@ -4938,7 +4945,14 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		teacher_drop_infeasible=bool(getattr(args, "teacher_drop_infeasible", False)),
 		# CTRL-100 (ABI 75): the position sensor (None = the truth, byte-identical).
 		pos_sensor=pos_sensor_from_args(args),
+		# CTRL-101 (ABI 78): the tracking task (None = hold, byte-identical) and its D5 clamp.
+		track=_track,
+		pos_max_tilt_rad=(_track.max_tilt_rad() if _track is not None else 0.5236),
 	)
+	try:
+		ec.validate_track()
+	except ValueError as e:
+		raise SystemExit(f"--track: {e}")
 	try:
 		ec.pos_sensor_kwargs()
 	except ValueError as e:

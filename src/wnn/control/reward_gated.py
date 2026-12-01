@@ -510,6 +510,8 @@ def reward_gated_train(
 		delta_max_yaw=delta_max_yaw_kw(spec),  # ABI 57
 		delta_leak_yaw=delta_leak_yaw_kw(spec),  # ABI 63 (CTRL-74)
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
+		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
+		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		dhat_b=(list(spec.dhat_b) if spec.dhat_b is not None else None), dhat_l_gain=spec.dhat_l_gain, dhat_ff=getattr(spec, 'dhat_ff', False), dhat_ff_clamp=getattr(spec, 'dhat_ff_clamp', 0.30), dt=spec.dt, integral_leak=spec.integral_leak, integral_scale=spec.integral_scale, decouple_outputs=spec.decouple_outputs,
 		action_repeat=spec.action_repeat,

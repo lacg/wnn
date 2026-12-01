@@ -101,7 +101,9 @@ def _train_asym_kwargs(ec, priv: bool = True) -> dict:
 	pk = ec.teacher_priv_kwargs() if (priv and hasattr(ec, "teacher_priv_kwargs")) else {}
 	# CTRL-100 (ABI 75): the STUDENT's position sensor in every training host, absent when off.
 	ps = ec.pos_sensor_kwargs() if hasattr(ec, "pos_sensor_kwargs") else {}
-	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk, **ps}
+	# CTRL-101 (ABI 78): the TRAIN reference mix + the D5 tilt clamp, absent when off.
+	trk = ec.track_train_kwargs() if hasattr(ec, "track_train_kwargs") else {}
+	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk, **ps, **trk}
 
 
 def train_asym_token(ec) -> str:
@@ -340,6 +342,12 @@ class ControllerSpec:
 	# yaw_lead = yaw_err - tau * gyro_z, ONE feature directly after the yaw-anchor pair
 	# (feature_layout "yaw_lead"; controller/yaw_lead.rs). Needs obs_yaw_err. None = off.
 	obs_yaw_lead: float | None = None
+	# ABI 78 (CTRL-101, --obs-vel-err-xy / --obs-acc-ref-xy, Phase A): the tracking-reference
+	# rows at the layout's VERY tail (after the att-bias block) — [ev_x, ev_y] = v_ref − v and
+	# [ar_x, ar_y] = a_ref(t + 0.15 s) (controller/track_obs.rs; feature_layout "ev_*" / "ar_*").
+	# Need obs_pos_err_xy + obs_vel_xy and a tracking run (--track). False = off.
+	obs_vel_err_xy: bool = False
+	obs_acc_ref_xy: bool = False
 	# ABI 58 (--yaw-trim-ff, Luiz 17/11/2026): yaw-rate feed-forward cT·cresid_z on the CTBR yaw
 	# setpoint (cT derived in Rust); bank 3 learns the remainder. False = off.
 	yaw_trim_ff: bool = False
@@ -810,6 +818,8 @@ def _feature_controller(spec: ControllerSpec) -> WnnController:
 		delta_max_yaw=delta_max_yaw_kw(spec),  # ABI 57
 		delta_leak_yaw=delta_leak_yaw_kw(spec),  # ABI 63 (CTRL-74)
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
+		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
+		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),
@@ -1181,8 +1191,12 @@ def fit_calibration(
 	                                      yaw_trim_dense=cal.yaw_trim_dense, gyro_z_dense=cal.gyro_z_dense,
 	                                      gyro_xy_ladder=cal.gyro_xy_ladder, yaw_err_outer_deg=cal.yaw_err_outer_deg,
 	                                      yaw_integral_dense=cal.yaw_integral_dense)
-	return CalibrationFit(thresholds=thresholds,
-	                      constant_features=_zero_spread_features(samples, extra))
+	constant = _zero_spread_features(samples, extra)
+	# CTRL-101 §2.1 item 8: a tracking row that calibrated constant is refused (whatever the
+	# drop flag) — the run would train blind to the reference.
+	from wnn.control.tracking import refuse_constant_track_rows
+	refuse_constant_track_rows(spec, constant)
+	return CalibrationFit(thresholds=thresholds, constant_features=constant)
 
 
 def _pooled_extra_samples(spec, cal: "ThresholdCalibration", extra_samples):
@@ -1902,6 +1916,8 @@ def build_controller(genome: ControllerGenome) -> WnnController:
 		delta_max_yaw=delta_max_yaw_kw(spec),  # ABI 57
 		delta_leak_yaw=delta_leak_yaw_kw(spec),  # ABI 63 (CTRL-74)
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
+		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
+		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),
@@ -2529,6 +2545,8 @@ class ControllerEvaluator:
 			delta_max_yaw=delta_max_yaw_kw(first_spec),  # ABI 57
 			delta_leak_yaw=delta_leak_yaw_kw(first_spec),  # ABI 63 (CTRL-74)
 			obs_yaw_lead=yaw_lead_kw(first_spec),  # ABI 64 (CTRL-80)
+			obs_vel_err_xy=getattr(first_spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
+			obs_acc_ref_xy=getattr(first_spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
 			yaw_trim_ff=yaw_trim_ff_kw(first_spec),  # ABI 58
 			output_full_window=getattr(first_spec, 'output_full_window', False),
 			frame_stride=int(getattr(first_spec, 'frame_stride', 1)),
@@ -2654,6 +2672,8 @@ class ControllerEvaluator:
 		delta_max_yaw=delta_max_yaw_kw(spec),  # ABI 57
 		delta_leak_yaw=delta_leak_yaw_kw(spec),  # ABI 63 (CTRL-74)
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
+		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
+		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),
@@ -2853,6 +2873,10 @@ class ControllerEvaluator:
 				lambda_pos=float(getattr(ec, "lambda_pos", 0.0)),
 				init_x=[float(v) for v in x0],
 				init_y=[float(v) for v in y0],
+				# CTRL-101 (ABI 78): the reference — a randomised fold on a SEARCH pool, the
+				# fixed eval figure (or the zero table) on a report pool. Absent when off.
+				**(ec.track_scorer_kwargs(bool(self.train_spread), int(self._active_score_seed), self.num_eval,
+				                          int(ec.steps_per_episode)) if hasattr(ec, "track_scorer_kwargs") else {}),
 			)
 		else:
 			stage1_kwargs = {}

@@ -1,0 +1,90 @@
+"""CTRL-101 Phase A (controller ABI 78): the figure-8 TRACKING task of a run, as ONE value.
+
+docs/ctrl101_trajectory_tracking_design.md §1.3 + Amendment 1. Every Rust host gets its
+reference from here and NEVER from a Python re-derivation (CLAUDE.md: no Python shortcuts):
+
+  * the TRAINING hosts (DAgger rollouts + per-round eval, calibration sampler, MEMORY
+    recorder) take `track=` = kwarg() (7 floats, controller/track_spec.rs) and draw each
+    episode's reference in Rust, after the collective jitter;
+  * a GA-SEARCH scorer pool flies a randomised per-episode fold (track_fold_tables, ramp
+    starts — the scorers' ICs carry no initial velocity);
+  * a REPORT / VAL pool flies a fixed figure (eval_period_s) or, unset, the zero (hold)
+    table — a population with tracking rows is never scored without a reference.
+
+The tilt clamp (D5) is the position loop's: max_tilt_deg replaces the 30° default for the
+teacher, the rivals' derived loop, the student's tilt law and the G5 reference alike.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class TrackConfig:
+	"""One run's tracking task (--track fig8 and its knobs)."""
+	kind: str = "fig8"
+	t_lo: float = 3.5
+	t_hi: float = 20.0
+	hold_frac: float = 0.25
+	ramp_frac: float = 0.25
+	ramp_s: float = 1.0
+	rotate: bool = True
+	lead_s: float = 0.15
+	max_tilt_deg: float = 40.0
+	crash_m: float = 1.0
+	# The figure a REPORT / VAL pool flies (None = the zero table: hold episodes).
+	eval_period_s: float | None = None
+
+	def validate(self) -> None:
+		if self.kind != "fig8":
+			raise ValueError(f"track kind {self.kind!r}: Phase A builds only 'fig8' (waypoints = Phase C)")
+		if not (0.0 < self.t_lo <= self.t_hi and math.isfinite(self.t_hi)):
+			raise ValueError(f"track period range must be 0 < lo <= hi, got ({self.t_lo}, {self.t_hi})")
+		for name in ("hold_frac", "ramp_frac"):
+			if not 0.0 <= getattr(self, name) <= 1.0:
+				raise ValueError(f"track {name} must be in [0, 1], got {getattr(self, name)}")
+		if not (self.ramp_s >= 0.0 and self.lead_s >= 0.0 and self.crash_m > 0.0):
+			raise ValueError("track ramp_s / lead_s must be >= 0 and crash_m > 0")
+		if not 0.0 < self.max_tilt_deg < 90.0:
+			raise ValueError(f"track max tilt must be in (0, 90) deg, got {self.max_tilt_deg}")
+		if self.eval_period_s is not None and not self.eval_period_s > 0.0:
+			raise ValueError(f"track eval period must be > 0 s, got {self.eval_period_s}")
+
+	def kwarg(self) -> list[float]:
+		"""RewardGatedConfigPacked(track=): [t_lo, t_hi, hold_frac, ramp_frac, ramp_s, rotate, lead_s]."""
+		self.validate()
+		return [float(self.t_lo), float(self.t_hi), float(self.hold_frac), float(self.ramp_frac),
+		        float(self.ramp_s), 1.0 if self.rotate else 0.0, float(self.lead_s)]
+
+	def max_tilt_rad(self) -> float:
+		return math.radians(float(self.max_tilt_deg))
+
+	def lead_steps(self, dt: float) -> int:
+		return int(round(float(self.lead_s) / float(dt)))
+
+	def fold(self, seed: int, episodes: int, steps: int, dt: float) -> tuple:
+		"""The scorers' `track` kwarg for a randomised per-episode SEARCH fold."""
+		from wnn.control._accel import track_fold_tables
+		table = track_fold_tables(self.kwarg(), int(seed) & 0xFFFF_FFFF_FFFF_FFFF, int(episodes), int(steps), float(dt))
+		w0 = min(int(round(self.ramp_s / dt)), int(steps) - 1)
+		return (table, self.lead_steps(dt), True, w0, float(self.crash_m))
+
+	def fixed(self, period_s: float | None, steps: int, dt: float, w0: int | None = None) -> tuple:
+		"""The scorers' `track` kwarg for ONE shared reference: the TEST figure at `period_s`
+		(phase 0, d = +1, no rotation, the ramp), or the zero (hold) table when None."""
+		from wnn.control._accel import track_reference_table
+		lead = self.lead_steps(dt)
+		if period_s is None:
+			rows = int(steps) + 1 + lead
+			return ([0.0] * (rows * 6), lead, False, 0, float(self.crash_m))
+		table = track_reference_table(float(period_s), int(steps), float(dt), float(self.lead_s), float(self.ramp_s))
+		w = min(int(round(self.ramp_s / dt)), int(steps) - 1) if w0 is None else int(w0)
+		return (table, lead, False, w, float(self.crash_m))
+
+	def provenance(self) -> str:
+		rot = "rot" if self.rotate else "norot"
+		ev = f",eval={self.eval_period_s:g}" if self.eval_period_s is not None else ""
+		return (f"track:{self.kind}:T[{self.t_lo:g},{self.t_hi:g}],hold={self.hold_frac:g},ramp={self.ramp_frac:g}"
+		        f"/{self.ramp_s:g}s,{rot},lead={self.lead_s:g}s,tilt={self.max_tilt_deg:g},crash={self.crash_m:g}m{ev}")

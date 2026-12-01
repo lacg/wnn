@@ -94,6 +94,10 @@ FAMILY: dict[str, AxisFamily] = {
 	# CTRL-46: the predicted Mahony bias of the student's roll / pitch reading — BODY
 	# frame (rotated by the estimate's own quaternion), so no world-frame caveat.
 	"abp_r": _R, "abp_p": _P,
+	# CTRL-101 (ABI 78): the tracking rows — WORLD frame like e_x / v_x (same CAVEAT). The
+	# feed-forward a_ref also informs THRUST: the collective needs |a| for the 1/cos θ thrust.
+	"ev_x": _P, "ev_y": _R,                             # v_ref − v
+	"ar_x": _P | _T, "ar_y": _R | _T,                   # a_ref(t + 0.15 s)
 }
 
 
@@ -108,7 +112,13 @@ ZERO_REFERENCED: frozenset[str] = frozenset({
 	"cdhat_x", "cdhat_y", "cdhat_z", "cresid_x", "cresid_y", "cresid_z",
 	"rerr_x", "rerr_y", "rerr_z",
 	"abp_r", "abp_p",
+	"ev_x", "ev_y", "ar_x", "ar_y",
 })
+
+# CTRL-101 (ABI 78): the tracking-reference rows. On a hold-only flight they are CONSTANT
+# (ev = −v is not, but ar ≡ 0), so a calibration that never flew the reference would let
+# --drop-constant-features drop them silently — threshold_calibration refuses that run.
+TRACK_REFERENCE_FEATURES: frozenset[str] = frozenset({"ev_x", "ev_y", "ar_x", "ar_y"})
 
 # ABI 62 (CTRL-69): an axis subset of a per-axis cascade block, as a bitmask (bit 0 roll,
 # 1 pitch, 2 yaw) — CtbrSpec.obs_rate_i_axes / obs_rate_err_axes (rate_err_lpf.rs).
@@ -231,8 +241,15 @@ def _att_bias_block(spec: "ControllerSpec") -> list[str]:
 	return ["abp_r", "abp_p"] * bool(getattr(spec, "obs_att_bias_pred", False))
 
 
+def _track_block(spec: "ControllerSpec") -> list[str]:
+	"""CTRL-101 (ABI 78) tracking rows, the VERY tail (after the bias predictor;
+	controller.rs compute_features / track_obs.rs TrackObs::append): ev then ar."""
+	return (["ev_x", "ev_y"] * bool(getattr(spec, "obs_vel_err_xy", False))
+	        + ["ar_x", "ar_y"] * bool(getattr(spec, "obs_acc_ref_xy", False)))
+
+
 _BLOCKS = (_base_block, _attitude_block, _actuator_block, _translation_block, _cascade_block,
-           _att_bias_block)
+           _att_bias_block, _track_block)
 
 
 def feature_layout(spec: "ControllerSpec") -> tuple[FeatureDesc, ...]:
@@ -244,6 +261,6 @@ def feature_names(spec: "ControllerSpec") -> list[str]:
 	return [d.name for d in feature_layout(spec)]
 
 
-__all__ = ["AxisFamily", "ALL_AXES", "BANK_FAMILIES", "FeatureDesc", "FAMILY", "ZERO_REFERENCED",
+__all__ = ["AxisFamily", "ALL_AXES", "BANK_FAMILIES", "FeatureDesc", "FAMILY", "ZERO_REFERENCED", "TRACK_REFERENCE_FEATURES",
            "YAW_ERROR_FEATURES", "YAW_RATE_FEATURES", "YAW_LEAD_FEATURES", "ROLL_PITCH_RATE_FEATURES", "AXIS_BITS", "AXES_ALL", "axes_mask", "axes_in", "cascade_columns",
            "feature_layout", "feature_names"]

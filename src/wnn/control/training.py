@@ -24,6 +24,7 @@ import numpy as np
 if TYPE_CHECKING:  # avoid a runtime import cycle
 	from wnn.control.airframe import Airframe
 	from wnn.control.pos_sensor_config import PosSensorConfig
+	from wnn.control.track_config import TrackConfig
 
 from wnn.control.airframe import require_inner_loop  # CTRL-86: refuse unflyable airframes
 from wnn.control._accel import (
@@ -599,6 +600,42 @@ class EpisodeConfig:
 	# TEST / VAL / GA-search scoring and the classical rivals (stress_kwargs()). The DAgger teachers
 	# keep the truth. None (or all-off) = the truth, byte-identical calls.
 	pos_sensor: "PosSensorConfig | None" = None
+	# --- CTRL-101 Phase A (ABI 78): figure-8 TRACKING (wnn.control.track_config.TrackConfig).
+	# None = the position-hold task, every call byte-identical. With it the training hosts draw
+	# the TRAIN mix (track_train_kwargs), a GA-search pool flies a randomised fold and a report /
+	# VAL pool a fixed figure or the zero table (track_scorer_kwargs).
+	track: "TrackConfig | None" = None
+	# The position loop's tilt clamp (rad) — the teacher, the rivals' derived loop, the student's
+	# tilt-reference law and the G5 reference. 30° (the Rust default) unless tracking sets D5.
+	pos_max_tilt_rad: float = 0.5236
+
+	def validate_track(self) -> None:
+		"""CTRL-101 refusals (RewardGatedConfigPacked::validate_track / Stage1Cfg refuse the same)."""
+		if self.track is None:
+			return
+		self.track.validate()
+		if not self.translation or float(self.max_initial_xy_offset_m) <= 0.0:
+			raise ValueError("track needs translation and the horizontal channel (max_initial_xy_offset_m > 0)")
+		if abs(float(self.pos_max_tilt_rad) - self.track.max_tilt_rad()) > 1e-9:
+			raise ValueError(f"track: pos_max_tilt_rad {self.pos_max_tilt_rad} must be the track's clamp "
+			                 f"{self.track.max_tilt_rad()} (D5: one clamp for teacher, rivals, student law and G5)")
+
+	def track_train_kwargs(self) -> dict:
+		"""CTRL-101: `track=` (7 floats) + the D5 clamp for RewardGatedConfigPacked, only when on."""
+		if self.track is None:
+			return {}
+		self.validate_track()
+		return {"track": self.track.kwarg(), "pos_max_tilt_rad": float(self.pos_max_tilt_rad)}
+
+	def track_scorer_kwargs(self, search: bool, seed: int, episodes: int, steps: int) -> dict:
+		"""CTRL-101: the scorers' `track=` + the D5 clamp, only when on — a randomised per-episode
+		fold for a GA-SEARCH pool, the fixed eval figure (or the zero table) for a report pool."""
+		if self.track is None:
+			return {}
+		self.validate_track()
+		t = (self.track.fold(seed, episodes, steps, float(self.dt)) if search
+		     else self.track.fixed(self.track.eval_period_s, steps, float(self.dt)))
+		return {"track": t, "pos_max_tilt_rad": float(self.pos_max_tilt_rad)}
 
 	def pos_sensor_kwargs(self) -> dict:
 		"""CTRL-100: `pos_sensor=` (11 floats) for every Rust host, only when on (every existing

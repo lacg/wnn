@@ -171,6 +171,10 @@ def _stage1_fields(ec, draw: HoldoutDraw) -> dict:
 			pos_zeta=float(getattr(ec, "pos_zeta", 1.0)),
 			pos_max_tilt_rad=float(getattr(ec, "pos_max_tilt_rad", 0.5236)),
 		)
+	# CTRL-101 (ABI 78): the rivals fly the SAME report reference the WNN does (the fixed eval
+	# figure, or the zero table) through the Amendment-1 law. Absent when off.
+	if getattr(ec, "track", None) is not None:
+		fields.update(ec.track_scorer_kwargs(False, pool, draw.episodes, draw.steps))
 	return fields
 
 

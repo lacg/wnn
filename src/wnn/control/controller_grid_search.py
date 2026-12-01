@@ -212,6 +212,8 @@ class ControllerGridSearch(GenericGridSearch):
 			delta_max_yaw=getattr(args, "delta_max_yaw", None),  # ABI 57
 			delta_leak_yaw=getattr(args, "delta_leak_yaw", None),  # ABI 63 (CTRL-74)
 			obs_yaw_lead=yaw_lead_tau_from_args(args),  # ABI 64 (CTRL-80)
+			obs_vel_err_xy=bool(getattr(args, "obs_vel_err_xy", False)),  # ABI 78 (CTRL-101)
+			obs_acc_ref_xy=bool(getattr(args, "obs_acc_ref_xy", False)),  # ABI 78 (CTRL-101)
 			yaw_trim_ff=bool(getattr(args, "yaw_trim_ff", False)),  # ABI 58
 			decouple_outputs=args.decouple_outputs,
 			bits_per_feature=args.bits_per_feature,

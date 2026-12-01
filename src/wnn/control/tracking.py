@@ -1,0 +1,137 @@
+"""CTRL-101 Phase A (controller ABI 78): the tracking task's run-level helpers.
+
+  * track_from_args / add_track_args / resolve_track_args — the CLI (phased_ga) and its
+    refusals (design §8.1): --track needs --translation --obs-pos-err-xy --obs-vel-xy (and
+    --xy-offset > 0); the student's tracking rows need --track; TT-1 (--track-teacher preview)
+    is not built (G0c: not triggered, Amendment 1).
+  * refuse_constant_track_rows — the §2.1 item-8 guard: a run whose enabled tracking rows
+    calibrated CONSTANT would have --drop-constant-features drop the feed-forward silently;
+    refused at the fit, whatever the drop flag.
+  * parse_track_test / summarize_sink — the TEST read: per period, §6.1's aggregation of the
+    scorers' 7-float per-episode sink (success-conditioned means + the pooled RMSE).
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+
+from wnn.control.track_config import TrackConfig
+
+SINK = 7  # ref_table.rs TRACK_SINK: [Σe3², Σexy², Σexy, max e3, crashed, crash step, n_W]
+
+
+def add_track_args(ap) -> None:
+	"""The CTRL-101 flags (all default OFF ⇒ today's behaviour)."""
+	g = ap.add_argument_group("figure-8 tracking (CTRL-101, controller ABI 78)")
+	g.add_argument("--track", choices=("off", "fig8"), default="off",
+	               help="train on the figure-8 TRACKING mix (design §1.3): every training episode draws its "
+	                    "reference after the collective jitter; GA-search pools fly randomised folds. Needs "
+	                    "--translation --obs-pos-err-xy --obs-vel-xy --xy-offset > 0.")
+	g.add_argument("--track-T-range", type=float, nargs=2, default=(3.5, 20.0), metavar=("LO", "HI"),
+	               help="TRAIN period range (s), log-uniform (D3). Default 3.5 20.")
+	g.add_argument("--track-hold-frac", type=float, default=0.25, help="TRAIN fraction of hold episodes (D3).")
+	g.add_argument("--track-ramp-frac", type=float, default=0.25,
+	               help="TRAIN fraction of ramp-from-hover starts (the rest start ON the reference AT SPEED).")
+	g.add_argument("--track-ramp-s", type=float, default=1.0, help="the C² smoothstep ramp from hover (s).")
+	g.add_argument("--track-rotate", action=argparse.BooleanOptionalAction, default=True,
+	               help="TRAIN: random rotation ψ_r of the figure (x and y are the same physics). Default on.")
+	g.add_argument("--track-lead-s", type=float, default=0.15,
+	               help="Amendment 1: τ of the feed-forward lead (teacher / rivals a_ref + k_d·v_ref at t+τ; "
+	                    "the student's ar rows read a_ref(t+τ)). Default 0.15.")
+	g.add_argument("--track-max-tilt-deg", type=float, default=40.0,
+	               help="D5: the position loop's tilt clamp under tracking (teacher, rivals, student law, G5).")
+	g.add_argument("--track-crash-m", type=float, default=1.0, help="D7: lost-track threshold (3-D error, m).")
+	g.add_argument("--track-eval-T", type=float, default=None,
+	               help="the figure a REPORT / VAL pool flies (s); unset = hold episodes (zero table).")
+	g.add_argument("--track-teacher", choices=("ff", "preview"), default="ff",
+	               help="ff = TT-0 + Amendment 1 (built); preview = TT-1 (NOT built — refused).")
+	g.add_argument("--obs-vel-err-xy", action="store_true",
+	               help="student input ev_x, ev_y = v_ref − v (2 rows at the layout's tail). Needs --track.")
+	g.add_argument("--obs-acc-ref-xy", action="store_true",
+	               help="student input ar_x, ar_y = a_ref(t + lead) (2 rows at the tail). Needs --track.")
+	g.add_argument("--track-test", default=None, metavar="fig8:T1,T2,..",
+	               help="the TEST read's figure periods (s), e.g. fig8:15,5.5,3.5 (logs/controller/ctrl101/track.py).")
+	g.add_argument("--track-laps", type=float, default=4.0, help="TEST: laps after the ramp (window (t_r, t_r + laps·T]).")
+
+
+def track_from_args(args) -> "TrackConfig | None":
+	if getattr(args, "track", "off") == "off":
+		return None
+	return TrackConfig(
+		kind=str(args.track), t_lo=float(args.track_T_range[0]), t_hi=float(args.track_T_range[1]),
+		hold_frac=float(args.track_hold_frac), ramp_frac=float(args.track_ramp_frac), ramp_s=float(args.track_ramp_s),
+		rotate=bool(args.track_rotate), lead_s=float(args.track_lead_s), max_tilt_deg=float(args.track_max_tilt_deg),
+		crash_m=float(args.track_crash_m), eval_period_s=getattr(args, "track_eval_T", None))
+
+
+def resolve_track_args(args) -> None:
+	"""The §8.1 refusals, at argv time (SystemExit with the flag names)."""
+	rows = bool(getattr(args, "obs_vel_err_xy", False) or getattr(args, "obs_acc_ref_xy", False))
+	on = getattr(args, "track", "off") != "off"
+	if rows and not on:
+		raise SystemExit("--obs-vel-err-xy / --obs-acc-ref-xy need --track fig8: the rows read the reference.")
+	if getattr(args, "track_teacher", "ff") == "preview":
+		raise SystemExit("--track-teacher preview is TT-1, which is NOT built (G0c not triggered; Amendment 1).")
+	if getattr(args, "track_test", None):
+		parse_track_test(args.track_test)
+	if not on:
+		return
+	need = {"--translation": getattr(args, "translation", False),
+	        "--obs-pos-err-xy": getattr(args, "obs_pos_err_xy", False),
+	        "--obs-vel-xy": getattr(args, "obs_vel_xy", False),
+	        "--xy-offset > 0": float(getattr(args, "xy_offset", 0.0)) > 0.0}
+	missing = [k for k, v in need.items() if not v]
+	if missing:
+		raise SystemExit(f"--track needs {', '.join(missing)}: tracking is a horizontal-position task.")
+	if getattr(args, "obs_tilt_ref_err", False) and getattr(args, "obs_acc_ref_xy", False) and not getattr(args, "obs_vel_err_xy", False):
+		raise SystemExit("--obs-acc-ref-xy with --obs-tilt-ref-err needs --obs-vel-err-xy: the tracking tilt law damps on v_ref − v.")
+	try:
+		track_from_args(args).validate()
+	except ValueError as e:
+		raise SystemExit(f"--track-*: {e}")
+
+
+def refuse_constant_track_rows(spec, constant_features) -> None:
+	"""§2.1 item 8: refuse a calibration on which an ENABLED tracking row has zero spread —
+	the run would train blind to the reference (and --drop-constant-features would drop it
+	silently). The fix is to calibrate on the training mix (--track with hold_frac < 1)."""
+	from wnn.control.feature_layout import TRACK_REFERENCE_FEATURES, feature_names
+	names = feature_names(spec)
+	bad = [names[f] for f in constant_features if f < len(names) and names[f] in TRACK_REFERENCE_FEATURES]
+	if bad:
+		raise ValueError(f"tracking rows {bad} calibrated CONSTANT: the calibration never flew the reference "
+		                 "(fly the TRAINING mix — --track with hold_frac < 1); refusing the run (CTRL-101 §2.1 item 8)")
+
+
+def parse_track_test(spec: str) -> list[float]:
+	"""'fig8:15,5.5,3.5' -> [15.0, 5.5, 3.5]."""
+	kind, _, rest = str(spec).partition(":")
+	if kind != "fig8" or not rest:
+		raise SystemExit(f"--track-test {spec!r}: give fig8:T1,T2,.. (s)")
+	try:
+		ts = [float(x) for x in rest.split(",") if x.strip()]
+	except ValueError:
+		raise SystemExit(f"--track-test {spec!r}: periods must be numbers")
+	if not ts or any(not (t > 0.0 and math.isfinite(t)) for t in ts):
+		raise SystemExit(f"--track-test {spec!r}: periods must be > 0")
+	return ts
+
+
+def summarize_sink(sink: list) -> dict:
+	"""§6.1 aggregation of one controller's per-episode sink (7 floats per episode):
+	success % (floored — one fail never prints 100), and over SUCCESSFUL episodes the mean
+	per-episode RMSE 3-D / xy, mean xy distance (MED), mean / worst max error, and the
+	pooled RMSE xy (the literature table's number)."""
+	eps = [sink[i:i + SINK] for i in range(0, len(sink), SINK)]
+	ok = [e for e in eps if e[4] == 0.0 and e[6] > 0]
+	n = len(eps)
+	succ = 100.0 * len(ok) / max(n, 1)
+	if len(ok) < n:
+		succ = min(succ, 99.9)
+	mean = lambda xs: sum(xs) / len(xs) if xs else float("nan")
+	pooled = math.sqrt(sum(e[1] for e in ok) / sum(e[6] for e in ok)) if ok else float("nan")
+	return dict(episodes=n, successes=len(ok), success_pct=succ, fails=n - len(ok),
+	            rmse3=mean([math.sqrt(e[0] / e[6]) for e in ok]), rmse_xy=mean([math.sqrt(e[1] / e[6]) for e in ok]),
+	            med_xy=mean([e[2] / e[6] for e in ok]), max3=mean([e[3] for e in ok]),
+	            max3_worst=max((e[3] for e in ok), default=float("nan")), rmse_xy_pooled=pooled)
