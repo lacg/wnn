@@ -1,0 +1,120 @@
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] all 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/all
+[test88] all    untuned row B: stable 100.00 err 0.438 steady 0.314 pos 0.350 fails 0/3500
+[test88] all    untuned row A: stable 100.00 err 0.606 steady 0.309 pos 0.347 fails 0/3500
+[test88] all    untuned row C: stable 100.00 err 0.420 steady 0.291 pos 0.350 fails 0/3500
+[test88] all    tuned   row B: stable 100.00 err 0.432 steady 0.313 pos 0.349 fails 0/3500
+[test88] all    tuned   row A: stable 100.00 err 0.587 steady 0.306 pos 0.346 fails 0/3500
+[test88] all    tuned   row C: stable 100.00 err 0.412 steady 0.288 pos 0.349 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] nom 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/nom
+[test88] nom    untuned row B: stable 100.00 err 0.281 steady 0.174 pos 0.260 fails 0/3500
+[test88] nom    untuned row A: stable 100.00 err 0.453 steady 0.164 pos 0.257 fails 0/3500
+[test88] nom    untuned row C: stable 100.00 err 0.263 steady 0.150 pos 0.260 fails 0/3500
+[test88] nom    tuned   row B: stable 100.00 err 0.278 steady 0.172 pos 0.260 fails 0/3500
+[test88] nom    tuned   row A: stable 100.00 err 0.437 steady 0.161 pos 0.256 fails 0/3500
+[test88] nom    tuned   row C: stable 100.00 err 0.257 steady 0.147 pos 0.260 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] wear30 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/wear30
+[test88] wear30 untuned row B: stable 100.00 err 0.435 steady 0.280 pos 0.300 fails 0/3500
+[test88] wear30 untuned row A: stable 100.00 err 0.638 steady 0.273 pos 0.297 fails 0/3500
+[test88] wear30 untuned row C: stable 100.00 err 0.423 steady 0.264 pos 0.300 fails 0/3500
+[test88] wear30 tuned   row B: stable 100.00 err 0.428 steady 0.276 pos 0.299 fails 0/3500
+[test88] wear30 tuned   row A: stable 100.00 err 0.616 steady 0.268 pos 0.296 fails 0/3500
+[test88] wear30 tuned   row C: stable 100.00 err 0.414 steady 0.259 pos 0.299 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] mass25 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/mass25
+[test88] mass25 untuned row B: stable 100.00 err 0.345 steady 0.241 pos 0.352 fails 0/3500
+[test88] mass25 untuned row A: stable 100.00 err 0.505 steady 0.233 pos 0.349 fails 0/3500
+[test88] mass25 untuned row C: stable 100.00 err 0.331 steady 0.223 pos 0.352 fails 0/3500
+[test88] mass25 tuned   row B: stable 100.00 err 0.340 steady 0.237 pos 0.351 fails 0/3500
+[test88] mass25 tuned   row A: stable 100.00 err 0.488 steady 0.228 pos 0.348 fails 0/3500
+[test88] mass25 tuned   row C: stable 100.00 err 0.324 steady 0.218 pos 0.351 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] lag30 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/lag30
+[test88] lag30  untuned row B: stable 100.00 err 0.298 steady 0.177 pos 0.260 fails 0/3500
+[test88] lag30  untuned row A: stable 100.00 err 0.476 steady 0.166 pos 0.257 fails 0/3500
+[test88] lag30  untuned row C: stable 100.00 err 0.278 steady 0.152 pos 0.260 fails 0/3500
+[test88] lag30  tuned   row B: stable 100.00 err 0.290 steady 0.176 pos 0.260 fails 0/3500
+[test88] lag30  tuned   row A: stable 100.00 err 0.455 steady 0.163 pos 0.256 fails 0/3500
+[test88] lag30  tuned   row C: stable 100.00 err 0.269 steady 0.149 pos 0.260 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] lag10 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/lag10
+[test88] lag10  untuned row B: stable 100.00 err 0.285 steady 0.172 pos 0.260 fails 0/3500
+[test88] lag10  untuned row A: stable 100.00 err 0.457 steady 0.163 pos 0.257 fails 0/3500
+[test88] lag10  untuned row C: stable 100.00 err 0.267 steady 0.149 pos 0.260 fails 0/3500
+[test88] lag10  tuned   row B: stable 100.00 err 0.283 steady 0.170 pos 0.259 fails 0/3500
+[test88] lag10  tuned   row A: stable 100.00 err 0.442 steady 0.160 pos 0.256 fails 0/3500
+[test88] lag10  tuned   row C: stable 100.00 err 0.263 steady 0.146 pos 0.259 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] noise2 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/noise2
+[test88] noise2 untuned row B: stable 100.00 err 0.310 steady 0.210 pos 0.260 fails 0/3500
+[test88] noise2 untuned row A: stable 100.00 err 0.480 steady 0.206 pos 0.257 fails 0/3500
+[test88] noise2 untuned row C: stable 100.00 err 0.280 steady 0.169 pos 0.260 fails 0/3500
+[test88] noise2 tuned   row B: stable 100.00 err 0.307 steady 0.209 pos 0.260 fails 0/3500
+[test88] noise2 tuned   row A: stable 100.00 err 0.465 steady 0.203 pos 0.256 fails 0/3500
+[test88] noise2 tuned   row C: stable 100.00 err 0.275 steady 0.167 pos 0.260 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] wear25 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/wear25
+[test88] wear25 untuned row B: stable 100.00 err 0.343 steady 0.216 pos 0.277 fails 0/3500
+[test88] wear25 untuned row A: stable 100.00 err 0.526 steady 0.207 pos 0.274 fails 0/3500
+[test88] wear25 untuned row C: stable 100.00 err 0.327 steady 0.196 pos 0.277 fails 0/3500
+[test88] wear25 tuned   row B: stable 100.00 err 0.338 steady 0.213 pos 0.277 fails 0/3500
+[test88] wear25 tuned   row A: stable 100.00 err 0.508 steady 0.203 pos 0.274 fails 0/3500
+[test88] wear25 tuned   row C: stable 100.00 err 0.320 steady 0.192 pos 0.277 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] wear40 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/wear40
+[test88] wear40 untuned row B: stable 96.68 err 3.254 steady 0.462 pos 0.393 fails 116/3500
+[test88] wear40 untuned row A: stable 95.42 err 3.538 steady 0.460 pos 0.393 fails 160/3500
+[test88] wear40 untuned row C: stable 96.62 err 3.251 steady 0.451 pos 0.396 fails 118/3500
+[test88] wear40 tuned   row B: stable 96.65 err 3.237 steady 0.455 pos 0.392 fails 117/3500
+[test88] wear40 tuned   row A: stable 95.51 err 3.501 steady 0.452 pos 0.387 fails 157/3500
+[test88] wear40 tuned   row C: stable 96.60 err 3.249 steady 0.443 pos 0.393 fails 119/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] mass35 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/mass35
+[test88] mass35 untuned row B: stable 100.00 err 0.415 steady 0.314 pos 0.453 fails 0/3500
+[test88] mass35 untuned row A: stable 100.00 err 0.564 steady 0.307 pos 0.451 fails 0/3500
+[test88] mass35 untuned row C: stable 100.00 err 0.404 steady 0.299 pos 0.453 fails 0/3500
+[test88] mass35 tuned   row B: stable 100.00 err 0.407 steady 0.308 pos 0.453 fails 0/3500
+[test88] mass35 tuned   row A: stable 100.00 err 0.546 steady 0.300 pos 0.450 fails 0/3500
+[test88] mass35 tuned   row C: stable 100.00 err 0.395 steady 0.292 pos 0.453 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] lag40 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/lag40
+[test88] lag40  untuned row B: stable 100.00 err 0.364 steady 0.182 pos 0.261 fails 0/3500
+[test88] lag40  untuned row A: stable 99.94 err 0.558 steady 0.170 pos 0.257 fails 2/3500
+[test88] lag40  untuned row C: stable 100.00 err 0.344 steady 0.156 pos 0.260 fails 0/3500
+[test88] lag40  tuned   row B: stable 100.00 err 0.346 steady 0.181 pos 0.260 fails 0/3500
+[test88] lag40  tuned   row A: stable 99.94 err 0.525 steady 0.166 pos 0.257 fails 2/3500
+[test88] lag40  tuned   row C: stable 100.00 err 0.324 steady 0.153 pos 0.260 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] noise3 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/noise3
+[test88] noise3 untuned row B: stable 100.00 err 0.348 steady 0.258 pos 0.260 fails 0/3500
+[test88] noise3 untuned row A: stable 100.00 err 0.516 steady 0.258 pos 0.257 fails 0/3500
+[test88] noise3 untuned row C: stable 100.00 err 0.303 steady 0.194 pos 0.260 fails 0/3500
+[test88] noise3 tuned   row B: stable 100.00 err 0.345 steady 0.257 pos 0.260 fails 0/3500
+[test88] noise3 tuned   row A: stable 100.00 err 0.501 steady 0.256 pos 0.256 fails 0/3500
+[test88] noise3 tuned   row C: stable 100.00 err 0.299 steady 0.192 pos 0.259 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] pay25 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/pay25
+[test88] pay25  untuned row B: stable 100.00 err 0.545 steady 0.476 pos 0.531 fails 0/3500
+[test88] pay25  untuned row A: stable 100.00 err 0.688 steady 0.468 pos 0.528 fails 0/3500
+[test88] pay25  untuned row C: stable 100.00 err 0.533 steady 0.459 pos 0.531 fails 0/3500
+[test88] pay25  tuned   row B: stable 100.00 err 0.532 steady 0.465 pos 0.531 fails 0/3500
+[test88] pay25  tuned   row A: stable 100.00 err 0.667 steady 0.456 pos 0.527 fails 0/3500
+[test88] pay25  tuned   row C: stable 100.00 err 0.520 steady 0.447 pos 0.531 fails 0/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] pay50 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/pay50
+[test88] pay50  untuned row B: stable 98.94 err 1.454 steady 1.586 pos 1.330 fails 37/3500
+[test88] pay50  untuned row A: stable 98.91 err 1.619 steady 1.658 pos 1.337 fails 38/3500
+[test88] pay50  untuned row C: stable 98.94 err 1.463 steady 1.580 pos 1.369 fails 37/3500
+[test88] pay50  tuned   row B: stable 98.94 err 1.436 steady 1.586 pos 1.326 fails 37/3500
+[test88] pay50  tuned   row A: stable 98.91 err 1.591 steady 1.661 pos 1.332 fails 38/3500
+[test88] pay50  tuned   row C: stable 98.94 err 1.448 steady 1.610 pos 1.332 fails 37/3500
+[CTBR] output_mode=ctbr: WNN outer loop at 100 Hz (action_repeat 10) over the firmware rate PID at 500 Hz; banks [T, p, q, r] range=[0.25, 4.2, 4.2, 2.0] gamma=[1.0, 2.0, 2.0, 3.0]; teacher=mpcof; delta_control=on (ablation)
+[fix88] drop20 10s mocap: 35 units 99990101..99990135 -> /Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures/drop20
+[test88] drop20 untuned row B: stable 100.00 err 0.402 steady 0.302 pos 0.493 fails 0/3500
+[test88] drop20 untuned row A: stable 100.00 err 0.563 steady 0.298 pos 0.489 fails 0/3500
+[test88] drop20 untuned row C: stable 100.00 err 0.394 steady 0.298 pos 0.493 fails 0/3500
+[test88] drop20 tuned   row B: stable 100.00 err 0.393 steady 0.296 pos 0.492 fails 0/3500
+[test88] drop20 tuned   row A: stable 100.00 err 0.546 steady 0.291 pos 0.489 fails 0/3500
+[test88] drop20 tuned   row C: stable 100.00 err 0.385 steady 0.290 pos 0.492 fails 0/3500
