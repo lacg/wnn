@@ -196,7 +196,7 @@ fn teacher_t15_smoke_fails_as_designed_and_passes_with_drag_ff()
 	assert!(r0 > 0.10, "TT-0 as designed now tracks T = 15 at {r0:.4} m — the finding changed, update the report");
 	let (c1, r1, _) = teacher_t15(TrackCfg { rotor_drag: 0.0, ..nominal });
 	assert!(!c1 && r1 < 0.05, "drag-free plant: RMSE {r1:.4} m");
-	let (c2, r2, _) = teacher_t15(TrackCfg { teacher_drag_ff: nominal.rotor_drag as f64, ..nominal });
+	let (c2, r2, _) = teacher_t15(TrackCfg { drag_ff: nominal.rotor_drag as f64, ..nominal });
 	assert!(!c2 && r2 < 0.05, "TT-0 + privileged k_d·v_ref: RMSE {r2:.4} m");
 }
 
@@ -234,6 +234,47 @@ fn print_gates(teacher: &[(f64, CellSummary)])
 	println!("[ctrl101-s0] SMOKE teacher T = 15 RMSE3 {smoke:.4} m < 0.05 m: {}", if smoke < 0.05 { "PASS" } else { "FAIL" });
 }
 
+/// The lead grid of the diagnostic round (s).
+const DIAG_LEADS: [f64; 4] = [0.05, 0.10, 0.15, 0.20];
+
+/// DIAGNOSTIC rows (not §3, not a gate input): the teacher with drag ff and / or a
+/// single-time lead, row B with drag ff; then the (drag, τ) that minimises the teacher's
+/// RMSE3 at each T over every teacher variant flown (incl. the plain TT-0, τ = 0).
+fn print_diagnostics(cfg: &TrackCfg)
+{
+	let k = cfg.rotor_drag as f64;
+	let mut variants = vec![(0.0, 0.0), (k, 0.0)];
+	variants.extend(DIAG_LEADS.iter().map(|l| (k, *l)));
+	variants.extend(DIAG_LEADS.iter().map(|l| (0.0, *l)));
+	let mut best: Vec<(f64, f64, f64, f64)> = STAGE0_T.iter().map(|t| (*t, f64::MAX, 0.0, 0.0)).collect();
+	for (drag, lead) in variants
+	{
+		let c = TrackCfg { drag_ff: drag, lead_s: lead, ..*cfg };
+		for b in best.iter_mut()
+		{
+			let s = CellSummary::of(&fly_cell(TrackRow::Teacher, b.0, &c, STAGE0_EPISODES).unwrap());
+			if (drag, lead) != (0.0, 0.0)
+			{
+				print_row(&format!("DIAG teacher ff k={drag:.2} lead={lead:.2}"), b.0, &s);
+			}
+			if s.successes == s.episodes && s.rmse3 < b.1
+			{
+				*b = (b.0, s.rmse3, drag, lead);
+			}
+		}
+	}
+	let c = TrackCfg { drag_ff: k, ..*cfg };
+	for t in STAGE0_T
+	{
+		let s = CellSummary::of(&fly_cell(TrackRow::RowB, t, &c, STAGE0_EPISODES).unwrap());
+		print_row(&format!("DIAG row B ff k={k:.2}"), t, &s);
+	}
+	for (t, r, drag, lead) in best
+	{
+		println!("[ctrl101-s0] DIAG best teacher (drag ff, lead) at T {t}: k={drag:.2} lead={lead:.2} s -> RMSE3 {r:.4} m (100% success only)");
+	}
+}
+
 /// CTRL-101 STAGE 0 (§9): TT-0 teacher, row B, row A, LQI on nominal figure-8 tracking at
 /// T ∈ {15, 5.5, 3.5}, 100 episodes each; the PID slot is printed as pending. Deterministic.
 #[test]
@@ -255,13 +296,7 @@ fn ctrl101_stage0_probe()
 			}
 		}
 	}
-	// DIAGNOSTIC (not §3, not a gate input): the teacher with the privileged drag ff.
-	let diag = TrackCfg { teacher_drag_ff: cfg.rotor_drag as f64, ..cfg };
-	for t in STAGE0_T
-	{
-		let s = CellSummary::of(&fly_cell(TrackRow::Teacher, t, &diag, STAGE0_EPISODES).unwrap());
-		print_row("DIAG TT-0 + k_d*v_ref ff (privil.)", t, &s);
-	}
+	print_diagnostics(&cfg);
 	for t in STAGE0_T
 	{
 		println!("[ctrl101-s0] {:<34} | T {t:>4} | PENDING — firmware position controller port (Phase B, D10)", "PID (firmware position port)");

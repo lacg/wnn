@@ -149,15 +149,18 @@ pub(crate) struct TrackCfg
 	pub(crate) base_seed: u64,
 	/// The plant's rotor drag (1/s); the nominal CF2.1 cell flies 0.78.
 	pub(crate) rotor_drag: f32,
-	/// DIAGNOSTIC, NOT §3: the privileged teacher adds k·v_ref to its feed-forward (the
-	/// rotor-drag deceleration at the reference speed). 0 = TT-0 exactly as designed.
-	pub(crate) teacher_drag_ff: f64,
+	/// DIAGNOSTIC, NOT §3: the flown row adds k·v_ref to its feed-forward (the rotor-drag
+	/// deceleration at the reference speed; k = the airframe constant). 0 = TT-0 as designed.
+	pub(crate) drag_ff: f64,
+	/// DIAGNOSTIC, NOT §3: single-time lead τ (s) — the FEED-FORWARD terms read a_ref and
+	/// v_ref at t + τ; the error terms (e, ev) stay at t. 0 = TT-0 as designed.
+	pub(crate) lead_s: f64,
 }
 
 impl TrackCfg
 {
 	pub(crate) const STAGE0: TrackCfg =
-		TrackCfg { max_tilt_deg: 40.0, laps: 4.0, ramp_s: 1.0, crash_m: 1.0, base_seed: 31337101, rotor_drag: cf21::ROTOR_DRAG, teacher_drag_ff: 0.0 };
+		TrackCfg { max_tilt_deg: 40.0, laps: 4.0, ramp_s: 1.0, crash_m: 1.0, base_seed: 31337101, rotor_drag: cf21::ROTOR_DRAG, drag_ff: 0.0, lead_s: 0.0 };
 }
 
 /// One episode's tracking record.
@@ -245,6 +248,7 @@ struct Rig
 	pl: PositionLoop,
 	anchor: f64,
 	drag_ff: f64,
+	lead_s: f64,
 	last: [f32; 4],
 }
 
@@ -272,7 +276,8 @@ impl Rig
 			pd: AltitudePd::from_plant(nominal_mass() as f64, cf21::G as f64, cf21::KT as f64, wn, z, md)?,
 			pl: PositionLoop::from_plant(cf21::G as f64, 1.0, 1.0, cfg.max_tilt_deg.to_radians())?,
 			anchor: hover_pwm(),
-			drag_ff: if row.privileged() { cfg.teacher_drag_ff } else { 0.0 },
+			drag_ff: cfg.drag_ff,
+			lead_s: cfg.lead_s,
 			last: [0.5; 4],
 		})
 	}
@@ -335,12 +340,23 @@ impl Rig
 		let coll = self.pd.delta((0.0f32 - s[2]) as f64, s[5] as f64);
 		let e = [r.p[0] - s[0] as f64, r.p[1] - s[1] as f64];
 		let ev = [r.v[0] - s[3] as f64, r.v[1] - s[4] as f64];
-		let a = [r.a[0] + self.drag_ff * r.v[0], r.a[1] + self.drag_ff * r.v[1]];
-		let tt = self.pl.tilt_ref_track(e, ev, a, 0.0);
+		let tt = self.pl.tilt_ref_track(e, ev, self.feed_forward(t_s, traj), 0.0);
 		let coll = coll + self.pl.collective_ff(self.anchor, tt.n);
 		let tgt = [tt.roll as f32, tt.pitch as f32, 0.0];
 		let pwm = self.command(q, gyro, tgt, [s[3], s[4]], coll)?;
 		Ok(pwm.map(|v| v as f32))
+	}
+
+	/// The feed-forward acceleration: a_ref (+ k·v_ref), both read at t + lead. With
+	/// drag_ff = lead_s = 0 it is a_ref(t), the §3 term, operand for operand.
+	fn feed_forward(&self, t_s: f64, traj: &Fig8) -> [f64; 2]
+	{
+		let f = traj.sample(t_s + self.lead_s);
+		if self.drag_ff == 0.0
+		{
+			return f.a;
+		}
+		[f.a[0] + self.drag_ff * f.v[0], f.a[1] + self.drag_ff * f.v[1]]
 	}
 
 	/// The cascade (label → firmware rate loop) or the motor-level law + collective.
