@@ -21,6 +21,12 @@ use crate::ref_traj::RefTraj;
 /// Floats per table row: [p_x, p_y, v_x, v_y, a_x, a_y].
 pub(crate) const REF_COLS: usize = 6;
 
+/// The longest feed-forward lead accepted (s). Amendment 1 adopted 0.15 s (the Stage-0 grid
+/// went to 0.20); anything near a second is a units mistake, refused before it sizes a table.
+pub(crate) const MAX_LEAD_S: f64 = 1.0;
+/// The longest lead accepted in steps (MAX_LEAD_S at the finest dt the hosts use, 0.1 ms).
+pub(crate) const MAX_LEAD_STEPS: usize = 10_000;
+
 /// One episode's reference, row per physical step (see the module doc).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RefTable
@@ -32,19 +38,56 @@ pub(crate) struct RefTable
 impl RefTable
 {
 	/// Rows a table needs for an episode of `steps` physical steps and a lead of `lead` steps.
+	/// Callers with untrusted sizes go through `checked_rows` first.
 	pub(crate) fn rows_for(steps: usize, lead: usize) -> usize
 	{
 		steps + 1 + lead
 	}
 
-	/// The lead in physical steps for τ = `lead_s` (refuses a negative / non-finite τ).
+	/// rows_for, refusing a lead above MAX_LEAD_STEPS and any size whose float count would not
+	/// fit the Metal kernel's u32 indexing (an absurd lead used to wrap the row count: a CPU
+	/// panic / a GPU out-of-bounds read — pre-deploy review finding 1).
+	pub(crate) fn checked_rows(steps: usize, lead: usize) -> Result<usize, String>
+	{
+		if lead > MAX_LEAD_STEPS
+		{
+			return Err(format!("reference lead {lead} steps exceeds the {MAX_LEAD_STEPS}-step limit ({MAX_LEAD_S} s at 0.1 ms)"));
+		}
+		let rows = steps.checked_add(1 + lead).ok_or_else(|| format!("reference table: steps {steps} + lead {lead} overflows"))?;
+		if rows.checked_mul(REF_COLS).is_none_or(|n| n > u32::MAX as usize)
+		{
+			return Err(format!("reference table: {rows} rows × {REF_COLS} floats exceed the kernel's u32 indexing"));
+		}
+		Ok(rows)
+	}
+
+	/// The lead in physical steps for τ = `lead_s` — THE rounding (half away from zero; Python
+	/// asks this function through track_lead_steps, never re-rounds). Refuses a negative /
+	/// non-finite τ, a non-positive dt and τ above MAX_LEAD_S.
 	pub(crate) fn lead_steps(lead_s: f64, dt: f64) -> Result<usize, String>
 	{
-		if !(lead_s.is_finite() && lead_s >= 0.0 && dt > 0.0)
+		if !(lead_s.is_finite() && lead_s >= 0.0 && dt.is_finite() && dt > 0.0)
 		{
-			return Err(format!("reference lead must be finite and >= 0 (got {lead_s} s, dt {dt})"));
+			return Err(format!("reference lead must be finite and >= 0, dt > 0 (got {lead_s} s, dt {dt})"));
 		}
-		Ok((lead_s / dt).round() as usize)
+		if lead_s > MAX_LEAD_S
+		{
+			return Err(format!("reference lead {lead_s} s exceeds the {MAX_LEAD_S} s limit (Amendment 1 adopted 0.15 s)"));
+		}
+		let lead = (lead_s / dt).round() as usize;
+		Self::checked_rows(0, lead)?;
+		Ok(lead)
+	}
+
+	/// A duration in physical steps (half away from zero) — THE rounding of the TEST window start
+	/// and episode lengths (Python asks track_step_count). Refuses negative / non-finite values.
+	pub(crate) fn step_count(seconds: f64, dt: f64) -> Result<usize, String>
+	{
+		if !(seconds.is_finite() && seconds >= 0.0 && dt.is_finite() && dt > 0.0)
+		{
+			return Err(format!("duration must be finite and >= 0, dt > 0 (got {seconds} s, dt {dt})"));
+		}
+		Ok((seconds / dt).round() as usize)
 	}
 
 	/// THE table: row k = `traj` at t = k·dt, f64 → f32 once.
@@ -63,7 +106,7 @@ impl RefTable
 	/// A table handed in flat (Python / a test), validated: whole rows, enough of them.
 	pub(crate) fn from_flat(flat: &[f32], steps: usize, lead: usize) -> Result<RefTable, String>
 	{
-		let need = Self::rows_for(steps, lead);
+		let need = Self::checked_rows(steps, lead)?;
 		if flat.len() != need * REF_COLS
 		{
 			return Err(format!(
@@ -167,7 +210,11 @@ impl ScorerRef
 			return Err(format!("track: crash_m must be > 0 and the window start {w0} < steps {steps} (crash_m {crash_m})"));
 		}
 		let n = if per_episode { episodes } else { 1 };
-		let per = RefTable::rows_for(steps, lead) * REF_COLS;
+		let per = RefTable::checked_rows(steps, lead)? * REF_COLS;
+		if n.checked_mul(per).is_none_or(|t| t > u32::MAX as usize)
+		{
+			return Err(format!("track: {n} tables × {per} floats exceed the kernel's u32 indexing"));
+		}
 		if flat.len() != n * per
 		{
 			return Err(format!("track: reference table has {} floats, need {n} × {per} (per_episode {per_episode})", flat.len()));
@@ -331,6 +378,23 @@ mod tests
 		assert_eq!(ev[1], now[3] as f64 - 0.4f32 as f64);
 		assert_eq!(RefTable::lead_steps(0.15, 0.001).unwrap(), 150);
 		assert!(RefTable::lead_steps(-0.1, 0.001).is_err());
+	}
+
+	/// Pre-deploy finding 1: an absurd lead / size is refused, never wrapped into a row count.
+	/// Finding 3: the step rounding is half AWAY from zero (Python asks Rust, never re-rounds).
+	#[test]
+	fn absurd_leads_are_refused_and_rounding_is_half_away()
+	{
+		assert!(RefTable::lead_steps(1.5, 0.001).is_err(), "lead above MAX_LEAD_S");
+		assert!(RefTable::lead_steps(0.15, 0.0).is_err() && RefTable::lead_steps(f64::NAN, 0.001).is_err());
+		assert!(RefTable::checked_rows(100, MAX_LEAD_STEPS + 1).is_err());
+		assert!(RefTable::checked_rows(usize::MAX - 1, 5).is_err(), "overflow");
+		assert!(RefTable::checked_rows(800_000_000, 150).is_err(), "u32 indexing");
+		assert!(RefTable::from_flat(&[0.0; 6], 0, usize::MAX).is_err());
+		assert!(ScorerRef::from_kwargs(&[0.0; 6], false, 1, 10, usize::MAX - 3, 0, 1.0).is_err());
+		assert_eq!(RefTable::lead_steps(0.625, 0.25).unwrap(), 3, "2.5 steps rounds half away (banker's would give 2)");
+		assert_eq!(RefTable::step_count(0.125, 0.25).unwrap(), 1, "0.5 step rounds to 1");
+		assert!(RefTable::step_count(-1.0, 0.001).is_err());
 	}
 
 	#[test]

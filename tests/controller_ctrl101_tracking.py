@@ -191,6 +191,27 @@ def test_tilt_clamp_override():
 	print("✓ T0 tilt-clamp override: default = genome's own; 40° replaces the student law's clamp (provenance); refusals")
 
 
+def test_review_fixes():
+	"""Pre-deploy review: (3) the lead / step rounding is Rust's half-away-from-zero, asked from Rust —
+	at an EXACT half (0.625 s / 0.25 s = 2.5) Python's banker's round() would give 2; (1) an absurd
+	lead is refused, not wrapped; (4) the C exporter refuses a tracking genome."""
+	import wnn.control._accel as ra
+	from wnn.control.track_config import TrackConfig
+	assert round(0.625 / 0.25) == 2, "the case must be one where banker's rounding differs"
+	assert TrackConfig(lead_s=0.625).lead_steps(0.25) == 3 == ra.track_lead_steps(0.625, 0.25)
+	assert TrackConfig.step_count(0.125, 0.25) == 1 and ra.track_test_steps(3.5, 4.0, 1.0, 0.001) == (15000, 1000)
+	_raises(lambda: ra.track_lead_steps(5.0, 0.001), ValueError, "limit", "lead 5 s")
+	_raises(lambda: ra.track_reference_table(5.5, 100, 0.001, 50.0), ValueError, "limit", "table with lead 50 s")
+	_raises(lambda: TrackConfig(lead_s=2.0).validate(), ValueError, "lead_s", "TrackConfig lead 2 s")
+	sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+	import export_controller_c as X
+	from wnn.control.evaluator import ControllerSpec
+	why = X._yaw_block_refusals(ControllerSpec(num_motors=4, levels_per_motor=2, obs_vel_err_xy=True, obs_acc_ref_xy=True))
+	assert len(why) == 2 and all("CTRL-101" in w for w in why), why
+	assert X._yaw_block_refusals(ControllerSpec(num_motors=4, levels_per_motor=2)) == []
+	print("✓ review fixes: lead rounding from Rust (0.625/0.25 -> 3, not banker's 2); absurd leads refused; C export refuses tracking rows")
+
+
 def _dump() -> dict:
 	"""The flag-off behaviour of this tree (names, thresholds, features, train digest, rows)."""
 	return H.dump("off")
@@ -225,6 +246,7 @@ if __name__ == "__main__":
 	test_pools()
 	test_test_read_and_summary()
 	test_tilt_clamp_override()
+	test_review_fixes()
 	test_hold_only_mix_is_refused_at_calibration()
 	test_end_to_end_grid_trains_and_scores_with_rows()
 	test_flag_off_equals_base()

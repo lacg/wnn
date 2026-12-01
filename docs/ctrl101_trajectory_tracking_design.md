@@ -578,3 +578,18 @@ Phase A implementation notes (where §1-§10 / Amendment 1 were wrong or ambiguo
     at-speed starts are trainer-only.
   - `--track-test` is parsed but the TEST read runs through `logs/controller/ctrl101/track.py`, not phased_ga's
     held-out report.
+
+Follow-ups from the pre-deploy review (GO, 0 blockers):
+- **Finding 2 (open, documented).** A randomised GA-search fold crosses PyO3 as a DENSE per-step f32 table: episodes ×
+  (steps + 1 + lead) × 6 floats (`track_fold_tables`), once per pool call. At the 2 s base horizon this is about
+  100 × 2151 × 6 × 4 B = 5 MB per call, which is fine. It grows linearly with the horizon: a 60 s (lap-length)
+  tracking recipe would push about 150 MB per call, and a 4-lap T = 15 fold near the u32 indexing cap (which is now
+  refused, finding 1). This gates long-horizon tracking recipes only. The fix is to pass the per-episode reference
+  PARAMETERS (T, φ0, d, ψ_r, ramp, 5 floats per episode) and build the rows in Rust (CPU), or in the kernel from a
+  per-episode table built host-side in Rust (Metal). Not needed for the 2 s / 10 s recipes.
+- Fixed: finding 1. The lead is bounded (MAX_LEAD_S 1 s, MAX_LEAD_STEPS 10 000), and the row and float counts are
+  checked (no wrap, u32 for the kernel) in `lead_steps`, `from_flat`, `ScorerRef::from_kwargs`,
+  `track_reference_table` and `track_fold_tables`.
+- Fixed: finding 3. Python asks Rust for every lead and step count (`track_lead_steps`, `track_step_count`:
+  half away from zero); it no longer uses Python's half-to-even `round()`.
+- Fixed: finding 4. `scripts/export_controller_c.py` refuses a genome with `obs_vel_err_xy` / `obs_acc_ref_xy`.

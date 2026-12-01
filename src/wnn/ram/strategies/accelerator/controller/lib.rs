@@ -1902,6 +1902,8 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(track_pyapi::track_reference_table, m)?)?;
 	m.add_function(wrap_pyfunction!(track_pyapi::track_fold_tables, m)?)?;
 	m.add_function(wrap_pyfunction!(track_pyapi::track_test_steps, m)?)?;
+	m.add_function(wrap_pyfunction!(track_pyapi::track_lead_steps, m)?)?; // review finding 3: one rounding
+	m.add_function(wrap_pyfunction!(track_pyapi::track_step_count, m)?)?;
 	// D1 diagnostic trace exports (06/08/2026). ADDITIVE ONLY — no scoring path is
 	// touched and no ABI bump, deliberately: a live chain imports this wheel mid-run,
 	// and additive-without-bump keeps old-source/new-wheel AND new-source/old-wheel

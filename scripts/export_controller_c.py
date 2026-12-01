@@ -216,6 +216,9 @@ _UNPORTED_BOOL = (
 	("obs_yaw_trim_err", "L2y trim-referenced yaw error (yaw_trim_err.rs)"),
 	("obs_yaw_trim_err_p", "L2y' trim-referenced proportional yaw error (yaw_trim_err.rs)"),
 	("obs_yaw_lead", "CTRL-80 yaw lead input yaw_err - tau*gyro_z (yaw_lead.rs, ABI 64)"),
+	# CTRL-101 (ABI 78): the tracking rows need the on-board reference table + lead read (track_obs.rs).
+	("obs_vel_err_xy", "CTRL-101 tracking velocity-error rows v_ref - v (track_obs.rs, ABI 78)"),
+	("obs_acc_ref_xy", "CTRL-101 tracking feed-forward rows a_ref(t + lead) (track_obs.rs, ABI 78)"),
 )
 
 

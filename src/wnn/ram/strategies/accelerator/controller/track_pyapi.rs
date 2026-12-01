@@ -40,7 +40,23 @@ pub fn track_reference_table(
 {
 	let f = Fig8::new(period_s, phase_s, direction, rotation_rad, ramp_s).map_err(verr)?;
 	let lead = RefTable::lead_steps(lead_s, dt).map_err(verr)?;
+	RefTable::checked_rows(steps, lead).map_err(verr)?;
 	Ok(RefTable::build(&RefTraj::Fig8(f), steps, dt, lead).flat())
+}
+
+/// THE lead rounding (RefTable::lead_steps, half away from zero, bounded) — Python's TrackConfig
+/// asks this instead of re-rounding (Python's round() is half-to-even).
+#[pyfunction]
+pub fn track_lead_steps(lead_s: f64, dt: f64) -> PyResult<usize>
+{
+	RefTable::lead_steps(lead_s, dt).map_err(verr)
+}
+
+/// THE duration → steps rounding (half away from zero) for the window start / episode length.
+#[pyfunction]
+pub fn track_step_count(seconds: f64, dt: f64) -> PyResult<usize>
+{
+	RefTable::step_count(seconds, dt).map_err(verr)
 }
 
 /// `episodes` per-episode tables drawn from the TRAIN spec `spec` (the 7 track floats),
@@ -51,7 +67,9 @@ pub fn track_fold_tables(spec: Vec<f32>, seed: u64, episodes: usize, steps: usiz
 {
 	let spec = TrackSpec::from_kwarg(Some(&spec)).map_err(verr)?.expect("Some in, Some out");
 	let lead = RefTable::lead_steps(spec.lead_s(), dt).map_err(verr)?;
-	let mut out = Vec::with_capacity(episodes * RefTable::rows_for(steps, lead) * crate::ref_table::REF_COLS);
+	let rows = RefTable::checked_rows(steps, lead).map_err(verr)?;
+	let total = episodes.checked_mul(rows * crate::ref_table::REF_COLS).filter(|&t| t <= u32::MAX as usize);
+	let mut out = Vec::with_capacity(total.ok_or_else(|| verr(format!("track_fold_tables: {episodes} × {rows} rows exceed the kernel's u32 indexing")))?);
 	for e in 0..episodes
 	{
 		let s = crate::controller::disturbance_episode_seed(seed ^ FOLD_TRACK_SALT, e as u64);
@@ -72,7 +90,8 @@ pub fn track_test_steps(period_s: f64, laps: f64, ramp_s: f64, dt: f64) -> PyRes
 	{
 		return Err(verr(format!("track_test_steps: laps and dt must be > 0 (got {laps}, {dt})")));
 	}
-	Ok(((f.episode_s(laps) / dt).round() as usize, (f.ramp_s() / dt).round() as usize))
+	let steps = RefTable::step_count(f.episode_s(laps), dt).map_err(verr)?;
+	Ok((steps, RefTable::step_count(f.ramp_s(), dt).map_err(verr)?))
 }
 
 #[cfg(test)]

@@ -45,8 +45,8 @@ class TrackConfig:
 		for name in ("hold_frac", "ramp_frac"):
 			if not 0.0 <= getattr(self, name) <= 1.0:
 				raise ValueError(f"track {name} must be in [0, 1], got {getattr(self, name)}")
-		if not (self.ramp_s >= 0.0 and self.lead_s >= 0.0 and self.crash_m > 0.0):
-			raise ValueError("track ramp_s / lead_s must be >= 0 and crash_m > 0")
+		if not (self.ramp_s >= 0.0 and 0.0 <= self.lead_s <= 1.0 and self.crash_m > 0.0):
+			raise ValueError("track ramp_s must be >= 0, lead_s in [0, 1] s (ref_table.rs MAX_LEAD_S) and crash_m > 0")
 		if not 0.0 < self.max_tilt_deg < 90.0:
 			raise ValueError(f"track max tilt must be in (0, 90) deg, got {self.max_tilt_deg}")
 		if self.eval_period_s is not None and not self.eval_period_s > 0.0:
@@ -62,13 +62,22 @@ class TrackConfig:
 		return math.radians(float(self.max_tilt_deg))
 
 	def lead_steps(self, dt: float) -> int:
-		return int(round(float(self.lead_s) / float(dt)))
+		"""THE lead rounding is Rust's (half away from zero, bounded): never re-rounded here —
+		Python's round() is half-to-even (pre-deploy review finding 3)."""
+		from wnn.control._accel import track_lead_steps
+		return int(track_lead_steps(float(self.lead_s), float(dt)))
+
+	@staticmethod
+	def step_count(seconds: float, dt: float) -> int:
+		"""A duration in steps, by the Rust rounding (track_step_count)."""
+		from wnn.control._accel import track_step_count
+		return int(track_step_count(float(seconds), float(dt)))
 
 	def fold(self, seed: int, episodes: int, steps: int, dt: float) -> tuple:
 		"""The scorers' `track` kwarg for a randomised per-episode SEARCH fold."""
 		from wnn.control._accel import track_fold_tables
 		table = track_fold_tables(self.kwarg(), int(seed) & 0xFFFF_FFFF_FFFF_FFFF, int(episodes), int(steps), float(dt))
-		w0 = min(int(round(self.ramp_s / dt)), int(steps) - 1)
+		w0 = min(self.step_count(self.ramp_s, dt), int(steps) - 1)
 		return (table, self.lead_steps(dt), True, w0, float(self.crash_m))
 
 	def fixed(self, period_s: float | None, steps: int, dt: float, w0: int | None = None) -> tuple:
@@ -80,7 +89,7 @@ class TrackConfig:
 			rows = int(steps) + 1 + lead
 			return ([0.0] * (rows * 6), lead, False, 0, float(self.crash_m))
 		table = track_reference_table(float(period_s), int(steps), float(dt), float(self.lead_s), float(self.ramp_s))
-		w = min(int(round(self.ramp_s / dt)), int(steps) - 1) if w0 is None else int(w0)
+		w = min(self.step_count(self.ramp_s, dt), int(steps) - 1) if w0 is None else int(w0)
 		return (table, lead, False, w, float(self.crash_m))
 
 	def provenance(self) -> str:
