@@ -24,7 +24,7 @@ The standard horizon is 10 s (Molchanov 2019, Crazyflie, 10 s hover; the literat
 L1Quad 2023 5 s, RAPTOR 2025 50 s). Any other horizon prints as "all-in + <H> s".
 Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
 logs/controller/ctrl83/allin.py), NOT the runs.log TEST END lines; cells / min still come from runs.log. Rows: the MPCOF
-eq-info reference on top, the WNN arms (default l2bnmi (base), l2bnmpi, l2bnmp, l2bnm, l2bnmr, l2bnmri; legacy l2b only with --legacy-l2b; --arm
+eq-info reference on top, the WNN arms (default l2bnmp (base), l2bnmi, l2bnmpi, l2bnm, l2bnmr, l2bnmri; legacy l2b only with --legacy-l2b; --arm
 overrides), then the rivals as single rows (est-fed MPCOF, PID, LQI) and the MLP slot. A finished run whose all-in
 score is not cached yet prints "p" (run logs/controller/ctrl83/allin_after_end.sh <tag>).
 
@@ -66,10 +66,10 @@ EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 	"noise ×1.2 · inertia ±20% · latency 8–12 ms · T/W ≥ 1.44 (resampled)")}
 # l2bnmi / l2bnmr: s1-s2 (i) / s1 (r) flown on ABI 70, the rest re-flown on ABI 73 (CTRL-94; v73 is flag-off
 # identical), so both tag patterns pair as one arm.
-# Order (Luiz 29/11): l2bnmi = THE BASE (adopted 29/11) first, then the CTRL-95 arm on it (l2bnmpi = l2bnmi + the
-# privileged teacher), then l2bnmp, the previous base l2bnm, and the not-adopted l2bnmr / l2bnmri.
-DEFAULT_ARMS = (("l2bnmi (base)", r"_a7[034]_.*_gt_l2bnmi_full_s{s}$"), ("l2bnmpi", r"_a73_.*_gt_l2bnmpi_full_s{s}$"),
-	("l2bnmp", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"), ("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"),
+# Order (Luiz 30/11, after CTRL-99 n=10): l2bnmp = THE BASE (l2bnm + privileged allocation teacher) first, then the
+# previous base l2bnmi (29/11-30/11), l2bnmpi, the base before that l2bnm, and the not-adopted l2bnmr / l2bnmri.
+DEFAULT_ARMS = (("l2bnmp (base)", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"), ("l2bnmi", r"_a7[034]_.*_gt_l2bnmi_full_s{s}$"),
+	("l2bnmpi", r"_a73_.*_gt_l2bnmpi_full_s{s}$"), ("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"),
 	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"),
 	("l2bnmiz (DR)", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"), ("l2bnmpiz (DR+priv)", r"_a73_.*_gt_l2bnmpiz_full_s{s}$"))
 # CTRL-100 (docs/ctrl100_mocap_retrain_prereg.md): the MOCAP read (--pos-sensor mocap). Each candidate twice, paired by

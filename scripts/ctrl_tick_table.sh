@@ -5,7 +5,7 @@
 # only the one with the highest stable %. Reference + est-fed/PID/LQI always kept.
 # Extra args go to ctrl_seed_table.py (e.g. --pos-sensor mocap).
 cd "$(dirname "$0")/.." || exit 1
-TICK_ARMS="${TICK_ARMS:-l2bnmi (base)|l2bnmp|l2bnmiz (DR)}"
+TICK_ARMS="${TICK_ARMS:-l2bnmp (base)|l2bnmi|l2bnmiz (DR)}"
 python3 scripts/ctrl_seed_table.py --experiment all-in "$@" | awk -v arms="$TICK_ARMS" '
 BEGIN { n = split(arms, a, "|"); for (i = 1; i <= n; i++) keep[a[i]] = 1 }
 /^PER SEED/ { stop = 1 }
