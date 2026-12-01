@@ -787,7 +787,14 @@ mod metal_controller;
 ///   training host; the DAgger teachers keep the truth). Draws: counter hashes on channel 11
 ///   of disturbance_episode_seed(dist_seed, e) (scorers) / the weather seed (trainer). None or
 ///   all-off ⇒ the truth: pinned to the ABI-64 cf21 digests in ctrl100_pos_sensor_tests.
-pub const ABI_VERSION: u32 = 75;
+/// - 76 (01/12/2026, WNN-3 Rust fixes): the GPU state-splitting planters
+///   (plant_latch / plant_counter / split_train_loop_gpu) refuse a state layer wider
+///   than 64 bits with Err (CPU-split fallback, which asserts) instead of planting
+///   garbage masks; neutral_decode is derived from the untrained-bank decode, so
+///   QUAD_BINARY's neutral is 1.0 (was 0.75; never flown). Shared ram_core fixes
+///   ride along. The BINARY recipes (l2bnmp) and every <= 64-bit state layer are
+///   bit-identical to ABI 75.
+pub const ABI_VERSION: u32 = 76;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

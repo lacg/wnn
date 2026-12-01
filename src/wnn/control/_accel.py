@@ -245,7 +245,10 @@ import os
 # ABI 75 (30/11/2026, Luiz, CTRL-100; additive, default = ABI 74 bit-identical): the POSITION
 # SENSOR — pos_sensor=None (11 floats, wnn.control.training.PosSensorConfig.kwarg()) on both WNN
 # scorers, score_classical_baseline and RewardGatedConfigPacked (EpisodeConfig.pos_sensor).
-EXPECTED_ABI = 75
+# ABI 76 (01/12/2026, WNN-3 Rust fixes): GPU state-splitting planters refuse a > 64-bit state
+# layer (CPU-split fallback); neutral_decode derived from the untrained-bank decode
+# (QUAD_BINARY 0.75 -> 1.0, never flown). BINARY recipes and <= 64-bit layers = ABI 75.
+EXPECTED_ABI = 76
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
