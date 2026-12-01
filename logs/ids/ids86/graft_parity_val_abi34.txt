@@ -1,0 +1,98 @@
+IDS-86 pre-TEST check 2 — graft-path parity, VAL ONLY (TEST never in a Rust cache)
+worker ABI 34  wheel sha256 76fc5627b060ff98  git 7b295223ff  harness 14fac49a1b349886
+candidate S W112 q32 + T W80 q32 (IDS-86b knee); all numbers VAL margin_val_cal, %; tuning grade only
+
+  [FEATURES] ranking=legacy source=TOP20_RF_FEATURES (legacy) top=20: ['ct_dst_sport_ltm', 'ct_src_dport_ltm', 'ct_srv_dst', 'ct_state_ttl', 'Dintpkt', 'dmeansz', 'Dpkts', 'dttl', 'dur', 'sbytes', 'Sintpkt', 'Sjit', 'smeansz', 'Spkts', 'sttl', 'swin', 'tcprtt', 'proto', 'service', 'state']
+  Loading from HuggingFace: lacg030175/UNSW-NB15 (random_3way)...
+  Random_3way split: 1,267,407 train, 158,426 test, 158,426 val
+  Using 43 features
+  [CUTS] cut_method=info_gain_mc seed=20421 fitted on TRAIN (1,267,407 rows): 1104 total bits {'ct_dst_sport_ltm': 17, 'ct_src_dport_ltm': 21, 'ct_srv_dst': 24, 'ct_state_ttl': 5, 'Dintpkt': 39, 'dmeansz': 154, 'Dpkts': 51, 'dttl': 4, 'dur': 61, 'sbytes': 379, 'Sintpkt': 59, 'Sjit': 44, 'smeansz': 152, 'Spkts': 54, 'sttl': 5, 'swin': 1, 'tcprtt': 17, 'proto': 4, 'service': 10, 'state': 3}
+  Encoder: 1104 total bits (distributive, 64 bits/feature, feature_selection=top20, 20 features, cut_method=info_gain_mc)
+  Train: 1,219,123 normal, 48,284 attack
+  Test:  152,390 normal, 6,036 attack
+  Val:   152,391 normal, 6,035 attack
+=== flow 7591  source best_f1 9eb675edb1324084 (dry-run 9eb675edb1324084)  E VAL F1 95.761 FPR 0.254 (check-1 95.761)
+  Part A: 86b draws through the production in-cluster path vs the 86b separate-group record
+    d  kept(ours/ref)        ref F1     prod F1    dF1        ref FPR   prod FPR  dFPR
+    0  [186, 179]/[186, 179]   95.93667   95.93667  +0.00e+00   0.24608   0.24608  +0.00e+00
+    1  [186, 179]/[186, 179]   95.88737   95.88737  +0.00e+00   0.27167   0.27167  +0.00e+00
+    2  [186, 179]/[186, 179]   95.89684   95.89684  +0.00e+00   0.26248   0.26248  +0.00e+00
+    3  [186, 179]/[186, 179]   95.94226   95.94226  +0.00e+00   0.26576   0.26576  +0.00e+00
+    4  [186, 179]/[186, 179]   95.92701   95.92701  +0.00e+00   0.25986   0.25986  +0.00e+00
+  Part B: production FocusedGraft (victims + draws) in-cluster vs the same neurons as separate groups
+    pools {'S': '1180d782c0bca6f9', 'T': 'a6f74fe963453ab5'} (pinned {'S': '1180d782c0bca6f9', 'T': 'a6f74fe963453ab5'})
+    grafted d316332cdd3d61be (dry-run refit d316332cdd3d61be)  npc [250, 243]  widths [80, 112]  focused sha 5b46de14cbb0eb2b
+    victims c0 (64): [8, 15, 31, 32, 50, 65, 66, 76, 77, 78, 85, 87, 88, 89, 98, 118, 120, 124, 130, 132, 133, 137, 141, 145, 150, 152, 154, 155, 161, 165, 170, 176, 180, 184, 187, 191, 192, 194, 196, 198, 201, 203, 204, 208, 210, 213, 214, 215, 217, 218, 219, 220, 222, 224, 226, 227, 228, 230, 233, 239, 240, 241, 243, 244]
+    victims c1 (64): [26, 49, 53, 63, 68, 69, 77, 89, 105, 111, 112, 115, 120, 121, 122, 127, 128, 130, 132, 133, 136, 149, 150, 151, 156, 167, 169, 171, 172, 174, 175, 180, 182, 183, 184, 186, 187, 188, 189, 190, 193, 195, 196, 197, 199, 203, 204, 208, 212, 213, 216, 218, 219, 220, 223, 224, 225, 226, 228, 233, 234, 236, 238, 239]
+    separate-group VAL F1 95.83184 FPR 0.26773 | production VAL F1 95.83184 FPR 0.26773 | dF1 +0.00e+00 dFPR +0.00e+00 | per-row margin max|diff| 1.31e-07 (sha prod ee02eda811124ae0 ref a2b6619153b73793)
+    [7591] dF1 vs E (production draw, VAL): +0.071
+
+  [FEATURES] ranking=legacy source=TOP20_RF_FEATURES (legacy) top=20: ['ct_dst_sport_ltm', 'ct_src_dport_ltm', 'ct_srv_dst', 'ct_state_ttl', 'Dintpkt', 'dmeansz', 'Dpkts', 'dttl', 'dur', 'sbytes', 'Sintpkt', 'Sjit', 'smeansz', 'Spkts', 'sttl', 'swin', 'tcprtt', 'proto', 'service', 'state']
+  Loading from HuggingFace: lacg030175/UNSW-NB15 (random_3way)...
+  Random_3way split: 1,267,407 train, 158,426 test, 158,426 val
+  Using 43 features
+  [CUTS] cut_method=info_gain_mc seed=20422 fitted on TRAIN (1,267,407 rows): 1104 total bits {'ct_dst_sport_ltm': 17, 'ct_src_dport_ltm': 21, 'ct_srv_dst': 24, 'ct_state_ttl': 5, 'Dintpkt': 39, 'dmeansz': 154, 'Dpkts': 51, 'dttl': 4, 'dur': 61, 'sbytes': 379, 'Sintpkt': 59, 'Sjit': 44, 'smeansz': 152, 'Spkts': 54, 'sttl': 5, 'swin': 1, 'tcprtt': 17, 'proto': 4, 'service': 10, 'state': 3}
+  Encoder: 1104 total bits (distributive, 64 bits/feature, feature_selection=top20, 20 features, cut_method=info_gain_mc)
+  Train: 1,219,123 normal, 48,284 attack
+  Test:  152,390 normal, 6,036 attack
+  Val:   152,391 normal, 6,035 attack
+=== flow 7592  source best_f1 22a2b5e2590bd608 (dry-run 22a2b5e2590bd608)  E VAL F1 95.552 FPR 0.257 (check-1 95.552)
+  Part A: 86b draws through the production in-cluster path vs the 86b separate-group record
+    d  kept(ours/ref)        ref F1     prod F1    dF1        ref FPR   prod FPR  dFPR
+    0  [186, 185]/[186, 185]   95.72374   95.72374  +0.00e+00   0.21852   0.21852  +0.00e+00
+    1  [186, 185]/[186, 185]   95.81175   95.81175  +0.00e+00   0.27101   0.27101  +0.00e+00
+    2  [186, 185]/[186, 185]   95.80777   95.80777  +0.00e+00   0.27626   0.27626  +0.00e+00
+    3  [186, 185]/[186, 185]   95.75737   95.75737  +0.00e+00   0.26839   0.26839  +0.00e+00
+    4  [186, 185]/[186, 185]   95.66163   95.66163  +1.42e-14   0.28020   0.28020  +0.00e+00
+  Part B: production FocusedGraft (victims + draws) in-cluster vs the same neurons as separate groups
+    pools {'S': '1180d782c0bca6f9', 'T': 'a6f74fe963453ab5'} (pinned {'S': '1180d782c0bca6f9', 'T': 'a6f74fe963453ab5'})
+    grafted e28405efd0d3fdc5 (dry-run refit e28405efd0d3fdc5)  npc [250, 249]  widths [80, 112]  focused sha 4e6b59ef30ad998d
+    victims c0 (64): [13, 15, 18, 25, 48, 80, 84, 94, 96, 99, 102, 109, 115, 117, 118, 120, 124, 127, 129, 130, 137, 141, 142, 143, 144, 149, 154, 162, 171, 181, 182, 183, 184, 187, 188, 191, 194, 195, 196, 202, 204, 208, 211, 213, 214, 215, 217, 219, 221, 222, 224, 227, 228, 229, 230, 231, 234, 235, 237, 238, 243, 244, 245, 248]
+    victims c1 (64): [0, 6, 13, 19, 21, 30, 33, 35, 52, 57, 61, 64, 67, 69, 77, 84, 85, 87, 101, 106, 107, 108, 110, 122, 124, 125, 126, 129, 131, 135, 138, 139, 140, 143, 148, 157, 161, 166, 168, 171, 175, 181, 182, 191, 192, 194, 196, 201, 206, 207, 216, 217, 220, 222, 225, 227, 228, 231, 233, 234, 236, 238, 242, 243]
+    separate-group VAL F1 95.78834 FPR 0.27561 | production VAL F1 95.78834 FPR 0.27561 | dF1 +0.00e+00 dFPR +0.00e+00 | per-row margin max|diff| 1.39e-07 (sha prod 1dc7602184156c75 ref 023d8494d07c2425)
+    [7592] dF1 vs E (production draw, VAL): +0.237
+
+  [FEATURES] ranking=legacy source=TOP20_RF_FEATURES (legacy) top=20: ['ct_dst_sport_ltm', 'ct_src_dport_ltm', 'ct_srv_dst', 'ct_state_ttl', 'Dintpkt', 'dmeansz', 'Dpkts', 'dttl', 'dur', 'sbytes', 'Sintpkt', 'Sjit', 'smeansz', 'Spkts', 'sttl', 'swin', 'tcprtt', 'proto', 'service', 'state']
+  Loading from HuggingFace: lacg030175/UNSW-NB15 (random_3way)...
+  Random_3way split: 1,267,407 train, 158,426 test, 158,426 val
+  Using 43 features
+  [CUTS] cut_method=info_gain_mc seed=20423 fitted on TRAIN (1,267,407 rows): 1104 total bits {'ct_dst_sport_ltm': 17, 'ct_src_dport_ltm': 21, 'ct_srv_dst': 24, 'ct_state_ttl': 5, 'Dintpkt': 39, 'dmeansz': 154, 'Dpkts': 51, 'dttl': 4, 'dur': 61, 'sbytes': 379, 'Sintpkt': 59, 'Sjit': 44, 'smeansz': 152, 'Spkts': 54, 'sttl': 5, 'swin': 1, 'tcprtt': 17, 'proto': 4, 'service': 10, 'state': 3}
+  Encoder: 1104 total bits (distributive, 64 bits/feature, feature_selection=top20, 20 features, cut_method=info_gain_mc)
+  Train: 1,219,123 normal, 48,284 attack
+  Test:  152,390 normal, 6,036 attack
+  Val:   152,391 normal, 6,035 attack
+=== flow 7593  source best_f1 2cd380f5a4adf25b (dry-run 2cd380f5a4adf25b)  E VAL F1 95.729 FPR 0.255 (check-1 95.729)
+  Part A: 86b draws through the production in-cluster path vs the 86b separate-group record
+    d  kept(ours/ref)        ref F1     prod F1    dF1        ref FPR   prod FPR  dFPR
+    0  [186, 185]/[186, 185]   95.91053   95.91053  +1.42e-14   0.24345   0.24345  +0.00e+00
+    1  [186, 185]/[186, 185]   95.89088   95.89088  -1.42e-14   0.25658   0.25658  +0.00e+00
+    2  [186, 185]/[186, 185]   95.86141   95.86141  +0.00e+00   0.24608   0.24608  +0.00e+00
+    3  [186, 185]/[186, 185]   95.84995   95.84995  +1.42e-14   0.25789   0.25789  +0.00e+00
+    4  [186, 185]/[186, 185]   95.86732   95.86732  -1.42e-14   0.27036   0.27036  +0.00e+00
+  Part B: production FocusedGraft (victims + draws) in-cluster vs the same neurons as separate groups
+    pools {'S': '1180d782c0bca6f9', 'T': 'a6f74fe963453ab5'} (pinned {'S': '1180d782c0bca6f9', 'T': 'a6f74fe963453ab5'})
+    grafted 06b6e227fa5d3398 (dry-run refit 06b6e227fa5d3398)  npc [250, 249]  widths [80, 112]  focused sha ee6409ace28033c2
+    victims c0 (64): [5, 7, 17, 39, 49, 59, 65, 66, 74, 75, 78, 102, 103, 110, 114, 120, 121, 122, 123, 126, 127, 128, 129, 135, 140, 142, 147, 150, 158, 161, 163, 176, 179, 181, 182, 185, 187, 191, 194, 196, 200, 201, 203, 206, 208, 210, 211, 212, 218, 219, 220, 221, 222, 223, 232, 233, 234, 235, 236, 238, 240, 244, 245, 246]
+    victims c1 (64): [1, 11, 29, 34, 49, 58, 59, 62, 70, 79, 86, 87, 94, 95, 102, 105, 111, 114, 117, 118, 125, 126, 136, 140, 143, 150, 152, 162, 165, 166, 170, 172, 174, 177, 178, 181, 182, 183, 186, 187, 188, 189, 191, 201, 203, 206, 207, 209, 211, 212, 213, 215, 216, 218, 220, 226, 227, 228, 232, 237, 238, 240, 244, 247]
+    separate-group VAL F1 95.95546 FPR 0.24608 | production VAL F1 95.95546 FPR 0.24608 | dF1 +0.00e+00 dFPR +0.00e+00 | per-row margin max|diff| 1.36e-07 (sha prod b38cd7f177ef84cf ref 9ab29eb394e78102)
+    [7593] dF1 vs E (production draw, VAL): +0.226
+
+VERDICT: PASS   elapsed 137s
+
+SUMMARY (VAL only, margin_val_cal, %; tuning grade, never a report number; no TEST graft cell was computed —
+the report slot held VAL, TEST never entered a Rust cache)
+genome (flow/source)        part  reference (86b separate groups)       production (in-cluster mixed width)   delta
+7591 9eb675edb1324084       A     5 draws, recorded phase2.jsonl        same neurons, one mixed genome        |dF1|,|dFPR| = 0 (all 5)
+                            B     F1 95.83184 FPR 0.26773               F1 95.83184 FPR 0.26773               0 / 0, max|margin| 1.31e-07
+7592 22a2b5e2590bd608       A     5 draws                               5 draws                               |dF1| <= 1.42e-14, dFPR 0
+                            B     F1 95.78834 FPR 0.27561               F1 95.78834 FPR 0.27561               0 / 0, max|margin| 1.39e-07
+7593 2cd380f5a4adf25b       A     5 draws                               5 draws                               |dF1| <= 1.42e-14, dFPR 0
+                            B     F1 95.95546 FPR 0.24608               F1 95.95546 FPR 0.24608               0 / 0, max|margin| 1.36e-07
+Notes:
+- A = 86b's own draws (victim seed 7100000+100*flow+d, lastcopy_v1; S s_draw(d)[:32/cluster, :112]; T t_draw(d)[:32/cluster, :80])
+  put into ONE genome and scored by the production path; reproduces every recorded IDS-86b knee+T80 separate-group cell (15/15).
+- B = the production FocusedGraft (victims rng [seed, hash(G), 0x56]; draws rng [seed, hash(G), s, c, j, W]; full-TRAIN pools
+  1180d782c0bca6f9 / a6f74fe963453ab5) vs the same neurons trained as three separate groups (E-kept, S, T) and combined 86b-style.
+  Grafted hashes equal the dry-run refit hashes. Margin sha differs only by float32 (production cluster mean) vs float64
+  (86b sum/n) rounding, max 1.4e-07; F1/FPR are bit-equal.
+- Production-draw VAL dF1 vs E (+0.071 / +0.237 / +0.226) is one draw per genome; it is information, not part of the gate.
