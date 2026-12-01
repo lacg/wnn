@@ -12,10 +12,11 @@ from datetime import datetime, timezone
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 SEEDS = (20421, 20422, 20423)
 CONTROLS = {20421: 7567, 20422: 7568, 20423: 7569}
-ARMS = ("E", "E+conn", "E+rot", "E500")  # 25/11 (Luiz): IDS-71 closed (C+E adopted <=64b); now E (IDS-70, control) | IDS-78 GA Connections | IDS-76 fold rotation | IDS-79 max_neurons 500. Was ("C", "C+E", "E") 24/11 (Luiz): contenders only. 80 (IDS-68) + B (IDS-70, not adopted) dropped; C+E = IDS-71 (cut E on config C, <=64b)
+ARMS = ("E", "G", "RA", "RW")  # 01/12 (Luiz): swapped to IDS-86 graft arms (G focused | RA anchored-random | RW random, all on E's GA winners; prereg docs/ids86_focused_graft_prereg.md). Before: ("E", "E+conn", "E+rot", "E500")  # 25/11 (Luiz): IDS-71 closed (C+E adopted <=64b); now E (IDS-70, control) | IDS-78 GA Connections | IDS-76 fold rotation | IDS-79 max_neurons 500. Was ("C", "C+E", "E") 24/11 (Luiz): contenders only. 80 (IDS-68) + B (IDS-70, not adopted) dropped; C+E = IDS-71 (cut E on config C, <=64b)
 ARM_NAME = {"80": "IDS62-unswr-%-fixb80-encoff-r{seed}", "96": "IDS63-unswr-%-fixb96-encoff-r{seed}",
 	"E": "IDS70-unswr-%-fixb80-encoff-cutE-r{seed}", "C+E": "IDS71-unswr-%-b64-encoff-cutE-r{seed}", "B": "IDS70-unswr-%-fixb80-encoff-cutB-r{seed}",
-	"E+conn": "IDS78-unswr-%-cutE-gaconn-r{seed}", "E+rot": "IDS76-unswr-%-cutE-foldrot-r{seed}", "E500": "IDS79-unswr-%-max500-%-cutE-r{seed}"}
+	"E+conn": "IDS78-unswr-%-cutE-gaconn-r{seed}", "E+rot": "IDS76-unswr-%-cutE-foldrot-r{seed}", "E500": "IDS79-unswr-%-max500-%-cutE-r{seed}",
+	"G": "IDS86-G-%-r{seed}-src%", "RA": "IDS86-RA-%-r{seed}-src%", "RW": "IDS86-RW-%-r{seed}-src%"}
 CLASSICAL = (
 	("XGB 64b", "95.53±0.00", "0.417±0.000", "99.33±0.00", "6K nodes"),
 	("RF 64b", "95.32±0.07", "0.380±0.064", "99.31±0.00", "1.78M nodes"),
@@ -42,7 +43,7 @@ def hours(start: str, end: str | None) -> float:
 
 def result(db, flow_id: int) -> dict | None:
 	row = db.execute("select t.threshold_metadata, t.logical_cells, t.genome_hash, t.logical_neurons from test_summaries t "
-		"join experiments e on e.id=t.experiment_id where t.flow_id=? and e.phase_type in ('ga_neurons', 'ga_connections') "
+		"join experiments e on e.id=t.experiment_id where t.flow_id=? and e.phase_type in ('ga_neurons', 'ga_connections', 'graft') "
 		"and t.test_point='final' and t.genome_type='best_f1' order by e.id desc limit 1", (flow_id,)).fetchone()
 	if not row:
 		return None
@@ -78,7 +79,7 @@ def cell_values(db, arm: str, seed: int) -> dict:
 KEYS = ("f1", "fpr", "acc", "size", "bits", "hours")
 # 29/11 (Luiz): IDS-78 GA Connections ran 60 gens on every seed but never beat its seeded elite -> the published genome
 # IS E's genome (same hash), so its numbers equal E's by construction. Label it so it is not read as an independent result.
-ARM_LABEL = {"E+conn": "E+conn (no gain: = E genome)"}
+ARM_LABEL = {"E+conn": "E+conn (no gain: = E genome)", "G": "G focused graft", "RA": "RA anchored-random graft", "RW": "RW random graft"}
 STATE_WORD = {"running": "f", "queued": "q", "paused": "p"}  # short words keep the table narrow (Luiz 24/11)
 
 
