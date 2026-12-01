@@ -567,6 +567,48 @@ mod tests
 		assert!(worst <= 1e-6, "wgpu 200-bit QSR: max |cpu-gpu| = {worst}");
 	}
 
+	/// WNN-3 #7: an UNTRAINED memory (no keys, no values) scores the
+	/// default-cell weight on wgpu. The empty `keys` binding is
+	/// `array<vec2<u32>>` (8-byte element) but was padded to 4 bytes — a wgpu
+	/// validation panic before any score came back.
+	#[cfg(feature = "gpu-wgpu")]
+	#[test]
+	fn wgpu_untrained_memory_scores_default_cell()
+	{
+		let Ok(w) = WgpuForward::new()
+		else
+		{
+			eprintln!("skipping wgpu untrained: no adapter");
+			return;
+		};
+		for mode in CellMode::ALL
+		{
+			let mut f = fixture(16, mode, 0x0E_0000);
+			let n = f.layout.num_neurons();
+			f.memory = SparseGpuExport {
+				keys: vec![],
+				values: vec![],
+				offsets: vec![0; n],
+				counts: vec![0; n],
+				num_neurons: n,
+			};
+			let read = ReadParams {
+				cell_mode: mode,
+				empty_value: 0.37,
+				coverage_aware: false,
+				run_seed: 0xC0FFEE,
+			};
+			let cpu = score(&CpuForward, &f, read);
+			let gpu = score(&w, &f, read);
+			assert_eq!(cpu, gpu, "{mode}: untrained wgpu vs cpu");
+			if !mode.is_stochastic()
+			{
+				let want = crate::neuron_memory::cell_to_weight(mode.default_cell(UnwrittenLean::False) as i64, mode.as_u8(), 0.37);
+				assert!(gpu.iter().all(|&v| (v - want).abs() <= 1e-6), "{mode}: untrained score != default-cell weight {want}");
+			}
+		}
+	}
+
 	fn backend_matches_cpu_every_mode(backend: &dyn Forward)
 	{
 		for bits in [16usize, 96]

@@ -158,10 +158,13 @@ impl WgpuForward
 
 	fn storage_buffer<T: bytemuck::Pod>(&self, label: &str, data: &[T], read_only: bool) -> wgpu::Buffer
 	{
-		// A zero-length binding is invalid; keep one element of padding.
+		// A zero-length binding is invalid; pad an empty buffer to 16 bytes —
+		// one element of the WIDEST binding type, not of `T`: `keys` is
+		// uploaded as u32 but bound as array<vec2<u32>> (8 B), so a 4-byte pad
+		// failed wgpu validation on an untrained memory (WNN-3 #7).
 		let bytes: Vec<u8> = if data.is_empty()
 		{
-			vec![0u8; std::mem::size_of::<T>().max(4)]
+			vec![0u8; std::mem::size_of::<T>().max(16)]
 		}
 		else
 		{
