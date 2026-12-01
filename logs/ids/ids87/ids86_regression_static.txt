@@ -1,0 +1,9 @@
+7645 IDS86-G-IDS70-unswr-WbCTRL-desir-BINARY-…: settings dict == stored partials 4/4; smallest cluster over the source population 234 vs largest Σq 188 -> B2-a no-op
+7646 IDS86-RA-IDS70-unswr-WbCTRL-desir-BINARY…: settings dict == stored partials 4/4; smallest cluster over the source population 234 vs largest Σq 188 -> B2-a no-op
+7647 IDS86-RW-IDS70-unswr-WbCTRL-desir-BINARY…: settings dict == stored partials 4/4; smallest cluster over the source population 234 vs largest Σq 188 -> B2-a no-op
+7648 IDS86-G-IDS70-unswr-WbCTRL-desir-BINARY-…: settings dict == stored partials 3/3; smallest cluster over the source population 242 vs largest Σq 188 -> B2-a no-op
+7649 IDS86-RA-IDS70-unswr-WbCTRL-desir-BINARY…: settings dict == stored partials 3/3; smallest cluster over the source population 242 vs largest Σq 188 -> B2-a no-op
+7650 IDS86-RW-IDS70-unswr-WbCTRL-desir-BINARY…: settings dict == stored partials 3/3; smallest cluster over the source population 242 vs largest Σq 188 -> B2-a no-op
+7651 IDS86-G-IDS70-unswr-WbCTRL-desir-BINARY-…: settings dict == stored partials 3/3; smallest cluster over the source population 242 vs largest Σq 188 -> B2-a no-op
+7652 IDS86-RA-IDS70-unswr-WbCTRL-desir-BINARY…: settings dict == stored partials 3/3; smallest cluster over the source population 242 vs largest Σq 188 -> B2-a no-op
+STATIC: PASS

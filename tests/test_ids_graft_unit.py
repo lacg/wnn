@@ -181,6 +181,28 @@ def test_coarse_fine_resolves_with_refine():
 	assert 104 in s.all_widths and max(s.all_widths) == 160
 
 
+
+def test_fine_step_w_ids87_b1a():
+	"""IDS-87 B1-a: a separate width step for the fine pass; q keeps ids_graft_fine_step."""
+	base = {**ON, "ids_graft_search": "coarse_fine", "ids_graft_refine": [True, False],
+		"ids_graft_widths": [[22, 45], [24]], "ids_graft_coarse_widths": [[22, 33, 45], [24]],
+		"ids_graft_qs": [[0, 16, 32, 64, 100], [0, 32, 64]], "ids_graft_fine_step": 8, "ids_graft_fine_radius": 3}
+	old = _resolve(base)
+	assert old.fine_step_w is None and old.w_step == 8
+	assert "fine_step_w" not in old.to_dict(), "an IDS-86 settings dict (resume partials) is unchanged"
+	new = _resolve({**base, "ids_graft_fine_step_w": 2})
+	assert new.w_step == 2 and new.fine_step == 8 and new.to_dict()["fine_step_w"] == 2
+	assert set(new.all_widths) >= {22, 24, 26, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45} and max(new.all_widths) == 45
+	with pytest.raises(ValueError, match="fine_step_w"):
+		_resolve({**base, "ids_graft_fine_step_w": 0})
+	with pytest.raises(ValueError, match="coarse_fine. only"):
+		_resolve({**ON, "ids_graft_fine_step_w": 2})
+
+
+def test_min_cluster_neurons():
+	g = ClusterGenome(bits_per_neuron=[4] * 7, neurons_per_cluster=[2, 5], connections=list(range(28)))
+	assert FocusedGraft.min_cluster_neurons(g) == 2
+
 def _phase_check(extra, phases, abi=33):
 	from wnn.ram.experiments.ids_param_resolution import check_graft_phase
 	check_graft_phase({**E_PARAMS, **extra}, phases, abi)

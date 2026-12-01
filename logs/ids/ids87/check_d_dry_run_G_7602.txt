@@ -1,0 +1,261 @@
+[EVAL-ENV] resolved flags: WNN_BATCH_SIZE=<unset> WNN_HYBRID=<unset> WNN_HYBRID_SPEED_RATIO=8 WNN_OPTION_B=<unset> WNN_GPU_BATCHED_TRAIN=<unset> WNN_GPU_AFFINITY_RATIO=<unset> WNN_SHAPE_GROUP=<unset> WNN_COALESCE_GROUPS=<unset> WNN_NO_METAL=<unset> WNN_ORDER_INDEPENDENT_TRAIN=1 WNN_TIMING=<unset> WNN_GROUP_LOG=<unset> WNN_SPARSE_THRESHOLD=<unset> WNN_ATOMIC_SPARSE=<unset>
+[MARKER_TRAINER] GPU init: Apple M4 Max | est_simt_lanes=1280 | max_threads/tg=1024 | recommended_working_set=55.7GB
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140272 examples (1 chunks of ≤5000000) in 72.85ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140272 examples (1 chunks of ≤5000000) in 91.09ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140272 examples (1 chunks of ≤5000000) in 113.67ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 288 neurons × 140272 examples (1 chunks of ≤5000000) in 123.55ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 288 neurons × 140272 examples (1 chunks of ≤5000000) in 124.64ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 89.56ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 97.74ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 121.13ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 139.35ms
+[MARKER_TRAIN_BATCHED] 4 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 271.08ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 64.36ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 88.88ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 105.75ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 135.10ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 155.50ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 167.31ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 64.84ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 83.19ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 103.25ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 133.16ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 157.74ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 190.03ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 103.62ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 120.99ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 248.70ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 242.50ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 238.89ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 288 neurons × 140273 examples (1 chunks of ≤5000000) in 283.09ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 503.88ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 230.39ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 239.29ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 220.95ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 237.55ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 733.39ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 218.54ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 213.95ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 267.03ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 249.97ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 699.30ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 262.22ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140272 examples (1 chunks of ≤5000000) in 524.61ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 211.70ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 213.86ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 670.80ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 220.42ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 217.75ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 234.50ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 243.56ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 239.70ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 2101.90ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 271.42ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 249.41ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 1066.98ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 308.02ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 313.97ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 255.85ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 1175.28ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 249.27ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 462.30ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 291.35ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 760.39ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 281.86ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 1504.45ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 641.04ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 394.17ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 252.03ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 275.12ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 125.93ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 112.39ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 111.20ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 122.12ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 126.48ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 144.93ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 114.01ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 103.90ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 117.09ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 111.03ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 166.82ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 192.22ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 218.57ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 225.11ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 522.78ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 264.17ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 159.80ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 267.97ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 848.51ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 70.12ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 93.04ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 131.36ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 158.43ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 69.01ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 106.21ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 129.52ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 192.43ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 303.40ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 378.68ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 70.11ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 89.38ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 124.72ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 80.19ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 117.55ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 126.91ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 1881.35ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 2103.03ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 2302.25ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 64.88ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 98.20ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 133.45ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 95.13ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 140.19ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 182.11ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 96.15ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 174.43ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 281.33ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 499 neurons × 140273 examples (1 chunks of ≤5000000) in 548.49ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140272 examples (1 chunks of ≤5000000) in 32.44ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140272 examples (1 chunks of ≤5000000) in 54.02ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140272 examples (1 chunks of ≤5000000) in 74.58ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140272 examples (1 chunks of ≤5000000) in 96.28ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140272 examples (1 chunks of ≤5000000) in 117.06ms
+[MARKER_TRAIN_BATCHED] 5 genomes × 243 neurons × 140272 examples (1 chunks of ≤5000000) in 327.69ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140272 examples (1 chunks of ≤5000000) in 42.74ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 87.51ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 198.63ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 310.65ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 402.26ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 486.48ms
+[MARKER_TRAIN_BATCHED] 4 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 563.52ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 94.59ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 39.57ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 60.49ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 81.44ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 102.64ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 124.29ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 145.76ms
+[MARKER_TRAIN_BATCHED] 4 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 159.10ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 43.96ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 72.12ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 121.93ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 392.24ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 391.21ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 312.32ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 63.01ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 113.54ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 210.10ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 208.09ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 126.91ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 520.63ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 555.25ms
+[MARKER_TRAIN_BATCHED] 3 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 459.85ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 61.99ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 113.17ms
+[MARKER_TRAIN_BATCHED] 1 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 261.60ms
+[MARKER_TRAIN_BATCHED] 2 genomes × 243 neurons × 140273 examples (1 chunks of ≤5000000) in 235.20ms
+[GRAFT] source flow 7602 'IDS73-unswt-BINARY-2m-max250-xo_blend_neuron-16bWb-rate0.25-ms01-encon-cutE-r20423': GA experiment 17084 (57 genomes, worker ABI unstamped), paired GA test rows {'best_ce': '38a6820b51193a97', 'best_acc': 'fc59977289d2573a', 'best_f1': 'fc59977289d2573a', 'best_fpr': '19c55ddfd716e886', 'best_fitness': 'fc59977289d2573a'}
+Loading unsw-nb15 dataset (classification=binary, split=temporal_3way, feature_selection=top20, invalid_encoding=none, encoded_storage=memory, encoding_dedupe=on, feature_ranking=legacy, cut_method=info_gain_mc)...
+  [FEATURES] ranking=legacy source=TOP20_RF_FEATURES (legacy) top=20: ['ct_dst_sport_ltm', 'ct_src_dport_ltm', 'ct_srv_dst', 'ct_state_ttl', 'Dintpkt', 'dmeansz', 'Dpkts', 'dttl', 'dur', 'sbytes', 'Sintpkt', 'Sjit', 'smeansz', 'Spkts', 'sttl', 'swin', 'tcprtt', 'proto', 'service', 'state']
+  Loading from HuggingFace: lacg030175/UNSW-NB15 (temporal_3way)...
+  Temporal_3way split: 175,341 train, 41,166 test, 41,166 val
+  Using 42 features
+  [CUTS] cut_method=info_gain_mc seed=20423 fitted on TRAIN (175,341 rows): 288 total bits {'ct_dst_sport_ltm': 6, 'ct_src_dport_ltm': 8, 'ct_srv_dst': 9, 'ct_state_ttl': 4, 'Dintpkt': 11, 'dmeansz': 32, 'Dpkts': 13, 'dttl': 3, 'dur': 19, 'sbytes': 64, 'Sintpkt': 19, 'Sjit': 11, 'smeansz': 47, 'Spkts': 17, 'sttl': 4, 'swin': 1, 'tcprtt': 5, 'proto': 4, 'service': 8, 'state': 3}
+  [CUTS] dedupe after cut_method=info_gain_mc: 288 total bits
+  Encoder: 287 total bits (distributive, 16 bits/feature, feature_selection=top20, 20 features, cut_method=info_gain_mc)
+  Train: 56,000 normal, 119,341 attack
+  Test:  18,500 normal, 22,666 attack
+  Val:   18,500 normal, 22,666 attack
+Creating optimizer IDSEvaluator (175,341 train / 2 eval, 5 parts, k_folds=5, kfold_per_gen=5)...
+  neuron_sample_rate=0.25, balance_classes=True
+  undersample_majority=False
+[GRAFT] map=strata_v1/unsw-nb15.json strata=['S', 'T'] anchors=['sttl', 'ct_state_ttl', 'dttl'] rule=rfgain80_v1 search=coarse_fine select=one_se fpr_margin=0.00033 pool=focused anchors=2 of 11 bits replace=random_lastcopy_v1 seed=20423
+  [GRAFT] sources pair with the source flow's GA test rows: {'best_ce': '38a6820b51193a97', 'best_acc': 'fc59977289d2573a', 'best_f1': 'fc59977289d2573a', 'best_fitness': 'fc59977289d2573a', 'best_fpr': '19c55ddfd716e886'}
+  [GRAFT] pools: 5 folds + full TRAIN in 17s; full sizes [50, 53]
+  [GRAFT] source 38a6820b51193a97: searching (coarse_fine, select=one_se)
+  [GRAFT] source 38a6820b51193a97: 31 of 39 candidates infeasible (Σq >= smallest cluster, 45 neurons) — skipped, not scored
+    [graft] evaluated 8/8 new candidates
+  [GRAFT] source fc59977289d2573a: searching (coarse_fine, select=one_se)
+    [graft] evaluated 39/39 new candidates
+  [GRAFT] source 19c55ddfd716e886: searching (coarse_fine, select=one_se)
+  [GRAFT] source 19c55ddfd716e886: 28 of 39 candidates infeasible (Σq >= smallest cluster, 49 neurons) — skipped, not scored
+    [graft] evaluated 11/11 new candidates
+
+=== IDS-87 check D: flow 7602 arm G, settings {'strata_map': 'strata_v1', 'strata': ('S', 'T'), 'bit_rule': 'rfgain80_v1', 'widths': ((22, 25, 27, 29, 31, 33, 36, 38, 40, 42, 45), (24,)), 'qs': ((0, 16, 32, 64, 100), (0, 32, 64)), 'search': 'coarse_fine', 'coarse_widths': ((22, 33, 45), (24,)), 'refine': (True, False), 'fine_step': 8, 'fine_radius': 3, 'select': 'one_se', 'anchor_bits': 2, 'fpr_margin': 0.00033, 'replace_rule': 'random_lastcopy_v1', 'pool': 'focused', 'seed': 20423, 'source_flow': 7602, 'fine_step_w': 2} ===
+
+=== IDS-86 graft DRY RUN (TRAIN 5-fold CV only; no VAL/TEST, nothing written) ===
+pools (full TRAIN): {'S': (50, '19a704736241a1de'), 'T': (53, '2ed64f6a573e852e')}
+per-fold pool sizes: [[51, 53], [50, 52], [52, 50], [51, 53], [50, 51]]
+
+[best_ce] source 38a6820b51193a97 -> chosen base (refit 38a6820b51193a97)
+  candidate           CV F1   CV FPR   CV acc    CV CE  per-fold F1
+  base               93.208    7.954   94.052   0.3904  93.448 93.229 93.086 93.221 93.056  <== chosen
+  S22q16             93.326    9.430   94.209   0.3958  93.261 93.531 93.405 93.234 93.200
+  S22q32             93.055    9.298   93.957   0.3992  92.907 93.280 93.136 92.912 93.042
+  T24q32             92.828    6.829   93.664   0.4121  92.967 92.872 92.626 93.042 92.632
+  S33q16             93.568    8.307   94.394   0.3911  93.817 93.653 93.454 93.604 93.313
+  S33q32             93.064    6.911   93.886   0.3923  93.251 93.207 92.851 93.226 92.785
+  S45q16             93.458    8.221   94.291   0.3898  93.558 93.604 93.445 93.527 93.158
+  S45q32             93.005    6.789   93.827   0.3888  93.159 93.232 92.908 93.036 92.688
+
+[best_acc] source fc59977289d2573a -> chosen base (refit fc59977289d2573a)
+  candidate           CV F1   CV FPR   CV acc    CV CE  per-fold F1
+  base               94.210    9.727   95.018   0.4030  94.302 94.253 94.091 94.274 94.132  <== chosen
+  S22q16             94.117   10.086   94.945   0.4027  94.324 94.247 93.765 94.222 94.027
+  S22q32             94.004   10.693   94.862   0.4025  94.323 94.030 93.615 94.219 93.831
+  S22q64             93.981   10.850   94.847   0.4019  94.312 94.028 93.561 94.199 93.806
+  S22q100            93.783   11.609   94.692   0.4010  93.869 93.904 93.498 93.916 93.728
+  T24q32             94.196    9.668   95.003   0.4054  94.329 94.223 94.056 94.250 94.119
+  S22q16 T24q32      94.130   10.071   94.957   0.4049  94.339 94.217 93.783 94.235 94.077
+  T24q64             94.137    9.695   94.952   0.4073  94.273 94.189 93.943 94.222 94.059
+  S22q32 T24q32      93.987   10.759   94.849   0.4047  94.329 94.053 93.520 94.232 93.799
+  S22q16 T24q64      94.071   10.162   94.906   0.4067  94.299 94.188 93.687 94.214 93.968
+  S22q32 T24q64      93.919   10.887   94.792   0.4066  94.244 93.968 93.441 94.206 93.735
+  S22q64 T24q32      93.965   10.954   94.835   0.4041  94.291 94.003 93.542 94.187 93.800
+  S22q64 T24q64      93.910   11.084   94.790   0.4062  94.280 93.899 93.482 94.160 93.730
+  S22q100 T24q32     93.791   11.475   94.695   0.4035  93.994 93.910 93.478 93.851 93.721
+  S22q100 T24q64     93.718   11.471   94.629   0.4056  93.884 93.907 93.423 93.819 93.557
+  S33q16             94.171    9.704   94.982   0.4021  94.270 94.254 94.026 94.228 94.079
+  S33q32             94.185    9.655   94.993   0.4012  94.326 94.244 94.058 94.242 94.053
+  S33q16 T24q32      94.190    9.682   94.998   0.4043  94.285 94.237 94.048 94.247 94.132
+  S33q32 T24q32      94.169    9.721   94.981   0.4034  94.320 94.250 93.990 94.202 94.084
+  S33q64             94.141    9.693   94.955   0.3993  94.265 94.218 93.953 94.243 94.027
+  S33q16 T24q64      94.139    9.702   94.953   0.4061  94.263 94.186 93.965 94.224 94.057
+  S33q32 T24q64      94.128    9.773   94.945   0.4053  94.242 94.211 93.947 94.218 94.020
+  S33q64 T24q32      94.130    9.800   94.948   0.4014  94.254 94.217 93.916 94.251 94.013
+  S33q100            94.073    9.780   94.896   0.3975  94.165 94.165 93.883 94.225 93.928
+  S33q64 T24q64      94.085    9.693   94.904   0.4034  94.211 94.128 93.886 94.225 93.974
+  S33q100 T24q32     94.056    9.621   94.876   0.3998  94.199 94.141 93.910 94.199 93.829
+  S33q100 T24q64     93.993    9.550   94.817   0.4019  94.087 94.054 93.894 94.141 93.788
+  S45q16             94.170    9.670   94.980   0.4017  94.285 94.240 94.035 94.249 94.039
+  S45q32             94.194    9.593   94.999   0.4004  94.337 94.224 94.093 94.269 94.045
+  S45q16 T24q32      94.198    9.637   95.005   0.4039  94.306 94.260 94.052 94.274 94.097
+  S45q32 T24q32      94.180    9.650   94.989   0.4026  94.349 94.258 93.990 94.233 94.069
+  S45q64             94.131    9.677   94.945   0.3978  94.289 94.192 93.973 94.189 94.011
+  S45q16 T24q64      94.151    9.657   94.963   0.4057  94.264 94.213 93.976 94.248 94.055
+  S45q32 T24q64      94.150    9.677   94.962   0.4045  94.262 94.236 93.972 94.250 94.029
+  S45q64 T24q32      94.139    9.741   94.955   0.3999  94.282 94.209 93.968 94.226 94.011
+  S45q100            94.059    9.650   94.880   0.3951  94.165 94.142 93.908 94.150 93.931
+  S45q64 T24q64      94.090    9.643   94.907   0.4019  94.236 94.133 93.929 94.199 93.951
+  S45q100 T24q32     94.051    9.455   94.867   0.3974  94.193 94.133 93.934 94.097 93.897
+  S45q100 T24q64     93.977    9.398   94.799   0.3995  94.116 94.046 93.871 94.049 93.805
+
+[best_f1] = source fc59977289d2573a (above)
+
+[best_fitness] = source fc59977289d2573a (above)
+
+[best_fpr] source 19c55ddfd716e886 -> chosen base (refit 19c55ddfd716e886)
+  candidate           CV F1   CV FPR   CV acc    CV CE  per-fold F1
+  base               89.371    2.184   90.187   0.4040  89.306 89.798 89.228 89.441 89.082  <== chosen
+  S22q16             91.537    4.284   92.362   0.4026  91.268 91.947 91.731 91.739 91.002
+  S22q32             91.941    5.877   92.801   0.4019  92.003 92.283 91.806 92.300 91.316
+  T24q32             89.791    3.702   90.658   0.4152  90.085 89.961 89.171 90.172 89.569
+  S22q16 T24q32      91.454    5.307   92.320   0.4159  91.421 91.449 91.432 91.848 91.120
+  S33q16             91.655    3.995   92.464   0.3999  91.790 91.660 91.718 91.900 91.210
+  S33q32             91.775    4.700   92.602   0.3970  91.992 91.695 91.817 91.991 91.378
+  S33q16 T24q32      91.447    5.023   92.302   0.4128  91.744 91.003 91.482 91.911 91.098
+  S45q16             91.711    4.134   92.521   0.3980  91.873 91.928 91.426 92.061 91.265
+  S45q32             91.876    4.564   92.694   0.3927  91.605 92.305 91.852 92.317 91.302
+  S45q16 T24q32      91.496    5.096   92.350   0.4108  92.055 91.339 90.900 92.115 91.070
+
+elapsed 86s

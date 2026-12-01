@@ -206,6 +206,8 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	"ids_graft_search", "ids_graft_coarse_widths", "ids_graft_refine", "ids_graft_fine_step",
 	"ids_graft_fine_radius", "ids_graft_select", "ids_graft_anchor_bits", "ids_graft_fpr_margin",
 	"ids_graft_replace_rule", "ids_graft_pool", "ids_graft_seed", "ids_graft_source_flow",
+	# IDS-87 B1-a: the fine pass's width step (default = ids_graft_fine_step, the q step).
+	"ids_graft_fine_step_w",
 	# decode_mode: REMOVED 08/11/2026 (IDS-54) — never read; "argmax" accepted
 	# with a note, anything else REFUSED (inert_params.py).
 	"ids_encoded_storage", "ids_encoded_storage_dir", "ids_memmap_prefetch",

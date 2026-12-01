@@ -1,8 +1,19 @@
 # IDS-87: the IDS-86 focused graft transferred to unswt (temporal_3way), preregistration (01/12/2026)
 
-Status: **DRAFT, BLOCKED** (01/12/2026). Luiz freezes it. No IDS-87 flow is posted and no graft TEST cell is
-scored before the freezing commit. Two pre-flight findings (§0) make the frozen IDS-86 procedure **unrunnable on the
-unswt hosts as specified**; they need Luiz's decision before this text can be frozen.
+Status: **READY-TO-FREEZE** (01/12/2026). Luiz freezes it. No IDS-87 flow is posted and no graft TEST cell is
+scored before the freezing commit. The two pre-flight blockers (§0) are resolved by Luiz's 01/12 decisions B1-a and
+B2-a. The TRAIN-only checks pass (P PASS, D completes with no refusal); the checks that score VAL/TEST (R, V) are
+specified in §4 and run after the freeze and after the B1-a/B2-a code is live on the worker.
+
+> **Read before freezing: check D already fixes the G outcome at n = 3.** On the 5-fold TRAIN CV the frozen
+> procedure picks **baseline** for the reporting source (best_f1) on **all three** hosts. No graft candidate beats
+> baseline CV F1 on 7600 or 7602 (0 of 39 coarse candidates); on 7601 one does, by +0.003 pp, inside one SE. The
+> CV-FPR bound is not what binds; F1 is. A baseline pick refits to the source genome itself, so G's TEST cell equals
+> E's, dF1 = 0 on 3/3 seeds and the §5 rule returns **NOT ADOPT** whatever TEST says. This is a TRAIN-side result
+> of the frozen procedure (no VAL, no TEST). Changing the procedure because of it (for example a relative FPR
+> margin, or other ranges) would be a new, TRAIN-CV-informed procedure and needs its own prereg; that design
+> question goes to experiment-design. Posting the 9 flows as frozen still records RA/RW and the 7 threshold modes,
+> but cannot change the G decision.
 
 **What is transferred.** The IDS-86 graft **procedure** (`docs/ids86_focused_graft_prereg.md` §2 + Amendment 1,
 design rev 3 `docs/ids_focused_graft_phase_design.md`), unchanged, onto the adopted unswt E winners (IDS-73 cut E,
@@ -13,56 +24,39 @@ Vocabulary follows CLAUDE.md:
 - VAL = tuning (threshold calibration only here; nothing in this prereg is set from unswt VAL);
 - TEST = report, touched once.
 
-## 0. Pre-flight findings (read-only, TRAIN only, 01/12) — blockers
+## 0. Pre-flight findings and their resolution (TRAIN only, 01/12)
 
-Source: `scripts/ids87_graft_pool_check.py` → `logs/ids/ids87/graft_pool_check_train.txt` (CPU, no Rust cache, VAL and
-TEST never loaded into any scorer).
+Source: `scripts/ids87_graft_pool_check.py` (CPU, no Rust cache, VAL and TEST never loaded into any scorer).
+First run on the unscaled IDS-86 keys: `logs/ids/ids87/graft_pool_check_train.txt`.
 
-**B1. Arm G is infeasible at every frozen width.** unswt hosts use the 16-bit encoder (`ids_n_bits` 16, 287 encoded
-bits) where unswr used 64 bits/feature (1104 bits). The focused source (pool ∪ anchors) on full TRAIN is:
+**B1. Arm G could not build any frozen width.** The unswt hosts use the 16-bit encoder (`ids_n_bits` 16, 287
+encoded bits), where unswr used 64 bits per feature (1104 bits). The focused source (separating pool ∪ anchors) on
+full TRAIN holds S 50 + 11 = 61 bits and T 53 + 11 = 64 bits, but the frozen widths start at 80. `FocusedGraft._draw`
+refused (`W=80 needs 78 non-anchor bits`) at the first G candidate.
 
-| stratum | separating bits | anchor bits | source bits | widest feasible W | frozen widths | feasible |
-|---|---|---|---|---|---|---|
-| S | 50 | 11 | 61 | 61 | 80..160 | **none** |
-| T | 53 | 11 | 64 | 64 | 80 | **none** |
+**Resolution B1-a (Luiz, 01/12): the width ladder is scaled by the source-size ratio.** The rule was fixed before any
+unswt number, and it rescales widths only:
+- W_unswt = round-half-up(W_unswr · |source_unswt| / |source_unswr|);
+- per stratum: S ratio = 61 / 219 = 0.2785, T ratio = 64 / 209 = 0.3062;
+- the |source_unswr| values are the IDS-86 pins (205 + 14, 195 + 14).
+- The fine pass's width step scales the same way: round(8 · 0.2785) = 2. It is a new key, `ids_graft_fine_step_w`.
+- q, the q fine step (8) and the radius (3) are **unchanged**. q counts neurons, and the unswt winners have the
+  same ~250-neuron clusters as unswr (250 + 249), so the replaced fraction is the same as on IDS-86 (Σq ≤ 164 of
+  249 after clipping).
 
-`FocusedGraft._draw` raises `graft: W=80 needs 78 non-anchor bits, the focused pool has …` on the first G candidate,
-so every G flow would fail. RA (`anchored_random`) and RW (`random`) draw from all 287 bits and are feasible, but
-without G there is nothing to decide.
+**B2. Σq exceeded the smallest cluster of some non-reporting sources.** The largest Σq is 188 (conservative). Four
+winners have a 45–49-neuron cluster: 7600 best_ce (47) and best_fpr (48 / 47), and 7602 best_ce (45) and best_fpr
+(49). `FocusedGraft.victims` refused, and that failed the whole flow.
 
-**B2. Σq exceeds the cluster size of two non-reporting sources on 7600 and 7602.** The graft phase grafts every
-distinct GA winner (best_f1, best_fpr, best_acc, best_ce, best_fitness). The largest Σq of the frozen schedule is
-100 + 64 + 8·3 = 188. Four winners have a 45–49-neuron cluster:
-
-| host | best_f1 (reporting) | best_ce | best_fpr |
-|---|---|---|---|
-| 7600 | 250 / 249 OK | **47** / 247 | **48 / 47** |
-| 7601 | 250 / 249 OK | 227 / 242 OK | 250 / 246 OK |
-| 7602 | 250 / 249 OK | **45** / 243 | **49** / 194 |
-
-`FocusedGraft.victims` raises `Σq >= cluster's neurons` on the first such candidate, failing the whole flow (all
-arms) for 7600 and 7602, even though the reporting source (best_f1) is fine.
-
-**Options (Luiz decides; any of them makes this a new procedure, frozen as such, set without unswt VAL):**
-
-- **B1-a (proportional widths, my recommendation).** Rescale the width ladders by the ratio of source sizes, a rule
-  fixed before any unswt number: W_unswt = round(W_unswr · |source_unswt| / |source_unswr|) (S: 61/219, T: 64/209),
-  e.g. S coarse {80,120,160} → {22,33,45}, T {80} → {24}; fine step rescaled the same way. The graft neurons then sit
-  at the host's own width class (32–34b), and no cluster mixes a > 64-bit neuron (ABI guard moot). The
-  claim narrows to "the procedure with a size-normalised width ladder".
-- **B1-b (cap at the pool).** W := min(W, |source|) per stratum; S collapses to a single width (61) and T to 64. Needs
-  a code change in `FocusedGraft`; keeps the frozen list text but not its meaning.
-- **B1-c (64-bit encoder host).** Graft onto a 64-bit unswt host. Not available as an adopted host: E64 (IDS-72,
-  cut E at 64 bits) is −2.05 pp F1 / +6.93 pp FPR vs E. Not recommended.
-- **B2-a (skip infeasible candidates per source, my recommendation).** A candidate with Σq ≥ the smallest cluster of
-  that source is marked infeasible (logged, never scored), like a CV-FPR failure. The best_f1 search is unchanged.
-  Python-only change in `graft_strategy.py` / `focused_graft.py`; the worker picks it up at its next idle restart.
-- **B2-b (graft the reporting source only).** A new param restricting sources to `best_f1`; needs KNOWN_PARAMS +
-  `check_graft_phase` plumbing and a new paired-hash check.
-
-Until B1 and B2 are resolved, §2–§8 describe the transfer **as specified by Luiz (01/12)** and the bodies in
-`scripts/ids87_queue_graft_flows.py` encode exactly that. They pass ingestion validation (below) but would fail at
-run time.
+**Resolution B2-a (Luiz, 01/12):**
+- A candidate with Σq ≥ the source's smallest cluster is **infeasible for that source**. It is skipped, logged,
+  never scored and never picked.
+- The baseline always stays.
+- Code: `GraftStrategy._feasible_q`, `FocusedGraft.min_cluster_neurons` (branch `ids87-graft-transfer`).
+- The reporting best_f1 sources (250 / 249) lose no candidate.
+- Check D: 7600 best_ce and best_fpr keep 8 of 39 coarse candidates; 7602 best_ce keeps 8 and best_fpr 11.
+- **IDS-86 is unchanged:** every IDS-86 source population's smallest cluster is 234 or 242 > 188, so the filter
+  never fires there. Regression evidence is in §4.
 
 ## 1. Hypothesis
 
@@ -82,18 +76,21 @@ partition and encoder differ); FPR not up beyond the §5 margin.
 
 The graft keys are the IDS-86 §2 keys **verbatim**, including Amendment 1 (the focused draw seed
 `default_rng([seed, hash(G), s, c, j, W_s])`; refusal with `undersample_majority=true`). They are imported, not
-retyped, from `scripts/ids86_queue_graft_flows.py` (`GRAFT_COMMON`, `ARMS`):
+retyped, from `scripts/ids86_queue_graft_flows.py` (`GRAFT_COMMON`, `ARMS`). The exceptions are the three width keys
+of B1-a, which `scripts/ids87_queue_graft_flows.py` derives with the §0 rule. It asserts that the rule still gives
+the ladder below (`IDS87_LADDER`):
 
 ```
 ids_graft_strata_map        strata_v1
 ids_graft_strata            ["S", "T"]
 ids_graft_bit_rule          rfgain80_v1
-ids_graft_widths            [[80,88,96,104,112,120,128,136,144,152,160], [80]]     <- B1
-ids_graft_qs                [[0,16,32,64,100], [0,32,64]]                          <- B2 (Σq max 188)
+ids_graft_widths            [[22,25,27,29,31,33,36,38,40,42,45], [24]]    B1-a (IDS-86: [[80..160 step 8], [80]])
+ids_graft_qs                [[0,16,32,64,100], [0,32,64]]                 unchanged (B2-a skips Σq >= smallest cluster)
 ids_graft_search            coarse_fine
-ids_graft_coarse_widths     [[80,120,160], [80]]                                   <- B1
+ids_graft_coarse_widths     [[22,33,45], [24]]                            B1-a (IDS-86: [[80,120,160], [80]])
 ids_graft_refine            [true, false]
-ids_graft_fine_step / _radius   8 / 3
+ids_graft_fine_step_w       2                                             B1-a: the fine W step (IDS-86: = fine_step, 8)
+ids_graft_fine_step / _radius   8 / 3                                     the q step and radius, unchanged
 ids_graft_select            one_se
 ids_graft_fpr_margin        0.00033
 ids_graft_anchor_bits       2   (RW: 0)
@@ -102,6 +99,17 @@ ids_graft_pool              focused | anchored_random | random
 ids_graft_seed              = flow seed (default)
 ids_graft_source_flow       7600 | 7601 | 7602
 ```
+
+**Reachable widths:**
+- S: the coarse points {22, 33, 45}, plus the fine pass's ±3 steps of 2 around the coarse pick, clipped to
+  [22, 45]: {22, 24, 26, 28}, {27, 29, …, 39} and {39, 41, 43, 45}.
+- T: {24} only (T is not refined).
+- Every reachable width fits its source (S 61 bits, T 64 bits; check P).
+- Every graft neuron is ≤ 45 bits, so no cluster mixes a neuron wider than 64 bits. The ABI-32 guard is not
+  triggered; the worker is ABI 34 anyway.
+
+As on IDS-86, `ids_graft_widths` is the ladder written out. With `coarse_fine` the search visits only the coarse
+points and the fine reach.
 
 **Everything else is the host flow's params, verbatim** (the source loader refuses any non-`ids_graft_*` diff; the
 seed is the host's own). The hosts differ from IDS-86's in ways this transfer inherits, by design:
@@ -126,7 +134,8 @@ Consequences:
 
 **Host eligibility (spec item 1):**
 - `min_bits == max_bits`? **No** (4 / 34; the GA winners hold 32–34-bit neurons, already mixed within a cluster).
-  `graft_mixes_wide` is true for every width ≥ 65, so the worker must be **ABI ≥ 32**; the deployed worker is ABI 34.
+  With the B1-a ladder (≤ 45 bits) `graft_mixes_wide` is false, so the ABI-32 guard does not apply; the deployed
+  worker is ABI 34 regardless.
   The hosts were flown on worker ABI 29 with widest neuron 34 ≤ 64, so the IDS-83 defect (mixed widths with a > 64-bit
   neuron) never applied to their search or report.
 - `undersample_majority`: absent (false) on all three. Amendment 1 refusal not triggered.
@@ -187,24 +196,58 @@ RA and RW run the whole selection procedure with their own pool (procedure-level
 **Pre-TEST checks.** All must pass before any graft TEST cell is read; any mismatch stops the protocol until
 explained.
 
-1. **P — pools and feasibility (TRAIN only; RUN 01/12, provisional).** `scripts/ids87_graft_pool_check.py`: encoder
-   bits, anchor bits, strata sizes, full-TRAIN pool sizes + hashes, widest feasible W per stratum, and per-source
-   cluster sizes vs the largest Σq. Re-run after the B1/B2 resolution; its pool hashes become the pins. Status 01/12:
-   **FAIL** (B1, B2).
-2. **R — E re-score bit-identity on worker ABI 34.** Re-score the three stored best_f1 winners on the deployed
+1. **P — pools and feasibility (TRAIN only). Status 01/12: PASS on the B1-a/B2-a bodies.**
+   - Script: `scripts/ids87_graft_pool_check.py`; output `logs/ids/ids87/graft_pool_check_train_b1a.txt`.
+   - It reports encoder bits, anchor bits (11), strata sizes and the full-TRAIN pools (the §2 pins, unchanged).
+   - Every reachable width fits its source.
+   - Every best_f1 source keeps 39 of 39 coarse candidates, and every source keeps at least one non-baseline
+     candidate.
+   - Its first run on the unscaled keys failed (B1, B2): `graft_pool_check_train.txt`.
+2. **R — E re-score bit-identity on worker ABI 34** (specified, not run: it scores VAL and TEST). Re-score the three stored best_f1 winners on the deployed
    worker with no search (as `logs/ids/ids86/e_rescore_abi34.txt`). VAL `margin_val_cal` F1 must equal 92.759 /
    92.466 / 92.655; the stored TEST cells must equal F1 92.893 / 92.541 / 92.775 and FPR 3.897 / 2.962 / 3.622; the
    winners loaded by `ids_graft_source_flow` must have the stored genome hashes (27572f9b…, 350bd061…, fc599772…;
    already confirmed read-only by check P's loader). This matters more than on IDS-86: the hosts were flown on
    ABI 29 with **mixed 32–34-bit clusters**, a code path the IDS-86 re-score (uniform 80b) did not cover.
-3. **D — graft dry run on TRAIN CV.** The `scripts/ids86_graft_dry_run.py` pattern on 7600-7602 (TRAIN 5-fold CV
-   only; VAL dropped, TEST replaced by two TRAIN rows): it must complete for every source with no refusal, print
-   per-fold pool sizes, and report each source's pick. Note: that script reads `params["fitness_aggregation"]`, absent
-   on these hosts; the IDS-87 run needs `.get(..., default)`. ~1 min GPU per host; run at worker idle.
-4. **V — graft-path parity on VAL** (as IDS-86 §4.2, `scripts/ids86_graft_parity_val.py`): one candidate of the
-   resolved ladder on the 3 hosts, production in-cluster graft vs the separate-group combination, within float
-   tolerance. Unlike IDS-86 the candidate cannot be "the VAL knee" (there is none on unswt): use the first coarse
-   non-baseline candidate of the resolved schedule, fixed in the freezing commit.
+3. **D — the full IDS-87 procedure on TRAIN CV. Status 01/12: RUN, completes for every source with no refusal.**
+   - Script: `scripts/ids87_graft_dry_run.py`, on the B1-a/B2-a branch code, for the G arm and every source.
+     VAL is dropped and TEST is replaced by two TRAIN rows.
+   - Output: `logs/ids/ids87/check_d_dry_run_G_{7600,7601,7602}.txt`. It took 82 s, 195 s and 86 s (run alongside
+     the worker; results do not depend on load).
+   - Per-fold pool sizes are S 49–54 and T 52–53.
+   - B2-a skipped 31/39 coarse candidates (14/43 fine) on the small-cluster sources and graded the rest.
+
+   | host | best_f1 source | CV F1 base | best graft candidate (CV F1, CV FPR) | pick |
+   |---|---|---|---|---|
+   | 7600 | 27572f9b… | 94.151, FPR 8.916 | S45q16 (94.135, 8.759) — 0/39 above base | **baseline** |
+   | 7601 | 350bd061… | 94.165, FPR 9.946 | S45q16 (94.168, 9.887) — 1/39 above base, within one SE | **baseline** |
+   | 7602 | fc599772… | 94.210, FPR 9.727 | S45q16 T24q32 (94.198, 9.637) — 0/39 above base | **baseline** |
+
+   - These are TRAIN CV numbers that drive the selection, not results.
+   - Non-reporting sources picked baseline, except 7600 best_ce (S37q16) and 7601 best_ce (S43q48 T24q32).
+   - Consequence: see the box under Status.
+4. **V — graft-path parity on VAL** (as IDS-86 §4.2, `scripts/ids86_graft_parity_val.py`).
+   - Production in-cluster graft vs the separate-group combination, on the 3 hosts, within float tolerance.
+   - The candidate is fixed here, because unswt has no VAL knee: **S22q16** (the first non-baseline candidate in
+     tie order).
+   - Specified, not run. It scores VAL, so it runs after the freeze, on the deployed code.
+   - Because every graft neuron is ≤ 64 bits, this is the IDS-83-free path.
+6. **C — the B1-a/B2-a code leaves IDS-86 unchanged (code regression, TRAIN only). Status 01/12: see below.**
+   - Unit and e2e tests: `tests/test_ids_graft_unit.py`, `tests/test_ids_graft_e2e.py` (57 pass).
+     - B2-a skips without refusing, and is a no-op when every cluster is larger (same candidates, same order, same
+       pick).
+     - `ids_graft_fine_step_w` resolves and steps W by 2 while q keeps 8.
+     - An unset `fine_step_w` leaves the settings dict unchanged.
+   - Static check `scripts/ids87_ids86_regression.py static` → `logs/ids/ids87/ids86_regression_static.txt`: **PASS**.
+     - For every completed IDS-86 graft flow (7645–7652), the new code's settings dict equals the settings stored
+       in its resume partials (27 of 27).
+     - The smallest cluster over every source population (234 or 242) is above the largest Σq (188), so B2-a is a
+       no-op there.
+   - Knee dry run on 7591–7593 with the new code vs the ABI-33 logs, and the full frozen procedure of 7645
+     re-run with the new code vs its stored partials (`ids86_regression_knee_*.txt`,
+     `ids86_regression_full_7645.txt`):
+     - knee on 7591, 7592 and 7593: **IDENTICAL** (pools, per-fold pool sizes, every CV metric, every pick);
+     - full 7645: RUNNING at commit time (its line is added when it lands).
 5. **L — overlap audit (information, not a gate).** Count unswt TEST rows whose feature vectors also occur in the
    unswr rows read by the IDS-85/86/86b analyses (hash join on raw features; no label, no prediction, no score). It
    sizes the §8 leakage; it does not change the protocol.
@@ -254,12 +297,33 @@ CV-FPR bound (§2) makes baseline picks likelier than on unswr.
 
 ## 6. Stop / extend
 
-No flow is stopped (IDS is never stopped); "stop" means the readout closes. Readout order: B1/B2 resolved and frozen
-→ checks P, R, D, V → the 9 graft flows complete, each TEST cell read once → the n = 3 decision. Extension to n = 5
+No flow is stopped (IDS is never stopped); "stop" means the readout closes. Extension to n = 5
 happens only under EXTEND, with this procedure unchanged and no unswt-VAL re-tuning in between.
 
-**Order relative to IDS-86.** IDS-86 (unswr) is still flying (7652 running, 7653-7655 queued on 01/12) and
-undecided. Recommendation: post IDS-87 only after IDS-86's n = 5 decision; if IDS-86 is NOT ADOPT, IDS-87 is moot.
+**Order relative to IDS-86.** Luiz ADOPTED G on 01/12. IDS-86 continues to n = 5 for the paper only, and IDS-87
+does not wait for it.
+
+**Deploy (B1-a/B2-a code).** The worker spawns one `flow_runner` per flow from the main-tree editable install, so a
+main-tree edit would reach the next IDS-86 flow mid-cohort. The code therefore lives on branch
+`ids87-graft-transfer` (worktree `.claude/worktrees/ids87-graft`) and lands only at a worker-idle point.
+- Idle means no running or queued flow and no flow_runner process, on two polls 120 s apart.
+- At 01/12 the earliest such point is after the IDS-86 queue drains. 7654 and 7655 are full E + GA + graft flows,
+  about 11 h each on unswr, so that is about 02/12 evening (my estimate, not measured), later if the IDS-86
+  r20424/25 controls are queued first.
+- `scripts/ids87_deploy_waiter.sh` (detached) waits for idle, re-runs the graft suites, merges the branch into the
+  main tree, and restarts the worker through `scripts/worker_swap.py --auto-detect-running`. No flow is running at
+  that point, so nothing is interrupted.
+- It then verifies the new worker and `KNOWN_PARAMS`, validates the 9 bodies (dry run) and pushes.
+- Log: `logs/ids/ids87_deploy.log`, with `!!` on any failure.
+- It never posts a flow.
+
+Readout order:
+1. freeze;
+2. deploy DONE;
+3. checks R and V;
+4. Luiz posts the 9 flows;
+5. each TEST cell is read once;
+6. the n = 3 decision.
 
 ## 7. What will NOT be claimed
 
@@ -299,7 +363,11 @@ paper claim rather than an internal lever.
 **Selection on CV is a best-of-many on TRAIN**; it inflates only the pick's CV score, which is never reported.
 TEST stays a single read of the refit.
 
-**Validation of the bodies (01/12, `python scripts/ids87_queue_graft_flows.py --quiet`):** 9 bodies, 9 validated —
-KNOWN_PARAMS (no unknown key), `check_graft_phase` at ABI 34 (one `graft` phase, last and only, with
-`ids_graft_source_flow`; ABI-32 guard passes), and a zero non-`ids_graft_*` diff against each source flow. This is
-ingestion-level only: B1 and B2 fail at run time, which ingestion does not see.
+**Validation of the bodies (01/12, branch code, `python scripts/ids87_queue_graft_flows.py --quiet`):** 9 bodies,
+9 validated:
+- `KNOWN_PARAMS` (no unknown key; `ids_graft_fine_step_w` is registered on the branch);
+- `check_graft_phase` at ABI 34 (one `graft` phase, last and only, with `ids_graft_source_flow`);
+- no non-`ids_graft_*` diff against each source flow.
+
+Checks P and D (§4) add the run-time side that ingestion cannot see. On the main tree, the same validation passes
+only after the deploy merges the branch (the waiter re-runs it).
