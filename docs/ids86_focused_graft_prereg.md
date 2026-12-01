@@ -241,3 +241,19 @@ Luiz's 22/11 rule (no VAL in genome selection or stopping). r20424+ are clean ei
 
 **Selection on CV is a best-of-about-87 on TRAIN.** It inflates only the CV score of the pick, which is never
 reported. TEST stays a single, untouched read of the refit.
+
+## Amendment 1 (30/11/2026, before any flow and before any TEST read)
+
+Raised by the scoped pre-deploy review of branch `ids86-graft-phase`.
+
+1. **Focused-neuron draw seed.** The code (`focused_graft.py` `_draw`) uses
+   `default_rng([seed, hash(G), s, c, j, W_s])`, where `c` is the cluster index and `j` is the neuron index within
+   stratum `s` of that cluster. The frozen text above omitted `c`. Without it, both clusters would draw identical focused
+   neurons, so the code's formula is the intended one and **replaces** the line
+   `rng_c = default_rng([seed, hash(G), s, i, W_s])`. The victim draw is unchanged.
+2. **Refusal added (commit 398a152e).** The graft is refused when `undersample_majority=true`, because
+   `train_fold_rows` indexes Rust's undersampled matrix and the per-fold pools would leak. None of the hosts
+   (7591–7593, r20424–25) use undersampling.
+
+Nothing else changes: arms, seeds, n, metric, FPR cap, decision rule, and the procedure (`one_se`, `coarse_fine`,
+`fpr_margin` 0.033 pp).
