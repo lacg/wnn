@@ -92,7 +92,8 @@ build()
 	ARGV="${flown//$old/$new} "; ARGV="${ARGV/--steps $BASE_STEPS /--steps $((h * 1000)) }"; ARGV="${ARGV% }"
 	ndel=$(diff <(echo "$flown" | tr ' ' '\n') <(echo "$ARGV" | tr ' ' '\n') | grep -c '^<')
 	nadd=$(diff <(echo "$flown" | tr ' ' '\n') <(echo "$ARGV" | tr ' ' '\n') | grep -c '^>')
-	[ "$ndel" = 3 ] && [ "$nadd" = 3 ] || abort "h$h s$s: expected exactly 3 moved tokens (2 save paths + --steps value), got -$ndel +$nadd"
+	want=3; [ "$h" = 2 ] && want=2   # h2 = the ABI-76 CONTROL re-fly of the 2 s base (Luiz 01/12): only the 2 save paths move
+	[ "$ndel" = $want ] && [ "$nadd" = $want ] || abort "h$h s$s: expected exactly $want moved tokens (2 save paths [+ --steps value]), got -$ndel +$nadd"
 	echo "$ARGV" | grep -q -- "$UNITS" || abort "h$h s$s: the 35 TEST units changed"
 	echo "$ARGV" | grep -qE -- "--obs-cascade-dhat|--yaw-trim-ff|--refine-fitness" && abort "h$h s$s: a model-free / refine rule is broken"
 	echo "$ARGV" | grep -q -- "--output-mode ctbr " || abort "h$h s$s: not ctbr"
@@ -130,7 +131,7 @@ case "$PTAG" in "+pos-mocap-"????????) ;; *) abort "cells.pos_sensor_tag() for $
 N=0; EST=0
 for e in $QUEUE; do
 	h=${e%%:*}; s=${e##*:}
-	case "$h" in 10|30|60) ;; 120) [ "$ALLOW_120" = 1 ] || abort "h120 is conditional (prereg): set C102Q_ALLOW_120=1 on Luiz's word";; *) abort "bad rung $h (10/30/60, 120 conditional)";; esac
+	case "$h" in 2|10|30|60) ;; 120) [ "$ALLOW_120" = 1 ] || abort "h120 is conditional (prereg): set C102Q_ALLOW_120=1 on Luiz's word";; *) abort "bad rung $h (10/30/60, 120 conditional)";; esac
 	case "$s" in 1|2|3|4|5) ;; *) abort "bad seed $s (paired with l2bnmp_mocap s1-s5)";; esac
 	[ -f $D83/data/${ARM}_mocap_s${s}__all${PTAG}__10s.json ] || abort "the paired base ${ARM}_mocap_s$s has no all-in 10 s $SPEC cache"
 	(cd $D83 && PYTHONPATH=$PP $VENV/bin/python -c "import cells as C; assert C.wnn_tag('$(cid_of $h $s)') == '$(tag_of $h $s)'") || abort "cells.py does not map $(cid_of $h $s)"

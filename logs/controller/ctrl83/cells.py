@@ -352,7 +352,7 @@ EXTRA_WNN = {
 	# the TRAINING episode horizon raised from 2 s (--steps 2000 @ dt 1 ms, the flown base) to H s; read on the same
 	# all-in 10 s under mocap, paired by seed with l2bnmp_mocap sN.
 	**{f"l2bnmp_mocap_h{h}": f"C-S2-d_wposx2_a76_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_h{h}_full_s{{s}}"
-		for h in (10, 30, 60, 120)},
+		for h in (2, 10, 30, 60, 120)},
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
