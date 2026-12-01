@@ -620,6 +620,71 @@ impl IDSCacheWrapper
 		.map_err(pyo3::exceptions::PyValueError::new_err)
 	}
 
+	/// Full-train row indices (into the uploaded train matrix, i.e. the dataset's X_train rows)
+	/// of K-fold part `fold`, in fold order — the partition `evaluate_genomes_kfold_*` trains and
+	/// scores on (worker ABI 33; the IDS focused graft derives each fold's bit pools from the
+	/// OTHER folds' rows only). Refused while `ids_fold_rotation` holds a rotated partition.
+	fn train_fold_rows(&self, fold: usize) -> PyResult<Vec<u32>>
+	{
+		if fold >= self.inner.num_parts()
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err(format!(
+				"fold {fold} >= num_parts {}", self.inner.num_parts()
+			)));
+		}
+		if self.inner.fold_rotated()
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err("train_fold_rows: the partition is rotated (ids_fold_rotation)"));
+		}
+		Ok(self.inner.fold_rows(fold).to_vec())
+	}
+
+	/// The K-fold CV mean with a DIFFERENT genome set per fold (IDS focused graft, worker ABI 33;
+	/// `ids_cache::try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid`). The flats hold
+	/// `len(folds) × num_genomes` genomes, FOLD-MAJOR: genome g of fold `folds[j]` is at index
+	/// `j × num_genomes + g`. Fold j's set is trained on the other folds and scored on `folds[j]`.
+	/// Returns (per-genome mean tuples, per-fold tuples in `folds` order). With the same set in
+	/// every fold the mean is `evaluate_genomes_kfold_mean_hybrid` bit for bit.
+	#[allow(clippy::too_many_arguments)]
+	fn evaluate_genomes_kfold_per_fold_mean_hybrid(
+		&self,
+		py: Python<'_>,
+		genomes_bits_flat: Vec<usize>,
+		genomes_neurons_flat: Vec<usize>,
+		genomes_connections_flat: Vec<i64>,
+		num_genomes: usize,
+		folds: Vec<usize>,
+		empty_value: f32,
+		neuron_sample_rate: f32,
+		rng_seed: u64,
+	) -> PyResult<ids_cache::PerFoldMean>
+	{
+		let clusters = self.inner.num_genome_clusters();
+		validate_folds(&folds, self.inner.num_parts())?;
+		let total = folds.len() * num_genomes;
+		validate_flat_genomes_py(&genomes_bits_flat, &genomes_neurons_flat, &genomes_connections_flat, total, clusters)?;
+		self.neuron_cache_guard(&genomes_bits_flat, &genomes_neurons_flat, &genomes_connections_flat, total, neuron_sample_rate, false)?;
+		py.allow_threads(|| {
+			let per_fold = ids_cache::split_fold_major(
+				&genomes_bits_flat,
+				&genomes_neurons_flat,
+				&genomes_connections_flat,
+				folds.len(),
+				num_genomes * clusters,
+			);
+			ids_cache::try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid(
+				&self.inner,
+				&per_fold,
+				num_genomes,
+				&folds,
+				empty_value,
+				neuron_sample_rate,
+				rng_seed,
+			)
+		})
+		.map_err(pyo3::exceptions::PyValueError::new_err)
+	}
+
 	/// Evaluate genomes with training-time adaptation (*genesis).
 	///
 	/// Returns (ce, acc, f1, adapted_bits, adapted_neurons, adapted_conns,

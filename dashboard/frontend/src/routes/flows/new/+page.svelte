@@ -263,7 +263,7 @@
 			bitwiseMemoryMode = 'QUAD_WEIGHTED'
 			bitwiseNeuronSampleRate = 0.25
 		}
-		else if (templateName === 'ids-binary-2-phase' || templateName === 'ids-binary-5-phase')
+		else if (templateName === 'ids-binary-2-phase' || templateName === 'ids-binary-3-phase-graft' || templateName === 'ids-binary-5-phase')
 		{
 			gaGenerations = 250
 			tsIterations = 250

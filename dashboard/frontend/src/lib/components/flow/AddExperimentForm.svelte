@@ -23,7 +23,7 @@
 
 	// Types that don't need the Optimize radios (Lamarckian uses its own
   // genesis_mode picker instead — see below).
-	$: newPhaseHidesOptimize = ['grid_search', 'lamarckian', 'lambda_sweep'].includes(newPhase.experiment_type)
+	$: newPhaseHidesOptimize = ['grid_search', 'lamarckian', 'lambda_sweep', 'graft'].includes(newPhase.experiment_type)
 </script>
 
 <div class="add-phase-form">
@@ -44,7 +44,7 @@
 						newPhase.optimize_bits = true
 						newPhase.optimize_connections = false
 					}
-					else if (['lamarckian', 'lambda_sweep'].includes(newPhase.experiment_type))
+					else if (['lamarckian', 'lambda_sweep', 'graft'].includes(newPhase.experiment_type))
 					{
 						newPhase.optimize_neurons = false
 						newPhase.optimize_bits = false
@@ -56,6 +56,7 @@
 					<option value="lamarckian">Lamarckian (stats-guided *genesis)</option>
 					<option value="grid_search">Grid Search</option>
 					<option value="lambda_sweep">Lambda Sweep (unigram interpolation)</option>
+					<option value="graft">Focused Graft (IDS, K-fold search; last phase)</option>
 				</select>
 			</div>
 		</div>

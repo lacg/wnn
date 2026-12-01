@@ -435,3 +435,58 @@ def oi_env_enabled(env_value: Optional[str]) -> bool:
 	"""Mirror of ram_core neuron_memory::order_independent_training_enabled():
 	WNN_ORDER_INDEPENDENT_TRAIN is on iff "1" or "true" (any case)."""
 	return env_value is not None and (env_value == "1" or env_value.lower() == "true")
+
+
+# ── IDS-86 focused graft (worker ABI 33) ────────────────────────────────────
+
+GRAFT_PHASE = "graft"
+GRAFT_SOURCE_PHASES = ("grid_search", "ga_", "ts_")
+WIDE_MIXED_MIN_ABI = 32
+
+
+def resolve_graft(params: dict):
+	"""The flow's GraftSettings, or None with ids_graft_strata_map='off' (default: no graft
+	object, no column retention, no RNG draw). Refusals are ValueErrors (graft_settings.py)."""
+	from wnn.ram.experiments.graft_settings import GraftSettings
+	return GraftSettings.from_params(params)
+
+
+def check_graft_phase(params: dict, phase_types: list, installed_abi: Optional[int]) -> None:
+	"""Ingestion refusals that need the phase list and the wheel (design §5): a graft phase
+	iff the map is on; exactly one, last; with ids_graft_source_flow it is the ONLY phase,
+	otherwise a grid / GA / TS phase precedes it; and the ABI-32 guard over the candidate set."""
+	g = resolve_graft(params)
+	grafts = [i for i, p in enumerate(phase_types) if p == GRAFT_PHASE]
+	if g is None:
+		if grafts:
+			raise ValueError("a 'graft' phase needs ids_graft_strata_map='strata_v1'")
+		return
+	if len(grafts) != 1 or grafts[0] != len(phase_types) - 1:
+		raise ValueError(f"ids_graft_* needs exactly one 'graft' phase, last (phases: {phase_types})")
+	_check_graft_sources(g, phase_types)
+	_check_graft_abi(g, params, installed_abi)
+
+
+def _check_graft_sources(g, phase_types: list) -> None:
+	before = phase_types[:-1]
+	if g.source_flow is not None and before:
+		raise ValueError(f"ids_graft_source_flow={g.source_flow}: the flow holds ONLY the graft phase (got {phase_types})")
+	if g.source_flow is None and not any(p.startswith(GRAFT_SOURCE_PHASES) for p in before):
+		raise ValueError(f"a 'graft' phase needs a grid / GA / TS phase before it (or ids_graft_source_flow); phases: {phase_types}")
+
+
+def graft_mixes_wide(widths, min_bits: int, max_bits: int) -> bool:
+	"""True when some candidate genome could mix widths in a cluster whose widest neuron is
+	> 64 bits: the host's widths span [min_bits, max_bits]; a graft of width W != the host's
+	width mixes (W = 48 into an 80-bit host included)."""
+	mixed = min_bits != max_bits or any(w != max_bits for w in widths)
+	return mixed and max([max_bits, *widths]) > 64
+
+
+def _check_graft_abi(g, params: dict, installed_abi: Optional[int]) -> None:
+	min_bits = int(params.get("min_bits", IDS_DEFAULT_MIN_BITS))
+	max_bits = int(params.get("max_bits", IDS_DEFAULT_MAX_BITS))
+	if graft_mixes_wide(g.all_widths, min_bits, max_bits) and (installed_abi is None or installed_abi < WIDE_MIXED_MIN_ABI):
+		raise ValueError(
+			f"graft widths {list(g.all_widths)} mix with {min_bits}-{max_bits}b hosts above 64 bits; worker ABI "
+			f"{installed_abi} scores that wrongly (IDS-83 fix needs ABI >= {WIDE_MIXED_MIN_ABI}). Refused, not dropped.")

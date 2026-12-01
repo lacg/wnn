@@ -65,6 +65,11 @@ class OptimizerResult(Generic[T]):
 	final_accuracy: Optional[float] = None
 	# Threshold continuity: pass to next phase (no hardcoded phase_index jumps)
 	final_threshold: Optional[float] = None
+	# IDS-86 focused graft: the after-graft test selection, label-preserving —
+	# [(genome, GenomeType, metrics)] in _select_test_genomes' shape. None = select by bests().
+	typed_selection: Optional[list] = None
+	# Phase provenance a strategy reports (the graft's CV tables / pools / winners).
+	provenance: Optional[dict] = None
 
 	def __repr__(self) -> str:
 		stop_str = f", stop={self.stop_reason.name}" if self.stop_reason else ""

@@ -1,0 +1,111 @@
+"""GraftStrataMap: the versioned per-dataset strata map of the IDS focused graft (IDS-86).
+
+A map file (`graft_strata/<version>/<dataset>.json`) names the anchor features and the
+strata. Each stratum has a raw-column rule (column -> allowed values), a positive attack
+category, the negative class ("benign" = binary label 0) and the feature sets its separating
+bits are fitted on. Strata are read on TRAIN only, from the raw columns the loader retained
+(`IDSDataset.train_columns`). See docs/ids_focused_graft_phase_design.md §2.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+STRATA_ROOT = Path(__file__).parent / "graft_strata"
+
+
+@dataclass(frozen=True)
+class GraftStratum:
+	"""One stratum of the map (tightly coupled to GraftStrataMap)."""
+	name: str
+	rule: tuple[tuple[str, tuple], ...]
+	positive: str
+	negative: str
+	feature_sets: tuple[tuple[str, ...], ...]
+
+
+class GraftStrataMap:
+	"""A loaded, validated strata map. Domain logic only: which TRAIN rows are in a stratum,
+	which rows are its positives / negatives, and which encoded bits are the anchors."""
+
+	def __init__(self, version: str, dataset_name: str, anchor_features: tuple[str, ...],
+			strata: tuple[GraftStratum, ...], path: Path):
+		self.version = version
+		self.dataset_name = dataset_name
+		self.anchor_features = anchor_features
+		self.strata = strata
+		self.path = path
+
+	@classmethod
+	def load(cls, version: str, dataset_name: str, names: tuple[str, ...] | None = None) -> "GraftStrataMap":
+		"""The map file of (version, dataset), restricted to `names` (map order kept)."""
+		path = STRATA_ROOT / version / f"{dataset_name}.json"
+		if not path.is_file():
+			raise ValueError(f"ids_graft_strata_map={version!r}: no map for dataset {dataset_name!r} ({path})")
+		raw = json.loads(path.read_text())
+		strata = tuple(cls._stratum(s) for s in raw["strata"])
+		return cls(version, dataset_name, tuple(raw["anchor_features"]), cls._restrict(strata, names), path)
+
+	@staticmethod
+	def _stratum(raw: dict) -> GraftStratum:
+		if raw.get("negative") != "benign":
+			raise ValueError(f"stratum {raw.get('name')!r}: negative must be 'benign', got {raw.get('negative')!r}")
+		rule = tuple((col, tuple(vals)) for col, vals in raw["rule"].items())
+		sets = tuple(tuple(fs) for fs in raw["feature_sets"])
+		return GraftStratum(raw["name"], rule, raw["positive"], raw["negative"], sets)
+
+	@staticmethod
+	def _restrict(strata: tuple[GraftStratum, ...], names: tuple[str, ...] | None) -> tuple[GraftStratum, ...]:
+		if names is None:
+			return strata
+		known = [s.name for s in strata]
+		unknown = [n for n in names if n not in known]
+		if unknown or len(set(names)) != len(names):
+			raise ValueError(f"ids_graft_strata {list(names)}: unknown or repeated names (map has {known})")
+		return tuple(s for s in strata if s.name in names)
+
+	@property
+	def names(self) -> tuple[str, ...]:
+		return tuple(s.name for s in self.strata)
+
+	def rule_columns(self) -> tuple[str, ...]:
+		"""The raw TRAIN columns the strata rules read (what the loader must retain)."""
+		return tuple(sorted({col for s in self.strata for col, _ in s.rule}))
+
+	def check_dataset(self, dataset) -> None:
+		"""Refuse a dataset this map cannot be read on (unknown category / missing columns)."""
+		for s in self.strata:
+			if s.positive not in list(dataset.category_names):
+				raise ValueError(f"stratum {s.name}: unknown positive category {s.positive!r}")
+		cols = dataset.train_columns or {}
+		missing = [c for c in self.rule_columns() if c not in cols]
+		if missing:
+			raise ValueError(f"graft strata map needs the retained TRAIN columns {missing}")
+
+	def member_mask(self, dataset, k: int) -> np.ndarray:
+		"""TRAIN rows in stratum k (the raw-column rule, every condition ANDed)."""
+		cols = dataset.train_columns
+		mask = np.ones(len(dataset.y_train_binary), dtype=bool)
+		for col, allowed in self.strata[k].rule:
+			mask &= np.isin(cols[col], np.asarray(allowed))
+		return mask
+
+	def label_masks(self, dataset, k: int) -> tuple[np.ndarray, np.ndarray]:
+		"""(positive, negative) TRAIN rows of stratum k's contrast, before the stratum rule."""
+		pos_idx = list(dataset.category_names).index(self.strata[k].positive)
+		return np.asarray(dataset.y_train_multi) == pos_idx, np.asarray(dataset.y_train_binary) == 0
+
+	def anchor_bits(self, encoder) -> tuple[int, ...]:
+		"""Every encoded bit of the anchor features, sorted."""
+		ranges = encoder.feature_bit_ranges()
+		missing = [f for f in self.anchor_features if f not in ranges]
+		if missing:
+			raise ValueError(f"graft anchors {missing} are not encoded features")
+		return tuple(sorted(b for f in self.anchor_features for b in range(*ranges[f])))
+
+	def provenance(self) -> str:
+		return f"map={self.version}/{self.path.name} strata={list(self.names)} anchors={list(self.anchor_features)}"

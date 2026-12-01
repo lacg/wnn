@@ -124,13 +124,21 @@ fn input_bit(ex_base: u32, conn: i32) -> bool {
 // wnn_compute_address_u64: raw MSB-first integer up to 64 bits; above that the
 // splitmix chain over 64-slot words (slot i at bit 63 - i%64), seeded with
 // 0x9E3779B97F4A7C15 ^ bits.
-fn compute_address(ex_base: u32, conn_base: u32, bits: u32) -> vec2<u32> {
+// Leading -1 prefix-pad slots are stripped first when the width exceeds 64
+// (30/11/2026, twin of neuron_memory.rs address_over): a name depends only on
+// the neuron's own tuple.
+fn compute_address(ex_base: u32, conn_base: u32, group_bits: u32) -> vec2<u32> {
+	var pad = 0u;
+	if (group_bits > 64u) {
+		while (pad < group_bits && connections[conn_base + pad] < 0) { pad = pad + 1u; }
+	}
+	let bits = group_bits - pad;
 	let wide = bits > 64u;
 	var acc = vec2<u32>(0u, 0u);
 	var word = vec2<u32>(0u, 0u);
 	if (wide) { acc = vec2<u32>(0x7f4a7c15u ^ bits, 0x9e3779b9u); }
 	for (var i = 0u; i < bits; i = i + 1u) {
-		let bit = input_bit(ex_base, connections[conn_base + i]);
+		let bit = input_bit(ex_base, connections[conn_base + pad + i]);
 		if (!wide) {
 			if (bit) { acc = acc | u64_bit(bits - 1u - i); }
 		} else {

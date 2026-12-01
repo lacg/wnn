@@ -814,6 +814,51 @@ class IDSEvaluator(BaseEvaluator):
 			)
 		return value
 
+	# ------------------------------------------------------------------ IDS-86 focused graft
+
+	focused_graft = None
+	graft_selector = None
+	graft_settings = None
+
+	def set_focused_graft(self, graft, selector, settings) -> None:
+		"""The flow's FocusedGraft + SeparatingBitSelector + GraftSettings (graft phase only)."""
+		if self._cache is None:
+			raise ValueError("the focused graft needs the in-memory IDS cache (not streaming)")
+		self.focused_graft, self.graft_selector, self.graft_settings = graft, selector, settings
+
+	@property
+	def k_folds(self) -> int:
+		return self._k_folds
+
+	@property
+	def num_train_rows(self) -> int:
+		return self._kfold_n_train
+
+	def train_fold_rows(self, fold: int) -> np.ndarray:
+		"""TRAIN row indices of K-fold part `fold` — the Rust trainer's own partition (worker ABI
+		33). NOT get_fold_indices, which is a separate permutation the in-memory path never uses."""
+		return np.asarray(self._cache.train_fold_rows(fold), dtype=np.int64)
+
+	def fold_training_rows(self, fold: int) -> np.ndarray:
+		"""The rows fold `fold`'s genome trains on: every other part, sorted."""
+		return np.sort(np.concatenate([self.train_fold_rows(j) for j in range(self._k_folds) if j != fold]))
+
+	def evaluate_per_fold_mean(self, fold_sets: list) -> list:
+		"""K-fold CV of a DIFFERENT genome per fold (GraftFoldGenomes): fold k's genome trains on
+		the other folds and is scored on fold k, in Rust; returns per set (mean IDSMetrics,
+		[per-fold IDSMetrics]) — ONE averaging implementation (worker ABI 33)."""
+		if not fold_sets:
+			return []
+		folds = list(fold_sets[0].folds)
+		if any(list(f.folds) != folds for f in fold_sets):
+			raise ValueError("every GraftFoldGenomes must cover the same folds")
+		batch = [fs.genomes[j] for j in range(len(folds)) for fs in fold_sets]  # fold-major
+		bits, neurons, conns = self._flatten_genomes(batch)
+		mean, per_fold = self._cache.evaluate_genomes_kfold_per_fold_mean_hybrid(
+			bits, neurons, conns, len(fold_sets), folds, self._empty_value, self._neuron_sample_rate, 0)
+		as_metrics = lambda t: IDSMetrics(ce=t[0], acc=t[1], f1=t[2], fpr=t[3], threshold=t[4], eval_time_ms=int(t[5]))
+		return [(as_metrics(mean[g]), [as_metrics(per_fold[j][g]) for j in range(len(folds))]) for g in range(len(fold_sets))]
+
 	def set_receptive_fields(self, rf) -> None:
 		"""ids_receptive_fields="family" (ABI 27): the GA / TS / genesis search
 		re-projects every genome it makes onto `rf` (a ReceptiveFields over THIS

@@ -602,6 +602,7 @@
 				if (!phaseType) return 'ga'
 				if (phaseType === 'grid_search') return 'grid_search'
 				if (phaseType === 'lambda_sweep') return 'lambda_sweep'
+				if (phaseType === 'graft') return 'graft'
 				if (['neurogenesis', 'synaptogenesis', 'axonogenesis'].includes(phaseType)) return phaseType
 				if (phaseType.startsWith('ts')) return 'ts'
 				return 'ga'

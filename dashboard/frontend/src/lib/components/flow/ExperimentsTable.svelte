@@ -92,15 +92,16 @@
 				{@const canEdit = canEditExperiment(i)}
 				{@const isGridSearch = exp.phase_type === 'grid_search'}
 				{@const isAdapt = ['neurogenesis', 'synaptogenesis', 'axonogenesis'].includes(exp.phase_type ?? '')}
-				{@const expType = isGridSearch ? 'GRID' : isAdapt ? exp.phase_type?.toUpperCase()?.slice(0, 5) ?? '—' : exp.phase_type?.startsWith('ga') ? 'GA' : exp.phase_type?.startsWith('ts') ? 'TS' : '—'}
-				{@const optimizeTarget = isGridSearch ? '' : isAdapt ? '' : exp.phase_type?.includes('bits') ? 'Bits' : exp.phase_type?.includes('neurons') ? 'Neurons' : exp.phase_type?.includes('connections') ? 'Conn' : '—'}
+				{@const isGraft = exp.phase_type === 'graft'}
+				{@const expType = isGridSearch ? 'GRID' : isGraft ? 'GRAFT' : isAdapt ? exp.phase_type?.toUpperCase()?.slice(0, 5) ?? '—' : exp.phase_type?.startsWith('ga') ? 'GA' : exp.phase_type?.startsWith('ts') ? 'TS' : '—'}
+				{@const optimizeTarget = isGridSearch || isGraft ? '' : isAdapt ? '' : exp.phase_type?.includes('bits') ? 'Bits' : exp.phase_type?.includes('neurons') ? 'Neurons' : exp.phase_type?.includes('connections') ? 'Conn' : '—'}
 				{@const expLink = getExperimentLink(exp)}
-				{@const phaseGroup = isGridSearch ? 'grid' : (exp.phase_type?.includes('neuron') || exp.phase_type === 'neurogenesis') ? 'neurons' : (exp.phase_type?.includes('bits') || exp.phase_type === 'synaptogenesis') ? 'bits' : (exp.phase_type?.includes('connection') || exp.phase_type === 'axonogenesis') ? 'connections' : 'other'}
+				{@const phaseGroup = isGridSearch ? 'grid' : isGraft ? 'graft' : (exp.phase_type?.includes('neuron') || exp.phase_type === 'neurogenesis') ? 'neurons' : (exp.phase_type?.includes('bits') || exp.phase_type === 'synaptogenesis') ? 'bits' : (exp.phase_type?.includes('connection') || exp.phase_type === 'axonogenesis') ? 'connections' : 'other'}
 				{@const prevExp = i > 0 ? displayExperiments[i - 1] : null}
-				{@const prevGroup = prevExp ? (prevExp.phase_type === 'grid_search' ? 'grid' : (prevExp.phase_type?.includes('neuron') || prevExp.phase_type === 'neurogenesis') ? 'neurons' : (prevExp.phase_type?.includes('bits') || prevExp.phase_type === 'synaptogenesis') ? 'bits' : (prevExp.phase_type?.includes('connection') || prevExp.phase_type === 'axonogenesis') ? 'connections' : 'other') : null}
+				{@const prevGroup = prevExp ? (prevExp.phase_type === 'grid_search' ? 'grid' : prevExp.phase_type === 'graft' ? 'graft' : (prevExp.phase_type?.includes('neuron') || prevExp.phase_type === 'neurogenesis') ? 'neurons' : (prevExp.phase_type?.includes('bits') || prevExp.phase_type === 'synaptogenesis') ? 'bits' : (prevExp.phase_type?.includes('connection') || prevExp.phase_type === 'axonogenesis') ? 'connections' : 'other') : null}
 				{@const showDivider = i > 0 && phaseGroup !== prevGroup}
 				{#if showDivider}
-					<tr class="phase-divider"><td colspan="9"><div class="divider-line"><span class="divider-label">{phaseGroup === 'neurons' ? 'Neurons' : phaseGroup === 'bits' ? 'Bits' : phaseGroup === 'connections' ? 'Connections' : phaseGroup}</span></div></td></tr>
+					<tr class="phase-divider"><td colspan="9"><div class="divider-line"><span class="divider-label">{phaseGroup === 'neurons' ? 'Neurons' : phaseGroup === 'bits' ? 'Bits' : phaseGroup === 'connections' ? 'Connections' : phaseGroup === 'graft' ? 'Graft' : phaseGroup}</span></div></td></tr>
 				{/if}
 				<tr class:row-running={isRunning} class:row-completed={isCompleted} class:row-pending={isPending}>
 					<td class="col-reorder">
@@ -125,11 +126,11 @@
 						</a>
 					</td>
 					<td class="col-type">
-						<span class="type-badge" class:type-ga={expType === 'GA'} class:type-ts={expType === 'TS'} class:type-grid={isGridSearch} class:type-adapt={isAdapt}>{expType}</span>
+						<span class="type-badge" class:type-ga={expType === 'GA'} class:type-ts={expType === 'TS'} class:type-grid={isGridSearch} class:type-adapt={isAdapt} class:type-graft={isGraft}>{expType}</span>
 						{#if optimizeTarget}<span class="target-badge">{optimizeTarget}</span>{/if}
 					</td>
 					<td class="col-iters">
-						{#if isPending && canEdit}
+						{#if isPending && canEdit && !isGraft}
 							<input
 								type="number"
 								class="iters-input"
@@ -386,6 +387,11 @@
   .type-badge.type-grid {
     background: rgba(245, 158, 11, 0.15);
     color: var(--accent-yellow, #f59e0b);
+  }
+
+  .type-badge.type-graft {
+    background: rgba(236, 72, 153, 0.15);
+    color: var(--accent-pink, #ec4899);
   }
 
   .type-badge.type-adapt {

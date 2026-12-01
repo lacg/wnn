@@ -123,10 +123,16 @@ fn cpu_scorer_matches_gpu_on_mixed_bits()
 	let sparse = genome(&[14, 10, 14, 12, 14], &[5], &mut rng);
 	let dense = genome(&[10, 6, 10, 8, 10], &[5], &mut rng);
 	let k3 = genome(&[14, 13, 14, 14, 9, 14, 10, 8, 10], &[3, 3, 3], &mut rng);
+	// Group max > 64 bits (30/11/2026): padded names are stripped of their pad
+	// on the GPU (common.metal) exactly as on the CPU (address_over).
+	let wide = genome(&[80, 160, 80, 160], &[4], &mut rng);
+	let wide_narrow = genome(&[48, 100, 14, 100], &[4], &mut rng);
 	for mode in ALL_MODES
 	{
 		assert_cpu_matches_gpu(&train(&sparse, &binary, mode), &binary, mode, "sparse mixed");
 		assert_cpu_matches_gpu(&train(&dense, &binary, mode), &binary, mode, "dense mixed");
 		assert_cpu_matches_gpu(&train(&k3, &multi, mode), &multi, mode, "K=3 mixed");
+		assert_cpu_matches_gpu(&train(&wide, &binary, mode), &binary, mode, "80+160 mixed");
+		assert_cpu_matches_gpu(&train(&wide_narrow, &binary, mode), &binary, mode, "48+100+14 mixed");
 	}
 }

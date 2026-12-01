@@ -335,6 +335,9 @@ mod streamer_parity_tests;
 // CPU scorers skip the -1 prefix-pad connections like the GPU kernels (12/10/2026).
 #[cfg(all(test, target_os = "macos"))]
 mod mixed_bits_scorer_tests;
+// Mixed widths with a >64b neuron: padded wide names = the neuron's own name (30/11/2026).
+#[cfg(test)]
+mod mixed_width_wide_tests;
 // The multi-cluster GA fitness (CE) path vs the reference scorer (12/10/2026).
 #[cfg(all(test, target_os = "macos"))]
 mod ce_path_tests;
@@ -546,7 +549,27 @@ use pyapi::*;
 /// (neuron_cache/vote_cache_scope.rs). OFF (default) never enters the module: every
 /// flag-off path is bit-identical to ABI 30. Bumped so a Python tree that sends
 /// ids_neuron_cache cannot run on a wheel without the method.
-pub const ABI_VERSION: u32 = 31;
+/// 32 (30/11/2026, mixed-width wide naming): no surface change — a RESULTS change.
+/// A neuron's address name now depends only on its OWN tuple: the -1 prefix-pad
+/// of a mixed-width group is stripped before naming (ram_core address_over +
+/// common.metal wnn_compute_address_u64 + sparse_forward.wgsl). Since ABI 12
+/// (29/08/2026 wide hash) a cluster whose max width exceeded 64 bits scored every
+/// narrower neuron under the GROUP-width hash of its padded tuple, a name no
+/// trainer wrote, so those neurons read the miss cell (80b+160b scored like the
+/// 160b part alone). Changes results ONLY for genomes mixing widths inside a
+/// cluster whose max is > 64 bits; fixed-width and all-<=64b genomes are
+/// bit-identical to ABI 31 (mixed_width_wide_tests + the ids81 pin). Bumped so a
+/// GA checkpoint evolved under the old scorer is refused on resume
+/// (worker_abi_guard) instead of continuing on a different fitness.
+/// 33 (30/11/2026, IDS-86 focused graft): additive — IDSCacheWrapper.
+/// evaluate_genomes_kfold_per_fold_mean_hybrid (a different genome set per fold; the
+/// shared-genome K-fold mean is now its special case, pinned bit for bit) and
+/// IDSCacheWrapper.train_fold_rows (the K-fold partition's row indices), plus
+/// fitness_gated_bounds_combine (the ram_core viability gate with bounds only, any base
+/// combine incl. desirability) and fitness_parsimony_select (one_se / one_sd / argmax).
+/// Every pre-33 path is bit-identical. Bumped so a Python tree with a graft phase cannot
+/// run on a wheel without the methods.
+pub const ABI_VERSION: u32 = 33;
 
 #[pymodule]
 fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>
@@ -570,6 +593,9 @@ fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(fitness_combine, m)?)?;
 	// Desirability combine (ram_core::fitness, ABI 8) — see pyapi/general.rs.
 	m.add_function(wrap_pyfunction!(desirability_fitness_combine, m)?)?;
+	// IDS-86 focused graft (ABI 33): bounds-only viability gate + parsimony rule (ram_core).
+	m.add_function(wrap_pyfunction!(fitness_gated_bounds_combine, m)?)?;
+	m.add_function(wrap_pyfunction!(fitness_parsimony_select, m)?)?;
 	// New batch prediction functions
 	// Exact probs acceleration (bit-encoded - deprecated, slow due to export)
 	// Exact probs acceleration (word-based - FAST, no export overhead)

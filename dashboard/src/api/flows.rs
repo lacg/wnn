@@ -389,6 +389,7 @@ pub(crate) async fn add_experiment_to_flow(
 		{
 			ExperimentType::GridSearch => "grid_search".to_string(),
 			ExperimentType::LambdaSweep => "lambda_sweep".to_string(),
+			ExperimentType::Graft => "graft".to_string(),
 			_ =>
 			{
 				let exp_type = match exp_spec.experiment_type
@@ -398,7 +399,10 @@ pub(crate) async fn add_experiment_to_flow(
 					ExperimentType::Neurogenesis => "neurogenesis",
 					ExperimentType::Synaptogenesis => "synaptogenesis",
 					ExperimentType::Axonogenesis => "axonogenesis",
-					ExperimentType::GridSearch | ExperimentType::LambdaSweep => unreachable!(),
+					ExperimentType::GridSearch | ExperimentType::LambdaSweep | ExperimentType::Graft =>
+					{
+						unreachable!()
+					}
 				};
 				format!("{}_{}", exp_type, opt_target)
 			}
@@ -415,9 +419,9 @@ pub(crate) async fn add_experiment_to_flow(
 		.or_else(|| {
 			match exp_spec.experiment_type
 			{
-				ExperimentType::GridSearch | ExperimentType::LambdaSweep =>
+				ExperimentType::GridSearch | ExperimentType::LambdaSweep | ExperimentType::Graft =>
 				{
-					Some(1) // Grid search / lambda sweep is a single step
+					Some(1) // Grid search / lambda sweep / graft is a single step
 				}
 				ExperimentType::Ga => flow
 					.config
@@ -548,5 +552,136 @@ pub(crate) async fn reorder_flow_experiments(
 			Json(serde_json::json!({"error": e.to_string()})),
 		)
 			.into_response(),
+	}
+}
+
+#[cfg(test)]
+mod graft_phase_tests
+{
+	use super::*;
+
+	async fn test_state(tag: &str) -> Arc<AppState>
+	{
+		let path = std::env::temp_dir().join(format!("wnn_graft_{}_{}.db", tag, std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let db = crate::db::init_db(&format!("sqlite://{}?mode=rwc", path.display()))
+			.await
+			.expect("init_db");
+		let (ws_tx, _) = broadcast::channel(16);
+		Arc::new(AppState {
+			db,
+			ws_tx,
+			current_log_path: RwLock::new(None),
+			live_progress: std::sync::Mutex::new(std::collections::HashMap::new()),
+		})
+	}
+
+	/// docs/ids_focused_graft_phase_design.md §6 body, with `experiments` at
+	/// the TOP level (nested inside `config` it is rejected — Rule 2 guard).
+	fn section6_body() -> serde_json::Value
+	{
+		serde_json::json!({
+			"name": "unswr E + graft search S{80..160/8}x{0,16,32,64,100} T{80}x{0,32,64} one_se s1",
+			"config": {
+				"params": {
+					"architecture_type": "ids", "ids_dataset": "unsw-nb15", "ids_split": "random_3way", "seed": 20421,
+					"ids_graft_strata_map": "strata_v1", "ids_graft_strata": ["S", "T"],
+					"ids_graft_widths": [[80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160], [80]],
+					"ids_graft_qs": [[0, 16, 32, 64, 100], [0, 32, 64]],
+					"ids_graft_search": "grid", "ids_graft_select": "one_se",
+					"ids_graft_anchor_bits": 2, "ids_graft_fpr_margin": 0.00033, "ids_graft_pool": "focused"
+				}
+			},
+			"experiments": [
+				{"name": "Grid Search (neurons x bits)", "phase_type": "grid_search", "experiment_type": "grid_search"},
+				{"name": "GA Neurons", "phase_type": "ga_neurons", "experiment_type": "ga"},
+				{"name": "Focused Graft (K-fold search)", "phase_type": "graft", "experiment_type": "graft"}
+			]
+		})
+	}
+
+	async fn post_flow(state: &Arc<AppState>, body: serde_json::Value) -> i64
+	{
+		let req: CreateFlowRequest = serde_json::from_value(body).expect("CreateFlowRequest");
+		let resp = create_flow(State(state.clone()), Json(req)).await.into_response();
+		assert_eq!(resp.status(), StatusCode::CREATED);
+		let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+		let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+		v["id"].as_i64().expect("flow id")
+	}
+
+	fn phases(exps: &[Experiment]) -> Vec<(String, Option<String>, Option<i32>)>
+	{
+		exps.iter().map(|e| (e.name.clone(), e.phase_type.clone(), e.max_iterations)).collect()
+	}
+
+	#[tokio::test]
+	async fn section6_post_creates_three_rows_with_graft_last()
+	{
+		let state = test_state("post").await;
+		let id = post_flow(&state, section6_body()).await;
+		let exps = crate::db::queries::list_flow_experiments(&state.db, id).await.unwrap();
+		assert_eq!(exps.len(), 3);
+		assert_eq!(exps[0].phase_type.as_deref(), Some("grid_search"));
+		assert_eq!(exps[1].phase_type.as_deref(), Some("ga_neurons"));
+		assert_eq!(exps[2].phase_type.as_deref(), Some("graft"));
+		assert_eq!(exps[2].max_iterations, Some(1));
+	}
+
+	/// Without an explicit phase_type, experiment_type "graft" derives phase_type "graft".
+	#[tokio::test]
+	async fn graft_experiment_type_derives_phase_type()
+	{
+		let state = test_state("derive").await;
+		let mut body = section6_body();
+		body["experiments"][2].as_object_mut().unwrap().remove("phase_type");
+		let id = post_flow(&state, body).await;
+		let exps = crate::db::queries::list_flow_experiments(&state.db, id).await.unwrap();
+		assert_eq!(exps[2].phase_type.as_deref(), Some("graft"));
+		assert_eq!(exps[2].max_iterations, Some(1));
+	}
+
+	/// Mirrors duplicateFlow() in routes/flows/[id]/+page.svelte: phase_type
+	/// forwarded verbatim, experiment_type derived from it ('graft' -> 'graft'),
+	/// GA phases carry `generations`. The copy must keep the graft phase.
+	#[tokio::test]
+	async fn duplication_keeps_graft_phase()
+	{
+		let state = test_state("dup").await;
+		let id = post_flow(&state, section6_body()).await;
+		let flow = crate::db::queries::get_flow(&state.db, id).await.unwrap().unwrap();
+		let exps = crate::db::queries::list_flow_experiments(&state.db, id).await.unwrap();
+		let specs: Vec<serde_json::Value> = exps
+			.iter()
+			.map(|e|
+			{
+				let pt = e.phase_type.clone().unwrap_or_default();
+				let et = match pt.as_str()
+				{
+					"grid_search" | "lambda_sweep" | "graft" => pt.clone(),
+					p if p.starts_with("ts") => "ts".to_string(),
+					_ => "ga".to_string(),
+				};
+				let mut params = serde_json::json!({"population_size": 50, "neighbors_per_iter": 50});
+				if et == "ga"
+				{
+					params["generations"] = serde_json::json!(250);
+				}
+				serde_json::json!({
+					"name": e.name, "experiment_type": et, "phase_type": pt,
+					"optimize_neurons": pt.contains("neurons"), "params": params,
+				})
+			})
+			.collect();
+		let dup = serde_json::json!({
+			"name": format!("{} (copy)", flow.name),
+			"config": flow.config,
+			"experiments": specs,
+		});
+		let dup_id = post_flow(&state, dup).await;
+		let dup_exps = crate::db::queries::list_flow_experiments(&state.db, dup_id).await.unwrap();
+		assert_eq!(phases(&dup_exps), phases(&exps));
+		assert_eq!(dup_exps[2].phase_type.as_deref(), Some("graft"));
+		assert_eq!(dup_exps[2].max_iterations, Some(1));
 	}
 }

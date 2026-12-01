@@ -47,6 +47,7 @@ class LoadSpec:
 	feature_ranking: str = "legacy"    # IDS-53 (ids_feature_ranking): "legacy" | "train_only"
 	cut_method: str = "quantile"       # IDS-70 (ids_cut_method); supervised = in-memory/memmap loads only
 	cut_seed: int = 0                  # the flow seed (a supervised fitter's random_state)
+	retain_train_columns: tuple = ()   # IDS-86 graft: raw TRAIN columns kept on the dataset (in-memory loads)
 
 
 class BaseIDSLoader(ABC):
@@ -116,6 +117,7 @@ class BaseIDSLoader(ABC):
 				encoded_storage=spec.encoded_storage, storage_dir=spec.storage_dir,
 				encoding_dedupe=spec.encoding_dedupe,
 				cut_method=spec.cut_method, cut_seed=spec.cut_seed,
+				retain_train_columns=tuple(spec.retain_train_columns),
 			)
 
 		return _build(*self._fetch(spec))

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte'
 	import type { PhaseSpec } from '$lib/flowTemplates'
-	import { generatePhaseName } from '$lib/flowTemplates'
+	import { generatePhaseName, GRAFT_PHASE } from '$lib/flowTemplates'
 
 	export let displayPhases: PhaseSpec[] = []
 	export let isMultiStage = false
@@ -16,7 +16,7 @@
 	}>()
 
 	// Add-phase form state
-	let newPhaseType: 'ga' | 'ts' | 'lamarckian' = 'ga'
+	let newPhaseType: 'ga' | 'ts' | 'lamarckian' | 'graft' = 'ga'
 	let newPhaseGenesisMode: 'neurogenesis' | 'synaptogenesis' | 'axonogenesis' = 'neurogenesis'
 	let newPhaseGrid = false
 	let newPhaseNeurons = true
@@ -37,6 +37,12 @@
 				optimize_connections: false,
 				phase_type: 'grid_search' as const,
 			}
+		}
+		else if (newPhaseType === 'graft')
+		{
+			// IDS focused graft: no dimension picker; must be the LAST phase
+			// (the worker refuses it otherwise). Search space = flow ids_graft_* params.
+			newPhase = { ...GRAFT_PHASE }
 		}
 		else if (newPhaseType === 'lamarckian')
 		{
@@ -91,7 +97,8 @@
 					<span class="phase-type"
 						class:ga={phase.experiment_type === 'ga'}
 						class:ts={phase.experiment_type === 'ts'}
-						class:adapt={['neurogenesis', 'synaptogenesis', 'axonogenesis'].includes(phase.experiment_type)}>
+						class:adapt={['neurogenesis', 'synaptogenesis', 'axonogenesis'].includes(phase.experiment_type)}
+						class:graft={phase.experiment_type === 'graft'}>
 						{phase.phase_type === 'grid_search' ? 'GRID' : phase.experiment_type.toUpperCase()}
 					</span>
 					<button type="button" class="remove-btn" on:click={() => dispatch('remove', i)} title="Remove">&times;</button>
@@ -114,6 +121,9 @@
 				{#if isBitwise || isMultiStage || isIDS}
 					<option value="lamarckian">Lamarckian</option>
 				{/if}
+				{#if isIDS}
+					<option value="graft">Focused Graft</option>
+				{/if}
 			</select>
 			{#if newPhaseType === 'lamarckian'}
 				<!-- Lamarckian dimension picker — mirrors GA/TS's Neurons/Bits/
@@ -123,14 +133,14 @@
 					<option value="synaptogenesis">Synaptogenesis</option>
 					<option value="axonogenesis">Axonogenesis</option>
 				</select>
-			{:else}
+			{:else if newPhaseType !== 'graft'}
 				<label class="inline-check"><input type="checkbox" bind:checked={newPhaseNeurons} /> Neurons</label>
 				<label class="inline-check"><input type="checkbox" bind:checked={newPhaseBits} /> Bits</label>
 				<label class="inline-check"><input type="checkbox" bind:checked={newPhaseConnections} /> Connections</label>
 			{/if}
 		{/if}
 		<button type="button" class="btn btn-add" on:click={addPhase}
-			disabled={!newPhaseGrid && newPhaseType !== 'lamarckian' && !newPhaseNeurons && !newPhaseBits && !newPhaseConnections}>
+			disabled={!newPhaseGrid && newPhaseType !== 'lamarckian' && newPhaseType !== 'graft' && !newPhaseNeurons && !newPhaseBits && !newPhaseConnections}>
 			+ Add Phase
 		</button>
 	</div>
@@ -262,6 +272,13 @@
     border: 1px solid rgba(168, 85, 247, 0.2);
     color: #a855f7;
     box-shadow: 0 0 8px rgba(168, 85, 247, 0.1);
+  }
+
+  .phase-type.graft {
+    background: rgba(236, 72, 153, 0.15);
+    border: 1px solid rgba(236, 72, 153, 0.25);
+    color: #ec4899;
+    box-shadow: 0 0 8px rgba(236, 72, 153, 0.1);
   }
 
   .phase-move {

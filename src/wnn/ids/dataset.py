@@ -92,6 +92,9 @@ class IDSDataset:
 	X_val: "LazyEncodedArray | None" = None
 	y_val_binary: np.ndarray | None = None
 	y_val_multi: np.ndarray | None = None
+	# Raw TRAIN columns retained on request (IDS-86 focused graft: the strata rule columns,
+	# e.g. sttl / ct_state_ttl). None unless a loader was asked to retain some.
+	train_columns: "dict[str, np.ndarray] | None" = None
 
 	def release_source_data(self):
 		"""F-prep hook: release any cached source DataFrames after encoding.
@@ -369,6 +372,7 @@ def encode_and_build_dataset(
 	encoding_dedupe: bool = False,
 	cut_method: str = "quantile",
 	cut_seed: int = 0,
+	retain_train_columns: tuple = (),
 ) -> IDSDataset:
 	"""Build an IDSDataset from DataFrames in one call, releasing them inline.
 
@@ -402,6 +406,8 @@ def encode_and_build_dataset(
 	    n_bits, method, feature_selection, rest_bits, invalid_encoding,
 	    auto_max_bits, encoding_dedupe, cut_method, cut_seed: passed through to
 	    encode_features() (a supervised cut_method gets the TRAIN labels).
+	    retain_train_columns: raw TRAIN columns copied onto `train_columns`
+	        before the DataFrames are released (default: none, field None).
 
 	Returns:
 	    IDSDataset with LazyEncodedArray-wrapped X matrices and int64 labels.
@@ -423,6 +429,8 @@ def encode_and_build_dataset(
 		y_train_multi = y_train_binary.copy()
 		y_test_multi = y_test_binary.copy()
 		y_val_multi = y_val_binary.copy() if y_val_binary is not None else None
+
+	train_columns = _retained_train_columns(df_train, retain_train_columns)
 
 	# 2. Encode features (memory-heavy step — X matrices materialized here)
 	X_train, X_test, encoder, used_features, X_val = encode_features(
@@ -471,7 +479,18 @@ def encode_and_build_dataset(
 		X_val=X_val,
 		y_val_binary=y_val_binary,
 		y_val_multi=y_val_multi,
+		train_columns=train_columns,
 	)
+
+
+def _retained_train_columns(df_train: pd.DataFrame, columns: tuple) -> "dict[str, np.ndarray] | None":
+	"""Copies of the requested raw TRAIN columns (None when none are requested)."""
+	if not columns:
+		return None
+	missing = [c for c in columns if c not in df_train.columns]
+	if missing:
+		raise ValueError(f"retain_train_columns: TRAIN has no column(s) {missing}")
+	return {c: df_train[c].to_numpy().copy() for c in columns}
 
 
 def _select_top_features(feature_selection: str, common_features, top_features, rest_bits):

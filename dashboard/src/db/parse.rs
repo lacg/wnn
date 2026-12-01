@@ -113,7 +113,7 @@ pub(crate) fn compute_max_iterations_from_phase_type(
 ) -> Option<i32>
 {
 	let pt = phase_type?;
-	if pt == "grid_search"
+	if pt == "grid_search" || pt == "graft"
 	{
 		return Some(1);
 	}

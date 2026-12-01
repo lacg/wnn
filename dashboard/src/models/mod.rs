@@ -207,6 +207,8 @@ pub enum ExperimentType
 	Synaptogenesis,
 	Axonogenesis,
 	LambdaSweep,
+	/// IDS focused-graft phase (post-GA, K-fold TRAIN search; Python ExperimentType.GRAFT = 8)
+	Graft,
 }
 
 // =============================================================================

@@ -522,6 +522,16 @@ pub fn compute_address_wide(bits_per_neuron: usize, bit_at: impl Fn(usize) -> bo
 /// -1 to usize::MAX and read out of bounds (debug panic / release garbage) on
 /// every mixed-bits group; the GPU scorers were right.
 ///
+/// A neuron's name depends only on its OWN tuple: the leading -1 prefix-pad
+/// slots are stripped before naming (30/11/2026). Up to 64 bits that is a
+/// no-op (pads are leading zeros of the same integer). Above 64 bits the name
+/// is a width-seeded hash, and the scorers name a narrower neuron from its
+/// padded slots at the GROUP width while every trainer names it from its own
+/// unpadded tuple — so before this every neuron narrower than its group's max
+/// missed every trained cell whenever that max exceeded 64 bits (an 80b
+/// neuron in a 160b group, a 48b one in a 100b group). Only LEADING negatives
+/// are pads; an interior negative stays a 0 bit at its slot.
+///
 /// `read(idx)` returns input bit `idx` (idx >= 0 guaranteed). Narrow widths
 /// stop at the end of `connections` (`take`, the historical reader contract).
 #[inline(always)]
@@ -530,7 +540,13 @@ fn address_over(connections: &[i64], bits_per_neuron: usize, read: impl Fn(usize
 	let bit = |conn: i64| conn >= 0 && read(conn as usize);
 	if bits_per_neuron > WIDE_ADDRESS_THRESHOLD
 	{
-		return compute_address_wide(bits_per_neuron, |i| bit(connections[i]));
+		let pad = connections[..bits_per_neuron].iter().take_while(|&&c| c < 0).count();
+		let (own, own_bits) = (&connections[pad..bits_per_neuron], bits_per_neuron - pad);
+		if own_bits > WIDE_ADDRESS_THRESHOLD
+		{
+			return compute_address_wide(own_bits, |i| bit(own[i]));
+		}
+		return own.iter().enumerate().fold(0u64, |a, (i, &c)| a | ((bit(c) as u64) << (own_bits - 1 - i)));
 	}
 	let mut address: u64 = 0;
 	for (i, &conn) in connections.iter().take(bits_per_neuron).enumerate()
@@ -2182,29 +2198,34 @@ mod wide_address_tests
 		}
 	}
 
-	/// A negative connection (the -1 prefix-pad of a mixed-bits group) is a 0
-	/// bit at its slot in EVERY reader — the Metal kernels' rule. Narrow: the
-	/// padded name equals the unpadded one (pads are the high bits). Wide: the
-	/// name equals the hash of the tuple with the pad slots forced to 0. Before
-	/// 12/10/2026 every CPU reader indexed the input with usize::MAX here.
+	/// A -1 prefix-pad (mixed-bits group) never changes a neuron's name in ANY
+	/// reader: the padded name equals the name of the neuron's own unpadded
+	/// tuple — the name every trainer writes under. Narrow: pads are the high
+	/// zero bits. Wide (group width > 64): pads are stripped before naming
+	/// (30/11/2026); until then the name was the GROUP-width hash of the padded
+	/// tuple, which no trainer ever wrote, so narrower neurons of a >64b group
+	/// read nothing. Before 12/10/2026 every CPU reader indexed the input with
+	/// usize::MAX here.
 	#[test]
-	fn negative_connections_are_zero_bits_in_every_reader()
+	fn prefix_pad_never_changes_the_name_in_any_reader()
 	{
-		for &(real, pad) in &[(8usize, 6usize), (13, 1), (40, 24), (60, 40), (96, 8)]
+		for &(real, pad) in
+			&[(8usize, 6usize), (13, 1), (40, 24), (60, 40), (96, 8), (80, 80), (48, 52), (16, 114), (65, 1), (64, 1), (0, 70)]
 		{
 			let bits = real + pad;
 			for seed in 0..10u64
 			{
 				let (input, real_conns) = fixture(real, 256, seed);
 				let conns: Vec<i64> = std::iter::repeat(-1).take(pad).chain(real_conns.iter().copied()).collect();
-				let want = if bits <= WIDE_ADDRESS_THRESHOLD
+				let want = compute_address_sparse(&input, &real_conns, real);
+				if real <= WIDE_ADDRESS_THRESHOLD
 				{
-					raw_msb_first(&input, &real_conns, real)
+					assert_eq!(want, raw_msb_first(&input, &real_conns, real), "own name {real}");
 				}
 				else
 				{
-					compute_address_wide(bits, |i| conns[i] >= 0 && input[conns[i] as usize])
-				};
+					assert_eq!(want, compute_address_wide(real, |i| input[real_conns[i] as usize]), "own name {real}");
+				}
 				let (pb, pw) = (pack_bytes(&input), pack_words(&input));
 				assert_eq!(compute_address_sparse(&input, &conns, bits), want, "sparse {real}+{pad}");
 				assert_eq!(compute_address(&input, &conns, bits) as u64, want, "bool {real}+{pad}");

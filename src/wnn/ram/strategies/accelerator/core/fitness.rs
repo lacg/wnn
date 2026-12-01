@@ -398,22 +398,7 @@ pub fn gated_combine_flat_bounds(
 	{
 		return Err(format!("gated_combine_flat: non-finite gate value {}", bad));
 	}
-	for b in extra
-	{
-		if !(b.max > 0.0) || !b.max.is_finite()
-		{
-			return Err(format!("gated_combine_flat: {} bound must be positive finite (got {})", b.name, b.max));
-		}
-		if b.values.len() != num_candidates
-		{
-			return Err(format!(
-				"gated_combine_flat: {} gate vector has {} values for {} candidates", b.name, b.values.len(), num_candidates));
-		}
-		if let Some(bad) = b.values.iter().find(|v| !v.is_finite())
-		{
-			return Err(format!("gated_combine_flat: non-finite {} gate value {}", b.name, bad));
-		}
-	}
+	validate_upper_bounds(extra, num_candidates)?;
 	let feasible: Vec<bool> = (0..num_candidates)
 		.map(|i| {
 			gate_stable[i] >= gate_stable_min
@@ -430,12 +415,52 @@ pub fn gated_combine_flat_bounds(
 		}
 		v
 	};
+	let base = |vals: &[f64], n: usize| combine_flat(vals, n, weights, higher_is_better, mode, clamp, scale_floors);
+	apply_gate(values_flat, num_candidates, weights.len(), &feasible, violation, base)
+}
+
+/// Each extra UPPER bound: positive finite bound, one finite value per candidate.
+fn validate_upper_bounds(extra: &[GateUpperBound], num_candidates: usize) -> Result<(), String>
+{
+	for b in extra
+	{
+		if !(b.max > 0.0) || !b.max.is_finite()
+		{
+			return Err(format!("gated_combine_flat: {} bound must be positive finite (got {})", b.name, b.max));
+		}
+		if b.values.len() != num_candidates
+		{
+			return Err(format!(
+				"gated_combine_flat: {} gate vector has {} values for {} candidates", b.name, b.values.len(), num_candidates));
+		}
+		if let Some(bad) = b.values.iter().find(|v| !v.is_finite())
+		{
+			return Err(format!("gated_combine_flat: non-finite {} gate value {}", b.name, bad));
+		}
+	}
+	Ok(())
+}
+
+/// Deb's rules over a precomputed feasibility mask (the one gate body): all feasible → the base
+/// combine; none → the violation; else the base combine over the feasible subset (column-major
+/// re-pack), and every infeasible candidate at worst-feasible + 1 + its violation.
+fn apply_gate<V, B>(
+	values_flat: &[f64],
+	num_candidates: usize,
+	cols: usize,
+	feasible: &[bool],
+	violation: V,
+	base: B,
+) -> Result<Vec<f64>, String>
+where
+	V: Fn(usize) -> f64,
+	B: Fn(&[f64], usize) -> Result<Vec<f64>, String>,
+{
 	let n_feasible = feasible.iter().filter(|f| **f).count();
 	if n_feasible == num_candidates
 	{
 		// Everything flies: the gate is inert, the base combine IS the answer.
-		return combine_flat(
-			values_flat, num_candidates, weights, higher_is_better, mode, clamp, scale_floors);
+		return base(values_flat, num_candidates);
 	}
 	if n_feasible == 0
 	{
@@ -444,7 +469,6 @@ pub fn gated_combine_flat_bounds(
 	}
 	// Base combine over the feasible subset only.
 	let idx: Vec<usize> = (0..num_candidates).filter(|i| feasible[*i]).collect();
-	let cols = weights.len();
 	let mut sub_flat = Vec::with_capacity(cols * n_feasible);
 	for c in 0..cols
 	{
@@ -453,8 +477,7 @@ pub fn gated_combine_flat_bounds(
 			sub_flat.push(values_flat[c * num_candidates + i]);
 		}
 	}
-	let sub_scores = combine_flat(
-		&sub_flat, n_feasible, weights, higher_is_better, mode, clamp, scale_floors)?;
+	let sub_scores = base(&sub_flat, n_feasible)?;
 	let worst = sub_scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
 	let mut out = vec![0.0; num_candidates];
 	for (k, &i) in idx.iter().enumerate()
@@ -469,6 +492,136 @@ pub fn gated_combine_flat_bounds(
 		}
 	}
 	Ok(out)
+}
+
+/// The viability gate with UPPER bounds only (IDS-86 focused graft, 30/11/2026): THE gate body
+/// (`apply_gate`, Deb's rules) without the controller's mandatory stable/err pair, over any base
+/// combine — `base` scores a column-major `cols × n` block, lower = better (rank_combine /
+/// zscore via `combine_flat`, or `desirability_combine_flat`). feasible = every value <= its bound
+/// (inclusive); violation = Σ (value − bound)+ / bound. With no bounds it is the base combine.
+pub fn gated_bounds_combine_flat<B>(
+	values_flat: &[f64],
+	num_candidates: usize,
+	cols: usize,
+	extra: &[GateUpperBound],
+	base: B,
+) -> Result<Vec<f64>, String>
+where
+	B: Fn(&[f64], usize) -> Result<Vec<f64>, String>,
+{
+	if values_flat.len() != cols * num_candidates
+	{
+		return Err(format!(
+			"gated_bounds_combine_flat: {} values != {} columns x {} candidates", values_flat.len(), cols, num_candidates));
+	}
+	validate_upper_bounds(extra, num_candidates)?;
+	let feasible: Vec<bool> = (0..num_candidates).map(|i| extra.iter().all(|b| b.values[i] <= b.max)).collect();
+	let violation = |i: usize| -> f64 { extra.iter().fold(0.0, |v, b| v + (b.values[i] - b.max).max(0.0) / b.max) };
+	apply_gate(values_flat, num_candidates, cols, &feasible, violation, base)
+}
+
+/// The parsimony rule for a searched candidate set (IDS-86 focused graft, design §3.8; the
+/// one-standard-error rule, Breiman et al. 1984 / ESL §7.10). Scores are LOWER = better.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParsimonyMode
+{
+	/// tolerance = SD_k(f_c,k − f_b,k) / √K (paired standard error).
+	OneSe,
+	/// tolerance = SD_k(f_c,k − f_b,k) (≈ √K wider, more parsimonious).
+	OneSd,
+	/// tolerance = 0: the best candidate (ties to the earlier one in `order`). Diagnostics only.
+	Argmax,
+}
+
+impl ParsimonyMode
+{
+	pub fn parse(mode: &str) -> Result<Self, String>
+	{
+		match mode
+		{
+			"one_se" => Ok(Self::OneSe),
+			"one_sd" => Ok(Self::OneSd),
+			"argmax" => Ok(Self::Argmax),
+			other => Err(format!("parsimony_select: unknown mode {other:?} (one_se|one_sd|argmax)")),
+		}
+	}
+}
+
+/// Pick a candidate by the parsimony rule. `mean_scores[c]` is candidate c's CV-mean fitness and
+/// `per_fold_scores[c * k + j]` its fitness on fold j (both lower = better); `feasible[c]` its gate
+/// verdict; `order` the parsimony order (a permutation of 0..n, simplest first).
+///   b   = the feasible candidate with the lowest mean (ties: earliest in `order`);
+///   tol = 0 (argmax) | SD_j(f_c,j − f_b,j) [/ √k for one_se], sample SD (k − 1);
+///   pick = the FIRST feasible candidate in `order` with mean_c − mean_b <= tol_c.
+/// b itself always qualifies (tol_b = 0), so the pick exists whenever any candidate is feasible.
+pub fn parsimony_select(
+	mean_scores: &[f64],
+	per_fold_scores: &[f64],
+	num_folds: usize,
+	feasible: &[bool],
+	order: &[usize],
+	mode: ParsimonyMode,
+) -> Result<usize, String>
+{
+	check_parsimony_inputs(mean_scores, per_fold_scores, num_folds, feasible, order)?;
+	let best = order.iter().copied().filter(|&c| feasible[c])
+		.fold(None, |b: Option<usize>, c| match b { Some(b) if mean_scores[b] <= mean_scores[c] => Some(b), _ => Some(c) })
+		.ok_or_else(|| "parsimony_select: no feasible candidate".to_string())?;
+	let fold = |c: usize| &per_fold_scores[c * num_folds..(c + 1) * num_folds];
+	for &c in order.iter().filter(|&&c| feasible[c])
+	{
+		let tol = parsimony_tolerance(fold(c), fold(best), mode);
+		if mean_scores[c] - mean_scores[best] <= tol
+		{
+			return Ok(c);
+		}
+	}
+	Ok(best) // unreachable: best qualifies with tol 0
+}
+
+/// tol for one candidate against the best: 0 for argmax; the sample SD of the paired per-fold
+/// differences (one_sd), divided by √k (one_se). k = 1 has no spread: tol = 0.
+fn parsimony_tolerance(cand: &[f64], best: &[f64], mode: ParsimonyMode) -> f64
+{
+	let k = cand.len();
+	if mode == ParsimonyMode::Argmax || k < 2
+	{
+		return 0.0;
+	}
+	let d: Vec<f64> = cand.iter().zip(best).map(|(c, b)| c - b).collect();
+	let mean = d.iter().sum::<f64>() / k as f64;
+	let sd = (d.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / (k - 1) as f64).sqrt();
+	if mode == ParsimonyMode::OneSe { sd / (k as f64).sqrt() } else { sd }
+}
+
+fn check_parsimony_inputs(
+	mean_scores: &[f64],
+	per_fold_scores: &[f64],
+	num_folds: usize,
+	feasible: &[bool],
+	order: &[usize],
+) -> Result<(), String>
+{
+	let n = mean_scores.len();
+	if num_folds == 0 || per_fold_scores.len() != n * num_folds || feasible.len() != n || order.len() != n
+	{
+		return Err(format!(
+			"parsimony_select: {} means, {} per-fold scores ({} folds), {} feasible flags, {} order entries",
+			n, per_fold_scores.len(), num_folds, feasible.len(), order.len()));
+	}
+	let mut seen = vec![false; n];
+	for &c in order
+	{
+		if c >= n || std::mem::replace(&mut seen[c], true)
+		{
+			return Err(format!("parsimony_select: order is not a permutation of 0..{n}"));
+		}
+	}
+	if let Some(bad) = mean_scores.iter().chain(per_fold_scores).find(|v| !v.is_finite())
+	{
+		return Err(format!("parsimony_select: non-finite score {bad}"));
+	}
+	Ok(())
 }
 
 /// Desirability combine (26/08/2026, spec: docs/DESIRABILITY_FITNESS_SHAPES.md).
@@ -1264,5 +1417,115 @@ mod tests
 		assert!(call(&[GateUpperBound { values: &s, max: 0.0, name: "steady" }]).is_err());
 		assert!(call(&[GateUpperBound { values: &[0.5], max: 1.0, name: "pos" }]).is_err());
 		assert!(call(&[GateUpperBound { values: &[f64::NAN, 0.5], max: 1.0, name: "steady" }]).is_err());
+	}
+
+	// ---- IDS-86 focused graft (30/11/2026): bounds-only gate + parsimony_select.
+
+	fn desir(vals: &[f64], n: usize) -> Result<Vec<f64>, String>
+	{
+		desirability_combine_flat(vals, n, &[1.0, 1.0], &["power", "exp"], &[0.9, 0.05])
+	}
+
+	/// Bounds-only gate over a desirability base: a candidate above its FPR bound never beats a
+	/// feasible one; all feasible == the base combine bit for bit; infeasibles at worst + 1 + viol.
+	#[test]
+	fn bounds_only_gate_deb_order_over_desirability()
+	{
+		// cols: f1 (power), fpr (exp); 4 candidates, candidate 2 has the best f1 but breaks the bound.
+		let v = [0.95, 0.96, 0.99, 0.94, 0.0030, 0.0031, 0.0040, 0.0029];
+		let fpr = &v[4..];
+		let b = [GateUpperBound { values: fpr, max: 0.0033, name: "fpr" }];
+		let out = gated_bounds_combine_flat(&v, 4, 2, &b, desir).unwrap();
+		let base = desir(&v, 4).unwrap();
+		assert!(base[2] < base[0] && base[2] < base[1], "fixture: 2 is the base best");
+		assert!(out[2] > out[0] && out[2] > out[1] && out[2] > out[3], "the infeasible best never wins");
+		let sub = [0.95, 0.96, 0.94, 0.0030, 0.0031, 0.0029];
+		let sub_scores = desir(&sub, 3).unwrap();
+		assert_eq!([out[0], out[1], out[3]].map(f64::to_bits), [sub_scores[0], sub_scores[1], sub_scores[2]].map(f64::to_bits));
+		let worst = sub_scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+		assert_eq!(out[2].to_bits(), (worst + 1.0 + (0.0040 - 0.0033) / 0.0033).to_bits());
+		let loose = [GateUpperBound { values: fpr, max: 0.01, name: "fpr" }];
+		let all = gated_bounds_combine_flat(&v, 4, 2, &loose, desir).unwrap();
+		assert_eq!(all.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), base.iter().map(|x| x.to_bits()).collect::<Vec<_>>());
+		let none = gated_bounds_combine_flat(&v, 4, 2, &[], desir).unwrap();
+		assert_eq!(none, base);
+		assert!(gated_bounds_combine_flat(&v, 3, 2, &b, desir).is_err(), "shape mismatch");
+		let zero = [GateUpperBound { values: fpr, max: 0.0, name: "fpr" }];
+		assert!(gated_bounds_combine_flat(&v, 4, 2, &zero, desir).is_err(), "bound must be positive");
+	}
+
+	/// The bounds-only gate is the controller gate's body: with the pair satisfied by everyone,
+	/// gated_combine_flat_bounds(extra) == gated_bounds_combine_flat(extra) bit for bit.
+	#[test]
+	fn bounds_only_gate_equals_pair_gate_when_pair_inert()
+	{
+		let n = 6;
+		let v: Vec<f64> = (0..3 * n).map(|k| ((k * 37 % 11) as f64) / 7.0).collect();
+		let (w, hib) = ([0.5, 0.3, 0.2], [false, false, true]);
+		let steady = [0.5, 1.0, 1.2, 0.5, 0.5, 2.0];
+		let b = [GateUpperBound { values: &steady, max: 1.0, name: "steady" }];
+		for mode in ["zscore", "harmonic", "arithmetic"]
+		{
+			let pair = gated_combine_flat_bounds(&v, n, &w, &hib, mode, 3.0, None, &[1.0; 6], &[1.0; 6], 0.7, 8.0, &b).unwrap();
+			let base = |x: &[f64], m: usize| combine_flat(x, m, &w, &hib, mode, 3.0, None);
+			let only = gated_bounds_combine_flat(&v, n, 3, &b, base).unwrap();
+			assert_eq!(pair.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), only.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), "{mode}");
+		}
+	}
+
+	fn pick(mean: &[f64], folds: &[f64], k: usize, feas: &[bool], order: &[usize], mode: &str) -> usize
+	{
+		parsimony_select(mean, folds, k, feas, order, ParsimonyMode::parse(mode).unwrap()).unwrap()
+	}
+
+	/// Exact ties keep the parsimony order (baseline first); argmax picks the best mean.
+	#[test]
+	fn parsimony_ties_keep_order()
+	{
+		let mean = [1.0, 1.0, 1.0];
+		let folds = [1.0; 15];
+		for mode in ["one_se", "one_sd", "argmax"]
+		{
+			assert_eq!(pick(&mean, &folds, 5, &[true; 3], &[0, 1, 2], mode), 0, "{mode}");
+			assert_eq!(pick(&mean, &folds, 5, &[true; 3], &[2, 0, 1], mode), 2, "{mode}");
+		}
+		assert_eq!(pick(&[1.0, 0.9, 0.8], &[0.0; 15], 5, &[true; 3], &[0, 1, 2], "argmax"), 2);
+	}
+
+	/// one_se picks the first candidate within one paired SE of the best; one_sd (√k wider) can
+	/// pick an earlier one; a baseline within one SE is chosen (no graft); infeasible never wins.
+	#[test]
+	fn parsimony_one_se_and_one_sd_bands()
+	{
+		// best = 2 (mean 0.90). candidate 0: diffs to best (0.05, 0.20, -0.05, 0.10, 0.20)
+		// mean 0.10, sd 0.1060660, se 0.0474342 -> outside SE, inside SD.
+		// candidate 1: diffs (0.01, 0.03, 0.00, 0.02, 0.04) mean 0.02, sd 0.0158114, se 0.00707 -> outside SE.
+		let best = [0.90, 0.90, 0.90, 0.90, 0.90];
+		let c0 = [0.95, 1.10, 0.85, 1.00, 1.10];
+		let c1 = [0.91, 0.93, 0.90, 0.92, 0.94];
+		let folds: Vec<f64> = [c0, c1, best].concat();
+		let mean = [1.00, 0.92, 0.90];
+		assert_eq!(pick(&mean, &folds, 5, &[true; 3], &[0, 1, 2], "one_se"), 2);
+		assert_eq!(pick(&mean, &folds, 5, &[true; 3], &[0, 1, 2], "one_sd"), 0);
+		assert_eq!(pick(&mean, &folds, 5, &[true; 3], &[0, 1, 2], "argmax"), 2);
+		// A noisy baseline within one SE of the best is chosen under one_se.
+		let noisy0 = [0.70, 1.10, 0.80, 1.00, 0.90]; // diffs (-.2,.2,-.1,.1,0) mean 0.0 -> within
+		let folds2: Vec<f64> = [noisy0, c1, best].concat();
+		assert_eq!(pick(&[0.90 + 1e-9, 0.92, 0.90], &folds2, 5, &[true; 3], &[0, 1, 2], "one_se"), 0);
+		// Infeasible candidates are skipped, even when first and best.
+		assert_eq!(pick(&[0.5, 0.92, 0.90], &folds, 5, &[false, true, true], &[0, 1, 2], "argmax"), 2);
+		assert!(parsimony_select(&mean, &folds, 5, &[false; 3], &[0, 1, 2], ParsimonyMode::OneSe).is_err());
+	}
+
+	#[test]
+	fn parsimony_refusals()
+	{
+		let ok = |order: &[usize], folds: usize| parsimony_select(&[1.0, 2.0], &[1.0; 4], folds, &[true; 2], order, ParsimonyMode::OneSe);
+		assert!(ok(&[0, 1], 2).is_ok());
+		assert!(ok(&[0, 0], 2).is_err(), "not a permutation");
+		assert!(ok(&[0, 2], 2).is_err(), "out of range");
+		assert!(ok(&[0, 1], 3).is_err(), "per-fold length");
+		assert!(parsimony_select(&[f64::NAN, 1.0], &[1.0; 4], 2, &[true; 2], &[0, 1], ParsimonyMode::OneSe).is_err());
+		assert!(ParsimonyMode::parse("best").is_err());
 	}
 }

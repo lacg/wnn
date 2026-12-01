@@ -195,6 +195,17 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# ids_rf_cross (float in [0, 0.5), default 0.2): the out-of-family share;
 	# refused when set with receptive fields off.
 	"ids_receptive_fields", "ids_rf_cross",
+	# IDS-86 focused graft (30/11/2026, worker ABI 33; docs/ids_focused_graft_phase_design.md
+	# §5): a last phase "graft" grafts TTL-anchored, stratum-focused neurons into the GA
+	# winners, (W, q) per stratum searched on the 5-fold TRAIN CV (VAL-free), then reported
+	# through the after-graft test checkpoint. ids_graft_strata_map "off" (default — no graft
+	# object, no RNG draw, bit-identical) | "strata_v1". Every other ids_graft_* key is
+	# refused with the map off. ids_graft_source_flow: graft a COMPLETED flow's GA winners
+	# (read-only; the new flow holds only the graft phase).
+	"ids_graft_strata_map", "ids_graft_strata", "ids_graft_bit_rule", "ids_graft_widths", "ids_graft_qs",
+	"ids_graft_search", "ids_graft_coarse_widths", "ids_graft_refine", "ids_graft_fine_step",
+	"ids_graft_fine_radius", "ids_graft_select", "ids_graft_anchor_bits", "ids_graft_fpr_margin",
+	"ids_graft_replace_rule", "ids_graft_pool", "ids_graft_seed", "ids_graft_source_flow",
 	# decode_mode: REMOVED 08/11/2026 (IDS-54) — never read; "argmax" accepted
 	# with a note, anything else REFUSED (inert_params.py).
 	"ids_encoded_storage", "ids_encoded_storage_dir", "ids_memmap_prefetch",

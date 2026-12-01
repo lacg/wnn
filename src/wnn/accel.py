@@ -168,7 +168,22 @@ import os
 #   genome from cached held-out bits — bit-identical; out-of-scope configurations are
 #   REFUSED. Reached only through IDSEvaluator(neuron_cache=True); every flag-off path
 #   is bit-identical to ABI 30. Lands at a worker-idle swap together with this Python.
-EXPECTED_ABI = 31
+# 32 (30/11/2026, mixed-width wide naming): no surface change — a RESULTS change.
+#   A neuron's address name depends only on its own tuple (the -1 prefix-pad of a
+#   mixed-width group is stripped before naming). ABI 12..31 scored every neuron
+#   narrower than its cluster's max under the group-width hash whenever that max
+#   was > 64 bits — those neurons read the miss cell. Results change ONLY for
+#   genomes mixing widths in a cluster with a > 64b neuron; fixed-width and
+#   all-<=64b genomes are bit-identical to ABI 31. Lands at a worker-idle swap.
+# 33 (30/11/2026, IDS-86 focused graft): additive — IDSCacheWrapper.
+#   evaluate_genomes_kfold_per_fold_mean_hybrid (a different genome set per fold; the
+#   shared-genome K-fold mean is its special case, pinned bit for bit) and
+#   train_fold_rows (the Rust K-fold partition's row indices); module functions
+#   fitness_gated_bounds_combine (the ram_core viability gate with upper bounds only,
+#   over any base combine incl. desirability) and fitness_parsimony_select (one_se /
+#   one_sd / argmax). Every pre-33 path is bit-identical. Reached only by a flow with a
+#   graft phase. Lands at a worker-idle swap AFTER the ABI-32 swap.
+EXPECTED_ABI = 33
 
 BUILD_HINT = (
 	"Rebuild the accelerator: cd src/wnn/ram/strategies/accelerator && "
@@ -299,6 +314,51 @@ def desirability_fitness_combine(
 			f"ABI {getattr(accel, 'ABI_VERSION', 0)}, needs >= 8). {BUILD_HINT}"
 		)
 	return list(combine(flat, n, weights, shapes, half_anchors))
+
+
+def fitness_gated_bounds_combine(
+	flat:         list[float],
+	n:            int,
+	weights:      list[float],
+	aggregation:  str,
+	bounds:       list[tuple[list[float], float]],
+	higher:       list[bool] | None,
+	zrank_clamp:  float,
+	shapes:       list[str] | None,
+	half_anchors: list[float] | None,
+) -> list[float]:
+	"""The ram_core viability gate with UPPER bounds only (worker ABI 33).
+
+	Deb's rules over `bounds` (per-candidate values, bound; feasible = every value
+	<= its bound): feasible always beats infeasible, and the base combine runs over
+	the feasible subset only. `aggregation` picks the base: harmonic | arithmetic |
+	zscore (`higher`, `zrank_clamp`) or desirability (`shapes`, `half_anchors`).
+	Lower = better. Raises rather than falling back (one gate, in Rust).
+	"""
+	accel = require_accel()
+	combine = getattr(accel, "fitness_gated_bounds_combine", None)
+	if combine is None:
+		raise RuntimeError(f"ram_accelerator exposes no fitness_gated_bounds_combine (needs ABI >= 33). {BUILD_HINT}")
+	return list(combine(flat, n, weights, aggregation, bounds, higher, zrank_clamp, None, shapes, half_anchors))
+
+
+def fitness_parsimony_select(
+	mean_scores:     list[float],
+	per_fold_scores: list[float],
+	num_folds:       int,
+	feasible:        list[bool],
+	order:           list[int],
+	mode:            str,
+) -> int:
+	"""The parsimony rule (ram_core::fitness::parsimony_select, worker ABI 33):
+	the first feasible candidate in `order` whose mean score is within one paired
+	SE (one_se) / SD (one_sd) / 0 (argmax) of the best. Scores lower = better;
+	`per_fold_scores` is candidate-major (c * num_folds + fold)."""
+	accel = require_accel()
+	select = getattr(accel, "fitness_parsimony_select", None)
+	if select is None:
+		raise RuntimeError(f"ram_accelerator exposes no fitness_parsimony_select (needs ABI >= 33). {BUILD_HINT}")
+	return int(select(mean_scores, per_fold_scores, num_folds, feasible, order, mode))
 
 
 def metal_available() -> bool:

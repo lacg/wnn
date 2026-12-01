@@ -28,7 +28,8 @@
 
 use crate::ids_cache::{
 	evaluate_at_thresholds_ids_cached, evaluate_genomes_ids_cached_full_hybrid, evaluate_genomes_ids_kfold_hybrid,
-	evaluate_genomes_ids_kfold_mean_hybrid, evaluate_multiclass_at_thresholds_ids_cached, IDSCache,
+	evaluate_genomes_ids_kfold_mean_hybrid, evaluate_multiclass_at_thresholds_ids_cached, split_fold_major,
+	try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid, IDSCache,
 };
 use crate::ids_streaming::IDSGenomeStreamer;
 use ram_core::cell_mode::{CellMode, WriteRule};
@@ -475,5 +476,48 @@ fn kfold_mean_is_the_per_fold_average_bit_for_bit()
 		let one = evaluate_genomes_ids_kfold_mean_hybrid(&cache, &b, &npc, &conns, 1, &[3], 0.5, 1.0, 0)[0];
 		let direct = evaluate_genomes_ids_kfold_hybrid(&cache, &b, &npc, &conns, 1, 3, 0.5, 1.0, 0)[0];
 		assert_eq!((one.0, one.1, one.2, one.3, one.4), (direct.0, direct.1, direct.2, direct.3, direct.4));
+	}
+}
+
+/// Worker ABI 33 (IDS-86 focused graft): the per-fold-genome K-fold mean with the SAME genome set
+/// in every fold equals the shared-genome mean bit for bit (both are one implementation now), the
+/// per-fold tuples equal kfold_hybrid per fold, and a fold-major batch splits back into its folds.
+/// A different set per fold scores fold j with ITS set only.
+#[test]
+fn per_fold_mean_with_equal_folds_is_the_kfold_mean_bit_for_bit()
+{
+	let data = Dataset::new(2);
+	let bits = |t: &(f64, f64, f64, f64, f64, u32)| [t.0, t.1, t.2, t.3, t.4].map(f64::to_bits);
+	for clusters in [1usize, 2]
+	{
+		let case = Case { mode: TERNARY, vote: None, clusters, bits: 8, balance: false, coverage_aware: false, rate: 1.0, attack_f1: false };
+		let cache = case.cache(&data);
+		let (b, npc, conns) = case.genome();
+		let (b2, npc2, conns2) = (b.repeat(2), npc.repeat(2), conns.repeat(2));
+		let folds: Vec<usize> = (0..5).collect();
+		let mean = evaluate_genomes_ids_kfold_mean_hybrid(&cache, &b2, &npc2, &conns2, 2, &folds, 0.5, 1.0, 0);
+		let (fb, fnn, fc) = (b2.repeat(5), npc2.repeat(5), conns2.repeat(5));
+		let split = split_fold_major(&fb, &fnn, &fc, 5, 2 * clusters);
+		let (pm, pf) = try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid(&cache, &split, 2, &folds, 0.5, 1.0, 0).unwrap();
+		for (m, p) in mean.iter().zip(&pm)
+		{
+			assert_eq!(bits(m), bits(p), "K={clusters}");
+		}
+		for (j, &f) in folds.iter().enumerate()
+		{
+			let direct = evaluate_genomes_ids_kfold_hybrid(&cache, &b2, &npc2, &conns2, 2, f, 0.5, 1.0, 0);
+			assert_eq!(pf[j].iter().map(bits).collect::<Vec<_>>(), direct.iter().map(bits).collect::<Vec<_>>());
+		}
+		// A different set per fold: fold 1 gets a genome whose bits are all moved; fold 1's tuple
+		// is that genome's kfold_hybrid on fold 1, the other folds are untouched.
+		let shifted: Vec<i64> = conns.iter().map(|c| (c + 1) % TIB as i64).collect();
+		let other = [b.clone(), b.clone()].concat();
+		let other_c = [shifted.clone(), shifted].concat();
+		let mut sets = split.clone();
+		sets[1] = (&other, &npc2, &other_c);
+		let (_, pf2) = try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid(&cache, &sets, 2, &folds, 0.5, 1.0, 0).unwrap();
+		let want1 = evaluate_genomes_ids_kfold_hybrid(&cache, &other, &npc2, &other_c, 2, 1, 0.5, 1.0, 0);
+		assert_eq!(pf2[1].iter().map(bits).collect::<Vec<_>>(), want1.iter().map(bits).collect::<Vec<_>>());
+		assert_eq!(pf2[0].iter().map(bits).collect::<Vec<_>>(), pf[0].iter().map(bits).collect::<Vec<_>>());
 	}
 }

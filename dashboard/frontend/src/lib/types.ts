@@ -79,7 +79,7 @@ export interface FlowConfig
 export interface ExperimentSpec
 {
 	name: string
-	experiment_type: 'ga' | 'ts' | 'grid_search'
+	experiment_type: 'ga' | 'ts' | 'grid_search' | 'graft'
 	optimize_bits: boolean
 	optimize_neurons: boolean
 	optimize_connections: boolean

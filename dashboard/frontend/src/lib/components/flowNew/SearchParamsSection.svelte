@@ -45,6 +45,7 @@
 					<option value="bitwise-7-phase">Bitwise 7-Phase</option>
 					<option value="bitwise-10-phase">Bitwise 10-Phase (+ Adaptation)</option>
 					<option value="ids-binary-2-phase">IDS Binary 2-Phase Explorer (UNSW-NB15)</option>
+					<option value="ids-binary-3-phase-graft">IDS Binary 3-Phase + Focused Graft (needs ids_graft_* params)</option>
 					<option value="ids-binary-5-phase">IDS Binary 5-Phase Deep (UNSW-NB15)</option>
 					<option value="ids-binary-7-phase">IDS Binary 7-Phase (UNSW-NB15)</option>
 					<option value="ids-binary-10-phase">IDS Binary 10-Phase + *genesis (UNSW-NB15)</option>
@@ -63,6 +64,8 @@
 						Exhaustive neurons &times; bits grid, then 6 GA/TS optimization phases
 					{:else if template === 'bitwise-10-phase'}
 						Grid + GA/adapt/TS for neurons &rarr; bits &rarr; connections
+					{:else if template === 'ids-binary-3-phase-graft'}
+						Grid + GA Neurons, then the focused-graft K-fold search (set the ids_graft_* params; graft must stay last)
 					{:else if template === 'ids-binary-7-phase'}
 						IDS binary (attack vs normal) on UNSW-NB15 &mdash; 7 phases
 					{:else if template === 'ids-binary-10-phase'}

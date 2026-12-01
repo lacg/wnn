@@ -99,6 +99,7 @@ class ExperimentType(IntEnum):
 	LAMBDA_SWEEP = 6    # Unigram interpolation lambda sweep (eval-only)
 	LAMARCKIAN = 7      # Unified stats-guided adaptation; genesis_mode picks
 	                    # neurogenesis | synaptogenesis | axonogenesis
+	GRAFT = 8           # IDS-86 focused graft: post-GA (W, q) search on the TRAIN K-fold CV
 
 
 # Deprecated genesis ExperimentTypes → their genesis_mode (unification back-compat).
@@ -376,6 +377,7 @@ class ExperimentResult:
 	test_f1: Optional[float] = None     # F1-macro from final test evaluation (Rust)
 	test_fpr: Optional[float] = None    # FPR from final test evaluation (Rust)
 	test_acc: Optional[float] = None    # Accuracy from final test evaluation (Rust)
+	graft_provenance: Optional[dict] = None  # IDS-86: the graft phase's extra_metrics.graft
 
 	def to_phase_result(self) -> PhaseResult:
 		"""Convert to PhaseResult for compatibility."""
@@ -947,6 +949,9 @@ class Experiment:
 			       or getattr(strategy, "seed_genome", None))
 			controller_init_pop = [_mk() for _ in range(max(1, cfg.population_size))]
 			self.log(f"  Controller: {strategy.name}, pop {len(controller_init_pop)}, phase '{cfg.phase_type}'")
+		elif cfg.experiment_type == ExperimentType.GRAFT:
+			strategy = self._graft_strategy(cfg, resolved_ce_anchor)
+			strategy.prepare(initial_population or ([initial_genome] if initial_genome else None), initial_evals)
 		else:
 			strategy = OptimizerStrategyFactory.create(
 				strategy_type,
@@ -976,18 +981,7 @@ class Experiment:
 			strategy.set_dashboard_client(self.dashboard_client)
 
 		# Create fitness calculator for test evaluation genome selection
-		fitness_calculator = FitnessCalculatorFactory.create(
-			cfg.fitness_calculator_type,
-			weights=FitnessWeights(
-				ce=cfg.fitness_weight_ce, acc=cfg.fitness_weight_acc,
-				f1=cfg.fitness_weight_f1, fpr=cfg.fitness_weight_fpr,
-			),
-			aggregation=cfg.fitness_aggregation,
-			zrank_clamp=cfg.fitness_zrank_clamp,
-			ce_anchor=resolved_ce_anchor,
-			f1_anchor=cfg.fitness_f1_anchor,
-			acc_anchor=cfg.fitness_acc_anchor,
-		)
+		fitness_calculator = self._fitness_calculator(cfg, resolved_ce_anchor)
 
 		# Run INIT test evaluation on seed population
 		# Use cached evals from previous phase if available (avoids redundant re-evaluation)
@@ -1067,6 +1061,7 @@ class Experiment:
 					experiment_id=tracker_experiment_id or self.experiment_id,
 					flow_id=self.flow_id,
 					fitness_calculator=fitness_calculator,
+					selected=getattr(result, "typed_selection", None),
 				)
 
 			# V2 tracking: update experiment status based on whether shutdown was requested
@@ -1137,7 +1132,7 @@ class Experiment:
 		# Create result
 		exp_result = ExperimentResult(
 			experiment_name=cfg.name,
-			strategy_type="GA" if is_ga else "TS",
+			strategy_type="GRAFT" if cfg.experiment_type == ExperimentType.GRAFT else "GA" if is_ga else "TS",
 			initial_fitness=result.initial_fitness,
 			final_fitness=result.final_fitness,
 			final_accuracy=result.final_accuracy,
@@ -1152,6 +1147,7 @@ class Experiment:
 			test_f1=best_val.get('f1'),
 			test_fpr=best_val.get('fpr'),
 			test_acc=best_val.get('acc'),
+			graft_provenance=getattr(result, "provenance", None),
 		)
 
 		# Save checkpoint
@@ -1160,6 +1156,55 @@ class Experiment:
 			exp_result.checkpoint_path = checkpoint_path
 
 		return exp_result
+
+	def _fitness_calculator(self, cfg: 'ExperimentConfig', ce_anchor: Optional[float]):
+		"""The experiment's fitness calculator (test selection, and the graft's search)."""
+		return FitnessCalculatorFactory.create(
+			cfg.fitness_calculator_type,
+			weights=FitnessWeights(
+				ce=cfg.fitness_weight_ce, acc=cfg.fitness_weight_acc,
+				f1=cfg.fitness_weight_f1, fpr=cfg.fitness_weight_fpr,
+			),
+			aggregation=cfg.fitness_aggregation,
+			zrank_clamp=cfg.fitness_zrank_clamp,
+			ce_anchor=ce_anchor,
+			f1_anchor=cfg.fitness_f1_anchor,
+			acc_anchor=cfg.fitness_acc_anchor,
+		)
+
+	# Set by Flow for a graft of a COMPLETED flow (ids_graft_source_flow): the source's GA
+	# test rows' genome_hash per genome type — the graft's sources must equal them.
+	graft_paired_hashes: Optional[dict] = None
+
+	def _graft_strategy(self, cfg: 'ExperimentConfig', ce_anchor: Optional[float]):
+		"""IDS-86: the GraftStrategy over the optimizer evaluator's FocusedGraft; sources are the
+		GA winners exactly as _select_test_genomes picks them (bests()), one per distinct genome."""
+		from wnn.ram.strategies.connectivity.graft_strategy import GraftStrategy
+		if getattr(self.evaluator, "focused_graft", None) is None:
+			raise ValueError("a 'graft' phase needs ids_graft_strata_map (the evaluator carries no FocusedGraft)")
+		calc = self._fitness_calculator(cfg, ce_anchor)
+		select = lambda pop, evals: self._graft_sources(pop, evals, calc)
+		return GraftStrategy(self.evaluator, calc, self.evaluator.graft_settings, self.log, select,
+			self.shutdown_check, self.checkpoint_dir)
+
+	def _graft_sources(self, population: list, evals: list, calc) -> list:
+		"""[(genome, [GenomeType], metrics)] per distinct genome_hash, in bests() order; checked
+		against the source flow's GA rows when grafting a completed flow."""
+		sources: dict = {}
+		for genome, gtype, metrics in self._select_test_genomes(population, evals, calc):
+			h = self._compute_genome_hash(genome)
+			sources.setdefault(h, (genome, [], metrics))[1].append(gtype)
+		self._check_graft_pairing(sources)
+		return list(sources.values())
+
+	def _check_graft_pairing(self, sources: dict) -> None:
+		if self.graft_paired_hashes is None:
+			return
+		mine = {t.value: h for h, (_, types, _) in sources.items() for t in types}
+		wrong = {t: (mine.get(t), h) for t, h in self.graft_paired_hashes.items() if mine.get(t) != h}
+		if wrong:
+			raise ValueError(f"graft sources do not pair with the source flow's GA rows {wrong} (ours, theirs)")
+		self.log(f"  [GRAFT] sources pair with the source flow's GA test rows: {mine}")
 
 	def _save_checkpoint(self, result: ExperimentResult) -> str:
 		"""Save checkpoint to disk and optionally register with dashboard."""
@@ -1265,19 +1310,10 @@ class Experiment:
 
 		The hash is based on bits_per_neuron, neurons_per_cluster, and connections.
 		Two genomes with the same hash will produce identical results.
+		(wnn.ram.genome_hash — one implementation, shared with the focused graft.)
 		"""
-		import hashlib
-
-		# Create a string representation of the genome's defining characteristics
-		parts = [
-			",".join(str(b) for b in genome.bits_per_neuron),
-			",".join(str(n) for n in genome.neurons_per_cluster),
-		]
-		if genome.connections is not None:
-			parts.append(",".join(str(c) for c in genome.connections))
-
-		config_str = "|".join(parts)
-		return hashlib.sha256(config_str.encode()).hexdigest()[:16]
+		from wnn.ram.genome_hash import genome_hash
+		return genome_hash(genome)
 
 	def _select_test_genomes(
 		self,
@@ -1867,9 +1903,13 @@ class Experiment:
 		experiment_id: int,
 		flow_id: Optional[int] = None,
 		fitness_calculator: Optional[Any] = None,
+		selected: Optional[list] = None,
 	) -> dict:
 		"""
 		Run full test evaluation on selected genomes from population.
+
+		`selected` (IDS-86 focused graft) is a ready label-preserving selection
+		[(genome, GenomeType, metrics)] that replaces the bests() pick; None = today's path.
 
 		For each selected genome (best_ce, best_acc, best_fitness):
 		1. Check if genome_hash already exists in summaries (via dashboard API)
@@ -1901,8 +1941,9 @@ class Experiment:
 			return results
 
 		try:
-			# Select 1-3 best genomes
-			selected = self._select_test_genomes(population, evals, fitness_calculator)
+			# Select 1-3 best genomes (or the strategy's label-preserving selection)
+			if selected is None:
+				selected = self._select_test_genomes(population, evals, fitness_calculator)
 
 			if not selected:
 				self.log("  No genomes selected for test evaluation")

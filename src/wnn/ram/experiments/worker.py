@@ -998,6 +998,11 @@ class FlowWorker:
         # value the rows do not follow (before any dataset is loaded).
         from wnn.ram.experiments.inert_params import enforce_phase_order
         enforce_phase_order(params, [e.get("phase_type", "") for e in experiments])
+        # IDS-86: graft phase placement + refusals + the ABI-32 guard over the candidate set
+        # (a no-op without ids_graft_* params and without a graft phase).
+        from wnn.ram.experiments.ids_param_resolution import check_graft_phase
+        from wnn.accel import installed_abi as _installed_abi
+        check_graft_phase(params, [e.get("phase_type", "") for e in experiments], _installed_abi())
 
         # Get context size from params or use default
         context_size = params.get("context_size", self.context_size)
@@ -1041,7 +1046,7 @@ class FlowWorker:
             full_evaluator = self._create_full_evaluator(context_size, params)
 
         # Create flow (pass existing flow_id to avoid duplication)
-        return Flow(
+        flow = Flow(
             config=flow_config,
             evaluator=evaluator,
             full_evaluator=full_evaluator,
@@ -1055,6 +1060,16 @@ class FlowWorker:
             s1_full_evaluator=ids_s1_test_evaluator,
             s1_route_evaluator=ids_s1_route_evaluator,
         )
+        flow.graft_source = self._graft_source(params)
+        return flow
+
+    def _graft_source(self, params: dict):
+        """IDS-86 ids_graft_source_flow: the completed source flow's GA winners, read-only."""
+        source_flow = params.get("ids_graft_source_flow")
+        if source_flow is None:
+            return None
+        from wnn.ram.experiments.graft_source_loader import GraftSourceLoader
+        return GraftSourceLoader(self.client, self.checkpoint_base_dir, self._log).load(int(source_flow), params)
 
     def _handle_flow_exception(self, flow_id: int, e: Exception):
         """Classify a flow exception: deleted / paused / shutdown / real failure."""
@@ -1391,6 +1406,12 @@ class FlowWorker:
                     optimize_neurons = False
                     optimize_bits = False
                     optimize_connections = False
+                elif phase_type == "graft":
+                    # IDS-86 focused graft (worker ABI 33): post-GA (W, q) search on TRAIN CV.
+                    experiment_type = ExperimentType.GRAFT
+                    optimize_neurons = False
+                    optimize_bits = False
+                    optimize_connections = False
                 elif phase_type in genesis_modes:
                     experiment_type = ExperimentType.LAMARCKIAN
                     genesis_mode = phase_type
@@ -1412,6 +1433,7 @@ class FlowWorker:
                     "ts": ExperimentType.TS,
                     "grid_search": ExperimentType.GRID_SEARCH,
                     "lambda_sweep": ExperimentType.LAMBDA_SWEEP,
+                    "graft": ExperimentType.GRAFT,
                 }
                 if raw_type in genesis_modes:
                     experiment_type = ExperimentType.LAMARCKIAN

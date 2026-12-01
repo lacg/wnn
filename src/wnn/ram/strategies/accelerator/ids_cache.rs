@@ -866,8 +866,8 @@ impl IDSCache
 		(fold, self.subset_of(fold))
 	}
 
-	/// Full-train row indices of fold `idx`, in fold order (tests only).
-	#[cfg(test)]
+	/// Full-train row indices of fold `idx`, in fold order — THE K-fold partition the trainer
+	/// uses (exported for the IDS focused graft's per-fold TRAIN-only bit pools, ABI 33).
 	pub(crate) fn fold_rows(&self, idx: usize) -> &[u32]
 	{
 		&self.train_folds[idx].rows
@@ -1161,6 +1161,16 @@ fn evaluate_genomes_ids_kfold_uncached(
 	)
 }
 
+/// One IDS genome evaluation: (ce, acc, f1, fpr, threshold, eval_time_ms).
+pub type IdsMetrics = (f64, f64, f64, f64, f64, u32);
+
+/// One fold's genome set as the flat triple (bits_flat, neurons_flat, connections_flat).
+pub type FoldGenomes<'a> = (&'a [usize], &'a [usize], &'a [i64]);
+
+/// A per-fold K-fold evaluation: the per-genome CV mean plus, per fold (in `folds` order),
+/// that fold's per-genome tuples.
+pub type PerFoldMean = (Vec<IdsMetrics>, Vec<Vec<IdsMetrics>>);
+
 /// The K-fold CV mean: `evaluate_genomes_ids_kfold_hybrid` on every fold in
 /// `folds` (train on the others, score the held-out one), then each metric
 /// averaged over the folds — summed in `folds` order from 0.0 and divided by
@@ -1171,6 +1181,10 @@ fn evaluate_genomes_ids_kfold_uncached(
 /// `ids_offspring_folds="all"` — before 16/10/2026 offspring and immigrants were
 /// scored on ONE phase-fixed fold while the rest of the pool had the mean.
 /// `Err` as `try_evaluate_genomes_ids_kfold_hybrid` (neuron vote cache refusals).
+///
+/// Since worker ABI 33 this is the special case of
+/// `try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid` in which every fold gets the same
+/// genome set (ONE per-fold-train-and-average implementation).
 pub fn try_evaluate_genomes_ids_kfold_mean_hybrid(
 	cache: &IDSCache,
 	genomes_bits_flat: &[usize],
@@ -1181,24 +1195,50 @@ pub fn try_evaluate_genomes_ids_kfold_mean_hybrid(
 	empty_value: f32,
 	neuron_sample_rate: f32,
 	rng_seed: u64,
-) -> Result<Vec<(f64, f64, f64, f64, f64, u32)>, String>
+) -> Result<Vec<IdsMetrics>, String>
 {
 	assert!(!folds.is_empty(), "evaluate_genomes_ids_kfold_mean_hybrid: no folds");
-	let mut acc = vec![(0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64, 0u32); num_genomes];
-	for &fold in folds
+	let same: FoldGenomes = (genomes_bits_flat, genomes_neurons_flat, genomes_connections_flat);
+	let per_fold = vec![same; folds.len()];
+	try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid(cache, &per_fold, num_genomes, folds, empty_value, neuron_sample_rate, rng_seed)
+		.map(|(mean, _)| mean)
+}
+
+/// The K-fold CV mean with a DIFFERENT genome set per fold (IDS focused graft, worker ABI 33):
+/// `per_fold[j]` is trained on every fold except `folds[j]` and scored on `folds[j]`; genome g's
+/// metrics are then averaged over the folds exactly as the shared-genome mean (summed in `folds`
+/// order from 0.0, divided by `folds.len()`, ms summed). Every fold's set holds `num_genomes`
+/// genomes. Returns the mean and the per-fold tuples (the graft's paired-SE parsimony guard).
+pub fn try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid(
+	cache: &IDSCache,
+	per_fold: &[FoldGenomes],
+	num_genomes: usize,
+	folds: &[usize],
+	empty_value: f32,
+	neuron_sample_rate: f32,
+	rng_seed: u64,
+) -> Result<PerFoldMean, String>
+{
+	assert!(!folds.is_empty(), "evaluate_genomes_ids_kfold_per_fold_mean_hybrid: no folds");
+	assert_eq!(per_fold.len(), folds.len(), "one genome set per fold");
+	let mut fold_rows = Vec::with_capacity(folds.len());
+	for (&fold, &(bits, neurons, conns)) in folds.iter().zip(per_fold)
 	{
-		let per_fold = try_evaluate_genomes_ids_kfold_hybrid(
-			cache,
-			genomes_bits_flat,
-			genomes_neurons_flat,
-			genomes_connections_flat,
-			num_genomes,
-			fold,
-			empty_value,
-			neuron_sample_rate,
-			rng_seed,
-		)?;
-		for (a, (ce, ac, f1, fpr, thr, ms)) in acc.iter_mut().zip(per_fold)
+		fold_rows.push(try_evaluate_genomes_ids_kfold_hybrid(
+			cache, bits, neurons, conns, num_genomes, fold, empty_value, neuron_sample_rate, rng_seed,
+		)?);
+	}
+	Ok((kfold_average(&fold_rows, num_genomes), fold_rows))
+}
+
+/// Per-genome mean of per-fold tuples: summed in fold order from 0.0, divided by the fold
+/// count, eval_time_ms summed (saturating). The ONE K-fold averaging.
+fn kfold_average(fold_rows: &[Vec<IdsMetrics>], num_genomes: usize) -> Vec<IdsMetrics>
+{
+	let mut acc = vec![(0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64, 0u32); num_genomes];
+	for rows in fold_rows
+	{
+		for (a, &(ce, ac, f1, fpr, thr, ms)) in acc.iter_mut().zip(rows)
 		{
 			a.0 += ce;
 			a.1 += ac;
@@ -1208,8 +1248,36 @@ pub fn try_evaluate_genomes_ids_kfold_mean_hybrid(
 			a.5 = a.5.saturating_add(ms);
 		}
 	}
-	let n = folds.len() as f64;
-	Ok(acc.into_iter().map(|(ce, ac, f1, fpr, thr, ms)| (ce / n, ac / n, f1 / n, fpr / n, thr / n, ms)).collect())
+	let n = fold_rows.len() as f64;
+	acc.into_iter().map(|(ce, ac, f1, fpr, thr, ms)| (ce / n, ac / n, f1 / n, fpr / n, thr / n, ms)).collect()
+}
+
+/// Split a FOLD-MAJOR flat genome batch (`num_folds × num_genomes` genomes; genome g of fold j at
+/// index `j × num_genomes + g`) into one flat triple per fold. The caller validated the whole
+/// batch with `validate_flat_genomes` (per-neuron layout); connections may be empty only for
+/// the whole batch (random-connection fallback), in which case every fold's slice is empty.
+pub fn split_fold_major<'a>(
+	bits_flat: &'a [usize],
+	neurons_flat: &'a [usize],
+	connections_flat: &'a [i64],
+	num_folds: usize,
+	neurons_per_fold: usize,
+) -> Vec<FoldGenomes<'a>>
+{
+	let (mut b0, mut c0) = (0usize, 0usize);
+	let mut out = Vec::with_capacity(num_folds);
+	for j in 0..num_folds
+	{
+		let neurons = &neurons_flat[j * neurons_per_fold..(j + 1) * neurons_per_fold];
+		let nb: usize = neurons.iter().sum();
+		let bits = &bits_flat[b0..b0 + nb];
+		let nc: usize = bits.iter().sum();
+		let conns = if connections_flat.is_empty() { connections_flat } else { &connections_flat[c0..c0 + nc] };
+		out.push((bits, neurons, conns));
+		b0 += nb;
+		c0 += nc;
+	}
+	out
 }
 
 /// `try_evaluate_genomes_ids_kfold_mean_hybrid` for the Rust tests (see

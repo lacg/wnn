@@ -113,11 +113,42 @@ class FitnessCalculatorHarmonicRank(FitnessCalculator):
 			return self._desirability_fitness(metrics_list)
 		if n == 1:
 			return [1.0]
+		flat, weights, higher = self._rank_columns(metrics_list)
+		if not weights:
+			return [1.0] * n
 
+		# Lazy import, deliberately: this module is imported by the CONTROLLER
+		# too (the package is shared), and a controller process must not need
+		# ram_accelerator installed to import wnn.ram.fitness.
+		from wnn.accel import fitness_combine
+		return list(fitness_combine(flat, n, weights, higher,
+		                            self.aggregation, self.zrank_clamp))
+
+	def gated_fitness(self, metrics_list: list[Metrics], bounds: list[tuple[list[float], float]]) -> list[float]:
+		"""fitness() behind the ram_core viability gate with UPPER bounds only (IDS-86 focused
+		graft: the relative CV-FPR bound; worker ABI 33). `bounds` = [(per-metric values, bound)].
+		Deb's rules: a feasible candidate always beats an infeasible one; the base combine (this
+		calculator's own aggregation and columns) runs over the feasible subset only."""
+		n = len(metrics_list)
+		if n <= 1:
+			return self.fitness(metrics_list)
+		from wnn.accel import fitness_gated_bounds_combine
+		if self.aggregation == "desirability":
+			flat, weights, shapes, anchors = self._desirability_columns(metrics_list)
+			if not weights:
+				return self.fitness(metrics_list)
+			return fitness_gated_bounds_combine(flat, n, weights, "desirability", bounds, None, self.zrank_clamp, shapes, anchors)
+		flat, weights, higher = self._rank_columns(metrics_list)
+		if not weights:
+			return self.fitness(metrics_list)
+		return fitness_gated_bounds_combine(flat, n, weights, self.aggregation, bounds, higher, self.zrank_clamp, None, None)
+
+	def _rank_columns(self, metrics_list: list[Metrics]) -> tuple[list[float], list[float], list[bool]]:
+		"""The rank combine's column-major values, weights and orientations (weight-0 and absent
+		optional metrics dropped, warn-once)."""
 		flat:    list[float] = []
 		weights: list[float] = []
 		higher:  list[bool]  = []
-
 		for attr, weight_attr, warned_attr, is_higher, why in self._COLUMNS:
 			weight = getattr(self.weights, weight_attr)
 			if weight <= 0:
@@ -129,22 +160,13 @@ class FitnessCalculatorHarmonicRank(FitnessCalculator):
 					warnings.warn(
 						f"FitnessCalculatorHarmonicRank: weight_{weight_attr} > 0 but "
 						f"Metrics.{attr} is None — {why} Weight ignored.",
-						RuntimeWarning, stacklevel=2)
+						RuntimeWarning, stacklevel=3)
 					setattr(self, warned_attr, True)
 				continue
 			flat.extend(float(v) for v in vals)
 			weights.append(weight)
 			higher.append(is_higher)
-
-		if not weights:
-			return [1.0] * n
-
-		# Lazy import, deliberately: this module is imported by the CONTROLLER
-		# too (the package is shared), and a controller process must not need
-		# ram_accelerator installed to import wnn.ram.fitness.
-		from wnn.accel import fitness_combine
-		return list(fitness_combine(flat, n, weights, higher,
-		                            self.aggregation, self.zrank_clamp))
+		return flat, weights, higher
 
 	# Desirability column map (26/08/2026, docs/DESIRABILITY_FITNESS_SHAPES.md):
 	# weight field -> (Metrics attr, shape, half-anchor). ce anchor 0.133 is the
@@ -181,6 +203,14 @@ class FitnessCalculatorHarmonicRank(FitnessCalculator):
 		"weights inert" failure this mode exists to end (the controller
 		calculator makes the same promise)."""
 		n = len(metrics_list)
+		flat, weights, shapes, anchors = self._desirability_columns(metrics_list)
+		if not weights:
+			return [1.0] * n
+		from wnn.accel import desirability_fitness_combine
+		return list(desirability_fitness_combine(flat, n, weights, shapes, anchors))
+
+	def _desirability_columns(self, metrics_list: list[Metrics]) -> tuple[list[float], list[float], list[str], list[float]]:
+		"""The desirability combine's column-major values, weights, shapes and half-anchors."""
 		flat: list[float] = []
 		weights: list[float] = []
 		shapes: list[str] = []
@@ -200,10 +230,7 @@ class FitnessCalculatorHarmonicRank(FitnessCalculator):
 			weights.append(float(weight))
 			shapes.append(shape)
 			anchors.append(self._anchor_for(weight_attr, float(anchor)))
-		if not weights:
-			return [1.0] * n
-		from wnn.accel import desirability_fitness_combine
-		return list(desirability_fitness_combine(flat, n, weights, shapes, anchors))
+		return flat, weights, shapes, anchors
 
 	@property
 	def name(self) -> str:

@@ -221,10 +221,23 @@ inline ulong wnn_compute_address_u64(
 		device const int *connections,		// [bits] for this neuron
 		uint bits)
 {
-	WnnAddr a = wnn_addr_begin(bits);
-	for (uint i = 0; i < bits; i++)
+	// A name depends only on the neuron's OWN tuple: the leading -1 prefix-pad
+	// of a mixed-width group is stripped first (30/11/2026, twin of
+	// neuron_memory.rs address_over). A no-op up to 64 bits (pads = leading
+	// zeros); above 64 the hash is width-seeded, and naming the padded tuple at
+	// the group width missed every cell the trainer wrote under the neuron's
+	// own width.
+	uint pad = 0u;
+	if (bits > WNN_WIDE_ADDRESS_THRESHOLD)
 	{
-		int conn_idx = connections[i];
+		while (pad < bits && connections[pad] < 0)
+			pad++;
+	}
+	uint own_bits = bits - pad;
+	WnnAddr a = wnn_addr_begin(own_bits);
+	for (uint i = 0; i < own_bits; i++)
+	{
+		int conn_idx = connections[pad + i];
 		bool bit = false;
 		if (conn_idx >= 0)
 		{

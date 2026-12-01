@@ -70,6 +70,65 @@ pub(crate) fn desirability_fitness_combine(
 		.map_err(pyo3::exceptions::PyValueError::new_err)
 }
 
+/// The viability gate with UPPER bounds only (ram_core::fitness::gated_bounds_combine_flat) —
+/// worker surface, ABI 33 (IDS-86 focused graft: the relative CV-FPR bound). `mode` picks the base
+/// combine: "harmonic" | "arithmetic" | "zscore" (fitness_combine's arguments: higher_is_better,
+/// clamp, scale_floors) or "desirability" (desirability_fitness_combine's: shapes, half_anchors).
+/// `bounds[b]` = (per-candidate values, bound). Deb's rules: feasible always beats infeasible,
+/// the base combine runs over the feasible subset only. Lower = better.
+#[pyfunction]
+#[pyo3(signature = (values_flat, num_candidates, weights, mode, bounds, higher_is_better=None, clamp=0.0,
+                    scale_floors=None, shapes=None, half_anchors=None))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn fitness_gated_bounds_combine(
+	values_flat: Vec<f64>,
+	num_candidates: usize,
+	weights: Vec<f64>,
+	mode: &str,
+	bounds: Vec<(Vec<f64>, f64)>,
+	higher_is_better: Option<Vec<bool>>,
+	clamp: f64,
+	scale_floors: Option<Vec<f64>>,
+	shapes: Option<Vec<String>>,
+	half_anchors: Option<Vec<f64>>,
+) -> PyResult<Vec<f64>>
+{
+	let verr = |e: String| pyo3::exceptions::PyValueError::new_err(e);
+	let extra: Vec<ram_core::fitness::GateUpperBound> =
+		bounds.iter().map(|(v, m)| ram_core::fitness::GateUpperBound { values: v, max: *m, name: "upper" }).collect();
+	let cols = weights.len();
+	if mode == "desirability"
+	{
+		let (shapes, anchors) = shapes.zip(half_anchors).ok_or_else(|| verr("desirability needs shapes and half_anchors".to_string()))?;
+		let refs: Vec<&str> = shapes.iter().map(String::as_str).collect();
+		let base = |v: &[f64], n: usize| ram_core::fitness::desirability_combine_flat(v, n, &weights, &refs, &anchors);
+		return ram_core::fitness::gated_bounds_combine_flat(&values_flat, num_candidates, cols, &extra, base).map_err(verr);
+	}
+	let hib = higher_is_better.ok_or_else(|| verr(format!("mode {mode:?} needs higher_is_better")))?;
+	let floors = scale_floors.as_deref();
+	let base = |v: &[f64], n: usize| ram_core::fitness::combine_flat(v, n, &weights, &hib, mode, clamp, floors);
+	ram_core::fitness::gated_bounds_combine_flat(&values_flat, num_candidates, cols, &extra, base).map_err(verr)
+}
+
+/// The parsimony rule (ram_core::fitness::parsimony_select) — worker surface, ABI 33 (IDS-86
+/// focused graft, design §3.8). `per_fold_scores` is candidate-major (c * num_folds + j); scores
+/// lower = better; `order` the parsimony order; mode "one_se" | "one_sd" | "argmax". Returns the
+/// picked candidate index.
+#[pyfunction]
+pub(crate) fn fitness_parsimony_select(
+	mean_scores: Vec<f64>,
+	per_fold_scores: Vec<f64>,
+	num_folds: usize,
+	feasible: Vec<bool>,
+	order: Vec<usize>,
+	mode: &str,
+) -> PyResult<usize>
+{
+	let verr = |e: String| pyo3::exceptions::PyValueError::new_err(e);
+	let mode = ram_core::fitness::ParsimonyMode::parse(mode).map_err(verr)?;
+	ram_core::fitness::parsimony_select(&mean_scores, &per_fold_scores, num_folds, &feasible, &order, mode).map_err(verr)
+}
+
 /// Get number of CPU cores available for rayon
 #[pyfunction]
 pub(crate) fn cpu_cores() -> usize

@@ -180,6 +180,7 @@ pub async fn create_flow(
 			{
 				crate::models::ExperimentType::GridSearch => "grid_search".to_string(),
 				crate::models::ExperimentType::LambdaSweep => "lambda_sweep".to_string(),
+				crate::models::ExperimentType::Graft => "graft".to_string(),
 				_ =>
 				{
 					let exp_type = match exp_spec.experiment_type
@@ -190,7 +191,8 @@ pub async fn create_flow(
 						crate::models::ExperimentType::Synaptogenesis => "synaptogenesis",
 						crate::models::ExperimentType::Axonogenesis => "axonogenesis",
 						crate::models::ExperimentType::GridSearch
-						| crate::models::ExperimentType::LambdaSweep => unreachable!(),
+						| crate::models::ExperimentType::LambdaSweep
+						| crate::models::ExperimentType::Graft => unreachable!(),
 					};
 					format!("{}_{}", exp_type, opt_target)
 				}
@@ -200,10 +202,12 @@ pub async fn create_flow(
 		// Get max_iterations: grid_search is always 1; others from params
 		let max_iterations = if matches!(
 			exp_spec.experiment_type,
-			crate::models::ExperimentType::GridSearch | crate::models::ExperimentType::LambdaSweep
+			crate::models::ExperimentType::GridSearch
+				| crate::models::ExperimentType::LambdaSweep
+				| crate::models::ExperimentType::Graft
 		)
 		{
-			Some(1) // Grid search / lambda sweep is a single step — always 1
+			Some(1) // Grid search / lambda sweep / graft is a single step — always 1
 		}
 		else
 		{
@@ -216,7 +220,8 @@ pub async fn create_flow(
 				.or_else(|| match exp_spec.experiment_type
 				{
 					crate::models::ExperimentType::GridSearch
-					| crate::models::ExperimentType::LambdaSweep => unreachable!(),
+					| crate::models::ExperimentType::LambdaSweep
+					| crate::models::ExperimentType::Graft => unreachable!(),
 					crate::models::ExperimentType::Ga => config
 						.params
 						.get("ga_generations")

@@ -1328,6 +1328,8 @@ class Flow:
 		}
 		if exp_config.experiment_type == ExperimentType.GRID_SEARCH:
 			return "grid_search", 1
+		if exp_config.experiment_type == ExperimentType.GRAFT:
+			return "graft", 1
 		if exp_config.experiment_type == ExperimentType.LAMARCKIAN:
 			return exp_config.genesis_mode, exp_config.iterations
 		if exp_config.experiment_type in adaptation_phase_types:
@@ -1585,6 +1587,8 @@ class Flow:
 			return "grid_search"
 		if exp_config.experiment_type == ExperimentType.LAMBDA_SWEEP:
 			return "lambda_sweep"
+		if exp_config.experiment_type == ExperimentType.GRAFT:
+			return "graft"
 		if exp_config.experiment_type in adaptation_phase_types:
 			return adaptation_phase_types[exp_config.experiment_type]
 		opt_target = "bits" if exp_config.optimize_bits else "neurons" if exp_config.optimize_neurons else "connections"
@@ -1635,7 +1639,7 @@ class Flow:
 					context_size=cfg.context_size,
 					population_size=exp_config.population_size,
 					phase_type=phase_type,
-					max_iterations=1 if exp_config.experiment_type in (ExperimentType.GRID_SEARCH, ExperimentType.LAMBDA_SWEEP) else (exp_config.generations if exp_config.experiment_type == ExperimentType.GA else exp_config.iterations),
+					max_iterations=1 if exp_config.experiment_type in (ExperimentType.GRID_SEARCH, ExperimentType.LAMBDA_SWEEP, ExperimentType.GRAFT) else (exp_config.generations if exp_config.experiment_type == ExperimentType.GA else exp_config.iterations),
 				)
 				experiment_id = tracker_experiment_id
 				self._experiment_ids[idx] = experiment_id
@@ -1708,6 +1712,8 @@ class Flow:
 			full_evaluator=self.full_evaluator,
 			test_scope=self.config.test_scope,
 		)
+		if exp_config.experiment_type == ExperimentType.GRAFT:
+			self._seed_graft_source(experiment, state)
 
 		result = experiment.run(
 			initial_genome=state.genome,
@@ -1747,6 +1753,21 @@ class Flow:
 				self._store_ids_metrics(state.genome, tracker_experiment_id, result)
 			except Exception as e:
 				self.log(f"  Warning: Failed to compute IDS metrics: {e}")
+
+	# IDS-86 ids_graft_source_flow: a COMPLETED flow's GA winners, loaded read-only by the
+	# worker at ingestion (GraftSourceLoader). None = the graft grafts this flow's own GA.
+	graft_source = None
+
+	def _seed_graft_source(self, experiment: Experiment, state: _RunState) -> None:
+		"""Seed the graft from the source flow (its GA final population + metrics) and pin the
+		pairing with its GA test rows; this flow's experiment rows are the only writes."""
+		src = self.graft_source
+		if src is None:
+			return
+		state.genome, state.population, state.evals, state.threshold = src.best_genome, src.population, src.metrics, src.threshold
+		experiment.graft_paired_hashes = src.paired_hashes
+		self.log(f"  [GRAFT] sources from flow {src.flow_id} experiment {src.experiment_id} ({src.checkpoint_path}, "
+			f"worker ABI {src.worker_abi})")
 
 	def _maybe_freeze_stage(
 		self,
@@ -2083,6 +2104,9 @@ class Flow:
 			metrics['f1_macro'] = exp_result.test_f1
 			metrics['fpr'] = exp_result.test_fpr
 			metrics['accuracy'] = exp_result.test_acc
+
+		if exp_result is not None and getattr(exp_result, "graft_provenance", None):
+			metrics['graft'] = exp_result.graft_provenance  # IDS-86: CV tables, pools, winners
 
 		self.log(f"  Test: acc={metrics.get('accuracy', 0):.4f}, "
 				  f"F1={metrics.get('f1_macro', 0):.4f}, "
@@ -2775,42 +2799,7 @@ class Flow:
 		checkpoint_path = checkpoints[0]  # Take first (should be only one)
 
 		try:
-			with gzip.open(checkpoint_path, 'rt', encoding='utf-8') as f:
-				data = json.load(f)
-
-			pr = data.get('phase_result', {})
-			metadata = data.get('_metadata', {})
-
-			# Load population metrics (saved as list of Metrics dicts or legacy tuples)
-			from wnn.ram.metrics import IDSMetrics as _Metrics
-			pop_metrics_raw = data.get('population_metrics')
-			pop_metrics = None
-			if pop_metrics_raw is not None:
-				pop_metrics = []
-				for m in pop_metrics_raw:
-					if isinstance(m, dict):
-						pop_metrics.append(_Metrics.from_dict(m))
-					elif isinstance(m, (list, tuple)):
-						pop_metrics.append(_Metrics(ce=m[0], acc=m[1],
-							f1=m[2] if len(m) > 2 else None,
-							fpr=m[3] if len(m) > 3 else None))
-
-			return ExperimentResult(
-				experiment_name=pr.get('phase_name', f"Experiment {idx}"),
-				strategy_type=pr.get('strategy_type', 'unknown'),
-				initial_fitness=pr.get('initial_fitness'),
-				final_fitness=pr.get('final_fitness', 0.0),
-				final_accuracy=pr.get('final_accuracy'),
-				improvement_percent=metadata.get('improvement_percent', 0.0),
-				iterations_run=pr.get('iterations_run', 0),
-				best_genome=ClusterGenome.deserialize(pr['best_genome']),
-				final_population=[ClusterGenome.deserialize(g) for g in pr.get('final_population', [])] if pr.get('final_population') else None,
-				final_threshold=pr.get('final_threshold'),
-				elapsed_seconds=metadata.get('elapsed_seconds', 0.0),
-				checkpoint_path=str(checkpoint_path),
-				population_metrics=pop_metrics,
-			)
-
+			return read_experiment_checkpoint(checkpoint_path, f"Experiment {idx}")
 		except Exception as e:
 			self.log(f"Warning: Failed to load checkpoint for experiment {idx}: {e}")
 			return None
@@ -2947,3 +2936,43 @@ class Flow:
 			genome.initialize_connections(self.evaluator.total_input_bits)
 
 		return genome
+
+
+def read_experiment_checkpoint(checkpoint_path: Path, fallback_name: str) -> ExperimentResult:
+	"""One experiment checkpoint file (`exp_NN/*.json.gz`) -> ExperimentResult. Shared by the
+	flow's own resume and the IDS-86 graft's read-only source-flow load."""
+	with gzip.open(checkpoint_path, 'rt', encoding='utf-8') as f:
+		data = json.load(f)
+
+	pr = data.get('phase_result', {})
+	metadata = data.get('_metadata', {})
+
+	# Load population metrics (saved as list of Metrics dicts or legacy tuples)
+	from wnn.ram.metrics import IDSMetrics as _Metrics
+	pop_metrics_raw = data.get('population_metrics')
+	pop_metrics = None
+	if pop_metrics_raw is not None:
+		pop_metrics = []
+		for m in pop_metrics_raw:
+			if isinstance(m, dict):
+				pop_metrics.append(_Metrics.from_dict(m))
+			elif isinstance(m, (list, tuple)):
+				pop_metrics.append(_Metrics(ce=m[0], acc=m[1],
+					f1=m[2] if len(m) > 2 else None,
+					fpr=m[3] if len(m) > 3 else None))
+
+	return ExperimentResult(
+		experiment_name=pr.get('phase_name', fallback_name),
+		strategy_type=pr.get('strategy_type', 'unknown'),
+		initial_fitness=pr.get('initial_fitness'),
+		final_fitness=pr.get('final_fitness', 0.0),
+		final_accuracy=pr.get('final_accuracy'),
+		improvement_percent=metadata.get('improvement_percent', 0.0),
+		iterations_run=pr.get('iterations_run', 0),
+		best_genome=ClusterGenome.deserialize(pr['best_genome']),
+		final_population=[ClusterGenome.deserialize(g) for g in pr.get('final_population', [])] if pr.get('final_population') else None,
+		final_threshold=pr.get('final_threshold'),
+		elapsed_seconds=metadata.get('elapsed_seconds', 0.0),
+		checkpoint_path=str(checkpoint_path),
+		population_metrics=pop_metrics,
+	)

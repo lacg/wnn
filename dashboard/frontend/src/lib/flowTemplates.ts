@@ -33,14 +33,18 @@ export interface StageConfig
 export interface PhaseSpec
 {
 	name: string
-	experiment_type: 'ga' | 'ts' | 'grid_search' | 'neurogenesis' | 'synaptogenesis' | 'axonogenesis'
+	experiment_type: 'ga' | 'ts' | 'grid_search' | 'neurogenesis' | 'synaptogenesis' | 'axonogenesis' | 'graft'
 	optimize_bits: boolean
 	optimize_neurons: boolean
 	optimize_connections: boolean
-	phase_type?: 'grid_search' | 'neurogenesis' | 'synaptogenesis' | 'axonogenesis'
+	phase_type?: 'grid_search' | 'neurogenesis' | 'synaptogenesis' | 'axonogenesis' | 'graft'
 	| 'ga_neurons' | 'ga_bits' | 'ga_connections' | 'ga_memory'
 	| 'ts_neurons' | 'ts_bits' | 'ts_connections' | 'ts_memory'
 }
+
+/** IDS focused-graft phase (docs/ids_focused_graft_phase_design.md): runs LAST,
+ *  after a grid/GA phase; its search space comes from the flow's ids_graft_* params. */
+export const GRAFT_PHASE: PhaseSpec = { name: 'Focused Graft (K-fold search)', experiment_type: 'graft', optimize_bits: false, optimize_neurons: false, optimize_connections: false, phase_type: 'graft' }
 
 // Mode-specific grid defaults (must match worker.py fallback grids)
 export const GRID_DEFAULTS: Record<string, { neurons: string, bits: string }> =
@@ -140,6 +144,11 @@ export function generatePhases(templateName: string, order: string): PhaseSpec[]
 	if (templateName === 'bitwise-2-phase' || templateName === 'ids-binary-2-phase' || templateName === 'ids-multi-2-phase')
 	{
 		return [grid, neuronsPhases[0]]
+	}
+
+	if (templateName === 'ids-binary-3-phase-graft')
+	{
+		return [grid, neuronsPhases[0], GRAFT_PHASE]
 	}
 
 	if (templateName === 'bitwise-5-phase' || templateName === 'ids-binary-5-phase' || templateName === 'ids-multi-5-phase')

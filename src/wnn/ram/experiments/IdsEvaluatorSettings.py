@@ -32,6 +32,7 @@ from wnn.ram.experiments.ids_param_resolution import (
 	resolve_two_cluster_fitness_f1,
 	resolve_vote_share,
 	resolve_write_rule,
+	resolve_graft,
 )
 
 OI_ENV = "WNN_ORDER_INDEPENDENT_TRAIN"
@@ -85,6 +86,7 @@ class IdsEvaluatorSettings:
 	max_bits: int
 	fitness_weights: tuple[float, float, float, float]
 	order_independent_train: bool
+	graft: Optional["GraftSettings"] = None  # IDS-86 focused graft; None = off (bit-identical)
 
 	@classmethod
 	def from_params(cls, params: dict) -> IdsEvaluatorSettings:
@@ -140,6 +142,7 @@ class IdsEvaluatorSettings:
 				params.get("fitness_weight_fpr", 0), params.get("fitness_weight_acc", 0),
 			),
 			order_independent_train=cls.oi_requested(params),
+			graft=resolve_graft(params),
 		)
 
 	@staticmethod
@@ -161,6 +164,14 @@ class IdsEvaluatorSettings:
 	@property
 	def is_raw_data(self) -> bool:
 		return self.ids_raw or self.dataset_name in RAW_BY_CONSTRUCTION_DATASETS
+
+	@property
+	def retain_train_columns(self) -> tuple[str, ...]:
+		"""Raw TRAIN columns the loader must keep: the graft strata rule columns, else none."""
+		if self.graft is None:
+			return ()
+		from wnn.ids.graft_strata_map import GraftStrataMap
+		return GraftStrataMap.load(self.graft.strata_map, self.dataset_name, self.graft.strata).rule_columns()
 
 	@property
 	def run_seed(self) -> int:

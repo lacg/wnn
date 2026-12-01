@@ -32,7 +32,33 @@ class IdsEvaluatorFactory:
 			raise NotImplementedError("ids_neuron_cache=true is plumbed for flat classification only (not hierarchical)")
 		evaluators = self._hierarchical(dataset, s) if s.classification == "hierarchical" else self.flat(dataset, s)
 		self._attach_receptive_fields(self.receptive_fields(dataset, s), evaluators)
+		self._attach_focused_graft(dataset, s, evaluators)
 		return evaluators
+
+	# ------------------------------------------------------------------ focused graft
+
+	def focused_graft(self, dataset, s: IdsEvaluatorSettings) -> tuple:
+		"""IDS-86: (FocusedGraft, SeparatingBitSelector) over the dataset's encoded bits, or
+		(None, None) with the graft off (nothing built, no RNG draw)."""
+		g = s.graft
+		if g is None:
+			return None, None
+		from wnn.ids.graft_strata_map import GraftStrataMap
+		from wnn.ids.separating_bit_selector import SeparatingBitRule, SeparatingBitSelector
+		from wnn.ram.strategies.connectivity.focused_graft import FocusedGraft, GraftPool, GraftReplaceRule
+		strata_map = GraftStrataMap.load(g.strata_map, s.dataset_name, g.strata)
+		selector = SeparatingBitSelector(strata_map, dataset, SeparatingBitRule(g.bit_rule))
+		graft = FocusedGraft(strata_map.names, strata_map.anchor_bits(dataset.encoder), dataset.X_train.total_bits,
+			g.anchor_bits, GraftPool(g.pool), GraftReplaceRule(g.replace_rule), g.seed)
+		self._log(f"[GRAFT] {strata_map.provenance()} rule={g.bit_rule} search={g.search} select={g.select} "
+			f"fpr_margin={g.fpr_margin} {graft.provenance()}")
+		return graft, selector
+
+	def _attach_focused_graft(self, dataset, s: IdsEvaluatorSettings, evaluators: tuple) -> None:
+		"""The OPTIMIZER evaluator carries the graft (it owns the K-fold partition)."""
+		graft, selector = self.focused_graft(dataset, s)
+		if graft is not None:
+			evaluators[0].set_focused_graft(graft, selector, s.graft)
 
 	# ------------------------------------------------------------------ receptive fields
 
@@ -79,9 +105,16 @@ class IdsEvaluatorFactory:
 			storage_dir=s.encoded_storage_dir, streaming=s.streaming,
 			streaming_chunk_size=s.streaming_chunk_size, encoding_dedupe=s.encoding_dedupe,
 			feature_ranking=s.feature_ranking, cut_method=s.cut_method, cut_seed=s.seed,
+			**self._retain_kwargs(s),
 		)
 		self._attach_prefetch(dataset, s)
 		return dataset
+
+	@staticmethod
+	def _retain_kwargs(s: IdsEvaluatorSettings) -> dict:
+		"""retain_train_columns only when the graft asks (off = today's call, verbatim)."""
+		cols = s.retain_train_columns
+		return {"retain_train_columns": cols} if cols else {}
 
 	@staticmethod
 	def _check_streaming(s: IdsEvaluatorSettings) -> None:
