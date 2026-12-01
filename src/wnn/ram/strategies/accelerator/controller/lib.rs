@@ -67,6 +67,8 @@ mod ctrl101_track_probe; // CTRL-101 Stage 0: nominal tracking rig for the teach
 mod ctrl101_tests; // CTRL-101: TT-0 law physics, hold pin, teacher smoke, #[ignore] Stage-0 probe
 #[cfg(test)]
 mod ctrl101_phase_a_tests; // CTRL-101 Phase A (ABI 78): hold pins on a zero table, draw order, rows + replay, trainer / rival / calibration tracking
+#[cfg(all(test, target_os = "macos"))]
+mod ctrl101_metal_tests; // CTRL-101 Phase A (ABI 78): FC_TRACK — bit-exact reads/rows/law, tracking parity sweep + sink, split/walk parity, refusals
 mod record_ops; // reference-rollout recorders (address universe, input entropy)
 #[cfg(test)]
 mod abi32_tests; // ABI 32 behaviour + CPU/Metal parity (plant, G5, dx/dy, estimator)

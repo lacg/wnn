@@ -759,6 +759,13 @@ impl RewardGatedConfigPacked
 		}
 		Ok(cfg)
 	}
+
+	/// CTRL-101 (ABI 78): the TRAIN tracking spec as its 7 kwarg floats (None = off).
+	#[getter]
+	fn track(&self) -> Option<Vec<f32>>
+	{
+		self.track.map(|t| t.to_kwarg())
+	}
 }
 
 impl RewardGatedConfigPacked

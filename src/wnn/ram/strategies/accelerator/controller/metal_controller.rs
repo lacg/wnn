@@ -447,6 +447,19 @@ struct RolloutParams
 	// (PosSensorSpec::gpu_fields), read only under FC_POS_SENSOR(11).
 	ps_f: [f32; 8],
 	ps_u: [u32; 4],
+	// + 9 (ABI 78, CTRL-101), appended in lockstep with the shader twin, read only under
+	// FC_TRACK(12): the tracking rows (count, ev on, ar on), the reference table (rows per
+	// episode, lead steps, per-episode?, float offset in buffer 30), the metric window start
+	// and the D7 lost-track threshold.
+	trk_n: u32,
+	trk_ev: u32,
+	trk_ar: u32,
+	trk_rows: u32,
+	trk_lead: u32,
+	trk_per_ep: u32,
+	trk_off: u32,
+	trk_w0: u32,
+	trk_crash_m: f32,
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -621,7 +634,8 @@ pub struct ControllerRolloutEvaluator
 	// ABI 70: keyed (.., ep_jit) — FC_EP_JIT(9) composes (and alone selects this map).
 	// ABI 71: keyed (.., mlp) — FC_MLP(10) composes (and alone selects this map).
 	// ABI 75: keyed (.., pos_sensor) — FC_POS_SENSOR(11) composes (and alone selects this map).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool, bool, bool, bool, bool, bool, bool), ComputePipelineState>>,
+	// ABI 78: keyed (.., track) — FC_TRACK(12) composes (and alone selects this map).
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool), ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -795,9 +809,10 @@ impl ControllerRolloutEvaluator
 		ep_jit: bool,
 		mlp: bool,
 		psens: bool,
+		trk: bool,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = (cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens);
+		let key = (cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk);
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -851,6 +866,11 @@ impl ControllerRolloutEvaluator
 		if psens
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 11);
+		}
+		// ABI 78: tracking (set ONLY when on, so every ABI-76 key is the ABI-76 pipeline).
+		if trk
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 12);
 		}
 		let func = self
 			.library
@@ -1244,10 +1264,30 @@ impl ControllerRolloutEvaluator
 			return Err("score_controllers_metal: pos_sensor is not carried by the N-rotor geometry pipeline".into());
 		}
 		let (ps_f, ps_u) = crate::pos_sensor::PosSensorSpec::gpu_fields(ps_spec.as_ref());
+		// ABI 78 (CTRL-101): the reference rides the stage-1 config (translation + horizontal),
+		// never the N-rotor pipeline; a population with tracking rows must be scored on one.
+		let trk = stage1.and_then(|s| s.track.as_ref());
+		let trk_obs = controllers[0].track_obs();
+		if trk.is_some() && geometry.is_some()
+		{
+			return Err("score_controllers_metal: track is not carried by the N-rotor geometry pipeline".into());
+		}
+		if trk_obs.any() && trk.is_none()
+		{
+			return Err("score_controllers_metal: the controllers read tracking rows (obs_vel_err_xy / obs_acc_ref_xy) but no `track` reference was given".into());
+		}
+		let trk_on = trk.is_some();
+		// §4: the in-kernel firmware PID / allocator rollouts (the residual baselines, the
+		// ctbr_outer_pid test cell) still fly the ORIGIN target — refused until ported, so no
+		// rival silently tracks nothing.
+		if trk_on && (residual.is_some() || outer_pid_att.is_some())
+		{
+			return Err("score_controllers_metal: track refuses the residual / in-kernel PID baselines (they fly the origin target; not ported, CTRL-101 §4)".into());
+		}
 		let geom_pipeline = match geometry
 		{
 			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on)?),
-			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens =>
+			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on =>
 			{
 				Some(self.cascade_obs_pipeline(
 					cas_on,
@@ -1260,6 +1300,7 @@ impl ControllerRolloutEvaluator
 					ep_jit,
 					mlp_on,
 					psens,
+					trk_on,
 				)?)
 			}
 			None => None,
@@ -1281,7 +1322,13 @@ impl ControllerRolloutEvaluator
 		// 30 is this target's last legal index. This attitude-only scorer keeps
 		// translation OFF, so the kernel never reads it — a 4-float pad, exactly
 		// the alloc_tab idiom.
-		let vert_blob: Vec<f32> = stage1.map_or_else(|| vec![0.0f32; 6], |s| s.to_gpu_blob());
+		let mut vert_blob: Vec<f32> = stage1.map_or_else(|| vec![0.0f32; 6], |s| s.to_gpu_blob());
+		// ABI 78: the reference table(s) ride AFTER the per-episode records (trk_off).
+		let trk_off = vert_blob.len() as u32;
+		if let Some(t) = trk
+		{
+			vert_blob.extend(t.flat());
+		}
 		let b_vert = self.buf(&vert_blob);
 		let b_sc = self.buf(&state_conns);
 		let b_oc = self.buf(&out_conns);
@@ -1557,6 +1604,15 @@ impl ControllerRolloutEvaluator
 				mlp_stride: mlp.as_ref().map_or(0, |m| m.stride),
 				ps_f,
 				ps_u,
+				trk_n: trk_obs.count() as u32,
+				trk_ev: trk_obs.vel_err() as u32,
+				trk_ar: trk_obs.acc_ref() as u32,
+				trk_rows: trk.map_or(0, |t| t.rows() as u32),
+				trk_lead: trk.map_or(0, |t| t.lead() as u32),
+				trk_per_ep: trk.map_or(0, |t| t.per_episode() as u32),
+				trk_off,
+				trk_w0: trk.map_or(0, |t| t.w0 as u32),
+				trk_crash_m: trk.map_or(0.0, |t| t.crash_m as f32),
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -1597,7 +1653,9 @@ impl ControllerRolloutEvaluator
 			// ABI 32: 5 floats/idx — [effort, pos_err, alt_err, |dx|, |dy|].
 			// ABI 51: 7 — + [hold-window pos_err, hold-window |dz|] (EFFORT_SLOTS).
 			// ABI 60: 8 — + [mid-window mean err].
-			let b_effort = mk_out(n_out_chunk * EFFORT_SLOTS * mem::size_of::<f32>());
+			// ABI 78: + the 7-float tracking sink per idx AFTER the whole effort block (FC_TRACK).
+			let trk_slots = if trk_on { crate::ref_table::TRACK_SINK } else { 0 };
+			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots) * mem::size_of::<f32>());
 
 			let cmd = self.queue.new_command_buffer();
 			let enc = cmd.new_compute_command_encoder();
@@ -1690,8 +1748,13 @@ impl ControllerRolloutEvaluator
 				unsafe { std::slice::from_raw_parts(b_itae.contents() as *const f32, n_out_chunk) };
 			let iaev = unsafe { std::slice::from_raw_parts(b_iae.contents() as *const f32, n_out_chunk) };
 			let isev = unsafe { std::slice::from_raw_parts(b_ise.contents() as *const f32, n_out_chunk) };
-			let effortv =
-				unsafe { std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * EFFORT_SLOTS) };
+			let effortv = unsafe {
+				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots))
+			};
+			let trk_sink = |idx: usize| -> &[f32] {
+				let b = n_out_chunk * EFFORT_SLOTS + idx * trk_slots;
+				&effortv[b..b + trk_slots]
+			};
 			for gi in 0..g
 			{
 				for ce in 0..chunk_ep_count
@@ -1753,6 +1816,11 @@ impl ControllerRolloutEvaluator
 							hold_slot(5),
 							hold_slot(6),
 						]);
+						// ABI 78: appended under tracking — the 7-float tracking sink.
+						if let Some(row) = sink.last_mut()
+						{
+							row.extend(trk_sink(idx).iter().map(|&v| v as f64));
+						}
 					}
 				}
 			}
@@ -1938,6 +2006,10 @@ impl ControllerRolloutEvaluator
 	// CTRL-100 (ABI 75): twin of score_controllers_cpu's — the position sensor (pos_sensor.rs
 	// layout), keyed on disturbance_episode_seed(dist_seed, e). None ⇒ the ABI-74 pipeline.
 	pos_sensor = None,
+	// CTRL-101 (ABI 78): twin of score_controllers_cpu's — the reference (FC_TRACK(12)) and the
+	// opt-in 7-float per-episode tracking sink, per controller then per episode (f32 sums on
+	// the GPU). With track on, per_episode rows carry the 7 floats appended. None ⇒ ABI 76.
+	track = None, track_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_metal(
@@ -2024,6 +2096,8 @@ pub fn score_controllers_metal(
 	inertia_jitter: f32,
 	control_latency_ms: Option<(f32, f32)>,
 	pos_sensor: Option<Vec<f32>>,
+	track: crate::stage1::TrackKwarg,
+	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	let verr = pyo3::exceptions::PyValueError::new_err;
@@ -2130,7 +2204,7 @@ pub fn score_controllers_metal(
 			ep_motor_lag,
 			ep_plant,
 			pos_sensor,
-			track: None,
+			track: crate::stage1::scorer_track(&track, num_episodes, steps, "score_controllers_metal").map_err(verr)?,
 		};
 		// CTRL-83 D2: rebase the draws ONCE, host-side, so the kernel's in-shader hover
 		// reads the same anchor the CPU scorer does (validated first: the rebase divides
@@ -2272,7 +2346,9 @@ pub fn score_controllers_metal(
 		return Err(pyo3::exceptions::PyValueError::new_err(format!(
 			"score_controllers_metal: tail_diverged_err_deg must be finite and > 0 (got {tail_diverged_err_deg})")));
 	}
-	if per_episode || episode_errs
+	crate::stage1::require_track_for_out(stage1_cfg.as_ref().is_some_and(|s| s.track.is_some()), track_out.is_some(), "score_controllers_metal")
+		.map_err(pyo3::exceptions::PyValueError::new_err)?;
+	if per_episode || episode_errs || track_out.is_some()
 	{
 		let (mut agg, episodes) = evaluator
 			.score_with_episodes(
@@ -2299,6 +2375,18 @@ pub fn score_controllers_metal(
 			{
 				row.push(eps.len() as f64);
 				row.extend(eps);
+			}
+		}
+		if let Some(list) = track_out
+		{
+			let mut rows: Vec<&Vec<f64>> = episodes.iter().collect();
+			rows.sort_by_key(|r| (r[0] as usize, r[1] as usize));
+			for r in rows
+			{
+				for v in &r[r.len() - crate::ref_table::TRACK_SINK..]
+				{
+					list.append(*v)?;
+				}
 			}
 		}
 		if per_episode
@@ -2635,6 +2723,14 @@ struct TrainParams
 	// + 1 (ABI 64, CTRL-80, --obs-yaw-lead), appended in lockstep with the shader twin: τ of
 	// the yaw LEAD input; read only by the FC_YAW_LEAD(6) specialization.
 	ylead_tau: f32,
+	// + 4 (ABI 78, CTRL-101), appended in lockstep with the shader twin, read only by the
+	// FC_TRACK(12) specialization: the tracking rows (count, ev on, ar on) and the float offset
+	// of the recorded reference stream in the horiz_obs buffer (total_steps × 4 — the train
+	// kernel has no free buffer slot, flatten_gated appends the stream there).
+	trk_n: u32,
+	trk_ev: u32,
+	trk_ar: u32,
+	trk_ref_off: u32,
 }
 
 /// ABI 62: the cas_rec device buffer — the six-value record, with the rate-error stream
@@ -2705,7 +2801,9 @@ fn replay_obs_batch_guard(batch: &TrainBatch, site: &str)
 {
 	let total_steps = batch.gyros.len() / 3;
 	assert!(
-		batch.vert_obs.len() == total_steps * 3 && batch.horiz_obs.len() == total_steps * 4,
+		// CTRL-101: horiz_obs may carry the recorded reference stream after its own floats
+		// (dagger_train::append_ref_stream; trk_ref_off checks it against the population).
+		batch.vert_obs.len() == total_steps * 3 && (batch.horiz_obs.len() == total_steps * 4 || batch.horiz_obs.len() == total_steps * 8),
 		"{site}: replay observation buffers misaligned (vert {} / horiz {} floats for {} steps) — \
 		 the kernel would address on a wrong or zero observation (stale-altitude-features bug)",
 		batch.vert_obs.len(),
@@ -2780,7 +2878,7 @@ pub struct ControllerTrainer
 	// (false, false) key is never built (the default pipelines below are it).
 	// ABI 64: keyed (ytp, rate_loop_obs, yaw_lead) — FC_YAW_LEAD(6) composes with both.
 	library: metal::Library,
-	spec_pipelines: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool), (ComputePipelineState, ComputePipelineState)>>,
+	spec_pipelines: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool), (ComputePipelineState, ComputePipelineState)>>,
 	pipeline: ComputePipelineState,              // controller_train
 	record_pipeline: ComputePipelineState,       // controller_record (P2a)
 	scan_pipeline: ComputePipelineState,         // controller_scan (P2b)
@@ -2968,7 +3066,30 @@ impl ControllerTrainer
 		})
 	}
 
-	/// L2y' (ABI 52) / ABI 62: the (train, record) specialization the population needs —
+	/// CTRL-101 (ABI 78): the float offset of the recorded reference stream in a batch's horiz_obs
+/// buffer — total_steps × 4 (dagger_train::append_ref_stream) — when the population reads
+/// tracking rows; 0 (never read) otherwise. A batch without the stream is refused (the replay
+/// would address on a stale reference).
+fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
+{
+	let n4 = batch.gyros.len() / 3 * 4;
+	if !c0.track_obs().any()
+	{
+		return Ok(0);
+	}
+	if batch.horiz_obs.len() != 2 * n4
+	{
+		return Err(format!(
+			"Metal train/record: the population reads tracking rows but the batch carries {} horiz_obs floats, need {} \
+			 (horizontal + the recorded reference stream, CTRL-101)",
+			batch.horiz_obs.len(),
+			2 * n4
+		));
+	}
+	Ok(n4 as u32)
+}
+
+/// L2y' (ABI 52) / ABI 62: the (train, record) specialization the population needs —
 	/// FC_YAW_TRIM_P(4) and/or FC_RATE_LOOP_OBS(5), each set only when on (uniform across
 	/// the population, like every replay option) — else None (the default pipelines).
 	fn spec_for(&self, controllers: &[&WnnController]) -> Result<Option<(ComputePipelineState, ComputePipelineState)>, String>
@@ -2978,8 +3099,13 @@ impl ControllerTrainer
 		{
 			return Ok(None);
 		};
-		let key = (c0.yaw_trim_p_kappa().is_some(), CascadeGpu::from_controller(c0).rate_loop_obs(), c0.yaw_lead_tau().is_some());
-		if key == (false, false, false)
+		let key = (
+			c0.yaw_trim_p_kappa().is_some(),
+			CascadeGpu::from_controller(c0).rate_loop_obs(),
+			c0.yaw_lead_tau().is_some(),
+			c0.track_obs().any(), // ABI 78: FC_TRACK(12)
+		);
+		if key == (false, false, false, false)
 		{
 			return Ok(None);
 		}
@@ -3001,6 +3127,10 @@ impl ControllerTrainer
 			if key.2
 			{
 				fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 6);
+			}
+			if key.3
+			{
+				fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 12);
 			}
 			let func = self.library.get_function(name, Some(fcv)).map_err(|e| format!("{name} {key:?} specialization failed: {e}"))?;
 			self.device.new_compute_pipeline_state_with_function(&func).map_err(|e| format!("{name} {key:?} pipeline creation failed: {e}"))
@@ -3303,6 +3433,10 @@ impl ControllerTrainer
 			cas_rerr_mask: CascadeGpu::from_controller(controllers[0]).masks().1,
 			cas_rerr_off: batch.cas_rec.len() as u32,
 			ylead_tau: controllers[0].yaw_lead_tau().unwrap_or(0.0),
+			trk_n: controllers[0].track_obs().count() as u32,
+			trk_ev: controllers[0].track_obs().vel_err() as u32,
+			trk_ar: controllers[0].track_obs().acc_ref() as u32,
+			trk_ref_off: Self::trk_ref_off(batch, controllers[0])?,
 		};
 
 		let b_sc = self.buf(&state_conns);
@@ -3538,6 +3672,10 @@ impl ControllerTrainer
 			cas_rerr_mask: CascadeGpu::from_controller(controllers[0]).masks().1,
 			cas_rerr_off: batch.cas_rec.len() as u32,
 			ylead_tau: controllers[0].yaw_lead_tau().unwrap_or(0.0),
+			trk_n: controllers[0].track_obs().count() as u32,
+			trk_ev: controllers[0].track_obs().vel_err() as u32,
+			trk_ar: controllers[0].track_obs().acc_ref() as u32,
+			trk_ref_off: Self::trk_ref_off(batch, controllers[0])?,
 		};
 
 		let rec_out = vec![0u32; total_records * out_words];
@@ -8918,7 +9056,8 @@ mod tests
 		// (ABI 68, CTRL-87: no new word — the lag spread is the FC_EP_LAG(8) specialization.)
 		// + 7 (ABI 71, CTRL-84): mlp_in/h0/h1/out/act/off/stride.
 		// + 12 (ABI 75, CTRL-100): ps_f[8] + ps_u[4], the position sensor = 225.
-		assert_eq!(mem::size_of::<RolloutParams>(), 225 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 9 (ABI 78, CTRL-101): trk_n/ev/ar/rows/lead/per_ep/off/w0 + trk_crash_m = 234.
+		assert_eq!(mem::size_of::<RolloutParams>(), 234 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============

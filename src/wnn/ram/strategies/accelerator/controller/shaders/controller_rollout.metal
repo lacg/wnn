@@ -136,6 +136,16 @@ constant bool PSENS = is_function_constant_defined(FC_POS_SENSOR) ? FC_POS_SENSO
 // The delay ring's capacity — pos_sensor::POS_SENSOR_RING (delay < it).
 #define PS_RING 128u
 
+// CTRL-101 (ABI 78): figure-8 TRACKING. The host-built f32 reference table (ref_table.rs,
+// [p_x, p_y, v_x, v_y, a_x, a_y] per physical step) rides in buffer 30 AFTER the per-episode
+// records (trk_off); the student's e_x/e_y read p_ref − p, its tracking rows [ev_x, ev_y] /
+// [ar_x, ar_y = a_ref(t + lead)] are the layout's VERY tail (trk_n slots), the G5 reference and
+// the position metrics read the reference, and a 7-float per-episode tracking sink rides
+// after the 8-slot effort block. Set ONLY for a dispatch that tracks; every other pipeline
+// leaves it undefined ⇒ false ⇒ every TRK expression folds to its ABI-76 text.
+constant bool FC_TRACK [[function_constant(12)]];
+constant bool TRK = is_function_constant_defined(FC_TRACK) ? FC_TRACK : false;
+
 // One rotor of the geometry buffer — 48 B, all-float, mirrors the Rust-side
 // RotorGpu upload. k_thrust is the EFFECTIVE coefficient (nominal x per-rotor
 // asym baked at upload; tilt/position error arrive as a perturbed table), so
@@ -435,6 +445,19 @@ struct Params
 	// ps_u = [delay_steps, hold_xy, hold_z, pos_mode (1 = integrated)].
 	float ps_f[8];
 	uint ps_u[4];
+	// ABI 78 (CTRL-101), appended in lockstep with RolloutParams, read only under FC_TRACK(12):
+	// the tracking rows (count, ev on, ar on), the table (rows per episode, lead steps, one
+	// table per episode?, float offset in buffer 30), the metric window start and the D7
+	// lost-track threshold (m).
+	uint trk_n;
+	uint trk_ev;
+	uint trk_ar;
+	uint trk_rows;
+	uint trk_lead;
+	uint trk_per_ep;
+	uint trk_off;
+	uint trk_w0;
+	float trk_crash_m;
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -766,6 +789,26 @@ inline float4 tilt_ref_quat(float xp, float yp, float vxp, float vyp, constant P
 {
 	float2 rp = tilt_ref_rp(-xp, vxp, -yp, vyp, P.att_ref_bxy, P.att_ref_omega, P.att_ref_zeta, P.att_ref_max_tilt);
 	float roll = rp.x, pitch = rp.y;
+	float cr = cos(roll * 0.5f), sr = sin(roll * 0.5f);
+	float cp = cos(pitch * 0.5f), sp = sin(pitch * 0.5f);
+	return float4(cr * cp, sr * cp, cr * sp, -sr * sp);
+}
+
+// CTRL-101 (ABI 78): the G5 reference under tracking — twin of track_law.rs track_tilt_lin
+// (f32 here, f64 on the CPU): e = p_ref − p and ev = v_ref − v at row k (post-step), the
+// Amendment-1 feed-forward a(k + lead) + k_d·v(k + lead) with k_d = the plant's rotor drag,
+// the hold reference's small-angle law. Reads the table from buffer 30 at `base`.
+inline float4 tilt_ref_quat_track(float xp, float yp, float vxp, float vyp, device const float *tab, uint base, uint k,
+																	constant Params &P)
+{
+	uint r = base + min(k, P.trk_rows - 1u) * 6u;
+	uint l = base + min(k + P.trk_lead, P.trk_rows - 1u) * 6u;
+	float w2 = P.att_ref_omega * P.att_ref_omega;
+	float c2 = 2.0f * P.att_ref_zeta * P.att_ref_omega;
+	float ax = ((tab[l + 4u] + P.rotor_drag * tab[l + 2u]) + w2 * (tab[r + 0u] - xp)) + c2 * (tab[r + 2u] - vxp);
+	float ay = ((tab[l + 5u] + P.rotor_drag * tab[l + 3u]) + w2 * (tab[r + 1u] - yp)) + c2 * (tab[r + 3u] - vyp);
+	float pitch = clamp(ax / P.att_ref_bxy, -P.att_ref_max_tilt, P.att_ref_max_tilt);
+	float roll = clamp(-ay / P.att_ref_bxy, -P.att_ref_max_tilt, P.att_ref_max_tilt);
 	float cr = cos(roll * 0.5f), sr = sin(roll * 0.5f);
 	float cp = cos(pitch * 0.5f), sp = sin(pitch * 0.5f);
 	return float4(cr * cp, sr * cp, cr * sp, -sr * sp);
@@ -1195,6 +1238,13 @@ struct FwdParams
 	// ABI 64 (CTRL-80): τ of the yaw LEAD input, assigned after the initializer at every
 	// site under `if (YLEAD)`; read only when YLEAD.
 	float ylead_tau;
+	// ABI 78 (CTRL-101): the tracking rows (count, ev on, ar on) and THIS step's reference
+	// observation [ev_x, ev_y, ar_x, ar_y], assigned by trk_apply under `if (TRK)`; read only
+	// when TRK (the tilt law's tracking branch, the tail-relative slot arithmetic).
+	uint trk_n;
+	uint trk_ev;
+	uint trk_ar;
+	float trk_evx, trk_evy, trk_arx, trk_ary;
 };
 
 // ABI 61: deterministic f32 atan2 from IEEE basic ops — BIT-IDENTICAL twin of
@@ -1438,12 +1488,82 @@ inline void derive_features(
 // the sensors' last two slots (abp_step live, abp_rec in a replay). Call AFTER the
 // horizontal observation and the bias prediction of the step are in place and
 // BEFORE derive_features.
+// CTRL-101 (ABI 78): the TRACKING branch of the student's tilt law — BIT-IDENTICAL twin of
+// tilt_ref_err.rs TiltRefErr::tilt_ref_track (same expressions, same order, strict FP):
+//   pitch = clamp(((ar_x + ωn²·e_x) + 2ζωn·ev_x)/g),  roll = clamp(−((ar_y + ωn²·e_y) + 2ζωn·ev_y)/g)
+// (without ar: (ωn²·e + 2ζωn·ev)/g).
+inline float2 tilt_ref_rp_track(float ex, float ey, float evx, float evy, float arx, float ary, bool use_ar,
+																 float bxy, float omega, float zeta, float max_tilt)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float w2 = omega * omega;
+	float c2 = 2.0f * zeta * omega;
+	float ax = use_ar ? ((arx + w2 * ex) + c2 * evx) : (w2 * ex + c2 * evx);
+	float ay = use_ar ? ((ary + w2 * ey) + c2 * evy) : (w2 * ey + c2 * evy);
+	float pitch = clamp(precise::divide(ax, bxy), -max_tilt, max_tilt);
+	float roll = clamp(precise::divide(-ay, bxy), -max_tilt, max_tilt);
+	return float2(roll, pitch);
+}
+
+// CTRL-101: the slot every tail-relative block (cascade, bias predictor) counts back from —
+// the layout end minus the tracking rows. Folds to num_features when TRK is off.
+inline uint trk_tail(uint num_features, uint trk_n)
+{
+	return num_features - (TRK ? trk_n : 0u);
+}
+
 inline void tilt_ref_err_target(thread FwdParams &F, float target0, float target1, thread const float *sensors,
 																float bxy, float omega, float zeta, float max_tilt)
 {
-	float2 rp = tilt_ref_rp(F.horiz_err_x, F.horiz_vx, F.horiz_err_y, F.horiz_vy, bxy, omega, zeta, max_tilt);
-	F.target0 = (target0 + rp.x) + sensors[F.num_features - 2u];
-	F.target1 = (target1 + rp.y) + sensors[F.num_features - 1u];
+	float2 rp = (TRK && F.trk_ev != 0u)
+									? tilt_ref_rp_track(F.horiz_err_x, F.horiz_err_y, F.trk_evx, F.trk_evy, F.trk_arx, F.trk_ary, F.trk_ar != 0u,
+																			bxy, omega, zeta, max_tilt)
+									: tilt_ref_rp(F.horiz_err_x, F.horiz_vx, F.horiz_err_y, F.horiz_vy, bxy, omega, zeta, max_tilt);
+	uint te = trk_tail(F.num_features, F.trk_n);
+	F.target0 = (target0 + rp.x) + sensors[te - 2u];
+	F.target1 = (target1 + rp.y) + sensors[te - 1u];
+}
+
+// CTRL-101: THIS step's reference observation into F (for the tilt law) and into the layout's
+// tail rows — twin of track_obs.rs TrackObs::append (ev then ar, each when on).
+inline void trk_apply(thread float *sensors, thread FwdParams &F, float4 r)
+{
+	F.trk_evx = r.x;
+	F.trk_evy = r.y;
+	F.trk_arx = r.z;
+	F.trk_ary = r.w;
+	uint fi = F.num_features - F.trk_n;
+	if (F.trk_ev != 0u)
+	{
+		sensors[fi++] = r.x;
+		sensors[fi++] = r.y;
+	}
+	if (F.trk_ar != 0u)
+	{
+		sensors[fi++] = r.z;
+		sensors[fi++] = r.w;
+	}
+}
+
+// CTRL-101: the float index of row k of a reference table at `base` in buffer 30 (clamped to
+// the last row — ref_table.rs RefTable::row).
+inline uint trk_row(uint base, uint rows, uint k)
+{
+	return base + min(k, rows - 1u) * 6u;
+}
+
+// CTRL-101: the student's observation at step k from its MEASURED state m = [x, y, z, vx, vy,
+// vz] — BIT-IDENTICAL twin of ref_table.rs RefTable::student_obs (one f32 subtraction each; ar
+// read `lead` rows ahead). Returns [ev_x, ev_y, ar_x, ar_y]; e_x / e_y through ex / ey.
+inline float4 trk_student_obs(device const float *tab, uint base, uint rows, uint lead, uint k, thread const float *m,
+															thread float &ex, thread float &ey)
+{
+	uint rr = trk_row(base, rows, k);
+	uint rl = trk_row(base, rows, k + lead);
+	ex = tab[rr + 0u] - m[0];
+	ey = tab[rr + 1u] - m[1];
+	return float4(tab[rr + 2u] - m[3], tab[rr + 3u] - m[4], tab[rl + 4u], tab[rl + 5u]);
 }
 
 // CTRL-38: the cascade MPCOF teacher's offset-free observer, f32 twin of
@@ -1527,7 +1647,7 @@ inline void cas_step(constant Params &P, thread float *sensors, thread CasObs &o
 										 thread const float *ctbr_st, thread const float *applied,
 										 thread const float *rl_err, thread float *rl_lpf)
 {
-	uint fi = P.num_features - 2u * P.abp_on
+	uint fi = trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on
 						- (RLO ? (P.cas_rate_i * popcount(P.cas_rate_i_mask) + popcount(P.cas_rerr_mask) + 3u * (P.cas_dhat + P.cas_resid))
 									 : 3u * (P.cas_rate_i + P.cas_dhat + P.cas_resid));
 	float ri[3] = {0.0f, 0.0f, 0.0f};
@@ -1595,8 +1715,9 @@ inline void abp_step(constant Params &P, thread float *sensors, thread AbpState 
 		s.eps[a] += P.est_kp * innov + P.dt * s.j[a];
 		s.j[a] += P.est_ki * innov;
 	}
-	sensors[P.num_features - 2u] = s.eps[1];
-	sensors[P.num_features - 1u] = -s.eps[0];
+	uint te = trk_tail(P.num_features, P.trk_n);
+	sensors[te - 2u] = s.eps[1];
+	sensors[te - 1u] = -s.eps[0];
 }
 
 // =============================================================================
@@ -2068,10 +2189,22 @@ kernel void controller_rollout(
 	if (YTP) // L2y' (ABI 52): the cascade residual's last slot is cresid_z
 	{
 		F.ytp_kappa = P.ytp_kappa;
-		F.ytp_cres = P.num_features - 2u * P.abp_on - 1u;
+		F.ytp_cres = trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on - 1u;
 	}
 	if (YLEAD) // ABI 64 (CTRL-80): τ of the yaw LEAD input
 		F.ylead_tau = P.ylead_tau;
+	// CTRL-101 (ABI 78): the tracking rows, and this episode's reference table in buffer 30
+	// (one shared table, or one per GLOBAL episode) + its per-episode sink accumulators.
+	uint trk_base = 0u;
+	float trk_s[7] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f};
+	bool trk_alive = true;
+	if (TRK)
+	{
+		F.trk_n = P.trk_n;
+		F.trk_ev = P.trk_ev;
+		F.trk_ar = P.trk_ar;
+		trk_base = P.trk_off + ((P.trk_per_ep != 0u) ? (P.dist_ep_offset + e) : 0u) * P.trk_rows * 6u;
+	}
 	// CTRL-38: the cascade d̂ observer's per-episode state (cascade_dhat.rs reset).
 	CasObs cas_o;
 	for (uint m = 0u; m < 4u; m++)
@@ -2114,6 +2247,12 @@ kernel void controller_rollout(
 		if (bad)
 		{
 			diverged = 1u;
+			if (TRK && trk_alive)
+			{
+				trk_alive = false;
+				trk_s[4] = 1.0f;
+				trk_s[5] = (float)t;
+			}
 			break;
 		}
 		// ABI 66 (CTRL-83 D3): the payload step, at the START of its step — twin of
@@ -2249,11 +2388,23 @@ kernel void controller_rollout(
 				F.vert_alt_err = e_eff;
 			}
 			F.vert_vz = ps_io[5];
-			// STAGE 2: target is the ORIGIN, so the error is just −position.
-			F.horiz_err_x = -ps_io[0];
-			F.horiz_err_y = -ps_io[1];
-			F.horiz_vx = ps_io[3];
-			F.horiz_vy = ps_io[4];
+			if (TRK)
+			{
+				// CTRL-101: the reference row of THIS step — twin of ref_table.rs
+				// RefTable::student_obs (one f32 subtraction each; ar read `lead` rows ahead).
+				float4 tro = trk_student_obs(ep_vert, trk_base, P.trk_rows, P.trk_lead, t, ps_io, F.horiz_err_x, F.horiz_err_y);
+				F.horiz_vx = ps_io[3];
+				F.horiz_vy = ps_io[4];
+				trk_apply(sensors, F, tro);
+			}
+			else
+			{
+				// STAGE 2: target is the ORIGIN, so the error is just −position.
+				F.horiz_err_x = -ps_io[0];
+				F.horiz_err_y = -ps_io[1];
+				F.horiz_vx = ps_io[3];
+				F.horiz_vy = ps_io[4];
+			}
 		}
 
 		// ABI 32: tick the WNN's attitude estimator ONCE per physical step on the
@@ -2299,7 +2450,7 @@ kernel void controller_rollout(
 		// YawTrimErr::effective_target. Before derive_features, inside the cascade
 		// specialization (the default pipeline's codegen is untouched).
 		if (CAS_OBS && P.yte_on != 0u)
-			F.target2 = P.target2 - P.yte_kappa * sensors[P.num_features - 2u * P.abp_on - 1u];
+			F.target2 = P.target2 - P.yte_kappa * sensors[trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on - 1u];
 
 		float pwm[MAX_ROTORS];
 		bool hold = (P.action_repeat > 1u) && (t % P.action_repeat != 0u);
@@ -2430,7 +2581,7 @@ kernel void controller_rollout(
 					// ABI 58: the yaw-rate FF on the setpoint only (twin of decode_ctbr); cresid_z is
 					// the residual block's last slot (the L2y' index).
 					if (P.yff_on != 0u && m == 3u)
-						ctbr_held[m] = clamp(pwm_acc[m] + P.yff_ct * sensors[P.num_features - 2u * P.abp_on - 1u], -r, r);
+						ctbr_held[m] = clamp(pwm_acc[m] + P.yff_ct * sensors[trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on - 1u], -r, r);
 					else
 						ctbr_held[m] = pwm_acc[m];
 					pwm[m] = 0.0f;
@@ -2912,8 +3063,18 @@ kernel void controller_rollout(
 		// G5 (ABI 32): vs the position loop's tilt reference at the post-step
 		// state when att_ref_on (q_norm = attitude_error's normalize); identity
 		// otherwise (the legacy target, untouched).
+		// CTRL-101: the post-step reference row (t + 1) the tracking metrics read; the G5
+		// reference is then the linearised tracking law (track_law.rs track_tilt_lin twin).
+		float pref_x = 0.0f, pref_y = 0.0f;
+		if (TRK)
+		{
+			uint rp1 = trk_row(trk_base, P.trk_rows, t + 1u);
+			pref_x = ep_vert[rp1 + 0u];
+			pref_y = ep_vert[rp1 + 1u];
+		}
 		if (P.att_ref_on != 0u)
-			tgt = q_norm(tilt_ref_quat(xpos, ypos, vxh, vyh, P));
+			tgt = q_norm(TRK ? tilt_ref_quat_track(xpos, ypos, vxh, vyh, ep_vert, trk_base, t + 1u, P)
+											 : tilt_ref_quat(xpos, ypos, vxh, vyh, P));
 		float dot = q.x * tgt.x + q.y * tgt.y + q.z * tgt.z + q.w * tgt.w;
 		float dot_abs = min(fabs(dot), 1.0f);
 		float err = 2.0f * acos(dot_abs);
@@ -2927,16 +3088,40 @@ kernel void controller_rollout(
 		}
 		// SCOPE C STAGE 2 reward term — twin of compute_reward_stage2's radial
 		// penalty. Guarded so lambda_pos == 0 adds nothing at all.
+		// CTRL-101: the horizontal position relative to the reference row (hold: the
+		// position itself — sim.horiz_offset twin).
+		float hx_ = TRK ? (xpos - pref_x) : xpos;
+		float hy_ = TRK ? (ypos - pref_y) : ypos;
 		if (P.translation_on != 0u && P.lambda_pos != 0.0f)
 		{
-			cum_reward += -(P.lambda_pos * (xpos * xpos + ypos * ypos));
+			cum_reward += -(P.lambda_pos * (hx_ * hx_ + hy_ * hy_));
 		}
 		// STAGE 1+2 metric: 3D Euclidean position error, accumulated every step.
 		// With x=y frozen (stage 1) this is |alt err|; translation off ⇒ 0.
 		if (P.translation_on != 0u)
 		{
 			float ae_ = P.target_altitude - zpos;
-			float pos3d_ = sqrt(xpos * xpos + ypos * ypos + ae_ * ae_);
+			float pos3d_ = sqrt(hx_ * hx_ + hy_ * hy_ + ae_ * ae_);
+			// CTRL-101: the per-episode tracking sink (ref_table.rs TrackEpisode::sample, f32).
+			if (TRK && trk_alive)
+			{
+				float dxy2 = hx_ * hx_ + hy_ * hy_;
+				float e3 = sqrt(dxy2 + ae_ * ae_);
+				if (!isfinite(e3) || e3 > P.trk_crash_m)
+				{
+					trk_alive = false;
+					trk_s[4] = 1.0f;
+					trk_s[5] = (float)(t + 1u);
+				}
+				else if (t + 1u > P.trk_w0)
+				{
+					trk_s[0] += e3 * e3;
+					trk_s[1] += dxy2;
+					trk_s[2] += sqrt(dxy2);
+					trk_s[3] = max(trk_s[3], e3);
+					trk_s[6] += 1.0f;
+				}
+			}
 			sum_poserr += pos3d_;
 			if (t >= tail_start)
 			{
@@ -2949,8 +3134,8 @@ kernel void controller_rollout(
 			sum_alterr += fabs(ae_);
 			// ABI 32 (Luiz 31/10): the HORIZONTAL components on their own too —
 			// mean |dx|, |dy| (target = origin), alongside |dz| = alt.
-			sum_dx += fabs(xpos);
-			sum_dy += fabs(ypos);
+			sum_dx += fabs(hx_);
+			sum_dy += fabs(hy_);
 		}
 		sum_err += err;
 		if (t >= tail_start)
@@ -3014,6 +3199,11 @@ kernel void controller_rollout(
 	// (cpu_score::mid_episode_mean twin).
 	out_effort[idx * 8u + 7u] = (tail_cnt > 0u && mid_cnt > 0u) ? (mid_sum_err / (float)mid_cnt)
 																															: (steps > 0u ? sum_err / (float)steps : 0.0f);
+	// CTRL-101: the 7-float tracking sink after the whole 8-slot effort block (the buffer
+	// table is full) — [Σe3², Σexy², Σexy, max e3, crashed, crash step (−1), n_W].
+	if (TRK)
+		for (uint j = 0u; j < 7u; j++)
+			out_effort[P.num_genomes * P.num_episodes * 8u + idx * 7u + j] = trk_s[j];
 	out_mono[idx] = mono_last;
 	// Diverged before reaching the tail window → no settled samples; fall back to
 	// the whole-episode mean (already a failing episode, just keep it finite).
@@ -3165,6 +3355,13 @@ struct TrainParams
 	// ABI 64 (CTRL-80, --obs-yaw-lead), appended in lockstep: τ of the yaw LEAD input
 	// (read only by the FC_YAW_LEAD specialization).
 	float ylead_tau;
+	// ABI 78 (CTRL-101), appended in lockstep, read only under FC_TRACK(12): the tracking rows
+	// (count, ev on, ar on) and where the recorded reference stream sits in the horiz_obs
+	// buffer (float offset = total_steps × 4; [ev_x, ev_y, ar_x, ar_y] per step).
+	uint trk_n;
+	uint trk_ev;
+	uint trk_ar;
+	uint trk_ref_off;
 };
 
 // Mirror of WnnController::output_decode_target (controller.rs): map a per-motor
@@ -3228,7 +3425,7 @@ inline void replay_applied_inputs(constant TrainParams &P, uint s, device const 
 			dhat[a] = dhat_rec[s * 3u + a];
 		dhat_have_last = false;
 	}
-	uint fi = P.num_features - 2u * P.abp_on
+	uint fi = trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on
 						- (RLO ? (P.cas_rate_i * popcount(P.cas_rate_i_mask) + popcount(P.cas_rerr_mask) + 3u * (P.cas_dhat + P.cas_resid))
 									 : 3u * (P.cas_rate_i + P.cas_dhat + P.cas_resid));
 	if (P.cas_rate_i != 0u)
@@ -3320,10 +3517,16 @@ kernel void controller_train(
 	if (YTP) // L2y' (ABI 52): the cascade residual's last slot is cresid_z
 	{
 		F.ytp_kappa = P.ytp_kappa;
-		F.ytp_cres = P.num_features - 2u * P.abp_on - 1u;
+		F.ytp_cres = trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on - 1u;
 	}
 	if (YLEAD) // ABI 64 (CTRL-80): τ of the yaw LEAD input
 		F.ylead_tau = P.ylead_tau;
+	if (TRK) // ABI 78 (CTRL-101): the tracking rows (the replay re-applies the recorded stream)
+	{
+		F.trk_n = P.trk_n;
+		F.trk_ev = P.trk_ev;
+		F.trk_ar = P.trk_ar;
+	}
 
 	uint E = ep_count[g];
 	for (uint ej = 0u; ej < E; ej++)
@@ -3376,6 +3579,12 @@ kernel void controller_train(
 				F.horiz_err_y = horiz_obs[s4o + 1];
 				F.horiz_vx = horiz_obs[s4o + 2];
 				F.horiz_vy = horiz_obs[s4o + 3];
+				// CTRL-101: the recorded reference observation (ReplayObs.ref_obs) into F and the tail.
+				if (TRK)
+				{
+					const uint r4 = P.trk_ref_off + s4o;
+					trk_apply(sensors, F, float4(horiz_obs[r4 + 0u], horiz_obs[r4 + 1u], horiz_obs[r4 + 2u], horiz_obs[r4 + 3u]));
+				}
 				// obs_pwm replay fix: load the recorded pwm FEATURE values (accumulator −
 				// anchor, as deploy computed them) into the feature source — the replay
 				// never runs decode and has no per-episode anchor. Only when the feature
@@ -3404,12 +3613,12 @@ kernel void controller_train(
 				replay_applied_inputs(P, s3 / 3u, dhat_rec, cas_rec, sensors, dhat, dhat_have_last);
 			// L2y of block 10: the trim-shifted yaw target from the replayed residual.
 			if (P.yte_on != 0u)
-				F.target2 = P.target2 - P.yte_kappa * sensors[P.num_features - 2u * P.abp_on - 1u];
+				F.target2 = P.target2 - P.yte_kappa * sensors[trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on - 1u];
 			// CTRL-46: the recorded bias prediction into the sensors' tail.
 			if (P.abp_on != 0u)
 			{
-				sensors[P.num_features - 2u] = abp_rec[(s3 / 3u) * 2u];
-				sensors[P.num_features - 1u] = abp_rec[(s3 / 3u) * 2u + 1u];
+				sensors[trk_tail(P.num_features, P.trk_n) - 2u] = abp_rec[(s3 / 3u) * 2u];
+				sensors[trk_tail(P.num_features, P.trk_n) - 1u] = abp_rec[(s3 / 3u) * 2u + 1u];
 				// L1 of block 10: the effective targets from the recorded streams.
 				if (P.tre_on != 0u)
 					tilt_ref_err_target(F, P.target0, P.target1, sensors, P.tre_bxy, P.tre_omega, P.tre_zeta, P.tre_max_tilt);
@@ -3557,10 +3766,16 @@ kernel void controller_record(
 	if (YTP) // L2y' (ABI 52): the cascade residual's last slot is cresid_z
 	{
 		F.ytp_kappa = P.ytp_kappa;
-		F.ytp_cres = P.num_features - 2u * P.abp_on - 1u;
+		F.ytp_cres = trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on - 1u;
 	}
 	if (YLEAD) // ABI 64 (CTRL-80): τ of the yaw LEAD input
 		F.ylead_tau = P.ylead_tau;
+	if (TRK) // ABI 78 (CTRL-101): the tracking rows (the replay re-applies the recorded stream)
+	{
+		F.trk_n = P.trk_n;
+		F.trk_ev = P.trk_ev;
+		F.trk_ar = P.trk_ar;
+	}
 
 	uchar prev_state[MAX_STATE_NEURONS];
 	uchar new_state[MAX_STATE_NEURONS];
@@ -3614,6 +3829,12 @@ kernel void controller_record(
 			F.horiz_err_y = horiz_obs[s4o + 1];
 			F.horiz_vx = horiz_obs[s4o + 2];
 			F.horiz_vy = horiz_obs[s4o + 3];
+			// CTRL-101: the recorded reference observation (ReplayObs.ref_obs) into F and the tail.
+			if (TRK)
+			{
+				const uint r4 = P.trk_ref_off + s4o;
+				trk_apply(sensors, F, float4(horiz_obs[r4 + 0u], horiz_obs[r4 + 1u], horiz_obs[r4 + 2u], horiz_obs[r4 + 3u]));
+			}
 			// obs_pwm replay fix: load the recorded pwm FEATURE values (accumulator −
 			// anchor, as deploy computed them) into the feature source — the replay
 			// never runs decode and has no per-episode anchor. Only when the feature
@@ -3642,12 +3863,12 @@ kernel void controller_record(
 			replay_applied_inputs(P, s3 / 3u, dhat_rec, cas_rec, sensors, dhat, dhat_have_last);
 		// L2y of block 10: the trim-shifted yaw target from the replayed residual.
 		if (P.yte_on != 0u)
-			F.target2 = P.target2 - P.yte_kappa * sensors[P.num_features - 2u * P.abp_on - 1u];
+			F.target2 = P.target2 - P.yte_kappa * sensors[trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on - 1u];
 		// CTRL-46: the recorded bias prediction into the sensors' tail.
 		if (P.abp_on != 0u)
 		{
-			sensors[P.num_features - 2u] = abp_rec[(s3 / 3u) * 2u];
-			sensors[P.num_features - 1u] = abp_rec[(s3 / 3u) * 2u + 1u];
+			sensors[trk_tail(P.num_features, P.trk_n) - 2u] = abp_rec[(s3 / 3u) * 2u];
+			sensors[trk_tail(P.num_features, P.trk_n) - 1u] = abp_rec[(s3 / 3u) * 2u + 1u];
 			// L1 of block 10: the effective targets from the recorded streams.
 			if (P.tre_on != 0u)
 				tilt_ref_err_target(F, P.target0, P.target1, sensors, P.tre_bxy, P.tre_omega, P.tre_zeta, P.tre_max_tilt);
@@ -4406,6 +4627,30 @@ kernel void controller_att_est_probe(
 }
 
 // ABI 61 parity probe: atan2_det on (y, x) pairs. Thread = one pair.
+// CTRL-101 (ABI 78) TEST-ONLY probe: the tracking reads + the student's tracking tilt law, on
+// the SAME inline functions the rollout uses (trk_student_obs, tilt_ref_rp_track), so the
+// CPU twin (RefTable::student_obs + TiltRefErr::tilt_ref_track) is pinned bit for bit.
+// q[i] = [k, x, y, z, vx, vy, vz]; u = [rows, lead, n, use_ar]; law = [b_xy, ωn, ζ, max_tilt];
+// out[i] = [e_x, e_y, ev_x, ev_y, ar_x, ar_y, roll, pitch].
+kernel void controller_track_probe(
+		device const float *tab [[buffer(0)]],
+		device const float *q [[buffer(1)]],
+		constant uint4 &u [[buffer(2)]],
+		constant float4 &law [[buffer(3)]],
+		device float *out [[buffer(4)]],
+		uint i [[thread_position_in_grid]])
+{
+	if (i >= u.z)
+		return;
+	float m[6] = {q[i * 7u + 1u], q[i * 7u + 2u], q[i * 7u + 3u], q[i * 7u + 4u], q[i * 7u + 5u], q[i * 7u + 6u]};
+	float ex = 0.0f, ey = 0.0f;
+	float4 r = trk_student_obs(tab, 0u, u.x, u.y, (uint)q[i * 7u], m, ex, ey);
+	float2 rp = tilt_ref_rp_track(ex, ey, r.x, r.y, r.z, r.w, u.w != 0u, law.x, law.y, law.z, law.w);
+	float o[8] = {ex, ey, r.x, r.y, r.z, r.w, rp.x, rp.y};
+	for (uint j = 0u; j < 8u; j++)
+		out[i * 8u + j] = o[j];
+}
+
 kernel void controller_atan2_det_probe(
 		device const float2 *yx [[buffer(0)]],
 		device float *out [[buffer(1)]],
