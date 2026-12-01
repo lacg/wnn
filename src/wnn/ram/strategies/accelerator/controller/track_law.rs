@@ -16,24 +16,13 @@ use crate::position_loop::{PositionLoop, TrackTilt};
 use crate::ref_table::RefTable;
 
 /// THE tracking tilt: `pl`'s exact flatness map on (e, ev) at row k and the Amendment-1
-/// feed-forward a(k + lead) + k_d·v(k + lead). The law's tilt.
+/// feed-forward a(k + lead) + k_d·v(k + lead). The law's tilt (the G5 reference's f32 twin:
+/// track_g5.rs).
 #[inline]
 pub(crate) fn track_tilt(pl: &PositionLoop, tab: &RefTable, k: usize, s: [f32; 6], k_d: f64) -> TrackTilt
 {
 	let (e, ev) = tab.errors(k, s);
 	pl.tilt_ref_track(e, ev, tab.feed_forward(k, k_d), 0.0)
-}
-
-/// The G5 metric reference under tracking (design §6.1 + §8.2 d): the LINEARISATION of
-/// track_tilt — (roll, pitch) = clamp(∓((a_ff + ωn²·e) + 2ζωn·ev)/g) — the same small-angle
-/// form the hold reference (PositionLoop::tilt_ref) uses. Pure arithmetic, so the Metal twin
-/// is bit-exact, and on a ZERO (hold) table it is tilt_ref bit for bit (0 + x = x, c·(0 − v)
-/// = −c·v). At the T = 3.5 peak (|a|/g ≈ 0.7) it over-tilts the exact map by ≈ 5°.
-#[inline]
-pub(crate) fn track_tilt_lin(pl: &PositionLoop, tab: &RefTable, k: usize, s: [f32; 6], k_d: f64) -> (f64, f64)
-{
-	let (e, ev) = tab.errors(k, s);
-	pl.tilt_ref_track_lin(e, ev, tab.feed_forward(k, k_d))
 }
 
 #[derive(Clone, Copy, Debug)]

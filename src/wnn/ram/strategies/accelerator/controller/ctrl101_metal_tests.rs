@@ -32,13 +32,13 @@ fn shared_buf<T>(dev: &Device, v: &[T]) -> Buffer
 }
 
 /// The probe kernel over `queries` ([k, x, y, z, vx, vy, vz] each) on `tab`.
-fn gpu_probe(tab: &RefTable, queries: &[[f32; 7]], use_ar: bool, law: [f32; 4]) -> Vec<f32>
+fn gpu_probe(tab: &RefTable, queries: &[[f32; 7]], use_ar: bool, law: [f32; 4], g5: [f32; 4]) -> Vec<f32>
 {
 	let ev = crate::metal_controller::ControllerRolloutEvaluator::new().expect("evaluator");
 	let (dev, queue, lib) = ev.test_parts();
-	let out = vec![0.0f32; queries.len() * 8];
+	let out = vec![0.0f32; queries.len() * 12];
 	let u = [tab.len() as u32, tab.lead() as u32, queries.len() as u32, use_ar as u32];
-	let bufs = [shared_buf(dev, &tab.flat()), shared_buf(dev, queries), shared_buf(dev, &u), shared_buf(dev, &law), shared_buf(dev, &out)];
+	let bufs = [shared_buf(dev, &tab.flat()), shared_buf(dev, queries), shared_buf(dev, &u), shared_buf(dev, &law), shared_buf(dev, &out), shared_buf(dev, &g5)];
 	let f = lib.get_function("controller_track_probe", Some(FunctionConstantValues::new())).expect("probe kernel");
 	let pso = dev.new_compute_pipeline_state_with_function(&f).expect("probe pipeline");
 	let cmd = queue.new_command_buffer();
@@ -56,8 +56,9 @@ fn gpu_probe(tab: &RefTable, queries: &[[f32; 7]], use_ar: bool, law: [f32; 4]) 
 	unsafe { std::slice::from_raw_parts(bufs[4].contents() as *const f32, out.len()) }.to_vec()
 }
 
-/// §8.2 parity: the table reads, the student's rows and the tracking tilt law — CPU == Metal
-/// to the bit, inside the table and past its end (clamped rows), with and without ar.
+/// §8.2 parity: the table reads, the student's rows, the tracking tilt law (exact map) and the
+/// G5 exact-map reference quaternion (Amendment 2) — CPU == Metal to the bit, inside the table
+/// and past its end (clamped rows), with and without ar, clamped and unclamped tilts.
 #[test]
 fn track_reads_rows_and_law_cpu_equal_gpu_bit_exact()
 {
@@ -75,19 +76,25 @@ fn track_reads_rows_and_law_cpu_equal_gpu_bit_exact()
 		.collect();
 	let law = [9.81f32, 1.0, 1.0, 40f32.to_radians()];
 	let tre = crate::tilt_ref_err::TiltRefErr::new(law[0], law[1], law[2], law[3]).unwrap();
+	let kc = crate::track_g5::g5_consts(law, 0.78);
+	let mut clamped = 0usize;
 	for use_ar in [true, false]
 	{
-		let got = gpu_probe(&tab, &queries, use_ar, law);
+		let got = gpu_probe(&tab, &queries, use_ar, law, [kc[2], kc[4], kc[5], 0.0]);
 		for (i, q) in queries.iter().enumerate()
 		{
 			let m = [q[1], q[2], q[3], q[4], q[5], q[6]];
 			let (h, r) = tab.student_obs(q[0] as usize, m);
 			let (roll, pitch) = tre.tilt_ref_track(h, [r[0], r[1]], use_ar.then_some([r[2], r[3]]));
-			let want = [h[0], h[1], r[0], r[1], r[2], r[3], roll, pitch];
-			let g = &got[i * 8..i * 8 + 8];
-			assert_eq!(want.map(f32::to_bits), [g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]].map(f32::to_bits), "query {i} (k {}, ar {use_ar}): cpu {want:?} gpu {g:?}", q[0]);
+			let k = q[0] as usize;
+			let g5 = crate::track_g5::track_g5_quat(&tab.row(k), &tab.row(k + tab.lead()), [q[1], q[2], q[4], q[5]], &kc);
+			let want = [h[0], h[1], r[0], r[1], r[2], r[3], roll, pitch, g5[0], g5[1], g5[2], g5[3]];
+			let g: [f32; 12] = got[i * 12..i * 12 + 12].try_into().unwrap();
+			assert_eq!(want.map(f32::to_bits), g.map(f32::to_bits), "query {i} (k {}, ar {use_ar}): cpu {want:?} gpu {g:?}", q[0]);
+			clamped += (roll.abs() == law[3] || pitch.abs() == law[3]) as usize;
 		}
 	}
+	assert!(clamped > 10, "vacuous: only {clamped} queries reached the tilt clamp");
 }
 
 fn close(gpu: f64, cpu: f64, rel: f64, floor: f64, what: &str)

@@ -135,3 +135,22 @@ def summarize_sink(sink: list) -> dict:
 	            rmse3=mean([math.sqrt(e[0] / e[6]) for e in ok]), rmse_xy=mean([math.sqrt(e[1] / e[6]) for e in ok]),
 	            med_xy=mean([e[2] / e[6] for e in ok]), max3=mean([e[3] for e in ok]),
 	            max3_worst=max((e[3] for e in ok), default=float("nan")), rmse_xy_pooled=pooled)
+
+
+def tilt_clamp_override(spec, clamp_deg: "float | None"):
+	"""CTRL-101 Amendment 2: a TEST-TIME override of the student's tilt-reference clamp (the
+	--obs-tilt-ref-err law, spec.obs_tilt_ref_err = (g, ωn, ζ, max_tilt rad)), so a hold genome
+	re-scored on the figure (the T0 control) flies the SAME 40° clamp as every other tracking row.
+	Returns (spec, provenance): None ⇒ the genome's own clamp, spec unchanged, provenance ''.
+	Scoring only — the trained cells are not touched; a spec without the law is returned as is."""
+	import dataclasses
+	if clamp_deg is None:
+		return spec, ""
+	if not 0.0 < float(clamp_deg) < 90.0:
+		raise ValueError(f"tilt clamp override must be in (0, 90) deg, got {clamp_deg}")
+	t = getattr(spec, "obs_tilt_ref_err", None)
+	if t is None:
+		return spec, f"clamp_override:{float(clamp_deg):g}deg:n/a(no tilt law)"
+	g, w, z, m = (float(x) for x in t)
+	new = dataclasses.replace(spec, obs_tilt_ref_err=(g, w, z, math.radians(float(clamp_deg))))
+	return new, f"clamp_override:{math.degrees(m):g}->{float(clamp_deg):g}deg"

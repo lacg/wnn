@@ -67,13 +67,15 @@ impl TiltRefErr
 		[(target[0] + roll_ref) + abp[0], (target[1] + pitch_ref) + abp[1]]
 	}
 
-	/// CTRL-101 (ABI 78, design §2 D2 + Amendment 1): the TRACKING branch of the law, on the
+	/// CTRL-101 (ABI 78, design §2 D2 + Amendments 1-2): the TRACKING branch of the law, on the
 	/// student's tracking rows — ev = v_ref − v and, when the student reads it, ar =
 	/// a_ref(t + τ) (no drag term: an airframe constant is a model; the WNN learns drag):
-	///   pitch = clamp(((ar_x + ωn²·e_x) + 2ζωn·ev_x)/g),  roll = clamp(−((ar_y + ωn²·e_y) + 2ζωn·ev_y)/g)
-	/// (without ar: (ωn²·e + 2ζωn·ev)/g). A SEPARATE branch, not the hold law with zeros
-	/// folded in (0 + x and c·(−v) can flip a zero's sign). f32 twin of the kernel's
-	/// tilt_ref_rp_track (same expressions, same order).
+	///   a_x = (ar_x + ωn²·e_x) + 2ζωn·ev_x,  a_y likewise  (without ar: ωn²·e + 2ζωn·ev)
+	///   pitch = clamp(atan2(a_x, g)),  roll = clamp(atan2(−a_y, √(a_x² + g²))) = asin(−a_y/‖a + g ẑ‖)
+	/// — the EXACT thrust-vector map (Amendment 2: what every tracking controller in the
+	/// literature uses), g the only constant. atan2 is mahony_f32::atan2_det (IEEE basic ops), so
+	/// the kernel's tilt_ref_rp_track (strict FP) is BIT-IDENTICAL. A separate branch: the hold
+	/// law (tilt_ref) is untouched.
 	#[inline]
 	pub(crate) fn tilt_ref_track(&self, horiz: [f32; 4], ev: [f32; 2], ar: Option<[f32; 2]>) -> (f32, f32)
 	{
@@ -89,8 +91,10 @@ impl TiltRefErr
 			Some(a) => (a[1] + w2 * horiz[1]) + c2 * ev[1],
 			None => w2 * horiz[1] + c2 * ev[1],
 		};
-		let pitch = (ax / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
-		let roll = (-ay / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
+		let atan2 = crate::mahony_f32::atan2_det;
+		let h = (ax * ax + self.b_xy * self.b_xy).sqrt();
+		let pitch = atan2(ax, self.b_xy).clamp(-self.max_tilt, self.max_tilt);
+		let roll = atan2(-ay, h).clamp(-self.max_tilt, self.max_tilt);
 		(roll, pitch)
 	}
 

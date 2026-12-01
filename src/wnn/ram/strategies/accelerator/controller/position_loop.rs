@@ -142,17 +142,6 @@ impl PositionLoop
 		TrackTilt { roll, pitch, n: gz / (roll.cos() * pitch.cos()) }
 	}
 
-	/// CTRL-101 Phase A: the small-angle linearisation of tilt_ref_track (the G5 metric
-	/// reference under tracking): (roll, pitch) = clamp(∓((a_ff + ωn²·e) + 2ζωn·ev)/b_xy).
-	/// With a_ff = 0 and ev = −v it is tilt_ref, bit for bit.
-	#[inline]
-	pub fn tilt_ref_track_lin(&self, e: [f64; 2], ev: [f64; 2], a_ff: [f64; 2]) -> (f64, f64)
-	{
-		let pitch = (self.accel_des_track(e[0], ev[0], a_ff[0]) / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
-		let roll = (-self.accel_des_track(e[1], ev[1], a_ff[1]) / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
-		(roll, pitch)
-	}
-
 	/// CTRL-101 TT-0: the collective feed-forward (pwm) that delivers specific thrust `n`
 	/// from a stack anchored at `anchor_pwm` (the pwm that delivers g): thrust ∝ pwm², so
 	/// anchor·(√(n/g) − 1). This is the 1/cos θ term the altitude PD lacks

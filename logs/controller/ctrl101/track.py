@@ -15,9 +15,13 @@ controller = a cells.py id (WNN arm / sN, the T0 control = the hold-trained base
              B88 = CTRL-88 TUNED — the comparator).
 Every row flies the Amendment-1 tracking law where it has a law (teacher / MPCOF rows / LQI: a_ref(t+0.15) +
 k_d·v_ref(t+0.15), k_d = the airframe constant; the PID row here is the DERIVED-outer diagnostic — the firmware
-position PID is Phase B). The D5 clamp is 40° for G5 and the rivals; a WNN keeps its genome's own tilt law.
-Cache: data/<k>__track_<cell>_fig8_T<T>.json (summary) + .npz (per-unit sinks). Gate: row A of the cargo
-probe == this script's mpcofA (RMSE3 to 1e-4 m, fails equal) when that cache exists.
+position PID is Phase B). The D5 clamp is 40° for G5 and the rivals (Amendment 2: G5 and every tracking law use
+the EXACT thrust-vector map). A WNN's own tilt-reference law keeps its genome's clamp unless
+--track-tilt-clamp-deg D overrides it at test time (wnn.control.tracking.tilt_clamp_override): the T0 control (a
+hold genome, 30°) is read with --track-tilt-clamp-deg 40 so every tracking row shares 40° except the firmware PID
+(as-is, ±20°, Phase B). The override is recorded in the cache (student_tilt_clamp) and in its file name (__clampD).
+Cache: data/<k>__track_<cell>_fig8_T<T>[__clampD].json. Gate: row A of the cargo probe == this script's mpcofA
+(RMSE3 to 1e-4 m, fails equal) when that cache exists.
 """
 import argparse, dataclasses as dc, json, math, os, re, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,8 +41,8 @@ def scored_units():
 	return S.UNITS[:SMOKE_UNITS] if SMOKE_UNITS else S.UNITS
 
 
-def base(k, cell, t):
-	return os.path.join(DATA, f"{k}__track_{cell}_fig8_T{t:g}")
+def base(k, cell, t, clamp=None):
+	return os.path.join(DATA, f"{k}__track_{cell}_fig8_T{t:g}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
 
 
 def track_ec(ec0, cell, t, laps):
@@ -71,7 +75,7 @@ class SinkCall:
 		setattr(self.cap.A, self.cap.name, self.cap.real)
 
 
-def score_wnn(k, cell, t, laps):
+def score_wnn(k, cell, t, laps, clamp=None):
 	import score_cell as S
 	from wnn.control.phased_ga import _test_thresholds, _rg_config, _ctl_load
 	from wnn.control.evaluator import ControllerEvaluator
@@ -81,6 +85,8 @@ def score_wnn(k, cell, t, laps):
 	pay = _ctl_load(f"/Users/lacg/wnn/logs/controller/ctrl48/{tag}_winner.yaml.gz")
 	spec, genome = pay["spec"], pay["best_genome"]
 	thr = _test_thresholds(a, ec0, spec, S.UNITS[0], seeds.train, use_score=True)   # NOMINAL 2 s fit
+	from wnn.control.tracking import tilt_clamp_override
+	spec, prov = tilt_clamp_override(spec, clamp)   # Amendment 2: test-time only, the cells are untouched
 	ec, steps = track_ec(ec0, cell, t, laps)
 	units, metrics = [], []
 	for unit in scored_units():
@@ -94,7 +100,7 @@ def score_wnn(k, cell, t, laps):
 			call.restore()
 		units.append(_unit_sink(call, unit, a.test_episodes, steps))
 		metrics.append((m.mean_attitude_error_deg, m.mean_steady_error_deg))
-	return tag, units, metrics
+	return tag, units, metrics, prov
 
 
 def _unit_sink(call, unit, episodes, steps):
@@ -122,7 +128,7 @@ def score_rival(k, cell, t, laps):
 			call.restore()
 		units.append(_unit_sink(call, unit, a.test_episodes, steps))
 		metrics.append((r["mean_attitude_error_deg"], r["mean_steady_error_deg"]))
-	return None, units, metrics
+	return None, units, metrics, 
 
 
 def score_rowb(cell, t, laps):
@@ -171,8 +177,11 @@ def summary(k, tag, cell, t, units, metrics, laps):
 	            **s, err=float(np.mean(errs)), steady=float(np.mean(steadys)), abi=int(__import__("ram_controller").ABI_VERSION))
 
 
-def score(k, cell, t, laps):
-	out = base(k, cell, t) + ".json"
+def score(k, cell, t, laps, clamp=None):
+	import cells as C
+	if clamp is not None and not C.is_wnn(k):
+		sys.exit(f"--track-tilt-clamp-deg is a WNN (student tilt law) override; {k} already flies the {TILT_DEG:g}° clamp")
+	out = base(k, cell, t, clamp) + ".json"
 	if os.path.exists(out):
 		return
 	t0 = time.time()
@@ -181,9 +190,9 @@ def score(k, cell, t, laps):
 		s = dict(controller=k, tag=None, experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps, units=35,
 		         **rows["B88"], rows=rows, gate=_gate_row_a(cell, t, rows["A"]), abi=int(__import__("ram_controller").ABI_VERSION))
 	else:
-		import cells as C
-		tag, units, metrics = (score_wnn if C.is_wnn(k) else score_rival)(k, cell, t, laps)
+		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp) if C.is_wnn(k) else score_rival(k, cell, t, laps)
 		s = summary(k, tag, cell, t, units, metrics, laps)
+		s["student_tilt_clamp"] = prov or ("genome's own" if C.is_wnn(k) else f"{TILT_DEG:g}deg (rival law)")
 	s["wall_s"] = round(time.time() - t0, 1)
 	json.dump(s, open(out + ".tmp", "w"), indent=1)
 	os.replace(out + ".tmp", out)
@@ -211,13 +220,16 @@ def main():
 	ap.add_argument("--cell", choices=("nom", "all"), default="all", help="all = THE read (D1); nom = the literature table")
 	ap.add_argument("--laps", type=float, default=4.0)
 	ap.add_argument("--controllers", default=",".join(RIVAL_IDS))
+	ap.add_argument("--track-tilt-clamp-deg", type=float, default=None,
+	                help="test-time override of a WNN's tilt-reference clamp (default: the genome's own); the T0 control "
+	                     "is read with 40 so every tracking row shares the 40° clamp (Amendment 2)")
 	o = ap.parse_args()
 	os.makedirs(DATA, exist_ok=True)
 	periods = [float(x) for x in o.T.split(",")]
 	ks = o.what if o.cmd == "score" else o.controllers.split(",")
 	for k in ks:
 		for t in periods:
-			score(k, o.cell, t, o.laps)
+			score(k, o.cell, t, o.laps, o.track_tilt_clamp_deg)
 
 
 if __name__ == "__main__":

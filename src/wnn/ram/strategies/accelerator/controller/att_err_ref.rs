@@ -89,17 +89,19 @@ impl AttErrRef
 	}
 
 	/// The reference quaternion (w, x, y, z) at the sim's CURRENT state, or None
-	/// for LEVEL. Hold: target is the origin, so e = −position. CTRL-101 (ABI 78): with a
-	/// reference armed it is the TRACKING tilt (track_law::track_tilt_lin — the linearised
-	/// teacher law with the Amendment-1 feed-forward, k_d = the sim's rotor drag), so correct
-	/// tracking tilt is not charged as attitude error; on a zero table it is the hold law.
+	/// for LEVEL. Hold: target is the origin, so e = −position. CTRL-101 (ABI 78, Amendment 2):
+	/// with a reference armed it is the TRACKING tilt by the EXACT thrust-vector map with the
+	/// Amendment-1 feed-forward (k_d = the sim's rotor drag) — track_g5::track_g5_quat, the
+	/// f32 quaternion the Metal kernel builds bit for bit. The hold reference is untouched.
 	pub fn ref_quat(&self, sim: &AttitudeSim) -> Option<[f32; 4]>
 	{
 		let pl = self.pos.as_ref()?;
 		if let Some((tab, k)) = sim.reference()
 		{
-			let (roll, pitch) = crate::track_law::track_tilt_lin(pl, tab, k, sim.pos_truth(), sim.rotor_drag_rs() as f64);
-			return Some(rp_to_quat(roll, pitch));
+			let (b, w, z, m) = pl.shape();
+			let kc = crate::track_g5::g5_consts([b as f32, w as f32, z as f32, m as f32], sim.rotor_drag_rs());
+			let [x, y, _, vx, vy, _] = sim.pos_truth();
+			return Some(crate::track_g5::track_g5_quat(&tab.row(k), &tab.row(k + tab.lead()), [x, y, vx, vy], &kc));
 		}
 		let [x, y] = sim.position_xy_rs();
 		let [vx, vy] = sim.velocity_xy_rs();

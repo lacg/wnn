@@ -458,6 +458,10 @@ struct Params
 	uint trk_off;
 	uint trk_w0;
 	float trk_crash_m;
+	// Amendment 2 (ABI 78): cos / sin of the G5 tilt clamp, computed once host-side
+	// (track_g5.rs g5_consts) — the exact-map quaternion's clamp constants.
+	float trk_g5_cos;
+	float trk_g5_sin;
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -794,10 +798,37 @@ inline float4 tilt_ref_quat(float xp, float yp, float vxp, float vyp, constant P
 	return float4(cr * cp, sr * cp, cr * sp, -sr * sp);
 }
 
-// CTRL-101 (ABI 78): the G5 reference under tracking — twin of track_law.rs track_tilt_lin
-// (f32 here, f64 on the CPU): e = p_ref − p and ev = v_ref − v at row k (post-step), the
-// Amendment-1 feed-forward a(k + lead) + k_d·v(k + lead) with k_d = the plant's rotor drag,
-// the hold reference's small-angle law. Reads the table from buffer 30 at `base`.
+// CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking by the EXACT thrust-vector map
+// — BIT-IDENTICAL twin of track_g5.rs track_g5_quat (strict FP; only + − × ÷ √ copysign):
+// a = (a(l) + k_d·v(l) + ωn²·(p(r) − p)) + 2ζωn·(v(r) − v); pitch (cos, sin) = (g, a_x)/√(a_x² + g²),
+// roll (cos, sin) = (√(a_x² + g²), −a_y)/‖(a, g)‖, each clamped at (cm, sm), then half angles and
+// the yaw-0 ZYX product. `r` / `l` = float indices of rows k and k + lead in `tab`.
+inline float4 track_g5_quat(device const float *tab, uint r, uint l, float4 s, float w2, float c2, float kd, float g,
+														float cm, float sm)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float ax = ((tab[l + 4u] + kd * tab[l + 2u]) + w2 * (tab[r + 0u] - s.x)) + c2 * (tab[r + 2u] - s.z);
+	float ay = ((tab[l + 5u] + kd * tab[l + 3u]) + w2 * (tab[r + 1u] - s.y)) + c2 * (tab[r + 3u] - s.w);
+	float hp = precise::sqrt(ax * ax + g * g);
+	float cp = precise::divide(g, hp), sp = precise::divide(ax, hp);
+	if (cp < cm)
+	{
+		cp = cm;
+		sp = copysign(sm, ax);
+	}
+	float n = precise::sqrt(ax * ax + ay * ay + g * g);
+	float cr = precise::divide(hp, n), sr = precise::divide(-ay, n);
+	if (cr < cm)
+	{
+		cr = cm;
+		sr = copysign(sm, -ay);
+	}
+	float chr = precise::sqrt(precise::divide(1.0f + cr, 2.0f)), shr = copysign(precise::sqrt(precise::divide(1.0f - cr, 2.0f)), sr);
+	float chp = precise::sqrt(precise::divide(1.0f + cp, 2.0f)), shp = copysign(precise::sqrt(precise::divide(1.0f - cp, 2.0f)), sp);
+	return float4(chr * chp, shr * chp, chr * shp, -shr * shp);
+}
+
 inline float4 tilt_ref_quat_track(float xp, float yp, float vxp, float vyp, device const float *tab, uint base, uint k,
 																	constant Params &P)
 {
@@ -805,13 +836,7 @@ inline float4 tilt_ref_quat_track(float xp, float yp, float vxp, float vyp, devi
 	uint l = base + min(k + P.trk_lead, P.trk_rows - 1u) * 6u;
 	float w2 = P.att_ref_omega * P.att_ref_omega;
 	float c2 = 2.0f * P.att_ref_zeta * P.att_ref_omega;
-	float ax = ((tab[l + 4u] + P.rotor_drag * tab[l + 2u]) + w2 * (tab[r + 0u] - xp)) + c2 * (tab[r + 2u] - vxp);
-	float ay = ((tab[l + 5u] + P.rotor_drag * tab[l + 3u]) + w2 * (tab[r + 1u] - yp)) + c2 * (tab[r + 3u] - vyp);
-	float pitch = clamp(ax / P.att_ref_bxy, -P.att_ref_max_tilt, P.att_ref_max_tilt);
-	float roll = clamp(-ay / P.att_ref_bxy, -P.att_ref_max_tilt, P.att_ref_max_tilt);
-	float cr = cos(roll * 0.5f), sr = sin(roll * 0.5f);
-	float cp = cos(pitch * 0.5f), sp = sin(pitch * 0.5f);
-	return float4(cr * cp, sr * cp, cr * sp, -sr * sp);
+	return track_g5_quat(tab, r, l, float4(xp, yp, vxp, vyp), w2, c2, P.rotor_drag, P.att_ref_bxy, P.trk_g5_cos, P.trk_g5_sin);
 }
 
 // Mahony complementary filter — BIT-IDENTICAL twin of mahony_f32.rs MahonyF32::update
@@ -1488,10 +1513,9 @@ inline void derive_features(
 // the sensors' last two slots (abp_step live, abp_rec in a replay). Call AFTER the
 // horizontal observation and the bias prediction of the step are in place and
 // BEFORE derive_features.
-// CTRL-101 (ABI 78): the TRACKING branch of the student's tilt law — BIT-IDENTICAL twin of
-// tilt_ref_err.rs TiltRefErr::tilt_ref_track (same expressions, same order, strict FP):
-//   pitch = clamp(((ar_x + ωn²·e_x) + 2ζωn·ev_x)/g),  roll = clamp(−((ar_y + ωn²·e_y) + 2ζωn·ev_y)/g)
-// (without ar: (ωn²·e + 2ζωn·ev)/g).
+// CTRL-101 (ABI 78, Amendment 2): the TRACKING branch of the student's tilt law — BIT-IDENTICAL
+// twin of tilt_ref_err.rs TiltRefErr::tilt_ref_track (same expressions, same order, strict FP,
+// atan2_det): a = (ar + ωn²·e) + 2ζωn·ev (without ar: ωn²·e + 2ζωn·ev), then the EXACT map.
 inline float2 tilt_ref_rp_track(float ex, float ey, float evx, float evy, float arx, float ary, bool use_ar,
 																 float bxy, float omega, float zeta, float max_tilt)
 {
@@ -1501,8 +1525,10 @@ inline float2 tilt_ref_rp_track(float ex, float ey, float evx, float evy, float 
 	float c2 = 2.0f * zeta * omega;
 	float ax = use_ar ? ((arx + w2 * ex) + c2 * evx) : (w2 * ex + c2 * evx);
 	float ay = use_ar ? ((ary + w2 * ey) + c2 * evy) : (w2 * ey + c2 * evy);
-	float pitch = clamp(precise::divide(ax, bxy), -max_tilt, max_tilt);
-	float roll = clamp(precise::divide(-ay, bxy), -max_tilt, max_tilt);
+	// Amendment 2: the EXACT map — pitch = atan2(a_x, g), roll = atan2(−a_y, √(a_x² + g²)).
+	float h = precise::sqrt(ax * ax + bxy * bxy);
+	float pitch = clamp(atan2_det(ax, bxy), -max_tilt, max_tilt);
+	float roll = clamp(atan2_det(-ay, h), -max_tilt, max_tilt);
 	return float2(roll, pitch);
 }
 
@@ -4631,13 +4657,15 @@ kernel void controller_att_est_probe(
 // the SAME inline functions the rollout uses (trk_student_obs, tilt_ref_rp_track), so the
 // CPU twin (RefTable::student_obs + TiltRefErr::tilt_ref_track) is pinned bit for bit.
 // q[i] = [k, x, y, z, vx, vy, vz]; u = [rows, lead, n, use_ar]; law = [b_xy, ωn, ζ, max_tilt];
-// out[i] = [e_x, e_y, ev_x, ev_y, ar_x, ar_y, roll, pitch].
+// g5 = [k_d, cos max, sin max, 0] (Amendment 2: the G5 exact-map quaternion, track_g5_quat).
+// out[i] = [e_x, e_y, ev_x, ev_y, ar_x, ar_y, roll, pitch, g5 w, x, y, z].
 kernel void controller_track_probe(
 		device const float *tab [[buffer(0)]],
 		device const float *q [[buffer(1)]],
 		constant uint4 &u [[buffer(2)]],
 		constant float4 &law [[buffer(3)]],
 		device float *out [[buffer(4)]],
+		constant float4 &g5 [[buffer(5)]],
 		uint i [[thread_position_in_grid]])
 {
 	if (i >= u.z)
@@ -4646,9 +4674,13 @@ kernel void controller_track_probe(
 	float ex = 0.0f, ey = 0.0f;
 	float4 r = trk_student_obs(tab, 0u, u.x, u.y, (uint)q[i * 7u], m, ex, ey);
 	float2 rp = tilt_ref_rp_track(ex, ey, r.x, r.y, r.z, r.w, u.w != 0u, law.x, law.y, law.z, law.w);
-	float o[8] = {ex, ey, r.x, r.y, r.z, r.w, rp.x, rp.y};
-	for (uint j = 0u; j < 8u; j++)
-		out[i * 8u + j] = o[j];
+	uint k = (uint)q[i * 7u];
+	float w2 = law.y * law.y, c2 = 2.0f * law.z * law.y;
+	float4 qg = track_g5_quat(tab, trk_row(0u, u.x, k), trk_row(0u, u.x, k + u.y), float4(m[0], m[1], m[3], m[4]), w2, c2,
+														g5.x, law.x, g5.y, g5.z);
+	float o[12] = {ex, ey, r.x, r.y, r.z, r.w, rp.x, rp.y, qg.x, qg.y, qg.z, qg.w};
+	for (uint j = 0u; j < 12u; j++)
+		out[i * 12u + j] = o[j];
 }
 
 kernel void controller_atan2_det_probe(

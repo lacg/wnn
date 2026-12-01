@@ -60,6 +60,7 @@ mod ref_table; // CTRL-101 Phase A §1.2 (ABI 78): the host-built f32 reference 
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
 mod track_obs; // CTRL-101 Phase A §2 (ABI 78): the student's tracking-reference rows (ev, ar)
+mod track_g5; // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking — exact map, f32 quaternion (Metal bit-identical)
 mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference tables (TEST / VAL / randomised folds)
 #[cfg(test)]
 mod ctrl101_track_probe; // CTRL-101 Stage 0: nominal tracking rig for the teacher / rival probe (test-only)

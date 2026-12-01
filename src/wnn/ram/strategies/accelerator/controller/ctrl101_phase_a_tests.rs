@@ -2,8 +2,12 @@
 //! machinery on the CPU hosts.
 //!
 //!   * HOLD PINS: with tracking off nothing is drawn or armed (the existing flag-off pins —
-//!     ctrl86 / ctrl83 / ctrl100 — hold unchanged); with a ZERO (hold) table the WNN scorer
-//!     rows, the G5 reference and the student's tilt law are the hold path bit for bit;
+//!     ctrl86 / ctrl83 / ctrl100 — hold unchanged). With a ZERO (hold) table and tracking ON,
+//!     the WNN scorer's position / reward rows are the hold path bit for bit when G5 is LEVEL.
+//!     The design's §8.2(d) "G5 and the student law bit-identical on a zero table" was
+//!     DROPPED by Amendment 2 (over-strict): under tracking both use the EXACT thrust-vector map
+//!     (the literature's), which is not the hold law's small-angle form — tracking OFF stays
+//!     bit-identical (the flag-off pins + the 35-unit winner read);
 //!   * the TRAIN draw sits after the collective jitter and draws exactly six uniforms;
 //!   * the student's rows are the layout's tail, refused without the horizontal channel, and
 //!     replay == live for ref_obs;
@@ -86,40 +90,55 @@ pub(crate) fn track_cfg(spec: &[f32; 7]) -> RewardGatedConfigPacked
 	c
 }
 
-/// §8.2 (d): the WNN scorer on a ZERO table is the hold rollout bit for bit (every row
-/// value — reward, err, pos, alt, dx, dy, G5 steady, ...): e = 0 − p, |p − 0| = |p|.
+/// §8.2 (d) as amended: with G5 LEVEL, the WNN scorer on a ZERO table is the hold rollout bit
+/// for bit (every row value — reward, err, pos, alt, dx, dy, steady, ...): e = 0 − p,
+/// |p − 0| = |p|. (Under the tilt G5 the tracking reference is the exact map — Amendment 2 —
+/// which is not the hold reference's small-angle law, so that variant is not pinned.)
 #[test]
 fn zero_table_wnn_scorer_rows_are_hold_bit_for_bit()
 {
 	let (c, _) = crate::ctrl86_flag_off_pins::trained_on(&l2b_cfg(4, Spelling::Legacy));
-	let hold = cpu_rows_on(&c, &episodes(None), 600);
-	let zero = cpu_rows_on(&c, &episodes(Some(shared(RefTraj::Hold, 600))), 600);
+	let level = |t| {
+		let mut s = episodes(t);
+		s.att_ref = crate::att_err_ref::AttErrRef::LEVEL;
+		s
+	};
+	let hold = cpu_rows_on(&c, &level(None), 600);
+	let zero = cpu_rows_on(&c, &level(Some(shared(RefTraj::Hold, 600))), 600);
 	assert_eq!(bits(&hold), bits(&zero), "a zero table moved the hold row");
 	let fig = cpu_rows_on(&c, &episodes(Some(shared(RefTraj::Fig8(Fig8::test(5.5, 0.3).unwrap()), 600))), 600);
 	assert_ne!(bits(&hold)[13], bits(&fig)[13], "a figure-8 table did not move the pos row — dead plumbing");
 }
 
-/// §8.2 (d): the G5 reference and the student's tilt law on a zero table / ev = −v, ar = 0
-/// are the hold expressions bit for bit.
+/// Amendment 2: under tracking the G5 reference and the student's tilt law are the EXACT
+/// thrust-vector map (the literature's), not the hold law's linearisation. On a zero table at
+/// small errors the two agree to the small-angle error (|θ − tan θ| ≈ θ³/3); at a T = 3.5-sized
+/// acceleration the exact map is the flatness tilt and the linear form would over-tilt ≈ 5°.
+/// The HOLD branch (no reference armed / no tracking rows) is untouched (flag-off pins).
 #[test]
-fn zero_table_g5_and_student_law_are_hold_bit_for_bit()
+fn tracking_g5_and_student_law_are_the_exact_map()
 {
 	let att = crate::att_err_ref::AttErrRef::tilt(G as f64, 1.0, 1.0, 40f64.to_radians()).unwrap();
 	let mut sim = crate::controller::AttitudeSim::new(DT, ARM, KT, KD, INERTIA, G);
 	sim.set_translation_core(0.04).unwrap();
 	let law = crate::tilt_ref_err::TiltRefErr::new(G, 1.0, 1.0, 0.6).unwrap();
-	for (x, y, vx, vy) in [(0.3f32, -0.2f32, 0.1f32, 0.4f32), (-1.2, 0.7, -0.9, 0.05), (0.0, 0.01, 0.0, -0.3)]
+	for (x, y, vx, vy) in [(0.03f32, -0.02f32, 0.01f32, 0.04f32), (-0.12, 0.07, -0.09, 0.005)]
 	{
 		sim.reset(Some([0.999, 0.03, -0.02, 0.01]), None);
 		sim.set_horizontal_state(x, y, vx, vy);
-		let hold = att.error(&sim).to_bits();
+		let hold = att.error(&sim);
 		sim.arm_reference(Some(std::sync::Arc::new(RefTable::build(&RefTraj::Hold, 10, 0.001, LEAD))));
-		assert_eq!(att.error(&sim).to_bits(), hold, "G5 on a zero table at {x},{y},{vx},{vy}");
+		let trk = att.error(&sim);
+		assert!((trk - hold).abs() < 2e-4 && trk != hold, "G5 zero table near hover: hold {hold} vs exact {trk}");
 		let h = [-x, -y, vx, vy];
-		let want = law.effective_target([0.01, -0.02, 0.0], h, [0.003, -0.001]);
-		let got = law.effective_target_track([0.01, -0.02, 0.0], h, Some(([-vx, -vy], Some([0.0, 0.0]))), [0.003, -0.001]);
-		assert_eq!(want.map(f32::to_bits), got.map(f32::to_bits), "student law at ev = −v, ar = 0");
+		let lin = law.effective_target([0.0; 3], h, [0.0; 2]);
+		let ex = law.effective_target_track([0.0; 3], h, Some(([-vx, -vy], Some([0.0, 0.0]))), [0.0; 2]);
+		assert!((lin[0] - ex[0]).abs() < 1e-5 && (lin[1] - ex[1]).abs() < 1e-5, "student law near hover: {lin:?} vs {ex:?}");
 	}
+	// At the T = 3.5 peak (|a| = 6.85 m/s², along x) the exact pitch is atan(a/g) = 34.9°.
+	let law40 = crate::tilt_ref_err::TiltRefErr::new(G, 1.0, 1.0, 40f32.to_radians()).unwrap();
+	let (_, p) = law40.tilt_ref_track([0.0; 4], [0.0; 2], Some([6.85, 0.0]));
+	assert!((p.to_degrees() - 34.93).abs() < 0.02, "exact map pitch {}°", p.to_degrees());
 }
 
 /// The student's tracking law: ar is the feed-forward (+a_x ⇒ +pitch, +a_y ⇒ −roll), ev damps
@@ -134,9 +153,9 @@ fn student_tracking_law_signs_and_ablation()
 	assert!(law.tilt_ref_track(z, [0.3, 0.0], None).1 > 0.0, "+ev_x (reference ahead in speed) must pitch +");
 	assert_eq!(law.tilt_ref_track(z, [0.0; 2], None), (0.0, 0.0), "without ar there is no feed-forward");
 	let (r, p) = law.tilt_ref_track([0.2, -0.1, 0.0, 0.0], [0.05, 0.02], Some([1.5, -0.7]));
-	let lin = crate::position_loop::PositionLoop::from_plant(G as f64, 1.0, 1.0, 0.7).unwrap()
-		.tilt_ref_track_lin([0.2f32 as f64, -0.1f32 as f64], [0.05f32 as f64, 0.02f32 as f64], [1.5, -0.7]);
-	assert!((r as f64 - lin.0).abs() < 1e-6 && (p as f64 - lin.1).abs() < 1e-6, "f32 law is the f64 linearised law: {r},{p} vs {lin:?}");
+	let ex = crate::position_loop::PositionLoop::from_plant(G as f64, 1.0, 1.0, 0.7).unwrap()
+		.tilt_ref_track([0.2f32 as f64, -0.1f32 as f64], [0.05f32 as f64, 0.02f32 as f64], [1.5, -0.7], 0.0);
+	assert!((r as f64 - ex.roll).abs() < 2e-6 && (p as f64 - ex.pitch).abs() < 2e-6, "f32 law is the f64 exact map: {r},{p} vs {ex:?}");
 }
 
 /// RNG discipline (§1.3): tracking off draws NOTHING and arms nothing; on, the six draws come

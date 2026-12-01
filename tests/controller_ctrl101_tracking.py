@@ -173,6 +173,24 @@ def test_test_read_and_summary():
 	print("✓ TEST read: track_test_steps (ramp + laps), summarize_sink (success-conditioned + pooled)")
 
 
+def test_tilt_clamp_override():
+	"""Amendment 2: the T0 control's test-time clamp override — default = the genome's own (spec
+	untouched), 40 = the student law's clamp replaced (and provenance says so), refusals."""
+	import math
+	from wnn.control.tracking import tilt_clamp_override
+	from wnn.control.evaluator import ControllerSpec
+	spec = ControllerSpec(num_motors=4, levels_per_motor=2, obs_tilt_ref_err=(9.81, 1.0, 1.0, 0.5236))
+	same, p0 = tilt_clamp_override(spec, None)
+	assert same is spec and p0 == ""
+	new, p = tilt_clamp_override(spec, 40.0)
+	assert new.obs_tilt_ref_err[:3] == (9.81, 1.0, 1.0) and abs(new.obs_tilt_ref_err[3] - math.radians(40.0)) < 1e-12
+	assert spec.obs_tilt_ref_err[3] == 0.5236 and p == "clamp_override:30.0001->40deg", p
+	none, pn = tilt_clamp_override(ControllerSpec(num_motors=4, levels_per_motor=2), 40.0)
+	assert none.obs_tilt_ref_err is None and "n/a" in pn
+	_raises(lambda: tilt_clamp_override(spec, 95.0), ValueError, "(0, 90)", "clamp 95")
+	print("✓ T0 tilt-clamp override: default = genome's own; 40° replaces the student law's clamp (provenance); refusals")
+
+
 def _dump() -> dict:
 	"""The flag-off behaviour of this tree (names, thresholds, features, train digest, rows)."""
 	return H.dump("off")
@@ -206,6 +224,7 @@ if __name__ == "__main__":
 	test_training_hosts()
 	test_pools()
 	test_test_read_and_summary()
+	test_tilt_clamp_override()
 	test_hold_only_mix_is_refused_at_calibration()
 	test_end_to_end_grid_trains_and_scores_with_rows()
 	test_flag_off_equals_base()

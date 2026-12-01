@@ -528,3 +528,53 @@ peak acceleration; with ωn = 1 it becomes a ~0.18 m lag at every T. The lead on
   additive, no double count); under the clamp n = (g + a_z)/(cos φ cos θ); metric window (t_r, t_r + 4T] half-open;
   "nominal" = no perturbation draws (factors 1, nominal mass, noise ×1, mocap, real lag/drag), not the CTRL-83 `nom` cell.
 - ABI: tracking = controller ABI 78 (77 reserved for CTRL-88 part 2; whichever merges first takes 77).
+
+## Amendment 2 — exact attitude map everywhere, one 40° clamp, Phase A notes (Luiz 01/12/2026)
+
+Rule: do what the literature does. Source: `docs/papers/tracking_attitude_ref_and_tilt_limit.md` (survey, 01/12/2026).
+Every model-based tracking controller in it builds the reference attitude with the EXACT thrust-vector map
+z_B,des = a_des/‖a_des‖ (Mellinger-Kumar 2011, Lee 2010, Faessler 2018, Sun 2022, Crazyswarm, the Crazyflie firmware
+Mellinger / Lee / Brescianini). The small-angle form appears only in near-hover designs (the stock CF PID, L16). No
+paper uses a 30° tilt limit: geometric and RL tracking are unconstrained by tilt, and the only fixed limit is the CF
+PID's ±20° per axis. Our 40° clamp does not bind at the 34.9° nominal T = 3.5 peak. No tracking paper reports an
+attitude error, so **attitude error (G5 err / steady) is OUR secondary metric, with no literature comparator. The
+headline is position RMSE (3-D, xy) and MED.**
+
+Changes (controller ABI 78, branch `ctrl101-tracking`):
+1. **G5 reference under tracking = the exact map.** pitch = atan2(a_x, g + a_z), roll = asin(−a_y/n) (a_z = 0), on
+   a = a(t+τ) + k_d·v(t+τ) + ωn²·e + 2ζωn·ev, clamped at the tracking clamp. It is built as an f32 quaternion straight
+   from the thrust vector (only + − × ÷ √ copysign, `controller/track_g5.rs`), and the Metal twin
+   (`track_g5_quat`, strict FP) is bit-identical (`ctrl101_metal_tests`). The error then goes through the shared
+   normalise + acos, which has aggregate parity like the hold G5. **The §8.2(d) requirement "G5 bit-identical on a
+   zero table with tracking ON" is dropped (it was over-strict):** under tracking the reference is the exact map,
+   not the hold law's linearisation. Tracking OFF is unchanged bit for bit (flag-off pins + the 35-unit
+   l2bnmp_mocap s1 all-in read).
+2. **Student tilt-reference law (D2), tracking branch = the exact map**, g the only constant, no drag (the WNN stays
+   model-free): pitch = atan2(a_x, g), roll = atan2(−a_y, √(a_x² + g²)), with a = (ar + ωn²·e) + 2ζωn·ev (no ar
+   for the TR−a arm). atan2 = the bit-exact `atan2_det` (CPU == Metal). The hold branch is untouched.
+3. **One clamp for every tracking row: 40°.** That covers the teacher, row A / B / B88, LQI, the derived-outer PID
+   diagnostic, the student's law (`--track-max-tilt-deg 40` in training) and G5. The T0 control (a hold genome whose
+   law was built at 30°) is read with a TEST-TIME override, `track.py --track-tilt-clamp-deg 40`
+   (`wnn.control.tracking.tilt_clamp_override`). The default is the genome's own clamp, so nothing else changes. The
+   override is recorded in the cache (`student_tilt_clamp`) and its file name (`__clamp40`). The exception is the
+   firmware position PID (Phase B, as-is, ±20°).
+
+Phase A implementation notes (where §1-§10 / Amendment 1 were wrong or ambiguous):
+- **G5 form.** Phase A first used the LINEARISED tracking law for G5 to satisfy §8.2(d). That over-tilts the exact map
+  by about 5° at the T = 3.5 peak. Superseded by change 1 above.
+- **Tail-relative slots.** The tracking rows sit at the layout's very tail (§2.1). Every block that indexes back
+  from the tail therefore subtracts the tracking rows (`trk_tail`, CPU + Metal): the cascade blocks, the bias
+  predictor, the yaw trim / feed-forward.
+- **Teacher on hold episodes.** With tracking ON, the hold-kind training episodes (zero table) also fly the tracking
+  law (exact map + collective ff), not the hold small-angle law. That keeps one teacher law per run.
+- **Collective-ff anchor.** It is the NOMINAL hover pwm, also for the privileged teacher (which uses the TRUE drag
+  k_d).
+- **T0 control clamp.** The T0 control's student law keeps its genome's 30° unless the read passes the override.
+  Resolved by change 3.
+- **"Nominal".** `track.py --cell nom` is the CTRL-83 `nom` cell (sensor noise ×1 + its weather). Amendment 1's
+  "nominal" (no perturbation draws at all) exists only in the Stage-0 probe.
+- Further Phase A deviations:
+  - GA-search folds start from hover with the ramp, because the scorers' ICs carry no initial horizontal velocity;
+    at-speed starts are trainer-only.
+  - `--track-test` is parsed but the TEST read runs through `logs/controller/ctrl101/track.py`, not phased_ga's
+    held-out report.

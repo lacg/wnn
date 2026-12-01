@@ -579,10 +579,12 @@ def main_track(a):
 	rivals = {"mpcofB"} | {k for k, _ in TRACK_RIVALS}
 	print(f"experiment: track ({cell}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable")
 	for t in periods:
-		wnn = sorted(p.name.split("__")[0] for p in TRACK_DATA.glob(f"*__track_{cell}_fig8_T{t:g}.json")
+		# WNN caches, incl. the Amendment-2 test-time clamp override (__clampD: the T0 control at 40°).
+		wnn = sorted(p for p in TRACK_DATA.glob(f"*__track_{cell}_fig8_T{t:g}*.json")
 		             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []
 		rows = [["row B88 (MPCOF tuned, THE comparator)"] + _track_cells(_track_cache("mpcofB", cell, t))]
-		rows += [[k] + _track_cells(_track_cache(k, cell, t)) for k in wnn]
+		rows += [[p.name.split("__")[0] + (f" (tilt clamp {p.stem.rsplit('__clamp', 1)[1]}°)" if "__clamp" in p.name else "")]
+		         + _track_cells(json.loads(p.read_text())) for p in wnn]
 		rows += [[lab] + _track_cells(_track_cache(k, cell, t)) for k, lab in TRACK_RIVALS]
 		rows.append(["MLP (CTRL-84 recipe + tracking inputs): later"] + ["–"] * len(TRACK_COLS))
 		print(f"\nT = {t:g} s ({cell})")

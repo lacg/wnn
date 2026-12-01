@@ -460,6 +460,9 @@ struct RolloutParams
 	trk_off: u32,
 	trk_w0: u32,
 	trk_crash_m: f32,
+	// + 2 (Amendment 2): cos / sin of the G5 tilt clamp (track_g5::g5_consts), FC_TRACK only.
+	trk_g5_cos: f32,
+	trk_g5_sin: f32,
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -1277,6 +1280,8 @@ impl ControllerRolloutEvaluator
 			return Err("score_controllers_metal: the controllers read tracking rows (obs_vel_err_xy / obs_acc_ref_xy) but no `track` reference was given".into());
 		}
 		let trk_on = trk.is_some();
+		// Amendment 2: the G5 exact-map clamp constants, the CPU's own (AttErrRef → track_g5).
+		let trk_g5 = att_ref_shape.map_or([0.0; 6], |s| crate::track_g5::g5_consts(s, 0.0));
 		// §4: the in-kernel firmware PID / allocator rollouts (the residual baselines, the
 		// ctbr_outer_pid test cell) still fly the ORIGIN target — refused until ported, so no
 		// rival silently tracks nothing.
@@ -1613,6 +1618,8 @@ impl ControllerRolloutEvaluator
 				trk_off,
 				trk_w0: trk.map_or(0, |t| t.w0 as u32),
 				trk_crash_m: trk.map_or(0.0, |t| t.crash_m as f32),
+				trk_g5_cos: trk_g5[4],
+				trk_g5_sin: trk_g5[5],
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -9057,7 +9064,8 @@ mod tests
 		// + 7 (ABI 71, CTRL-84): mlp_in/h0/h1/out/act/off/stride.
 		// + 12 (ABI 75, CTRL-100): ps_f[8] + ps_u[4], the position sensor = 225.
 		// + 9 (ABI 78, CTRL-101): trk_n/ev/ar/rows/lead/per_ep/off/w0 + trk_crash_m = 234.
-		assert_eq!(mem::size_of::<RolloutParams>(), 234 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 2 (Amendment 2): trk_g5_cos / trk_g5_sin = 236.
+		assert_eq!(mem::size_of::<RolloutParams>(), 236 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============
