@@ -107,6 +107,63 @@ impl PositionLoop
 		let roll = (-self.accel_des(err_y, vy) / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
 		(roll, pitch)
 	}
+
+	/// CTRL-101 TT-0: the desired horizontal acceleration for one axis on a MOVING
+	/// reference — feed-forward + position error + VELOCITY error (not −v).
+	#[inline]
+	#[cfg_attr(not(test), allow(dead_code))] // Phase A wires the hosts; today only tests fly it
+	fn accel_des_track(&self, err: f64, vel_err: f64, a_ref: f64) -> f64
+	{
+		a_ref + self.omega_n * self.omega_n * err + 2.0 * self.zeta * self.omega_n * vel_err
+	}
+
+	/// CTRL-101 TT-0 (docs/ctrl101_trajectory_tracking_design.md §3): the tracking tilt
+	/// reference by the EXACT flatness map, yaw 0, ZYX Euler.
+	///
+	///   a_des = a_ref + ωn²·e + 2ζωn·ev           (WORLD xy; e = p_ref − p, ev = v_ref − v)
+	///   pitch = atan2(a_des,x, g + az),  roll = asin(−a_des,y / |a_des + (g + az)·ẑ|)
+	///
+	/// both clamped to ±max_tilt. `az` is the desired vertical acceleration (+up) the
+	/// tilt must also carry; the probe passes 0 (the altitude PD stays a separate
+	/// additive collective, so its correction is not counted twice).
+	///
+	/// `n` is the specific thrust (m/s²) that keeps the vertical component g + az with
+	/// the CLAMPED tilt, n = (g + az)/(cos roll · cos pitch). Unclamped it equals
+	/// |a_des + (g + az)·ẑ| exactly (body z in WORLD is (cosφ sinθ, −sinφ, cosφ cosθ));
+	/// clamped, the vertical wins over the horizontal. The hold law `tilt_ref` is
+	/// untouched and stays the linearisation of this one.
+	#[cfg_attr(not(test), allow(dead_code))]
+	pub fn tilt_ref_track(&self, e: [f64; 2], ev: [f64; 2], a_ref: [f64; 2], az: f64) -> TrackTilt
+	{
+		let ax = self.accel_des_track(e[0], ev[0], a_ref[0]);
+		let ay = self.accel_des_track(e[1], ev[1], a_ref[1]);
+		let gz = self.b_xy + az;
+		let n_raw = (ax * ax + ay * ay + gz * gz).sqrt();
+		let pitch = ax.atan2(gz).clamp(-self.max_tilt, self.max_tilt);
+		let roll = (-ay / n_raw).asin().clamp(-self.max_tilt, self.max_tilt);
+		TrackTilt { roll, pitch, n: gz / (roll.cos() * pitch.cos()) }
+	}
+
+	/// CTRL-101 TT-0: the collective feed-forward (pwm) that delivers specific thrust `n`
+	/// from a stack anchored at `anchor_pwm` (the pwm that delivers g): thrust ∝ pwm², so
+	/// anchor·(√(n/g) − 1). This is the 1/cos θ term the altitude PD lacks
+	/// (altitude_pd.rs assumes cos θ ≈ 1); 0 at level hover.
+	#[cfg_attr(not(test), allow(dead_code))]
+	pub fn collective_ff(&self, anchor_pwm: f64, n: f64) -> f64
+	{
+		anchor_pwm * ((n / self.b_xy).sqrt() - 1.0)
+	}
+}
+
+/// CTRL-101 TT-0 output of `PositionLoop::tilt_ref_track` (radians, m/s²).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub struct TrackTilt
+{
+	pub roll: f64,
+	pub pitch: f64,
+	/// Specific thrust that keeps the vertical with the clamped tilt (m/s²).
+	pub n: f64,
 }
 
 #[cfg(test)]

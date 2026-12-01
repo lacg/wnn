@@ -55,6 +55,11 @@ mod ctrl92_privileged_tests; // CTRL-92: priority allocation, governor, flag-off
 mod pid_firmware; // firmware-sourced cascaded attitude PID (twin of wnn/control/pid_firmware.py)
 mod position_loop; // scope C stage 2: outermost position loop handing a TILT REF to a teacher
 mod position_score; // scope C stage 2: score the full-state cascade in METRES
+mod ref_traj; // CTRL-101 §1.1: THE reference definition (figure-8 / hold), f64
+#[cfg(test)]
+mod ctrl101_track_probe; // CTRL-101 Stage 0: nominal tracking rig for the teacher / rival probe (test-only)
+#[cfg(test)]
+mod ctrl101_tests; // CTRL-101: TT-0 law physics, hold pin, teacher smoke, #[ignore] Stage-0 probe
 mod record_ops; // reference-rollout recorders (address universe, input entropy)
 #[cfg(test)]
 mod abi32_tests; // ABI 32 behaviour + CPU/Metal parity (plant, G5, dx/dy, estimator)
