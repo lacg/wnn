@@ -4982,6 +4982,14 @@ def episode_config_from_args(args) -> EpisodeConfig:
 	return ec
 
 
+def track_token(args, ec) -> str:
+	"""CTRL-101 provenance: the TRAIN tracking task + the student's tracking rows; '' off."""
+	if getattr(ec, "track", None) is None:
+		return ""
+	rows = "+".join(n for n, on in (("ev", getattr(args, "obs_vel_err_xy", False)), ("ar", getattr(args, "obs_acc_ref_xy", False))) if on)
+	return ec.track.provenance() + (f"+rows:{rows}" if rows else "+rows:none")
+
+
 def _add_pos_sensor_args(ap) -> None:
 	"""CTRL-100 (ABI 75): the POSITION SENSOR flags (wnn.control.pos_sensor_config). Every
 	controller that reads (x, y, z, vx, vy, vz) — the WNN student in training, TEST / VAL /
@@ -5328,7 +5336,8 @@ def main():
 	                         train_lag=train_lag_token(ec),
 	                         train_jitter=train_jitter_token(ec),
 	                         train_plant=train_plant_token(ec),
-	                         teacher_priv=teacher_priv_token(ec)).line())
+	                         teacher_priv=teacher_priv_token(ec),
+	                         track=track_token(args, ec)).line())
 	if ec.teacher_privileged:
 		print(f"[TEACHER-PRIV] DAgger teacher = PRIVILEGED mpcof ({teacher_priv_token(ec)}): true per-episode plant "
 		      "(wear, mass, lag, inertia) + priority allocation roll/pitch > collective > yaw, training hosts only; "

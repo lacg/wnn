@@ -69,7 +69,11 @@ def test_cli_and_refusals():
 	                    (TRACK + ["--track-test", "fig8:"], "fig8:T1"),
 	                    (["--track", "fig8", "--obs-acc-ref-xy"], "needs --obs-vel-err-xy")]:
 		_raises(lambda: _args(extra), SystemExit, text, " ".join(extra))
-	print("✓ CLI: --track off by default; fig8 resolves the TRAIN spec + 40° clamp; refusals")
+	from wnn.control import phased_ga as pg
+	off_args, _ = _args([])
+	on_args, _ = _args(TRACK)
+	assert pg.track_token(off_args, off) == "" and pg.track_token(on_args, on).endswith("+rows:ev+ar")
+	print("✓ CLI: --track off by default; fig8 resolves the TRAIN spec + 40° clamp; refusals; provenance track= (absent off)")
 
 
 def test_training_hosts():

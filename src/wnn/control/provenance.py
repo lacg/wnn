@@ -115,6 +115,9 @@ class ControllerProvenance:
 	# CTRL-92 (ABI 72): the privileged DAgger teacher "privileged[+drop_infeasible]"
 	# (--teacher-privileged / --teacher-drop-infeasible); "" = off, NOT printed.
 	teacher_priv: str = ""
+	# CTRL-101 (ABI 78): the TRAIN tracking task + the student's tracking rows
+	# ("track:fig8:..+rows:ev+ar", TrackConfig.provenance); "" = off and NOT printed.
+	track: str = ""
 
 	def line(self) -> str:
 		"""The single greppable line the ladder copies into the marker."""
@@ -146,7 +149,8 @@ class ControllerProvenance:
 		        + (f"train_lag={self.train_lag} " if self.train_lag else "")
 		        + (f"train_jitter={self.train_jitter} " if self.train_jitter else "")
 		        + (f"train_plant={self.train_plant} " if self.train_plant else "")
-		        + (f"teacher_priv={self.teacher_priv} " if self.teacher_priv else "") +
+		        + (f"teacher_priv={self.teacher_priv} " if self.teacher_priv else "")
+		        + (f"track={self.track} " if self.track else "") +
 		        f"fitness_pools={self.fitness_pools}")
 
 
@@ -194,7 +198,7 @@ def collect_provenance(fitness_pools: str, motor_lag: str = UNKNOWN, obs_pwm: st
                        dmax_yaw: str = "", refine: str = "", dleak_yaw: str = "",
                        ylead: str = "", actuator: str = "", anchor: str = "",
                        train_lag: str = "", train_jitter: str = "",
-                       train_plant: str = "", teacher_priv: str = "") -> ControllerProvenance:
+                       train_plant: str = "", teacher_priv: str = "", track: str = "") -> ControllerProvenance:
 	"""Gather every field, never raising: each accessor degrades to UNKNOWN / 0."""
 	wheel, abi, sha = _wheel_identity()
 	return ControllerProvenance(
@@ -230,6 +234,7 @@ def collect_provenance(fitness_pools: str, motor_lag: str = UNKNOWN, obs_pwm: st
 		train_jitter=train_jitter.replace(" ", "_").replace('"', ""),
 		train_plant=train_plant.replace(" ", "_").replace('"', ""),
 		teacher_priv=teacher_priv.replace(" ", "_").replace('"', ""),
+		track=track.replace(" ", "_").replace('"', ""),
 	)
 
 
