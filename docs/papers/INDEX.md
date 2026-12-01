@@ -79,3 +79,14 @@ agent (.claude/agents/paper-scout.md) and by hand.
 - [Yu 2025 — TinySense](yu2025_tinysense.md) — stock CF2.0 + Flow deck v2 EKF vs OptiTrack: vx RMSE 0.075 m/s, z RMSE 0.021 m; baro (TinySense) z 0.136 m.
 - [Brunacci 2026 — Fly, Track, Land](brunacci2026_fly_track_land_magnetic.md) — CF2.1 Flow deck v2 EKF hover 3-D RMSE mean 3.72 cm; 0.6 m out-and-back → >0.5 m error, 0/5.
 - [Bitcraze firmware estimator noise defaults](bitcraze_firmware_estimator_noise_defaults.md) — flow std 2.0 px @~100 Hz, ToF 40 Hz exp-std model, extPosStdDev 0.01 m (tuning, not measured).
+
+### Goal-following task benchmarks (trajectory vs waypoint) — added 01/12/2026
+- [SURVEY — goal-following tasks in learned quadrotor control](goal_task_benchmark_survey.md) — 19 papers + 3 suites: trajectory tracking primary in 12/19, fig-8 in 11/12; CF lineage = Lissajous [cos 2πt/T, ½ sin 4πt/T], T 15/5.5/3.5 s.
+- [Chen 2025 — SimpleFlight (RA-L)](chen2025_simpleflight.md) — CF2.1 benchmark suite: fig-8 ×3 speeds, polynomial, pentagram, zigzag; MED xy; Fly/DATT baselines.
+- [Huang 2023 — DATT (CoRL)](huang2023_datt.md) — CF2.1 RL tracking of random polynomial + zigzag (waypoints in ±1 m, 0.5–1.5 s legs); mean err, yaw ref 0.
+- [Eduardo & Caarls 2022 — SAC waypoint controller (arXiv 2210.02964)](eduardo2022_robust_lowlevel_controller_sac.md) — sim-only waypoint protocol: start ≤1 m, accept 0.15 m + att RMSE <0.15; settling time / success %.
+- [Torrente 2021 — Data-driven GP-MPC (RA-L)](torrente2021_data_driven_mpc.md) — 0.8 kg: random/circle/lemniscate, RMSE vs vpeak 4–12 m/s.
+- [Salzmann 2023 — Real-time Neural MPC (RA-L)](salzmann2023_real_time_neural_mpc.md) — circle + lemniscate, mean Euclidean dist, vmax to 18.1 m/s.
+- [Bauersfeld 2021 — NeuroBEM (RSS)](bauersfeld2021_neurobem.md) — closed-loop RMSE on lemniscate/slanted circle/random points, racing-class speeds.
+- [Yuan 2022 — safe-control-gym](yuan2022_safe_control_gym.md) — suite: stabilization + tracking (circle/sinusoid/lemniscate/square), RMSE; defaults not in paper.
+- [Xu 2023 — OmniDrones](xu2023_omnidrones.md) — suite: Hover/Track/FlyThrough/Formation categories; specs only in docs.
