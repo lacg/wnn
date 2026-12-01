@@ -111,7 +111,7 @@ def load(cur, like, exclude):
 		gt = r["genome_type"]
 		if gt not in GENOMES or not r["threshold_metadata"]:
 			continue
-		phase = "GS" if r["phase_type"] == "grid_search" else "GA"
+		phase = phase_of(r["phase_type"])
 		seeds[(fam, phase, gt)].add(seed)
 		tm = json.loads(r["threshold_metadata"])
 		for mode in modes_of(tm):
@@ -142,7 +142,7 @@ def load(cur, like, exclude):
 		gt = METRIC_TO_GENOME.get(r["metric"])
 		if not gt:
 			continue
-		phase = "GS" if r["phase_type"] == "grid_search" else "GA"
+		phase = phase_of(r["phase_type"])
 		arch[fam][phase][gt]["n"].append(r["total_neurons"])
 		try:
 			bpn = json.loads(r["tiers_json"]).get("bits_per_neuron", [])
@@ -151,6 +151,28 @@ def load(cur, like, exclude):
 		except Exception:
 			pass
 	return flows, data, pts, seeds, arch
+
+
+def phase_of(phase_type):
+	"""GS | GR (IDS-86 after-graft rows, never pooled into GA) | GA."""
+	return {"grid_search": "GS", "graft": "GR"}.get(phase_type, "GA")
+
+
+def graft_table(out, fam, gt, data, seeds, arch, modes):
+	"""Grid | GA | Graft side by side (only for families that have after-graft rows)."""
+	out.append(f"### {gt}  (runs: GS {len(seeds[(fam, 'GS', gt)])} | GA {len(seeds[(fam, 'GA', gt)])} | GR {len(seeds[(fam, 'GR', gt)])})")
+	for label, ph in (("Grid Search", "GS"), ("GA Neurons ", "GA"), ("Graft      ", "GR")):
+		out.append(f"    {label} : {arch_str(arch[fam][ph][gt]['n'], arch[fam][ph][gt]['b'])}")
+	out.append("")
+	out.append("    Threshold            | F1 Grid    F1 GA    F1 Graft | FPR Grid   FPR GA   FPR Graft | Acc Grid   Acc GA   Acc Graft")
+	out.append("    ---------------------+------------------------------+-------------------------------+------------------------------")
+	for mode in modes:
+		g, a, r = (data[fam][ph][gt][mode] for ph in ("GS", "GA", "GR"))
+		out.append(
+			f"    {mode:<20} |{fmt_pair(g['f1'])} {fmt_pair(a['f1'])} {fmt_pair(r['f1'])} "
+			f"|{fmt_pair(g['fpr']):>10} {fmt_pair(a['fpr']):>9} {fmt_pair(r['fpr']):>9} "
+			f"|{fmt_pair(g['acc']):>10} {fmt_pair(a['acc']):>9} {fmt_pair(r['acc']):>9}")
+	out.append("")
 
 
 def arch_str(nl, bl):
@@ -252,6 +274,10 @@ def main():
 			out.append(fmt_best_row(label, p))
 		out.append("")
 		for gt in GENOMES:
+			modes = MODES_MULTI if any(m in data[fam]["GA"][gt] for m in MODES_MULTI) else MODES
+			if data[fam].get("GR"):
+				graft_table(out, fam, gt, data, seeds, arch, modes)
+				continue
 			gs_n = len(seeds[(fam, "GS", gt)])
 			ga_n = len(seeds[(fam, "GA", gt)])
 			out.append(f"### {gt}  (runs: GS {gs_n} | GA {ga_n})")
