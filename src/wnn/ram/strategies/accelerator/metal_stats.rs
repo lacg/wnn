@@ -10,7 +10,7 @@
 use metal::*;
 use std::mem;
 
-use ram_core::neuron_memory::{ClusterStorage, EMPTY_U8, QSR, QUAD_BINARY, QUAD_WEIGHTED};
+use ram_core::neuron_memory::ClusterStorage;
 
 // =============================================================================
 // Public types for batched multi-genome dispatch
@@ -69,6 +69,8 @@ struct StatsParams
 	words_per_example: u32,
 	num_clusters: u32,
 	empty_cell_value: u32,
+	memory_mode: u32,
+	empty_value: f32,
 }
 
 #[repr(C)]
@@ -148,6 +150,7 @@ impl MetalStatsComputer
 		sample_indices: &[u32],
 		num_clusters: usize,
 		memory_mode: u8,
+		empty_value: f32,
 	) -> (Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>)
 	{
 		let total_neurons: usize = neurons_per_cluster.iter().sum();
@@ -190,11 +193,8 @@ impl MetalStatsComputer
 		let mut dense_word_cursor = 0u32;
 		let mut sparse_neuron_cursor = 0u32;
 
-		let empty_cell = match memory_mode
-		{
-			QUAD_BINARY | QUAD_WEIGHTED | QSR => 1u32, // QUAD_WEAK_FALSE
-			_ => EMPTY_U8 as u32,
-		};
+		// The storage's own unwritten cell (BINARY = FALSE, not EMPTY).
+		let empty_cell = ram_core::metal_sparse::default_cell_for_mode(memory_mode);
 
 		for cluster in 0..num_clusters
 		{
@@ -299,6 +299,8 @@ impl MetalStatsComputer
 			words_per_example: words_per_example as u32,
 			num_clusters: num_clusters as u32,
 			empty_cell_value: empty_cell,
+			memory_mode: memory_mode as u32,
+			empty_value,
 		};
 
 		// =====================================================================
@@ -443,6 +445,8 @@ impl MetalStatsComputer
 		total_neurons: usize,
 		total_clusters: usize,
 		empty_cell_value: u32,
+		memory_mode: u8,
+		empty_value: f32,
 	) -> BatchedStatsResult
 	{
 		let sample_size = sample_indices.len();
@@ -486,6 +490,8 @@ impl MetalStatsComputer
 			words_per_example: words_per_example as u32,
 			num_clusters: total_clusters as u32,
 			empty_cell_value,
+			memory_mode: memory_mode as u32,
+			empty_value,
 		};
 
 		// Ensure non-empty buffers

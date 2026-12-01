@@ -96,3 +96,78 @@ fn adaptation_stats_read_every_mode_through_cell_to_weight()
 		assert_eq!(stats[0].error_rate, 0.0, "{mode}: the stats pass must read cells as the mode does");
 	}
 }
+
+/// WNN-3 #2: the GPU adaptation stats (neuron_stats.metal) read every cell
+/// through `wnn_cell_weight(memory_mode, empty_value)` and use the storage's
+/// own unwritten cell — CPU/GPU parity in all 6 modes over a dense cluster and
+/// a 32-bit sparse cluster (the widest sparse width ClusterStorage admits;
+/// `check_sparse_width` refuses > 32 since IDS-81). Before the fix the kernel
+/// voted through WNN_QUAD_WEIGHTS (a TERNARY/PLN/BINARY TRUE read 0.25) and
+/// counted BINARY's unwritten FALSE as filled.
+#[cfg(target_os = "macos")]
+#[test]
+fn gpu_adaptation_stats_match_cpu_all_modes()
+{
+	use crate::adaptation::{compute_batch_stats_gpu, compute_combined_stats, compute_neuron_and_cluster_stats_gpu, GenomeStatsInput};
+	let Ok(metal) = crate::metal_stats::MetalStatsComputer::new()
+	else
+	{
+		eprintln!("skipping: no Metal device");
+		return;
+	};
+	const INPUT_BITS: usize = 40;
+	const N_EX: usize = 96;
+	let mut state = 0x2545F4914F6CDD1Du64;
+	let mut next = move || {
+		state ^= state << 13;
+		state ^= state >> 7;
+		state ^= state << 17;
+		state
+	};
+	let packed: Vec<u64> = (0..N_EX).map(|_| next() & ((1u64 << INPUT_BITS) - 1)).collect();
+	// cluster 0: 3 dense 6-bit neurons; cluster 1: 3 sparse 32-bit neurons
+	let bits = [6usize, 6, 6, 32, 32, 32];
+	let npc = [3usize, 3];
+	let conns: Vec<i64> = bits.iter().flat_map(|&b| (0..b).map(|_| (next() % INPUT_BITS as u64) as i64).collect::<Vec<_>>()).collect();
+	let targets: Vec<u8> = (0..N_EX * 2).map(|_| (next() & 1) as u8).collect();
+	let config = crate::adaptation::AdaptationConfig { total_input_bits: INPUT_BITS, ..Default::default() };
+	for mode in CellMode::ALL
+	{
+		let m = mode.as_u8();
+		let n_cells: u64 = if mode == CellMode::Binary { 2 } else { 4 };
+		let mut storages = vec![
+			ClusterStorage::new(3, 6, 12, empty_word_for_mode(m), m),
+			ClusterStorage::new(3, 32, 12, empty_word_for_mode(m), m),
+		];
+		let mut conn_off = 0;
+		for (g, &b) in bits.iter().enumerate()
+		{
+			let (cl, local) = (g / 3, g % 3);
+			for row in packed.iter().step_by(2)
+			{
+				let addr = compute_address_packed(&[*row], &conns[conn_off..conn_off + b], b);
+				storages[cl].write_cell(local, addr, (next() % n_cells) as i64);
+			}
+			conn_off += b;
+		}
+		let read = crate::lm_cell_read::LmCellRead { memory_mode: m, empty_value: EMPTY_VALUE };
+		let (cpu_n, cpu_c) = compute_combined_stats(&bits, &npc, &conns, &storages, &packed, 1, &targets, N_EX, 2, &config, read);
+		let (gpu_n, gpu_c) = compute_neuron_and_cluster_stats_gpu(&metal, &bits, &npc, &conns, &storages, &packed, 1, &targets, N_EX, 2, &config, m, EMPTY_VALUE);
+		let batch_in = [GenomeStatsInput { bits_per_neuron: &bits, neurons_per_cluster: &npc, connections: &conns, storages: &storages }];
+		let batched = compute_batch_stats_gpu(&metal, &batch_in, &packed, 1, &targets, N_EX, 2, &config, m, EMPTY_VALUE);
+		for (label, (gn, gc)) in [("single", (&gpu_n, &gpu_c)), ("batched", (&batched[0].0, &batched[0].1))]
+		{
+			for (n, (c, g)) in cpu_n.iter().zip(gn.iter()).enumerate()
+			{
+				assert_eq!(c.error_rate, g.error_rate, "{mode} {label}: neuron {n} error_rate CPU vs GPU");
+				assert_eq!(c.fill_rate, g.fill_rate, "{mode} {label}: neuron {n} fill_rate CPU vs GPU");
+			}
+			for (k, (c, g)) in cpu_c.iter().zip(gc.iter()).enumerate()
+			{
+				assert_eq!(c.error_rate, g.error_rate, "{mode} {label}: cluster {k} error_rate");
+				assert_eq!(c.neuron_uniqueness, g.neuron_uniqueness, "{mode} {label}: cluster {k} uniqueness");
+				assert_eq!(c.neuron_accuracy, g.neuron_accuracy, "{mode} {label}: cluster {k} accuracy");
+			}
+		}
+	}
+}

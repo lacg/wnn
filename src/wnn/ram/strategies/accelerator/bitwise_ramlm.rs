@@ -2781,6 +2781,7 @@ pub fn evaluate_genomes_adaptive(
 								num_clusters,
 								adapt_config,
 								memory_mode,
+								empty_value,
 							)
 						}
 						None => (0..batch_size)
@@ -2860,6 +2861,7 @@ pub fn evaluate_genomes_adaptive(
 										num_clusters,
 										adapt_config,
 										memory_mode,
+										empty_value,
 									),
 									None => adaptation::compute_combined_stats(
 										&adapt_bits[i],
