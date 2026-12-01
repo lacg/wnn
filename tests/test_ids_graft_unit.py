@@ -212,6 +212,21 @@ def test_fine_step_w_ids87_b1a():
 		_resolve({**ON, "ids_graft_fine_step_w": 2})
 
 
+def test_strata_v2wide_ids88():
+	"""IDS-88: strata_v2wide resolves like strata_v1 (same strata, rules, anchors), with one 7-feature set per stratum."""
+	from wnn.ids.graft_strata_map import GraftStrataMap
+	v1 = GraftStrataMap.load("strata_v1", "unsw-nb15")
+	v2 = GraftStrataMap.load("strata_v2wide", "unsw-nb15")
+	assert v2.names == v1.names == ("S", "T") and v2.anchor_features == v1.anchor_features
+	for a, b in zip(v1.strata, v2.strata):
+		assert (a.rule, a.positive, a.negative) == (b.rule, b.positive, b.negative)
+	assert v2.strata[0].feature_sets == (("sbytes", "Spkts", "ct_srv_dst", "smeansz", "dmeansz", "ct_src_dport_ltm", "dur"),)
+	assert v2.strata[1].feature_sets == (("sbytes", "smeansz", "ct_srv_dst", "ct_src_dport_ltm", "proto", "Spkts", "dur"),)
+	s = _resolve({**ON, "ids_graft_strata_map": "strata_v2wide"})
+	assert s.strata_map == "strata_v2wide" and s.strata == ("S", "T")
+	assert _resolve(ON).to_dict()["strata_map"] == "strata_v1", "an IDS-86 settings dict is unchanged"
+
+
 def test_min_cluster_neurons():
 	g = ClusterGenome(bits_per_neuron=[4] * 7, neurons_per_cluster=[2, 5], connections=list(range(28)))
 	assert FocusedGraft.min_cluster_neurons(g) == 2

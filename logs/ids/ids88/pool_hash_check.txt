@@ -1,0 +1,16 @@
+Loading unsw-nb15 dataset (classification=binary, split=random_3way, feature_selection=top20, invalid_encoding=none, encoded_storage=memory, encoding_dedupe=off, feature_ranking=legacy, cut_method=info_gain_mc)...
+  [FEATURES] ranking=legacy source=TOP20_RF_FEATURES (legacy) top=20: ['ct_dst_sport_ltm', 'ct_src_dport_ltm', 'ct_srv_dst', 'ct_state_ttl', 'Dintpkt', 'dmeansz', 'Dpkts', 'dttl', 'dur', 'sbytes', 'Sintpkt', 'Sjit', 'smeansz', 'Spkts', 'sttl', 'swin', 'tcprtt', 'proto', 'service', 'state']
+  Loading from HuggingFace: lacg030175/UNSW-NB15 (random_3way)...
+  Random_3way split: 1,267,407 train, 158,426 test, 158,426 val
+  Using 43 features
+  [CUTS] cut_method=info_gain_mc seed=20421 fitted on TRAIN (1,267,407 rows): 1104 total bits {'ct_dst_sport_ltm': 17, 'ct_src_dport_ltm': 21, 'ct_srv_dst': 24, 'ct_state_ttl': 5, 'Dintpkt': 39, 'dmeansz': 154, 'Dpkts': 51, 'dttl': 4, 'dur': 61, 'sbytes': 379, 'Sintpkt': 59, 'Sjit': 44, 'smeansz': 152, 'Spkts': 54, 'sttl': 5, 'swin': 1, 'tcprtt': 17, 'proto': 4, 'service': 10, 'state': 3}
+  Encoder: 1104 total bits (distributive, 64 bits/feature, feature_selection=top20, 20 features, cut_method=info_gain_mc)
+  Train: 1,219,123 normal, 48,284 attack
+  Test:  152,390 normal, 6,036 attack
+  Val:   152,391 normal, 6,035 attack
+strata_v1 S: 205 separating + 14 anchor = 219 source bits; hash 1180d782c0bca6f9 pin 1180d782c0bca6f9 MATCH; widest feasible W 219 (ladder max 160); composition: sbytes 133, smeansz 59, ct_srv_dst 7, Spkts 6
+strata_v1 T: 195 separating + 14 anchor = 209 source bits; hash a6f74fe963453ab5 pin a6f74fe963453ab5 MATCH; widest feasible W 209 (ladder max 80); composition: sbytes 104, smeansz 66, ct_srv_dst 15, ct_src_dport_ltm 10
+strata_v2wide S: 205 separating + 14 anchor = 219 source bits; hash f28c719bf1e21277 pin f28c719bf1e21277 MATCH; widest feasible W 219 (ladder max 160); composition: sbytes 99, smeansz 57, dur 19, dmeansz 12, Spkts 10, ct_srv_dst 6, ct_src_dport_ltm 2
+strata_v2wide T: 205 separating + 14 anchor = 219 source bits; hash efd86e1d1f59903b pin efd86e1d1f59903b MATCH; widest feasible W 219 (ladder max 80); composition: sbytes 106, smeansz 64, ct_srv_dst 14, ct_src_dport_ltm 10, dur 7, Spkts 3, proto 1
+
+CHECK 1 (pool hashes): PASS
