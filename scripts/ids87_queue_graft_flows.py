@@ -1,0 +1,116 @@
+"""IDS-87 flow bodies (DRAFT prereg docs/ids87_unswt_graft_transfer_prereg.md §2-§4).
+
+The IDS-86 focused graft (frozen procedure, docs/ids86_focused_graft_prereg.md §2 + Amendment 1)
+transferred to UNSW-NB15 temporal_3way (unswt), grafted onto the adopted unswt E winners
+7600 / 7601 / 7602 through `ids_graft_source_flow` (graft-only flows, no GA re-flown).
+
+Dry run by default: prints every POST /api/flows body and the validation result
+(GraftSettings + check_graft_phase on worker ABI 34 + KNOWN_PARAMS + a verbatim-diff against
+the source flow, i.e. what GraftSourceLoader._check_flow refuses). --post is only for after
+Luiz has frozen the prereg AND its pre-TEST checks passed.
+
+	python scripts/ids87_queue_graft_flows.py                # dry run: 9 bodies + validation
+	python scripts/ids87_queue_graft_flows.py --arms G       # one arm only
+	python scripts/ids87_queue_graft_flows.py --post         # POST (after freeze + checks)
+
+The graft params are imported from scripts/ids86_queue_graft_flows.py (one source of the
+frozen procedure); IDS-86's script is not changed.
+"""
+
+import argparse
+import json
+import sqlite3
+import ssl
+import sys
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ids86_queue_graft_flows import ARMS, GRAFT_COMMON, GRAFT_EXP  # noqa: E402  (the frozen IDS-86 procedure)
+
+DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
+API = "https://localhost:3000/api/flows"  # dashboard serves TLS (self-signed, local only)
+HOSTS = {20421: 7600, 20422: 7601, 20423: 7602}  # unswt cut E + dedupe on, adopted 22/11 (IDS-73)
+EXPECTED_SPLIT = "temporal_3way"
+WORKER_ABI = 34  # deployed worker wheel (01/12); the ABI-32 guard needs >= 32
+
+
+def host_flow(flow_id: int) -> tuple:
+	con = sqlite3.connect(DB_URI, uri=True)
+	name, status, cfg = con.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
+	cfg = json.loads(cfg)
+	return name, status, cfg["template"], cfg["params"]
+
+
+def body(name: str, template: str, params: dict, experiments: list) -> dict:
+	return {"name": name, "config": {"template": template, "params": params}, "experiments": experiments}
+
+
+def graft_only(host_name: str, template: str, host_params: dict, source: int, arm: str) -> dict:
+	"""Host params VERBATIM (seed included: it is the host's own) + the frozen graft keys."""
+	params = {**host_params, **GRAFT_COMMON, **ARMS[arm], "ids_graft_source_flow": source}
+	stem = host_name.replace("IDS73-", "", 1)
+	return body(f"IDS87-{arm}-{stem}-src{source}", template, params, [GRAFT_EXP])
+
+
+def bodies(arms: list) -> list:
+	out = []
+	for seed, src in HOSTS.items():
+		name, status, template, params = host_flow(src)
+		if params.get("seed") != seed or params.get("ids_split") != EXPECTED_SPLIT:
+			raise SystemExit(f"host {src}: seed {params.get('seed')} / split {params.get('ids_split')} != {seed} / {EXPECTED_SPLIT}")
+		if status != "completed":
+			raise SystemExit(f"host {src} is {status!r}, not completed")
+		out += [graft_only(name, template, params, src, arm) for arm in arms]
+	return out
+
+
+def validate(b: dict) -> str:
+	"""The worker's ingestion refusals + the source loader's verbatim check, without the worker."""
+	from wnn.ram.experiments.graft_settings import GRAFT_PREFIX
+	from wnn.ram.experiments.ids_param_resolution import check_graft_phase, resolve_graft
+	from wnn.ram.experiments.params import KNOWN_PARAMS
+	params = b["config"]["params"]
+	unknown = sorted(k for k in params if k not in KNOWN_PARAMS)
+	if unknown:
+		raise ValueError(f"UNKNOWN PARAMS {unknown}")
+	check_graft_phase(params, [e["phase_type"] for e in b["experiments"]], WORKER_ABI)
+	g = resolve_graft(params)
+	_, _, _, src = host_flow(g.source_flow)
+	keys = {k for k in set(src) | set(params) if not k.startswith(GRAFT_PREFIX)}
+	diff = sorted(k for k in keys if src.get(k) != params.get(k))
+	if diff:
+		raise ValueError(f"params differ from source {g.source_flow} outside ids_graft_*: {diff}")
+	return (f"OK  {b['name']}: experiments={len(b['experiments'])} pool={g.pool} anchors={g.anchor_bits} "
+		f"widths={list(g.all_widths)} source={g.source_flow} seed={g.seed} (KNOWN_PARAMS, check_graft_phase@ABI{WORKER_ABI}, verbatim)")
+
+
+def post(b: dict) -> dict:
+	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})
+	ctx = ssl.create_default_context()
+	ctx.check_hostname = False
+	ctx.verify_mode = ssl.CERT_NONE
+	with urllib.request.urlopen(req, context=ctx) as r:
+		return json.load(r)
+
+
+def main() -> None:
+	ap = argparse.ArgumentParser()
+	ap.add_argument("--post", action="store_true")
+	ap.add_argument("--arms", nargs="+", choices=list(ARMS), default=list(ARMS))
+	ap.add_argument("--quiet", action="store_true", help="validation lines only, no bodies")
+	a = ap.parse_args()
+	out = bodies(a.arms)
+	results = [validate(b) for b in out]  # every body validated before anything is posted
+	for b, v in zip(out, results):
+		if not a.quiet:
+			print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+		print(v)
+		if a.post:
+			r = post(b)
+			print(f"POSTED {r.get('id')} {b['name']} experiments={len(r.get('experiments', []))}")
+	print(f"\n{len(out)} bodies, {len(results)} validated, {'POSTED' if a.post else 'DRY RUN (nothing posted)'}")
+
+
+if __name__ == "__main__":
+	main()
