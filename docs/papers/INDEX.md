@@ -90,3 +90,5 @@ agent (.claude/agents/paper-scout.md) and by hand.
 - [Bauersfeld 2021 — NeuroBEM (RSS)](bauersfeld2021_neurobem.md) — closed-loop RMSE on lemniscate/slanted circle/random points, racing-class speeds.
 - [Yuan 2022 — safe-control-gym](yuan2022_safe_control_gym.md) — suite: stabilization + tracking (circle/sinusoid/lemniscate/square), RMSE; defaults not in paper.
 - [Xu 2023 — OmniDrones](xu2023_omnidrones.md) — suite: Hover/Track/FlyThrough/Formation categories; specs only in docs.
+- [Bitcraze crazyflie-firmware — stock PID POSITION controller @654832287780 (=2026.08)](crazyflie_position_pid_firmware.md) —
+  cf21bl: pos kp 2.0 (z ki 0.5) → vel cap 1.1 m/s; vel kp 25 ki 1 (z ki 15) → ±20° per axis; thrust base 30000/min 20000; 100 Hz; NO vel/acc FF on modeAbs.
