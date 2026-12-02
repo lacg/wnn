@@ -1,7 +1,8 @@
 # IDS-88: G-wide (wider separating pools for the unswr focused graft), preregistration (DRAFT, 01/12/2026)
 
-Status: **DRAFT**. Luiz approved drafting on 01/12. Nothing has been posted, and no TEST cell of any G-wide graft exists.
-Two things freeze this document: Luiz's decision on the open items in §10, and the commit that removes "DRAFT".
+Status: **READY-TO-FREEZE** (02/12/2026). The experiment-design edits are applied (§10). Checks 1 and 3 PASS. Nothing has
+been posted, and no TEST cell of any G-wide graft exists. Luiz freezes this document with the commit that replaces
+READY-TO-FREEZE with FROZEN; the deploy option (§9) is his.
 From then on, every change goes in a dated amendment at the end.
 
 **What changes vs IDS-86, and nothing else.** IDS-86's frozen graft procedure is G (docs/ids86_focused_graft_prereg.md
@@ -197,7 +198,7 @@ All checks must pass before any GW TEST cell is read. Any failure stops the read
    - The GW picks are information. A CV result in either direction does not change the procedure: re-tuning on it
      would be selection on the outcome. The CV score of a pick is a selection number (best of ~87), never a result.
    - The GW pick table is committed before any GW TEST cell exists.
-   - Result: see Check-3 record below.
+   - **PASS (02/12/2026).** See the Check-3 record at the end.
 4. **Deploy check.** `strata_v2wide` resolves on the worker's tree, and the bodies validate there (§9).
 
 ## 6. Primary metric and decision rule
@@ -303,14 +304,20 @@ The held-out fold never enters its own pool.
   context for "is there a gap"; no TEST row informed a feature.
 
 **Deploy: a CODE change, not data-only.** `GraftSettings.from_params` refused any map other than `strata_v1`. Branch
-`ids88-gwide` (worktree `.claude/worktrees/ids88-gwide`) is based on `ids87-graft-transfer` and adds:
-- `STRATA_MAPS = ("strata_v1", "strata_v2wide")` in `graft_settings.py`, plus two refusal messages and the
-  `params.py` comment. No new KNOWN_PARAMS key and no wheel change.
+`ids88-gwide` (worktree `.claude/worktrees/ids88-gwide`) is rebased onto `ids87-graft-transfer` 9fbb0dae (IDS-87b FROZEN)
+and adds:
+- `strata_v2wide` in IDS-87b's `STRATA_MAPS` (now `("strata_v1", "strata_t1", "strata_v2wide")`) in `graft_settings.py`,
+  plus the `graft_settings.py` / `params.py` comments. IDS-87b's refusal messages are kept. No new KNOWN_PARAMS key
+  and no wheel change.
 - the map file `src/wnn/ids/graft_strata/strata_v2wide/unsw-nb15.json`;
 - `test_strata_v2wide_ids88`, which also asserts that an IDS-86 settings dict is unchanged;
 - the IDS-88 scripts.
 
-The graft suites pass on the branch: unit + flag-off 46, e2e 12.
+On the rebased tree:
+- the graft suites pass (unit + flag-off + e2e: 59);
+- the IDS-86 static regression is STATIC: PASS;
+- the IDS-88 bodies validate;
+- `ids87-graft-transfer` is an ancestor of `ids88-gwide`, so option A is a fast-forward.
 
 The main tree is not touched. The worker spawns each flow from the editable main tree, so an edit there would reach
 IDS-86's next flow. There are two ways to deploy at worker idle; Luiz picks one:
@@ -341,4 +348,62 @@ Still Luiz's: the deploy option, A or B (§9).
 
 ## Check-3 record
 
-(filled below, committed before any GW TEST cell exists)
+Committed before any GW TEST cell exists. No GW flow has been posted.
+
+**Run.**
+- `scripts/ids88_graft_dry_run.py --arm {G,GW} --flow {7591,7592,7593}`, run on 01/12 between 17:00 and 20:24 EST.
+- Settings: TRAIN only, `nice 10`, `RAYON_NUM_THREADS=4`.
+- The runs used the ids88-gwide tree on base 2d7573a9. The branch was later rebased onto `ids87-graft-transfer`
+  9fbb0dae. Between those bases, the graft code check 3 exercises has **zero diff**:
+  - `src/wnn/ram/strategies/`;
+  - `IdsEvaluatorFactory.py`, `experiment.py`;
+  - `separating_bit_selector.py`, `graft_strata_map.py`.
+- IDS-87b changed only the allowed-maps list, added the `strata_t1` map file and edited comments. So check 3 is not
+  re-run after the rebase.
+- On the rebased tree: graft suites 59 passed, IDS-86 static regression STATIC: PASS.
+- Readout: `scripts/ids88_check3_compare.py`.
+- Logs: `logs/ids/ids88/check3_compare.txt`, `check3_{G,GW}_{flow}.{txt,json}`.
+
+**G identity (pass criterion).** For every source of every flow, `--arm G` reproduced the in-flow IDS-86 graft:
+- the same chosen candidate;
+- the whole candidate table's CV metrics, equal at float precision;
+- the same refit pool hashes.
+
+The table below is the stored DB record, `extra_metrics_json.graft` of 7645/7648/7651.
+
+```
+flow source        pick              CV F1 %     CV FPR %   dry run
+7645 best_ce       S112q100 T80q32   95.702034   0.273147   IDENTICAL
+7645 best_acc/f1   S136q100 T80q64   95.737760   0.275854   IDENTICAL
+7645 best_fpr      S112q64 T80q32    95.734425   0.266503   IDENTICAL
+7645 best_fitness  S112q72 T80q32    95.745386   0.267897   IDENTICAL
+7648 best_ce       S144q84 T80q32    95.725292   0.261664   IDENTICAL
+7648 best_acc/f1/fitness S136q84 T80q32  95.783270  0.262402  IDENTICAL
+7648 best_fpr      S136q100 T80q32   95.748544   0.260269   IDENTICAL
+7651 best_ce       S120q84 T80q32    95.750657   0.284795   IDENTICAL
+7651 best_acc/f1/fitness S120q100    95.749003   0.275198   IDENTICAL
+7651 best_fpr      S120q72 T80q64    95.742604   0.259449   IDENTICAL
+```
+
+**GW picks (information).** These are TRAIN CV selection numbers, best of about 87 candidates, and never a result.
+GW refit pools = the pins (S f28c719bf1e21277, T efd86e1d1f59903b) on all 3 hosts.
+
+```
+source          GW pick           CV F1   CV FPR  |  G pick            CV F1   CV FPR  |  dCV F1  dCV FPR pp
+7591 best_ce    S80q92            95.763  0.2765  |  S112q100 T80q32   95.702  0.2731  |  +0.061  +0.0034
+7591 best_f1    S104q100          95.745  0.2521  |  S136q100 T80q64   95.738  0.2759  |  +0.008  -0.0238
+7591 best_fpr   S104q64           95.796  0.2543  |  S112q64 T80q32    95.734  0.2665  |  +0.061  -0.0122
+7591 best_fit   S96q72 T80q32     95.837  0.2635  |  S112q72 T80q32    95.745  0.2679  |  +0.092  -0.0044
+7592 best_ce    S80q100           95.765  0.2763  |  S144q84 T80q32    95.725  0.2617  |  +0.039  +0.0146
+7592 best_f1    S104q80 T80q64    95.821  0.2697  |  S136q84 T80q32    95.783  0.2624  |  +0.037  +0.0073
+7592 best_fpr   S104q48 T80q64    95.838  0.2747  |  S136q100 T80q32   95.749  0.2603  |  +0.090  +0.0144
+7593 best_ce    S80q100 T80q64    95.808  0.3050  |  S120q84 T80q32    95.751  0.2848  |  +0.058  +0.0202
+7593 best_f1    S104q100          95.790  0.2619  |  S120q100          95.749  0.2752  |  +0.041  -0.0133
+7593 best_fpr   S80q84            95.787  0.2666  |  S120q72 T80q64    95.743  0.2594  |  +0.044  +0.0071
+(7591 best_acc = best_f1 source; 7592 best_acc/best_fitness = best_f1 source; 7593 best_acc/best_fitness = best_f1 source)
+```
+
+What the picks show:
+- Every GW pick is non-baseline. The in-flow re-search narrows S (W 80–104, against G's 112–144).
+- On the reporting (best_f1) source, dCV F1 is +0.008 / +0.037 / +0.041, below the +0.054 measured at G's own picks.
+- None of this changes the procedure (§5 check 3).
