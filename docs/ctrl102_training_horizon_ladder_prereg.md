@@ -167,3 +167,19 @@ lock `/tmp/queue_horizon.pid`. Stop files in `logs/controller/ctrl102/`: `stop` 
 
 No automatic adopt. Luiz reads h10 at n = 3 first (about 14 h after "go") and decides whether h30 / h60 continue
 (stop files), whether any rung goes to n = 5, and whether h120 is flown.
+
+---
+
+## Readout + verdict (02/12/2026) — h10 NOT ADOPTED (Luiz 02/12 ~07:10 EST: "yes", per the rule)
+
+All-in 10 s, mocap, 35 CF2.1 TEST units × 100 eps, paired vs l2bnmp_mocap sN (the a76 h2 control re-fly reproduced s1 bit-for-bit):
+
+| seed | Δerr ° | Δsteady ° | Δpos m | Δfails |
+|---|---|---|---|---|
+| s1 | +0.051 | −0.090 | −0.010 | +3 |
+| s2 | +0.287 | +0.125 | +0.069 | +11 |
+| s3 | +0.018 | −0.130 | −0.006 | 0 |
+
+Rule: A FAIL (err higher 3/3) · B pass (steady lower 2/3) · C FAIL (14 fails vs 0) · D FAIL (more fails on s1, s2).
+Cost: ~298 min/run vs ~57 at h2. **Training horizon stays 2 s (h2)** for CTRL-101; every result is still reported on
+the 10 s all-in TEST. h30/h60 stay deferred (not flown).
