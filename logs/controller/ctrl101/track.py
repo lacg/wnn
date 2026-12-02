@@ -131,7 +131,7 @@ def score_rival(k, cell, t, laps):
 			call.restore()
 		units.append(_unit_sink(call, unit, a.test_episodes, steps))
 		metrics.append((r["mean_attitude_error_deg"], r["mean_steady_error_deg"]))
-	return None, units, metrics, 
+	return None, units, metrics, None   # prov: rivals fly their own law (no clamp override)
 
 
 def score_rowb(cell, t, laps):
