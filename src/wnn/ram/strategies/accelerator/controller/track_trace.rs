@@ -1,0 +1,163 @@
+//! CTRL-101 (ABI 79): OPT-IN per-physical-step diagnostic trace of selected tracking episodes
+//! on the CPU scorer (score_controllers_cpu(track_trace_out=, track_trace_eps=)). Measurement
+//! only — the rollout reads getters after each plant step and never feeds anything back, so
+//! a traced call's rows / 7-float sink are the untraced call's bit for bit. None (the default)
+//! builds nothing and runs nothing.
+//!
+//! One row per PHYSICAL step (every sim.step, not every action_repeat decision), taken at the
+//! same post-step instant the tracking sink samples (TrackEpisode::sample), so the e columns are
+//! the sink's operands bit for bit and Σ‖e‖² / the crash step recompute exactly from the rows.
+
+use crate::controller::{AttitudeSim, WnnController};
+
+/// Floats per trace row. Layout (index: meaning):
+///  0 ctrl      — the controller's index in the call's `controllers` list
+///  1 ep        — episode index
+///  2 k         — steps flown after this step (the sink's step index, 1..=steps)
+///  3 t_s       — k · dt (s)
+///  4..6 x, y, z         — TRUE position after the step (m; z = altitude)
+///  7..9 vx, vy, vz      — TRUE velocity after the step (m/s)
+/// 10..12 x_ref, y_ref, z_ref — the reference at row k (z_ref = target altitude)
+/// 13..15 e_x, e_y, e_z  — ref − p exactly as the sink sees it (f64 of the f32 offsets)
+/// 16..19 sp_T, sp_p, sp_q, sp_r — the student's HELD CTBR setpoint (collective deviation,
+///                        body rates); NaN when the controller is not a cascade (pwm output)
+/// 20..23 pwm0..pwm3    — the COMMANDED pwm handed to the plant this step (post-alloc; the
+///                        plant's motor lag / idle floor act after this)
+/// 24..27 qw, qx, qy, qz — TRUE attitude quaternion after the step
+/// 28..29 roll, pitch    — TRUE Euler angles after the step (rad)
+/// 30 anchor   — the student's collective anchor (pwm)
+/// 31 alt_err_obs — the altitude-error observation the student was fed this step (integrator-
+///                  shaped under alt_integral; measured target − z otherwise)
+/// 32 z_meas   — the MEASURED altitude the student read this step (= z_true pre-step without a
+///               position sensor)
+/// 33 in_window — 1 when this step is inside the metric window W (k > w0)
+/// 34 crashed  — 1 once the episode has crashed (D7 at this or an earlier step), else 0
+///
+/// A sim-instability crash ends the episode BEFORE its step: the last row then has crashed = 0
+/// and k = the sink's crash step (rows stop short of `steps`).
+pub(crate) const TRACE_ROW: usize = 35;
+
+/// Most episodes one call may trace (bounds the per-controller buffer: 32 × steps × 35 f64).
+pub(crate) const TRACE_MAX_EPS: usize = 32;
+
+/// Pre-step context captured where the student's observation is formed.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TracePre
+{
+	pub(crate) alt_err_obs: f32,
+	pub(crate) z_meas: f32,
+}
+
+/// One controller's trace buffer over the selected episodes.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TrackTrace
+{
+	ctrl: usize,
+	eps: Vec<usize>,
+	rows: Vec<f64>,
+}
+
+impl TrackTrace
+{
+	pub(crate) fn new(ctrl: usize, eps: &[usize]) -> Self
+	{
+		Self { ctrl, eps: eps.to_vec(), rows: Vec::new() }
+	}
+
+	/// Validate the episode selection against the call (non-empty, in range, unique, bounded).
+	pub(crate) fn validate_eps(eps: &[usize], num_episodes: usize, site: &str) -> Result<(), String>
+	{
+		if eps.is_empty() || eps.len() > TRACE_MAX_EPS
+		{
+			return Err(format!("{site}: track_trace_eps must list 1..={TRACE_MAX_EPS} episodes (got {})", eps.len()));
+		}
+		let mut seen = vec![false; num_episodes];
+		for &e in eps
+		{
+			if e >= num_episodes
+			{
+				return Err(format!("{site}: track_trace_eps entry {e} >= num_episodes {num_episodes}"));
+			}
+			if std::mem::replace(&mut seen[e], true)
+			{
+				return Err(format!("{site}: track_trace_eps lists episode {e} twice"));
+			}
+		}
+		Ok(())
+	}
+
+	/// The trace kwargs travel together: a sink without episodes (or the reverse) is a typo, and
+	/// a trace without a reference has nothing to trace.
+	pub(crate) fn require_pair(track_on: bool, out_asked: bool, eps_given: bool, site: &str) -> Result<(), String>
+	{
+		if out_asked != eps_given
+		{
+			return Err(format!("{site}: track_trace_out and track_trace_eps go together (got out={out_asked}, eps={eps_given})"));
+		}
+		if out_asked && !track_on
+		{
+			return Err(format!("{site}: track_trace_out needs track (and translation): there is no reference to trace"));
+		}
+		Ok(())
+	}
+
+	pub(crate) fn wants(&self, ep: usize) -> bool
+	{
+		self.eps.contains(&ep)
+	}
+
+	/// Record the post-step row (call right after the sink's sample for this step).
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn push(&mut self, ep: usize, k: usize, dt: f32, sim: &AttitudeSim, c: &WnnController, target_z: f32, e: [f64; 3], pwm: &[f32], pre: TracePre, in_window: bool, crashed: bool)
+	{
+		let [x, y, z, vx, vy, vz] = sim.pos_truth();
+		let p = sim.reference().map_or([0.0f32; 2], |(t, row)| t.p_ref(row));
+		let sp = c.ctbr_held_setpoint().unwrap_or([f64::NAN; 4]);
+		let q = sim.quaternion();
+		let (roll, pitch, _) = crate::controller::quat_to_euler_f64(q);
+		let pw = |m: usize| pwm.get(m).map_or(f64::NAN, |v| *v as f64);
+		let row: [f64; TRACE_ROW] = [
+			self.ctrl as f64,
+			ep as f64,
+			k as f64,
+			k as f64 * dt as f64,
+			x as f64,
+			y as f64,
+			z as f64,
+			vx as f64,
+			vy as f64,
+			vz as f64,
+			p[0] as f64,
+			p[1] as f64,
+			target_z as f64,
+			e[0],
+			e[1],
+			e[2],
+			sp[0],
+			sp[1],
+			sp[2],
+			sp[3],
+			pw(0),
+			pw(1),
+			pw(2),
+			pw(3),
+			q[0] as f64,
+			q[1] as f64,
+			q[2] as f64,
+			q[3] as f64,
+			roll,
+			pitch,
+			c.collective_anchor() as f64,
+			pre.alt_err_obs as f64,
+			pre.z_meas as f64,
+			in_window as u8 as f64,
+			crashed as u8 as f64,
+		];
+		self.rows.extend_from_slice(&row);
+	}
+
+	pub(crate) fn into_rows(self) -> Vec<f64>
+	{
+		self.rows
+	}
+}
