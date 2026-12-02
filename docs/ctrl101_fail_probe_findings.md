@@ -56,3 +56,34 @@ This is n=1 (TR s1): directions and hypotheses, not results.
 - So the gap to attack is the **collective (thrust) channel under tilt** during the figure's first lobe, not lateral
   tracking. Next diagnostics: sign of the z excursion (climb vs sink) and the collective output trace around the
   crash on one strong unit (e.g. 99990127).
+
+## Trace (02/12 ~16:20 EST): climb vs sink + thrust command (controller ABI 79 opt-in trace; gate: ABI-79 re-dump
+## of TR s1 nom T=15 bit-identical to ABI 78 on all 3500 episodes; traced crashed flags == fail-probe dump)
+
+TR s1, nominal cell, T=15. Unit 99990127 (thrust factor 1.17, worst) eps 0,5,6,8,14,20,24 crashed + 1,2,3 survivors;
+unit 99990133 (thrust factor 0.97, zero crashes) eps 0-3. e = ref − p, so e_z < 0 = ABOVE the reference.
+
+| ep | crash t | e_z at crash | vz | WNN collective cmd T (2 s before: mean / min) | pwm mean | anchor | tilt max |
+|---|---|---|---|---|---|---|---|
+| 0 | 1.46 s | −0.98 m (CLIMB) | +0.67 m/s | −0.124 / −0.161 | 0.607 | 0.731 | 5.0° |
+| 5 | 1.43 s | −0.97 (CLIMB) | +0.60 | −0.073 / −0.141 | 0.611 | 0.685 | 4.5° |
+| 14 | 1.42 s | −0.96 (CLIMB) | +0.56 | −0.145 / −0.209 | 0.616 | 0.762 | 3.8° |
+| 6 | 16.0 s | −1.00 (CLIMB) | +0.14 | −0.141 / −0.168 | 0.622 | 0.762 | 3.5° |
+| 8 | 21.2 s | −0.99 (CLIMB) | +0.07 | −0.008 / −0.042 | 0.631 | 0.639 | 2.9° |
+| 24 | 32.8 s | −1.00 (CLIMB) | +0.09 | −0.053 / −0.073 | 0.609 | 0.662 | 3.3° |
+| 20 | 47.1 s | −1.00 (CLIMB) | +0.10 | −0.080 / −0.096 | 0.612 | 0.692 | 2.6° |
+| 127 survivors 1-3 | — | −0.08 … −0.22 (all above ref) | ~0 | −0.06 … +0.01 | 0.64-0.66 | | 2.7° |
+| 133 (weak) 0-3 | — | −0.15 … +0.23 (both signs) | ~0 | −0.01 … +0.08 | 0.67-0.75 | | 2.9° |
+
+- **Every crash is a CLIMB** (0 sinks). Two kinds: (a) a **launch climb** in the first ~1.4 s (vz +0.6 m/s, during
+  the 1 s ramp from hover) and (b) a **slow drift climb** at +0.07–0.14 m/s that crosses 1 m after 16–47 s.
+- The tilt is small (≤ 5°) at every crash — it is not a tracking-manoeuvre loss.
+- The collective anchor is the NOMINAL hover pwm for the episode mass; on a +17 % thrust unit the true hover pwm is
+  ~0.92 × anchor, so the vehicle starts with ~+1.7 m/s² of excess lift. The WNN pulls T down only by 0.07–0.15 with
+  the altitude error already at −1 m: its correction is too weak/slow, and it has **no altitude integral** —
+  `alt_err_fed` (trace col 31) is the raw e_z in every row: the run flies `--alt-integral off` (option exists:
+  `phased_ga.py` `--alt-integral pi|pole3`). Survivors on the same unit sit 0.08–0.22 m ABOVE the reference
+  (a one-sided steady bias); on the weak unit the error has both signs.
+- Why the hold read never saw it: the hold all-in counts only ATTITUDE instability as a fail; a 1 m altitude excursion
+  is a pos number, not a fail. The 3-D 1 m tracking crash line exposes it. (To check on the hold read: z excursions
+  on strong units for T0.)
