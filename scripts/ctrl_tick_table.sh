@@ -16,6 +16,17 @@ CURRENT_ARMS=(
 	--arm 'h2 control (a76)=_gt_l2bnmp_mocap_h2_full_s{s}$'
 	--arm 'h10=_gt_l2bnmp_mocap_h10_full_s{s}$'
 )
+# CTRL-101 (docs/ctrl101_trajectory_tracking_prereg.md, driver logs/controller/ctrl101/queue_track.sh) — NOT ACTIVE.
+# When C101Q flies: replace the CURRENT_ARMS block above with this one, swap the --focus below for
+# 'T0 base (hold),TR,TR-a', and append the tracking read after the hold table:
+#   python3 scripts/ctrl_seed_table.py --experiment track --pos-sensor mocap          (THE read: all-in tracking)
+#   python3 scripts/ctrl_seed_table.py --experiment track --pos-sensor mocap --cell nom   (literature table)
+# CURRENT_SEEDS="1-3"
+# CURRENT_ARMS=(
+# 	--arm 'T0 base (hold)=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
+# 	--arm 'TR=_a78_.*_gt_l2bnmp_mocap_tr_full_s{s}$'
+# 	--arm 'TR-a=_a78_.*_gt_l2bnmp_mocap_trna_full_s{s}$'
+# )
 case " $* " in
 	*" --pos-sensor "*)
 		exec python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \

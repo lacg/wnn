@@ -353,6 +353,11 @@ EXTRA_WNN = {
 	# all-in 10 s under mocap, paired by seed with l2bnmp_mocap sN.
 	**{f"l2bnmp_mocap_h{h}": f"C-S2-d_wposx2_a76_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_h{h}_full_s{{s}}"
 		for h in (2, 10, 30, 60, 120)},
+	# CTRL-101 (prereg docs/ctrl101_trajectory_tracking_prereg.md, controller ABI 78): l2bnmp_mocap + the figure-8
+	# TRACKING training mix (--track fig8) + ev (v_ref - v) rows; tr = + ar (a_ref(t+0.15)) rows, trna = TR without
+	# ar (the observability ablation). Read on the tracking all-in (ctrl101/track.py) AND the 10 s hold all-in here.
+	"l2bnmp_mocap_tr": "C-S2-d_wposx2_a78_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_tr_full_s{s}",
+	"l2bnmp_mocap_trna": "C-S2-d_wposx2_a78_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trna_full_s{s}",
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
@@ -402,7 +407,18 @@ def jitter_levels(cell_id):
 def apply(cell_id, ec):
 	# CTRL-100: the scoring position sensor comes ONLY from ALLIN_POS_SENSOR, never from the run's
 	# training argv (a sensor-trained arm is scored like every other controller of the cell).
-	return with_pos_sensor(CELL[cell_id][4](ec))
+	return with_pos_sensor(hold_reference(CELL[cell_id][4](ec)))
+
+
+def hold_reference(ec):
+	"""CTRL-101 (ABI 78): every cell here is the position-HOLD experiment. A tracking-trained run's argv carries
+	--track fig8 [--track-eval-T T]; rebuilt as is, its report pools would fly the VAL figure at period T. Here it
+	flies the ZERO reference table (hold: ev = -v, ar = 0) instead. ctrl101/track.py replaces the reference after
+	this for the tracking read. Without --track (every pre-CTRL-101 run) ec is returned unchanged."""
+	tr = getattr(ec, "track", None)
+	if tr is None or tr.eval_period_s is None:
+		return ec
+	return dc.replace(ec, track=dc.replace(tr, eval_period_s=None))
 
 
 def pos_sensor_spec():

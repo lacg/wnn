@@ -442,6 +442,9 @@ Refusals: `--track` needs `--translation --obs-pos-err-xy --obs-vel-xy`. `--obs-
 
 ## 9. Prereg skeleton (DRAFT — frozen only on Luiz's word)
 
+> Filled in: `docs/ctrl101_trajectory_tracking_prereg.md` (READY-TO-FREEZE 02/12/2026; driver
+> `logs/controller/ctrl101/queue_track.sh`). The skeleton below is kept as the draft it was.
+
 **Hypothesis (tracking arm):** a WNN trained on the tracking mix with ev + ar inputs tracks the figure-8 better than the
 hold-trained base fed the moving reference, across the whole vector, and is not worse on the 10 s hold all-in.
 

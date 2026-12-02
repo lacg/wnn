@@ -558,8 +558,18 @@ def main_experiment(a):
 		"allin_after_end.sh <tag>) · – = not flown" % experiment_label(a.experiment, horizon))
 
 
-def _track_cache(k: str, cell: str, t: float):
-	p = TRACK_DATA / f"{k}__track_{cell}_fig8_T{t:g}.json"
+def _track_sfx(cell: str, pos: str = None) -> str:
+	"""'<cell>' or '<cell>+pos-<pos>-<hash>' of the track.py caches (ctrl83/cells.pos_sensor_tag); one hash only."""
+	if not pos:
+		return cell
+	hs = {p.name.split("__track_")[1].split("_fig8_")[0] for p in TRACK_DATA.glob(f"*__track_{cell}+pos-{pos}-*_fig8_T*.json")} if TRACK_DATA.exists() else set()
+	if len(hs) > 1:
+		raise SystemExit("ctrl_seed_table: %d different '%s' track caches %s (an edited preset?) — keep one" % (len(hs), pos, sorted(hs)))
+	return hs.pop() if hs else f"{cell}+pos-{pos}-none"
+
+
+def _track_cache(k: str, sfx: str, t: float):
+	p = TRACK_DATA / f"{k}__track_{sfx}_fig8_T{t:g}.json"
 	return json.loads(p.read_text()) if p.exists() else None
 
 
@@ -577,17 +587,18 @@ def main_track(a):
 	cell = a.cell or EXPERIMENTS["track"]["cell"]
 	periods = [float(x) for x in (a.track_T or "15,5.5,3.5").split(",")]
 	rivals = {"mpcofB"} | {k for k, _ in TRACK_RIVALS}
-	print(f"experiment: track ({cell}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable")
+	sfx = _track_sfx(cell, a.pos_sensor)
+	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable")
 	for t in periods:
 		# WNN caches, incl. the Amendment-2 test-time clamp override (__clampD: the T0 control at 40°).
-		wnn = sorted(p for p in TRACK_DATA.glob(f"*__track_{cell}_fig8_T{t:g}*.json")
+		wnn = sorted(p for p in TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json") + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
 		             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []
-		rows = [["row B88 (MPCOF tuned, THE comparator)"] + _track_cells(_track_cache("mpcofB", cell, t))]
+		rows = [["row B88 (MPCOF tuned, THE comparator)"] + _track_cells(_track_cache("mpcofB", sfx, t))]
 		rows += [[p.name.split("__")[0] + (f" (tilt clamp {p.stem.rsplit('__clamp', 1)[1]}°)" if "__clamp" in p.name else "")]
 		         + _track_cells(json.loads(p.read_text())) for p in wnn]
-		rows += [[lab] + _track_cells(_track_cache(k, cell, t)) for k, lab in TRACK_RIVALS]
+		rows += [[lab] + _track_cells(_track_cache(k, sfx, t)) for k, lab in TRACK_RIVALS]
 		rows.append(["MLP (CTRL-84 recipe + tracking inputs): later"] + ["–"] * len(TRACK_COLS))
-		print(f"\nT = {t:g} s ({cell})")
+		print(f"\nT = {t:g} s ({sfx})")
 		print(render_box(["controller", *TRACK_COLS], rows, []))
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
 	for lab, v in TRACK_LITERATURE:

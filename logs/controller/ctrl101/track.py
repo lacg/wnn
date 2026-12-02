@@ -20,7 +20,7 @@ the EXACT thrust-vector map). A WNN's own tilt-reference law keeps its genome's 
 --track-tilt-clamp-deg D overrides it at test time (wnn.control.tracking.tilt_clamp_override): the T0 control (a
 hold genome, 30°) is read with --track-tilt-clamp-deg 40 so every tracking row shares 40° except the firmware PID
 (as-is, ±20°, Phase B). The override is recorded in the cache (student_tilt_clamp) and in its file name (__clampD).
-Cache: data/<k>__track_<cell>_fig8_T<T>[__clampD].json. Gate: row A of the cargo probe == this script's mpcofA
+Cache: data/<k>__track_<cell>[+pos-<spec>-<hash>]_fig8_T<T>[__clampD].json (the sensor = ALLIN_POS_SENSOR). Gate: row A of the cargo probe == this script's mpcofA
 (RMSE3 to 1e-4 m, fails equal) when that cache exists.
 """
 import argparse, dataclasses as dc, json, math, os, re, subprocess, sys, time
@@ -42,7 +42,10 @@ def scored_units():
 
 
 def base(k, cell, t, clamp=None):
-	return os.path.join(DATA, f"{k}__track_{cell}_fig8_T{t:g}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
+	"""Cache stem. The scoring position sensor (ALLIN_POS_SENSOR, cells.pos_sensor_tag: '+pos-mocap-<hash>', '' for
+	the truth) is part of the name, as in ctrl83/allin.py: a mocap read and a truth read never share a cache."""
+	import cells as C
+	return os.path.join(DATA, f"{k}__track_{cell}{C.pos_sensor_tag()}_fig8_T{t:g}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
 
 
 def track_ec(ec0, cell, t, laps):
