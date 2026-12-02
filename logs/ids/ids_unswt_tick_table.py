@@ -35,6 +35,13 @@ LEVER_NAME = {
 	"D16": "IDS65-unswt-%-cutE-b16-r{seed}", "MDL": "IDS72-unswt-%-cutMDL-r{seed}",
 	"E64": "IDS72-unswt-%-64bWb-%-cutE-r{seed}",
 }
+# IDS-87b (02/12): the IDS-86 graft transferred to unswt — graft-only flows sourced from E (7600-7602), paired vs E.
+GRAFT_ARMS = ("E", "G", "RA", "RW")
+LEVER_NAME.update({"G": "IDS87b-G-unswt-%-r{seed}-src%", "RA": "IDS87b-RA-unswt-%-r{seed}-src%",
+	"RW": "IDS87b-RW-unswt-%-r{seed}-src%"})
+GRAFT_PLANE = {"E": "IDS-73", "G": "IDS-87", "RA": "IDS-87", "RW": "IDS-87"}
+GRAFT_LEGEND = ("E = adopted production unswt (7600-7602) · G = focused graft (strata_t1) · RA = anchored-random graft · "
+	"RW = random graft — all graft-only on E's GA winners (prereg docs/ids87_unswt_graft_transfer_prereg.md)")
 LEVER_PLANE = {"E": "IDS-73", "C": "IDS-64", "D24": "IDS-65", "D16": "IDS-65", "MDL": "IDS-72", "E64": "IDS-72"}
 LEVER_LEGEND = ("E = adopted production unswt (cut E + dedupe on, 7600-7602) · C = train_only feature ranking · "
 	"D24 / D16 = ~910 x 24b / ~1970 x 16b neurons at equal cells · MDL = MDLP cuts (no bit budget) · E64 = cut E at 64-bit encoder")
@@ -134,6 +141,12 @@ def main():
 	print()
 	print("unswt LEVER SCREENS (22/11) · same cell and columns · Δ = PAIRED mean vs E (seeds better / paired)")
 	print(LEVER_LEGEND)
+	print(box(classical + rows, len(classical)))
+	graft = {a: arm_cells(db, a) for a in GRAFT_ARMS}
+	rows = [arm_row(a, graft[a], graft["E"], GRAFT_PLANE, "E") for a in GRAFT_ARMS]
+	print()
+	print("unswt GRAFT TRANSFER (IDS-87b, 02/12) · same cell and columns · Δ = PAIRED mean vs E (seeds better / paired)")
+	print(GRAFT_LEGEND)
 	print(box(classical + rows, len(classical)))
 
 
