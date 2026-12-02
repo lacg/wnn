@@ -19,6 +19,7 @@ import numpy as np
 
 from wnn.ram.genome_hash import genome_hash
 from wnn.ram.strategies.connectivity.framework import OptimizerResult, StopReason
+from wnn.ram.strategies.connectivity.focused_graft import FocusedGraft
 from wnn.ram.strategies.connectivity.graft_candidate import GraftCandidate
 from wnn.ram.strategies.connectivity.graft_fold_genomes import GraftFoldGenomes
 from wnn.ram.strategies.connectivity.graft_search import _GraftGridCore
@@ -132,16 +133,29 @@ class GraftStrategy:
 		"""(W choices, q choices) of stratum s around c0's point; unflagged / inactive strata stay put."""
 		if not self._s.refine[s] or q == 0:
 			return (w if q else min(self._s.coarse_widths[s]),), (q,)
-		steps = [self._s.fine_step * j for j in range(-self._s.fine_radius, self._s.fine_radius + 1)]
+		js = range(-self._s.fine_radius, self._s.fine_radius + 1)
 		ws, qq = self._s.coarse_widths[s], [x for x in self._s.qs[s] if x > 0]
 		clip = lambda v, lo, hi: min(max(v, lo), hi)
-		return (tuple(sorted({clip(w + d, min(ws), max(ws)) for d in steps})),
-			tuple(sorted({clip(q + d, min(qq), max(qq)) for d in steps})))
+		return (tuple(sorted({clip(w + self._s.w_step * j, min(ws), max(ws)) for j in js})),
+			tuple(sorted({clip(q + self._s.fine_step * j, min(qq), max(qq)) for j in js})))
 
 	def _pass(self, genome, cands: list[GraftCandidate], memo: dict) -> None:
 		folds, _ = self.pools()
+		cands = self._feasible_q(genome, cands)
 		make = lambda c: GraftFoldGenomes(c, self._folds, tuple(self._graft.graft(genome, c, folds[k]) for k in self._folds))
 		_GraftGridCore(cands, make, self._ev, self._gate_scores(memo), memo, self._log).run()
+
+	def _feasible_q(self, genome, cands: list[GraftCandidate]) -> list[GraftCandidate]:
+		"""IDS-87 B2-a: a candidate whose Σq reaches the source's smallest cluster cannot be
+		grafted (every cluster loses Σq neurons); it is infeasible for THIS source — skipped,
+		logged, never scored, never picked — instead of refusing the whole flow. The baseline
+		(Σq = 0) always stays. A no-op when every cluster is larger than the largest Σq (IDS-86)."""
+		limit = FocusedGraft.min_cluster_neurons(genome)
+		keep = [c for c in cands if c.total_q < limit]
+		if len(keep) < len(cands):
+			self._log(f"  [GRAFT] source {genome_hash(genome)}: {len(cands) - len(keep)} of {len(cands)} candidates "
+				f"infeasible (Σq >= smallest cluster, {limit} neurons) — skipped, not scored")
+		return keep
 
 	# ------------------------------------------------------------------ fitness + selection
 

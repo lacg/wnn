@@ -1,0 +1,27 @@
+
+=== S {'sttl': 254, 'ct_state_ttl': 1}: Fuzzers 11704 vs benign 7557 (TRAIN) ===
+  k=1: + sbytes             TRAIN 5-fold CV AUC 69.39 (SE 0.37)
+  k=2: + smeansz            TRAIN 5-fold CV AUC 73.25 (SE 0.26)
+  k=3: + ct_srv_dst         TRAIN 5-fold CV AUC 75.12 (SE 0.41)
+  k=4: + ct_dst_sport_ltm   TRAIN 5-fold CV AUC 76.49 (SE 0.33)
+  k=5: + service            TRAIN 5-fold CV AUC 77.64 (SE 0.24)
+  k=6: + dmeansz            TRAIN 5-fold CV AUC 78.51 (SE 0.19)
+  k=7: + Sintpkt            TRAIN 5-fold CV AUC 79.28 (SE 0.42)
+
+=== T {'sttl': 254, 'ct_state_ttl': 2}: Fuzzers 6035 vs benign 2735 (TRAIN) ===
+  k=1: + sbytes             TRAIN 5-fold CV AUC 72.41 (SE 0.57)
+  k=2: + ct_srv_dst         TRAIN 5-fold CV AUC 78.65 (SE 0.51)
+  k=3: + ct_src_dport_ltm   TRAIN 5-fold CV AUC 80.81 (SE 0.32)
+  k=4: + ct_dst_sport_ltm   TRAIN 5-fold CV AUC 81.51 (SE 0.25)
+  k=5: + Spkts              TRAIN 5-fold CV AUC 81.87 (SE 0.20)
+  k=6: + proto              TRAIN 5-fold CV AUC 82.13 (SE 0.21)
+  k=7: + Sjit               TRAIN 5-fold CV AUC 82.16 (SE 0.25)
+
+=== U {'sttl': 62, 'ct_state_ttl': 1}: Analysis 551 vs benign 1148 (TRAIN) ===
+  k=1: + ct_dst_sport_ltm   TRAIN 5-fold CV AUC 65.97 (SE 1.11)
+  k=2: + smeansz            TRAIN 5-fold CV AUC 71.32 (SE 1.88)
+  k=3: + dur                TRAIN 5-fold CV AUC 74.65 (SE 1.17)
+  k=4: + sbytes             TRAIN 5-fold CV AUC 75.81 (SE 1.05)
+  k=5: + tcprtt             TRAIN 5-fold CV AUC 76.66 (SE 0.53)
+  k=6: + Sjit               TRAIN 5-fold CV AUC 77.88 (SE 0.71)
+  k=7: + Sintpkt            TRAIN 5-fold CV AUC 78.66 (SE 0.74)

@@ -141,6 +141,19 @@ def test_off_is_none_and_on_resolves():
 	assert s.pool == "focused" and s.anchor_bits == 2 and s.replace_rule == "random_lastcopy_v1"
 
 
+def test_strata_t1_resolves_three_strata():
+	"""IDS-87b: strata_t1 (unswt TRAIN-derived) is a registered map with S, T, U; strata_v1 is unchanged."""
+	from wnn.ids.graft_strata_map import GraftStrataMap
+	t1 = {"ids_graft_strata_map": "strata_t1", "ids_graft_widths": [[30], [20], [20]],
+		"ids_graft_qs": [[0, 32], [0, 32], [0, 32]], "ids_graft_fpr_margin": 0.00033}
+	s = _resolve(t1)
+	assert s.strata_map == "strata_t1" and s.strata == ("S", "T", "U")
+	m = GraftStrataMap.load("strata_t1", "unsw-nb15")
+	assert m.anchor_features == ("sttl", "ct_state_ttl", "dttl")
+	assert all(len(st.feature_sets) == 1 and len(st.feature_sets[0]) == 7 for st in m.strata)
+	assert _resolve(ON).strata == ("S", "T")
+
+
 @pytest.mark.parametrize("extra, match", [
 	({"ids_graft_qs": [[0, 32]]}, "ids_graft_qs"),                                    # stray key, map off
 	({**ON, "ids_graft_strata_map": "v9"}, "strata_v1"),
@@ -180,6 +193,43 @@ def test_coarse_fine_resolves_with_refine():
 	assert s.coarse_widths == ((80, 120, 160), (80, 120, 160)) and s.refine == (True, False)
 	assert 104 in s.all_widths and max(s.all_widths) == 160
 
+
+
+def test_fine_step_w_ids87_b1a():
+	"""IDS-87 B1-a: a separate width step for the fine pass; q keeps ids_graft_fine_step."""
+	base = {**ON, "ids_graft_search": "coarse_fine", "ids_graft_refine": [True, False],
+		"ids_graft_widths": [[22, 45], [24]], "ids_graft_coarse_widths": [[22, 33, 45], [24]],
+		"ids_graft_qs": [[0, 16, 32, 64, 100], [0, 32, 64]], "ids_graft_fine_step": 8, "ids_graft_fine_radius": 3}
+	old = _resolve(base)
+	assert old.fine_step_w is None and old.w_step == 8
+	assert "fine_step_w" not in old.to_dict(), "an IDS-86 settings dict (resume partials) is unchanged"
+	new = _resolve({**base, "ids_graft_fine_step_w": 2})
+	assert new.w_step == 2 and new.fine_step == 8 and new.to_dict()["fine_step_w"] == 2
+	assert set(new.all_widths) >= {22, 24, 26, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45} and max(new.all_widths) == 45
+	with pytest.raises(ValueError, match="fine_step_w"):
+		_resolve({**base, "ids_graft_fine_step_w": 0})
+	with pytest.raises(ValueError, match="coarse_fine. only"):
+		_resolve({**ON, "ids_graft_fine_step_w": 2})
+
+
+def test_strata_v2wide_ids88():
+	"""IDS-88: strata_v2wide resolves like strata_v1 (same strata, rules, anchors), with one 7-feature set per stratum."""
+	from wnn.ids.graft_strata_map import GraftStrataMap
+	v1 = GraftStrataMap.load("strata_v1", "unsw-nb15")
+	v2 = GraftStrataMap.load("strata_v2wide", "unsw-nb15")
+	assert v2.names == v1.names == ("S", "T") and v2.anchor_features == v1.anchor_features
+	for a, b in zip(v1.strata, v2.strata):
+		assert (a.rule, a.positive, a.negative) == (b.rule, b.positive, b.negative)
+	assert v2.strata[0].feature_sets == (("sbytes", "Spkts", "ct_srv_dst", "smeansz", "dmeansz", "ct_src_dport_ltm", "dur"),)
+	assert v2.strata[1].feature_sets == (("sbytes", "smeansz", "ct_srv_dst", "ct_src_dport_ltm", "proto", "Spkts", "dur"),)
+	s = _resolve({**ON, "ids_graft_strata_map": "strata_v2wide"})
+	assert s.strata_map == "strata_v2wide" and s.strata == ("S", "T")
+	assert _resolve(ON).to_dict()["strata_map"] == "strata_v1", "an IDS-86 settings dict is unchanged"
+
+
+def test_min_cluster_neurons():
+	g = ClusterGenome(bits_per_neuron=[4] * 7, neurons_per_cluster=[2, 5], connections=list(range(28)))
+	assert FocusedGraft.min_cluster_neurons(g) == 2
 
 def _phase_check(extra, phases, abi=33):
 	from wnn.ram.experiments.ids_param_resolution import check_graft_phase

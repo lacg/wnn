@@ -236,6 +236,48 @@ def test_grid_gate_and_parsimony_in_the_search():
 		assert _winner(strat, g)[0] == {"widths": [0, 0], "qs": [0, 0]}
 
 
+
+def _small_cluster_genome(small: int = 30, big: int = 100):
+	rng = np.random.default_rng(2)
+	return ClusterGenome(bits_per_neuron=[8] * (small + big), neurons_per_cluster=[small, big],
+		connections=[int(x) for x in rng.integers(0, 400, 8 * (small + big))])
+
+
+def test_b2a_infeasible_sq_is_skipped_not_refused():
+	"""IDS-87 B2-a: Σq >= the smallest cluster -> skipped for that source (never evaluated, never
+	picked); the old code raised in victims() and failed the flow."""
+	import dataclasses
+	s = F.settings(search="coarse_fine", select="argmax", widths=((80, 160), (80,)), qs=((0, 16, 32, 64), (0, 16)),
+		coarse_widths=((80, 120, 160), (80,)), refine=(True, False), fine_step=8, fine_radius=3)
+	ev, strat, _ = _synthetic(s)
+	g = _small_cluster_genome(small=30)
+	chosen, _ = _winner(strat, g)
+	assert ev.seen and all(c.total_q < 30 for c in ev.seen), "no candidate with Σq >= 30 is scored"
+	assert any(c.is_baseline for c in ev.seen)
+	assert sum(chosen["qs"]) < 30
+	# B1-a: with a separate width step, W moves by 2 and q still by 8 in the fine pass
+	s2 = dataclasses.replace(s, fine_step_w=2)
+	ev2, strat2, g2 = _synthetic(s2)
+	_winner(strat2, g2)
+	fine_ws = {c.widths[0] for c in ev2.seen if c.qs[0] and c.widths[0] not in (80, 120, 160)}
+	fine_qs = {c.qs[0] for c in ev2.seen if c.qs[0]}
+	w_grid = {min(max(c + 2 * j, 80), 160) for c in (80, 120, 160) for j in range(-3, 4)}
+	assert fine_ws and fine_ws <= w_grid, (fine_ws, w_grid)
+	assert fine_qs <= {16, 24, 32, 40, 48, 56, 64}
+
+
+def test_b2a_is_a_no_op_when_every_cluster_is_larger():
+	"""IDS-86 regression: clusters larger than every Σq -> the same candidates, in the same order,
+	and the same pick as without the filter."""
+	s = F.settings(search="coarse_fine", select="argmax", widths=((80, 160), (80,)), qs=((0, 16, 32, 64), (0,)),
+		coarse_widths=((80, 120, 160), (80,)), refine=(True, False), fine_step=8, fine_radius=3)
+	ev, strat, g = _synthetic(s)
+	chosen, _ = _winner(strat, g)
+	ev_off, strat_off, _ = _synthetic(s)
+	strat_off._feasible_q = lambda genome, cands: cands   # the pre-IDS-87 behaviour
+	assert _winner(strat_off, g)[0] == chosen == {"widths": [104, 0], "qs": [40, 0]}
+	assert ev_off.seen == ev.seen
+
 # ------------------------------------------------------------------ completed source flow
 
 class FakeClient:

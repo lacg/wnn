@@ -1,0 +1,9 @@
+dry run exit 0
+refit pools in-flow {'S': '1180d782c0bca6f9', 'T': 'a6f74fe963453ab5'} | graft-only {'S': '1180d782c0bca6f9', 'T': 'a6f74fe963453ab5'} -> MATCH
+7654 best_ce      src 53842a4f7d1208a7 in-flow S120q92 T80q32   CV F1 95.795172 FPR 0.275034 | graft-only S120q92 T80q32   pick PASS; table IDENTICAL
+7654 best_acc     src 40d9c3bb21bde57a in-flow S128q92 T80q64   CV F1 95.746273 FPR 0.265847 | graft-only S128q92 T80q64   pick PASS; table IDENTICAL
+7654 best_f1      src 62fa5e8a92911518 in-flow S120q100 T80q32  CV F1 95.758627 FPR 0.272081 | graft-only S120q100 T80q32  pick PASS; table IDENTICAL
+7654 best_fitness src 62fa5e8a92911518 in-flow S120q100 T80q32  CV F1 95.758627 FPR 0.272081 | graft-only S120q100 T80q32  pick PASS; table IDENTICAL
+7654 best_fpr     src 87084d6f9985f9c4 in-flow S136q84 T80q32   CV F1 95.767887 FPR 0.269702 | graft-only S136q84 T80q32   pick PASS; table IDENTICAL
+
+CHECK 2 (7654): PASS

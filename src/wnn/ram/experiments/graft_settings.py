@@ -16,7 +16,12 @@ MAX_GRAFT_WIDTH = 256
 SEARCHES = ("grid", "coarse_fine")
 SELECTS = ("one_se", "one_sd", "argmax")
 POOLS = ("focused", "anchored_random", "random")
-COARSE_ONLY = ("ids_graft_coarse_widths", "ids_graft_refine", "ids_graft_fine_step", "ids_graft_fine_radius")
+# The registered strata maps (src/wnn/ids/graft_strata/<map>/<dataset>.json): strata_v1 = IDS-86
+# (found on unswr VAL); strata_t1 = IDS-87b (re-derived on unswt TRAIN 5-fold CV only); strata_v2wide = IDS-88
+# (strata_v1's strata and anchors, one 7-feature set per stratum; docs/ids88_gwide_prereg.md).
+STRATA_MAPS = ("strata_v1", "strata_t1", "strata_v2wide")
+COARSE_ONLY = ("ids_graft_coarse_widths", "ids_graft_refine", "ids_graft_fine_step", "ids_graft_fine_radius",
+	"ids_graft_fine_step_w")
 
 
 @dataclass(frozen=True)
@@ -38,6 +43,9 @@ class GraftSettings:
 	pool: str
 	seed: int
 	source_flow: Optional[int]
+	# IDS-87 B1-a: the fine pass's WIDTH step when it differs from the q step (a width ladder
+	# rescaled to a smaller encoder, q unchanged). None = fine_step for both (IDS-86).
+	fine_step_w: Optional[int] = None
 
 	@classmethod
 	def from_params(cls, params: dict) -> Optional["GraftSettings"]:
@@ -45,8 +53,8 @@ class GraftSettings:
 		if map_name == "off":
 			cls._refuse_keys_without_map(params)
 			return None
-		if map_name != "strata_v1":
-			raise ValueError(f"ids_graft_strata_map={map_name!r}: expected 'off' or 'strata_v1'")
+		if map_name not in STRATA_MAPS:
+			raise ValueError(f"ids_graft_strata_map={map_name!r}: expected 'off' or one of {STRATA_MAPS} (e.g. 'strata_v1')")
 		strata = cls._strata(params, map_name)
 		s = cls._build(params, map_name, strata)
 		s._validate(params)
@@ -56,7 +64,7 @@ class GraftSettings:
 	def _refuse_keys_without_map(params: dict) -> None:
 		stray = sorted(k for k in params if k.startswith(GRAFT_PREFIX) and k != "ids_graft_strata_map")
 		if stray:
-			raise ValueError(f"{stray} need ids_graft_strata_map='strata_v1' (it is 'off')")
+			raise ValueError(f"{stray} need ids_graft_strata_map='strata_v1' or another map of {STRATA_MAPS} (it is 'off')")
 
 	@staticmethod
 	def _strata(params: dict, map_name: str) -> tuple[str, ...]:
@@ -86,6 +94,7 @@ class GraftSettings:
 			pool=params.get("ids_graft_pool", "focused"),
 			seed=int(params.get("ids_graft_seed", params.get("seed", 42))),
 			source_flow=cls._source_flow(params),
+			fine_step_w=int(params["ids_graft_fine_step_w"]) if coarse and "ids_graft_fine_step_w" in params else None,
 		)
 
 	@staticmethod
@@ -140,6 +149,8 @@ class GraftSettings:
 			raise ValueError(f"ids_graft_refine is REQUIRED with coarse_fine: {len(self.strata)} bools, one per stratum")
 		if self.fine_step < 1 or self.fine_radius < 0:
 			raise ValueError(f"ids_graft_fine_step={self.fine_step} / _fine_radius={self.fine_radius}: step >= 1, radius >= 0")
+		if self.fine_step_w is not None and self.fine_step_w < 1:
+			raise ValueError(f"ids_graft_fine_step_w={self.fine_step_w}: step >= 1")
 
 	def _validate_limits(self, params: dict) -> None:
 		widths = {w for ws in self.widths + self.coarse_widths for w in ws}
@@ -173,12 +184,22 @@ class GraftSettings:
 	# ------------------------------------------------------------------ derived
 
 	@property
+	def w_step(self) -> int:
+		"""The fine pass's width step (fine_step unless ids_graft_fine_step_w is given)."""
+		return self.fine_step if self.fine_step_w is None else self.fine_step_w
+
+	@property
 	def all_widths(self) -> tuple[int, ...]:
 		"""Every width a candidate can carry (the ABI guard's input)."""
-		fine = {min(max(w + self.fine_step * j, min(ws)), max(ws)) for ws in self.coarse_widths for w in ws
+		fine = {min(max(w + self.w_step * j, min(ws)), max(ws)) for ws in self.coarse_widths for w in ws
 			for j in range(-self.fine_radius, self.fine_radius + 1)} if self.search == "coarse_fine" else set()
 		return tuple(sorted({w for ws in self.widths + self.coarse_widths for w in ws} | fine))
 
 	def to_dict(self) -> dict:
+		"""asdict, without fine_step_w when unset: an IDS-86 flow's dict (and so its resume
+		partials, which compare it) stays exactly what it was before the key existed."""
 		from dataclasses import asdict
-		return asdict(self)
+		d = asdict(self)
+		if d["fine_step_w"] is None:
+			del d["fine_step_w"]
+		return d

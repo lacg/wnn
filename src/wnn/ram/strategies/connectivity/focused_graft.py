@@ -85,6 +85,12 @@ class FocusedGraft:
 				[tuple(genome.connections[coff[i]:coff[i + 1]]) for i in idx]))
 		return out
 
+	@staticmethod
+	def min_cluster_neurons(genome: ClusterGenome) -> int:
+		"""Neurons in the genome's smallest cluster (Σq must stay below it)."""
+		off = genome.cluster_neuron_offsets
+		return min(off[c + 1] - off[c] for c in range(genome.num_clusters))
+
 	# ------------------------------------------------------------------ victims
 
 	def victims(self, genome: ClusterGenome, total_q: int) -> list[set[int]]:

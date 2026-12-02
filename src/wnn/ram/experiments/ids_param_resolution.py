@@ -459,7 +459,7 @@ def check_graft_phase(params: dict, phase_types: list, installed_abi: Optional[i
 	grafts = [i for i, p in enumerate(phase_types) if p == GRAFT_PHASE]
 	if g is None:
 		if grafts:
-			raise ValueError("a 'graft' phase needs ids_graft_strata_map='strata_v1'")
+			raise ValueError("a 'graft' phase needs ids_graft_strata_map='strata_v1' (or another registered map)")
 		return
 	if len(grafts) != 1 or grafts[0] != len(phase_types) - 1:
 		raise ValueError(f"ids_graft_* needs exactly one 'graft' phase, last (phases: {phase_types})")

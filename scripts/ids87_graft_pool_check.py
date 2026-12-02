@@ -6,10 +6,12 @@ For each host (7600-7602) with the IDS-87 G params:
   stratum sizes on TRAIN;
 - fits the rfgain80_v1 separating pools on FULL TRAIN (the refit pools) and prints size + hash
   (the IDS-87 pins: computed here, logged, then frozen in the prereg);
-- prints the widest focused neuron the pool supports (W_max = |pool ∪ anchors|: the 2 drawn anchors
+- uses the exact IDS-87 G body params (B1-a ladder included), and prints the widest focused neuron the pool supports (W_max = |pool ∪ anchors|: the 2 drawn anchors
   plus every other source bit) against the frozen widths 80..160;
 - loads the source GA winners read-only (GraftSourceLoader over a mode=ro sqlite shim) and prints
-  per-cluster neuron counts and widths against the largest Σq.
+  per-cluster neuron counts and how many coarse candidates stay feasible under B2-a (Σq < the smallest
+  cluster); PASS = every reachable width fits its source, best_f1 loses no candidate, every source keeps
+  at least one non-baseline candidate.
 No Rust cache, no GPU, no K-fold scoring, VAL and TEST never touched. Per-fold pools need the Rust
 fold partition and are not computed here (they are subsets of TRAIN: same order of size).
 
@@ -26,12 +28,25 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_graft_dry_run import CHECKPOINTS, DB_URI, ReadOnlyDashboard  # noqa: E402
-from ids86_queue_graft_flows import ARMS, GRAFT_COMMON  # noqa: E402
+from ids87_queue_graft_flows import bodies  # noqa: E402  (the IDS-87 G bodies: host verbatim + graft + B1-a ladder)
+
+FAILS: list = []
 
 
 def params_for(flow: int) -> dict:
-	cfg = ReadOnlyDashboard(DB_URI).get_flow(flow)["config"]["params"]
-	return {**cfg, **GRAFT_COMMON, **ARMS["G"], "ids_graft_source_flow": flow}
+	"""The exact params of the IDS-87 G body for this host."""
+	return next(b["config"]["params"] for b in bodies(["G"]) if b["config"]["params"]["ids_graft_source_flow"] == flow)
+
+
+def reachable_widths(params: dict, k: int) -> list[int]:
+	"""Every width stratum k can carry: its ladder, its coarse widths, and the fine pass's reach."""
+	from wnn.ram.experiments.graft_settings import GraftSettings
+	g = GraftSettings.from_params(params)
+	ws = set(g.widths[k]) | set(g.coarse_widths[k])
+	if g.search == "coarse_fine" and g.refine[k]:
+		lo, hi = min(g.coarse_widths[k]), max(g.coarse_widths[k])
+		ws |= {min(max(w + g.w_step * j, lo), hi) for w in g.coarse_widths[k] for j in range(-g.fine_radius, g.fine_radius + 1)}
+	return sorted(ws)
 
 
 def dataset_report(params: dict):
@@ -49,16 +64,18 @@ def dataset_report(params: dict):
 	for k, st in enumerate(smap.strata):
 		member = smap.member_mask(ds, k)
 		pos, neg = smap.label_masks(ds, k)
-		print(f"stratum {st.name}: TRAIN rows {int(member.sum())}, Fuzzers {int((member & pos).sum())}, benign {int((member & neg).sum())}")
+		print(f"stratum {st.name}: TRAIN rows {int(member.sum())}, {st.positive} {int((member & pos).sum())}, benign {int((member & neg).sum())}")
 	sel = SeparatingBitSelector(smap, ds)
 	pools = sel.pools(np.arange(len(ds.y_train_binary)))
-	widths = params["ids_graft_widths"]
 	for k, (st, pool) in enumerate(zip(smap.strata, pools)):
+		widths = reachable_widths(params, k)
 		source = np.union1d(np.fromiter(sorted(pool), dtype=np.int64), np.asarray(anchors))
 		w_max = len(source)  # 2 drawn anchors + every other source bit
 		print(f"pool {st.name}: {len(pool)} separating bits + {len(anchors)} anchor bits = {len(source)} source bits, "
 			f"hash {SeparatingBitSelector.pool_hash(set(pool) | set(anchors))}; widest feasible focused W = {w_max}; "
-			f"frozen widths {widths[k]} -> infeasible {[w for w in widths[k] if w > w_max]}")
+			f"reachable widths {widths} -> infeasible {[w for w in widths if w > w_max]}")
+		if any(w > w_max for w in widths):
+			FAILS.append(f"stratum {st.name}: widths above the source ({w_max})")
 	return pools
 
 
@@ -67,6 +84,10 @@ def source_report(flow: int, params: dict) -> None:
 	from wnn.ram.genome_hash import genome_hash
 	src = GraftSourceLoader(ReadOnlyDashboard(DB_URI), CHECKPOINTS, print).load(flow, params)
 	by_hash = {genome_hash(g): g for g in src.population}
+	from wnn.ram.experiments.graft_settings import GraftSettings
+	from wnn.ram.strategies.connectivity.graft_candidate import GraftCandidate
+	g_s = GraftSettings.from_params(params)
+	coarse = GraftCandidate.grid(g_s.coarse_widths, g_s.qs)
 	max_q = sum(max(q) for q in params["ids_graft_qs"]) + params["ids_graft_fine_step"] * params["ids_graft_fine_radius"]
 	for gtype, h in sorted(src.paired_hashes.items()):
 		g = by_hash.get(h)
@@ -76,8 +97,14 @@ def source_report(flow: int, params: dict) -> None:
 		off = g.cluster_neuron_offsets
 		per = [(off[c + 1] - off[c], min(g.bits_per_neuron[off[c]:off[c + 1]]), max(g.bits_per_neuron[off[c]:off[c + 1]]))
 			for c in range(g.num_clusters)]
-		print(f"  {gtype} {h}: clusters (neurons, min b, max b) {per}; largest Σq {max_q} -> "
-			f"{'OK' if all(n > max_q for n, _, _ in per) else 'REFUSED (Σq >= neurons)'}")
+		limit = min(n for n, _, _ in per)
+		feasible = [c for c in coarse if c.total_q < limit]
+		print(f"  {gtype} {h}: clusters (neurons, min b, max b) {per}; largest Σq {max_q}; coarse candidates "
+			f"feasible under B2-a {len(feasible)}/{len(coarse)}")
+		if gtype == "best_f1" and len(feasible) != len(coarse):
+			FAILS.append(f"{flow} best_f1: the reporting source loses candidates")
+		if len(feasible) < 2:
+			FAILS.append(f"{flow} {gtype}: only the baseline is feasible")
 
 
 def main() -> None:
@@ -89,6 +116,7 @@ def main() -> None:
 		params = params_for(flow)
 		source_report(flow, params)
 		dataset_report(params)
+	print("\nCHECK P: " + ("PASS" if not FAILS else "FAIL " + "; ".join(FAILS)))
 
 
 if __name__ == "__main__":

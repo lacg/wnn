@@ -1,0 +1,6 @@
+WARN source 7654 is 'running': body validated for structure only; --post refuses until it completes
+WARN source 7655 is 'queued': body validated for structure only; --post refuses until it completes
+OK  IDS88-GW-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20424-src7654: experiments=1 map=strata_v2wide pool=focused anchors=2 source=7654 seed=20424 pair=G7654 graft-diff=['ids_graft_source_flow', 'ids_graft_strata_map'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, IDS-86 pairing)
+OK  IDS88-GW-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20425-src7655: experiments=1 map=strata_v2wide pool=focused anchors=2 source=7655 seed=20425 pair=G7655 graft-diff=['ids_graft_source_flow', 'ids_graft_strata_map'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, IDS-86 pairing)
+
+2 bodies, 2 validated, DRY RUN (nothing posted)
