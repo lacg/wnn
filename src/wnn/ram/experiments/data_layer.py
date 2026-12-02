@@ -547,6 +547,12 @@ class DataLayer:
                 )
             self._logger(f"Experiment {experiment_id} -> {status.value}")
 
+    def set_experiment_max_iterations(self, experiment_id: int, max_iterations: int) -> None:
+        """Set an experiment's iteration budget once it is known at runtime (the graft phase: one
+        iteration per source genome, so the dashboard header reads done/total, not done/1)."""
+        with self._transaction() as conn:
+            conn.execute("UPDATE experiments SET max_iterations = ? WHERE id = ?", (int(max_iterations), experiment_id))
+
     def update_experiment_progress(
         self,
         experiment_id: int,

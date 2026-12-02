@@ -234,6 +234,10 @@ class ExperimentTracker(ABC):
         """Store extra metrics (IDS: F1, FPR, confusion matrix) as JSON. Optional."""
         pass
 
+    def set_experiment_max_iterations(self, experiment_id: int, max_iterations: int) -> None:
+        """Set the iteration budget once known at runtime (graft: one per source). Optional."""
+        pass
+
     # =========================================================================
     # Iteration tracking
     # =========================================================================
@@ -507,6 +511,9 @@ class SqliteTracker(ExperimentTracker):
 
     def update_experiment_extra_metrics(self, experiment_id: int, metrics: dict) -> None:
         self._db.update_experiment_extra_metrics(experiment_id, metrics)
+
+    def set_experiment_max_iterations(self, experiment_id: int, max_iterations: int) -> None:
+        self._db.set_experiment_max_iterations(experiment_id, max_iterations)
 
     def record_iteration(
         self,

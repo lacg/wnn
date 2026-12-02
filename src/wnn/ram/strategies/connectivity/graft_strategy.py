@@ -88,6 +88,7 @@ class GraftStrategy:
 	def graft_sources(self, sources: list) -> OptimizerResult:
 		"""`sources` = [(genome, [GenomeType ...], metrics)] (one entry per distinct genome)."""
 		self.pools()
+		self._announce_budget(len(sources))
 		picks, tables, stopped = {}, {}, False
 		for genome, types, _ in sources:
 			if self._shutdown():
@@ -103,11 +104,12 @@ class GraftStrategy:
 			self._log(f"  [GRAFT] source {h}: resumed winner {done[0].label(self._s.strata)}")
 			return done
 		self._log(f"  [GRAFT] source {h}: searching ({self._s.search}, select={self._s.select})")
+		t0 = time.time()
 		memo: dict = {}
 		winner = self._coarse_fine(genome, memo) if self._s.search == "coarse_fine" else self._grid(genome, memo)
 		table = self._table(memo, winner)
 		self._save_partial(h, winner, table)
-		self._record_iteration(h, memo, winner)
+		self._record_iteration(h, memo, winner, time.time() - t0)
 		return winner, table
 
 	# ------------------------------------------------------------------ schedules
@@ -261,14 +263,24 @@ class GraftStrategy:
 
 	# ------------------------------------------------------------------ tracker + resume
 
-	def _record_iteration(self, h: str, memo: dict, winner: GraftCandidate) -> None:
+	def _announce_budget(self, n_sources: int) -> None:
+		"""One dashboard iteration per source genome: the header reads done/n_sources."""
+		if not (self._tracker and self._experiment_id):
+			return
+		try:
+			self._tracker.set_experiment_max_iterations(self._experiment_id, max(int(n_sources), 1))
+		except Exception as e:
+			self._log(f"  Warning: graft tracker could not set the iteration budget: {e}")
+
+	def _record_iteration(self, h: str, memo: dict, winner: GraftCandidate, elapsed_s: float) -> None:
 		if not (self._tracker and self._experiment_id):
 			return
 		try:
 			mean = memo[winner][1][0]
 			self._iter_num += 1
 			self._tracker.record_iteration(experiment_id=self._experiment_id, iteration_num=self._iter_num,
-				best_ce=mean.ce, best_accuracy=mean.acc, candidates_total=len(memo), best_f1=mean.f1, best_fpr=mean.fpr)
+				best_ce=mean.ce, best_accuracy=mean.acc, candidates_total=len(memo), best_f1=mean.f1, best_fpr=mean.fpr,
+				elapsed_secs=elapsed_s)
 		except Exception as e:
 			self._log(f"  Warning: graft tracker error for source {h}: {e}")
 
