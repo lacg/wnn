@@ -126,6 +126,22 @@ def post(b: dict) -> dict:
 		return json.load(r)
 
 
+_DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
+
+
+def _existing_flow(name: str):
+	import sqlite3
+	with sqlite3.connect(_DB, uri=True) as c:
+		r = c.execute("select id from flows where name = ? and status != 'cancelled'", (name,)).fetchone()
+	return r[0] if r else None
+
+
+def _db_experiments(flow_id) -> int:
+	import sqlite3
+	with sqlite3.connect(_DB, uri=True) as c:
+		return c.execute("select count(*) from experiments where flow_id = ?", (flow_id,)).fetchone()[0]
+
+
 def main() -> None:
 	ap = argparse.ArgumentParser()
 	ap.add_argument("--post", action="store_true")
@@ -141,8 +157,11 @@ def main() -> None:
 			print(json.dumps(b) if a.post else json.dumps(b, indent=1))
 		print(v)
 		if a.post:
+			if _existing_flow(b["name"]) is not None:
+				print(f"SKIP {b['name']}: already posted as flow {_existing_flow(b['name'])}")
+				continue
 			r = post(b)
-			n = len(r.get("experiments", []))
+			n = _db_experiments(r.get("id"))   # the POST response carries no experiments list: count in the DB
 			print(f"POSTED {r.get('id')} {b['name']} experiments={n}")
 			if n != 1:
 				raise SystemExit(f"flow {r.get('id')} has {n} experiments (expected 1) - STOP")

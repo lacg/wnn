@@ -37,7 +37,9 @@ def dump(k, cell, t, laps, clamp):
 		_, units, _, _ = TK.score_rival(k, cell, t, laps)
 	seeds = [int(u) for u in TK.scored_units()]
 	eps = [dict(unit=seeds[i], ep=j // SINK, crashed=bool(u[j + 4]), crash_step=int(u[j + 5]), max_e3=u[j + 3],
-	            n_w=int(u[j + 6]), rmse_xy=((u[j + 1] / u[j + 6]) ** 0.5 if u[j + 6] > 0 else None))
+	            n_w=int(u[j + 6]), rmse_xy=((u[j + 1] / u[j + 6]) ** 0.5 if u[j + 6] > 0 else None),
+	            rmse_z=((max(u[j] - u[j + 1], 0.0) / u[j + 6]) ** 0.5 if u[j + 6] > 0 else None),
+	            sum_e3_sq=u[j], sum_exy_sq=u[j + 1], sum_exy=u[j + 2])
 	       for i, u in enumerate(units) for j in range(0, len(u), SINK)]
 	json.dump(dict(controller=k, cell=cell, period_s=t, laps=laps, ramp_s=TK.RAMP_S, dt=0.001, episodes=eps), open(p, "w"))
 	print(f"[failprobe] {k} {cell} T={t:g}: {sum(e['crashed'] for e in eps)}/{len(eps)} fails -> {p}")
@@ -77,12 +79,37 @@ def report(k, cell, t, vs):
 	if mx:
 		q = lambda f: mx[min(int(f * len(mx)), len(mx) - 1)]
 		print(f"  survivors max‖e‖ p50 {q(.5):.3f} p90 {q(.9):.3f} p99 {q(.99):.3f} m  (crash line 1.0 m; >0.8 = near-miss: {sum(x > .8 for x in mx)})")
+	if "rmse_z" in eps[0]:
+		_asym_report(eps)
 	if vs and os.path.exists(path(vs, cell, t)):
 		r = {(e["unit"], e["ep"]): e["crashed"] for e in json.load(open(path(vs, cell, t)))["episodes"]}
 		both = sum(1 for e in eps if e["crashed"] and r.get((e["unit"], e["ep"])))
 		only_k = sum(1 for e in eps if e["crashed"] and not r.get((e["unit"], e["ep"])))
 		only_v = sum(1 for e in eps if not e["crashed"] and r.get((e["unit"], e["ep"])))
 		print(f"  PAIRED vs {vs} (same episodes): both fail {both} · only {k} {only_k} · only {vs} {only_v}")
+
+
+def _unit_asym(u):
+	import glob
+	f = sorted(glob.glob(os.path.join(TK.DATA, "fixtures", "*", f"unit_{u}.txt")))[0]
+	for l in open(f):
+		p = l.split()
+		if p[0] == "dist_motor_asym":
+			return sum(float(x) for x in p[1:]) / 4
+
+
+def _asym_report(eps):
+	"""H1: z vs xy error (RMS over the window up to the crash), split by the unit's mean thrust factor."""
+	A = {u: _unit_asym(u) for u in {e["unit"] for e in eps}}
+	band = lambda a: "weak<1.00" if a < 1.0 else ("strong>=1.05" if a >= 1.05 else "mid")
+	for crashed in (False, True):
+		g = {}
+		for e in eps:
+			if e["crashed"] == crashed and e["rmse_z"] is not None:
+				g.setdefault(band(A[e["unit"]]), []).append((e["rmse_xy"], e["rmse_z"]))
+		row = " | ".join(f"{b}: n {len(v)} xy {sum(x for x, _ in v) / len(v):.3f} z {sum(z for _, z in v) / len(v):.3f}"
+		                 for b, v in sorted(g.items()) if v)
+		print(f"  H1 {'crashed ' if crashed else 'survivors'} (RMS to crash, m) {row}")
 
 
 def main():
