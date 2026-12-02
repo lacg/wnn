@@ -1,6 +1,7 @@
 """IDS-88 pre-TEST check 3 (READ-ONLY, TRAIN 5-fold CV only): the FULL in-flow GW graft procedure
 (strata_v2wide map, IDS-86 coarse_fine / one_se / fpr_margin unchanged) on a completed source flow's
-GA winners, every source the graft phase would graft. Writes the phase provenance (full precision)
+GA winners, every source the graft phase would graft. Also prereg check 2 on the fresh E + in-flow G flows
+7654/7655 (--arm G: graft-only strata_v1 path on the flow's own GA winners). Writes the phase provenance (full precision)
 to <out-dir>/check3_<arm>_<flow>.json; scripts/ids88_check3_compare.py checks --arm G against the DB. Optionally the IDS-86 G params on the same
 source (--arm G) for the paired CV read: same harness, so the two CV rows differ only by the map.
 
@@ -20,19 +21,27 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_graft_dry_run import CHECKPOINTS, DB_URI, ReadOnlyDashboard, production_env, report, train_only  # noqa: E402
 from ids87_graft_dry_run import calculator_config  # noqa: E402
-from ids88_queue_gwide_flows import TUNING, batch_now, flow_row  # noqa: E402
+from ids88_queue_gwide_flows import FRESH_DEFAULT, TUNING, batch_later, batch_now, flow_row  # noqa: E402
+
+
+FRESH = set(FRESH_DEFAULT.values())  # E + in-flow G flows (r20424/25): source and paired G are the same flow
 
 
 def params_for(flow: int, arm: str) -> dict:
 	if arm == "GW":
-		return next(b["config"]["params"] for b, _ in batch_now(False) if b["config"]["params"]["ids_graft_source_flow"] == flow)
+		bodies = batch_later(FRESH_DEFAULT, False) if flow in FRESH else batch_now(False)
+		return next(b["config"]["params"] for b, _ in bodies if b["config"]["params"]["ids_graft_source_flow"] == flow)
+	if flow in FRESH:
+		# prereg §5 check 2: the graft-only path with strata_v1 on the flow's own GA winners = the flow's own params
+		# (its in-flow graft keys, verbatim) + ids_graft_source_flow pointing at itself
+		return {**flow_row(flow)[3], "ids_graft_source_flow": flow}
 	pair = next(p for src, p in TUNING.values() if src == flow)
 	return flow_row(pair)[3]  # the IDS-86 G flow's own params, verbatim
 
 
 def main() -> None:
 	ap = argparse.ArgumentParser()
-	ap.add_argument("--flow", type=int, required=True, choices=[src for src, _ in TUNING.values()])
+	ap.add_argument("--flow", type=int, required=True, choices=[src for src, _ in TUNING.values()] + sorted(FRESH))
 	ap.add_argument("--arm", default="GW", choices=["GW", "G"])
 	ap.add_argument("--out-dir", default="/Users/lacg/wnn/logs/ids/ids88")
 	a = ap.parse_args()
