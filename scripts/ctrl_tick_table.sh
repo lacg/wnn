@@ -11,26 +11,20 @@
 # EXPERIMENT CHANGES. Now: CTRL-102 training-horizon ladder (base h2 a75 | h2 control a76 | h10).
 cd "$(dirname "$0")/.." || exit 1
 CURRENT_SEEDS="1-3"
+# LIVE since 02/12 09:10 EST: CTRL-101 figure-8 tracking (prereg docs/ctrl101_trajectory_tracking_prereg.md, FROZEN b25ce876;
+# driver logs/controller/ctrl101/queue_track.sh, 'C101Q' lines). The hold table below is the R2 no-regression read; the
+# tracking read (R1, THE decision) is appended after it. Previous block (CTRL-102, closed 02/12): base a75 | h2 control | h10.
 CURRENT_ARMS=(
-	--arm 'l2bnmp mocap h2 base a75=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
-	--arm 'h2 control (a76)=_gt_l2bnmp_mocap_h2_full_s{s}$'
-	--arm 'h10=_gt_l2bnmp_mocap_h10_full_s{s}$'
+	--arm 'T0 base (hold)=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
+	--arm 'TR=_a78_.*_gt_l2bnmp_mocap_tr_full_s{s}$'
+	--arm 'TR-a=_a78_.*_gt_l2bnmp_mocap_trna_full_s{s}$'
 )
-# CTRL-101 (docs/ctrl101_trajectory_tracking_prereg.md, driver logs/controller/ctrl101/queue_track.sh) — NOT ACTIVE.
-# When C101Q flies: replace the CURRENT_ARMS block above with this one, swap the --focus below for
-# 'T0 base (hold),TR,TR-a', and append the tracking read after the hold table:
-#   python3 scripts/ctrl_seed_table.py --experiment track --pos-sensor mocap          (THE read: all-in tracking)
-#   python3 scripts/ctrl_seed_table.py --experiment track --pos-sensor mocap --cell nom   (literature table)
-# CURRENT_SEEDS="1-3"
-# CURRENT_ARMS=(
-# 	--arm 'T0 base (hold)=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
-# 	--arm 'TR=_a78_.*_gt_l2bnmp_mocap_tr_full_s{s}$'
-# 	--arm 'TR-a=_a78_.*_gt_l2bnmp_mocap_trna_full_s{s}$'
-# )
 case " $* " in
 	*" --pos-sensor "*)
-		exec python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-			--focus 'l2bnmp mocap h2 base a75,h10' ;;
+		python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
+			--focus 'T0 base (hold),TR,TR-a'
+		echo
+		exec python3 scripts/ctrl_seed_table.py --experiment track "$@" ;;
 esac
 TICK_ARMS="${TICK_ARMS:-l2bnmp (base)|l2bnmi|l2bnmiz (DR)}"
 python3 scripts/ctrl_seed_table.py --experiment all-in "$@" | awk -v arms="$TICK_ARMS" '

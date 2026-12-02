@@ -591,7 +591,7 @@ def main_track(a):
 	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable")
 	for t in periods:
 		# WNN caches, incl. the Amendment-2 test-time clamp override (__clampD: the T0 control at 40°).
-		wnn = sorted(p for p in TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json") + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
+		wnn = sorted(p for p in list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
 		             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []
 		rows = [["row B88 (MPCOF tuned, THE comparator)"] + _track_cells(_track_cache("mpcofB", sfx, t))]
 		rows += [[p.name.split("__")[0] + (f" (tilt clamp {p.stem.rsplit('__clamp', 1)[1]}°)" if "__clamp" in p.name else "")]
