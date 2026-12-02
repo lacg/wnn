@@ -1,6 +1,6 @@
 # IDS-88: G-wide (wider separating pools for the unswr focused graft), preregistration (DRAFT, 01/12/2026)
 
-Status: **READY-TO-FREEZE** (02/12/2026). The experiment-design edits are applied (§10). Checks 1 and 3 PASS. Nothing has
+Status: **FROZEN** (Luiz 02/12/2026 ~22:00 EST 01/12: "freeze IDS-88 and set up that deploy and posting"; this commit is the freezing commit). The experiment-design edits are applied (§10). Checks 1 and 3 PASS. Nothing has
 been posted, and no TEST cell of any G-wide graft exists. Luiz freezes this document with the commit that replaces
 READY-TO-FREEZE with FROZEN; the deploy option (§9) is his.
 From then on, every change goes in a dated amendment at the end.
