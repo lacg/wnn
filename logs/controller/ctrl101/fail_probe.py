@@ -69,9 +69,10 @@ def report(k, cell, t, vs):
 	print("  WHEN  " + "  ".join(f"{b} {w[b]}" for b in order) + f"   (crash t median {sorted(tc)[len(tc)//2]:.2f} s)" if tc else "  WHEN  -")
 	ph = [0] * 8
 	for x in tc:
-		if x >= ramp:
-			ph[int((((x - ramp) / T) % 1.0) * 8)] += 1
-	print("  WHERE phase/8 " + " ".join(f"{i}/8:{n}" for i, n in enumerate(ph)) + "   (x = sin(2πφ), y = ½ sin(4πφ))")
+		if x >= ramp:   # reference time s = t - ramp/2 after the smoothstep ramp (design §1.1)
+			ph[int((((x - ramp / 2) / T) % 1.0) * 8)] += 1
+	print("  WHERE phase/8 " + " ".join(f"{i}/8:{n}" for i, n in enumerate(ph)) +
+	      "   (x = cos 2πφ − 1, y = ½ sin 4πφ: 0/8 and 4/8 = lobe tips, |a| = ω²; 2/8, 6/8 = the crossing)")
 	mx = sorted(e["max_e3"] for e in eps if not e["crashed"])
 	if mx:
 		q = lambda f: mx[min(int(f * len(mx)), len(mx) - 1)]
