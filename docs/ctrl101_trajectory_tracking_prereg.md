@@ -1,7 +1,8 @@
 # CTRL-101 — figure-8 trajectory tracking: prereg
 
-**Status: READY-TO-FREEZE (02/12/2026).** Nothing in this block has flown. It freezes on Luiz's word: the status line
-then reads `**Status: FROZEN (Luiz DD/MM)**`, and the driver refuses a live start until it does. Design and decisions:
+**Status: FROZEN (Luiz 02/12)** — "yes, freeze with the defaults and launch" (~09:05 EST): VAL = one fixed T = 5.5 figure
+(`--track-eval-T 5.5`, the documented deviation from D6); T = 3.5 counts in R1 (read through the T0 pairing); mocap sensing for
+every row. This commit is the freezing commit; nothing had flown before it. Design and decisions:
 `docs/ctrl101_trajectory_tracking_design.md` (§1–§10, D1–D12 approved by Luiz, Amendment 1 = the tracking law,
 Amendment 2 = the exact attitude map everywhere + one 40° clamp). CTRL-102 is closed: **training horizon = 2 s (h2)**
 (`docs/ctrl102_training_horizon_ladder_prereg.md`, final section). Controller ABI 78 is installed (02/12 02:16 EST;
