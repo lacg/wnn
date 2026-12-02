@@ -383,6 +383,8 @@ pub(crate) struct CellSummary
 	pub(crate) rmse_xy: f64,
 	pub(crate) rmse3: f64,
 	pub(crate) rmse_xy_pooled: f64,
+	/// mean xy distance (SimpleFlight MED): mean over successes of Σ‖e_xy‖ / n_W
+	pub(crate) med_xy: f64,
 	pub(crate) max_e3: f64,
 	pub(crate) max_e3_worst: f64,
 }
@@ -402,6 +404,7 @@ impl CellSummary
 			rmse_xy: nan_if_none(mean(&|e| e.rmse_xy())),
 			rmse3: nan_if_none(mean(&|e| e.rmse3())),
 			rmse_xy_pooled: nan_if_none((sq / cnt.max(1) as f64).sqrt()),
+			med_xy: nan_if_none(mean(&|e| e.sum_exy / (e.n_w.max(1) as f64))),
 			max_e3: nan_if_none(mean(&|e| e.max_e3)),
 			max_e3_worst: nan_if_none(ok.iter().map(|e| e.max_e3).fold(0.0, f64::max)),
 		}

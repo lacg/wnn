@@ -1,0 +1,101 @@
+"""CTRL-101 fail probe (REPORT-ONLY, Luiz 02/12: "where are the gaps to attack to get closer to 0 fails").
+
+Re-runs track.py's OWN scorers (score_wnn / score_rival — never reimplemented) and keeps the per-episode
+7-float sinks that track.py collapses into the summary, so the fails can be located:
+
+  * per unit (35 TEST units): which airframes carry the fails
+  * WHEN: crash time -> ramp (t < ramp_s) / lap 1 / lap 2 / lap 3 / lap 4 (early vs late = compounding drift?)
+  * WHERE on the figure: phase = ((t - ramp) / T) mod 1 at the crash, in 8 bins
+  * PAIRED vs a rival on the SAME episodes (same unit seed + episode index): both fail / only k fails / only rival
+
+  fail_probe.py dump <k> --T 15 --cell all [--clamp 40]    -> data/failprobe/<k>__<cell>_T<T>.json (cached)
+  fail_probe.py report <k> --T 15 --cell all [--vs mpcofA]
+"""
+import argparse, json, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import track as TK
+
+OUT = os.path.join(TK.DATA, "failprobe")
+SINK = 7
+
+
+def path(k, cell, t):
+	return os.path.join(OUT, f"{k}__{cell}_T{t:g}.json")
+
+
+def dump(k, cell, t, laps, clamp):
+	import cells as C
+	p = path(k, cell, t)
+	if os.path.exists(p):
+		print(f"[failprobe] cached {p}")
+		return
+	os.makedirs(OUT, exist_ok=True)
+	if C.is_wnn(k):
+		_, units, _, _ = TK.score_wnn(k, cell, t, laps, clamp)
+	else:
+		_, units, _, _ = TK.score_rival(k, cell, t, laps)
+	seeds = [int(u) for u in TK.scored_units()]
+	eps = [dict(unit=seeds[i], ep=j // SINK, crashed=bool(u[j + 4]), crash_step=int(u[j + 5]), max_e3=u[j + 3],
+	            n_w=int(u[j + 6]), rmse_xy=((u[j + 1] / u[j + 6]) ** 0.5 if u[j + 6] > 0 else None))
+	       for i, u in enumerate(units) for j in range(0, len(u), SINK)]
+	json.dump(dict(controller=k, cell=cell, period_s=t, laps=laps, ramp_s=TK.RAMP_S, dt=0.001, episodes=eps), open(p, "w"))
+	print(f"[failprobe] {k} {cell} T={t:g}: {sum(e['crashed'] for e in eps)}/{len(eps)} fails -> {p}")
+
+
+def when_bin(t_c, ramp, T, laps):
+	if t_c < ramp:
+		return "ramp"
+	lap = int((t_c - ramp) // T) + 1
+	return f"lap{min(lap, int(laps))}"
+
+
+def report(k, cell, t, vs):
+	d = json.load(open(path(k, cell, t)))
+	eps, ramp, T, dt, laps = d["episodes"], d["ramp_s"], d["period_s"], d["dt"], d["laps"]
+	fails = [e for e in eps if e["crashed"]]
+	print(f"== {k} {cell} T={t:g}: {len(fails)}/{len(eps)} fails")
+	per_unit = {}
+	for e in fails:
+		per_unit[e["unit"]] = per_unit.get(e["unit"], 0) + 1
+	counts = sorted(per_unit.values(), reverse=True)
+	print(f"  per unit (35): units with any fail {len(per_unit)}; worst 5 {sorted(per_unit.items(), key=lambda x: -x[1])[:5]}; "
+	      f"top-5 units carry {sum(counts[:5])}/{len(fails)}")
+	tc = [e["crash_step"] * dt for e in fails]
+	order = ["ramp"] + [f"lap{i}" for i in range(1, int(laps) + 1)]
+	w = {b: 0 for b in order}
+	for x in tc:
+		w[when_bin(x, ramp, T, laps)] += 1
+	print("  WHEN  " + "  ".join(f"{b} {w[b]}" for b in order) + f"   (crash t median {sorted(tc)[len(tc)//2]:.2f} s)" if tc else "  WHEN  -")
+	ph = [0] * 8
+	for x in tc:
+		if x >= ramp:
+			ph[int((((x - ramp) / T) % 1.0) * 8)] += 1
+	print("  WHERE phase/8 " + " ".join(f"{i}/8:{n}" for i, n in enumerate(ph)) + "   (x = sin(2πφ), y = ½ sin(4πφ))")
+	mx = sorted(e["max_e3"] for e in eps if not e["crashed"])
+	if mx:
+		q = lambda f: mx[min(int(f * len(mx)), len(mx) - 1)]
+		print(f"  survivors max‖e‖ p50 {q(.5):.3f} p90 {q(.9):.3f} p99 {q(.99):.3f} m  (crash line 1.0 m; >0.8 = near-miss: {sum(x > .8 for x in mx)})")
+	if vs and os.path.exists(path(vs, cell, t)):
+		r = {(e["unit"], e["ep"]): e["crashed"] for e in json.load(open(path(vs, cell, t)))["episodes"]}
+		both = sum(1 for e in eps if e["crashed"] and r.get((e["unit"], e["ep"])))
+		only_k = sum(1 for e in eps if e["crashed"] and not r.get((e["unit"], e["ep"])))
+		only_v = sum(1 for e in eps if not e["crashed"] and r.get((e["unit"], e["ep"])))
+		print(f"  PAIRED vs {vs} (same episodes): both fail {both} · only {k} {only_k} · only {vs} {only_v}")
+
+
+def main():
+	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+	ap.add_argument("cmd", choices=("dump", "report"))
+	ap.add_argument("k")
+	ap.add_argument("--T", type=float, default=15.0)
+	ap.add_argument("--cell", choices=("nom", "all"), default="all")
+	ap.add_argument("--laps", type=float, default=4.0)
+	ap.add_argument("--clamp", type=float, default=None)
+	ap.add_argument("--vs", default=None)
+	o = ap.parse_args()
+	(dump(o.k, o.cell, o.T, o.laps, o.clamp) if o.cmd == "dump" else report(o.k, o.cell, o.T, o.vs))
+
+
+if __name__ == "__main__":
+	main()

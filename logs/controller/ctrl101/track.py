@@ -161,10 +161,10 @@ def score_rowb(cell, t, laps):
 	cmd = ["nice", "-n", "15", "cargo", "test", "--release", "-p", "ram_controller", "--lib", "--no-default-features",
 	       "rival_probe_tests::test_units_rival_rows_track", "--", "--ignored", "--nocapture", "--test-threads", "1"]
 	p = subprocess.run(cmd, cwd=R.ACC, env=env, capture_output=True, text=True)
-	rx = re.compile(r"\[track\] row (\w+): succ ([\d.]+) RMSE3 ([\d.na]+) RMSExy ([\d.na]+) RMSExy_pooled ([\d.na]+) max ([\d.na]+) fails (\d+)/(\d+)")
+	rx = re.compile(r"\[track\] row (\w+): succ ([\d.]+) RMSE3 ([\d.na]+) RMSExy ([\d.na]+) RMSExy_pooled ([\d.na]+)(?: MEDxy ([\d.na]+))? max ([\d.na]+) fails (\d+)/(\d+)")
 	rows = {m.group(1): dict(success_pct=float(m.group(2)), rmse3=float(m.group(3)), rmse_xy=float(m.group(4)),
-	                         rmse_xy_pooled=float(m.group(5)), max3=float(m.group(6)), fails=int(m.group(7)),
-	                         episodes=int(m.group(8))) for m in rx.finditer(p.stdout)}
+	                         rmse_xy_pooled=float(m.group(5)), med_xy=float(m.group(6) or "nan"), max3=float(m.group(7)),
+	                         fails=int(m.group(8)), episodes=int(m.group(9))) for m in rx.finditer(p.stdout)}
 	if p.returncode != 0 or sorted(rows) != ["A", "B", "B88"]:
 		sys.exit(f"CTRL101 GATE FAIL: row-B tracking probe failed (rc {p.returncode}):\n{(p.stdout + p.stderr)[-3000:]}")
 	return rows

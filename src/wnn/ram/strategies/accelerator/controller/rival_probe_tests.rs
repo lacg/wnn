@@ -693,8 +693,8 @@ fn test_units_rival_rows_track()
 		let eps: Vec<crate::ref_table::TrackEpisode> = sinks.iter().flat_map(|s| s.chunks(crate::ref_table::TRACK_SINK).map(track_episode_of)).collect();
 		let c = crate::ctrl101_track_probe::CellSummary::of(&eps);
 		println!(
-			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} max {:.4} fails {}/{}",
-			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.max_e3, c.crashes(), c.episodes
+			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{}",
+			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes
 		);
 	}
 }
