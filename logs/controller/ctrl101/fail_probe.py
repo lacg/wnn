@@ -91,7 +91,7 @@ def report(k, cell, t, vs):
 
 def _unit_asym(u):
 	import glob
-	f = sorted(glob.glob(os.path.join(TK.DATA, "fixtures", "*", f"unit_{u}.txt")))[0]
+	f = os.path.join(TK.DATA, "fixtures", "nom_fig8_T15", f"unit_{u}.txt")   # the unit's fixed factor (all-in fixtures carry the per-episode wear floor)
 	for l in open(f):
 		p = l.split()
 		if p[0] == "dist_motor_asym":
