@@ -407,3 +407,20 @@ What the picks show:
 - Every GW pick is non-baseline. The in-flow re-search narrows S (W 80–104, against G's 112–144).
 - On the reporting (best_f1) source, dCV F1 is +0.008 / +0.037 / +0.041, below the +0.054 measured at G's own picks.
 - None of this changes the procedure (§5 check 3).
+
+## Readout + decision (02/12/2026, n=5, TEST best_f1 · margin_val_cal, full precision)
+
+| seed | G F1 / FPR | GW F1 / FPR | dF1 | dFPR | dAcc | positive |
+|---|---|---|---|---|---|---|
+| 20421 (tune) | 95.5130 / 0.2389 | 95.6114 / 0.2330 | +0.0984 | −0.0059 | +0.0139 | yes |
+| 20422 (tune) | 95.5687 / 0.2677 | 95.5931 / 0.2815 | +0.0244 | +0.0138 | +0.0013 | yes |
+| 20423 (tune) | 95.4509 / 0.2769 | 95.5794 / 0.2776 | +0.1285 | +0.0007 | +0.0170 | yes |
+| 20424 (fresh) | 95.6190 / 0.2618 | 95.5624 / 0.2231 | −0.0566 | −0.0387 | −0.0019 | no |
+| 20425 (fresh) | 95.5463 / 0.2776 | 95.6646 / 0.2868 | +0.1183 | +0.0092 | +0.0145 | yes |
+| mean | | | +0.0626 | −0.0042 | +0.0090 | 4/5 |
+
+Guard: F1 GW mean FPR 0.2604 ≤ 0.288, 0 seeds above → PASS; F2 mean dFPR −0.0042 ≤ +0.033 → PASS; F3 max 0.2868 ≤
+0.3242 → PASS. Rule outcome: **EXTEND to n=10** (branch i: ≥4/5 + guard met, fresh r20424 not positive).
+
+**Luiz OVERRULES (02/12 ~18:05 EST): GW ADOPTED** — G-wide (strata_v2wide) replaces G as the unswr graft recipe; no
+extension. Recorded per house practice: the miss is one fresh seed, on which GW trades −0.057 F1 for −0.039 FPR.

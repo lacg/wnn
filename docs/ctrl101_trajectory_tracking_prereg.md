@@ -353,3 +353,15 @@ DRY (02/12/2026; the git checks warn in DRY): **6 runs validated, ~6.6 h**.
    alternative is that R1 requires T = 15 and 5.5 only and T = 3.5 is reported.
 3. **Mocap sensing for every row of the read** (CTRL-100 standard). Default: yes. The Stage-0 / smoke numbers were
    truth-sensed and are not the read.
+
+## Read + decision (02/12/2026, n=3, TEST)
+
+- **R1 PASS.** T=15: RMSE3, RMSExy, MEDxy, max lower 3/3; fails 1312 vs 8903, no seed worse. T=5.5 / 3.5: T0 completes
+  no episode (RMSE/MED/max undefined) → A/C read as TR passing; B fails 2023 vs 10500 and 8444 vs 10500.
+- **R2 FAIL** on F: err higher 3/3 (+0.21..+0.40°), steady higher 3/3 (+0.30..+0.68°), pos higher 2/3; D/E pass (0 fails).
+- **R3 NOT SUPPORTED** by the letter: TR RMSE3 lower than TR−a 3/3 at T=5.5 and 3.5, fails lower at 3.5 (8444 vs 10308)
+  but higher at 5.5 (2023 vs 826).
+- **Luiz (02/12 ~18:05 EST): ACCEPTS TWO CONTROLLERS.** TR = the tracking controller; l2bnmp_mocap stays the hover base.
+  Later: fly the tracking winner against the hover winner ON HOVER to see whether one controller can win both.
+- Fail diagnosis (docs/ctrl101_fail_probe_findings.md): TR's tracking crashes are altitude CLIMB runaways on
+  strong airframes, no altitude integral. Next: TR + --alt-integral arm (CTRL-103, Luiz 02/12).
