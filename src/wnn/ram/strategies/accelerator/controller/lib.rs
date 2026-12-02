@@ -62,6 +62,7 @@ mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking oute
 mod track_obs; // CTRL-101 Phase A §2 (ABI 78): the student's tracking-reference rows (ev, ar)
 mod track_g5; // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking — exact map, f32 quaternion (Metal bit-identical)
 mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference tables (TEST / VAL / randomised folds)
+mod track_trace; // CTRL-101 (ABI 79): opt-in per-physical-step diagnostic trace of selected tracking episodes (CPU scorer)
 #[cfg(test)]
 mod ctrl101_track_probe; // CTRL-101 Stage 0: nominal tracking rig for the teacher / rival probe (test-only)
 #[cfg(test)]
@@ -70,6 +71,8 @@ mod ctrl101_tests; // CTRL-101: TT-0 law physics, hold pin, teacher smoke, #[ign
 mod ctrl101_phase_a_tests; // CTRL-101 Phase A (ABI 78): hold pins on a zero table, draw order, rows + replay, trainer / rival / calibration tracking
 #[cfg(all(test, target_os = "macos"))]
 mod ctrl101_metal_tests; // CTRL-101 Phase A (ABI 78): FC_TRACK — bit-exact reads/rows/law, tracking parity sweep + sink, split/walk parity, refusals
+#[cfg(test)]
+mod ctrl101_track_trace_tests; // CTRL-101 (ABI 79): the opt-in tracking trace — inert (rows + sink bit for bit), recomputes the sink, guards
 mod record_ops; // reference-rollout recorders (address universe, input entropy)
 #[cfg(test)]
 mod abi32_tests; // ABI 32 behaviour + CPU/Metal parity (plant, G5, dx/dy, estimator)
@@ -821,7 +824,14 @@ mod metal_controller;
 ///   WnnController(obs_vel_err_xy=, obs_acc_ref_xy=) appends [ev_x, ev_y] / [ar_x, ar_y =
 ///   a_ref(t+τ)] at the layout's very tail (+ the same two kwargs on dagger_train_batch_inplace,
 ///   ReplayObs.ref_obs); --obs-tilt-ref-err gains its tracking branch. None / False ⇒ ABI 76.
-pub const ABI_VERSION: u32 = 78;
+/// - 79 (02/12/2026, CTRL-101 crash diagnosis; additive, default = ABI 78 bit-identical):
+///   score_controllers_cpu(track_trace_out=None, track_trace_eps=None) — an OPT-IN per-PHYSICAL-
+///   step trace of up to 32 selected tracking episodes (track_trace.rs; TRACK_TRACE_ROW = 35
+///   floats per row: true pos/vel, reference, the sink's e, held CTBR setpoint, commanded pwm,
+///   quaternion + roll/pitch, collective anchor, the student's alt_err / measured z, window and
+///   crash flags). Measurement only — the rows and the 7-float track_out sink are unchanged
+///   (pinned by ctrl101_track_trace_tests).
+pub const ABI_VERSION: u32 = 79;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1820,6 +1830,7 @@ fn desirability_fitness_combine(
 fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 {
 	m.add("ABI_VERSION", ABI_VERSION)?;
+	m.add("TRACK_TRACE_ROW", crate::track_trace::TRACE_ROW)?; // ABI 79
 	m.add("ATT_EST_PRECISION", ATT_EST_PRECISION)?;
 	m.add("RECORDER_INPUTS", RECORDER_INPUTS)?;
 	m.add("NEURO_LAYOUT", NEURO_LAYOUT)?;

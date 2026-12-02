@@ -255,7 +255,10 @@ import os
 # score_controllers_cpu|metal, score_classical_baseline, score_position_teacher;
 # RewardGatedConfigPacked(track=[7 floats]); WnnController / dagger_train_batch_inplace
 # (obs_vel_err_xy=, obs_acc_ref_xy=); ReplayObs(ref_obs=). wnn.control.track builds the kwargs.
-EXPECTED_ABI = 78
+# ABI 79 (02/12/2026, CTRL-101 crash diagnosis; additive, default = ABI 78 bit-identical):
+# score_controllers_cpu(track_trace_out=None, track_trace_eps=None) — opt-in per-physical-step
+# trace of <= 32 tracking episodes, TRACK_TRACE_ROW (35) floats per row (controller/track_trace.rs).
+EXPECTED_ABI = 79
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
