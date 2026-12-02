@@ -74,6 +74,19 @@ def cell_values(db, arm: str, seed: int) -> dict:
 	if not f:
 		return {"state": "–"}
 	fid, status, started, completed = f
+	if seed in FRESH and status == "running":
+		# ONE flow holds both cells (E = its GA phase, G = its graft phase): show which phase is live, not "f" twice.
+		ph = dict(db.execute("select phase_type, status from experiments where flow_id=?", (fid,)).fetchall())
+		live = ph.get("graft") == "running" if arm == "G" else ph.get("graft") in (None, "pending")
+		if arm == "G" and not live:
+			return {"state": "w"}
+		if arm == "E" and not live:
+			r = result(db, fid, arm)
+			if r:
+				lo, hi = r["bits"] or ("?", "?")
+				return {"f1": "%.2f" % r["f1"], "fpr": "%.3f" % r["fpr"], "acc": "%.2f" % r["acc"],
+					"size": "%.2fM/%d" % (r["cells"] / 1e6, r["neurons"]), "bits": str(lo) if lo == hi else "%d-%d" % (lo, hi),
+					"hours": "—", "raw": r}
 	if status != "completed":
 		word = STATE_WORD.get(status, status)
 		extra = "%.1f" % hours(started, None) if status == "running" and started else word
@@ -164,7 +177,7 @@ def main():
 	arms = [arm_row(per_seed, a) for a in range(len(ARMS))]
 	print("seeds: " + " | ".join("s%d (r%d)" % (i + 1, s) for i, s in enumerate(SEEDS)) + "   (every arm cell lists the seeds in this order, then the arm's own mean μ over its finished seeds)")
 	print(render(classical, arms))
-	print("f = flying (running; hours column = elapsed) · q = queued · p = paused · – = no flow")
+	print("f = flying (running; hours column = elapsed) · q = queued · p = paused · – = no flow · w = waits for its own flow's GA (fresh seeds s4/s5: E and G are ONE flow — E = its GA phase, G = its graft phase)")
 
 
 if __name__ == "__main__":
