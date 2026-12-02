@@ -92,3 +92,6 @@ agent (.claude/agents/paper-scout.md) and by hand.
 - [Xu 2023 — OmniDrones](xu2023_omnidrones.md) — suite: Hover/Track/FlyThrough/Formation categories; specs only in docs.
 - [Bitcraze crazyflie-firmware — stock PID POSITION controller @654832287780 (=2026.08)](crazyflie_position_pid_firmware.md) —
   cf21bl: pos kp 2.0 (z ki 0.5) → vel cap 1.1 m/s; vel kp 25 ki 1 (z ki 15) → ±20° per axis; thrust base 30000/min 20000; 100 Hz; NO vel/acc FF on modeAbs.
+
+### Tracking attitude reference + tilt limit — added 01/12/2026
+- [SURVEY — attitude-reference map and tilt limit in quadrotor tracking](tracking_attitude_ref_and_tilt_limit.md) — every geometric/flatness controller (Mellinger 2011, Lee 2010, Faessler 2018, Sun 2022, Crazyswarm, CF fw Mellinger/Lee/Brescianini) uses the EXACT z_B = a/‖a‖ map; NO hardware tracking paper reports attitude error (position RMSE only); NO explicit tilt clamp except CF PID ±20°/axis; CF fig-8 peaks 20° (Crazyswarm), 24° (Molchanov), ~42° DERIVED (Eschmann T=3.5).

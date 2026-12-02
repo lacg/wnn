@@ -4,10 +4,24 @@
 # the current read (TICK_ARMS, the arms going to s10 in CTRL-99); of the MLP rows
 # only the one with the highest stable %. Reference + est-fed/PID/LQI always kept.
 # Extra args go to ctrl_seed_table.py (e.g. --pos-sensor mocap).
+#
+# 01/12/2026 (Luiz: "why are we showing this table? aren't we running a different experiment?"):
+# the mocap read shows the CURRENTLY FLYING experiment's arms (CURRENT_ARMS below) plus its PER SEED
+# block (the pairing), not a closed block. UPDATE CURRENT_ARMS / CURRENT_SEEDS WHENEVER THE LIVE
+# EXPERIMENT CHANGES. Now: CTRL-102 training-horizon ladder (base h2 a75 | h2 control a76 | h10).
 cd "$(dirname "$0")/.." || exit 1
+CURRENT_SEEDS="1-3"
+CURRENT_ARMS=(
+	--arm 'l2bnmp mocap h2 base a75=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
+	--arm 'h2 control (a76)=_gt_l2bnmp_mocap_h2_full_s{s}$'
+	--arm 'h10=_gt_l2bnmp_mocap_h10_full_s{s}$'
+)
+case " $* " in
+	*" --pos-sensor "*)
+		exec python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
+			--focus 'l2bnmp mocap h2 base a75,h10' ;;
+esac
 TICK_ARMS="${TICK_ARMS:-l2bnmp (base)|l2bnmi|l2bnmiz (DR)}"
-# The mocap read (--pos-sensor) has its own arm set (<arm> mocap / <arm> perfect): keep every WNN row there.
-case " $* " in *" --pos-sensor "*) TICK_ARMS="*" ;; esac
 python3 scripts/ctrl_seed_table.py --experiment all-in "$@" | awk -v arms="$TICK_ARMS" '
 BEGIN { all = (arms == "*"); n = split(arms, a, "|"); for (i = 1; i <= n; i++) keep[a[i]] = 1 }
 /^PER SEED/ { stop = 1 }
