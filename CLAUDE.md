@@ -846,6 +846,14 @@ When editing Python files, double-check indentation matches surrounding code (ta
 ### Rule 5: Show Real Data
 When asked about data or results, show ACTUAL values from the database — never compute or estimate. Provide combined metrics, not per-stage breakdowns, unless explicitly asked.
 
+### Rule 6b: Fix the Combination, Don't Fence It Off (Luiz 02/12/2026)
+When two features don't work together correctly (e.g. `--alt-integral` + the position sensor, ABI 75–79: the
+trainer fed the teacher's truth-shaped integral to the student), the deliverable is the **proper fix**, not a
+refusal guard. Either implement the fix (with flag-off identity + parity tests), or — if it is too large to do
+now — **raise it explicitly** (in the reply, the prereg/design doc and the task list) so it gets discussed and
+scheduled. A loud refusal is acceptable only as a *temporary* stop that ships together with that raised issue;
+never as the silent permanent answer, and never a silent wrong result.
+
 ### Rule 7: Results Breakdown Format
 When asked for "update results" or "how are the runs going", show the **full breakdown**:
 - **5 tables**: one per genome type — `best_f1`, `best_fpr`, `best_acc`, `best_ce`, `best_fitness`

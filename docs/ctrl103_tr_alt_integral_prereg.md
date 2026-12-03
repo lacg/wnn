@@ -1,6 +1,6 @@
 # CTRL-103 — TR + altitude integrator (TRI): prereg
 
-**Status: READY (not frozen).** Luiz approved the arm on 02/12/2026 at ~18:05 EST ("TR + --alt-integral").
+**Status: FROZEN (Luiz 02/12/2026 ~21:00 EST: "freeze the prereg as drafted"; anti-windup clamp on nominal g / PD limits confirmed model-free; go on the ABI 80 trainer change).** Arm approved 02/12 ~18:05 EST.
 Luiz freezes this file. Nothing has flown, and nothing can fly before the prerequisite below lands
 (controller ABI 80).
 
