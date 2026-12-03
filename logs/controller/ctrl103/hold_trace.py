@@ -2,7 +2,7 @@
 
 Runs ctrl93/long_score.py's own WNN hold scorer (all-in 10 s + ALLIN_POS_SENSOR) unchanged, and adds the ABI-81
 opt-in per-step trace (track_trace_out / track_trace_eps on the hold call; row = ram_controller.TRACK_TRACE_ROW,
-col 34 = the scorer's per-episode "not stable" verdict, col 35 = the scorer's attitude error, rad) to the ONE
+col 36 = the scorer's per-episode "not stable" verdict (ABI 82), col 35 = the scorer's attitude error, rad) to the ONE
 scorer call of the target unit (all 35 units are still scored, thresholds fitted on unit 1 as in the production read). Episodes are traced in chunks of 32 (the trace cap).
 Gate: Σ col-34 verdicts over the unit's 100 episodes == the cached all-in fails for that unit.
 
@@ -74,16 +74,17 @@ def main():
 	parts = [traced_chunk(o.controller, o.unit, range(a, min(a + 32, 100)), o.seconds) for a in range(0, 100, 32)]
 	tr = np.concatenate(parts)
 	eps = sorted({int(e) for e in tr[:, 1]})
-	# col 34 (ABI 81 hold verdict) does NOT fill on the long_score path (03/12: 0 vs 4) -> the gate uses the scorer's
-	# own criterion recomputed from the trace: diverged (short episode) OR mean of col 35 (attitude error) > 5°.
+	# ABI 82: col 36 = the scorer's per-episode "not stable" verdict on hold AND on the tracking-path hold call (a
+	# --track run's hold pool flies the tracking branch on a zero table, where col 34 is the 1 m crash flag).
+	# Cross-check: the verdict recomputed from the trace (diverged = short episode, or mean col 35 > 5°) must agree.
 	steps_max = int(tr[:, 2].max())
-	verdict = {e: bool(np.degrees(tr[tr[:, 1] == e][:, 35]).mean() > 5.0 or len(tr[tr[:, 1] == e]) < steps_max) for e in eps}
-	want = cached_fails(o.controller, o.unit)
-	got = sum(verdict.values())
+	verdict = {e: bool(tr[tr[:, 1] == e][0, 36]) for e in eps}
 	recomp = {e: bool(np.degrees(tr[tr[:, 1] == e][:, 35]).mean() > 5.0 or len(tr[tr[:, 1] == e]) < steps_max) for e in eps}
-	print(f"[holdtrace] DEBUG col34 fails {got} · recomputed (mean att > 5° or short) {sum(recomp.values())} · cached {want} · "
-	      f"steps max {steps_max} · rows/ep min {min(len(tr[tr[:, 1] == e]) for e in eps)}")
-	np.savez_compressed(os.path.join(OUT, f"{o.controller}_u{o.unit}_debug.npz"), trace=tr.astype(np.float32)) if os.makedirs(OUT, exist_ok=True) is None else None
+	got = sum(verdict.values())
+	want = cached_fails(o.controller, o.unit)
+	if verdict != recomp:
+		sys.exit(f"HOLD TRACE GATE FAIL: col 36 verdict != recomputed scorer criterion on eps "
+		         f"{sorted(e for e in eps if verdict[e] != recomp[e])}")
 	if len(eps) != 100 or got != want:
 		sys.exit(f"HOLD TRACE GATE FAIL: {len(eps)} episodes traced, {got} not-stable vs cached fails {want}")
 	print(f"[holdtrace] gate ok: {got} fails == cached all-in fails for u{o.unit} ({o.controller}), 100 episodes traced")

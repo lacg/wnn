@@ -92,7 +92,7 @@ unit 99990133 (thrust factor 0.97, zero crashes) eps 0-3. e = ref − p, so e_z 
 
 Hold fail = diverged OR mean attitude error over the episode > 5° (cpu_score rollout_one_core; position plays no part).
 Gate: the trace's recomputed verdict == the cached all-in fails for the unit (s2 u99990123: 4 == 4; s1: 3 == 3).
-(ABI-81 col 34 — the hold verdict flag — does not fill on the long_score path: 0 vs 4. Open bug, verdict recomputed.)
+(Fixed in controller ABI 82 (03/12): these runs are --track, so their hold pool flies the tracking branch on a zero table, where col 34 is the 1 m crash flag; the verdict now has its own col 36 = recomputed scorer criterion = cached fails, 4 = 4 = 4.)
 
 - **All fails start in the first ~0.3–0.7 s.** pole3 feeds the student ≈ 3× the raw altitude error (t=0, s2 ep81:
   raw −0.176 m, fed −0.529). The student swings the collective hard (T −0.20 → +0.22 by 0.7 s, pwm mean 0.53 → 0.90,
