@@ -442,3 +442,67 @@ seed, so n = 6 was always reachable.
 FPR 0.2776 / 0.2566 / 0.2697 / 0.2579 / 0.2835.
 
 Not claimed (§8): no "beats RF raw" (no arm's mean exceeds 95.81), no per-lever attribution, no transfer.
+
+## Decision (Luiz 03/12/2026 ~15:00 EST): AB ADOPTED by overrule
+
+**The frozen rule's verdict stands as recorded in the Read section: NOT ADOPT (§6 step 4).** This is an overrule
+by Luiz, not a rule outcome. §1–§9 and the Read section are unchanged.
+
+**Numbers it rests on (TEST, graft best_f1 · margin_val_cal, macro F1, n = 5, from the Read section).**
+- AB mean F1 / FPR **95.631 / 0.275**; GW **95.602 / 0.260**. Mean dF1 (AB − GW) +0.0284 pp, mean dFPR +0.0150 pp.
+- AB positive on **3/5** seeds (3/3 tuning, **0/2 fresh**: r20424 −0.0042, r20425 −0.0574).
+- F3 breach: **r20423 AB FPR 0.337 > 0.324** (RF raw top-20 per-seed maximum).
+- AB mean FPR 0.275 is within F1 (≤ 0.288) and F2 (+0.015 ≤ +0.033).
+
+**Luiz's reasoning.**
+1. AB r20421 (95.7256) is the first WNN seed above 95.7 on unswr.
+2. AB's mean F1 is higher than GW's (95.631 vs 95.602).
+3. AB's mean FPR (0.275) is below every classical comparator's on the same TEST (RF raw top-20 0.288, RF 64b 0.380,
+   XGB 64b 0.417, XGB raw top-20 0.427).
+
+**Consequence.** AB (T ladder [32, 48, 64, 80] + S floor 56 + T quota ct_srv_dst 6 / ct_src_dport_ltm 6, on
+strata_v2wide) replaces GW as **the unswr graft recipe**. Reporting language: "adopted by author decision against a
+pre-registered rule that did not adopt it"; the gain is a Pareto move (F1 +0.028 pp at FPR +0.015 pp), never
+"better on FPR" than GW. The §8 non-claims still apply.
+
+## Amendment 1 (03/12/2026): n = 10 confirmation read, AB vs GW on r20426–30
+
+Committed **before any r20426+ TEST cell exists or is read** (the first r20426 host, flow 7684, was queued
+03/12/2026 14:18 EST and is still in its grid phase at this commit).
+
+**Why not §6's n = 10 clause verbatim.** §6's "At n = 10" rule is the EXTEND path to an adopt decision. AB was never
+EXTEND-eligible, and the adopt decision has already been taken by overrule. Applied mechanically it could not ADOPT
+anyway (fresh = r20424–30 with 0/2 already, so ≥ 5/7 fresh needs 5/5 new seeds positive, and the r20423 F3 breach
+stands). So this is a **confirmation read, report-only**: it says whether the sign of the overrule holds at n = 10.
+It does not re-decide the recipe; any change after it is Luiz's call.
+
+**Flows.** Per new seed s ∈ {20426, …, 20430}:
+- host H_s = the IDS-86 fresh-host clone of 7655 (E grid → GA Neurons → in-flow G graft), seed s only
+  (`scripts/ids90_queue_host.py`, name `IDS86-G-…-cutE-r{s}`);
+- GW_s and AB_s = graft-only on H_s, bodies as IDS-88 / IDS-89 (graft keys verbatim from the r20425 pair 7673 /
+  7683, source → H_s). Same §5 checks 1, 2 and 5 per flow; any failure holds the read until explained.
+
+**Primary cell.** Identical to §6: TEST, GA best_f1 source · margin_val_cal, macro F1, from the graft checkpoint;
+dF1_s = F1(AB, s) − F1(GW, s), dFPR_s and dAcc_s likewise; positive = dF1 > 0 at full precision, ties not positive.
+
+**What is reported (all of it, nothing else decides):**
+1. **Sign.** Positive count on the 5 new seeds, on the 7 fresh seeds (r20424–30) and on all 10.
+2. **Effect and CI.** Mean dF1 over n = 10 with its two-sided 95 % paired-t CI (t₉ = 2.262 × SD / √10); also the
+   fresh-only (n = 7) mean, and tuning (n = 3) vs fresh separately.
+3. **FPR.** AB and GW mean TEST FPR over n = 10, mean dFPR with its 95 % paired-t CI, and the guard status
+   (F1 mean ≤ 0.288 % with ≤ 1 seed above; F2 mean dFPR ≤ +0.033 pp; F3 count of seeds > 0.324 %), each as
+   PASS/BREACH, information only.
+4. Mean dAcc, the picks per source, the one_se CV movement and cells, as §6.
+
+**How it is read (fixed now).**
+- **"Sign holds"** = mean dF1 at n = 10 > 0. **"Confirmed"** additionally needs the 95 % CI lower bound > 0. Expected
+  from the n = 5 SD (0.071): the CI half-width is about ±0.05 pp, so an effect of +0.03 pp will most likely read
+  "sign holds, not confirmed" (IDS-90 §1, power 0.21). That outcome is not evidence of no effect.
+- **"Sign does not hold"** = mean dF1 at n = 10 ≤ 0. It is reported as "the overrule is not supported at n = 10"
+  and goes to Luiz. Nothing reverts automatically.
+- The FPR line is reported in the same words whatever the F1 outcome; an n = 10 F1–F3 breach is stated, never
+  waived.
+- **Timing.** Per-seed cells may appear in the hourly tick as they land (the standard tick practice). No
+  confirmation statement is made until all 10 AB/GW pairs are complete. After the first r20426+ TEST cell is read,
+  this amendment may not change except to repair a failed check.
+- Host by-products (E and G at n = 10) are paper statistics; they are not part of this read.
