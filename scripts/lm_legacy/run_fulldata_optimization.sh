@@ -22,7 +22,7 @@ echo "train-parts=1, eval-parts=1 (NO sampling)"
 echo "=========================================="
 echo ""
 
-python -u run_bitwise_optimization.py \
+python -u scripts/lm_legacy/run_bitwise_optimization.py \
 	--context 4 \
 	--rate 0.25 \
 	--train-parts 1 \

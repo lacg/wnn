@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Optional
 
 # Add src to path
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from wnn.logger import Logger
 from wnn.ram.experiments import PhasedSearchConfig, PhasedSearchRunner

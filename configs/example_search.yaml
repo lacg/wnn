@@ -1,5 +1,5 @@
-# Example YAML config for run_coarse_fine_search.py
-# Usage: python run_coarse_fine_search.py --config configs/example_search.yaml
+# Example YAML config for scripts/lm_legacy/run_coarse_fine_search.py
+# Usage: python scripts/lm_legacy/run_coarse_fine_search.py --config configs/example_search.yaml
 # CLI args override values from config file
 
 # Data configuration

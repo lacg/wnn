@@ -36,7 +36,7 @@
 
 **How to run:**
 - Dashboard: http://localhost:3000/flows/new (with gating enabled)
-- CLI: `python run_coarse_fine_search.py --enable-gating --ga-gens 100 --ts-iters 100 --patience 5`
+- CLI: `python scripts/lm_legacy/run_coarse_fine_search.py --enable-gating --ga-gens 100 --ts-iters 100 --patience 5`
 
 **Duration:** ~30-60 minutes
 

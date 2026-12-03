@@ -6,7 +6,7 @@
 # =============================================================
 set -eo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"  # repo root (moved to scripts/lm_legacy 03/12/2026)
 cd "$SCRIPT_DIR"
 
 # Activate venv

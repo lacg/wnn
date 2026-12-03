@@ -137,7 +137,7 @@ Data rotation prevents the optimizer from overfitting to a single train/eval spl
 
 ## Next Steps (After v3 Completes)
 
-### Context Sweep (`run_bitwise_context_sweep.py`)
+### Context Sweep (`scripts/lm_legacy/run_bitwise_context_sweep.py`)
 
 Script is written and committed. After v3 finishes:
 

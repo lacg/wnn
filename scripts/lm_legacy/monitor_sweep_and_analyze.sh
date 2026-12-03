@@ -28,4 +28,4 @@ source wnn/bin/activate
 export PYTHONPATH="$(pwd)/src/wnn:$PYTHONPATH"
 
 # Run analysis (will prompt for confirmation before running hybrid)
-python analyze_and_run_best.py
+python scripts/lm_legacy/analyze_and_run_best.py

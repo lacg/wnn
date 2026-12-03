@@ -281,7 +281,7 @@ When `--tier0-only` is set, only the most frequent tokens (tier0) are mutated du
 
 ```bash
 # Run with tiered config, bits-first order, tier0-only optimization
-python run_phased_search.py \
+python scripts/lm_legacy/run_phased_search.py \
   --tier-config "100,15,20;400,10,12;rest,5,8" \
   --phase-order bits_first \
   --tier0-only \
@@ -773,7 +773,7 @@ When GA/TS optimization creates genomes with diverse (neurons, bits) configurati
 export WNN_COALESCE_GROUPS=1
 
 # With logging to see group counts
-WNN_COALESCE_GROUPS=1 WNN_GROUP_LOG=1 python run_coarse_fine_search.py ...
+WNN_COALESCE_GROUPS=1 WNN_GROUP_LOG=1 python scripts/lm_legacy/run_coarse_fine_search.py ...
 ```
 
 **Expected improvement:**

@@ -27,7 +27,7 @@ for ctx in 2 3 5 6 7 8 16; do
 	echo "──────────────────────────────────────"
 
 	# Run just Phase 1 (grid search) + create init population + full eval
-	python -u run_bitwise_optimization.py \
+	python -u scripts/lm_legacy/run_bitwise_optimization.py \
 		--context "${ctx}" \
 		--rate 0.25 \
 		--phase 1 \

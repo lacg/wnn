@@ -23,7 +23,7 @@ sleep 5
 
 # Launch tier0 bits_first experiment
 echo "$(date): Launching tier0 bits_first experiment..."
-PYTHONUNBUFFERED=1 nohup python -u run_phased_search.py \
+PYTHONUNBUFFERED=1 nohup python -u scripts/lm_legacy/run_phased_search.py \
     --tier-config "100,15,20;400,10,12;rest,5,8" \
     --phase-order bits_first \
     --tier0-only \
