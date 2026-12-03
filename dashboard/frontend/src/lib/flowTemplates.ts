@@ -33,11 +33,11 @@ export interface StageConfig
 export interface PhaseSpec
 {
 	name: string
-	experiment_type: 'ga' | 'ts' | 'grid_search' | 'neurogenesis' | 'synaptogenesis' | 'axonogenesis' | 'graft'
+	experiment_type: 'ga' | 'ts' | 'grid_search' | 'neurogenesis' | 'synaptogenesis' | 'axonogenesis' | 'graft' | 'ensemble'
 	optimize_bits: boolean
 	optimize_neurons: boolean
 	optimize_connections: boolean
-	phase_type?: 'grid_search' | 'neurogenesis' | 'synaptogenesis' | 'axonogenesis' | 'graft'
+	phase_type?: 'grid_search' | 'neurogenesis' | 'synaptogenesis' | 'axonogenesis' | 'graft' | 'ensemble'
 	| 'ga_neurons' | 'ga_bits' | 'ga_connections' | 'ga_memory'
 	| 'ts_neurons' | 'ts_bits' | 'ts_connections' | 'ts_memory'
 }

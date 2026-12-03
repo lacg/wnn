@@ -213,6 +213,13 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# of its non-anchor bits from that feature's bits in its source pool (TRAIN-fitted for
 	# "focused"), the rest uniformly. Absent (default) = the IDS-86..88 draw, byte for byte.
 	"ids_graft_feature_quota",
+	# IDS-90 fixed-rule ensemble (03/12/2026, Python-only; ensemble_settings.py): a flow whose ONLY
+	# phase is "ensemble" pools the final best_f1 genome of each COMPLETED flow in
+	# ensemble_member_flows (its last completed phase; members FIXED by rule, never chosen on VAL).
+	# ensemble_combine "mean_score" (default; mean K-vector score, then the single-model Rust decode,
+	# tau on VAL). ensemble_size k (default: all) keeps the first k members by seed. Every other
+	# ensemble_* key is refused without ensemble_member_flows.
+	"ensemble_member_flows", "ensemble_combine", "ensemble_size",
 	# decode_mode: REMOVED 08/11/2026 (IDS-54) — never read; "argmax" accepted
 	# with a note, anything else REFUSED (inert_params.py).
 	"ids_encoded_storage", "ids_encoded_storage_dir", "ids_memmap_prefetch",

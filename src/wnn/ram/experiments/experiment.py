@@ -100,6 +100,7 @@ class ExperimentType(IntEnum):
 	LAMARCKIAN = 7      # Unified stats-guided adaptation; genesis_mode picks
 	                    # neurogenesis | synaptogenesis | axonogenesis
 	GRAFT = 8           # IDS-86 focused graft: post-GA (W, q) search on the TRAIN K-fold CV
+	ENSEMBLE = 9        # IDS-90 fixed-rule ensemble of completed flows' best_f1 genomes (eval-only)
 
 
 # Deprecated genesis ExperimentTypes → their genesis_mode (unification back-compat).

@@ -93,8 +93,9 @@
 				{@const isGridSearch = exp.phase_type === 'grid_search'}
 				{@const isAdapt = ['neurogenesis', 'synaptogenesis', 'axonogenesis'].includes(exp.phase_type ?? '')}
 				{@const isGraft = exp.phase_type === 'graft'}
-				{@const expType = isGridSearch ? 'GRID' : isGraft ? 'GRAFT' : isAdapt ? exp.phase_type?.toUpperCase()?.slice(0, 5) ?? '—' : exp.phase_type?.startsWith('ga') ? 'GA' : exp.phase_type?.startsWith('ts') ? 'TS' : '—'}
-				{@const optimizeTarget = isGridSearch || isGraft ? '' : isAdapt ? '' : exp.phase_type?.includes('bits') ? 'Bits' : exp.phase_type?.includes('neurons') ? 'Neurons' : exp.phase_type?.includes('connections') ? 'Conn' : '—'}
+				{@const isEnsemble = exp.phase_type === 'ensemble'}
+				{@const expType = isGridSearch ? 'GRID' : isGraft ? 'GRAFT' : isEnsemble ? 'ENSEMBLE' : isAdapt ? exp.phase_type?.toUpperCase()?.slice(0, 5) ?? '—' : exp.phase_type?.startsWith('ga') ? 'GA' : exp.phase_type?.startsWith('ts') ? 'TS' : '—'}
+				{@const optimizeTarget = isGridSearch || isGraft || isEnsemble ? '' : isAdapt ? '' : exp.phase_type?.includes('bits') ? 'Bits' : exp.phase_type?.includes('neurons') ? 'Neurons' : exp.phase_type?.includes('connections') ? 'Conn' : '—'}
 				{@const expLink = getExperimentLink(exp)}
 				{@const phaseGroup = isGridSearch ? 'grid' : isGraft ? 'graft' : (exp.phase_type?.includes('neuron') || exp.phase_type === 'neurogenesis') ? 'neurons' : (exp.phase_type?.includes('bits') || exp.phase_type === 'synaptogenesis') ? 'bits' : (exp.phase_type?.includes('connection') || exp.phase_type === 'axonogenesis') ? 'connections' : 'other'}
 				{@const prevExp = i > 0 ? displayExperiments[i - 1] : null}

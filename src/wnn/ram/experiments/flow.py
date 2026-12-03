@@ -1330,6 +1330,8 @@ class Flow:
 			return "grid_search", 1
 		if exp_config.experiment_type == ExperimentType.GRAFT:
 			return "graft", 1
+		if exp_config.experiment_type == ExperimentType.ENSEMBLE:
+			return "ensemble", 1
 		if exp_config.experiment_type == ExperimentType.LAMARCKIAN:
 			return exp_config.genesis_mode, exp_config.iterations
 		if exp_config.experiment_type in adaptation_phase_types:
@@ -1511,6 +1513,11 @@ class Flow:
 				# Lambda sweep doesn't update genome state
 				continue
 
+			# ── IDS-90 ensemble: eval-only, no genome state (the flow's only phase) ──
+			if exp_config.experiment_type == ExperimentType.ENSEMBLE:
+				self._results.append(self._run_ensemble(exp_config, experiment_id))
+				continue
+
 			self._run_one_experiment(
 				idx, exp_config, experiment_id, tracker_experiment_id, exp_checkpoint_dir, state,
 			)
@@ -1589,6 +1596,8 @@ class Flow:
 			return "lambda_sweep"
 		if exp_config.experiment_type == ExperimentType.GRAFT:
 			return "graft"
+		if exp_config.experiment_type == ExperimentType.ENSEMBLE:
+			return "ensemble"
 		if exp_config.experiment_type in adaptation_phase_types:
 			return adaptation_phase_types[exp_config.experiment_type]
 		opt_target = "bits" if exp_config.optimize_bits else "neurons" if exp_config.optimize_neurons else "connections"
@@ -1639,7 +1648,7 @@ class Flow:
 					context_size=cfg.context_size,
 					population_size=exp_config.population_size,
 					phase_type=phase_type,
-					max_iterations=1 if exp_config.experiment_type in (ExperimentType.GRID_SEARCH, ExperimentType.LAMBDA_SWEEP, ExperimentType.GRAFT) else (exp_config.generations if exp_config.experiment_type == ExperimentType.GA else exp_config.iterations),
+					max_iterations=1 if exp_config.experiment_type in (ExperimentType.GRID_SEARCH, ExperimentType.LAMBDA_SWEEP, ExperimentType.GRAFT, ExperimentType.ENSEMBLE) else (exp_config.generations if exp_config.experiment_type == ExperimentType.GA else exp_config.iterations),
 				)
 				experiment_id = tracker_experiment_id
 				self._experiment_ids[idx] = experiment_id
@@ -1753,6 +1762,15 @@ class Flow:
 				self._store_ids_metrics(state.genome, tracker_experiment_id, result)
 			except Exception as e:
 				self.log(f"  Warning: Failed to compute IDS metrics: {e}")
+
+	# IDS-90 ensemble_member_flows: the fixed members, loaded read-only by the worker at
+	# ingestion (EnsemblePhase). None = no ensemble phase.
+	ensemble_phase = None
+
+	def _run_ensemble(self, exp_config: ExperimentConfig, experiment_id: Optional[int]) -> ExperimentResult:
+		if self.ensemble_phase is None:
+			raise ValueError("an 'ensemble' phase needs ensemble_member_flows (the worker built no EnsemblePhase)")
+		return self.ensemble_phase.run(exp_config.name, experiment_id, self._flow_id)
 
 	# IDS-86 ids_graft_source_flow: a COMPLETED flow's GA winners, loaded read-only by the
 	# worker at ingestion (GraftSourceLoader). None = the graft grafts this flow's own GA.

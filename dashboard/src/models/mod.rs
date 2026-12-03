@@ -209,6 +209,8 @@ pub enum ExperimentType
 	LambdaSweep,
 	/// IDS focused-graft phase (post-GA, K-fold TRAIN search; Python ExperimentType.GRAFT = 8)
 	Graft,
+	/// IDS fixed-rule ensemble of completed flows (eval-only; Python ExperimentType.ENSEMBLE = 9)
+	Ensemble,
 }
 
 // =============================================================================
