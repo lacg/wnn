@@ -1,6 +1,6 @@
 # IDS-91: graft on the E500 hosts (unswr), preregistration
 
-Status: **DRAFT** (03/12/2026). Plane id IDS-91 is a **placeholder** until Luiz creates the story. Nothing is
+Status: **DRAFT** (03/12/2026). Plane story IDS-91 created 03/12/2026. Nothing is
 posted. No IDS-91 TEST cell exists. Luiz freezes this document with the commit that replaces DRAFT with FROZEN;
 after that, every change goes in a dated amendment at the end.
 
@@ -153,15 +153,15 @@ modes after the refit (Luiz 22/11). The E500 hosts' GA used 5-fold CV on TRAIN (
 
 **Decided by Luiz 03/12/2026 ~16:10 EST:** (1) AB500 primary, GW500 information only; (2) fly the 3 tuning hosts
 (7639-7641) first, decide on fresh E500 hosts after; (3) q ladder verbatim; (4) queue after host r20426 (flow 7684).
-(5) still open: the Plane story must be created FIRST and its real id replaces "IDS-91" everywhere (Luiz: no
-placeholders). Status stays DRAFT until then.
+(5) done: the Plane story was created first and its real id is IDS-91 (Luiz: no placeholders). Status stays
+DRAFT until Luiz freezes.
 
 1. **Arms**: AB500 primary + GW500 secondary (recommended), or AB500 only.
 2. **n**: accept that n = 3 (tuning seeds) can only EXTEND, with fresh E500 hosts at r20424/25 (~45 h of worker
    time) as the path to a decision; or accept a "Luiz decides" read at n = 3.
 3. **q ladder**: verbatim (recommended: only the host changes) vs scaled to the ~2× cluster size.
 4. **Queue position**: IDS-90 §3 puts this after H r20426 (flow 7684, running) and before GW26/AB26.
-5. Create the Plane story (IDS-91 placeholder).
+5. Create the Plane story (done: IDS-91, 03/12/2026).
 
 ## Dry-run record
 
