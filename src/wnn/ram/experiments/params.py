@@ -209,6 +209,10 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	"ids_graft_replace_rule", "ids_graft_pool", "ids_graft_seed", "ids_graft_source_flow",
 	# IDS-87 B1-a: the fine pass's width step (default = ids_graft_fine_step, the q step).
 	"ids_graft_fine_step_w",
+	# IDS-89 (b): per stratum a {feature: n} dict ({} = none): each focused neuron draws up to n
+	# of its non-anchor bits from that feature's bits in its source pool (TRAIN-fitted for
+	# "focused"), the rest uniformly. Absent (default) = the IDS-86..88 draw, byte for byte.
+	"ids_graft_feature_quota",
 	# decode_mode: REMOVED 08/11/2026 (IDS-54) — never read; "argmax" accepted
 	# with a note, anything else REFUSED (inert_params.py).
 	"ids_encoded_storage", "ids_encoded_storage_dir", "ids_memmap_prefetch",

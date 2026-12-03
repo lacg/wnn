@@ -107,5 +107,19 @@ class GraftStrataMap:
 			raise ValueError(f"graft anchors {missing} are not encoded features")
 		return tuple(sorted(b for f in self.anchor_features for b in range(*ranges[f])))
 
+	def quota_groups(self, encoder, feature_quota) -> tuple:
+		"""IDS-89 (b): per stratum, ((every encoded bit of the feature, n), ...) for FocusedGraft;
+		() when feature_quota is None (no quota: the pre-IDS-89 draw)."""
+		if feature_quota is None:
+			return ()
+		ranges = encoder.feature_bit_ranges()
+		missing = sorted({f for q in feature_quota for f, _ in q if f not in ranges})
+		if missing:
+			raise ValueError(f"ids_graft_feature_quota features {missing} are not encoded features")
+		anchored = sorted({f for q in feature_quota for f, _ in q if f in self.anchor_features})
+		if anchored:
+			raise ValueError(f"ids_graft_feature_quota features {anchored} are anchor features (drawn as anchors, never by a quota)")
+		return tuple(tuple((tuple(range(*ranges[f])), n) for f, n in q) for q in feature_quota)
+
 	def provenance(self) -> str:
 		return f"map={self.version}/{self.path.name} strata={list(self.names)} anchors={list(self.anchor_features)}"

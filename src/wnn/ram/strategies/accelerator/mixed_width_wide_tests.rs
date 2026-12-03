@@ -131,7 +131,9 @@ fn assert_mixed_is_weighted_mean(cache: &IDSCache, parts: &[(usize, usize)], wha
 	}
 }
 
-const WIDE_MIXES: [&[(usize, usize)]; 3] = [&[(6, 80), (6, 160)], &[(6, 48), (6, 100)], &[(4, 16), (4, 70), (4, 130)]];
+/// The 4th mix is IDS-89's T ladder grafted into an 80-bit host (32/48/64-bit neurons next to 80).
+const WIDE_MIXES: [&[(usize, usize)]; 4] =
+	[&[(6, 80), (6, 160)], &[(6, 48), (6, 100)], &[(4, 16), (4, 70), (4, 130)], &[(3, 32), (3, 48), (3, 64), (6, 80)]];
 /// Control: every width <= 64 (scored correctly before the fix too).
 const NARROW_MIX: &[(usize, usize)] = &[(6, 32), (6, 48)];
 

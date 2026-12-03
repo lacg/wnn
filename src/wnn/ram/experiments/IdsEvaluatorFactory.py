@@ -49,7 +49,8 @@ class IdsEvaluatorFactory:
 		strata_map = GraftStrataMap.load(g.strata_map, s.dataset_name, g.strata)
 		selector = SeparatingBitSelector(strata_map, dataset, SeparatingBitRule(g.bit_rule))
 		graft = FocusedGraft(strata_map.names, strata_map.anchor_bits(dataset.encoder), dataset.X_train.total_bits,
-			g.anchor_bits, GraftPool(g.pool), GraftReplaceRule(g.replace_rule), g.seed)
+			g.anchor_bits, GraftPool(g.pool), GraftReplaceRule(g.replace_rule), g.seed,
+			strata_map.quota_groups(dataset.encoder, g.feature_quota))
 		self._log(f"[GRAFT] {strata_map.provenance()} rule={g.bit_rule} search={g.search} select={g.select} "
 			f"fpr_margin={g.fpr_margin} {graft.provenance()}")
 		return graft, selector

@@ -63,7 +63,19 @@ class GraftStrategy:
 			self._all_pools = sel.pools(np.arange(self._ev.num_train_rows))
 			self._log(f"  [GRAFT] pools: {len(self._folds)} folds + full TRAIN in {time.time() - t0:.0f}s; full sizes "
 				f"{[len(p) for p in self._all_pools]}")
+			if self._graft.quota:
+				self._log(f"  [GRAFT] quota bits available per group (folds..., full TRAIN): {self.quota_available()}")
 		return self._fold_pools, self._all_pools
+
+	def quota_available(self) -> dict:
+		"""IDS-89 (b): {stratum: {feature: [per fold..., full TRAIN]}} — the group bits a quota draw
+		can take (a group with fewer than its n bits is drawn whole)."""
+		out = {}
+		for s, (name, quota) in enumerate(zip(self._s.strata, self._s.feature_quota or ())):
+			pools = [fp[s] for fp in self._fold_pools] + [self._all_pools[s]]
+			per_pool = [self._graft.quota_available(s, p) for p in pools]
+			out[name] = {f"{f}/{n}": [counts[i] for counts in per_pool] for i, (f, n) in enumerate(quota)}
+		return {k: v for k, v in out.items() if v}
 
 	# ------------------------------------------------------------------ optimize
 
@@ -259,6 +271,7 @@ class GraftStrategy:
 			"pools_all": {n: {"bits": sorted(int(b) for b in p), "size": len(p),
 				"hash_with_anchors": sel.pool_hash(set(p) | anchors)} for n, p in zip(self._s.strata, full)},
 			"fold_pool_sizes": [[len(p) for p in fp] for fp in folds], "graft": self._graft.provenance(),
+			**({"quota_available": self.quota_available()} if self._graft.quota else {}),
 			"sources": out_sources}
 
 	# ------------------------------------------------------------------ tracker + resume
