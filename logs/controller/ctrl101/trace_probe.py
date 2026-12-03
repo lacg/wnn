@@ -2,7 +2,7 @@
 
 Re-scores ONE unit through track.py's own score_wnn (the production scorer call, unchanged) with the ABI-79
 opt-in per-step trace (score_controllers_cpu track_trace_out / track_trace_eps; row layout =
-ram_controller.TRACK_TRACE_ROW, see controller/track_trace.rs). Gate: the traced episodes' crashed flags must
+ram_controller.TRACK_TRACE_ROW, see controller/track_trace.rs; 36 since ABI 81 — col 35 = att err appended). Gate: the traced episodes' crashed flags must
 equal the fail-probe dump of the same (controller, cell, T, unit).
 
   trace_probe.py <controller> --unit 99990127 --eps 0,5,6,1,2 [--T 15] [--cell nom] [--clamp]
@@ -15,7 +15,7 @@ import numpy as np
 import track as TK
 
 OUT = os.path.join(TK.DATA, "traceprobe")
-# row layout (controller/track_trace.rs, 35 floats)
+# row layout (controller/track_trace.rs; 35 floats on ABI 79-80, 36 since ABI 81: col 35 = att err rad)
 C_EP, C_K, C_T = 1, 2, 3
 C_X, C_Y, C_Z, C_VX, C_VY, C_VZ = 4, 5, 6, 7, 8, 9
 C_ZREF = 12

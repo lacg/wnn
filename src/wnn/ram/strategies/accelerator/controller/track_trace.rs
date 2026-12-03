@@ -7,6 +7,17 @@
 //! One row per PHYSICAL step (every sim.step, not every action_repeat decision), taken at the
 //! same post-step instant the tracking sink samples (TrackEpisode::sample), so the e columns are
 //! the sink's operands bit for bit and Σ‖e‖² / the crash step recompute exactly from the rows.
+//!
+//! TWO TASKS (ABI 81, CTRL-103 hold fails):
+//!   * TRACKING (track=… armed): the rows recompute the 7-float tracking sink exactly
+//!     (ctrl101_track_trace_tests).
+//!   * HOLD (track=None, translation=True): the reference is the hold setpoint — x_ref = y_ref
+//!     = 0 (the hold target is the ORIGIN; episodes start displaced at init_x/init_y), z_ref =
+//!     the target altitude — and e = (−x, −y, target_z − z), exactly the operands of the
+//!     scorer's pos_err / hold-window columns. Cols 33/34 take HOLD meanings (below), and the
+//!     rows recompute each traced episode's err / steady / hold-window pos / stable verdict —
+//!     and, with every episode traced, the aggregate row's — bit for bit
+//!     (ctrl103_hold_trace_tests).
 
 use crate::controller::{AttitudeSim, WnnController};
 
@@ -30,12 +41,25 @@ use crate::controller::{AttitudeSim, WnnController};
 ///                  shaped under alt_integral; measured target − z otherwise)
 /// 32 z_meas   — the MEASURED altitude the student read this step (= z_true pre-step without a
 ///               position sensor)
-/// 33 in_window — 1 when this step is inside the metric window W (k > w0)
-/// 34 crashed  — 1 once the episode has crashed (D7 at this or an earlier step), else 0
+/// 33 in_window — TRACKING: 1 when this step is inside the metric window W (k > w0).
+///               HOLD: 1 when this step is inside the scorer's steady / hold window, i.e.
+///               k − 1 >= tail_start = ceil(0.8·steps) — the rows behind `steady` (row 5)
+///               and the hold-window pos / |dz| columns (rows 17, 18).
+/// 34 crashed  — TRACKING: 1 once the episode has crashed (D7 at this or an earlier step).
+///               HOLD: the episode's scorer verdict NOT STABLE, the same value on every row of
+///               the episode (backfilled when it ends): 1 ⇔ the episode diverged
+///               (sim.is_unstable: |ω| > 50 rad/s or a non-finite state — the rows then stop
+///               short of `steps`) OR its whole-episode mean attitude error (mean of col 35)
+///               > 5°. stable_rate (row 2) = 1 − mean over episodes of col 34.
+/// 35 att_err  — (ABI 81) the scorer's per-step attitude error (rad; att_ref.error — the G5
+///               tilt reference when armed, level otherwise): the operand of err / steady /
+///               the hold stable verdict.
 ///
-/// A sim-instability crash ends the episode BEFORE its step: the last row then has crashed = 0
-/// and k = the sink's crash step (rows stop short of `steps`).
-pub(crate) const TRACE_ROW: usize = 35;
+/// A sim-instability crash ends the episode BEFORE its step: the rows stop short of `steps`
+/// (TRACKING: the last row has crashed = 0 and k = the sink's crash step).
+///
+/// ABI 81: 35 → 36 (col 35 appended; cols 0..=34 unchanged on tracking).
+pub(crate) const TRACE_ROW: usize = 36;
 
 /// Most episodes one call may trace (bounds the per-controller buffer: 32 × steps × 35 f64).
 pub(crate) const TRACE_MAX_EPS: usize = 32;
@@ -87,16 +111,17 @@ impl TrackTrace
 	}
 
 	/// The trace kwargs travel together: a sink without episodes (or the reverse) is a typo, and
-	/// a trace without a reference has nothing to trace.
-	pub(crate) fn require_pair(track_on: bool, out_asked: bool, eps_given: bool, site: &str) -> Result<(), String>
+	/// a trace needs the translation plant (no position, nothing to trace). ABI 81: tracking OR
+	/// hold — the hold setpoint is the reference when no track is armed.
+	pub(crate) fn require_pair(translation: bool, out_asked: bool, eps_given: bool, site: &str) -> Result<(), String>
 	{
 		if out_asked != eps_given
 		{
 			return Err(format!("{site}: track_trace_out and track_trace_eps go together (got out={out_asked}, eps={eps_given})"));
 		}
-		if out_asked && !track_on
+		if out_asked && !translation
 		{
-			return Err(format!("{site}: track_trace_out needs track (and translation): there is no reference to trace"));
+			return Err(format!("{site}: track_trace_out needs translation=True: there is no position to trace"));
 		}
 		Ok(())
 	}
@@ -106,9 +131,25 @@ impl TrackTrace
 		self.eps.contains(&ep)
 	}
 
-	/// Record the post-step row (call right after the sink's sample for this step).
+	/// Rows recorded so far (a HOLD episode's first row index, for `flag_from`).
+	pub(crate) fn len_rows(&self) -> usize
+	{
+		self.rows.len() / TRACE_ROW
+	}
+
+	/// HOLD: write the episode's NOT-STABLE verdict into col 34 of every row from `first_row`
+	/// on (= that episode's rows: episodes are traced one after another).
+	pub(crate) fn flag_from(&mut self, first_row: usize, not_stable: bool)
+	{
+		for r in self.rows[first_row * TRACE_ROW..].chunks_mut(TRACE_ROW)
+		{
+			r[34] = not_stable as u8 as f64;
+		}
+	}
+
+	/// Record the post-step row (call right after the scorer's sample for this step).
 	#[allow(clippy::too_many_arguments)]
-	pub(crate) fn push(&mut self, ep: usize, k: usize, dt: f32, sim: &AttitudeSim, c: &WnnController, target_z: f32, e: [f64; 3], pwm: &[f32], pre: TracePre, in_window: bool, crashed: bool)
+	pub(crate) fn push(&mut self, ep: usize, k: usize, dt: f32, sim: &AttitudeSim, c: &WnnController, target_z: f32, e: [f64; 3], pwm: &[f32], pre: TracePre, in_window: bool, crashed: bool, att_err: f32)
 	{
 		let [x, y, z, vx, vy, vz] = sim.pos_truth();
 		let p = sim.reference().map_or([0.0f32; 2], |(t, row)| t.p_ref(row));
@@ -152,6 +193,7 @@ impl TrackTrace
 			pre.z_meas as f64,
 			in_window as u8 as f64,
 			crashed as u8 as f64,
+			att_err as f64,
 		];
 		self.rows.extend_from_slice(&row);
 	}

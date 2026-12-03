@@ -453,7 +453,10 @@ pub(crate) fn rollout_one_core(
 		// CTRL-101: this episode's tracking record (None on the hold task).
 		let mut trk = stage1.and_then(|s| s.track.as_ref()).map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
 		// CTRL-101 (ABI 79): trace THIS episode? (false whenever no trace was asked for.)
-		let trace_ep = trk.is_some() && track_trace.as_ref().is_some_and(|tr| tr.wants(ep));
+		// ABI 81: tracking OR hold — only the translation plant (stage1) has a position.
+		let trace_ep = stage1.is_some() && track_trace.as_ref().is_some_and(|tr| tr.wants(ep));
+		// ABI 81 HOLD: this episode's first trace row (col 34 is backfilled from it at the end).
+		let trace_first_row = track_trace.as_ref().map_or(0, |tr| tr.len_rows());
 		let mut trace_pre = crate::track_trace::TracePre { alt_err_obs: f32::NAN, z_meas: f32::NAN };
 		for _t in 0..steps
 		{
@@ -661,8 +664,19 @@ pub(crate) fn rollout_one_core(
 					{
 						if let Some(tr) = track_trace.as_deref_mut()
 						{
-							tr.push(ep, _t + 1, dt, &sim, c, s1.target_altitude, d, &pwm, trace_pre, _t + 1 > *w0, te.crashed);
+							tr.push(ep, _t + 1, dt, &sim, c, s1.target_altitude, d, &pwm, trace_pre, _t + 1 > *w0, te.crashed, err);
 						}
+					}
+				}
+				else if trace_ep
+				{
+					// ABI 81 HOLD: reference = the hold setpoint (origin, target altitude); e = the
+					// pos3d operands below; window = the steady / hold window; col 34 is a
+					// placeholder here, backfilled with the episode's stable verdict at its end.
+					if let Some(tr) = track_trace.as_deref_mut()
+					{
+						let d = [-(hx as f64), -(hy as f64), ae];
+						tr.push(ep, _t + 1, dt, &sim, c, s1.target_altitude, d, &pwm, trace_pre, _t >= tail_start, false, err);
 					}
 				}
 				let pos3d = ((hx * hx + hy * hy) as f64 + ae * ae).sqrt();
@@ -809,9 +823,18 @@ pub(crate) fn rollout_one_core(
 		sum_itae += ep_itae;
 		sum_iae += ep_iae;
 		sum_ise += ep_ise;
-		if !diverged && mean_err <= stable_thresh_rad
+		let ep_stable = !diverged && mean_err <= stable_thresh_rad;
+		if ep_stable
 		{
 			n_stable += 1;
+		}
+		// ABI 81 HOLD trace: col 34 = this episode's NOT-STABLE verdict on all its rows.
+		if trace_ep && trk.is_none()
+		{
+			if let Some(tr) = track_trace.as_deref_mut()
+			{
+				tr.flag_from(trace_first_row, !ep_stable);
+			}
 		}
 		if let Some(sink) = trace.as_deref_mut()
 		{
@@ -975,10 +998,12 @@ pub(crate) fn rollout_one_core(
 	// track_out (opt-in, needs track): per controller, per episode, the 7-float tracking sink
 	// [Σ‖e‖², Σ‖e_xy‖², Σ‖e_xy‖, max‖e‖, crashed, crash step (−1 none), n_W] appended.
 	track = None, track_out = None,
-	// CTRL-101 (ABI 79), OPT-IN, needs track: a per-PHYSICAL-step diagnostic trace of the
+	// CTRL-101 (ABI 79), OPT-IN, needs translation: a per-PHYSICAL-step diagnostic trace of the
 	// episodes listed in track_trace_eps (1..=32 indices), for EVERY controller in the call —
-	// track_trace.rs TRACE_ROW (35) floats per row, rows appended flat in (controller, episode,
-	// step) order; each row carries its controller / episode / step. Both None ⇒ nothing built.
+	// track_trace.rs TRACE_ROW (36 since ABI 81) floats per row, rows appended flat in
+	// (controller, episode, step) order; each row carries its controller / episode / step. ABI
+	// 81: also on HOLD (track=None) — reference = the hold setpoint, cols 33/34 = steady window /
+	// the episode's not-stable verdict (track_trace.rs). Both None ⇒ nothing built.
 	track_trace_out = None, track_trace_eps = None,
 ))]
 #[allow(clippy::too_many_arguments)]
@@ -1260,7 +1285,7 @@ pub fn score_controllers_cpu(
 	crate::stage1::require_track_for_out(track.is_some() && translation, track_out.is_some(), "score_controllers_cpu").map_err(verr)?;
 	let want_track = track_out.is_some();
 	let mut track_rows: Vec<f64> = Vec::new();
-	crate::track_trace::TrackTrace::require_pair(track.is_some() && translation, track_trace_out.is_some(), track_trace_eps.is_some(), "score_controllers_cpu").map_err(verr)?;
+	crate::track_trace::TrackTrace::require_pair(translation, track_trace_out.is_some(), track_trace_eps.is_some(), "score_controllers_cpu").map_err(verr)?;
 	if let Some(eps) = track_trace_eps.as_deref()
 	{
 		crate::track_trace::TrackTrace::validate_eps(eps, num_episodes, "score_controllers_cpu").map_err(verr)?;

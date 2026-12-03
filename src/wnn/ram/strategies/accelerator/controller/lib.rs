@@ -155,6 +155,8 @@ mod ctrl103_alt_integral_sensor_tests; // ABI 80: alt_integral x pos_sensor — 
 #[cfg(test)]
 mod ctrl103_flag_off_pins; // ABI 80: the alt_integral x pos_sensor fixture family + the ABI-79 flag-off pins (captured on a24a5c91)
 #[cfg(test)]
+mod ctrl103_hold_trace_tests; // ABI 81: the trace on HOLD scoring — inert (row bit for bit + ABI-79 pin), rows recompute err/steady/pos/stable, guard
+#[cfg(test)]
 mod ctrl46_tests; // CTRL-46 (ABI 46): vote write rule (CPU/GPU, order independence) + estimate-built labels
 #[cfg(test)]
 mod init_vxy_tests; // ABI 48: training-only initial horizontal velocity (draw order, validation)
@@ -843,7 +845,16 @@ mod metal_controller;
 ///   `alt_err` observation on its MEASURED z / vz (pos_obs — the scorers' expression). No sensor
 ///   ⇒ the two coincide bit for bit; integrator off ⇒ the ABI-75 sensor expression. Scorers
 ///   unchanged. Pinned by ctrl103_alt_integral_sensor_tests.
-pub const ABI_VERSION: u32 = 80;
+/// - 81 (03/12/2026, Luiz, CTRL-103 hold-fail diagnosis; default = ABI 80 bit-identical): the
+///   ABI-79 trace (score_controllers_cpu track_trace_out / track_trace_eps) also runs on HOLD
+///   scoring (track=None, translation=True) — the guard now needs translation, not track.
+///   Hold rows: reference = the hold setpoint (x_ref = y_ref = 0, z_ref = target altitude),
+///   e = (−x, −y, target_z − z) = the pos_err operands; col 33 = inside the steady / hold window
+///   (k − 1 >= ceil(0.8·steps)); col 34 = the episode's NOT-STABLE verdict (diverged OR
+///   whole-episode mean att err > 5°) on every row of the episode. TRACK_TRACE_ROW 35 → 36:
+///   col 35 = the scorer's per-step attitude error (rad), on tracking AND hold (cols 0..=34 of
+///   tracking rows unchanged). Trace off ⇒ rows unchanged. Pinned by ctrl103_hold_trace_tests.
+pub const ABI_VERSION: u32 = 81;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

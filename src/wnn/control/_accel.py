@@ -262,7 +262,11 @@ import os
 # pos_sensor — the trainer runs the teacher's altitude integrator on the truth and the student's
 # on its sensed z (episode_regime::AltitudeSensing); EpisodeConfig.pos_sensor_kwargs no longer
 # refuses the combination.
-EXPECTED_ABI = 80
+# ABI 81 (03/12/2026, Luiz, CTRL-103 hold-fail diagnosis; trace off = ABI 80 bit-identical): the
+# ABI-79 trace also runs on HOLD scoring (track=None, translation=True): reference = the hold
+# setpoint, col 33 = steady/hold window, col 34 = the episode's NOT-STABLE verdict; TRACK_TRACE_ROW
+# 35 -> 36 (col 35 = the scorer's per-step attitude error, rad; tracking cols 0..34 unchanged).
+EXPECTED_ABI = 81
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

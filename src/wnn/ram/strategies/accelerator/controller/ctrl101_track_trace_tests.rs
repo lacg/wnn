@@ -6,7 +6,7 @@
 //!   (b) RECOMPUTE: from a traced episode's rows alone, Σ‖e‖², Σ‖e_xy‖², Σ‖e_xy‖, max‖e‖, n_W,
 //!       the crash flag and the crash step equal that episode's sink row — bit for bit (the e
 //!       columns are the sink's own operands, summed in the sink's order);
-//!   (c) the kwarg guards (pair, needs track, episode bounds / duplicates / cap).
+//!   (c) the kwarg guards (pair, needs translation (ABI 81), episode bounds / duplicates / cap).
 
 use crate::abi38_pins::{ics, DT, EPS};
 use crate::controller::WnnController;
@@ -159,7 +159,7 @@ fn track_trace_kwarg_guards()
 	assert!(TrackTrace::require_pair(false, false, false, s).is_ok());
 	assert!(TrackTrace::require_pair(true, true, false, s).is_err());
 	assert!(TrackTrace::require_pair(true, false, true, s).is_err());
-	assert!(TrackTrace::require_pair(false, true, true, s).is_err_and(|e| e.contains("needs track")));
+	assert!(TrackTrace::require_pair(false, true, true, s).is_err_and(|e| e.contains("needs translation")));
 	assert!(TrackTrace::validate_eps(&[0, 3], 4, s).is_ok());
 	assert!(TrackTrace::validate_eps(&[], 4, s).is_err());
 	assert!(TrackTrace::validate_eps(&[4], 4, s).is_err());
