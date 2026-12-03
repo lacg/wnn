@@ -358,6 +358,9 @@ EXTRA_WNN = {
 	# ar (the observability ablation). Read on the tracking all-in (ctrl101/track.py) AND the 10 s hold all-in here.
 	"l2bnmp_mocap_tr": "C-S2-d_wposx2_a78_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_tr_full_s{s}",
 	"l2bnmp_mocap_trna": "C-S2-d_wposx2_a78_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trna_full_s{s}",
+	# CTRL-103 (prereg docs/ctrl103_tr_alt_integral_prereg.md, controller ABI 80): TR + --alt-integral pole3 (the L3
+	# altitude integrator in the label, the rivals and the student's alt_err), paired by seed with l2bnmp_mocap_tr sN.
+	"l2bnmp_mocap_tri": "C-S2-d_wposx2_a80_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_tri_full_s{s}",
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).

@@ -110,6 +110,12 @@ def _asym_report(eps):
 		row = " | ".join(f"{b}: n {len(v)} xy {sum(x for x, _ in v) / len(v):.3f} z {sum(z for _, z in v) / len(v):.3f}"
 		                 for b, v in sorted(g.items()) if v)
 		print(f"  H1 {'crashed ' if crashed else 'survivors'} (RMS to crash, m) {row}")
+	# CTRL-103 M2: the vertical share of the crashes (rmse_z > rmse_xy up to the crash), overall and on strong units.
+	cz = [e for e in eps if e["crashed"] and e["rmse_z"] is not None]
+	zd = [e for e in cz if e["rmse_z"] > e["rmse_xy"]]
+	st = [e for e in cz if band(A[e["unit"]]) == "strong>=1.05"]
+	print(f"  H1 z-share crashed: z-dominated {len(zd)}/{len(cz)} · on strong units {len(st)}/{len(cz)} "
+	      f"(z-dominated there {sum(1 for e in st if e['rmse_z'] > e['rmse_xy'])})")
 
 
 def main():

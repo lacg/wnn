@@ -562,7 +562,8 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 	"""'<cell>' or '<cell>+pos-<pos>-<hash>' of the track.py caches (ctrl83/cells.pos_sensor_tag); one hash only."""
 	if not pos:
 		return cell
-	hs = {p.name.split("__track_")[1].split("_fig8_")[0] for p in TRACK_DATA.glob(f"*__track_{cell}+pos-{pos}-*_fig8_T*.json")} if TRACK_DATA.exists() else set()
+	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor).
+	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0] for p in TRACK_DATA.glob(f"*__track_{cell}+pos-{pos}-*_fig8_T*.json")} if TRACK_DATA.exists() else set()
 	if len(hs) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' track caches %s (an edited preset?) — keep one" % (len(hs), pos, sorted(hs)))
 	return hs.pop() if hs else f"{cell}+pos-{pos}-none"
@@ -597,6 +598,11 @@ def main_track(a):
 		rows += [[p.name.split("__")[0] + (f" (tilt clamp {p.stem.rsplit('__clamp', 1)[1]}°)" if "__clamp" in p.name else "")]
 		         + _track_cells(json.loads(p.read_text())) for p in wnn]
 		rows += [[lab] + _track_cells(_track_cache(k, sfx, t)) for k, lab in TRACK_RIVALS]
+		# CTRL-103: the rival rows re-scored with the L3 altitude integrator (track.py --alt-integral; context only,
+		# shown beside the unchanged rows when cached).
+		for ai in ("pole3", "pi"):
+			rows += [[f"{lab} [alt-integral {ai}]"] + _track_cells(_track_cache(k, f"{sfx}+ai-{ai}", t))
+			         for k, lab in [("mpcofB", "row B88 (MPCOF tuned)")] + list(TRACK_RIVALS) if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
 		rows.append(["MLP (CTRL-84 recipe + tracking inputs): later"] + ["–"] * len(TRACK_COLS))
 		print(f"\nT = {t:g} s ({sfx})")
 		print(render_box(["controller", *TRACK_COLS], rows, []))

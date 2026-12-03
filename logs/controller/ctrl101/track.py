@@ -20,8 +20,13 @@ the EXACT thrust-vector map). A WNN's own tilt-reference law keeps its genome's 
 --track-tilt-clamp-deg D overrides it at test time (wnn.control.tracking.tilt_clamp_override): the T0 control (a
 hold genome, 30°) is read with --track-tilt-clamp-deg 40 so every tracking row shares 40° except the firmware PID
 (as-is, ±20°, Phase B). The override is recorded in the cache (student_tilt_clamp) and in its file name (__clampD).
-Cache: data/<k>__track_<cell>[+pos-<spec>-<hash>]_fig8_T<T>[__clampD].json (the sensor = ALLIN_POS_SENSOR). Gate: row A of the cargo probe == this script's mpcofA
+Cache: data/<k>__track_<cell>[+pos-<spec>-<hash>][+ai-<mode>]_fig8_T<T>[__clampD].json (the sensor = ALLIN_POS_SENSOR). Gate: row A of the cargo probe == this script's mpcofA
 (RMSE3 to 1e-4 m, fails equal) when that cache exists.
+
+CTRL-103 (docs/ctrl103_tr_alt_integral_prereg.md): --alt-integral {pi,pole3} re-scores a RIVAL row (mpcofA / pid /
+lqi) with the L3 altitude integrator in its altitude law (EpisodeConfig.alt_integral, report-only context rows,
+'+ai-<mode>' in the cache name). Off (default) = the CTRL-101 behaviour, byte-identical cache names. A WNN row carries
+its run's own setting (its argv); row B (mpcofB, the cargo probe) is refused until the probe fixture carries it.
 """
 import argparse, dataclasses as dc, json, math, os, re, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,11 +46,12 @@ def scored_units():
 	return S.UNITS[:SMOKE_UNITS] if SMOKE_UNITS else S.UNITS
 
 
-def base(k, cell, t, clamp=None):
+def base(k, cell, t, clamp=None, ai="off"):
 	"""Cache stem. The scoring position sensor (ALLIN_POS_SENSOR, cells.pos_sensor_tag: '+pos-mocap-<hash>', '' for
 	the truth) is part of the name, as in ctrl83/allin.py: a mocap read and a truth read never share a cache."""
 	import cells as C
-	return os.path.join(DATA, f"{k}__track_{cell}{C.pos_sensor_tag()}_fig8_T{t:g}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
+	aitag = "" if ai == "off" else f"+ai-{ai}"
+	return os.path.join(DATA, f"{k}__track_{cell}{C.pos_sensor_tag()}{aitag}_fig8_T{t:g}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
 
 
 def track_ec(ec0, cell, t, laps):
@@ -114,11 +120,13 @@ def _unit_sink(call, unit, episodes, steps):
 	return list(call.sink)
 
 
-def score_rival(k, cell, t, laps):
+def score_rival(k, cell, t, laps, ai="off"):
 	import score_cell as S, cells as C
 	from wnn.control import classical_baseline as CB
 	tag, _, a, ec0 = S.load_run("l2bnm_s1")
 	ec, steps = track_ec(ec0, cell, t, laps)
+	if ai != "off":
+		ec = dc.replace(ec, alt_integral=ai)   # CTRL-103: the rival's altitude law carries the L3 integrator
 	_, tid, hold, est, label = {r[0]: r for r in C.RIVALS}[k]
 	hold = int(a.action_repeat) if hold is None else hold
 	units, metrics = [], []
@@ -180,11 +188,15 @@ def summary(k, tag, cell, t, units, metrics, laps):
 	            **s, err=float(np.mean(errs)), steady=float(np.mean(steadys)), abi=int(__import__("ram_controller").ABI_VERSION))
 
 
-def score(k, cell, t, laps, clamp=None):
+def score(k, cell, t, laps, clamp=None, ai="off"):
 	import cells as C
 	if clamp is not None and not C.is_wnn(k):
 		sys.exit(f"--track-tilt-clamp-deg is a WNN (student tilt law) override; {k} already flies the {TILT_DEG:g}° clamp")
-	out = base(k, cell, t, clamp) + ".json"
+	if ai != "off" and C.is_wnn(k):
+		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
+	if ai != "off" and k == "mpcofB":
+		sys.exit("--alt-integral on row B: the cargo probe fixture does not carry alt_integral yet (CTRL-103 ABI-80 package item)")
+	out = base(k, cell, t, clamp, ai) + ".json"
 	if os.path.exists(out):
 		return
 	t0 = time.time()
@@ -193,13 +205,15 @@ def score(k, cell, t, laps, clamp=None):
 		s = dict(controller=k, tag=None, experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps, units=35,
 		         **rows["B88"], rows=rows, gate=_gate_row_a(cell, t, rows["A"]), abi=int(__import__("ram_controller").ABI_VERSION))
 	else:
-		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp) if C.is_wnn(k) else score_rival(k, cell, t, laps)
+		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp) if C.is_wnn(k) else score_rival(k, cell, t, laps, ai)
 		s = summary(k, tag, cell, t, units, metrics, laps)
 		s["student_tilt_clamp"] = prov or ("genome's own" if C.is_wnn(k) else f"{TILT_DEG:g}deg (rival law)")
+		if ai != "off":
+			s["alt_integral"] = ai
 	s["wall_s"] = round(time.time() - t0, 1)
 	json.dump(s, open(out + ".tmp", "w"), indent=1)
 	os.replace(out + ".tmp", out)
-	print(f"[track] {k:10s} {cell} T={t:g} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
+	print(f"[track] {k + ('' if ai == 'off' else '+ai-' + ai):10s} {cell} T={t:g} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
 	      f"max {s.get('max3', float('nan')):.4f} fails {s['fails']}/{s['episodes']} | {s['wall_s']}s", flush=True)
 
 
@@ -226,13 +240,15 @@ def main():
 	ap.add_argument("--track-tilt-clamp-deg", type=float, default=None,
 	                help="test-time override of a WNN's tilt-reference clamp (default: the genome's own); the T0 control "
 	                     "is read with 40 so every tracking row shares the 40° clamp (Amendment 2)")
+	ap.add_argument("--alt-integral", choices=("off", "pi", "pole3"), default="off",
+	                help="CTRL-103: re-score a RIVAL row with the L3 altitude integrator (report-only; '+ai-<mode>' cache)")
 	o = ap.parse_args()
 	os.makedirs(DATA, exist_ok=True)
 	periods = [float(x) for x in o.T.split(",")]
 	ks = o.what if o.cmd == "score" else o.controllers.split(",")
 	for k in ks:
 		for t in periods:
-			score(k, o.cell, t, o.laps, o.track_tilt_clamp_deg)
+			score(k, o.cell, t, o.laps, o.track_tilt_clamp_deg, o.alt_integral)
 
 
 if __name__ == "__main__":
