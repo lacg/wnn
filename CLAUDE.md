@@ -18,6 +18,7 @@ main is the public face of the repo and must never be stale.
 - At minimum, before a session ends, main must contain all completed, test-passing work. It must never fall more than one day or one completed story behind.
 - When a headline result, the architecture or the paper status changes, update README.md in the same commit.
 - Never commit personal or employer-related docs (travel, budgets, emails, HR). Keep them outside the repo or gitignored.
+- **No stale branches or worktrees, ever (applies retroactively; cleanup WNN-5, 03/12/2026).** Every branch is either useful, so merge it into main, or not, so delete it, both locally and on GitHub. Nothing is "parked". When a branch is merged or abandoned, delete it and remove its worktree in the same session, detached worktrees included. A closed probe's results (docs/logs) go into main before its code branch is deleted. The only branches that may exist are main, the integration branch and in-flight work with a named Plane story.
 
 ### Memory Mode: QUAD_WEIGHTED Always
 **The default memory mode is QUAD_WEIGHTED (mode=2). NEVER use TERNARY mode.**
