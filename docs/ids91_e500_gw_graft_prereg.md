@@ -151,6 +151,11 @@ modes after the refit (Luiz 22/11). The E500 hosts' GA used 5-fold CV on TRAIN (
 
 ## 9. Open items for Luiz
 
+**Decided by Luiz 03/12/2026 ~16:10 EST:** (1) AB500 primary, GW500 information only; (2) fly the 3 tuning hosts
+(7639-7641) first, decide on fresh E500 hosts after; (3) q ladder verbatim; (4) queue after host r20426 (flow 7684).
+(5) still open: the Plane story must be created FIRST and its real id replaces "IDS-91" everywhere (Luiz: no
+placeholders). Status stays DRAFT until then.
+
 1. **Arms**: AB500 primary + GW500 secondary (recommended), or AB500 only.
 2. **n**: accept that n = 3 (tuning seeds) can only EXTEND, with fresh E500 hosts at r20424/25 (~45 h of worker
    time) as the path to a decision; or accept a "Luiz decides" read at n = 3.
