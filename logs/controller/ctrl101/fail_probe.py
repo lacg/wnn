@@ -69,6 +69,8 @@ def report(k, cell, t, vs):
 	for x in tc:
 		w[when_bin(x, ramp, T, laps)] += 1
 	print("  WHEN  " + "  ".join(f"{b} {w[b]}" for b in order) + f"   (crash t median {sorted(tc)[len(tc)//2]:.2f} s)" if tc else "  WHEN  -")
+	# CTRL-106 M: the crash-time split of the two climb kinds (docs/ctrl101_fail_probe_findings.md): launch < 2 s, drift >= 2 s.
+	print(f"  SPLIT launch(t<2s) {sum(x < 2.0 for x in tc)} · drift(t>=2s) {sum(x >= 2.0 for x in tc)}")
 	ph = [0] * 8
 	for x in tc:
 		if x >= ramp:   # reference time s = t - ramp/2 after the smoothstep ramp (design §1.1)

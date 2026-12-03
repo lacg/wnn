@@ -16,15 +16,19 @@ CURRENT_SEEDS="1-3"
 # tracking read (R1, THE decision) is appended after it. Previous block (CTRL-102, closed 02/12): base a75 | h2 control | h10.
 # LIVE since 02/12 20:51 EST: CTRL-103 TRI = TR + --alt-integral pole3 (prereg docs/ctrl103_tr_alt_integral_prereg.md,
 # FROZEN a24a5c91; controller ABI 80; driver logs/controller/ctrl103/queue_tri.sh, 'C103Q' lines). Pair = TRI sN vs TR sN.
+# READY 03/12 (not flying until Luiz freezes + go): CTRL-106 TRP = TR + --alt-integral pi (prereg
+# docs/ctrl106_tr_alt_integral_pi_prereg.md; controller ABI 81; driver logs/controller/ctrl106/queue_trp.sh, 'C106Q' lines).
+# Pair = TRP sN vs TR sN; TRP vs TRI = secondary.
 CURRENT_ARMS=(
 	--arm 'T0 base (hold)=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
 	--arm 'TR=_a78_.*_gt_l2bnmp_mocap_tr_full_s{s}$'
 	--arm 'TRI=_a80_.*_gt_l2bnmp_mocap_tri_full_s{s}$'
+	--arm 'TRP=_a8[0-9]_.*_gt_l2bnmp_mocap_trp_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
 		python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-			--focus 'TR,TRI'
+			--focus 'TR,TRI,TRP'
 		echo
 		exec python3 scripts/ctrl_seed_table.py --experiment track "$@" ;;
 esac

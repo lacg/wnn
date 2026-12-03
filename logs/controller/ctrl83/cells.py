@@ -361,6 +361,9 @@ EXTRA_WNN = {
 	# CTRL-103 (prereg docs/ctrl103_tr_alt_integral_prereg.md, controller ABI 80): TR + --alt-integral pole3 (the L3
 	# altitude integrator in the label, the rivals and the student's alt_err), paired by seed with l2bnmp_mocap_tr sN.
 	"l2bnmp_mocap_tri": "C-S2-d_wposx2_a80_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_tri_full_s{s}",
+	# CTRL-106 (prereg docs/ctrl106_tr_alt_integral_pi_prereg.md, controller ABI 81): TR + --alt-integral pi (PD poles
+	# kept, k_i = omega^3/4 only), paired by seed with l2bnmp_mocap_tr sN; TRI (pole3) is the secondary comparison.
+	"l2bnmp_mocap_trp": "C-S2-d_wposx2_a81_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trp_full_s{s}",
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
