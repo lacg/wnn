@@ -87,3 +87,20 @@ unit 99990133 (thrust factor 0.97, zero crashes) eps 0-3. e = ref − p, so e_z 
 - Why the hold read never saw it: the hold all-in counts only ATTITUDE instability as a fail; a 1 m altitude excursion
   is a pos number, not a fail. The 3-D 1 m tracking crash line exposes it. (To check on the hold read: z excursions
   on strong units for T0.)
+
+## CTRL-103 TRI hover fails (03/12/2026, controller ABI 81 hold trace; logs/controller/ctrl103/hold_trace.py)
+
+Hold fail = diverged OR mean attitude error over the episode > 5° (cpu_score rollout_one_core; position plays no part).
+Gate: the trace's recomputed verdict == the cached all-in fails for the unit (s2 u99990123: 4 == 4; s1: 3 == 3).
+(ABI-81 col 34 — the hold verdict flag — does not fill on the long_score path: 0 vs 4. Open bug, verdict recomputed.)
+
+- **All fails start in the first ~0.3–0.7 s.** pole3 feeds the student ≈ 3× the raw altitude error (t=0, s2 ep81:
+  raw −0.176 m, fed −0.529). The student swings the collective hard (T −0.20 → +0.22 by 0.7 s, pwm mean 0.53 → 0.90,
+  altitude overshoot −0.17 → +0.36 m). Near motor saturation the attitude loses authority: tilt 23° at 0.7 s, a flip
+  (≈180°) by 1.0 s. TR, fed the raw error, on the SAME episodes: T within ±0.14, pwm ≈ 0.73, peak attitude 9° at
+  0.1 s, recovered.
+- s2 u123: 4/4 fails are flips (max attitude ≈ 180°); s1 u123: 1 flip + 2 near-misses (peak 56–58° at ~0.35 s,
+  recovered to 0.6–1.2°, mean 5.04° / 5.01° — just over the 5° line).
+- Mechanism: the pole3 stiffening (×3 proportional on altitude) + collective saturation → loss of attitude
+  authority during the initial transient. Not integrator windup (the integral is small that early; the huge
+  alt_err values come after the flip).
