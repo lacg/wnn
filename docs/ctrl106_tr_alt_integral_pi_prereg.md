@@ -69,7 +69,7 @@ I; resolution near e = 0 may coarsen (pole3 had the same issue at 3×). This is 
 
 | arm | what it tests | recipe | tag / scorer id |
 |---|---|---|---|
-| **TRP** | does the slow altitude integrator keep the drift-climb fix without pole3's early collective over-reaction (hold fails back to 0) | the flown a78 `l2bnmp_mocap_tr_full_sN` argv (deduped by `ctrl48/rebuild_argv.py argv`), save paths renamed to `_a81_…_mocap_trp_full_sN`, + `--alt-integral pi` | `C-S2-d_wposx2_a81_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trp_full_sN` / `l2bnmp_mocap_trp_sN` |
+| **TRP** | does the slow altitude integrator keep the drift-climb fix without pole3's early collective over-reaction (hold fails back to 0) | the flown a78 `l2bnmp_mocap_tr_full_sN` argv (deduped by `ctrl48/rebuild_argv.py argv`), save paths renamed to `_a82_…_mocap_trp_full_sN`, + `--alt-integral pi` | `C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trp_full_sN` / `l2bnmp_mocap_trp_sN` |
 | TR (control, NOT re-flown) | the pairing partner (primary) | flown a78 | `…_a78_…_mocap_tr_full_sN` / `l2bnmp_mocap_tr_sN` |
 | TRI (NOT re-flown) | the secondary comparison (what pi gives up vs pole3) | flown a80 (CTRL-103) | `…_a80_…_mocap_tri_full_sN` / `l2bnmp_mocap_tri_sN` |
 
@@ -237,7 +237,7 @@ All 3 argv validated against the flown TR sN AND the flown TRI sN:
 - `ALT pi | PSK ok` (the ABI-80 trainer accepts the integrator with the mocap sensor); same tracking token
   `rows:ev+ar`, tilt 40, HOLD-REF zero, ctbr, AR 10, 5 folds, 35 units, val 20 p99, the privileged teacher, `MOCAP=1`.
 - TR + TRI tracking / hold caches, their fail-probe dumps and the hover-base caches are present; `cells.py` maps
-  `l2bnmp_mocap_trp_sN` → the a81 tag. ABI installed `81 81`.
+  `l2bnmp_mocap_trp_sN` → the a82 tag. ABI installed `82 82`.
 - `DRY OK (C106Q): 3 runs validated …, ~3.75 h of training; caches present (tag +pos-mocap-087307d6)`.
 - The two DRY warnings (each would abort a live run): not FROZEN; code root is the worktree (branch not yet merged
   into the main checkout). No uncommitted-edit warning.

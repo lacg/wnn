@@ -9,7 +9,7 @@
 #   a live start refuses C106Q_CODE != ROOT.
 #
 #   TRP = the FLOWN a78 l2bnmp_mocap_tr_full_sN argv (deduped by ctrl48/rebuild_argv.py) with the two save paths renamed
-#         _a78_..._mocap_tr_full_sN -> _a81_..._mocap_trp_full_sN, + '--alt-integral pi' (ONE new token pair).
+#         _a78_..._mocap_tr_full_sN -> _a82_..._mocap_trp_full_sN, + '--alt-integral pi' (ONE new token pair).
 #         Paired by seed with TR sN (the a78 runs; ABI 81 is flag-off identical to 80 by the C103H gate, 80 to 79/78 by
 #         the C103 gate -> prereg §Lineage). Secondary: TRI sN (the a80 pole3 runs) — the driver also checks that TRP
 #         resolves like the flown TRI sN beyond alt_integral + the save paths (same recipe, only the mode differs).
@@ -33,7 +33,7 @@ SAVE=logs/controller/ctrl48
 L=$SAVE
 RUNS=$L/runs.log
 VENV=/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv
-ABI=81
+ABI=82
 QUEUE=${C106Q_QUEUE:-trp:1 trp:2 trp:3}
 DRY=${C106Q_DRY:-0}
 CTL=$ROOT/logs/controller/ctrl106
