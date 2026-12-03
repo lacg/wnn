@@ -607,6 +607,19 @@ def _track_seed_row(label: str, per_seed: dict, seeds: list) -> list:
 	return [label] + [" | ".join(c[i] for c in cols) for i in range(len(TRACK_COLS))]
 
 
+def _track_all_seeds(sfx: str, rivals: set) -> list:
+	"""Every WNN seed with a track cache of this sfx at any T (n=5 extension, 03/12); [1, 2, 3] when none."""
+	import re
+	seeds = set()
+	if TRACK_DATA.exists():
+		for p in TRACK_DATA.glob(f"*__track_{sfx}_fig8_T*.json"):
+			k = p.name.split("__")[0]
+			m = re.match(r"^.*_s(\d+)$", k)
+			if k not in rivals and m:
+				seeds.add(int(m.group(1)))
+	return sorted(seeds) or [1, 2, 3]
+
+
 def main_track(a):
 	"""CTRL-101: one table per T — the MPCOF row-B reference (B88 = CTRL-88 tuned) on top, then one row per WNN arm
 	with its seeds inline (s1 | s2 | s3), the rivals, the [alt-integral] rival rows, the MLP slot; then the LITERATURE
@@ -616,7 +629,7 @@ def main_track(a):
 	rivals = {"mpcofB"} | {k for k, _ in TRACK_RIVALS}
 	sfx = _track_sfx(cell, a.pos_sensor)
 	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable, "
-	      "out of 3500 episodes per seed; WNN rows list seeds as s1 | s2 | s3")
+	      "out of 3500 episodes per seed; WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)))
 	for t in periods:
 		wnn = sorted(p for p in list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
 		             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []

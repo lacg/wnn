@@ -375,6 +375,11 @@ EXTRA_WNN_SEED = {
 	"l2bnmp": {s: "C-S2-d_wposx2_a74_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_full_s{s}" for s in range(6, 11)},
 	"l2bnmiz": {s: "C-S2-d_wposx2_a74_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmiz_full_s{s}" for s in range(6, 11)},
 	"l2bnmr": {s: "C-S2-d_wposx2_a73_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmr_full_s{s}" for s in (2, 3)},
+	# n=5 extension (Luiz 03/12, docs/ctrl106_tr_alt_integral_pi_prereg.md Amendment 1; driver ctrl106/queue_n5.sh):
+	# TR / TRI s4-s5 fly on controller ABI 82 (flag-off identical to 78 / 80 by the C103I / C103H / ABI-82 gates);
+	# TRP s4-s5 are a82 like its s1-s3 (the l2bnmp_mocap_trp pattern above already covers them).
+	"l2bnmp_mocap_tr": {s: "C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_tr_full_s{s}" for s in (4, 5)},
+	"l2bnmp_mocap_tri": {s: "C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_tri_full_s{s}" for s in (4, 5)},
 }
 # Each joint cell's LEVELS: the ONE source its transform AND score_cell.py's G3 gate read (a cell and its gate
 # cannot disagree; tests/controller_ctrl83_cells.py pins it).

@@ -324,3 +324,65 @@ expected. M4: no TRP hold fails, nothing to trace. **M consistent.**
 crashes at the price of 21 hold fails.
 
 Decision: Luiz (pending).
+
+## Amendment 1 — n=5 extension (Luiz 03/12)
+
+Luiz 03/12/2026 ~08:05 EST: "let's do a n=5 for TR, TRI and TRP". This authorizes seeds **s4 and s5** (base seeds
+31337004, 31337005) for all three tracking controllers. Nothing else changes: same recipe, same TEST read, same
+decision rules.
+
+**Seeds and order.** Six runs, seed-major: TR s4, TRI s4, TRP s4, TR s5, TRI s5, TRP s5. One run at a time.
+
+**Recipes.** Each recipe is derived mechanically from a flown argv:
+- TR sN = the flown a75 `l2bnmp_mocap_full_sN` hover base (CTRL-100 flew s1–s5) + the CTRL-101 TR tracking flags.
+  This is the same derivation as `ctrl101/queue_track.sh`.
+- TRI sN = the TR sN argv as flown by this queue + `--alt-integral pole3`.
+- TRP sN = the TR sN argv as flown by this queue + `--alt-integral pi`.
+
+TRI sN and TRP sN start only after TR sN has ENDED rc=0. If TR sN does not end rc=0, TRI sN and TRP sN are skipped
+and logged. Before each TRI or TRP run, the driver checks that the flown TR sN argv equals the argv it built.
+
+The DRY proves the derivation. The same code reproduces the flown TR s1–s3 (a78), TRI s1–s3 (a80) and TRP s1–s3
+(a82) argv token for token, save-path tags aside (`logs/controller/ctrl106/dry_n5.log`).
+
+**Lineage (a82).** All six new runs fly on controller ABI 82 and carry the `_a82_` tag, for example
+`C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_tr_full_s4`.
+- **TR s4–s5 are a82; TR s1–s3 are a78.**
+- **TRI s4–s5 are a82; TRI s1–s3 are a80.**
+- TRP is a82 at every seed.
+
+ABIs 79, 80, 81 and 82 each passed the flag-off determinism gate against their predecessor on the TR s1 base: 79 = 78
+on the TR s1 re-dump, then 80 vs 79 (`C103I`), 81 vs 80 (`C103H`) and 82 vs 81 (`ctrl103/gate_abi82.compare.log`).
+So a82 is flag-off identical to a78 and a80 on the training path, and the s4–s5 runs pool with s1–s3 as one arm
+each. `ctrl83/cells.py` maps `l2bnmp_mocap_tr_s4/s5` and `l2bnmp_mocap_tri_s4/s5` to the a82 tags
+(`EXTRA_WNN_SEED`). The tick table accepts `_a(78|82)_` for TR and `_a(80|82)_` for TRI, over seeds 1–5.
+
+**Driver.** `logs/controller/ctrl106/queue_n5.sh` writes 'N5Q' lines to `ctrl48/runs.log` and is cloned from
+`queue_trp.sh`. The s1–s3 drivers are unchanged and still refuse s4/s5. The n=5 driver keeps the same guards:
+- resolver-hash checks (TR vs the hover base beyond the tracking keys; TRI/TRP vs TR sN beyond `alt_integral`);
+- the ABI pin (82) and the committed + clean check;
+- this amendment must be present;
+- stop files `ctrl106/stop_n5` and `stop_n5_after_s<N>`;
+- NEED_GB 13, nice 5, and the idle gate.
+
+**Scoring** runs after each END rc=0, in the background under the shared `/tmp/c101q_score.lock`, with mocap
+sensing for every row:
+- the tracking all-in + nominal at T ∈ {15, 5.5, 3.5};
+- the 10 s hold all-in;
+- fail-probe dumps at **T ∈ {15, 5.5, 3.5}** (3.5 is new for these seeds: Luiz wants the 3.5 s period studied). The
+  reports are: TR alone, TRI vs TR sN, and TRP vs TR sN and vs TRI sN;
+- `ctrl103/hold_trace.py` on any hold fail.
+
+At arm, the driver scores T0 = `l2bnmp_mocap` s4/s5 on the figure with clamp 40. These are CTRL-101 R1's pairing
+partners, and C101Q scored T0 only for s1–s3.
+
+**Decision rules.** The CTRL-101 (R1/R2), CTRL-103 (P1/P2/P3) and CTRL-106 (P1/P2/P3, M, S1/S2) rules are re-read at
+n = 5 **unchanged**. The seed counts translate by the same majority logic:
+- "on ≥ 2 of 3 seeds" becomes "on ≥ 3 of 5".
+- "higher on at most 1 of 3" (a majority not higher) becomes "higher on at most 2 of 5".
+- "more fails on at most 1 seed" becomes "on at most 2 of 5".
+- The Σ comparisons sum over s1–s5 on both sides. The fixed TR totals quoted in the rules (Σ 1312 / 2023) are the
+  n=3 values. At n=5 the comparison is TR's own Σ over s1–s5.
+- The M1 bar ("half of TRI's Σ drift cut") is recomputed over s1–s5.
+
+The n=3 reads above stand as recorded, and the n=5 read is appended as its own section.

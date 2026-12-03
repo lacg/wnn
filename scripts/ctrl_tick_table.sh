@@ -10,7 +10,7 @@
 # block (the pairing), not a closed block. UPDATE CURRENT_ARMS / CURRENT_SEEDS WHENEVER THE LIVE
 # EXPERIMENT CHANGES. Now: CTRL-102 training-horizon ladder (base h2 a75 | h2 control a76 | h10).
 cd "$(dirname "$0")/.." || exit 1
-CURRENT_SEEDS="1-3"
+CURRENT_SEEDS="${CTRL_TICK_SEEDS:-1-5}"
 # LIVE since 02/12 09:10 EST: CTRL-101 figure-8 tracking (prereg docs/ctrl101_trajectory_tracking_prereg.md, FROZEN b25ce876;
 # driver logs/controller/ctrl101/queue_track.sh, 'C101Q' lines). The hold table below is the R2 no-regression read; the
 # tracking read (R1, THE decision) is appended after it. Previous block (CTRL-102, closed 02/12): base a75 | h2 control | h10.
@@ -19,10 +19,13 @@ CURRENT_SEEDS="1-3"
 # READY 03/12 (not flying until Luiz freezes + go): CTRL-106 TRP = TR + --alt-integral pi (prereg
 # docs/ctrl106_tr_alt_integral_pi_prereg.md; controller ABI 81; driver logs/controller/ctrl106/queue_trp.sh, 'C106Q' lines).
 # Pair = TRP sN vs TR sN; TRP vs TRI = secondary.
+# LIVE since 03/12: the n=5 extension of TR / TRI / TRP (Luiz 03/12; ctrl106 prereg Amendment 1; driver
+# logs/controller/ctrl106/queue_n5.sh, 'N5Q' lines): s4/s5 of all three arms fly on ABI 82 (TR / TRI s1-s3 stay a78 / a80,
+# flag-off identical by gate), hence the a82 alternatives below and seeds 1-5 (CTRL_TICK_SEEDS=1-3 = the n=3 view).
 CURRENT_ARMS=(
 	--arm 'T0 base (hold)=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
-	--arm 'TR=_a78_.*_gt_l2bnmp_mocap_tr_full_s{s}$'
-	--arm 'TRI=_a80_.*_gt_l2bnmp_mocap_tri_full_s{s}$'
+	--arm 'TR=_a(78|82)_.*_gt_l2bnmp_mocap_tr_full_s{s}$'
+	--arm 'TRI=_a(80|82)_.*_gt_l2bnmp_mocap_tri_full_s{s}$'
 	--arm 'TRP=_a8[0-9]_.*_gt_l2bnmp_mocap_trp_full_s{s}$'
 )
 case " $* " in
