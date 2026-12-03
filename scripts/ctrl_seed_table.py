@@ -732,9 +732,8 @@ def main_track(a):
 			print(render_box(["controller", *TRACK_COLS], rows, []))
 	else:
 		seeds = sorted({s for _, ss in per_t for s in ss})
-		print(f"\nT = " + " | ".join(f"{t:g} s" for t in periods) + f" ({sfx}) — WNN seeds pooled: " + " | ".join(f"s{s}" for s in seeds))
-		tl = " | ".join(f"{t:g}" for t in periods)
-		print(render_box(["controller"] + [f"{c} [T = {tl} s]" for c, _ in TRACK_MERGED_COLS], _track_merged_rows([r for r, _ in per_t]), []))
+		print(f"\nevery cell = T " + " | ".join(f"{t:g} s" for t in periods) + f" ({sfx}) — WNN seeds pooled: " + " | ".join(f"s{s}" for s in seeds))
+		print(render_box(["controller"] + [c for c, _ in TRACK_MERGED_COLS], _track_merged_rows([r for r, _ in per_t]), []))
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
 	for lab, v in TRACK_LITERATURE:
 		print(f"  {lab}: {v}")
