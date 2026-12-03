@@ -32,7 +32,7 @@ and never estimate a cell the script left blank.
 | dfa1l 2×2×2×5 study table | `python3 scripts/build_dfa_1layer_table.py --markdir experiments/dfa1l_markers` | any dfa1l progress question, and ALWAYS on a cell completion |
 | IDS cohort 5-table | see the `cohort-report` skill | IDS progress/paper questions |
 | Controller per-seed table (B \| F pair with Δ, or M \| Y \| D box, MPCOF eq-info ref row, stable floored from fails) | see the `ctrl-seed-table` skill (`scripts/ctrl_seed_table.py`) | every controller A/B readout and every tick |
-| unswr IDS width table (classical rows from Plane IDS-10, C \| 80 \| 96) | `python3 logs/ids/ids_width_tick_table.py` | every tick, IDS width questions |
+| unswr IDS width table (classical rows from Plane IDS-10, C \| 80 \| 96) | `python3 scripts/ids_width_tick_table.py` | every tick, IDS width questions |
 
 **Reading the dfa1l table:**
 - `n` is completed SEEDS for that cell, so `n=1` cannot rank anything — say so rather

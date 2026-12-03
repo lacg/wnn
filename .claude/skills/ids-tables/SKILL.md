@@ -10,8 +10,8 @@ header lines included. Never retype numbers, never build an ad-hoc table, and ne
 width. If a table is too wide, change the script's layout and keep every metric, then update this skill.
 
 ```bash
-python3 logs/ids/ids_width_tick_table.py    # unswr (random_3way): C | 80 | E | B, one row per seed
-python3 logs/ids/ids_unswt_tick_table.py    # unswt (temporal_3way): one row per arm
+python3 scripts/ids_width_tick_table.py    # unswr (random_3way): C | 80 | E | B, one row per seed
+python3 scripts/ids_unswt_tick_table.py    # unswt (temporal_3way): one row per arm
 ```
 
 ## Rules both scripts enforce (Luiz)
