@@ -584,7 +584,7 @@ def _track_cells(s, md: int = 3) -> list:
 
 
 # Luiz 03/12: compact tracking table — one row per controller, seeds inline ("s1 | s2 | s3"), short labels.
-TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trna", "TR-a (no ff)"),
+TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", "TRP (TR+pi)"), ("l2bnmp_mocap_trna", "TR-a (no ff)"),
 	("l2bnmp_mocap_tr", "TR (tracking)"), ("l2bnmp_mocap", "T0 hold (clamp 40°)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 
