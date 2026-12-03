@@ -33,6 +33,16 @@ compounding of the lateral lag through the first lobe exit (phase 5/8 and 7/8 fo
 selected on.
 
 **Refuted or minor:**
+- **H2, the teacher's ceiling: REFUTED.** The privileged MPCOF training teacher scored through
+  `score_classical_baseline` with `teacher_privileged=True`, oracle-fed, mocap, on the same all-in cell. This is a
+  diagnostic, not a comparator row.
+
+  ```
+  T = 3.5   success 99.9 %   fails 3 / 3500   RMSExy 0.135 m   RMSE3 0.148 m   max p50 0.312 m
+  T = 5.5   success 100.0 %  fails 0 / 3500   RMSExy 0.080 m   RMSE3 0.083 m
+  ```
+
+  The labels are good at 3.5. The gap is entirely in the student.
 - **H1, authority.** The demand is confirmed (peak at T = 3.5: 2.54 m/s, 6.85 m/s², 34.9° tilt, ~139°/s tilt rate,
   23.9 m/s³). But nothing is saturated by construction:
   - The fixtures' per-episode T/W is ≥ 1.59 (p1) against the 1.22 needed.
@@ -82,14 +92,13 @@ All four are model-free: they change only what the student observes and how it i
    - Cost: the VAL change is code (D6 was never built). The run time is ~2–2.5× the 2 s cost.
    - Expected: it targets the compounding failure (cause 3). It is worth doing only after levers 1–2, because
      selection cannot help while all candidates fail (H4).
-4. **Teacher tuning** (CTRL-88 part 2 / CTRL-105). Ranked last until the teacher's own 3.5 score is in (see (c)).
-   The privileged teacher already knows the true lag, mass and wear; B88's tuning is the est-fed rival's.
+4. **Teacher tuning (CTRL-88 part 2 / CTRL-105): NOT a T = 3.5 lever.** The privileged teacher already flies 99.9 %
+   at 3.5 (see H2). Neither of these queued ideas addresses the T = 3.5 gap.
 
 ## (c) Not verified
 
-- **The privileged teacher's own T = 3.5 score** (oracle-fed, `teacher_privileged=True` through
-  `score_classical_baseline`). It was queued behind the CTRL-106 n=5 driver's scoring lock and had not run when this
-  was written. If it scores well below B88, lever 4 moves up.
+- The teacher was scored oracle-fed on truth attitude. Whether the DAgger teacher reads the sensed or the true
+  position (the CTRL-105 question) was not checked. At ~1 mm mocap noise this should not matter.
 - Which threshold block is the tilt-ref-err feature, and whether it carries the ar demand at a useful resolution
   (indices 112–119 run to ±38.9, which might be the tilt in degrees). Not traced.
 - The H4 test covers s2 only, on 10 units. The cause-3 crash-time argument uses s1 only.
