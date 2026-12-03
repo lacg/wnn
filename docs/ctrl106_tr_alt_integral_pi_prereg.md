@@ -1,6 +1,6 @@
 # CTRL-106 — TR + slow altitude integrator (TRP = TR + `--alt-integral pi`): prereg
 
-**Status: READY (Luiz freezes).** Arm approved by Luiz 03/12/2026 ~02:10 EST. Nothing has flown.
+**Status: FROZEN (Luiz 03/12/2026 ~03:05 EST: "freeze CTRL-106"; controller ABI 82).** Arm approved by Luiz 03/12/2026 ~02:10 EST.
 
 Driver: `logs/controller/ctrl106/queue_trp.sh`. It has been run DRY only (see "DRY"). A dry run needs EXACTLY
 `C106Q_DRY=1`; without it the script arms the queue. A live start refuses unless this file's status line reads
