@@ -359,3 +359,86 @@ CHECK 3 (GW identity vs flow 7671): PASS
 
 The fixture goldens of `tests/test_ids89_t_graft.py` cover the other pools and narrow candidates. The graft suites
 pass on the ids89 tree: unit + flag-off + e2e + IDS-89, 73 tests.
+
+## Read (n = 5, 03/12/2026)
+
+All 10 flows (7674–7683) completed 03/12/2026 (last 7683 at 16:31 UTC = 11:31 EST). Read from the read-only DB with
+`scripts/ids89_readout.py` (full output `logs/ids/ids89/readout_n5.txt`, checks `logs/ids/ids89/pool_hash_check.txt`).
+§1–§9 unchanged.
+
+**Pre-TEST checks.**
+- Check 1 (pool hashes): **PASS**, 10/10. Every A/AB flow's stored full-TRAIN refit pools
+  (graft provenance `pools_all.hash_with_anchors`) are S f28c719bf1e21277 / T efd86e1d1f59903b (GW 7669–7673 also match).
+- Check 2 (source identity): **PASS**, 10/10. All 5 source GA-winner hashes per flow equal the paired GW flow's, and
+  source_flow is the §4 source.
+- Check 5 (subset identity, information): every GW CV row present in the arm's table is float-identical (metrics and
+  per-fold), A 1,479/1,479 and AB 445/445 (AB: q_T = 0 rows only). The GW rows absent from an arm's table are all
+  fine-pass rows (q off the coarse ladder) that the arm's own fine pass did not visit.
+
+**Primary cell: TEST, graft best_f1 · margin_val_cal (macro F1), %, full precision.**
+
+| seed | GW F1 / FPR | A F1 / FPR | AB F1 / FPR | dF1 A | dF1 AB | dFPR AB | dAcc AB |
+|---|---|---|---|---|---|---|---|
+| 20421 (tune) | 95.6114 / 0.2330 | 95.6114 / 0.2330 (= GW genome) | 95.7256 / 0.2599 | 0 | +0.1142 | +0.0269 | +0.0114 |
+| 20422 (tune) | 95.5931 / 0.2815 | 95.5931 / 0.2815 (= GW genome) | 95.5952 / 0.2356 | 0 | +0.0021 | −0.0459 | +0.0069 |
+| 20423 (tune) | 95.5794 / 0.2776 | 95.5314 / 0.2769 | 95.6666 / **0.3373** | −0.0480 | +0.0872 | +0.0597 | +0.0032 |
+| 20424 (fresh) | 95.5624 / 0.2231 | 95.5624 / 0.2231 (= GW genome) | 95.5582 / 0.2625 | 0 | −0.0042 | +0.0394 | −0.0063 |
+| 20425 (fresh) | 95.6646 / 0.2868 | 95.6646 / 0.2868 (= GW genome) | 95.6072 / 0.2815 | 0 | −0.0574 | −0.0053 | −0.0069 |
+
+| arm | positive | mean dF1 tune / fresh / pooled | mean dFPR pooled | mean dAcc pooled | mean F1 / FPR | F1 guard | F2 | F3 |
+|---|---|---|---|---|---|---|---|---|
+| A | 0/5 (0/3, 0/2) | −0.0160 / 0 / −0.0096 | −0.0001 | −0.0013 | 95.5926 / 0.2603 | PASS | PASS | PASS |
+| AB | 3/5 (3/3, 0/2) | +0.0678 / −0.0308 / +0.0284 | +0.0150 | +0.0016 | 95.6306 / 0.2753 | PASS (1 seed > 0.288) | PASS | **BREACH** r20423 0.337292 > 0.324168 |
+
+AB − A paired: dF1 +0.1142, +0.0021, +0.1352, −0.0042, −0.0574 → 3/5, mean +0.0380; mean dFPR +0.0151.
+
+**Verdict (§6, mechanical).**
+- **A: NOT ADOPT.** 0/5 positive (4 seeds pick GW's own genome, a tie), mean dF1 < 0. Not ADOPT-, EXTEND- or
+  Luiz-decides-eligible.
+- **AB: NOT ADOPT.** 3/5 positive, but both fresh seeds non-positive: ADOPT needs ≥ 4/5 incl. both fresh; EXTEND (i)
+  needs ≥ 4/5; EXTEND (ii) needs both fresh positive. The F3 breach (r20423) would only route to "Luiz decides" if it
+  were the sole failure; it is not.
+- **Recipe: step 4.** Neither arm is ADOPT- or EXTEND-eligible → **GW stays; IDS-89 closes NOT ADOPTED.** AB − A is
+  3/5, so the step-4 information clause (≥ 4/5) does not fire.
+- Pattern: every AB gain is on the 3 tuning seeds (+0.068 mean), the 2 fresh seeds are negative (−0.031 mean), and AB's
+  pooled FPR is +0.015 pp. Per §1, a NOT ADOPT is not evidence of no effect.
+
+**Picks, best_f1 source** (W_S q_S / W_T q_T; T absent = q_T 0; CV F1 % of the pick, TRAIN 5-fold):
+
+| seed | GW | A | AB |
+|---|---|---|---|
+| 20421 | S104q100 (95.7453) | S104q100 (= GW) | S104q88 T80q32 (95.7872) |
+| 20422 | S104q80 T80q64 (95.8207) | = GW | S96q88 (95.8035) |
+| 20423 | S104q100 (95.7899) | S104q84 T64q32 (95.7699) | S128q56 T80q32 (95.8434) |
+| 20424 | S104q56 T80q32 (95.8490) | = GW | S88q48 T80q32 (95.8205; GW's pick in AB's table 95.8455) |
+| 20425 | S80q76 T80q64 (95.8256) | = GW | S80q76 T80q64 (95.8481, quota draw) |
+
+No pick is baseline. A uses a narrow T (64) on one best_f1 source only (r20423), where one_se moved it to a candidate
+with a lower CV than GW's (the §1 known risk). AB picked T48/T64 on 2 of 25 sources and never on best_f1. All 5
+sources per seed, with each pick's CV and GW's pick's CV, are in `readout_n5.txt`.
+
+**Cells (logical, best_f1 refit):** GW 1.472 / 1.269 / 1.463 / 1.358 / 1.122 M; A 1.472 / 1.269 / 1.326 / 1.358 /
+1.122 M; AB 1.411 / 1.410 / 1.469 / 1.303 / 1.214 M.
+
+**All decode modes** (these are 2-cluster flows, so the 10 margin/argmax modes, margin_val_cal = the val_cal analogue),
+pooled mean F1 / FPR %, information only:
+
+| mode | GW | A | AB |
+|---|---|---|---|
+| argmax / margin_fixed0 | 95.596 / 0.280 | 95.589 / 0.279 | 95.608 / 0.276 |
+| margin_train_cal / train_f1 | 95.597 / 0.276 | 95.585 / 0.277 | 95.605 / 0.270 |
+| argmax_platt | 94.000 / 0.082 | 94.001 / 0.082 | 93.926 / 0.082 |
+| argmax_beta | 94.978 / 0.157 | 94.980 / 0.154 | 95.004 / 0.146 |
+| argmax_classnorm | 86.052 / 2.851 | 86.117 / 2.834 | 85.637 / 2.964 |
+| margin_classnorm | 95.326 / 0.346 | 95.318 / 0.336 | 95.343 / 0.281 |
+| margin_val_f1 / val_cal | 95.602 / 0.260 | 95.593 / 0.260 | 95.631 / 0.275 |
+
+Per-seed, per-mode F1/FPR/acc and the tuning/fresh split are in `readout_n5.txt`.
+
+**Quota availability (AB, 5 folds + full TRAIN):** ct_src_dport_ltm 9–10, ct_srv_dst 13–14 on every fold of every
+seed, so n = 6 was always reachable.
+
+**E's GA row (source, TEST best_f1 · margin_val_cal):** F1 95.3662 / 95.4661 / 95.2617 / 95.3388 / 95.3444,
+FPR 0.2776 / 0.2566 / 0.2697 / 0.2579 / 0.2835.
+
+Not claimed (§8): no "beats RF raw" (no arm's mean exceeds 95.81), no per-lever attribution, no transfer.
