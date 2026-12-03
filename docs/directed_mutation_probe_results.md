@@ -2,7 +2,7 @@
 
 Spec: `docs/directed_mutation_design.md` §9.2 and §10, "smallest first version". Luiz approved D1 and chose D7 = probe first.
 Branch: `directed-mutation-probe`, built on `ids-mixed-width-fix` (worker ABI 32). Not merged and not deployed.
-Raw data: `logs/ids/directed_probe/` (`children.jsonl`, `probe.jsonl`, `summary.txt`; harness `probe.py`, `summarize.py`).
+Raw data: `docs/directed_probe/` (`children.jsonl`, `probe.jsonl`, `summary.txt`; harness `probe.py`, `summarize.py`).
 
 ## Verdict
 

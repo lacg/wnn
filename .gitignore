@@ -281,6 +281,9 @@ data/
 # Output files (nohup, monitor, sweep logs, etc.)
 *.out
 checkpoints
+# ...but NOT the dashboard Checkpoints UI source (the bare rule matched it; macOS paths are case-insensitive)
+!dashboard/frontend/src/routes/checkpoints/
+!dashboard/ios/WNNDashboard/Sources/WNNDashboard/Views/Checkpoints/
 results_*.json
 
 # Experiment results (transient, regenerated per run) — root-level only
@@ -406,7 +409,8 @@ scheduled_tasks.lock
 # Session checkpoint (volatile working state, never committed)
 .claude/context-snapshot.md
 .claude/.pending-reload
-/papers/
+/papers/*
+!/papers/README.md
 # Staged controller wheels: build artefacts, installed at a chain boundary.
 dist_staged/*.whl
 
@@ -425,3 +429,6 @@ logs/
 docs/raid2026_travel_plan.md
 docs/raid2026_pc_email_draft.md
 docs/SP2027_MONTREAL_PLAN.md
+
+# Old->new commit map of the 03/12/2026 history rewrite: private, lives in ~/wnn_private/
+docs/git_commit_map_20261203.tsv

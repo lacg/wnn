@@ -1,5 +1,0 @@
-[gate] /Users/lacg/wnn/logs/controller/ctrl103/gate_abi80/new1 vs /Users/lacg/wnn/logs/controller/ctrl103/gate_abi80/new2: 37 vs 37 compared lines (digests compared)
-[gate] checkpoint fingerprints identical: {'GRID': {'n': 8, 'sha': 'f9331fdb76379dae', 'arch_sha': '08b7ace79b994ed9'}, 'NEURONS': {'n': 9, 'sha': '8868755d44484635', 'arch_sha': 'bdc25e968aad01d0'}}
-[gate] /Users/lacg/wnn/logs/controller/ctrl103/gate_abi80/new1 vs /Users/lacg/wnn/logs/controller/ctrl103/gate_abi80/old: 37 vs 37 compared lines (digests compared)
-[gate] checkpoint fingerprints identical: {'GRID': {'n': 8, 'sha': 'f9331fdb76379dae', 'arch_sha': '08b7ace79b994ed9'}, 'NEURONS': {'n': 9, 'sha': '8868755d44484635', 'arch_sha': 'bdc25e968aad01d0'}}
-[gate] PASS
