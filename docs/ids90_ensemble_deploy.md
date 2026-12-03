@@ -63,7 +63,7 @@ If `git apply` fails, `worker_swap.py` relaunches on the old state. To revert: `
 
 ## Risk
 
-- **Existing flows:** low. The new branches activate only on `phase_type` "ensemble" or `ensemble_*` keys. The one shared-code change is an extract-method in `evaluate_multiclass_at_thresholds`, covered by the suite and the k = 1 real-data identity.
+- **Existing flows:** low. The new branches activate only on `phase_type` "ensemble" or `ensemble_*` keys. The one shared-code change is an extract-method in `evaluate_multiclass_at_thresholds`, covered by the suite and the 1-member real-data identity.
 - **Cost of an ensemble flow:** the flow's own evaluator load (about 20 s) plus about 20 s per member. One evaluator pair is alive at a time (about 5 GB on unswr).
 
 ## Proposed first flow
