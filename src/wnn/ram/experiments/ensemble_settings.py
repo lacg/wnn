@@ -3,8 +3,9 @@
 An "ensemble" flow holds ONE phase, "ensemble". Its members are FIXED BY RULE, never chosen on
 VAL (Luiz 22/11: VAL is threshold calibration only): the final best_f1 genome of the LAST
 completed phase of each flow in `ensemble_member_flows` (the graft winner of a graft-only flow).
-`ensemble_size` k keeps the first k members ordered by their flow `seed` (ascending), so a
-size sweep k = 2, 3, 5 over one list is nested and decided before any score is seen.
+Each member is trained ONCE; then EVERY non-empty subset of the members is scored (Luiz 03/12:
+"try all the sizes"): sizes m = 1..n, 2^n - 1 subsets (31 for 5 members), each reported like a
+single model. No subset is ever chosen by the phase.
 
 `ensemble_combine`:
   mean_score — mean of the members' per-row K-vector scores, then the SAME Rust decode
@@ -23,6 +24,7 @@ from typing import Optional
 ENSEMBLE_PREFIX = "ensemble_"
 ENSEMBLE_PHASE = "ensemble"
 COMBINES = ("mean_score",)
+MAX_MEMBERS = 8   # 255 subsets: one TEST row each
 # The member flows' params may differ from this flow's only in these (IDS seed cohort):
 # `seed` (the member's run), ids_graft_* (they choose WHICH genome the graft reported; the
 # test evaluation of a fixed genome ignores them — test_cache_key.py EXCLUDED list).
@@ -34,7 +36,6 @@ MEMBER_FREE_KEYS = ("seed",)
 class EnsembleSettings:
 	member_flows: tuple[int, ...]
 	combine: str
-	size: int
 
 	@classmethod
 	def from_params(cls, params: dict) -> Optional["EnsembleSettings"]:
@@ -43,7 +44,7 @@ class EnsembleSettings:
 			cls._refuse_keys_without_members(params)
 			return None
 		members = cls._member_flows(flows)
-		return cls(members, cls._combine(params), cls._size(params, len(members)))
+		return cls(members, cls._combine(params))
 
 	@staticmethod
 	def _refuse_keys_without_members(params: dict) -> None:
@@ -57,6 +58,8 @@ class EnsembleSettings:
 			raise ValueError(f"ensemble_member_flows={flows!r}: expected a non-empty list of flow ids (ints)")
 		if len(set(flows)) != len(flows):
 			raise ValueError(f"ensemble_member_flows={flows!r}: duplicate flow ids")
+		if len(flows) > MAX_MEMBERS:
+			raise ValueError(f"ensemble_member_flows: {len(flows)} members > {MAX_MEMBERS} (2^n - 1 subsets are scored)")
 		return tuple(int(f) for f in flows)
 
 	@staticmethod
@@ -65,13 +68,6 @@ class EnsembleSettings:
 		if combine not in COMBINES:
 			raise ValueError(f"ensemble_combine={combine!r}: expected one of {COMBINES}")
 		return combine
-
-	@staticmethod
-	def _size(params: dict, n: int) -> int:
-		size = params.get("ensemble_size", n)
-		if isinstance(size, bool) or not isinstance(size, int) or not 1 <= size <= n:
-			raise ValueError(f"ensemble_size={size!r}: expected an int in [1, {n}] (the member list has {n} flows)")
-		return size
 
 	@classmethod
 	def check_phase(cls, params: dict, phase_types: list) -> Optional["EnsembleSettings"]:
@@ -99,5 +95,5 @@ class EnsembleSettings:
 			raise ValueError("ensemble: in-memory datasets only (ids_streaming refused; no streaming score export)")
 
 	def provenance(self) -> dict:
-		return {"member_flows": list(self.member_flows), "combine": self.combine, "size": self.size,
-			"rule": "final best_f1 of each member flow's last completed phase; first `size` by seed"}
+		return {"member_flows": list(self.member_flows), "combine": self.combine,
+			"rule": "final best_f1 of each member flow's last completed phase; every non-empty subset scored"}

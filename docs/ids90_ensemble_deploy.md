@@ -2,52 +2,43 @@
 
 Built, NOT deployed. Luiz approved the build on 03/12 at about 15:00 EST ("not that confident on the size of the ensemble, but let's test anyway").
 
-## What it is
+## What it is (amended 03/12 ~16:30 EST: Luiz, "try all the sizes")
 
-A new phase type, `ensemble`. It is eval-only, like the lambda sweep, and it is the flow's ONLY phase.
+A new phase type, `ensemble`. It is eval-only and must be the flow's only phase. ONE flow does the whole size study.
 
-**Members.** Each member is fixed by rule. It is the final `best_f1` row of the last completed phase of each flow in `ensemble_member_flows` (for a graft-only flow, the graft winner). The genome comes from that phase's checkpoint, matched by `genome_hash`. VAL never selects a member.
+**Members.** Each member is fixed by rule: the final `best_f1` row of the last completed phase of each flow in `ensemble_member_flows` (for a graft-only flow, the graft winner). The genome comes from that phase's checkpoint, matched by `genome_hash`. VAL never selects a member or a subset. At most 8 members.
 
-**Size.** `ensemble_size` k keeps the first k members ordered by flow seed, so the k = 2 ⊂ 3 ⊂ 5 sweeps are nested.
+**Train once.** Each member is retrained ONCE from its own params (`ids_graft_*` dropped; search-only) through `IdsEvaluatorFactory.create`. Its TEST / TRAIN / VAL K-vector scores (`score_multiclass_sets`, Rust) are cached.
 
-**Scoring.** Each member is retrained from its OWN params through `IdsEvaluatorFactory.create`, with `ids_graft_*` dropped (those keys only steer the search). Its K-vector scores come from `score_multiclass_sets` (Rust).
+**Fidelity gate.** Decoded alone, each member must reproduce every stored TEST decode mode exactly, or the flow fails.
 
-**Fidelity gate.** Decoded alone, a member must reproduce every stored TEST decode mode exactly. Otherwise the flow fails.
+**Every subset.** All 2^n − 1 non-empty subsets (5 members: 5 + 10 + 10 + 5 + 1 = 31) are combined with `mean_score` and decoded by the same Rust call a single model gets (`multiclass_modes_from_scores`): all modes, `margin_val_cal` τ fitted on THAT subset's VAL. `ensemble_size` is gone ("size m" = members per subset; k stays folds, s seeds).
 
-**Combine.** `mean_score` takes the mean of the scores, then applies the same Rust decode (`multiclass_modes_from_scores`): all modes, with the `margin_val_cal` τ fitted on VAL.
+**Output.** One `test_summaries` row per subset:
+- `test_point` `final`, `genome_type` `ens_m<m>_<flow>-<flow>…` (e.g. `ens_m3_7675-7679-7683`), never `best_*`, so `ids_width_tick_table.py` (which reads `genome_type='best_f1'` of graft/GA phases) and every best_f1 query ignore it;
+- `genome_hash` `ens-<12 hex>`, no cache scope;
+- `threshold_metadata` = the modes, `val_partition` and an `ensemble` marker (`size_m`, `subset_flows`, member provenance, total footprint);
+- footprint = the SUM over the subset's members (its size cost).
 
-**Output.** One `test_summaries` row with:
-- `final` / `best_f1`;
-- `genome_hash` `ens-<12 hex>`;
-- no cache scope;
-- `threshold_metadata` = the modes, `val_partition` and an `ensemble` marker (members, combine, size, total footprint);
-- footprint = the SUM over members (the size cost).
-
-The experiment's `extra_metrics.ensemble` holds the same marker.
-
-**Refusals.** A flow is refused when:
-- a member is not completed;
-- a member's params differ from the flow's outside `seed` and `ids_graft_*`;
-- the flow carries its own `ids_graft_*` keys;
-- the classification is hierarchical, or the dataset is streaming;
-- two members share a seed;
-- the ensemble keys appear without an ensemble phase, or another phase sits beside it.
+**Report.** `scripts/ids90_ensemble_sizes_report.py <flow>`: per size m, mean ± SD over its subsets of TEST F1 / FPR / acc (margin_val_cal), VAL alongside (labelled VAL), cells. No best-subset column.
 
 **Code.**
 - `src/wnn/ram/experiments/`: `ensemble_settings.py`, `ensemble_member_loader.py`, `ensemble_scorer.py`, `ensemble_phase.py`
-- hooks in `worker.py`, `flow.py`, `experiment.py` (`ExperimentType.ENSEMBLE = 9`) and `params.py` (`KNOWN_PARAMS`)
-- `IDSEvaluator.decode_multiclass_scores`, plus an extract-method of the mode-dict builder (`ids_evaluator.py`)
+- hooks in `worker.py`, `flow.py`, `experiment.py` (`ExperimentType.ENSEMBLE = 9`), `params.py` (`ensemble_member_flows`, `ensemble_combine`)
+- `IDSEvaluator.decode_multiclass_scores` + an extract-method of the mode-dict builder (`ids_evaluator.py`)
+- dashboard: `ExperimentType::Ensemble`; `GenomeTestType::Ensemble` for any stored `ens_*` genome_type (without it the API GET maps unknown types to `best_ce`)
 
-**No Rust change and no wheel.** The worker wheel at ABI 34 already exposes `score_multiclass_sets` and `multiclass_modes_from_scores`.
+**No Rust accelerator change, no wheel.** ABI 34 already exposes `score_multiclass_sets` and `multiclass_modes_from_scores`.
 
 ## Verified
 
-- `tests/test_ids_ensemble.py`: 12 passed. It covers the member list, k = 1 identity, the VAL-only τ, the gate, the labels and the stored row.
-- The worker and IDS suite (42 files): 554 passed, 5 skipped.
-- Dashboard `cargo test`: 18 passed.
-- `svelte-check`: 47 errors with and without the change, so none are new.
-- Real data, read-only: an ensemble of one over GW 7669 reproduced the stored TEST row on all 10 modes, every field and `val_partition`, in about 20 s. No multi-member TEST number was computed.
-- `scripts/ids90_ensemble_identity_check.py` over 17 live flows (E, host, GW, AB, A and the running 7684): the deployed and patched trees give byte-identical digests (param validation, `IdsEvaluatorSettings`, test-cache key, experiment configs). The ensemble check returns `None` for every flow.
+- `tests/test_ids_ensemble.py`: 14 passed (member list, each member trained once, 31 subsets with 5/10/10/5/1 per size, every 1-member row = the member's stored row bit for bit, VAL-only τ, the gate, labels, per-subset rows and summed cells, report lines).
+- Worker / IDS suite: 538 passed, 5 skipped (38 files; 4 controller-wheel test files excluded: the installed `ram_controller` is now ABI 83, this base expects 82; unrelated).
+- Dashboard `cargo test`: 19 passed. `svelte-check`: 47 errors before and after (none new).
+- Real data, read-only: GW 7669 and AB 7675 alone reproduce their stored TEST rows on all 10 modes + `val_partition`. Member train + gate ≈ 17-20 s each; one subset decode ≈ 0.25 s. No multi-member TEST number was computed.
+- `scripts/ids90_ensemble_identity_check.py` over 17 live flows: deployed vs patched trees byte-identical; the ensemble check is `None` for each.
+
+**Expected runtime of the 5-member flow:** about 3 min (flow evaluator load ~20 s + 5 × ~20 s members + 31 × ~0.3 s decode/POST).
 
 ## Deploy (worker-idle only; Python-only patch)
 
@@ -68,21 +59,13 @@ cmp /tmp/ids90_before.json /tmp/ids90_after.json && echo IDENTICAL
 
 If `git apply` fails, `worker_swap.py` relaunches on the old state. To revert: `git apply -R` the same patch, then swap again.
 
-**Dashboard (optional, separate).** The backend change is the `Ensemble` `ExperimentType` variant. The UI change is the type label and duplication. Until the dashboard is rebuilt, POST the phase as `{"phase_type": "ensemble", "experiment_type": "grid_search"}`: `create_flow` keeps an explicit `phase_type` and gives it 1 step. After a rebuild, `"experiment_type": "ensemble"` works.
+**Dashboard (rebuild BEFORE the ensemble flow runs).** Backend: `ExperimentType::Ensemble` and `GenomeTestType::Ensemble` (without the rebuild the API shows `ens_*` rows as `best_ce`). UI: the type label and duplication. The DB rows are right either way. Until the rebuild, a flow can still be POSTed as `{"phase_type": "ensemble", "experiment_type": "grid_search"}`.
 
 ## Risk
 
 - **Existing flows:** low. The new branches activate only on `phase_type` "ensemble" or `ensemble_*` keys. The one shared-code change is an extract-method in `evaluate_multiclass_at_thresholds`, covered by the suite and the k = 1 real-data identity.
 - **Cost of an ensemble flow:** the flow's own evaluator load (about 20 s) plus about 20 s per member. One evaluator pair is alive at a time (about 5 GB on unswr).
 
-## Proposed first flows
+## Proposed first flow
 
-Every flow carries the params of its first member by seed, minus `ids_graft_*`, plus the ensemble keys.
-
-| # | members (seed order) | k | logical cells |
-|---|---|---|---|
-| smoke | AB 7675 | 1 | 1.41M (must equal 7675's row exactly) |
-| AB-k2 / k3 / k5 | 7675, 7677, 7679, 7681, 7683 | 2 / 3 / 5 | 2.82M / 4.29M / 6.81M |
-| GW-k2 / k3 / k5 | 7669, 7670, 7671, 7672, 7673 | 2 / 3 / 5 | 2.74M / 4.20M / 6.68M |
-
-At n = 10: the same set over r20426-30.
+One flow: members AB 7675, 7677, 7679, 7681, 7683 (seeds 20421-25); params = 7675's minus `ids_graft_*`, plus `ensemble_member_flows`. 31 rows; the 5 size-1 rows double as the smoke test (each must equal its AB row). Cells per size m: 1.21-1.47M (m = 1) up to 6.81M (m = 5). At n = 10: the same over r20426-30.

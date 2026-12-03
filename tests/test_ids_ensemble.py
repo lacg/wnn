@@ -1,14 +1,16 @@
 """IDS-90 fixed-rule ensemble phase (Python orchestration over the Rust scorer), on fixtures.
 
 - settings: every refusal; the 'ensemble' phase is the flow's only phase; params registered;
-- the member list is honoured: exactly the listed flows, the first `size` by seed, the final
-  best_f1 of each flow's LAST completed phase, its genome from the checkpoint by hash;
-- an ensemble of ONE member reproduces that member's stored TEST row exactly (every decode
-  mode, every field) and its VAL partition — the fidelity gate refuses a tampered row;
+- the member list is honoured: exactly the listed flows (ordered by seed), the final best_f1
+  of each flow's LAST completed phase, its genome from the checkpoint by hash;
+- every member is trained ONCE; all 2^n - 1 subsets are scored (31 for 5 members);
+- every 1-member subset reproduces that member's stored TEST row exactly (every decode mode,
+  every field) and its VAL partition — the fidelity gate refuses a tampered row;
 - threshold calibration uses VAL only: margin_val_cal's tau ignores the TEST labels and scores,
   moves with the VAL scores, and the mode is absent without a VAL partition;
-- the phase writes ONE best_f1 'final' row: 'ens-' hash, no cache scope, the ensemble marker,
-  the summed footprint (the size cost); the worker maps phase_type 'ensemble'.
+- the phase writes one 'final' row per subset: genome_type 'ens_m<m>_<flows>' (never best_*),
+  'ens-' hash, no cache scope, the marker, the subset's summed footprint (its size cost);
+  the worker maps phase_type 'ensemble'.
 
 Run: PYTHONPATH=src python -m pytest tests/test_ids_ensemble.py -q
 """
@@ -52,15 +54,13 @@ def evs(ds):
 def test_settings_resolve_and_refuse():
 	assert EnsembleSettings.from_params(dict(BASE)) is None
 	s = EnsembleSettings.from_params({**BASE, "ensemble_member_flows": [7675, 7677, 7679]})
-	assert (s.member_flows, s.combine, s.size) == ((7675, 7677, 7679), "mean_score", 3)
-	assert EnsembleSettings.from_params({**BASE, "ensemble_member_flows": [1, 2], "ensemble_size": 1}).size == 1
-	for bad, match in (({"ensemble_size": 2}, "need ensemble_member_flows"),
+	assert (s.member_flows, s.combine) == ((7675, 7677, 7679), "mean_score")
+	for bad, match in (({"ensemble_combine": "mean_score"}, "need ensemble_member_flows"),
 			({"ensemble_member_flows": []}, "non-empty list"),
 			({"ensemble_member_flows": [1, 1]}, "duplicate"),
 			({"ensemble_member_flows": ["7675"]}, "non-empty list"),
 			({"ensemble_member_flows": [1, 2], "ensemble_combine": "vote"}, "ensemble_combine"),
-			({"ensemble_member_flows": [1, 2], "ensemble_size": 3}, "ensemble_size"),
-			({"ensemble_member_flows": [1, 2], "ensemble_size": 0}, "ensemble_size")):
+			({"ensemble_member_flows": list(range(1, 10))}, "9 members > 8")):
 		with pytest.raises(ValueError, match=match):
 			EnsembleSettings.from_params({**BASE, **bad})
 
@@ -80,8 +80,9 @@ def test_check_phase_refusals():
 
 def test_params_are_registered():
 	from wnn.ram.experiments.params import validate_flow_params
-	params = {**BASE, "seed": 1, "ensemble_member_flows": [1, 2], "ensemble_combine": "mean_score", "ensemble_size": 2}
+	params = {**BASE, "seed": 1, "ensemble_member_flows": [1, 2], "ensemble_combine": "mean_score"}
 	assert validate_flow_params(params, log=lambda m: None) == []
+	assert validate_flow_params({**params, "ensemble_size": 2}, log=lambda m: None) == ["ensemble_size"], "dropped"
 
 
 # ------------------------------------------------------------------ member loading (member list honoured)
@@ -145,7 +146,7 @@ def _stored(test_eval, genome) -> dict:
 
 
 def _cohort(ds, evs, tmp_path, seeds=(3, 1, 2)):
-	"""Three member flows (ids 101..103, listed seed order 3, 1, 2) over different genomes."""
+	"""Member flows 101.. (listed seed order 3, 1, 2 by default) over different genomes."""
 	_, test = evs
 	flows, genomes = {}, {}
 	for i, seed in enumerate(seeds):
@@ -164,8 +165,6 @@ def test_member_list_is_honoured(ds, evs, tmp_path):
 	assert [m.flow_id for m in every] == [102, 103, 101], "all listed flows, ordered by seed"
 	assert all(m.phase_type == "graft" and m.genome_hash == genome_hash(genomes[m.flow_id]) for m in every)
 	assert all(not any(k.startswith("ids_graft_") for k in m.params) for m in every), "search-only keys dropped"
-	two = loader.select(EnsembleSettings.from_params({**params, "ensemble_size": 2}), params)
-	assert [m.flow_id for m in two] == [102, 103], "size k = the first k by seed"
 	one = loader.select(EnsembleSettings.from_params({**params, "ensemble_member_flows": [101]}), params)
 	assert [m.flow_id for m in one] == [101]
 
@@ -189,22 +188,34 @@ def test_member_refusals(ds, evs, tmp_path):
 
 # ------------------------------------------------------------------ scoring: k = 1 identity, VAL-only calibration
 
-def _members(ds, evs, tmp_path, flows, size=None):
-	client, _ = _cohort(ds, evs, tmp_path)
-	params = {**BASE, "seed": 1, "ensemble_member_flows": flows, **({"ensemble_size": size} if size else {})}
+def _members(ds, evs, tmp_path, flows, seeds=(3, 1, 2)):
+	client, _ = _cohort(ds, evs, tmp_path, seeds)
+	params = {**BASE, "seed": 1, "ensemble_member_flows": flows}
 	s = EnsembleSettings.from_params(params)
 	return client, s, EnsembleMemberLoader(client, tmp_path, print).select(s, params)
 
 
-def test_an_ensemble_of_one_reproduces_the_member_exactly(ds, evs, tmp_path):
+def test_subset_enumeration_is_every_non_empty_subset():
+	subs = EnsembleScorer.subsets(5)
+	assert len(subs) == 31 == len(set(subs))
+	assert [sum(len(c) == m for c in subs) for m in range(1, 6)] == [5, 10, 10, 5, 1]
+	assert subs[:5] == [(0,), (1,), (2,), (3,), (4,)] and subs[-1] == (0, 1, 2, 3, 4)
+
+
+def test_each_member_is_trained_once_and_every_singleton_reproduces_it_exactly(ds, evs, tmp_path):
 	_, test = evs
-	_, s, members = _members(ds, evs, tmp_path, [102])
-	out = EnsembleScorer(print, lambda m: test).run(members, s.combine)
-	stored = members[0].stored_modes
-	assert set(out["modes"]) == set(stored) - {"val_partition"}
-	for mode, entry in out["modes"].items():
-		assert json.loads(json.dumps(entry)) == stored[mode], f"{mode}: every field, bit for bit"
-	assert json.loads(json.dumps(out["val_partition"])) == stored["val_partition"]
+	_, s, members = _members(ds, evs, tmp_path, [101, 102, 103])
+	built = []
+	out = dict(EnsembleScorer(print, lambda m: built.append(m.flow_id) or test).run(members, s.combine))
+	assert built == [102, 103, 101], "one training pass per member, nothing per subset"
+	assert len(out) == 7
+	for i, member in enumerate(members):
+		single = out[(i,)]
+		stored = member.stored_modes
+		assert set(single["modes"]) == set(stored) - {"val_partition"}
+		for mode, entry in single["modes"].items():
+			assert json.loads(json.dumps(entry)) == stored[mode], f"flow {member.flow_id} {mode}: bit for bit"
+		assert json.loads(json.dumps(single["val_partition"])) == stored["val_partition"]
 
 
 def test_the_fidelity_gate_refuses_a_row_it_cannot_reproduce(ds, evs, tmp_path):
@@ -212,7 +223,7 @@ def test_the_fidelity_gate_refuses_a_row_it_cannot_reproduce(ds, evs, tmp_path):
 	_, s, members = _members(ds, evs, tmp_path, [102])
 	members[0].stored_modes["margin_val_cal"]["macro_f1"] += 1e-12
 	with pytest.raises(ValueError, match="FIDELITY FAIL member flow 102"):
-		EnsembleScorer(print, lambda m: test).run(members, s.combine)
+		list(EnsembleScorer(print, lambda m: test).run(members, s.combine))
 
 
 def test_mean_score_is_the_member_mean(ds, evs, tmp_path):
@@ -223,8 +234,8 @@ def test_mean_score_is_the_member_mean(ds, evs, tmp_path):
 	mean = EnsembleScorer.combine(exported, "mean_score")
 	for part in ("test", "train", "val"):
 		assert np.allclose(mean[part], sum(e.scores[part] for e in exported) / 3, rtol=0, atol=1e-15)
-	out = scorer.run(members, s.combine)
-	assert out["modes"] == EnsembleScorer._decode(test, mean, exported[0].labels)["modes"]
+	out = dict(scorer.run(members, s.combine))
+	assert out[(0, 1, 2)]["modes"] == EnsembleScorer._decode(test, mean, exported[0].labels)["modes"]
 
 
 def test_threshold_calibration_uses_val_only(ds, evs, tmp_path):
@@ -256,21 +267,47 @@ def test_members_on_different_partitions_are_refused(ds, evs, tmp_path):
 
 # ------------------------------------------------------------------ the phase + worker / flow wiring
 
-def test_phase_writes_one_marked_row_with_the_summed_size(ds, evs, tmp_path):
+def test_phase_writes_one_marked_row_per_subset(ds, evs, tmp_path):
 	_, test = evs
-	client, s, members = _members(ds, evs, tmp_path, [101, 102, 103], size=2)
+	flows = [101, 102, 103, 104, 105]
+	client, s, members = _members(ds, evs, tmp_path, flows, seeds=(5, 4, 3, 2, 1))
 	res = EnsemblePhase(s, members, client, None, print, EnsembleScorer(print, lambda m: test)).run("Ensemble", 555, 9000)
-	(row,) = client.written
-	assert (row["experiment_id"], row["test_point"], row["genome_type"], row["flow_id"]) == (555, "final", "best_f1", 9000)
-	assert row["genome_hash"].startswith("ens-") and row["scope"] is None
-	meta = json.loads(row["threshold_metadata"])
-	assert "margin_val_cal" in meta and "val_partition" in meta
-	marker = meta["ensemble"]
-	assert [m["flow"] for m in marker["members"]] == [102, 103] and marker["size"] == 2
-	assert marker["member_flows"] == [101, 102, 103] and marker["combine"] == "mean_score"
-	assert row["footprint"].logical_cells == 2000 + 3000 == marker["total_footprint"]["logical_cells"]
+	rows = client.written
+	assert len(rows) == 31 and len({r["genome_type"] for r in rows}) == 31
+	cells = {m.flow_id: m.footprint["logical_cells"] for m in members}
+	for row in rows:
+		assert row["genome_type"].startswith("ens_m") and not row["genome_type"].startswith("best")
+		assert (row["experiment_id"], row["test_point"], row["flow_id"], row["scope"]) == (555, "final", 9000, None)
+		assert row["genome_hash"].startswith("ens-")
+		meta = json.loads(row["threshold_metadata"])
+		marker = meta["ensemble"]
+		assert row["genome_type"] == f"ens_m{marker['size_m']}_" + "-".join(map(str, marker["subset_flows"]))
+		assert marker["member_flows"] == flows and len(marker["subset_flows"]) == marker["size_m"]
+		assert row["footprint"].logical_cells == sum(cells[f] for f in marker["subset_flows"])
+		assert "margin_val_cal" in meta and "margin_val_cal" in meta["val_partition"]
+	by_m = [sum(json.loads(r["threshold_metadata"])["ensemble"]["size_m"] == m for r in rows) for m in range(1, 6)]
+	assert by_m == [5, 10, 10, 5, 1]
+	singles = {json.loads(r["threshold_metadata"])["ensemble"]["subset_flows"][0]: r for r in rows if r["genome_type"].startswith("ens_m1_")}
+	for m in members:
+		meta = json.loads(singles[m.flow_id]["threshold_metadata"])
+		assert meta["margin_val_cal"] == m.stored_modes["margin_val_cal"], "the 1-member row = the member's row"
 	assert client.completed == [555]
-	assert res.strategy_type == "ensemble" and res.test_f1 == meta["argmax"]["f1"]
+	assert res.strategy_type == "ensemble" and res.test_f1 == json.loads(rows[-1]["threshold_metadata"])["argmax"]["f1"]
+
+
+def test_size_report_lines():
+	import importlib.util
+	from pathlib import Path
+	path = Path(__file__).resolve().parents[1] / "scripts" / "ids90_ensemble_sizes_report.py"
+	spec = importlib.util.spec_from_file_location("sizes_report", path)
+	rep = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(rep)
+	cell = lambda f: {"macro_f1": f, "benign_fpr": 0.003, "acc": 0.99}
+	rows = [{"m": 2, "cells": 2_000_000, "test": cell(0.95), "val": cell(0.96)},
+		{"m": 2, "cells": 3_000_000, "test": cell(0.96), "val": cell(0.97)}]
+	line = rep.size_line(2, rows)
+	assert line.startswith(" 2 |       2 | 95.500±0.707") and "|| 96.500±0.707" in line and line.endswith("2.50±0.71")
+	assert rep.size_line(5, rows[:1]).endswith("2.00±—")
 
 
 def test_worker_and_flow_map_the_ensemble_phase():

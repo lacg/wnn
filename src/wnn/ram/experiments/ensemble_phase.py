@@ -1,14 +1,17 @@
 """EnsemblePhase: the 'ensemble' phase of an IDS flow (IDS-90 lever 2, Luiz 03/12/2026).
 
 Eval-only, like the lambda sweep: no search, no genome of its own. The members are fixed by rule
-at ingestion (EnsembleMemberLoader), scored and combined in Rust (EnsembleScorer), and the
-combination is reported like a single model: ONE test_summaries row, test_point 'final',
-genome_type 'best_f1' (the members are best_f1 winners), every decode mode in
-threshold_metadata (margin_val_cal calibrated on VAL), the VAL partition under 'val_partition'
-(tuning only), and the ensemble marker under threshold_metadata['ensemble'] (members, combine,
-size, total cells). The row's footprint is the SUM over members: the ensemble's size cost.
-Its genome_hash is 'ens-' + 12 hex of the members' hashes; no cache scope (never served from
-the test cache).
+at ingestion (EnsembleMemberLoader) and trained ONCE; EVERY non-empty subset of them (sizes
+m = 1..n) is combined and decoded in Rust (EnsembleScorer) and reported like a single model:
+ONE test_summaries row per subset, test_point 'final', every decode mode in threshold_metadata
+(margin_val_cal calibrated on that subset's VAL), its VAL partition under 'val_partition'
+(tuning only) and the marker under threshold_metadata['ensemble'] (subset members, size m,
+combine, cells).
+
+Rows can never be mistaken for a single model's: genome_type is 'ens_m<m>_<flow>-<flow>...'
+(never 'best_*'; the dashboard maps the 'ens_' prefix to its Ensemble type), genome_hash is
+'ens-' + 12 hex of the subset's member hashes, no cache scope (never served from the test
+cache). The row's footprint is the SUM over the subset's members: its size cost.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from wnn.ram.experiments.ensemble_settings import EnsembleSettings
 from wnn.ram.footprint import Footprint
 
 ENSEMBLE_HASH_PREFIX = "ens-"
+ENSEMBLE_GENOME_TYPE_PREFIX = "ens_m"
 HEADLINE_MODE = "argmax"   # the headline columns, as Experiment writes them for multiclass rows
 
 
@@ -40,50 +44,68 @@ class EnsemblePhase:
 
 	def run(self, name: str, experiment_id: Optional[int], flow_id: Optional[int]):
 		t0 = time.time()
-		decoded = self._scorer.run(self._members, self._s.combine)
-		marker = self.marker()
-		self._log_result(decoded, marker)
-		self._store(decoded, marker, experiment_id, flow_id)
-		return self._result(name, decoded["modes"][HEADLINE_MODE], time.time() - t0)
+		head = None
+		for subset, decoded in self._scorer.run(self._members, self._s.combine):
+			chosen = [self._members[i] for i in subset]
+			marker = self.marker(chosen)
+			self._log_subset(decoded, marker)
+			self._store_row(decoded, marker, experiment_id, flow_id)
+			head = decoded["modes"][HEADLINE_MODE]   # the last subset = all members
+		self._complete(head, experiment_id)
+		return self._result(name, head, time.time() - t0)
 
-	def genome_hash(self) -> str:
-		key = f"{self._s.combine}|" + ",".join(f"{m.flow_id}:{m.genome_hash}" for m in self._members)
+	@staticmethod
+	def genome_type(chosen: list[EnsembleMember]) -> str:
+		return f"{ENSEMBLE_GENOME_TYPE_PREFIX}{len(chosen)}_" + "-".join(str(m.flow_id) for m in chosen)
+
+	def genome_hash(self, chosen: list[EnsembleMember]) -> str:
+		key = f"{self._s.combine}|" + ",".join(f"{m.flow_id}:{m.genome_hash}" for m in chosen)
 		return ENSEMBLE_HASH_PREFIX + hashlib.sha256(key.encode()).hexdigest()[:12]
 
-	def footprint(self) -> Optional[Footprint]:
-		prints = [Footprint.from_payload(m.footprint) for m in self._members]
+	@staticmethod
+	def footprint(chosen: list[EnsembleMember]) -> Optional[Footprint]:
+		prints = [Footprint.from_payload(m.footprint) for m in chosen]
 		if any(p is None for p in prints):
 			return None
 		return Footprint(*(sum(getattr(p, f) for p in prints) for f in Footprint.__dataclass_fields__))
 
-	def marker(self) -> dict:
-		fp = self.footprint()
-		return dict(self._s.provenance(), members=[m.provenance() for m in self._members],
-			genome_hash=self.genome_hash(), total_footprint=fp.to_payload() if fp is not None else None)
+	def marker(self, chosen: list[EnsembleMember]) -> dict:
+		fp = self.footprint(chosen)
+		return dict(self._s.provenance(), size_m=len(chosen), subset_flows=[m.flow_id for m in chosen],
+			members=[m.provenance() for m in chosen], genome_type=self.genome_type(chosen),
+			genome_hash=self.genome_hash(chosen), total_footprint=fp.to_payload() if fp is not None else None)
 
-	def _log_result(self, decoded: dict, marker: dict) -> None:
+	def _log_subset(self, decoded: dict, marker: dict) -> None:
 		test, val = decoded["modes"]["margin_val_cal"], decoded["val_partition"].get("margin_val_cal", {})
 		cells = (marker["total_footprint"] or {}).get("logical_cells")
-		self._log(f"[ENSEMBLE] {len(self._members)} members ({self._s.combine}), {cells} logical cells: TEST "
-			f"margin_val_cal MacroF1={test['macro_f1']:.4%} BenignFPR={test['benign_fpr']:.4%} Acc={test['acc']:.4%} "
-			f"tau={test['tau']:.6f}")
-		self._log(f"[ENSEMBLE] [VAL] margin_val_cal on the VAL partition (tuning, not a report number): "
+		self._log(f"[ENSEMBLE] m={marker['size_m']} {marker['subset_flows']} ({cells} cells): TEST margin_val_cal "
+			f"MacroF1={test['macro_f1']:.4%} BenignFPR={test['benign_fpr']:.4%} Acc={test['acc']:.4%} | VAL (tuning) "
 			f"MacroF1={val.get('macro_f1', float('nan')):.4%} BenignFPR={val.get('benign_fpr', float('nan')):.4%}")
 
-	def _store(self, decoded: dict, marker: dict, experiment_id: Optional[int], flow_id: Optional[int]) -> None:
+	def _store_row(self, decoded: dict, marker: dict, experiment_id: Optional[int], flow_id: Optional[int]) -> None:
+		if self._client is None or not experiment_id:
+			return
 		head = decoded["modes"][HEADLINE_MODE]
 		metadata = dict(decoded["modes"], val_partition=decoded["val_partition"], ensemble=marker)
-		if self._client is not None and experiment_id:
-			self._client.create_test_summary(experiment_id=experiment_id, test_point="final", genome_type="best_f1",
-				genome_hash=marker["genome_hash"], ce=head["ce"], accuracy=head["acc"], flow_id=flow_id,
-				f1_macro=head["f1"], fpr=head["benign_fpr"], threshold_metadata=json.dumps(metadata), scope=None,
-				footprint=self.footprint())
+		fp = marker["total_footprint"]
+		self._client.create_test_summary(experiment_id=experiment_id, test_point="final", genome_type=marker["genome_type"],
+			genome_hash=marker["genome_hash"], ce=head["ce"], accuracy=head["acc"], flow_id=flow_id, f1_macro=head["f1"],
+			fpr=head["benign_fpr"], threshold_metadata=json.dumps(metadata), scope=None,
+			footprint=Footprint.from_payload(fp))
+
+	def _complete(self, head: dict, experiment_id: Optional[int]) -> None:
+		if not experiment_id:
+			return
+		if self._client is not None:
 			self._client.experiment_completed(experiment_id, best_ce=head["ce"], best_accuracy=head["acc"])
-		if self._tracker is not None and experiment_id:
-			self._tracker.update_experiment_extra_metrics(experiment_id, {"ensemble": marker})
+		if self._tracker is not None:
+			summary = dict(self._s.provenance(), members=[m.provenance() for m in self._members],
+				subsets=len(EnsembleScorer.subsets(len(self._members))))
+			self._tracker.update_experiment_extra_metrics(experiment_id, {"ensemble": summary})
 			self._tracker.update_experiment_status(experiment_id, "completed")
 
 	def _result(self, name: str, head: dict, elapsed: float):
+		"""The all-members subset as the phase result (the flow's 'final' line; no genome)."""
 		from wnn.ram.experiments.experiment import ExperimentResult
 		from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 		return ExperimentResult(experiment_name=name, strategy_type="ensemble", initial_fitness=None,

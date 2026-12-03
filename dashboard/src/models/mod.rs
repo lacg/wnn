@@ -478,6 +478,8 @@ pub enum GenomeTestType
 	BestFitness,
 	BestOverallCe,
 	BestOverallAcc,
+	/// IDS-90 ensemble subset row (stored genome_type 'ens_m<m>_<flows>'; never a single model)
+	Ensemble,
 }
 
 /// Full-dataset test result for a single genome at a checkpoint

@@ -1,21 +1,23 @@
-"""EnsembleScorer: score the fixed members and decode their combination (IDS-90 lever 2).
+"""EnsembleScorer: train the fixed members ONCE, then decode every member subset (IDS-90 lever 2).
 
 Per member, in order: build its evaluators from its OWN params through the worker's one
 construction path (IdsEvaluatorFactory.create), train it ONCE and export its K-vector scores on
 TEST / TRAIN / VAL (IDSEvaluator.score_multiclass_sets, Rust), then the FIDELITY GATE: the
 member decoded alone (IDSEvaluator.decode_multiclass_scores, Rust) must reproduce every stored
-TEST decode mode of its row exactly. Only then are scores combined; the combination is decoded by
-the same Rust call, so margin_val_cal's tau is swept on the ensemble's VAL margins and applied to
-TEST, like any single model. VAL never chooses a member.
+TEST decode mode of its row exactly. The scores are cached; every non-empty subset (sizes
+m = 1..n) is then combined and decoded by the same Rust call, so each subset's margin_val_cal
+tau is swept on THAT subset's VAL margins and applied to TEST, like any single model. VAL never
+chooses a member or a subset.
 
-Members are scored one at a time and freed (one evaluator pair alive at a time).
+Members are trained one at a time; only the last member's evaluator stays alive (for decoding).
 """
 
 from __future__ import annotations
 
 import gc
 from dataclasses import dataclass
-from typing import Callable, Optional
+from itertools import combinations
+from typing import Callable, Iterator, Optional
 
 import numpy as np
 
@@ -39,8 +41,16 @@ class EnsembleScorer:
 		self._log = log
 		self._evaluator_for = evaluator_for or self._factory_evaluator
 
-	def run(self, members: list[EnsembleMember], combine: str) -> dict:
-		"""-> the decode dict ({'num_classes', 'modes', 'val_partition'}) of the combination."""
+	def run(self, members: list[EnsembleMember], combine: str) -> Iterator[tuple[tuple[int, ...], dict]]:
+		"""Yield (member indices, decode dict) for every non-empty subset, by size m then index order."""
+		evaluator, exported = self.train_members(members)
+		for subset in self.subsets(len(members)):
+			yield subset, self._decode(evaluator, self.combine([exported[i] for i in subset], combine), exported[0].labels)
+		del evaluator
+		gc.collect()
+
+	def train_members(self, members: list[EnsembleMember]) -> tuple[object, list[MemberScores]]:
+		"""Each member trained ONCE + gated; -> (the last member's evaluator, cached scores)."""
 		exported = []
 		for i, member in enumerate(members):
 			evaluator = self._evaluator_for(member)
@@ -49,10 +59,12 @@ class EnsembleScorer:
 				del evaluator
 				gc.collect()
 		self._check_labels(members, exported)
-		decoded = self._decode(evaluator, self.combine(exported, combine), exported[0].labels)
-		del evaluator
-		gc.collect()
-		return decoded
+		return evaluator, exported
+
+	@staticmethod
+	def subsets(n: int) -> list[tuple[int, ...]]:
+		"""Every non-empty subset of range(n): sizes m = 1..n, 2^n - 1 in all."""
+		return [c for m in range(1, n + 1) for c in combinations(range(n), m)]
 
 	def _factory_evaluator(self, member: EnsembleMember):
 		from wnn.ram.experiments.IdsEvaluatorFactory import IdsEvaluatorFactory
@@ -100,7 +112,7 @@ class EnsembleScorer:
 	@staticmethod
 	def combine(exported: list[MemberScores], combine: str) -> dict:
 		"""mean_score: the per-row, per-class mean of the members' scores (vectorised; the
-		decode, calibration and metrics stay in Rust)."""
+		decode, calibration and metrics stay in Rust). One member = its own scores, exactly."""
 		if combine != "mean_score":
 			raise ValueError(f"ensemble_combine={combine!r} not implemented")
 		return {p: np.mean(np.stack([e.scores[p] for e in exported]), axis=0) for p in PARTS}

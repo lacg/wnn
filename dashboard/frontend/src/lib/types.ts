@@ -320,6 +320,7 @@ export type GenomeTestType =
 	| 'best_overall_ce'
 	| 'best_overall_acc'
 	| `unigram_l${string}`  // lambda-sweep variants emitted by the server (e.g. 'unigram_l0.5')
+	| 'ensemble'  // IDS-90 ensemble subset rows (stored 'ens_m<m>_<flows>'; never a single model)
 
 export interface ThresholdResult
 {

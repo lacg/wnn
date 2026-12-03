@@ -52,15 +52,13 @@ class EnsembleMemberLoader:
 		self._log = log
 
 	def select(self, s: EnsembleSettings, params: dict) -> list[EnsembleMember]:
-		"""All listed members loaded and checked, then the first `size` by seed."""
+		"""All listed members loaded and checked, ordered by seed (the subset naming order)."""
 		members = sorted((self.load(f, params) for f in s.member_flows), key=lambda m: m.seed)
 		seeds = [m.seed for m in members]
 		if len(set(seeds)) != len(seeds):
-			raise ValueError(f"ensemble members share a seed {seeds}: the size rule (first k by seed) is ambiguous")
-		chosen = members[:s.size]
-		self._log(f"[ENSEMBLE] members by seed {[(m.flow_id, m.seed) for m in members]}; "
-			f"size {s.size} keeps flows {[m.flow_id for m in chosen]}")
-		return chosen
+			raise ValueError(f"ensemble members share a seed {seeds}: one seed cohort, one member per seed")
+		self._log(f"[ENSEMBLE] members by seed {[(m.flow_id, m.seed) for m in members]}")
+		return members
 
 	def load(self, flow_id: int, params: dict) -> EnsembleMember:
 		flow = self._client.get_flow(flow_id)
