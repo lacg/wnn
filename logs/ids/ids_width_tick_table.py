@@ -10,10 +10,10 @@ import sqlite3
 from datetime import datetime, timezone
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
-SEEDS = (20421, 20422, 20423, 20424, 20425)
+SEEDS = (20421, 20422, 20423, 20424, 20425, 20426, 20427, 20428, 20429, 20430)
 # 01/12 (Luiz: show the flying experiment): s4/s5 = IDS-86 FRESH seeds. Their E and G live in ONE flow
 # (IDS86-G-...-r2042x: grid -> GA Neurons = E cell, graft = G cell); RA/RW are later graft-only flows sourced from it.
-FRESH = (20424, 20425)
+FRESH = (20424, 20425, 20426, 20427, 20428, 20429, 20430)  # 03/12: r20426-30 = n=10 hosts (IDS-89 AB confirmation)
 CONTROLS = {20421: 7567, 20422: 7568, 20423: 7569}
 ARMS = ("E", "G", "RA", "RW", "GW", "A", "AB")  # 02/12 late: + A / AB = IDS-89 T-graft (narrow T ladder / + feature quota), paired vs GW (prereg docs/ids89_t_graft_prereg.md). 02/12: + GW = IDS-88 G-wide (strata_v2wide) graft-only on the same sources (prereg docs/ids88_gwide_prereg.md). 01/12 (Luiz): swapped to IDS-86 graft arms (G focused | RA anchored-random | RW random, all on E's GA winners; prereg docs/ids86_focused_graft_prereg.md). Before: ("E", "E+conn", "E+rot", "E500")  # 25/11 (Luiz): IDS-71 closed (C+E adopted <=64b); now E (IDS-70, control) | IDS-78 GA Connections | IDS-76 fold rotation | IDS-79 max_neurons 500. Was ("C", "C+E", "E") 24/11 (Luiz): contenders only. 80 (IDS-68) + B (IDS-70, not adopted) dropped; C+E = IDS-71 (cut E on config C, <=64b)
 ARM_NAME = {"80": "IDS62-unswr-%-fixb80-encoff-r{seed}", "96": "IDS63-unswr-%-fixb96-encoff-r{seed}",
@@ -27,8 +27,8 @@ CLASSICAL = (
 	("RF raw top-20", "95.81±0.07", "0.288±0.027", "99.39±0.01", "1.16M nodes"),
 )
 # 29/11 (Luiz): ARMS ON ROWS, seeds inside each cell ("E500   s1 | s2 | s3"), then the arm's own mean over its finished seeds.
-HEADER = ("arm", "F1 % (s1..s5  μ)", "FPR % (s1..s5  μ)", "acc % (s1..s5  μ)",
-	"cells/neurons (s1..s5)", "bits (s1..s5)", "hours (s1..s5)")
+HEADER = ("arm", "F1 % (s1..s10  μ)", "FPR % (s1..s10  μ)", "acc % (s1..s10  μ)",
+	"cells/neurons (s1..s10)", "bits (s1..s10)", "hours (s1..s10)")
 
 
 def flow_for(db, arm: str, seed: int):
@@ -137,7 +137,7 @@ def mean_row(per_seed: list[list[dict]]) -> tuple:
 
 
 def arm_row(per_seed: list[list[dict]], a: int) -> tuple:
-	"""One ROW per arm: each cell = the seeds in order (s1..s5), then the arm's own mean μ over its finished seeds."""
+	"""One ROW per arm: each cell = the seeds in order (s1..s10), then the arm's own mean μ over its finished seeds."""
 	cells = [per_seed[i][a] for i in range(len(per_seed))]
 	done = [c for c in cells if "raw" in c]
 	out = [ARM_LABEL.get(ARMS[a], ARMS[a])]

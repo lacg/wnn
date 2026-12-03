@@ -1,6 +1,6 @@
 # CTRL-107 lever 1 — the tracking rows' ladder over their physical range (TRL / TRPL): prereg
 
-**Status: DRAFT (READY for Luiz to freeze; nothing armed).** Lever approved by Luiz 03/12/2026 ~09:40 EST: "lever 1
+**Status: FROZEN (Luiz 03/12/2026 ~15:10 EST: "freeze CTRL-107"; arms TRL, TRPL, TRL2; spec ar=0.1:7,ev=0.01:2; TRL2 adds --track-T-dist fastmix:0.3:3.5:4.5).** Lever approved by Luiz 03/12/2026 ~09:40 EST: "lever 1
 first ... then 1+2 together ... fly it as a TR arm and a TRP arm paired by seed — agreed, please proceed".
 
 Driver: `logs/controller/ctrl107/queue_trl.sh` ('C107Q' lines in `logs/controller/ctrl48/runs.log`). It has been run DRY
@@ -9,9 +9,11 @@ unless:
 - this file's status line reads `**Status: FROZEN`, and this file names `--track-input-range ar=0.1:7,ev=0.01:2` (the
   spec the driver flies);
 - the prereg, the driver and the scorers are committed and clean;
-- `ram_controller` and the facade both report ABI 82.
+- `ram_controller` and the facade both report ABI 82 (pre-install) or 83, and this file names
+  `--track-T-dist fastmix:0.3:3.5:4.5` (Amendment TRL2).
 
-After arming, it waits for `N5Q DONE`, then runs the flag-off determinism gate (below) before its first run.
+After arming, it waits for `N5Q DONE`, then for the C107I install's outcome (Amendment TRL2: ABI 83, or fallback (a) on
+82), then runs the flag-off determinism gate (below) before its first run.
 
 Base: CTRL-101 / 103 / 106 (`docs/ctrl106_tr_alt_integral_pi_prereg.md`, FROZEN, with its Amendment 1, the n=5
 extension). Everything not stated here is theirs, unchanged. The diagnosis is in `docs/ctrl107_t35_investigation.md`
@@ -139,8 +141,9 @@ Risks named before the read:
 
 | arm | what it tests | recipe | tag / scorer id |
 |---|---|---|---|
-| **TRL** | does a tracking-row ladder spanning the physical range cut the T = 3.5 fails (TR lineage) | the FLOWN TR sN argv (`ctrl48/rebuild_argv.py argv` of its .out; a78 s1–s3, a82 s4–s5), save paths renamed to `_a82_…_mocap_trl_full_sN`, + `--track-input-range ar=0.1:7,ev=0.01:2` | `C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl_full_sN` / `l2bnmp_mocap_trl_sN` |
-| **TRPL** | the same lever on the slow-integrator tracking controller (TRP lineage) | the FLOWN TRP sN argv (a82 s1–s5), save paths renamed to `_a82_…_mocap_trpl_full_sN`, + the same flag | `…_a82_…_mocap_trpl_full_sN` / `l2bnmp_mocap_trpl_sN` |
+| **TRL** | does a tracking-row ladder spanning the physical range cut the T = 3.5 fails (TR lineage) | the FLOWN TR sN argv (`ctrl48/rebuild_argv.py argv` of its .out; a78 s1–s3, a82 s4–s5), save paths renamed to `_a83_…_mocap_trl_full_sN` (`_a82_` under fallback (a), Amendment TRL2), + `--track-input-range ar=0.1:7,ev=0.01:2` | `C-S2-d_wposx2_a83_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl_full_sN` / `l2bnmp_mocap_trl_sN` |
+| **TRPL** | the same lever on the slow-integrator tracking controller (TRP lineage) | the FLOWN TRP sN argv (a82 s1–s5), save paths renamed to `_a83_…_mocap_trpl_full_sN` (`_a82_` under fallback (a)), + the same flag | `…_a83_…_mocap_trpl_full_sN` / `l2bnmp_mocap_trpl_sN` |
+| **TRL2** (Amendment TRL2) | does fast-period training coverage (lever 2) cut the T = 3.5 fails beyond lever 1 | the TRL sN argv + `--track-T-dist fastmix:0.3:3.5:4.5` (= TR sN −2 / +6), save paths `_a83_…_mocap_trl2_full_sN`; ABI 83 only | `…_a83_…_mocap_trl2_full_sN` / `l2bnmp_mocap_trl2_sN` |
 | TR (NOT re-flown) | TRL's pairing partner | flown a78 (s1–s3) / a82 (s4–s5, N5Q) | `l2bnmp_mocap_tr_sN` |
 | TRP (NOT re-flown) | TRPL's pairing partner | flown a82 (s1–s5; s4–s5 N5Q) | `l2bnmp_mocap_trp_sN` |
 
@@ -170,6 +173,18 @@ Risks named before the read:
   Amendment 1, "Lineage"). TRL s1–s3 at a82 therefore pair with TR a78 as TRP did. TR / TRP s4–s5 and every
   TRL / TRPL run are a82.
 - **The pairs differ ONLY by the flag:** the same seed, the same argv, the same wheel lineage.
+- **ABI 83 (Amendment TRL2).** The queue re-pins to controller ABI 83 (lever 2, `--track-T-dist`). TRL / TRPL do not set
+  `--track-T-dist`, so they run the default `loguniform` = the ABI-82 draw verbatim (7-float kwarg, same six uniforms).
+  Flag-off identity 83 = 82 is tested three ways:
+  1. `tests/controller_ctrl107_track_T_dist.py`: e6ae0a3b tree on the ABI-82 wheel vs `ctrl107-lever2` on the ABI-83
+     wheel. These are all EQUAL: 224 thresholds, calibration token, ctbr, 279 arguments, track kwarg and provenance,
+     and a 64-episode `track_fold_tables` fold sha1.
+  2. The C107I install gate: the pre-merge main tree on 82 vs the merged tree on 83 ×2 (TR s1 base). It must PASS
+     before the queue flies; a FAIL rolls back to 82.
+  3. This driver's own lever-1 gate: on 83, its OLD leg runs 7c1c17ab on the ABI-82 wheel (unpacked, shadowing the
+     installed 83), and NEW1 / NEW2 run HEAD on 83. That covers lever-1 and lever-2 flag-off together.
+  The TRL / TRPL tags carry the flown ABI (`_a83_`), and they pair with TR a78 / a82 and TRP a82 by the same
+  gate-chain argument as above.
 
 ## TEST read (report-only, touched once per controller; mocap for every row)
 
@@ -327,7 +342,7 @@ their existing caches (C101Q / C106Q / N5Q lines).
 
 **Decided by Luiz 03/12/2026 ~13:10 EST:** item 2 = `ar=0.1:7,ev=0.01:2` (as proposed; widen with lever 2 once training
 fills the top bin); item 3 = n = 5 read with an n = 3 interim that is reported but does not decide; item 4 = both
-lineages (TRL + TRPL). Item 1 (freeze) pending.
+lineages (TRL + TRPL). Item 1: FROZEN by Luiz 03/12/2026 ~15:10 EST.
 
 1. **Freeze** (the status line). The driver refuses a live start until it reads `**Status: FROZEN`.
 2. **The threshold spacing.** The proposal is `ar=0.1:7,ev=0.01:2`: log-uniform, overload at the physical bound,
@@ -341,6 +356,8 @@ lineages (TRL + TRPL). Item 1 (freeze) pending.
    and keeps TRP for lever 1+2. The proposal flies both, as approved.
 
 ## Next: lever 1+2 (scope only; NOT built; flies only after the lever-1 read)
+
+*Superseded in timing by **Amendment TRL2** (below): Luiz 03/12 ~14:20 EST flies lever 1+2 tonight as a third arm.*
 
 **What.** Fast-period training coverage on top of lever 1. Training T is log-uniform on [3.5, 20], so only 5.6 % of
 figure episodes have T ≤ 4, and 2.06 % of steps have |a_ref| > 5 m/s² (investigation cause 2). Either:
@@ -377,3 +394,156 @@ the slow figures from training entirely.
 
 Lever 1+2 gets its own prereg after this read. Its arm is the adopted lever-1 lineage (TRL and/or TRPL) + lever 2,
 paired by seed with that lineage.
+
+
+## Amendment TRL2 (Luiz 03/12 ~14:20 EST)
+
+**Status: DRAFT (Luiz freezes; the freeze of this file covers it).** Luiz 03/12 ~14:20 EST: "add a third arm, TRL +
+lever 2 — please, do this". TRL2 flies TONIGHT in this queue, not after the lever-1 read. Everything above stands
+unless changed here; Luiz's recorded decisions (spacing `ar=0.1:7,ev=0.01:2`, n = 5 read + n = 3 interim, both
+lineages) are unchanged.
+
+### The arm
+
+- **TRL2 sN** = the TRL sN argv + `--track-T-dist fastmix:0.3:3.5:4.5`. The driver builds it from the FLOWN TR sN argv:
+  2 save paths renamed to `…_a83_…_mocap_trl2_full_sN`, + `--track-input-range ar=0.1:7,ev=0.01:2 --track-T-dist
+  fastmix:0.3:3.5:4.5` (−2 / +6). Scorer id `l2bnmp_mocap_trl2_sN`.
+- **Queue, seed-major (15 runs):** trl:N trpl:N trl2:N for N = 1..5.
+- **Per-run checks** (`build`): HTL (the resolver hash without `track_input_range`, `track_T_dist` and the save paths;
+  the EpisodeConfig `track` field compared with `t_dist` normalised) equal to TR sN's. Also: CAL = TR's + `,track:…`;
+  `TIR ar=0.1:7,ev=0.01:2`; `TDIST fastmix:0.3:3.5:4.5` (TRL / TRPL: `loguniform`); TRACK token = TR's with
+  `,Tdist=fastmix:0.3:3.5:4.5` after the period range; everything else as TRL.
+- **Pair partner for the mechanism probes** (fail-probe, SAT): TRL sN.
+
+### Lever 2 (`--track-T-dist`, controller ABI 83)
+
+- **What it does.** `fastmix:P:LO:HI` draws T log-uniform on [LO, HI] with probability P, otherwise today's
+  log-uniform on [3.5, 20]. It splits the one period uniform u1, so the draw still consumes exactly six uniforms. Kind,
+  phase fraction, direction, rotation and start are identical episode for episode.
+- **Where it acts.** One change covers the DAgger trainer, the calibration sampler, the MEMORY recorder and the GA
+  search folds.
+- **Code.**
+  - Rust: `controller/track_spec.rs` `PeriodDist`. The kwarg is 7 floats (log-uniform, the ABI-82 expression
+    verbatim) or 11 = + [dist, p, lo, hi].
+  - Python: `TrackConfig.t_dist`; the CLI refuses the flag without `--track fig8`.
+  - KNOWN_PARAMS `controller_track_T_dist`; the dashboard adapter refuses it.
+- **Branch** `ctrl107-lever2` @ a922310d. Only the controller crate changes: the worker wheel is untouched.
+- **Period fractions** of figure episodes (× 0.75 = share of all episodes), measured over 200 000 draws, closed form in
+  brackets:
+
+| `--track-T-dist` | T ≤ 4 | T ≤ 4.5 | T ≥ 10 | T ≥ 15 |
+|---|---|---|---|---|
+| `loguniform` (TR / TRL / TRPL) | 7.68 % (7.66) | 14.40 % (14.42) | 39.84 % (39.77) | 16.50 % (16.51) |
+| `freq` (not flown) | 15.17 % (15.15) | 27.02 % (26.94) | 21.23 % (21.21) | 7.06 % (7.07) |
+| **`fastmix:0.3:3.5:4.5` (TRL2)** | 21.29 % (21.30) | 40.18 % (40.09) | 27.91 % (27.84) | 11.56 % (11.55) |
+
+`fastmix` over `freq`: it is the design's mixture (≥ 30 % at T ∈ [3.5, 4.5]), gives 2.8× today's T ≤ 4 share, and keeps
+70 % of the slow mass (T ≥ 15: 11.6 % vs `freq` 7.1 %). The design names T = 15 and the hold as the regression watch.
+
+- **Test evidence (03/12):**
+  - `cargo test -p ram_controller --lib --no-default-features`: 624 passed, 0 failed (34 ignored, pre-existing). This
+    includes `tdist_kwarg_round_trips_and_refuses`, `tdist_keeps_six_uniforms_and_the_rest_of_the_episode`,
+    `tdist_fractions_match_the_closed_forms` and the unchanged `draw_count_is_fixed_and_mix_matches_the_fractions`.
+  - `tests/controller_ctrl107_track_T_dist.py`: ALL passed. Flag OFF is identical across trees AND wheels (see
+    "Lineage call", ABI 83).
+  - `controller_ctrl101_tracking.py` and `controller_feature_layout.py` pass on 83.
+
+### Lineage (ABI 83)
+
+TRL2 is a83. TRL / TRPL are a83 too: flag-off on lever 2, identical to 82 by the three tests in "Lineage call". TR /
+TRP keep a78 / a82. The flown ABI is written to `ctrl107/abi_flown`, and `ctrl83/cells.py` reads it for the trl / trpl /
+trl2 tags (absent = 83).
+
+### Install (between the queues) and the fallback
+
+`logs/controller/ctrl107/install_abi83_after_c107.sh` (C107I) is ARMED (Luiz-approved; it acts only after `N5Q
+DONE`). It writes `C107I:` lines in `ctrl48/runs.log` and its pid to `/tmp/c107i.pid`.
+
+The waiter, in order:
+1. Waits for the N5Q driver to be gone, with `N5Q DONE` as its last state, and an idle box (no phased_ga, no scorer
+   lock, no other queue driver). It touches nothing before that: TRP s5 checks `src/wnn/control` per run.
+2. Merges the main branch into `ctrl107-lever2`. It refuses if the Rust sources moved since the wheel was built.
+3. Flies the gate leg OLD on ABI 82.
+4. Installs the sha-pinned ABI-83 wheel into both venvs.
+5. Flies NEW1 and NEW2 on 83 and compares them with OLD (flag-off, TR s1 base).
+6. Runs the Python suites.
+7. Merges into the main branch (`--no-ff`) and pushes.
+
+Any failure reinstalls 82 in both venvs, and reverts the main merge if one was made, then logs `C107I: !! REFUSED`. The
+main tree is merged LAST, so a refusal leaves facade 82 + wheel 82.
+
+**C107Q's ABI decision** (after `N5Q DONE`): it waits while the waiter is alive, then reads its last outcome:
+- `C107I: DONE` → ABI 83, 15 runs.
+- **`C107I: !! REFUSED` → fallback (a), chosen.** TRL / TRPL fly on ABI 82 exactly as the lever-1 prereg (a82 tags,
+  10 runs). The trl2 entries are dropped and logged `C107Q TRL2 SKIPPED`. Lever 1 must not wait on a lever-2 install
+  problem: it is Python-only and was ready on 82. Option (b) (abort and wait for a human) would idle the box overnight.
+- Neither → ABORT (a human decides).
+
+### Decision rule (added; to be frozen)
+
+> **TRL2 vs TRL = the lever-2 marginal.** The same whole-vector rule as TRL vs TR above (CTRL-106 style), seeds s1–s5,
+> TEST read only:
+> - **PRIMARY:** T = 3.5 tracking all-in fails (P1), with RMSE3 not higher on a majority (P2).
+> - **SECONDARY, not worse:** T = 5.5 and T = 15 tracking (S1) and the 10 s hold all-in under mocap (S2), with the same
+>   5 % / "at most 2 of 5" margins.
+> - M1–M3 and the paired-survivor disclosure are reported as above, with TRL as the partner.
+>
+> **TRL2 vs TR = the combined effect (lever 1 + 2): REPORTED,** in the same tables. It decides nothing on its own.
+> Adoption of lever 1 is still read on TRL vs TR.
+>
+> **Disclosure (decides nothing).** Lever 2 also moves the calibration: on the TR s1 argv, `fastmix:0.3:3.5:4.5` moves
+> 144 / 224 fitted thresholds (the calibration sampler flies the new period mix), not only the tracking rows. TRL2 −
+> TRL therefore measures the training mix PLUS its recalibration of the quantile-fitted rows. The fixed-ladder rows
+> (ev, ar under lever 1; the dense yaw / tilt / gyro ladders) do not move.
+>
+> **Outcomes (TRL2 vs TRL).**
+> - P and S pass: lever 2 adopted on the TRL lineage.
+> - P passes, S fails: a trade, and Luiz reads the whole vector (T = 15 / hold first: the slow share fell from 16.5 % to
+>   11.6 %).
+> - P1 fails: fast coverage did not help beyond lever 1.
+>
+> Luiz may overrule a hair-thin miss; every overrule is written here.
+>
+> **n = 5 read with an n = 3 interim** (after trl2:3), as for lever 1: the interim is reported and decides nothing.
+
+### Compute and ETA (estimate)
+
+| item | estimate |
+|---|---|
+| Install gap | after `N5Q DONE` (~16:30–17:15 EST): 90 s settle + gate 3 × ~1.4 min + install + Python suites ≈ 15–20 min |
+| Lever-1 gate (C107Q) | ≈ 5 min |
+| Training | 15 × ~1.0–1.35 h (budget 1.25 h) ≈ **~19 h** (fallback (a): 10 runs ≈ 12.5 h) |
+| Post-END scoring | 25–40 min per run, overlapping the next run |
+
+**ETA (if frozen before `N5Q DONE`):** first run ~17:00–17:45 EST 03/12. n = 3 interim (after trl2:3, 9 runs) ~04:30–
+05:30 EST 04/12. n = 5 read (15 runs + the last scoring) ~12:15–13:00 EST 04/12.
+
+### DRY (03/12)
+
+**C107Q on the ABI-83 tree.** Command: `C107Q_DRY=1 C107Q_PP=<unpacked 83 wheel>:<ctrl107-lever2 src>`; log
+`logs/controller/ctrl107/dry_trl2_abi83.log`. Result: rc 0, `DRY OK (C107Q): 15 runs queued, ~18.75 h of training`.
+- All 15 argv are validated against their flown parents (TRP s5 on its `[argv]`; it is flying in N5Q). HTL equals the
+  parent's on 15 / 15.
+- TRL2: −2 / +6 tokens, `TDIST fastmix:0.3:3.5:4.5`, and the TRACK token carries `,Tdist=fastmix:0.3:3.5:4.5`. CAL =
+  TR's + `,track:ar=0.1:7+ev=0.01:2`.
+- The HTL values differ from the 82 table above because the 83 parser carries `track_T_dist`. Run and parent are
+  hashed by the same code.
+
+| seed | HTL TRL = TRL2 = TR (83 tree) |
+|---|---|
+| s1 | `b8987a1928fbdadf` |
+
+**C107Q fallback (a) on the main tree (ABI 82).** Command: `C107Q_DRY=1 C107Q_QUEUE='trl:1 trpl:1 … trl:5 trpl:5'`; log
+`logs/controller/ctrl107/dry_trl2_fallback_abi82.log`. Result: rc 0, 10 runs.
+- The HTL values are identical to the lever-1 DRY table above (s1–s4 `c50fc80e…`, `b7a4365e…`, `0153b165…`,
+  `f738ed65…`, `57a9cd69…`, `8e6347c1…`, `df6180d6…`), plus TRPL s4 / TRL s5 / TRPL s5. The amendment does not move
+  the lever-1 arms on 82.
+- With `ctrl107/abi_flown` = 82, `cells.py` maps `l2bnmp_mocap_trl_s1` → `…_a82_…_trl_full_s1`.
+
+**Warnings in both DRYs** (each would abort a live run): uncommitted edits (before this commit) and not FROZEN.
+
+**C107I** (`C107I_DRY=1`; log `logs/controller/ctrl107/dry_install_abi83.log`):
+- Static checks OK: the 82 / 83 wheels, the sha, both venvs, the built commit.
+- `ctrl107-lever2` merges clean with the main branch, and the merged Rust sources equal the built commit.
+- The N5Q driver is alive, so the waiter would WAIT, then require `N5Q DONE`.
+- The box is busy now (TRP s5 flying, score lock held).

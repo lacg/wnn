@@ -587,7 +587,9 @@ def _track_cells(s, md: int = 3) -> list:
 TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", "TRP (TR+pi)"), ("l2bnmp_mocap_trna", "TR-a (no ff)"),
 	("l2bnmp_mocap_tr", "TR (tracking)"), ("l2bnmp_mocap", "T0 hold (clamp 40°)"),
 	# CTRL-107 lever 1 (--track-input-range): TRL = TR + the physical-range tracking ladder, TRPL = TRP + the same.
-	("l2bnmp_mocap_trl", "TRL (TR+range)"), ("l2bnmp_mocap_trpl", "TRPL (TRP+range)"))
+	("l2bnmp_mocap_trl", "TRL (TR+range)"), ("l2bnmp_mocap_trpl", "TRPL (TRP+range)"),
+	# CTRL-107 TRL2 amendment: TRL + --track-T-dist fastmix:0.3:3.5:4.5 (lever 2, ABI 83).
+	("l2bnmp_mocap_trl2", "TRL2 (TRL+Tdist)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 
 
@@ -600,6 +602,25 @@ def _track_arm(name: str):
 		if base == pre:
 			return lab, seed
 	return base, seed
+
+
+TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "err", "steady", "fails")
+
+
+def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
+	"""Luiz 03/12: the per-seed cells wrapped the terminal at n=5 — WNN rows show the MEAN over the arm's scored seeds
+	(label gets 'μn=N'); fails = mean per seed (out of 3500, comparable to the single-run rival rows). nan seeds skipped."""
+	have = [per_seed[s] for s in seeds if per_seed.get(s) is not None]
+	if not have:
+		return [label] + ["–"] * len(TRACK_COLS)
+	mean = {}
+	for k in TRACK_MEAN_KEYS:
+		v = [d.get(k) for d in have if d.get(k) is not None and d.get(k) == d.get(k)]
+		mean[k] = sum(v) / len(v) if v else None
+	mean["episodes"] = have[0].get("episodes", "–")
+	cells = _track_cells(mean)
+	fails = "–" if mean["fails"] is None else f"{mean['fails']:.0f}"
+	return [f"{label} μn={len(have)}"] + cells[:-1] + [fails]
 
 
 def _track_seed_row(label: str, per_seed: dict, seeds: list) -> list:
@@ -631,7 +652,8 @@ def main_track(a):
 	rivals = {"mpcofB"} | {k for k, _ in TRACK_RIVALS}
 	sfx = _track_sfx(cell, a.pos_sensor)
 	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable, "
-	      "out of 3500 episodes per seed; WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)))
+	      "out of 3500 episodes per seed; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if a.track_seeds
+	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)"))
 	for t in periods:
 		wnn = sorted(p for p in list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
 		             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []
@@ -651,13 +673,13 @@ def main_track(a):
 		for ai in ("pole3", "pi"):
 			if _track_cache("mpcofB", f"{sfx}+ai-{ai}", t) is not None:
 				rows.append(one("mpcofB", f"{sfx}+ai-{ai}", f"B88 MPCOF tuned +{ai}"))
-		rows += [_track_seed_row(lab, arms[lab], seeds) for lab in order]
+		rows += [(_track_seed_row if a.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
 		rows += [one(k, sfx, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
 		for ai in ("pole3", "pi"):
 			rows += [one(k, f"{sfx}+ai-{ai}", f"{TRACK_SHORT.get(k, lab)} +{ai}") for k, lab in TRACK_RIVALS
 			         if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
 		rows.append(["MLP (later)"] + ["–"] * len(TRACK_COLS))
-		print(f"\nT = {t:g} s ({sfx}) — WNN seeds: " + " | ".join(f"s{s}" for s in seeds))
+		print(f"\nT = {t:g} s ({sfx}) — WNN seeds pooled: " + " | ".join(f"s{s}" for s in seeds))
 		print(render_box(["controller", *TRACK_COLS], rows, []))
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
 	for lab, v in TRACK_LITERATURE:
@@ -682,6 +704,7 @@ def main():
 	ap.add_argument("--focus", help="with --experiment: comma list of arm labels for the per-seed table (default: base + flying / most-seeded arms)")
 	ap.add_argument("--cell", choices=("nom", "all"), help="with --experiment track: nom (literature table) | all (THE read, default)")
 	ap.add_argument("--track-T", help="with --experiment track: comma list of periods (default 15,5.5,3.5)")
+	ap.add_argument("--track-seeds", action="store_true", help="with --experiment track: per-seed cells (s1 | s2 | ...) instead of the mean (Luiz 03/12: mean by default)")
 	a = ap.parse_args()
 	if a.experiment == "track":
 		return main_track(a)

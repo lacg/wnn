@@ -314,6 +314,21 @@ RIVALS = (
 	("lqi", 3, 0, True, "LQI motor-level, est-fed"),
 )
 CONTROLLERS = tuple(f"wnn_s{s}" for s in WNN_SEEDS) + tuple(r[0] for r in RIVALS)
+# CTRL-107 TRL2 amendment (Luiz 03/12 ~14:20 EST): the C107Q queue flies trl / trpl / trl2 on controller ABI 83 when the
+# C107I install succeeded, else trl / trpl on ABI 82 (fallback (a)). The driver writes the flown ABI to
+# ctrl107/abi_flown before its first run; absent = 83 (the plan).
+def _c107_abi() -> str:
+	try:
+		with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctrl107", "abi_flown")) as f:
+			v = f.read().strip()
+	except OSError:
+		return "83"
+	if v not in ("82", "83"):
+		raise SystemExit(f"ctrl107/abi_flown holds {v!r}, not 82 / 83")
+	return v
+
+
+_C107_ABI = _c107_abi()
 # CTRL-87 (28/11): EXTRA WNN controllers re-scored on this grid after each END (report-only readout,
 # docs/ctrl87_nominal_mass_wide_spread_prereg.md). id = "<arm>_s<N>". NOT in the default CONTROLLERS (their
 # winners land one END at a time): name them with run_grid.py --controllers. The grid itself is unchanged.
@@ -364,11 +379,13 @@ EXTRA_WNN = {
 	# CTRL-106 (prereg docs/ctrl106_tr_alt_integral_pi_prereg.md, controller ABI 81): TR + --alt-integral pi (PD poles
 	# kept, k_i = omega^3/4 only), paired by seed with l2bnmp_mocap_tr sN; TRI (pole3) is the secondary comparison.
 	"l2bnmp_mocap_trp": "C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trp_full_s{s}",
-	# CTRL-107 lever 1 (prereg docs/ctrl107_t35_track_input_range_prereg.md; Python-only, controller ABI 82): the
-	# tracking rows (ev, ar) take the fixed physical-range ladder (--track-input-range). trl = TR sN + the flag, paired
-	# by seed with l2bnmp_mocap_tr sN; trpl = TRP sN + the flag, paired with l2bnmp_mocap_trp sN.
-	"l2bnmp_mocap_trl": "C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl_full_s{s}",
-	"l2bnmp_mocap_trpl": "C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl_full_s{s}",
+	# CTRL-107 lever 1 (prereg docs/ctrl107_t35_track_input_range_prereg.md; Python-only): the tracking rows (ev, ar)
+	# take the fixed physical-range ladder (--track-input-range). trl = TR sN + the flag, paired by seed with
+	# l2bnmp_mocap_tr sN; trpl = TRP sN + the flag, paired with l2bnmp_mocap_trp sN. TRL2 amendment: trl2 = TRL sN +
+	# --track-T-dist fastmix:0.3:3.5:4.5 (lever 2, ABI 83), paired with l2bnmp_mocap_trl sN. ABI = _C107_ABI (above).
+	"l2bnmp_mocap_trl": f"C-S2-d_wposx2_a{_C107_ABI}_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl_full_s{{s}}",
+	"l2bnmp_mocap_trpl": f"C-S2-d_wposx2_a{_C107_ABI}_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl_full_s{{s}}",
+	"l2bnmp_mocap_trl2": f"C-S2-d_wposx2_a{_C107_ABI}_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl2_full_s{{s}}",
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
