@@ -261,3 +261,66 @@ All 3 argv validated against the flown TR sN AND the flown TRI sN:
    the a81 tokens move to a82 (see §Lineage); otherwise TRP flies on 81.
 3. **The M1 "most" bar** (half of TRI's Σ drift cut) is a report-only definition for the mechanism claim; it does not
    enter P.
+
+## Read (03/12/2026 ~07:00 EST, n = 3, TEST, mocap; C106Q DONE 06:49 EST)
+
+Sources: `logs/controller/ctrl48/runs.log` (C106Q TRACK / ALLIN / PROBE lines), `scripts/ctrl_tick_table.sh --pos-sensor
+mocap`, fail-probe dumps `logs/controller/ctrl101/data/failprobe/l2bnmp_mocap_{tr,tri,trp}_s{1,2,3}__all_T{15,5.5}.json`.
+
+**Tracking all-in fails (/3500), s1 | s2 | s3 | Σ**
+```
+T = 15  : TRP 306 | 137 | 170 | 613    TR 464 | 503 | 345 | 1312    TRI 115 | 33 | 88 | 236
+T = 5.5 : TRP 300 | 326 | 195 | 821    TR 838 | 686 | 499 | 2023    TRI 232 | 28 | 118 | 378
+T = 3.5 : TRP 3496 | 3219 | 3242       TR 2541 | 3499 | 2404         TRI 3496 | 3470 | 3413
+```
+**P1 PASS** (both T: Σ lower, fewer fails 3/3 seeds).
+
+**P2 (success-conditioned, TRP vs TR per seed; "higher" count)**
+```
+T = 15  RMSE3   .140/.115/.112 vs .188/.150/.172  higher 0/3
+        RMSExy  .116/.101/.089 vs .120/.077/.112  higher 1/3 (s2)
+        MEDxy   .102/.089/.079 vs .108/.067/.098  higher 1/3 (s2)
+        max     .371/.364/.353 vs .371/.377/.362  higher 0/3 (s1 equal)
+T = 5.5 RMSE3   .192/.197/.172 vs .239/.234/.224  higher 0/3
+        RMSExy  .161/.174/.148 vs .157/.177/.154  higher 1/3 (s1)
+        MEDxy   .143/.160/.130 vs .135/.156/.136  higher 2/3 (s1 +.008, s2 +.004)  <- MISS
+        max     .410/.399/.394 vs .424/.424/.421  higher 0/3
+```
+**P2 FAILS on one cell: MEDxy at T = 5.5, higher on 2 of 3 seeds by +0.008 / +0.004 m.**
+Disclosure (does not decide): over the episodes BOTH arms survive (paired by unit + episode, n 2660 / 2810 / 2989),
+MEDxy at T = 5.5 is TR .133/.154/.134 vs TRP .139/.156/.126 — still higher on s1, s2 (+.006 / +.002 m), so the miss is
+not a survivor-selection artifact; RMSE3 stays lower on every seed at both T (paired).
+
+**P3 PASS**: hold all-in 10 s fails 0 | 0 | 0 (TR 0 | 0 | 0).
+
+**Outcome (mechanical): 4 — P1 passes, P2 misses (MEDxy T = 5.5, hair-thin), P3 passes → a trade, Luiz reads the whole
+vector.** If Luiz overrules the P2 miss, M is consistent (below) → outcome 1.
+
+T = 3.5 flag (rule): TRP fails MORE than TR on 2 seeds (s1 3496 vs 2541, s3 3242 vs 2404), as TRI did.
+
+Tracking attitude (Luiz weighs): T = 15 err 1.393/1.183/1.262 vs TR 1.350/1.173/1.209 (higher 3/3, ≤ +0.05°); steady
+1.552/1.297/1.378 vs 1.422/1.386/1.340 (higher 2/3). T = 5.5 err 3.244/2.935/3.133 vs 3.419/3.780/2.948 (lower 2/3).
+
+**S1 (hover vs TR): GROWS** — err 0.996/1.063/1.053 vs 0.97/0.97/1.13 (higher 2/3); steady 0.860/0.958/1.025 vs
+0.86/0.83/1.21; pos 0.198/0.192/0.172 vs 0.243/0.294/0.235 (lower 3/3). **S2 (vs l2bnmp_mocap): FAILS** (F: err
+μ1.037 vs base μ0.728). Hover base stays l2bnmp_mocap.
+
+**M (TRP vs TR, crash split from the dumps; TR split recomputed from its dumps = the prereg's Σ 435/877, 857/1166)**
+```
+            launch (t<2s) s1|s2|s3  Σ     drift (t>=2s) s1|s2|s3  Σ
+T=15  TRP   54 | 59 | 43        156       252 | 78 | 127       457   (bar ≤ 503)
+      TR   179 | 191 | 65       435       285 | 312 | 280      877
+      TRI                       106                            130
+T=5.5 TRP   35 | 141 | 47       223       265 | 185 | 148      598   (bar ≤ 693)
+      TR   351 | 279 | 227      857       487 | 407 | 272     1166
+      TRI                       158                            220
+```
+M1 PASS at both T (drift lower 3/3, Σ under the half-of-TRI bar); M2 launch Σ between TRI and TR at both T, as
+expected. M4: no TRP hold fails, nothing to trace. **M consistent.**
+
+**V (TRP vs TRI)**: tracking fails T = 15 613 vs 236, T = 5.5 821 vs 378; paired "only TRP / only TRI" T = 15 204/13,
+117/13, 93/11; T = 5.5 138/70, 311/13, 106/29. Hold: fails 0 vs 21; err μ1.037 vs 1.159; steady 0.948 vs 1.022; pos
+0.187 vs 0.186. pi keeps the hover clean and roughly half of pole3's drift fix; pole3 removes ~2.6x more tracking
+crashes at the price of 21 hold fails.
+
+Decision: Luiz (pending).
