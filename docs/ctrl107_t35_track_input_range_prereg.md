@@ -325,6 +325,10 @@ their existing caches (C101Q / C106Q / N5Q lines).
 
 ## Open at READY (for Luiz)
 
+**Decided by Luiz 03/12/2026 ~13:10 EST:** item 2 = `ar=0.1:7,ev=0.01:2` (as proposed; widen with lever 2 once training
+fills the top bin); item 3 = n = 5 read with an n = 3 interim that is reported but does not decide; item 4 = both
+lineages (TRL + TRPL). Item 1 (freeze) pending.
+
 1. **Freeze** (the status line). The driver refuses a live start until it reads `**Status: FROZEN`.
 2. **The threshold spacing.** The proposal is `ar=0.1:7,ev=0.01:2`: log-uniform, overload at the physical bound,
    today's inner resolution kept. It leaves 61 % of the T = 3.5 ar samples in the top bin [2.42, ∞).
