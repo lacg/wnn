@@ -574,37 +574,75 @@ def _track_cache(k: str, sfx: str, t: float):
 	return json.loads(p.read_text()) if p.exists() else None
 
 
-def _track_cells(s) -> list:
+def _track_cells(s, md: int = 3) -> list:
+	"""md = decimals of the metre columns (3 = mm, the compact table; Luiz 03/12)."""
 	if s is None:
 		return ["–"] * len(TRACK_COLS)
 	f = lambda v, d: "nan" if v is None or v != v else f"{v:.{d}f}"
-	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), 4), f(s.get("rmse_xy"), 4), f(s.get("med_xy"), 4),
-	        f(s.get("max3"), 4), f(s.get("err"), 3), f(s.get("steady"), 3), f"{s.get('fails', '–')}/{s.get('episodes', '–')}"]
+	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
+	        f(s.get("max3"), md), f(s.get("err"), 3), f(s.get("steady"), 3), f"{s.get('fails', '–')}/{s.get('episodes', '–')}"]
+
+
+# Luiz 03/12: compact tracking table — one row per controller, seeds inline ("s1 | s2 | s3"), short labels.
+TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trna", "TR-a (no ff)"),
+	("l2bnmp_mocap_tr", "TR (tracking)"), ("l2bnmp_mocap", "T0 hold (clamp 40°)"))
+TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
+
+
+def _track_arm(name: str):
+	"""cache controller id -> (arm label, seed) ; e.g. l2bnmp_mocap_tr_s2 -> ('TR (tracking)', 2)."""
+	import re
+	m = re.match(r"^(.*)_s(\d+)$", name)
+	base, seed = (m.group(1), int(m.group(2))) if m else (name, 0)
+	for pre, lab in TRACK_ARM_LABEL:
+		if base == pre:
+			return lab, seed
+	return base, seed
+
+
+def _track_seed_row(label: str, per_seed: dict, seeds: list) -> list:
+	"""per_seed: seed -> cache dict. Each metric cell = the seeds' values joined by ' | ' ('–' if missing)."""
+	cols = [_track_cells(per_seed.get(s)) for s in seeds]
+	cols = [[c[:-1] + [c[-1].split("/")[0]] for c in cols]][0]   # fails as a count (episodes in the header)
+	return [label] + [" | ".join(c[i] for c in cols) for i in range(len(TRACK_COLS))]
 
 
 def main_track(a):
-	"""CTRL-101: one table per T — the MPCOF row-B reference (B88 = CTRL-88 tuned) on top, the WNN arms (every
-	cached non-rival controller, sorted), the rivals, the MLP slot; then the LITERATURE block (context only)."""
+	"""CTRL-101: one table per T — the MPCOF row-B reference (B88 = CTRL-88 tuned) on top, then one row per WNN arm
+	with its seeds inline (s1 | s2 | s3), the rivals, the [alt-integral] rival rows, the MLP slot; then the LITERATURE
+	block (context only)."""
 	cell = a.cell or EXPERIMENTS["track"]["cell"]
 	periods = [float(x) for x in (a.track_T or "15,5.5,3.5").split(",")]
 	rivals = {"mpcofB"} | {k for k, _ in TRACK_RIVALS}
 	sfx = _track_sfx(cell, a.pos_sensor)
-	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable")
+	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable, "
+	      "out of 3500 episodes per seed; WNN rows list seeds as s1 | s2 | s3")
 	for t in periods:
-		# WNN caches, incl. the Amendment-2 test-time clamp override (__clampD: the T0 control at 40°).
 		wnn = sorted(p for p in list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
 		             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []
-		rows = [["row B88 (MPCOF tuned, THE comparator)"] + _track_cells(_track_cache("mpcofB", sfx, t))]
-		rows += [[p.name.split("__")[0] + (f" (tilt clamp {p.stem.rsplit('__clamp', 1)[1]}°)" if "__clamp" in p.name else "")]
-		         + _track_cells(json.loads(p.read_text())) for p in wnn]
-		rows += [[lab] + _track_cells(_track_cache(k, sfx, t)) for k, lab in TRACK_RIVALS]
-		# CTRL-103: the rival rows re-scored with the L3 altitude integrator (track.py --alt-integral; context only,
-		# shown beside the unchanged rows when cached).
+		arms, order = {}, []
+		for p in wnn:
+			lab, seed = _track_arm(p.name.split("__")[0])
+			if lab not in arms:
+				arms[lab] = {}
+				order.append(lab)
+			arms[lab][seed] = json.loads(p.read_text())
+		rank = {lab: i for i, (_, lab) in enumerate(reversed(TRACK_ARM_LABEL))}
+		order.sort(key=lambda lab: (rank.get(lab, 99), lab))
+		seeds = sorted({s for d in arms.values() for s in d}) or [1]
+		one = lambda k, sx, lab: [lab] + [_track_cells(_track_cache(k, sx, t))[i] if i < len(TRACK_COLS) - 1
+		                                  else _track_cells(_track_cache(k, sx, t))[i].split("/")[0] for i in range(len(TRACK_COLS))]
+		rows = [one("mpcofB", sfx, TRACK_SHORT["mpcofB"])]
 		for ai in ("pole3", "pi"):
-			rows += [[f"{lab} [alt-integral {ai}]"] + _track_cells(_track_cache(k, f"{sfx}+ai-{ai}", t))
-			         for k, lab in [("mpcofB", "row B88 (MPCOF tuned)")] + list(TRACK_RIVALS) if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
-		rows.append(["MLP (CTRL-84 recipe + tracking inputs): later"] + ["–"] * len(TRACK_COLS))
-		print(f"\nT = {t:g} s ({sfx})")
+			if _track_cache("mpcofB", f"{sfx}+ai-{ai}", t) is not None:
+				rows.append(one("mpcofB", f"{sfx}+ai-{ai}", f"B88 MPCOF tuned +{ai}"))
+		rows += [_track_seed_row(lab, arms[lab], seeds) for lab in order]
+		rows += [one(k, sfx, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
+		for ai in ("pole3", "pi"):
+			rows += [one(k, f"{sfx}+ai-{ai}", f"{TRACK_SHORT.get(k, lab)} +{ai}") for k, lab in TRACK_RIVALS
+			         if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
+		rows.append(["MLP (later)"] + ["–"] * len(TRACK_COLS))
+		print(f"\nT = {t:g} s ({sfx}) — WNN seeds: " + " | ".join(f"s{s}" for s in seeds))
 		print(render_box(["controller", *TRACK_COLS], rows, []))
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
 	for lab, v in TRACK_LITERATURE:
