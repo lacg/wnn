@@ -275,9 +275,39 @@ their existing caches (C101Q / C106Q / N5Q lines).
 **ETA (if frozen before `N5Q DONE`):** first run ~16:30 EST 03/12. n = 3 interim ~00:00–01:30 EST 04/12. n = 5 read
 ~05:00–07:00 EST 04/12. RAM: one controller run (peak ≤ ~8 GB) beside the IDS worker.
 
-## DRY
+## DRY (03/12/2026 ~09:50 EST, ABI 82 installed, main checkout at 2e128970)
 
-(Filled in below at READY.)
+**C107Q** (`C107Q_DRY=1 logs/controller/ctrl107/queue_trl.sh`, log `logs/controller/ctrl107/dry.log`): rc 0.
+- `DRY OK (C107Q): 10 runs queued, ~12.50 h of training`.
+- 7 argv validated against their flown parents (TRL / TRPL s1–s3; TRL s4 against TR s4's `[argv]` while it flies).
+  For each: token diff −2 / +4; HTL (the resolver hash without `track_input_range` and the save paths) equal to the
+  parent's; CAL = the parent's token + `,track:ar=0.1:7+ev=0.01:2`; `TIR ar=0.1:7,ev=0.01:2` vs `off`; same TRACK
+  token, tilt 40, HOLD-REF zero, ALT off / pi, PSK ok, `MOCAP=1`.
+
+| seed | HTL TRL = TR | HTL TRPL = TRP |
+|---|---|---|
+| s1 | `c50fc80ea83352dc` | `b7a4365e1cc8572a` |
+| s2 | `0153b165c3f977ed` | `f738ed6560ae0add` |
+| s3 | `57a9cd69c63f4ee6` | `8e6347c1964f15dc` |
+| s4 | `df6180d64f10a43d` | (TRP s4 not started) |
+
+- Pending on N5Q: trpl:4, trl:5, trpl:5. These are built and validated LIVE from their parents' .out, with the same
+  checks.
+- `DRY N5Q: driver pid 66790 alive -> a live arm would WAIT for 'N5Q DONE'`. ABI installed `82 82`.
+- One warning, which would abort a live run: not FROZEN.
+
+**N5Q after this change** (`N5Q_DRY=1 logs/controller/ctrl106/queue_n5.sh`, log
+`logs/controller/ctrl107/dry_n5q_after_lever1.log`): rc 0, no warnings.
+- `DRY PROOF s1/s2/s3` PASS (build_tr / build_ai reproduce the flown a78 / a80 / a82 argv).
+- `DRY OK (N5Q): 6 runs validated`.
+- The absolute HTR / HAI values differ from `ctrl106/dry_n5.log` (s4: `72e5975f…` → `0d757a5c…`). The hash covers every
+  parsed argument, and the parser now carries `track_input_range=None`. N5Q compares run vs parent, both computed by
+  the same code at build time, so its checks are unaffected. The other 278 arguments are unchanged (unit test).
+
+**Flag-off evidence so far.** `tests/controller_ctrl107_track_input_range.py`: ALL passed. On the TR s1 argv, the
+224 thresholds, the calibration token, the ctbr dict and the 278 pre-existing arguments are identical between the
+7c1c17ab tree and this tree. Flag-on moves exactly ev_x / ev_y / ar_x / ar_y. The determinism gate runs at arm, after
+`N5Q DONE` (the box must be idle).
 
 ## Frozen before TEST (at freeze)
 
