@@ -12,7 +12,10 @@ never depend on the fold, the pool or W.
 
 Focused neuron j of stratum s in cluster c: `default_rng([seed, hash(G), s, c, j, W_s])` draws
 `anchor_count` distinct anchor bits, then W_s - anchor_count distinct bits from the stratum's
-pool ∪ anchors (minus the drawn anchors). Pool variants: "focused" (the stratum's TRAIN-chosen
+pool ∪ anchors (minus the drawn anchors). With a per-feature quota (IDS-89 b) on stratum s, the
+same RNG then draws, per quota group in order, up to n_g bits of the group that are in the source
+(minus the drawn anchors), and fills the rest of W_s uniformly from what is left; a stratum without
+a quota draws exactly as before. Pool variants: "focused" (the stratum's TRAIN-chosen
 pool), "anchored_random" (every encoded bit, anchors kept: isolates focus), "random" (every
 encoded bit, no anchors: isolates width + count).
 """
@@ -45,7 +48,9 @@ class FocusedGraft:
 	"""Seeded, deterministic graft of focused neurons into a source genome."""
 
 	def __init__(self, strata: tuple[str, ...], anchor_bits: tuple[int, ...], total_input_bits: int,
-			anchor_count: int, pool: GraftPool, replace_rule: GraftReplaceRule, seed: int):
+			anchor_count: int, pool: GraftPool, replace_rule: GraftReplaceRule, seed: int, quota: tuple = ()):
+		"""`quota`: () (none), or per stratum a tuple of (group bits, n) — the encoded bits of one
+		feature and the most of them a focused neuron of that stratum draws (IDS-89 b)."""
 		if replace_rule != GraftReplaceRule.RANDOM_LASTCOPY_V1:
 			raise ValueError(f"unsupported graft replace rule {replace_rule!r}")
 		self.strata = strata
@@ -55,6 +60,10 @@ class FocusedGraft:
 		self.pool = pool
 		self.replace_rule = replace_rule
 		self.seed = seed
+		self.quota = tuple(tuple((np.asarray(sorted(int(b) for b in bits), dtype=np.int64), int(n)) for bits, n in q)
+			for q in quota)
+		if self.quota and len(self.quota) != len(strata):
+			raise ValueError(f"graft quota: {len(self.quota)} entries for {len(strata)} strata")
 
 	# ------------------------------------------------------------------ graft
 
@@ -124,6 +133,16 @@ class FocusedGraft:
 			out.extend(self._draw(h, s, c, j, w, source) for j in range(q))
 		return out
 
+	def quota_of(self, s: int) -> tuple:
+		"""Stratum s's ((group bits, n), ...), () without a quota."""
+		return self.quota[s] if self.quota else ()
+
+	def quota_available(self, s: int, pool: frozenset) -> list[int]:
+		"""Per quota group of stratum s, the group bits a draw can take from this pool's source
+		(anchors excluded): a fold whose pool holds fewer than n draws all of them."""
+		rest = np.setdiff1d(self._source_bits(pool), self.anchor_bits)
+		return [int(np.intersect1d(rest, bits).size) for bits, _ in self.quota_of(s)]
+
 	def _source_bits(self, pool: frozenset) -> np.ndarray:
 		if self.pool == GraftPool.FOCUSED:
 			return np.union1d(np.fromiter(sorted(pool), dtype=np.int64), self.anchor_bits)
@@ -136,7 +155,20 @@ class FocusedGraft:
 		rest = np.setdiff1d(source, anchors)
 		if w - a > len(rest):
 			raise ValueError(f"graft: W={w} needs {w - a} non-anchor bits, the {self.pool.value} pool has {len(rest)}")
-		return [int(x) for x in np.r_[anchors, rng.permutation(rest)[:w - a]]]
+		quota = self.quota_of(s)
+		if not quota:
+			return [int(x) for x in np.r_[anchors, rng.permutation(rest)[:w - a]]]
+		return [int(x) for x in np.r_[anchors, self._quota_draw(rng, rest, quota, w - a)]]
+
+	@staticmethod
+	def _quota_draw(rng, rest: np.ndarray, quota: tuple, k: int) -> np.ndarray:
+		"""k distinct bits of `rest`: up to n from each quota group first, then uniform fill."""
+		picked = []
+		for bits, n in quota:
+			group = np.setdiff1d(np.intersect1d(rest, bits), np.asarray(picked, dtype=np.int64))
+			picked.extend(int(x) for x in rng.permutation(group)[:min(n, k - len(picked))])
+		fill = np.setdiff1d(rest, np.asarray(picked, dtype=np.int64))
+		return np.r_[np.asarray(picked, dtype=np.int64), rng.permutation(fill)[:k - len(picked)]]
 
 	# ------------------------------------------------------------------ ABI guard
 
@@ -162,5 +194,6 @@ class FocusedGraft:
 				f"wrongly (IDS-83 fix needs ABI >= {WIDE_MIXED_MIN_ABI})")
 
 	def provenance(self) -> str:
+		quota = "" if not self.quota else " quota=" + str([[(len(b), n) for b, n in q] for q in self.quota])
 		return (f"pool={self.pool.value} anchors={self.anchor_count} of {len(self.anchor_bits)} bits "
-			f"replace={self.replace_rule.value} seed={self.seed}")
+			f"replace={self.replace_rule.value} seed={self.seed}{quota}")

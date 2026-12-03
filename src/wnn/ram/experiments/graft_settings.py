@@ -46,6 +46,10 @@ class GraftSettings:
 	# IDS-87 B1-a: the fine pass's WIDTH step when it differs from the q step (a width ladder
 	# rescaled to a smaller encoder, q unchanged). None = fine_step for both (IDS-86).
 	fine_step_w: Optional[int] = None
+	# IDS-89 (b): per stratum (map order), ((feature, n), ...) sorted by feature: every focused
+	# neuron of that stratum draws up to n of its non-anchor bits from the feature's bits in its
+	# source (the stratum's TRAIN pool for "focused"). None = no quota anywhere (IDS-86..88 draws).
+	feature_quota: Optional[tuple[tuple[tuple[str, int], ...], ...]] = None
 
 	@classmethod
 	def from_params(cls, params: dict) -> Optional["GraftSettings"]:
@@ -95,6 +99,7 @@ class GraftSettings:
 			seed=int(params.get("ids_graft_seed", params.get("seed", 42))),
 			source_flow=cls._source_flow(params),
 			fine_step_w=int(params["ids_graft_fine_step_w"]) if coarse and "ids_graft_fine_step_w" in params else None,
+			feature_quota=cls._feature_quota(params, n),
 		)
 
 	@staticmethod
@@ -105,6 +110,22 @@ class GraftSettings:
 		if len(value) != n or any(not isinstance(v, (list, tuple)) or not v for v in value):
 			raise ValueError(f"{key}={value!r}: expected {n} non-empty lists (one per stratum)")
 		return tuple(tuple(int(x) for x in v) for v in value)
+
+	@staticmethod
+	def _feature_quota(params: dict, n: int) -> Optional[tuple[tuple[tuple[str, int], ...], ...]]:
+		"""ids_graft_feature_quota: one {feature: n >= 1} dict per stratum ({} = no quota there).
+		Absent, or every dict empty, is None: the pre-IDS-89 draw, byte for byte."""
+		value = params.get("ids_graft_feature_quota")
+		if value is None:
+			return None
+		if not isinstance(value, (list, tuple)) or len(value) != n or any(not isinstance(d, dict) for d in value):
+			raise ValueError(f"ids_graft_feature_quota={value!r}: expected {n} dicts {{feature: bits}} (one per stratum)")
+		for d in value:
+			for f, k in d.items():
+				if not isinstance(f, str) or isinstance(k, bool) or not isinstance(k, int) or k < 1:
+					raise ValueError(f"ids_graft_feature_quota entry {f!r}: {k!r}: expected a feature name -> an int >= 1")
+		out = tuple(tuple(sorted((f, int(k)) for f, k in d.items())) for d in value)
+		return out if any(out) else None
 
 	@staticmethod
 	def _required_margin(params: dict) -> float:
@@ -163,6 +184,16 @@ class GraftSettings:
 		max_neurons = int(params.get("max_neurons", 0) or 0)
 		if max_neurons and max_q >= max_neurons:
 			raise ValueError(f"graft: the largest Σq ({max_q}) must stay below max_neurons ({max_neurons})")
+		self._validate_quota()
+
+	def _validate_quota(self) -> None:
+		"""Every width a quota stratum can carry holds its anchors plus its full quota."""
+		for name, quota, ws, cws in zip(self.strata, self.feature_quota or (), self.widths,
+				self.coarse_widths or ((),) * len(self.strata)):
+			need = self.anchor_bits + sum(k for _, k in quota)
+			if quota and min(ws + cws) < need:
+				raise ValueError(f"ids_graft_feature_quota {dict(quota)} on stratum {name}: its narrowest width "
+					f"{min(ws + cws)} < {need} (anchor_bits {self.anchor_bits} + the quota)")
 
 	@staticmethod
 	def _validate_flow(params: dict) -> None:
@@ -196,10 +227,11 @@ class GraftSettings:
 		return tuple(sorted({w for ws in self.widths + self.coarse_widths for w in ws} | fine))
 
 	def to_dict(self) -> dict:
-		"""asdict, without fine_step_w when unset: an IDS-86 flow's dict (and so its resume
-		partials, which compare it) stays exactly what it was before the key existed."""
+		"""asdict, without fine_step_w / feature_quota when unset: an IDS-86..88 flow's dict (and so
+		its resume partials, which compare it) stays exactly what it was before the keys existed."""
 		from dataclasses import asdict
 		d = asdict(self)
-		if d["fine_step_w"] is None:
-			del d["fine_step_w"]
+		for key in ("fine_step_w", "feature_quota"):
+			if d[key] is None:
+				del d[key]
 		return d
