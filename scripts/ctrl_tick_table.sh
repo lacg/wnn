@@ -22,16 +22,21 @@ CURRENT_SEEDS="${CTRL_TICK_SEEDS:-1-5}"
 # LIVE since 03/12: the n=5 extension of TR / TRI / TRP (Luiz 03/12; ctrl106 prereg Amendment 1; driver
 # logs/controller/ctrl106/queue_n5.sh, 'N5Q' lines): s4/s5 of all three arms fly on ABI 82 (TR / TRI s1-s3 stay a78 / a80,
 # flag-off identical by gate), hence the a82 alternatives below and seeds 1-5 (CTRL_TICK_SEEDS=1-3 = the n=3 view).
+# READY 03/12 (not flying until Luiz freezes + 'N5Q DONE'): CTRL-107 lever 1 (prereg docs/ctrl107_t35_track_input_range_prereg.md;
+# driver logs/controller/ctrl107/queue_trl.sh, 'C107Q' lines): TRL = TR + --track-input-range, TRPL = TRP + the same flag
+# (Python-only, controller ABI 82). Pairs: TRL sN vs TR sN, TRPL sN vs TRP sN. Rows stay empty until they fly.
 CURRENT_ARMS=(
 	--arm 'T0 base (hold)=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
 	--arm 'TR=_a(78|82)_.*_gt_l2bnmp_mocap_tr_full_s{s}$'
 	--arm 'TRI=_a(80|82)_.*_gt_l2bnmp_mocap_tri_full_s{s}$'
 	--arm 'TRP=_a8[0-9]_.*_gt_l2bnmp_mocap_trp_full_s{s}$'
+	--arm 'TRL=_a8[0-9]_.*_gt_l2bnmp_mocap_trl_full_s{s}$'
+	--arm 'TRPL=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
 		python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-			--focus 'TR,TRI,TRP'
+			--focus 'TR,TRI,TRP,TRL,TRPL'
 		echo
 		exec python3 scripts/ctrl_seed_table.py --experiment track "$@" ;;
 esac

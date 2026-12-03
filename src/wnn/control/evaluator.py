@@ -1066,19 +1066,36 @@ def _has_yaw_lead(spec) -> bool:
 	return True
 
 
+def _track_range_cuts(spec, track_range) -> list:
+	"""CTRL-107 (--track-input-range): per feature, the fixed physical-range cuts of a tracking
+	row the TrackInputRange names, else None. Refuses a spec naming rows the layout lacks."""
+	if track_range is None:
+		return [None] * spec.num_features()
+	names = [d.name for d in feature_layout(spec)]
+	track_range.check_layout(names)
+	out = []
+	for n in names:
+		g = track_range.group_of(n)
+		out.append(None if g is None else track_range.cuts(g[0], g[1], int(spec.bits_per_feature)))
+	return out
+
+
 def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, extra_samples,
                              ladder: str = "quantile", yaw_centred: bool = False,
                              yaw_dense: bool = False, tilt_dense: bool = False,
                              yaw_trim_dense: bool = False, gyro_z_dense: bool = False,
                              gyro_xy_ladder: str | None = None, yaw_err_outer_deg: float | None = None,
-                             yaw_integral_dense: bool = False) -> list[float]:
+                             yaw_integral_dense: bool = False, track_range=None) -> list[float]:
 	"""Per-feature thermometer thresholds from the sampled operating distribution
 	(base 9 + enabled H2 extras) — shared by the Python reference-rollout fitter and
 	the Rust training-cascade sampler (CTRL-17 G1). ladder="centred" (CTRL-48) swaps
 	the quantile rule for _centred_thresholds on feature_layout.ZERO_REFERENCED
-	features; every other feature keeps the quantile ladder."""
+	features; every other feature keeps the quantile ladder. track_range (CTRL-107,
+	a TrackInputRange) gives the tracking rows it names their fixed physical-range
+	ladder and touches no other row; None = byte-identical."""
 	nf = spec.num_features()
 	bpf = spec.bits_per_feature
+	track_cuts = _track_range_cuts(spec, track_range)
 	zero_ref = [d.zero_ref for d in feature_layout(spec)] if ladder == "centred" else [False] * nf
 	yaw_c = [d.name in YAW_ERROR_FEATURES for d in feature_layout(spec)] if yaw_centred else [False] * nf
 	if yaw_integral_dense:
@@ -1107,7 +1124,9 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 		if arr.size == 0:
 			# Feature never observed (constant target?). Fall back to [-1, 1] linear.
 			arr = np.array([-1.0, 1.0])
-		if method == "quantile" and dense_inner[f] is not None:
+		if track_cuts[f] is not None:
+			ts = track_cuts[f]
+		elif method == "quantile" and dense_inner[f] is not None:
 			ts = _dense_thresholds(arr, bpf, dense_inner[f], outer_quantile)
 			if fixed_outer[f] is not None:
 				ts = _with_fixed_outer(ts, fixed_outer[f], len(dense_inner[f]))
@@ -1190,7 +1209,7 @@ def fit_calibration(
 	                                      yaw_dense=cal.yaw_dense, tilt_dense=cal.tilt_dense,
 	                                      yaw_trim_dense=cal.yaw_trim_dense, gyro_z_dense=cal.gyro_z_dense,
 	                                      gyro_xy_ladder=cal.gyro_xy_ladder, yaw_err_outer_deg=cal.yaw_err_outer_deg,
-	                                      yaw_integral_dense=cal.yaw_integral_dense)
+	                                      yaw_integral_dense=cal.yaw_integral_dense, track_range=cal.track_range)
 	constant = _zero_spread_features(samples, extra)
 	# CTRL-101 §2.1 item 8: a tracking row that calibrated constant is refused (whatever the
 	# drop flag) — the run would train blind to the reference.

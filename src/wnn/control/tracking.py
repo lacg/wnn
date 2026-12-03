@@ -53,6 +53,11 @@ def add_track_args(ap) -> None:
 	g.add_argument("--track-test", default=None, metavar="fig8:T1,T2,..",
 	               help="the TEST read's figure periods (s), e.g. fig8:15,5.5,3.5 (logs/controller/ctrl101/track.py).")
 	g.add_argument("--track-laps", type=float, default=4.0, help="TEST: laps after the ramp (window (t_r, t_r + laps·T]).")
+	g.add_argument("--track-input-range", default=None, metavar="ar=C:B,ev=C:B",
+	               help="CTRL-107 lever 1: the tracking rows named (ar = ar_x/ar_y, ev = ev_x/ev_y) take a FIXED "
+	                    "log-uniform ladder, cuts +-C*r^k (k < bits_per_feature/2, r = (B/C)^(2/bits_per_feature)), "
+	                    "instead of the quantile fit; every other row is untouched. Unset = today's ladder. "
+	                    "Needs the named rows (--obs-acc-ref-xy / --obs-vel-err-xy).")
 
 
 def track_from_args(args) -> "TrackConfig | None":
@@ -75,6 +80,7 @@ def resolve_track_args(args) -> None:
 		raise SystemExit("--track-teacher preview is TT-1, which is NOT built (G0c not triggered; Amendment 1).")
 	if getattr(args, "track_test", None):
 		parse_track_test(args.track_test)
+	_resolve_track_input_range(args)
 	if not on:
 		return
 	need = {"--translation": getattr(args, "translation", False),
@@ -90,6 +96,22 @@ def resolve_track_args(args) -> None:
 		track_from_args(args).validate()
 	except ValueError as e:
 		raise SystemExit(f"--track-*: {e}")
+
+
+def _resolve_track_input_range(args) -> None:
+	"""CTRL-107: --track-input-range parses, and every group it names has its rows enabled."""
+	spec = getattr(args, "track_input_range", None)
+	if spec is None:
+		return
+	from wnn.control.track_input_range import TrackInputRange, TRACK_RANGE_ROW_FLAGS
+	try:
+		rng = TrackInputRange.parse(spec)
+	except ValueError as e:
+		raise SystemExit(f"--track-input-range: {e}")
+	on = {"ar": getattr(args, "obs_acc_ref_xy", False), "ev": getattr(args, "obs_vel_err_xy", False)}
+	off = [TRACK_RANGE_ROW_FLAGS[g] for g, _, _ in rng.groups if not on[g]]
+	if off:
+		raise SystemExit(f"--track-input-range {spec}: needs {', '.join(off)} (it re-ladders rows the run does not have).")
 
 
 def refuse_constant_track_rows(spec, constant_features) -> None:

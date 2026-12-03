@@ -364,6 +364,11 @@ EXTRA_WNN = {
 	# CTRL-106 (prereg docs/ctrl106_tr_alt_integral_pi_prereg.md, controller ABI 81): TR + --alt-integral pi (PD poles
 	# kept, k_i = omega^3/4 only), paired by seed with l2bnmp_mocap_tr sN; TRI (pole3) is the secondary comparison.
 	"l2bnmp_mocap_trp": "C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trp_full_s{s}",
+	# CTRL-107 lever 1 (prereg docs/ctrl107_t35_track_input_range_prereg.md; Python-only, controller ABI 82): the
+	# tracking rows (ev, ar) take the fixed physical-range ladder (--track-input-range). trl = TR sN + the flag, paired
+	# by seed with l2bnmp_mocap_tr sN; trpl = TRP sN + the flag, paired with l2bnmp_mocap_trp sN.
+	"l2bnmp_mocap_trl": "C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl_full_s{s}",
+	"l2bnmp_mocap_trpl": "C-S2-d_wposx2_a82_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl_full_s{s}",
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).

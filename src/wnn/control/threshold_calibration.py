@@ -36,6 +36,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from wnn.control.track_input_range import TrackInputRange
+
 CALIB_REGIMES = ("flown", "train_mix")
 CALIB_LADDERS = ("quantile", "centred")
 
@@ -74,6 +76,9 @@ class ThresholdCalibration:
 	# CTRL-79 (--yaw-integral-ladder dense): yaw_err_i takes the fixed 8-cut ladder
 	# evaluator.DENSE_YAW_INTEGRAL_CUTS (feature units). False = byte-identical.
 	yaw_integral_dense: bool = False
+	# CTRL-107 lever 1 (--track-input-range): the tracking rows (ev_x/ev_y, ar_x/ar_y) take the
+	# fixed log-uniform ladder over their physical range (track_input_range.py). None = byte-identical.
+	track_range: TrackInputRange | None = None
 	student_samples: tuple | None = field(default=None, repr=False)
 
 	def __post_init__(self):
@@ -136,6 +141,8 @@ class ThresholdCalibration:
 			base = f"{base},yawout:{float(self.yaw_err_outer_deg):g}"
 		if self.yaw_integral_dense:
 			base = f"{base},yawi:dense"
+		if self.track_range is not None:
+			base = f"{base},track:{self.track_range.token()}"
 		return base if self.student_samples is None else f"{base},student:{self.student_sample_count()}"
 
 
@@ -166,11 +173,18 @@ def calibration_from_args(args) -> ThresholdCalibration:
 		gyro_xy_ladder=getattr(args, "gyro_xy_ladder", None),
 		yaw_err_outer_deg=getattr(args, "yaw_err_outer_cut", None),
 		yaw_integral_dense=getattr(args, "yaw_integral_ladder", "quantile") == "dense",
+		track_range=track_range_from_args(args),
 		# Set by phased_ga's refit (_refit_thresholds_from_student) once the grid winner
 		# has been rolled out; every later fit site reads it from here.
 		student_samples=getattr(args, "_threshold_refit_samples", None),
 	)
 
 
+def track_range_from_args(args) -> "TrackInputRange | None":
+	"""CTRL-107: --track-input-range parsed (None when unset)."""
+	spec = getattr(args, "track_input_range", None)
+	return None if spec is None else TrackInputRange.parse(spec)
+
+
 __all__ = ["ThresholdCalibration", "CalibrationFit", "CALIB_REGIMES", "CALIB_LADDERS",
-           "calibration_from_args"]
+           "calibration_from_args", "track_range_from_args"]
