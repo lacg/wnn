@@ -30,6 +30,10 @@ def add_track_args(ap) -> None:
 	                    "--translation --obs-pos-err-xy --obs-vel-xy --xy-offset > 0.")
 	g.add_argument("--track-T-range", type=float, nargs=2, default=(3.5, 20.0), metavar=("LO", "HI"),
 	               help="TRAIN period range (s), log-uniform (D3). Default 3.5 20.")
+	g.add_argument("--track-T-dist", default="loguniform", metavar="loguniform|freq|fastmix:P:LO:HI",
+	               help="CTRL-107 lever 2 (controller ABI 83): the TRAIN period distribution on --track-T-range. "
+	                    "loguniform = today (default); freq = 1/T uniform; fastmix:P:LO:HI = with probability P "
+	                    "log-uniform on [LO, HI], else today's (LO/HI inside the range). Needs --track fig8.")
 	g.add_argument("--track-hold-frac", type=float, default=0.25, help="TRAIN fraction of hold episodes (D3).")
 	g.add_argument("--track-ramp-frac", type=float, default=0.25,
 	               help="TRAIN fraction of ramp-from-hover starts (the rest start ON the reference AT SPEED).")
@@ -67,7 +71,8 @@ def track_from_args(args) -> "TrackConfig | None":
 		kind=str(args.track), t_lo=float(args.track_T_range[0]), t_hi=float(args.track_T_range[1]),
 		hold_frac=float(args.track_hold_frac), ramp_frac=float(args.track_ramp_frac), ramp_s=float(args.track_ramp_s),
 		rotate=bool(args.track_rotate), lead_s=float(args.track_lead_s), max_tilt_deg=float(args.track_max_tilt_deg),
-		crash_m=float(args.track_crash_m), eval_period_s=getattr(args, "track_eval_T", None))
+		crash_m=float(args.track_crash_m), eval_period_s=getattr(args, "track_eval_T", None),
+		t_dist=str(getattr(args, "track_T_dist", "loguniform")))
 
 
 def resolve_track_args(args) -> None:
@@ -81,6 +86,8 @@ def resolve_track_args(args) -> None:
 	if getattr(args, "track_test", None):
 		parse_track_test(args.track_test)
 	_resolve_track_input_range(args)
+	if not on and getattr(args, "track_T_dist", "loguniform") != "loguniform":
+		raise SystemExit("--track-T-dist needs --track fig8: it shapes the TRAINING figures' periods.")
 	if not on:
 		return
 	need = {"--translation": getattr(args, "translation", False),

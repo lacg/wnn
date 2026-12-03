@@ -96,6 +96,14 @@ impl Fig8
 		self.ramp_s
 	}
 
+	/// Test-only: (phase_s, dir, rot_rad) — CTRL-107 lever 2 pins that the period distribution
+	/// moves nothing else of a training draw.
+	#[cfg(test)]
+	pub(crate) fn phase_dir_rot(&self) -> (f64, f64, f64)
+	{
+		(self.phase_s, self.dir, self.rot_rad)
+	}
+
 	/// (s, ṡ, s̈) of the C² time warp at time t.
 	pub(crate) fn warp(&self, t: f64) -> (f64, f64, f64)
 	{

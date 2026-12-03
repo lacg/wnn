@@ -37,8 +37,8 @@ YAWI_CUTS = [-12.0, -6.5, -3.5, -1.5, 1.5, 3.5, 6.5, 12.0]
 # Absent from the pre-CTRL-79 tree's namespace (default quantile; this test is its pin).
 NEW_KEYS = ("yaw_integral_ladder", "obs_yaw_lead", "obs_yaw_lead_tau")  # + CTRL-80 (ABI 64), absent from older trees
 # Later keys excluded ONLY at their default (off): a non-default value stays in the identity check.
-# CTRL-107 (--track-input-range): None = off.
-OFF_DEFAULT_KEYS = {"track_input_range": None}
+# CTRL-107 (--track-input-range): None = off; CTRL-107 lever 2 (--track-T-dist, ABI 83): "loguniform" = off.
+OFF_DEFAULT_KEYS = {"track_input_range": None, "track_T_dist": "loguniform"}
 
 
 def _probe(extra: list[str]):

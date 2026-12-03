@@ -35,6 +35,9 @@ SPEC = "ar=0.1:7,ev=0.01:2"
 ON_FLAG = ["--track-input-range", SPEC]
 TRACK_ROWS = ["ev_x", "ev_y", "ar_x", "ar_y"]
 NEW_KEYS = ("track_input_range",)   # absent from the pre-CTRL-107 tree's namespace
+# Later keys excluded ONLY at their default (off): a non-default value stays in the identity check.
+# CTRL-107 lever 2 (--track-T-dist, ABI 83): "loguniform" = off.
+OFF_DEFAULT_KEYS = {"track_T_dist": "loguniform"}
 
 
 def _probe(extra: list[str]):
@@ -62,7 +65,8 @@ def dump(extra: list[str]) -> dict:
 	args, ec, spec = _probe(extra)
 	s = resolve_seed_set(base=args.base_seed, run_index=0, train=args.train_seed, test=args.test_seed, val=args.val_seed)
 	thr = pg._test_thresholds(args, ec, spec, 0, s.train, use_score=True)
-	public = {k: repr(v) for k, v in sorted(vars(args).items()) if not k.startswith("_") and k not in NEW_KEYS}
+	public = {k: repr(v) for k, v in sorted(vars(args).items()) if not k.startswith("_") and k not in NEW_KEYS
+	          and not (k in OFF_DEFAULT_KEYS and v == OFF_DEFAULT_KEYS[k])}
 	return {"thresholds": [repr(float(t)) for t in thr], "names": list(feature_names(spec)),
 	        "bpf": int(spec.bits_per_feature), "token": pg.calibration_from_args(args).token(),
 	        "ctbr": repr(sorted(args._ctbr.items())), "args": public, "_src": os.path.dirname(pg.__file__)}
