@@ -228,7 +228,7 @@ As CTRL-103:
 **Wall ≈ 4–4.5 h from "go" to the n = 3 read.** RAM: one controller run (peak ≤ ~12 GB) beside the IDS worker; it
 waits for 13 GB available.
 
-## DRY (03/12/2026 ~03:00 EST, ABI 81 installed; `C106Q_DRY=1 C106Q_CODE=<the ctrl106-trp worktree>`)
+## DRY (03/12/2026 ~03:00 EST, ABI 81 installed; `C106Q_DRY=1 C106Q_CODE=<the ctrl106-trp worktree>`, log `logs/controller/ctrl106/dry.log`, rc 0, at commit 0bc318a8)
 
 All 3 argv validated against the flown TR sN AND the flown TRI sN:
 - Token diff vs TR −2 / +4: the two save paths, plus `--alt-integral pi`.
@@ -239,8 +239,8 @@ All 3 argv validated against the flown TR sN AND the flown TRI sN:
 - TR + TRI tracking / hold caches, their fail-probe dumps and the hover-base caches are present; `cells.py` maps
   `l2bnmp_mocap_trp_sN` → the a81 tag. ABI installed `81 81`.
 - `DRY OK (C106Q): 3 runs validated …, ~3.75 h of training; caches present (tag +pos-mocap-087307d6)`.
-- The DRY warnings (would abort a live run): not FROZEN, code root is the worktree (not yet merged), uncommitted at
-  the time of the first DRY.
+- The two DRY warnings (each would abort a live run): not FROZEN; code root is the worktree (branch not yet merged
+  into the main checkout). No uncommitted-edit warning.
 
 ## Frozen before TEST (at freeze)
 
