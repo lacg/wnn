@@ -38,6 +38,9 @@ XYH_CUTS = (0.004, 0.013, 0.026, 0.80)
 # delta_leak_yaw (CTRL-74, merged after this base) and yaw_integral_ladder (CTRL-79) are also absent
 # from the pre-CTRL-75 tree; each is pinned by its own test.
 NEW_KEYS = ("gyro_xy_ladder", "yaw_err_outer_cut", "delta_leak_yaw", "yaw_integral_ladder", "obs_yaw_lead", "obs_yaw_lead_tau")
+# Later keys excluded ONLY at their default (off): a non-default value stays in the identity check.
+# CTRL-107 (--track-input-range): None = off.
+OFF_DEFAULT_KEYS = {"track_input_range": None}
 
 
 def _probe(extra: list[str]):
@@ -64,7 +67,8 @@ def dump(extra: list[str]) -> dict:
 	args, ec, spec = _probe(extra)
 	s = resolve_seed_set(base=args.base_seed, run_index=0, train=args.train_seed, test=args.test_seed, val=args.val_seed)
 	thr = pg._test_thresholds(args, ec, spec, 0, s.train, use_score=True)
-	public = {k: repr(v) for k, v in sorted(vars(args).items()) if not k.startswith("_") and k not in NEW_KEYS}
+	public = {k: repr(v) for k, v in sorted(vars(args).items()) if not k.startswith("_") and k not in NEW_KEYS
+	          and not (k in OFF_DEFAULT_KEYS and v == OFF_DEFAULT_KEYS[k])}
 	return {"thresholds": [repr(float(t)) for t in thr], "names": list(feature_names(spec)),
 	        "bpf": int(spec.bits_per_feature), "token": pg.calibration_from_args(args).token(),
 	        "ctbr": repr(sorted(args._ctbr.items())), "args": public}
