@@ -1,6 +1,6 @@
 # IDS-89: T-stratum graft levers on GW (unswr), preregistration
 
-Status: **READY** (02/12/2026). The experiment-design review is applied (§10). Checks 0 and 3 PASS. Nothing has
+Status: **FROZEN** (Luiz 02/12/2026 ~23:10 EST: "freeze IDS-89"; deployed on worker 23471, merge 2ef4f8a1). READY 02/12/2026. The experiment-design review is applied (§10). Checks 0 and 3 PASS. Nothing has
 been posted, and no TEST cell of any IDS-89 graft exists. Luiz approved the two levers on 02/12/2026; he freezes this
 document with the commit that replaces READY with FROZEN.
 From then on, every change goes in a dated amendment at the end.
