@@ -12,6 +12,13 @@ Always use context7 when I need code generation, setup or configuration steps, o
 ### Commit and Push
 **ALWAYS commit and push after making changes.** After any new features, bug fixes, or test scripts that have been successfully compiled, verified, and quickly tested, immediately commit and push to the repository with a proper message. Do not wait for the user to ask - this should be automatic.
 
+### Keep main current (Luiz 03/12/2026)
+main is the public face of the repo and must never be stale.
+- After any feature branch passes its gate and is merged into the integration branch, merge the integration branch into main and push in the same session.
+- At minimum, before a session ends, main must contain all completed, test-passing work. It must never fall more than one day or one completed story behind.
+- When a headline result, the architecture or the paper status changes, update README.md in the same commit.
+- Never commit personal or employer-related docs (travel, budgets, emails, HR). Keep them outside the repo or gitignored.
+
 ### Memory Mode: QUAD_WEIGHTED Always
 **The default memory mode is QUAD_WEIGHTED (mode=2). NEVER use TERNARY mode.**
 - QUAD_WEIGHTED uses 4-state nudging cells: FALSE=0.0, WEAK_FALSE=0.25, WEAK_TRUE=0.75, TRUE=1.0

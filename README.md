@@ -1,146 +1,113 @@
-# ram-wnn
+# wnn: Weightless Neural Networks for edge security and control
 
-**Weightless Neural Networks for Language Modeling** — RAM-based neurons in PyTorch.
+Weightless neural networks (WNNs) replace multiply-accumulate weights with RAM lookups: each neuron reads a few input bits, uses them as an address, and returns what is stored there. Inference is O(1) per neuron, needs no floating point, and fits in very small hardware.
 
-[![PyPI](https://img.shields.io/pypi/v/ram-wnn)](https://pypi.org/project/ram-wnn/)
-[![Python](https://img.shields.io/pypi/pyversions/ram-wnn)](https://pypi.org/project/ram-wnn/)
-[![License](https://img.shields.io/pypi/l/ram-wnn)](https://github.com/lacg/wnn/blob/main/LICENSE)
+This repository is my research program on making WNNs competitive on real problems, and on the tooling needed to run that research at scale.
 
-This research explores whether **Weightless Neural Networks** (WNNs) — specifically RAM-based neurons — can serve as a foundation for language modeling, traditionally dominated by weighted transformer architectures.
+## Research tracks
 
-RAM neurons use **lookup tables** instead of weighted connections. Partial connectivity is the generalization mechanism: each neuron observes a subset of input bits, so similar inputs map to the same address and trigger the same response.
+### 1. Intrusion detection on edge hardware
 
-## Installation
+An evolutionary framework (grid search plus genetic algorithm) that optimizes neuron count and connectivity, where each neuron's connectivity acts as built-in feature selection. Every configuration fits in the logic fabric of a $20 Zynq Z-7020 FPGA and is verified through Vivado synthesis.
 
-```bash
-pip install ram-wnn
-```
-
-Requires Python 3.11+ and PyTorch 2.0+.
-
-## Quick Start
-
-```python
-from wnn.ram.core.models.bitwise_ramlm import BitwiseRAMLM
-from wnn.eval import WIKITEXT2_TEST
-
-# Create a per-bit output language model (16 clusters for GPT-2's 16-bit vocab)
-model = BitwiseRAMLM(
-    vocab_size=50257,      # GPT-2 tokenizer
-    context_size=4,        # 4-gram context
-    neurons_per_cluster=200,
-    bits_per_neuron=20,
-)
-
-# Load WikiText-2 test data (GPT-2 BPE tokenizer)
-tokens = WIKITEXT2_TEST.load_tokens()
-
-# Train
-model.train_on_tokens(tokens[:200_000])
-
-# Evaluate
-stats = model.evaluate_fast(tokens[200_000:])
-print(f"CE: {stats['cross_entropy']:.2f}, PPL: {stats['perplexity']:.0f}")
-```
-
-## Key Results
-
-All models evaluated on WikiText-2 with GPT-2 tokenizer (50,257 vocab).
-
-| Architecture | CE | PPL | Acc | Notes |
+| Benchmark | Split | F1-macro | FPR | Notes |
 |---|---|---|---|---|
-| Random baseline | 10.82 | 50,257 | 0.002% | Uniform prediction |
-| Tiered RAMLM (50K clusters) | ~10.20 | ~27,000 | ~4.9% | 5-tier, EMPTY=0.0 |
-| **BitwiseRAMLM (16 clusters)** | **~9.15** | **~9,400** | **~6.6%** | Per-bit prediction |
-| | | | | |
-| *Target: GPT-2 Small (124M)* | *3.38* | *29.41* | *--* | *Zero-shot* |
+| UNSW-NB15 | temporal | 88.87% | 8.77% | +2.82 F1 over Random Forest at about one-third the FPR |
+| CICIDS2017 | random | 99.55% | 0.12% | |
+| CIC-IoT-2023 (46.7M records) | | 83.13% | 2.06% | 25 KB dense model, 304 logic elements |
+| CIC-IoT-2023 (46.7M records) | | 84.79% | 1.59% | sparse configuration |
 
-## Architecture
+Results are held-out values across 30 to 112 independent runs per configuration, with a seven-mode threshold calibration protocol.
 
-### BitwiseRAMLM
+Status: submitted to RAID 2026; revising for 2027 resubmission.
 
-Instead of 50K output clusters (one per token), BitwiseRAMLM uses **16 clusters** (one per output bit). Each cluster predicts P(bit_i=1 | context). Token probabilities are reconstructed via log-product:
+Code: `src/wnn/`, `fpga/` (SystemVerilog RTL, testbenches, synthesis results), `mcu/bench_ids.c`.
 
-```
-log P(token=t) = Σ_i [b_i(t)·log(P_i) + (1-b_i(t))·log(1-P_i)]
-```
+### 2. Flight control
 
-Key advantage: every neuron sees ALL training examples (not just ~20 for rare tokens).
+WNN controllers for quadcopter attitude and position control, trained in a Rust simulator with Metal GPU rollouts and compared against classical controllers (PID, MPC) under disturbances, sensor noise and model mismatch. Controller experiments are pre-registered (`docs/ctrl*_prereg.md`) before they run.
 
-### Tiered RAMLM
+The controller also runs on a microcontroller: `mcu/` holds a C port that is bit-identical to the simulator, plus an instruction-count harness for Cortex-M4 (QEMU).
 
-Frequency-based architecture where frequent tokens get more capacity:
+Status: active research; see `docs/controller_research_roadmap.md`.
 
-| Tier | Tokens | Neurons | Bits | Data % |
-|------|--------|---------|------|--------|
-| 0 | 50 most frequent | 15 | 20 | 42% |
-| 1 | Next 50 | 13 | 18 | 5% |
-| 2 | Next 400 | 9 | 10 | 13% |
-| 3 | Next 20K | 7 | 9 | 37% |
-| 4 | Rest (~30K) | 5 | 8 | 3% |
+### 3. `weightless`: a scikit-learn package
 
-## Reproducibility
-
-Save and load checkpoints for reproducible results:
+`packages/weightless` packages the core as a scikit-learn estimator: WiSARD with a six-mode cell ladder, order-independent training, and a Rust core that runs on CPU everywhere and on the Metal GPU on Apple silicon.
 
 ```python
-from wnn.eval import Checkpoint, WIKITEXT2_TEST
+from sklearn.model_selection import cross_val_score
+from sklearn.pipeline import make_pipeline
+from weightless import ThermometerEncoder, WiSARDClassifier, CellMode
 
-# Save (connections only = ~381 KB)
-Checkpoint.save(
-    path="checkpoints/my_model",
-    model=model,
-    eval_task=WIKITEXT2_TEST,
-    results={"ce": 9.15, "ppl": 9430, "accuracy": 0.066},
+clf = make_pipeline(
+	ThermometerEncoder(n_bits=8),
+	WiSARDClassifier(neurons_per_class=50, bits_per_neuron=16, cell_mode=CellMode.QUAD_WEIGHTED),
 )
-
-# Load and reconstruct
-ckpt = Checkpoint.load("checkpoints/my_model")
-model = ckpt.create_model()
-print(ckpt.summary())
+cross_val_score(clf, X, y, cv=5)
 ```
 
-## Foundations
+## System architecture
 
-For a deeper understanding of the theory and algorithms behind this project, see the [Foundations documentation](docs/foundations/README.md):
+| Layer | Stack | Role |
+|---|---|---|
+| Research core | Python (`src/wnn/`) | RAM neurons, encoders, optimization strategies, experiment definitions |
+| Accelerator | Rust + PyO3, Metal shaders | Hot paths for training and evaluation; CPU and GPU kept in parity by tests |
+| Worker | Python + Rust | Distributed worker that pulls experiment flows and runs them unattended |
+| Dashboard | Rust backend, Svelte frontend, iOS app | Create flows, watch runs, compare results across cohorts |
+| Hardware | SystemVerilog, C | FPGA classifier (`fpga/`), microcontroller controller and benchmarks (`mcu/`) |
 
-- [RAM Neurons](docs/foundations/ram.md) — How lookup-table neurons work and why partial connectivity enables generalization
-- [Connectivity Optimization](docs/foundations/optimization.md) — Why connectivity is the key learning mechanism and how metaheuristics optimize it
-- [Genetic Algorithm](docs/foundations/ga.md) — Population-based exploration of the connectivity search space
-- [Tabu Search](docs/foundations/ts.md) — Memory-guided local refinement with cooperative multi-start variant
-- [Simulated Annealing](docs/foundations/sa.md) — Temperature-based probabilistic search
+## How the work is built
 
-## Rust+Metal Accelerator (Optional)
+- **Agents with defined roles.** `.claude/agents/` holds the specialists I work with (architect, IDS security, flight dynamics, experiment design, quality assurance, a judge that orchestrates reviews, and others). `CLAUDE.md` holds the project rules they follow.
+- **Tests that verify mechanisms, not just outputs.** Parity tests check that Python, Rust CPU and Metal GPU give the same answer, and that the C port matches the simulator bit for bit.
+- **Pre-registration.** Hypotheses, arms and pass/fail gates are written down and frozen before a run starts, so results are judged against the plan and not against what looks good afterwards.
+- **Held-out numbers only.** Train, validation and test keep their standard meanings everywhere; reported results come from data the search never saw.
 
-For Apple Silicon Macs, a Rust accelerator provides 3-8x speedup using Metal GPU compute:
+## Repository map
+
+```
+src/wnn/            research core (RAM architecture, encoders, strategies)
+packages/weightless scikit-learn package
+dashboard/          Rust backend, Svelte frontend, iOS app
+fpga/               RTL, testbenches, Vivado synthesis results
+mcu/                C controller port and Cortex-M4 benchmarks
+apps/WNNVerifier    Swift verifier
+scripts/            experiment, analysis and report scripts
+tests/              unit, parity and regression tests
+docs/               designs, pre-registrations, results, foundations
+paper/              paper sources
+```
+
+## Quick start
 
 ```bash
-# Requires Rust toolchain
-cd src/wnn/ram/strategies/accelerator
-pip install maturin
-maturin develop --release
-
-# Verify
-python -c "import ram_accelerator; print(ram_accelerator.cpu_cores())"
+git clone https://github.com/lacg/wnn.git
+cd wnn
+python -m venv wnn && source wnn/bin/activate
+pip install -e .
+pip install -e packages/weightless   # builds its Rust core: needs a Rust toolchain
 ```
 
-The accelerator is optional — all functionality works with pure PyTorch.
+`weightless` is not on PyPI yet; install it from this repository. The research accelerator is optional and built with maturin; see the Rust Accelerator section of `CLAUDE.md`.
 
-## Research Blog
+## History
 
-Follow the research progress at [lacg.github.io/llm-optimizer](https://lacg.github.io/llm-optimizer/).
+The project started in late 2025 as an attempt to build language models from RAM neurons (tiered and bitwise RAM language models on WikiText-2). That work produced most of the core architecture and the Rust accelerator. Perplexity stayed far from weighted models, so the research moved to problems where WNNs' strengths (constant-time lookup, tiny hardware footprint, no floating point) matter most: intrusion detection and control. The language-model code is still in `src/wnn/` and documented in `docs/`.
 
 ## Citation
 
+If you use this work, please cite the repository until the paper is published:
+
 ```bibtex
-@software{garcia2025ramwnn,
-  author = {Garcia, Luiz Alberto Crispiniano},
-  title = {RAM-WNN: Weightless Neural Networks for Language Modeling},
-  year = {2025},
-  url = {https://github.com/lacg/wnn}
+@software{garcia_wnn,
+  author = {Garcia, Luiz},
+  title  = {wnn: Weightless Neural Networks for edge security and control},
+  url    = {https://github.com/lacg/wnn},
+  year   = {2026}
 }
 ```
 
 ## License
 
-MIT
+MIT. See `LICENSE`.
