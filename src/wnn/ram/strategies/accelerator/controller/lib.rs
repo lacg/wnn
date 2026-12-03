@@ -862,7 +862,13 @@ mod metal_controller;
 ///   the verdict. Cols 0..=35 unchanged on both tasks (col 34: hold verdict / tracking crash).
 ///   Pinned by ctrl103_hold_trace_tests (production call shape: zero table + axis split +
 ///   episode_errs sink).
-pub const ABI_VERSION: u32 = 82;
+/// - 83 (03/12/2026, Luiz, CTRL-107 lever 2; default = ABI 82 bit-identical): the TRAIN period
+///   distribution (`--track-T-dist`, track_spec.rs PeriodDist). The track kwarg is 7 floats
+///   (log-uniform, unchanged) or 11 = + [dist (1 freq | 2 fastmix), p, lo, hi]; freq = 1/T
+///   uniform on [1/t_hi, 1/t_lo], fastmix = u1 split at p (log-uniform on [lo, hi] | today's).
+///   The draw still consumes exactly six uniforms. Shared by the DAgger trainer, the calibration
+///   sampler, the MEMORY recorder and track_fold_tables. Pinned by track_spec::tests::tdist_*.
+pub const ABI_VERSION: u32 = 83;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

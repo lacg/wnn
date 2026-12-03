@@ -30,8 +30,8 @@ CUTS = (0.011, 0.05, 0.15, 0.45)
 # e.g. tests/controller_ctrl75_76_ladders.py): absent from the pre-CTRL-71 tree's namespace.
 LATER_KEYS = ("gyro_z_ladder", "delta_leak_yaw", "gyro_xy_ladder", "yaw_err_outer_cut", "yaw_integral_ladder", "obs_yaw_lead", "obs_yaw_lead_tau")
 # Later keys excluded ONLY at their default (off): a non-default value stays in the identity check.
-# CTRL-107 (--track-input-range): None = off.
-OFF_DEFAULT_KEYS = {"track_input_range": None}
+# CTRL-107 (--track-input-range): None = off; CTRL-107 lever 2 (--track-T-dist, ABI 83): "loguniform" = off.
+OFF_DEFAULT_KEYS = {"track_input_range": None, "track_T_dist": "loguniform"}
 
 
 def _probe(extra: list[str]):

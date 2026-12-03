@@ -269,7 +269,10 @@ import os
 # ABI 82 (03/12/2026, CTRL-103 col-34 fix; trace off = ABI 81 bit-identical): TRACK_TRACE_ROW
 # 36 -> 37, col 36 = the episode's NOT-STABLE verdict on BOTH tasks. A --track run's report pool
 # is a TRACKING call on the zero table, where col 34 is the D7 crash flag — read col 36 there.
-EXPECTED_ABI = 82
+# ABI 83 (03/12/2026, Luiz, CTRL-107 lever 2; default = ABI 82 bit-identical): the TRAIN period
+# distribution (--track-T-dist): TrackConfig.kwarg() is 7 floats (log-uniform, unchanged) or 11
+# (+ [dist, p, lo, hi]) — controller/track_spec.rs PeriodDist; the draw stays six uniforms.
+EXPECTED_ABI = 83
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

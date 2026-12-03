@@ -320,6 +320,7 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	"controller_yaw_err_outer_cut",   # CTRL-76: fixed outer yaw-error cut, deg (phased_ga-only, refused here)
 	"controller_yaw_integral_ladder", # CTRL-79: dense = fixed yaw_err_i cuts (phased_ga-only, refused here)
 	"controller_track_input_range",   # CTRL-107: fixed physical-range ladder on the ev/ar tracking rows (phased_ga-only, refused here)
+	"controller_track_T_dist",        # CTRL-107 lever 2 (ABI 83): TRAIN period distribution loguniform|freq|fastmix:P:LO:HI (phased_ga-only, refused here)
 	"controller_obs_yaw_trim_err",    # L2y: yaw error vs the trim-shifted target
 	"controller_obs_yaw_trim_err_p",  # L2y' (ABI 52): proportional-only trim shift, raw integral
 	"controller_obs_yaw_from_att_est",

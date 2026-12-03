@@ -36,6 +36,9 @@ class TrackConfig:
 	crash_m: float = 1.0
 	# The figure a REPORT / VAL pool flies (None = the zero table: hold episodes).
 	eval_period_s: float | None = None
+	# CTRL-107 lever 2 (ABI 83, --track-T-dist): the TRAIN period distribution —
+	# "loguniform" (today, the 7-float kwarg) | "freq" | "fastmix:P:LO:HI" (TDIST_KINDS).
+	t_dist: str = "loguniform"
 
 	def validate(self) -> None:
 		if self.kind != "fig8":
@@ -51,12 +54,33 @@ class TrackConfig:
 			raise ValueError(f"track max tilt must be in (0, 90) deg, got {self.max_tilt_deg}")
 		if self.eval_period_s is not None and not self.eval_period_s > 0.0:
 			raise ValueError(f"track eval period must be > 0 s, got {self.eval_period_s}")
+		self.t_dist_floats()
+
+	def t_dist_floats(self) -> list[float]:
+		"""--track-T-dist as the kwarg tail (controller/track_spec.rs PeriodDist): [] for loguniform
+		(the kwarg stays today's 7 floats), [1, 0, 0, 0] for freq, [2, P, LO, HI] for fastmix:P:LO:HI.
+		Raises ValueError on a malformed or out-of-range spec (Rust re-validates)."""
+		kind, _, rest = self.t_dist.partition(":")
+		if kind == "loguniform" and not rest:
+			return []
+		if kind == "freq" and not rest:
+			return [1.0, 0.0, 0.0, 0.0]
+		if kind != "fastmix":
+			raise ValueError(f"track T dist {self.t_dist!r}: need loguniform | freq | fastmix:P:LO:HI")
+		try:
+			p, lo, hi = (float(x) for x in rest.split(":"))
+		except ValueError:
+			raise ValueError(f"track T dist {self.t_dist!r}: fastmix needs three numbers P:LO:HI") from None
+		if not (0.0 < p < 1.0 and self.t_lo <= lo < hi <= self.t_hi):
+			raise ValueError(f"track T dist {self.t_dist!r}: need 0 < P < 1 and {self.t_lo:g} <= LO < HI <= {self.t_hi:g} (the period range)")
+		return [2.0, p, lo, hi]
 
 	def kwarg(self) -> list[float]:
-		"""RewardGatedConfigPacked(track=): [t_lo, t_hi, hold_frac, ramp_frac, ramp_s, rotate, lead_s]."""
+		"""RewardGatedConfigPacked(track=): [t_lo, t_hi, hold_frac, ramp_frac, ramp_s, rotate, lead_s]
+		(+ [dist, p, lo, hi] only under a non-default --track-T-dist, ABI 83)."""
 		self.validate()
 		return [float(self.t_lo), float(self.t_hi), float(self.hold_frac), float(self.ramp_frac),
-		        float(self.ramp_s), 1.0 if self.rotate else 0.0, float(self.lead_s)]
+		        float(self.ramp_s), 1.0 if self.rotate else 0.0, float(self.lead_s)] + self.t_dist_floats()
 
 	def max_tilt_rad(self) -> float:
 		return math.radians(float(self.max_tilt_deg))
@@ -95,5 +119,6 @@ class TrackConfig:
 	def provenance(self) -> str:
 		rot = "rot" if self.rotate else "norot"
 		ev = f",eval={self.eval_period_s:g}" if self.eval_period_s is not None else ""
-		return (f"track:{self.kind}:T[{self.t_lo:g},{self.t_hi:g}],hold={self.hold_frac:g},ramp={self.ramp_frac:g}"
+		td = f",Tdist={self.t_dist}" if self.t_dist != "loguniform" else ""
+		return (f"track:{self.kind}:T[{self.t_lo:g},{self.t_hi:g}]{td},hold={self.hold_frac:g},ramp={self.ramp_frac:g}"
 		        f"/{self.ramp_s:g}s,{rot},lead={self.lead_s:g}s,tilt={self.max_tilt_deg:g},crash={self.crash_m:g}m{ev}")
