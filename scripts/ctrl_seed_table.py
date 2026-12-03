@@ -643,44 +643,100 @@ def _track_all_seeds(sfx: str, rivals: set) -> list:
 	return sorted(seeds) or [1, 2, 3]
 
 
+# Display order of the WNN arms (base first, then each lever after its parent); unknown arms sort last by name.
+TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
+	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)")
+
+
+def _track_wnn_arms(sfx: str, t: float, rivals: set) -> tuple[dict, list]:
+	"""label -> {seed: cache} for every WNN arm scored at this T, plus the labels in display order."""
+	wnn = sorted(p for p in list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
+	             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []
+	arms = {}
+	for p in wnn:
+		lab, seed = _track_arm(p.name.split("__")[0])
+		arms.setdefault(lab, {})[seed] = json.loads(p.read_text())
+	rank = {lab: i for i, lab in enumerate(TRACK_ARM_ORDER)}
+	return arms, sorted(arms, key=lambda lab: (rank.get(lab, 99), lab))
+
+
+def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
+	"""The rows of one T (reference, WNN arms, rivals, [alt-integral] rival rows, MLP slot) and the seeds pooled."""
+	arms, order = _track_wnn_arms(sfx, t, rivals)
+	seeds = sorted({s for d in arms.values() for s in d}) or [1]
+	one = lambda k, sx, lab: [lab] + [_track_cells(_track_cache(k, sx, t))[i] if i < len(TRACK_COLS) - 1
+	                                  else _track_cells(_track_cache(k, sx, t))[i].split("/")[0] for i in range(len(TRACK_COLS))]
+	rows = [one("mpcofB", sfx, TRACK_SHORT["mpcofB"])]
+	rows += [one("mpcofB", f"{sfx}+ai-{ai}", f"B88 MPCOF tuned +{ai}") for ai in ("pole3", "pi")
+	         if _track_cache("mpcofB", f"{sfx}+ai-{ai}", t) is not None]
+	rows += [(_track_seed_row if a.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
+	rows += [one(k, sfx, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
+	for ai in ("pole3", "pi"):
+		rows += [one(k, f"{sfx}+ai-{ai}", f"{TRACK_SHORT.get(k, lab)} +{ai}") for k, lab in TRACK_RIVALS
+		         if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
+	rows.append(["MLP (later)"] + ["–"] * len(TRACK_COLS))
+	return rows, seeds
+
+
+# Luiz 03/12: ONE tracking table, the periods side by side (T=15 | T=5.5 | T=3.5), the four columns the reads use.
+# --track-split prints the old one-table-per-T view with all eight columns (err/steady/RMSE3/max included).
+TRACK_MERGED_COLS = (("succ %", 0), ("RMSExy", 2), ("MEDxy", 3), ("fails", 7))
+
+
+def _track_key(label: str) -> str:
+	return label.split(" μn=")[0]
+
+
+def _track_merged_rows(per_t: list[list]) -> list:
+	"""Join the per-T row lists on the controller label (μn taken from the first T that has it)."""
+	order, cells, names = [], {}, {}
+	for i, rows in enumerate(per_t):
+		for r in rows:
+			k = _track_key(r[0])
+			if k not in cells:
+				order.append(k)
+				cells[k] = [["–"] * len(TRACK_MERGED_COLS) for _ in per_t]
+			if k not in names or (" μn=" in r[0] and " μn=" not in names[k]):
+				names[k] = r[0]
+			cells[k][i] = [r[1 + j] for _, j in TRACK_MERGED_COLS]
+	return [[names[k]] + [c for block in cells[k] for c in block] for k in order]
+
+
+def render_box_grouped(groups: list[str], sub: list[str], rows: list) -> str:
+	"""render_box with a group header above the column header: groups[g] spans len(sub) columns."""
+	h = ["controller"] + sub * len(groups)
+	body = render_box(h, rows, []).split("\n")
+	w = [len(x) for x in body[0][1:-1].split("┬")]
+	span = len(sub)
+	top = "┌" + "─" * w[0] + "┬" + "┬".join("─" * (sum(w[1 + g * span: 1 + (g + 1) * span]) + span - 1) for g in range(len(groups))) + "┐"
+	grp = "│" + " " * w[0] + "│" + "│".join(groups[g].center(sum(w[1 + g * span: 1 + (g + 1) * span]) + span - 1) for g in range(len(groups))) + "│"
+	seg = body[0][1:-1].split("┬")
+	mid = "├" + "".join(s + ("┼" if i % span == 0 else "┬") for i, s in enumerate(seg[:-1])) + seg[-1] + "┤"
+	return "\n".join([top, grp, mid] + body[1:])
+
+
 def main_track(a):
-	"""CTRL-101: one table per T — the MPCOF row-B reference (B88 = CTRL-88 tuned) on top, then one row per WNN arm
-	with its seeds inline (s1 | s2 | s3), the rivals, the [alt-integral] rival rows, the MLP slot; then the LITERATURE
-	block (context only)."""
+	"""CTRL-101: the MPCOF row-B reference (B88 = CTRL-88 tuned) on top, then one row per WNN arm (mean over seeds, or
+	the seeds inline with --track-seeds), the rivals, the [alt-integral] rival rows, the MLP slot; then the LITERATURE
+	block (context only). Default: ONE table with the periods side by side; --track-split / --track-seeds: one per T."""
 	cell = a.cell or EXPERIMENTS["track"]["cell"]
 	periods = [float(x) for x in (a.track_T or "15,5.5,3.5").split(",")]
 	rivals = {"mpcofB"} | {k for k, _ in TRACK_RIVALS}
 	sfx = _track_sfx(cell, a.pos_sensor)
+	split = a.track_split or a.track_seeds
 	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable, "
 	      "out of 3500 episodes per seed; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if a.track_seeds
-	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)"))
-	for t in periods:
-		wnn = sorted(p for p in list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
-		             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []
-		arms, order = {}, []
-		for p in wnn:
-			lab, seed = _track_arm(p.name.split("__")[0])
-			if lab not in arms:
-				arms[lab] = {}
-				order.append(lab)
-			arms[lab][seed] = json.loads(p.read_text())
-		rank = {lab: i for i, (_, lab) in enumerate(reversed(TRACK_ARM_LABEL))}
-		order.sort(key=lambda lab: (rank.get(lab, 99), lab))
-		seeds = sorted({s for d in arms.values() for s in d}) or [1]
-		one = lambda k, sx, lab: [lab] + [_track_cells(_track_cache(k, sx, t))[i] if i < len(TRACK_COLS) - 1
-		                                  else _track_cells(_track_cache(k, sx, t))[i].split("/")[0] for i in range(len(TRACK_COLS))]
-		rows = [one("mpcofB", sfx, TRACK_SHORT["mpcofB"])]
-		for ai in ("pole3", "pi"):
-			if _track_cache("mpcofB", f"{sfx}+ai-{ai}", t) is not None:
-				rows.append(one("mpcofB", f"{sfx}+ai-{ai}", f"B88 MPCOF tuned +{ai}"))
-		rows += [(_track_seed_row if a.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
-		rows += [one(k, sfx, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
-		for ai in ("pole3", "pi"):
-			rows += [one(k, f"{sfx}+ai-{ai}", f"{TRACK_SHORT.get(k, lab)} +{ai}") for k, lab in TRACK_RIVALS
-			         if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
-		rows.append(["MLP (later)"] + ["–"] * len(TRACK_COLS))
-		print(f"\nT = {t:g} s ({sfx}) — WNN seeds pooled: " + " | ".join(f"s{s}" for s in seeds))
-		print(render_box(["controller", *TRACK_COLS], rows, []))
+	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)")
+	      + ("" if split else "; metres for RMSExy / MEDxy; --track-split for one table per T with all columns (RMSE3, max, err, steady)"))
+	per_t = [_track_rows(a, sfx, t, rivals) for t in periods]
+	if split:
+		for t, (rows, seeds) in zip(periods, per_t):
+			print(f"\nT = {t:g} s ({sfx}) — WNN seeds pooled: " + " | ".join(f"s{s}" for s in seeds))
+			print(render_box(["controller", *TRACK_COLS], rows, []))
+	else:
+		seeds = sorted({s for _, ss in per_t for s in ss})
+		print(f"\nT = " + " | ".join(f"{t:g} s" for t in periods) + f" ({sfx}) — WNN seeds pooled: " + " | ".join(f"s{s}" for s in seeds))
+		print(render_box_grouped([f"T = {t:g} s" for t in periods], [c for c, _ in TRACK_MERGED_COLS], _track_merged_rows([r for r, _ in per_t])))
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
 	for lab, v in TRACK_LITERATURE:
 		print(f"  {lab}: {v}")
@@ -704,6 +760,7 @@ def main():
 	ap.add_argument("--focus", help="with --experiment: comma list of arm labels for the per-seed table (default: base + flying / most-seeded arms)")
 	ap.add_argument("--cell", choices=("nom", "all"), help="with --experiment track: nom (literature table) | all (THE read, default)")
 	ap.add_argument("--track-T", help="with --experiment track: comma list of periods (default 15,5.5,3.5)")
+	ap.add_argument("--track-split", action="store_true", help="with --experiment track: one table per T with all eight columns (default: ONE table, periods side by side; Luiz 03/12)")
 	ap.add_argument("--track-seeds", action="store_true", help="with --experiment track: per-seed cells (s1 | s2 | ...) instead of the mean (Luiz 03/12: mean by default)")
 	a = ap.parse_args()
 	if a.experiment == "track":
