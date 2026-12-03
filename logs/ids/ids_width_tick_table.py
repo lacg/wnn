@@ -15,11 +15,11 @@ SEEDS = (20421, 20422, 20423, 20424, 20425)
 # (IDS86-G-...-r2042x: grid -> GA Neurons = E cell, graft = G cell); RA/RW are later graft-only flows sourced from it.
 FRESH = (20424, 20425)
 CONTROLS = {20421: 7567, 20422: 7568, 20423: 7569}
-ARMS = ("E", "G", "RA", "RW", "GW")  # 02/12: + GW = IDS-88 G-wide (strata_v2wide) graft-only on the same sources (prereg docs/ids88_gwide_prereg.md). 01/12 (Luiz): swapped to IDS-86 graft arms (G focused | RA anchored-random | RW random, all on E's GA winners; prereg docs/ids86_focused_graft_prereg.md). Before: ("E", "E+conn", "E+rot", "E500")  # 25/11 (Luiz): IDS-71 closed (C+E adopted <=64b); now E (IDS-70, control) | IDS-78 GA Connections | IDS-76 fold rotation | IDS-79 max_neurons 500. Was ("C", "C+E", "E") 24/11 (Luiz): contenders only. 80 (IDS-68) + B (IDS-70, not adopted) dropped; C+E = IDS-71 (cut E on config C, <=64b)
+ARMS = ("E", "G", "RA", "RW", "GW", "A", "AB")  # 02/12 late: + A / AB = IDS-89 T-graft (narrow T ladder / + feature quota), paired vs GW (prereg docs/ids89_t_graft_prereg.md). 02/12: + GW = IDS-88 G-wide (strata_v2wide) graft-only on the same sources (prereg docs/ids88_gwide_prereg.md). 01/12 (Luiz): swapped to IDS-86 graft arms (G focused | RA anchored-random | RW random, all on E's GA winners; prereg docs/ids86_focused_graft_prereg.md). Before: ("E", "E+conn", "E+rot", "E500")  # 25/11 (Luiz): IDS-71 closed (C+E adopted <=64b); now E (IDS-70, control) | IDS-78 GA Connections | IDS-76 fold rotation | IDS-79 max_neurons 500. Was ("C", "C+E", "E") 24/11 (Luiz): contenders only. 80 (IDS-68) + B (IDS-70, not adopted) dropped; C+E = IDS-71 (cut E on config C, <=64b)
 ARM_NAME = {"80": "IDS62-unswr-%-fixb80-encoff-r{seed}", "96": "IDS63-unswr-%-fixb96-encoff-r{seed}",
 	"E": "IDS70-unswr-%-fixb80-encoff-cutE-r{seed}", "C+E": "IDS71-unswr-%-b64-encoff-cutE-r{seed}", "B": "IDS70-unswr-%-fixb80-encoff-cutB-r{seed}",
 	"E+conn": "IDS78-unswr-%-cutE-gaconn-r{seed}", "E+rot": "IDS76-unswr-%-cutE-foldrot-r{seed}", "E500": "IDS79-unswr-%-max500-%-cutE-r{seed}",
-	"G": "IDS86-G-%-r{seed}-src%", "RA": "IDS86-RA-%-r{seed}-src%", "RW": "IDS86-RW-%-r{seed}-src%", "GW": "IDS88-GW-%-r{seed}-src%"}
+	"G": "IDS86-G-%-r{seed}-src%", "RA": "IDS86-RA-%-r{seed}-src%", "RW": "IDS86-RW-%-r{seed}-src%", "GW": "IDS88-GW-%-r{seed}-src%", "A": "IDS89-A-%-r{seed}-src%", "AB": "IDS89-AB-%-r{seed}-src%"}
 CLASSICAL = (
 	("XGB 64b", "95.53±0.00", "0.417±0.000", "99.33±0.00", "6K nodes"),
 	("RF 64b", "95.32±0.07", "0.380±0.064", "99.31±0.00", "1.78M nodes"),
@@ -47,7 +47,7 @@ def hours(start: str, end: str | None) -> float:
 	return (t1 - t0).total_seconds() / 3600
 
 
-PHASES = {"E": ("ga_neurons", "ga_connections"), "G": ("graft",), "RA": ("graft",), "RW": ("graft",), "GW": ("graft",)}
+PHASES = {"E": ("ga_neurons", "ga_connections"), "G": ("graft",), "RA": ("graft",), "RW": ("graft",), "GW": ("graft",), "A": ("graft",), "AB": ("graft",)}
 
 
 def result(db, flow_id: int, arm: str = "") -> dict | None:
@@ -103,7 +103,7 @@ def cell_values(db, arm: str, seed: int) -> dict:
 KEYS = ("f1", "fpr", "acc", "size", "bits", "hours")
 # 29/11 (Luiz): IDS-78 GA Connections ran 60 gens on every seed but never beat its seeded elite -> the published genome
 # IS E's genome (same hash), so its numbers equal E's by construction. Label it so it is not read as an independent result.
-ARM_LABEL = {"E+conn": "E+conn (no gain: = E genome)", "G": "G focused graft", "RA": "RA anchored-random graft", "RW": "RW random graft", "GW": "GW G-wide graft (IDS-88)"}
+ARM_LABEL = {"E+conn": "E+conn (no gain: = E genome)", "G": "G focused graft", "RA": "RA anchored-random graft", "RW": "RW random graft", "GW": "GW G-wide graft (IDS-88)", "A": "A T-ladder 32-80 (IDS-89)", "AB": "AB A + T quota (IDS-89)"}
 STATE_WORD = {"running": "f", "queued": "q", "paused": "p"}  # short words keep the table narrow (Luiz 24/11)
 
 

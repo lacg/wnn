@@ -1,0 +1,32 @@
+OK  IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20421-src7591: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota=None source=7591 seed=20421 pair=GW7669 graft-diff=['ids_graft_coarse_widths', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7674 IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20421-src7591 experiments=1
+OK  IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20421-src7591: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota={'ct_src_dport_ltm': 6, 'ct_srv_dst': 6} source=7591 seed=20421 pair=GW7669 graft-diff=['ids_graft_coarse_widths', 'ids_graft_feature_quota', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7675 IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20421-src7591 experiments=1
+OK  IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20422-src7592: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota=None source=7592 seed=20422 pair=GW7670 graft-diff=['ids_graft_coarse_widths', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7676 IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20422-src7592 experiments=1
+OK  IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20422-src7592: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota={'ct_src_dport_ltm': 6, 'ct_srv_dst': 6} source=7592 seed=20422 pair=GW7670 graft-diff=['ids_graft_coarse_widths', 'ids_graft_feature_quota', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7677 IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20422-src7592 experiments=1
+OK  IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20423-src7593: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota=None source=7593 seed=20423 pair=GW7671 graft-diff=['ids_graft_coarse_widths', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7678 IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20423-src7593 experiments=1
+OK  IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20423-src7593: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota={'ct_src_dport_ltm': 6, 'ct_srv_dst': 6} source=7593 seed=20423 pair=GW7671 graft-diff=['ids_graft_coarse_widths', 'ids_graft_feature_quota', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7679 IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20423-src7593 experiments=1
+OK  IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20424-src7654: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota=None source=7654 seed=20424 pair=GW7672 graft-diff=['ids_graft_coarse_widths', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7680 IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20424-src7654 experiments=1
+OK  IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20424-src7654: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota={'ct_src_dport_ltm': 6, 'ct_srv_dst': 6} source=7654 seed=20424 pair=GW7672 graft-diff=['ids_graft_coarse_widths', 'ids_graft_feature_quota', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7681 IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20424-src7654 experiments=1
+OK  IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20425-src7655: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota=None source=7655 seed=20425 pair=GW7673 graft-diff=['ids_graft_coarse_widths', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7682 IDS89-A-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20425-src7655 experiments=1
+OK  IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20425-src7655: experiments=1 map=strata_v2wide T-widths=[32, 48, 64, 80] S-coarse=[56, 80, 120, 160] quota={'ct_src_dport_ltm': 6, 'ct_srv_dst': 6} source=7655 seed=20425 pair=GW7673 graft-diff=['ids_graft_coarse_widths', 'ids_graft_feature_quota', 'ids_graft_widths'] (KNOWN_PARAMS, check_graft_phase@ABI34, verbatim host, GW pairing)
+POSTED 7683 IDS89-AB-IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-r20425-src7655 experiments=1
+
+10 bodies, 10 validated, POSTED
+queued 7674
+queued 7675
+queued 7676
+queued 7677
+queued 7678
+queued 7679
+queued 7680
+queued 7681
+queued 7682
+queued 7683
