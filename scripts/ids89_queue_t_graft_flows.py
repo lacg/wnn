@@ -4,7 +4,7 @@ each body paired with the same seed's GW flow.
 
 	A   (a) T width ladder [32,48,64,80] + S floor 56 (flow params only)
 	AB  (a) + (b) ids_graft_feature_quota T {ct_srv_dst: 6, ct_src_dport_ltm: 6}
-	B   (b) alone — NOT in the default batch (prereg §3: deferred, flown only under §6's B branch)
+	B   (b) alone — NOT flown in IDS-89 (prereg §3, §6 step 4); kept only so a follow-up prereg can dry-run it
 
 Dry run by default: prints every POST /api/flows body and validates each one
 	- KNOWN_PARAMS (every key registered),

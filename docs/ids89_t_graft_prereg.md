@@ -1,7 +1,8 @@
 # IDS-89: T-stratum graft levers on GW (unswr), preregistration
 
-Status: **DRAFT** (02/12/2026). Awaiting the experiment-design review (§10). Nothing has been posted, and no TEST
-cell of any IDS-89 graft exists. Luiz approved the two levers on 02/12/2026; he freezes this document.
+Status: **READY** (02/12/2026). The experiment-design review is applied (§10). Checks 0 and 3 PASS. Nothing has
+been posted, and no TEST cell of any IDS-89 graft exists. Luiz approved the two levers on 02/12/2026; he freezes this
+document with the commit that replaces READY with FROZEN.
 From then on, every change goes in a dated amendment at the end.
 
 **What changes vs GW, and nothing else.** GW is IDS-88's G-wide graft (docs/ids88_gwide_prereg.md), adopted as the
@@ -32,8 +33,9 @@ out as the cause.
 
 **Claim.** GW's T search has one width, 80, the host width. In 2 of 5 GW flows, the reporting (best_f1) source picks
 no T neurons at all (7669 S104q100, 7671 S104q100). Two levers give T more chances:
-- **(a) Width ladder.** T at 32/48/64/80. Narrower T neurons address with fewer bits, so the ~6.9 k T contrast rows
-  fill more of each neuron's address space. The S floor drops from 80 to 56, because 6 of GW's 17 distinct source
+- **(a) Width ladder.** T at 32/48/64/80. Narrower T neurons observe fewer cuts, so T rows collide on shared
+  addresses more often. This coarser partition is the generalization mechanism; whether it helps Fuzzers-T recall is
+  what is being tested. The S floor drops from 80 to 56, because 6 of GW's 17 distinct source
   picks sit on the S floor of 80.
 - **(b) Per-feature quota.** Every T focused neuron holds at least 6 TRAIN-selected cuts of each of the two count
   features common to every T separating set, ct_srv_dst and ct_src_dport_ltm. A uniform draw from the 219-bit T source
@@ -44,6 +46,14 @@ Together, these recover part of GW's Fuzzers-T recall gap at about GW's FPR.
 **Expected on TEST, paired with the same seed's GW.** About 0 to +0.10 pp F1, and FPR within ±0.02 pp. This is
 information only; magnitude is not the gate. T has only ~6.9 k TRAIN contrast rows (3,586 Fuzzers). Even a large
 T recall gain moves overall F1 by a fraction of the 0.21 pp gap.
+
+**Known risk (selection).** The parsimony order (`tie_key`: largest active W ascending, then Σq) puts the new
+narrow-T and S56 candidates ahead of GW's. So `one_se` can move A/AB's pick to a cheaper candidate that is worse on CV.
+A searches a superset of GW's grid, but it is not guaranteed to do at least as well as GW on CV or TEST. Each pick's
+CV mean, and the CV mean of GW's pick, are reported for every source.
+
+**Power.** IDS-88's paired dF1 SD across its 5 seeds was about 0.078 pp. At a true +0.05 pp (p ≈ 0.74 per seed), the
+n = 5 rule adopts about half the time. A NOT ADOPT is not evidence of no effect.
 
 **Not expected.** Mean TEST F1 > 95.81 (RF raw) is not expected. S is not the target. The S floor is there only so
 that the larger search does not force the S pick into a corner.
@@ -104,15 +114,14 @@ passes.
 | **GW** | IDS-88 graft, already flown (7669–7673) | **control**: the adopted unswr recipe |
 | **A** | (a) ladder + S floor | primary |
 | **AB** | (a) + (b) quota | primary |
-| B | (b) alone | **deferred**: flown only under §6's B branch |
+| B | (b) alone | not flown in IDS-89 (§6 step 4) |
 | E | GA Neurons checkpoint of the source | reported, not in the decision |
 
 **Why A and AB, not B (cost about 2.5 h deferred).** At GW's only T width (80), a uniform draw already puts about 5.0
 ct_srv_dst and 3.6 ct_src_dport_ltm bits in a T neuron (§5 check 0). A 6/6 quota changes about 3.4 of 78 drawn bits.
 So B alone is close to GW by construction, and flying it would spend multiplicity on a predicted null. The quota bites
 at narrow W, so its marginal effect is measured where it matters: **AB vs A**, paired on the same ladder, victims and
-seeds, where only the T draw differs. B is flown only if (a) fails and the quota still has to be judged on its own
-(§6).
+seeds, where only the T draw differs. B is not flown in IDS-89; see §6 step 4.
 
 ## 4. Hosts, seeds, n
 
@@ -127,7 +136,7 @@ seeds, where only the T draw differs. B is flown only if (a) fails and the quota
 **Tuning vs fresh.**
 - The levers come from the IDS-88 gap analysis. That analysis read the VAL and TRAIN-CV of the GW grafts on
   sources 7591–7593, and GW's TEST summary as context only.
-- r20424/25 are fresh genomes for the T analysis: none of the decomposition used them.
+- r20424/25 are fresh for the T analysis: no VAL or TRAIN-CV decomposition read them. Two things from them did inform the motivation. First, the S-floor lever counts GW's distinct source picks over all 5 flows, 7672/7673 included ("6 of 17"); those picks are TRAIN-CV selections, not outcomes. Second, the pooled GW TEST mean (95.602) includes their TEST cells. Neither is a leak into A/AB selection. Both mean "fresh" is weaker than in IDS-88, so the decision rule's need for both fresh seeds is protection against tuning, not a clean replication.
 - All seeds share one random_3way split, so "fresh" means fresh genomes, not fresh data.
 - Tuning and fresh seeds are always reported separately as well as pooled. The decision rule needs both fresh seeds.
 
@@ -142,8 +151,10 @@ A then AB per seed.
 All checks must pass before any IDS-89 TEST cell is read. Any failure stops the readout until it is explained.
 
 0. **TRAIN-only pre-check (information, run 02/12/2026).** `scripts/ids89_train_precheck.py` →
-   `logs/ids/ids89/train_precheck.txt`. It uses TRAIN rows only; VAL and TEST never enter a model. It does not re-tune
-   anything.
+   `logs/ids/ids89/train_precheck.txt`. It uses TRAIN rows only; VAL and TEST never enter a model. It did not change the ladder, the quota features
+   or n = 6. The evidence that n = 6 came first is file timestamps only (tests 20:30, pre-check output 20:32, one
+   commit), not git history. It did inform the arm set: §3 defers B on its W=80 uniform-draw numbers. That is a
+   TRAIN-only design input, recorded here as such.
    - T contrast: 6,857 rows (Fuzzers 3,586, benign 3,271).
    - rfgain share of the v2wide T set: sbytes 21.0 %, **ct_srv_dst 19.5 %**, smeansz 17.4 %, proto 15.7 %,
      dur 14.0 %, **ct_src_dport_ltm 11.7 %**, Spkts 0.8 %. The two quota features are 2nd and 6th. They are the
@@ -163,7 +174,9 @@ All checks must pass before any IDS-89 TEST cell is read. Any failure stops the 
      | all | 0.674 |
 
      All 7 features at full resolution reach AUC 0.798. Six cuts carry about 90 % of the count features' AUC lift
-     over 0.5. The count features complement the size features; they do not replace them.
+     over 0.5. At the low-FPR end they carry less: Fuzzers recall at 1 % within-T FPR is 0.016 with 6 cuts against
+     0.044 with all cuts, and at 5 % it is 0.112 against 0.128. These numbers describe the probe; n = 6 was not chosen
+     from them. The count features complement the size features; they do not replace them.
 1. **Pool hashes.** Each flow's logged full-TRAIN refit pools equal the GW pins: S f28c719bf1e21277, T
    efd86e1d1f59903b. The levers do not touch the pools.
 2. **Source identity.** The GA-winner genome hashes loaded through `ids_graft_source_flow` equal those its paired GW
@@ -174,14 +187,17 @@ All checks must pass before any IDS-89 TEST cell is read. Any failure stops the 
    - `scripts/ids89_graft_dry_run.py --seed 20423 --arm GW --compare` reruns GW on the ids89 tree, TRAIN only.
    - **Pass** = the stored 7671 graft provenance is reproduced exactly: every source's pick, the whole candidate table
      at float equality, and the refit pool hashes.
-   - Result: see the check-3 record at the end.
+   - **PASS (02/12/2026).** See the check-3 record at the end.
 4. **Deploy check.** On the worker's tree after the merge, the graft suites pass and
    `scripts/ids89_queue_t_graft_flows.py` validates all 10 bodies (§9).
+5. **Subset identity (in-flow, free).** For every source whose paired GW flow searched the same genome, A's and AB's
+   fold-CV rows for GW's 39 coarse candidates equal GW's table at float equality. For AB, this covers the candidates
+   with q_T = 0; for A, it covers all 39. A mismatch fails the flow, as in check 3.
 
 ## 6. Primary metric and decision rule
 
 **Primary cell.**
-- TEST, GA `best_f1` source · `margin_val_cal`, F1, from the graft checkpoint.
+- TEST, GA `best_f1` source · `margin_val_cal`, macro F1 (the same column as IDS-88 §6), from the graft checkpoint.
 - For an arm X: dF1_s = F1(X, s) − F1(GW, s); dFPR_s and dAcc_s likewise.
 - A seed is **positive** only if dF1 > 0 at stored full precision. Ties, including both picking the baseline or the
   same candidate, are **not positive**.
@@ -204,20 +220,29 @@ All checks must pass before any IDS-89 TEST cell is read. Any failure stops the 
 - **NOT ADOPT** otherwise.
 
 **Recipe decision.** Both arms are judged together; both are read before anything is decided.
-1. **Both ADOPT-eligible.** AB is adopted only if AB beats A, paired: ≥ 3/5 seeds with dF1(AB − A) > 0, mean
-   dF1(AB − A) > 0, and mean dFPR(AB − A) ≤ +0.033 pp. Otherwise A is adopted (parsimony: the quota must earn its
+0. **"Luiz decides" arms.** An arm whose only failures are dAcc < 0 or an F3 breach goes to Luiz first. If he
+   accepts it, it counts as ADOPT-eligible in steps 1–2. If he declines it, it counts as NOT ADOPT. Steps 1–4 are
+   applied only after every such arm is resolved.
+1. **Both ADOPT-eligible.** AB is adopted only if AB beats A, paired: ≥ 4/5 seeds with dF1(AB − A) > 0 (≥ 8/10 at
+   n = 10), mean dF1(AB − A) > 0, and mean dFPR(AB − A) ≤ +0.033 pp. Ties, including a seed where AB and A pick the
+   same candidate with q_T = 0 (identical genomes), are not positive. Under no quota effect this step adopts AB with
+   probability ≤ 0.19 at n = 5. Otherwise A is adopted (parsimony: the quota must earn its
    code path).
 2. **Only one ADOPT-eligible.** That arm is adopted.
-3. **Neither ADOPT-eligible, but at least one EXTEND-eligible.** EXTEND to n = 10 for the EXTEND-eligible arms only,
-   with this rule unchanged.
-4. **Neither ADOPT- nor EXTEND-eligible.** GW stays. **B branch:** if AB vs A was positive on ≥ 4/5 seeds with mean
-   dF1(AB − A) > 0, the quota may still help on its own, and B (5 flows, about 2.5 h) may be flown under this same rule
-   vs GW. That is Luiz's call. Otherwise IDS-89 closes NOT ADOPTED.
+3. **Neither ADOPT-eligible, but at least one EXTEND-eligible.** EXTEND to n = 10 for the EXTEND-eligible arms only. The per-arm verdict at n = 10 uses the "At n = 10"
+   rule below. Steps 0–2 then apply unchanged, with step 1's n = 10 threshold. If only one arm extended, the other
+   keeps its n = 5 verdict. An AB-vs-A comparison then exists only on the 5 shared seeds and is reported as
+   information.
+4. **Neither ADOPT- nor EXTEND-eligible.** GW stays. IDS-89 closes NOT ADOPTED. If AB vs A was positive on ≥ 4/5
+   seeds with mean dF1(AB − A) > 0, this is recorded as information: it happens 0.19 of the time under no effect. Any
+   follow-up, including B, needs its own prereg. §3 predicts B ≈ GW at W = 80, so B is not the natural follow-up. A
+   ladder-without-floor arm, which separates the T ladder from the S floor, would be.
 
-**Multiplicity.** Two arms are each tested against GW. Under no effect, each arm's false-adopt rate is 0.125 (§6 of
-IDS-88, which requires both fresh seeds). The family-wise rate is ≤ 0.23 (union bound), or about 0.20 because A and AB
-share a ladder and are positively correlated. This is accepted. Both arms test the same narrow-T idea, and the adopted
-recipe is one of two nested variants, not a best-of-many pick.
+**Multiplicity.** Two arms are each tested against GW. Under no effect, each arm's sign-part false-adopt rate is
+0.125 (IDS-88 §6 table), before the FPR guard. Across two arms the family-wise rate is at most 0.25 by the union bound,
+and 0.234 if the arms were independent. A and AB share victims, S draws and the ladder, so they are positively
+correlated, and the true rate lies between 0.125 and 0.234. This is accepted: both arms test one narrow-T idea, and the
+recipe chosen is one of two nested variants, not a best-of-many pick.
 
 **At n = 10** (EXTEND only): ADOPT needs ≥ 8/10 positive with ≥ 5/7 fresh, mean dF1 > 0, the guard met, and
 dAcc ≥ 0. Luiz decides at 7/10 with mean dF1 > 0 and the guard met. Anything else is NOT ADOPT.
@@ -226,6 +251,7 @@ dAcc ≥ 0. Luiz decides at 7/10 with mean dF1 > 0 and the guard met. Anything e
 - the A, AB and GW picks (W_S, q_S, W_T, q_T), or "baseline";
 - all 7 threshold modes, F1/FPR/accuracy, and cells;
 - the quota availability per fold;
+- each source's picked-candidate CV mean and GW's on the same source (the one_se movement, §1 known risk);
 - E's GA row.
 
 Pareto points (platt/beta) are information. The primary cell is never replaced by the best of the others.
@@ -259,7 +285,9 @@ After the n = 3 read, §6 may not be amended except to repair a failed check.
 ## 9. Selection, leakage and deploy notes
 
 **TRAIN only:** pools (per fold and refit), the quota's group bits (pool ∩ feature), victims, draws, the (W, q)
-selection and the refit. The held-out fold never enters its own pool, so it never enters the quota's cuts either.
+selection and the refit. The held-out fold never enters its own pool, so it never enters the quota's cuts either. Shared with GW and not new:
+encoder cuts (info_gain_mc) are fitted on full TRAIN, so each fold's CV knows cut positions fitted with its held-out
+fold included. That is TRAIN-internal, never VAL or TEST.
 
 **No VAL in selection.** VAL only recalibrates the 7 threshold modes after the refit (Luiz 22/11). The ladder, the
 floor, the quota features and n = 6 are recipe-level choices. They apply identically to every seed.
@@ -292,8 +320,42 @@ languages for no speed gain. So it is not a "Python shortcut for a Rust operatio
 
 ## 10. Review record (before freeze)
 
-Pending: experiment-design review.
+Experiment-design reviewed the DRAFT (b990d93c) on 02/12/2026: CHANGES-NEEDED, document only (no leak found; A + AB
+arm choice sound). The 14 edits were applied verbatim:
+1. §4 fresh-seed honesty (7672/7673 picks and the pooled GW TEST mean informed the motivation).
+2. §5 check 0: what the pre-check did and did not inform (arm set yes; ladder, features, n no; timestamp evidence).
+3. §5 check 0: the low-FPR recall caveat on "6 cuts ≈ 90 %".
+4. §1 lever (a): the address-space wording.
+5. §1: known one_se selection risk + power statement.
+6. §5 check 5: subset identity vs GW's 39 coarse candidates.
+7. §6 multiplicity: 0.125 per arm, ≤ 0.25 union bound, 0.234 independent.
+8. §6 step 1: AB over A needs ≥ 4/5 (≥ 8/10 at n = 10), ties not positive.
+9. §6 step 0: "Luiz decides" arms resolved first.
+10. §6 step 3: the n = 10 path defined.
+11. §6 step 4 / §3: no B branch in IDS-89.
+12. §6: macro F1 named.
+13. §9: the shared encoder-cut caveat.
+14. §6: one_se movement reported per source.
 
 ## Check-3 record
 
-Pending: `scripts/ids89_graft_dry_run.py --seed 20423 --arm GW --compare` (running 02/12/2026).
+Committed before any IDS-89 flow is posted.
+
+- Ran `scripts/ids89_graft_dry_run.py --seed 20423 --arm GW --compare` on the ids89 tree (b990d93c), 02/12/2026
+  20:35–20:55 EST, TRAIN only, `nice 10`, `RAYON_NUM_THREADS=4`.
+- It used the GW flow 7671's own params, verbatim. The quota is absent, so this is the quota-off path.
+- Log: `logs/ids/ids89/check3_GW_20423.txt`. Provenance: `dry_GW_20423.json`.
+
+```
+source        stored (7671)       dry run (ids89 tree)  whole candidate table
+best_ce       S80q100 T80q64      S80q100 T80q64        IDENTICAL
+best_acc      S104q100            S104q100              IDENTICAL
+best_f1       S104q100            S104q100              IDENTICAL
+best_fitness  S104q100            S104q100              IDENTICAL
+best_fpr      S80q84              S80q84                IDENTICAL
+pool S f28c719bf1e21277 MATCH    pool T efd86e1d1f59903b MATCH
+CHECK 3 (GW identity vs flow 7671): PASS
+```
+
+The fixture goldens of `tests/test_ids89_t_graft.py` cover the other pools and narrow candidates. The graft suites
+pass on the ids89 tree: unit + flag-off + e2e + IDS-89, 73 tests.
