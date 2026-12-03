@@ -377,3 +377,80 @@ the slow figures from training entirely.
 
 Lever 1+2 gets its own prereg after this read. Its arm is the adopted lever-1 lineage (TRL and/or TRPL) + lever 2,
 paired by seed with that lineage.
+
+## Lever 1+2 build (ABI 83, built 03/12)
+
+**Status: DRAFT (built + tested; NOT installed; NOT armed; not part of the lever-1 freeze above).** Luiz 03/12 ~13:10
+EST: "why not do this change now, before lever 1?" The code is built now so that it is ready at the lever-1 read; the
+arm still flies only after that read, under its own freeze.
+
+**Branch.** `ctrl107-lever2` (worktree `/Users/lacg/wnn-ctrl107-l2`). It is NOT merged into the main tree: the main
+tree's facade must keep `EXPECTED_ABI = 82` while N5Q and C107Q fly (both pin ABI 82 before every run). The install
+waiter merges it.
+
+**The flag.** `--track-T-dist {loguniform,freq,fastmix:P:LO:HI}`, default `loguniform` = today. Needs `--track fig8`.
+- `loguniform`: T log-uniform on `--track-T-range` (today). The kwarg stays today's 7 floats, and the draw is the
+  ABI-82 expression verbatim.
+- `freq`: f = 1/T uniform on [1/t_hi, 1/t_lo].
+- `fastmix:P:LO:HI`: u1 < P → log-uniform on [LO, HI] with u1/P; otherwise today's log-uniform with (u1 − P)/(1 − P).
+  Requires 0 < P < 1 and t_lo ≤ LO < HI ≤ t_hi.
+- Code: `controller/track_spec.rs` (`PeriodDist`, `TrackSpec::period`); `wnn/control/track_config.py`
+  (`TrackConfig.t_dist`, `t_dist_floats`); `wnn/control/tracking.py` (the CLI, refused without `--track`).
+- The kwarg grows to 11 floats (+ [dist, p, lo, hi]) only when the flag is set. A non-default value appends
+  `,Tdist=<spec>` to the TRACK provenance token.
+- Registry: `controller_track_T_dist` is in KNOWN_PARAMS. The dashboard adapter refuses it (phased_ga-only).
+- **The draw still consumes exactly six uniforms.** `fastmix` splits u1. Kind, phase fraction, direction, rotation and
+  start are identical episode for episode; only T (and φ0 = u2·T) moves. One change covers the DAgger trainer, the
+  calibration sampler, the MEMORY recorder and the GA search folds (`track_fold_tables`).
+
+**ABI.** Controller 82 → 83 (`controller/lib.rs` + the facade `EXPECTED_ABI`). `ram_core` is untouched, so the worker
+wheel is not rebuilt and the worker is not swapped.
+
+**Period fractions** (figure episodes; hold episodes are 25 % of all, so × 0.75 gives the share of all episodes).
+Measured over 200 000 figure draws (`track_spec::tests::tdist_fractions_match_the_closed_forms`), closed form in
+brackets:
+
+| `--track-T-dist` | T ≤ 4 | T ≤ 4.5 | T ≥ 10 | T ≥ 15 |
+|---|---|---|---|---|
+| `loguniform` (today) | 7.68 % (7.66) | 14.40 % (14.42) | 39.84 % (39.77) | 16.50 % (16.51) |
+| `freq` | 15.17 % (15.15) | 27.02 % (26.94) | 21.23 % (21.21) | 7.06 % (7.07) |
+| `fastmix:0.3:3.5:4.5` | 21.29 % (21.30) | 40.18 % (40.09) | 27.91 % (27.84) | 11.56 % (11.55) |
+
+Every drawn period lies in [3.5, 20].
+
+**Test evidence** (03/12, branch `ctrl107-lever2`):
+- `cargo test -p ram_controller --lib --no-default-features`: **624 passed, 0 failed** (34 ignored, pre-existing).
+  - New: `tdist_kwarg_round_trips_and_refuses`, `tdist_keeps_six_uniforms_and_the_rest_of_the_episode` and
+    `tdist_fractions_match_the_closed_forms`.
+  - Unchanged and passing: `draw_count_is_fixed_and_mix_matches_the_fractions` and `kwarg_round_trips_and_refuses`.
+- `tests/controller_ctrl107_track_T_dist.py`: **ALL passed**; `controller_ctrl101_tracking.py` and `controller_feature_layout.py` pass on ABI 83.
+  - Flag OFF is checked across two trees AND two wheels: the e6ae0a3b tree on the ABI-82 wheel vs this branch on the
+    ABI-83 wheel, both shadowing the installed wheel via PYTHONPATH (nothing installed).
+  - On the flown TR s1 argv, these are all EQUAL: the 224 fitted thresholds (the calibration sampler draws through
+    `TrackSpec::draw`), the calibration token, the ctbr dict, every parsed argument (`track_T_dist` excluded only at
+    its default), the track kwarg and provenance, and the sha1 of a 64-episode `track_fold_tables` search fold.
+- The CTRL-71 / 75-76 / 79 / 107 cross-tree tests exclude `track_T_dist` only at its default (`"loguniform"`).
+
+**Install waiter.** `logs/controller/ctrl107/install_abi83_after_c107.sh`. DRY only (`C107I_DRY=1`), NOT armed;
+arming is a separate call after Luiz confirms. Live, it:
+1. waits for `C107Q DONE` and an idle box (no phased_ga, no scorer lock, no queue driver);
+2. merges the main branch into `ctrl107-lever2`, and refuses if the Rust sources moved since the wheel was built;
+3. flies the gate leg OLD on ABI 82;
+4. installs the pinned ABI-83 wheel (sha256-checked) into both venvs (the SN850X venv and `<repo>/wnn`);
+5. flies NEW1 and NEW2 on 83, then runs the flag-off determinism compare on the TR s1 base;
+6. runs the Python suites;
+7. merges into the main tree and pushes.
+
+Any failure after the install reinstalls the ABI-82 wheel in both venvs and logs `C107I: !! REFUSED`. It launches
+nothing.
+
+**Proposed arm (DRAFT; flies after the lever-1 read, under its own freeze).**
+- **TRL2 sN** = the flown TRL sN argv (the adopted lever-1 lineage; TRPL2 = TRPL sN + the same if TRPL is the one
+  adopted), with the save paths renamed to `…_a83_…_mocap_trl2_full_sN`, + `--track-T-dist fastmix:0.3:3.5:4.5`.
+  Paired by seed with TRL sN (a82; a82 → a83 is flag-off identical by the waiter's gate).
+- **Recommended: `fastmix:0.3:3.5:4.5`** over `freq`:
+  - It is the design's mixture: ≥ 30 % of figure episodes at T ∈ [3.5, 4.5] (40.2 %), and the rest is today's draw.
+  - It gives 2.8× today's share at T ≤ 4 (21.3 % vs 7.7 %), where `freq` gives 2.0× (15.2 %).
+  - It keeps 70 % of today's slow mass: T ≥ 15 is 11.6 % vs 16.5 % today. `freq` cuts that to 7.1 %, and the design
+    names T = 15 and the hold as the regression watch.
+- The decision rule, n and the TEST read follow the lever-1 frame (above); they are fixed at that arm's freeze.
