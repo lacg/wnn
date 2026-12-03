@@ -347,3 +347,39 @@ TR's tracking and hold caches and the hover-base caches are present; `cells.py` 
   S1–S2 are TRI vs TR only).
 - Re-score: `logs/controller/ctrl101/rescore_rowb_ai.sh` (under the C101Q/C103Q score lock), 'C103Q BASELINE mpcofB
   +ai-pole3' lines in ctrl48/runs.log.
+
+## Read (03/12/2026 ~01:05 EST, n=3, TEST; C103Q DONE 00:15 EST)
+
+| T=15 all-in | TR s1 / s2 / s3 | TRI s1 / s2 / s3 |
+|---|---|---|
+| fails | 464 / 503 / 345 (Σ1312) | 115 / 33 / 88 (Σ236) |
+| RMSE3 | 0.188 / 0.150 / 0.172 | 0.112 / 0.091 / 0.101 |
+| RMSExy | 0.120 / 0.077 / 0.112 | 0.104 / 0.085 / 0.093 |
+| MEDxy | 0.108 / 0.067 / 0.098 | 0.092 / 0.075 / 0.078 |
+| max | 0.371 / 0.377 / 0.362 | 0.354 / 0.344 / 0.346 |
+
+| T=5.5 all-in | TR | TRI |
+|---|---|---|
+| fails | 838 / 686 / 499 (Σ2023) | 232 / 28 / 118 (Σ378) |
+| RMSE3 | 0.239 / 0.234 / 0.224 | 0.169 / 0.160 / 0.162 |
+| RMSExy | 0.157 / 0.177 / 0.154 | 0.150 / 0.153 / 0.150 |
+| MEDxy | 0.135 / 0.156 / 0.136 | 0.130 / 0.135 / 0.132 |
+| max | 0.424 / 0.424 / 0.421 | 0.395 / 0.376 / 0.377 |
+
+| hold all-in 10 s mocap | TR | TRI |
+|---|---|---|
+| err ° | 0.975 / 0.971 / 1.129 | 0.937 / 1.399 / 1.143 |
+| steady ° | 0.858 / 0.833 / 1.211 | 0.797 / 1.292 / 0.977 |
+| pos m | 0.243 / 0.294 / 0.235 | 0.191 / 0.232 / 0.134 |
+| fails | 0 / 0 / 0 | 5 / 10 / 6 (Σ21) |
+
+- **P1 PASS** at T=15 and 5.5 (fails lower in total and on 3/3 seeds).
+- **P2 PASS** (T=15: RMSExy and MEDxy higher on s2 only; everything else lower 3/3. T=5.5: all four lower 3/3).
+- **P3 FAIL** (21 hold fails vs 0).
+- → **Outcome 4: a trade** (tracking crashes −82 % / −81 %, every accuracy column better, at the cost of 21 hold fails
+  in 10 500). Not adopted mechanically; Luiz reads the whole vector.
+- S1 (hold vs TR): **grows** on err (higher on s2, s3), steady mixed (lower s1, s3), pos lower 3/3.
+- S2 (vs l2bnmp_mocap): fails at D (fails > 0).
+- M: strong-unit crashes fall 3/3 (177→58, 178→5, 174→65); z-dominated share falls on s2 (6/10), s3 (69/73) but
+  not s1 (77/77) → consistent (2/3).
+- Flag (T=3.5, not deciding): TRI fails increase on s1 and s3 (2541→3496, 2404→3413).
