@@ -19,12 +19,12 @@ CURRENT_SEEDS="1-3"
 CURRENT_ARMS=(
 	--arm 'T0 base (hold)=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
 	--arm 'TR=_a78_.*_gt_l2bnmp_mocap_tr_full_s{s}$'
-	--arm 'TRI (TR+alt-int)=_a80_.*_gt_l2bnmp_mocap_tri_full_s{s}$'
+	--arm 'TRI=_a80_.*_gt_l2bnmp_mocap_tri_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
 		python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-			--focus 'TR,TRI (TR+alt-int)'
+			--focus 'TR,TRI'
 		echo
 		exec python3 scripts/ctrl_seed_table.py --experiment track "$@" ;;
 esac
