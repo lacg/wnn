@@ -336,3 +336,14 @@ TR's tracking and hold caches and the hover-base caches are present; `cells.py` 
    is not proposed.
 2. **pole3 vs pi.** pole3 is recommended (above). pi is a follow-up only under outcome 5.
 3. **The gate base for the ABI-80 determinism gate** = TR s1 .out (recommended) rather than the hold base.
+
+## Amendment 1 (02/12/2026 ~23:20 EST, Luiz: "row B / B88 with pole3: option 1") — report-only rows, no rule change
+
+- `logs/controller/ctrl101/track.py`: `mpcofB` accepts `--alt-integral` (the refusal is removed); `score_rowb` applies
+  the mode to the episode config, so the ABI-80 fixture carries `alt_integral` (written to its own fixture dir
+  `<cell>_fig8_T<T>_ai-<mode>`, the off fixtures are untouched); the row-A gate compares against the matching
+  `mpcofA+ai-<mode>` cache. WNN scoring paths are unchanged. New blob hash: `64d5950c63a8c49cede441045939faa5956290cf`.
+- Rows A / B / B88 [alt-integral pole3] are context rows beside the unchanged off rows; they decide nothing (P1–P3,
+  S1–S2 are TRI vs TR only).
+- Re-score: `logs/controller/ctrl101/rescore_rowb_ai.sh` (under the C101Q/C103Q score lock), 'C103Q BASELINE mpcofB
+  +ai-pole3' lines in ctrl48/runs.log.

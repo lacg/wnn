@@ -142,7 +142,7 @@ def score_rival(k, cell, t, laps, ai="off"):
 	return None, units, metrics, None   # prov: rivals fly their own law (no clamp override)
 
 
-def score_rowb(cell, t, laps):
+def score_rowb(cell, t, laps, ai="off"):
 	"""Row B (and A / B88) through the cargo probe on a fixture of THIS cell at period t."""
 	import cells as C, rowb as R, ctrl_indi_val_fixture as F
 	from score_cell import load_run
@@ -150,7 +150,9 @@ def score_rowb(cell, t, laps):
 	_, _, a, ec0 = load_run("l2bnm_s1")
 	ec, steps = track_ec(ec0, cell, t, laps)
 	ec = dc.replace(ec, track=None)  # the fixture carries the reference as ONE line, built in Rust
-	fix = os.path.join(DATA, "fixtures", f"{cell}_fig8_T{t:g}")
+	if ai != "off":
+		ec = dc.replace(ec, alt_integral=ai)   # CTRL-103 Amendment 1: the fixture (ABI 80) carries the L3 mode
+	fix = os.path.join(DATA, "fixtures", f"{cell}_fig8_T{t:g}" + ("" if ai == "off" else f"_ai-{ai}"))
 	os.makedirs(fix, exist_ok=True)
 	fl, n = C.floor_of(cell), int(a.test_episodes)
 	for unit in (int(u) for u in a.test_seeds):
@@ -194,16 +196,16 @@ def score(k, cell, t, laps, clamp=None, ai="off"):
 		sys.exit(f"--track-tilt-clamp-deg is a WNN (student tilt law) override; {k} already flies the {TILT_DEG:g}° clamp")
 	if ai != "off" and C.is_wnn(k):
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
-	if ai != "off" and k == "mpcofB":
-		sys.exit("--alt-integral on row B: the cargo probe fixture does not carry alt_integral yet (CTRL-103 ABI-80 package item)")
 	out = base(k, cell, t, clamp, ai) + ".json"
 	if os.path.exists(out):
 		return
 	t0 = time.time()
 	if k == "mpcofB":
-		rows = score_rowb(cell, t, laps)
+		rows = score_rowb(cell, t, laps, ai)
 		s = dict(controller=k, tag=None, experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps, units=35,
-		         **rows["B88"], rows=rows, gate=_gate_row_a(cell, t, rows["A"]), abi=int(__import__("ram_controller").ABI_VERSION))
+		         **rows["B88"], rows=rows, gate=_gate_row_a(cell, t, rows["A"], ai), abi=int(__import__("ram_controller").ABI_VERSION))
+		if ai != "off":
+			s["alt_integral"] = ai
 	else:
 		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp) if C.is_wnn(k) else score_rival(k, cell, t, laps, ai)
 		s = summary(k, tag, cell, t, units, metrics, laps)
@@ -217,8 +219,8 @@ def score(k, cell, t, laps, clamp=None, ai="off"):
 	      f"max {s.get('max3', float('nan')):.4f} fails {s['fails']}/{s['episodes']} | {s['wall_s']}s", flush=True)
 
 
-def _gate_row_a(cell, t, a_row):
-	p = base("mpcofA", cell, t) + ".json"
+def _gate_row_a(cell, t, a_row, ai="off"):
+	p = base("mpcofA", cell, t, None, ai) + ".json"
 	if not os.path.exists(p):
 		return "row-A gate n/a (no mpcofA cache yet)"
 	r = json.load(open(p))
