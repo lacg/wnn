@@ -8,7 +8,9 @@
 //!       (17) recompute bit for bit (same operands, same summation order);
 //!   (c) the hold column semantics: x_ref = y_ref = 0, z_ref = target altitude, e = ref − p,
 //!       col 33 = the steady / hold window, col 34 = the episode's NOT-STABLE verdict;
-//!   (d) the guard now needs translation, not track.
+//!   (d) the guard now needs translation, not track;
+//!   (e) ABI 82: on the PRODUCTION all-in hold call shape (axis split + episode_errs sink, and
+//!       for a `--track` run a tracking call on the zero table) col 36 carries the verdict.
 
 use crate::abi38_pins::{ics, DT, EPS};
 use crate::controller::WnnController;
@@ -52,7 +54,7 @@ struct EpRecompute
 	stable: bool,
 }
 
-fn recompute_ep(rows: &[&[f64]], steps: usize) -> EpRecompute
+fn recompute_ep(rows: &[&[f64]], steps: usize, hold: bool) -> EpRecompute
 {
 	let tail_start = ((steps as f64) * 0.80).ceil() as usize;
 	let (mut sum, mut tail_sum, mut tail_cnt, mut pos_sum, mut tail_pos) = (0.0f64, 0.0f64, 0usize, 0.0f64, 0.0f64);
@@ -64,8 +66,12 @@ fn recompute_ep(rows: &[&[f64]], steps: usize) -> EpRecompute
 		let pos3d = ((hx * hx + hy * hy) as f64 + ae * ae).sqrt();
 		sum += err;
 		pos_sum += pos3d;
-		assert_eq!(r[33], ((r[2] as usize - 1) >= tail_start) as u8 as f64, "window column at k {}", r[2]);
-		if r[33] == 1.0
+		let in_tail = (r[2] as usize - 1) >= tail_start;
+		if hold
+		{
+			assert_eq!(r[33], in_tail as u8 as f64, "window column at k {}", r[2]);
+		}
+		if in_tail
 		{
 			tail_sum += err;
 			tail_pos += pos3d;
@@ -102,8 +108,8 @@ fn check(row: &[f64], rows: &[f64], s1: &Stage1Cfg, steps: usize, what: &str) ->
 			assert_eq!(r[15].to_bits(), ((s1.target_altitude - r[6] as f32) as f64).to_bits(), "{what} ep {ep}: e_z != z_ref − z");
 			assert!(r[35].is_finite(), "{what} ep {ep}: att_err column");
 		}
-		let e = recompute_ep(&ep_rows, steps);
-		assert!(ep_rows.iter().all(|r| r[34] == (!e.stable) as u8 as f64), "{what} ep {ep}: col 34 != the not-stable verdict {}", !e.stable);
+		let e = recompute_ep(&ep_rows, steps, true);
+		assert!(ep_rows.iter().all(|r| r[34] == (!e.stable) as u8 as f64 && r[36] == r[34]), "{what} ep {ep}: cols 34 / 36 != the not-stable verdict {}", !e.stable);
 		s_err += e.mean_err;
 		s_steady += e.steady;
 		s_pos += e.pos;
@@ -172,4 +178,94 @@ fn hold_trace_guard_needs_translation_not_track()
 	assert!(TrackTrace::require_pair(false, true, true, s).is_err_and(|e| e.contains("needs translation")));
 	assert!(TrackTrace::require_pair(false, false, false, s).is_ok());
 	assert!(TrackTrace::require_pair(true, true, false, s).is_err());
+}
+
+/// The production all-in hold call's ICs: abi38's episodes with ep 1 started at a 70° tilt
+/// (mean err > 5°) and ep 2 spinning at 49 rad/s on every axis — under the bound at step 0, but
+/// the yaw spin precesses the 69 rad/s roll-pitch vector so a component crosses 50 rad/s within
+/// a few steps: sim.is_unstable, a short DIVERGED episode. Both NOT-STABLE causes occur.
+fn prod_ics() -> (Vec<f32>, Vec<f32>)
+{
+	let (mut q0, mut w0) = ics();
+	let h = 70f32.to_radians() / 2.0;
+	q0[4..8].copy_from_slice(&[h.cos(), h.sin(), 0.0, 0.0]);
+	w0[6..9].copy_from_slice(&[49.0, 49.0, 49.0]);
+	(q0, w0)
+}
+
+/// rollout_one_core in long_score's call shape (score_controllers_cpu with axis_out,
+/// episode_errs=True, tail_diverged_err_deg=1e6), traced on every episode when `traced`:
+/// (row, the episode_errs tail [n, e_1..e_n], trace rows).
+fn run_prod(c: &WnnController, s1: &Stage1Cfg, steps: usize, traced: bool) -> (Vec<f64>, Vec<f64>, Vec<f64>)
+{
+	let (q0, w0) = prod_ics();
+	let mut cc = c.clone();
+	let levels = cc.levels_per_motor();
+	let all: Vec<usize> = (0..EPS).collect();
+	let mut acc = crate::axis_split::AxisAcc::default();
+	let mut tail = crate::episode_tail::EpisodeErrSink::new(1e6);
+	let mut trace = traced.then(|| TrackTrace::new(0, &all));
+	let row = crate::cpu_score::rollout_one_core(
+		&mut cc, &q0, &w0, EPS, steps, DT, crate::abi38_pins::ARM, crate::abi38_pins::KT, crate::abi38_pins::KD,
+		crate::abi38_pins::INERTIA, crate::abi38_pins::G, LAG, [0.0; 3],
+		true, [0.0; 3], 0.0, 0.1, crate::abi38_pins::ASYM, 0.0107, 0.0, 0.0, 777,
+		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), Some(&mut acc), Some(&mut tail), None, trace.as_mut(),
+	);
+	(row.to_vec(), tail.row_tail(), trace.map(|t| t.into_rows()).unwrap_or_default())
+}
+
+/// (e) ABI 82 (the ABI-81 col-34 bug): on the PRODUCTION all-in hold call — long_score's shape,
+/// and for a `--track` run a TRACKING call on the ZERO table (track_scorer_kwargs' report pool:
+/// w0 = 0, crash_m = 1 m), where ABI 81 never backfilled the verdict — col 36 is the scorer's
+/// NOT-STABLE verdict on every row of every episode (col 34 too on hold), it agrees with the
+/// episode_errs sink (diverged ⇔ the 1e6 cap; else mean err > 5°), Σ over episodes == (1 −
+/// stable)·n, and the trace moves neither the row nor the sink. Both causes must occur.
+#[test]
+fn prod_hold_call_shape_trace_carries_the_stable_verdict()
+{
+	let (mut diverged, mut over5, mut stable) = (0, 0, 0);
+	for track in [true, false]
+	{
+		// pole3 without the sensor: its trained student flies ep 0 STABLE (the verdict's other side).
+		let combo = Combo { track, alt_integral: 2, sensor: None };
+		let cfg = cfg_of(combo);
+		let (trained, _) = train(&cfg, &student_of(combo));
+		let mut s1 = episodes_of(combo, &cfg);
+		if track
+		{
+			s1.track = Some(crate::ctrl101_phase_a_tests::shared(crate::ref_traj::RefTraj::Hold, SCORE_STEPS));
+		}
+		let what = format!("track {track}");
+		let (row_off, tail_off, none) = run_prod(&trained, &s1, SCORE_STEPS, false);
+		assert!(none.is_empty());
+		let (row, tail, rows) = run_prod(&trained, &s1, SCORE_STEPS, true);
+		assert_eq!(bits(&row), bits(&row_off), "{what}: the trace moved the aggregate row");
+		assert_eq!(bits(&tail), bits(&tail_off), "{what}: the trace moved the episode_errs sink");
+		assert_eq!(rows.len() % TRACE_ROW, 0, "{what}: ragged trace");
+		assert_eq!(tail[0], EPS as f64, "{what}: episode_errs sink length");
+		let mut verdicts = 0.0f64;
+		for ep in 0..EPS
+		{
+			let ep_rows: Vec<&[f64]> = rows.chunks(TRACE_ROW).filter(|r| r[1] == ep as f64).collect();
+			assert!(!ep_rows.is_empty(), "{what}: episode {ep} not traced");
+			let e = recompute_ep(&ep_rows, SCORE_STEPS, !track);
+			let (div, v) = (ep_rows.len() < SCORE_STEPS, tail[1 + ep]);
+			// The scorer's own per-episode verdict, from the episode_errs sink.
+			let sink_not_stable = v == 1e6 || v > 5.0;
+			assert_eq!(div, v == 1e6, "{what} ep {ep}: short rows vs the sink's diverged cap");
+			assert_eq!(!e.stable, sink_not_stable, "{what} ep {ep}: trace recompute vs the sink's verdict (sink {v})");
+			assert!(ep_rows.iter().all(|r| r[36] == sink_not_stable as u8 as f64), "{what} ep {ep}: col 36 != the not-stable verdict {sink_not_stable}");
+			if !track
+			{
+				assert!(ep_rows.iter().all(|r| r[34] == r[36]), "{what} ep {ep}: hold col 34 != col 36");
+			}
+			verdicts += ep_rows[0][36];
+			diverged += div as usize;
+			over5 += (!div && sink_not_stable) as usize;
+			stable += e.stable as usize;
+			eprintln!("[prod-trace] {what} ep {ep}: rows {} sink {v:.3} not-stable {sink_not_stable} col-34 crash {}", ep_rows.len(), ep_rows.iter().any(|r| r[34] == 1.0));
+		}
+		assert_eq!(verdicts, (1.0 - row[2]) * EPS as f64, "{what}: Σ col 36 != (1 − stable)·n");
+	}
+	assert!(diverged > 0 && over5 > 0 && stable > 0, "vacuous: diverged {diverged} / mean>5° {over5} / stable {stable}");
 }

@@ -51,17 +51,25 @@ use crate::controller::{AttitudeSim, WnnController};
 ///               (sim.is_unstable: |ω| > 50 rad/s or a non-finite state — the rows then stop
 ///               short of `steps`) OR its whole-episode mean attitude error (mean of col 35)
 ///               > 5°. stable_rate (row 2) = 1 − mean over episodes of col 34.
+///               A tracking call keeps the crash meaning even on a ZERO (hold) table — read
+///               the verdict from col 36 there.
 /// 35 att_err  — (ABI 81) the scorer's per-step attitude error (rad; att_ref.error — the G5
 ///               tilt reference when armed, level otherwise): the operand of err / steady /
 ///               the hold stable verdict.
+/// 36 not_stable — (ABI 82) the episode's scorer verdict NOT STABLE on BOTH tasks (the col-34
+///               HOLD value, backfilled the same way): 1 ⇔ diverged OR whole-episode mean of
+///               col 35 > 5°. stable_rate (row 2) = 1 − mean over episodes of col 36. Added
+///               because a `--track` run's report pool is a TRACKING call on the zero table
+///               (track_scorer_kwargs), where col 34 is the D7 crash flag, not the verdict.
 ///
 /// A sim-instability crash ends the episode BEFORE its step: the rows stop short of `steps`
 /// (TRACKING: the last row has crashed = 0 and k = the sink's crash step).
 ///
 /// ABI 81: 35 → 36 (col 35 appended; cols 0..=34 unchanged on tracking).
-pub(crate) const TRACE_ROW: usize = 36;
+/// ABI 82: 36 → 37 (col 36 appended; cols 0..=35 unchanged on both tasks).
+pub(crate) const TRACE_ROW: usize = 37;
 
-/// Most episodes one call may trace (bounds the per-controller buffer: 32 × steps × 35 f64).
+/// Most episodes one call may trace (bounds the per-controller buffer: 32 × steps × TRACE_ROW f64).
 pub(crate) const TRACE_MAX_EPS: usize = 32;
 
 /// Pre-step context captured where the student's observation is formed.
@@ -137,13 +145,19 @@ impl TrackTrace
 		self.rows.len() / TRACE_ROW
 	}
 
-	/// HOLD: write the episode's NOT-STABLE verdict into col 34 of every row from `first_row`
-	/// on (= that episode's rows: episodes are traced one after another).
-	pub(crate) fn flag_from(&mut self, first_row: usize, not_stable: bool)
+	/// Write the episode's NOT-STABLE verdict into col 36 of every row from `first_row` on
+	/// (= that episode's rows: episodes are traced one after another) — and into col 34 too
+	/// on HOLD (`hold`; on tracking col 34 is the crash flag and stays so).
+	pub(crate) fn flag_from(&mut self, first_row: usize, not_stable: bool, hold: bool)
 	{
+		let v = not_stable as u8 as f64;
 		for r in self.rows[first_row * TRACE_ROW..].chunks_mut(TRACE_ROW)
 		{
-			r[34] = not_stable as u8 as f64;
+			r[36] = v;
+			if hold
+			{
+				r[34] = v;
+			}
 		}
 	}
 
@@ -194,6 +208,7 @@ impl TrackTrace
 			in_window as u8 as f64,
 			crashed as u8 as f64,
 			att_err as f64,
+			0.0, // col 36: backfilled by flag_from when the episode ends
 		];
 		self.rows.extend_from_slice(&row);
 	}

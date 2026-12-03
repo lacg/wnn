@@ -455,7 +455,7 @@ pub(crate) fn rollout_one_core(
 		// CTRL-101 (ABI 79): trace THIS episode? (false whenever no trace was asked for.)
 		// ABI 81: tracking OR hold — only the translation plant (stage1) has a position.
 		let trace_ep = stage1.is_some() && track_trace.as_ref().is_some_and(|tr| tr.wants(ep));
-		// ABI 81 HOLD: this episode's first trace row (col 34 is backfilled from it at the end).
+		// This episode's first trace row (col 36 — and col 34 on HOLD — is backfilled from it at the end).
 		let trace_first_row = track_trace.as_ref().map_or(0, |tr| tr.len_rows());
 		let mut trace_pre = crate::track_trace::TracePre { alt_err_obs: f32::NAN, z_meas: f32::NAN };
 		for _t in 0..steps
@@ -828,12 +828,14 @@ pub(crate) fn rollout_one_core(
 		{
 			n_stable += 1;
 		}
-		// ABI 81 HOLD trace: col 34 = this episode's NOT-STABLE verdict on all its rows.
-		if trace_ep && trk.is_none()
+		// ABI 82: col 36 = this episode's NOT-STABLE verdict on all its rows, on BOTH tasks (a
+		// `--track` run's report pool is a tracking call on the zero table); col 34 too on HOLD
+		// (ABI 81 — on tracking col 34 is the D7 crash flag).
+		if trace_ep
 		{
 			if let Some(tr) = track_trace.as_deref_mut()
 			{
-				tr.flag_from(trace_first_row, !ep_stable);
+				tr.flag_from(trace_first_row, !ep_stable, trk.is_none());
 			}
 		}
 		if let Some(sink) = trace.as_deref_mut()
@@ -1000,10 +1002,11 @@ pub(crate) fn rollout_one_core(
 	track = None, track_out = None,
 	// CTRL-101 (ABI 79), OPT-IN, needs translation: a per-PHYSICAL-step diagnostic trace of the
 	// episodes listed in track_trace_eps (1..=32 indices), for EVERY controller in the call —
-	// track_trace.rs TRACE_ROW (36 since ABI 81) floats per row, rows appended flat in
+	// track_trace.rs TRACE_ROW (37 since ABI 82) floats per row, rows appended flat in
 	// (controller, episode, step) order; each row carries its controller / episode / step. ABI
 	// 81: also on HOLD (track=None) — reference = the hold setpoint, cols 33/34 = steady window /
-	// the episode's not-stable verdict (track_trace.rs). Both None ⇒ nothing built.
+	// the episode's not-stable verdict (track_trace.rs). ABI 82: col 36 = the not-stable verdict
+	// on BOTH tasks. Both None ⇒ nothing built.
 	track_trace_out = None, track_trace_eps = None,
 ))]
 #[allow(clippy::too_many_arguments)]

@@ -854,7 +854,15 @@ mod metal_controller;
 ///   whole-episode mean att err > 5°) on every row of the episode. TRACK_TRACE_ROW 35 → 36:
 ///   col 35 = the scorer's per-step attitude error (rad), on tracking AND hold (cols 0..=34 of
 ///   tracking rows unchanged). Trace off ⇒ rows unchanged. Pinned by ctrl103_hold_trace_tests.
-pub const ABI_VERSION: u32 = 81;
+/// - 82 (03/12/2026, CTRL-103 col-34 fix; trace off = ABI 81 bit-identical): TRACK_TRACE_ROW
+///   36 → 37: col 36 = the episode's NOT-STABLE verdict (diverged OR whole-episode mean att
+///   err > 5°) on BOTH tasks. ABI 81 backfilled the verdict only when no track was armed, but a
+///   `--track` run's report pool is a TRACKING call on the ZERO table (track_scorer_kwargs), so
+///   on the production all-in hold score col 34 carried the D7 crash flag (‖e‖ > crash_m), not
+///   the verdict. Cols 0..=35 unchanged on both tasks (col 34: hold verdict / tracking crash).
+///   Pinned by ctrl103_hold_trace_tests (production call shape: zero table + axis split +
+///   episode_errs sink).
+pub const ABI_VERSION: u32 = 82;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1853,7 +1861,7 @@ fn desirability_fitness_combine(
 fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 {
 	m.add("ABI_VERSION", ABI_VERSION)?;
-	m.add("TRACK_TRACE_ROW", crate::track_trace::TRACE_ROW)?; // ABI 79
+	m.add("TRACK_TRACE_ROW", crate::track_trace::TRACE_ROW)?; // ABI 79 (37 since ABI 82)
 	m.add("ATT_EST_PRECISION", ATT_EST_PRECISION)?;
 	m.add("RECORDER_INPUTS", RECORDER_INPUTS)?;
 	m.add("NEURO_LAYOUT", NEURO_LAYOUT)?;

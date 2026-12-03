@@ -266,7 +266,10 @@ import os
 # ABI-79 trace also runs on HOLD scoring (track=None, translation=True): reference = the hold
 # setpoint, col 33 = steady/hold window, col 34 = the episode's NOT-STABLE verdict; TRACK_TRACE_ROW
 # 35 -> 36 (col 35 = the scorer's per-step attitude error, rad; tracking cols 0..34 unchanged).
-EXPECTED_ABI = 81
+# ABI 82 (03/12/2026, CTRL-103 col-34 fix; trace off = ABI 81 bit-identical): TRACK_TRACE_ROW
+# 36 -> 37, col 36 = the episode's NOT-STABLE verdict on BOTH tasks. A --track run's report pool
+# is a TRACKING call on the zero table, where col 34 is the D7 crash flag — read col 36 there.
+EXPECTED_ABI = 82
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
