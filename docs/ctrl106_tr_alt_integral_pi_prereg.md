@@ -489,12 +489,14 @@ drift crashes (TRI: 89 % / 83 %). **M2**: TRP Σ launch between TRI's and TR's a
 - Tracking fails Σ: T = 15 1045 vs 338; T = 5.5 1488 vs 602 (TRI ≈ 3.1× / 2.5× fewer).
 - Paired "only TRP / only TRI" (`fail_probe.py report --vs TRI`): T = 15 s1–s5 204/13, 117/13, 93/11, 255/3, 87/9;
   T = 5.5 138/70, 311/13, 106/29, 299/49, 193/0.
-- P2 columns (TRP vs TRI, success-conditioned): RMSE3 higher 5/5 at both T; T = 15 RMSExy higher 3/5, MEDxy 4/5,
-  max 5/5; T = 5.5 RMSExy higher 3/5, MEDxy 4/5, max 5/5. TRI is the tighter tracker on almost every column.
-- Hold: fails 0 vs 31 (TRI 5 | 10 | 6 | 5 | 5); err μ 1.045 vs 1.197 (TRP lower 4/5); steady μ .997 vs 1.039 (lower
-  3/5); pos μ .165 vs .185 (pos(non-failed) TRI .151).
-- TRI's new s4/s5 hold fails (`N5Q HOLDTRACE`): 9 of 10 are the same early-transient flip / near-miss as s1–s3
-  (t_max_att 0.25–0.39 s, max_att 52–69°; s4 u33 ep1 at 1.08 s, 91°); one (s5 u18 ep99) is a late tumble (t 8.4 s).
+- P2 columns (TRP vs TRI, success-conditioned): RMSE3 higher 5/5 at both T; T = 15 RMSExy higher 3/5 (s1, s2, s4),
+  MEDxy 5/5, max 5/5; T = 5.5 RMSExy higher 3/5 (s1, s2, s4), MEDxy 3/5 (s1, s2, s4), max 5/5. TRI is the tighter
+  tracker on most columns; TRP's s3 and s5 match or beat it on xy.
+- Hold: fails 0 vs 31 (TRI 5 | 10 | 6 | 5 | 5); err μ 1.045 vs 1.197 (TRP lower 3/5: s2, s3, s4); steady μ .997 vs
+  1.039 (TRP lower 2/5: s2, s4); pos μ .165 vs .185 (pos(non-failed) TRI .151).
+- TRI's new s4/s5 hold fails (`N5Q HOLDTRACE`, 9 of 10 traced — the driver traces the top 3 units per seed): 7 are the
+  same early-transient near-miss / flip as s1–s3 (t_max_att 0.25–0.39 s, max_att 52–69°); s4 u33 ep1 peaks later
+  (1.08 s, 91°); s5 u18 ep99 is a late tumble (t 8.4 s).
 
 **TRI at n = 5, CTRL-103's rule vs TR (information; does not change CTRL-103's recorded read)**
 - P1 PASS: Σ 338 vs 2411 (T = 15), 602 vs 3494 (T = 5.5); fewer fails 5/5 at both T.
