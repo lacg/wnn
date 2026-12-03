@@ -57,6 +57,10 @@ pub(crate) struct ImitCapture
 	pub hidden: Vec<[f64; 12]>,
 	/// CTBR: the student's REAL inner rate loop per record (integrator ×3, held force ×3).
 	pub inner: Vec<[f64; 6]>,
+	/// ABI 80 (CTRL-103): EVERY physical step's altitude reads in the DAgger rollout —
+	/// [teacher law e_eff, teacher law vz_eff, student alt_err obs, true z, true vz,
+	/// measured z, measured vz] (the two integrators' inputs and outputs).
+	pub alt_reads: Vec<[f32; 7]>,
 	act: crate::actuator_lag::ActuatorLag,
 }
 
@@ -78,6 +82,7 @@ impl ImitCapture
 			label: Vec::new(),
 			hidden: Vec::new(),
 			inner: Vec::new(),
+			alt_reads: Vec::new(),
 			act: crate::actuator_lag::ActuatorLag::new(0.0, 0.001),
 		}
 	}

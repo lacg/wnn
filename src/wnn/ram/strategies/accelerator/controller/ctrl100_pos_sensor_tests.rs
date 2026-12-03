@@ -11,7 +11,7 @@
 //!     the cascade student and the motor-level obs_pwm one;
 //!   * the sensor reaches the trainer, the calibration sampler, the MEMORY recorder, the WNN
 //!     scorers and the rivals (incl. row B's bias compensation): every one moves;
-//!   * refusals: no translation, a random model without the weather, alt_integral.
+//!   * refusals: no translation, a random model without the weather (alt_integral composes since ABI 80).
 
 use crate::abi38_pins::{ics, Fnv, ARM, ASYM, DT, EPS, G, INERTIA, KD, KT};
 use crate::abi38_pins::{PID_ATT, PID_ATT_HZ, PID_HOVER_N, PID_LPF_HZ, PID_OUT_LIMIT_N, PID_RATE};
@@ -264,7 +264,7 @@ fn ctrl100_sensor_moves_every_host()
 	assert_eq!(r8(rival_row_b(Some(&OFF))), r8(rival_row_b(None)));
 }
 
-/// Refusals on the trainer config (no weather, no translation, alt_integral).
+/// Refusals on the trainer config (no weather, no translation); alt_integral is accepted (ABI 80).
 #[test]
 fn ctrl100_trainer_refusals()
 {
@@ -276,8 +276,10 @@ fn ctrl100_trainer_refusals()
 	c.pos_sensor = spec(&MOCAP);
 	c.translation = false;
 	assert!(c.validate_pos_sensor().is_err(), "no translation");
+	// ABI 80 (CTRL-103): alt_integral is no longer refused — the teacher and the student run
+	// separate integrators (ctrl103_alt_integral_sensor_tests).
 	let mut c = l2b_cfg(4, Spelling::Legacy);
 	c.pos_sensor = spec(&FLOW);
 	c.alt_integral = 2;
-	assert!(c.validate_pos_sensor().is_err(), "alt_integral");
+	assert!(c.validate_pos_sensor().is_ok(), "alt_integral composes with the sensor since ABI 80");
 }

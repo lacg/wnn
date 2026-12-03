@@ -311,7 +311,7 @@ pub(crate) fn pool_axes(rig: &mut Rig, cfg: &RewardGatedConfigPacked, c: &WnnCon
 fn fly_axes(rig: &mut Rig, cfg: &RewardGatedConfigPacked, c: &WnnController, student: bool, n: usize) -> [f64; 10]
 {
 	use crate::episode_regime::{
-		alt_integrator_for, anchor_controller, draw_translation_episode, feed_live_obs, scored_att_err, sense_altitude, OuterLoops,
+		anchor_controller, draw_translation_episode, feed_live_obs, scored_att_err, AltitudeSensing, OuterLoops,
 	};
 	let hold = c.action_repeat_n().max(1);
 	let loops = OuterLoops::for_cfg(cfg);
@@ -335,7 +335,7 @@ fn fly_axes(rig: &mut Rig, cfg: &RewardGatedConfigPacked, c: &WnnController, stu
 		cc.reset(crate::controller::yaw_from_quat_rs(q0));
 		cc.seed_att_estimator(q0);
 		anchor_controller(&mut cc, cfg, coll);
-		let mut alt_int = alt_integrator_for(cfg); // L3: fresh per episode
+		let mut alt_int = AltitudeSensing::for_cfg(cfg); // L3: fresh per episode (ABI 80: truth + sensed)
 		let mut pilot = crate::ctbr::CtbrOverRate::new(spec(c).rate_stage(), hold);
 		let mut last = [0.5f32; 4];
 		let (mut errs, mut eul, mut div) = (Vec::new(), Vec::new(), false);
@@ -349,10 +349,11 @@ fn fly_axes(rig: &mut Rig, cfg: &RewardGatedConfigPacked, c: &WnnController, stu
 			}
 			let (gyro, accel) = rig.sim.read_imu();
 			let q = rig.sim.quaternion();
-			let alt_law = sense_altitude(&mut alt_int, &rig.sim, cfg.target_altitude);
+			let alt = alt_int.sense(&rig.sim, cfg.target_altitude);
+			let alt_law = alt.law;
 			let pwm = if student
 			{
-				feed_live_obs(&mut cc, &rig.sim, cfg, coll, alt_law.0);
+				feed_live_obs(&mut cc, &rig.sim, cfg, coll, alt.obs);
 				let v = cc.step(gyro, accel, rig.target);
 				let (inr, sp) = (cc.diag_ctbr_inner_state().unwrap(), cc.ctbr_held_setpoint().unwrap());
 				isp.push([inr[0] / ilim[0], inr[1] / ilim[1], inr[2] / ilim[2], sp[1], sp[2], sp[3]]);

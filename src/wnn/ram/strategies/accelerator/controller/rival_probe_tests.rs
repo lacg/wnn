@@ -100,6 +100,34 @@ fn bias_compensation_is_est_only_and_tracks_the_bias()
 	);
 }
 
+/// CTRL-103 (ABI 80, prereg prerequisite item 4): a row-B fixture carries the run's
+/// `alt_integral` (scripts/ctrl_indi_val_fixture.py) and the probe flies it unless a Tweak
+/// overrides; an absent key (every older fixture) is OFF.
+#[test]
+fn row_b_fixture_carries_alt_integral()
+{
+	let dir = std::env::temp_dir().join(format!("ctrl103_rowb_fixture_{}", std::process::id()));
+	std::fs::create_dir_all(&dir).unwrap();
+	let unit = |extra: &str| {
+		let p = dir.join("unit_1.txt");
+		std::fs::write(&p, format!("unit_seed 1.0
+dist_seed 7
+{extra}")).unwrap();
+		Unit::load(&p, false)
+	};
+	assert_eq!(unit("").alt_integral(), 0, "an older fixture (no key) is off");
+	assert_eq!(unit("alt_integral 0.0
+").alt_integral(), 0);
+	assert_eq!(unit("alt_integral 2.0
+").alt_integral(), 2, "pole3");
+	assert_eq!(unit("alt_integral 1.0
+").alt_integral(), 1, "pi");
+	assert!(std::panic::catch_unwind(|| unit("alt_integral 2.5
+").alt_integral()).is_err(), "a non-mode refuses");
+	assert_eq!(Tweak::default().alt_integral, None, "the default Tweak defers to the fixture");
+	let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ---------------------------------------------------------------------------------
 // The val-unit sweeps (ignored: minutes of CPU, need the fixture).
 // ---------------------------------------------------------------------------------
@@ -206,6 +234,19 @@ impl Unit
 		(j, lat)
 	}
 
+	/// CTRL-103 (ABI 80): the altitude integrator mode the fixture carries (`alt_integral` —
+	/// scripts/ctrl_indi_val_fixture.py writes the run's EpisodeConfig.alt_integral_kwargs(),
+	/// else the scorer's default 0); an absent key is OFF, so every older fixture is the
+	/// ABI-79 row. A Tweak's explicit mode overrides it.
+	fn alt_integral(&self) -> u8
+	{
+		self.f.get("alt_integral").map_or(0, |v| {
+			let m = v[0];
+			assert!(m == m.trunc() && (0.0..=2.0).contains(&m), "alt_integral: expected 0, 1 or 2, got {m}");
+			m as u8
+		})
+	}
+
 	/// CTRL-100 (ABI 75): the position sensor the fixture carries (`pos_sensor` + the
 	/// pos_sensor::POS_SENSOR_KW_LEN values) — written from EpisodeConfig.stress_kwargs() only
 	/// when set, so every older fixture flies the truth (the ABI-74 row).
@@ -301,7 +342,7 @@ impl Unit
 			self.s("rotor_drag") as f32,
 			self.b("att_err_tilt_ref"),
 			self.s("ctbr_outer_hold") as usize,
-			tw.alt_integral, (0.0, 0.0), tw.stress.unwrap_or_else(|| self.stress_kw()), self.ep_lag_range(), self.jitter_kw(), self.pos_sensor().as_deref(),
+			tw.alt_integral.unwrap_or_else(|| self.alt_integral()), (0.0, 0.0), tw.stress.unwrap_or_else(|| self.stress_kw()), self.ep_lag_range(), self.jitter_kw(), self.pos_sensor().as_deref(),
 			probe, track, sink,
 		)
 		.map(crate::dagger_train::rival_first8)
@@ -314,9 +355,10 @@ struct Tweak
 {
 	pos_omega_n: Option<f64>,
 	steps: Option<usize>,
-	/// Block 10 L3: the altitude integrator mode (0 off, 1 pi, 2 pole3) and the teacher
-	/// (None = MPCOF, Some(0) = the firmware PID cascade).
-	alt_integral: u8,
+	/// Block 10 L3: the altitude integrator mode (0 off, 1 pi, 2 pole3; None = the fixture's
+	/// own `alt_integral`, CTRL-103) and the teacher (None = MPCOF, Some(0) = the firmware PID
+	/// cascade).
+	alt_integral: Option<u8>,
 	teacher: Option<u8>,
 	/// CTRL-101: a stress override (the CTRL-88 tuned row's design lag); None = the fixture's.
 	stress: Option<crate::stress_opts::StressKwargs>,
@@ -598,7 +640,7 @@ fn test_units_reference_rows_alt_integral_pole3()
 	{
 		for (name, use_est, make, published) in rows.iter()
 		{
-			let a = Arm { name: format!("{name}, alt-integral {label}"), per_unit: fly_tweaked(&units, *use_est, Tweak { alt_integral: mode, ..Tweak::default() }, *make) };
+			let a = Arm { name: format!("{name}, alt-integral {label}"), per_unit: fly_tweaked(&units, *use_est, Tweak { alt_integral: Some(mode), ..Tweak::default() }, *make) };
 			let got = [m(&a, &|r| r.0), m(&a, &|r| r.1), m(&a, &|r| r.2), m(&a, &|r| r.4)];
 			if mode == 0
 			{
@@ -790,7 +832,7 @@ fn val_alt_integral()
 		{
 			arms.push(Arm {
 				name: format!("{who}, alt-integral {name}"),
-				per_unit: fly_tweaked(&units, use_est, Tweak { alt_integral: mode, teacher, ..Tweak::default() }, make),
+				per_unit: fly_tweaked(&units, use_est, Tweak { alt_integral: Some(mode), teacher, ..Tweak::default() }, make),
 			});
 		}
 	}

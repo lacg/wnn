@@ -89,16 +89,79 @@ pub(crate) fn alt_integrator_for(cfg: &RewardGatedConfigPacked) -> AltitudeInteg
 		.expect("alt_integral validated at construction (validate_alt_integral)")
 }
 
-/// L3: THIS step's altitude-law inputs (alt_err_eff, vz_eff), at the start-of-step
-/// snapshot — the ONE read that feeds both the student's `alt_err` observation
-/// (feed_live_obs) and the teacher's altitude PD (OuterLoops::expert / expert_ctbr).
-/// Advances the episode's integrator: call exactly once per physical step, before
-/// either consumer. With the integrator off this is the raw (target − z, vz) every
-/// host computed before ABI 51, bit-for-bit.
+/// L3: THIS step's TRUE altitude-law inputs (alt_err_eff, vz_eff), at the start-of-step
+/// snapshot — what the teacher's altitude PD reads (OuterLoops::expert / expert_ctbr).
+/// Advances `alt_int`: call exactly once per physical step. With the integrator off this
+/// is the raw (target − z, vz) every host computed before ABI 51, bit-for-bit. Training
+/// hosts go through `AltitudeSensing`, which pairs it with the student's sensed twin.
 #[inline]
 pub(crate) fn sense_altitude(alt_int: &mut AltitudeIntegrator, sim: &AttitudeSim, target_altitude: f32) -> (f32, f32)
 {
 	alt_int.shape(target_altitude - sim.altitude_rs(), sim.vertical_velocity_rs())
+}
+
+/// ABI 80 (CTRL-103): one step's altitude reads for a training host.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AltSense
+{
+	/// The TEACHER's altitude-law inputs (alt_err_eff, vz_eff) on the TRUE state.
+	pub law: (f32, f32),
+	/// The STUDENT's `alt_err` observation: its own integrator's shaping of the MEASURED
+	/// error (target − pos_obs z, pos_obs vz) — the cpu_score / Metal scorers' expression.
+	pub obs: f32,
+}
+
+/// ABI 80 (CTRL-103): a training episode's TWO altitude integrators. The privileged teacher
+/// labels on the truth; the student integrates what its position sensor MEASURES (the same
+/// law the scorers already shape on `pos_obs`). Both are built from the one config
+/// (alt_integrator_for), so with no sensor armed `pos_obs` IS the truth and the two run on
+/// identical inputs — `obs == law.0` bit for bit, the ABI-79 single-integrator rollout. With
+/// the integrator off both are the identity: `obs` = target − measured z, the ABI-75 sensor
+/// expression.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AltitudeSensing
+{
+	truth: AltitudeIntegrator,
+	sensed: AltitudeIntegrator,
+}
+
+impl AltitudeSensing
+{
+	/// Fresh per episode (both integrals zero).
+	pub(crate) fn for_cfg(cfg: &RewardGatedConfigPacked) -> Self
+	{
+		let i = alt_integrator_for(cfg);
+		AltitudeSensing { truth: i, sensed: i }
+	}
+
+	pub(crate) fn reset(&mut self)
+	{
+		self.truth.reset();
+		self.sensed.reset();
+	}
+
+	pub(crate) fn is_on(&self) -> bool
+	{
+		self.truth.is_on()
+	}
+
+	/// The teacher's integral and the student's (m·s), as they stand.
+	#[cfg(test)]
+	pub(crate) fn integrals(&self) -> (f32, f32)
+	{
+		(self.truth.integral(), self.sensed.integral())
+	}
+
+	/// This physical step's reads at the start-of-step snapshot; advances BOTH integrators
+	/// once. Call exactly once per step, before the student's observation and the label.
+	#[inline]
+	pub(crate) fn sense(&mut self, sim: &AttitudeSim, target_altitude: f32) -> AltSense
+	{
+		let law = sense_altitude(&mut self.truth, sim, target_altitude);
+		let m = sim.pos_obs();
+		let (obs, _) = self.sensed.shape(target_altitude - m[2], m[5]);
+		AltSense { law, obs }
+	}
 }
 
 /// This episode's translation PLANT draw and starts, taken from the loop rng in the
@@ -184,10 +247,11 @@ pub(crate) fn anchor_controller(
 /// Hand the controller THIS step's live vertical and horizontal observation, read
 /// at the same start-of-step snapshot as the IMU — the exact twin of the scorers.
 /// Target is the origin at `target_altitude`, so the errors are target − state.
-/// `alt_err` is this step's `sense_altitude(..).0` — the altitude error the altitude
-/// law reads (L3: reshaped by the integrator when on, target − z otherwise). The
-/// vz observation stays the raw velocity. CTRL-100: with a position sensor armed the
-/// student reads the MEASURED state; the teacher (OuterLoops) keeps the truth.
+/// `alt_err` is this step's `AltitudeSensing::sense(..).obs` — the STUDENT's altitude
+/// error (L3: its own integrator's shaping of the measured error when on, target −
+/// measured z otherwise). The vz observation stays the raw (measured) velocity. CTRL-100:
+/// with a position sensor armed the student reads the MEASURED state; the teacher
+/// (OuterLoops) keeps the truth.
 pub(crate) fn feed_live_obs(
 	controller: &mut WnnController,
 	sim: &AttitudeSim,
@@ -201,13 +265,10 @@ pub(crate) fn feed_live_obs(
 		return;
 	}
 	// CTRL-100 (ABI 75): the student reads its position SENSOR (the truth, bit for bit,
-	// when none is armed). The teacher's alt_law (`alt_err` here) is the truth's; with a
-	// sensor the student's alt_err is target − measured z (validate_pos_sensor refuses the
-	// L3 integrator, so this is the integrator-off expression).
+	// when none is armed). ABI 80: `alt_err` is already the student's sensed (and, under L3,
+	// its own integrator-shaped) error — AltitudeSensing::sense.
 	let m = sim.pos_obs();
-	let [_, _, hz, _, _, hvz] = m;
-	let alt_err = if cfg.pos_sensor.is_some() { cfg.target_altitude - hz } else { alt_err };
-	controller.set_vertical_obs(collective_pwm, alt_err, hvz);
+	controller.set_vertical_obs(collective_pwm, alt_err, m[5]);
 	feed_horizontal_obs(controller, sim, m);
 }
 

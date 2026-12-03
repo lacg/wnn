@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""CTRL-103 (controller ABI 80): `--alt-integral` composes with the position sensor.
+
+On ABI <= 79 EpisodeConfig.pos_sensor_kwargs() refused the combination, so TRI's argv (TR's
+flown argv + --alt-integral pole3) could not even resolve. Asserted here on TR s1's real argv:
+  * the argv resolves, the sensor and the integrator both reach their kwargs;
+  * the row-B probe fixture fields (scripts/ctrl_indi_val_fixture._fields) carry alt_integral
+    when on and nothing when off (an absent key = off, the ABI-79 fixture);
+  * the facade expects ABI 80.
+
+Needs a controller wheel with ABI 80 on PYTHONPATH (e.g. an unpacked wheel) and this checkout's
+src/. TR s1's .out is read from logs/controller/ctrl48/ (or $CTRL103_TR_OUT); skipped if absent.
+Run: python tests/ctrl103_alt_integral_sensor_test.py   (or pytest)
+"""
+import os
+import shlex
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+TR_S1 = "C-S2-d_wposx2_a78_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_tr_full_s1.out"
+
+
+def _tr_out():
+	p = os.environ.get("CTRL103_TR_OUT") or os.path.join(ROOT, "logs", "controller", "ctrl48", TR_S1)
+	if not os.path.exists(p):
+		import pytest
+		pytest.skip(f"TR s1 run log not present: {p}")
+	return p
+
+
+def _resolve(extra):
+	from wnn.control import phased_ga as P
+	txt = open(_tr_out(), errors="replace").read()
+	argv = shlex.split([l for l in txt.splitlines() if l.startswith("[argv]")][0][len("[argv]"):])
+	a = P.build_arg_parser().parse_args(argv + extra)
+	ec = P.episode_config_from_args(a)
+	P._resolve_ctbr(a, ec)
+	return a, ec
+
+
+def test_tri_argv_resolves_with_sensor_and_integrator():
+	a, ec = _resolve(["--alt-integral", "pole3"])
+	assert ec.pos_sensor is not None and not ec.pos_sensor.is_off(), "TR flies the mocap sensor"
+	assert "pos_sensor" in ec.pos_sensor_kwargs()
+	assert "pos_sensor" in ec.stress_kwargs()
+	assert ec.alt_integral_kwargs() == {"alt_integral": 2}
+
+
+def test_row_b_fixture_fields_carry_alt_integral():
+	import ctrl_indi_val_fixture as F
+	for extra, want in ((["--alt-integral", "pole3"], 2), ([], None)):
+		a, ec = _resolve(extra)
+		f = F._fields(a, ec, int(a.test_seeds[0]))
+		assert f.get("alt_integral") == want, (extra, f.get("alt_integral"))
+
+
+def test_facade_expects_abi80():
+	from wnn.control import _accel
+	assert _accel.EXPECTED_ABI == 80
+
+
+if __name__ == "__main__":
+	test_tri_argv_resolves_with_sensor_and_integrator()
+	test_row_b_fixture_fields_carry_alt_integral()
+	test_facade_expects_abi80()
+	print("ctrl103 python: OK")

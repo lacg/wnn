@@ -644,9 +644,8 @@ class EpisodeConfig:
 		if ps is None or ps.is_off():
 			return {}
 		ps.validate(float(self.dt), bool(self.translation), self.disturbance is not None)
-		if str(self.alt_integral) != "off":
-			raise ValueError("the position sensor refuses alt_integral (the truth-fed teacher and the "
-			                 "sensor-fed student would need separate altitude integrators)")
+		# ABI 80 (CTRL-103): alt_integral composes with the sensor — the trainer runs the
+		# truth-fed teacher's and the sensor-fed student's integrators separately.
 		return {"pos_sensor": ps.kwarg()}
 
 	def teacher_priv_kwargs(self) -> dict:

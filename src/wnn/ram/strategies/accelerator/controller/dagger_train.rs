@@ -408,9 +408,10 @@ pub struct RewardGatedConfigPacked
 	pub dagger_label_estimate: bool,
 	// --- L3 (ABI 51, `--alt-integral {off, pi, pole3}`): the altitude integrator in
 	// front of the altitude PD (altitude_integrator.rs) — 0 off (bit-identical), 1 pi,
-	// 2 pole3. One integrator per episode feeds the teacher's label / flown cascade
-	// (OuterLoops) AND the student's `alt_err` observation (feed_live_obs) in every
-	// training rollout: DAgger, per-round eval, calibration sampler, recorder.
+	// 2 pole3. Per episode the teacher's label / flown cascade (OuterLoops) integrates the
+	// TRUE altitude and the student's `alt_err` observation (feed_live_obs) its own SENSED z
+	// (ABI 80, episode_regime::AltitudeSensing — one value without a position sensor) in
+	// every training rollout: DAgger, per-round eval, calibration sampler, recorder.
 	// Translation only; pole3 needs alt_pd_zeta == 1.
 	#[pyo3(get)]
 	pub alt_integral: u8,
@@ -465,8 +466,8 @@ pub struct RewardGatedConfigPacked
 	/// recorder) — armed in arm_cfg_disturbance on the episode's weather seed. The TEACHERS
 	/// keep the truth (a privileged labeller: the label is what the cascade would command on
 	/// the true state; the student learns it from what it can measure). Needs translation and
-	/// the weather; refuses alt_integral (the student's and the teacher's altitude laws would
-	/// need separate integrators). None ⇒ the ABI-74 trainer.
+	/// the weather. With alt_integral the teacher and the student run separate integrators
+	/// (ABI 80, AltitudeSensing: truth vs sensed z). None ⇒ the ABI-74 trainer.
 	pub pos_sensor: Option<crate::pos_sensor::PosSensorSpec>,
 	/// CTRL-101 Phase A (ABI 78, OPT-IN, `--track fig8`): every training episode (DAgger
 	/// rollouts + per-round eval, calibration sampler) draws its reference (track_spec.rs,
@@ -849,8 +850,8 @@ impl RewardGatedConfigPacked
 	}
 
 	/// CTRL-100 (ABI 75): the student's position sensor needs translation and the weather
-	/// (its draws' seed), and refuses the L3 altitude integrator (one integrator cannot
-	/// serve the truth-fed teacher and the sensor-fed student).
+	/// (its draws' seed). ABI 80: the L3 altitude integrator composes with it — the
+	/// truth-fed teacher and the sensor-fed student each run their own (AltitudeSensing).
 	pub(crate) fn validate_pos_sensor(&self) -> Result<(), String>
 	{
 		if self.pos_sensor.is_none()
@@ -860,10 +861,6 @@ impl RewardGatedConfigPacked
 		if !(self.translation && self.dist_enabled)
 		{
 			return Err("pos_sensor needs translation and the weather (its per-episode draws are keyed on the weather seed)".into());
-		}
-		if self.alt_integral != 0
-		{
-			return Err("pos_sensor refuses alt_integral: the teacher (truth) and the student (sensor) would need separate altitude integrators".into());
 		}
 		Ok(())
 	}
@@ -1204,7 +1201,7 @@ use crate::controller::{
 use crate::episode_regime::alt_pd_for;
 use crate::episode_regime::{
 	scored_att_err,
-	alt_integrator_for, anchor_controller, draw_translation_episode, feed_live_obs, sense_altitude, step_reward,
+	anchor_controller, draw_translation_episode, feed_live_obs, step_reward, AltitudeSensing,
 	OuterLoops,
 };
 use crate::optimal::Teacher;
@@ -2125,9 +2122,10 @@ pub(crate) fn rollout_and_label_inner(
 	// STAGE 1+2: the teacher's outer altitude + position loops (both None ⇒ the
 	// attitude-only teacher, the bit-identical legacy path).
 	let loops = OuterLoops::for_cfg(cfg);
-	// L3: this episode's altitude integrator (OFF unless cfg.alt_integral) — one
-	// instance feeds the student's alt_err observation AND the teacher's altitude PD.
-	let mut alt_int = alt_integrator_for(cfg);
+	// L3: this episode's altitude integrators (OFF unless cfg.alt_integral). ABI 80: the
+	// teacher's label integrates the truth, the student's alt_err its sensed z
+	// (AltitudeSensing; one and the same value when no position sensor is armed).
+	let mut alt_int = AltitudeSensing::for_cfg(cfg);
 	// ABI 38: the teacher's command — and, under expert_drives, what flies: the
 	// motor command (motor path, unchanged) or the CTBR label through the
 	// student's own inner stage (episode_regime::ExpertPilot).
@@ -2202,10 +2200,25 @@ pub(crate) fn rollout_and_label_inner(
 
 		// SCOPE C STAGE 1+2: the live vertical + horizontal observation for THIS
 		// step, at the same start-of-step snapshot as the IMU — the exact twin of
-		// the scorer's rollout (episode_regime::feed_live_obs). L3: the altitude-law
-		// inputs are sensed ONCE here and shared with the label below.
-		let alt_law = sense_altitude(&mut alt_int, sim, cfg.target_altitude);
-		feed_live_obs(controller, sim, cfg, ep_collective_pwm, alt_law.0);
+		// the scorer's rollout (episode_regime::feed_live_obs). L3: the altitude reads
+		// are sensed ONCE here — the student's (sensed) into its observation, the
+		// teacher's (truth) into the label below.
+		let alt = alt_int.sense(sim, cfg.target_altitude);
+		let alt_law = alt.law;
+		feed_live_obs(controller, sim, cfg, ep_collective_pwm, alt.obs);
+		if let Some(c) = cap.as_deref_mut()
+		{
+			let m = sim.pos_obs();
+			c.alt_reads.push([
+				alt.law.0,
+				alt.law.1,
+				alt.obs,
+				sim.altitude_rs(),
+				sim.vertical_velocity_rs(),
+				m[2],
+				m[5],
+			]);
+		}
 		if expert_pwm_proxy
 		{
 			controller.set_pwm_accumulator(flown_prev);
@@ -2706,9 +2719,9 @@ pub fn eval_closed_loop_rs(
 		controller.seed_att_estimator(init_q); // ABI 32 (no-op when off)
 		// STAGE 1: the episode opens at its commanded collective (after reset).
 		anchor_controller(controller, cfg, ep_collective_pwm);
-		// L3: the student's alt_err observation is the integrator-shaped error, as in
-		// the training rollout and the scorers (fresh per episode).
-		let mut alt_int = alt_integrator_for(cfg);
+		// L3: the student's alt_err observation is its integrator's shaping of the
+		// MEASURED error, as in the training rollout and the scorers (fresh per episode).
+		let mut alt_int = AltitudeSensing::for_cfg(cfg);
 
 		let mut ep_reward = 0.0_f64;
 		let mut ep_sum_err = 0.0_f64;
@@ -2725,8 +2738,8 @@ pub fn eval_closed_loop_rs(
 			}
 			let (gyro, accel) = sim.read_imu();
 			// G3: LIVE vertical + horizontal features, never the frozen last value.
-			let alt_law = sense_altitude(&mut alt_int, sim, cfg.target_altitude);
-			feed_live_obs(controller, sim, cfg, ep_collective_pwm, alt_law.0);
+			let alt = alt_int.sense(sim, cfg.target_altitude);
+			feed_live_obs(controller, sim, cfg, ep_collective_pwm, alt.obs);
 			let pwm = controller_step_4(controller, gyro, accel, target);
 
 			// Jerk: Σ_m (pwm[m] - prev_pwm[m])². First step uses hover as prev

@@ -258,7 +258,11 @@ import os
 # ABI 79 (02/12/2026, CTRL-101 crash diagnosis; additive, default = ABI 78 bit-identical):
 # score_controllers_cpu(track_trace_out=None, track_trace_eps=None) — opt-in per-physical-step
 # trace of <= 32 tracking episodes, TRACK_TRACE_ROW (35) floats per row (controller/track_trace.rs).
-EXPECTED_ABI = 79
+# ABI 80 (02/12/2026, Luiz, CTRL-103; default = ABI 79 bit-identical): alt_integral composes with
+# pos_sensor — the trainer runs the teacher's altitude integrator on the truth and the student's
+# on its sensed z (episode_regime::AltitudeSensing); EpisodeConfig.pos_sensor_kwargs no longer
+# refuses the combination.
+EXPECTED_ABI = 80
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

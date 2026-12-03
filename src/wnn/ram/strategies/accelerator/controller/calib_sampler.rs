@@ -30,7 +30,7 @@ use crate::dagger_train::{
 };
 use crate::imitation_probe::ImitCapture;
 use crate::episode_regime::{
-	alt_integrator_for, anchor_controller, draw_translation_episode, feed_live_obs, sense_altitude, OuterLoops,
+	anchor_controller, draw_translation_episode, feed_live_obs, AltitudeSensing, OuterLoops,
 };
 use crate::optimal::Teacher;
 use rand::rngs::SmallRng;
@@ -151,8 +151,10 @@ impl CalibEpisode<'_>
 		// ABI 38: the teacher's cascade as it flies (a CTBR student's teacher flies
 		// through the student's own inner stage) — fresh per episode.
 		let mut pilot = crate::episode_regime::ExpertPilot::for_controller(controller);
-		// L3: the episode's altitude integrator (observation + the flown cascade).
-		let mut alt_int = alt_integrator_for(self.cfg);
+		// L3: the episode's altitude integrators — the student's on its sensed z (its
+		// thresholds are fitted on the input it will read), the flown cascade's on the
+		// truth (ABI 80; one value without a position sensor).
+		let mut alt_int = AltitudeSensing::for_cfg(self.cfg);
 		let proxy_pwm = controller.obs_pwm_flag();
 		let mut prev_applied = [controller.collective_anchor(); 4];
 		let mut last_applied = [0.5f32; 4];
@@ -166,8 +168,9 @@ impl CalibEpisode<'_>
 			let (gyro, accel) = sim.read_imu();
 			let q = sim.quaternion();
 			teacher.observe(gyro, last_applied.map(|v| v as f64));
-			let alt_law = sense_altitude(&mut alt_int, sim, self.cfg.target_altitude);
-			feed_live_obs(controller, sim, self.cfg, collective, alt_law.0);
+			let alt = alt_int.sense(sim, self.cfg.target_altitude);
+			let alt_law = alt.law;
+			feed_live_obs(controller, sim, self.cfg, collective, alt.obs);
 			if proxy_pwm
 			{
 				controller.set_pwm_accumulator(prev_applied);

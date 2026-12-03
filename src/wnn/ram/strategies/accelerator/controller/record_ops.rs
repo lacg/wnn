@@ -91,11 +91,11 @@ pub struct CascadeDriver<'a>
 	/// ABI 38: the teacher's cascade as it FLIES — its motor command, or for a CTBR
 	/// student its CTBR label through the student's own inner stage.
 	pub pilot: crate::episode_regime::ExpertPilot,
-	/// L3 (ABI 51): the episode's altitude integrator (OFF unless cfg.alt_integral)
-	/// and this step's altitude-law inputs, sensed once at the start-of-step snapshot
-	/// (`sense`) for both the student's alt_err observation and the flown cascade.
-	alt_int: crate::altitude_integrator::AltitudeIntegrator,
-	alt_law: (f32, f32),
+	/// L3 (ABI 51): the episode's altitude integrators (OFF unless cfg.alt_integral) and
+	/// this step's reads, sensed once at the start-of-step snapshot (`sense`): the flown
+	/// cascade's on the truth, the student's alt_err observation on its sensed z (ABI 80).
+	alt_int: crate::episode_regime::AltitudeSensing,
+	alt: crate::episode_regime::AltSense,
 }
 
 impl<'a> CascadeDriver<'a>
@@ -110,16 +110,16 @@ impl<'a> CascadeDriver<'a>
 			cfg,
 			last_applied: [0.5; 4],
 			pilot: crate::episode_regime::ExpertPilot::for_controller(student),
-			alt_int: crate::episode_regime::alt_integrator_for(cfg),
-			alt_law: (0.0, 0.0),
+			alt_int: crate::episode_regime::AltitudeSensing::for_cfg(cfg),
+			alt: crate::episode_regime::AltSense { law: (0.0, 0.0), obs: 0.0 },
 		}
 	}
 
-	/// L3: sense this step's altitude-law inputs (advances the integrator once).
-	fn sense(&mut self, sim: &AttitudeSim) -> (f32, f32)
+	/// L3: sense this step's altitude reads (advances both integrators once).
+	fn sense(&mut self, sim: &AttitudeSim) -> crate::episode_regime::AltSense
 	{
-		self.alt_law = crate::episode_regime::sense_altitude(&mut self.alt_int, sim, self.cfg.target_altitude);
-		self.alt_law
+		self.alt = self.alt_int.sense(sim, self.cfg.target_altitude);
+		self.alt
 	}
 
 	fn drive(&mut self, sim: &mut AttitudeSim, q: [f32; 4], gyro: [f32; 3], target: [f32; 3]) -> [f32; 4]
@@ -127,7 +127,7 @@ impl<'a> CascadeDriver<'a>
 		self.teacher.observe(gyro, self.last_applied.map(|v| v as f64));
 		let pwm = self
 			.pilot
-			.command(&self.loops, self.teacher, sim, q, gyro, target, self.alt_law)
+			.command(&self.loops, self.teacher, sim, q, gyro, target, self.alt.law)
 			.1
 			.map(|v| v as f32);
 		sim.step(pwm);
@@ -204,17 +204,17 @@ impl Driver<'_>
 		}
 	}
 	/// L3: the training cascade senses its altitude-law inputs once per step, BEFORE
-	/// the student's observation is set and before `drive`. Some(alt_err_eff) only
-	/// when its integrator is on — the value the student's alt_err observation must
-	/// carry; None keeps the recorder's own (target − z), bit-identically.
+	/// the student's observation is set and before `drive`. Some(the STUDENT's sensed,
+	/// integrator-shaped alt_err) only when its integrator is on; None keeps the
+	/// recorder's own (target − measured z), bit-identically.
 	fn sense_altitude(&mut self, sim: &AttitudeSim) -> Option<f32>
 	{
 		match self
 		{
 			Driver::Cascade(c) =>
 			{
-				let law = c.sense(sim);
-				c.alt_int.is_on().then_some(law.0)
+				let alt = c.sense(sim);
+				c.alt_int.is_on().then_some(alt.obs)
 			}
 			_ => None,
 		}

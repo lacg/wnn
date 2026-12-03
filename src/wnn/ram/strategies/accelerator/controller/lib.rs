@@ -151,6 +151,10 @@ mod ctrl55_yaw_heading_replay_tests; // lever 1 plumbing (ABI 55): replay stream
 #[cfg(test)]
 mod ctrl51_alt_integral_tests; // L3 of block 10 (ABI 51): altitude integrator — law, anti-windup, droop, hosts, CPU/GPU score parity
 #[cfg(test)]
+mod ctrl103_alt_integral_sensor_tests; // ABI 80: alt_integral x pos_sensor — two integrators, flag-off ABI-79 pins, parity, smoke
+#[cfg(test)]
+mod ctrl103_flag_off_pins; // ABI 80: the alt_integral x pos_sensor fixture family + the ABI-79 flag-off pins (captured on a24a5c91)
+#[cfg(test)]
 mod ctrl46_tests; // CTRL-46 (ABI 46): vote write rule (CPU/GPU, order independence) + estimate-built labels
 #[cfg(test)]
 mod init_vxy_tests; // ABI 48: training-only initial horizontal velocity (draw order, validation)
@@ -831,7 +835,15 @@ mod metal_controller;
 ///   quaternion + roll/pitch, collective anchor, the student's alt_err / measured z, window and
 ///   crash flags). Measurement only — the rows and the 7-float track_out sink are unchanged
 ///   (pinned by ctrl101_track_trace_tests).
-pub const ABI_VERSION: u32 = 79;
+/// - 80 (02/12/2026, Luiz, CTRL-103; default = ABI 79 bit-identical): `alt_integral` composes
+///   with `pos_sensor` on RewardGatedConfigPacked (validate_pos_sensor no longer refuses it).
+///   Every training host (DAgger rollouts + per-round eval, calibration sampler, MEMORY recorder,
+///   the CTBR imitation probe) runs TWO altitude integrators per episode
+///   (episode_regime::AltitudeSensing): the teacher's label on the TRUE z / vz, the student's
+///   `alt_err` observation on its MEASURED z / vz (pos_obs — the scorers' expression). No sensor
+///   ⇒ the two coincide bit for bit; integrator off ⇒ the ABI-75 sensor expression. Scorers
+///   unchanged. Pinned by ctrl103_alt_integral_sensor_tests.
+pub const ABI_VERSION: u32 = 80;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
