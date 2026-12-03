@@ -678,17 +678,18 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 	return rows, seeds
 
 
-# Luiz 03/12: ONE tracking table, the periods side by side (T=15 | T=5.5 | T=3.5), the four columns the reads use.
-# --track-split prints the old one-table-per-T view with all eight columns (err/steady/RMSE3/max included).
-TRACK_MERGED_COLS = (("succ %", 0), ("RMSExy", 2), ("MEDxy", 3), ("fails", 7))
+# Luiz 03/12: ONE tracking table; each metric is ONE column holding the periods in order ("99.9 | 99.8 | 99.3" for
+# T = 15 | 5.5 | 3.5), the four metrics the reads use. --track-split prints the old one-table-per-T view with all eight
+# columns (err/steady/RMSE3/max included).
+TRACK_MERGED_COLS = (("succ %", 0), ("RMSExy m", 2), ("MEDxy m", 3), ("fails", 7))
 
 
 def _track_key(label: str) -> str:
 	return label.split(" μn=")[0]
 
 
-def _track_merged_rows(per_t: list[list]) -> list:
-	"""Join the per-T row lists on the controller label (μn taken from the first T that has it)."""
+def _track_join_on_label(per_t: list[list]) -> tuple[list, dict, dict]:
+	"""label key -> [per-T cell list] (missing T = '–'), the display names (μn from the first T that has it), the order."""
 	order, cells, names = [], {}, {}
 	for i, rows in enumerate(per_t):
 		for r in rows:
@@ -699,20 +700,16 @@ def _track_merged_rows(per_t: list[list]) -> list:
 			if k not in names or (" μn=" in r[0] and " μn=" not in names[k]):
 				names[k] = r[0]
 			cells[k][i] = [r[1 + j] for _, j in TRACK_MERGED_COLS]
-	return [[names[k]] + [c for block in cells[k] for c in block] for k in order]
+	return order, cells, names
 
 
-def render_box_grouped(groups: list[str], sub: list[str], rows: list) -> str:
-	"""render_box with a group header above the column header: groups[g] spans len(sub) columns."""
-	h = ["controller"] + sub * len(groups)
-	body = render_box(h, rows, []).split("\n")
-	w = [len(x) for x in body[0][1:-1].split("┬")]
-	span = len(sub)
-	top = "┌" + "─" * w[0] + "┬" + "┬".join("─" * (sum(w[1 + g * span: 1 + (g + 1) * span]) + span - 1) for g in range(len(groups))) + "┐"
-	grp = "│" + " " * w[0] + "│" + "│".join(groups[g].center(sum(w[1 + g * span: 1 + (g + 1) * span]) + span - 1) for g in range(len(groups))) + "│"
-	seg = body[0][1:-1].split("┬")
-	mid = "├" + "".join(s + ("┼" if i % span == 0 else "┬") for i, s in enumerate(seg[:-1])) + seg[-1] + "┤"
-	return "\n".join([top, grp, mid] + body[1:])
+def _track_merged_rows(per_t: list[list]) -> list:
+	"""One row per controller; metric m's cell = its per-T values joined by ' | ', right-aligned per period."""
+	order, cells, names = _track_join_on_label(per_t)
+	nt = len(per_t)
+	w = [[max(len(cells[k][t][m]) for k in order) for t in range(nt)] for m in range(len(TRACK_MERGED_COLS))]
+	return [[names[k]] + [" | ".join(cells[k][t][m].rjust(w[m][t]) for t in range(nt)) for m in range(len(TRACK_MERGED_COLS))]
+	        for k in order]
 
 
 def main_track(a):
@@ -736,7 +733,8 @@ def main_track(a):
 	else:
 		seeds = sorted({s for _, ss in per_t for s in ss})
 		print(f"\nT = " + " | ".join(f"{t:g} s" for t in periods) + f" ({sfx}) — WNN seeds pooled: " + " | ".join(f"s{s}" for s in seeds))
-		print(render_box_grouped([f"T = {t:g} s" for t in periods], [c for c, _ in TRACK_MERGED_COLS], _track_merged_rows([r for r, _ in per_t])))
+		tl = " | ".join(f"{t:g}" for t in periods)
+		print(render_box(["controller"] + [f"{c} [T = {tl} s]" for c, _ in TRACK_MERGED_COLS], _track_merged_rows([r for r, _ in per_t]), []))
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
 	for lab, v in TRACK_LITERATURE:
 		print(f"  {lab}: {v}")
