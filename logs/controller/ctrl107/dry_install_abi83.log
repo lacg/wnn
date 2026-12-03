@@ -3,6 +3,6 @@ DRY wheels: rollback /Volumes/20260401-WDBlack-SN850X-2TB/ctrl103col34_wheel/ram
 DRY installed now: '82 82' (live needs '82 82' at install time)
 DRY merge: ctrl107-lever2 <-> controller-grid-orchestrator-unification merges clean today
 DRY rust: the merged tree's accelerator sources == the built commit (the prebuilt wheel is current)
-DRY C107Q: never armed -> would WAIT for it
-DRY idle: busy now (phased_ga '48567 ', score lock free, queue /tmp/queue_n5.pid)
-DRY plan: wait C107Q DONE + idle -> merge controller-grid-orchestrator-unification into ctrl107-lever2 -> gate OLD (82) -> install 83 x2 venvs -> gate NEW1/NEW2 + compare -> python x2 -> merge into controller-grid-orchestrator-unification + push; rollback to 82 on any failure
+DRY N5Q: driver pid 66790 alive -> would WAIT for it, then require 'N5Q DONE'
+DRY idle: busy now (phased_ga '19216 ', score lock held, queue /tmp/queue_n5.pid)
+DRY plan: wait N5Q DONE + idle -> merge controller-grid-orchestrator-unification into ctrl107-lever2 -> gate OLD (82) -> install 83 x2 venvs -> gate NEW1/NEW2 + compare -> python x2 -> merge into controller-grid-orchestrator-unification + push; rollback to 82 on any failure

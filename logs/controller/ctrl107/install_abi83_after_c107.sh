@@ -1,6 +1,9 @@
 #!/bin/bash
 # CTRL-107 lever 2 ABI-83 install waiter (--track-T-dist; prereg docs/ctrl107_t35_track_input_range_prereg.md,
-# "## Lever 1+2 build (ABI 83, built 03/12)"). Pattern: ctrl101/install_abi78_after_c102.sh + ctrl103/install_abi82.sh.
+# "Amendment TRL2"). Pattern: ctrl101/install_abi78_after_c102.sh + ctrl103/install_abi82.sh.
+# TRL2 amendment (Luiz 03/12 ~14:20 EST): installs in the GAP between 'N5Q DONE' and C107Q's first run. C107Q
+# (ctrl107/queue_trl.sh) waits while this waiter is alive (/tmp/c107i.pid), then reads its outcome: 'C107I: DONE'
+# -> ABI 83 (15 runs); 'C107I: !! REFUSED' -> fallback (a), TRL / TRPL on ABI 82, TRL2 skipped.
 #
 #   DRY RUN NEEDS EXACTLY:  C107I_DRY=1 logs/controller/ctrl107/install_abi83_after_c107.sh
 #   (DRY checks the static preconditions and prints the plan; it writes NOTHING to runs.log, installs nothing,
@@ -8,9 +11,11 @@
 #
 # Live, in order (every step a 'C107I:' line in ctrl48/runs.log; any failure after the install reinstalls the
 # ABI-82 wheel in BOTH venvs and logs '!! REFUSED'):
-#   1. wait: the C107Q driver (/tmp/queue_trl.pid) gone AND its last arm ended 'C107Q DONE' (ABORT / STOPPED / never
-#      armed -> REFUSED: Luiz's call), no other controller queue driver alive (/tmp/queue_*.pid), no phased_ga
-#      (`pgrep -f "MacOS/Python -u -m wnn.control.phased_g[a]"`), no scorer holding /tmp/c101q_score.lock;
+#   1. wait: the N5Q driver (/tmp/queue_n5.pid) gone AND its last arm ended 'N5Q DONE' (ABORT / STOPPED -> REFUSED:
+#      Luiz's call), no other controller queue driver alive (/tmp/queue_*.pid; queue_trl excepted: C107Q waits on
+#      THIS waiter, it cannot fly before the outcome), no phased_ga (`pgrep -f "MacOS/Python -u -m
+#      wnn.control.phased_g[a]"`), no scorer holding /tmp/c101q_score.lock. Nothing is touched before 'N5Q DONE'
+#      (N5Q's last run, TRP s5, checks src/wnn/control per run);
 #   2. merge the main tree's branch into $BR (worktree $WT); REFUSED if it conflicts or if the merge brings ANY change
 #      under src/wnn/ram/strategies/accelerator relative to the commit the wheel was built from ($BUILT: the
 #      prebuilt wheel would be stale) or the merged facade is not EXPECTED_ABI 83;
@@ -20,8 +25,11 @@
 #   5. gate legs NEW1 + NEW2 on ABI 83 ($WT/src) + compare NEW1 NEW2 OLD (flag-off identity);
 #   6. python: tests/controller_ctrl107_track_T_dist.py (base = main src on the unpacked ABI-82 wheel, new = $WT/src
 #      on the installed 83) + tests/controller_ctrl101_tracking.py;
-#   7. merge $BR into the main tree (refuses on a dirty src/ or tests/, or a conflict), check facade == wheel == 83,
-#      push. Launches NOTHING (the lever 1+2 arm waits for its own prereg freeze).
+#   7. merge $BR into the main tree (--no-ff; refuses on a dirty src/ or tests/, or a conflict), check facade == wheel
+#      == 83, push. A failure here REVERTS the merge commit (git revert -m 1) and reinstalls 82, so a REFUSED waiter
+#      always leaves the main tree at facade 82 + wheel 82 (what fallback (a) flies on). Launches NOTHING.
+# Order vs the amendment's "merge -> install -> gate": the main tree is merged LAST (after every gate) so that a refusal
+# never has to undo a merge under a waiting queue; the gates run on the merged branch worktree ($WT = main + lever 2).
 set -u
 R=/Users/lacg/wnn
 WT=/Users/lacg/wnn-ctrl107-l2
@@ -47,11 +55,11 @@ rollback()
 {
 	git -C "$WT" merge --abort >/dev/null 2>&1
 	inst "$W82" >/dev/null 2>&1
-	refuse "$1 — ABI-82 wheel reinstalled (now $(abi_of "$PY1") / $(abi_of "$PY2")); main tree untouched"
+	refuse "$1 — ABI-82 wheel reinstalled (now $(abi_of "$PY1") / $(abi_of "$PY2")); main tree at facade 82 (never merged, or the merge reverted)"
 }
-c107q_live() { [ -f /tmp/queue_trl.pid ] && kill -0 "$(cat /tmp/queue_trl.pid)" 2>/dev/null; }
-c107q_done() { awk '/ C107Q armed \(pid /{d=0} / C107Q DONE /{d=1} / C107Q (ABORT|STOPPED)/{d=0} END{exit !d}' "$RUNS"; }
-other_queue() { for p in /tmp/queue_*.pid; do [ -f "$p" ] && kill -0 "$(cat "$p")" 2>/dev/null && { echo "$p"; return 0; }; done; return 1; }
+n5q_live() { [ -f /tmp/queue_n5.pid ] && kill -0 "$(cat /tmp/queue_n5.pid)" 2>/dev/null; }
+n5q_done() { awk '/ N5Q armed \(pid /{d=0} / N5Q DONE /{d=1} / N5Q (ABORT|STOPPED)/{d=0} END{exit !d}' "$RUNS"; }
+other_queue() { for p in /tmp/queue_*.pid; do [ "$p" = /tmp/queue_trl.pid ] && continue; [ -f "$p" ] && kill -0 "$(cat "$p")" 2>/dev/null && { echo "$p"; return 0; }; done; return 1; }
 box_busy() { pgrep -f "$IDLE_RE" >/dev/null || [ -d /tmp/c101q_score.lock ] || other_queue >/dev/null; }
 
 static_checks()
@@ -71,17 +79,14 @@ static_checks()
 	rm -rf $u83
 }
 
-wait_for_c107q()
+wait_for_n5q()
 {
-	say "armed (pid $$): waits for 'C107Q DONE' + an idle box, then ABI 83 ($BR @ ${BUILT:0:8}) gate + install; launches nothing"
+	say "armed (pid $$): waits for 'N5Q DONE' + an idle box, then ABI 83 ($BR @ ${BUILT:0:8}) gate + install in the gap before C107Q's first run; launches nothing"
 	local warned=0
-	until ! c107q_live && c107q_done; do
-		if ! c107q_live && grep -q ' C107Q armed (pid ' "$RUNS" && ! c107q_done; then
-			refuse "C107Q ended without 'C107Q DONE' (ABORT / STOPPED) — not installing; Luiz's call"
-		fi
-		sleep 120
-	done
-	say "C107Q DONE seen"
+	while n5q_live; do sleep 60; done
+	local i; for i in 1 2 3 4 5 6 7 8 9 10; do n5q_done && break; sleep 30; done   # the driver removes its pid file just before logging DONE
+	n5q_done || refuse "N5Q ended without 'N5Q DONE' (ABORT / STOPPED) — not installing; Luiz's call"
+	say "N5Q DONE seen"
 	while box_busy; do
 		[ $warned = 1 ] || { say "WAIT idle: phased_ga / scorer lock / queue driver $(other_queue) busy"; warned=1; }
 		sleep 120
@@ -132,11 +137,13 @@ merge_main()
 {
 	box_busy && rollback "the box went busy during the gate — not merging under a run"
 	git -C "$R" diff --quiet HEAD -- src tests || rollback "the main tree got uncommitted src/ or tests/ edits during the gate"
-	git -C "$R" merge --ff-only "$BR" >/dev/null 2>&1 || git -C "$R" merge --no-edit "$BR" >/dev/null 2>&1 \
+	git -C "$R" merge --no-ff --no-edit -m "CTRL-107 TRL2: merge $BR (controller ABI 83, --track-T-dist) after N5Q DONE, gate PASS (C107I)" "$BR" >/dev/null 2>&1 \
 		|| { git -C "$R" merge --abort >/dev/null 2>&1; rollback "merging $BR into $MAINBR failed"; }
 	say "merged $BR into $MAINBR: $(git -C "$R" log --oneline -1 | cut -c1-90)"
-	(cd /tmp && PYTHONPATH=$R/src "$PY1" -c "import ram_controller as c, wnn.control._accel as a; assert c.ABI_VERSION == 83 == a.EXPECTED_ABI") \
-		|| refuse "main tree facade / wheel are not both ABI 83 after the merge — fix by hand (wheel 83 stays; main merged)"
+	if ! (cd /tmp && PYTHONPATH=$R/src "$PY1" -c "import ram_controller as c, wnn.control._accel as a; assert c.ABI_VERSION == 83 == a.EXPECTED_ABI"); then
+		git -C "$R" revert -m 1 --no-edit HEAD >/dev/null 2>&1 || refuse "main facade / wheel not both 83 after the merge AND the revert failed — fix by hand (main merged, wheel 83)"
+		rollback "main tree facade / wheel not both ABI 83 after the merge — merge reverted"
+	fi
 	git -C "$R" push -q origin "$MAINBR" "$BR" >/dev/null 2>&1 && say "pushed $MAINBR and $BR" || say "WARNING: push failed (merge is local)"
 	say "DONE — controller ABI 83 live (--track-T-dist, default = ABI 82 bit-identical); nothing launched"
 }
@@ -156,18 +163,18 @@ dry()
 	[ -n "$mt" ] && { git -C "$R" diff --quiet "$BUILT" "$mt" -- src/wnn/ram/strategies/accelerator \
 		&& echo "DRY rust: the merged tree's accelerator sources == the built commit (the prebuilt wheel is current)" \
 		|| echo "DRY rust: the merged tree's accelerator sources DIFFER from $BUILT (a live run would REFUSE: rebuild)"; }
-	c107q_live && echo "DRY C107Q: driver pid $(cat /tmp/queue_trl.pid) alive -> would WAIT" \
-		|| { c107q_done && echo "DRY C107Q: DONE seen -> would proceed to the idle gate" \
-		|| { grep -q ' C107Q armed (pid ' "$RUNS" && echo "DRY C107Q: armed earlier, ended without DONE -> would REFUSE" \
-		|| echo "DRY C107Q: never armed -> would WAIT for it"; }; }
+	n5q_live && echo "DRY N5Q: driver pid $(cat /tmp/queue_n5.pid) alive -> would WAIT for it, then require 'N5Q DONE'" \
+		|| { n5q_done && echo "DRY N5Q: DONE seen -> would proceed to the idle gate" || echo "DRY N5Q: ended without DONE -> would REFUSE"; }
 	box_busy && echo "DRY idle: busy now (phased_ga '$(pgrep -f "$IDLE_RE" | tr '\n' ' ')', score lock $([ -d /tmp/c101q_score.lock ] && echo held || echo free), queue $(other_queue || echo none))" \
 		|| echo "DRY idle: quiet now"
-	echo "DRY plan: wait C107Q DONE + idle -> merge $MAINBR into $BR -> gate OLD (82) -> install 83 x2 venvs -> gate NEW1/NEW2 + compare -> python x2 -> merge into $MAINBR + push; rollback to 82 on any failure"
+	echo "DRY plan: wait N5Q DONE + idle -> merge $MAINBR into $BR -> gate OLD (82) -> install 83 x2 venvs -> gate NEW1/NEW2 + compare -> python x2 -> merge into $MAINBR + push; rollback to 82 on any failure"
 }
 
 static_checks
 if [ "$DRY" = 1 ]; then dry; exit 0; fi
-wait_for_c107q
+[ -f /tmp/c107i.pid ] && kill -0 "$(cat /tmp/c107i.pid)" 2>/dev/null && { echo "another C107I waiter is alive (pid $(cat /tmp/c107i.pid))" >&2; exit 1; }
+echo $$ > /tmp/c107i.pid
+wait_for_n5q
 merge_into_branch
 gate_and_install
 python_suites

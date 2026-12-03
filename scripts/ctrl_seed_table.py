@@ -587,7 +587,9 @@ def _track_cells(s, md: int = 3) -> list:
 TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", "TRP (TR+pi)"), ("l2bnmp_mocap_trna", "TR-a (no ff)"),
 	("l2bnmp_mocap_tr", "TR (tracking)"), ("l2bnmp_mocap", "T0 hold (clamp 40°)"),
 	# CTRL-107 lever 1 (--track-input-range): TRL = TR + the physical-range tracking ladder, TRPL = TRP + the same.
-	("l2bnmp_mocap_trl", "TRL (TR+range)"), ("l2bnmp_mocap_trpl", "TRPL (TRP+range)"))
+	("l2bnmp_mocap_trl", "TRL (TR+range)"), ("l2bnmp_mocap_trpl", "TRPL (TRP+range)"),
+	# CTRL-107 TRL2 amendment: TRL + --track-T-dist fastmix:0.3:3.5:4.5 (lever 2, ABI 83).
+	("l2bnmp_mocap_trl2", "TRL2 (TRL+Tdist)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 
 
