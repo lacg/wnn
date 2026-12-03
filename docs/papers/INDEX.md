@@ -95,3 +95,11 @@ agent (.claude/agents/paper-scout.md) and by hand.
 
 ### Tracking attitude reference + tilt limit — added 01/12/2026
 - [SURVEY — attitude-reference map and tilt limit in quadrotor tracking](tracking_attitude_ref_and_tilt_limit.md) — every geometric/flatness controller (Mellinger 2011, Lee 2010, Faessler 2018, Sun 2022, Crazyswarm, CF fw Mellinger/Lee/Brescianini) uses the EXACT z_B = a/‖a‖ map; NO hardware tracking paper reports attitude error (position RMSE only); NO explicit tilt clamp except CF PID ±20°/axis; CF fig-8 peaks 20° (Crazyswarm), 24° (Molchanov), ~42° DERIVED (Eschmann T=3.5).
+
+### Fitness design: crash penalty, tracking weights, feasibility gates — added 03/12/2026
+- [SURVEY — crash/loss-of-track penalties, tracking-vs-attitude weights, constraint handling](fitness_crash_penalty_weighting_constraint_handling.md) — RL: terminate + fixed penalty (Swift −5, Song −10, Kaufmann22 −500, RAPTOR −100, Eduardo −80) usually WITH survival bonus (L2F +2, RAPTOR +1.5, Zhang δt); weights hand-tuned (Hwangbo "one tenth"), one sweep (Molchanov α_ω, SimpleFlight λ).
+- [Runarsson & Yao 2000 — Stochastic ranking](runarsson2000_stochastic_ranking.md) — P_f=0 (feasible-first) loses to P_f=0.45 on g03/g04/g05/g11/g12/g13; best 0.4<P_f<0.5.
+- [Coello Coello 2002 — constraint-handling survey](coellocoello2002_constraint_handling_survey.md) — Deb rules verbatim; "problems to maintain diversity", needs niching; high penalty can't return to boundary optimum.
+- [Mezura-Montes & Coello 2011 — constraint-handling survey](mezuramontes2011_constraint_handling_survey.md) — feasibility rules most popular, "main drawback ... premature convergence"; keep near-feasible infeasibles.
+- [Mariani & Fiori 2023 — neuroevolutionary quadcopter controller](mariani2023_neuroevolutionary_quadcopter.md) — GA cost: Σ‖e‖Δt + tilt-limit penalty 200/s (η_MAX π/3) + crash 200/s after crash; additive, no gate.
+- [Kaufmann 2020 — Deep Drone Acrobatics](kaufmann2020_deep_drone_acrobatics.md) — DAgger, no crash term; success rate reported separately from error.
