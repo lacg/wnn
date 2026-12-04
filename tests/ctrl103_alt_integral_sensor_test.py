@@ -9,7 +9,8 @@ flown argv + --alt-integral pole3) could not even resolve. Asserted here on TR s
   * the facade expects ABI >= 80 and the installed wheel matches it.
 
 Needs a controller wheel with this tree's ABI (>= 80) on PYTHONPATH (e.g. an unpacked wheel) and this checkout's
-src/. TR s1's .out is read from logs/controller/ctrl48/ (or $CTRL103_TR_OUT); skipped if absent.
+src/. TR s1's argv is read from tests/fixtures/ctrl103/tr_full_s1.argv (its run log's [argv] line),
+or from a run log at $CTRL103_TR_OUT.
 Run: python tests/ctrl103_alt_integral_sensor_test.py   (or pytest)
 """
 import os
@@ -21,12 +22,13 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 TR_S1 = "C-S2-d_wposx2_a78_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_tr_full_s1.out"
 
 
+# The [argv] line of TR s1's run log (logs/controller/ctrl48/<TR_S1>, gitignored) — the only
+# line these tests read. Committed so a clean checkout runs them instead of skipping (WNN-8).
+TR_S1_ARGV = os.path.join(ROOT, "tests", "fixtures", "ctrl103", "tr_full_s1.argv")
+
+
 def _tr_out():
-	p = os.environ.get("CTRL103_TR_OUT") or os.path.join(ROOT, "logs", "controller", "ctrl48", TR_S1)
-	if not os.path.exists(p):
-		import pytest
-		pytest.skip(f"TR s1 run log not present: {p}")
-	return p
+	return os.environ.get("CTRL103_TR_OUT") or TR_S1_ARGV
 
 
 def _resolve(extra):
