@@ -1,8 +1,7 @@
 # IDS-91: graft on the E500 hosts (unswr), preregistration
 
-Status: **DRAFT** (03/12/2026). Plane story IDS-91 created 03/12/2026. Nothing is
-posted. No IDS-91 TEST cell exists. Luiz freezes this document with the commit that replaces DRAFT with FROZEN;
-after that, every change goes in a dated amendment at the end.
+Status: **FROZEN** (Luiz, 03/12/2026 ~19:10 EST). Plane story IDS-91. Frozen before any IDS-91 flow was posted
+and before any IDS-91 TEST cell existed. Every change from here goes in a dated amendment at the end.
 
 Origin: docs/ids90_gap_options.md §2 lever 1 ("GW graft on the E500 hosts"). Since then AB has been adopted as the
 unswr graft recipe by Luiz's overrule (docs/ids89_t_graft_prereg.md, "Decision" section, 03/12/2026 ~15:00 EST).
@@ -56,9 +55,9 @@ arm, fly AB500 only.
 
 - **Bodies.** E500 source params verbatim outside `ids_graft_*` (seed included), plus the paired graft flow's
   `ids_graft_*` keys verbatim, with `ids_graft_source_flow` = the E500 flow. One experiment: the graft phase.
-  The queue script (to be written, modelled on `scripts/ids89_queue_t_graft_flows.py`) refuses a body unless its
-  graft keys differ from the paired flow's by exactly `ids_graft_source_flow`, and its host keys equal the E500
-  source's.
+  The queue script `scripts/ids91_queue_e500_graft_flows.py` refuses a body unless its graft keys differ from the
+  paired flow's by exactly `ids_graft_source_flow`, its host keys equal the E500 source's, and the E500 source
+  differs from the paired E host by `max_neurons` only. Queue order: seed-major, AB500 then GW500 per seed.
 - **q ladder unchanged** (S [0, 16, 32, 64, 100] + fine pass, T [0, 32, 64]). Note: q counts neurons, so on a
   ~490-per-cluster host Σq = 100 replaces about 20 % of a cluster, not about 40 % as on E. Keeping q verbatim is
   what "only the host changes" means; scaling q would be a second lever (open item 3).
@@ -149,19 +148,15 @@ TRAIN only: pools, quota bits, victims, draws, the (W, q) selection and the refi
 modes after the refit (Luiz 22/11). The E500 hosts' GA used 5-fold CV on TRAIN (IDS-79). The E500 TEST cells
 (table §1) were read on 28/11–01/12 and motivated this lever (IDS-90 §2); they are context, not a selection input.
 
-## 9. Open items for Luiz
+## 9. Decisions (Luiz)
 
-**Decided by Luiz 03/12/2026 ~16:10 EST:** (1) AB500 primary, GW500 information only; (2) fly the 3 tuning hosts
-(7639-7641) first, decide on fresh E500 hosts after; (3) q ladder verbatim; (4) queue after host r20426 (flow 7684).
-(5) done: the Plane story was created first and its real id is IDS-91 (Luiz: no placeholders). Status stays
-DRAFT until Luiz freezes.
-
-1. **Arms**: AB500 primary + GW500 secondary (recommended), or AB500 only.
-2. **n**: accept that n = 3 (tuning seeds) can only EXTEND, with fresh E500 hosts at r20424/25 (~45 h of worker
-   time) as the path to a decision; or accept a "Luiz decides" read at n = 3.
-3. **q ladder**: verbatim (recommended: only the host changes) vs scaled to the ~2× cluster size.
-4. **Queue position**: IDS-90 §3 puts this after H r20426 (flow 7684, running) and before GW26/AB26.
-5. Create the Plane story (done: IDS-91, 03/12/2026).
+Decided 03/12/2026 ~16:10 EST, frozen 03/12/2026 ~19:10 EST:
+1. **Arms**: AB500 primary (the decision arm), GW500 information only.
+2. **n**: fly the 3 tuning hosts (7639-7641) first. n = 3 can only EXTEND or route to "Luiz decides"; fresh E500
+   hosts (r20424/25) are decided after.
+3. **q ladder**: verbatim (only the host changes).
+4. **Queue position**: after host r20426 (flow 7684) and before GW26/AB26.
+5. Plane story IDS-91 created first (Luiz: no placeholders).
 
 ## Dry-run record
 
