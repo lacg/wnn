@@ -386,6 +386,10 @@ EXTRA_WNN = {
 	"l2bnmp_mocap_trl": f"C-S2-d_wposx2_a{_C107_ABI}_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl_full_s{{s}}",
 	"l2bnmp_mocap_trpl": f"C-S2-d_wposx2_a{_C107_ABI}_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl_full_s{{s}}",
 	"l2bnmp_mocap_trl2": f"C-S2-d_wposx2_a{_C107_ABI}_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl2_full_s{{s}}",
+	# CTRL-109 (prereg docs/ctrl109_trl2_levers_prereg.md, controller ABI 83): TRL2R = TRL2 + --track-input-range
+	# ar=0.1:17,ev=0.01:2, TRPL2 = TRL2 + --alt-integral pi; both paired by seed with l2bnmp_mocap_trl2 sN.
+	"l2bnmp_mocap_trl2r": "C-S2-d_wposx2_a83_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl2r_full_s{s}",
+	"l2bnmp_mocap_trpl2": "C-S2-d_wposx2_a83_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2_full_s{s}",
 }
 # Per-seed tag overrides {arm: {seed: tag pattern}}: CTRL-94 re-flies the CTRL-91b remainder on ABI 73 (v73 is
 # flag-off identical to ABI 70; the a70 l2bnmi s1/s2 + l2bnmr s1 stay, l2bnmr s2 a70 was voided).
