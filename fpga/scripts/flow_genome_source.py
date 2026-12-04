@@ -1,4 +1,7 @@
-"""FlowGenomeSource: a flow's genome, params and RECORDED validation row, read-only.
+"""FlowGenomeSource: a flow's genome, params and RECORDED test row, read-only.
+
+The row lives in `test_summaries` (renamed from validation_summaries, column
+validation_point -> test_point, in acc14738 on 12/11/2026).
 
 Read from the dashboard DB through a read-only URI (the exporter never writes the
 DB). The recorded `threshold_metadata` is what the fidelity gate must reproduce.
@@ -16,10 +19,10 @@ PHASES = ("ga_neurons", "grid_search")
 
 _QUERY = """
 	SELECT vs.genome_hash, e.name, g.tiers_json, g.connections_json, vs.threshold_metadata, vs.worker_abi
-	FROM validation_summaries vs
+	FROM test_summaries vs
 	JOIN experiments e ON vs.experiment_id = e.id AND e.phase_type = ?
 	JOIN genomes g ON g.experiment_id = e.id AND g.config_hash = vs.genome_hash
-	WHERE e.flow_id = ? AND vs.validation_point = ? AND vs.genome_type = ?
+	WHERE e.flow_id = ? AND vs.test_point = ? AND vs.genome_type = ?
 	ORDER BY vs.id DESC LIMIT 1
 """
 
