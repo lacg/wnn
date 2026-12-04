@@ -150,7 +150,7 @@ ps aux | grep ramlm | grep -v grep
 **Experiment Priorities:**
 ### Running Coarse-Fine Search
 **⚠️ IMPORTANT: This is the PRIMARY overnight experiment runner. Use `run_coarse_fine_search.py`, NOT `run_phased_search.py`.**
-The current main experiment runner is `run_coarse_fine_search.py` in the project root:
+The current main experiment runner was `run_coarse_fine_search.py` (moved to `scripts/lm_legacy/` on 03/12/2026):
 ```bash
 # From project root with correct venv
 cd "/Users/lacg/Library/Mobile Documents/com~apple~CloudDocs/Studies/research/wnn"
@@ -161,7 +161,7 @@ source wnn/bin/activate
 # - Population/neighbors 50 for good diversity
 # - Fitness percentile 0.75 keeps top 75% offspring by fitness (filters noisy low-performers)
 # - ALWAYS use --checkpoint-dir to save progress and enable recovery from crashes
-PYTHONUNBUFFERED=1 nohup python -u run_coarse_fine_search.py \
+PYTHONUNBUFFERED=1 nohup python -u scripts/lm_legacy/run_coarse_fine_search.py \
   --ga-gens 1000 \
   --ts-iters 1000 \
   --patience 10 \
@@ -177,7 +177,7 @@ tail -f nohup.out
 # Check log file for detailed genome progress
 tail -f logs/2026/01/*/coarse_fine_pass1_*.log
 # Resume from checkpoint after crash or restart
-PYTHONUNBUFFERED=1 nohup python -u run_coarse_fine_search.py \
+PYTHONUNBUFFERED=1 nohup python -u scripts/lm_legacy/run_coarse_fine_search.py \
   --resume checkpoints/latest_checkpoint.pkl \
   > nohup.out 2>&1 &
 ```

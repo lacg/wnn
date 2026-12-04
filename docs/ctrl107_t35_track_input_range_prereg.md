@@ -1,6 +1,6 @@
 # CTRL-107 lever 1 — the tracking rows' ladder over their physical range (TRL / TRPL): prereg
 
-**Status: DRAFT (READY for Luiz to freeze; nothing armed).** Lever approved by Luiz 03/12/2026 ~09:40 EST: "lever 1
+**Status: FROZEN (Luiz 03/12/2026 ~15:10 EST: "freeze CTRL-107"; arms TRL, TRPL, TRL2; spec ar=0.1:7,ev=0.01:2; TRL2 adds --track-T-dist fastmix:0.3:3.5:4.5).** Lever approved by Luiz 03/12/2026 ~09:40 EST: "lever 1
 first ... then 1+2 together ... fly it as a TR arm and a TRP arm paired by seed — agreed, please proceed".
 
 Driver: `logs/controller/ctrl107/queue_trl.sh` ('C107Q' lines in `logs/controller/ctrl48/runs.log`). It has been run DRY
@@ -342,7 +342,7 @@ their existing caches (C101Q / C106Q / N5Q lines).
 
 **Decided by Luiz 03/12/2026 ~13:10 EST:** item 2 = `ar=0.1:7,ev=0.01:2` (as proposed; widen with lever 2 once training
 fills the top bin); item 3 = n = 5 read with an n = 3 interim that is reported but does not decide; item 4 = both
-lineages (TRL + TRPL). Item 1 (freeze) pending.
+lineages (TRL + TRPL). Item 1: FROZEN by Luiz 03/12/2026 ~15:10 EST.
 
 1. **Freeze** (the status line). The driver refuses a live start until it reads `**Status: FROZEN`.
 2. **The threshold spacing.** The proposal is `ar=0.1:7,ev=0.01:2`: log-uniform, overload at the physical bound,

@@ -386,3 +386,131 @@ n = 5 **unchanged**. The seed counts translate by the same majority logic:
 - The M1 bar ("half of TRI's Σ drift cut") is recomputed over s1–s5.
 
 The n=3 reads above stand as recorded, and the n=5 read is appended as its own section.
+
+## Read at n = 5 (03/12/2026 ~16:30 EST, TEST, mocap; N5Q DONE 16:01 EST)
+
+Rules as frozen, seed counts translated by Amendment 1 (≥ 2/3 → ≥ 3/5; "higher on ≤ 1 of 3" → "≤ 2 of 5"; Σ over
+s1–s5 on both sides; M1 bar recomputed over s1–s5). Seeds: s1–s3 TR a78 / TRI a80 / TRP a82; s4–s5 all a82.
+
+Sources: `logs/controller/ctrl48/runs.log` (C106Q lines for s1–s3, N5Q TRACK / ALLIN / PROBE / HOLDTRACE for s4–s5),
+`CTRL_TICK_SEEDS=1-5 scripts/ctrl_tick_table.sh --pos-sensor mocap`, `scripts/ctrl_seed_table.py --experiment track
+--pos-sensor mocap --track-seeds`, fail-probe dumps `logs/controller/ctrl101/data/failprobe/l2bnmp_mocap_{tr,tri,trp}_s{1..5}__all_T{15,5.5}.json`.
+The success-conditioned columns were recomputed from the dumps (per-episode `sum_e3_sq` / `rmse_xy` / `sum_exy` /
+`max_e3` over n_w, the `CellSummary` aggregation) and match the seed table to the 4th decimal; the paired-survivor
+sets for s1–s3 reproduce the n = 3 read's n (2660 / 2810 / 2989 at T = 5.5).
+
+**Tracking all-in fails (/3500), s1 | s2 | s3 | s4 | s5 | Σ**
+```
+T = 15  : TRP 306 | 137 | 170 | 338 |  94 = 1045    TR 464 | 503 | 345 | 713 | 386 = 2411    TRI 115 | 33 | 88 |  86 | 16 =  338
+T = 5.5 : TRP 300 | 326 | 195 | 456 | 211 = 1488    TR 838 | 686 | 499 | 900 | 571 = 3494    TRI 232 | 28 | 118 | 206 | 18 =  602
+T = 3.5 : TRP 3496 | 3219 | 3242 | 2967 | 3356 = 16280   TR 2541 | 3499 | 2404 | 3323 | 3461 = 15228   TRI 3496 | 3470 | 3413 | 3001 | 3492 = 16872
+```
+**P1 PASS** (both T: Σ lower — −57 % at T = 15, −57 % at T = 5.5 — and fewer fails on 5/5 seeds).
+
+**P2 (success-conditioned, TRP vs TR per seed; "higher" count, bar ≤ 2/5)**
+```
+T = 15  RMSE3   .140/.115/.112/.131/.115 vs .188/.150/.172/.168/.166  higher 0/5
+        RMSExy  .116/.101/.089/.109/.099 vs .120/.077/.112/.094/.108  higher 2/5 (s2, s4)
+        MEDxy   .102/.089/.079/.099/.090 vs .108/.067/.098/.084/.095  higher 2/5 (s2, s4)
+        max     .3706/.364/.353/.376/.354 vs .3707/.377/.362/.374/.351 higher 2/5 (s4, s5; s1 .3706 < .3707)
+T = 5.5 RMSE3   .192/.197/.172/.185/.176 vs .239/.234/.224/.210/.205  higher 0/5
+        RMSExy  .161/.174/.148/.151/.149 vs .157/.177/.154/.142/.146  higher 3/5 (s1, s4, s5)    <- MISS
+        MEDxy   .143/.160/.130/.134/.132 vs .135/.156/.136/.126/.127  higher 4/5 (s1, s2, s4, s5) <- MISS
+        max     .410/.399/.394/.425/.397 vs .424/.424/.421/.398/.393  higher 2/5 (s4, s5)
+```
+**P2 FAILS at T = 5.5 on two cells now** (n = 3: MEDxy only). RMSExy +.004 / +.009 / +.003 m on s1 / s4 / s5;
+MEDxy +.008 / +.004 / +.008 / +.005 m on s1 / s2 / s4 / s5. T = 15 passes every P2 column at the bar (2/5 on three).
+
+Disclosure (does not decide) — paired survivors (unit + episode both arms survive), TRP vs TR:
+```
+T = 5.5  n 2660 / 2810 / 2989 / 2511 / 2927
+  RMSE3   .179/.185/.160/.173/.161 vs .239/.233/.223/.203/.205   lower 5/5
+  RMSExy  .162/.175/.148/.152/.149 vs .157/.177/.154/.143/.146   higher 3/5 (s1, s4, s5)
+  MEDxy   .143/.161/.130/.135/.132 vs .135/.156/.136/.126/.127   higher 4/5 (s1, s2, s4, s5)
+  max     .392/.382/.378/.403/.375 vs .424/.424/.421/.391/.393   higher 1/5 (s4)
+T = 15   n 2989 / 2992 / 3136 / 2771 / 3114
+  RMSE3 lower 5/5; RMSExy / MEDxy higher 2/5 (s2, s4); max lower 5/5
+```
+The T = 5.5 xy misses survive pairing (same seeds, same sizes): not a survivor-selection artifact. The xy cost is a
+few mm on a figure-8 whose RMSExy is ~0.15 m; RMSE3 (which carries z) is lower on every seed at both T.
+
+**P3 PASS**: hold all-in 10 s fails 0 | 0 | 0 | 0 | 0 (TR 0 ×5).
+
+**Outcome (mechanical): 4 — P1 passes, P2 fails (RMSExy + MEDxy at T = 5.5), P3 passes → a trade, Luiz reads the
+whole vector.** Unchanged from n = 3; the P2 miss is wider at n = 5 (2 cells, 3/5 and 4/5) than at n = 3 (1 cell,
+2/3). M is consistent (below), so an overrule of P2 would read as outcome 1.
+
+T = 3.5 flag: TRP fails more than TR on **2 of 5** seeds (s1 3496 vs 2541, s3 3242 vs 2404; lower on s2, s4, s5);
+Σ 16280 vs 15228 (+7 %). The frozen flag says "≥ 2 seeds": literally it fires (s1, s3 — the same two as at n = 3);
+under Amendment 1's majority translation (≥ 3/5) it does not. Flagged to Luiz either way. TRI: more on 3/5 (s1, s3,
+s5), Σ 16872. Crash split at 3.5 (s4 / s5 only, dumps new with Amendment 1) TRP vs TR: launch 395 / 136 vs 363 / 254,
+drift 2572 / 3220 vs 2960 / 3207 — at 3.5 nearly everything is a drift crash for every arm.
+
+Tracking attitude (Luiz weighs): T = 15 err 1.393/1.183/1.262/1.214/1.129 vs TR 1.350/1.173/1.209/1.245/1.173
+(higher 3/5: s1–s3; s4, s5 lower), steady 1.552/1.297/1.378/1.349/1.296 vs 1.422/1.386/1.340/1.463/1.346 (higher 2/5).
+T = 5.5 err 3.244/2.935/3.133/3.072/2.874 vs 3.419/3.780/2.948/3.341/3.201 (higher 1/5, s3), steady
+3.042/2.865/3.032/2.897/2.763 vs 3.455/3.674/2.927/3.254/3.239 (higher 1/5, s3).
+
+**S (hover, 10 s hold all-in, mocap), s1 | s2 | s3 | s4 | s5 | μ**
+```
+          err °                                   steady °                                pos m                                 fails
+TRP   .996 | 1.063 | 1.053 | .854 | 1.258  μ1.045   .860 | .958 | 1.025 | .659 | 1.482  μ.997   .198 | .192 | .172 | .136 | .126  μ.165   0
+TR    .975 |  .971 | 1.129 | .981 |  .962  μ1.004   .858 | .833 | 1.211 | .832 |  .906  μ.928   .243 | .294 | .235 | .186 | .170  μ.226   0
+base  .693 |  .760 |  .732 | .748 |  .954  μ.777    .519 | .537 |  .536 | .521 |  .890  μ.601   .221 | .195 | .254 | .184 | .189  μ.209   0
+```
+**S1 (vs TR): GROWS** — err higher 3/5 (s1, s2, s5), steady higher 3/5 (s1 +.002, s2, s5); pos lower 5/5.
+**S2 (vs l2bnmp_mocap): FAILS** — D, E pass (0 fails); F fails (err higher 5/5, steady higher 5/5; pos higher 2/5).
+Hover base stays l2bnmp_mocap.
+
+Notable: s5 is the outlier — TRP hover steady 1.482° vs TR 0.906° (+0.58°) and err 1.258° vs 0.962°, while its
+tracking is TRP's best seed (T = 15: 94 fails, T = 5.5: 211). s4 is the opposite: TRP beats TR on every hover column
+(err .854 vs .981, steady .659 vs .832, pos .136 vs .186, fails 0 = 0) — and s4 also carries TRP's T = 5.5 xy misses and
+its largest launch count. s3 is also hover-better than TR on err and steady. Without s5 the steady mean would be
+TRP .876 vs TR .934; the hover cost is seed-dependent, not uniform.
+
+**M (crash-time split from the dumps, all cell; launch t < 2 s, drift t ≥ 2 s)**
+```
+             launch s1|s2|s3|s4|s5       Σ      drift s1|s2|s3|s4|s5        Σ
+T=15  TRP    54 | 59 | 43 | 136 | 40     332    252 | 78 | 127 | 202 | 54     713   (bar ≤ 887)
+      TR    179 |191 | 65 | 290 | 86     811    285 |312 | 280 | 423 |300    1600
+      TRI    60 | 26 | 20 |  46 | 12     164     55 |  7 |  68 |  40 |  4     174
+T=5.5 TRP    35 |141 | 47 | 295 | 97     615    265 |185 | 148 | 161 |114     873   (bar ≤ 1193)
+      TR    351 |279 |227 | 350 |249    1456    487 |407 | 272 | 550 |322    2038
+      TRI   114 | 18 | 26 |  82 | 13     253    118 | 10 |  92 | 124 |  5     349
+```
+M1 bar = TR Σ drift − (TR Σ drift − TRI Σ drift)/2: T = 15 1600 − 713 = 887; T = 5.5 2038 − 844.5 = 1193.5.
+**M1 PASS** at both T (drift lower than TR on 5/5 seeds; Σ 713 ≤ 887, 873 ≤ 1193). TRP removes 55 % / 57 % of TR's
+drift crashes (TRI: 89 % / 83 %). **M2**: TRP Σ launch between TRI's and TR's at both T (164 < 332 < 811;
+253 < 615 < 1456), as expected; but uneven by seed — s4 at T = 5.5 keeps 295 of TR's 350 launch crashes (s2: 141 vs
+279). M3 not recomputed for this read (report-only). **M4**: no TRP hold fails, nothing to trace. **M consistent**
+(M1 at T = 15 + hold fails 0).
+
+**V (TRP vs TRI, report-only)**
+- Tracking fails Σ: T = 15 1045 vs 338; T = 5.5 1488 vs 602 (TRI ≈ 3.1× / 2.5× fewer).
+- Paired "only TRP / only TRI" (`fail_probe.py report --vs TRI`): T = 15 s1–s5 204/13, 117/13, 93/11, 255/3, 87/9;
+  T = 5.5 138/70, 311/13, 106/29, 299/49, 193/0.
+- P2 columns (TRP vs TRI, success-conditioned): RMSE3 higher 5/5 at both T; T = 15 RMSExy higher 3/5 (s1, s2, s4),
+  MEDxy 5/5, max 5/5; T = 5.5 RMSExy higher 3/5 (s1, s2, s4), MEDxy 3/5 (s1, s2, s4), max 5/5. TRI is the tighter
+  tracker on most columns; TRP's s3 and s5 match or beat it on xy.
+- Hold: fails 0 vs 31 (TRI 5 | 10 | 6 | 5 | 5); err μ 1.045 vs 1.197 (TRP lower 3/5: s2, s3, s4); steady μ .997 vs
+  1.039 (TRP lower 2/5: s2, s4); pos μ .165 vs .185 (pos(non-failed) TRI .151).
+- TRI's new s4/s5 hold fails (`N5Q HOLDTRACE`, 9 of 10 traced — the driver traces the top 3 units per seed): 7 are the
+  same early-transient near-miss / flip as s1–s3 (t_max_att 0.25–0.39 s, max_att 52–69°); s4 u33 ep1 peaks later
+  (1.08 s, 91°); s5 u18 ep99 is a late tumble (t 8.4 s).
+
+**TRI at n = 5, CTRL-103's rule vs TR (information; does not change CTRL-103's recorded read)**
+- P1 PASS: Σ 338 vs 2411 (T = 15), 602 vs 3494 (T = 5.5); fewer fails 5/5 at both T.
+- P2 PASS: T = 15 RMSE3 0/5, RMSExy 1/5 (s2), MEDxy 1/5 (s2), max 0/5 higher; T = 5.5 RMSE3 0/5, RMSExy 2/5 (s4, s5),
+  MEDxy 2/5 (s4, s5), max 0/5. Paired survivors: same counts.
+- P3 FAIL: hold fails Σ 31 vs 0, more than TR on 5/5 seeds.
+- → CTRL-103 outcome 4 again (a trade), now at n = 5. T = 3.5: more fails than TR on 3/5.
+
+**Whole-vector reading.** At n = 5 the picture is the n = 3 one, sharpened. TRP more than halves TR's tracking crashes
+at both periods on every seed, mostly by removing drift climbs (M1 at 5/5), with zero hover fails — and pays a few mm of
+xy precision at T = 5.5 (now 2 cells, 3–4/5 seeds, surviving pairing) and a hover err/steady cost vs TR that is
+seed-dependent (s5 large, s3/s4 negative), while landing the best hover pos of the three arms. TRI remains the
+stronger tracker on every tracking column and seed, with the 31 early-transient hold fails as its price. Neither
+passes the frozen rule; they are two trades with opposite costs (TRP: xy precision + hover attitude on some seeds;
+TRI: hover fails). The 3.5 s period is lost by all three arms (≥ 85 % fails per seed).
+
+Decision: Luiz (pending).

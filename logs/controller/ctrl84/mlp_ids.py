@@ -41,6 +41,39 @@ TRAIN_RANGE_FIELDS = ("train_motor_asym_mag", "train_motor_lag_range", "train_in
 #         (the ABI-70 training-only flags, HP grid selected on VAL, ctrl97/mlp_dr.py).
 VARIANT_DATA = {"": DATA, "cap": os.path.join(SHARED_LOGS, "ctrl97", "data"), "dr": os.path.join(SHARED_LOGS, "ctrl97", "data")}
 MLP_IDS = tuple(f"mlp{a}{v}_s{s}" for v in VARIANT_DATA for a in ARMS for s in SEEDS)
+# CTRL-108 (Luiz 03/12: the MLP is a classical rival in the CURRENT tables, not "later"): the same DAgger baseline PAIRED
+# WITH ANOTHER BASE ARM, under that arm's own run argv (EpisodeConfig verbatim: sensor, tracking reference + rows, its
+# training conditions; no range added or removed). id = "mlp<pair><arm>_s<N>", payload <PAIRS[pair]['data']>/<id>.npz.
+#   tr = the mocap TRACKING base l2bnmp_mocap_tr (CTRL-101 TR: --track fig8 + ev/ar rows, lab-mocap position sensor), read
+#        on all-in 10 s + pos sensor mocap (ctrl83/allin.py) and on the figure-8 track read (ctrl101/track.py).
+#        (c) = EQUAL MEMORY to the TR winners' COMPACT pef64 encoding, s1-s3 (the seeds this campaign pairs first, as
+#        CTRL-84 sized (c) on its s1-s3): bytes_pef64 1,271,552 / 1,123,856 / 1,139,440 (experiments/h743_keys.json),
+#        mean 1,178,282.7 B / 4 B = 294,570.7 fp32 params. 28 features (24 + ev_x ev_y ar_x ar_y), 4 motors:
+#        params(h) = 28 h + h + h^2 + h + 4 h + 4 = h^2 + 34 h + 4 -> 2 x 526 = 294,564 params (-0.002 %; 2 x 527 = 295,651
+#        is +0.37 %). (s1-s5 mean 1,306,400.8 B would give 2 x 555.)
+#        (c5) = the SAME rule over all five TR seeds (Luiz 03/12 ~21:30 EST: "re-size to 2x555 ... let's do this"):
+#        s1-s5 mean 1,306,400.8 B / 4 B = 326,600.2 params -> 2 x 555 = 326,899 params (+0.09 %; 2 x 554 is -0.26 %).
+#        (c5) SUPERSEDES (c) as the table row; (c) s1 (2 x 526, all-in 23.31 % stable) stays on disk as history.
+# Existing ids (above) are untouched: every function below answers exactly as before for them.
+CTRL108_DATA = os.environ.get("CTRL108_DATA", os.path.join(SHARED_LOGS, "ctrl108", "data"))
+PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (555, 555)}, data=CTRL108_DATA, seeds=SEEDS,
+                    pos_sensor="mocap", label="MLP (c) 2×555 (= TR compact size, s1-s5)")}
+PAIR_IDS = tuple(f"mlp{p}{a}_s{s}" for p, P in PAIRS.items() for a in P["arms"] for s in P["seeds"])
+MLP_IDS = MLP_IDS + PAIR_IDS
+
+
+def pair_of(k: str):
+	"""The PAIRS key of a CTRL-108 paired id (mlp<pair><arm>_s<N>), None for a CTRL-84 / CTRL-97 id."""
+	if k not in PAIR_IDS:
+		return None
+	return next(p for p in PAIRS if k.startswith(f"mlp{p}") and k[3 + len(p):].split("_s")[0] in PAIRS[p]["arms"])
+
+
+def pair_arm_seed(k: str) -> tuple:
+	"""(pair, arm, seed) of a CTRL-108 paired id."""
+	p = pair_of(k)
+	arm, s = k[3 + len(p):].split("_s")
+	return p, arm, int(s)
 
 
 def is_mlp(k: str) -> bool:
@@ -53,16 +86,25 @@ def arm_seed(k: str) -> tuple:
 
 
 def variant(k: str) -> str:
-	"""'' (the VAL-selected original) | 'cap' | 'dr' (CTRL-97)."""
+	"""'' (the VAL-selected original; every CTRL-108 paired id) | 'cap' | 'dr' (CTRL-97)."""
+	if pair_of(k) is not None:
+		return ""
 	return arm_seed(k)[0][1:]
 
 
 def payload_path(k: str) -> str:
+	p = pair_of(k)
+	if p is not None:
+		return os.path.join(PAIRS[p]["data"], f"{k}.npz")
 	return os.path.join(VARIANT_DATA[variant(k)], f"{k}.npz")
 
 
 def base_id(k: str) -> str:
 	"""The ctrl83/cells.py controller id of the paired WNN (its run supplies argv / plant / episodes)."""
+	p = pair_of(k)
+	if p is not None:
+		_, _, s = pair_arm_seed(k)
+		return f"{PAIRS[p]['base_arm']}_s{s}"
 	return f"{BASE_ARM}_s{arm_seed(k)[1]}"
 
 
@@ -75,3 +117,17 @@ def check_base_train(ec) -> dict:
 	if any(v is not None for v in spread.values()) or ec.train_spread_on():
 		raise SystemExit(f"[ctrl84] paired run sets a training spread {BASE_ARM} does not: {spread}")
 	return dict(anchor_mass=anchor, spread="none")
+
+
+def pair_train_conditions(pair: str, ec) -> dict:
+	"""CTRL-108: the paired run's training conditions AS PARSED from its own argv (recorded, never edited). The run's
+	EpisodeConfig is flown verbatim, so this only reports it — and checks the parse really carries the recipe the pair
+	names (a position sensor and the tracking reference for 'tr'), so a mis-resolved tag cannot train a hold MLP."""
+	spread = {k: getattr(ec, k, None) for k in TRAIN_RANGE_FIELDS}
+	out = dict(anchor_mass=getattr(ec, "anchor_mass", None), spread={k: v for k, v in spread.items() if v is not None} or "none",
+	           pos_sensor=getattr(ec, "pos_sensor", None), track=getattr(ec, "track", None))
+	if PAIRS[pair].get("pos_sensor") and out["pos_sensor"] is None:
+		raise SystemExit(f"[ctrl108] {pair}: the paired run's argv parses with NO position sensor (expected {PAIRS[pair]['pos_sensor']})")
+	if pair == "tr" and out["track"] is None:
+		raise SystemExit(f"[ctrl108] {pair}: the paired run's argv parses with NO tracking reference (--track)")
+	return out

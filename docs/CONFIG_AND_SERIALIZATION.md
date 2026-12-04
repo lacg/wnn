@@ -12,7 +12,7 @@ source wnn/bin/activate
 export PYTHONPATH="$(pwd)/src:$PYTHONPATH"
 
 # Run a single pass with default settings
-python run_coarse_fine_search.py --pass 1
+python scripts/lm_legacy/run_coarse_fine_search.py --pass 1
 ```
 
 ### Phased Search Overview
@@ -35,18 +35,18 @@ The recommended workflow uses multiple passes with increasing patience:
 
 ```bash
 # Pass 1: Coarse exploration (low patience for quick results)
-python run_coarse_fine_search.py --pass 1 --patience 2 \
+python scripts/lm_legacy/run_coarse_fine_search.py --pass 1 --patience 2 \
     --checkpoint-dir checkpoints/run1 \
     --output results_pass1.json
 
 # Pass 2: Refinement (higher patience, seed from pass 1)
-python run_coarse_fine_search.py --pass 2 --patience 4 \
+python scripts/lm_legacy/run_coarse_fine_search.py --pass 2 --patience 4 \
     --seed-from results_pass1.json \
     --checkpoint-dir checkpoints/run1 \
     --output results_pass2.json
 
 # Pass 3: Final polish (lower patience to escape local minima)
-python run_coarse_fine_search.py --pass 3 --patience 2 \
+python scripts/lm_legacy/run_coarse_fine_search.py --pass 3 --patience 2 \
     --seed-from results_pass2.json \
     --checkpoint-dir checkpoints/run1 \
     --output results_pass3.json
@@ -58,10 +58,10 @@ Use `--seed-from` to start from a previous run's best genome:
 
 ```bash
 # Seed from a results JSON file
-python run_coarse_fine_search.py --seed-from results_pass1.json
+python scripts/lm_legacy/run_coarse_fine_search.py --seed-from results_pass1.json
 
 # Seed from a checkpoint file
-python run_coarse_fine_search.py --seed-from checkpoints/run1/phase_3b_ts_connections.json.gz
+python scripts/lm_legacy/run_coarse_fine_search.py --seed-from checkpoints/run1/phase_3b_ts_connections.json.gz
 ```
 
 The loader automatically detects the file format and extracts the genome.
@@ -72,7 +72,7 @@ If a run is interrupted, resume from any phase:
 
 ```bash
 # Resume from phase 2a (bits GA)
-python run_coarse_fine_search.py \
+python scripts/lm_legacy/run_coarse_fine_search.py \
     --checkpoint-dir checkpoints/run1 \
     --resume-from 2a
 
@@ -90,7 +90,7 @@ cd /path/to/wnn
 source wnn/bin/activate
 export PYTHONPATH="$(pwd)/src:$PYTHONPATH"
 
-PYTHONUNBUFFERED=1 nohup python -u run_coarse_fine_search.py \
+PYTHONUNBUFFERED=1 nohup python -u scripts/lm_legacy/run_coarse_fine_search.py \
     --pass 1 --patience 4 \
     --ga-gens 100 --ts-iters 200 \
     --checkpoint-dir checkpoints/overnight \
@@ -151,10 +151,10 @@ Tested with realistic checkpoint data (40 genomes, 50,257 clusters each):
 
 ```bash
 # Run with YAML config
-python run_coarse_fine_search.py --config configs/my_config.yaml
+python scripts/lm_legacy/run_coarse_fine_search.py --config configs/my_config.yaml
 
 # CLI args override config file values
-python run_coarse_fine_search.py --config configs/base.yaml --patience 8
+python scripts/lm_legacy/run_coarse_fine_search.py --config configs/base.yaml --patience 8
 ```
 
 ### Example Config File

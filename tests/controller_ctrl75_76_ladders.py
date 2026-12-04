@@ -39,8 +39,8 @@ XYH_CUTS = (0.004, 0.013, 0.026, 0.80)
 # from the pre-CTRL-75 tree; each is pinned by its own test.
 NEW_KEYS = ("gyro_xy_ladder", "yaw_err_outer_cut", "delta_leak_yaw", "yaw_integral_ladder", "obs_yaw_lead", "obs_yaw_lead_tau")
 # Later keys excluded ONLY at their default (off): a non-default value stays in the identity check.
-# CTRL-107 (--track-input-range): None = off.
-OFF_DEFAULT_KEYS = {"track_input_range": None}
+# CTRL-107 (--track-input-range): None = off; CTRL-107 lever 2 (--track-T-dist, ABI 83): "loguniform" = off.
+OFF_DEFAULT_KEYS = {"track_input_range": None, "track_T_dist": "loguniform"}
 
 
 def _probe(extra: list[str]):

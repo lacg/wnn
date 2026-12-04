@@ -1,8 +1,14 @@
 """CTRL-84 driver: DAgger-train the MLP baseline for ONE (size, seed), select its hyperparameters on
 the VAL units, and save the selected head for the TEST scorer. Prereg: docs/ctrl84_mlp_baseline_prereg.md.
 
-  mlp_baseline.py --arm a|b|c --seed N [--hp all|i,j] [--dry-run] [--rounds R --episodes E --folds K]
+  mlp_baseline.py --arm a|b|c --seed N [--pair P] [--hp all|i,j] [--dry-run] [--rounds R --episodes E --folds K]
                   [--val-units U] [--val-episodes V] [--device auto|mps|cpu] [--out-dir DIR]
+
+CTRL-108 --pair P (mlp_ids.PAIRS, e.g. tr = the mocap tracking base l2bnmp_mocap_tr): the SAME driver paired with
+that base arm's sN run instead of l2bnm sN — its argv / EpisodeConfig verbatim (position sensor, tracking reference
+and rows, training conditions recorded by mlp_ids.pair_train_conditions, never edited), its arms (PAIRS[P]['arms']),
+id mlp<P><arm>_s<N>, out-dir PAIRS[P]['data']. VAL selection is unchanged: the run's 20 VAL units under the run's own
+config (for a tracking run: its VAL figure, as the WNN's stage-select). Without --pair: the CTRL-84 behaviour.
 
 Pairing: the MLP for seed N trains under the l2bnm sN run's OWN argv (parsed from its .out header;
 l2bnm = l2b + --anchor-mass nominal = the base, reverted by Luiz 28/11): the same EpisodeConfig (cf21,
@@ -45,13 +51,13 @@ def log(msg):
 	print(f"[ctrl84 {time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
-def load_pair(seed: int):
-	"""(tag, args, ec0, spec, seeds) of the paired l2bnm sN run."""
+def load_pair(seed: int, base_arm: str = M.BASE_ARM):
+	"""(tag, args, ec0, spec, seeds) of the paired <base_arm> sN run (default l2bnm, CTRL-84)."""
 	import cells as C
 	import ctrl_gap_student_trace as T
 	from wnn.control import phased_ga as P
 	from wnn.seeds import resolve_seed_set
-	tag = C.wnn_tag(f"{M.BASE_ARM}_s{seed}")
+	tag = C.wnn_tag(f"{base_arm}_s{seed}")
 	_, a, ec0 = T.run_args(tag)
 	P._resolve_ctbr(a, ec0)
 	seeds = resolve_seed_set(base=a.base_seed, run_index=0, train=a.train_seed, test=a.test_seed, val=a.val_seed)
@@ -104,8 +110,9 @@ def select(rows):
 
 def main():
 	ap = argparse.ArgumentParser()
-	ap.add_argument("--arm", choices=sorted(M.ARMS), required=True)
+	ap.add_argument("--arm", choices=sorted(set(M.ARMS) | {a for P in M.PAIRS.values() for a in P["arms"]}), required=True)
 	ap.add_argument("--seed", type=int, choices=M.SEEDS, required=True)
+	ap.add_argument("--pair", choices=sorted(M.PAIRS), default=None, help="CTRL-108: pair with mlp_ids.PAIRS[P]['base_arm'] (default: l2bnm, CTRL-84)")
 	ap.add_argument("--hp", default="all", help="'all' or comma-separated HP_GRID indices")
 	ap.add_argument("--dry-run", action="store_true", help="resolve the pair, print the plan, train/score nothing")
 	ap.add_argument("--rounds", type=int, default=None, help="SMOKE ONLY: override the trainer's rounds")
@@ -114,28 +121,36 @@ def main():
 	ap.add_argument("--val-units", type=int, default=None, help="SMOKE ONLY: score the first U val units")
 	ap.add_argument("--val-episodes", type=int, default=None, help="SMOKE ONLY: episodes per val unit")
 	ap.add_argument("--device", default="auto")
-	ap.add_argument("--out-dir", default=M.DATA)
+	ap.add_argument("--out-dir", default=None, help="default mlp_ids.DATA (CTRL-84) / PAIRS[P]['data'] (--pair P)")
 	o = ap.parse_args()
+	pair = M.PAIRS[o.pair] if o.pair else None
+	arms = pair["arms"] if pair else M.ARMS
+	if o.arm not in arms:
+		ap.error(f"--arm {o.arm}: not an arm of {o.pair or 'CTRL-84'} ({sorted(arms)})")
+	o.out_dir = o.out_dir or (pair["data"] if pair else M.DATA)
+	base_arm = pair["base_arm"] if pair else M.BASE_ARM
 	smoke = any(v is not None for v in (o.rounds, o.episodes, o.folds, o.val_units, o.val_episodes))
 	hps = list(range(len(HP_GRID))) if o.hp == "all" else [int(i) for i in o.hp.split(",")]
-	cid = f"mlp{o.arm}_s{o.seed}"
+	cid = f"mlp{o.pair or ''}{o.arm}_s{o.seed}"
 	import ctrl_gap_student_trace as T
 	from wnn.control.mlp_payload import param_count
-	tag, a, ec0, spec, seeds = load_pair(o.seed)
-	spread = M.check_base_train(ec0)
+	tag, a, ec0, spec, seeds = load_pair(o.seed, base_arm)
+	spread = M.pair_train_conditions(o.pair, ec0) if pair else M.check_base_train(ec0)
 	val_units = T.val_units(tag)
 	K = int(a.num_eval_folds)
 	fold_seeds = [seeds.train * 100 + k for k in range(K)][: (o.folds or K)]
 	units = val_units[: (o.val_units or len(val_units))]
 	v_eps = int(o.val_episodes or a.test_episodes)
-	hidden = M.ARMS[o.arm]
+	hidden = arms[o.arm]
 	nf = spec.num_features()
 	log(f"{cid}: paired WNN {tag} | features {nf} -> {hidden} -> {spec.num_motors} ({ACT}) = "
 	    f"{param_count(nf, hidden, spec.num_motors)} params | train folds {fold_seeds} | "
 	    f"VAL {len(units)} units {units[0]}..{units[-1]} x {v_eps} eps | HP {hps} of {len(HP_GRID)}"
 	    + (" | SMOKE (shrunk; not a cohort result)" if smoke else ""))
-	log(f"  training conditions (= {M.BASE_ARM}): anchor {spread['anchor_mass']} | training spread {spread['spread']} | "
+	log(f"  training conditions (= {base_arm}): anchor {spread['anchor_mass']} | training spread {spread['spread']} | "
 	    f"train/VAL/TEST plant wear +-{float(ec0.disturbance.motor_asym_mag):.2f}, lag {float(ec0.motor_lag_s):.2f} s")
+	if pair:
+		log(f"  paired run's own argv (verbatim): pos sensor {spread['pos_sensor']} | track {spread['track']}")
 	if o.dry_run:
 		for i in hps:
 			log(f"  hp{i}: {HP_GRID[i]} batch {BATCH}")
