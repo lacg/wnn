@@ -36,22 +36,30 @@ CURRENT_SEEDS="${CTRL_TICK_SEEDS:-1-5}"
 # driver logs/controller/ctrl109/queue_trl2_levers.sh, 'C109Q' lines; ABI 83, n=3): TRL2R = TRL2 with
 # --track-input-range ar=0.1:17,ev=0.01:2, TRPL2 = TRL2 + --alt-integral pi. Pairs: TRL2R sN vs TRL2 sN, TRPL2 sN vs TRL2 sN.
 CURRENT_ARMS=(
-	--arm 'T0 base (hold)=_a75_.*_gt_l2bnmp_mocap_full_s{s}$'
-	--arm 'TR=_a(78|82)_.*_gt_l2bnmp_mocap_tr_full_s{s}$'
-	--arm 'TRI=_a(80|82)_.*_gt_l2bnmp_mocap_tri_full_s{s}$'
-	--arm 'TRP=_a8[0-9]_.*_gt_l2bnmp_mocap_trp_full_s{s}$'
-	--arm 'TRL=_a8[0-9]_.*_gt_l2bnmp_mocap_trl_full_s{s}$'
-	--arm 'TRPL=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl_full_s{s}$'
-	--arm 'TRL2=_a8[0-9]_.*_gt_l2bnmp_mocap_trl2_full_s{s}$'
+	--arm 'TRL2 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trl2_full_s{s}$'
 	--arm 'TRL2R=_a8[0-9]_.*_gt_l2bnmp_mocap_trl2r_full_s{s}$'
 	--arm 'TRPL2=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
-		python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-			--focus 'TR,TRI,TRP,TRL,TRPL,TRL2,TRL2R,TRPL2'
-		echo
-		exec python3 scripts/ctrl_seed_table.py --experiment track "$@" ;;
+		# Luiz 04/12 15:10 EST: only the WNN arms that matter (the base TRL2 + the arms flying now), no PER SEED block
+		# (it repeats the summary), no history rows (MPCOF untuned, closed levers TR/TRI/TRP/TRL/TRPL/T0, the +pole3/+pi
+		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
+		{
+			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
+				--focus 'TRL2 (base),TRL2R,TRPL2'
+			echo
+			python3 scripts/ctrl_seed_table.py --experiment track "$@"
+		} | awk '
+/^PER SEED/ { skip = 1 }
+skip && /^experiment:/ { skip = 0 }
+/^LITERATURE/ { exit }
+skip { next }
+/^MPCOF untuned/ { next }
+/│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \()/ { next }
+/\+pole3|\+pi / { next }
+{ print }'
+		exit ;;
 esac
 TICK_ARMS="${TICK_ARMS:-l2bnmp (base)|l2bnmi|l2bnmiz (DR)}"
 python3 scripts/ctrl_seed_table.py --experiment all-in "$@" | awk -v arms="$TICK_ARMS" '
