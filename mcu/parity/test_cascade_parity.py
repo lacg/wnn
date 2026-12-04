@@ -16,7 +16,7 @@ and on every DECISION tick:
 The first mismatch FAILS with its episode/step/quantity/index and both values.
 
 THE CASES.
-  flags_off   the trained C-S2-d cascade winner (logs/controller/ct40/full), both
+  flags_off   the trained C-S2-d cascade winner (its population-free fixture, below), both
               CTRL-38 blocks off — the production thresholds are refit from the
               run's own argv by the exporter.
   rate_i      CTRL-38 --obs-rate-i on   } NO trained winner with the blocks exists
@@ -73,7 +73,11 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 import export_controller_c as exp  # noqa: E402
 
-DEFAULT_WINNER = REPO / "logs/controller/ct40/full/C-S2-d_full_s2_winner.yaml.gz"
+# The trained C-S2-d winner WITHOUT its final population (best_genome + spec + argv —
+# all this test reads): logs/controller/ct40/full/C-S2-d_full_s2_winner.yaml.gz is a
+# 276 MB gitignored run artifact, so a clean checkout had no winner (WNN-8). Built and
+# verified byte-identical by mcu/parity/make_winner_fixture.py (source sha256 in its meta).
+DEFAULT_WINNER = REPO / "mcu/parity/fixtures/C-S2-d_full_s2_winner_best.yaml.gz"
 SHIM = REPO / "mcu/parity/wnn_parity_shim.c"
 CFLAGS = ["-O2", "-std=c11", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC"]
 F32P = ctypes.POINTER(ctypes.c_float)
@@ -357,6 +361,8 @@ def load_winner(path: Path) -> tuple:
 	from wnn.control.checkpoint_io import load_controller_checkpoint
 	from wnn.control.evaluator import controller_genome_from_arch
 	ckpt = load_controller_checkpoint(str(path), skip_population=True)
+	if ckpt is None:
+		raise FileNotFoundError(f"no controller winner checkpoint at {path}")
 	model = exp.model_from_ckpt(ckpt, str(path), None)
 	genome = controller_genome_from_arch(ckpt["best_genome"], ckpt["spec"], model.thresholds)
 	return model, genome, exp.renamed_flags([str(a) for a in ckpt["meta"]["argv"]])

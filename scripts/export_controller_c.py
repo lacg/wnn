@@ -349,7 +349,10 @@ def wheel_rate_err_consts(spec):
 
 def model_from_checkpoint(path: str, argv_file) -> ExportModel:
 	from wnn.control.checkpoint_io import load_controller_checkpoint
-	return model_from_ckpt(load_controller_checkpoint(path, skip_population=True), path, argv_file)
+	ckpt = load_controller_checkpoint(path, skip_population=True)
+	if ckpt is None:   # the loader returns None for a missing file: say so, not a TypeError
+		raise SystemExit(f"no controller checkpoint at {path}")
+	return model_from_ckpt(ckpt, path, argv_file)
 
 
 def model_from_ckpt(ckpt: dict, path: str, argv_file) -> ExportModel:
