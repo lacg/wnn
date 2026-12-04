@@ -127,12 +127,12 @@ def score_row_b(k, h):
 	         abi=r["abi_wheel"], gate=r["gate"])
 	write_json(out, s)
 	os.remove(tmp)
-	print(f"[allin] {k:10s} {h:g}s stable {s['stable']:.2f} err {s['err']:.3f} steady {s['steady']:.3f} pos {s['pos']:.3f} "
-	      f"fails {s['fails']}/{s['episodes']} | {r['gate']}", flush=True)
+	_print_row(k, h, s, "")
 
 
 def score(k, h):
 	if done(k, h):
+		_print_row(k, h, json.load(open(base(k, h) + ".json")), " (cached)")
 		return
 	if k == "mpcofB":
 		return score_row_b(k, h)
@@ -141,8 +141,14 @@ def score(k, h):
 	s = summary_npz(k, h, npz)
 	s["gate"] = gate_vs_probe(k, h, s)
 	write_json(base(k, h) + ".json", s)
+	_print_row(k, h, s, "")
+
+
+def _print_row(k, h, s, note):
+	"""The one '[allin]' line the driver copies into runs.log; a cache hit prints it too (else the log row is empty)."""
+	wall = f" | {s['wall_s']}s" if "wall_s" in s else ""
 	print(f"[allin] {k:10s} {h:g}s stable {s['stable']:.2f} err {s['err']:.3f} steady {s['steady']:.3f} pos {s['pos']:.3f} "
-	      f"fails {s['fails']}/{s['episodes']} | {s['gate']} | {s['wall_s']}s", flush=True)
+	      f"fails {s['fails']}/{s['episodes']} | {s.get('gate', '?')}{wall}{note}", flush=True)
 
 
 def log(msg):
