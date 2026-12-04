@@ -51,3 +51,15 @@ include = ["wnn*"]
 wnn-exp = "wnn.ram.experiments.cli:main"
 wnn-verify = "wnn.hf.verify:main"
 wnn-export = "wnn.hf.export_pipeline:main"
+
+[tool.pytest.ini_options]
+# WNN-8 (04/12/2026). Without this section a bare `pytest` from the repo root walked the
+# whole tree, including logs/: run artifacts and analysis scripts whose "test" names the
+# TEST partition, not a test (logs/ids/ids82/gate_hybrid_test.py runs a full IDS-80 TEST
+# evaluation at import and appends to a results .jsonl). The suites are tests/ and mcu/.
+# packages/weightless has its own pyproject and suite (`pytest` from that directory).
+testpaths = ["tests", "mcu"]
+norecursedirs = ["logs", "packages", ".*", "build", "dist", "node_modules", "venv", "target"]
+# This checkout's src first: the wnn/ venv's editable install points at the MAIN
+# checkout, so a worktree's bare pytest otherwise tested main's code, not its own.
+pythonpath = ["src"]
