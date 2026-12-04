@@ -48,7 +48,7 @@ case " $* " in
 		} | awk '
 /^PER SEED/ { skip = 1 }
 skip && /^experiment:/ { skip = 0 }
-/^LITERATURE/ { exit }
+/^LITERATURE \(real flight/ { exit }
 skip { next }
 /^MPCOF untuned/ { next }
 /│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \()/ { next }
