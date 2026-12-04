@@ -135,9 +135,31 @@ def db_experiments(flow_id) -> int:
 		return c.execute("select count(*) from experiments where flow_id = ?", (flow_id,)).fetchone()[0]
 
 
-def bodies(arms, posting: bool) -> list:
+def bodies(arms, posting: bool, seeds=None) -> list:
 	"""Tuning seeds first, then fresh; arms interleaved per seed (the queue order of prereg §7)."""
-	return [arm_body(arm, seed, posting) for seed in PAIRS for arm in arms]
+	return [arm_body(arm, seed, posting) for seed in (seeds or PAIRS) for arm in arms]
+
+
+def add_pairs(specs: list) -> list:
+	"""--pair SEED=SOURCE:GW (IDS-90 n=10 hosts r20426-30): register that seed's host + its posted GW graft."""
+	seeds = []
+	for spec in specs:
+		seed, rest = spec.split("=")
+		source, gw = rest.split(":")
+		PAIRS[int(seed)] = (int(source), int(gw))
+		seeds.append(int(seed))
+	return seeds
+
+
+def queue(flow_id: int) -> None:
+	"""POST leaves a flow 'pending'; the worker only claims 'queued' (CLAUDE.md Rule 2)."""
+	req = urllib.request.Request(f"{API}/{flow_id}", json.dumps({"status": "queued"}).encode(),
+		{"Content-Type": "application/json"}, method="PATCH")
+	ctx = ssl.create_default_context()
+	ctx.check_hostname = False
+	ctx.verify_mode = ssl.CERT_NONE
+	with urllib.request.urlopen(req, context=ctx) as r:
+		r.read()
 
 
 def main() -> None:
@@ -145,8 +167,9 @@ def main() -> None:
 	ap.add_argument("--post", action="store_true")
 	ap.add_argument("--arm", action="append", choices=sorted(ARMS), help=f"default {list(DEFAULT_ARMS)}")
 	ap.add_argument("--quiet", action="store_true", help="validation lines only, no bodies")
+	ap.add_argument("--pair", action="append", default=[], help="SEED=SOURCE:GW, e.g. 20426=7684:7693 (only these seeds)")
 	a = ap.parse_args()
-	out = bodies(tuple(a.arm or DEFAULT_ARMS), a.post)
+	out = bodies(tuple(a.arm or DEFAULT_ARMS), a.post, add_pairs(a.pair))
 	results = [validate(*x) for x in out]  # every body validated before anything is posted
 	if len({b["name"] for b, _, _ in out}) != len(out):
 		raise SystemExit("duplicate body names")
@@ -161,9 +184,10 @@ def main() -> None:
 				continue
 			r = post(b)
 			n = db_experiments(r.get("id"))  # the POST response carries no experiments list: count in the DB
-			print(f"POSTED {r.get('id')} {b['name']} experiments={n}")
 			if n != 1:
 				raise SystemExit(f"flow {r.get('id')} has {n} experiments (expected 1) - STOP")
+			queue(r.get("id"))
+			print(f"POSTED {r.get('id')} {b['name']} experiments={n} queued")
 	print(f"\n{len(out)} bodies, {len(results)} validated, {'POSTED' if a.post else 'DRY RUN (nothing posted)'}")
 
 
