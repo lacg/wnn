@@ -57,7 +57,11 @@ def seen(monkeypatch):
 	scored = []
 	table = {}
 
-	def fake_holdout(args, ec, spec, genome, final_population, vs, train, stage_label=""):
+	def fake_holdout(args, ec, spec, genome, final_population, vs, train, stage_label="",
+	                 episode_sink=None):
+		# --select-tail (b9d59a75, ABI 48) added `episode_sink`; with the tail off
+		# (these args never set it) the selector must pass None = the pre-tail call.
+		assert episode_sink is None, "tail off must leave the scorer call unchanged"
 		scored.append(genome.name)
 		return table.get(genome.name, _metric(2.0, 2.0))
 
@@ -67,7 +71,9 @@ def seen(monkeypatch):
 
 
 def _run(entries, args, holdouts=None):
-	seeds = SimpleNamespace(val=1000, train=7)
+	# `test` is part of the seed-set contract since --val-units (d8389ca8): the val
+	# units are checked disjoint from the train AND test seeds (wnn.control.val_units).
+	seeds = SimpleNamespace(val=1000, train=7, test=11)
 	return P._select_headline_stage(args, None, seeds, entries, holdouts or {})
 
 
