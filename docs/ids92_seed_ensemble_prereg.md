@@ -1,9 +1,9 @@
 # IDS-92: fixed-rule seed ensemble of the AB models (unswr), preregistration
 
-Status: **DRAFT** (03/12/2026 ~19:30 EST). Plane story IDS-92. Nothing is deployed or posted. No multi-member
-TEST number exists: the only ensemble-path TEST rows computed so far are the 1-member identity checks (GW 7669 and
-AB 7675 alone reproduce their stored rows), which are the members' own published cells. Luiz freezes this document
-with the commit that replaces DRAFT with FROZEN; after that, every change goes in a dated amendment at the end.
+Status: **FROZEN** (Luiz 03/12/2026 ~21:30 EST; drafted ~19:30 EST). Plane story IDS-92. At freeze time nothing is
+deployed or posted. No multi-member TEST number exists: the only ensemble-path TEST rows computed so far are the
+1-member identity checks (GW 7669 and AB 7675 alone reproduce their stored rows), which are the members' own
+published cells. Every change from here goes in a dated amendment at the end.
 
 Origin: docs/ids90_gap_options.md §2 lever 2. Code: branch `ids-ensemble` (worktree ~/wnn-ids-ensemble,
 327a1064), deploy note docs/ids90_ensemble_deploy.md on that branch. Build approved by Luiz 03/12 ~15:00 EST ("not
@@ -111,11 +111,12 @@ done.
   decides", not NOT ADOPT.
 - A gain with ΔFPR > 0 is reported as a Pareto move ("F1 +x at FPR +y"), never "better on FPR".
 
-**Verdict.**
-- **After E1 (n = 1 set).** Positive + F1–F3 + ΔAcc ≥ 0 → **EXTEND-eligible** (E2 flies as planned). Otherwise
-  **NOT ADOPT** (E2 is still scored as information when its members exist, since it is ~3 min, but it cannot
-  revive the lever), except "Luiz decides" when the only failures are ΔAcc < 0 or an F3 breach. No ADOPT on one
-  set: one ensemble is one draw.
+**Verdict.** (§9.1 as frozen: E1 and E2 BOTH fly regardless of E1's result; E1 alone never stops or adopts the
+lever. The rules below are the pre-registered READING; Luiz decides with both sets' data in hand, and the full
+31-subset data of both sets also serves the analysis of what happened and how to improve it.)
+- **After E1 (n = 1 set), reading only.** Positive + F1–F3 + ΔAcc ≥ 0 → **EXTEND-eligible**; otherwise read as **NOT ADOPT-direction**
+  (except "Luiz decides" when the only failures are ΔAcc < 0 or an F3 breach). Either way E2 flies when its
+  members exist. No ADOPT on one set: one ensemble is one draw.
 - **After E2 (n = 2 independent sets).** **ADOPT** = both sets positive, F1–F3 met on both, mean ΔAcc ≥ 0. "Luiz
   decides" as above. **NOT ADOPT** otherwise. Under no effect, 2/2 positive happens 1/4 of the time; this is a
   direction read, accepted because the prior evidence (IDS-62, 3/3 positive) is consistent and the lever has no
@@ -151,7 +152,16 @@ subset's τ. TEST is read once per set. The members' own TEST cells are already 
 comparator, not a selection input. E2's members are chosen by the same rule on seeds no IDS-89 lever was designed
 on.
 
-## 9. Open items for Luiz
+## 9. Open items for Luiz — RESOLVED at freeze (Luiz 03/12 ~21:15–21:30 EST)
+
+- **9.1 → both sets fly regardless** ("let's do e1 and e2 regardless and we decide with the data at hand then and
+  also we have data to analyze what happened and how to improve it"). §5 amended in place before the freeze.
+- **9.2 → YES**, GW sets as information only.
+- **9.3 → option (a)**: swap at the 7684 → 7685 boundary, then post E1 (+ GW set) before GW26/AB26/H27.
+- **9.4 → DEFERRED** to the E2 read ("maybe we'll discuss when the time arrives"). Until then §5's default
+  stands: ensemble beside the single-model AB row, never replacing it.
+
+Original wording, kept for the record:
 
 1. **Decision rule**: E1 → EXTEND only, ADOPT needs E2 (recommended), or a "Luiz decides" read on E1 alone.
 2. **GW sets as information** (recommended, ~3 min each), or AB only.
