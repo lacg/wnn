@@ -102,7 +102,8 @@ class EnsemblePhase:
 			summary = dict(self._s.provenance(), members=[m.provenance() for m in self._members],
 				subsets=len(EnsembleScorer.subsets(len(self._members))))
 			self._tracker.update_experiment_extra_metrics(experiment_id, {"ensemble": summary})
-			self._tracker.update_experiment_status(experiment_id, "completed")
+			from wnn.ram.experiments.tracker import TrackerStatus
+			self._tracker.update_experiment_status(experiment_id, TrackerStatus.COMPLETED)
 
 	def _result(self, name: str, head: dict, elapsed: float):
 		"""The all-members subset as the phase result (the flow's 'final' line; no genome)."""

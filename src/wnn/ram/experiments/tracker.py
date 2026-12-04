@@ -412,7 +412,9 @@ class SqliteTracker(ExperimentTracker):
 
     def update_flow_status(self, flow_id: int, status: TrackerStatus) -> None:
         from wnn.ram.experiments.data_layer import FlowStatus
-        self._db.update_flow_status(flow_id, FlowStatus(status.value))
+        # TrackerStatus is a str enum: TrackerStatus(x) accepts the member or its value ("completed"),
+        # so a caller passing the plain string no longer raises (IDS-92 7691/7692 failed on .value).
+        self._db.update_flow_status(flow_id, FlowStatus(TrackerStatus(status).value))
 
     def create_pending_experiment(
         self,
@@ -490,7 +492,7 @@ class SqliteTracker(ExperimentTracker):
         status: TrackerStatus,
     ) -> None:
         from wnn.ram.experiments.data_layer import ExperimentStatus
-        self._db.update_experiment_status(experiment_id, ExperimentStatus(status.value))
+        self._db.update_experiment_status(experiment_id, ExperimentStatus(TrackerStatus(status).value))
 
     def update_experiment_progress(
         self,
