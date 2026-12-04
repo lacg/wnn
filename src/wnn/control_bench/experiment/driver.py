@@ -66,6 +66,14 @@ class ExperimentDriver:
 		env.pop("TRACK_UNITS", None)   # never a smoke unit cap in a driver
 		return {**env, **dict(extra)}
 
+	def train_env(self) -> dict:
+		"""phased_ga's env: the GPU scorer, as every flown parent had (the old queue scripts never set
+		WNN_CONTROLLER_GPU_EVAL). --select-tail needs it: the per-episode rows are GPU-scorer only. The CPU
+		setting in child_env() is for the post-run scorers alone."""
+		env = self.child_env()
+		env.pop("WNN_CONTROLLER_GPU_EVAL", None)
+		return env
+
 	def log(self, msg: str) -> None:
 		line = f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {msg}"
 		if not self.dry:
@@ -187,7 +195,7 @@ class ExperimentDriver:
 		out = self.P.run_out(tag)
 		with open(out, "w") as f:
 			rc = subprocess.run(["nice", "-n", str(self.spec.nice), "/usr/bin/time", "-l", self.P.python, "-u", "-m",
-			                     "wnn.control.phased_ga"] + toks, cwd=str(self.P.repo), env=self.child_env(),
+			                     "wnn.control.phased_ga"] + toks, cwd=str(self.P.repo), env=self.train_env(),
 			                    stdout=f, stderr=subprocess.STDOUT).returncode
 		self.log(f"END {tag} rc={rc} maxrss={rss_of(out)} wall={wall_of(out)} [{self.spec.end_note}] {row(out)}")
 		return rc

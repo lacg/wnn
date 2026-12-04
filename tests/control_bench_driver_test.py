@@ -131,3 +131,20 @@ if __name__ == "__main__":
 		if name.startswith("test_"):
 			fn()
 			print(f"✓ {name}")
+
+
+def test_train_env_keeps_the_gpu_scorer():
+	"""04/12: child_env forced WNN_CONTROLLER_GPU_EVAL=0 onto phased_ga too -> --select-tail RuntimeError at the
+	headline select (per-episode rows are GPU-scorer only). Training gets the GPU scorer, the scorers keep CPU."""
+	import os
+	from wnn.control_bench.experiment.driver import ExperimentDriver
+	with tempfile.TemporaryDirectory() as td:
+		os.environ["WNN_CTRL_REGISTRY"] = str(Path(td) / "runs.jsonl")
+		os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"   # even an inherited CPU setting must not reach training
+		try:
+			d = ExperimentDriver(load(str(ROOT / "experiments" / "controller" / "ctrl109.toml")), dry=True)
+			assert d.child_env()["WNN_CONTROLLER_GPU_EVAL"] == "0"
+			assert "WNN_CONTROLLER_GPU_EVAL" not in d.train_env()
+		finally:
+			os.environ.pop("WNN_CTRL_REGISTRY", None)
+			os.environ.pop("WNN_CONTROLLER_GPU_EVAL", None)
