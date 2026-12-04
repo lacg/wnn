@@ -6,9 +6,9 @@ flown argv + --alt-integral pole3) could not even resolve. Asserted here on TR s
   * the argv resolves, the sensor and the integrator both reach their kwargs;
   * the row-B probe fixture fields (scripts/ctrl_indi_val_fixture._fields) carry alt_integral
     when on and nothing when off (an absent key = off, the ABI-79 fixture);
-  * the facade expects ABI 80.
+  * the facade expects ABI >= 80 and the installed wheel matches it.
 
-Needs a controller wheel with ABI 80 on PYTHONPATH (e.g. an unpacked wheel) and this checkout's
+Needs a controller wheel with this tree's ABI (>= 80) on PYTHONPATH (e.g. an unpacked wheel) and this checkout's
 src/. TR s1's .out is read from logs/controller/ctrl48/ (or $CTRL103_TR_OUT); skipped if absent.
 Run: python tests/ctrl103_alt_integral_sensor_test.py   (or pytest)
 """
@@ -56,8 +56,12 @@ def test_row_b_fixture_fields_carry_alt_integral():
 
 
 def test_facade_expects_abi80():
+	"""The composition landed in ABI 80; later bumps (81 = 9903bc2b, ...) keep it. Pinning
+	`== 80` went stale at the first bump — the contract is the repo convention of
+	controller_ctrl89/92_flag_off: this tree's wheel is the ABI its facade expects, and
+	that ABI is at least the one that introduced the feature."""
 	from wnn.control import _accel
-	assert _accel.EXPECTED_ABI == 80
+	assert int(_accel.require_accel().ABI_VERSION) == int(_accel.EXPECTED_ABI) >= 80, (_accel.EXPECTED_ABI,)
 
 
 if __name__ == "__main__":

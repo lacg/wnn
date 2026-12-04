@@ -4,8 +4,8 @@
 Pinned: default 0 = the pre-amendment token, payload and calculator; > 0 adds the cost column
 (changes the ranking when only mean_mid_error_deg differs), refuses a missing value, stays out
 of the stage-select calculator, prints on the report row only when present, and is in the
-params registry; the facade expects ABI 60.
-Needs the installed ram_controller at ABI 60. No GPU, no sim.
+params registry; the facade expects ABI >= 60.
+Needs the installed ram_controller at this tree's ABI (>= 60). No GPU, no sim.
 """
 from dataclasses import asdict, replace
 
@@ -26,7 +26,9 @@ def test_params_registry_and_facade_abi():
 	from wnn.control import _accel
 	from wnn.ram.experiments.params import KNOWN_PARAMS
 	assert "controller_refine_w_mid" in KNOWN_PARAMS
-	assert _accel.EXPECTED_ABI == 60 and _accel.ABI_VERSION == 60
+	# The mid-window row landed in ABI 60 (later bumps keep it: 61 = 4e49f5c7, ...). Repo
+	# convention (controller_ctrl89/92_flag_off): wheel == this tree's facade >= the feature ABI.
+	assert int(_accel.ABI_VERSION) == int(_accel.EXPECTED_ABI) >= 60, (_accel.EXPECTED_ABI,)
 
 
 # ---- --refine-w-mid ---------------------------------------------------------------------
