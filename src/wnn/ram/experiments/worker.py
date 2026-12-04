@@ -1003,6 +1003,8 @@ class FlowWorker:
         from wnn.ram.experiments.ids_param_resolution import check_graft_phase
         from wnn.accel import installed_abi as _installed_abi
         check_graft_phase(params, [e.get("phase_type", "") for e in experiments], _installed_abi())
+        # IDS-90: ensemble phase refusals + its members, loaded (read-only) before any dataset.
+        ensemble_phase = self._ensemble_phase(params, [e.get("phase_type", "") for e in experiments])
 
         # Get context size from params or use default
         context_size = params.get("context_size", self.context_size)
@@ -1061,7 +1063,19 @@ class FlowWorker:
             s1_route_evaluator=ids_s1_route_evaluator,
         )
         flow.graft_source = self._graft_source(params)
+        flow.ensemble_phase = ensemble_phase
         return flow
+
+    def _ensemble_phase(self, params: dict, phase_types: list):
+        """IDS-90 ensemble_member_flows: the fixed members (read-only), or None without the phase."""
+        from wnn.ram.experiments.ensemble_settings import EnsembleSettings
+        s = EnsembleSettings.check_phase(params, phase_types)
+        if s is None:
+            return None
+        from wnn.ram.experiments.ensemble_member_loader import EnsembleMemberLoader
+        from wnn.ram.experiments.ensemble_phase import EnsemblePhase
+        members = EnsembleMemberLoader(self.client, self.checkpoint_base_dir, self._log).select(s, params)
+        return EnsemblePhase(s, members, self.client, self.tracker, self._log)
 
     def _graft_source(self, params: dict):
         """IDS-86 ids_graft_source_flow: the completed source flow's GA winners, read-only."""
@@ -1412,6 +1426,12 @@ class FlowWorker:
                     optimize_neurons = False
                     optimize_bits = False
                     optimize_connections = False
+                elif phase_type == "ensemble":
+                    # IDS-90 fixed-rule ensemble: eval-only, members = completed flows' best_f1.
+                    experiment_type = ExperimentType.ENSEMBLE
+                    optimize_neurons = False
+                    optimize_bits = False
+                    optimize_connections = False
                 elif phase_type in genesis_modes:
                     experiment_type = ExperimentType.LAMARCKIAN
                     genesis_mode = phase_type
@@ -1434,6 +1454,7 @@ class FlowWorker:
                     "grid_search": ExperimentType.GRID_SEARCH,
                     "lambda_sweep": ExperimentType.LAMBDA_SWEEP,
                     "graft": ExperimentType.GRAFT,
+                    "ensemble": ExperimentType.ENSEMBLE,
                 }
                 if raw_type in genesis_modes:
                     experiment_type = ExperimentType.LAMARCKIAN

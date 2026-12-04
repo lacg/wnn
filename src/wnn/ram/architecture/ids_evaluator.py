@@ -1032,7 +1032,6 @@ class IDSEvaluator(BaseEvaluator):
 				'per_class',    # {class_name: {precision, recall, f1, support}}
 			}}}
 		"""
-		import math
 		if self._streaming_mode:
 			num_classes, mode_results, raw_footprint = self._evaluate_multiclass_streaming(genome)
 		else:
@@ -1041,6 +1040,31 @@ class IDSEvaluator(BaseEvaluator):
 				bits_flat, neurons_flat, connections_flat,
 				self._empty_value, self._neuron_sample_rate, 0,
 			)
+		modes, val_partition = self._multiclass_modes_dict(num_classes, mode_results)
+		return {'num_classes': num_classes, 'footprint': Footprint.from_tuple(raw_footprint), 'modes': modes,
+			'val_partition': val_partition}
+
+	def decode_multiclass_scores(self, test, train, val, y_test, y_train, y_val) -> dict:
+		"""Decode EXTERNAL K-vector scores (e.g. a fixed-rule ensemble's mean) with the same
+		Rust decode (`multiclass_modes_from_scores`) and the same dict as
+		evaluate_multiclass_at_thresholds — minus the footprint (no single trained memory).
+		Arrays are [n, K]; val/y_val None = no VAL partition (no val: modes)."""
+		from wnn.accel import require_accel
+		flat = lambda a: np.asarray(a, dtype=np.float64).ravel().tolist()
+		labels = lambda y: np.asarray(y, dtype=np.int64).tolist()
+		num_classes, mode_results = require_accel().multiclass_modes_from_scores(
+			flat(test), labels(y_test), flat(train), labels(y_train),
+			int(np.asarray(test).shape[1]), int(self._normal_class),
+			val_scores=None if val is None else flat(val),
+			val_labels=None if val is None else labels(y_val),
+		)
+		modes, val_partition = self._multiclass_modes_dict(num_classes, mode_results)
+		return {'num_classes': num_classes, 'modes': modes, 'val_partition': val_partition}
+
+	def _multiclass_modes_dict(self, num_classes: int, mode_results) -> tuple[dict, dict]:
+		"""Rust mode tuples -> ({TEST mode: entry}, {VAL mode: entry}) (shared by the
+		trained-genome and the external-scores decodes)."""
+		import math
 		if self._class_names and len(self._class_names) == num_classes:
 			names = list(self._class_names)
 		else:
@@ -1078,8 +1102,7 @@ class IDSEvaluator(BaseEvaluator):
 				val_partition[mode[len(VAL_MODE_PREFIX):]] = entry
 			else:
 				modes[mode] = entry
-		return {'num_classes': num_classes, 'footprint': Footprint.from_tuple(raw_footprint), 'modes': modes,
-			'val_partition': val_partition}
+		return modes, val_partition
 
 	def evaluate_batch_full(
 		self,
