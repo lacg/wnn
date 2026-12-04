@@ -116,6 +116,12 @@ MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574 (= WNN 4 B/key size)")
 	# all-in ranges (HP grid selected on VAL). Ids mlp<arm>cap_sN / mlp<arm>dr_sN (ctrl84/mlp_ids.py).
 	("acap", "MLP (a) capped"), ("bcap", "MLP (b) capped"), ("ccap", "MLP (c) capped"),
 	("adr", "MLP (a) DR"), ("bdr", "MLP (b) DR"), ("cdr", "MLP (c) DR"))
+# CTRL-108 (Luiz 03/12: the MLP is a classical rival in the current tables, not "later"): the MLP baseline PAIRED with a
+# sensor-trained base (ctrl84/mlp_ids.py PAIRS), DAgger-trained under that run's own argv (sensor, tracking reference +
+# rows, training conditions verbatim). Ids mlp<pair><arm>_s<N>. Shown in the --pos-sensor all-in read (rivals block) and
+# in the track read (replacing the 'MLP (later)' slot). (c) = equal memory to the paired TR winners' compact pef64 size.
+POS_MLP_ARMS = (("trc", "MLP (c) 2×526 (= TR compact size)"),)
+TRACK_MLP_ARMS = (("mlptrc", "MLP (c) 2×526 (paired TR)"),)
 
 
 def floor_to(x: float, digits: int) -> float:
@@ -516,8 +522,10 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 	nref = len(rows)
 	rows += [[lab] + summary_cells(per_arm[i]) for i, (lab, _) in enumerate(arms)]
 	rows += [single_summary(lab, by_k.get(k)) for k, lab in RIVAL_ROWS]
-	if not a.pos_sensor:  # no MLP is scored under a position sensor
-		rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in MLP_ARMS]
+	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
+	# trained under that sensor (paired with a sensor-trained base)
+	mlp_arms = POS_MLP_ARMS if a.pos_sensor else MLP_ARMS
+	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in mlp_arms]
 	print(experiment_header(a.experiment, horizon, a.pos_sensor))
 	print("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; cells, min = tie-breakers")
 	print(render_plain(h, rows, seps=(nref, nref + len(arms))))
@@ -638,7 +646,7 @@ def _track_all_seeds(sfx: str, rivals: set) -> list:
 		for p in TRACK_DATA.glob(f"*__track_{sfx}_fig8_T*.json"):
 			k = p.name.split("__")[0]
 			m = re.match(r"^.*_s(\d+)$", k)
-			if k not in rivals and m:
+			if k not in rivals and not _is_track_mlp(k) and m:
 				seeds.add(int(m.group(1)))
 	return sorted(seeds) or [1, 2, 3]
 
@@ -648,10 +656,24 @@ TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)")
 
 
+def _is_track_mlp(k: str) -> bool:
+	"""A CTRL-108 MLP track cache (its own row at the bottom, never a WNN arm)."""
+	return any(k.startswith(pre + "_s") for pre, _ in TRACK_MLP_ARMS)
+
+
+def _track_mlp_rows(a, sfx: str, t: float, seeds: list) -> list:
+	"""CTRL-108: one row per paired MLP arm, the same mean / per-seed layout as a WNN arm (seeds = the WNN arms' pool)."""
+	rows = []
+	for pre, lab in TRACK_MLP_ARMS:
+		per_seed = {s: _track_cache(f"{pre}_s{s}", sfx, t) for s in seeds}
+		rows.append((_track_seed_row if a.track_seeds else _track_mean_row)(lab, per_seed, seeds))
+	return rows
+
+
 def _track_wnn_arms(sfx: str, t: float, rivals: set) -> tuple[dict, list]:
 	"""label -> {seed: cache} for every WNN arm scored at this T, plus the labels in display order."""
 	wnn = sorted(p for p in list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
-	             if p.name.split("__")[0] not in rivals) if TRACK_DATA.exists() else []
+	             if p.name.split("__")[0] not in rivals and not _is_track_mlp(p.name.split("__")[0])) if TRACK_DATA.exists() else []
 	arms = {}
 	for p in wnn:
 		lab, seed = _track_arm(p.name.split("__")[0])
@@ -674,7 +696,7 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 	for ai in ("pole3", "pi"):
 		rows += [one(k, f"{sfx}+ai-{ai}", f"{TRACK_SHORT.get(k, lab)} +{ai}") for k, lab in TRACK_RIVALS
 		         if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
-	rows.append(["MLP (later)"] + ["–"] * len(TRACK_COLS))
+	rows += _track_mlp_rows(a, sfx, t, seeds)
 	return rows, seeds
 
 

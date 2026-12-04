@@ -12,7 +12,10 @@ scorer call carries `track` + `track_out` (the 7-float per-episode sink), aggreg
 
 controller = a cells.py id (WNN arm / sN, the T0 control = the hold-trained base re-scored here) | mpcofA | pid |
              lqi | mpcofB (row B: the cargo probe rival_probe_tests::test_units_rival_rows_track, rows A / B /
-             B88 = CTRL-88 TUNED — the comparator).
+             B88 = CTRL-88 TUNED — the comparator) | an MLP id of ctrl84/mlp_ids.py (CTRL-108, e.g. mlptrc_sN: the
+             VAL-selected head flown on its paired WNN's run — argv, plant, episodes, spec, thresholds, tracking-reference
+             law and clamp — through the SAME scorer call, ControllerEvaluator.score_mlp; summary tag None, paired = the
+             WNN tag).
 Every row flies the Amendment-1 tracking law where it has a law (teacher / MPCOF rows / LQI: a_ref(t+0.15) +
 k_d·v_ref(t+0.15), k_d = the airframe constant; the PID row here is the DERIVED-outer diagnostic — the firmware
 position PID is Phase B). The D5 clamp is 40° for G5 and the rivals (Amendment 2: G5 and every tracking law use
@@ -84,7 +87,9 @@ class SinkCall:
 		setattr(self.cap.A, self.cap.name, self.cap.real)
 
 
-def score_wnn(k, cell, t, laps, clamp=None):
+def score_wnn(k, cell, t, laps, clamp=None, mlp=None):
+	"""mlp (CTRL-108): an MlpPayload; k is then the paired WNN id whose run supplies everything, and the scored
+	controller is that head on the same spec (ev.score_mlp) — the WNN path otherwise unchanged."""
 	import score_cell as S
 	from wnn.control.phased_ga import _test_thresholds, _rg_config, _ctl_load
 	from wnn.control.evaluator import ControllerEvaluator
@@ -104,7 +109,7 @@ def score_wnn(k, cell, t, laps, clamp=None):
 			ev = ControllerEvaluator(spec, num_eval_episodes=S.pool_episodes(a, cell), seed=unit, episode_config=ec,
 			                         thresholds=thr, rg_config=_rg_config(a, ec, unit), max_train_workers=1,
 			                         num_eval_folds=a.num_eval_folds, max_eval_workers_gpu=False)
-			m = ev.score_genomes([genome])[0]
+			m = ev.score_genomes([genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
 		finally:
 			call.restore()
 		units.append(_unit_sink(call, unit, a.test_episodes, steps))
@@ -192,9 +197,11 @@ def summary(k, tag, cell, t, units, metrics, laps):
 
 def score(k, cell, t, laps, clamp=None, ai="off"):
 	import cells as C
-	if clamp is not None and not C.is_wnn(k):
+	from score_cell import M   # ctrl84/mlp_ids.py (CTRL-108: the MLP baseline as a scorable kind here too)
+	student = C.is_wnn(k) or M.is_mlp(k)   # flies the paired spec's own tilt-reference law (WNN, or an MLP head on it)
+	if clamp is not None and not student:
 		sys.exit(f"--track-tilt-clamp-deg is a WNN (student tilt law) override; {k} already flies the {TILT_DEG:g}° clamp")
-	if ai != "off" and C.is_wnn(k):
+	if ai != "off" and student:
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
 	out = base(k, cell, t, clamp, ai) + ".json"
 	if os.path.exists(out):
@@ -206,6 +213,12 @@ def score(k, cell, t, laps, clamp=None, ai="off"):
 		         **rows["B88"], rows=rows, gate=_gate_row_a(cell, t, rows["A"], ai), abi=int(__import__("ram_controller").ABI_VERSION))
 		if ai != "off":
 			s["alt_integral"] = ai
+	elif M.is_mlp(k):
+		from wnn.control.mlp_payload import MlpPayload
+		tag, units, metrics, prov = score_wnn(M.base_id(k), cell, t, laps, clamp, mlp=MlpPayload.load(M.payload_path(k)))
+		s = summary(k, None, cell, t, units, metrics, laps)
+		s["paired"], s["mlp_payload"] = tag, M.payload_path(k)
+		s["student_tilt_clamp"] = prov or "paired genome's own (the MLP head flies the paired spec's tilt-reference law)"
 	else:
 		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp) if C.is_wnn(k) else score_rival(k, cell, t, laps, ai)
 		s = summary(k, tag, cell, t, units, metrics, laps)
