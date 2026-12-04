@@ -851,7 +851,8 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 # CTRL-114 (two blocks): LITERATURE = track-fail % (= 100 − succ %), RMSExy / MEDxy over the successful episodes, tilt °
 # (succ); OURS = err° / steady° (geodesic incl. heading vs the teacher's tracking law, every episode). succ % and the fails
 # count were the same number as track-fail % (§1d); --track-split keeps every column.
-TRACK_MERGED_COLS = (("LIT track-fail %", 8), ("LIT RMSExy m", 2), ("LIT MEDxy m", 3), ("LIT tilt °", 9),
+# Luiz 04/12: succ % (the original column, MPCOF ~100) is back, first; track-fail % = 100 - succ % sits beside it.
+TRACK_MERGED_COLS = (("LIT succ %", 0), ("LIT track-fail %", 8), ("LIT RMSExy m", 2), ("LIT MEDxy m", 3), ("LIT tilt °", 9),
 	("OURS err °", 5), ("OURS steady °", 6))
 
 
@@ -911,6 +912,9 @@ def main_track(a):
 		print(render_box(["controller"] + [c[4:] for c, _ in TRACK_MERGED_COLS[:nlit]], [r[:1 + nlit] for r in merged], []))
 		print("OURS (strict) block")
 		print(render_box(["controller"] + [c[5:] for c, _ in TRACK_MERGED_COLS[nlit:]], [r[:1] + r[1 + nlit:] for r in merged], []))
+	print("succ % = the share of episodes that flew the whole figure-8 without ever drifting more than 1 m off the line "
+		"(higher = better, MPCOF ~100). track-fail % = the rest, the episodes that did drift > 1 m or crashed "
+		"(lower = better). They always add up to 100.")
 	print("LIT (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the track (> 1 m from the reference at any "
 		"step, D7) or sim diverged — on this read it equals the old fails count (a pre-CTRL-110 cache shows fails); RMSExy / "
 		"MEDxy / tilt° (roll/pitch only, heading ignored) over the episodes that did NOT track-fail; tilt '?' = the track "
