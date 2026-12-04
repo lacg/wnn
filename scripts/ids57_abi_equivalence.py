@@ -560,7 +560,14 @@ def mode_differences(stored: dict, fresh: dict) -> list[str]:
 	return diffs
 
 
+def decode_modes(meta: dict) -> dict:
+	"""The decode-mode entries of a threshold_metadata dict. Stored rows also carry metadata
+	(e.g. Protocol-v2 'val_partition') that is not a mode and has no confusion matrix (WNN-9)."""
+	return {k: v for k, v in meta.items() if isinstance(v, dict) and "confusion" in v}
+
+
 def compare_modes(stored: dict, fresh: dict) -> dict:
+	stored, fresh = decode_modes(stored), decode_modes(fresh)
 	missing = sorted(set(stored) - set(fresh))
 	diffs = {mode: mode_differences(stored[mode], fresh[mode]) for mode in sorted(stored) if mode in fresh}
 	diffs = {mode: d for mode, d in diffs.items() if d}

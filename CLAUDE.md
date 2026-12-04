@@ -653,6 +653,7 @@ cd "/Users/lacg/Library/Mobile Documents/com~apple~CloudDocs/Studies/research/wn
 ```
 
 **Important:**
+- 📌 **Toolchain pinned to Rust 1.100.1** by the root `rust-toolchain.toml` (+ `dashboard/rust-toolchain.toml`, CI workflows) since 04/12/2026 (WNN-9): macOS 27's Xcode linker (ld-27106) + Rust 1.93 emitted a sqlx-macros dylib dyld rejects. Bump deliberately, with the wheel determinism gates (controller re-score bit-identical, `scripts/ids57_abi_equivalence.py`).
 - ❌ **Never use `cargo build`** - it will fail with Python linking errors (`cargo check --workspace` is fine for type-checking without linking)
 - ✅ **Rust tests need `--no-default-features`** (04/08/2026). `extension-module` tells
   pyo3 not to link libpython — required for the cdylib, fatal for a test binary. It is
