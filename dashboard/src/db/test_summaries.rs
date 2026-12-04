@@ -249,6 +249,8 @@ fn parse_genome_test_type(s: &str) -> GenomeTestType
 		"best_fitness" => GenomeTestType::BestFitness,
 		"best_overall_ce" => GenomeTestType::BestOverallCe,
 		"best_overall_acc" => GenomeTestType::BestOverallAcc,
+		// IDS-90: 'ens_m<m>_<flows>' subset rows — never shown as a single model's best_ce
+		e if e.starts_with("ens_") => GenomeTestType::Ensemble,
 		_ => GenomeTestType::BestCe,
 	}
 }
@@ -526,5 +528,22 @@ mod cache_scope_tests
 		assert!(CacheScope::from_parts(Some("k"), None).is_none());
 		assert!(CacheScope::from_parts(None, Some(14)).is_none());
 		assert!(CacheScope::from_parts(Some(""), Some(14)).is_none());
+	}
+}
+
+#[cfg(test)]
+mod ensemble_genome_type_tests
+{
+	use super::*;
+
+	#[test]
+	fn ensemble_subset_rows_parse_as_ensemble_not_best_ce()
+	{
+		assert_eq!(parse_genome_test_type("ens_m3_7675-7679-7683"), GenomeTestType::Ensemble);
+		assert_eq!(parse_genome_test_type("best_f1"), GenomeTestType::BestF1);
+		assert_eq!(
+			serde_json::to_value(GenomeTestType::Ensemble).unwrap(),
+			serde_json::json!("ensemble")
+		);
 	}
 }

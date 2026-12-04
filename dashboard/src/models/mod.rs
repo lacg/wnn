@@ -209,6 +209,8 @@ pub enum ExperimentType
 	LambdaSweep,
 	/// IDS focused-graft phase (post-GA, K-fold TRAIN search; Python ExperimentType.GRAFT = 8)
 	Graft,
+	/// IDS fixed-rule ensemble of completed flows (eval-only; Python ExperimentType.ENSEMBLE = 9)
+	Ensemble,
 }
 
 // =============================================================================
@@ -476,6 +478,8 @@ pub enum GenomeTestType
 	BestFitness,
 	BestOverallCe,
 	BestOverallAcc,
+	/// IDS-90 ensemble subset row (stored genome_type 'ens_m<m>_<flows>'; never a single model)
+	Ensemble,
 }
 
 /// Full-dataset test result for a single genome at a checkpoint

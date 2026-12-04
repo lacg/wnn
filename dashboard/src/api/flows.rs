@@ -390,6 +390,7 @@ pub(crate) async fn add_experiment_to_flow(
 			ExperimentType::GridSearch => "grid_search".to_string(),
 			ExperimentType::LambdaSweep => "lambda_sweep".to_string(),
 			ExperimentType::Graft => "graft".to_string(),
+			ExperimentType::Ensemble => "ensemble".to_string(),
 			_ =>
 			{
 				let exp_type = match exp_spec.experiment_type
@@ -399,10 +400,10 @@ pub(crate) async fn add_experiment_to_flow(
 					ExperimentType::Neurogenesis => "neurogenesis",
 					ExperimentType::Synaptogenesis => "synaptogenesis",
 					ExperimentType::Axonogenesis => "axonogenesis",
-					ExperimentType::GridSearch | ExperimentType::LambdaSweep | ExperimentType::Graft =>
-					{
-						unreachable!()
-					}
+					ExperimentType::GridSearch
+					| ExperimentType::LambdaSweep
+					| ExperimentType::Graft
+					| ExperimentType::Ensemble => unreachable!(),
 				};
 				format!("{}_{}", exp_type, opt_target)
 			}
@@ -419,9 +420,12 @@ pub(crate) async fn add_experiment_to_flow(
 		.or_else(|| {
 			match exp_spec.experiment_type
 			{
-				ExperimentType::GridSearch | ExperimentType::LambdaSweep | ExperimentType::Graft =>
+				ExperimentType::GridSearch
+				| ExperimentType::LambdaSweep
+				| ExperimentType::Graft
+				| ExperimentType::Ensemble =>
 				{
-					Some(1) // Grid search / lambda sweep / graft is a single step
+					Some(1) // Grid search / lambda sweep / graft / ensemble is a single step
 				}
 				ExperimentType::Ga => flow
 					.config
@@ -641,6 +645,25 @@ mod graft_phase_tests
 		assert_eq!(exps[2].max_iterations, Some(1));
 	}
 
+	/// IDS-90: a one-phase ensemble flow; experiment_type "ensemble" derives phase_type
+	/// "ensemble", one step.
+	#[tokio::test]
+	async fn ensemble_experiment_type_derives_phase_type()
+	{
+		let state = test_state("ensemble").await;
+		let body = serde_json::json!({
+			"name": "IDS90 ensemble GW r20421-25 k5",
+			"config": {"params": {"architecture_type": "ids", "seed": 20421,
+				"ensemble_member_flows": [7669, 7670, 7671, 7672, 7673], "ensemble_combine": "mean_score"}},
+			"experiments": [{"name": "Ensemble (fixed rule)", "experiment_type": "ensemble"}]
+		});
+		let id = post_flow(&state, body).await;
+		let exps = crate::db::queries::list_flow_experiments(&state.db, id).await.unwrap();
+		assert_eq!(exps.len(), 1);
+		assert_eq!(exps[0].phase_type.as_deref(), Some("ensemble"));
+		assert_eq!(exps[0].max_iterations, Some(1));
+	}
+
 	/// Mirrors duplicateFlow() in routes/flows/[id]/+page.svelte: phase_type
 	/// forwarded verbatim, experiment_type derived from it ('graft' -> 'graft'),
 	/// GA phases carry `generations`. The copy must keep the graft phase.
@@ -658,7 +681,7 @@ mod graft_phase_tests
 				let pt = e.phase_type.clone().unwrap_or_default();
 				let et = match pt.as_str()
 				{
-					"grid_search" | "lambda_sweep" | "graft" => pt.clone(),
+					"grid_search" | "lambda_sweep" | "graft" | "ensemble" => pt.clone(),
 					p if p.starts_with("ts") => "ts".to_string(),
 					_ => "ga".to_string(),
 				};
