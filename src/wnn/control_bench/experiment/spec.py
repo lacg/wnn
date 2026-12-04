@@ -131,5 +131,5 @@ def load(path: str) -> ExperimentSpec:
 		need_gb=float(e.get("need_gb", 10.0)), nice=int(e.get("nice", 5)), est_hours=float(e.get("est_hours", 1.0)),
 		end_note=e.get("end_note", "in-run TEST"),
 		require=tuple(d.get("invariants", {}).get("require", [])), forbid=tuple(d.get("invariants", {}).get("forbid", [])),
-		path=str(path))
+		path=str(Path(path).resolve()))   # absolute: spawn_scoring runs its child with cwd=/tmp
 

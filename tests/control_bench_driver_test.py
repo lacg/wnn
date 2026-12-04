@@ -148,3 +148,16 @@ def test_train_env_keeps_the_gpu_scorer():
 		finally:
 			os.environ.pop("WNN_CTRL_REGISTRY", None)
 			os.environ.pop("WNN_CONTROLLER_GPU_EVAL", None)
+
+
+def test_spec_path_is_absolute():
+	"""04/12: spawn_scoring runs `python -m ...experiment <spec.path> --score-run` with cwd=/tmp; a relative spec path
+	(the driver launched as `... experiments/controller/ctrl109.toml`) made every post-END scoring flow die on start."""
+	import os
+	old = os.getcwd()
+	try:
+		os.chdir(ROOT)
+		p = load("experiments/controller/ctrl109.toml").path
+	finally:
+		os.chdir(old)
+	assert os.path.isabs(p) and Path(p).exists()
