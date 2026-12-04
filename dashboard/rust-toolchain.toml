@@ -1,0 +1,4 @@
+[toolchain]
+# Pinned 04/12/2026 (IDS-92): Rust 1.93 + the macOS 27 Xcode linker (ld-27106) emit a sqlx-macros dylib
+# that dyld rejects ("mis-aligned LINKEDIT string pool"); 1.100.1 links cleanly. Bump deliberately.
+channel = "1.100.1"
