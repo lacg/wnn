@@ -199,6 +199,8 @@ mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollo
 mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
 #[cfg(test)]
 mod ctrl110_track_fail_tests; // CTRL-110 (ABI 84): TEST track-fail sink — flag-off, = D7 crash flags, hold
+#[cfg(test)]
+mod ctrl114_lit_tests; // CTRL-114 (ABI 84): literature block sums (tilt err; pos / tilt over successes) through both scorers
 mod stage1; // scope C stage 1 vertical-channel config (scorer parameter object) // Phase-0 N-rotor allocation substrate (not wired; docs/OVERACTUATED_RESIDUAL_DESIGN.md)
 
 // ABI 35: GPU-resident sn>0 bptt walk host (macOS/Metal only).
@@ -888,6 +890,10 @@ mod metal_controller;
 ///   its return carries the kind string ("relu" | "elu", "+ln"). Metal: no change — gpu_fits
 ///   REFUSES every non-ABI-83 head (CPU scorer only). WnnController: mlp_obs_dim,
 ///   mlp_obs_canonical, mlp_head_obs, mlp_last_input; the PPO env (ppo_env.rs, PpoEnvBatch).
+///   Still 84 (never released or installed): CTRL-110 opt-in `fail_out=` / `fail_m=` (TEST
+///   track-fail) and CTRL-114 opt-in `lit_out=` (literature block: tilt err, pos / tilt over the
+///   non-track-failed episodes; track_fail.rs) on score_controllers_cpu / score_classical_baseline.
+///   Measurement only, rows bit-identical; CPU scorers only (no Metal path).
 pub const ABI_VERSION: u32 = 84;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel

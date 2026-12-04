@@ -4255,6 +4255,9 @@ pub fn eval_ensemble_closed_loop(
 	// CTRL-110 (ABI 84), OPT-IN: a Python list => [lost, episodes] appended — the SAME track-fail
 	// verdict as score_controllers_cpu(fail_out=) (track_fail.rs). None (default) builds nothing.
 	fail_out = None, fail_m = crate::track_fail::TRACK_FAIL_M,
+	// CTRL-114 (ABI 84), OPT-IN: a Python list => the LIT_FLOATS literature sums appended — the SAME
+	// record as score_controllers_cpu(lit_out=) (track_fail.rs lit_flat). None (default) builds nothing.
+	lit_out = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4327,10 +4330,11 @@ pub fn score_classical_baseline(
 	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	fail_m: f64,
+	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?;
-	let mut tfail = fail_out.map(|_| crate::track_fail::TrackFailAcc::new(fail_m));
+	let mut tfail = (fail_out.is_some() || lit_out.is_some()).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
 	let mut probe = axis_out.map(|_| crate::rival_probe::RivalProbe::measure_only());
 	let mut eps: Option<Vec<[f64; 2]>> = episode_out.map(|_| Vec::new());
 	let mut tsink: Option<Vec<f64>> = track_out.map(|_| Vec::new());
@@ -4419,6 +4423,13 @@ pub fn score_classical_baseline(
 	if let (Some(list), Some(f)) = (fail_out, tfail.as_ref())
 	{
 		for x in f.flat()
+		{
+			list.append(x)?;
+		}
+	}
+	if let (Some(list), Some(f)) = (lit_out, tfail.as_ref())
+	{
+		for x in f.lit_flat()
 		{
 			list.append(x)?;
 		}
@@ -5211,6 +5222,11 @@ pub(crate) fn score_classical_baseline_core(
 			// G5: the same reference the WNN scorer uses (LEVEL = legacy call).
 			let err = att_ref.error(&sim) as f64;
 			ep_sum_err += err;
+			// CTRL-114: the tilt-only error on exactly err's steps (same reference). Measurement only.
+			if let Some(f) = track_fail.as_deref_mut()
+			{
+				f.tilt(att_ref.ref_quat(&sim), sim.quaternion());
+			}
 			if let Some(cfg) = s1.as_ref()
 			{
 				let dz = (cfg.target_altitude - sim.altitude_rs()) as f64;
@@ -5228,6 +5244,11 @@ pub(crate) fn score_classical_baseline_core(
 					f.sample([-(x as f64), -(y as f64), dz]);
 				}
 				ep_sum_pos3d += pos3d;
+				// CTRL-114: pos (succ) reads the SAME per-step value.
+				if let Some(f) = track_fail.as_deref_mut()
+				{
+					f.pos(pos3d);
+				}
 				ep_sum_dx += (x as f64).abs();
 				ep_sum_dy += (y as f64).abs();
 				if t >= tail_start
@@ -5651,7 +5672,7 @@ mod rival_plant_tests
 			None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None, None, 1.0,
+			None, None, None, 1.0, None,
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6494,7 +6515,7 @@ mod motor_lag_axis_f_tests
 			motor_lag_s, false, 0.0, false, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None, None, 1.0,
+			None, None, None, 1.0, None,
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

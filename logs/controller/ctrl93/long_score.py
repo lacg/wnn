@@ -18,6 +18,12 @@ CTRL-110 (04/12): column 9 = TRACK-FAIL episodes — the sim diverged, or the TR
 hold setpoint here) exceeded 1 m at any step (controller/track_fail.rs, the D7 rule; the scorers' opt-in fail_out,
 measurement only). The SAME verdict for every row (WNN, MLP, PPO, rivals; row B via the cargo probe). Caches written
 before it have 9 columns.
+CTRL-114 (04/12, docs/ctrl114_failure_definitions_vs_literature.md §3.1, Luiz: two column blocks): columns 10-15 =
+[n_succ, tilt deg, tilt_succ deg, pos_succ m, err_roll deg, err_pitch deg] — the LITERATURE block from the scorers' opt-in
+lit_out (score_cell.LIT_COLS / lit_unit; controller/track_fail.rs): n_succ = episodes NOT track-failed; tilt = roll/pitch-only
+err (thrust-axis angle, heading-invariant) over every episode on err's steps; tilt_succ / pos_succ = over the n_succ episodes
+(NaN when none); err_roll / err_pitch = the axis split's whole-episode roll / pitch means, DEGREES for every row. Measurement
+only: columns 0-9 are unchanged. Caches written before it have 10 columns.
   WNN    diverged = exact (episode-tail sink sentinel: a diverged episode = SENT); episodes_hold from axis_out.
   rival  diverged = n/a here (the classical scorer has no per-episode output); episodes_hold from axes=True,
          so a run of length H/0.8 gives "diverged before H" = episodes_all - episodes_hold (report.py).
@@ -44,21 +50,16 @@ class OneCall(S.Capture):
 		if self.floor is not None:
 			aa, kk = self._select(aa, kk)
 		self.calls.append((aa, kk))
-		self.ax, self.fl = [], []
+		self.ax, self.fl, self.lit = [], [], []
 		self.rows = self.real(*aa, **{**kk, "axis_out": self.ax, "episode_errs": True, "tail_diverged_err_deg": SENT,
-		                              "fail_out": self.fl})
+		                              "fail_out": self.fl, "lit_out": self.lit})
 		return [list(r[:S.N_MET]) for r in self.rows]
 
 
-class FailCall(S.Capture):
-	"""score_cell's Capture for the RIVAL scorer, with the CTRL-110 track-fail sink on the flown call (measurement
-	only: the 10-value row is unchanged, pinned in cargo ctrl110_track_fail_tests). The recorded call is the plain one."""
-	def __call__(self, *aa, **kk):
-		if self.floor is not None:
-			aa, kk = self._select(aa, kk)
-		self.calls.append((aa, kk))
-		self.fl = []
-		return self.real(*aa, **{**kk, "fail_out": self.fl})
+class FailCall(S.LitCapture):
+	"""score_cell's LitCapture for the RIVAL scorer: the CTRL-110 track-fail + CTRL-114 literature sinks on the flown call
+	(measurement only: the 10-value row is unchanged, pinned in cargo ctrl110_track_fail_tests / ctrl114_lit_tests). The
+	recorded call is the plain one."""
 
 
 def long_ec(ec0, cell, seconds):
@@ -119,8 +120,10 @@ def score_wnn(controller, cell, seconds, mlp=None):
 			if cap.kept and rkept != cap.kept[0]:
 				S.die(f"u{unit}: G5 the WNN and rival floors accepted {cap.kept[0]} vs {rkept}")
 		st = float(row[2])
+		lit = S.lit_unit(cap.fl, cap.lit, a.test_episodes, f"{tag} u{unit}")
 		U.append([unit, st, math.degrees(row[1]), math.degrees(row[5]), round((1 - st) * ne), int((ep >= SENT).sum()),
-		          axes_get(ax, "episodes_hold"), math.degrees(axes_get(ax, "err_yaw")), m.mean_position_error_m, cap.fl[0]])
+		          axes_get(ax, "episodes_hold"), math.degrees(axes_get(ax, "err_yaw")), m.mean_position_error_m, lit[0]]
+		         + lit[1:] + [math.degrees(axes_get(ax, "err_roll")), math.degrees(axes_get(ax, "err_pitch"))])
 	return tag, a, steps, np.array(U)
 
 
@@ -139,9 +142,7 @@ def rival_call(a, ec, unit, rv, cell, axes=False):
 		S.die(f"rival {rv[0]} u{unit}: bad call count / episode count")
 	if int(cap.calls[0][0][3]) != int(ec.steps_per_episode):
 		S.die(f"rival {rv[0]} u{unit}: steps {cap.calls[0][0][3]} != {ec.steps_per_episode}")
-	if len(cap.fl) != 2 or int(cap.fl[1]) != a.test_episodes:
-		S.die(f"rival {rv[0]} u{unit}: track-fail sink {cap.fl} (expected [lost, {a.test_episodes}])")
-	r = {**r, "track_fail": int(cap.fl[0])}
+	r = {**r, "lit": S.lit_unit(cap.fl, cap.lit, a.test_episodes, f"rival {rv[0]} u{unit}")}
 	return r, cap.calls[0], cap.real, (cap.kept[0] if cap.kept else None)
 
 
@@ -156,7 +157,8 @@ def score_rival(controller, cell, seconds):
 		if int(ax["episodes_all"]) != n:
 			S.die(f"{controller} u{unit}: axes episodes_all {ax['episodes_all']} != {n}")
 		U.append([unit, st, r["mean_attitude_error_deg"], r["mean_steady_error_deg"], round((1 - st) * n), -1,
-		          float(ax["episodes_hold"]), math.degrees(float(ax["err_yaw"])), r["mean_position_error_m"], r["track_fail"]])
+		          float(ax["episodes_hold"]), math.degrees(float(ax["err_yaw"])), r["mean_position_error_m"], r["lit"][0]]
+		         + r["lit"][1:] + [math.degrees(float(ax["err_roll"])), math.degrees(float(ax["err_pitch"]))])
 	return tag, a, steps, np.array(U)
 
 
@@ -175,14 +177,18 @@ def main():
 		tag, a, steps, U = score_rival(controller, cell, seconds)
 	meta = dict(controller=controller, cell=cell, seconds=seconds, steps=steps, tag=tag, units=len(U),
 	            episodes=int(a.test_episodes), abi=int(__import__("ram_controller").ABI_VERSION),
-	            wall_s=round(time.time() - t0, 1), err_yaw_units="deg",
+	            wall_s=round(time.time() - t0, 1), err_yaw_units="deg", err_roll_pitch_units="deg",
+	            columns=["unit", "stable", "err", "steady", "fails", "diverged", "episodes_hold", "err_yaw", "pos",
+	                     "track_fail", "n_succ", "tilt", "tilt_succ", "pos_succ", "err_roll", "err_pitch"],
 	            mlp_payload=M.payload_path(controller) if M.is_mlp(controller) else None)
 	tmp = out + ".tmp.npz"
 	np.savez(tmp, units=U, meta=json.dumps(meta))
 	os.replace(tmp, out)
 	m = U.mean(0)
+	lt = S.lit_summary(U, 9)
 	print(f"[ctrl93] {controller:9s} {cell:4s} {seconds:6.1f}s stable {100*m[1]:.2f} err {m[2]:.3f} steady {m[3]:.3f} "
-	      f"pos {m[8]:.4f} fails {int(U[:,4].sum())} track-fail {int(U[:,9].sum())} "
+	      f"pos {m[8]:.4f} fails {int(U[:,4].sum())} track-fail {lt['track_fail']} tilt {lt['tilt']:.3f} "
+	      f"pos_succ {lt['pos_succ'] if lt['pos_succ'] is None else round(lt['pos_succ'], 4)} "
 	      f"div {int(U[:,5].sum()) if U[0,5] >= 0 else 'n/a'} hold-reached {int(U[:,6].sum())} "
 	      f"| {meta['wall_s']}s", flush=True)
 

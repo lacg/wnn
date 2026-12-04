@@ -259,7 +259,7 @@ fn rival(privileged: bool, out: Option<&pyo3::Bound<'_, pyo3::types::PyList>>) -
 		s1.init_x.clone(), s1.init_y.clone(), 1.0, 1.0, 0.5236,
 		LAG, true, ROTOR_DRAG, true, 10, 0, None, 0.0, 0.0,
 		None, None, 1.0, None, 0.0, None, privileged, out, None,
-		None, None, None, 1.0,
+		None, None, None, 1.0, None,
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")

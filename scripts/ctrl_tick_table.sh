@@ -2,10 +2,13 @@
 # Compact controller table for the hourly tick (Luiz 30/11/2026):
 # the all-in SUMMARY only — no PER SEED block; of the WNN arms only the ones in
 # the current read (TICK_ARMS, the arms going to s10 in CTRL-99); of the MLP rows
-# only the one with the highest stable %. Reference + est-fed/PID/LQI always kept.
+# only the one with the lowest att-fail % (CTRL-114; was: highest stable %). Reference + est-fed/PID/LQI always kept.
 # Extra args go to ctrl_seed_table.py (e.g. --pos-sensor mocap).
-# CTRL-110 (04/12/2026): the SUMMARY carries the track-fail % column for every row (ctrl_seed_table.TRACK_FAIL_NOTE);
-# the awk filter below keys on the label / stable columns only, so it passes through unchanged.
+# CTRL-110 (04/12/2026): the SUMMARY carries the track-fail % column for every row.
+# CTRL-114 (04/12/2026, Luiz): the SUMMARY is TWO blocks side by side, OURS (strict: att-fail %, err, steady, pos over all
+# episodes, fails) | LITERATURE (track-fail %, pos and tilt over the successful episodes), with a group line above the
+# header and one caption line per block. The 3rd field is now att-fail % (= 100 - the old stable %), so the MLP row kept
+# is the one with the LOWEST att-fail %. The track read prints its two blocks as two stacked tables.
 #
 # 01/12/2026 (Luiz: "why are we showing this table? aren't we running a different experiment?"):
 # the mocap read shows the CURRENTLY FLYING experiment's arms (CURRENT_ARMS below) plus its PER SEED
@@ -56,7 +59,7 @@ BEGIN { all = (arms == "*"); n = split(arms, a, "|"); for (i = 1; i <= n; i++) k
 /^PER SEED/ { stop = 1 }
 stop { next }
 /^─/ { sep++ }
-/^MLP/ { split($0, f, / {2,}/); s = f[3] + 0; if (s > bs) { bs = s; bl = $0 }; mlp = 1; next }
+/^MLP/ { split($0, f, / {2,}/); if (f[3] == "–") next; s = f[3] + 0; if (!mlp || s < bs) { bs = s; bl = $0 }; mlp = 1; next }
 sep == 2 && !/^─/ { split($0, f, / {2,}/); lab = f[1]; sub(/ +[0-9]+(\+f)?$/, "", lab); if (!all && !(lab in keep)) next }
 { if (mlp && !done) { print bl; done = 1 } print }
 END { if (mlp && !done) print bl }'

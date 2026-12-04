@@ -20,6 +20,7 @@ import rowb as R
 
 
 RX_TRACK_FAIL = re.compile(r"\[rescore\] row (\w) NEW\(f32\): .*? fails \d+/\d+ track-fail (\d+)/\d+")
+RX_LIT = re.compile(r"\[rescore-lit\] row (\w) n_succ (\d+) tilt (\S+) tilt_succ (\S+) pos_succ (\S+)")
 
 
 def write_fixture(cell, seconds, out_dir, units=None):
@@ -76,6 +77,12 @@ def main():
 	if any("track_fail" not in r for r in rows.values()):
 		print("CTRL93 GATE FAIL: the probe printed no track-fail (a pre-CTRL-110 build?)", file=sys.stderr)
 		sys.exit(2)
+	# CTRL-114: the literature block line (rival_probe_tests.rs '[rescore-lit]'); absent on a pre-CTRL-114 build ("?").
+	for m in RX_LIT.finditer(log):
+		if m.group(1) in rows:
+			ns = int(m.group(2))
+			num = lambda x: None if x == "NaN" else float(x)  # noqa: E731
+			rows[m.group(1)].update(n_succ=ns, tilt=num(m.group(3)), tilt_succ=num(m.group(4)), pos_succ=num(m.group(5)))
 	if sorted(rows) != ["A", "B", "C"]:
 		print(f"CTRL93 GATE FAIL: expected rows A/B/C, got {sorted(rows)}", file=sys.stderr)
 		sys.exit(2)

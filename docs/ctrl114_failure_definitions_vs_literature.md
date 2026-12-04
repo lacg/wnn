@@ -351,3 +351,79 @@ PYTHONPATH, and `ALLIN_DATA`, a separate cache directory (`allin.py:19,41`).
    - Adding the roll/pitch columns needs a `long_score.py` change: save `err_roll` and `err_pitch` beside `err_yaw`,
      in degrees for every row (which fixes the §2.1 bug). If that change lands first, the same pass also gives the
      axis split. True tilt err° (§3.4 item 3) still needs the Rust column.
+
+---
+
+## 6. Free VAL re-rank by pos (§4 step 1, run 04/12/2026 14:10 ET)
+
+Luiz approved the reporting ruling on 04/12 (Plane comment) and extended it to two column blocks per row (§7). This is
+the free check of §4: each run's **stored** stage-select pool (the STAGE TABLE block of its `.out`, 9 candidates =
+top-3 of GRID / NEURONS / MEMORY, VAL = mean over the run's 20 disjoint val units) re-ranked by **VAL pos alone**. Read
+only, no TEST number used. Script: `logs/controller/ctrl114/val_rerank.py`. A tie at the printed 3 decimals is broken
+by the run's own fitness.
+
+```
+Run              | headline (fit + p99 tail)            | pos-only winner                       | changes? | Δ VAL (pos-only − headline)
+-----------------+--------------------------------------+---------------------------------------+----------+------------------------------
+TRL2 s1          | GRID#1     82.0% 4.28° pos 0.335     | GRID#1 (same)                         | no       | –
+TRL2 s2          | NEURONS#0  79.1% 4.50° pos 0.339     | NEURONS#0 (tie with MEMORY#1)         | no       | –
+TRL2 s3          | MEMORY#0   97.0% 3.73° pos 0.358     | GRID#1     72.2% 4.59° pos 0.350      | YES      | stable −24.8 pp, err +0.86°, pos −0.008 m
+TRL2 s4          | GRID#0     79.1% 4.35° pos 0.341     | NEURONS#1  79.5% 4.39° pos 0.336      | YES      | stable +0.4 pp, err +0.04°, pos −0.005 m
+TRL2 s5          | NEURONS#0  97.4% 3.69° pos 0.350     | GRID#2     82.5% 4.30° pos 0.340      | YES      | stable −14.9 pp, err +0.61°, pos −0.010 m
+l2bnmp_mocap s1  | NEURONS#0 100.0% 1.05° pos 0.323     | MEMORY#1  100.0% 1.06° pos 0.321 (4-way tie) | YES | stable 0, err +0.01°, pos −0.002 m
+l2bnmp_mocap s2  | NEURONS#1 100.0% 1.13° pos 0.322     | NEURONS#1 (same; 3-way tie)           | no       | –
+l2bnmp_mocap s3  | NEURONS#1 100.0% 1.02° pos 0.326     | GRID#1    100.0% 1.09° pos 0.315      | YES      | stable 0, err +0.07°, pos −0.011 m
+l2bnmp_mocap s4  | GRID#2    100.0% 1.22° pos 0.320     | GRID#0    100.0% 1.21° pos 0.312      | YES      | stable 0, err −0.01°, pos −0.008 m
+l2bnmp_mocap s5  | MEMORY#1  100.0% 1.07° pos 0.322     | GRID#2    100.0% 1.13° pos 0.321 (3-way tie) | YES | stable 0, err +0.06°, pos −0.001 m
+```
+
+VAL pos spread inside each pool: TRL2 1.7–3.0 cm, l2bnmp_mocap 0.4–1.4 cm.
+
+**Reading.**
+- **The winner changes in 7 of 10 runs (TRL2 3/5, l2bnmp_mocap 4/5), but the pos at stake is small.** The headline is
+  always within 0.1–1.1 cm of the pool's best VAL pos. Two of the l2bnmp changes are inside a printed tie (s1, s5:
+  1–2 mm).
+- **On TRL2 the pos-only pick is not free.** On s3 and s5 it would trade 15–25 pp of VAL attitude-stable (and
+  +0.6–0.9° err) for 0.8–1.0 cm of VAL pos. That is the attitude steer of §4 doing real work at selection time: the
+  fitness + p99 tail keeps genomes that hold attitude well even when another candidate holds position ~1 cm better.
+- **Whether that costs TEST tracking cannot be read from VAL pos.** VAL has no track-fail on ABI 83 (§4 caveat), and
+  a cm of mean pos on VAL says nothing about the T = 3.5 losses. So: selection does move the winner, by small pos
+  margins, and the TY arm (CTRL-115) stays the decisive test. This check does not lower its priority.
+- Provisional: n = 5 + 5, one pool per run, 3-decimal printed VAL values.
+
+## 7. Implementation of the two-block tables (04/12/2026, Luiz's extension of §3)
+
+Luiz, 04/12: every standard table shows, for every row, **OURS (strict)** — att-fail % (the old stable / fails,
+renamed and shown as a fail rate, ceiled), err°, steady°, pos over all episodes — **side by side with LITERATURE** —
+track-fail %, pos over the successful episodes only, roll/pitch err without yaw. Crash stays inside track-fail (no
+ground plane).
+
+- **Rust (controller ABI 84, extended — 84 was never released or installed):** `track_fail.rs` now also carries the
+  literature sums, opt-in `lit_out=` on `score_controllers_cpu` and `score_classical_baseline` (and the row-B cargo
+  probe, `[rescore-lit]` line): `[n_succ, Σ tilt (all), Σ tilt (succ), Σ pos (succ)]`, sums of per-episode means.
+  - **tilt err** = the angle between the reference's and the true thrust axes (body z in world, R(q)·e_z),
+    `atan2(|a×b|, a·b)`, sampled on exactly the steps err° is, against the same `AttErrRef`. Heading-invariant;
+    always ≤ the geodesic err°, equal when the relative rotation has no heading part.
+  - **succ** = the episodes that did not track-fail (the same 1 m / diverged verdict as the track-fail column). The
+    per-step pos is the scorer's own pos3d, so with no track-fail pos (succ) == pos bit for bit.
+  - Measurement only: rows bit-identical with and without the sink. **CPU only** — the Metal path never builds the
+    accumulator, so there is no GPU twin and no CPU/GPU parity to pin (the all-in scorers run on the CPU).
+  - Tests (`cargo test -p ram_controller --lib --no-default-features`): `track_fail::tests::ctrl114_*` (hand-computed
+    tilt values, tilt ≤ geodesic on 2 000 random pairs with equality when the relative rotation is horizontal, the
+    success sums by hand) and `ctrl114_lit_tests` (both scorers, hold + figure-8: flag-off bit identity, tilt < err,
+    pos (succ) == pos when nothing is lost, 1 µm loses every episode).
+- **Python:** `ctrl83/score_cell.py` (`LIT_COLS`, `lit_unit`, `lit_summary`, `LitCapture`; its own per-unit rows gain
+  columns 8–12), `ctrl93/long_score.py` (columns 10–15 = n_succ, tilt, tilt_succ, pos_succ, err_roll, err_pitch; roll
+  and pitch in degrees for every row), `ctrl83/allin.py` (summary keys), `ctrl93/rowb_long.py` (row B).
+- **Tables:** `scripts/ctrl_seed_table.py` — the all-in SUMMARY (one table, `│` between the blocks, a group line above
+  the header), the PER SEED block (OURS rows, then LIT rows), the wide view, and the track read (two stacked tables;
+  track-fail falls back to `fails` on pre-CTRL-110 caches, §3.2). `pos_ok` (pos over the 5°-stable episodes) is
+  retired from the printed tables; it stays in the caches. `scripts/ctrl_tick_table.sh` keeps the MLP row with the
+  lowest att-fail %. Old caches print "?" in the LITERATURE block.
+- **Re-score (§5), queued:** `logs/controller/ctrl114/rescore_waiter.sh` runs from a frozen snapshot of the merge
+  commit with the unpacked wheel (`CTRL84_SITE`), `ALLIN_DATA=/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data`
+  and `ALLIN_POS_SENSOR=mocap`. It starts only with fewer than 2 heavy runners and after the WNN-10 ids57 gate, and
+  `rescore_gate.py` stops it with a `!!` line unless every existing column reproduces the standard cache exactly.
+  `C114R` lines go to `logs/controller/ctrl48/runs.log`. The table overlays the new columns from that directory only
+  where the core columns match (`CTRL114_LIT_DATA`). Track caches are not re-scored (tilt on the track read stays "?").
+  Row B tuned (`mpcofBt`, the CTRL-88 TEST-once cache) is not produced by `allin.py` and is not in this re-score.

@@ -51,6 +51,32 @@ N_MET = 20
 CAP_DEG = 8.0       # per-episode err cap for the tail (episode_tail.rs gate limit); applied to BOTH sides at report
                     # time — the WNN scorer caps only episodes it flags diverged, so raw values are cached
 UNITS = list(range(99990101, 99990136))
+# CTRL-114 (Luiz 04/12/2026, docs/ctrl114_failure_definitions_vs_literature.md §3.1): the LITERATURE block per unit, from
+# the scorers' opt-in fail_out (track-fail) + lit_out (controller/track_fail.rs; measurement only, rows unchanged):
+#   track_fail = episodes lost (> 1 m from the setpoint at any step, or the sim diverged); n_succ = the rest;
+#   tilt = roll/pitch-only err (deg; angle between the reference and true thrust axes, heading-invariant) over EVERY
+#          episode on err's steps (so tilt <= err); tilt_succ / pos_succ = over the n_succ episodes only (NaN if none).
+LIT_COLS = ("track_fail", "n_succ", "tilt", "tilt_succ", "pos_succ")
+
+
+def lit_unit(fl, lit, episodes, who):
+	"""The LIT_COLS values of one unit from the [lost, episodes] + [n_succ, Σtilt, Σtilt_succ, Σpos_succ] sinks."""
+	if len(fl) != 2 or int(fl[1]) != episodes or len(lit) != 4:
+		die(f"{who}: literature sinks fail_out {fl} lit_out {lit} (expected [lost, {episodes}] + 4 sums)")
+	lost, (ns, ta, ts, ps) = int(fl[0]), lit
+	if int(ns) != episodes - lost:
+		die(f"{who}: n_succ {ns} != episodes {episodes} - lost {lost}")
+	succ = (lambda x: x / ns) if ns > 0 else (lambda x: float("nan"))  # noqa: E731
+	return [lost, int(ns), math.degrees(ta / episodes), math.degrees(succ(ts)), succ(ps)]
+
+
+def lit_summary(U, c0):
+	"""Pooled literature summary of per-unit rows whose LIT_COLS start at column c0 (success means weighted by n_succ)."""
+	ns = U[:, c0 + 1]
+	w = ns.sum()
+	pooled = lambda c: float(np.nansum(U[:, c] * ns) / w) if w > 0 else None  # noqa: E731
+	return dict(track_fail=int(U[:, c0].sum()), n_succ=int(w), tilt=float(U[:, c0 + 2].mean()), tilt_succ=pooled(c0 + 3),
+	            pos_succ=pooled(c0 + 4))
 # WNN kwarg -> rival kwarg, for the plant identity gate (G2).
 PLANT_MAP = {
 	"q0": "init_qs", "omega0": "init_omegas", "steps": "steps", "dt": "af_dt",
@@ -151,6 +177,7 @@ class Capture:
 		import wnn.control._accel as A
 		self.A, self.name, self.real, self.calls = A, name, getattr(A, name), []
 		self.floor, self.role, self.kept = (C.floor_of(cell) if cell else None), role, []
+		self.fl, self.lit = [], []
 		setattr(A, name, self)
 
 	def __call__(self, *aa, **kk):
@@ -159,11 +186,25 @@ class Capture:
 		self.calls.append((aa, kk))
 		return self.real(*aa, **kk)
 
+	def tapped(self, *aa, **kk):
+		"""CTRL-114: the same call with the literature sinks armed (fail_out + lit_out, measurement only)."""
+		self.fl, self.lit = [], []
+		return self.real(*aa, **{**kk, "fail_out": self.fl, "lit_out": self.lit})
+
 	def _select(self, aa, kk):
 		names = list(inspect.signature(self.real).parameters)
 		out, kept = C.floor_args(bound(self.real, aa, kk), self.role, self.floor)
 		self.kept.append(kept)
 		return tuple(out[names[i]] for i in range(len(aa))), {k: out[k] for k in kk}
+
+
+class LitCapture(Capture):
+	"""Capture whose flown call carries the CTRL-114 literature sinks (the recorded call stays the plain one)."""
+	def __call__(self, *aa, **kk):
+		if self.floor is not None:
+			aa, kk = self._select(aa, kk)
+		self.calls.append((aa, kk))
+		return self.tapped(*aa, **kk)
 
 
 def pool_episodes(a, cell):
@@ -177,7 +218,7 @@ def rival_call(a, ec, unit, rv, cell=None):
 	from wnn.control import classical_baseline as CB
 	_, tid, hold, est, label = rv
 	hold = int(a.action_repeat) if hold is None else hold
-	cap = Capture("score_classical_baseline", cell, "rival")
+	cap = LitCapture("score_classical_baseline", cell, "rival")
 	try:
 		draw = CB.HoldoutDraw(seed=unit, episodes=pool_episodes(a, cell) if cell else a.test_episodes,
 		                      steps=ec.steps_per_episode, eval_folds=a.num_eval_folds)
@@ -188,6 +229,7 @@ def rival_call(a, ec, unit, rv, cell=None):
 		die(f"rival {rv[0]} made {len(cap.calls)} scorer calls, expected 1")
 	if len(cap.calls[0][0][1]) != 4 * a.test_episodes:
 		die(f"rival {rv[0]} u{unit}: flew {len(cap.calls[0][0][1]) // 4} episodes, expected {a.test_episodes}")
+	r = {**r, "lit": lit_unit(cap.fl, cap.lit, a.test_episodes, f"rival {rv[0]} u{unit}")}
 	return r, cap.calls[0], cap.real, (cap.kept[0] if cap.kept else None)
 
 
@@ -217,7 +259,7 @@ def score_rival(controller, cell, tail):
 		n = a.test_episodes
 		st = float(r["stable_rate"])
 		U.append([unit, st, r["mean_attitude_error_deg"], r["mean_steady_error_deg"], r["mean_position_error_m"],
-		          r["mean_altitude_error_m"], r["mean_position_hold_m"], round((1 - st) * n)])
+		          r["mean_altitude_error_m"], r["mean_position_hold_m"], round((1 - st) * n)] + r["lit"])
 		if tail:
 			e, s = rival_episodes(real, call, n)
 			if abs(e.mean() - r["mean_attitude_error_deg"]) > 1e-6:
@@ -261,8 +303,9 @@ def score_wnn(controller, cell, mlp=None):
 		if len(cap.calls) != 1:
 			die(f"{tag} u{unit}: {len(cap.calls)} scorer calls, expected 1")
 		aa, kk = cap.calls[0]
-		ax = []
-		row = real(*aa, **{**kk, "axis_out": ax, "episode_errs": True, "tail_diverged_err_deg": CAP_DEG})[0]
+		ax, fl, lit = [], [], []
+		row = real(*aa, **{**kk, "axis_out": ax, "episode_errs": True, "tail_diverged_err_deg": CAP_DEG,
+		                   "fail_out": fl, "lit_out": lit})[0]
 		ne = int(row[N_MET]); ep = list(row[N_MET + 1:N_MET + 1 + ne])
 		if ne != a.test_episodes:
 			die(f"{tag} u{unit}: flew {ne} episodes, expected {a.test_episodes}")
@@ -294,7 +337,8 @@ def score_wnn(controller, cell, mlp=None):
 				_gate_jitter(cell, wkw)
 		st = float(row[2])
 		U.append([unit, st, math.degrees(row[1]), math.degrees(row[5]), m.mean_position_error_m, m.mean_altitude_error_m,
-		          m.mean_position_hold_m, round((1 - st) * a.test_episodes)])
+		          m.mean_position_hold_m, round((1 - st) * a.test_episodes)]
+		         + lit_unit(fl, lit, a.test_episodes, f"{tag} u{unit}"))
 		for i, e in enumerate(ep):
 			EPS.append([unit, i, float(e), -1])
 	return tag, a, np.array(U), np.array(EPS), KEPT
@@ -365,8 +409,9 @@ def main():
 	tmp = o.out + ".tmp.npz"
 	np.savez(tmp, units=U, eps=EPS, meta=json.dumps(meta))
 	os.replace(tmp, o.out)
+	lt = lit_summary(U, 8)
 	print(f"[ctrl83] {o.controller:8s} {o.cell:7s} stable {100*m[1]:.2f} err {m[2]:.3f} steady {m[3]:.3f} pos {m[4]:.4f} "
-	      f"fails {fails}/{len(U)*a.test_episodes} worst-unit err {U[:, 2].max():.3f} {tail} | ABI {abi} | {meta['seconds']}s | {g4}"
+	      f"fails {fails}/{len(U)*a.test_episodes} track-fail {lt['track_fail']} tilt {lt['tilt']:.3f} worst-unit err {U[:, 2].max():.3f} {tail} | ABI {abi} | {meta['seconds']}s | {g4}"
 	      + (f" | G5 floor T/W>={fl:g}: acceptance {100 * meta['floor']['acceptance']:.1f}%" if fl is not None else ""), flush=True)
 
 

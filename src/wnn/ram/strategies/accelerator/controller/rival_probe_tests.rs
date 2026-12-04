@@ -397,21 +397,23 @@ fn fly(units: &[Unit], use_est: bool, make: &(dyn Fn() -> RivalProbe + Sync)) ->
 	fly_tweaked(units, use_est, Tweak::default(), make)
 }
 
-/// `fly` with the CTRL-110 track-fail sink: (per-unit (row, report), total [lost, episodes]).
-fn fly_track_fail(units: &[Unit], use_est: bool, make: &(dyn Fn() -> RivalProbe + Sync)) -> (Vec<(Row, RivalProbeReport)>, [f64; 2])
+/// `fly` with the CTRL-110 track-fail sink: (per-unit (row, report), total [lost, episodes], and the CTRL-114
+/// literature sums [n_succ, Σtilt, Σtilt_succ, Σpos_succ] totalled over the units — sums of per-episode means).
+fn fly_track_fail(units: &[Unit], use_est: bool, make: &(dyn Fn() -> RivalProbe + Sync)) -> (Vec<(Row, RivalProbeReport)>, [f64; 2], [f64; 4])
 {
 	use rayon::prelude::*;
-	let per: Vec<((Row, RivalProbeReport), [f64; 2])> = units
+	let per: Vec<((Row, RivalProbeReport), [f64; 2], [f64; 4])> = units
 		.par_iter()
 		.map(|u| {
 			let mut p = make();
 			let mut f = crate::track_fail::TrackFailAcc::new(crate::track_fail::TRACK_FAIL_M);
 			let r = u.score_full(use_est, Tweak::default(), Some(&mut p), &None, None, Some(&mut f));
-			((r, p.report()), f.flat())
+			((r, p.report()), f.flat(), f.lit_flat())
 		})
 		.collect();
-	let lost = per.iter().fold([0.0, 0.0], |acc, (_, f)| [acc[0] + f[0], acc[1] + f[1]]);
-	(per.into_iter().map(|(r, _)| r).collect(), lost)
+	let lost = per.iter().fold([0.0, 0.0], |acc, (_, f, _)| [acc[0] + f[0], acc[1] + f[1]]);
+	let lit = per.iter().fold([0.0; 4], |acc, (_, _, l)| [acc[0] + l[0], acc[1] + l[1], acc[2] + l[2], acc[3] + l[3]]);
+	(per.into_iter().map(|(r, _, _)| r).collect(), lost, lit)
 }
 
 fn fly_tweaked(units: &[Unit], use_est: bool, tw: Tweak, make: &(dyn Fn() -> RivalProbe + Sync)) -> Vec<(Row, RivalProbeReport)>
@@ -712,7 +714,7 @@ fn test_units_rival_rows_rescore_f32_lineage()
 	let mut arms = Vec::new();
 	for (row, name, use_est, make, old) in rows.iter()
 	{
-		let (per_unit, lost) = fly_track_fail(&units, *use_est, *make);
+		let (per_unit, lost, lit) = fly_track_fail(&units, *use_est, *make);
 		let a = Arm { name: format!("{row} {name}"), per_unit };
 		// CTRL-110: track-fail = the uniform TEST verdict (track_fail.rs) — printed AFTER `fails a/b` so the
 		// rowb.py regex (stable .. fails) is unchanged; rowb_long.py reads it with its own pattern.
@@ -720,6 +722,11 @@ fn test_units_rival_rows_rescore_f32_lineage()
 			100.0 * m(&a, &|r| r.0), m(&a, &|r| r.1), m(&a, &|r| r.2), m(&a, &|r| r.4), fails(&a), units.len() * 100,
 			lost[0] as usize, lost[1] as usize,
 			mean(a.per_unit.iter().map(|(_, p)| p.pos_fifths[4])), 100.0 * old[0], old[1], old[2], old[3]);
+		// CTRL-114: the literature block on its own line (rowb_long.py RX_LIT); succ means are pooled over the
+		// non-track-failed episodes, tilt over every episode (deg). n_succ 0 prints nan.
+		let [ns, ta, ts, ps] = lit;
+		println!("[rescore-lit] row {row} n_succ {} tilt {:.6} tilt_succ {:.6} pos_succ {:.6}",
+			ns as usize, (ta / lost[1]).to_degrees(), (ts / ns).to_degrees(), ps / ns);
 		arms.push(a);
 	}
 	print_table("CTRL-69 — MPCOF rows A/B/C re-scored on the f32 (ABI 61/62) lineage, TEST (35 units × 100 episodes)", &units, &arms, 0);
