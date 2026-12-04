@@ -179,7 +179,7 @@ fn yff_score_cpu_matches_gpu()
 #[test]
 fn yff_trainer_cpu_matches_gpu_walk()
 {
-	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || metal::Device::system_default().is_none()
+	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || ram_core::mtl::Device::system_default().is_none()
 	{
 		return;
 	}

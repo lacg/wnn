@@ -148,7 +148,7 @@ fn ctrl97_gpu_refuses_wide_head_and_keeps_1024()
 	let Ok(ev) = crate::metal_controller::ControllerRolloutEvaluator::new()
 	else
 	{
-		assert!(metal::Device::system_default().is_none(), "GPU present but the evaluator failed to build");
+		assert!(ram_core::mtl::Device::system_default().is_none(), "GPU present but the evaluator failed to build");
 		return;
 	};
 	let h = random_head(24, &CAPPED_B, MlpAct::Relu, 0.02, 0.5, 98);

@@ -129,7 +129,7 @@ fn yaw_leak_score_cpu_matches_gpu()
 	let off = assert_parity_steps(&yaw_student(19, 0, None, 256, BINARY), &cfg(plant, tilt_ref()), 300, "yaw leak off");
 	let on = assert_parity_steps(&yaw_student(19, 0, Some(0.9995), 256, BINARY), &cfg(plant, tilt_ref()), 300, "yaw leak on");
 	differs(&off, &on, &[0, 1, 13], "yaw_integral_leak");
-	if metal::Device::system_default().is_some()
+	if ram_core::mtl::Device::system_default().is_some()
 	{
 		let s1 = cfg(plant, tilt_ref());
 		let g_off = crate::abi32_tests::gpu(&yaw_student(19, 0, None, 256, BINARY), &s1, 300).expect("GPU evaluator");
@@ -152,7 +152,7 @@ fn yaw_leak_gpu_split_matches_cpu()
 	let Some((rec_mism, recs, cell_mism, cells, _sens)) = crate::ctrl40_tests::parity(&c, &trs, |_o| {})
 	else
 	{
-		assert!(metal::Device::system_default().is_none() || std::env::var("WNN_SKIP_GPU_TESTS").is_ok(), "GPU present but parity skipped");
+		assert!(ram_core::mtl::Device::system_default().is_none() || std::env::var("WNN_SKIP_GPU_TESTS").is_ok(), "GPU present but parity skipped");
 		return;
 	};
 	assert!(recs > 0 && cells > 0, "vacuous split parity");

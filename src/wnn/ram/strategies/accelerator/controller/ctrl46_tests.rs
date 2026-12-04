@@ -134,7 +134,7 @@ fn sn0_vote_commits_the_min_share_sign()
 #[test]
 fn vote_walk_cpu_matches_gpu()
 {
-	if metal::Device::system_default().is_none()
+	if ram_core::mtl::Device::system_default().is_none()
 	{
 		return;
 	}
@@ -198,7 +198,7 @@ fn dagger_run(mode: u8, sn: usize, cfg: &crate::dagger_train::RewardGatedConfigP
 #[test]
 fn vote_dagger_train_cpu_matches_gpu()
 {
-	if metal::Device::system_default().is_none()
+	if ram_core::mtl::Device::system_default().is_none()
 	{
 		return;
 	}
@@ -496,7 +496,7 @@ fn abp_score_cpu_matches_gpu()
 	let on = assert_parity_steps(&abp_student(19, 0, true, 256, BINARY), &cfg(plant, tilt_ref()), 60, "abp on");
 	differs(&off, &on, &[0, 1, 13], "obs_att_bias_pred");
 	// The GPU must really run the block: its own off/on rows move too.
-	if metal::Device::system_default().is_some()
+	if ram_core::mtl::Device::system_default().is_some()
 	{
 		let s1 = cfg(plant, tilt_ref());
 		let g_off = crate::abi32_tests::gpu(&abp_student(19, 0, false, 256, BINARY), &s1, 60).expect("GPU evaluator");
@@ -523,7 +523,7 @@ fn abp_gpu_split_matches_cpu()
 		crate::ctrl40_tests::parity(&c, &trs, |o| o.att_bias.iter_mut().for_each(|v| *v = [0.0; 2]))
 	else
 	{
-		assert!(metal::Device::system_default().is_none() || std::env::var("WNN_SKIP_GPU_TESTS").is_ok(), "GPU present but parity skipped");
+		assert!(ram_core::mtl::Device::system_default().is_none() || std::env::var("WNN_SKIP_GPU_TESTS").is_ok(), "GPU present but parity skipped");
 		return;
 	};
 	assert!(recs > 0 && cells > 0, "vacuous split parity");

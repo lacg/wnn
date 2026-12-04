@@ -6,7 +6,7 @@
 //! 2. Evaluation pass: Use tables to make predictions
 //! 3. Finalize pass: Compute error rates
 
-use metal::*;
+use ram_core::mtl::*;
 use std::collections::HashMap;
 use std::mem;
 

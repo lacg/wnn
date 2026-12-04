@@ -17,7 +17,7 @@
 pub mod metal_impl
 {
 
-	use metal::{
+	use ram_core::mtl::{
 		CompileOptions, ComputePipelineState, Device, MTLLanguageVersion, MTLResourceOptions, MTLSize,
 	};
 
@@ -110,7 +110,7 @@ pub mod metal_impl
 	pub struct MarkerTrainer
 	{
 		device: Device,
-		command_queue: metal::CommandQueue,
+		command_queue: ram_core::mtl::CommandQueue,
 		pipeline: ComputePipelineState,
 	}
 
@@ -261,16 +261,16 @@ pub mod metal_impl
 		#[allow(clippy::too_many_arguments)]
 		pub fn train(
 			&self,
-			packed_input: &metal::Buffer,
-			connections: &metal::Buffer,
+			packed_input: &ram_core::mtl::Buffer,
+			connections: &ram_core::mtl::Buffer,
 			neuron_meta: &[NeuronTrainMeta],
-			train_targets: &metal::Buffer,
-			train_negatives: &metal::Buffer,
+			train_targets: &ram_core::mtl::Buffer,
+			train_negatives: &ram_core::mtl::Buffer,
 			class_weights: &[u32],
 			params: TrainParams,
-			slot_markers: &metal::Buffer,
-			slot_keys: &metal::Buffer,
-			slot_values: &metal::Buffer,
+			slot_markers: &ram_core::mtl::Buffer,
+			slot_keys: &ram_core::mtl::Buffer,
+			slot_values: &ram_core::mtl::Buffer,
 		) -> Result<f64, String>
 		{
 			let trace = crate::adaptive::gpu_batched_train_trace();
@@ -523,7 +523,7 @@ pub mod batched_path
 		SparseGpuExport,
 	};
 	use crate::atomic_hashtable::MarkerHashTable;
-	use metal::MTLResourceOptions;
+	use ram_core::mtl::MTLResourceOptions;
 
 	/// Batched GPU training for a whole offspring population. Returns one
 	/// `GenomeExport` per genome, ready for the existing eval phase.
@@ -1289,7 +1289,7 @@ pub mod batched_path
 		/// construction.
 		neuron_meta: Vec<NeuronTrainMeta>,
 		/// The exact connections buffer the training kernel read (probe reuse).
-		conn_buf: metal::Buffer,
+		conn_buf: ram_core::mtl::Buffer,
 		connections_i32: Vec<i32>,
 		num_genomes: usize,
 		num_clusters: usize,

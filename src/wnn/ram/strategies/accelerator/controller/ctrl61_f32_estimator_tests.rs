@@ -25,7 +25,7 @@ use crate::att_estimator::{up_from_quat, AttEstimator};
 use crate::controller::{mahony_heading, AttitudeSim};
 use crate::mahony_f32::{atan2_det, rival_estimator};
 use crate::metal_controller::ControllerRolloutEvaluator;
-use metal::*;
+use ram_core::mtl::*;
 use rand::{Rng, SeedableRng};
 
 const DT: f32 = 0.001;

@@ -17,8 +17,6 @@
 //! - Hybrid approach: Metal for dense, CPU for sparse
 
 use dashmap::DashMap;
-#[cfg(target_os = "macos")]
-use metal;
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};

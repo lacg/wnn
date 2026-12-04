@@ -203,7 +203,7 @@ fn dly_stacked_on_delta_max_yaw_cpu_matches_gpu()
 #[test]
 fn dly_trainer_cpu_matches_gpu_walk()
 {
-	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || metal::Device::system_default().is_none()
+	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || ram_core::mtl::Device::system_default().is_none()
 	{
 		return;
 	}

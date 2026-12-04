@@ -18,12 +18,12 @@ use crate::controller::WnnController;
 use crate::ref_table::{RefTable, ScorerRef, TRACK_SINK};
 use crate::ref_traj::{Fig8, RefTraj};
 use crate::stage1::Stage1Cfg;
-use metal::*;
+use ram_core::mtl::*;
 use rand::{Rng, SeedableRng};
 
 fn gpu_ok() -> bool
 {
-	std::env::var("WNN_SKIP_GPU_TESTS").is_err() && metal::Device::system_default().is_some()
+	std::env::var("WNN_SKIP_GPU_TESTS").is_err() && ram_core::mtl::Device::system_default().is_some()
 }
 
 fn shared_buf<T>(dev: &Device, v: &[T]) -> Buffer

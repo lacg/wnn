@@ -19,7 +19,7 @@
 
 use std::marker::PhantomData;
 
-use metal::{Buffer, DeviceRef, MTLResourceOptions};
+use crate::mtl::{Buffer, DeviceRef, MTLResourceOptions};
 
 use crate::aligned_words::PAGE_BYTES;
 use crate::packed_bits::PackedBits;
@@ -131,7 +131,7 @@ mod tests
 	#[test]
 	fn aliases_the_packed_words()
 	{
-		let Some(device) = metal::Device::system_default() else { return };
+		let Some(device) = crate::mtl::Device::system_default() else { return };
 		let bools: Vec<bool> = (0..300 * 130).map(|i| i % 7 == 0).collect();
 		let pb = PackedBits::from_bool_slice(&bools, 130);
 		let wrapped = NoCopyInputBuffer::new(&device, &pb);

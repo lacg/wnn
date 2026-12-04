@@ -59,10 +59,7 @@ fs2 = "0.4"
 
 # SQLite for direct database writes (v2 data model)
 
-# Metal GPU (Apple Silicon) — macOS only
-[target.'cfg(target_os = "macos")'.dependencies]
-metal = "0.33"
-objc = "0.2"
+# Metal GPU (Apple Silicon): reached through ram_core::mtl (objc2-metal, WNN-10).
 
 [profile.release]
 lto = true

@@ -6,7 +6,7 @@
 //! The address computation is the expensive part of training (random memory
 //! lookups into packed input). Vote accumulation is sequential and fast on CPU.
 
-use metal::*;
+use ram_core::mtl::*;
 use std::mem;
 use std::time::Instant;
 

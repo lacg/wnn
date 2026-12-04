@@ -65,6 +65,10 @@ pub mod counter_rng;
 
 // Metal sparse forward: real on macOS, stub elsewhere (mirrors the worker's
 // per-platform Metal gating so the crate still type-checks on non-macOS).
+// The workspace's Metal API (objc2-metal backed; WNN-10). Every Metal call in
+// the three crates goes through it.
+#[cfg(target_os = "macos")]
+pub mod mtl;
 #[cfg(target_os = "macos")]
 pub mod metal_sparse;
 // Zero-copy Metal view of a PackedBits input (unified memory, 13/10/2026).

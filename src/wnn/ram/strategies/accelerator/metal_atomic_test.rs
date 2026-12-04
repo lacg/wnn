@@ -22,7 +22,7 @@
 mod metal_impl
 {
 
-	use metal::{
+	use ram_core::mtl::{
 		CompileOptions, ComputePipelineState, Device, MTLLanguageVersion, MTLResourceOptions, MTLSize,
 	};
 	use std::sync::atomic::{AtomicU64, Ordering};
@@ -114,7 +114,7 @@ mod metal_impl
 
 	fn run_gpu_only_increment(
 		device: &Device,
-		command_queue: &metal::CommandQueueRef,
+		command_queue: &ram_core::mtl::CommandQueueRef,
 		pipeline: &ComputePipelineState,
 		num_slots: usize,
 		gpu_threads: usize,
@@ -180,7 +180,7 @@ mod metal_impl
 
 	fn run_concurrent_increment(
 		device: &Device,
-		command_queue: &metal::CommandQueueRef,
+		command_queue: &ram_core::mtl::CommandQueueRef,
 		pipeline: &ComputePipelineState,
 		num_slots: usize,
 		gpu_threads: usize,
@@ -268,7 +268,7 @@ mod metal_impl
 
 	fn run_claim_contention(
 		device: &Device,
-		command_queue: &metal::CommandQueueRef,
+		command_queue: &ram_core::mtl::CommandQueueRef,
 		pipeline: &ComputePipelineState,
 		num_slots: usize,
 		claim_threads: usize,
