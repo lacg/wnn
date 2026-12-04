@@ -1,0 +1,4 @@
+	# CTRL-109 (prereg docs/ctrl109_trl2_levers_prereg.md, controller ABI 83): TRL2R = TRL2 + --track-input-range
+	# ar=0.1:17,ev=0.01:2, TRPL2 = TRL2 + --alt-integral pi; both paired by seed with l2bnmp_mocap_trl2 sN.
+	"l2bnmp_mocap_trl2r": "C-S2-d_wposx2_a83_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl2r_full_s{s}",
+	"l2bnmp_mocap_trpl2": "C-S2-d_wposx2_a83_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2_full_s{s}",
