@@ -112,8 +112,10 @@ def train(cid: str, pair: str, arm: str, seed: int, data: str, env: dict, log_pa
 		return
 	import mlp_ids as M
 	t0 = time.time()
-	if M.arm_spec(M.PAIRS[pair]["arms"], arm)["method"] == "ppo":   # CTRL-110 arm r: SimpleFlight's own learner
-		cmd = [PY, os.path.join(SHARED, "ctrl110", "ppo_sf.py"), "--arm", arm, "--seed", str(seed)]
+	spec = M.arm_spec(M.PAIRS[pair]["arms"], arm)
+	if spec["method"] == "ppo":   # CTRL-110 arm r: SimpleFlight's own learner, the recipe's DECLARED budget
+		cmd = [PY, os.path.join(SHARED, "ctrl110", "ppo_sf.py"), "--arm", arm, "--seed", str(seed),
+		       "--iterations", str(int(spec["iterations"]))]
 	else:
 		cmd = [PY, os.path.join(SHARED, "ctrl84", "mlp_baseline.py"), "--pair", pair, "--arm", arm, "--seed", str(seed)]
 	run_step(f"{cid} TRAIN", cmd, env, log_path, scoring=False)

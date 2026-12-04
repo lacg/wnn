@@ -76,7 +76,7 @@ fn rival(teacher: u8, kw: Option<&Kw>) -> Row8
 		LAG, true, ROTOR_DRAG, true, if teacher == 3 { 0 } else { 10 }, 0, None, 0.0, 0.0,
 		None, None, 1.0, None,
 		0.0, None, false, None, kw.map(|k| k.to_vec()),
-		None, None,
+		None, None, None, 1.0,
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")
@@ -100,7 +100,7 @@ fn rival_row_b(kw: Option<&Kw>) -> Row8
 		s1.init_x.clone(), s1.init_y.clone(), 1.0, 1.0, 0.5236,
 		LAG, true, ROTOR_DRAG, true, 10,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), kw.map(|k| &k[..]),
-		Some(&mut probe), &None, None,
+		Some(&mut probe), &None, None, None,
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("row B must score")

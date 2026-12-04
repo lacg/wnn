@@ -86,9 +86,38 @@ def train_evaluator(a, ec0, spec, seeds, thr):
 	                           train_spread=True)  # the WNN's SEARCH evaluator construction (phased_ga, CTRL-87)
 
 
+# U columns (score_units): 0 unit, 1 stable, 2 err, 3 steady, 4 pos, 5 alt, 6 pos_hold, 7 fails, then (CTRL-110)
+# 8 track-fail (episodes lost: diverged or > 1 m from the reference — controller/track_fail.rs), 9-11 the err split
+# roll / pitch / yaw (deg, controller/axis_split.rs: decomposes column 2).
+U_TRACK_FAIL, U_AXES = 8, slice(9, 12)
+
+
+class ScorerTap:
+	"""CTRL-110: arm the CPU scorer's measurement-only outputs (fail_out = track-fail, axis_out = the per-axis err
+	split) on every call made inside the `with` block. The rows are unchanged by them (pinned in cargo:
+	ctrl110_track_fail_tests, ctrl56_axis_split_tests), so the scored metrics are the untapped call's."""
+	def __enter__(self):
+		import wnn.control._accel as A
+		self.A, self.real, self.fail, self.axes = A, A.score_controllers_cpu, [], []
+
+		def tapped(*aa, **kk):
+			return self.real(*aa, **{**kk, "fail_out": self.fail, "axis_out": self.axes})
+		A.score_controllers_cpu = tapped
+		return self
+
+	def __exit__(self, *exc):
+		self.A.score_controllers_cpu = self.real
+
+	def one(self) -> tuple:
+		"""(lost, [roll, pitch, yaw] err deg) of the single controller scored in one call."""
+		if len(self.fail) != 2 or len(self.axes) != 14:
+			raise RuntimeError(f"ScorerTap: expected one scorer call on one controller, got fail {len(self.fail)} axes {len(self.axes)}")
+		return self.fail[0], [math.degrees(v) for v in self.axes[:3]]
+
+
 def score_units(a, ec0, spec, thr, payload, units, episodes):
-	"""Per unit [unit, stable, err, steady, pos, alt, pos_hold, fails] — the TEST evaluator construction
-	(ctrl83/score_cell.py score_wnn) on these units."""
+	"""Per unit [unit, stable, err, steady, pos, alt, pos_hold, fails, track_fail, err_roll, err_pitch, err_yaw] —
+	the TEST evaluator construction (ctrl83/score_cell.py score_wnn) on these units."""
 	from wnn.control.evaluator import ControllerEvaluator
 	from wnn.control.phased_ga import _rg_config
 	from wnn.control.mlp_payload import with_preview_tail
@@ -98,10 +127,12 @@ def score_units(a, ec0, spec, thr, payload, units, episodes):
 		ev = ControllerEvaluator(spec, num_eval_episodes=episodes, seed=unit, episode_config=ec0, thresholds=thr,
 		                         rg_config=_rg_config(a, ec0, unit), max_train_workers=1, num_eval_folds=a.num_eval_folds,
 		                         max_eval_workers_gpu=False)
-		m = ev.score_mlp([payload])[0]
+		with ScorerTap() as tap:
+			m = ev.score_mlp([payload])[0]
+		lost, axes = tap.one()
 		st = float(m.stable_rate)
 		U.append([unit, st, m.mean_attitude_error_deg, m.mean_steady_error_deg, m.mean_position_error_m,
-		          m.mean_altitude_error_m, m.mean_position_hold_m, round((1 - st) * episodes)])
+		          m.mean_altitude_error_m, m.mean_position_hold_m, round((1 - st) * episodes), lost, *axes])
 	return np.array(U, dtype=float)
 
 
@@ -116,7 +147,8 @@ def obs_dim(spec, obs: str) -> int:
 
 def summary(U):
 	m = U.mean(0)
-	return dict(stable=100 * m[1], err=m[2], steady=m[3], pos=m[4], alt=m[5], fails=int(U[:, 7].sum()), units=len(U))
+	return dict(stable=100 * m[1], err=m[2], steady=m[3], pos=m[4], alt=m[5], fails=int(U[:, 7].sum()), units=len(U),
+	            track_fail=int(U[:, U_TRACK_FAIL].sum()), err_roll=m[9], err_pitch=m[10], err_yaw=m[11])
 
 
 def select(rows):

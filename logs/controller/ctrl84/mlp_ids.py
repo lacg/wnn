@@ -82,21 +82,25 @@ PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (55
                             "f28": dict(hidden=(256, 256, 256), obs="sf28", **_SF),
                             "p": dict(hidden=(256, 256, 256), obs="sfpure", **_SF),
                             # r = SimpleFlight's OWN learner: PPO on the Rust env (ctrl110/ppo_sf.py; the action-change
-                            # term is then in the REWARD, lambda 0.4, not in a loss), obs sf, 3x256 ELU+LN, VAL-selected
-                            # among its checkpoints. The only arm that can beat its teacher (plan §3.1 R2).
-                            "r": dict(hidden=(256, 256, 256), obs="sf", kind="elu+ln", smooth=0.0, method="ppo")})}
+                            # term is then in the REWARD — SimpleFlight's code reward, controller/ppo_env.rs — not in a
+                            # loss), obs sf, 3x256 ELU+LN. Deploys the FINAL checkpoint at `iterations`, the budget
+                            # DECLARED here before the seeds launch (ruling docs/ctrl110_ppo_selection_ruling.md §3.1;
+                            # SimpleFlight's 15,000 epochs). The only arm that can beat its teacher (plan §3.1 R2).
+                            "r": dict(hidden=(256, 256, 256), obs="sf", kind="elu+ln", smooth=0.0, method="ppo",
+                                      iterations=15000)})}
 PAIR_IDS = tuple(f"mlp{p}{a}_s{s}" for p, P in PAIRS.items() for a in P["arms"] for s in P["seeds"])
 MLP_IDS = MLP_IDS + PAIR_IDS
 
 
 def arm_spec(arms: dict, arm: str) -> dict:
-	"""CTRL-110: an arm as dict(hidden, kind, obs, smooth, method) — a CTRL-84 / CTRL-108 arm is a bare hidden tuple
-	(relu, the feature vector, no smoothness term, DAgger). method "ppo" = trained by ctrl110/ppo_sf.py."""
+	"""CTRL-110: an arm as dict(hidden, kind, obs, smooth, method, iterations) — a CTRL-84 / CTRL-108 arm is a bare
+	hidden tuple (relu, the feature vector, no smoothness term, DAgger). method "ppo" = trained by ctrl110/ppo_sf.py for
+	`iterations` (the declared budget; its final checkpoint is deployed)."""
 	a = arms[arm]
 	if isinstance(a, dict):
 		return dict(hidden=tuple(a["hidden"]), kind=a.get("kind", "relu"), obs=a.get("obs", "feat"), smooth=float(a.get("smooth", 0.0)),
-		            method=a.get("method", "dagger"))
-	return dict(hidden=tuple(a), kind="relu", obs="feat", smooth=0.0, method="dagger")
+		            method=a.get("method", "dagger"), iterations=a.get("iterations"))
+	return dict(hidden=tuple(a), kind="relu", obs="feat", smooth=0.0, method="dagger", iterations=None)
 
 
 def pair_of(k: str):

@@ -59,6 +59,7 @@ mod ref_traj; // CTRL-101 §1.1: THE reference definition (figure-8 / hold), f64
 mod ref_table; // CTRL-101 Phase A §1.2 (ABI 78): the host-built f32 reference table + the per-episode tracking sink
 mod ref_preview; // CTRL-110 (ABI 84): the shared reference-PREVIEW block (N future offsets, SimpleFlight / WNN lever 3)
 mod mlp_obs; // CTRL-110 (ABI 84): the MLP head's observation spec (feat | preview | vel | rot | uprev | anchor)
+mod track_fail; // CTRL-110 (ABI 84): the uniform TEST track-fail verdict (opt-in fail_out)
 mod ppo_env; // CTRL-110 Step 2 (ABI 84): the vectorised PPO environment (PpoEnvBatch) around the Rust rollout
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
@@ -196,6 +197,8 @@ mod ctrl97_mlp_width_tests; // CTRL-97 (ABI 74): CPU MLP widths to 4096, 2x1148 
 mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollout parity, determinism, DAgger smoke, cost bench
 #[cfg(test)]
 mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
+#[cfg(test)]
+mod ctrl110_track_fail_tests; // CTRL-110 (ABI 84): TEST track-fail sink — flag-off, = D7 crash flags, hold
 mod stage1; // scope C stage 1 vertical-channel config (scorer parameter object) // Phase-0 N-rotor allocation substrate (not wired; docs/OVERACTUATED_RESIDUAL_DESIGN.md)
 
 // ABI 35: GPU-resident sn>0 bptt walk host (macOS/Metal only).

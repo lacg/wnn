@@ -151,7 +151,10 @@ def summarize_sink(sink: list) -> dict:
 	"""§6.1 aggregation of one controller's per-episode sink (7 floats per episode):
 	success % (floored — one fail never prints 100), and over SUCCESSFUL episodes the mean
 	per-episode RMSE 3-D / xy, mean xy distance (MED), mean / worst max error, and the
-	pooled RMSE xy (the literature table's number)."""
+	pooled RMSE xy (the literature table's number).
+	CTRL-110: track_fail = the episodes whose sink crash flag is set (the D7 rule: > crash_m from the
+	reference at any step, or the sim diverged) — the uniform TEST verdict (controller/track_fail.rs);
+	`fails` additionally counts a non-crashed episode that never reached the metric window."""
 	eps = [sink[i:i + SINK] for i in range(0, len(sink), SINK)]
 	ok = [e for e in eps if e[4] == 0.0 and e[6] > 0]
 	n = len(eps)
@@ -160,7 +163,9 @@ def summarize_sink(sink: list) -> dict:
 		succ = min(succ, 99.9)
 	mean = lambda xs: sum(xs) / len(xs) if xs else float("nan")
 	pooled = math.sqrt(sum(e[1] for e in ok) / sum(e[6] for e in ok)) if ok else float("nan")
-	return dict(episodes=n, successes=len(ok), success_pct=succ, fails=n - len(ok),
+	track_fail = sum(1 for e in eps if e[4] != 0.0)
+	return dict(episodes=n, successes=len(ok), success_pct=succ, fails=n - len(ok), track_fail=track_fail,
+	            track_fail_pct=100.0 * track_fail / max(n, 1),
 	            rmse3=mean([math.sqrt(e[0] / e[6]) for e in ok]), rmse_xy=mean([math.sqrt(e[1] / e[6]) for e in ok]),
 	            med_xy=mean([e[2] / e[6] for e in ok]), max3=mean([e[3] for e in ok]),
 	            max3_worst=max((e[3] for e in ok), default=float("nan")), rmse_xy_pooled=pooled)

@@ -12,8 +12,12 @@ thermometer thresholds are fitted on the NOMINAL 2 s config (ec0, untouched), ex
 Episodes per unit = the run's TEST count (100), so the floored cell uses cells.floor_args unchanged and the
 row-B probe (asserts 100/unit) flies the identical episodes.
 
-Per unit stored: [unit, stable, err deg, steady deg, fails, diverged, episodes_hold, err_yaw deg, pos m]
+Per unit stored: [unit, stable, err deg, steady deg, fails, diverged, episodes_hold, err_yaw deg, pos m, track_fail]
 (pos = column 8, added 28/11 for the all-in standard table; caches written before it have 8 columns).
+CTRL-110 (04/12): column 9 = TRACK-FAIL episodes — the sim diverged, or the TRUE 3-D distance from the reference (the
+hold setpoint here) exceeded 1 m at any step (controller/track_fail.rs, the D7 rule; the scorers' opt-in fail_out,
+measurement only). The SAME verdict for every row (WNN, MLP, PPO, rivals; row B via the cargo probe). Caches written
+before it have 9 columns.
   WNN    diverged = exact (episode-tail sink sentinel: a diverged episode = SENT); episodes_hold from axis_out.
   rival  diverged = n/a here (the classical scorer has no per-episode output); episodes_hold from axes=True,
          so a run of length H/0.8 gives "diverged before H" = episodes_all - episodes_hold (report.py).
@@ -40,9 +44,21 @@ class OneCall(S.Capture):
 		if self.floor is not None:
 			aa, kk = self._select(aa, kk)
 		self.calls.append((aa, kk))
-		self.ax = []
-		self.rows = self.real(*aa, **{**kk, "axis_out": self.ax, "episode_errs": True, "tail_diverged_err_deg": SENT})
+		self.ax, self.fl = [], []
+		self.rows = self.real(*aa, **{**kk, "axis_out": self.ax, "episode_errs": True, "tail_diverged_err_deg": SENT,
+		                              "fail_out": self.fl})
 		return [list(r[:S.N_MET]) for r in self.rows]
+
+
+class FailCall(S.Capture):
+	"""score_cell's Capture for the RIVAL scorer, with the CTRL-110 track-fail sink on the flown call (measurement
+	only: the 10-value row is unchanged, pinned in cargo ctrl110_track_fail_tests). The recorded call is the plain one."""
+	def __call__(self, *aa, **kk):
+		if self.floor is not None:
+			aa, kk = self._select(aa, kk)
+		self.calls.append((aa, kk))
+		self.fl = []
+		return self.real(*aa, **{**kk, "fail_out": self.fl})
 
 
 def long_ec(ec0, cell, seconds):
@@ -90,6 +106,8 @@ def score_wnn(controller, cell, seconds, mlp=None):
 		if len(cap.calls) != 1:
 			S.die(f"{tag} u{unit}: {len(cap.calls)} scorer calls, expected 1")
 		ax, row = list(cap.ax), cap.rows[0]
+		if len(cap.fl) != 2 or int(cap.fl[1]) != a.test_episodes:
+			S.die(f"{tag} u{unit}: track-fail sink {cap.fl} (expected [lost, {a.test_episodes}])")
 		ne = int(row[S.N_MET]); ep = np.array(row[S.N_MET + 1:S.N_MET + 1 + ne])
 		if ne != a.test_episodes:
 			S.die(f"{tag} u{unit}: flew {ne} episodes, expected {a.test_episodes}")
@@ -102,7 +120,7 @@ def score_wnn(controller, cell, seconds, mlp=None):
 				S.die(f"u{unit}: G5 the WNN and rival floors accepted {cap.kept[0]} vs {rkept}")
 		st = float(row[2])
 		U.append([unit, st, math.degrees(row[1]), math.degrees(row[5]), round((1 - st) * ne), int((ep >= SENT).sum()),
-		          axes_get(ax, "episodes_hold"), math.degrees(axes_get(ax, "err_yaw")), m.mean_position_error_m])
+		          axes_get(ax, "episodes_hold"), math.degrees(axes_get(ax, "err_yaw")), m.mean_position_error_m, cap.fl[0]])
 	return tag, a, steps, np.array(U)
 
 
@@ -110,7 +128,7 @@ def rival_call(a, ec, unit, rv, cell, axes=False):
 	from wnn.control import classical_baseline as CB
 	_, tid, hold, est, label = rv
 	hold = int(a.action_repeat) if hold is None else hold
-	cap = S.Capture("score_classical_baseline", cell, "rival")
+	cap = FailCall("score_classical_baseline", cell, "rival")
 	try:
 		draw = CB.HoldoutDraw(seed=unit, episodes=S.pool_episodes(a, cell), steps=ec.steps_per_episode,
 		                      eval_folds=a.num_eval_folds)
@@ -121,6 +139,9 @@ def rival_call(a, ec, unit, rv, cell, axes=False):
 		S.die(f"rival {rv[0]} u{unit}: bad call count / episode count")
 	if int(cap.calls[0][0][3]) != int(ec.steps_per_episode):
 		S.die(f"rival {rv[0]} u{unit}: steps {cap.calls[0][0][3]} != {ec.steps_per_episode}")
+	if len(cap.fl) != 2 or int(cap.fl[1]) != a.test_episodes:
+		S.die(f"rival {rv[0]} u{unit}: track-fail sink {cap.fl} (expected [lost, {a.test_episodes}])")
+	r = {**r, "track_fail": int(cap.fl[0])}
 	return r, cap.calls[0], cap.real, (cap.kept[0] if cap.kept else None)
 
 
@@ -135,7 +156,7 @@ def score_rival(controller, cell, seconds):
 		if int(ax["episodes_all"]) != n:
 			S.die(f"{controller} u{unit}: axes episodes_all {ax['episodes_all']} != {n}")
 		U.append([unit, st, r["mean_attitude_error_deg"], r["mean_steady_error_deg"], round((1 - st) * n), -1,
-		          float(ax["episodes_hold"]), float(ax["err_yaw"]), r["mean_position_error_m"]])
+		          float(ax["episodes_hold"]), float(ax["err_yaw"]), r["mean_position_error_m"], r["track_fail"]])
 	return tag, a, steps, np.array(U)
 
 
@@ -161,7 +182,8 @@ def main():
 	os.replace(tmp, out)
 	m = U.mean(0)
 	print(f"[ctrl93] {controller:9s} {cell:4s} {seconds:6.1f}s stable {100*m[1]:.2f} err {m[2]:.3f} steady {m[3]:.3f} "
-	      f"pos {m[8]:.4f} fails {int(U[:,4].sum())} div {int(U[:,5].sum()) if U[0,5] >= 0 else 'n/a'} hold-reached {int(U[:,6].sum())} "
+	      f"pos {m[8]:.4f} fails {int(U[:,4].sum())} track-fail {int(U[:,9].sum())} "
+	      f"div {int(U[:,5].sum()) if U[0,5] >= 0 else 'n/a'} hold-reached {int(U[:,6].sum())} "
 	      f"| {meta['wall_s']}s", flush=True)
 
 

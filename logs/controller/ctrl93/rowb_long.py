@@ -19,6 +19,9 @@ import cells as C
 import rowb as R
 
 
+RX_TRACK_FAIL = re.compile(r"\[rescore\] row (\w) NEW\(f32\): .*? fails \d+/\d+ track-fail (\d+)/\d+")
+
+
 def write_fixture(cell, seconds, out_dir, units=None):
 	"""units=None: the run's 35 TEST units (row B). CTRL-88 passes its VAL units (same builder, only the list differs)."""
 	import ctrl_indi_val_fixture as F
@@ -66,6 +69,13 @@ def main():
 		sys.exit(2)
 	rows = {m.group(1): dict(stable=float(m.group(2)), err=float(m.group(3)), steady=float(m.group(4)),
 	                         pos=float(m.group(5)), fails=int(m.group(6)), episodes=int(m.group(7))) for m in R.RX.finditer(log)}
+	# CTRL-110: the probe prints the uniform track-fail verdict after `fails a/b` (rival_probe_tests.rs).
+	for m in RX_TRACK_FAIL.finditer(log):
+		if m.group(1) in rows:
+			rows[m.group(1)]["track_fail"] = int(m.group(2))
+	if any("track_fail" not in r for r in rows.values()):
+		print("CTRL93 GATE FAIL: the probe printed no track-fail (a pre-CTRL-110 build?)", file=sys.stderr)
+		sys.exit(2)
 	if sorted(rows) != ["A", "B", "C"]:
 		print(f"CTRL93 GATE FAIL: expected rows A/B/C, got {sorted(rows)}", file=sys.stderr)
 		sys.exit(2)
@@ -82,7 +92,7 @@ def main():
 	               abi_wheel=int(__import__("ram_controller").ABI_VERSION)), open(out, "w"), indent=1)
 	b = rows["B"]
 	print(f"[ctrl93] mpcofB    {cell:4s} {seconds:6.1f}s stable {b['stable']:.2f} err {b['err']:.3f} steady {b['steady']:.3f} "
-	      f"fails {b['fails']}/{b['episodes']} | self-check ok | {gate}", flush=True)
+	      f"fails {b['fails']}/{b['episodes']} track-fail {b['track_fail']}/{b['episodes']} | self-check ok | {gate}", flush=True)
 
 
 if __name__ == "__main__":

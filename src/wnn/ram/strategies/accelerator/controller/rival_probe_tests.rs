@@ -39,7 +39,7 @@ fn small(teacher: u8, use_est: bool, probe: Option<&mut RivalProbe>) -> pyo3::Py
 		s1.init_x.clone(), s1.init_y.clone(), 1.0, 1.0, 0.5236,
 		0.20, true, 0.0, true, 10,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), None, // alt_integral off; no per-episode lag; CTRL-89 jitter off
-		probe, &None, None,
+		probe, &None, None, None,
 	)
 	.map(crate::dagger_train::rival_first8)
 }
@@ -283,11 +283,19 @@ impl Unit
 	/// what-ifs of docs/ctrl_gap_after_block9.md §C. Default = the fixture's own values.
 	fn score_tweaked(&self, use_est: bool, tw: Tweak, probe: Option<&mut RivalProbe>) -> Row
 	{
-		self.score_full(use_est, tw, probe, &None, None)
+		self.score_full(use_est, tw, probe, &None, None, None)
 	}
 
 	/// score_tweaked with the CTRL-101 reference + per-episode tracking sink.
-	fn score_full(&self, use_est: bool, tw: Tweak, probe: Option<&mut RivalProbe>, track: &crate::stage1::TrackKwarg, sink: Option<&mut Vec<f64>>) -> Row
+	fn score_full(
+		&self,
+		use_est: bool,
+		tw: Tweak,
+		probe: Option<&mut RivalProbe>,
+		track: &crate::stage1::TrackKwarg,
+		sink: Option<&mut Vec<f64>>,
+		fail: Option<&mut crate::track_fail::TrackFailAcc>,
+	) -> Row
 	{
 		crate::dagger_train::score_classical_baseline_probed(
 			tw.teacher.unwrap_or(4),
@@ -343,7 +351,7 @@ impl Unit
 			self.b("att_err_tilt_ref"),
 			self.s("ctbr_outer_hold") as usize,
 			tw.alt_integral.unwrap_or_else(|| self.alt_integral()), (0.0, 0.0), tw.stress.unwrap_or_else(|| self.stress_kw()), self.ep_lag_range(), self.jitter_kw(), self.pos_sensor().as_deref(),
-			probe, track, sink,
+			probe, track, sink, fail,
 		)
 		.map(crate::dagger_train::rival_first8)
 		.unwrap_or_else(|e| panic!("unit {}: {e}", self.seed))
@@ -387,6 +395,23 @@ fn units_from(var: &str, allow_test: bool) -> Vec<Unit>
 fn fly(units: &[Unit], use_est: bool, make: &(dyn Fn() -> RivalProbe + Sync)) -> Vec<(Row, RivalProbeReport)>
 {
 	fly_tweaked(units, use_est, Tweak::default(), make)
+}
+
+/// `fly` with the CTRL-110 track-fail sink: (per-unit (row, report), total [lost, episodes]).
+fn fly_track_fail(units: &[Unit], use_est: bool, make: &(dyn Fn() -> RivalProbe + Sync)) -> (Vec<(Row, RivalProbeReport)>, [f64; 2])
+{
+	use rayon::prelude::*;
+	let per: Vec<((Row, RivalProbeReport), [f64; 2])> = units
+		.par_iter()
+		.map(|u| {
+			let mut p = make();
+			let mut f = crate::track_fail::TrackFailAcc::new(crate::track_fail::TRACK_FAIL_M);
+			let r = u.score_full(use_est, Tweak::default(), Some(&mut p), &None, None, Some(&mut f));
+			((r, p.report()), f.flat())
+		})
+		.collect();
+	let lost = per.iter().fold([0.0, 0.0], |acc, (_, f)| [acc[0] + f[0], acc[1] + f[1]]);
+	(per.into_iter().map(|(r, _)| r).collect(), lost)
 }
 
 fn fly_tweaked(units: &[Unit], use_est: bool, tw: Tweak, make: &(dyn Fn() -> RivalProbe + Sync)) -> Vec<(Row, RivalProbeReport)>
@@ -687,9 +712,13 @@ fn test_units_rival_rows_rescore_f32_lineage()
 	let mut arms = Vec::new();
 	for (row, name, use_est, make, old) in rows.iter()
 	{
-		let a = Arm { name: format!("{row} {name}"), per_unit: fly(&units, *use_est, *make) };
-		println!("[rescore] row {row} NEW(f32): stable {:.2} err {:.3} steady {:.3} pos {:.3} fails {}/{} pos_hold {:.3} | OLD(ABI 60): stable {:.2} err {:.3} steady {:.3} pos {:.3} | {name}",
+		let (per_unit, lost) = fly_track_fail(&units, *use_est, *make);
+		let a = Arm { name: format!("{row} {name}"), per_unit };
+		// CTRL-110: track-fail = the uniform TEST verdict (track_fail.rs) — printed AFTER `fails a/b` so the
+		// rowb.py regex (stable .. fails) is unchanged; rowb_long.py reads it with its own pattern.
+		println!("[rescore] row {row} NEW(f32): stable {:.2} err {:.3} steady {:.3} pos {:.3} fails {}/{} track-fail {}/{} pos_hold {:.3} | OLD(ABI 60): stable {:.2} err {:.3} steady {:.3} pos {:.3} | {name}",
 			100.0 * m(&a, &|r| r.0), m(&a, &|r| r.1), m(&a, &|r| r.2), m(&a, &|r| r.4), fails(&a), units.len() * 100,
+			lost[0] as usize, lost[1] as usize,
 			mean(a.per_unit.iter().map(|(_, p)| p.pos_fifths[4])), 100.0 * old[0], old[1], old[2], old[3]);
 		arms.push(a);
 	}
@@ -727,7 +756,7 @@ fn test_units_rival_rows_track()
 					{
 						tw.stress = Some(crate::stress_opts::StressKwargs { model_motor_lag_s: Some(crate::ctrl101_track_probe::CTRL88_TUNED.0 as f32), ..u.stress_kw() });
 					}
-					u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s));
+					u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s), None);
 					s
 				})
 				.collect()

@@ -237,7 +237,7 @@ fn rival_ctbr_res(teacher: u8, lag: f32, hold: usize) -> pyo3::PyResult<(f64, f6
 		lag, false, 0.0, true, hold, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 		0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None,
+			None, None, None, 1.0,
 	)
 	.map(crate::dagger_train::rival_first8)
 }

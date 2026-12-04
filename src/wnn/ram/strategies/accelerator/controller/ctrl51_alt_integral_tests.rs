@@ -220,7 +220,7 @@ fn rival_of(
 		0.0, false, 0.0, false, hold, mode, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 		0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None,
+			None, None, None, 1.0,
 	)
 }
 
@@ -275,7 +275,7 @@ fn rival_droop_is_removed_on_the_translating_plant()
 		0.0, false, 0.0, false, 0, 1, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 		0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None,
+			None, None, None, 1.0,
 	)
 	.is_err(), "alt_integral without translation must be refused");
 }

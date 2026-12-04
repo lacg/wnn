@@ -4252,6 +4252,9 @@ pub fn eval_ensemble_closed_loop(
 	// tracking law with k_d = rotor_drag (the nominal airframe constant). track_out: the
 	// 7-float per-episode tracking sink (score_controllers_cpu's layout). None ⇒ hold.
 	track = None, track_out = None,
+	// CTRL-110 (ABI 84), OPT-IN: a Python list => [lost, episodes] appended — the SAME track-fail
+	// verdict as score_controllers_cpu(fail_out=) (track_fail.rs). None (default) builds nothing.
+	fail_out = None, fail_m = crate::track_fail::TRACK_FAIL_M,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4322,8 +4325,12 @@ pub fn score_classical_baseline(
 	pos_sensor: Option<Vec<f32>>,
 	track: crate::stage1::TrackKwarg,
 	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	fail_m: f64,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
+	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?;
+	let mut tfail = fail_out.map(|_| crate::track_fail::TrackFailAcc::new(fail_m));
 	let mut probe = axis_out.map(|_| crate::rival_probe::RivalProbe::measure_only());
 	let mut eps: Option<Vec<[f64; 2]>> = episode_out.map(|_| Vec::new());
 	let mut tsink: Option<Vec<f64>> = track_out.map(|_| Vec::new());
@@ -4392,6 +4399,7 @@ pub fn score_classical_baseline(
 		eps.as_mut(),
 		&track,
 		tsink.as_mut(),
+		tfail.as_mut(),
 	)?;
 	if let (Some(list), Some(v)) = (episode_out, eps.as_ref())
 	{
@@ -4406,6 +4414,13 @@ pub fn score_classical_baseline(
 		for x in v
 		{
 			list.append(*x)?;
+		}
+	}
+	if let (Some(list), Some(f)) = (fail_out, tfail.as_ref())
+	{
+		for x in f.flat()
+		{
+			list.append(x)?;
 		}
 	}
 	if let (Some(list), Some(p)) = (axis_out, probe.as_ref())
@@ -4499,6 +4514,8 @@ pub(crate) fn score_classical_baseline_probed(
 	// CTRL-101 (ABI 78): the reference + the opt-in tracking sink (row B on the figure-8).
 	track: &crate::stage1::TrackKwarg,
 	track_sink: Option<&mut Vec<f64>>,
+	// CTRL-110 (ABI 84): the opt-in TEST track-fail verdict (row B's column; track_fail.rs).
+	track_fail: Option<&mut crate::track_fail::TrackFailAcc>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	score_classical_baseline_core(
@@ -4565,6 +4582,7 @@ pub(crate) fn score_classical_baseline_probed(
 		None,
 		track,
 		track_sink,
+		track_fail,
 	)
 }
 
@@ -4644,6 +4662,8 @@ pub(crate) fn score_classical_baseline_core(
 	// per-episode tracking sink (ref_table::TRACK_SINK floats per episode).
 	track: &crate::stage1::TrackKwarg,
 	mut track_sink: Option<&mut Vec<f64>>,
+	// CTRL-110 (ABI 84): OPT-IN track-fail verdict (track_fail.rs). Measurement only.
+	mut track_fail: Option<&mut crate::track_fail::TrackFailAcc>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	let (plant, att_ref) = crate::stage1::stage1_extras(
@@ -5025,6 +5045,10 @@ pub(crate) fn score_classical_baseline_core(
 		let mut diverged = false;
 		// CTRL-101: this episode's tracking record (None on the hold task).
 		let mut trk = s1.as_ref().and_then(|c| c.track.as_ref()).map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
+		if let Some(f) = track_fail.as_deref_mut()
+		{
+			f.begin_episode();
+		}
 		for t in 0..steps
 		{
 			if sim.is_unstable()
@@ -5033,6 +5057,10 @@ pub(crate) fn score_classical_baseline_core(
 				if let Some((te, ..)) = trk.as_mut()
 				{
 					te.crash(t);
+				}
+				if let Some(f) = track_fail.as_deref_mut()
+				{
+					f.diverged();
 				}
 				break;
 			}
@@ -5194,6 +5222,11 @@ pub(crate) fn score_classical_baseline_core(
 				{
 					te.sample(t + 1, [-(x as f64), -(y as f64), dz], t + 1 > *w0, *crash_m);
 				}
+				// CTRL-110: the track-fail sample — the same d as the tracking record.
+				if let Some(f) = track_fail.as_deref_mut()
+				{
+					f.sample([-(x as f64), -(y as f64), dz]);
+				}
 				ep_sum_pos3d += pos3d;
 				ep_sum_dx += (x as f64).abs();
 				ep_sum_dy += (y as f64).abs();
@@ -5245,6 +5278,10 @@ pub(crate) fn score_classical_baseline_core(
 		if let (Some(sink), Some((te, ..))) = (track_sink.as_deref_mut(), trk.as_ref())
 		{
 			sink.extend_from_slice(&te.flat());
+		}
+		if let Some(f) = track_fail.as_deref_mut()
+		{
+			f.end_episode();
 		}
 		if tail_cnt > 0
 		{
@@ -5614,7 +5651,7 @@ mod rival_plant_tests
 			None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None,
+			None, None, None, 1.0,
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6457,7 +6494,7 @@ mod motor_lag_axis_f_tests
 			motor_lag_s, false, 0.0, false, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None,
+			None, None, None, 1.0,
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

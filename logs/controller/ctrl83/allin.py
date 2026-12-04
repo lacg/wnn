@@ -22,7 +22,10 @@ Scorers (never reimplemented): WNN + rivals = ctrl93/long_score.py (ControllerEv
 classical_baseline.teacher_metrics, the score_cell.py gates G1/G2/G5), row B = ctrl93/rowb_long.py (cargo probe,
 self-check + row-A gate).
 Cache (beside the 2 s caches): data/<k>__all__<H>s.npz (per unit) + data/<k>__all__<H>s.json (the summary the
-standard table reads: stable floored from fails, err / steady / pos means, fails, tag). Row B: data/mpcofB__all__<H>s.json.
+standard table reads: stable floored from fails, err / steady / pos means, fails, track_fail, tag). Row B:
+data/mpcofB__all__<H>s.json. CTRL-110: track_fail = episodes that diverged or strayed > 1 m from the hold setpoint
+(controller/track_fail.rs) — the SAME verdict for every row; pos keeps charging those episodes (stricter than
+SimpleFlight's success-only error). A pre-CTRL-110 cache has no track_fail (the table prints "?").
 Reproduction gate: when the ctrl93 probe cache of the same (controller, horizon) exists, err / steady / fails must
 match it (exit 2, nothing kept).
 """
@@ -83,9 +86,11 @@ def summary_npz(k, h, npz):
 	n = int(len(U) * meta["episodes"])
 	fails = int(U[:, 4].sum())
 	extra = dict(paired=meta["tag"], mlp_payload=meta.get("mlp_payload")) if M.is_mlp(k) else {}
+	track_fail = int(U[:, 9].sum()) if U.shape[1] >= 10 else None   # CTRL-110 column (long_score.py)
 	return dict(controller=k, tag=meta["tag"] if C.is_wnn(k) else None, **extra, experiment=experiment(), cell=CELL, horizon_s=h,
 	            units=int(len(U)), episodes=n, stable=floor_pct(fails, n), err=float(U[:, 2].mean()),
-	            steady=float(U[:, 3].mean()), pos=float(U[:, 8].mean()), fails=fails, abi=meta["abi"], wall_s=meta["wall_s"])
+	            steady=float(U[:, 3].mean()), pos=float(U[:, 8].mean()), fails=fails, track_fail=track_fail,
+	            abi=meta["abi"], wall_s=meta["wall_s"])
 
 
 def gate_vs_probe(k, h, s):
@@ -116,7 +121,7 @@ def score(k, h):
 		b = r["rows"]["B"]
 		s = dict(controller=k, tag=None, experiment=experiment(), cell=CELL, horizon_s=h, units=35, episodes=b["episodes"],
 		         stable=floor_pct(b["fails"], b["episodes"]), err=b["err"], steady=b["steady"], pos=b["pos"],
-		         fails=b["fails"], abi=r["abi_wheel"], gate=r["gate"])
+		         fails=b["fails"], track_fail=b.get("track_fail"), abi=r["abi_wheel"], gate=r["gate"])
 		json.dump(s, open(out + ".tmp", "w"), indent=1)
 		os.replace(out + ".tmp", out)
 		os.remove(tmp)

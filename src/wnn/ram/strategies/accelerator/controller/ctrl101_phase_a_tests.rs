@@ -303,7 +303,7 @@ fn rival_scorer_tracks_and_fills_the_sink()
 		vec![0.0; EPS], vec![0.0; EPS], 1.0, 1.0, 40f64.to_radians(),
 		LAG, true, ROTOR_DRAG, true, 10,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), None,
-		Some(&mut probe), &kw, Some(&mut sink),
+		Some(&mut probe), &kw, Some(&mut sink), None,
 	)
 	.expect("rival must score");
 	assert_eq!(sink.len(), EPS * TRACK_SINK);

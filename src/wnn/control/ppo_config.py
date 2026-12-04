@@ -3,9 +3,13 @@ OmniDrones PPO defaults it is built on where it does not (marked [OmniDrones def
 light-runner constraints (threads, opportunistic device).
 
 Paper-stated: PPO; 100 Hz decisions; actor and critic three-layer MLPs, ELU + LayerNorm, 256; Gaussian actor over
-CTBR; critic input = actor input + the time vector (k = 1); reward r_task + 0.4 r_smooth; 15,000 epochs ("larger
-batch sizes" help, values only in Fig. 5). NOT stated (our choices): r_task's form, the batch size, clip, entropy,
-learning rate, GAE constants, the action std parameterisation — see each field.
+CTBR; critic input = actor input + the time vector (k = 1); 15,000 epochs ("larger batch sizes" help, values only in
+Fig. 5). The REWARD is the authors' code reward, fixed in Rust (controller/ppo_env.rs sf_reward, every constant cited
+to thu-uav/SimpleFlight track.py / Track.yaml) — not a knob here. NOT stated (our choices): the batch size, clip,
+entropy, learning rate, GAE constants, the action std parameterisation — see each field.
+
+SELECTION (experiment-design ruling 04/12/2026, docs/ctrl110_ppo_selection_ruling.md §3.1): the deployed head is the
+FINAL checkpoint at `iterations`, a budget DECLARED in the recipe (mlp_ids arm spec) before the seeds launch.
 """
 
 from __future__ import annotations
@@ -23,12 +27,10 @@ class PpoConfig:
 	n_envs: int = 256              # parallel episodes (CPU sim); batch = n_envs x rollout_len
 	episode_s: float = 5.0         # RAPTOR 5 s / DATT 10 s (SimpleFlight does not state it)
 	tilt_deg: float | None = None  # initial-tilt magnitude (None = the paired config's full tilt)
-	k_task: float = 1.2            # r_task = exp(-k_task * 3-D error) [OmniDrones track reward, unverified]
-	lambda_smooth: float = 0.4     # paper
-	crash_m: float = 1.0           # the TEST D7 loss-of-track rule
+	crash_m: float = 1.0           # loss of track = SimpleFlight reset_thres (Track.yaml L20) = our D7 rule
 	threads: int = 2               # the env's rayon pool (light runner)
 	# --- PPO (OmniDrones defaults, unverified, unless noted)
-	iterations: int = 15000        # SimpleFlight's "15,000 epochs" (one epoch = one collect + update)
+	iterations: int = 0            # the DECLARED budget (one epoch = one collect + update); set by the recipe, > 0
 	rollout_len: int = 32          # decisions per env per iteration
 	update_epochs: int = 4
 	minibatches: int = 16
@@ -45,4 +47,4 @@ class PpoConfig:
 	gpu_util_max: float = 25.0     # percent: above it (the IDS worker is busy) the update runs on the CPU
 	torch_threads: int = 2
 	seed: int = 0
-	ckpt_every: int = 250          # iterations between exported checkpoints (VAL-selected at the end)
+	ckpt_every: int = 250          # iterations between exported checkpoints (the late-collapse diagnostic; never selected)

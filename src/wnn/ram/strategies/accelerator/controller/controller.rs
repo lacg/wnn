@@ -647,6 +647,13 @@ impl AttitudeSim
 	{
 		self.z
 	}
+
+	/// CTRL-110: the TRUE body-frame angular rate (rad/s) — the PPO reward's yaw-rate term.
+	#[inline]
+	pub(crate) fn omega_rs(&self) -> [f32; 3]
+	{
+		self.omega
+	}
 	/// STAGE 2: world-frame horizontal position (m) and velocity (m/s).
 	pub(crate) fn position_xy_rs(&self) -> [f32; 2]
 	{

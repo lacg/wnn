@@ -185,6 +185,8 @@ def score_rowb(cell, t, laps, ai="off"):
 	                         fails=int(m.group(8)), episodes=int(m.group(9))) for m in rx.finditer(p.stdout)}
 	if p.returncode != 0 or sorted(rows) != ["A", "B", "B88"]:
 		sys.exit(f"CTRL101 GATE FAIL: row-B tracking probe failed (rc {p.returncode}):\n{(p.stdout + p.stderr)[-3000:]}")
+	for r in rows.values():   # CTRL-110: the probe's `fails` IS the crashed count (CellSummary::crashes) = track-fail
+		r["track_fail"], r["track_fail_pct"] = r["fails"], 100.0 * r["fails"] / max(r["episodes"], 1)
 	return rows
 
 
@@ -232,7 +234,8 @@ def score(k, cell, t, laps, clamp=None, ai="off"):
 	json.dump(s, open(out + ".tmp", "w"), indent=1)
 	os.replace(out + ".tmp", out)
 	print(f"[track] {k + ('' if ai == 'off' else '+ai-' + ai):10s} {cell} T={t:g} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
-	      f"max {s.get('max3', float('nan')):.4f} fails {s['fails']}/{s['episodes']} | {s['wall_s']}s", flush=True)
+	      f"max {s.get('max3', float('nan')):.4f} fails {s['fails']}/{s['episodes']} track-fail {s.get('track_fail', '?')}/{s['episodes']} "
+	      f"| {s['wall_s']}s", flush=True)
 
 
 def _gate_row_a(cell, t, a_row, ai="off"):

@@ -26,7 +26,7 @@ fn bits(v: &[f64]) -> Vec<u64>
 }
 
 /// A tracking student trained on the TRAIN mix (non-trivial flight: it tracks, then may crash).
-fn trained_student() -> WnnController
+pub(crate) fn trained_student() -> WnnController
 {
 	let mut cfg = track_cfg(&SPEC_MIX);
 	cfg.steps_per_episode = 400;
@@ -55,7 +55,7 @@ fn run(c: &WnnController, s1: &Stage1Cfg, trace_eps: Option<&[usize]>) -> (Vec<f
 		&mut cc, &q0, &w0, EPS, STEPS, DT, crate::abi38_pins::ARM, crate::abi38_pins::KT, crate::abi38_pins::KD,
 		crate::abi38_pins::INERTIA, crate::abi38_pins::G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, crate::abi38_pins::ASYM, 0.0107, 0.0, 0.0, 777,
-		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, Some(&mut sink), trace.as_mut(),
+		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, Some(&mut sink), trace.as_mut(), None,
 	);
 	(row.to_vec(), sink, trace.map(|t| t.into_rows()).unwrap_or_default())
 }

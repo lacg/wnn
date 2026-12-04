@@ -4,6 +4,8 @@
 # the current read (TICK_ARMS, the arms going to s10 in CTRL-99); of the MLP rows
 # only the one with the highest stable %. Reference + est-fed/PID/LQI always kept.
 # Extra args go to ctrl_seed_table.py (e.g. --pos-sensor mocap).
+# CTRL-110 (04/12/2026): the SUMMARY carries the track-fail % column for every row (ctrl_seed_table.TRACK_FAIL_NOTE);
+# the awk filter below keys on the label / stable columns only, so it passes through unchanged.
 #
 # 01/12/2026 (Luiz: "why are we showing this table? aren't we running a different experiment?"):
 # the mocap read shows the CURRENTLY FLYING experiment's arms (CURRENT_ARMS below) plus its PER SEED

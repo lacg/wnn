@@ -169,6 +169,7 @@ pub(crate) fn rollout_one(
 		ep_errs,
 		None,
 		None,
+		None,
 	)
 }
 
@@ -240,6 +241,9 @@ pub(crate) fn rollout_one_core(
 	// CTRL-101 (ABI 79): OPT-IN per-physical-step trace of the selected tracking episodes
 	// (track_trace.rs). Measurement only; None on every call that did not ask.
 	mut track_trace: Option<&mut crate::track_trace::TrackTrace>,
+	// CTRL-110 (ABI 84): OPT-IN per-episode track-fail verdict (track_fail.rs). Measurement only;
+	// None on every call that did not ask.
+	mut track_fail: Option<&mut crate::track_fail::TrackFailAcc>,
 ) -> [f64; ROW_METRICS]
 {
 	let mut sim = AttitudeSim::new(dt, arm, k_thrust, k_drag, inertia, gravity);
@@ -452,6 +456,10 @@ pub(crate) fn rollout_one_core(
 		let (mut ep_itae, mut ep_iae, mut ep_ise) = (0.0f64, 0.0f64, 0.0f64);
 		// CTRL-101: this episode's tracking record (None on the hold task).
 		let mut trk = stage1.and_then(|s| s.track.as_ref()).map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
+		if let Some(f) = track_fail.as_deref_mut()
+		{
+			f.begin_episode();
+		}
 		// CTRL-101 (ABI 79): trace THIS episode? (false whenever no trace was asked for.)
 		// ABI 81: tracking OR hold — only the translation plant (stage1) has a position.
 		let trace_ep = stage1.is_some() && track_trace.as_ref().is_some_and(|tr| tr.wants(ep));
@@ -466,6 +474,10 @@ pub(crate) fn rollout_one_core(
 				if let Some((te, ..)) = trk.as_mut()
 				{
 					te.crash(_t);
+				}
+				if let Some(f) = track_fail.as_deref_mut()
+				{
+					f.diverged();
 				}
 				break;
 			}
@@ -655,6 +667,11 @@ pub(crate) fn rollout_one_core(
 			{
 				let [hx, hy] = sim.horiz_offset();
 				let ae = (s1.target_altitude - sim.altitude_rs()) as f64;
+				// CTRL-110: the track-fail sample — the SAME d the tracking record / hold trace read.
+				if let Some(f) = track_fail.as_deref_mut()
+				{
+					f.sample([-(hx as f64), -(hy as f64), ae]);
+				}
 				// CTRL-101: the per-episode tracking record (TRUE position, post-step row).
 				if let Some((te, w0, crash_m)) = trk.as_mut()
 				{
@@ -846,6 +863,10 @@ pub(crate) fn rollout_one_core(
 		{
 			a.end_episode(crate::axis_split::HoldPolicy::FallbackWhole);
 		}
+		if let Some(f) = track_fail.as_deref_mut()
+		{
+			f.end_episode();
+		}
 	}
 
 	let n = num_eps.max(1) as f64;
@@ -1008,6 +1029,11 @@ pub(crate) fn rollout_one_core(
 	// the episode's not-stable verdict (track_trace.rs). ABI 82: col 36 = the not-stable verdict
 	// on BOTH tasks. Both None ⇒ nothing built.
 	track_trace_out = None, track_trace_eps = None,
+	// CTRL-110 (ABI 84), OPT-IN: a Python list => per controller, [lost, episodes] appended in
+	// controller order — lost = sim diverged, or the TRUE 3-D distance from the reference (the
+	// track row, or the hold setpoint) non-finite or > fail_m at any step (track_fail.rs; = the D7
+	// crash rule). Measurement only. None (default) builds nothing.
+	fail_out = None, fail_m = crate::track_fail::TRACK_FAIL_M,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_cpu(
@@ -1087,6 +1113,8 @@ pub fn score_controllers_cpu(
 	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_trace_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_trace_eps: Option<Vec<usize>>,
+	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	fail_m: f64,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	if controllers.is_empty()
@@ -1288,6 +1316,9 @@ pub fn score_controllers_cpu(
 	crate::stage1::require_track_for_out(track.is_some() && translation, track_out.is_some(), "score_controllers_cpu").map_err(verr)?;
 	let want_track = track_out.is_some();
 	let mut track_rows: Vec<f64> = Vec::new();
+	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_controllers_cpu").map_err(verr)?;
+	let want_fail = fail_out.is_some();
+	let mut fail_rows: Vec<f64> = Vec::new();
 	crate::track_trace::TrackTrace::require_pair(translation, track_trace_out.is_some(), track_trace_eps.is_some(), "score_controllers_cpu").map_err(verr)?;
 	if let Some(eps) = track_trace_eps.as_deref()
 	{
@@ -1299,7 +1330,7 @@ pub fn score_controllers_cpu(
 		// Clone THIS chunk under the GIL, roll it out GIL-free, drop the clones before
 		// the next chunk → peak clone memory = chunk × per-genome, not N × per-genome.
 		let mut owned: Vec<WnnController> = chunk_ctrls.iter().map(|c| (**c).clone()).collect();
-		let chunk_rows: Vec<(Vec<f64>, [f64; 14], Vec<f64>, Vec<f64>)> = py.allow_threads(|| {
+		let chunk_rows: Vec<(Vec<f64>, [f64; 14], Vec<f64>, Vec<f64>, [f64; 2])> = py.allow_threads(|| {
 			owned
 				.par_iter_mut()
 				.enumerate()
@@ -1308,13 +1339,14 @@ pub fn score_controllers_cpu(
 					// whole rollout (13-wide zero row, discarded on the unwinding resume).
 					if ram_core::cancel::check_cancel()
 					{
-						return (vec![0.0f64; 14], [f64::NAN; 14], Vec::new(), Vec::new());
+						return (vec![0.0f64; 14], [f64::NAN; 14], Vec::new(), Vec::new(), [f64::NAN; 2]);
 					}
 
 					let mut acc = want_axes.then(crate::axis_split::AxisAcc::default);
 					let mut tail = episode_errs.then(|| crate::episode_tail::EpisodeErrSink::new(tail_diverged_err_deg));
 					let mut tsink = want_track.then(Vec::new);
 					let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(chunk_idx * chunk + i, eps));
+					let mut tfail = want_fail.then(|| crate::track_fail::TrackFailAcc::new(fail_m));
 					let row = rollout_one_core(
 						c,
 						&q0,
@@ -1355,6 +1387,7 @@ pub fn score_controllers_cpu(
 						tail.as_mut(),
 						tsink.as_mut(),
 						ttrace.as_mut(),
+						tfail.as_mut(),
 					)
 					.to_vec();
 					let row = match tail
@@ -1363,13 +1396,18 @@ pub fn score_controllers_cpu(
 						None => row,
 					};
 					let flat = acc.map_or([f64::NAN; 14], |a| a.split(crate::axis_split::HoldPolicy::FallbackWhole).flat());
-					(row, flat, tsink.unwrap_or_default(), ttrace.map(|t| t.into_rows()).unwrap_or_default())
+					let fl = tfail.map_or([f64::NAN; 2], |f| f.flat());
+					(row, flat, tsink.unwrap_or_default(), ttrace.map(|t| t.into_rows()).unwrap_or_default(), fl)
 				})
 				.collect()
 		});
-		for (row, flat, trk, trc) in chunk_rows
+		for (row, flat, trk, trc, fl) in chunk_rows
 		{
 			trace_rows.extend(trc);
+			if want_fail
+			{
+				fail_rows.extend(fl);
+			}
 			rows.push(row);
 			if want_axes
 			{
@@ -1388,6 +1426,13 @@ pub fn score_controllers_cpu(
 	if let Some(list) = track_trace_out
 	{
 		for v in &trace_rows
+		{
+			list.append(*v)?;
+		}
+	}
+	if let Some(list) = fail_out
+	{
+		for v in &fail_rows
 		{
 			list.append(*v)?;
 		}

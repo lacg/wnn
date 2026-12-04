@@ -7,6 +7,7 @@
      positive lambda without rollout ids is refused, and the penalty measurably smooths the fitted outputs.
   3. RunningNorm: the parallel-Welford statistics equal numpy's on the concatenation; normalize is the Rust map.
   4. the GPU gate: busy / unreadable -> cpu; forced devices; a bad device string is refused.
+  5. the TEST track-fail aggregation (tracking.summarize_sink, ctrl_seed_table.track_fail_pct).
 
 Run: PYTHONPATH=src python tests/controller_ctrl110_sf.py   (CPU torch; no wheel needed)
 """
@@ -167,6 +168,20 @@ def test_gpu_gate():
 	print(f"gpu gate: busy/unreadable -> cpu; live utilisation now {real()}")
 
 
+def test_track_fail_aggregation():
+	"""track_fail = the sink's crash flags only (a non-crashed episode that never reached the window is a `fail`
+	but NOT a track-fail); the table cell is '?' for a cache that predates the column."""
+	import sys
+	from wnn.control.tracking import summarize_sink
+	sys.path.insert(0, "scripts")
+	from ctrl_seed_table import track_fail_pct
+	ok, crashed, no_window = [1.0, 1.0, 1.0, 0.5, 0.0, -1.0, 4.0], [0.0, 0.0, 0.0, 0.0, 1.0, 37.0, 0.0], [0.0] * 7
+	s = summarize_sink(ok + crashed + crashed + no_window)
+	assert (s["episodes"], s["fails"], s["track_fail"]) == (4, 3, 2) and s["track_fail_pct"] == 50.0, s
+	assert track_fail_pct(None, 3500) == "?" and track_fail_pct(7, 3500) == "0.20"
+	print("track-fail aggregation: crash flags only; '?' for pre-column caches")
+
+
 if __name__ == "__main__":
 	test_elu_ln_export_matches_torch()
 	test_smoothness_pairs_and_refusal()
@@ -174,4 +189,5 @@ if __name__ == "__main__":
 	test_running_norm()
 	test_ppo_actor_exports_in_rust_order()
 	test_gpu_gate()
+	test_track_fail_aggregation()
 	print("ok")

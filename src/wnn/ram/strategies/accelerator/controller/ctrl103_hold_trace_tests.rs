@@ -39,7 +39,7 @@ fn run(c: &WnnController, s1: &Stage1Cfg, steps: usize, trace_eps: Option<&[usiz
 		&mut cc, &q0, &w0, EPS, steps, DT, crate::abi38_pins::ARM, crate::abi38_pins::KT, crate::abi38_pins::KD,
 		crate::abi38_pins::INERTIA, crate::abi38_pins::G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, crate::abi38_pins::ASYM, 0.0107, 0.0, 0.0, 777,
-		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, None, trace.as_mut(),
+		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, None, trace.as_mut(), None,
 	);
 	(row.to_vec(), trace.map(|t| t.into_rows()).unwrap_or_default())
 }
@@ -209,7 +209,7 @@ fn run_prod(c: &WnnController, s1: &Stage1Cfg, steps: usize, traced: bool) -> (V
 		&mut cc, &q0, &w0, EPS, steps, DT, crate::abi38_pins::ARM, crate::abi38_pins::KT, crate::abi38_pins::KD,
 		crate::abi38_pins::INERTIA, crate::abi38_pins::G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, crate::abi38_pins::ASYM, 0.0107, 0.0, 0.0, 777,
-		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), Some(&mut acc), Some(&mut tail), None, trace.as_mut(),
+		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), Some(&mut acc), Some(&mut tail), None, trace.as_mut(), None,
 	);
 	(row.to_vec(), tail.row_tail(), trace.map(|t| t.into_rows()).unwrap_or_default())
 }

@@ -56,8 +56,8 @@ TIEBREAK = ("cells", "min")
 UNIT = {"stable": "%", "err": "°", "steady": "°", "pos": "m", "fails": f"/{UNITS_EPS}", "cells": "M (tb)", "min": "(tb)"}
 # Experiment tables (Luiz 29/11): pos both ways — over ALL episodes and over the NON-FAILED ones (failed episodes
 # drift metres away and inflate the all-episodes mean).
-EXP_COLUMNS = ("stable", "err", "steady", "pos", "pos_ok", "fails") + TIEBREAK
-EXP_HEAD = {"pos": "pos m (all eps)", "pos_ok": "pos m (non-failed eps)"}
+EXP_COLUMNS = ("stable", "err", "steady", "pos", "pos_ok", "fails", "track_fail") + TIEBREAK
+EXP_HEAD = {"pos": "pos m (all eps)", "pos_ok": "pos m (non-failed eps)", "track_fail": "track-fail %"}
 ALLIN_DATA = REPO / "logs/controller/ctrl83/data"
 ENDURANCE_H = 50.0  # all-in at 50 s (RAPTOR 2025): the endurance check, FINAL WINNERS ONLY, never a normal arm
 # Human-facing experiment names (Luiz 28/11): the internal cell id stays `all` (cells.py, the flying driver uses it);
@@ -72,7 +72,20 @@ EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 TRACK_DATA = REPO / "logs/controller/ctrl101/data"
 TRACK_RIVALS = (("mpcofA", "row A: MPCOF est-fed"), ("pid", "PID (derived-outer DIAGNOSTIC; firmware position PID = Phase B)"),
 	("lqi", "LQI est-fed"))
-TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "err °", "steady °", "fails")
+TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "err °", "steady °", "fails", "track-fail %")
+TRACK_FAILS_I = TRACK_COLS.index("fails")
+# CTRL-110 (experiment-design ruling 04/12/2026, docs/ctrl110_ppo_selection_ruling.md §3.4): ONE extra column for EVERY
+# row (WNN, MLP, PPO, rivals): track-fail % = episodes that lost the track (> 1 m from the reference / hold setpoint at
+# any step, the D7 rule) or whose sim diverged (controller/track_fail.rs). It sits beside stable / fails, which stay the
+# house criterion (teacher-referenced attitude). "?" = a cache scored before the column existed.
+TRACK_FAIL_NOTE = ("track-fail % = lost track (> 1 m from the reference, D7) or sim diverged — the same verdict for every "
+	"row; pos keeps charging those episodes for EVERY arm, which is stricter than SimpleFlight's success-only error "
+	"(crashed trials dropped); stable / fails = the house criterion (attitude vs the teacher's reference, heading incl.)")
+
+
+def track_fail_pct(lost, episodes) -> str:
+	"""CTRL-110: the column's cell ('?' when the cache predates it)."""
+	return "?" if lost is None or not episodes else "%.2f" % (100.0 * lost / episodes)
 # Context only, unpaired (real flight, different hardware / sensing — never a comparison): T = 15 / 5.5 / 3.5.
 TRACK_LITERATURE = (
 	("Eschmann Table III RMSE e (m): RL", "0.08 / 0.17 / 0.24"),
@@ -122,9 +135,11 @@ MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574 (= WNN 4 B/key size)")
 # in the track read (replacing the 'MLP (later)' slot). (c) = equal memory to the paired TR winners' compact pef64 size.
 POS_MLP_ARMS = (("trc5", "MLP (c) 2×555 (= TR compact size)"),  # CTRL-108 c5 supersedes c (2×526, s1 only) — Luiz 03/12
                 # CTRL-110: the SimpleFlight rival (3×256 ELU+LN, 0.5 s preview, DAgger), same pairing — CPU-scored
-                ("trsfa", "SF-MLP 3×256 (preview, DAgger)"), ("trsff28", "SF-MLP 3×256 (28 feat + preview)"))
+                ("trsfa", "SF-MLP 3×256 (preview, DAgger)"), ("trsff28", "SF-MLP 3×256 (28 feat + preview)"),
+                ("trsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"))
 TRACK_MLP_ARMS = (("mlptrc5", "MLP (c) 2×555 (paired TR)"),
-                  ("mlptrsfa", "SF-MLP 3×256 (preview, DAgger)"), ("mlptrsff28", "SF-MLP 3×256 (28 feat + preview)"))
+                  ("mlptrsfa", "SF-MLP 3×256 (preview, DAgger)"), ("mlptrsff28", "SF-MLP 3×256 (28 feat + preview)"),
+                  ("mlptrsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"))
 
 
 def floor_to(x: float, digits: int) -> float:
@@ -238,12 +253,14 @@ def seed_values(arms, seed, log):
 				out.append({"state": "p", **fmt_tb(cells.get(tag), minutes.get(tag))})
 				continue
 			d = exp[tag]
-			row = (d["err"], d["steady"], d["pos"], d["fails"], d.get("pos_ok"))
+			row = (d["err"], d["steady"], d["pos"], d["fails"], d.get("pos_ok"), d.get("track_fail"))
 		else:
 			row = ends[tag]
 		err, steady, pos, fails = row[:4]
 		pos_ok = row[4] if len(row) > 4 else None
-		out.append({"raw": row, "pos_ok": "?" if pos_ok is None else "%.3f" % pos_ok, "stable": "%.1f" % stable_pct(fails, UNITS_EPS, 1), "err": "%.2f" % err,
+		tf = row[5] if len(row) > 5 else None
+		out.append({"raw": row, "pos_ok": "?" if pos_ok is None else "%.3f" % pos_ok, "track_fail": track_fail_pct(tf, UNITS_EPS),
+			"stable": "%.1f" % stable_pct(fails, UNITS_EPS, 1), "err": "%.2f" % err,
 			"steady": "%.2f" % steady, "pos": "%.3f" % pos, "fails": "%d" % fails, **fmt_tb(cells.get(tag), minutes.get(tag))})
 	return out
 
@@ -352,6 +369,9 @@ def arm_summary(cells, key):
 		return "%s  Σ%d/%d" % (vals, sum(c["raw"][3] for c in done), UNITS_EPS * len(done))
 	if key == "stable":
 		return "%s  μ%.2f" % (vals, stable_pct(sum(c["raw"][3] for c in done), UNITS_EPS * len(done), 2))
+	if key == "track_fail":
+		tf = [c["raw"][5] if len(c["raw"]) > 5 else None for c in done]
+		return vals if None in tf else "%s  μ%s" % (vals, track_fail_pct(sum(tf), UNITS_EPS * len(done)))
 	i = {"err": 0, "steady": 1, "pos": 2, "pos_ok": 4}[key]
 	if any(len(c["raw"]) <= i or c["raw"][i] is None for c in done):
 		return vals
@@ -362,8 +382,8 @@ def mlp_cell(d):
 	"""One MLP seed's all-in summary as a seed_values cell (tie-breakers n/a: no TRUE keys, no runs.log wall time)."""
 	if d is None:
 		return {"state": "–", "tb": (None, None), "cells": "–", "min": "–"}
-	row = (d["err"], d["steady"], d["pos"], d["fails"], d.get("pos_ok"))
-	return {"raw": row, "stable": "%.1f" % stable_pct(d["fails"], UNITS_EPS, 1), "err": "%.2f" % d["err"],
+	row = (d["err"], d["steady"], d["pos"], d["fails"], d.get("pos_ok"), d.get("track_fail"))
+	return {"raw": row, "track_fail": track_fail_pct(d.get("track_fail"), UNITS_EPS), "stable": "%.1f" % stable_pct(d["fails"], UNITS_EPS, 1), "err": "%.2f" % d["err"],
 		"steady": "%.2f" % d["steady"], "pos": "%.3f" % d["pos"], "pos_ok": "?" if d.get("pos_ok") is None else "%.3f" % d["pos_ok"], "fails": "%d" % d["fails"],
 		"tb": (None, None), "cells": "–", "min": "–"}
 
@@ -430,7 +450,7 @@ def single_row(label, d, ncols):
 		return [label, "pending"] + ["–"] * (ncols - 2)
 	po = d.get("pos_ok")
 	vals = ["%.2f" % d["stable"], "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
-		"?" if po is None else "%.3f" % po, "%d/%d" % (d["fails"], d["episodes"])]
+		"?" if po is None else "%.3f" % po, "%d/%d" % (d["fails"], d["episodes"]), track_fail_pct(d.get("track_fail"), d["episodes"])]
 	return [label] + vals + [""] * (ncols - 1 - len(vals))
 
 
@@ -449,11 +469,12 @@ def experiment_header(name, horizon, pos=None):
 #   1. SUMMARY  — one row per arm, each cell = the arm's mean over its finished seeds (fails = total / denominator);
 #   2. PER SEED — only for the arms in the current read (--focus, default: the arms flying or with the most seeds),
 #      one row per arm x metric (err, steady, pos, fails), columns = seeds. The wide table stays under --wide.
-SUMMARY_KEYS = ("stable", "err", "steady", "pos", "pos_ok", "fails", "cells", "min")
+SUMMARY_KEYS = ("stable", "err", "steady", "pos", "pos_ok", "fails", "track_fail", "cells", "min")
 SUMMARY_HEAD = {"stable": "stable %", "err": "err °", "steady": "steady °", "pos": "pos m", "pos_ok": "pos ok m",
-	"fails": "fails", "cells": "cells M", "min": "min"}
-SEED_KEYS = (("err", "err °", "%.2f"), ("steady", "steady °", "%.2f"), ("pos", "pos m", "%.3f"), ("fails", "fails", "%d"))
-RAW_I = {"err": 0, "steady": 1, "pos": 2, "fails": 3, "pos_ok": 4}
+	"fails": "fails", "track_fail": "track-fail %", "cells": "cells M", "min": "min"}
+SEED_KEYS = (("err", "err °", "%.2f"), ("steady", "steady °", "%.2f"), ("pos", "pos m", "%.3f"), ("fails", "fails", "%d"),
+	("track_fail", "track-fail", "%d"))
+RAW_I = {"err": 0, "steady": 1, "pos": 2, "fails": 3, "pos_ok": 4, "track_fail": 5}
 
 
 def mean_or_dash(vals, fmt):
@@ -471,8 +492,10 @@ def summary_cells(cells):
 	fails = sum(c["raw"][3] for c in done)
 	raw = lambda i: [c["raw"][i] if len(c["raw"]) > i else None for c in done]  # noqa: E731
 	tb = lambda j: [c["tb"][j] for c in done if c.get("tb") and c["tb"][j] is not None]  # noqa: E731
+	tf = raw(5)
 	return [n, "%.2f" % stable_pct(fails, UNITS_EPS * len(done), 2), mean_or_dash(raw(0), "%.3f"), mean_or_dash(raw(1), "%.3f"),
 		mean_or_dash(raw(2), "%.3f"), mean_or_dash(raw(4), "%.3f"), "%d/%d" % (fails, UNITS_EPS * len(done)),
+		track_fail_pct(None if None in tf else sum(tf), UNITS_EPS * len(done)),
 		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash(tb(1), "%.0f")]
 
 
@@ -481,7 +504,7 @@ def single_summary(label, d):
 		return [label, "–", "pending"] + ["–"] * (len(SUMMARY_KEYS) - 1)
 	po = d.get("pos_ok")
 	return [label, "1", "%.2f" % d["stable"], "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
-		"?" if po is None else "%.3f" % po, "%d/%d" % (d["fails"], d["episodes"]), "", ""]
+		"?" if po is None else "%.3f" % po, "%d/%d" % (d["fails"], d["episodes"]), track_fail_pct(d.get("track_fail"), d["episodes"]), "", ""]
 
 
 def focus_arms(arms, per_arm, focus):
@@ -499,8 +522,9 @@ def per_seed_rows(arms, per_arm, idx, seeds):
 	for i in idx:
 		cells = per_arm[i]
 		for key, lab, fmt in SEED_KEYS:
-			vals = [fmt % c["raw"][RAW_I[key]] if "raw" in c else c.get("state", "–") for c in cells]
-			done = [c["raw"][RAW_I[key]] for c in cells if "raw" in c]
+			at = lambda c: c["raw"][RAW_I[key]] if len(c["raw"]) > RAW_I[key] else None  # noqa: E731
+			vals = [("?" if at(c) is None else fmt % at(c)) if "raw" in c else c.get("state", "–") for c in cells]
+			done = [at(c) for c in cells if "raw" in c and at(c) is not None]
 			tot = ("Σ%d" % sum(done)) if key == "fails" else (mean_or_dash(done, "μ" + fmt))
 			rows.append([arms[i][0] if key == "err" else "", lab] + vals + [tot if done else "–"])
 	return rows
@@ -531,6 +555,7 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in mlp_arms]
 	print(experiment_header(a.experiment, horizon, a.pos_sensor))
 	print("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; cells, min = tie-breakers")
+	print(TRACK_FAIL_NOTE)
 	print(render_plain(h, rows, seps=(nref, nref + len(arms))))
 	idx = focus_arms(arms, per_arm, set(a.focus.split(",")) if a.focus else None)
 	shown = [s for s in seeds if any("raw" in per_arm[i][seeds.index(s)] or per_arm[i][seeds.index(s)].get("state") == "f" for i in idx)]
@@ -565,6 +590,7 @@ def main_experiment(a):
 		" mean μ / total Σ with its denominator; fails /3500 per seed; reference and rival rows = one score each;"
 		" (tb) = tie-breakers only, from runs.log: cells = TRUE keys of the published winner, min = wall minutes)")
 	print(render_box(h, rows, refs, tail))
+	print(TRACK_FAIL_NOTE)
 	print("f = flying (START logged, no END yet) · v = voided (stopped, .out moved to ctrl48/void) · p = END logged, %s score pending (logs/controller/ctrl83/"
 		"allin_after_end.sh <tag>) · – = not flown" % experiment_label(a.experiment, horizon))
 
@@ -590,8 +616,10 @@ def _track_cells(s, md: int = 3) -> list:
 	if s is None:
 		return ["–"] * len(TRACK_COLS)
 	f = lambda v, d: "nan" if v is None or v != v else f"{v:.{d}f}"
+	tfp = s.get("track_fail_pct")
 	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
-	        f(s.get("max3"), md), f(s.get("err"), 3), f(s.get("steady"), 3), f"{s.get('fails', '–')}/{s.get('episodes', '–')}"]
+	        f(s.get("max3"), md), f(s.get("err"), 3), f(s.get("steady"), 3), f"{s.get('fails', '–')}/{s.get('episodes', '–')}",
+	        "?" if tfp is None else f(tfp, 2)]
 
 
 # Luiz 03/12: compact tracking table — one row per controller, seeds inline ("s1 | s2 | s3"), short labels.
@@ -618,7 +646,7 @@ def _track_arm(name: str):
 	return base, seed
 
 
-TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "err", "steady", "fails")
+TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "err", "steady", "fails", "track_fail_pct")
 
 
 def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
@@ -632,15 +660,18 @@ def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
 		v = [d.get(k) for d in have if d.get(k) is not None and d.get(k) == d.get(k)]
 		mean[k] = sum(v) / len(v) if v else None
 	mean["episodes"] = have[0].get("episodes", "–")
+	if any(d.get("track_fail_pct") is None for d in have):
+		mean["track_fail_pct"] = None   # one pre-CTRL-110 seed cache: the mean is unknown, not partial
 	cells = _track_cells(mean)
-	fails = "–" if mean["fails"] is None else f"{mean['fails']:.0f}"
-	return [f"{label} μn={len(have)}"] + cells[:-1] + [fails]
+	cells[TRACK_FAILS_I] = "–" if mean["fails"] is None else f"{mean['fails']:.0f}"
+	return [f"{label} μn={len(have)}"] + cells
 
 
 def _track_seed_row(label: str, per_seed: dict, seeds: list) -> list:
 	"""per_seed: seed -> cache dict. Each metric cell = the seeds' values joined by ' | ' ('–' if missing)."""
 	cols = [_track_cells(per_seed.get(s)) for s in seeds]
-	cols = [[c[:-1] + [c[-1].split("/")[0]] for c in cols]][0]   # fails as a count (episodes in the header)
+	for c in cols:   # fails as a count (episodes in the header)
+		c[TRACK_FAILS_I] = c[TRACK_FAILS_I].split("/")[0]
 	return [label] + [" | ".join(c[i] for c in cols) for i in range(len(TRACK_COLS))]
 
 
@@ -692,7 +723,7 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 	"""The rows of one T (reference, WNN arms, rivals, [alt-integral] rival rows, MLP slot) and the seeds pooled."""
 	arms, order = _track_wnn_arms(sfx, t, rivals)
 	seeds = sorted({s for d in arms.values() for s in d}) or [1]
-	one = lambda k, sx, lab: [lab] + [_track_cells(_track_cache(k, sx, t))[i] if i < len(TRACK_COLS) - 1
+	one = lambda k, sx, lab: [lab] + [_track_cells(_track_cache(k, sx, t))[i] if i != TRACK_FAILS_I
 	                                  else _track_cells(_track_cache(k, sx, t))[i].split("/")[0] for i in range(len(TRACK_COLS))]
 	rows = [one("mpcofB", sfx, TRACK_SHORT["mpcofB"])]
 	rows += [one("mpcofB", f"{sfx}+ai-{ai}", f"B88 MPCOF tuned +{ai}") for ai in ("pole3", "pi")
@@ -709,7 +740,7 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 # Luiz 03/12: ONE tracking table; each metric is ONE column holding the periods in order ("99.9 | 99.8 | 99.3" for
 # T = 15 | 5.5 | 3.5), the four metrics the reads use. --track-split prints the old one-table-per-T view with all eight
 # columns (err/steady/RMSE3/max included).
-TRACK_MERGED_COLS = (("succ %", 0), ("RMSExy m", 2), ("MEDxy m", 3), ("fails", 7))
+TRACK_MERGED_COLS = (("succ %", 0), ("RMSExy m", 2), ("MEDxy m", 3), ("fails", 7), ("track-fail %", 8))
 
 
 def _track_key(label: str) -> str:
@@ -762,6 +793,7 @@ def main_track(a):
 		seeds = sorted({s for _, ss in per_t for s in ss})
 		print(f"\nevery cell = T " + " | ".join(f"{t:g} s" for t in periods) + f" ({sfx}) — WNN seeds pooled: " + " | ".join(f"s{s}" for s in seeds))
 		print(render_box(["controller"] + [c for c, _ in TRACK_MERGED_COLS], _track_merged_rows([r for r, _ in per_t]), []))
+	print(TRACK_FAIL_NOTE + "; on this read the success-conditioned means drop crashed episodes (as SimpleFlight)")
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
 	for lab, v in TRACK_LITERATURE:
 		print(f"  {lab}: {v}")

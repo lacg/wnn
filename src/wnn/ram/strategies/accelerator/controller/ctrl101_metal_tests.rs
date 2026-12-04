@@ -114,7 +114,7 @@ fn cpu_with_sink(c: &WnnController, s1: &Stage1Cfg, steps: usize) -> (Vec<f64>, 
 		&mut cc, &q0, &w0, EPS, steps, DT, crate::abi38_pins::ARM, crate::abi38_pins::KT, crate::abi38_pins::KD,
 		crate::abi38_pins::INERTIA, crate::abi38_pins::G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, crate::abi38_pins::ASYM, 0.0107, 0.0, 0.0, 777,
-		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, Some(&mut sink), None,
+		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, Some(&mut sink), None, None,
 	);
 	(row.to_vec(), sink)
 }
