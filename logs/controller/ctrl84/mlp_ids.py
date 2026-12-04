@@ -51,10 +51,13 @@ MLP_IDS = tuple(f"mlp{a}{v}_s{s}" for v in VARIANT_DATA for a in ARMS for s in S
 #        mean 1,178,282.7 B / 4 B = 294,570.7 fp32 params. 28 features (24 + ev_x ev_y ar_x ar_y), 4 motors:
 #        params(h) = 28 h + h + h^2 + h + 4 h + 4 = h^2 + 34 h + 4 -> 2 x 526 = 294,564 params (-0.002 %; 2 x 527 = 295,651
 #        is +0.37 %). (s1-s5 mean 1,306,400.8 B would give 2 x 555.)
+#        (c5) = the SAME rule over all five TR seeds (Luiz 03/12 ~21:30 EST: "re-size to 2x555 ... let's do this"):
+#        s1-s5 mean 1,306,400.8 B / 4 B = 326,600.2 params -> 2 x 555 = 326,899 params (+0.09 %; 2 x 554 is -0.26 %).
+#        (c5) SUPERSEDES (c) as the table row; (c) s1 (2 x 526, all-in 23.31 % stable) stays on disk as history.
 # Existing ids (above) are untouched: every function below answers exactly as before for them.
 CTRL108_DATA = os.environ.get("CTRL108_DATA", os.path.join(SHARED_LOGS, "ctrl108", "data"))
-PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526)}, data=CTRL108_DATA, seeds=SEEDS,
-                    pos_sensor="mocap", label="MLP (c) 2×526 (= TR compact size)")}
+PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (555, 555)}, data=CTRL108_DATA, seeds=SEEDS,
+                    pos_sensor="mocap", label="MLP (c) 2×555 (= TR compact size, s1-s5)")}
 PAIR_IDS = tuple(f"mlp{p}{a}_s{s}" for p, P in PAIRS.items() for a in P["arms"] for s in P["seeds"])
 MLP_IDS = MLP_IDS + PAIR_IDS
 

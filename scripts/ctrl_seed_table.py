@@ -120,8 +120,8 @@ MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574 (= WNN 4 B/key size)")
 # sensor-trained base (ctrl84/mlp_ids.py PAIRS), DAgger-trained under that run's own argv (sensor, tracking reference +
 # rows, training conditions verbatim). Ids mlp<pair><arm>_s<N>. Shown in the --pos-sensor all-in read (rivals block) and
 # in the track read (replacing the 'MLP (later)' slot). (c) = equal memory to the paired TR winners' compact pef64 size.
-POS_MLP_ARMS = (("trc", "MLP (c) 2×526 (= TR compact size)"),)
-TRACK_MLP_ARMS = (("mlptrc", "MLP (c) 2×526 (paired TR)"),)
+POS_MLP_ARMS = (("trc5", "MLP (c) 2×555 (= TR compact size)"),)  # CTRL-108 c5 supersedes c (2×526, s1 only) — Luiz 03/12
+TRACK_MLP_ARMS = (("mlptrc5", "MLP (c) 2×555 (paired TR)"),)
 
 
 def floor_to(x: float, digits: int) -> float:
