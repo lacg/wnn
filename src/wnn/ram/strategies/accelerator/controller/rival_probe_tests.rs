@@ -882,7 +882,7 @@ fn axis_split_decomposes_the_scorer()
 #[test]
 fn rotvec_rel_known_rotations()
 {
-	use crate::rival_probe::rotvec_rel;
+	use crate::axis_split::rotvec_rel;
 	let half = |a: f64| ((a * 0.5).cos() as f32, (a * 0.5).sin() as f32);
 	let (c, s) = half(0.3);
 	let yaw = [c, 0.0, 0.0, s];

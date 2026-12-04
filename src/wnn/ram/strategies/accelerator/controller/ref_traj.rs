@@ -86,6 +86,7 @@ impl Fig8
 		TAU / self.period_s
 	}
 
+	#[cfg(test)]
 	pub(crate) fn period_s(&self) -> f64
 	{
 		self.period_s

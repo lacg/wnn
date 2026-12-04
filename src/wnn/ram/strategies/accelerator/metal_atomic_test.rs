@@ -235,7 +235,7 @@ mod metal_impl
 			let slot = &atomic_slice[tid % num_slots];
 			for _ in 0..iterations
 			{
-				let _ = slot.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| Some(v + 1));
+				let _ = slot.try_update(Ordering::AcqRel, Ordering::Acquire, |v| Some(v + 1));
 			}
 		});
 

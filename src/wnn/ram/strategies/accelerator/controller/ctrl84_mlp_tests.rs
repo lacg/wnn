@@ -339,7 +339,7 @@ fn ctrl84_bench_per_decision_cost()
 	{
 		let _ = c.write_output_cell_internal(k % n_out, rng.gen_range(0..(1u64 << 24)), 1);
 	}
-	let mut time_decisions = |c: &mut crate::controller::WnnController, label: &str| {
+	let time_decisions = |c: &mut crate::controller::WnnController, label: &str| {
 		c.reset(0.0);
 		let t = std::time::Instant::now();
 		for i in 0..reps * 10

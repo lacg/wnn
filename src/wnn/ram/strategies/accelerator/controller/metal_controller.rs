@@ -158,7 +158,6 @@ pub fn build_rotor_table(
 	)
 }
 
-#[repr(C)]
 // repr(C) guarantees field order/layout matches the Metal `Params` struct. All
 // fields are 4-byte (u32/f32) so the two are tightly packed and identical.
 #[repr(C)]

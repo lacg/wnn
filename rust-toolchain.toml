@@ -1,0 +1,11 @@
+[toolchain]
+# Repo-wide Rust pin (WNN-9, 04/12/2026). rustup resolves the nearest rust-toolchain.toml
+# walking UP from the cwd, so this one file covers every Cargo build in the repo: the
+# accelerator workspace (ram_core / ram_accelerator / ram_controller / weightless_core),
+# packages/weightless (maturin -m) and anything run from the repo root. dashboard/ keeps
+# its own identical pin (it was pinned first, ed0c0264) — keep the two in lockstep.
+# Why 1.100.1: Rust 1.93 + the macOS 27 Xcode linker (ld-27106) emit a sqlx-macros
+# proc-macro dylib that dyld rejects ("mis-aligned LINKEDIT string pool"); 1.100.1 links
+# cleanly. Wheels built on 1.100.1 were gated bit-identical vs 1.93 before deploy.
+# Bump deliberately, and re-run the determinism gates when you do.
+channel = "1.100.1"
