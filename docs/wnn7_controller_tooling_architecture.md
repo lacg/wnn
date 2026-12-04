@@ -337,3 +337,49 @@ All from `/Users/lacg/wnn`, venv `V=/Volumes/20260401-WDBlack-SN850X-2TB/wnn/ven
      the re-score loop and the CTRL-108 scorer;
    - `scripts/ctrl_tick_table.sh` prints TRL2R s3 as `f` (flying), the finished a83 seeds unchanged;
    - `cat logs/controller/registry/runs.jsonl | tail -2` shows the driver's `seed` record for trl2r s3 (a84).
+
+## 10. Gate results (04/12/2026, Eastern)
+
+Scratch: `/Volumes/20260401-WDBlack-SN850X-2TB/wnn7` (the unpacked ABI-84 wheel `site84` = sha c4c7122c..., never
+installed; the ABI-83 copy `site83`; the TRL2 tree `src_trl2`; scratch caches `data/`; the harnesses `tools/`). One
+scoring process at a time, nice 15; the standard caches were only read.
+
+**Gate 1, score identity — PASS.** The new scorer (`python -m wnn.control_bench.scoring.allin score <k> --horizon 10
+--pos-sensor mocap`, registry = the seed, caches into `data/allin`) vs the standard caches, `scoring/rescore_gate.py`
+(json stable / err / steady / pos / fails / episodes / units exact; every npz column the old cache has,
+`np.array_equal`):
+
+| row | result | wall |
+|---|---|---|
+| pid | exact; npz cols 0..8 identical (rival err_yaw rad -> deg, the e9e5e1d0 unit fix), 16 now | 19.7 s |
+| mpcofA | exact; npz cols 0..8 identical (same unit note), 16 now | 15.1 s |
+| l2bnmp_mocap_trl2_s1 (TRL2 s1) | exact; npz cols 0..8 identical, 16 now | 61.7 s |
+| l2bnmp_mocap_trl2_s4 (TRL2 s4) | exact; npz cols 0..8 identical, 16 now | 53.1 s |
+| l2bnmp_mocap_s1 | exact; npz cols 0..8 identical, 16 now | 56.3 s |
+| mlptrc5_s1 (MLP 2x555) | exact; npz cols 0..8 identical, 16 now | 927.6 s |
+| track l2bnmp_mocap_trl2_s1, all, T=15 | all 20 cached fields identical (abi 83 -> 84; + track_fail columns) | 267.2 s |
+
+The standard caches predate CTRL-110/114, so they hold 9 columns. **Gate 1b** closes that hole: the OLD scorer
+(`logs/controller/ctrl83` as on 58d441d9) and the NEW one, same ABI-84 wheel and same `wnn.control`, on pid / mpcofA /
+TRL2 s1: all 16 npz columns identical, every json field and the npz meta identical (wall_s excluded) — PASS. So the
+refactor changes no number, and ABI 84 reproduces the ABI-75/83 caches on every column they have.
+
+**Gate 2, driver equivalence — PASS.**
+- 2a argv: the old C109Q driver (patched only to print every queued ARGV, `C109Q_DRY=1`, queue `trl2r:3 trpl2:3`)
+  vs the generic driver's `--dry-run` on the same spec at ABI 83: trl2r s1, trl2r s3 (240 tokens), trpl2 s1, trpl2 s3
+  (242 tokens) token-for-token IDENTICAL (shell-parsed). The live spec (ABI 84) differs from them in exactly 2 tokens
+  per run, the save paths `_a83_ -> _a84_` (2c).
+- 2b scoring: the old `post_end_scores` (sourced with a recording python shim) vs the scoring plan for trl2r s3 +
+  trpl2 s3: 32 vs 32 commands, identical module (old script -> package module), args, ALLIN_POS_SENSOR,
+  RAYON_NUM_THREADS, nice, ORDER. CTRL-108: campaign.py's allin + per-T track steps and nominal.sh's per-T nom steps
+  for mlptrc5_s1 vs the spec entries: 7 vs 7 identical (incl. OMP_NUM_THREADS 2, RAYON 2 / 6).
+- The only intended differences: `python -m wnn.control_bench...` instead of `cd <story dir> && python <script>.py`,
+  PYTHONPATH = the checkout's src for every step, and the ALLIN line split in two (score, then pos_ok).
+- Lineage gate: implemented (`--gate`, section 5) and unit-tested (verdict missing / failed / moved / pass); it cannot
+  fly while a phased_ga runs, so it is runbook step 6 (~5 min).
+
+**Gate 3, tests — PASS.** 210 passed (`pytest tests/control_bench_*_test.py tests/controller_ctrl83_cells.py
+tests/controller_ctrl114_lit.py tests/ctrl100_allin_pos_sensor_test.py tests/ctrl103_alt_integral_sensor_test.py
+tests/test_controller_*.py tests/test_ctrl*.py tests/test_worker_signal_controller.py`, site84 on PYTHONPATH), incl.
+the 11 new control_bench tests (registry == old cells.py on 289 ids / 285 tags, resolution rules, 4-process
+concurrent appends, arm argv, specs, scoring plan, END-line helpers, lineage verdict).
