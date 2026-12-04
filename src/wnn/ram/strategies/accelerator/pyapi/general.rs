@@ -31,6 +31,7 @@ pub(crate) fn reset_metal_evaluators()
 /// domain mapping (Metrics → columns). Added 19/08/2026 for the IDS Z_RANK
 /// ablation vs HARMONIC_RANK.
 #[pyfunction]
+#[pyo3(signature = (values_flat, num_candidates, weights, higher_is_better, mode, clamp, scale_floors=None))]
 pub(crate) fn fitness_combine(
 	values_flat: Vec<f64>,
 	num_candidates: usize,

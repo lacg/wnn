@@ -48,7 +48,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"  # = rust-toolchain.toml (WNN-9)
       - name: Install maturin
         run: pip install maturin
       - name: Build accelerator wheel

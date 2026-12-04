@@ -22,7 +22,7 @@ use crate::dagger_train::{
 };
 use crate::mlp_head::{MlpAct, MlpHead};
 use pyo3::prelude::*;
-use numpy::{IntoPyArray, PyArrayMethods, PyReadonlyArray1};
+use numpy::{IntoPyArray, PyReadonlyArray1};
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 

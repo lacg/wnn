@@ -107,7 +107,7 @@ pub(crate) struct RivalProbeReport
 	pub(crate) axes: AxisSplit,
 }
 
-pub(crate) use crate::axis_split::{rotvec_rel, AxisSplit};
+pub(crate) use crate::axis_split::AxisSplit;
 use crate::axis_split::{AxisAcc, HoldPolicy};
 
 #[derive(Clone, Debug, Default)]

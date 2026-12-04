@@ -271,11 +271,13 @@ pub(crate) const TRACK_SINK: usize = 7;
 
 impl TrackEpisode
 {
+	#[cfg(test)]
 	pub(crate) fn rmse3(&self) -> f64
 	{
 		(self.sum_e3_sq / self.n_w.max(1) as f64).sqrt()
 	}
 
+	#[cfg(test)]
 	pub(crate) fn rmse_xy(&self) -> f64
 	{
 		(self.sum_exy_sq / self.n_w.max(1) as f64).sqrt()
