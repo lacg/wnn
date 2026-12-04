@@ -50,3 +50,36 @@ Table III (real-world MED [m]; ∞ = failure):
 - MED is xy-only. No z error, no RMSE, no max error. No crash-rate column (failures shown as ∞ only).
 - No yaw reference stated.
 - No disturbance/wind trials in the benchmark table.
+
+## Policy selection & result counting (04/12/2026)
+Read in this run from the local PDF (`papers/chen2025_simpleflight.pdf`, arXiv v4 HTML cross-checked) and the code repo
+https://github.com/thu-uav/SimpleFlight (branch `main`, fetched 04/12/2026, no commit pinned).
+
+- **Checkpoint / final policy.** Paper §V-A.2: "The policy is trained for 15,000 epochs, with a single policy derived
+  for all trajectories." Paper does not say last vs best. Code `scripts/train.py`: saves `checkpoint_{frames}.pt` every
+  `save_interval` (default −1 = off) and `checkpoint_final.pt` after the loop; periodic `evaluate()` only logs
+  `eval/stats.*`. **No best-checkpoint selection exists in the code.** README: deployed weights are `models/deploy.pt`.
+- **Seeds & reporting.** §V-B: "we deploy a single randomly-selected policy (from three training seeds) due to the
+  demonstrated robustness of our training process." So: 3 seeds trained, ONE random seed deployed; "mean (standard
+  deviation)" in Tables I–III is over repeated FLIGHT trials of that one policy, not over seeds.
+- **Failure definition.** Not defined in the paper. Tables show "∞" for failed configs (meaning of ∞ not defined).
+  Fig. 4 (λ study): "For λ = 0.2, not all fast trajectory experiments are successful; only results from successful
+  trials are reported." Table III footnote: "for DATT in the zigzag trajectory trials, 4 out of 10 attempts failed; the
+  reported MED reflects the 4 successful trials" (verbatim; 4 failed + 4 successful ≠ 10, apparent typo in the paper).
+  **No attitude/tilt limit** in paper or code.
+- **Training termination (code `omni_drones/envs/single/track.py`).** `done = (progress_buf >= max_episode_length) |
+  (drone.pos[...,2] < 0.1) | (distance > reset_thres)`; `cfg/task/Track.yaml`: `reset_thres: 1.`,
+  `max_episode_length: 1000`. No attitude termination.
+- **Tracking metric.** MED (xy) per §V-A.3 (see above). Crashed trials: EXCLUDED from MED (successful-only), failed
+  configurations shown as ∞.
+- **Reward.** Paper eq. (4): r = r_task + λ r_smooth, λ = 0.4; r_task formula NOT given in the paper. Code:
+  `reward = reward_pos + reward_pos * (reward_up + reward_spin) + reward_action_norm + reward_action_smoothness +
+  reward_acc + reward_jerk + reward_snap`, with `reward_pos = reward_distance_scale * exp(-distance)`,
+  `tiltage = |1 - drone.up[...,2]|`, `reward_up = reward_up_weight * 0.5 / (1 + tiltage²)`,
+  `reward_spin = reward_spin_weight * 0.5 / (1 + spin²)`, spin = (body yaw rate)². Track.yaml:
+  `reward_distance_scale: 5.0`, `reward_up_weight: 1.0`, `reward_spin_weight: 1.0`,
+  `reward_action_smoothness_weight_init: 2.0`, `reward_smoothness_max: 2.0`, `reward_action_norm_weight_init: 0.0`,
+  `reward_norm_max: 0.0`. **An uprightness (tilt) BONUS term exists in the code, gated multiplicatively by position
+  reward; it is not mentioned in the paper.** No heading/yaw-angle term.
+- **Absent:** seed key in Track.yaml; how ∞ is computed; whether the 3 seeds were evaluated in sim before the random
+  pick.

@@ -36,3 +36,20 @@ controllers and directly control the motor thrusts").
 - "In each scenario, we train five policies by varying the seed"; real test = best seed by training cost + visual pick.
 - Test = REAL vehicles (CF, Small, Medium; Table IV), hover 10 s at 100 Hz + figure-eight; no sim OOD sweep, no
   widened-range sim test. Rows 6–8 = training DR level 10/20/30% (train-time sweep, main text).
+
+## Policy selection & result counting (04/12/2026)
+Read in this run from the local PDF.
+- **Checkpoint.** §V-E: "We train the majority of our policies for 3000 iterations, which we found sufficient for
+  convergence ... with randomization ... 6000 iterations." Fixed budget; last implied, not stated.
+- **Seeds & SELECTION (explicit cherry-pick).** §V-E: "In each scenario, we train five policies by varying the seed ...
+  For the test on the real system, we select the two best seeds according to the average (among trajectories)
+  sum-over-trajectory Euclidean distance cost (i.e. ‖e_p‖) computed during policy training. After that, we visually
+  inspect the performance of the two seeds in simulation and select the one that generates smoother trajectories and
+  exhibits smaller attitude oscillations (a subjective measure)." Tables III/IV report that ONE selected policy per row.
+- **Failure.** No training termination condition stated. Recovery tests (§VI-D): % of throws recovered (CF "80% of all
+  throws and up to 100% throws with moderate attitude changes (≤ 35°)", footnote "Computed as a 95-th percentile").
+  No attitude limit.
+- **Tracking metric.** §V-E: e_t = "mean of the errors during the flight" (‖e_p‖, m), single figure-8 (5.5 s) flight
+  per policy (Table IV). Crash handling not stated.
+- **Cost attitude term.** Eq. (14) includes α_R cos⁻¹((Tr(R) − 1)/2) (angle to identity); baseline uses α_R = 0
+  (§VI-A: "we chose αω = 0.1, αa = 0.05 (and αR = αv = 0)").

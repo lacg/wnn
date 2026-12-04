@@ -28,3 +28,18 @@ motor model at all. **Regime:** AscTec Hummingbird (has onboard motor-speed cont
 ## Absent
 - NO motor dynamics/time constant in sim; NO action history; NO domain randomization; NO noise model.
 - No quantitative real-world tracking RMSE table.
+
+## Policy selection & result counting (04/12/2026)
+Read in this run from the local PDF.
+- **Checkpoint.** Not stated. §IV-C: "the policy was evaluated using 10 rollouts at the end of every iteration and the
+  result is shown in Fig. 4"; "After 10 minutes of training, the performance of the policy was visually good but the
+  average cost value decreased slightly but continuously for 25 minutes."
+- **Seeds.** Fig. 4 caption: "Learning curves ... for three different algorithms and 5 different runs per each
+  algorithm." Which run was flown: not stated.
+- **Failure.** §IV-D: "failure means that the quadrotor was touching the ground"; orientation "sampled uniformly in
+  SO(3)"; learned policy 4 % vs MPC 71 % failure "for 100 rollouts". **No attitude limit** (trained to recover from
+  any orientation, §IV-B).
+- **Tracking metric.** No numeric real-world tracking error (Fig. 7 waypoint square, qualitative); §VI sim "small
+  steady state error (1.3 cm)".
+- **Cost.** Eq. (9): r_t = 4×10⁻³‖p_t‖ + 2×10⁻⁴‖a_t‖ + 3×10⁻⁴‖ω_t‖ + 5×10⁻⁴‖v_t‖ — **no orientation term**
+  (a PD attitude controller with low gains is summed with the policy output, §IV-B).

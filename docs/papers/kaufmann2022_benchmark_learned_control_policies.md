@@ -79,3 +79,19 @@ converge to a final performance substantially lower than in case of no domain ra
 - No imitation-learning arm (all PPO). No SRT policy with action history ablation.
 - No low-level rate-controller gains/rate reported for the CTBR inner loop.
 - SRT never flown on hardware (so no real SRT number exists).
+
+## Policy selection & result counting (04/12/2026)
+Read in this run from the local PDF.
+- **Checkpoint.** Fig. 3 caption: "All policies are trained for a total of 50M environment interactions." Fixed budget;
+  last/best not stated.
+- **Seeds & reporting.** Table V/VI: "mean and standard deviation for 10 trained policies"; Table VII (real): "mean and
+  standard deviation for 5 trained policies". All trained policies counted, no selection. Fig. 3: "mean performance and
+  standard deviation computed over all trained policies".
+- **Failure.** §IV-A: "The episode is terminated when the quadrotor crashes (i.e. pz ≤ 0.0) with a reward of rcrash =
+  −500." No attitude limit. Evaluation: "We report crash, as soon as one policy crashes on the maneuver" (§V-A) — i.e.
+  any single crash replaces the whole cell; no partial averaging over survivors.
+- **Tracking metric.** "Average positional tracking error in centimeter" per test trajectory (Tables V–VII); Fig. 4
+  "Position RMSE [m]".
+- **Reward attitude term.** Eq. (5) −(x − x_ref)ᵀQ(x − x_ref) − (u − u_ref)ᵀR(u − u_ref) − r_crash with
+  "Q = diag{0.1·1_{3×1}, 0.02·1_{9×1}, 0.002·1_{3×1}, 0.01·1_{3×1}}". The 9-element block at 0.02 matches the 9 entries
+  of a rotation matrix → an attitude-tracking term (block-to-state mapping is MY inference; the paper does not label it).

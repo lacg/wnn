@@ -32,3 +32,20 @@ data-driven residual dynamics/perception models, fine-tuned.
 ## Absent
 - Numeric kmot not found in the extracted text (Extended Data tables not checked line-by-line).
 - No comparison against a motor-command (SRT) policy in this paper.
+
+## Policy selection & result counting (04/12/2026)
+Read in this run from the local PDF (Methods).
+- **Checkpoint.** Methods "Training details": "Policies are trained for a total of 1 × 10^8 environment interactions
+  ... Fine-tuning is performed for 2 × 10^7 environment interactions." Fixed budget; last vs best NOT stated.
+  "Fine-tuning for several iterations": policy-0 → policy-1 → policy-2; policy-1 vs policy-2 differ by "0.09 ± 0.08 m"
+  gate-centre distance and "0.02 ± 0.02 s" lap time (Extended Data Fig. 2).
+- **Seeds.** Not stated anywhere in the text read.
+- **Failure.** Eq. (7) r_crash "is a binary penalty that is only active when colliding with a gate or when the platform
+  leaves a predefined bounding box. If r_crash is triggered, the training episode ends." Eq. (9) prints r_crash = 5.0
+  "if p_z < 0 or in collision with gate". Bounding-box size not stated. **No attitude limit.**
+- **Metric / crash handling (sim study, "Simulation results").** "fastest lap time, the average and minimum observed
+  gate margin of successfully passed gates and the percentage of track successfully completed ... Any lap that results
+  in a crash is not considered valid." → crashes excluded from lap time, counted in completion %. Racing task, no
+  tracking RMSE.
+- **Reward.** r_t = r_prog + r_perc + r_cmd − r_crash (eq. 7). r_perc = λ2 exp(λ3·δ_cam⁴) rewards camera-axis
+  alignment to the next gate — an attitude-dependent PERCEPTION term, not an uprightness term.

@@ -20,3 +20,15 @@ each on a sampled quadrotor. **Regime:** sim training (ground-truth state), 10 r
 - No observation-noise spec; no action-latency DR; no episode/seed counts for the sim test; no one-parameter-at-a-time
   dynamics sweep; OOD is per-vehicle/per-condition, not a joint widened-range draw.
 - Summarizer read only (PDF stored, tables not re-verified against page images) — re-check S-equations before quoting.
+
+## Policy selection & result counting (04/12/2026)
+Read in this run from the local PDF.
+- **Checkpoint.** Fig. 8 (Meta-Imitation Learning Algorithm): teachers "Train for 1e6 environment steps // Returns the
+  best checkpoint" (best-criterion not stated in text read); student "We train it for 1000 epochs" (final).
+- **Seeds.** "we can use the same initial seed in all 1000 cases, and we do not need to cherry-pick ... it is common to
+  run the training with numerous seeds and then cherry-pick the best final policy (30–35)."
+- **Termination.** "all states outside 20 · l_arm m, 2 m/s, 35 rad/s (position, linear/angular velocity)" — no
+  attitude termination; initial tilt up to 90°.
+- **Reward attitude term.** Eq. (1): r = −‖p‖² − 0.2·arccos(1 − |q_z|) − ‖a_t − a_{t−1}‖² + 1.5 − 100·1[terminal].
+- **Tracking metric.** Figure-8, "5 consecutive full loops with an initial linear ramp-up time of 1 s"; RMSE "between
+  0.07 m and 0.19 m (mean: 0.11 m, standard deviation: 0.04 m)" (10 s) across 12 quadrotors.
