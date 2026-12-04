@@ -18,9 +18,10 @@ Usage:
   python scripts/ctrl_indi_val_fixture.py --run-log logs/controller/ctrl48/<tag>.out --out /tmp/ctrl_indi_probe/fixture
 """
 import argparse
-import inspect
 import shlex
 from pathlib import Path
+
+from wnn.control_bench.scoring.indi_fixture import fields as _fields, with_defaults as _with_defaults, line as _line
 
 TEST_ONLY = range(99990101, 99990401)
 MPCOF = 4
@@ -45,41 +46,6 @@ def _val_units(a) -> list:
 	if bad:
 		raise SystemExit(f"val units {bad} fall in the report-only range — refused")
 	return units
-
-
-def _fields(a, ec, unit: int) -> dict:
-	"""Every keyword of the rival row, as classical_baseline.teacher_metrics builds it."""
-	from wnn.control import classical_baseline as CB
-	draw = CB.HoldoutDraw(seed=unit, episodes=a.test_episodes, steps=ec.steps_per_episode,
-	                      eval_folds=a.num_eval_folds)
-	q0, w0, f = CB._episode_fields(ec, draw)
-	f = {**f, **ec.airframe_kwargs(), **ec.motor_lag_kwargs(), **CB.TeacherFeed(use_estimator=True).fields(),
-	     **CB._stage1_fields(ec, draw), **CB._abi32_fields(ec), **ec.stress_kwargs(),  # CTRL-83 D1/D3
-	     **ec.alt_integral_kwargs(),  # CTRL-103 (ABI 80): the L3 mode, as teacher_metrics passes it (off -> {})
-	     "ctbr_outer_hold": int(a.action_repeat)}
-	return {"init_qs": list(q0), "init_omegas": list(w0), "steps": draw.steps, "stable_deg": draw.stable_deg, **f}
-
-
-def _with_defaults(fields: dict, scorer) -> dict:
-	"""Fill the arguments the row leaves at the scorer's own default, read from the
-	wheel's signature (never copied by hand)."""
-	out = dict(fields)
-	for name, p in inspect.signature(scorer).parameters.items():
-		if name in out or name == "teacher_id":
-			continue
-		if p.default is None:
-			continue  # an opt-in output sink (axis_out, ABI 56) — not an argument of the row
-		if p.default is inspect.Parameter.empty or p.default is Ellipsis:
-			raise SystemExit(f"argument {name} is neither supplied by the row nor a plain default")
-		out[name] = p.default
-	return out
-
-
-def _line(key: str, v) -> str:
-	vals = v if isinstance(v, (list, tuple)) else [v]
-	if key == "dist_seed":
-		return f"{key} {int(vals[0])}"
-	return key + " " + " ".join(repr(float(x)) for x in vals)
 
 
 def main() -> None:

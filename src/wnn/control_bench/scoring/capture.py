@@ -1,0 +1,98 @@
+"""The scorer-call capture family (WNN-7: gathered from ctrl83/score_cell.py, ctrl93/long_score.py, ctrl101/track.py).
+
+Every TEST scorer flies the production evaluator unchanged and CAPTURES its one Rust call by replacing the
+wnn.control._accel attribute for the duration (always restored in a finally). The variants differ only in which
+measurement-only sinks the flown call carries. One file on purpose: the classes are tightly-coupled helpers of one
+mechanism (CLAUDE.md's one-class-per-file exception).
+
+  Capture      record the call; on a floored cell, first reduce it to the cell's accepted episodes
+  LitCapture   + the CTRL-114 literature sinks (fail_out, lit_out) on the flown call
+  FailCall     LitCapture under the name the long scorer's rival path used (CTRL-110 track-fail + CTRL-114)
+  OneCall      the WNN long-scorer call: + the per-episode sink, the axis split and both literature sinks
+  SinkCall     + the per-episode tracking sink (track_out)
+"""
+import inspect
+
+from wnn.control_bench.scoring import stress_cells as C
+from wnn.control_bench.scoring.gates import bound
+
+N_MET = 20          # the scorer row's metric count (the per-episode sink follows it)
+SENT = 1.0e6        # diverged-episode sentinel (deg) in the WNN episode-tail sink
+
+
+class Capture:
+	"""Wrap one wnn.control._accel scorer; keep every call. On a floored cell (stress_cells.floor_of) the call is first
+	reduced to the cell's accepted episodes (stress_cells.floor_args, role 'wnn' | 'rival'): the RECORDED call is the one
+	flown, and self.kept holds the accepted-of-the-first-100 count per call."""
+	def __init__(self, name, cell=None, role=None):
+		import wnn.control._accel as A
+		self.A, self.name, self.real, self.calls = A, name, getattr(A, name), []
+		self.floor, self.role, self.kept = (C.floor_of(cell) if cell else None), role, []
+		self.fl, self.lit = [], []
+		setattr(A, name, self)
+
+	def __call__(self, *aa, **kk):
+		if self.floor is not None:
+			aa, kk = self._select(aa, kk)
+		self.calls.append((aa, kk))
+		return self.real(*aa, **kk)
+
+	def tapped(self, *aa, **kk):
+		"""CTRL-114: the same call with the literature sinks armed (fail_out + lit_out, measurement only)."""
+		self.fl, self.lit = [], []
+		return self.real(*aa, **{**kk, "fail_out": self.fl, "lit_out": self.lit})
+
+	def restore(self):
+		setattr(self.A, self.name, self.real)
+
+	def _select(self, aa, kk):
+		names = list(inspect.signature(self.real).parameters)
+		out, kept = C.floor_args(bound(self.real, aa, kk), self.role, self.floor)
+		self.kept.append(kept)
+		return tuple(out[names[i]] for i in range(len(aa))), {k: out[k] for k in kk}
+
+
+class LitCapture(Capture):
+	"""Capture whose flown call carries the CTRL-114 literature sinks (the recorded call stays the plain one)."""
+	def __call__(self, *aa, **kk):
+		if self.floor is not None:
+			aa, kk = self._select(aa, kk)
+		self.calls.append((aa, kk))
+		return self.tapped(*aa, **kk)
+
+
+class FailCall(LitCapture):
+	"""LitCapture for the RIVAL scorer: the CTRL-110 track-fail + CTRL-114 literature sinks on the flown call
+	(measurement only: the 10-value row is unchanged, pinned in cargo ctrl110_track_fail_tests / ctrl114_lit_tests)."""
+
+
+class OneCall(Capture):
+	"""The ONE WNN scorer call also carries the per-episode sink + axis split + literature sinks (all measurement-only,
+	pinned in Rust: the 20 metrics are unchanged). The evaluator gets the standard 20-metric row; the full row and the
+	axis split are kept. Halves the WNN cost vs score + re-issue."""
+	def __call__(self, *aa, **kk):
+		if self.floor is not None:
+			aa, kk = self._select(aa, kk)
+		self.calls.append((aa, kk))
+		self.ax, self.fl, self.lit = [], [], []
+		self.rows = self.real(*aa, **{**kk, "axis_out": self.ax, "episode_errs": True, "tail_diverged_err_deg": SENT,
+		                              "fail_out": self.fl, "lit_out": self.lit})
+		return [list(r[:N_MET]) for r in self.rows]
+
+
+class SinkCall:
+	"""Capture plus the per-episode tracking sink of the ONE scorer call (the 7-float per-episode track_out)."""
+	def __init__(self, name, cell, role):
+		self.cap = Capture(name, cell, role)
+		self.cap.A.__dict__[name] = self
+		self.sink = []
+
+	def __call__(self, *aa, **kk):
+		if self.cap.floor is not None:
+			aa, kk = self.cap._select(aa, kk)
+		self.cap.calls.append((aa, kk))
+		self.sink = []
+		return self.cap.real(*aa, **{**kk, "track_out": self.sink})
+
+	def restore(self):
+		self.cap.restore()

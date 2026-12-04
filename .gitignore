@@ -324,6 +324,10 @@ results_*.json
 # Sweep-ladder markers — same reasoning, and they are also RESUME STATE: the chain skips
 # any point whose marker exists, so this directory is what lets the ladder survive a stop.
 !/experiments/sweepladder_markers/
+# Controller experiment SPECS (WNN-7, 04/12/2026): the TOML specs THE driver flies
+# (python -m wnn.control_bench.experiment), the run-registry seed and the closed stories' one-shots.
+# Inputs, not output: logs/controller/ holds the output.
+!/experiments/controller/
 
 # Ad-hoc experiment runners (tracked runners are in project root with proper names)
 run_bitwise_experiment.py

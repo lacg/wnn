@@ -1,8 +1,8 @@
-"""CTRL-83/89 (ABI 70): every joint stress cell and its score_cell.py gate read ONE source.
+"""CTRL-83/89 (ABI 70): every joint stress cell and its scoring/gates.py gate read ONE source.
 
 For each joint cell, the stressed config's scorer kwargs (EpisodeConfig.stress_kwargs, what both
 the WNN and the rival scorers receive) must carry EXACTLY the inertia / latency levels
-cells.jitter_levels(cell) declares (the dict score_cell._gate_jitter checks), and the per-episode
+cells.jitter_levels(cell) declares (the dict gates.gate_jitter checks), and the per-episode
 lag range cells.CELL_LAG_RANGE[cell]. Pins the per-cell policy (Luiz 28/11): the golden `all`
 carries inertia 0.20 + latency (8, 12) ms; `allz90` its Zhang-derived levels; `all_v1` / `all_a69`
 none. Needs the ABI-70 controller wheel on PYTHONPATH.
@@ -18,8 +18,8 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "logs", "controller", "ctrl83"))
-import cells as C  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+from wnn.control_bench.scoring import stress_cells as C  # noqa: E402
 
 WANT_JITTER = {
 	"all": {"inertia_jitter": 0.20, "control_latency_ms": (8.0, 12.0)},

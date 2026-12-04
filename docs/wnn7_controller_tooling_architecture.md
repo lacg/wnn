@@ -247,3 +247,93 @@ the verdict exists, passed, and still matches the installed `.so` sha and `HEAD:
 - **ABI 84 is not flag-off identical to 83 on the TRL2 recipe.** Then the gate fails and the remaining seeds must
   stay on ABI 83 (reinstall the 83 copy from `site83`) or Luiz rules; the driver refuses to fly either way.
 - **Concurrent registry appends.** flock + single-line writes + fsync; a test hammers it from processes.
+
+## 8. What moved (as implemented)
+
+The 34 tracked files under `logs/controller/`: 15 moved into the package (git history follows them), 1 merged
+(`ctrl93/rowb_long.py` into `scoring/rowb.py`), 14 story one-shots moved to `experiments/controller/<story>/` with
+their imports rewired to the package (their outputs stay in `logs/controller/<story>/`), and 4 deleted (the C109Q
+driver, `apply_cells.py`, `cells_entries.txt`, the CTRL-108 `campaign.py`: replaced by the driver + specs). Pulled in
+from untracked / `scripts/`: `sat_probe.py`, `logged_end` (`ctrl80/rescore_end.py`), `allin_after_end.sh` (now
+`allin after-end`), `run_args` / `val_units` / `unit_rows` (the scripts import them back). Deduped: one `rival_call`
+(was 2), one published-controller loader + evaluator (was 7 copies), one row-B fixture writer (was 3: rowb, rowb_long,
+track.score_rowb). `logs/controller/` tracks nothing any more. Not touched on purpose: `src/wnn/control/tracking.py`
+still names `ctrl101/track.py` in one help string, because any edit there moves the lineage tree a queue pins.
+
+## 9. Restart runbook (for the main session; WNN-7 itself stops and starts nothing)
+
+All from `/Users/lacg/wnn`, venv `V=/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv`, scratch
+`S=/Volumes/20260401-WDBlack-SN850X-2TB/wnn7`. Times to Luiz in Eastern. The IDS worker, its wheel, its flows and
+`logs/ids` are not touched by any step.
+
+1. **Stop C109Q** (old driver PID 63325 + its background scorer subshells + the flying phased_ga). Luiz: stop now,
+   do not wait. The run in flight (at the time of writing `..._a83_..._trl2r_full_s3`, START 04/12 15:48 EST) is lost
+   and re-flies on ABI 84.
+   ```bash
+   pgrep -fl 'ctrl109/queue_trl2_levers.sh'             # the driver + its post_end_scores subshells
+   pkill -TERM -f 'logs/controller/ctrl109/queue_trl2_levers.sh'
+   pgrep -fl 'ctrl101/track.py|ctrl83/allin|ctrl101/fail_probe|ctrl107/sat_probe|ctrl103/hold_trace' # their scorers
+   pkill -TERM -f 'ctrl101/track.py score l2bnmp_mocap_tr|ctrl83/allin|ctrl101/fail_probe|ctrl107/sat_probe|ctrl103/hold_trace'
+   P=$(pgrep -f 'MacOS/Python -u -m wnn.control.phased_g[a]'); ps -o args= -p $P | grep -o 'trl2r_full_s3' && kill -TERM $P
+   sleep 30; pgrep -f 'MacOS/Python -u -m wnn.control.phased_g[a]' && kill -KILL $P   # SIGTERM does not preempt phased_ga
+   T=C-S2-d_wposx2_a83_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trl2r_full_s3
+   mkdir -p logs/controller/ctrl48/void && mv logs/controller/ctrl48/$T.out logs/controller/ctrl48/void/
+   rm -rf /tmp/c101q_score.lock /tmp/c109q_cells.lock /tmp/queue_trl2_levers.pid
+   echo "$(date -u +%FT%TZ) C109Q STOPPED for WNN-7: $T in flight, voided (.out -> ctrl48/void); re-flies on ABI 84" >> logs/controller/ctrl48/runs.log
+   ```
+   (If the run in flight is a different one by then, void that one instead; anything that already ENDED rc=0 stays.)
+2. **Stop CTRL-108** (`nominal.sh` PIDs 65317 / 49936 and its `track.py ... --cell nom` child). `campaign.py` already
+   logged `C108 MLP DONE seeds [1..5]` at 15:35 EST.
+   ```bash
+   pkill -TERM -f 'logs/controller/ctrl108/nominal.sh'; pkill -TERM -f 'ctrl101/track.py score mlptrc5'
+   echo "$(date -u +%FT%TZ) C108 MLP NOM STOPPED for WNN-7 (restarts through the driver: experiments/controller/ctrl108.toml)" >> logs/controller/ctrl48/runs.log
+   ```
+   Check nothing old is left: `pgrep -fl 'logs/controller/ctrl10[89]/|ctrl101/track.py|ctrl83/allin'` prints nothing.
+3. **Fast-forward the live tree** (main is a strict descendant):
+   `git -C /Users/lacg/wnn status --short | grep -v '^??'` must be empty, then
+   `git -C /Users/lacg/wnn fetch origin && git -C /Users/lacg/wnn merge --ff-only origin/main`.
+   This deletes the tracked old scorer / driver files under `logs/controller/` (nothing runs them any more).
+4. **Install the ABI-84 controller wheel** (controller only, swap-free; the IDS worker wheel is untouched). The ABI-83
+   copy the lineage gate needs is already saved in `$S/site83` (copied before this step).
+   ```bash
+   W=/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-wheels/ram_controller-2026.212.37-cp311-abi3-macosx_11_0_arm64.whl
+   shasum -a 256 $W        # c4c7122c5a69f053bd37d1b6892891bcbec397d501118a44e6cacb48cbdede36
+   $V/bin/pip install --no-deps --force-reinstall $W
+   (cd /tmp && PYTHONPATH=/Users/lacg/wnn/src $V/bin/python -c "import ram_controller as c, wnn.control._accel as f; print(c.ABI_VERSION, f.EXPECTED_ABI)")   # 84 84
+   ```
+5. **Initialise the run registry** (once; refuses to overwrite):
+   `cd /tmp && PYTHONPATH=/Users/lacg/wnn/src $V/bin/python -m wnn.control_bench.registry.run_registry init`
+   -> `logs/controller/registry/runs.jsonl` (53 records = the old cells.py, trl2r / trpl2 included).
+6. **Lineage determinism gate** (the box must have no phased_ga; the IDS worker may run). Cost: 3 phased_ga legs on
+   the TRL2 s1 argv shrunk to the gate budget (pop 8, grid + 3 NEURONS gens, 1000-step episodes, 2 VAL units),
+   ~1.5 min wall each (the ctrl107 ABI-83 legs: 84 s), ~5 min total, ~1-2 GB:
+   ```bash
+   cd /Users/lacg/wnn && PYTHONPATH=src $V/bin/python -m wnn.control_bench.experiment experiments/controller/ctrl109.toml --gate
+   ```
+   PASS -> `logs/controller/ctrl109/lineage_gate.json` {passed: true, so_sha, tree}. FAIL -> do NOT fly the remaining
+   seeds on 84; raise it to Luiz (options: stay on ABI 83 by reinstalling `$S/site83/ram_controller`, or accept a new
+   lineage). The driver refuses to fly without a matching PASS either way.
+7. **Restart**, each detached (`( nohup ... & )` -> PPID 1; macOS has no setsid), from `/Users/lacg/wnn`:
+   ```bash
+   cd /Users/lacg/wnn && export PYTHONPATH=src
+   $V/bin/python -m wnn.control_bench.experiment experiments/controller/ctrl109.toml --dry-run   # 2 runs, 'vs parent: only the arm flags', ABI '84 84', lineage PASS
+   ( nohup $V/bin/python -m wnn.control_bench.experiment experiments/controller/ctrl109.toml > logs/controller/ctrl109/driver.out 2>&1 & )
+   # the a83 runs whose scoring the stop cut short (each scorer skips what is already cached), serially:
+   ( nohup bash -c "for r in trl2r:1 trpl2:1 trl2r:2 trpl2:2; do $V/bin/python -m wnn.control_bench.experiment experiments/controller/ctrl109.toml --score-run \$r; done" > logs/controller/ctrl109/rescore_a83.out 2>&1 & )
+   ( nohup $V/bin/python -m wnn.control_bench.experiment experiments/controller/ctrl108.toml --score-only > logs/controller/ctrl108/score_only.out 2>&1 & )
+   ```
+   Queue: trl2r s3, trpl2 s3 on ABI 84 (`_a84_` tags; each scored in its own flow right after END rc=0). CTRL-108:
+   the nominal fig-8 (track nom, T = 15 / 5.5 / 3.5, RAYON 6, OMP 2) for mlptrc5_s3..s5. All scorers share the
+   `logs/controller/registry/scoring.lock` slot (flock: a dead holder never blocks it).
+8. **Archive the legacy untracked code** once step 9 looks right (nothing imports it; `logs/` then holds output only):
+   ```bash
+   cd /Users/lacg/wnn/logs/controller && find . -mindepth 2 -maxdepth 2 \( -name '*.py' -o -name '*.sh' \) > /tmp/legacy_code.txt
+   tar czf _legacy_code_20261204.tgz -T /tmp/legacy_code.txt && xargs rm -f < /tmp/legacy_code.txt
+   ```
+9. **First tick check** (~5 min after step 7):
+   - `grep -a 'C109Q\|C108 MLP' logs/controller/ctrl48/runs.log | tail` shows `C109Q armed (... ctrl109.toml)`,
+     `START C-S2-d_wposx2_a84_..._trl2r_full_s3`, and `C109Q TRACK|ALLIN|PROBE ...` lines for the a83 re-scores;
+   - `pgrep -fl 'wnn.control.phased_g[a]'` = exactly one, the a84 trl2r s3; `pgrep -fl control_bench` = the driver,
+     the re-score loop and the CTRL-108 scorer;
+   - `scripts/ctrl_tick_table.sh` prints TRL2R s3 as `f` (flying), the finished a83 seeds unchanged;
+   - `cat logs/controller/registry/runs.jsonl | tail -2` shows the driver's `seed` record for trl2r s3 (a84).

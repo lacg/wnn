@@ -252,7 +252,7 @@ def run_argv(meta: dict, argv_file) -> list:
 
 # 12/11/2026 terminology cut-over (CLAUDE.md "Train / validation / test"): runs flown
 # before it carry the old report-partition flag names, which phased_ga now rejects.
-# Same values, same meaning — the same map as logs/controller/ctrl48/rebuild_argv.py.
+# Same values, same meaning — the same map as wnn.control_bench.experiment.argv_rebuild.
 FLAG_RENAMES = {"--report-seeds": "--test-seeds", "--report-seed": "--test-seed",
                 "--report-episodes": "--test-episodes"}
 

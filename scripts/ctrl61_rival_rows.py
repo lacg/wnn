@@ -19,26 +19,15 @@ rows; the script checks that across all --old-outs / --new-outs and reports the 
 """
 import argparse
 import re
-from collections import defaultdict
 
 UNITS = range(99990101, 99990136)
 RIVALS = ("PID[est]", "MPCOF>rate(h10)[est]")
 
 
 def unit_rows(path: str) -> dict:
-	"""{rival: {unit: (stable%, err, steady, pos)}} from the MEMORY-stage test-unit blocks."""
-	rows, cur = defaultdict(dict), None
-	for line in open(path, errors="replace"):
-		m = re.search(r"HELD-OUT REPORT \[([^\]]+)\].*?FRESH seed (\d+)", line)
-		if m:
-			cur = int(m.group(2)) if m.group(1) == "MEMORY" and int(m.group(2)) in UNITS else None
-			continue
-		if cur is None:
-			continue
-		m = re.match(r"\s+vs (\S+)\s.*?stable=([\d.]+)%\s+err=([\d.]+)°\s+steady=([\d.]+)°.*?\bpos=([\d.]+)m", line)
-		if m and m.group(1) in RIVALS and cur not in rows[m.group(1)]:
-			rows[m.group(1)][cur] = tuple(float(x) for x in m.groups()[1:])
-	return rows
+	"""{rival: {unit: (stable%, err, steady, pos)}} (WNN-7: one implementation, wnn.control_bench.registry.run_log)."""
+	from wnn.control_bench.registry.run_log import unit_rows as rows
+	return rows(path)
 
 
 def lineage(paths: list) -> tuple:

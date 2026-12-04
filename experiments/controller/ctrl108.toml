@@ -1,0 +1,34 @@
+# CTRL-108: the MLP baseline (c5 = 2x555, DAgger, paired with TR sN) as a classical rival in the mocap tracking tables.
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl108.toml --score-only [--dry-run]
+# (replaces logs/controller/ctrl108/campaign.py + nominal.sh, WNN-7). Report-only, light: nice 15, CPU scorer.
+#
+# State when WNN-7 stopped it (04/12/2026): campaign.py DONE (mlptrc5_s1-s5 trained, all-in + track all scored);
+# nominal.sh had scored the nominal fig-8 (track nom) for s1-s2. REMAINING: track nom for s3-s5 (nominal.sh env:
+# RAYON 6, OMP 2). A step whose cache exists is skipped by the scorer itself, so a partial s3 is simply resumed.
+# The heads are trained by `python -m wnn.control_bench.rivals.mlp_trainer --pair tr --arm c5 --seed N` (done).
+
+[experiment]
+story = "CTRL-108"
+log_tag = "C108 MLP"
+abi = 84
+
+[scoring]
+pos_sensor = "mocap"
+
+[[controller]]
+id = "mlptrc5_s3"
+stages = ["track:nom/each"]
+threads = 6
+env = { OMP_NUM_THREADS = "2" }
+
+[[controller]]
+id = "mlptrc5_s4"
+stages = ["track:nom/each"]
+threads = 6
+env = { OMP_NUM_THREADS = "2" }
+
+[[controller]]
+id = "mlptrc5_s5"
+stages = ["track:nom/each"]
+threads = 6
+env = { OMP_NUM_THREADS = "2" }

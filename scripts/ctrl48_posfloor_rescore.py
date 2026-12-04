@@ -1,7 +1,7 @@
 """CTRL-48 (Luiz 15/11/2026): re-score a FINISHED run's stage-select with the pos-only
 scale floor (--zrank-pos-floor), VAL side only; no TEST unit is scored.
 
-In-process --recalc-headline on the run's exact argv (logs/controller/ctrl48/rebuild_argv.py
+In-process --recalc-headline on the run's exact argv (wnn.control_bench.experiment.argv_rebuild
 recalc + --val-units 20 --select-tail p99): the candidates are re-scored on the 20 val units
 exactly as stage-select scores them, with two cuts that change no number used for selection:
   * the classical rival rows of each val report block are skipped (_pid_baseline → []),
@@ -24,7 +24,7 @@ from wnn.ram.fitness.FitnessCalculatorControllerHarmonic import FitnessCalculato
 from wnn.control.pos_floor import POS_SCALE_FLOOR_M
 from wnn.control import select_tail as ST
 
-REBUILD = "/Users/lacg/wnn/logs/controller/ctrl48/rebuild_argv.py"
+REBUILD = ["-m", "wnn.control_bench.experiment.argv_rebuild"]   # WNN-7: was logs/controller/ctrl48/rebuild_argv.py
 
 
 class _Stop(Exception):
@@ -37,7 +37,7 @@ def rescore(out_path):
 	logged_fit = dict(re.findall(r"^\s+((?:GRID|NEURONS|MEMORY)#\d)\s+val .*?fit=(-?[\d.]+)", text, re.M))
 	tag = out_path.split("/")[-1][:-4]
 	ckpt = out_path.rsplit("/", 1)[0] + f"/ckpt_{tag}"
-	argv = shlex.split(subprocess.check_output([sys.executable, REBUILD, out_path, "recalc", ckpt, "--val-units", "20", "--select-tail", "p99"], text=True))
+	argv = shlex.split(subprocess.check_output([sys.executable, *REBUILD, out_path, "recalc", ckpt, "--val-units", "20", "--select-tail", "p99"], text=True))
 	cap = {}
 	P._pid_baseline = lambda *a, **k: []
 	orig_fit = FC.fitness

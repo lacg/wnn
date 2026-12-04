@@ -93,6 +93,18 @@ accel-gated paths refuse a stale build by design. The WORKER wheel
 (`ram_accelerator`) must be swapped at worker-idle (`scripts/worker_swap.py`); the
 CONTROLLER wheel (`ram_controller`) installs anytime (the worker never imports it).
 
+### Controller experiments: one bench package, one driver (WNN-7, 04/12/2026)
+`logs/controller/` holds OUTPUT only (run logs, caches, the run registry). Controller tooling lives in
+`src/wnn/control_bench/` (outside `wnn.control`, so a tooling fix never moves the training-lineage tree a queue pins):
+`scoring/` (all-in, long, track, row B, gates), `registry/` (run registry, MLP ids, run-log readers), `probes/`,
+`rivals/` (MLP / PPO trainers), `experiment/` (THE driver). Never clone a queue_*.sh again:
+- an experiment is a TOML spec in `experiments/controller/<story>.toml` (arms = flag deltas vs a flown parent, queue,
+  lineage gate, scoring stages); `python -m wnn.control_bench.experiment <spec> --dry-run | --gate | (live)`;
+- each run is scored in its own flow right after END rc=0; a new arm is a line appended to the run registry
+  (`logs/controller/registry/runs.jsonl`, flock), never a source edit, so no run waits on an unrelated job;
+- an ABI move inside a lineage flies only behind `--gate` (flag-off determinism: new ABI + main reproduce the parent
+  ABI's tree). Plan, inventory and runbook: `docs/wnn7_controller_tooling_architecture.md`.
+
 ### Flow Params: keep the registry current
 Every key read from `flows.config_json.params` must be in
 `wnn/ram/experiments/params.py` `KNOWN_PARAMS`. Unknown keys produce a loud

@@ -2,7 +2,7 @@
 
   1. att_fail_pct is CEILED (one fail never prints 0.00), the mirror of stable's floor;
   2. pooled_succ weights each seed by its successful-episode count; None when any seed lacks the column;
-  3. score_cell.lit_unit / lit_summary: per-unit means from the Rust sums, pooled success means, NaN-safe;
+  3. scoring/lit.lit_unit / lit_summary: per-unit means from the Rust sums, pooled success means, NaN-safe;
   4. lit_overlay merges the re-scored literature columns only when every existing column matches exactly;
   5. with_blocks puts each block name above its first column and a '│' between blocks.
 Run: python tests/controller_ctrl114_lit.py
@@ -15,7 +15,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-sys.path.insert(0, str(ROOT / "logs/controller/ctrl83"))
 sys.path.insert(0, str(ROOT / "src"))
 
 import numpy as np
@@ -37,7 +36,7 @@ def test_pooled_succ():
 
 
 def test_lit_unit_and_summary():
-	import score_cell as S
+	from wnn.control_bench.scoring import lit as S
 	u = S.lit_unit([1.0, 4.0], [3.0, math.radians(4.0), math.radians(3.0), 0.6], 4, "t")
 	assert u[:2] == [1, 3]
 	assert abs(u[2] - 1.0) < 1e-12 and abs(u[3] - 1.0) < 1e-12 and abs(u[4] - 0.2) < 1e-12

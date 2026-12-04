@@ -1,0 +1,135 @@
+"""ExperimentSpec: one controller experiment as typed data, read from a TOML file (experiments/controller/<story>.toml).
+
+The parts (ArmSpec, LineageSpec, ScoringSpec, ScoreEntry) are tightly-coupled pieces of ONE spec and live here
+together (CLAUDE.md's one-class-per-file exception for tightly-coupled helpers). The format is documented in
+docs/wnn7_controller_tooling_architecture.md §5.
+"""
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+LINEAGE_MODES = ("tree", "determinism")
+ORDERS = ("seed-major", "arm-major")
+STAGE_KINDS = ("track", "allin", "allin_pos", "probe", "sat", "sat_pair", "hold_trace")
+
+
+@dataclass(frozen=True)
+class ArmSpec:
+	id: str                       # the short arm name in the queue ("trl2r")
+	registry_arm: str             # its registry arm ("l2bnmp_mocap_trl2r"); controller id = <registry_arm>_s<N>
+	what: str                     # the hypothesis, printed on START
+	replace: tuple = ()           # ((flag, (values..)), ..): flag present exactly once in the parent; values replaced
+	add: tuple = ()               # ((flag, (values..)), ..): flag absent from the parent; appended in order
+	remove: tuple = ()            # (flag, ..): flag present exactly once in the parent; dropped with its values
+	allow_ec: tuple = ()          # EpisodeConfig fields the arm's flags may change vs the parent
+	pair: str = ""                # registry arm of the probe / SAT partner (default: the parent arm)
+
+
+@dataclass(frozen=True)
+class LineageSpec:
+	parent_abi: int
+	mode: str                     # "tree" (same ABI: HEAD:src/wnn/control pinned) | "determinism" (ABI move)
+	tree: str = ""                # mode tree: the pinned HEAD:src/wnn/control
+	ref_site: str = ""            # mode determinism: the parent ABI's unpacked ram_controller site dir
+	ref_src: str = ""             # mode determinism: the parent's src tree (the dir containing `wnn`)
+	new_site: str = ""            # optional: an unpacked new wheel (else the installed one)
+	gate_seed: int = 1            # the gate base = the parent's s<gate_seed> .out
+
+
+@dataclass(frozen=True)
+class ScoringSpec:
+	pos_sensor: str = "mocap"
+	threads: int = 2
+	stages: tuple = ()            # e.g. ("track:all", "track:nom", "allin", "allin_pos", "probe", "sat", ...)
+	periods: tuple = (15.0, 5.5, 3.5)
+	probe_periods: tuple = (15.0, 5.5, 3.5)
+	sat_T: float = 3.5
+	hold_trace_units: int = 3
+
+
+@dataclass(frozen=True)
+class ScoreEntry:
+	"""A score-only controller (a rival / an MLP head): no training, only scoring stages."""
+	id: str
+	stages: tuple
+	threads: int = 2
+	wait_for: str = ""            # a runs.log line that must exist first (e.g. the head's TRAIN done line)
+	env: tuple = ()               # ((name, value), ..) added to every step of this entry (e.g. OMP_NUM_THREADS)
+
+
+@dataclass(frozen=True)
+class ExperimentSpec:
+	story: str
+	log_tag: str
+	prereg: str
+	abi: int
+	parent_arm: str
+	arms: tuple
+	queue: tuple                  # ((arm id, seed), ..) in flight order
+	lineage: LineageSpec
+	scoring: ScoringSpec
+	controllers: tuple = ()       # ScoreEntry, ..
+	need_gb: float = 10.0
+	nice: int = 5
+	est_hours: float = 1.0
+	end_note: str = "in-run TEST"   # the bracket text of the END line
+	require: tuple = ()           # substrings every arm argv must carry (the old common_checks)
+	forbid: tuple = ()            # flags no arm argv may carry
+	path: str = ""
+
+	def arm(self, arm_id: str) -> ArmSpec:
+		return {a.id: a for a in self.arms}[arm_id]
+
+
+def _flag_ops(rows) -> tuple:
+	return tuple((r[0], tuple(str(v) for v in r[1:])) for r in rows)
+
+
+def _arm(d: dict) -> ArmSpec:
+	return ArmSpec(id=d["id"], registry_arm=d["registry_arm"], what=d.get("what", ""), replace=_flag_ops(d.get("replace", [])),
+	               add=_flag_ops(d.get("add", [])), remove=tuple(d.get("remove", [])), allow_ec=tuple(d.get("allow_ec", [])),
+	               pair=d.get("pair", ""))
+
+
+def _queue(e: dict, arms: tuple) -> tuple:
+	if "queue" in e:
+		q = tuple((x.split(":")[0], int(x.split(":")[1])) for x in e["queue"])
+	else:
+		seeds, ids = e.get("seeds", []), [a.id for a in arms]
+		major = e.get("order", "seed-major")
+		if major not in ORDERS:
+			raise SystemExit(f"order {major!r} not in {ORDERS}")
+		q = tuple((a, s) for s in seeds for a in ids) if major == "seed-major" else tuple((a, s) for a in ids for s in seeds)
+	bad = [a for a, _ in q if a not in {x.id for x in arms}]
+	if bad:
+		raise SystemExit(f"queue names unknown arms {bad}")
+	return q
+
+
+def _stages(raw) -> tuple:
+	for s in raw:
+		if s.split(":")[0] not in STAGE_KINDS:
+			raise SystemExit(f"scoring stage {s!r}: kind not in {STAGE_KINDS}")
+	return tuple(raw)
+
+
+def load(path: str) -> ExperimentSpec:
+	d = tomllib.loads(Path(path).read_text())
+	e, lin, sc = d["experiment"], d.get("lineage", {}), d.get("scoring", {})
+	arms = tuple(_arm(a) for a in d.get("arm", []))
+	if lin and lin.get("mode") not in LINEAGE_MODES:
+		raise SystemExit(f"lineage.mode {lin.get('mode')!r} not in {LINEAGE_MODES}")
+	return ExperimentSpec(
+		story=e["story"], log_tag=e["log_tag"], prereg=e.get("prereg", ""), abi=int(e["abi"]),
+		parent_arm=d.get("parent", {}).get("arm", ""), arms=arms, queue=_queue(e, arms) if arms else (),
+		lineage=LineageSpec(**{k: v for k, v in lin.items()}) if lin else LineageSpec(parent_abi=int(e["abi"]), mode="tree"),
+		scoring=ScoringSpec(**{**sc, **{k: tuple(sc[k]) for k in ("periods", "probe_periods") if k in sc},
+		                       "stages": _stages(sc.get("stages", []))}),
+		controllers=tuple(ScoreEntry(id=c["id"], stages=_stages(c["stages"]), threads=int(c.get("threads", 2)),
+		                             wait_for=c.get("wait_for", ""), env=tuple((k, str(v)) for k, v in c.get("env", {}).items()))
+		                  for c in d.get("controller", [])),
+		need_gb=float(e.get("need_gb", 10.0)), nice=int(e.get("nice", 5)), est_hours=float(e.get("est_hours", 1.0)),
+		end_note=e.get("end_note", "in-run TEST"),
+		require=tuple(d.get("invariants", {}).get("require", [])), forbid=tuple(d.get("invariants", {}).get("forbid", [])),
+		path=str(path))
+

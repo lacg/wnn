@@ -21,7 +21,7 @@ Outputs (npz + raw f32):
 VAL ONLY: units come from --units-from's stage-select val units; any seed in
 99990101..99990400 is refused.
 """
-import argparse, math, os, re, shlex, sys
+import argparse, math, os, re, sys
 os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
 sys.path.insert(0, "/Users/lacg/wnn/scripts")
 import numpy as np
@@ -33,21 +33,14 @@ EXTRA_FEATURES = ("roll_err", "pitch_err", "roll_i", "pitch_i", "yaw_err", "yaw_
 
 
 def run_args(tag):
-	from wnn.control.phased_ga import build_arg_parser, episode_config_from_args
-	txt = open(D + tag + ".out", errors="replace").read()
-	argv = [l for l in txt.splitlines() if l.startswith("[argv]")][0][len("[argv]"):]
-	a = build_arg_parser().parse_args(shlex.split(argv))
-	return txt, a, episode_config_from_args(a)
+	"""(log text, args, EpisodeConfig) of a flown run (WNN-7: wnn.control_bench.registry.run_log.run_args)."""
+	from wnn.control_bench.registry.run_log import run_args as flown
+	return flown(tag)
 
 
 def val_units(tag):
-	from wnn.control.val_units import checked_val_unit_seeds
-	from wnn.seeds import resolve_seed_set
-	_, a, _ = run_args(tag)
-	s = resolve_seed_set(base=a.base_seed, run_index=0, train=a.train_seed, test=a.test_seed, val=a.val_seed)
-	units = checked_val_unit_seeds(a, s)
-	assert not any(99990101 <= u <= 99990400 for u in units), "report-only units refused"
-	return units
+	from wnn.control_bench.registry.run_log import val_units as units
+	return units(tag)
 
 
 def euler(q):

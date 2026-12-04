@@ -1,0 +1,70 @@
+"""Does an arm RESOLVE like its parent except for its own flags? (WNN-7: the generic form of the per-story validate()
+HX hash: the old drivers hashed the resolved args / ctbr / EpisodeConfig minus a hand-written skip list per story.)
+
+resolved(argv) parses the argv with phased_ga's own parser and resolvers (resolve_track_args, episode_config_from_args,
+_resolve_ctbr, resolve_block10_args) and returns {group: {name: repr(value)}} for args, ctbr and ec, plus the
+calibration token. check_arm() then requires:
+  args  changed ⊆ the argparse dests of the arm's flags ∪ the save-path dests
+  ctbr  unchanged
+  ec    changed ⊆ the arm's declared allow_ec
+"""
+import ast
+import contextlib
+import dataclasses as dc
+import io
+import shlex
+
+SAVE_DESTS = ("save_stage_checkpoints", "save_winner")
+
+
+def resolved(toks: list) -> dict:
+	from wnn.control import phased_ga as p
+	from wnn.control.tracking import resolve_track_args
+	a = p.build_arg_parser().parse_args(toks)
+	with contextlib.redirect_stdout(io.StringIO()):   # the resolvers announce themselves ([CTBR] ...)
+		resolve_track_args(a)
+		ec = p.episode_config_from_args(a)
+		p._resolve_ctbr(a, ec)
+		p.resolve_block10_args(a)
+	return dict(args={k: repr(v) for k, v in vars(a).items() if not k.startswith("_")},
+	            ctbr={k: repr(v) for k, v in a._ctbr.items()},
+	            ec={f.name: repr(getattr(ec, f.name)) for f in dc.fields(ec)},
+	            cal=p.calibration_from_args(a).token())
+
+
+def flag_dests(flags) -> set:
+	from wnn.control import phased_ga as p
+	by_flag = {o: act.dest for act in p.build_arg_parser()._actions for o in act.option_strings}
+	missing = [f for f in flags if f not in by_flag]
+	if missing:
+		raise SystemExit(f"flags {missing} are not phased_ga options")
+	return {by_flag[f] for f in flags}
+
+
+def changed(r0: dict, r1: dict, group: str) -> set:
+	a, b = r0[group], r1[group]
+	return {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+
+
+def check_arm(parent_toks: list, arm_toks: list, arm) -> str:
+	"""'' when the arm resolves like its parent beyond its own flags, else the violation."""
+	flags = {f for f, _ in arm.replace} | set(arm.remove) | {f for f, _ in arm.add}
+	r0, r1 = resolved(parent_toks), resolved(arm_toks)
+	extra_args = changed(r0, r1, "args") - flag_dests(flags) - set(SAVE_DESTS)
+	extra_ec = changed(r0, r1, "ec") - set(arm.allow_ec)
+	extra_ctbr = changed(r0, r1, "ctbr")
+	bad = [f"{g}: {sorted(x)}" for g, x in (("args", extra_args), ("ec", extra_ec), ("ctbr", extra_ctbr)) if x]
+	return "; ".join(bad)
+
+
+def describe(toks: list) -> str:
+	"""A one-line resolved summary for the dry-run (steps, horizon, folds, units, val, sensor, track, alt)."""
+	r = resolved(toks)
+	A, E = r["args"], r["ec"]
+	return (f"seed {A['base_seed']} | steps {E['steps_per_episode']} dt {E['dt']} | folds {A['num_eval_folds']} | "
+	        f"test {len(ast.literal_eval(A['test_seeds']))} units | val {A['val_units']} {A['select_tail']} | "
+	        f"track {A.get('track', 'off')} | TIR {A.get('track_input_range')} | ALT {A.get('alt_integral')} | CAL {r['cal']}")
+
+
+def quote(toks: list) -> str:
+	return " ".join(shlex.quote(t) for t in toks)

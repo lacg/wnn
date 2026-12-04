@@ -1,0 +1,61 @@
+"""Host facts and guards the driver checks before and around every run (WNN-7: once, not per story).
+
+  avail_gb()            available memory (the controller yields to the IDS worker)
+  phased_ga_alive()     another controller run is flying (one controller run at a time)
+  abi_now(env)          (ram_controller.ABI_VERSION, facade EXPECTED_ABI) as the child env imports them
+  so_sha(env)           sha256[:16] of the ram_controller .so the child env imports
+  control_tree(repo)    HEAD:src/wnn/control and whether the working tree differs from it
+  scoring_slot(path)    an flock the scorers share: limits concurrent heavy scorers; the kernel releases it if the
+                        holder dies (the old mkdir locks went stale). It NEVER waits for an unrelated job to EXIT.
+"""
+import contextlib
+import fcntl
+import subprocess
+
+FACADE = "import ram_controller as c, wnn.control._accel as f; print(c.ABI_VERSION, f.EXPECTED_ABI)"
+SO_SHA = "import ram_controller as c, hashlib; print(hashlib.sha256(open(c.__file__, 'rb').read()).hexdigest()[:16])"
+
+
+def avail_gb() -> float:
+	import psutil
+	return psutil.virtual_memory().available / 1024 ** 3
+
+
+def phased_ga_alive() -> bool:
+	return subprocess.run(["pgrep", "-f", "MacOS/Python -u -m wnn.control.phased_g[a]"], capture_output=True).returncode == 0
+
+
+def _child(python: str, code: str, env: dict) -> str:
+	p = subprocess.run([python, "-c", code], cwd="/tmp", env=env, capture_output=True, text=True)
+	return p.stdout.strip() if p.returncode == 0 else f"ERROR {p.stderr.strip()[-200:]}"
+
+
+def abi_now(python: str, env: dict) -> str:
+	return _child(python, FACADE, env)
+
+
+def so_sha(python: str, env: dict) -> str:
+	return _child(python, SO_SHA, env)
+
+
+def control_tree(repo: str) -> tuple:
+	"""(HEAD:src/wnn/control, clean?) of the checkout the driver runs from."""
+	tree = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD:src/wnn/control"], capture_output=True, text=True).stdout.strip()
+	clean = subprocess.run(["git", "-C", repo, "diff", "--quiet", "HEAD", "--", "src/wnn/control"]).returncode == 0
+	return tree, clean
+
+
+def committed_clean(repo: str, path: str) -> bool:
+	tracked = subprocess.run(["git", "-C", repo, "ls-files", "--error-unmatch", path], capture_output=True).returncode == 0
+	return tracked and subprocess.run(["git", "-C", repo, "diff", "--quiet", "HEAD", "--", path]).returncode == 0
+
+
+@contextlib.contextmanager
+def scoring_slot(path):
+	path.parent.mkdir(parents=True, exist_ok=True)
+	with open(path, "a") as f:
+		fcntl.flock(f, fcntl.LOCK_EX)
+		try:
+			yield
+		finally:
+			fcntl.flock(f, fcntl.LOCK_UN)

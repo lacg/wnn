@@ -21,14 +21,14 @@ EXPERIMENT SOURCE (Luiz 28/11 evening: ONE experiment, ONE table) — THE standa
   ctrl_seed_table.py --experiment all-in --pos-sensor mocap   CTRL-100: "all-in + pos sensor mocap" (retrained arms,
                                                          paired with their perfect-sensing runs; rivals re-scored)
   ctrl_seed_table.py --experiment track [--cell all|nom] [--track-T 15,5.5,3.5]   CTRL-101: the figure-8 TRACKING read
-                                                         (logs/controller/ctrl101/track.py caches), one table per T + literature
+                                                         (wnn.control_bench.scoring.track caches), one table per T + literature
 The standard horizon is 10 s (Molchanov 2019, Crazyflie, 10 s hover; the literature spans 5-50 s: Zhang 2022 5 s,
 L1Quad 2023 5 s, RAPTOR 2025 50 s). Any other horizon prints as "all-in + <H> s".
 Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
-logs/controller/ctrl83/allin.py), NOT the runs.log TEST END lines; cells / min still come from runs.log. Rows: the MPCOF
+wnn.control_bench.scoring.allin), NOT the runs.log TEST END lines; cells / min still come from runs.log. Rows: the MPCOF
 eq-info reference on top, the WNN arms (default l2bnmp (base), l2bnmi, l2bnmpi, l2bnm, l2bnmr, l2bnmri; legacy l2b only with --legacy-l2b; --arm
 overrides), then the rivals as single rows (est-fed MPCOF, PID, LQI) and the MLP slot. A finished run whose all-in
-score is not cached yet prints "p" (run logs/controller/ctrl83/allin_after_end.sh <tag>).
+score is not cached yet prints "p" (run python -m wnn.control_bench.scoring.allin after-end <tag>).
 
 TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = TRUE keys of the published winner (experiments/h743_keys.json, a
 missing finished winner is counted once via scripts/count_true_keys.py) and `min (tb)` = START→END wall minutes from
@@ -69,7 +69,7 @@ ENDURANCE_H = 50.0  # all-in at 50 s (RAPTOR 2025): the endurance check, FINAL W
 EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 	desc="every perturbation drawn per episode: loss-only wear U(0.64,1.00) · mass ±38% · lag U(0.16,0.24) s · "
 	"noise ×1.2 · inertia ±20% · latency 8–12 ms · T/W ≥ 1.44 (resampled)"),
-	# CTRL-101 Phase A: the figure-8 TRACKING read (logs/controller/ctrl101/track.py), one table per period T.
+	# CTRL-101 Phase A: the figure-8 TRACKING read (wnn.control_bench.scoring.track), one table per period T.
 	"track": dict(cell="all", horizon=None, units=35, eps=100,
 	desc="figure-8 2 m × 1 m, TEST reference (phase 0, +1, no rotation, 1 s ramp + 4 laps), per T; window (t_r, t_r + 4T]")}
 TRACK_DATA = REPO / "logs/controller/ctrl101/data"
@@ -163,17 +163,17 @@ def ref_summaries(by_k):
 		return [single_summary(TUNED_REF_ROW[1], by_k[TUNED_REF_ROW[0]]), single_summary(UNTUNED_HISTORY, by_k.get(REF_ROW[0]))]
 	return [single_summary(REF_ROW[1], by_k.get(REF_ROW[0]))]
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
-# CTRL-84 MLP baseline (logs/controller/ctrl84/mlp_ids.py ARMS): controller ids mlp<arm>_s<N>, seed N paired with
-# l2bnm sN; scored on all-in by ctrl83/allin.py score mlp<arm>_sN (summary tag None, so it never shadows a WNN row).
+# CTRL-84 MLP baseline (wnn.control_bench.registry.mlp_ids ARMS): controller ids mlp<arm>_s<N>, seed N paired with
+# l2bnm sN; scored on all-in by scoring/allin.py score mlp<arm>_sN (summary tag None, so it never shadows a WNN row).
 MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574 (= WNN 4 B/key size)"),
 	("c", "MLP (c) 2×366 (= WNN compact size)"),
 	# CTRL-97 (docs/ctrl97_mlp_fairness_prereg.md): the same heads with hidden activations capped at their in-range
 	# p99.5 (TRAIN features; same weights, exact doubled net), and retrained with domain randomisation over the
-	# all-in ranges (HP grid selected on VAL). Ids mlp<arm>cap_sN / mlp<arm>dr_sN (ctrl84/mlp_ids.py).
+	# all-in ranges (HP grid selected on VAL). Ids mlp<arm>cap_sN / mlp<arm>dr_sN (registry/mlp_ids.py).
 	("acap", "MLP (a) capped"), ("bcap", "MLP (b) capped"), ("ccap", "MLP (c) capped"),
 	("adr", "MLP (a) DR"), ("bdr", "MLP (b) DR"), ("cdr", "MLP (c) DR"))
 # CTRL-108 (Luiz 03/12: the MLP is a classical rival in the current tables, not "later"): the MLP baseline PAIRED with a
-# sensor-trained base (ctrl84/mlp_ids.py PAIRS), DAgger-trained under that run's own argv (sensor, tracking reference +
+# sensor-trained base (registry/mlp_ids.py PAIRS), DAgger-trained under that run's own argv (sensor, tracking reference +
 # rows, training conditions verbatim). Ids mlp<pair><arm>_s<N>. Shown in the --pos-sensor all-in read (rivals block) and
 # in the track read (replacing the 'MLP (later)' slot). (c) = equal memory to the paired TR winners' compact pef64 size.
 POS_MLP_ARMS = (("trc5", "MLP (c) 2×555 (= TR compact size)"),  # CTRL-108 c5 supersedes c (2×526, s1 only) — Luiz 03/12
@@ -246,7 +246,7 @@ def experiment_label(name: str, horizon: float, pos: str = None) -> str:
 
 def load_experiment(name: str, horizon: float, pos: str = None):
 	"""({run tag: summary}, {controller id: summary}) of the cached experiment scores at this horizon. pos (CTRL-100) =
-	the 'all-in + pos sensor <pos>' caches (<k>__<cell>+pos-<pos>-<hash>__<H>s.json, ctrl83/cells.pos_sensor_tag)."""
+	the 'all-in + pos sensor <pos>' caches (<k>__<cell>+pos-<pos>-<hash>__<H>s.json, stress_cells.pos_sensor_tag)."""
 	cell = EXPERIMENTS[name]["cell"]
 	by_tag, by_k = {}, {}
 	glob = "*__%s+pos-%s-*__%gs.json" % (cell, pos, horizon) if pos else "*__%s__%gs.json" % (cell, horizon)
@@ -687,12 +687,12 @@ def main_experiment(a):
 	print(render_box(h, rows, refs, tail))
 	print(OURS_NOTE)
 	print(LIT_NOTE)
-	print("f = flying (START logged, no END yet) · v = voided (stopped, .out moved to ctrl48/void) · p = END logged, %s score pending (logs/controller/ctrl83/"
-		"allin_after_end.sh <tag>) · – = not flown" % experiment_label(a.experiment, horizon))
+	print("f = flying (START logged, no END yet) · v = voided (stopped, .out moved to ctrl48/void) · p = END logged, %s score pending (python -m "
+		"wnn.control_bench.scoring.allin after-end <tag>) · – = not flown" % experiment_label(a.experiment, horizon))
 
 
 def _track_sfx(cell: str, pos: str = None) -> str:
-	"""'<cell>' or '<cell>+pos-<pos>-<hash>' of the track.py caches (ctrl83/cells.pos_sensor_tag); one hash only."""
+	"""'<cell>' or '<cell>+pos-<pos>-<hash>' of the track.py caches (stress_cells.pos_sensor_tag); one hash only."""
 	if not pos:
 		return cell
 	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor).

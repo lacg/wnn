@@ -33,7 +33,8 @@ CURRENT_SEEDS="${CTRL_TICK_SEEDS:-1-5}"
 # + TRL2 amendment (Luiz 03/12 ~14:20 EST): TRL2 = TRL + --track-T-dist fastmix:0.3:3.5:4.5 (lever 2, controller ABI 83,
 # the queue re-pins to 83 via ctrl107/install_abi83_after_c107.sh). Pair: TRL2 sN vs TRL sN (combined: vs TR sN).
 # LIVE since 04/12 (Luiz approved): CTRL-109 on the adopted tracking base TRL2 (prereg docs/ctrl109_trl2_levers_prereg.md;
-# driver logs/controller/ctrl109/queue_trl2_levers.sh, 'C109Q' lines; ABI 83, n=3): TRL2R = TRL2 with
+# driver logs/controller/ctrl109/queue_trl2_levers.sh until WNN-7, now python -m wnn.control_bench.experiment
+# experiments/controller/ctrl109.toml, 'C109Q' lines; ABI 83, the remaining seeds ABI 84, n=3): TRL2R = TRL2 with
 # --track-input-range ar=0.1:17,ev=0.01:2, TRPL2 = TRL2 + --alt-integral pi. Pairs: TRL2R sN vs TRL2 sN, TRPL2 sN vs TRL2 sN.
 CURRENT_ARMS=(
 	--arm 'TRL2 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trl2_full_s{s}$'

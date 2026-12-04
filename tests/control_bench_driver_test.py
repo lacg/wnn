@@ -1,0 +1,133 @@
+"""WNN-7: the generic experiment driver's pure parts (no training, no scoring, no wheel needed).
+
+  1. arm_tag: ABI token + arm name; arm_argv.build: save paths renamed, replace / add / remove structural, every other
+     segment untouched; refusals (flag missing / duplicated / parent tag outside a save path);
+  2. the tracked specs load (ctrl109: queue, arms, lineage; ctrl108: score-only entries);
+  3. the scoring plan: the C109Q stage list -> the 16 commands per run, envs as the old driver passed them;
+  4. the END-line helpers (row, rss_of, wall_of) on a synthetic .out;
+  5. the lineage verdict: missing / failed / moved / passing.
+Run: python tests/control_bench_driver_test.py   (or pytest)
+"""
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from wnn.control_bench.experiment import arm_argv as AA  # noqa: E402
+from wnn.control_bench.experiment import lineage_gate as LG  # noqa: E402
+from wnn.control_bench.experiment import scoring_plan as SP  # noqa: E402
+from wnn.control_bench.experiment.driver import row, rss_of, wall_of  # noqa: E402
+from wnn.control_bench.experiment.spec import ArmSpec, load  # noqa: E402
+from wnn.control_bench.paths import BenchPaths  # noqa: E402
+
+PTAG = "C-S2-d_wposx2_a83_rf_c200_gt_l2bnmp_mocap_trl2_full_s3"
+ARGV = (f"--pop 50 --track-input-range ar=0.1:7,ev=0.01:2 --test-seeds 1 2 3 --save-stage-checkpoints logs/ckpt_{PTAG} "
+        f"--max-cells 10 --save-winner logs/{PTAG}_winner.yaml.gz --track fig8 --max-cells 20")
+
+
+def _out(td, argv=ARGV) -> str:
+	p = Path(td) / f"{PTAG}.out"
+	p.write_text(f"junk\n[argv] {argv}\nmore\n")
+	return str(p)
+
+
+def test_arm_tag():
+	t = AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trl2r", 84)
+	assert t == "C-S2-d_wposx2_a84_rf_c200_gt_l2bnmp_mocap_trl2r_full_s3"
+
+
+def test_build_replace_add_remove():
+	tag = AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trpl2", 84)
+	with tempfile.TemporaryDirectory() as td:
+		out = _out(td)
+		r = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", replace=(("--track-input-range", ("ar=0.1:17,ev=0.01:2",)),)))
+		assert r[r.index("--track-input-range") + 1] == "ar=0.1:17,ev=0.01:2"
+		assert r.count("--max-cells") == 1 and r[r.index("--max-cells") + 1] == "20"   # deduped: last wins
+		assert f"logs/ckpt_{tag}" in r and f"logs/{tag}_winner.yaml.gz" in r and not any(PTAG in x for x in r)
+		a = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", add=(("--alt-integral", ("pi",)),)))
+		assert a[-2:] == ["--alt-integral", "pi"]
+		d = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", remove=("--track",)))
+		assert "--track" not in d and "fig8" not in d
+
+
+def test_build_refusals():
+	with tempfile.TemporaryDirectory() as td:
+		out = _out(td)
+		for arm in (ArmSpec("x", "a", "", replace=(("--alt-integral", ("pi",)),)),   # not in the parent
+		            ArmSpec("x", "a", "", add=(("--pop", ("8",)),))):                  # already in the parent
+			try:
+				AA.build(out, PTAG, "T", arm)
+			except SystemExit:
+				continue
+			raise AssertionError(f"accepted {arm}")
+		bad = _out(td, ARGV + f" --note {PTAG}")
+		try:
+			AA.build(bad, PTAG, "T", ArmSpec("x", "a", ""))
+		except SystemExit:
+			return
+		raise AssertionError("accepted the parent tag outside a save path")
+
+
+def test_specs_load():
+	s = load(str(ROOT / "experiments" / "controller" / "ctrl109.toml"))
+	assert s.abi == 84 and s.queue == (("trl2r", 3), ("trpl2", 3)) and s.lineage.mode == "determinism"
+	assert s.arm("trpl2").add == (("--alt-integral", ("pi",)),) and s.arm("trpl2").allow_ec == ("alt_integral",)
+	assert s.lineage.parent_abi == 83 and s.parent_arm == "l2bnmp_mocap_trl2"
+	m = load(str(ROOT / "experiments" / "controller" / "ctrl108.toml"))
+	assert [e.id for e in m.controllers] == ["mlptrc5_s3", "mlptrc5_s4", "mlptrc5_s5"] and not m.queue
+	assert m.controllers[0].env == (("OMP_NUM_THREADS", "2"),) and m.controllers[0].threads == 6
+
+
+def test_scoring_plan():
+	s = load(str(ROOT / "experiments" / "controller" / "ctrl109.toml"))
+	st = SP.steps("k_s3", "p_s3", s.scoring.stages, s.scoring, 2)
+	assert len(st) == 16 and [x.label for x in st[:4]] == ["TRACK", "TRACK", "ALLIN", "ALLIN"]
+	assert st[0].args == ("score", "k_s3", "--T", "15,5.5,3.5", "--cell", "all")
+	assert dict(st[2].env) == {"RAYON_NUM_THREADS": "2"}                       # allin: the sensor via its flag
+	probes = [x for x in st if x.label == "PROBE"]
+	assert len(probes) == 9 and probes[2].args[0] == "report" and probes[2].env == () and not probes[2].nice
+	each = SP.steps("m", "", ("track:nom@5.5,3.5/each",), s.scoring, 6)
+	assert [x.args[3] for x in each] == ["5.5", "3.5"]
+	assert st[0].argv("PY")[:5] == ["nice", "-n", "15", "PY", "-m"]
+
+
+def test_end_line_helpers():
+	with tempfile.TemporaryDirectory() as td:
+		p = Path(td) / "r.out"
+		p.write_text("[stage-select] HEADLINE stage=MEMORY genome=MEMORY#2 x\n"
+		             "[test-seeds] HEADLINE-MEMORY#2 MULTI-SEED stable=99.1±0.2  err=1.23±0.1  steady=0.98±0.1 "
+		             "pos=0.21 pos_hold=0.1 dz_hold=0.02 stable_fail=3/3500\n"
+		             "  Total wall time: 61.8 min (3708s)\n   6770000000  maximum resident set size\n")
+		assert row(p) == ("genome=MEMORY#2 stable=99.1±0.2  err=1.23±0.1  steady=0.98±0.1 pos=0.21 pos_hold=0.1 "
+		                  "dz_hold=0.02 stable_fail=3/3500 ")
+		assert rss_of(p) == "6.77GB" and wall_of(p) == "61.8 min"
+
+
+def test_lineage_verdict():
+	s = load(str(ROOT / "experiments" / "controller" / "ctrl109.toml"))
+	with tempfile.TemporaryDirectory() as td:
+		P = BenchPaths(logs=Path(td), repo=ROOT, python=sys.executable)
+		orig = LG.H.control_tree
+		LG.H.control_tree = lambda repo: ("tree1", True)
+		try:
+			assert "no lineage gate verdict" in LG.verdict(P, s, "sha1")
+			g = LG.gate_path(P, s)
+			g.parent.mkdir(parents=True)
+			g.write_text(json.dumps(dict(passed=False)))
+			assert "FAILED" in LG.verdict(P, s, "sha1")
+			g.write_text(json.dumps(dict(passed=True, so_sha="sha1", tree="tree1")))
+			assert LG.verdict(P, s, "sha1") == "" and "moved" in LG.verdict(P, s, "sha2")
+			LG.H.control_tree = lambda repo: ("tree1", False)
+			assert "uncommitted" in LG.verdict(P, s, "sha1")
+		finally:
+			LG.H.control_tree = orig
+
+
+if __name__ == "__main__":
+	for name, fn in list(globals().items()):
+		if name.startswith("test_"):
+			fn()
+			print(f"✓ {name}")

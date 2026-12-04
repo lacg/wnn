@@ -1,0 +1,92 @@
+"""python -m wnn.control_bench.experiment <spec.toml> [--dry-run | --gate | --score-run ARM:SEED | --score-only]
+
+  (none)          a LIVE queue: preflight, then every queued run, each scored in its own flow right after END rc=0
+  --dry-run       print every queued run's tag, argv, resolve check and scoring commands; touches nothing
+  --gate          fly the lineage determinism gate (the box must have no phased_ga alive; ~5 min) and write its verdict
+  --score-run A:S score ONE finished run (what the queue spawns after an END rc=0; also a manual re-score)
+  --score-only    score the spec's [[controller]] entries (rivals, MLP heads), in order
+Stop before the next run: touch logs/controller/<story>/stop; after seed N: stop_after_s<N>.
+"""
+import argparse
+import fcntl
+import sys
+
+from wnn.control_bench.experiment import host_guard as H
+from wnn.control_bench.experiment import lineage_gate as LG
+from wnn.control_bench.experiment import resolve_check as RC
+from wnn.control_bench.experiment.driver import ExperimentDriver
+from wnn.control_bench.experiment.spec import load
+
+
+def dry_run(d: ExperimentDriver) -> None:
+	sp, env = d.spec, d.child_env()
+	so = H.so_sha(d.P.python, env)
+	for arm_id, s in sp.queue:
+		dry_one(d, arm_id, s)
+	for e in sp.controllers:
+		print(f"DRY score {e.id}" + (f" (after '{e.wait_for}')" if e.wait_for else ""))
+		for st in d.run_steps(e.id, "", e.stages, e.threads, e.env):
+			print(f"    score: {d.describe_step(st)}")
+	tree, clean = H.control_tree(str(d.P.repo))
+	print(f"DRY ABI installed: '{H.abi_now(d.P.python, env)}' (spec {sp.abi}), ram_controller .so sha {so}")
+	print(f"DRY tree: HEAD:src/wnn/control = {tree} clean={clean}; lineage {sp.lineage.mode}: "
+	      f"{LG.verdict(d.P, sp, so) or 'PASS'}")
+	print(f"DRY OK ({sp.log_tag}): {len(sp.queue)} runs queued (~{len(sp.queue) * sp.est_hours:g} h), "
+	      f"{len(sp.controllers)} score-only entries; avail now {H.avail_gb():.0f} GB (need {sp.need_gb:g})")
+
+
+def dry_one(d: ExperimentDriver, arm_id: str, s: int) -> None:
+	tag, ptag = d.tag(arm_id, s), d.parent_tag(s)
+	done = (d.P.runs / f"{tag}.done").exists()
+	print(f"DRY {tag}  ~{d.spec.est_hours:g} h  [parent {ptag} {'DONE' if (d.P.runs / f'{ptag}.done').exists() else 'NOT DONE'}"
+	      f"{'; this run already DONE (skipped live)' if done else ''}]")
+	toks = d.build(arm_id, s)
+	print(f"    argv: {RC.quote(toks)}")
+	print(f"    resolve: {RC.describe(toks)}")
+	print(f"    vs parent: {d.resolve_problem(arm_id, s, toks) or 'only the arm flags (+ save paths) differ'}")
+	for st in d.run_steps(d.cid(arm_id, s), d.pair_cid(arm_id, s), d.spec.scoring.stages, d.spec.scoring.threads):
+		print(f"    score: {d.describe_step(st)}")
+
+
+def live(d: ExperimentDriver) -> None:
+	d.out_dir.mkdir(parents=True, exist_ok=True)
+	lock = open(d.out_dir / "driver.lock", "a")
+	try:
+		fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+	except BlockingIOError:
+		raise SystemExit(f"another {d.spec.log_tag} driver holds {d.out_dir / 'driver.lock'}")
+	d.preflight()
+	for arm_id, s in d.spec.queue:
+		why = d.resolve_problem(arm_id, s, d.build(arm_id, s))
+		if why:
+			d.abort(f"{arm_id} s{s} resolves differently from its parent beyond its flags: {why}")
+	d.run_queue()
+
+
+def main(argv) -> None:
+	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+	ap.add_argument("spec")
+	g = ap.add_mutually_exclusive_group()
+	g.add_argument("--dry-run", action="store_true")
+	g.add_argument("--gate", action="store_true")
+	g.add_argument("--score-run", default=None, metavar="ARM:SEED")
+	g.add_argument("--score-only", action="store_true")
+	o = ap.parse_args(argv)
+	d = ExperimentDriver(load(o.spec), dry=o.dry_run)
+	if o.dry_run:
+		dry_run(d)
+	elif o.gate:
+		v = LG.run(d.P, d.spec, d.parent_tag(d.spec.lineage.gate_seed))
+		print(f"[lineage-gate] {'PASS' if v['passed'] else 'FAIL'} legs {v['legs']} -> {LG.gate_path(d.P, d.spec)}")
+		sys.exit(0 if v["passed"] else 2)
+	elif o.score_run:
+		arm_id, s = o.score_run.split(":")
+		d.score_run(arm_id, int(s))
+	elif o.score_only:
+		d.score_controllers()
+	else:
+		live(d)
+
+
+if __name__ == "__main__":
+	main(sys.argv[1:])

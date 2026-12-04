@@ -18,22 +18,23 @@ python3 scripts/ctrl_seed_table.py --experiment all-in              # = --horizo
 - `--horizon 120` = history (the 28/11 120 s caches) — do NOT show it by default.
 - **all-in** = every perturbation drawn at once per episode: loss-only wear U(0.64, 1.00), mass ±38 %, lag
   U(0.16, 0.24) s, noise ×1.2, inertia ±20 %, latency 8–12 ms, T/W ≥ 1.44 floor (resampled); 10 s episodes;
-  35 TEST units × 100 eps = 3500 per controller. Internal cell id = `all` (logs/controller/ctrl83/cells.py, kept for
-  the drivers); every human-facing label says **all-in**, a variant "all-in + <what differs>" (e.g. `--horizon 2`
+  35 TEST units × 100 eps = 3500 per controller. Internal cell id = `all` (wnn.control_bench.scoring.stress_cells, kept
+  for the drivers); every human-facing label says **all-in**, a variant "all-in + <what differs>" (e.g. `--horizon 2`
   would print "all-in + 2 s"). Never write "golden cell", "in range", "nom", "allz90" or "joint-OOD (Zhang)" in a table.
 - pos both ways (Luiz 29/11): `pos m (all eps)` and `pos m (non-failed eps)` (failed episodes drift metres away and
-  inflate the all-eps mean); non-failed = logs/controller/ctrl83/allin_pos.py (exact prefix differencing; a 0-fail
+  inflate the all-eps mean); non-failed = wnn.control_bench.scoring.allin_pos (exact prefix differencing; a 0-fail
   controller has pos_ok == pos). `?` = not computed yet. `v` = voided run.
 - Rows: MPCOF eq-info (ref, row B) on top · WNN arms l2bnm (base), l2bnmi, l2bnmr per seed (`--legacy-l2b` adds l2b;
   `--arm` overrides) · rivals as single rows: est-fed (MPCOF est-fed), PID, LQI · the MLP rows: (a) 2×64,
   (b) 2×574 (= WNN 4 B/key size), (c) 2×366 (= WNN compact pef64 size, equal memory). No in-range rows.
 - WNN values come from the all-in caches (logs/controller/ctrl83/data/<k>__all__10s.json, written by
-  logs/controller/ctrl83/allin.py), NOT the runs.log END lines; cells M / min (tie-breakers) still from runs.log.
+  wnn.control_bench.scoring.allin), NOT the runs.log END lines; cells M / min (tie-breakers) still from runs.log.
   `p` = END logged, all-in score not cached yet.
-- **After every controller END:** `logs/controller/ctrl83/allin_after_end.sh <tag or id>` scores the new winner
+- **After every controller END:** `python -m wnn.control_bench.scoring.allin after-end <tag or id>` scores the new winner
   at 10 s (~1 min, 1 core, nice 15) and prints this table — paste it VERBATIM. (The CTRL-94 queue's 'Q94 ALLIN <tag>
   (all-in 120 s)' log label is a stale literal in the flying queue_v73.sh; the score behind it is 10 s.)
-- New arm: add it to cells.EXTRA_WNN (id `<arm>_sN`) and, for the default rows, to DEFAULT_ARMS in the script.
+- New arm: the experiment driver registers it in the run registry (logs/controller/registry/runs.jsonl, DATA:
+  `RunRegistry.ensure_arm`, never a source edit); for the default rows add it to DEFAULT_ARMS in the script.
 
 ## Legacy runs.log tables: `--style arms` (Luiz 28/11, said twice) — in-range TEST END lines
 Arms on ROWS, seeds inside each cell (`s1|s2|s3  μmean`, fails `Σtotal`), MPCOF eq-info ref row on top, every arm

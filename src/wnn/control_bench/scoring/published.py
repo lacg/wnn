@@ -1,0 +1,63 @@
+"""The PUBLISHED controller every TEST scorer flies (WNN-7 dedupe: the same prefix was copied into score_cell,
+long_score, track, allin_pos, hold_trace, sat_probe and the CTRL-96 helpers, identical call for call).
+
+REPORT-ONLY. No training, no selection: the WNN is the published winner (<runs>/<tag>_winner.yaml.gz) with its
+thermometer thresholds fitted on the NOMINAL plant (the train-seed fit the run itself used), so a stressed cell never
+re-quantizes the inputs; only the plant the episodes fly is stressed.
+"""
+from dataclasses import dataclass
+
+from wnn.control_bench.paths import BenchPaths
+from wnn.control_bench.registry import controller_ids as ids
+from wnn.control_bench.registry.run_log import run_args
+from wnn.control_bench.scoring import stress_cells as C
+from wnn.control_bench.scoring.gates import die
+
+UNITS = list(range(99990101, 99990136))   # the 35 CF2.1 TEST units
+
+
+@dataclass
+class PublishedController:
+	tag: str
+	txt: str        # the run's .out text
+	a: object       # its parsed phased_ga args (ctbr resolved)
+	ec0: object     # its NOMINAL EpisodeConfig (as flown)
+	spec: object    # the winner's spec
+	genome: object  # the winner genome
+	thr: object     # thresholds fitted on the NOMINAL 2 s config, unit 1, the run's train seed
+
+
+def load_run(controller):
+	"""(tag, text, args, nominal EpisodeConfig) of a WNN controller's run (a rival reads the reference run's)."""
+	from wnn.control import phased_ga as P
+	tag = ids.wnn_tag(controller if ids.is_wnn(controller) else "wnn_s1")
+	txt, a, ec0 = run_args(tag)
+	P._resolve_ctbr(a, ec0)
+	if [int(u) for u in a.test_seeds] != UNITS:
+		die(f"{tag}: test seeds are not the 35 TEST units")
+	return tag, txt, a, ec0
+
+
+def load_published(controller) -> PublishedController:
+	from wnn.control.phased_ga import _test_thresholds, _ctl_load
+	from wnn.seeds import resolve_seed_set
+	tag, txt, a, ec0 = load_run(controller)
+	seeds = resolve_seed_set(base=a.base_seed, run_index=0, train=a.train_seed, test=a.test_seed, val=a.val_seed)
+	pay = _ctl_load(str(BenchPaths.from_env().winner(tag)))
+	thr = _test_thresholds(a, ec0, pay["spec"], UNITS[0], seeds.train, use_score=True)
+	return PublishedController(tag, txt, a, ec0, pay["spec"], pay["best_genome"], thr)
+
+
+def pool_episodes(a, cell):
+	"""Episodes DRAWN per unit: the floor's pool on a floored cell, else the run's TEST count."""
+	return C.FLOOR_POOL if C.floor_of(cell) is not None else int(a.test_episodes)
+
+
+def unit_evaluator(pc: PublishedController, spec, ec, unit, cell):
+	"""The production evaluator of ONE TEST unit (CPU, one train worker), drawing the cell's pool."""
+	from wnn.control.phased_ga import _rg_config
+	from wnn.control.evaluator import ControllerEvaluator
+	a = pc.a
+	return ControllerEvaluator(spec, num_eval_episodes=pool_episodes(a, cell), seed=unit, episode_config=ec,
+	                           thresholds=pc.thr, rg_config=_rg_config(a, ec, unit), max_train_workers=1,
+	                           num_eval_folds=a.num_eval_folds, max_eval_workers_gpu=False)

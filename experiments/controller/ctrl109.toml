@@ -1,0 +1,62 @@
+# CTRL-109: two flag-only levers on the adopted tracking base TRL2 (prereg docs/ctrl109_trl2_levers_prereg.md).
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl109.toml [--dry-run | --gate]
+# (replaces logs/controller/ctrl109/queue_trl2_levers.sh, WNN-7). 'C109Q' lines in ctrl48/runs.log.
+#
+# TRL2 s1-s3 flew on controller ABI 83 (tree 03df0c1c). trl2r s1, s2 and trpl2 s1 flew on ABI 83 (C109Q, old driver).
+# The REMAINING runs fly on ABI 84 (CTRL-110 + CTRL-114, measurement-only / default-off): comparable to TRL2 sN only
+# behind the lineage determinism gate (--gate: ABI 84 + main must reproduce the ABI-83 TRL2 tree flag-off). Their tags
+# carry _a84_. trl2r s3 was in flight on ABI 83 when C109Q was stopped for WNN-7: it is lost and re-flies here.
+# The finished a83 runs (trl2r s1-s2, trpl2 s1-s2) keep their registry tags; their scoring is completed with
+# --score-run <arm>:<seed> (each scorer skips what is already cached).
+
+[experiment]
+story = "CTRL-109"
+log_tag = "C109Q"
+prereg = "docs/ctrl109_trl2_levers_prereg.md"
+abi = 84
+queue = ["trl2r:3", "trpl2:3"]
+need_gb = 10          # TRL2 peak RSS 6.77 / 6.78 / 7.08 GB; neither flag adds cells
+est_hours = 1.25      # TRL2 walls 61.8 / 60.8 / 54.6 min
+nice = 5
+end_note = "in-run TEST at 2 s on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trl2"
+
+[lineage]
+parent_abi = 83
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site83"       # the ABI-83 ram_controller TRL2 flew (copied before the 84 install)
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trl2/src"  # git archive 565925f7 = HEAD:src/wnn/control 03df0c1c
+gate_seed = 1
+
+[[arm]]
+id = "trl2r"
+registry_arm = "l2bnmp_mocap_trl2r"
+what = "TRL2R = TRL2 with --track-input-range ar=0.1:17,ev=0.01:2: does widening the ar ladder (ar_y 75% past the top cut) cut the T=3.5 sideways crashes"
+replace = [["--track-input-range", "ar=0.1:17,ev=0.01:2"]]
+
+[[arm]]
+id = "trpl2"
+registry_arm = "l2bnmp_mocap_trpl2"
+what = "TRPL2 = TRL2 + --alt-integral pi: does the slow altitude integrator cut the altitude-dominated crashes at T=15/5.5"
+add = [["--alt-integral", "pi"]]
+allow_ec = ["alt_integral"]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--track-T-dist fastmix:0.3:3.5:4.5 ",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]
+sat_T = 3.5
+hold_trace_units = 3
