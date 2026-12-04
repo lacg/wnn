@@ -195,3 +195,69 @@ cross      | 0.224 [0.071, 0.332] | 81.4 [71.9, 94.6] | 0.809 [0.713, 0.940] | 0
 all 10 wrong % 0.298 | any wrong % 0.939 | 10-member mean_score err % 0.567
 ```
 
+
+## Paper-claim audit (experiment-design, 04/12/2026)
+
+**Candidate:** "The 5-member WNN ensemble does not beat its best member because member errors are highly
+correlated. Most of the ensemble's residual error is on rows that every member misclassifies, so no combiner can
+recover them."
+
+**Verdict: NOT SAFE as worded. SAFE with the rewording below.** It rests on unswr, TEST · margin_val_cal ·
+best_f1, n = 1 ensemble per recipe (E1 7691, GW1 7692), 158,426 TEST rows.
+
+### 1. n and the comparator: "best member" is a TEST-picked best-of-5
+The 0.005 pp gap is to the member that won on TEST, which is winner's-curse selection on the report partition. The
+honest comparators are the member picked on VAL (stored VAL margin_val_cal F1) and the member mean:
+
+```
+recipe | ensemble F1 / FPR | VAL-picked member (VAL F1)         | Δ vs VAL pick (F1 / FPR) | member mean F1 | TEST-best member
+E1     | 95.721 / 0.273    | 7679 (96.071) -> 95.667 / 0.337   | +0.054 / -0.064          | 95.631         | 7675 95.726
+GW1    | 95.624 / 0.240    | 7671 (95.977) -> 95.579 / 0.278   | +0.045 / -0.038          | 95.602         | 7673 95.665
+```
+
+The comparison favours the ensemble with the same sign in both recipes, on F1 and on FPR. The effect is not
+significant at the row level, though. Exact McNemar on TEST errors (fixed vs new, from the tables above) gives:
+E1 vs 7679 203/177, p = 0.20; GW1 vs 7671 120/102, p = 0.25; E1 vs 7675 103/107, p = 0.84; GW1 vs 7673 123/121,
+p = 0.95. So "does not beat its best member" is true only against a comparator that can't be deployed. The honest
+statement is that the gain is marginal and indistinguishable from zero at N = 1 ensemble. Seed-to-seed variance of
+the ensemble-minus-member gap is unmeasured. McNemar covers row sampling only, not member-seed resampling.
+The ens_m2..m4 subset rows must not be quoted by TEST rank. Their TEST spread (E1 95.60–95.80) is the same size as
+every effect here.
+
+### 2. Causal wording and the bound
+- "Because" does not follow. The overlap statistics are descriptive, and no arm varies diversity while holding
+  member quality fixed. Write "consistent with". The cross-recipe phi (0.823 ≈ within-recipe) is also descriptive.
+  It shows that recipe mixing did not add diversity here. It does not show that diversity would help.
+- "No combiner can recover them" is false as worded. The all-5-wrong mass (0.367 of 0.620 pp, 59 %; GW1 68 %) is
+  an exact bound only for combiners over the members' **hard decisions at their own VAL τ** (votes, any Boolean
+  function of the 5 labels). The production ensemble itself is a **score-level** combiner (mean_score, re-τ on VAL),
+  and score-level combiners (weighted means, stacking, a different τ) can flip all-wrong rows whose scores sit near
+  τ. The bound must be scoped to decision-level combination.
+
+### 3. Comparator for phi
+No external phi benchmark is claimed, and none should be. Kuncheva & Whitaker (2003, *Machine Learning* 51:181–207)
+define Q, ρ (phi), disagreement and double-fault. They do not give a universal "high" threshold, and Yule Q
+saturates at rare error rates (0.999 here, uninformative). The defensible reference is **independence**. Under
+independence P(j wrong | i wrong) ≈ P(j wrong) ≈ 0.63 % and all-5-wrong ≈ 1e-11 %. The observed values are 79.6 %
+and 0.367 %, and that gap is comparator-free.
+
+### 4. Contamination
+Members and ensemble are calibrated on VAL (τ gates confirmed in the script). `vote_own_tau`, the oracle and the
+TEST-best member are TEST-selected and are already marked. The TEST-best "best member" is the **one unmarked
+contamination** in the candidate claim. The ens_m* subsets are a second risk if they are ranked on TEST. The
+descriptive overlap statistics are computed on TEST but tune nothing, so they are clean.
+
+### Recommended wording
+"On UNSW-NB15 (held-out test split, validation-calibrated thresholds; one five-seed ensemble per recipe),
+mean-score ensembling gave at most a marginal gain over the member selected on validation (+0.05 pp F1, −0.06 pp
+FPR; second recipe +0.05 / −0.04), not significant at the row level (exact McNemar, p = 0.20 and 0.25). This is
+consistent with strongly correlated member errors: when one member errs, another errs on the same row 80 % of the
+time (pairwise φ = 0.79, vs 0.63 % expected under independence), and 59 % of the ensemble's errors fall on rows that
+all five members misclassify at their calibrated operating points, which no vote over the members' decisions can
+correct."
+
+### What would make the causal "because" safe
+A diversity ablation: hold member quality fixed and vary diversity (for example bagged or feature-subsampled
+members vs seed-only members), with s = 3 ensembles per arm (s1–s3, interleaved), read on TEST · margin_val_cal
+against the VAL-picked member. The claim is falsified if the low-phi arm shows no larger ensemble-minus-VAL-member
+gain. Cost: about 15 additional member runs per arm plus the ensemble flows, at roughly unswr member wall time per run.
