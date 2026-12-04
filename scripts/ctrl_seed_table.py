@@ -780,7 +780,7 @@ def main_track(a):
 	rivals = {"mpcofB"} | {k for k, _ in TRACK_RIVALS}
 	sfx = _track_sfx(cell, a.pos_sensor)
 	split = a.track_split or a.track_seeds
-	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or unstable, "
+	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or sim diverged, "
 	      "out of 3500 episodes per seed; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if a.track_seeds
 	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)")
 	      + ("" if split else "; metres for RMSExy / MEDxy; --track-split for one table per T with all columns (RMSE3, max, err, steady)"))

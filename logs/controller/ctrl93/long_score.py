@@ -156,7 +156,7 @@ def score_rival(controller, cell, seconds):
 		if int(ax["episodes_all"]) != n:
 			S.die(f"{controller} u{unit}: axes episodes_all {ax['episodes_all']} != {n}")
 		U.append([unit, st, r["mean_attitude_error_deg"], r["mean_steady_error_deg"], round((1 - st) * n), -1,
-		          float(ax["episodes_hold"]), float(ax["err_yaw"]), r["mean_position_error_m"], r["track_fail"]])
+		          float(ax["episodes_hold"]), math.degrees(float(ax["err_yaw"])), r["mean_position_error_m"], r["track_fail"]])
 	return tag, a, steps, np.array(U)
 
 
@@ -175,7 +175,7 @@ def main():
 		tag, a, steps, U = score_rival(controller, cell, seconds)
 	meta = dict(controller=controller, cell=cell, seconds=seconds, steps=steps, tag=tag, units=len(U),
 	            episodes=int(a.test_episodes), abi=int(__import__("ram_controller").ABI_VERSION),
-	            wall_s=round(time.time() - t0, 1), err_yaw_units="deg" if (C.is_wnn(controller) or M.is_mlp(controller)) else "scorer-native",
+	            wall_s=round(time.time() - t0, 1), err_yaw_units="deg",
 	            mlp_payload=M.payload_path(controller) if M.is_mlp(controller) else None)
 	tmp = out + ".tmp.npz"
 	np.savez(tmp, units=U, meta=json.dumps(meta))
