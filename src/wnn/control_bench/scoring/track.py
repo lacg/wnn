@@ -185,6 +185,7 @@ def score(k, cell, t, laps, clamp=None, ai="off"):
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
 	out = base(k, cell, t, clamp, ai) + ".json"
 	if os.path.exists(out):
+		_print_row(k, ai, cell, t, json.load(open(out)), " (cached)")
 		return
 	t0 = time.time()
 	if k == "mpcofB":
@@ -208,9 +209,14 @@ def score(k, cell, t, laps, clamp=None, ai="off"):
 	s["wall_s"] = round(time.time() - t0, 1)
 	json.dump(s, open(out + ".tmp", "w"), indent=1)
 	os.replace(out + ".tmp", out)
+	_print_row(k, ai, cell, t, s, "")
+
+
+def _print_row(k, ai, cell, t, s, note):
+	"""The one '[track]' line the driver copies into runs.log; a cache hit prints it too (else the log row is empty)."""
 	print(f"[track] {k + ('' if ai == 'off' else '+ai-' + ai):10s} {cell} T={t:g} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
 	      f"max {s.get('max3', float('nan')):.4f} fails {s['fails']}/{s['episodes']} track-fail {s.get('track_fail', '?')}/{s['episodes']} "
-	      f"| {s['wall_s']}s", flush=True)
+	      f"| {s.get('wall_s', '?')}s{note}", flush=True)
 
 
 def _gate_row_a(cell, t, a_row, ai="off"):
