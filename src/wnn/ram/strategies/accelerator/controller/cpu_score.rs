@@ -493,7 +493,7 @@ pub(crate) fn rollout_one_core(
 				}
 				// STAGE 2: target is the ORIGIN, so the error is just −position (CTRL-101:
 				// the armed reference's row otherwise — episode_regime::feed_horizontal_obs).
-				crate::episode_regime::feed_horizontal_obs(c, &sim, m);
+				crate::episode_regime::feed_horizontal_obs(c, &sim, m, s1.target_altitude);
 			}
 			// ABI 56 (measurement only): the true heading at the IMU sample this step reads.
 			let yaw_true_feed = axes.as_ref().map(|_| crate::controller::quat_to_euler_f64(sim.quaternion()).2);

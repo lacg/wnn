@@ -57,6 +57,9 @@ mod position_loop; // scope C stage 2: outermost position loop handing a TILT RE
 mod position_score; // scope C stage 2: score the full-state cascade in METRES
 mod ref_traj; // CTRL-101 §1.1: THE reference definition (figure-8 / hold), f64
 mod ref_table; // CTRL-101 Phase A §1.2 (ABI 78): the host-built f32 reference table + the per-episode tracking sink
+mod ref_preview; // CTRL-110 (ABI 84): the shared reference-PREVIEW block (N future offsets, SimpleFlight / WNN lever 3)
+mod mlp_obs; // CTRL-110 (ABI 84): the MLP head's observation spec (feat | preview | vel | rot | uprev | anchor)
+mod ppo_env; // CTRL-110 Step 2 (ABI 84): the vectorised PPO environment (PpoEnvBatch) around the Rust rollout
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
 mod track_obs; // CTRL-101 Phase A §2 (ABI 78): the student's tracking-reference rows (ev, ar)
@@ -191,6 +194,8 @@ mod mlp_dagger; // CTRL-84 (ABI 71): DAgger with the MLP student (the WNN loop, 
 mod ctrl97_mlp_width_tests; // CTRL-97 (ABI 74): CPU MLP widths to 4096, 2x1148 forward, GPU refusal above 1024
 #[cfg(test)]
 mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollout parity, determinism, DAgger smoke, cost bench
+#[cfg(test)]
+mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
 mod stage1; // scope C stage 1 vertical-channel config (scorer parameter object) // Phase-0 N-rotor allocation substrate (not wired; docs/OVERACTUATED_RESIDUAL_DESIGN.md)
 
 // ABI 35: GPU-resident sn>0 bptt walk host (macOS/Metal only).
@@ -868,7 +873,19 @@ mod metal_controller;
 ///   uniform on [1/t_hi, 1/t_lo], fastmix = u1 split at p (log-uniform on [lo, hi] | today's).
 ///   The draw still consumes exactly six uniforms. Shared by the DAgger trainer, the calibration
 ///   sampler, the MEMORY recorder and track_fold_tables. Pinned by track_spec::tests::tdist_*.
-pub const ABI_VERSION: u32 = 83;
+/// - 84 (04/12/2026, Luiz, CTRL-110 SimpleFlight rival; additive, default = ABI 83
+///   bit-identical): the MLP head gains (CPU only) the ELU activation (fma-only expm1, no libm),
+///   a LayerNorm after each hidden activation ("elu+ln"), up to 4 hidden layers, and an
+///   observation spec (mlp_obs.rs: feat | preview | vel | rot | uprev | anchor; set_mlp_head(...,
+///   obs="feat")). The shared reference-preview block (ref_preview.rs) is fed by
+///   episode_regime::feed_horizontal_obs (now with the altitude target) only when the head reads
+///   it; tables may carry a preview TAIL (RefTable::build_tail; track_reference_table /
+///   track_fold_tables `tail_s=0.0`, track_tail_steps; ScorerRef accepts whole tail rows). The
+///   dagger_train_mlp fit callback gains a 7th argument `seg` (uint32 rollout id per record) and
+///   its return carries the kind string ("relu" | "elu", "+ln"). Metal: no change — gpu_fits
+///   REFUSES every non-ABI-83 head (CPU scorer only). WnnController: mlp_obs_dim,
+///   mlp_obs_canonical, mlp_head_obs, mlp_last_input; the PPO env (ppo_env.rs, PpoEnvBatch).
+pub const ABI_VERSION: u32 = 84;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1917,6 +1934,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_class::<controller::AttitudeSim>()?;
 	m.add_class::<controller::WnnController>()?;
 	m.add_class::<ctbr::CtbrSpec>()?; // ABI 38: the cascade contract
+	m.add_class::<ppo_env::PpoEnvBatch>()?; // CTRL-110 Step 2 (ABI 84): the vectorised PPO env
 	m.add_class::<genome_cells::GenomeCells>()?;
 	m.add_class::<controller::AttitudePidRs>()?;
 	// L1: plant control-effectiveness b, the d̂ observer's one plant constant.
@@ -1950,7 +1968,8 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(track_pyapi::track_reference_table, m)?)?;
 	m.add_function(wrap_pyfunction!(track_pyapi::track_fold_tables, m)?)?;
 	m.add_function(wrap_pyfunction!(track_pyapi::track_test_steps, m)?)?;
-	m.add_function(wrap_pyfunction!(track_pyapi::track_lead_steps, m)?)?; // review finding 3: one rounding
+	m.add_function(wrap_pyfunction!(track_pyapi::track_lead_steps, m)?)?;
+	m.add_function(wrap_pyfunction!(track_pyapi::track_tail_steps, m)?)?; // CTRL-110 (ABI 84) // review finding 3: one rounding
 	m.add_function(wrap_pyfunction!(track_pyapi::track_step_count, m)?)?;
 	// D1 diagnostic trace exports (06/08/2026). ADDITIVE ONLY — no scoring path is
 	// touched and no ABI bump, deliberately: a live chain imports this wheel mid-run,

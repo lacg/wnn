@@ -14,33 +14,59 @@
 //!
 //! sn=0 only (the MLP replaces the memoryless output layer; set_mlp_head_core refuses sn>0), so
 //! the WNN loop's state-split / GPU-walk branches have no counterpart here.
+//!
+//! CTRL-110 (ABI 84): a record's input is the HEAD's input (mlp_obs.rs), not always the feature
+//! vector: the replayed features where the spec has `feat`, the rollout-recorded extras
+//! (TrajectoryRs::mlp_extra, the values the deploy forward read at that step) everywhere else.
+//! Every record also carries its ROLLOUT id (`seg`, unique within a fold) so the fitter's
+//! action-change penalty (SimpleFlight's ‖u_t − u_{t−1}‖, Chen et al. 2025 §IV-C) pairs only
+//! consecutive decisions of one rollout. A head that reads a preview trains on tables with the
+//! preview tail (TrackSpec::set_tail_s), so its last 0.5 s never sees a frozen reference.
 
 use crate::controller::WnnController;
 use crate::dagger_train::{
 	episode_passes_gate_rs, eval_closed_loop_rs, rollout_and_label_rs, sim_default, traj_windows,
 	validate_train_regime, AirframeRs, RewardGatedConfigPacked, TeacherBank, TrainStats, TrajectoryRs,
 };
-use crate::mlp_head::{MlpAct, MlpHead};
+use crate::mlp_head::{parse_kind, MlpHead};
 use pyo3::prelude::*;
 use numpy::{IntoPyArray, PyReadonlyArray1};
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 
-/// One round's NEW records: `feats` [n * in_dim], `targets` [n * out_dim].
+/// One round's NEW records: `feats` [n * in_dim] (the HEAD input), `targets` [n * out_dim],
+/// `seg` [n] the rollout each record came from (records of one rollout are consecutive decisions,
+/// in order).
 #[derive(Default)]
 pub(crate) struct MlpRecords
 {
 	pub(crate) feats: Vec<f32>,
 	pub(crate) targets: Vec<f32>,
+	pub(crate) seg: Vec<u32>,
 	pub(crate) n: usize,
 }
 
 /// Replay one trajectory exactly as train_on_trajectory_rs feeds the walk, recording
-/// (features, targets) per decision record instead of writing cells.
-pub(crate) fn record_trajectory(controller: &mut WnnController, traj: &TrajectoryRs, cfg: &RewardGatedConfigPacked, out: &mut MlpRecords)
+/// (head input, targets) per decision record instead of writing cells. `seg` tags the records.
+pub(crate) fn record_trajectory(controller: &mut WnnController, traj: &TrajectoryRs, cfg: &RewardGatedConfigPacked, seg: u32, out: &mut MlpRecords)
 {
+	let extra_dim = controller.mlp_head_ref().map_or(0, |h| h.obs().extra_dim(controller.num_motors()));
+	if extra_dim > 0
+	{
+		assert_eq!(
+			traj.mlp_extra.len(),
+			traj.steps * extra_dim,
+			"CTRL-110: the rollout recorded {} extras for {} steps × {extra_dim} (the head changed mid-round?)",
+			traj.mlp_extra.len(),
+			traj.steps
+		);
+	}
+	let nf = controller.num_features();
+	let mut start = 0usize;
+	let mut input = Vec::new();
 	for w in traj_windows(traj, cfg)
 	{
+		let wlen = w.g.len();
 		let plan = controller.bptt_prepare_checked(
 			&w.g,
 			&w.a,
@@ -55,10 +81,18 @@ pub(crate) fn record_trajectory(controller: &mut WnnController, traj: &Trajector
 		);
 		if let Some(p) = plan
 		{
-			out.feats.extend_from_slice(&p.feats);
+			for d in 0..p.n_rec
+			{
+				let t = start + p.rec_step[d];
+				let ex = &traj.mlp_extra[(t * extra_dim).min(traj.mlp_extra.len())..((t + 1) * extra_dim).min(traj.mlp_extra.len())];
+				controller.mlp_input_into(&p.feats[d * nf..(d + 1) * nf], ex, &mut input);
+				out.feats.extend_from_slice(&input);
+			}
 			controller.mlp_targets_into(&p, &w.pp, w.lb.as_deref(), &mut out.targets);
+			out.seg.extend(std::iter::repeat_n(seg, p.n_rec));
 			out.n += p.n_rec;
 		}
+		start += wlen;
 	}
 }
 
@@ -72,10 +106,19 @@ pub(crate) fn dagger_train_mlp_with(
 ) -> Result<TrainStats, String>
 {
 	validate_train_regime(controller, cfg)?;
-	if controller.mlp_head_ref().is_none()
+	let Some(head) = controller.mlp_head_ref()
+	else
 	{
 		return Err("dagger_train_mlp: the controller has no MLP head (install the initial head first)".into());
+	};
+	// CTRL-110: a preview head trains on tables carrying its horizon (otherwise the last
+	// points of every 2 s episode would read the frozen final row).
+	let mut cfg_tail = cfg.clone();
+	if let (Some(p), Some(t)) = (head.obs().preview(), cfg_tail.track.as_mut())
+	{
+		t.set_tail_s(p.points() as f64 * p.stride_s(), cfg.dt)?;
 	}
+	let cfg = &cfg_tail;
 	let mut rng = SmallRng::seed_from_u64(seed);
 	let af = AirframeRs::from_cfg(cfg);
 	let mut teachers = TeacherBank::new(af);
@@ -98,13 +141,14 @@ pub(crate) fn dagger_train_mlp_with(
 		let mean_ep_reward = round_scores.iter().sum::<f64>() / round_scores.len().max(1) as f64;
 		let mut rec = MlpRecords::default();
 		let mut n_trained = 0usize;
-		for traj in &trajs
+		for (ep, traj) in trajs.iter().enumerate()
 		{
 			// ABI 73 (v73 merge): the CTRL-92 drop-infeasible rule skips these episodes exactly as the
 			// WNN's trainers do (false whenever teacher_drop_infeasible is off ⇒ unchanged).
 			if !traj.teacher_infeasible && episode_passes_gate_rs(traj.cumulative_reward, &round_scores, &history_scores, cfg)
 			{
-				record_trajectory(controller, traj, cfg, &mut rec);
+				// CTRL-110: rollout id = round · episodes + episode (unique within the fold).
+				record_trajectory(controller, traj, cfg, (it * cfg.episodes_per_round + ep) as u32, &mut rec);
 				n_trained += 1;
 				stats.train_steps += traj.steps;
 			}
@@ -148,12 +192,14 @@ fn array_f32(a: &PyReadonlyArray1<'_, f32>, what: &str) -> Result<Vec<f32>, Stri
 /// CTRL-84 (ABI 71): DAgger-train the controller's MLP head in place (one fold; call once per
 /// fold seed, as dagger_train_batch_inplace does for the WNN). The controller must carry the
 /// INITIAL head (WnnController.set_mlp_head). After each round's gated rollouts are recorded,
-/// `fit_callback(feats, targets, n, in_dim, out_dim, round)` is called with the round's NEW
-/// records as flat float32 numpy arrays (feats [n * in_dim], targets [n * out_dim] — the
-/// per-bank raw-decode targets in [0, 1]); it returns None (keep the head) or
-/// (hidden: list[int], activation: str, shift, scale, params: float32 arrays) — the new
-/// head, which the next round flies. Returns TrainStats with iter_cells_written = the round's
-/// record count (no cells are written).
+/// `fit_callback(feats, targets, n, in_dim, out_dim, round, seg)` is called with the round's NEW
+/// records as flat numpy arrays (feats float32 [n * in_dim] = the HEAD input, targets float32
+/// [n * out_dim] — the per-bank raw-decode targets in [0, 1] — and, CTRL-110 / ABI 84, seg
+/// uint32 [n] = each record's rollout id, unique within the fold, records of one rollout
+/// consecutive and in decision order); it returns None (keep the head) or (hidden: list[int],
+/// kind: str ("relu" | "elu", optional "+ln"), shift, scale, params: float32 arrays) — the new
+/// head (same observation spec as the installed one), which the next round flies. Returns
+/// TrainStats with iter_cells_written = the round's record count (no cells are written).
 #[pyfunction]
 #[pyo3(signature = (controller, cfg, fit_callback, target_rpy = [0.0, 0.0, 0.0], seed = 0))]
 pub fn dagger_train_mlp(
@@ -165,11 +211,24 @@ pub fn dagger_train_mlp(
 	seed: u64,
 ) -> PyResult<TrainStats>
 {
-	let in_dim = controller.num_features();
+	let Some(obs) = controller.mlp_head_ref().map(|h| h.obs().clone())
+	else
+	{
+		return Err(pyo3::exceptions::PyValueError::new_err("dagger_train_mlp: the controller has no MLP head (install the initial head first)"));
+	};
+	let in_dim = obs.dim(controller.num_features(), controller.num_motors());
 	let out_dim = controller.num_motors();
 	let mut py_err: Option<PyErr> = None;
 	let mut fit = |rec: &MlpRecords, round: usize| -> Result<Option<MlpHead>, String> {
-		let args = (rec.feats.clone().into_pyarray(py), rec.targets.clone().into_pyarray(py), rec.n, in_dim, out_dim, round);
+		let args = (
+			rec.feats.clone().into_pyarray(py),
+			rec.targets.clone().into_pyarray(py),
+			rec.n,
+			in_dim,
+			out_dim,
+			round,
+			rec.seg.clone().into_pyarray(py),
+		);
 		let r = match fit_callback.call1(py, args)
 		{
 			Ok(r) => r,
@@ -185,13 +244,16 @@ pub fn dagger_train_mlp(
 			return Ok(None);
 		}
 		let r = r.bind(py);
-		let (hidden, act, shift, scale, params): (Vec<usize>, String, PyReadonlyArray1<'_, f32>, PyReadonlyArray1<'_, f32>, PyReadonlyArray1<'_, f32>) =
-			r.extract().map_err(|e| format!("dagger_train_mlp: fit_callback must return None or (hidden, act, shift, scale, params as float32 arrays): {e}"))?;
-		MlpHead::new(
+		let (hidden, kind, shift, scale, params): (Vec<usize>, String, PyReadonlyArray1<'_, f32>, PyReadonlyArray1<'_, f32>, PyReadonlyArray1<'_, f32>) =
+			r.extract().map_err(|e| format!("dagger_train_mlp: fit_callback must return None or (hidden, kind, shift, scale, params as float32 arrays): {e}"))?;
+		let (act, ln) = parse_kind(&kind)?;
+		MlpHead::new_full(
 			in_dim,
 			hidden,
 			out_dim,
-			MlpAct::parse(&act)?,
+			act,
+			ln,
+			obs.clone(),
 			array_f32(&shift, "shift")?,
 			array_f32(&scale, "scale")?,
 			array_f32(&params, "params")?,

@@ -3670,6 +3670,14 @@ class ControllerEvaluator:
 		[ControllerMetrics] in input order. A cancel mid-score raises (report-only caller)."""
 		from wnn.control._accel import require_accel
 		ram_accelerator = require_accel()
+		# CTRL-110: a head that reads a reference PREVIEW needs tables with that tail
+		# (mlp_payload.with_preview_tail); without it the far points would read the frozen last row.
+		tr = getattr(self.episode_config, "track", None)
+		need = max((p.preview_tail_s() for p in payloads), default=0.0)
+		if tr is not None and need > float(tr.preview_tail_s) + 1e-12:
+			raise ValueError(f"[ControllerEvaluator] score_mlp: a head reads a {need:g} s reference preview but the track "
+			                 f"config carries a {tr.preview_tail_s:g} s tail — build the evaluator on "
+			                 f"mlp_payload.with_preview_tail(episode_config, payload)")
 		self._ensure_ga_ready()
 		self._advance_fold()
 		sc, oc = random_connectivity(self.spec, seed=0)  # never read: the head replaces the lookup

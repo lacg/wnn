@@ -362,7 +362,7 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 			// G2: the live horizontal observation (zeros while xy is unarmed —
 			// the sim never leaves the origin), the scorer's exact expression.
 			// CTRL-101: against the armed reference when tracking.
-			crate::episode_regime::feed_horizontal_obs(c, sim, [hx, hy, hz, hvx, hvy, hvz]);
+			crate::episode_regime::feed_horizontal_obs(c, sim, [hx, hy, hz, hvx, hvy, hvz], s.cfg.target_altitude);
 		}
 		let q = sim.quaternion();
 		driver.lend_flown_rate_stage(c); // CTRL-38 a1 (no-op unless obs_rate_i)

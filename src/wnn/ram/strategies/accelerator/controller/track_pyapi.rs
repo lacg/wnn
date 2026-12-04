@@ -23,9 +23,11 @@ fn verr(e: String) -> PyErr
 	pyo3::exceptions::PyValueError::new_err(e)
 }
 
-/// One figure-8 reference table for an episode of `steps` physical steps.
+/// One figure-8 reference table for an episode of `steps` physical steps. CTRL-110 (ABI 84):
+/// `tail_s` > 0 appends that many seconds of preview rows (RefTable::build_tail) — the rows a
+/// reference-preview reader (ref_preview.rs) needs past the lead; 0 ⇒ the ABI-83 table.
 #[pyfunction]
-#[pyo3(signature = (period_s, steps, dt = 0.001, lead_s = 0.15, ramp_s = 1.0, phase_s = 0.0, direction = 1.0, rotation_rad = 0.0))]
+#[pyo3(signature = (period_s, steps, dt = 0.001, lead_s = 0.15, ramp_s = 1.0, phase_s = 0.0, direction = 1.0, rotation_rad = 0.0, tail_s = 0.0))]
 #[allow(clippy::too_many_arguments)]
 pub fn track_reference_table(
 	period_s: f64,
@@ -36,12 +38,22 @@ pub fn track_reference_table(
 	phase_s: f64,
 	direction: f64,
 	rotation_rad: f64,
+	tail_s: f64,
 ) -> PyResult<Vec<f32>>
 {
 	let f = Fig8::new(period_s, phase_s, direction, rotation_rad, ramp_s).map_err(verr)?;
 	let lead = RefTable::lead_steps(lead_s, dt).map_err(verr)?;
-	RefTable::checked_rows(steps, lead).map_err(verr)?;
-	Ok(RefTable::build(&RefTraj::Fig8(f), steps, dt, lead).flat())
+	let tail = RefTable::tail_steps(tail_s, dt).map_err(verr)?;
+	RefTable::checked_rows(steps, lead + tail).map_err(verr)?;
+	Ok(RefTable::build_tail(&RefTraj::Fig8(f), steps, dt, lead, tail).flat())
+}
+
+/// CTRL-110 (ABI 84): a preview tail in rows (RefTable::tail_steps) — Python sizes a zero (hold)
+/// table with it instead of re-rounding.
+#[pyfunction]
+pub fn track_tail_steps(tail_s: f64, dt: f64) -> PyResult<usize>
+{
+	RefTable::tail_steps(tail_s, dt).map_err(verr)
 }
 
 /// THE lead rounding (RefTable::lead_steps, half away from zero, bounded) — Python's TrackConfig
@@ -62,19 +74,20 @@ pub fn track_step_count(seconds: f64, dt: f64) -> PyResult<usize>
 /// `episodes` per-episode tables drawn from the TRAIN spec `spec` (the 7 track floats),
 /// episode e from its own counter seed — the order of episodes never changes a draw.
 #[pyfunction]
-#[pyo3(signature = (spec, seed, episodes, steps, dt = 0.001))]
-pub fn track_fold_tables(spec: Vec<f32>, seed: u64, episodes: usize, steps: usize, dt: f64) -> PyResult<Vec<f32>>
+#[pyo3(signature = (spec, seed, episodes, steps, dt = 0.001, tail_s = 0.0))]
+pub fn track_fold_tables(spec: Vec<f32>, seed: u64, episodes: usize, steps: usize, dt: f64, tail_s: f64) -> PyResult<Vec<f32>>
 {
 	let spec = TrackSpec::from_kwarg(Some(&spec)).map_err(verr)?.expect("Some in, Some out");
 	let lead = RefTable::lead_steps(spec.lead_s(), dt).map_err(verr)?;
-	let rows = RefTable::checked_rows(steps, lead).map_err(verr)?;
+	let tail = RefTable::tail_steps(tail_s, dt).map_err(verr)?;
+	let rows = RefTable::checked_rows(steps, lead + tail).map_err(verr)?;
 	let total = episodes.checked_mul(rows * crate::ref_table::REF_COLS).filter(|&t| t <= u32::MAX as usize);
 	let mut out = Vec::with_capacity(total.ok_or_else(|| verr(format!("track_fold_tables: {episodes} × {rows} rows exceed the kernel's u32 indexing")))?);
 	for e in 0..episodes
 	{
 		let s = crate::controller::disturbance_episode_seed(seed ^ FOLD_TRACK_SALT, e as u64);
 		let draw = spec.draw(&mut rand::rngs::SmallRng::seed_from_u64(s), true);
-		out.extend(RefTable::build(&draw.traj, steps, dt, lead).flat());
+		out.extend(RefTable::build_tail(&draw.traj, steps, dt, lead, tail).flat());
 	}
 	Ok(out)
 }
@@ -102,11 +115,18 @@ mod tests
 	#[test]
 	fn test_table_is_the_definition_and_fold_tables_are_per_episode()
 	{
-		let t = track_reference_table(5.5, 100, 0.001, 0.15, 1.0, 0.0, 1.0, 0.0).unwrap();
+		let t = track_reference_table(5.5, 100, 0.001, 0.15, 1.0, 0.0, 1.0, 0.0, 0.0).unwrap();
 		assert_eq!(t, RefTable::build(&RefTraj::Fig8(Fig8::test(5.5, 1.0).unwrap()), 100, 0.001, 150).flat());
+		let tt = track_reference_table(5.5, 100, 0.001, 0.15, 1.0, 0.0, 1.0, 0.0, 0.5).unwrap();
+		assert_eq!((tt.len(), &tt[..t.len()]), ((251 + 500) * 6, &t[..]), "CTRL-110: the tail appends rows only");
+		assert_eq!(track_tail_steps(0.5, 0.001).unwrap(), 500);
+		assert!(track_tail_steps(20.0, 0.001).is_err());
 		let spec = vec![3.5, 20.0, 0.25, 0.25, 1.0, 1.0, 0.15];
-		let a = track_fold_tables(spec.clone(), 7, 5, 100, 0.001).unwrap();
-		let b = track_fold_tables(spec, 7, 3, 100, 0.001).unwrap();
+		let a = track_fold_tables(spec.clone(), 7, 5, 100, 0.001, 0.0).unwrap();
+		let b = track_fold_tables(spec.clone(), 7, 3, 100, 0.001, 0.0).unwrap();
+		let c = track_fold_tables(spec.clone(), 7, 2, 100, 0.001, 0.05).unwrap();
+		assert_eq!(c.len(), 2 * (251 + 50) * 6);
+		assert_eq!(&c[..251 * 6], &a[..251 * 6], "a tailed fold draws the same episode");
 		assert_eq!(a.len(), 5 * 251 * 6);
 		assert_eq!(&a[..b.len()], &b[..], "episode e's table does not depend on the fold size");
 		assert_eq!(track_test_steps(3.5, 4.0, 1.0, 0.001).unwrap(), (15_000, 1000));

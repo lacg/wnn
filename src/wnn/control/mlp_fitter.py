@@ -27,6 +27,22 @@ restored cells).
 
 Loss: mean squared error between the LINEAR output and the raw-decode target (the value whose
 thermometer the WNN writes); deploy clamps the output to [0, 1] (mlp_head.rs).
+
+CTRL-110 (controller ABI 84), the SimpleFlight rival:
+  * kind "elu+ln" builds Linear -> ELU -> LayerNorm per hidden layer (the Rust head's order and
+    layout: gamma, beta after each hidden layer's biases), any depth up to 4 (SimpleFlight: 3 x 256);
+  * the ACTION-CHANGE penalty (SimpleFlight Factor 3, r_smooth from ||u_t - u_{t-1}||, Chen et al. 2025
+    §IV-C), moved from the RL reward into the imitation loss:
+        L = MSE(y_hat, y) + smooth_lambda * mean_pairs ||y_hat_t - y_hat_{t+1}||^2
+    over PAIRS of consecutive decision records of ONE rollout (the `seg` ids dagger_train_mlp hands
+    over; records of a rollout arrive consecutive and in order). Both terms are on the head's linear
+    output in its native [0, 1] raw-decode units (per bank), so smooth_lambda is the relative weight
+    of the smoothness term, as SimpleFlight's lambda is after both of its rewards are normalised to
+    [0, 1]. Each optimiser step draws a minibatch of records AND an equal-size minibatch of pairs.
+    DEVIATION (stated, not hidden): SimpleFlight's u is the absolute CTBR command; the paired head's
+    output is the delta law's per-bank raw decode (the delta), so this penalises jumps in the
+    commanded increment, not in the setpoint itself (a setpoint-space penalty would need the decode
+    in torch — a Python re-implementation of Rust logic, which the project forbids).
 """
 
 from __future__ import annotations
@@ -89,13 +105,15 @@ def refold_first_layer(w1: np.ndarray, b1: np.ndarray, shift_old, scale_old, shi
 @dataclass
 class MlpFitConfig:
 	hidden: tuple = (64, 64)
-	activation: str = "relu"
+	activation: str = "relu"      # the head KIND: "relu" | "elu", optionally "+ln" (CTRL-110)
 	lr: float = 1e-3
 	epochs: int = 4               # passes over the aggregated dataset per DAgger round
 	weight_decay: float = 0.0
 	batch_size: int = 1024
 	seed: int = 0
 	device: str = "auto"          # "auto" = mps if available else cpu
+	obs: str = "feat"             # CTRL-110: the head's observation spec (controller/mlp_obs.rs)
+	smooth_lambda: float = 0.0    # CTRL-110: the action-change penalty weight (0 = the CTRL-84 loss)
 
 
 class MlpFitter:
@@ -115,6 +133,8 @@ class MlpFitter:
 		self._snaps: dict = {}        # round -> state after that round's fit (this fold only)
 		self._feats: list = []
 		self._targets: list = []
+		self._seg: list = []          # CTRL-110: per-record global rollout id (smoothness pairs)
+		self._seg_next = 0
 		self.n_records = 0
 		self.n_fits = 0
 		self.fit_log: list = []
@@ -126,30 +146,22 @@ class MlpFitter:
 		return t.device(want)
 
 	def _build(self, neutral: float):
-		"""Hidden layers: torch's default init. Output layer: zero weights, bias = the decode
-		NEUTRAL, so the untrained head is the empty WNN's policy (hold: zero delta)."""
-		nn = self.torch.nn
-		act = {"relu": nn.ReLU}[self.cfg.activation]  # the Rust head is ReLU-only (mlp_head.rs)
-		layers, w = [], self.in_dim
-		for h in self.cfg.hidden:
-			layers += [nn.Linear(w, int(h)), act()]
-			w = int(h)
-		out = nn.Linear(w, self.out_dim)
-		with self.torch.no_grad():
-			out.weight.zero_()
-			out.bias.fill_(float(neutral))
-		layers.append(out)
-		return nn.Sequential(*layers)
+		"""The Rust head's layout (mlp_torch.build_head_mlp): torch's default init for the hidden layers, a
+		zero-weight output layer with bias = the decode NEUTRAL (the untrained head = the empty WNN's hold policy).
+		CTRL-110: ELU and the per-hidden-layer LayerNorm (Linear -> act -> LayerNorm, mlp_head.rs)."""
+		from .mlp_torch import build_head_mlp
+		return build_head_mlp(self.torch, self.in_dim, self.cfg.hidden, self.out_dim, self.cfg.activation, neutral)
+
+	def _param_tensors(self):
+		"""The parameters in the Rust head's flat order (mlp_torch.head_param_tensors)."""
+		from .mlp_torch import head_param_tensors
+		return head_param_tensors(self.torch, self.model)
 
 	def payload(self, meta: dict | None = None) -> MlpPayload:
-		chunks = []
-		for m in self.model:
-			if isinstance(m, self.torch.nn.Linear):
-				chunks.append(m.weight.detach().float().cpu().numpy().ravel())
-				chunks.append(m.bias.detach().float().cpu().numpy().ravel())
+		chunks = [t.detach().float().cpu().numpy().ravel() for t in self._param_tensors()]
 		return MlpPayload(in_dim=self.in_dim, hidden=tuple(self.cfg.hidden), activation=self.cfg.activation,
 		                  shift=self.shift, scale=self.scale, params=np.concatenate(chunks), out_dim=self.out_dim,
-		                  meta=dict(meta or {}))
+		                  meta=dict(meta or {}), obs=self.cfg.obs)
 
 	def load_payload(self, p: MlpPayload) -> None:
 		"""Warm-start the network from a head (the one the best-checkpoint rule kept)."""
@@ -157,12 +169,10 @@ class MlpFitter:
 			raise ValueError(f"load_payload: shape {p.shape_key()} != fitter {self.payload().shape_key()}")
 		off = 0
 		with self.torch.no_grad():
-			for m in self.model:
-				if isinstance(m, self.torch.nn.Linear):
-					for t in (m.weight, m.bias):
-						k = t.numel()
-						t.copy_(self.torch.from_numpy(p.params[off:off + k].copy()).view_as(t))
-						off += k
+			for t in self._param_tensors():
+				k = t.numel()
+				t.copy_(self.torch.from_numpy(p.params[off:off + k].copy()).view_as(t))
+				off += k
 		self.shift, self.scale = p.shift.copy(), p.scale.copy()
 
 	def _refit_norm(self, x: np.ndarray) -> None:
@@ -188,35 +198,47 @@ class MlpFitter:
 			lin.weight.copy_(self.torch.from_numpy(w2).to(lin.weight.device))
 			lin.bias.copy_(self.torch.from_numpy(b2).to(lin.bias.device))
 
-	def __call__(self, feats, targets, n: int, in_dim: int, out_dim: int, round_idx: int):
-		"""dagger_train_mlp's fit callback: aggregate, refit stats, fit, snapshot, return the head."""
+	def __call__(self, feats, targets, n: int, in_dim: int, out_dim: int, round_idx: int, seg=None):
+		"""dagger_train_mlp's fit callback: aggregate, refit stats, fit, snapshot, return the head.
+		`seg` (controller ABI 84): each record's rollout id; required when smooth_lambda > 0."""
 		if (in_dim, out_dim) != (self.in_dim, self.out_dim):
 			raise ValueError(f"fit callback dims ({in_dim}, {out_dim}) != fitter ({self.in_dim}, {self.out_dim})")
-		self._append(feats, targets, n)
+		if seg is None and float(self.cfg.smooth_lambda) > 0.0 and n > 0:
+			raise ValueError("fit callback: smooth_lambda > 0 needs the per-record rollout ids (controller ABI >= 84)")
+		self._append(feats, targets, n, seg)
 		if self.n_records == 0:
 			self._snapshot(round_idx)
 			return None
 		x, y = self._feats[0], self._targets[0]
 		self._refit_norm(x)
-		loss = self._fit(x, y)
+		loss = self._fit(x, y, self._seg[0] if self._seg else None)
 		self.n_fits += 1
 		self.fit_log.append(dict(round=int(round_idx), n=int(self.n_records), loss=float(loss)))
 		self._snapshot(round_idx)
 		return self.payload().rust_tuple()
 
-	def _append(self, feats, targets, n: int) -> None:
-		"""Aggregate the round's new records (kept as ONE array each, record order = arrival)."""
+	def _append(self, feats, targets, n: int, seg=None) -> None:
+		"""Aggregate the round's new records (kept as ONE array each, record order = arrival).
+		CTRL-110: `seg` is relabelled to GLOBAL rollout ids (every maximal run of equal ids in this
+		round's records = one rollout gets a fresh id), so pairs never straddle rounds or folds."""
 		if n > 0:
 			self._feats.append(np.asarray(feats, dtype=np.float32).reshape(n, self.in_dim).copy())
 			self._targets.append(np.asarray(targets, dtype=np.float32).reshape(n, self.out_dim).copy())
+			if seg is not None:
+				s = np.asarray(seg).reshape(n)
+				run = np.concatenate([[0], np.cumsum(s[1:] != s[:-1])]).astype(np.int64)
+				self._seg.append(run + self._seg_next)
+				self._seg_next = int(run[-1]) + self._seg_next + 1
 			self.n_records += n
 		if len(self._feats) > 1:
 			self._feats, self._targets = [np.concatenate(self._feats)], [np.concatenate(self._targets)]
+		if len(self._seg) > 1:
+			self._seg = [np.concatenate(self._seg)]
 
 	def _snapshot(self, round_idx: int) -> None:
 		model = {k: v.detach().clone() for k, v in self.model.state_dict().items()}
 		self._snaps[int(round_idx)] = dict(n=self.n_records, model=model, opt=copy.deepcopy(self.opt.state_dict()),
-		                                   shift=self.shift.copy(), scale=self.scale.copy())
+		                                   shift=self.shift.copy(), scale=self.scale.copy(), seg_next=self._seg_next)
 
 	@staticmethod
 	def best_round(iter_fitness, keep_best: bool):
@@ -239,27 +261,46 @@ class MlpFitter:
 		n = snap["n"]
 		if self._feats:
 			self._feats, self._targets = [self._feats[0][:n]], [self._targets[0][:n]]
+		if self._seg:
+			self._seg = [self._seg[0][:n]]
+		self._seg_next = snap.get("seg_next", self._seg_next)
 		self.n_records = n
 		self.model.load_state_dict(snap["model"])
 		self.opt.load_state_dict(snap["opt"])
 		self.shift, self.scale = snap["shift"].copy(), snap["scale"].copy()
 
-	def _fit(self, x: np.ndarray, y: np.ndarray) -> float:
+	@staticmethod
+	def smooth_pairs(seg) -> np.ndarray:
+		"""CTRL-110: indices i with records i and i+1 consecutive decisions of ONE rollout."""
+		if seg is None or len(seg) < 2:
+			return np.zeros(0, dtype=np.int64)
+		s = np.asarray(seg)
+		return np.nonzero(s[1:] == s[:-1])[0].astype(np.int64)
+
+	def _fit(self, x: np.ndarray, y: np.ndarray, seg=None) -> float:
 		t = self.torch
 		z = (x - self.shift) * self.scale
 		X = t.from_numpy(z.astype(np.float32)).to(self.device)
 		Y = t.from_numpy(y.astype(np.float32)).to(self.device)
 		g = t.Generator().manual_seed(int(self.cfg.seed) * 100003 + self.n_fits)
 		bs = int(self.cfg.batch_size)
+		lam = float(self.cfg.smooth_lambda)
+		pairs = t.from_numpy(self.smooth_pairs(seg)).to(self.device) if lam > 0.0 else None
+		smooth = pairs is not None and pairs.numel() > 0
 		self.model.train()
 		last = float("nan")
 		for _ in range(int(self.cfg.epochs)):
 			perm = t.randperm(X.shape[0], generator=g).to(self.device)
+			pperm = t.randperm(pairs.numel(), generator=g).to(self.device) if smooth else None
 			tot = t.zeros((), device=self.device)
-			for i in range(0, X.shape[0], bs):
+			for b, i in enumerate(range(0, X.shape[0], bs)):
 				idx = perm[i:i + bs]
 				self.opt.zero_grad(set_to_none=True)
 				loss = t.nn.functional.mse_loss(self.model(X[idx]), Y[idx])
+				if smooth:
+					j = pairs[pperm[(b * bs + t.arange(idx.numel(), device=self.device)) % pairs.numel()]]
+					d = self.model(X[j + 1]) - self.model(X[j])
+					loss = loss + lam * (d * d).sum(dim=1).mean()
 				loss.backward()
 				self.opt.step()
 				tot = tot + loss.detach() * idx.numel()

@@ -56,10 +56,47 @@ MLP_IDS = tuple(f"mlp{a}{v}_s{s}" for v in VARIANT_DATA for a in ARMS for s in S
 #        (c5) SUPERSEDES (c) as the table row; (c) s1 (2 x 526, all-in 23.31 % stable) stays on disk as history.
 # Existing ids (above) are untouched: every function below answers exactly as before for them.
 CTRL108_DATA = os.environ.get("CTRL108_DATA", os.path.join(SHARED_LOGS, "ctrl108", "data"))
+# CTRL-110 (controller ABI 84, Luiz 04/12 "SimpleFlight first"): the SimpleFlight-faithful rival (Chen et al. 2025 RA-L,
+# docs/ctrl108_literature_mlp_and_trl2_improvement_plan.md §3.2 R1), PAIRED with the same TR base and trained by OUR
+# DAgger (MPCOF teacher) — "SimpleFlight inputs/architecture, imitation-trained". An arm is a dict:
+#   hidden  3 hidden layers (SimpleFlight: "three-layer MLPs ... output dimension 256");
+#   kind    "elu+ln" = Linear -> ELU -> LayerNorm per hidden layer (paper: ELU + LayerNorm; order = OmniDrones make_mlp);
+#   obs     controller/mlp_obs.rs: "sf" = 10-point 0.5 s world-frame preview + v + R (+ uprev + anchor, the delta-law
+#           interface state: see mlp_obs.rs), "sfpure" = the paper's actor input verbatim, "sf28" = our 28 features +
+#           the same preview (R1-sf28: does the preview or the representation carry the gain);
+#   smooth  the action-change penalty weight in the imitation loss (SimpleFlight lambda = 0.4, mlp_fitter.py).
+#   a   = SF 3x256, obs sf                         146,436 params
+#   c5  = SF obs sf, EQUAL MEMORY to TR compact s1-s5 (326,600 params): 2h^2 + 60h + 4 -> h = 389 = 325,986 (-0.19 %;
+#         390 = 327,604 is +0.31 %)
+#   f28 = 3x256 on sf28 (58 inputs)                149,252 params
+#   p   = 3x256 on sfpure (42 inputs, no interface state; the u_{t-1} ablation)   143,876 params
+# Payloads in ctrl110/data; every head is CPU-scored (the Metal kernel refuses ELU / LayerNorm / non-feature inputs).
+CTRL110_DATA = os.environ.get("CTRL110_DATA", os.path.join(SHARED_LOGS, "ctrl110", "data"))
+_SF = dict(kind="elu+ln", smooth=0.4)
 PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (555, 555)}, data=CTRL108_DATA, seeds=SEEDS,
-                    pos_sensor="mocap", label="MLP (c) 2×555 (= TR compact size, s1-s5)")}
+                    pos_sensor="mocap", label="MLP (c) 2×555 (= TR compact size, s1-s5)"),
+         "trsf": dict(base_arm="l2bnmp_mocap_tr", data=CTRL110_DATA, seeds=SEEDS, pos_sensor="mocap",
+                      label="SimpleFlight MLP 3×256 ELU+LN, preview (DAgger)",
+                      arms={"a": dict(hidden=(256, 256, 256), obs="sf", **_SF),
+                            "c5": dict(hidden=(389, 389, 389), obs="sf", **_SF),
+                            "f28": dict(hidden=(256, 256, 256), obs="sf28", **_SF),
+                            "p": dict(hidden=(256, 256, 256), obs="sfpure", **_SF),
+                            # r = SimpleFlight's OWN learner: PPO on the Rust env (ctrl110/ppo_sf.py; the action-change
+                            # term is then in the REWARD, lambda 0.4, not in a loss), obs sf, 3x256 ELU+LN, VAL-selected
+                            # among its checkpoints. The only arm that can beat its teacher (plan §3.1 R2).
+                            "r": dict(hidden=(256, 256, 256), obs="sf", kind="elu+ln", smooth=0.0, method="ppo")})}
 PAIR_IDS = tuple(f"mlp{p}{a}_s{s}" for p, P in PAIRS.items() for a in P["arms"] for s in P["seeds"])
 MLP_IDS = MLP_IDS + PAIR_IDS
+
+
+def arm_spec(arms: dict, arm: str) -> dict:
+	"""CTRL-110: an arm as dict(hidden, kind, obs, smooth, method) — a CTRL-84 / CTRL-108 arm is a bare hidden tuple
+	(relu, the feature vector, no smoothness term, DAgger). method "ppo" = trained by ctrl110/ppo_sf.py."""
+	a = arms[arm]
+	if isinstance(a, dict):
+		return dict(hidden=tuple(a["hidden"]), kind=a.get("kind", "relu"), obs=a.get("obs", "feat"), smooth=float(a.get("smooth", 0.0)),
+		            method=a.get("method", "dagger"))
+	return dict(hidden=tuple(a), kind="relu", obs="feat", smooth=0.0, method="dagger")
 
 
 def pair_of(k: str):
@@ -128,6 +165,6 @@ def pair_train_conditions(pair: str, ec) -> dict:
 	           pos_sensor=getattr(ec, "pos_sensor", None), track=getattr(ec, "track", None))
 	if PAIRS[pair].get("pos_sensor") and out["pos_sensor"] is None:
 		raise SystemExit(f"[ctrl108] {pair}: the paired run's argv parses with NO position sensor (expected {PAIRS[pair]['pos_sensor']})")
-	if pair == "tr" and out["track"] is None:
+	if pair in ("tr", "trsf") and out["track"] is None:
 		raise SystemExit(f"[ctrl108] {pair}: the paired run's argv parses with NO tracking reference (--track)")
 	return out

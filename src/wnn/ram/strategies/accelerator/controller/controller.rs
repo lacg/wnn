@@ -187,6 +187,12 @@ fn rotate_world_to_body(q: [f32; 4], v: [f32; 3]) -> [f32; 3]
 
 /// Rotate a 3-vector v in BODY frame to WORLD frame using q (body-to-world).
 /// v_world = q · v_body · q*.
+#[cfg(test)]
+pub(crate) fn rotate_body_to_world_pub(q: [f32; 4], v: [f32; 3]) -> [f32; 3]
+{
+	rotate_body_to_world(q, v)
+}
+
 #[inline]
 fn rotate_body_to_world(q: [f32; 4], v: [f32; 3]) -> [f32; 3]
 {
@@ -3059,17 +3065,144 @@ impl WnnController
 		{
 			return Err("mlp head: a stochastic decode mode (QSR/PLN) has no meaning for a dense head".into());
 		}
-		if h.in_dim() != self.num_features
+		// CTRL-110: the input width is the head's observation spec's (features only ⇒ num_features,
+		// the ABI-83 check verbatim).
+		let want = h.obs().dim(self.num_features, self.num_motors);
+		if h.in_dim() != want
 		{
-			return Err(format!("mlp head: in_dim {} != the controller's num_features {}", h.in_dim(), self.num_features));
+			if h.obs().is_features_only()
+			{
+				return Err(format!("mlp head: in_dim {} != the controller's num_features {}", h.in_dim(), self.num_features));
+			}
+			return Err(format!("mlp head: in_dim {} != the observation {:?}'s width {want}", h.in_dim(), h.obs().spelling()));
 		}
 		if h.out_dim() != self.num_motors
 		{
 			return Err(format!("mlp head: out_dim {} != num_motors {}", h.out_dim(), self.num_motors));
 		}
+		if h.obs().needs_rot() && self.att_est.is_none()
+		{
+			return Err(format!(
+				"mlp head: observation {:?} reads the sensed attitude (rot / a body-frame preview) — the controller needs obs_att_estimator",
+				h.obs().spelling()
+			));
+		}
+		if let Some(p) = h.obs().preview()
+		{
+			p.stride_steps(self.dt as f64)?;
+		}
 		self.mlp = Some(h);
 		self.mlp_out = vec![0.0f32; self.num_motors];
+		self.preview_world.clear();
+		self.mlp_extra.clear();
+		self.mlp_action_override = None;
 		Ok(())
+	}
+
+	/// CTRL-110: the reference preview the installed head reads (None: no head, or no preview
+	/// block) — the hosts feed it (episode_regime::feed_horizontal_obs).
+	pub(crate) fn mlp_preview(&self) -> Option<crate::ref_preview::RefPreview>
+	{
+		self.mlp.as_ref().and_then(|h| h.obs().preview())
+	}
+
+	/// CTRL-110: the physical step (s) the preview stride is rounded on.
+	pub(crate) fn physical_dt(&self) -> f32
+	{
+		self.dt
+	}
+
+	/// CTRL-110: hand the controller THIS step's WORLD-frame preview (RefPreview::compute_into).
+	pub(crate) fn set_preview_obs_world(&mut self, v: &[f32])
+	{
+		self.preview_world.clear();
+		self.preview_world.extend_from_slice(v);
+	}
+
+	/// CTRL-110: this step's extras (None for no head / a features-only head).
+	pub(crate) fn mlp_extra_last(&self) -> Option<&[f32]>
+	{
+		match self.mlp.as_ref()
+		{
+			Some(h) if !h.obs().is_features_only() => Some(&self.mlp_extra),
+			_ => None,
+		}
+	}
+
+	/// CTRL-110 Step 2: fly `a` (per bank, clamped to [0, 1]) at the next decision step instead
+	/// of the head's forward. Needs an installed head (its observation and bank count).
+	pub(crate) fn set_mlp_action_override(&mut self, a: &[f32]) -> Result<(), String>
+	{
+		if self.mlp.is_none()
+		{
+			return Err("mlp action override: no MLP head installed".into());
+		}
+		if a.len() != self.num_motors || a.iter().any(|v| !v.is_finite())
+		{
+			return Err(format!("mlp action override: need {} finite banks, got {:?}", self.num_motors, a));
+		}
+		self.mlp_action_override = Some(a.iter().map(|v| v.clamp(0.0, 1.0)).collect());
+		Ok(())
+	}
+
+	/// CTRL-110 Step 2: the CTBR setpoint the last decision decoded, per bank / its range (the
+	/// normalised action SimpleFlight's smoothness reward differences). None off CTBR.
+	pub(crate) fn ctbr_setpoint_norm(&self) -> Option<[f32; 4]>
+	{
+		let c = self.ctbr.as_ref()?;
+		Some(std::array::from_fn(|m| self.pwm[m] / c.spec.range[m]))
+	}
+
+	/// CTRL-110: the head input for (this step's feature vector, extras) — the exact vector the
+	/// forward reads. `out` cleared. Panics without a head (callers check).
+	pub(crate) fn mlp_input_into(&self, feats: &[f32], extras: &[f32], out: &mut Vec<f32>)
+	{
+		let h = self.mlp.as_ref().expect("mlp_input_into: no MLP head");
+		if h.obs().is_features_only()
+		{
+			out.clear();
+			out.extend_from_slice(feats);
+		}
+		else
+		{
+			h.obs().assemble_into(feats, extras, self.num_motors, out);
+		}
+	}
+
+	/// CTRL-110: cut THIS step's extras (every physical step, right after compute_features —
+	/// holds included, so a rollout records one row per step). No-op without a non-feature head.
+	fn mlp_obs_step(&mut self)
+	{
+		match self.mlp.as_ref()
+		{
+			Some(h) if !h.obs().is_features_only() => {}
+			_ => return,
+		}
+		let q = self.att_est_quat();
+		let uprev: Vec<f32> = (0..self.num_motors).map(|m| self.pwm[m] - self.bank_anchor(m)).collect();
+		let vel = [self.horiz_obs[2], self.horiz_obs[3], self.vert_obs[2]];
+		let anchor = self.vert_obs[0];
+		let h = self.mlp.as_ref().expect("checked");
+		let mut pv = std::mem::take(&mut self.preview_frame);
+		if let Some(p) = h.obs().preview()
+		{
+			if self.preview_world.len() != p.dim()
+			{
+				panic!(
+					"CTRL-110 mlp head {:?}: the reference preview was not fed this episode ({} floats, need {}) — \
+					 every host must feed it through episode_regime::feed_horizontal_obs (the GPU scorers cannot: CPU only)",
+					h.obs().spelling(),
+					self.preview_world.len(),
+					p.dim()
+				);
+			}
+			p.apply_frame(&self.preview_world, q, &mut pv).unwrap_or_else(|e| panic!("CTRL-110 mlp head: {e}"));
+		}
+		let ctx = crate::mlp_obs::ObsCtx { preview: &pv, vel, rot: q.map(crate::ref_preview::rot_matrix), uprev: &uprev, anchor };
+		let mut ex = std::mem::take(&mut self.mlp_extra);
+		h.obs().extras_into(&ctx, &mut ex).unwrap_or_else(|e| panic!("CTRL-110 mlp head: {e}"));
+		self.mlp_extra = ex;
+		self.preview_frame = pv;
 	}
 
 	/// The installed MLP head (None = the WNN).
@@ -3401,6 +3534,11 @@ impl WnnController
 			// CTRL-84 (ABI 71): no MLP head = the WNN lookup (bit-identical).
 			mlp: None,
 			mlp_out: vec![0.0f32; num_motors],
+			preview_world: Vec::new(),
+			preview_frame: Vec::new(),
+			mlp_extra: Vec::new(),
+			mlp_in: Vec::new(),
+			mlp_action_override: None,
 			// L1 d̂ observer state. b is stored as f32 (the feature path is f32
 			// throughout); the division guard mirrors the teacher's — a zero b axis
 			// would make the estimate meaningless, so it is rejected at construction.
@@ -4586,6 +4724,24 @@ pub struct WnnController
 	mlp: Option<crate::mlp_head::MlpHead>,
 	// The head's outputs at the last decision step (read by raw_bank_decode).
 	mlp_out: Vec<f32>,
+
+	// --- CTRL-110 (ABI 84): the head's NON-feature observation (mlp_obs.rs) ---
+	// The host-fed WORLD-frame reference preview of THIS step (ref_preview.rs; set by
+	// episode_regime::feed_horizontal_obs when the head reads a preview). Empty until fed: a
+	// preview head that is never fed panics at its first step instead of reading zeros.
+	preview_world: Vec<f32>,
+	// Scratch: the preview in the head's frame.
+	preview_frame: Vec<f32>,
+	// THIS step's extras (every block but `feat`, in spec order), cut every physical step right
+	// after compute_features — what a rollout records (TrajectoryRs::mlp_extra) so the DAgger
+	// records carry exactly the deploy input. Empty for a features-only head.
+	mlp_extra: Vec<f32>,
+	// Scratch: the assembled head input.
+	mlp_in: Vec<f32>,
+	// CTRL-110 Step 2 (PPO): the action to fly at the NEXT decision step instead of the head's
+	// forward (each bank clamped to [0, 1] like the forward's output). One-shot; None ⇒ the
+	// forward (every non-PPO path never sets it).
+	mlp_action_override: Option<Vec<f32>>,
 }
 
 #[pymethods]
@@ -6645,203 +6801,23 @@ impl WnnController
 	/// One controller cycle. Returns 4 motor PWMs in [0, 1].
 	pub fn step(&mut self, gyro: [f32; 3], accel: [f32; 3], target_attitude: [f32; 3]) -> Vec<f32>
 	{
-		// 1. Build the observation feature vector (9 base + enabled H2 extras) and
-		//    thermometer-encode it. compute_features runs EVERY physical step
-		//    (integ[]/yaw_heading are physical-time accumulators) — even on
-		//    action-repeat hold steps.
-		let bpf = self.bits_per_feature;
-		let feats = self.compute_features(gyro, accel, target_attitude);
-		// Action-repeat hold: between decision steps return the held PWM. No
-		// frame-encode, no ring push, no forward, no decode; prev_state and the
-		// last_* caches stay the DECISION step's (intentional). Guarded behind
-		// >1 so the N=1 hot path is untouched (step_counter stays 0).
-		if self.action_repeat > 1
+		// CTRL-110 Step 2: the cycle in two halves (step_begin / step_decide, a plain impl block
+		// below) so the PPO env (ppo_env.rs) can read the decision's observation BEFORE it picks
+		// the action. step() = begin + decide, exactly the pre-ABI-84 body.
+		match self.step_begin(gyro, accel, target_attitude)
 		{
-			let hold = self.step_counter % self.action_repeat != 0;
-			self.step_counter += 1;
-			if hold
-			{
-				// Physical step still advances the coin counter even on hold steps
-				// (mirrors the GPU's `t`-indexed decode), so decision steps land on
-				// the same coin index CPU↔GPU regardless of the repeat cadence.
-				self.decode_step = self.decode_step.wrapping_add(1);
-				// CTBR: the HELD setpoint, flown through the inner rate loop on THIS
-				// tick's gyro — the rate loop is not held, only the outer decision.
-				if let Some(c) = self.ctbr.as_mut()
-				{
-					let pwm = c.fly(gyro).to_vec();
-					self.pwm_applied.clone_from(&pwm);
-					return pwm;
-				}
-				return self.last_pwm.clone();
-			}
+			StepBegin::Hold(pwm) => pwm,
+			StepBegin::Decide(feats) => self.step_decide(gyro, feats),
 		}
-		let mut frame = vec![false; self.num_features * bpf];
-		for f in 0..self.num_features
-		{
-			let v = feats[f];
-			let row_start = f * bpf;
-			for b in 0..bpf
-			{
-				let t = self.thresholds[row_start + b];
-				frame[row_start + b] = v >= t;
-			}
-		}
-
-		// 2. Push into the K-step ring buffer, honouring the frame stride. The
-		//    newest slot ALWAYS carries the current frame (sample-and-hold); the
-		//    ring only SHIFTS on a stride tick, so older slots step back in time
-		//    by `stride` pushes each. stride=1 ⇒ shift every push = legacy.
-		let shift = self.input_history.is_empty()
-			|| self.frame_stride <= 1
-			|| self.frame_pushes % (self.frame_stride as u64) == 0;
-		self.frame_pushes = self.frame_pushes.wrapping_add(1);
-		if shift
-		{
-			if self.input_history.len() == self.input_window_k
-			{
-				self.input_history.pop_front();
-			}
-			self.input_history.push_back(frame);
-		}
-		else if let Some(newest) = self.input_history.back_mut()
-		{
-			*newest = frame;
-		}
-
-		// 3. Assemble the full state-layer input: K frames (pad front with zeros
-		//    if we don't have K yet) then 2 bits per recurrent-state neuron.
-		let frame_bits = self.num_features * bpf;
-		let sensor_total = self.input_window_k * frame_bits;
-		let state_bits_in = self.state_neurons; // 1 bit (QSR MSB) per state neuron (was 2·)
-		let total_input_bits = sensor_total + state_bits_in;
-		let mut input_bits = vec![false; total_input_bits];
-
-		// Frames: oldest first. If history has fewer than K, the missing oldest
-		// slots stay zero (paddding with no past observation).
-		let pad = self.input_window_k - self.input_history.len();
-		for (i, frame) in self.input_history.iter().enumerate()
-		{
-			let slot = (pad + i) * frame_bits;
-			input_bits[slot..slot + frame_bits].copy_from_slice(frame);
-		}
-
-		// Recurrent state = 1 bit/neuron = the QSR MSB ((v>>1)&1 = the SIDE,
-		// fired/not). The LSB was training-confidence, semantically wrong to feed
-		// back into the address (08/06/2026).
-		for (n, &v) in self.prev_state.iter().enumerate()
-		{
-			input_bits[sensor_total + n] = CellMode::of(self.memory_mode).fire_bit(v);
-		}
-
-		// Cache the state-layer input AS-OF this step so train_state_step
-		// can compute the same addresses step() read from.
-		self.last_state_layer_input = input_bits.clone();
-
-		// 4. State-layer forward: compute address per neuron, read its cell.
-		let mut new_state = vec![0u8; self.state_neurons];
-		for n in 0..self.state_neurons
-		{
-			let conn_start = n * self.state_bits_per_neuron;
-			let conn_end = conn_start + self.state_bits_per_neuron;
-			let address = compute_address_sparse(
-				&input_bits,
-				&self.state_connections[conn_start..conn_end],
-				self.state_bits_per_neuron,
-			);
-			new_state[n] = self.state_memory.read_cell(n, address);
-		}
-
-		// 5. Output-layer (Mealy) input: [current sensor frame | new_state].
-		//    The output neurons are FULLY connected to the state (every state
-		//    bit) so each motor bank knows the GLOBAL state, plus they sample
-		//    some current-input bits (Mealy: react to the current observation,
-		//    not only the state). State bits occupy the high indices.
-		// ARM D vs legacy layout lives in build_output_input() — one definition,
-		// shared with the three trainers (bptt / split_record / split_retrain).
-		let cur_frame: &[bool] = self.input_history.back().map_or(&[], |f| f.as_slice());
-		let output_input = self.build_output_input(&input_bits, cur_frame, &new_state);
-		// Cache for edra_train_step (it solves the state bits; frame is immutable).
-		self.last_output_layer_input = output_input.clone();
-
-		// 6. Output-layer forward — or, CTRL-84, the MLP head on the same step's features
-		//    (the lookup is skipped: an MLP controller has no output cells).
-		let num_out = if let Some(h) = self.mlp.as_ref()
-		{
-			h.forward(&feats, &mut self.mlp_out);
-			0
-		}
-		else
-		{
-			self.num_motors * self.levels_per_motor
-		};
-		for n in 0..num_out
-		{
-			let conn_start = n * self.output_bits_per_neuron;
-			let conn_end = conn_start + self.output_bits_per_neuron;
-			let address = compute_address_sparse(
-				&output_input,
-				&self.output_connections[conn_start..conn_end],
-				self.output_bits_per_neuron,
-			);
-			self.last_output_cells[n] = self.output_memory.read_cell(n, address);
-		}
-
-		// 7. Strategy-5 decode → motor PWMs. delta-control applies the accumulator;
-		//    decouple_outputs (H3) decodes 4 CONTROLS then mixes to motors. See
-		//    decode_outputs() — the single source of truth (mirrored by the shader).
-		// ABI 38 CTBR: decode the setpoint, hold it, fly it through the inner rate
-		// loop (decode_ctbr / ctbr.rs). The motor path is the decode_outputs branch.
-		let mut pwm = if self.ctbr.is_some()
-		{
-			let sp = self.decode_ctbr();
-			let c = self.ctbr.as_mut().expect("checked");
-			c.hold(sp);
-			#[cfg(test)]
-			if let Some(x) = self.ctbr_inject.take()
-			{
-				c.hold_exact(x);
-			}
-			c.fly(gyro).to_vec()
-		}
-		else
-		{
-			self.decode_outputs()
-		};
-		// OUTPUT-SIDE DOB: subtract the observer's feedforward from the POLICY's
-		// motors, exactly as optimal.rs::step_rs does for mpcof
-		// (u_cmd = u − clamp(d̂/b)), then re-mix through the same '+' convention the
-		// observer inverts. Applied AFTER decode_outputs so `self.pwm` — the delta
-		// accumulator the student learns against — stays the pure policy state; the
-		// cancellation is a downstream trim, not something the LUT must re-learn
-		// every step (that distinction is the whole point of L1's refutation).
-		self.apply_dhat_feedforward(&mut pwm);
-
-		// 8. Update recurrent state for next step.
-		self.prev_state = new_state;
-
-		// Action-repeat: remember this decision's PWM for the upcoming hold
-		// steps (clone gated behind >1 to keep the N=1 hot path unchanged).
-		if self.action_repeat > 1
-		{
-			self.last_pwm.clone_from(&pwm);
-		}
-
-		// Advance the physical-step coin counter for the NEXT step (decode_outputs
-		// above consumed the CURRENT decode_step). One tick per physical step keeps
-		// decode_step == the rollout's physical index t (matched by the GPU twin).
-		self.decode_step = self.decode_step.wrapping_add(1);
-		// DOB Fix A default: what we return is what flies, unless the loop owner
-		// modifies it — in which case they MUST observe_applied() the real value
-		// (rollout_and_label_rs does). Hold steps return last_pwm, which equals
-		// the value stored here at the decision step, so no store there.
-		self.pwm_applied.clone_from(&pwm);
-		pwm
 	}
 
 	/// CTRL-84 (ABI 71): install an MLP head (see mlp_head.rs for the layout). Python:
 	/// wnn.control.mlp_payload.MlpPayload.attach(controller).
-	#[pyo3(signature = (in_dim, hidden, activation, shift, scale, params))]
+	/// CTRL-110 (ABI 84): `activation` is the head's kind ("relu" | "elu", optionally "+ln") and
+	/// `obs` its observation spec (mlp_obs.rs; default "feat" = the ABI-83 head, whose call is
+	/// unchanged). A non-ABI-83 head is CPU only (MlpHead::gpu_fits refuses it).
+	#[pyo3(signature = (in_dim, hidden, activation, shift, scale, params, obs = "feat"))]
+	#[allow(clippy::too_many_arguments)]
 	pub fn set_mlp_head(
 		&mut self,
 		in_dim: usize,
@@ -6850,12 +6826,70 @@ impl WnnController
 		shift: Vec<f32>,
 		scale: Vec<f32>,
 		params: Vec<f32>,
+		obs: &str,
 	) -> PyResult<()>
 	{
-		let act = crate::mlp_head::MlpAct::parse(activation).map_err(pyo3::exceptions::PyValueError::new_err)?;
-		let h = crate::mlp_head::MlpHead::new(in_dim, hidden, self.num_motors, act, shift, scale, params)
-			.map_err(pyo3::exceptions::PyValueError::new_err)?;
-		self.set_mlp_head_core(h).map_err(pyo3::exceptions::PyValueError::new_err)
+		let verr = pyo3::exceptions::PyValueError::new_err;
+		let (act, ln) = crate::mlp_head::parse_kind(activation).map_err(verr)?;
+		let obs = crate::mlp_obs::MlpObsSpec::parse(obs).map_err(verr)?;
+		let h = if !ln && obs.is_features_only() && hidden.len() <= crate::mlp_head::MLP_MAX_HIDDEN_LAYERS
+		{
+			crate::mlp_head::MlpHead::new(in_dim, hidden, self.num_motors, act, shift, scale, params)
+		}
+		else
+		{
+			crate::mlp_head::MlpHead::new_full(in_dim, hidden, self.num_motors, act, ln, obs, shift, scale, params)
+		}
+		.map_err(verr)?;
+		self.set_mlp_head_core(h).map_err(verr)
+	}
+
+	/// CTRL-110: the width of observation spec `obs` on THIS controller (its features / banks).
+	pub fn mlp_obs_dim(&self, obs: &str) -> PyResult<usize>
+	{
+		let o = crate::mlp_obs::MlpObsSpec::parse(obs).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		Ok(o.dim(self.num_features, self.num_motors))
+	}
+
+	/// CTRL-110: the width of observation spec `obs` for a controller with these feature / bank
+	/// counts (mlp_obs_dim without a controller: a driver sizing a head before it builds one).
+	#[staticmethod]
+	pub fn mlp_obs_width(obs: &str, num_features: usize, num_motors: usize) -> PyResult<usize>
+	{
+		let o = crate::mlp_obs::MlpObsSpec::parse(obs).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		Ok(o.dim(num_features, num_motors))
+	}
+
+	/// CTRL-110: the canonical spelling of an observation spec (aliases expanded).
+	#[staticmethod]
+	pub fn mlp_obs_canonical(obs: &str) -> PyResult<String>
+	{
+		Ok(crate::mlp_obs::MlpObsSpec::parse(obs).map_err(pyo3::exceptions::PyValueError::new_err)?.spelling())
+	}
+
+	/// CTRL-110: the preview horizon (s) of observation spec `obs` — the reference-table TAIL a
+	/// scorer must build for it (0.0 when the spec has no preview block).
+	#[staticmethod]
+	pub fn mlp_obs_preview_horizon_s(obs: &str) -> PyResult<f64>
+	{
+		let o = crate::mlp_obs::MlpObsSpec::parse(obs).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		Ok(o.preview().map_or(0.0, |p| p.points() as f64 * p.stride_s()))
+	}
+
+	/// CTRL-110: the installed head's observation spec (canonical), or None.
+	pub fn mlp_head_obs(&self) -> Option<String>
+	{
+		self.mlp.as_ref().map(|h| h.obs().spelling())
+	}
+
+	/// CTRL-110: the head input at the last step (the assembled vector; the feature vector for a
+	/// features-only head) — a diagnostic / test hook, None without a head.
+	pub fn mlp_last_input(&self) -> Option<Vec<f32>>
+	{
+		self.mlp.as_ref()?;
+		let mut out = Vec::new();
+		self.mlp_input_into(&self.last_feature_vector, &self.mlp_extra, &mut out);
+		Some(out)
 	}
 
 	/// CTRL-84: remove the MLP head (back to the WNN lookup).
@@ -6867,7 +6901,7 @@ impl WnnController
 	/// CTRL-84: (in_dim, hidden, activation, n_params, macs_per_decision) of the head, or None.
 	pub fn mlp_head_info(&self) -> Option<(usize, Vec<usize>, String, usize, usize)>
 	{
-		self.mlp.as_ref().map(|h| (h.in_dim(), h.hidden().to_vec(), h.act().name().to_string(), h.params().len(), h.cost().0))
+		self.mlp.as_ref().map(|h| (h.in_dim(), h.hidden().to_vec(), h.kind(), h.params().len(), h.cost().0))
 	}
 
 	/// CTRL-84: the installed head as (hidden, activation, shift, scale, params) — the three
@@ -6881,7 +6915,7 @@ impl WnnController
 	{
 		use numpy::IntoPyArray;
 		self.mlp.as_ref().map(|h| {
-			(h.hidden().to_vec(), h.act().name().to_string(), h.shift().to_vec().into_pyarray(py), h.scale().to_vec().into_pyarray(py), h.params().to_vec().into_pyarray(py))
+			(h.hidden().to_vec(), h.kind(), h.shift().to_vec().into_pyarray(py), h.scale().to_vec().into_pyarray(py), h.params().to_vec().into_pyarray(py))
 		})
 	}
 
@@ -11815,5 +11849,237 @@ mod label_semantics_tests
 			 of the target, measured from the BLED accumulator: got {reached} \
 			 (the old target − pwm_prev rule lands at 0.63)"
 		);
+	}
+}
+
+/// CTRL-110 Step 2: the first half of a controller cycle — a hold step's PWM (the cycle is
+/// done), or a decision step's feature vector (step_decide finishes it).
+pub(crate) enum StepBegin
+{
+	Hold(Vec<f32>),
+	Decide(Vec<f32>),
+}
+
+impl WnnController
+{
+	/// The first half of step(): build this physical step's features (and the MLP head's
+	/// extras), then either fly the held decision (action-repeat hold) or hand back the
+	/// features for the decision. Call EXACTLY once per physical step, as step().
+	pub(crate) fn step_begin(&mut self, gyro: [f32; 3], accel: [f32; 3], target_attitude: [f32; 3]) -> StepBegin
+	{
+		// 1. Build the observation feature vector (9 base + enabled H2 extras) and
+		//    thermometer-encode it. compute_features runs EVERY physical step
+		//    (integ[]/yaw_heading are physical-time accumulators) — even on
+		//    action-repeat hold steps.
+		let feats = self.compute_features(gyro, accel, target_attitude);
+		// CTRL-110: the MLP head's non-feature observation for THIS step (no-op otherwise).
+		self.mlp_obs_step();
+		// Action-repeat hold: between decision steps return the held PWM. No
+		// frame-encode, no ring push, no forward, no decode; prev_state and the
+		// last_* caches stay the DECISION step's (intentional). Guarded behind
+		// >1 so the N=1 hot path is untouched (step_counter stays 0).
+		if self.action_repeat > 1
+		{
+			let hold = self.step_counter % self.action_repeat != 0;
+			self.step_counter += 1;
+			if hold
+			{
+				// Physical step still advances the coin counter even on hold steps
+				// (mirrors the GPU's `t`-indexed decode), so decision steps land on
+				// the same coin index CPU↔GPU regardless of the repeat cadence.
+				self.decode_step = self.decode_step.wrapping_add(1);
+				// CTBR: the HELD setpoint, flown through the inner rate loop on THIS
+				// tick's gyro — the rate loop is not held, only the outer decision.
+				if let Some(c) = self.ctbr.as_mut()
+				{
+					let pwm = c.fly(gyro).to_vec();
+					self.pwm_applied.clone_from(&pwm);
+					return StepBegin::Hold(pwm);
+				}
+				return StepBegin::Hold(self.last_pwm.clone());
+			}
+		}
+		StepBegin::Decide(feats)
+	}
+
+	/// The second half of step() at a decision step: frame, ring, state / output layers (or the
+	/// MLP head, or a PPO action override), decode, inner loop. `feats` = step_begin's.
+	pub(crate) fn step_decide(&mut self, gyro: [f32; 3], feats: Vec<f32>) -> Vec<f32>
+	{
+		let bpf = self.bits_per_feature;
+		let mut frame = vec![false; self.num_features * bpf];
+		for f in 0..self.num_features
+		{
+			let v = feats[f];
+			let row_start = f * bpf;
+			for b in 0..bpf
+			{
+				let t = self.thresholds[row_start + b];
+				frame[row_start + b] = v >= t;
+			}
+		}
+
+		// 2. Push into the K-step ring buffer, honouring the frame stride. The
+		//    newest slot ALWAYS carries the current frame (sample-and-hold); the
+		//    ring only SHIFTS on a stride tick, so older slots step back in time
+		//    by `stride` pushes each. stride=1 ⇒ shift every push = legacy.
+		let shift = self.input_history.is_empty()
+			|| self.frame_stride <= 1
+			|| self.frame_pushes % (self.frame_stride as u64) == 0;
+		self.frame_pushes = self.frame_pushes.wrapping_add(1);
+		if shift
+		{
+			if self.input_history.len() == self.input_window_k
+			{
+				self.input_history.pop_front();
+			}
+			self.input_history.push_back(frame);
+		}
+		else if let Some(newest) = self.input_history.back_mut()
+		{
+			*newest = frame;
+		}
+
+		// 3. Assemble the full state-layer input: K frames (pad front with zeros
+		//    if we don't have K yet) then 2 bits per recurrent-state neuron.
+		let frame_bits = self.num_features * bpf;
+		let sensor_total = self.input_window_k * frame_bits;
+		let state_bits_in = self.state_neurons; // 1 bit (QSR MSB) per state neuron (was 2·)
+		let total_input_bits = sensor_total + state_bits_in;
+		let mut input_bits = vec![false; total_input_bits];
+
+		// Frames: oldest first. If history has fewer than K, the missing oldest
+		// slots stay zero (paddding with no past observation).
+		let pad = self.input_window_k - self.input_history.len();
+		for (i, frame) in self.input_history.iter().enumerate()
+		{
+			let slot = (pad + i) * frame_bits;
+			input_bits[slot..slot + frame_bits].copy_from_slice(frame);
+		}
+
+		// Recurrent state = 1 bit/neuron = the QSR MSB ((v>>1)&1 = the SIDE,
+		// fired/not). The LSB was training-confidence, semantically wrong to feed
+		// back into the address (08/06/2026).
+		for (n, &v) in self.prev_state.iter().enumerate()
+		{
+			input_bits[sensor_total + n] = CellMode::of(self.memory_mode).fire_bit(v);
+		}
+
+		// Cache the state-layer input AS-OF this step so train_state_step
+		// can compute the same addresses step() read from.
+		self.last_state_layer_input = input_bits.clone();
+
+		// 4. State-layer forward: compute address per neuron, read its cell.
+		let mut new_state = vec![0u8; self.state_neurons];
+		for n in 0..self.state_neurons
+		{
+			let conn_start = n * self.state_bits_per_neuron;
+			let conn_end = conn_start + self.state_bits_per_neuron;
+			let address = compute_address_sparse(
+				&input_bits,
+				&self.state_connections[conn_start..conn_end],
+				self.state_bits_per_neuron,
+			);
+			new_state[n] = self.state_memory.read_cell(n, address);
+		}
+
+		// 5. Output-layer (Mealy) input: [current sensor frame | new_state].
+		//    The output neurons are FULLY connected to the state (every state
+		//    bit) so each motor bank knows the GLOBAL state, plus they sample
+		//    some current-input bits (Mealy: react to the current observation,
+		//    not only the state). State bits occupy the high indices.
+		// ARM D vs legacy layout lives in build_output_input() — one definition,
+		// shared with the three trainers (bptt / split_record / split_retrain).
+		let cur_frame: &[bool] = self.input_history.back().map_or(&[], |f| f.as_slice());
+		let output_input = self.build_output_input(&input_bits, cur_frame, &new_state);
+		// Cache for edra_train_step (it solves the state bits; frame is immutable).
+		self.last_output_layer_input = output_input.clone();
+
+		// 6. Output-layer forward — or, CTRL-84, the MLP head on the same step's features
+		//    (the lookup is skipped: an MLP controller has no output cells).
+		let num_out = if let Some(h) = self.mlp.as_ref()
+		{
+			// CTRL-110 Step 2: a PPO env flies its sampled action at this decision instead.
+			if let Some(a) = self.mlp_action_override.take()
+			{
+				self.mlp_out.copy_from_slice(&a);
+			}
+			else if h.obs().is_features_only()
+			{
+				h.forward(&feats, &mut self.mlp_out);
+			}
+			else
+			{
+				h.obs().assemble_into(&feats, &self.mlp_extra, self.num_motors, &mut self.mlp_in);
+				h.forward(&self.mlp_in, &mut self.mlp_out);
+			}
+			0
+		}
+		else
+		{
+			self.num_motors * self.levels_per_motor
+		};
+		for n in 0..num_out
+		{
+			let conn_start = n * self.output_bits_per_neuron;
+			let conn_end = conn_start + self.output_bits_per_neuron;
+			let address = compute_address_sparse(
+				&output_input,
+				&self.output_connections[conn_start..conn_end],
+				self.output_bits_per_neuron,
+			);
+			self.last_output_cells[n] = self.output_memory.read_cell(n, address);
+		}
+
+		// 7. Strategy-5 decode → motor PWMs. delta-control applies the accumulator;
+		//    decouple_outputs (H3) decodes 4 CONTROLS then mixes to motors. See
+		//    decode_outputs() — the single source of truth (mirrored by the shader).
+		// ABI 38 CTBR: decode the setpoint, hold it, fly it through the inner rate
+		// loop (decode_ctbr / ctbr.rs). The motor path is the decode_outputs branch.
+		let mut pwm = if self.ctbr.is_some()
+		{
+			let sp = self.decode_ctbr();
+			let c = self.ctbr.as_mut().expect("checked");
+			c.hold(sp);
+			#[cfg(test)]
+			if let Some(x) = self.ctbr_inject.take()
+			{
+				c.hold_exact(x);
+			}
+			c.fly(gyro).to_vec()
+		}
+		else
+		{
+			self.decode_outputs()
+		};
+		// OUTPUT-SIDE DOB: subtract the observer's feedforward from the POLICY's
+		// motors, exactly as optimal.rs::step_rs does for mpcof
+		// (u_cmd = u − clamp(d̂/b)), then re-mix through the same '+' convention the
+		// observer inverts. Applied AFTER decode_outputs so `self.pwm` — the delta
+		// accumulator the student learns against — stays the pure policy state; the
+		// cancellation is a downstream trim, not something the LUT must re-learn
+		// every step (that distinction is the whole point of L1's refutation).
+		self.apply_dhat_feedforward(&mut pwm);
+
+		// 8. Update recurrent state for next step.
+		self.prev_state = new_state;
+
+		// Action-repeat: remember this decision's PWM for the upcoming hold
+		// steps (clone gated behind >1 to keep the N=1 hot path unchanged).
+		if self.action_repeat > 1
+		{
+			self.last_pwm.clone_from(&pwm);
+		}
+
+		// Advance the physical-step coin counter for the NEXT step (decode_outputs
+		// above consumed the CURRENT decode_step). One tick per physical step keeps
+		// decode_step == the rollout's physical index t (matched by the GPU twin).
+		self.decode_step = self.decode_step.wrapping_add(1);
+		// DOB Fix A default: what we return is what flies, unless the loop owner
+		// modifies it — in which case they MUST observe_applied() the real value
+		// (rollout_and_label_rs does). Hold steps return last_pwm, which equals
+		// the value stored here at the decision step, so no store there.
+		self.pwm_applied.clone_from(&pwm);
+		pwm
 	}
 }

@@ -20,6 +20,10 @@ torch 'auto' = MPS, as CTRL-84). Memory: a step starts only with >= START_GB ava
 < KILL_GB kills its process group and the campaign stops ('C108 MLP KILLED-MEM'; the controller is the sacrifice).
 Scoring steps start only while C107Q's scorer lock (/tmp/c101q_score.lock) is free (waited on, never taken: a killed
 campaign can never leave C107Q blocked). Stop before the next step: touch logs/controller/ctrl108/stop.
+
+CTRL-110: --pair trsf flies the SimpleFlight arms (mlp_ids.PAIRS['trsf']) through the same three steps; an arm whose
+method is "ppo" (arm r) TRAINs with ctrl110/ppo_sf.py instead of ctrl84/mlp_baseline.py (both write <cid>.npz +
+<cid>__val.json in the pair's data dir). CAMPAIGN_TAG (env, default "C108 MLP") prefixes the runs.log lines.
 """
 import argparse, json, os, signal, subprocess, sys, time
 
@@ -46,9 +50,10 @@ def stamp() -> str:
 
 
 def runs_log(msg: str) -> None:
+	tag = os.environ.get("CAMPAIGN_TAG", "C108 MLP")
 	with open(RUNS, "a") as f:
-		f.write(f"{stamp()} C108 MLP {msg}\n")
-	print(f"[c108 {stamp()}] {msg}", flush=True)
+		f.write(f"{stamp()} {tag} {msg}\n")
+	print(f"[{tag} {stamp()}] {msg}", flush=True)
 
 
 def child_env() -> dict:
@@ -105,9 +110,13 @@ def run_step(what: str, cmd: list, env: dict, log_path: str, scoring: bool) -> s
 def train(cid: str, pair: str, arm: str, seed: int, data: str, env: dict, log_path: str) -> None:
 	if os.path.exists(os.path.join(data, f"{cid}.npz")):
 		return
+	import mlp_ids as M
 	t0 = time.time()
-	run_step(f"{cid} TRAIN", [PY, os.path.join(SHARED, "ctrl84", "mlp_baseline.py"), "--pair", pair, "--arm", arm,
-	                          "--seed", str(seed)], env, log_path, scoring=False)
+	if M.arm_spec(M.PAIRS[pair]["arms"], arm)["method"] == "ppo":   # CTRL-110 arm r: SimpleFlight's own learner
+		cmd = [PY, os.path.join(SHARED, "ctrl110", "ppo_sf.py"), "--arm", arm, "--seed", str(seed)]
+	else:
+		cmd = [PY, os.path.join(SHARED, "ctrl84", "mlp_baseline.py"), "--pair", pair, "--arm", arm, "--seed", str(seed)]
+	run_step(f"{cid} TRAIN", cmd, env, log_path, scoring=False)
 	v = json.load(open(os.path.join(data, f"{cid}__val.json")))
 	row = next(r for r in v["rows"] if r["hp"] == v["selected"])["val"]
 	runs_log(f"{cid} TRAIN done ({(time.time() - t0) / 60:.0f} min): selected hp{v['selected']} {v['grid'][v['selected']]} on VAL "

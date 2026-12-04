@@ -243,6 +243,9 @@ def score_wnn(controller, cell, mlp=None):
 	# The address function is part of the published controller: fitted on the NOMINAL plant.
 	thr = _test_thresholds(a, ec0, spec, UNITS[0], seeds.train, use_score=True)
 	ec = C.apply(cell, ec0)
+	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail
+		from wnn.control.mlp_payload import with_preview_tail
+		ec = with_preview_tail(ec, mlp)
 	axis = C.CELL[cell][1]
 	real = A.score_controllers_cpu
 	U, EPS, KEPT = [], [], []

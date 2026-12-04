@@ -9,6 +9,10 @@ across folds. Each fold ends on the head the best-checkpoint rule kept (as the W
 the fitter restores its state at that round (MlpFitter.end_fold — the records gathered after it are
 dropped, as restore_cells drops the WNN's later writes), checked equal to the head Rust kept, and
 the next fold continues from it.
+
+CTRL-110 (controller ABI 84): the head's observation spec (fit_cfg.obs; "feat" = the CTRL-84 head)
+sets its input width (WnnController.mlp_obs_dim — Rust's, never re-derived) and travels with every
+payload (MlpPayload.obs); the Rust recorder hands the fitter the head input and the rollout ids.
 """
 
 from __future__ import annotations
@@ -40,9 +44,12 @@ class MlpDaggerTrainer:
 		spec = self.ev.spec
 		sc, oc = random_connectivity(spec, seed=0)  # never read: the head replaces the lookup
 		c = self.ev.new_train_controller(spec, sc, oc)
-		nf, nm = int(c.num_features()), int(spec.num_motors)
+		obs = str(self.fit_cfg.obs)
+		nf, nm = int(c.mlp_obs_dim(obs)), int(spec.num_motors)
 		fitter = MlpFitter(self.fit_cfg, nf, nm, float(c.neutral_decode))
 		fitter.payload().attach(c)
+		obs = c.mlp_head_obs()   # the canonical spelling (aliases expanded) the payloads carry
+		fitter.cfg.obs = obs
 		cfg = self._cfg()
 		rg = self.ev.rg_config
 		target = list(rg.target_rpy) if getattr(rg, "target_rpy", None) is not None else [0.0, 0.0, 0.0]
@@ -50,7 +57,7 @@ class MlpDaggerTrainer:
 		for k, seed in enumerate(fold_seeds):
 			ts = ra.dagger_train_mlp(c, cfg, fitter, target, int(seed))
 			best = fitter.end_fold(list(ts.iter_fitness), bool(cfg.keep_best_checkpoint))
-			self._check_kept(fitter, MlpPayload.from_rust(nf, nm, c.mlp_head_export()), k, best)
+			self._check_kept(fitter, MlpPayload.from_rust(nf, nm, c.mlp_head_export(), obs=obs), k, best)
 			st = dict(fold=k, seed=int(seed), iter_fitness=list(ts.iter_fitness),
 			          iter_mean_err_deg=list(ts.iter_mean_err_deg), iter_stable_rate=list(ts.iter_stable_rate),
 			          iter_records=list(ts.iter_cells_written), iter_n_trained=list(ts.iter_n_trained),
@@ -61,7 +68,7 @@ class MlpDaggerTrainer:
 			    f"best round {best} | records kept {fitter.n_records} | last fit loss {fitter.fit_log[-1]['loss'] if fitter.fit_log else float('nan'):.3e}")
 		meta = dict(fit=vars(self.fit_cfg) | {"hidden": list(self.fit_cfg.hidden)}, folds=[int(s) for s in fold_seeds],
 		            rounds=int(cfg.num_rounds), episodes_per_round=int(cfg.episodes_per_round), records=fitter.n_records)
-		return MlpPayload.from_rust(nf, nm, c.mlp_head_export(), meta=meta), stats, fitter
+		return MlpPayload.from_rust(nf, nm, c.mlp_head_export(), meta=meta, obs=obs), stats, fitter
 
 	@staticmethod
 	def _check_kept(fitter: MlpFitter, kept: MlpPayload, fold: int, best) -> None:

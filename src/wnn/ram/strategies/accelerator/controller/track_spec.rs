@@ -85,6 +85,10 @@ pub(crate) struct TrackSpec
 	rotate: bool,
 	lead_s: f64,
 	t_dist: PeriodDist,
+	/// CTRL-110 (ABI 84): preview TAIL rows (s) every drawn table carries past its lead rows
+	/// (RefTable::build_tail) — set by the MLP DAgger trainer for a head that reads a reference
+	/// preview, never part of the kwarg (0 ⇒ the ABI-83 table).
+	tail_s: f64,
 }
 
 /// One training episode's reference.
@@ -112,7 +116,7 @@ impl TrackSpec
 		}
 		let t_dist = if v.len() == TRACK_SPEC_LEN { PeriodDist::LogUniform } else { PeriodDist::from_floats(&v[TRACK_SPEC_LEN..])? };
 		let f = |i: usize| v[i] as f64;
-		let s = TrackSpec { t_lo: f(0), t_hi: f(1), hold_frac: f(2), ramp_frac: f(3), ramp_s: f(4), rotate: v[5] != 0.0, lead_s: f(6), t_dist };
+		let s = TrackSpec { t_lo: f(0), t_hi: f(1), hold_frac: f(2), ramp_frac: f(3), ramp_s: f(4), rotate: v[5] != 0.0, lead_s: f(6), t_dist, tail_s: 0.0 };
 		s.validate()?;
 		Ok(Some(s))
 	}
@@ -166,6 +170,20 @@ impl TrackSpec
 	pub(crate) fn lead_s(&self) -> f64
 	{
 		self.lead_s
+	}
+
+	/// CTRL-110: the preview tail (s) the drawn tables carry.
+	pub(crate) fn tail_s(&self) -> f64
+	{
+		self.tail_s
+	}
+
+	/// CTRL-110: carry `tail_s` seconds of preview rows (validated by RefTable::tail_steps).
+	pub(crate) fn set_tail_s(&mut self, tail_s: f64, dt: f64) -> Result<(), String>
+	{
+		crate::ref_table::RefTable::tail_steps(tail_s, dt)?;
+		self.tail_s = tail_s;
+		Ok(())
 	}
 
 	/// The kwarg floats back (the PyO3 getter / provenance).

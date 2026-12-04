@@ -1068,6 +1068,11 @@ pub struct TrajectoryRs
 	// Yaw-anchor: this episode's true initial yaw (rad), from yaw_from_quat(init_q).
 	// Seeds yaw_heading when the trajectory is later replayed for training.
 	pub init_yaw: f32,
+	// CTRL-110 (ABI 84): the MLP head's non-feature observation (WnnController::mlp_extra_last)
+	// per physical step, flattened (steps × extra_dim) — read right AFTER controller_step_4, the
+	// values the step's forward assembled. The MLP recorder (mlp_dagger::record_trajectory)
+	// builds each record's head input from it. Empty unless the head reads extras.
+	pub mlp_extra: Vec<f32>,
 }
 
 // ----------------------------------------------------------------------------
@@ -2351,6 +2356,11 @@ pub(crate) fn rollout_and_label_inner(
 		if controller.track_obs().any()
 		{
 			traj.ref_obs.push(controller.ref_obs());
+		}
+		// CTRL-110: and the MLP head's extras (preview, velocity, attitude, ...).
+		if let Some(x) = controller.mlp_extra_last()
+		{
+			traj.mlp_extra.extend_from_slice(x);
 		}
 		// H3: when outputs are decoupled, the output banks are CONTROLS, so the
 		// training TARGETS (teacher + student MOTOR pwms) must be un-mixed into

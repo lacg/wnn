@@ -26,22 +26,48 @@
 //! PARAMETER LAYOUT (`params`, flat f32): per layer l (inputs n_l -> outputs n_{l+1}) the
 //! row-major weights W_l[o][i] (o outer) then the biases b_l[o]; layers in order
 //! input -> hidden_0 -> ... -> output. The GPU blob is `[shift | scale | params]`.
+//!
+//! CTRL-110 (ABI 84), the SimpleFlight head (Chen et al. 2025 §IV-B: "three-layer MLPs, with an
+//! ELU activation function and a LayerNorm layer"), CPU ONLY:
+//!   * `elu` — x > 0 ? x : expm1(x), with expm1 written in f32 fused multiply-adds only
+//!     (`expm1_neg`: Cody–Waite reduction + a degree-9 Taylor polynomial + an exponent-bit
+//!     scale), NO libm call: a libm import is what tipped the cdylib onto the ld-27106 bug (the
+//!     tanh note above), and an fma-only expm1 is reproducible bit for bit by a Metal twin.
+//!   * `+ln` — a LayerNorm after each hidden activation (Linear → act → LayerNorm, the
+//!     OmniDrones `make_mlp` order SimpleFlight builds on), affine γ/β per unit, eps 1e-5
+//!     (torch's default). Layout: a LayerNorm hidden layer stores W, b, then γ[o], β[o].
+//!     Arithmetic: mean = (Σ x_i ascending, plain adds) / n; var = (Σ fma(d_i, d_i, ·)) / n;
+//!     y_i = fma(d_i · (1 / sqrt(var + eps)), γ_i, β_i) — sqrt is the IEEE (hardware) op.
+//!   * up to MLP_MAX_HIDDEN_LAYERS_CPU hidden layers (SimpleFlight: three).
+//!   * an observation spec (mlp_obs.rs): what the input vector is (the WNN features, or the
+//!     SimpleFlight blocks). The input standardisation applies to it unchanged.
+//! The Metal kernel implements none of these: `gpu_fits` REFUSES such a head (score it with
+//! WNN_CONTROLLER_GPU_EVAL=0, the CTRL-108 campaign's CPU scorer). The GPU twin is raised as an
+//! open item on CTRL-110 (Rule 6b), not silently approximated.
 
 /// The hidden-layer activation (the output layer is linear, then clamped to [0, 1]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MlpAct
 {
 	Relu,
+	/// CTRL-110: ELU (α = 1), CPU only (see the module doc).
+	Elu,
 }
+
+/// The LayerNorm epsilon (torch.nn.LayerNorm's default).
+pub(crate) const LN_EPS: f32 = 1e-5;
 
 impl MlpAct
 {
+	/// The activation alone ("relu" | "elu"). A head's full kind string (activation plus the
+	/// optional "+ln") goes through `parse_kind`.
 	pub(crate) fn parse(s: &str) -> Result<Self, String>
 	{
 		match s
 		{
 			"relu" => Ok(Self::Relu),
-			_ => Err(format!("mlp activation {s:?}: only \"relu\" (the CPU/GPU bit-parity activation)")),
+			"elu" => Ok(Self::Elu),
+			_ => Err(format!("mlp activation {s:?}: \"relu\" (the CPU/GPU bit-parity activation) or \"elu\" (CTRL-110, CPU only)")),
 		}
 	}
 
@@ -50,15 +76,17 @@ impl MlpAct
 		match self
 		{
 			Self::Relu => "relu",
+			Self::Elu => "elu",
 		}
 	}
 
-	/// The kernel's `P.mlp_act` code.
+	/// The kernel's `P.mlp_act` code (ReLU only reaches the kernel: gpu_fits refuses ELU).
 	pub(crate) fn code(self) -> u32
 	{
 		match self
 		{
 			Self::Relu => 0,
+			Self::Elu => 1,
 		}
 	}
 
@@ -68,7 +96,111 @@ impl MlpAct
 		match self
 		{
 			Self::Relu => v.max(0.0),
+			Self::Elu =>
+			{
+				if v > 0.0
+				{
+					v
+				}
+				else
+				{
+					expm1_neg(v)
+				}
+			}
 		}
+	}
+}
+
+/// A head's kind string: "relu" | "elu" with an optional "+ln" suffix (LayerNorm after every
+/// hidden activation) — the form the fit callback and the Python payload carry.
+pub(crate) fn parse_kind(s: &str) -> Result<(MlpAct, bool), String>
+{
+	match s.strip_suffix("+ln")
+	{
+		Some(a) => Ok((MlpAct::parse(a)?, true)),
+		None => Ok((MlpAct::parse(s)?, false)),
+	}
+}
+
+pub(crate) fn kind_name(act: MlpAct, ln: bool) -> String
+{
+	if ln
+	{
+		format!("{}+ln", act.name())
+	}
+	else
+	{
+		act.name().to_string()
+	}
+}
+
+/// e^x − 1 for x ≤ 0 (the ELU's negative branch) in f32 fused multiply-adds only — no libm.
+/// x < −18 returns −1 (e^x < 2^−25 is below half an ulp of 1); NaN propagates.
+/// Cody–Waite: x = n·ln2 + r, |r| ≤ ln2/2, n ∈ [−26, 0]; expm1(r) by the degree-9 Taylor
+/// polynomial (Horner, fma; truncation < 1e−9 relative on |r| ≤ 0.347); then
+/// expm1(x) = 2^n·expm1(r) + (2^n − 1), 2^n built from its exponent bits.
+#[inline]
+pub(crate) fn expm1_neg(x: f32) -> f32
+{
+	if x.is_nan()
+	{
+		return x;
+	}
+	if x < -18.0
+	{
+		return -1.0;
+	}
+	const LN2_HI: f32 = 0.693_145_75;
+	const LN2_LO: f32 = 1.428_606_8e-6;
+	const C: [f32; 9] = [
+		1.0,
+		0.5,
+		1.0 / 6.0,
+		1.0 / 24.0,
+		1.0 / 120.0,
+		1.0 / 720.0,
+		1.0 / 5040.0,
+		1.0 / 40320.0,
+		1.0 / 362_880.0,
+	];
+	let n = (x * std::f32::consts::LOG2_E).round();
+	let r = (-n).mul_add(LN2_LO, (-n).mul_add(LN2_HI, x));
+	let mut p = C[8];
+	for &c in C[..8].iter().rev()
+	{
+		p = p.mul_add(r, c);
+	}
+	let p = p * r;
+	let ni = n as i32;
+	if ni == 0
+	{
+		return p;
+	}
+	let two_n = f32::from_bits(((ni + 127) as u32) << 23);
+	two_n.mul_add(p, two_n - 1.0)
+}
+
+/// In-place LayerNorm with affine γ/β (the module doc's arithmetic).
+#[inline]
+fn layer_norm(v: &mut [f32], gamma: &[f32], beta: &[f32])
+{
+	let n = v.len() as f32;
+	let mut sum = 0.0f32;
+	for &x in v.iter()
+	{
+		sum += x;
+	}
+	let mean = sum / n;
+	let mut sq = 0.0f32;
+	for &x in v.iter()
+	{
+		let d = x - mean;
+		sq = d.mul_add(d, sq);
+	}
+	let inv = 1.0 / (sq / n + LN_EPS).sqrt();
+	for (i, x) in v.iter_mut().enumerate()
+	{
+		*x = ((*x - mean) * inv).mul_add(gamma[i], beta[i]);
 	}
 }
 
@@ -86,6 +218,9 @@ pub(crate) const MLP_GPU_MAX_WIDTH: usize = 1024;
 /// differ (CPU up to 4096, GPU 1024), so a CPU-scorable head can still be GPU-refused: see
 /// `MlpHead::gpu_fits`.
 pub(crate) const MLP_MAX_HIDDEN_LAYERS: usize = 2;
+/// CTRL-110: hidden layers the CPU forward accepts (SimpleFlight's head has three). A head
+/// deeper than MLP_MAX_HIDDEN_LAYERS is GPU-refused (gpu_fits).
+pub(crate) const MLP_MAX_HIDDEN_LAYERS_CPU: usize = 4;
 
 #[derive(Clone, Debug)]
 pub(crate) struct MlpHead
@@ -94,15 +229,27 @@ pub(crate) struct MlpHead
 	hidden: Vec<usize>,
 	out_dim: usize,
 	act: MlpAct,
+	/// CTRL-110: a LayerNorm after every hidden activation (CPU only).
+	ln: bool,
+	/// CTRL-110: what the input vector is (default: the WNN feature vector, the ABI-83 head).
+	obs: crate::mlp_obs::MlpObsSpec,
 	shift: Vec<f32>,
 	scale: Vec<f32>,
 	params: Vec<f32>,
 }
 
 /// Number of f32 parameters (weights + biases) of a dense net with these widths.
+#[cfg(test)]
 pub(crate) fn param_count(in_dim: usize, hidden: &[usize], out_dim: usize) -> usize
 {
-	layer_dims(in_dim, hidden, out_dim).iter().map(|&(i, o)| i * o + o).sum()
+	param_count_ln(in_dim, hidden, out_dim, false)
+}
+
+/// CTRL-110: param_count plus 2·width per hidden layer (γ, β) when the head has LayerNorm.
+pub(crate) fn param_count_ln(in_dim: usize, hidden: &[usize], out_dim: usize, ln: bool) -> usize
+{
+	let dense: usize = layer_dims(in_dim, hidden, out_dim).iter().map(|&(i, o)| i * o + o).sum();
+	dense + if ln { 2 * hidden.iter().sum::<usize>() } else { 0 }
 }
 
 fn layer_dims(in_dim: usize, hidden: &[usize], out_dim: usize) -> Vec<(usize, usize)>
@@ -116,6 +263,7 @@ fn layer_dims(in_dim: usize, hidden: &[usize], out_dim: usize) -> Vec<(usize, us
 
 impl MlpHead
 {
+	/// The ABI-83 head: features in, no LayerNorm, at most MLP_MAX_HIDDEN_LAYERS hidden layers.
 	pub(crate) fn new(
 		in_dim: usize,
 		hidden: Vec<usize>,
@@ -126,16 +274,39 @@ impl MlpHead
 		params: Vec<f32>,
 	) -> Result<Self, String>
 	{
-		if in_dim == 0 || out_dim == 0
-		{
-			return Err(format!("mlp head: in_dim {in_dim} / out_dim {out_dim} must be > 0"));
-		}
-		if hidden.is_empty() || hidden.len() > MLP_MAX_HIDDEN_LAYERS
+		if hidden.len() > MLP_MAX_HIDDEN_LAYERS
 		{
 			return Err(format!(
 				"mlp head: {} hidden layers — 1..={MLP_MAX_HIDDEN_LAYERS} supported (the Metal kernel unrolls two)",
 				hidden.len()
 			));
+		}
+		Self::new_full(in_dim, hidden, out_dim, act, false, crate::mlp_obs::MlpObsSpec::default(), shift, scale, params)
+	}
+
+	/// CTRL-110: any head the CPU forward flies — LayerNorm, up to MLP_MAX_HIDDEN_LAYERS_CPU
+	/// hidden layers, an observation spec. `in_dim` is the spec's width (the controller checks
+	/// it against its own feature / motor counts at install time).
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn new_full(
+		in_dim: usize,
+		hidden: Vec<usize>,
+		out_dim: usize,
+		act: MlpAct,
+		ln: bool,
+		obs: crate::mlp_obs::MlpObsSpec,
+		shift: Vec<f32>,
+		scale: Vec<f32>,
+		params: Vec<f32>,
+	) -> Result<Self, String>
+	{
+		if in_dim == 0 || out_dim == 0
+		{
+			return Err(format!("mlp head: in_dim {in_dim} / out_dim {out_dim} must be > 0"));
+		}
+		if hidden.is_empty() || hidden.len() > MLP_MAX_HIDDEN_LAYERS_CPU
+		{
+			return Err(format!("mlp head: {} hidden layers — 1..={MLP_MAX_HIDDEN_LAYERS_CPU} supported", hidden.len()));
 		}
 		if let Some(&w) = hidden.iter().find(|&&w| w == 0 || w > MLP_MAX_WIDTH)
 		{
@@ -153,7 +324,7 @@ impl MlpHead
 				scale.len()
 			));
 		}
-		let need = param_count(in_dim, &hidden, out_dim);
+		let need = param_count_ln(in_dim, &hidden, out_dim, ln);
 		if params.len() != need
 		{
 			return Err(format!("mlp head: {} params, the widths need {need}", params.len()));
@@ -162,7 +333,18 @@ impl MlpHead
 		{
 			return Err("mlp head: non-finite shift/scale/params".into());
 		}
-		Ok(Self { in_dim, hidden, out_dim, act, shift, scale, params })
+		Ok(Self { in_dim, hidden, out_dim, act, ln, obs, shift, scale, params })
+	}
+
+	pub(crate) fn obs(&self) -> &crate::mlp_obs::MlpObsSpec
+	{
+		&self.obs
+	}
+
+	/// "relu" | "elu" (+ "+ln") — parse_kind's inverse.
+	pub(crate) fn kind(&self) -> String
+	{
+		kind_name(self.act, self.ln)
 	}
 
 	pub(crate) fn in_dim(&self) -> usize
@@ -218,6 +400,13 @@ impl MlpHead
 				*slot = if l == last { acc.clamp(0.0, 1.0) } else { self.act.apply(acc) };
 			}
 			base += n_in * n_out + n_out;
+			// CTRL-110: the hidden layer's LayerNorm (γ, β stored right after its biases).
+			if self.ln && l != last
+			{
+				let (g, bt) = (&self.params[base..base + n_out], &self.params[base + n_out..base + 2 * n_out]);
+				layer_norm(&mut next, g, bt);
+				base += 2 * n_out;
+			}
 			cur = next;
 		}
 		out[..self.out_dim].copy_from_slice(&cur);
@@ -238,6 +427,20 @@ impl MlpHead
 	/// dispatch, so a head wider than the kernel fails loudly instead of overrunning `bufa`.
 	pub(crate) fn gpu_fits(&self) -> Result<(), String>
 	{
+		// CTRL-110: the kernel implements the ABI-83 head only (ReLU, <= 2 hidden layers, no
+		// LayerNorm, the feature vector as input). Refused, never approximated — the CPU scorer
+		// flies every other head (WNN_CONTROLLER_GPU_EVAL=0).
+		if self.act != MlpAct::Relu || self.ln || self.hidden.len() > MLP_MAX_HIDDEN_LAYERS || !self.obs.is_features_only()
+		{
+			return Err(format!(
+				"mlp head: kind {} / {} hidden layers / obs {:?} has no Metal twin (CTRL-110: ELU, LayerNorm, \
+				 > {MLP_MAX_HIDDEN_LAYERS} hidden layers and non-feature observations are CPU only); \
+				 score this head on the CPU (WNN_CONTROLLER_GPU_EVAL=0)",
+				self.kind(),
+				self.hidden.len(),
+				self.obs.spelling()
+			));
+		}
 		let widest = self.hidden.iter().copied().chain(std::iter::once(self.in_dim)).max().unwrap_or(0);
 		if widest > MLP_GPU_MAX_WIDTH
 		{
@@ -252,7 +455,12 @@ impl MlpHead
 	/// Same widths/activation (the GPU population must be uniform in shape).
 	pub(crate) fn same_shape(&self, o: &MlpHead) -> bool
 	{
-		self.in_dim == o.in_dim && self.hidden == o.hidden && self.out_dim == o.out_dim && self.act == o.act
+		self.in_dim == o.in_dim
+			&& self.hidden == o.hidden
+			&& self.out_dim == o.out_dim
+			&& self.act == o.act
+			&& self.ln == o.ln
+			&& self.obs == o.obs
 	}
 
 	/// Per-decision arithmetic: (multiply-accumulates, activations, f32 parameters read).
@@ -261,6 +469,8 @@ impl MlpHead
 		let dims = layer_dims(self.in_dim, &self.hidden, self.out_dim);
 		let macs = dims.iter().map(|&(i, o)| i * o).sum::<usize>() + self.in_dim; // + the standardisation multiply
 		let acts = self.hidden.iter().sum::<usize>();
+		// LayerNorm: ~3 multiply-adds per unit (the centred square, the scale and the affine).
+		let macs = macs + if self.ln { 3 * acts } else { 0 };
 		(macs, acts, self.params.len() + 2 * self.in_dim)
 	}
 }
@@ -344,5 +554,132 @@ mod tests
 		let h = MlpHead::new(24, vec![64, 64], 4, MlpAct::Relu, vec![0.0; 24], vec![1.0; 24], vec![0.0; n]).unwrap();
 		assert_eq!(h.cost(), (24 * 64 + 64 * 64 + 64 * 4 + 24, 128, n + 48));
 		assert!(MlpAct::parse("gelu").is_err() && MlpAct::parse("tanh").is_err());
+	}
+
+	/// CTRL-110: the fma-only expm1 against f64's exp_m1 over the whole negative range, and the
+	/// ELU's continuity at 0. Bound: 2 ulp of the result (or 2e-38 absolute near 0).
+	#[test]
+	fn expm1_neg_is_accurate_and_libm_free()
+	{
+		let mut worst = 0.0f64;
+		let mut x = -20.0f32;
+		while x <= 0.0
+		{
+			let got = expm1_neg(x) as f64;
+			let want = (x as f64).exp_m1();
+			let ulp = (want.abs() as f32).max(f32::MIN_POSITIVE);
+			let ulp = (f32::from_bits(ulp.to_bits() + 1) - ulp) as f64;
+			let err = (got - want).abs() / ulp;
+			worst = worst.max(err);
+			assert!(err <= 2.0, "expm1_neg({x}) = {got}, want {want} ({err:.2} ulp)");
+			x += 0.000_731;
+		}
+		for &t in &[-1e-30f32, -1e-7, -0.346, -0.347, -0.35, -0.6931472, -17.99, -18.0, -18.01, -1e30]
+		{
+			let (g, w) = (expm1_neg(t) as f64, (t as f64).exp_m1());
+			assert!((g - w).abs() <= 2.0 * f32::EPSILON as f64 * w.abs().max(1e-30) + 1e-38, "{t}: {g} vs {w}");
+		}
+		assert_eq!(expm1_neg(0.0), 0.0);
+		assert!(expm1_neg(f32::NAN).is_nan());
+		assert_eq!(MlpAct::Elu.apply(0.5), 0.5);
+		assert!((MlpAct::Elu.apply(-1e-6) + 1e-6).abs() < 1e-12, "continuous at 0");
+		eprintln!("expm1_neg worst error over [-20, 0]: {worst:.3} ulp");
+	}
+
+	fn rnd(seed: u64, n: usize) -> Vec<f32>
+	{
+		let mut s = seed;
+		(0..n)
+			.map(|_| {
+				s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+				((s >> 40) as f32 / (1u64 << 24) as f32) - 0.5
+			})
+			.collect()
+	}
+
+	/// CTRL-110: a 3-hidden-layer ELU + LayerNorm head against an f64 evaluation of the
+	/// documented layout (Linear → ELU → LayerNorm per hidden layer, linear output, clamp).
+	#[test]
+	fn elu_layernorm_three_layer_matches_reference_layout()
+	{
+		let (i, h, o) = (7usize, vec![9usize, 6, 5], 4usize);
+		let n = param_count_ln(i, &h, o, true);
+		assert_eq!(n, param_count(i, &h, o) + 2 * (9 + 6 + 5));
+		let mut params = rnd(3, n);
+		for v in params.iter_mut()
+		{
+			*v *= 2.0;
+		}
+		let shift = rnd(5, i);
+		let scale: Vec<f32> = rnd(6, i).iter().map(|v| 1.0 + v).collect();
+		let obs = crate::mlp_obs::MlpObsSpec::default();
+		let head = MlpHead::new_full(i, h.clone(), o, MlpAct::Elu, true, obs, shift.clone(), scale.clone(), params.clone()).unwrap();
+		assert_eq!(head.kind(), "elu+ln");
+		let x = [0.3f32, -1.2, 0.0, 2.5, -0.4, 0.9, -2.2];
+		let mut out = [0.0f32; 4];
+		head.forward(&x, &mut out);
+		let mut cur: Vec<f64> = (0..i).map(|k| ((x[k] - shift[k]) * scale[k]) as f64).collect();
+		let dims = layer_dims(i, &h, o);
+		let mut base = 0;
+		for (l, &(ni, no)) in dims.iter().enumerate()
+		{
+			let mut nx = vec![0.0f64; no];
+			for oo in 0..no
+			{
+				let mut a = params[base + ni * no + oo] as f64;
+				for k in 0..ni
+				{
+					a += params[base + oo * ni + k] as f64 * cur[k];
+				}
+				nx[oo] = if l == dims.len() - 1 { a.clamp(0.0, 1.0) } else if a > 0.0 { a } else { a.exp_m1() };
+			}
+			base += ni * no + no;
+			if l != dims.len() - 1
+			{
+				let mean = nx.iter().sum::<f64>() / no as f64;
+				let var = nx.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / no as f64;
+				let inv = 1.0 / (var + LN_EPS as f64).sqrt();
+				for (k, v) in nx.iter_mut().enumerate()
+				{
+					*v = (*v - mean) * inv * params[base + k] as f64 + params[base + no + k] as f64;
+				}
+				base += 2 * no;
+			}
+			cur = nx;
+		}
+		assert_eq!(base, n, "every parameter consumed");
+		for k in 0..o
+		{
+			assert!((out[k] as f64 - cur[k]).abs() < 2e-5, "out {k}: {} vs {}", out[k], cur[k]);
+		}
+		let mut again = [0.0f32; 4];
+		head.clone().forward(&x, &mut again);
+		assert_eq!(out.map(f32::to_bits), again.map(f32::to_bits), "deterministic");
+	}
+
+	/// CTRL-110: the kinds parse / print; the GPU refuses every CPU-only head; the ABI-83
+	/// constructor keeps its 2-layer bound.
+	#[test]
+	fn ctrl110_kinds_and_gpu_refusals()
+	{
+		assert_eq!(parse_kind("elu+ln").unwrap(), (MlpAct::Elu, true));
+		assert_eq!(parse_kind("relu").unwrap(), (MlpAct::Relu, false));
+		assert!(parse_kind("elu+bn").is_err() && parse_kind("+ln").is_err());
+		assert_eq!(kind_name(MlpAct::Relu, true), "relu+ln");
+		let obs = crate::mlp_obs::MlpObsSpec::default();
+		let mk = |act, ln, hidden: Vec<usize>, obs: crate::mlp_obs::MlpObsSpec| {
+			let n = param_count_ln(5, &hidden, 4, ln);
+			MlpHead::new_full(5, hidden, 4, act, ln, obs, vec![0.0; 5], vec![1.0; 5], vec![0.0; n]).unwrap()
+		};
+		assert!(mk(MlpAct::Relu, false, vec![8, 8], obs.clone()).gpu_fits().is_ok(), "the ABI-83 head still fits");
+		assert!(mk(MlpAct::Elu, false, vec![8], obs.clone()).gpu_fits().is_err());
+		assert!(mk(MlpAct::Relu, true, vec![8], obs.clone()).gpu_fits().is_err());
+		assert!(mk(MlpAct::Relu, false, vec![8, 8, 8], obs.clone()).gpu_fits().is_err());
+		let sf = crate::mlp_obs::MlpObsSpec::parse("vel,rot").unwrap();
+		assert!(mk(MlpAct::Relu, false, vec![8], sf.clone()).gpu_fits().is_err());
+		assert!(!mk(MlpAct::Relu, false, vec![8], sf).same_shape(&mk(MlpAct::Relu, false, vec![8], obs.clone())));
+		assert!(MlpHead::new(5, vec![8, 8, 8], 4, MlpAct::Relu, vec![0.0; 5], vec![1.0; 5], vec![0.0; param_count(5, &[8, 8, 8], 4)]).is_err());
+		let n5 = param_count_ln(5, &[2; 5], 4, false);
+		assert!(MlpHead::new_full(5, vec![2; 5], 4, MlpAct::Elu, false, obs, vec![0.0; 5], vec![1.0; 5], vec![0.0; n5]).is_err(), "> 4 hidden");
 	}
 }

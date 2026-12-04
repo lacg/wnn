@@ -79,6 +79,18 @@ impl RefTable
 		Ok(lead)
 	}
 
+	/// CTRL-110 (ABI 84): a preview TAIL of `tail_s` seconds in rows (the step_count rounding),
+	/// bounded by MAX_LEAD_STEPS like a lead.
+	pub(crate) fn tail_steps(tail_s: f64, dt: f64) -> Result<usize, String>
+	{
+		let n = Self::step_count(tail_s, dt)?;
+		if n > MAX_LEAD_STEPS
+		{
+			return Err(format!("preview tail {tail_s} s = {n} rows exceeds the {MAX_LEAD_STEPS}-row limit"));
+		}
+		Ok(n)
+	}
+
 	/// A duration in physical steps (half away from zero) — THE rounding of the TEST window start
 	/// and episode lengths (Python asks track_step_count). Refuses negative / non-finite values.
 	pub(crate) fn step_count(seconds: f64, dt: f64) -> Result<usize, String>
@@ -90,10 +102,20 @@ impl RefTable
 		Ok((seconds / dt).round() as usize)
 	}
 
-	/// THE table: row k = `traj` at t = k·dt, f64 → f32 once.
+	/// THE table: row k = `traj` at t = k·dt, f64 → f32 once. (Test-side since ABI 84: every
+	/// production host builds through build_tail.)
+	#[cfg(test)]
 	pub(crate) fn build(traj: &RefTraj, steps: usize, dt: f64, lead: usize) -> RefTable
 	{
-		let rows = (0..Self::rows_for(steps, lead)).map(|k| Self::row_of(traj, k as f64 * dt)).collect();
+		Self::build_tail(traj, steps, dt, lead, 0)
+	}
+
+	/// CTRL-110 (ABI 84): `build` plus `tail` extra rows past the lead rows — the rows a reference
+	/// PREVIEW (ref_preview.rs) reads up to k + horizon. tail = 0 ⇒ `build`, row for row. The lead
+	/// (the feed-forward read k + lead) is unchanged: rows past it are only ever read by a preview.
+	pub(crate) fn build_tail(traj: &RefTraj, steps: usize, dt: f64, lead: usize, tail: usize) -> RefTable
+	{
+		let rows = (0..Self::rows_for(steps, lead) + tail).map(|k| Self::row_of(traj, k as f64 * dt)).collect();
 		RefTable { rows, lead }
 	}
 
@@ -104,13 +126,24 @@ impl RefTable
 	}
 
 	/// A table handed in flat (Python / a test), validated: whole rows, enough of them.
+	#[cfg(test)]
 	pub(crate) fn from_flat(flat: &[f32], steps: usize, lead: usize) -> Result<RefTable, String>
 	{
-		let need = Self::checked_rows(steps, lead)?;
+		Self::from_flat_tail(flat, steps, lead, 0)
+	}
+
+	/// CTRL-110 (ABI 84): `from_flat` for a table built with `tail` preview rows (build_tail).
+	pub(crate) fn from_flat_tail(flat: &[f32], steps: usize, lead: usize, tail: usize) -> Result<RefTable, String>
+	{
+		if tail > MAX_LEAD_STEPS
+		{
+			return Err(format!("reference table: preview tail {tail} rows exceeds the {MAX_LEAD_STEPS}-row limit"));
+		}
+		let need = Self::checked_rows(steps, lead)? + tail;
 		if flat.len() != need * REF_COLS
 		{
 			return Err(format!(
-				"reference table: {} floats != {need} rows × {REF_COLS} (steps {steps} + 1 + lead {lead})",
+				"reference table: {} floats != {need} rows × {REF_COLS} (steps {steps} + 1 + lead {lead} + tail {tail})",
 				flat.len()
 			));
 		}
@@ -210,16 +243,21 @@ impl ScorerRef
 			return Err(format!("track: crash_m must be > 0 and the window start {w0} < steps {steps} (crash_m {crash_m})"));
 		}
 		let n = if per_episode { episodes } else { 1 };
-		let per = RefTable::checked_rows(steps, lead)? * REF_COLS;
-		if n.checked_mul(per).is_none_or(|t| t > u32::MAX as usize)
+		let base = RefTable::checked_rows(steps, lead)? * REF_COLS;
+		// CTRL-110 (ABI 84): a table may carry preview TAIL rows past its lead rows
+		// (RefTable::build_tail; the tail is what is left after the base rows, whole rows only,
+		// at most MAX_LEAD_STEPS). A table without a tail is the ABI-83 size exactly.
+		let per = if n > 0 && flat.len() % n == 0 { flat.len() / n } else { 0 };
+		let tail = if per >= base && (per - base) % REF_COLS == 0 { (per - base) / REF_COLS } else { usize::MAX };
+		if tail > MAX_LEAD_STEPS || n.checked_mul(per).is_none_or(|t| t > u32::MAX as usize)
 		{
-			return Err(format!("track: {n} tables × {per} floats exceed the kernel's u32 indexing"));
+			return Err(format!(
+				"track: reference table has {} floats, need {n} × ({base} + 6·tail) with tail <= {MAX_LEAD_STEPS} rows \
+				 (per_episode {per_episode}) within the kernel's u32 indexing",
+				flat.len()
+			));
 		}
-		if flat.len() != n * per
-		{
-			return Err(format!("track: reference table has {} floats, need {n} × {per} (per_episode {per_episode})", flat.len()));
-		}
-		let tables = flat.chunks_exact(per).map(|c| RefTable::from_flat(c, steps, lead).map(Arc::new)).collect::<Result<_, _>>()?;
+		let tables = flat.chunks_exact(per).map(|c| RefTable::from_flat_tail(c, steps, lead, tail).map(Arc::new)).collect::<Result<_, _>>()?;
 		Ok(ScorerRef { tables, per_episode, w0, crash_m })
 	}
 
@@ -411,6 +449,25 @@ mod tests
 		assert_eq!(per.for_episode(1).flat(), b);
 		assert!(ScorerRef::from_kwargs(&both, true, 3, 50, 10, 0, 1.0).is_err());
 		assert!(ScorerRef::from_kwargs(&a, false, 3, 50, 10, 50, 1.0).is_err(), "window start must be inside the episode");
+	}
+
+	/// CTRL-110: a tailed table keeps every base row and the lead read; the scorer accepts it.
+	#[test]
+	fn tail_rows_extend_without_changing_the_base_rows()
+	{
+		let tr = fig8(5.5);
+		let (a, b) = (RefTable::build(&tr, 50, 0.001, 10), RefTable::build_tail(&tr, 50, 0.001, 10, 7));
+		assert_eq!((a.len(), b.len()), (61, 68));
+		assert_eq!(b.flat()[..a.flat().len()], a.flat()[..]);
+		assert_eq!(RefTable::from_flat_tail(&b.flat(), 50, 10, 7).unwrap(), b);
+		assert!(RefTable::from_flat(&b.flat(), 50, 10).is_err(), "the tail must be declared");
+		let s = ScorerRef::from_kwargs(&b.flat(), false, 3, 50, 10, 0, 1.0).unwrap();
+		assert_eq!(*s.for_episode(2), b);
+		assert_eq!(s.rows(), 68);
+		let two: Vec<f32> = b.flat().iter().chain(b.flat().iter()).copied().collect();
+		assert!(ScorerRef::from_kwargs(&two, true, 2, 50, 10, 0, 1.0).is_ok());
+		assert!(ScorerRef::from_kwargs(&b.flat()[..b.flat().len() - 3], false, 1, 50, 10, 0, 1.0).is_err(), "partial row");
+		assert!(ScorerRef::from_kwargs(&a.flat()[6..], false, 1, 50, 10, 0, 1.0).is_err(), "short of the base rows");
 	}
 
 	#[test]

@@ -102,6 +102,9 @@ def score_wnn(k, cell, t, laps, clamp=None, mlp=None):
 	from wnn.control.tracking import tilt_clamp_override
 	spec, prov = tilt_clamp_override(spec, clamp)   # Amendment 2: test-time only, the cells are untouched
 	ec, steps = track_ec(ec0, cell, t, laps)
+	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail
+		from wnn.control.mlp_payload import with_preview_tail
+		ec = with_preview_tail(ec, mlp)
 	units, metrics = [], []
 	for unit in scored_units():
 		call = SinkCall("score_controllers_cpu", cell, "wnn")

@@ -220,7 +220,9 @@ pub(crate) fn arm_track_episode(sim: &mut AttitudeSim, cfg: &RewardGatedConfigPa
 {
 	let draw = spec.draw(rng, false);
 	let lead = crate::ref_table::RefTable::lead_steps(spec.lead_s(), cfg.dt).expect("track lead validated by TrackSpec");
-	let tab = crate::ref_table::RefTable::build(&draw.traj, cfg.steps_per_episode, cfg.dt, lead);
+	// CTRL-110: + the preview tail (0 ⇒ the ABI-83 table, row for row).
+	let tail = crate::ref_table::RefTable::tail_steps(spec.tail_s(), cfg.dt).expect("track tail validated by TrackSpec::set_tail_s");
+	let tab = crate::ref_table::RefTable::build_tail(&draw.traj, cfg.steps_per_episode, cfg.dt, lead, tail);
 	if draw.at_speed
 	{
 		let [x, y, _, vx, vy, _] = sim.pos_truth();
@@ -269,15 +271,18 @@ pub(crate) fn feed_live_obs(
 	// its own integrator-shaped) error — AltitudeSensing::sense.
 	let m = sim.pos_obs();
 	controller.set_vertical_obs(collective_pwm, alt_err, m[5]);
-	feed_horizontal_obs(controller, sim, m);
+	feed_horizontal_obs(controller, sim, m, cfg.target_altitude);
 }
 
 /// The student's horizontal (and, CTRL-101, reference) observation at THIS step from its
 /// measured state `m`: the origin target (e = −p) on the hold task — the ABI-76 expression
 /// — or the armed reference's row (e = p_ref − p, ev = v_ref − v, ar = a_ref(t + τ)). The one
 /// definition every CPU host (trainer, calibration, recorder, scorers) feeds through.
+/// CTRL-110 (ABI 84): when the controller's MLP head reads a reference PREVIEW, this also feeds
+/// the world-frame block (ref_preview.rs) against `z_ref`, the run's altitude target; nothing is
+/// computed otherwise (every other controller: the ABI-83 feed, bit for bit).
 #[inline]
-pub(crate) fn feed_horizontal_obs(controller: &mut WnnController, sim: &AttitudeSim, m: [f32; 6])
+pub(crate) fn feed_horizontal_obs(controller: &mut WnnController, sim: &AttitudeSim, m: [f32; 6], z_ref: f32)
 {
 	match sim.reference()
 	{
@@ -288,6 +293,13 @@ pub(crate) fn feed_horizontal_obs(controller: &mut WnnController, sim: &Attitude
 			controller.set_horizontal_obs(h[0], h[1], h[2], h[3]);
 			controller.set_reference_obs(r);
 		}
+	}
+	if let Some(p) = controller.mlp_preview()
+	{
+		let stride = p.stride_steps(controller.physical_dt() as f64).expect("preview stride validated at head install");
+		let mut v = Vec::with_capacity(p.dim());
+		p.compute_into(sim.reference(), m, z_ref, stride, &mut v);
+		controller.set_preview_obs_world(&v);
 	}
 }
 

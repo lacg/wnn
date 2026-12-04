@@ -193,7 +193,7 @@ fn cpu_fallback_matches_gpu_tracking()
 	let (a, _) = assert_track_parity(&tr, &episodes(fig()), steps, "TR on fig-8 T=5.5");
 	let (b, _) = assert_track_parity(&t0, &episodes(fig()), steps, "T0 control on fig-8 T=5.5");
 	let spec = SPEC_MIX.to_vec();
-	let fold = crate::track_pyapi::track_fold_tables(spec, 0x1021, EPS, steps, DT as f64).unwrap();
+	let fold = crate::track_pyapi::track_fold_tables(spec, 0x1021, EPS, steps, DT as f64, 0.0).unwrap();
 	let per_ep = ScorerRef::from_kwargs(&fold, true, EPS, steps, LEAD, 400, 1.0).unwrap();
 	assert_track_parity(&tr, &episodes(Some(per_ep)), steps, "TR on a randomised fold");
 	let hold_t0 = cpu_rows_lag(&mut t0.clone(), &episodes(None), steps, LAG);

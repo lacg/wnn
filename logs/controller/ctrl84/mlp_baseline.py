@@ -26,6 +26,11 @@ head once on all-in (ctrl83/allin.py, 120 s, PRIMARY) and once on nom (ctrl83/sc
 
 Writes (out-dir, default mlp_ids.DATA): mlp<arm>_s<N>__hp<i>.npz per config, mlp<arm>_s<N>.npz = the
 selected head, mlp<arm>_s<N>__val.json = the VAL table + selection + timings.
+
+CTRL-110 (controller ABI 84) --pair trsf: the SimpleFlight rival. Its arms (mlp_ids.arm_spec) carry the head KIND
+(elu+ln), the observation (sf / sf28 / sfpure, controller/mlp_obs.rs) and the action-change weight (0.4); the
+same driver, folds, HP grid and VAL rule. The heads are CPU-scored (the Metal kernel refuses them) and their VAL /
+TEST tables carry the preview tail (mlp_payload.with_preview_tail).
 """
 import argparse, itertools, json, math, os, sys, time
 
@@ -44,7 +49,7 @@ GRID_EPOCHS = (4, 16)
 GRID_WD = (0.0, 1e-4)
 HP_GRID = tuple(dict(lr=lr, epochs=ep, weight_decay=wd) for lr, ep, wd in itertools.product(GRID_LR, GRID_EPOCHS, GRID_WD))
 BATCH = 1024
-ACT = "relu"
+ACT = "relu"  # the CTRL-84 / CTRL-108 arms' kind (mlp_ids.arm_spec default); CTRL-110 arms carry their own
 
 
 def log(msg):
@@ -86,6 +91,8 @@ def score_units(a, ec0, spec, thr, payload, units, episodes):
 	(ctrl83/score_cell.py score_wnn) on these units."""
 	from wnn.control.evaluator import ControllerEvaluator
 	from wnn.control.phased_ga import _rg_config
+	from wnn.control.mlp_payload import with_preview_tail
+	ec0 = with_preview_tail(ec0, payload)   # CTRL-110: a preview head's VAL tables carry its tail
 	U = []
 	for unit in units:
 		ev = ControllerEvaluator(spec, num_eval_episodes=episodes, seed=unit, episode_config=ec0, thresholds=thr,
@@ -96,6 +103,15 @@ def score_units(a, ec0, spec, thr, payload, units, episodes):
 		U.append([unit, st, m.mean_attitude_error_deg, m.mean_steady_error_deg, m.mean_position_error_m,
 		          m.mean_altitude_error_m, m.mean_position_hold_m, round((1 - st) * episodes)])
 	return np.array(U, dtype=float)
+
+
+def obs_dim(spec, obs: str) -> int:
+	"""The head's input width for observation `obs` on this spec — Rust's (WnnController.mlp_obs_width), never
+	re-derived. "feat" = the feature count (CTRL-84 / CTRL-108)."""
+	if obs == "feat":
+		return int(spec.num_features())
+	from wnn.control._accel import WnnController
+	return int(WnnController.mlp_obs_width(obs, int(spec.num_features()), int(spec.num_motors)))
 
 
 def summary(U):
@@ -133,7 +149,7 @@ def main():
 	hps = list(range(len(HP_GRID))) if o.hp == "all" else [int(i) for i in o.hp.split(",")]
 	cid = f"mlp{o.pair or ''}{o.arm}_s{o.seed}"
 	import ctrl_gap_student_trace as T
-	from wnn.control.mlp_payload import param_count
+	from wnn.control.mlp_payload import param_count, layer_norm
 	tag, a, ec0, spec, seeds = load_pair(o.seed, base_arm)
 	spread = M.pair_train_conditions(o.pair, ec0) if pair else M.check_base_train(ec0)
 	val_units = T.val_units(tag)
@@ -141,10 +157,14 @@ def main():
 	fold_seeds = [seeds.train * 100 + k for k in range(K)][: (o.folds or K)]
 	units = val_units[: (o.val_units or len(val_units))]
 	v_eps = int(o.val_episodes or a.test_episodes)
-	hidden = arms[o.arm]
-	nf = spec.num_features()
-	log(f"{cid}: paired WNN {tag} | features {nf} -> {hidden} -> {spec.num_motors} ({ACT}) = "
-	    f"{param_count(nf, hidden, spec.num_motors)} params | train folds {fold_seeds} | "
+	arm = M.arm_spec(arms, o.arm)
+	if arm["method"] != "dagger":
+		ap.error(f"--arm {o.arm} is a {arm['method']} arm: train it with logs/controller/ctrl110/ppo_sf.py")
+	hidden, kind, obs, smooth = arm["hidden"], arm["kind"], arm["obs"], arm["smooth"]
+	nf = obs_dim(spec, obs)
+	log(f"{cid}: paired WNN {tag} | obs {obs} = {nf} inputs -> {hidden} -> {spec.num_motors} ({kind}"
+	    f"{f', action-change weight {smooth:g}' if smooth else ''}) = "
+	    f"{param_count(nf, hidden, spec.num_motors, layer_norm(kind))} params | train folds {fold_seeds} | "
 	    f"VAL {len(units)} units {units[0]}..{units[-1]} x {v_eps} eps | HP {hps} of {len(HP_GRID)}"
 	    + (" | SMOKE (shrunk; not a cohort result)" if smoke else ""))
 	log(f"  training conditions (= {base_arm}): anchor {spread['anchor_mass']} | training spread {spread['spread']} | "
@@ -165,8 +185,8 @@ def main():
 	for i in hps:
 		hp = HP_GRID[i]
 		t0 = time.time()
-		fc = MlpFitConfig(hidden=hidden, activation=ACT, lr=hp["lr"], epochs=hp["epochs"], weight_decay=hp["weight_decay"],
-		                  batch_size=BATCH, seed=o.seed * 1000 + i, device=o.device)
+		fc = MlpFitConfig(hidden=hidden, activation=kind, lr=hp["lr"], epochs=hp["epochs"], weight_decay=hp["weight_decay"],
+		                  batch_size=BATCH, seed=o.seed * 1000 + i, device=o.device, obs=obs, smooth_lambda=smooth)
 		tr = MlpDaggerTrainer(ev, fc, num_rounds=o.rounds, episodes_per_round=o.episodes)
 		payload, stats, fitter = tr.train(fold_seeds, log=log)
 		t_train = time.time() - t0

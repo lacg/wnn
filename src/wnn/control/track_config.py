@@ -39,6 +39,11 @@ class TrackConfig:
 	# CTRL-107 lever 2 (ABI 83, --track-T-dist): the TRAIN period distribution —
 	# "loguniform" (today, the 7-float kwarg) | "freq" | "fastmix:P:LO:HI" (TDIST_KINDS).
 	t_dist: str = "loguniform"
+	# CTRL-110 (ABI 84): seconds of PREVIEW rows every scorer table carries past its lead rows
+	# (RefTable::build_tail) — set for a controller that reads a reference preview (the SimpleFlight
+	# MLP: MlpPayload.preview_tail_s()), so its furthest point never reads a frozen final row.
+	# 0 = the ABI-83 tables. Not a training knob: the Rust DAgger trainer sets its own tail.
+	preview_tail_s: float = 0.0
 
 	def validate(self) -> None:
 		if self.kind != "fig8":
@@ -54,6 +59,8 @@ class TrackConfig:
 			raise ValueError(f"track max tilt must be in (0, 90) deg, got {self.max_tilt_deg}")
 		if self.eval_period_s is not None and not self.eval_period_s > 0.0:
 			raise ValueError(f"track eval period must be > 0 s, got {self.eval_period_s}")
+		if not 0.0 <= self.preview_tail_s <= 2.0:
+			raise ValueError(f"track preview tail must be in [0, 2] s (ref_preview.rs), got {self.preview_tail_s}")
 		self.t_dist_floats()
 
 	def t_dist_floats(self) -> list[float]:
@@ -100,7 +107,8 @@ class TrackConfig:
 	def fold(self, seed: int, episodes: int, steps: int, dt: float) -> tuple:
 		"""The scorers' `track` kwarg for a randomised per-episode SEARCH fold."""
 		from wnn.control._accel import track_fold_tables
-		table = track_fold_tables(self.kwarg(), int(seed) & 0xFFFF_FFFF_FFFF_FFFF, int(episodes), int(steps), float(dt))
+		table = track_fold_tables(self.kwarg(), int(seed) & 0xFFFF_FFFF_FFFF_FFFF, int(episodes), int(steps), float(dt),
+		                          **self._tail_kw())
 		w0 = min(self.step_count(self.ramp_s, dt), int(steps) - 1)
 		return (table, self.lead_steps(dt), True, w0, float(self.crash_m))
 
@@ -110,15 +118,27 @@ class TrackConfig:
 		from wnn.control._accel import track_reference_table
 		lead = self.lead_steps(dt)
 		if period_s is None:
-			rows = int(steps) + 1 + lead
+			rows = int(steps) + 1 + lead + self._tail_rows(dt)
 			return ([0.0] * (rows * 6), lead, False, 0, float(self.crash_m))
-		table = track_reference_table(float(period_s), int(steps), float(dt), float(self.lead_s), float(self.ramp_s))
+		table = track_reference_table(float(period_s), int(steps), float(dt), float(self.lead_s), float(self.ramp_s),
+		                              **self._tail_kw())
 		w = min(self.step_count(self.ramp_s, dt), int(steps) - 1) if w0 is None else int(w0)
 		return (table, lead, False, w, float(self.crash_m))
+
+	def _tail_kw(self) -> dict:
+		"""The table builders' tail kwarg, only when set (every ABI-83 call stays byte-identical)."""
+		return {"tail_s": float(self.preview_tail_s)} if self.preview_tail_s > 0.0 else {}
+
+	def _tail_rows(self, dt: float) -> int:
+		if self.preview_tail_s <= 0.0:
+			return 0
+		from wnn.control._accel import track_tail_steps
+		return int(track_tail_steps(float(self.preview_tail_s), float(dt)))
 
 	def provenance(self) -> str:
 		rot = "rot" if self.rotate else "norot"
 		ev = f",eval={self.eval_period_s:g}" if self.eval_period_s is not None else ""
 		td = f",Tdist={self.t_dist}" if self.t_dist != "loguniform" else ""
+		pv = f",preview_tail={self.preview_tail_s:g}s" if self.preview_tail_s > 0.0 else ""
 		return (f"track:{self.kind}:T[{self.t_lo:g},{self.t_hi:g}]{td},hold={self.hold_frac:g},ramp={self.ramp_frac:g}"
-		        f"/{self.ramp_s:g}s,{rot},lead={self.lead_s:g}s,tilt={self.max_tilt_deg:g},crash={self.crash_m:g}m{ev}")
+		        f"/{self.ramp_s:g}s,{rot},lead={self.lead_s:g}s,tilt={self.max_tilt_deg:g},crash={self.crash_m:g}m{ev}{pv}")

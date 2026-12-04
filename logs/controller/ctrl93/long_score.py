@@ -69,6 +69,9 @@ def score_wnn(controller, cell, seconds, mlp=None):
 	spec, genome = pay["spec"], pay["best_genome"]
 	thr = _test_thresholds(a, ec0, spec, S.UNITS[0], seeds.train, use_score=True)   # NOMINAL 2 s fit
 	ec, steps = long_ec(ec0, cell, seconds)
+	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail
+		from wnn.control.mlp_payload import with_preview_tail
+		ec = with_preview_tail(ec, mlp)
 	real = A.score_controllers_cpu
 	U = []
 	for unit in S.UNITS:

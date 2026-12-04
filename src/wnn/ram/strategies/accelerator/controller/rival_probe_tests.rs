@@ -274,7 +274,7 @@ impl Unit
 		let v = self.f.get("track_fig8")?;
 		assert_eq!(v.len(), 4, "track_fig8: expected T ramp_s lead_s crash_m");
 		let (steps, dt) = (self.s("steps") as usize, self.s("af_dt"));
-		let table = crate::track_pyapi::track_reference_table(v[0], steps, dt, v[2], v[1], 0.0, 1.0, 0.0).expect("track_fig8 table");
+		let table = crate::track_pyapi::track_reference_table(v[0], steps, dt, v[2], v[1], 0.0, 1.0, 0.0, 0.0).expect("track_fig8 table");
 		let lead = crate::ref_table::RefTable::lead_steps(v[2], dt).expect("lead");
 		Some((table, lead, false, (v[1] / dt).round() as usize, v[3]))
 	}

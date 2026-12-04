@@ -272,7 +272,14 @@ import os
 # ABI 83 (03/12/2026, Luiz, CTRL-107 lever 2; default = ABI 82 bit-identical): the TRAIN period
 # distribution (--track-T-dist): TrackConfig.kwarg() is 7 floats (log-uniform, unchanged) or 11
 # (+ [dist, p, lo, hi]) — controller/track_spec.rs PeriodDist; the draw stays six uniforms.
-EXPECTED_ABI = 83
+# ABI 84 (04/12/2026, Luiz, CTRL-110 SimpleFlight rival; default = ABI 83 bit-identical): CPU-only MLP
+# heads — kind "elu" / "+ln" (LayerNorm), up to 4 hidden layers, an observation spec
+# (set_mlp_head(..., obs="feat"|"sf"|...), mlp_obs_dim / mlp_obs_canonical / mlp_obs_preview_horizon_s /
+# mlp_head_obs / mlp_last_input); the shared reference preview (controller/ref_preview.rs); preview
+# TAIL rows on track_reference_table / track_fold_tables (tail_s=0.0) + track_tail_steps; the
+# dagger_train_mlp fit callback gains a 7th arg `seg` (uint32 rollout id per record); PpoEnvBatch
+# (CTRL-110 Step 2). Metal unchanged: it refuses every non-ABI-83 head.
+EXPECTED_ABI = 84
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
