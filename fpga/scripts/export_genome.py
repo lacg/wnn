@@ -65,7 +65,7 @@ def parse_args(description: str, default_suffix: str):
 	parser.add_argument("--flow-id", type=int, required=True)
 	parser.add_argument("--genome-type", default="best_fitness",
 		help="best_fitness, best_f1, best_acc, best_ce, best_fpr")
-	parser.add_argument("--point", default="final", help="validation_point of the recorded row to reproduce")
+	parser.add_argument("--point", default="final", help="test_point of the recorded test_summaries row to reproduce")
 	parser.add_argument("--db", default="db/wnn.db", help="Dashboard DB (opened read-only)")
 	parser.add_argument("--output", default=None)
 	parser.add_argument("--phase", default=None, choices=["ga_neurons", "grid_search"],

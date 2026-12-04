@@ -130,7 +130,11 @@ def harness(monkeypatch, tmp_path):
 	                     mono_violations_total=0.0, mean_effort=0.5)
 
 
-	def entry_with_toy_codec(path, top_k=None):
+	def entry_with_toy_codec(path, top_k=None, allow_arch_only=False):
+		# CTRL-56 (d779a581): the real loader refuses arch-only entries unless the
+		# caller retrains them; the resume reload is such a caller and must say so
+		# (the toy genomes below carry cells=None, i.e. they ARE arch-only).
+		assert allow_arch_only, "resume reload must pass allow_arch_only=True (CTRL-56)"
 		ck = load_checkpoint_top_k(path, _DictCodec(), top_k)
 		label = ck.phase_name.upper()
 		return (label, SimpleNamespace(tag=label),
@@ -139,7 +143,11 @@ def harness(monkeypatch, tmp_path):
 		                        best_genome=SimpleNamespace(name=ck.best_genome["name"], cells=None)),
 		        ck.iterations_run)
 
-	def fake_val(args, ec, spec, genome, final_population, vs, train, stage_label=""):
+	def fake_val(args, ec, spec, genome, final_population, vs, train, stage_label="",
+	             episode_sink=None):
+		# --select-tail (b9d59a75, ABI 48) added `episode_sink`; with the tail off
+		# the selector must pass None = the pre-tail call.
+		assert episode_sink is None, "tail off must leave the scorer call unchanged"
 		if "val" in fail:
 			raise fail["val"]
 		scored.append(genome.name)

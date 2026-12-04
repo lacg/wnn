@@ -24,8 +24,17 @@ def _spec_to_plain(spec: Any) -> Any:
 def _spec_from_plain(d: Any) -> Any:
 	if isinstance(d, dict):
 		from wnn.control.evaluator import ControllerSpec
-		return ControllerSpec(**d)
+		return ControllerSpec(**_tuple_fields_restored(ControllerSpec, d))
 	return d
+
+
+def _tuple_fields_restored(cls, d: dict) -> dict:
+	"""YAML has no tuple: a `tuple`-typed spec field (drop_features, obs_tilt_ref_err)
+	is saved as a list and came back as one, so a reloaded spec != the saved spec
+	(WNN-8). Restore the declared type; every other value is untouched."""
+	from dataclasses import fields
+	tuple_names = {f.name for f in fields(cls) if str(f.type).startswith("tuple")}
+	return {k: tuple(v) if k in tuple_names and isinstance(v, list) else v for k, v in d.items()}
 
 
 def _metrics_to_plain(m: Any) -> Any:
