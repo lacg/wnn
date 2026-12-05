@@ -13,7 +13,7 @@
 pub mod metal_impl
 {
 
-	use metal::{
+	use ram_core::mtl::{
 		CompileOptions, ComputePipelineState, Device, MTLLanguageVersion, MTLResourceOptions, MTLSize,
 	};
 	use std::sync::OnceLock;
@@ -58,7 +58,7 @@ pub mod metal_impl
 	pub struct MarkerProber
 	{
 		device: Device,
-		command_queue: metal::CommandQueue,
+		command_queue: ram_core::mtl::CommandQueue,
 		pipeline: ComputePipelineState,
 		/// `marker_votes_to_scores`: the export path's GPU score division.
 		scores_pipeline: ComputePipelineState,
@@ -81,7 +81,7 @@ pub mod metal_impl
 			})
 		}
 
-		fn pipeline(device: &Device, library: &metal::Library, name: &str) -> Result<ComputePipelineState, String>
+		fn pipeline(device: &Device, library: &ram_core::mtl::Library, name: &str) -> Result<ComputePipelineState, String>
 		{
 			let kernel = library.get_function(name, None).map_err(|e| format!("get_function {}: {}", name, e))?;
 			device
@@ -92,7 +92,7 @@ pub mod metal_impl
 		/// Per-example scores from a vote buffer, computed on the GPU with the
 		/// sparse forward pass's exact float expression (see the kernel's note:
 		/// bit-identical to the export path's scorer).
-		pub fn votes_to_scores(&self, votes: &metal::Buffer, count: usize, neurons_per_cluster: usize) -> Vec<f32>
+		pub fn votes_to_scores(&self, votes: &ram_core::mtl::Buffer, count: usize, neurons_per_cluster: usize) -> Vec<f32>
 		{
 			if count == 0
 			{
@@ -129,13 +129,13 @@ pub mod metal_impl
 		#[allow(clippy::too_many_arguments)]
 		pub fn probe_accumulate(
 			&self,
-			packed_examples: &metal::Buffer,
-			connections: &metal::Buffer,
+			packed_examples: &ram_core::mtl::Buffer,
+			connections: &ram_core::mtl::Buffer,
 			neuron_meta: &[NeuronTrainMeta],
-			slot_markers: &metal::Buffer,
-			slot_keys: &metal::Buffer,
-			slot_values: &metal::Buffer,
-			votes: &metal::Buffer,
+			slot_markers: &ram_core::mtl::Buffer,
+			slot_keys: &ram_core::mtl::Buffer,
+			slot_values: &ram_core::mtl::Buffer,
+			votes: &ram_core::mtl::Buffer,
 			num_examples: usize,
 			words_per_example: usize,
 			num_clusters: usize,
@@ -220,7 +220,7 @@ pub mod metal_impl
 	}
 
 	/// Allocate a zero-initialized u32 vote buffer of `len` entries.
-	pub fn new_zeroed_vote_buffer(device: &Device, len: usize) -> metal::Buffer
+	pub fn new_zeroed_vote_buffer(device: &Device, len: usize) -> ram_core::mtl::Buffer
 	{
 		let bytes = (len.max(1) * 4) as u64;
 		let buf = device.new_buffer(bytes, MTLResourceOptions::StorageModeShared);
@@ -233,7 +233,7 @@ pub mod metal_impl
 	/// Read a vote buffer back into a Vec<u32> (tests: the production path
 	/// reads scores via `MarkerProber::votes_to_scores`).
 	#[cfg(test)]
-	pub fn read_vote_buffer(buf: &metal::Buffer, len: usize) -> Vec<u32>
+	pub fn read_vote_buffer(buf: &ram_core::mtl::Buffer, len: usize) -> Vec<u32>
 	{
 		let ptr = buf.contents() as *const u32;
 		unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec()

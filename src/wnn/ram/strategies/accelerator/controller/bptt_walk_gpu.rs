@@ -12,7 +12,7 @@
 //! shares the Metal GPU.
 
 use ram_core::cell_mode::{CellMode, UnwrittenLean};
-use metal::*;
+use ram_core::mtl::*;
 use std::mem;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;

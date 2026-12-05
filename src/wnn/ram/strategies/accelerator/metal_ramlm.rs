@@ -5,7 +5,7 @@
 //! `metal_genome_eval.rs`; the shared sparse forward lives in
 //! `ram_core::metal_sparse`. Slimmed to LM-only in the 2026-06-19 crate split.
 
-use metal::*;
+use ram_core::mtl::*;
 use std::mem;
 
 /// Parameters struct (must match shader)

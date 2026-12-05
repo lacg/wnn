@@ -7,7 +7,7 @@
 //! sparse forward (`MetalSparseEvaluator`) lives in `ram_core::metal_sparse`.
 //! Extracted from the former monolithic metal_ramlm.rs (2026-06-19 split).
 
-use metal::*;
+use ram_core::mtl::*;
 use ram_core::metal_sparse::default_cell_for_coverage;
 use std::mem;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -1003,7 +1003,7 @@ impl MetalGroupEvaluator
 		let cluster_neurons_buffer = self.device.new_buffer_with_data(
 			cluster_neurons.as_ptr() as *const _,
 			std::mem::size_of_val(cluster_neurons.as_slice()) as u64,
-			metal::MTLResourceOptions::StorageModeShared,
+			ram_core::mtl::MTLResourceOptions::StorageModeShared,
 		);
 
 		// Convert to GPU-friendly formats
@@ -1029,7 +1029,7 @@ impl MetalGroupEvaluator
 		let coverage_buffer = self.device.new_buffer_with_data(
 			coverage_src.as_ptr() as *const _,
 			std::mem::size_of_val(coverage_src) as u64,
-			metal::MTLResourceOptions::StorageModeShared,
+			ram_core::mtl::MTLResourceOptions::StorageModeShared,
 		);
 		// Convert params to slice for get_or_create_buffer
 		let params_slice = unsafe {
@@ -1323,7 +1323,7 @@ mod tests
 
 	fn metal_present() -> bool
 	{
-		metal::Device::system_default().is_some()
+		ram_core::mtl::Device::system_default().is_some()
 	}
 
 	/// Two K-cluster CE reductions over the SAME length of targets with equal

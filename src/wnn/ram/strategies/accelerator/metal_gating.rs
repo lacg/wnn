@@ -13,7 +13,7 @@
 //! the same physical memory. The main overhead is buffer object creation,
 //! which we avoid by reusing cached buffers.
 
-use metal::*;
+use ram_core::mtl::*;
 use std::mem;
 use std::sync::atomic::{AtomicU64, Ordering};
 

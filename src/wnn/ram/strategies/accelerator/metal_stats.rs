@@ -7,7 +7,7 @@
 //!
 //! The votes buffer connects both passes, avoiding redundant forward computation.
 
-use metal::*;
+use ram_core::mtl::*;
 use std::mem;
 
 use ram_core::neuron_memory::ClusterStorage;

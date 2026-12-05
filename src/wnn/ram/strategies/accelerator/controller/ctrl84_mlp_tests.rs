@@ -85,7 +85,7 @@ fn ctrl84_mlp_forward_cpu_gpu_bit_identical()
 	let Ok(ev) = crate::metal_controller::ControllerRolloutEvaluator::new()
 	else
 	{
-		assert!(metal::Device::system_default().is_none(), "GPU present but the evaluator failed to build");
+		assert!(ram_core::mtl::Device::system_default().is_none(), "GPU present but the evaluator failed to build");
 		return;
 	};
 	let n = 384usize;

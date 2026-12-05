@@ -141,7 +141,7 @@ fn every_training_host_flies_it()
 #[test]
 fn asymmetric_sn4_trainer_cpu_matches_gpu_walk()
 {
-	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || metal::Device::system_default().is_none()
+	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || ram_core::mtl::Device::system_default().is_none()
 	{
 		return;
 	}

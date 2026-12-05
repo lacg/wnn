@@ -492,7 +492,7 @@ pub(crate) fn run_marker_train_parity_test(
 {
 	use atomic_hashtable::MarkerHashTable;
 	use marker_train::{MarkerTrainer, NeuronTrainMeta, TrainParams};
-	use metal::MTLResourceOptions;
+	use ram_core::mtl::MTLResourceOptions;
 	use rand::rngs::SmallRng;
 	use rand::{Rng, SeedableRng};
 
@@ -813,7 +813,7 @@ pub(crate) fn run_marker_train_batched_parity_test(
 {
 	use atomic_hashtable::MarkerHashTable;
 	use marker_train::{MarkerTrainer, NeuronTrainMeta, TrainParams};
-	use metal::MTLResourceOptions;
+	use ram_core::mtl::MTLResourceOptions;
 	use rand::rngs::SmallRng;
 	use rand::{Rng, SeedableRng};
 
@@ -1083,7 +1083,7 @@ pub(crate) fn run_marker_train_multicluster_parity_test(
 {
 	use atomic_hashtable::MarkerHashTable;
 	use marker_train::{MarkerTrainer, NeuronTrainMeta, TrainParams};
-	use metal::MTLResourceOptions;
+	use ram_core::mtl::MTLResourceOptions;
 	use rand::rngs::SmallRng;
 	use rand::{Rng, SeedableRng};
 
@@ -1616,7 +1616,7 @@ pub(crate) fn run_marker_hashtable_tests() -> PyResult<Vec<(String, bool, String
 	// B1: Metal-backed MarkerHashTable parity vs Heap-backed
 	#[cfg(target_os = "macos")]
 	{
-		let device = metal::Device::system_default();
+		let device = ram_core::mtl::Device::system_default();
 		if device.is_none()
 		{
 			results.push((
@@ -1679,7 +1679,7 @@ pub(crate) fn run_marker_hashtable_tests() -> PyResult<Vec<(String, bool, String
 	// involvement yet).
 	#[cfg(target_os = "macos")]
 	{
-		let device = metal::Device::system_default();
+		let device = ram_core::mtl::Device::system_default();
 		if let Some(device) = device
 		{
 			let t = MarkerHashTable::new_metal(&device, 32768, 1);

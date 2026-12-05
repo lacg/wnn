@@ -7,7 +7,7 @@
 //! population. See controller.rs for the CPU reference being mirrored.
 
 use ram_core::cell_mode::{CellMode, UnwrittenLean};
-use metal::*;
+use ram_core::mtl::*;
 use std::mem;
 
 use pyo3::prelude::*;
@@ -699,7 +699,7 @@ impl ControllerRolloutEvaluator
 		h.gpu_fits()?;
 		let func = self
 			.library
-			.get_function("controller_mlp_forward", Some(metal::FunctionConstantValues::new()))
+			.get_function("controller_mlp_forward", Some(ram_core::mtl::FunctionConstantValues::new()))
 			.map_err(|e| format!("controller_mlp_forward: {e}"))?;
 		let p = self.device.new_compute_pipeline_state_with_function(&func).map_err(|e| e.to_string())?;
 		let hid = h.hidden();
@@ -716,7 +716,7 @@ impl ControllerRolloutEvaluator
 		enc.set_buffer(2, Some(&b_out), 0);
 		enc.set_buffer(3, Some(&b_dims), 0);
 		let tg = p.max_total_threads_per_threadgroup().min(64);
-		enc.dispatch_threads(metal::MTLSize::new(n as u64, 1, 1), metal::MTLSize::new(tg, 1, 1));
+		enc.dispatch_threads(ram_core::mtl::MTLSize::new(n as u64, 1, 1), ram_core::mtl::MTLSize::new(tg, 1, 1));
 		enc.end_encoding();
 		cmd.commit();
 		cmd.wait_until_completed();
@@ -744,7 +744,7 @@ impl ControllerRolloutEvaluator
 		// constant set leaves both undefined → is_function_constant_defined
 		// fallbacks give USE_GEOMETRY=false / NUM_ROTORS=4, i.e. the exact
 		// legacy pipeline (generic path dead-stripped).
-		let fcv = metal::FunctionConstantValues::new();
+		let fcv = ram_core::mtl::FunctionConstantValues::new();
 		let func = library
 			.get_function("controller_rollout", Some(fcv))
 			.map_err(|e| format!("kernel controller_rollout not found: {e}"))?;
@@ -774,7 +774,7 @@ impl ControllerRolloutEvaluator
 		{
 			return Ok(p.clone());
 		}
-		let fcv = metal::FunctionConstantValues::new();
+		let fcv = ram_core::mtl::FunctionConstantValues::new();
 		let has_geometry = true;
 		fcv.set_constant_value_at_index(
 			&has_geometry as *const bool as *const _,
@@ -823,7 +823,7 @@ impl ControllerRolloutEvaluator
 		{
 			return Ok(p.clone());
 		}
-		let fcv = metal::FunctionConstantValues::new();
+		let fcv = ram_core::mtl::FunctionConstantValues::new();
 		let on = true;
 		if cas
 		{
@@ -2898,7 +2898,7 @@ pub struct ControllerTrainer
 	// ABI 62: keyed (ytp, rate_loop_obs) — FC_RATE_LOOP_OBS(5) composes with it; the
 	// (false, false) key is never built (the default pipelines below are it).
 	// ABI 64: keyed (ytp, rate_loop_obs, yaw_lead) — FC_YAW_LEAD(6) composes with both.
-	library: metal::Library,
+	library: ram_core::mtl::Library,
 	spec_pipelines: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool), (ComputePipelineState, ComputePipelineState)>>,
 	pipeline: ComputePipelineState,              // controller_train
 	record_pipeline: ComputePipelineState,       // controller_record (P2a)
@@ -3029,7 +3029,7 @@ impl ControllerTrainer
 			// function constants, but specialized creation is harmless and
 			// future-proofs against Metal's strict validation.
 			let func = library
-				.get_function(name, Some(metal::FunctionConstantValues::new()))
+				.get_function(name, Some(ram_core::mtl::FunctionConstantValues::new()))
 				.map_err(|e| format!("kernel {name} not found: {e}"))?;
 			device
 				.new_compute_pipeline_state_with_function(&func)
@@ -3135,7 +3135,7 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 			return Ok(Some(p.clone()));
 		}
 		let mk = |name: &str| -> Result<ComputePipelineState, String> {
-			let fcv = metal::FunctionConstantValues::new();
+			let fcv = ram_core::mtl::FunctionConstantValues::new();
 			let on = true;
 			if key.0
 			{

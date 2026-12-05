@@ -568,7 +568,7 @@ fn alt_integral_score_cpu_matches_gpu()
 	}
 	differs(&off, &pi, &[0, 1, 13, 14], "alt_integral pi");
 	differs(&off, &p3, &[0, 1, 13, 14], "alt_integral pole3");
-	if metal::Device::system_default().is_some()
+	if ram_core::mtl::Device::system_default().is_some()
 	{
 		let rows = [AltIntegralMode::Off, AltIntegralMode::Pi, AltIntegralMode::Pole3].map(|m| gpu(&c, &with(m), 300).expect("GPU evaluator"));
 		for on in [&rows[1], &rows[2]]

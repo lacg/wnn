@@ -12,7 +12,7 @@
 //! BitwiseTokenCache holds pre-encoded tokens (created once).
 
 #[cfg(target_os = "macos")]
-use metal::*;
+use ram_core::mtl::*;
 use rand::SeedableRng;
 use rayon::prelude::*;
 #[cfg(target_os = "macos")]
