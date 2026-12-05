@@ -2,6 +2,9 @@
 
   python -m wnn.control_bench.scoring.rowb cell <cell> <out.json>              the 2 s CTRL-83 panel row
   python -m wnn.control_bench.scoring.rowb long <cell> <seconds> <out.json>    the all-in row at a horizon (allin.py)
+  ... [--trace-eps 0,5 [--trace-units 99990101,...]]   CTRL-119: also the per-step trace of those episodes (all units
+                                                        when --trace-units is absent), rows A / B / C, one file per
+                                                        (row, unit) beside the fixture (read_traces)
 
 Row B (MPCOF>rate est-fed + attitude-bias compensation) exists only in the cargo probe
 (rival_probe_tests::test_units_rival_rows_rescore_f32_lineage). This writes that test's fixture for the STRESSED
@@ -34,6 +37,34 @@ RX = re.compile(r"\[rescore\] row (\w) NEW\(f32\): stable ([\d.]+) err ([\d.]+) 
 RX_TRACK_FAIL = re.compile(r"\[rescore\] row (\w) NEW\(f32\): .*? fails \d+/\d+ track-fail (\d+)/\d+")
 RX_LIT = re.compile(r"\[rescore-lit\] row (\w) n_succ (\d+) tilt (\S+) tilt_succ (\S+) pos_succ (\S+)")
 PANEL_REF, LONG_REF = "wnn_s1", "l2bnm_s1"
+RX_TRACE_FILE = re.compile(r"^trace_row(\w+)_unit_(\d+)\.f64$")
+
+
+def trace_lines(unit, trace_eps, trace_units=None):
+	"""CTRL-119: the fixture line asking the cargo probe for the per-step trace of `trace_eps` on this unit ([] = off:
+	no key, the probe traces nothing). trace_units=None traces every unit of the fixture."""
+	if not trace_eps or (trace_units is not None and int(unit) not in {int(u) for u in trace_units}):
+		return []
+	return [F.line("track_trace_eps", [int(e) for e in trace_eps])]
+
+
+def clear_traces(fix):
+	"""Remove the trace files of an earlier probe run (a fixture rewritten without a trace must not leave stale ones)."""
+	for name in os.listdir(fix):
+		if RX_TRACE_FILE.match(name):
+			os.remove(os.path.join(fix, name))
+
+
+def read_traces(fix):
+	"""{(row, unit): rows} of the probe's trace files (raw little-endian f64, ram_controller.TRACK_TRACE_ROW per row —
+	the score_controllers_cpu / score_classical_baseline layout, so probes/trace_probe.py's readers apply)."""
+	import ram_controller as RC
+	out = {}
+	for name in sorted(os.listdir(fix)):
+		m = RX_TRACE_FILE.match(name)
+		if m:
+			out[(m.group(1), int(m.group(2)))] = np.fromfile(os.path.join(fix, name), dtype="<f8").reshape(-1, RC.TRACK_TRACE_ROW)
+	return out
 
 
 def unit_fields(a, ec, unit, fl):
@@ -51,9 +82,9 @@ def unit_fields(a, ec, unit, fl):
 	return C.floor_args(f, "rival", fl, n)[0]
 
 
-def write_fixture(cell, out_dir, ref, seconds=None, units=None):
+def write_fixture(cell, out_dir, ref, seconds=None, units=None, trace_eps=None, trace_units=None):
 	"""ref = the run whose argv builds the plant; seconds=None keeps the run's horizon; units=None = its 35 TEST units
-	(CTRL-88 passes its VAL units: same builder, only the list differs)."""
+	(CTRL-88 passes its VAL units: same builder, only the list differs). trace_eps / trace_units: CTRL-119 (trace_lines)."""
 	from wnn.control._accel import score_classical_baseline
 	_, _, a, ec0 = load_run(ref)
 	ec = C.apply(cell, ec0)   # with_pos_sensor included: the sensor comes ONLY from ALLIN_POS_SENSOR
@@ -61,11 +92,12 @@ def write_fixture(cell, out_dir, ref, seconds=None, units=None):
 		ec = dc.replace(ec, steps_per_episode=int(round(seconds / float(ec.dt))))
 	fl = C.floor_of(cell)
 	os.makedirs(out_dir, exist_ok=True)
+	clear_traces(out_dir)
 	for i, unit in enumerate(int(u) for u in (a.test_seeds if units is None else units)):
 		f = unit_fields(a, ec, unit, fl)
 		if int(f["steps"]) != ec.steps_per_episode:
 			sys.exit(f"CTRL93 GATE FAIL: fixture steps {f['steps']} != {ec.steps_per_episode}")
-		lines = [F.line("unit_seed", unit)] + [F.line(k, v) for k, v in f.items()]
+		lines = [F.line("unit_seed", unit)] + [F.line(k, v) for k, v in f.items()] + trace_lines(unit, trace_eps, trace_units)
 		if i == 0:
 			call = {k: v for k, v in f.items() if k not in ("init_qs", "init_omegas", "steps", "stable_deg")}
 			r = score_classical_baseline(MPCOF, f["init_qs"], f["init_omegas"], f["steps"], f["stable_deg"], **call)
@@ -132,11 +164,12 @@ def add_long_columns(rows, log):
 			                        pos_succ=num(m.group(5)))
 
 
-def long(cell, seconds, out):
+def long(cell, seconds, out, trace_eps=None, trace_units=None):
 	data = BenchPaths.from_env().long_data
 	fix = str(data / "fixtures" / f"{cell}{C.pos_sensor_tag()}_{seconds:g}s")
-	write_fixture(cell, fix, LONG_REF, seconds=seconds)
+	write_fixture(cell, fix, LONG_REF, seconds=seconds, trace_eps=trace_eps, trace_units=trace_units)
 	rows, log = run_probe(fix, out, "3", "CTRL93")
+	save_traces(fix, out, trace_eps)
 	add_long_columns(rows, log)
 	gate = gate_row_a(str(data / f"mpcofA__{cell}{C.pos_sensor_tag()}__{seconds:g}.npz"), rows["A"], 4, "CTRL93")
 	json.dump(dict(cell=cell, seconds=seconds, rows=rows, gate=gate,
@@ -146,11 +179,34 @@ def long(cell, seconds, out):
 	      f"fails {b['fails']}/{b['episodes']} track-fail {b['track_fail']}/{b['episodes']} | self-check ok | {gate}", flush=True)
 
 
+def save_traces(fix, out, trace_eps):
+	"""CTRL-119: the probe's traces of this run as one npz beside `out` (trace_<row>_u<unit> arrays); no-op unasked."""
+	if not trace_eps:
+		return
+	tr = read_traces(fix)
+	if not tr:
+		print(f"CTRL119 GATE FAIL: a trace was asked but the probe wrote none in {fix}", file=sys.stderr)
+		sys.exit(2)
+	np.savez_compressed(out + ".trace.npz", **{f"trace_{r}_u{u}": v for (r, u), v in tr.items()})
+	print(f"[trace] rows {sorted({r for r, _ in tr})} x {len({u for _, u in tr})} unit(s) -> {out}.trace.npz", flush=True)
+
+
+def _trace_opts(rest):
+	"""--trace-eps a,b [--trace-units u,v] -> (eps, units); empty -> (None, None)."""
+	import argparse
+	ap = argparse.ArgumentParser(prog="rowb long ... ")
+	ap.add_argument("--trace-eps", default=None)
+	ap.add_argument("--trace-units", default=None)
+	o = ap.parse_args(rest)
+	ints = lambda s: [int(x) for x in s.split(",")] if s else None  # noqa: E731
+	return ints(o.trace_eps), ints(o.trace_units)
+
+
 def main(argv):
 	if argv[:1] == ["cell"] and len(argv) == 3:
 		panel(argv[1], argv[2])
-	elif argv[:1] == ["long"] and len(argv) == 4:
-		long(argv[1], float(argv[2]), argv[3])
+	elif argv[:1] == ["long"] and len(argv) >= 4:
+		long(argv[1], float(argv[2]), argv[3], *_trace_opts(argv[4:]))
 	else:
 		sys.exit(__doc__)
 

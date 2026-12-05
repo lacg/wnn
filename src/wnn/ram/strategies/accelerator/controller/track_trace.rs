@@ -22,7 +22,8 @@
 use crate::controller::{AttitudeSim, WnnController};
 
 /// Floats per trace row. Layout (index: meaning):
-///  0 ctrl      — the controller's index in the call's `controllers` list
+///  0 ctrl      — the controller's index in the call's `controllers` list (a RIVAL trace,
+///               score_classical_baseline: always 0 — one rival per call)
 ///  1 ep        — episode index
 ///  2 k         — steps flown after this step (the sink's step index, 1..=steps)
 ///  3 t_s       — k · dt (s)
@@ -31,16 +32,22 @@ use crate::controller::{AttitudeSim, WnnController};
 /// 10..12 x_ref, y_ref, z_ref — the reference at row k (z_ref = target altitude)
 /// 13..15 e_x, e_y, e_z  — ref − p exactly as the sink sees it (f64 of the f32 offsets)
 /// 16..19 sp_T, sp_p, sp_q, sp_r — the student's HELD CTBR setpoint (collective deviation,
-///                        body rates); NaN when the controller is not a cascade (pwm output)
+///                        body rates); NaN when the controller is not a cascade (pwm output).
+///                        RIVAL: the cascade rival's (ctbr_outer_hold > 0) held CTBR label the
+///                        firmware rate PID flew this step (CtbrOverRate::held: collective
+///                        deviation = the altitude PD's delta + the tracking feed-forward, body
+///                        rates); NaN for a motor-level rival
 /// 20..23 pwm0..pwm3    — the COMMANDED pwm handed to the plant this step (post-alloc; the
 ///                        plant's motor lag / idle floor act after this)
 /// 24..27 qw, qx, qy, qz — TRUE attitude quaternion after the step
 /// 28..29 roll, pitch    — TRUE Euler angles after the step (rad)
-/// 30 anchor   — the student's collective anchor (pwm)
+/// 30 anchor   — the student's collective anchor (pwm). RIVAL: the nominal hover pwm its
+///               teacher is anchored at (AirframeRs::teacher_hover; the tracking law's anchor)
 /// 31 alt_err_obs — the altitude-error observation the student was fed this step (integrator-
-///                  shaped under alt_integral; measured target − z otherwise)
+///                  shaped under alt_integral; measured target − z otherwise). RIVAL: the
+///                  altitude law's input alt_err_eff (the same shaping, its own integrator)
 /// 32 z_meas   — the MEASURED altitude the student read this step (= z_true pre-step without a
-///               position sensor)
+///               position sensor). RIVAL: the altitude its outer loops measured this step
 /// 33 in_window — TRACKING: 1 when this step is inside the metric window W (k > w0).
 ///               HOLD: 1 when this step is inside the scorer's steady / hold window, i.e.
 ///               k − 1 >= tail_start = ceil(0.8·steps) — the rows behind `steady` (row 5)
@@ -67,7 +74,34 @@ use crate::controller::{AttitudeSim, WnnController};
 ///
 /// ABI 81: 35 → 36 (col 35 appended; cols 0..=34 unchanged on tracking).
 /// ABI 82: 36 → 37 (col 36 appended; cols 0..=35 unchanged on both tasks).
+/// ABI 85 (CTRL-119): the SAME layout on the rival scorer (score_classical_baseline
+/// track_trace_out / track_trace_eps, CPU) — every other column means exactly what it means
+/// for a WNN (cols 33..36 included: window, D7 crash / hold verdict, att err, not-stable).
 pub(crate) const TRACE_ROW: usize = 37;
+
+/// The controller-side columns of a row (16..=19 setpoint, 30 anchor): the only ones whose
+/// source differs between a WNN student and a classical rival.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TraceCtrl
+{
+	pub(crate) sp: [f64; 4],
+	pub(crate) anchor: f64,
+}
+
+impl TraceCtrl
+{
+	/// A WNN student: its held CTBR setpoint (NaN for a pwm-output controller) and its anchor.
+	pub(crate) fn of_student(c: &WnnController) -> Self
+	{
+		Self { sp: c.ctbr_held_setpoint().unwrap_or([f64::NAN; 4]), anchor: c.collective_anchor() as f64 }
+	}
+
+	/// A classical rival: the cascade's held label (None ⇒ motor-level, NaN) and its hover anchor.
+	pub(crate) fn of_rival(held: Option<[f64; 4]>, anchor: Option<f64>) -> Self
+	{
+		Self { sp: held.unwrap_or([f64::NAN; 4]), anchor: anchor.unwrap_or(f64::NAN) }
+	}
+}
 
 /// Most episodes one call may trace (bounds the per-controller buffer: 32 × steps × TRACE_ROW f64).
 pub(crate) const TRACE_MAX_EPS: usize = 32;
@@ -134,6 +168,21 @@ impl TrackTrace
 		Ok(())
 	}
 
+	/// CTRL-119: the rival scorer's guard — a trace needs the translation plant and episodes
+	/// in range (score_classical_baseline_core; None passes).
+	pub(crate) fn require_rival(translation: bool, trace: Option<&TrackTrace>, num_episodes: usize, site: &str) -> Result<(), String>
+	{
+		match trace
+		{
+			None => Ok(()),
+			Some(tr) =>
+			{
+				Self::require_pair(translation, true, true, site)?;
+				Self::validate_eps(&tr.eps, num_episodes, site)
+			}
+		}
+	}
+
 	pub(crate) fn wants(&self, ep: usize) -> bool
 	{
 		self.eps.contains(&ep)
@@ -163,11 +212,11 @@ impl TrackTrace
 
 	/// Record the post-step row (call right after the scorer's sample for this step).
 	#[allow(clippy::too_many_arguments)]
-	pub(crate) fn push(&mut self, ep: usize, k: usize, dt: f32, sim: &AttitudeSim, c: &WnnController, target_z: f32, e: [f64; 3], pwm: &[f32], pre: TracePre, in_window: bool, crashed: bool, att_err: f32)
+	pub(crate) fn push(&mut self, ep: usize, k: usize, dt: f32, sim: &AttitudeSim, ctl: TraceCtrl, target_z: f32, e: [f64; 3], pwm: &[f32], pre: TracePre, in_window: bool, crashed: bool, att_err: f32)
 	{
 		let [x, y, z, vx, vy, vz] = sim.pos_truth();
 		let p = sim.reference().map_or([0.0f32; 2], |(t, row)| t.p_ref(row));
-		let sp = c.ctbr_held_setpoint().unwrap_or([f64::NAN; 4]);
+		let sp = ctl.sp;
 		let q = sim.quaternion();
 		let (roll, pitch, _) = crate::controller::quat_to_euler_f64(q);
 		let pw = |m: usize| pwm.get(m).map_or(f64::NAN, |v| *v as f64);
@@ -202,7 +251,7 @@ impl TrackTrace
 			q[3] as f64,
 			roll,
 			pitch,
-			c.collective_anchor() as f64,
+			ctl.anchor,
 			pre.alt_err_obs as f64,
 			pre.z_meas as f64,
 			in_window as u8 as f64,

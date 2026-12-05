@@ -150,21 +150,28 @@ def score_rival(k, cell, t, laps, ai="off", att="led"):
 	return None, units, metrics, None   # prov: rivals fly their own law (no clamp override)
 
 
-def score_rowb(cell, t, laps, ai="off"):
-	"""Row B (and A / B88) through the cargo probe on a fixture of THIS cell at period t."""
+def rowb_fixture_dir(cell, t, ai="off"):
+	return os.path.join(data_dir(), "fixtures", f"{cell}_fig8_T{t:g}" + ("" if ai == "off" else f"_ai-{ai}"))
+
+
+def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
+	"""Row B (and A / B88) through the cargo probe on a fixture of THIS cell at period t. trace_eps / trace_units
+	(CTRL-119): the probe also writes the per-step trace of those episodes beside the fixture (rowb.read_traces)."""
 	from wnn.control_bench.scoring import indi_fixture as F
-	from wnn.control_bench.scoring.rowb import unit_fields
+	from wnn.control_bench.scoring.rowb import clear_traces, trace_lines, unit_fields
 	_, _, a, ec0 = load_run("l2bnm_s1")
 	ec, steps = track_ec(ec0, cell, t, laps)
 	ec = dc.replace(ec, track=None)  # the fixture carries the reference as ONE line, built in Rust
 	if ai != "off":
 		ec = dc.replace(ec, alt_integral=ai)   # CTRL-103 Amendment 1: the fixture (ABI 80) carries the L3 mode
-	fix = os.path.join(data_dir(), "fixtures", f"{cell}_fig8_T{t:g}" + ("" if ai == "off" else f"_ai-{ai}"))
+	fix = rowb_fixture_dir(cell, t, ai)
 	os.makedirs(fix, exist_ok=True)
+	clear_traces(fix)
 	fl = C.floor_of(cell)
 	for unit in (int(u) for u in a.test_seeds):
 		f = unit_fields(a, ec, unit, fl)
 		lines = [F.line("unit_seed", unit)] + [F.line(kk, v) for kk, v in f.items()] + [F.line("track_fig8", [t, RAMP_S, LEAD_S, CRASH_M])]
+		lines += trace_lines(unit, trace_eps, trace_units)
 		open(os.path.join(fix, f"unit_{unit}.txt"), "w").write("\n".join(lines) + "\n")
 	P = BenchPaths.from_env()
 	env = {**os.environ, "PYO3_PYTHON": P.python, "WNN_RIVAL_TRACK_FIXTURE": fix, "RAYON_NUM_THREADS": os.environ.get("RAYON_NUM_THREADS", "3")}

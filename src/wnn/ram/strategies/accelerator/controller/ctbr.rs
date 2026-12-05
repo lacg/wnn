@@ -537,6 +537,12 @@ impl CtbrOverRate
 		&self.rate
 	}
 
+	/// The label the rate loop is flying (CTRL-119: the rival trace's setpoint columns).
+	pub(crate) fn held(&self) -> [f64; CTBR_BANKS]
+	{
+		self.held
+	}
+
 	/// One physical tick: take the outer label on a decision tick, fly the held one.
 	pub(crate) fn fly(&mut self, label: [f64; CTBR_BANKS], gyro: [f32; 3]) -> [f64; 4]
 	{

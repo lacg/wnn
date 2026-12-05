@@ -61,7 +61,7 @@ fn run(c: &WnnController, s1: &Stage1Cfg, trace_eps: Option<&[usize]>) -> (Vec<f
 }
 
 /// The sink row recomputed from one episode's trace rows, in the sink's own op order.
-fn recompute(rows: &[&[f64]], steps: usize) -> [f64; TRACK_SINK]
+pub(crate) fn recompute(rows: &[&[f64]], steps: usize) -> [f64; TRACK_SINK]
 {
 	let (mut s3, mut sxy2, mut sxy, mut mx, mut n) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0usize);
 	let mut crash: Option<usize> = None;

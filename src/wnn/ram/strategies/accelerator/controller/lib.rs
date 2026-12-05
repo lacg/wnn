@@ -162,6 +162,8 @@ mod ctrl103_flag_off_pins; // ABI 80: the alt_integral x pos_sensor fixture fami
 #[cfg(test)]
 mod ctrl117_flag_off_pins; // CTRL-117 (ABI 85): --track-att-ref led == ABI 84 (pins captured on 12588860), now: parity + the structural-lag check
 #[cfg(test)]
+mod ctrl119_rival_trace_tests; // CTRL-119 (ABI 85): the trace on score_classical_baseline — inert (rows + sink bit for bit), recomputes the sink / per-episode verdicts, guards
+#[cfg(test)]
 mod ctrl103_hold_trace_tests; // ABI 81: the trace on HOLD scoring — inert (row bit for bit + ABI-79 pin), rows recompute err/steady/pos/stable, guard
 #[cfg(test)]
 mod ctrl46_tests; // CTRL-46 (ABI 46): vote write rule (CPU/GPU, order independence) + estimate-built labels
@@ -909,6 +911,14 @@ mod metal_controller;
 ///   the trainer's gate / checkpoint / L4 priority. NOT the student's observation (ar rows,
 ///   --obs-tilt-ref-err law) nor the teacher's law / DAgger labels. Metal: RolloutParams +1
 ///   word (trk_att_lead, 237). "now" needs att_err_tilt_ref and a `track` reference.
+///   Still 85 (CTRL-119, never released or installed; measurement only, rows bit-identical,
+///   ctrl119_rival_trace_tests): score_classical_baseline gains the opt-in per-physical-step
+///   trace `track_trace_out=None, track_trace_eps=None` (CPU, translation only) in the WNN
+///   scorer's TRACK_TRACE_ROW layout (track_trace.rs: col 0 = 0; cols 16..19 = the cascade
+///   rival's held CTBR label, NaN motor-level; col 30 = its nominal hover anchor; col 31 = its
+///   altitude-law input; col 32 = its measured z). The row-B cargo probe (rival_probe_tests)
+///   reads fixture keys `track_trace_eps e…` (absent = off: trace_row<R>_unit_<seed>.f64 beside
+///   the fixture, raw little-endian f64) and `track_att_ref 0|1` (led | now; absent = led).
 pub const ABI_VERSION: u32 = 85;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel

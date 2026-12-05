@@ -285,6 +285,10 @@ import os
 # or a(t) (now) — every AttErrRef consumer (err / steady / stable rows, per-episode errs / select-tail, axis
 # split, fail / lit tilt, trace err column, the trainer's gate / checkpoint / L4 priority); not the student's
 # observation nor the teacher's labels. TrackConfig.track_att_ref_kwargs() passes it only when "now".
+# Still 85 (CTRL-119, measurement only, rows bit-identical): score_classical_baseline(track_trace_out=None,
+# track_trace_eps=None) — the rival scorer's opt-in per-step trace in the SAME TRACK_TRACE_ROW layout
+# (col 0 = 0; cols 16..19 = the cascade rival's held CTBR label, NaN motor-level; col 30 = its hover anchor);
+# the row-B cargo probe reads fixture keys track_trace_eps / track_att_ref (wnn.control_bench.scoring.rowb).
 EXPECTED_ABI = 85
 
 BUILD_HINT = (

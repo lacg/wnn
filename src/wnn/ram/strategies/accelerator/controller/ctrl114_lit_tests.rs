@@ -81,7 +81,7 @@ fn rival(s1: &Stage1Cfg, table: Option<Vec<f32>>, fail_m: Option<f64>) -> (Vec<f
 		vec![0.0; EPS], vec![0.0; EPS], 1.0, 1.0, 40f64.to_radians(),
 		LAG, true, ROTOR_DRAG, true, 10,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), None,
-		None, false, None, &kw, crate::track_att_ref::TrackAttRef::Led, want_sink.then_some(&mut sink), tf.as_mut(),
+		None, false, None, &kw, crate::track_att_ref::TrackAttRef::Led, want_sink.then_some(&mut sink), tf.as_mut(), None,
 	)
 	.expect("rival must score");
 	(vec![r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9], tf.map(|f| (f.flat(), f.lit_flat())))

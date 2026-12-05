@@ -4286,6 +4286,12 @@ pub fn eval_ensemble_closed_loop(
 	// CTRL-114 (ABI 84), OPT-IN: a Python list => the LIT_FLOATS literature sums appended — the SAME
 	// record as score_controllers_cpu(lit_out=) (track_fail.rs lit_flat). None (default) builds nothing.
 	lit_out = None,
+	// CTRL-119 (ABI 85), OPT-IN, CPU, translation only: the per-physical-step trace of the episodes
+	// in track_trace_eps (1..=32 indices), TRACK_TRACE_ROW floats per row appended flat to
+	// track_trace_out — the score_controllers_cpu layout (track_trace.rs; col 0 = 0, cols 16..19 =
+	// the cascade rival's held CTBR label / NaN motor-level, col 30 = its hover anchor). Measurement
+	// only: rows bit-identical with it on or off. None / None (default) builds nothing.
+	track_trace_out = None, track_trace_eps = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4360,9 +4366,14 @@ pub fn score_classical_baseline(
 	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	fail_m: f64,
 	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	track_trace_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	track_trace_eps: Option<Vec<usize>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?;
+	crate::track_trace::TrackTrace::require_pair(translation, track_trace_out.is_some(), track_trace_eps.is_some(), "score_classical_baseline")
+		.map_err(pyo3::exceptions::PyValueError::new_err)?;
+	let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(0, eps));
 	let mut tfail = (fail_out.is_some() || lit_out.is_some()).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
 	let mut probe = axis_out.map(|_| crate::rival_probe::RivalProbe::measure_only());
 	let mut eps: Option<Vec<[f64; 2]>> = episode_out.map(|_| Vec::new());
@@ -4434,7 +4445,15 @@ pub fn score_classical_baseline(
 		crate::stage1::parse_track_att_ref(track_att_ref, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?,
 		tsink.as_mut(),
 		tfail.as_mut(),
+		ttrace.as_mut(),
 	)?;
+	if let (Some(list), Some(tr)) = (track_trace_out, ttrace)
+	{
+		for x in tr.into_rows()
+		{
+			list.append(x)?;
+		}
+	}
 	if let (Some(list), Some(v)) = (episode_out, eps.as_ref())
 	{
 		for e in v
@@ -4625,6 +4644,7 @@ pub(crate) fn score_classical_baseline_probed(
 		crate::track_att_ref::TrackAttRef::Led,
 		track_sink,
 		track_fail,
+		None,
 	)
 }
 
@@ -4708,8 +4728,13 @@ pub(crate) fn score_classical_baseline_core(
 	mut track_sink: Option<&mut Vec<f64>>,
 	// CTRL-110 (ABI 84): OPT-IN track-fail verdict (track_fail.rs). Measurement only.
 	mut track_fail: Option<&mut crate::track_fail::TrackFailAcc>,
+	// CTRL-119 (ABI 85): OPT-IN per-physical-step trace of the selected episodes, the WNN
+	// scorer's row layout (track_trace.rs). Measurement only; None builds nothing.
+	mut track_trace: Option<&mut crate::track_trace::TrackTrace>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
+	crate::track_trace::TrackTrace::require_rival(translation, track_trace.as_deref(), init_qs.len() / 4, "score_classical_baseline")
+		.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let (plant, att_ref) = crate::stage1::stage1_extras(
 		imu_specific_force,
 		rotor_drag,
@@ -5094,6 +5119,9 @@ pub(crate) fn score_classical_baseline_core(
 		{
 			f.begin_episode();
 		}
+		// CTRL-119: trace THIS episode? (false whenever no trace was asked for.)
+		let trace_ep = s1.is_some() && track_trace.as_ref().is_some_and(|tr| tr.wants(ep));
+		let trace_first_row = track_trace.as_ref().map_or(0, |tr| tr.len_rows());
 		for t in 0..steps
 		{
 			if sim.is_unstable()
@@ -5277,6 +5305,21 @@ pub(crate) fn score_classical_baseline_core(
 				{
 					f.sample([-(x as f64), -(y as f64), dz]);
 				}
+				// CTRL-119: the trace row (the WNN scorer's post-step instant and operands).
+				if trace_ep
+				{
+					if let Some(tr) = track_trace.as_deref_mut()
+					{
+						let (in_window, crashed) = match trk.as_ref()
+						{
+							Some((te, w0, _)) => (t + 1 > *w0, te.crashed),
+							None => (t >= tail_start, false),
+						};
+						let ctl = crate::track_trace::TraceCtrl::of_rival(over_rate.as_ref().map(|o| o.held()), af.teacher_hover);
+						let pre = crate::track_trace::TracePre { alt_err_obs: alt_law.0, z_meas: mz };
+						tr.push(ep, t + 1, af_dt, &sim, ctl, cfg.target_altitude, [-(x as f64), -(y as f64), dz], &pwm, pre, in_window, crashed, err as f32);
+					}
+				}
 				ep_sum_pos3d += pos3d;
 				// CTRL-114: pos (succ) reads the SAME per-step value.
 				if let Some(f) = track_fail.as_deref_mut()
@@ -5329,6 +5372,14 @@ pub(crate) fn score_classical_baseline_core(
 		if let Some(v) = ep_out.as_deref_mut()
 		{
 			v.push([mean_err.to_degrees(), if ep_stable { 1.0 } else { 0.0 }]);
+		}
+		// CTRL-119: col 36 (and col 34 on HOLD) = the episode's NOT-STABLE verdict (cpu_score twin).
+		if trace_ep
+		{
+			if let Some(tr) = track_trace.as_deref_mut()
+			{
+				tr.flag_from(trace_first_row, !ep_stable, trk.is_none());
+			}
 		}
 		if let (Some(sink), Some((te, ..))) = (track_sink.as_deref_mut(), trk.as_ref())
 		{
@@ -5706,7 +5757,7 @@ mod rival_plant_tests
 			None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None, "led", None, 1.0, None,
+			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6551,7 +6602,7 @@ mod motor_lag_axis_f_tests
 			motor_lag_s, false, 0.0, false, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None, "led", None, 1.0, None,
+			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

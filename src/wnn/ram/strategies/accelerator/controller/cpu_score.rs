@@ -686,7 +686,7 @@ pub(crate) fn rollout_one_core(
 					{
 						if let Some(tr) = track_trace.as_deref_mut()
 						{
-							tr.push(ep, _t + 1, dt, &sim, c, s1.target_altitude, d, &pwm, trace_pre, _t + 1 > *w0, te.crashed, err);
+							tr.push(ep, _t + 1, dt, &sim, crate::track_trace::TraceCtrl::of_student(c), s1.target_altitude, d, &pwm, trace_pre, _t + 1 > *w0, te.crashed, err);
 						}
 					}
 				}
@@ -698,7 +698,7 @@ pub(crate) fn rollout_one_core(
 					if let Some(tr) = track_trace.as_deref_mut()
 					{
 						let d = [-(hx as f64), -(hy as f64), ae];
-						tr.push(ep, _t + 1, dt, &sim, c, s1.target_altitude, d, &pwm, trace_pre, _t >= tail_start, false, err);
+						tr.push(ep, _t + 1, dt, &sim, crate::track_trace::TraceCtrl::of_student(c), s1.target_altitude, d, &pwm, trace_pre, _t >= tail_start, false, err);
 					}
 				}
 				let pos3d = ((hx * hx + hy * hy) as f64 + ae * ae).sqrt();

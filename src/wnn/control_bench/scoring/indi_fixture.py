@@ -19,6 +19,8 @@ def fields(a, ec, unit: int) -> dict:
 
 # Knobs of an opt-in output sink: they only configure that sink (None = off), never the row, and the cargo probe
 # applies its own constant. Their wheel default is a Rust const, which inspect shows as `...` (not a plain default).
+# CTRL-119 (ABI 85): the trace pair (track_trace_out / track_trace_eps) defaults to None, so with_defaults already
+# leaves it out; a fixture asks the probe for a trace with its own `track_trace_eps` line (rowb.trace_lines).
 SINK_KNOBS = {"fail_m": "fail_out"}   # CTRL-110 (ABI 84): the track-fail threshold of the opt-in fail_out sink
 
 
@@ -37,7 +39,14 @@ def with_defaults(fields: dict, scorer) -> dict:
 	return out
 
 
+# String-valued row arguments, written as their index (the fixture is numeric; rival_probe_tests::Unit decodes the
+# same order). CTRL-117 (ABI 85): the G5 tracking attitude-error reference, 0 led | 1 now (absent key = led).
+ENUM_KEYS = {"track_att_ref": ("led", "now")}
+
+
 def line(key: str, v) -> str:
+	if key in ENUM_KEYS:
+		return f"{key} {float(ENUM_KEYS[key].index(v))!r}"
 	vals = v if isinstance(v, (list, tuple)) else [v]
 	if key == "dist_seed":
 		return f"{key} {int(vals[0])}"

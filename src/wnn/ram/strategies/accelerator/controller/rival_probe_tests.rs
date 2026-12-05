@@ -128,6 +128,40 @@ dist_seed 7
 	let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// CTRL-119 (ABI 85): the row-B fixture keys `track_trace_eps` (a trace file beside the fixture)
+/// and `track_att_ref` (0 led | 1 now). Absent keys (every older fixture) = no trace, led.
+#[test]
+fn row_b_fixture_carries_trace_and_att_ref()
+{
+	use crate::track_att_ref::TrackAttRef;
+	let dir = std::env::temp_dir().join(format!("ctrl119_rowb_fixture_{}", std::process::id()));
+	std::fs::create_dir_all(&dir).unwrap();
+	let unit = |extra: &str| {
+		let p = dir.join("unit_1.txt");
+		std::fs::write(&p, format!("unit_seed 1.0\ndist_seed 7\ninit_qs {}\n{extra}", "1.0 0.0 0.0 0.0 ".repeat(4))).unwrap();
+		Unit::load(&p, false)
+	};
+	assert!(unit("").new_trace().is_none(), "an older fixture (no key) traces nothing");
+	assert_eq!(unit("").track_att_ref(), TrackAttRef::Led, "an older fixture (no key) is led");
+	assert_eq!(unit("track_att_ref 0.0\n").track_att_ref(), TrackAttRef::Led);
+	assert_eq!(unit("track_att_ref 1.0\n").track_att_ref(), TrackAttRef::Now);
+	assert!(std::panic::catch_unwind(|| unit("track_att_ref 2.0\n").track_att_ref()).is_err(), "a non-mode refuses");
+	assert!(std::panic::catch_unwind(|| unit("track_trace_eps 4.0\n").new_trace()).is_err(), "an episode out of range refuses");
+	assert!(std::panic::catch_unwind(|| unit("track_trace_eps 1.5\n").new_trace()).is_err(), "a non-index refuses");
+	let u = unit("track_trace_eps 0.0 3.0\n");
+	let tr = u.new_trace().expect("asked");
+	assert!(tr.wants(0) && tr.wants(3) && !tr.wants(1));
+	// The file round-trips: raw little-endian f64, beside the fixture, named by row and unit.
+	let p = u.trace_path("B");
+	assert_eq!(p, dir.join("trace_rowB_unit_1.f64"));
+	let _ = std::fs::remove_file(&p);
+	u.write_trace("B", None);
+	assert!(!p.exists(), "no trace asked, no file");
+	u.write_trace("B", Some(tr));
+	assert_eq!(std::fs::read(&p).unwrap().len(), 0, "an unflown trace writes an empty file");
+	let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ---------------------------------------------------------------------------------
 // The val-unit sweeps (ignored: minutes of CPU, need the fixture).
 // ---------------------------------------------------------------------------------
@@ -138,6 +172,8 @@ pub(crate) struct Unit
 	/// Parsed as an integer: a u64 seed does not survive an f64.
 	dist_seed: u64,
 	f: HashMap<String, Vec<f64>>,
+	/// CTRL-119: the fixture file (a requested trace is written beside it).
+	path: std::path::PathBuf,
 }
 
 impl Unit
@@ -162,7 +198,7 @@ impl Unit
 		let seed = f["unit_seed"][0] as u64;
 		// Report-only units never enter a tuning read (spec §10.1).
 		assert!(allow_test || !(99990101..=99990400).contains(&seed), "unit {seed} is a TEST unit — refused");
-		Unit { seed, dist_seed: dist_seed.expect("fixture has no dist_seed"), f }
+		Unit { seed, dist_seed: dist_seed.expect("fixture has no dist_seed"), f, path: path.to_path_buf() }
 	}
 
 	pub(crate) fn v(&self, k: &str) -> &Vec<f64>
@@ -260,6 +296,49 @@ impl Unit
 		self.v("init_qs").len() / 4
 	}
 
+	/// CTRL-117 (ABI 85): the G5 tracking attitude-error reference the fixture carries
+	/// (`track_att_ref 0|1` = led | now, indi_fixture.line's encoding); absent ⇒ led (every older
+	/// fixture, the ABI-84 row).
+	fn track_att_ref(&self) -> crate::track_att_ref::TrackAttRef
+	{
+		match self.f.get("track_att_ref").map(|v| v[0])
+		{
+			None => crate::track_att_ref::TrackAttRef::Led,
+			Some(x) if x == 0.0 => crate::track_att_ref::TrackAttRef::Led,
+			Some(x) if x == 1.0 => crate::track_att_ref::TrackAttRef::Now,
+			Some(x) => panic!("track_att_ref: expected 0 (led) or 1 (now), got {x}"),
+		}
+	}
+
+	/// CTRL-119 (ABI 85): a trace buffer when the fixture asks for one (`track_trace_eps e…`,
+	/// 1..=32 episode indices); absent ⇒ None (every older fixture: no trace, nothing written).
+	fn new_trace(&self) -> Option<crate::track_trace::TrackTrace>
+	{
+		let eps: Vec<usize> = self.f.get("track_trace_eps")?.iter().map(|&e| {
+			assert!(e >= 0.0 && e == e.trunc(), "track_trace_eps: {e} is not an episode index");
+			e as usize
+		}).collect();
+		crate::track_trace::TrackTrace::validate_eps(&eps, self.episodes(), "row-B fixture").unwrap_or_else(|e| panic!("unit {}: {e}", self.seed));
+		Some(crate::track_trace::TrackTrace::new(0, &eps))
+	}
+
+	/// Where row `row`'s trace of this unit goes: beside the fixture file.
+	fn trace_path(&self, row: &str) -> std::path::PathBuf
+	{
+		self.path.with_file_name(format!("trace_row{row}_unit_{}.f64", self.seed))
+	}
+
+	/// Write a requested trace (raw little-endian f64, TRACE_ROW per row); None writes nothing.
+	fn write_trace(&self, row: &str, trace: Option<crate::track_trace::TrackTrace>)
+	{
+		let Some(tr) = trace else { return };
+		let rows = tr.into_rows();
+		let bytes: Vec<u8> = rows.iter().flat_map(|x| x.to_le_bytes()).collect();
+		let p = self.trace_path(row);
+		std::fs::write(&p, bytes).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+		println!("[trace] row {row} unit {} rows {} -> {}", self.seed, rows.len() / crate::track_trace::TRACE_ROW, p.display());
+	}
+
 	fn score(&self, use_est: bool, probe: Option<&mut RivalProbe>) -> Row
 	{
 		self.score_tweaked(use_est, Tweak::default(), probe)
@@ -283,7 +362,7 @@ impl Unit
 	/// what-ifs of docs/ctrl_gap_after_block9.md §C. Default = the fixture's own values.
 	fn score_tweaked(&self, use_est: bool, tw: Tweak, probe: Option<&mut RivalProbe>) -> Row
 	{
-		self.score_full(use_est, tw, probe, &None, None, None)
+		self.score_full(use_est, tw, probe, &None, None, None, None)
 	}
 
 	/// score_tweaked with the CTRL-101 reference + per-episode tracking sink.
@@ -295,9 +374,10 @@ impl Unit
 		track: &crate::stage1::TrackKwarg,
 		sink: Option<&mut Vec<f64>>,
 		fail: Option<&mut crate::track_fail::TrackFailAcc>,
+		trace: Option<&mut crate::track_trace::TrackTrace>,
 	) -> Row
 	{
-		crate::dagger_train::score_classical_baseline_probed(
+		crate::dagger_train::score_classical_baseline_core(
 			tw.teacher.unwrap_or(4),
 			self.v32("init_qs"),
 			self.v32("init_omegas"),
@@ -351,7 +431,7 @@ impl Unit
 			self.b("att_err_tilt_ref"),
 			self.s("ctbr_outer_hold") as usize,
 			tw.alt_integral.unwrap_or_else(|| self.alt_integral()), (0.0, 0.0), tw.stress.unwrap_or_else(|| self.stress_kw()), self.ep_lag_range(), self.jitter_kw(), self.pos_sensor().as_deref(),
-			probe, track, sink, fail,
+			probe, false, None, track, self.track_att_ref(), sink, fail, trace,
 		)
 		.map(crate::dagger_train::rival_first8)
 		.unwrap_or_else(|e| panic!("unit {}: {e}", self.seed))
@@ -399,7 +479,8 @@ fn fly(units: &[Unit], use_est: bool, make: &(dyn Fn() -> RivalProbe + Sync)) ->
 
 /// `fly` with the CTRL-110 track-fail sink: (per-unit (row, report), total [lost, episodes], and the CTRL-114
 /// literature sums [n_succ, Σtilt, Σtilt_succ, Σpos_succ] totalled over the units — sums of per-episode means).
-fn fly_track_fail(units: &[Unit], use_est: bool, make: &(dyn Fn() -> RivalProbe + Sync)) -> (Vec<(Row, RivalProbeReport)>, [f64; 2], [f64; 4])
+/// CTRL-119: a unit whose fixture asks for a trace writes row `row`'s trace beside it.
+fn fly_track_fail(units: &[Unit], row: &str, use_est: bool, make: &(dyn Fn() -> RivalProbe + Sync)) -> (Vec<(Row, RivalProbeReport)>, [f64; 2], [f64; 4])
 {
 	use rayon::prelude::*;
 	let per: Vec<((Row, RivalProbeReport), [f64; 2], [f64; 4])> = units
@@ -407,7 +488,9 @@ fn fly_track_fail(units: &[Unit], use_est: bool, make: &(dyn Fn() -> RivalProbe 
 		.map(|u| {
 			let mut p = make();
 			let mut f = crate::track_fail::TrackFailAcc::new(crate::track_fail::TRACK_FAIL_M);
-			let r = u.score_full(use_est, Tweak::default(), Some(&mut p), &None, None, Some(&mut f));
+			let mut tr = u.new_trace();
+			let r = u.score_full(use_est, Tweak::default(), Some(&mut p), &None, None, Some(&mut f), tr.as_mut());
+			u.write_trace(row, tr);
 			((r, p.report()), f.flat(), f.lit_flat())
 		})
 		.collect();
@@ -714,7 +797,7 @@ fn test_units_rival_rows_rescore_f32_lineage()
 	let mut arms = Vec::new();
 	for (row, name, use_est, make, old) in rows.iter()
 	{
-		let (per_unit, lost, lit) = fly_track_fail(&units, *use_est, *make);
+		let (per_unit, lost, lit) = fly_track_fail(&units, row, *use_est, *make);
 		let a = Arm { name: format!("{row} {name}"), per_unit };
 		// CTRL-110: track-fail = the uniform TEST verdict (track_fail.rs) — printed AFTER `fails a/b` so the
 		// rowb.py regex (stable .. fails) is unchanged; rowb_long.py reads it with its own pattern.
@@ -763,7 +846,9 @@ fn test_units_rival_rows_track()
 					{
 						tw.stress = Some(crate::stress_opts::StressKwargs { model_motor_lag_s: Some(crate::ctrl101_track_probe::CTRL88_TUNED.0 as f32), ..u.stress_kw() });
 					}
-					u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s), None);
+					let mut tr = u.new_trace();
+					u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s), None, tr.as_mut());
+					u.write_trace(row, tr);
 					s
 				})
 				.collect()
@@ -992,7 +1077,7 @@ impl Unit
 	{
 		let mut f = self.f.clone();
 		f.insert(key.to_string(), vec![v]);
-		Unit { seed: self.seed, dist_seed: self.dist_seed, f }
+		Unit { seed: self.seed, dist_seed: self.dist_seed, f, path: self.path.clone() }
 	}
 }
 
