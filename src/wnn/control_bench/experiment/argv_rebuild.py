@@ -32,7 +32,8 @@ SAVE_FLAGS = ("--save-stage-checkpoints", "--save-winner")
 # recalc only (13/11/2026, S5p substitute test): the run's OWN stage-select flags are dropped so the re-pick rule's
 # flags are the only selection setting. Runs flown with rule P (block 8) carry them; the 30 block-4/5 runs carry none,
 # so for those this is a no-op (verified 13/11: 30/30 argv lines have neither flag).
-SELECT_FLAGS = ("--val-units", "--select-tail")
+# --stage-select-dedupe (CTRL-118, 05/12/2026) is a stage-select flag too: no flown run carries it.
+SELECT_FLAGS = ("--val-units", "--select-tail", "--stage-select-dedupe")
 
 
 def argv_tokens(path):
