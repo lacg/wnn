@@ -1,0 +1,55 @@
+# CTRL-116 #1: TRPL2H5 = the adopted tracking base TRPL2 (TRL2 + --alt-integral pi) with a 5 s horizon.
+# Approved by Luiz 05/12/2026 ~00:30 EST (Plane CTRL-116; the analysis is on CTRL-109's follow-up).
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl116.toml [--dry-run | --gate]
+# 'C116Q' lines in ctrl48/runs.log.
+#
+# Hypothesis: 59-89% of the T=3.5 losses happen after 2 s of figure, and DAgger rollouts, the fitness folds and VAL
+# all stop at 2 s (--steps 2000), so nothing trains or selects on them. Training + selecting on 5 s episodes should
+# cut the lap-1/2 lateral losses at T=3.5 (and T=5.5). Paired vs TRPL2 sN (same seed), judged on the whole vector.
+#
+# Parent TRPL2: s1-s2 flew on ABI 83, s3 on ABI 84 behind CTRL-109's passed lineage gate (logs/controller/ctrl109/
+# lineage_gate.json, tree b0e987af). These runs fly on ABI 84 with src/wnn/control pinned to that same tree.
+
+[experiment]
+story = "CTRL-116"
+log_tag = "C116Q"
+prereg = "Plane CTRL-116"
+abi = 84
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16          # TRPL2 peak RSS 5.9-6.7 GB at 2000 steps; trajectory memory ~linear in --steps (x2.5)
+est_hours = 2.5       # TRPL2 walls 71-91 min at 2000 steps; the CTRL-102 h10 hover runs took 256-346 min
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2"
+
+[lineage]
+parent_abi = 84
+mode = "tree"
+tree = "b0e987aff7170d94afed533b677a2f5670318db0"
+
+[[arm]]
+id = "trpl2h5"
+registry_arm = "l2bnmp_mocap_trpl2h5"
+what = "TRPL2H5 = TRPL2 with --steps 5000: does training + selecting on 5 s horizons cut the lap-1/2 lateral losses at T=3.5"
+replace = [["--steps", "5000"]]
+allow_ec = ["steps_per_episode"]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--track-T-dist fastmix:0.3:3.5:4.5 ",
+	"--alt-integral pi",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]
