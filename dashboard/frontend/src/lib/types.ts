@@ -64,6 +64,8 @@ export interface Flow
 	seed_checkpoint_id: number | null
 	pid: number | null
 	status_message: string | null
+	/** Rows in the experiments table (GET /api/flows list only) */
+	experiment_count?: number
 }
 
 // Flow-level configuration (normalized: experiments stored in experiments table, not here)
@@ -589,6 +591,8 @@ export interface ControllerFlowParams
 	end_note?: string
 	arms?: ControllerArm[]
 	controller_spec?: Record<string, unknown>
+	/** The experiment's status as runs.log reads it ('running' while a run flies); flow.status stays terminal */
+	log_status?: FlowStatus
 }
 
 /** experiments.params for a controller run row. */
@@ -601,6 +605,10 @@ export interface ControllerRunParams
 	abi?: number | null
 	what?: string
 	attempt?: number
+	/** 'run' (START) or 'recalc' (a RECALC-START re-pick) */
+	kind?: string
+	/** a runs.log VOID line voided this attempt (status 'cancelled', the VOID line as status_message) */
+	void?: boolean
 }
 
 /** experiments.extra_metrics for a controller run row (END-line fields). */

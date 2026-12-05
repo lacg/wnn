@@ -153,6 +153,9 @@ pub struct Flow
 	/// Resume clears this flag and flips status back to 'queued'.
 	#[serde(default)]
 	pub pause_requested: i64,
+	/// Rows in the experiments table for this flow (GET /api/flows list only; experiments are not in config_json)
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub experiment_count: Option<i64>,
 }
 
 /// Flow configuration - flow-level settings only

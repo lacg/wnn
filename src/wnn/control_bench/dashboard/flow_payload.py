@@ -37,33 +37,53 @@ def _void_out(paths: BenchPaths, tag: str) -> bool:
 
 
 def run_status(run: RunAttempt, last: bool, paths: BenchPaths) -> tuple:
-	"""(experiment status, status message) of one attempt."""
+	"""(experiment status, status message) of one attempt. A VOID line wins over its rc (a voided attempt is void,
+	not failed); the run rows show 'cancelled' as void."""
+	end = "RECALC-END" if run.kind == "recalc" else "END"
+	if run.void:
+		return "cancelled", run.void
 	if run.rc == 0:
-		return "completed", "END rc=0"
+		return "completed", "%s rc=0" % end
 	if run.rc is not None:
-		return "failed", "END rc=%d" % run.rc
+		return "failed", "%s rc=%d" % (end, run.rc)
 	if not last:
 		return "cancelled", "voided: the run tag was started again later"
+	return _open_status(run, paths)
+
+
+def _open_status(run: RunAttempt, paths: BenchPaths) -> tuple:
+	"""The latest attempt without an END: flying while its .out is fresh (the .out.void of an EARLIER attempt of the same
+	tag says nothing about this one), else voided / stopped."""
 	out = paths.run_out(run.tag)
+	if out.exists() and time.time() - out.stat().st_mtime < FLYING_FRESH_S:
+		return "running", "flying (no END yet; .out written in the last 30 min)"
 	if _void_out(paths, run.tag) or not out.exists():
 		return "cancelled", "no END: voided / stopped"
-	if time.time() - out.stat().st_mtime < FLYING_FRESH_S:
-		return "running", "flying (no END yet; .out written in the last 30 min)"
 	return "cancelled", "no END and a stale .out: stopped"
+
+
+def scoring_doc(run: RunAttempt):
+	"""The run's --score-run lines (TRACK / ALLIN / PROBE / SAT .. SCORE-RUN-END) as a text document, else None."""
+	if not run.scoring:
+		return None
+	return {"kind": "scoring", "blocks": [{"type": "text", "text": "%s  %s" % (ts, t.split(" ", 1)[1])} for ts, t in run.scoring]}
 
 
 def run_row(run: RunAttempt, last: bool, gens: bool, paths: BenchPaths) -> dict:
 	status, msg = run_status(run, last, paths)
 	text = paths.run_out(run.tag).read_text(errors="replace") if last and gens and paths.run_out(run.tag).exists() else ""
 	stage = out_tail.stage_table_doc(text) if text else None
+	scoring = scoring_doc(run)
+	reports = [{"kind": "stage_table", "json": stage}] if stage else []
+	reports += [{"kind": "scoring", "json": scoring}] if scoring else []
 	return {"name": "%s s%d%s" % (run.arm, run.seed, " #%d" % run.attempt if run.attempt > 1 else ""),
 		"experiment_type": "controller_run", "status": status, "started_at": run.started, "ended_at": run.ended or None,
 		"status_message": msg, "best_accuracy": run.metrics.get("stable"),
 		"params": {"tag": run.tag, "arm": run.arm, "seed": run.seed, "log_tag": run.log_tag, "abi": run.abi, "what": run.what,
-			"attempt": run.attempt, "base_seed": run.base_seed},
+			"attempt": run.attempt, "base_seed": run.base_seed, "kind": run.kind, "void": bool(run.void)},
 		"extra_metrics": {**run.metrics, "rc": run.rc} if run.rc is not None else None,
 		"iterations": out_tail.iterations(text, run.started) if text else [],
-		"reports": [{"kind": "stage_table", "json": stage}] if stage else []}
+		"reports": reports}
 
 
 def arms_of(h: TagHistory, spec: dict) -> list:
@@ -96,11 +116,21 @@ def table_reports(h: TagHistory, arms: list, parent: str, paths: BenchPaths) -> 
 	return out
 
 
-def flow_status(h: TagHistory, rows: list) -> str:
-	if h.stopped():
+def log_status(h: TagHistory, rows: list) -> str:
+	"""The experiment's status as runs.log reads it: running while a run flies; voided attempts never decide it."""
+	live = [r for r in rows if not r["params"]["void"]]
+	if h.stopped() or (rows and not live):
 		return "cancelled"
-	done = [r for r in rows if r["status"] in ("completed", "running")]
-	return "completed" if done or not rows else "failed"
+	if any(r["status"] == "running" for r in live):
+		return "running"
+	return "completed" if not live or any(r["status"] == "completed" for r in live) else "failed"
+
+
+def flow_status(log: str) -> str:
+	"""The STORED flow status is terminal (POST /api/flows/import refuses others): a flows row reading 'running' would be
+	re-queued by the stale-flow reapers and block worker_swap.py's idle check. A flying experiment is stored 'completed'
+	and the dashboard shows params.log_status."""
+	return "completed" if log == "running" else log
 
 
 def status_message(rows: list) -> str:
@@ -110,15 +140,24 @@ def status_message(rows: list) -> str:
 		len(rows), n["completed"], n["failed"], n["cancelled"], n["running"])
 
 
+def end_note(h: TagHistory, exp: dict) -> str:
+	"""The label of the flow's END numbers: a re-pick's when every END is a re-pick's TEST read (C121Q), else the
+	spec's, else the first run's."""
+	done = [r for r in h.runs if r.rc == 0]
+	if done and all(r.kind == "recalc" for r in done):
+		return done[0].metrics["end_note"]
+	notes = [r.metrics.get("end_note") for r in h.runs if r.metrics.get("end_note")]
+	return exp.get("end_note") or (notes[0] if notes else "")
+
+
 def flow_params(h: TagHistory, spec_entry, arms: list) -> dict:
 	spec_path, spec = spec_entry or ("", None)
 	exp = (spec or {}).get("experiment", {})
 	prereg = exp.get("prereg") or next((m.group(1) for _, t in h.lines for m in [PREREG.search(t)] if m), "")
 	abis = [r.abi for r in h.runs]
-	notes = [r.metrics.get("end_note") for r in h.runs if r.metrics.get("end_note")]
 	return {"import_key": h.log_tag, "log_tag": h.log_tag, "story": exp.get("story") or h.story, "prereg": prereg,
 		"parent_arm": (spec or {}).get("parent", {}).get("arm", ""), "abi": exp.get("abi") or max(set(abis), key=abis.count),
-		"seeds": sorted({r.seed for r in h.runs}), "end_note": exp.get("end_note") or (notes[0] if notes else ""),
+		"seeds": sorted({r.seed for r in h.runs}), "end_note": end_note(h, exp),
 		"arms": arms, "spec_path": spec_path, **({"controller_spec": spec} if spec else {})}
 
 
@@ -128,11 +167,11 @@ def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: Be
 	arms = arms_of(h, spec)
 	final = {r.tag: r for r in h.runs}
 	rows = [run_row(r, final[r.tag] is r, gens, paths) for r in h.runs]
-	params = flow_params(h, spec_entry, arms)
+	params = {**flow_params(h, spec_entry, arms), "log_status": log_status(h, rows)}
 	reports = [{"kind": "runs_log", "json": {"lines": [{"ts": ts, "text": t} for ts, t in h.lines]}}]
 	reports += table_reports(h, arms, params["parent_arm"], paths) if tables else []
 	name = "%s %s" % (params["story"], h.log_tag) if params["story"] else h.log_tag
 	return {"name": name, "description": "controller experiment imported from ctrl48/runs.log (log tag %s)" % h.log_tag,
-		"config": {"template": "controller-import", "params": params}, "status": flow_status(h, rows),
+		"config": {"template": "controller-import", "params": params}, "status": flow_status(params["log_status"]),
 		"created_at": h.lines[0][0], "started_at": h.runs[0].started if h.runs else None, "completed_at": h.lines[-1][0],
 		"status_message": status_message(rows), "experiments": rows, "reports": reports}

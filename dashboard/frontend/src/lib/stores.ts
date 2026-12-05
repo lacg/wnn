@@ -37,6 +37,19 @@ export const latestHealthCheck = writable<HealthCheck | null>(null)
 // Flow and checkpoint stores
 export const flows = writable<Flow[]>([])
 export const currentFlow = writable<Flow | null>(null)
+
+/**
+ * The flow list with `flow` swapped in (appended when absent and `append`). A WS
+ * flow event carries no experiment_count (only GET /api/flows counts the
+ * experiments table), so the listed count survives the swap.
+ */
+function putFlow(list: Flow[], flow: Flow, append: boolean): Flow[]
+{
+	const existing = list.find((x) => x.id === flow.id)
+	if (!existing) return append ? [...list, flow] : list
+	const merged = { ...flow, experiment_count: flow.experiment_count ?? existing.experiment_count }
+	return list.map((x) => (x.id === flow.id ? merged : x))
+}
 export const checkpoints = writable<Checkpoint[]>([])
 
 // Gating run updates (for real-time notifications)
@@ -449,15 +462,7 @@ function handleWsMessage(msg: WsMessage)
 		case 'FlowStarted':
 		{
 			const flow = msg.data
-			flows.update((f) =>
-			{
-				const existing = f.find((x) => x.id === flow.id)
-				if (existing)
-				{
-					return f.map((x) => (x.id === flow.id ? flow : x))
-				}
-				return [...f, flow]
-			})
+			flows.update((f) => putFlow(f, flow, true))
 			currentFlow.set(flow)
 			console.log('Flow started:', flow.name)
 			break
@@ -466,9 +471,7 @@ function handleWsMessage(msg: WsMessage)
 		case 'FlowCompleted':
 		{
 			const flow = msg.data
-			flows.update((f) =>
-				f.map((x) => (x.id === flow.id ? flow : x))
-			)
+			flows.update((f) => putFlow(f, flow, false))
 			if (flow.id === get(currentFlow)?.id)
 			{
 				currentFlow.set(flow)
@@ -480,9 +483,7 @@ function handleWsMessage(msg: WsMessage)
 		case 'FlowFailed':
 		{
 			const { flow, error } = msg.data
-			flows.update((f) =>
-				f.map((x) => (x.id === flow.id ? flow : x))
-			)
+			flows.update((f) => putFlow(f, flow, false))
 			console.error('Flow failed:', flow.name, error)
 			break
 		}
@@ -490,15 +491,7 @@ function handleWsMessage(msg: WsMessage)
 		case 'FlowQueued':
 		{
 			const flow = msg.data
-			flows.update((f) =>
-			{
-				const existing = f.find((x) => x.id === flow.id)
-				if (existing)
-				{
-					return f.map((x) => (x.id === flow.id ? flow : x))
-				}
-				return [...f, flow]
-			})
+			flows.update((f) => putFlow(f, flow, true))
 			currentFlow.set(flow)
 			console.log('Flow queued:', flow.name)
 			break
@@ -507,9 +500,7 @@ function handleWsMessage(msg: WsMessage)
 		case 'FlowCancelled':
 		{
 			const flow = msg.data
-			flows.update((f) =>
-				f.map((x) => (x.id === flow.id ? flow : x))
-			)
+			flows.update((f) => putFlow(f, flow, false))
 			if (get(currentFlow)?.id === flow.id)
 			{
 				currentFlow.set(flow)

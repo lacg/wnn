@@ -6,13 +6,16 @@
 	import { getStatusColor } from '$lib/statusColors'
 	import { page } from '$app/stores'
 	import { makeLatestGuard } from '$lib/api'
+	import { displayStatus } from '$lib/controller'
 
-	// Helper: get experiments count safely (handles {} stored instead of [])
-	function getExperimentsCount(flow: Flow): number
+	// Rows in the experiments table (GET /api/flows counts them; the normalized
+	// schema keeps no experiments in config). Legacy inline config experiments
+	// only when the list gave no count.
+	function getExperimentsCount(flow: Flow): number | string
 	{
+		if (typeof flow?.experiment_count === 'number') return flow.experiment_count
 		const exps = flow?.config?.experiments
-		if (Array.isArray(exps)) return exps.length
-		return 0
+		return Array.isArray(exps) ? exps.length : '-'
 	}
 
 	let loading = true
@@ -128,7 +131,7 @@
 	{
 		// WebSocket events can add flows of another architecture to the store
 		if (archFilter !== 'all' && f.config?.params?.architecture_type !== archFilter) return false
-		if (statusFilter !== 'all' && f.status !== statusFilter) return false
+		if (statusFilter !== 'all' && displayStatus(f) !== statusFilter) return false
 		if (searchQuery.trim())
 		{
 			const q = searchQuery.toLowerCase()
@@ -143,7 +146,8 @@
 	// Status counts for filter badges
 	$: statusCounts = $flows.reduce((acc: Record<string, number>, f) =>
 	{
-		acc[f.status] = (acc[f.status] || 0) + 1
+		const s = displayStatus(f)
+		acc[s] = (acc[s] || 0) + 1
 		return acc
 	}, {} as Record<string, number>)
 </script>
@@ -220,8 +224,8 @@
 					<div class="flow-header">
 						<h3 class="flow-name">{flow.name}</h3>
 						<div class="flow-header-actions">
-							<span class="status-badge" style="background: {getStatusColor(flow.status)}">
-								{flow.status}
+							<span class="status-badge" style="background: {getStatusColor(displayStatus(flow))}">
+								{displayStatus(flow)}
 							</span>
 							<button
 								class="btn-delete"

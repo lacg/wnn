@@ -14,6 +14,7 @@ import type {
 	Experiment,
 	Flow,
 	FlowReport,
+	FlowStatus,
 } from '$lib/types'
 
 export function isControllerFlow(flow: Flow | null): boolean
@@ -24,6 +25,17 @@ export function isControllerFlow(flow: Flow | null): boolean
 export function controllerParams(flow: Flow): ControllerFlowParams
 {
 	return (flow.config?.params ?? { architecture_type: 'controller' }) as ControllerFlowParams
+}
+
+/**
+ * The status to show: an imported controller flow is stored terminal (the stale-flow
+ * reapers and worker_swap.py's idle check read flows.status = 'running' as IDS work),
+ * so it shows runs.log's reading (params.log_status, 'running' while a run flies).
+ */
+export function displayStatus(flow: Flow): FlowStatus
+{
+	const p = flow.config?.params
+	return (isControllerFlow(flow) && p?.imported && p?.log_status) ? p.log_status : flow.status
 }
 
 export function runParams(exp: Experiment): ControllerRunParams
