@@ -261,7 +261,10 @@ def _select(pg, mode: str):
 	entries = [(n, None, res(n)) for n in ("GRID", "NEURONS", "MEMORY")]
 	holdouts = {n: SimpleNamespace(acc=0.99, mean_attitude_error_deg=1.0) for n in ("GRID", "NEURONS", "MEMORY")}
 	pg._heldout_row_str = lambda _ho: ""
-	return pg._select_headline_stage(args, None, SimpleNamespace(val=7000, train=1), entries, holdouts)
+	# `test` is part of the seed-set contract since --val-units (val units checked disjoint
+	# from the train AND test seeds, wnn.control.val_units); this fixture predated it.
+	return pg._select_headline_stage(args, None, SimpleNamespace(val=7000, train=1, test=11), entries,
+	                                 holdouts)
 
 
 if __name__ == "__main__":
