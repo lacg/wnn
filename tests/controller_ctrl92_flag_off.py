@@ -1,13 +1,13 @@
 """CTRL-92 (ABI 72): the PRIVILEGED DAgger teacher — the cf21 FLAG-OFF pin vs the PREVIOUS build (ABI 70, the
 installed wheel) on the flown l2bnm recipe (the CTRL-86 harness: G+T / l2b argv + --anchor-mass nominal, the same
 shrink, the same dump), plus the flag plumbing through the wheel:
-  previous: $CTRL92_BASE_PYTHONPATH (the previous src tree; its wheel = the venv's installed one);
-            $CTRL92_BASE_ABI pins which ABI that must be (optional; else any ABI below this tree's);
-  this:     this tree with its own (built, NOT installed) wheel first on PYTHONPATH.
+  previous: BASE_COMMIT (the parent of 43423818, CTRL-92 / ABI 72) on its own ABI-70 wheel; unless
+            $CTRL92_BASE_PYTHONPATH is set it is provisioned by tests/_base_tree.py;
+  this:     $CTRL92_NEW_PYTHONPATH (default <repo>/src on the installed wheel).
 
   1. flag off == the previous build: feature names, fitted thresholds, calibration token, resolved ctbr, every
-     parsed argument (minus the two new keys, which must resolve to False), provenance, 40 steps of features, the
-     Lamarckian write-back digest after one short DAgger and the GA-search scorer rows (default device).
+     parsed argument the two trees share (tests/_base_tree.assert_flag_off_equal; the two new keys must resolve to False), provenance, 40 steps of features, the
+     Lamarckian write-back digest after one short DAgger and the GA-search scorer rows (default device: Metal, pinned in the child).
   2. --teacher-privileged moves only what the mpcof TEACHER touches (the DAgger labels -> the train digest); the
      student's names / features / ctbr and the PID-flown calibration thresholds stay; the genome it trains scores
      the same on CPU and Metal (the student is unchanged; the teacher never runs on Metal). --teacher-drop-infeasible on the l2b training plant (every episode
@@ -15,8 +15,7 @@ shrink, the same dump), plus the flag plumbing through the wheel:
   3. registry: KNOWN_PARAMS + flow-adapter refusal, provenance teacher_priv= (absent off), the wheel's
      RewardGatedConfigPacked / score_classical_baseline accept and refuse the new kwargs.
 
-Run: CTRL92_BASE_PYTHONPATH=/tmp/ctrl92_base/src \\
-     PYTHONPATH=/tmp/ctrl92_site:src python tests/controller_ctrl92_flag_off.py
+Run: PYTHONPATH=src python tests/controller_ctrl92_flag_off.py   (or python -m pytest tests/<this file>)
 """
 
 from __future__ import annotations
@@ -28,11 +27,16 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import controller_ctrl86_flag_off as H  # noqa: E402  the CTRL-86 harness (argv, shrink, dump)
+from _base_tree import assert_flag_off_equal, base_pythonpath  # noqa: E402
 from controller_ctrl89_flag_off import previous_build_pair  # noqa: E402
 
 L2BNM = ["--anchor-mass", "nominal"]
 VARIANTS = {"off": L2BNM, "priv": L2BNM + ["--teacher-privileged"],
             "drop": L2BNM + ["--teacher-privileged", "--teacher-drop-infeasible"]}
+# The previous build: the parent of 43423818 (CTRL-92: privileged DAgger teacher, controller ABI 72).
+BASE_COMMIT = "50565a8a"
+BASE_ABI = 70
+# Arguments whose resolution the dump reports in `_new`.
 NEW_KEYS = ("anchor_mass", "train_motor_asym_mag", "train_motor_lag_range", "train_inertia_jitter", "train_latency_range",
             "train_mass_jitter", "train_noise_scale", "train_motor_asym_range",
             "teacher_privileged", "teacher_drop_infeasible")  # + the ABI-72 keys
@@ -55,9 +59,9 @@ def dump(variant: str) -> dict:
 
 
 def _dump_in(pythonpath: str, variant: str, cpu: bool = False) -> dict:
-	env = dict(os.environ, PYTHONPATH=pythonpath)
-	if cpu:
-		env["WNN_CONTROLLER_GPU_EVAL"] = "0"
+	# The device is pinned, never inherited: a module imported earlier in a pytest session may have set
+	# WNN_CONTROLLER_GPU_EVAL=0 for the whole session (the GPU-vs-CPU checks would then compare CPU with CPU).
+	env = dict(os.environ, PYTHONPATH=pythonpath, WNN_CONTROLLER_GPU_EVAL="0" if cpu else "1")
 	r = subprocess.run([sys.executable, os.path.abspath(__file__), "--dump", variant], env=env,
 	                   capture_output=True, text=True, cwd="/tmp")
 	if r.returncode != 0:
@@ -65,28 +69,28 @@ def _dump_in(pythonpath: str, variant: str, cpu: bool = False) -> dict:
 	return json.loads(r.stdout.strip().splitlines()[-1])
 
 
-def test_flag_off_is_previous_build() -> dict:
-	base_pp = os.environ.get("CTRL92_BASE_PYTHONPATH")
-	if not base_pp:
-		raise SystemExit("set CTRL92_BASE_PYTHONPATH to the previous build's src tree (its wheel = the venv's)")
-	new_pp = os.environ.get("PYTHONPATH", H._here())
-	old, new = _dump_in(base_pp, "off"), _dump_in(new_pp, "off")
+def _new_pythonpath() -> str:
+	return os.environ.get("CTRL92_NEW_PYTHONPATH", H._here())
+
+
+def test_flag_off_is_previous_build():
+	base_pp = base_pythonpath("CTRL92_BASE_PYTHONPATH", BASE_COMMIT)
+	old, new = _dump_in(base_pp, "off"), _dump_in(_new_pythonpath(), "off")
 	o, n = previous_build_pair(old, new, "CTRL92_BASE_ABI")
-	for key in old:
-		if not key.startswith("_"):
-			assert old[key] == new[key], f"off: {key} moved between ABI {o} and ABI {n}"
+	assert o == BASE_ABI or os.environ.get("CTRL92_BASE_PYTHONPATH"), (o, BASE_ABI)
+	assert set(old) == set(new)
+	assert_flag_off_equal(old, new, f"off: ABI {o} vs this tree (ABI {n})")
 	assert new["_priv"] == "(False, False)", new["_priv"]
 	assert new["_new"] == {"teacher_privileged": "False", "teacher_drop_infeasible": "False"}, new["_new"]
 	print(f"✓ flag off (l2bnm) == ABI {o} (this tree ABI {n}): names ({len(new['names'])}), thresholds "
 	      f"({len(new['thresholds'])}), token, ctbr, args ({len(new['args'])}), provenance, features "
 	      f"({len(new['features'])} steps), train digest {new['train_digest']}, scorer rows "
 	      f"{new['scorer_rows'][0]['mean_attitude_error_deg']}; both new flags False")
-	return new
 
 
-def test_privileged_moves_the_teacher_only(off: dict):
-	pp = os.environ.get("PYTHONPATH", H._here())
-	gpu, cpu = _dump_in(pp, "priv"), _dump_in(pp, "priv", cpu=True)
+def test_privileged_moves_the_teacher_only():
+	pp = _new_pythonpath()
+	off, gpu, cpu = _dump_in(pp, "off"), _dump_in(pp, "priv"), _dump_in(pp, "priv", cpu=True)
 	# The calibration sampler flies the PID reference (no privileged law): the thresholds stay.
 	for key in ("names", "token", "ctbr", "features", "thresholds"):
 		assert gpu[key] == off[key], f"--teacher-privileged moved {key} (student / PID-flown calibration)"
@@ -152,6 +156,6 @@ if __name__ == "__main__":
 		print(json.dumps(d))
 		sys.exit(0)
 	test_registry_provenance_wheel()
-	off = test_flag_off_is_previous_build()
-	test_privileged_moves_the_teacher_only(off)
+	test_flag_off_is_previous_build()
+	test_privileged_moves_the_teacher_only()
 	print("\nCTRL-92: cf21 flag-off pin vs the previous build + privileged-teacher plumbing passed.")
