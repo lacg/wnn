@@ -225,6 +225,7 @@ def _wire_cancel(strat, args, stage_num: int, stage_name: str) -> None:
 		"rg_tilt_deg":   list(_rg_tilts(args)),
 		"steps":         args.steps,
 		"eval_episodes": args.eval_episodes,
+		**ga_dedupe_meta(args),     # CTRL-120: stamped only when on
 	}
 	budget = getattr(args, "checkpoint_target_loss_seconds", None)
 	max_int = getattr(args, "checkpoint_max_interval", 10)
@@ -347,6 +348,9 @@ from wnn.control.refine_config import (mid_armed_from_args, refine_config_from_a
 from wnn.control.select_tail import (SELECT_TAIL_MODES, genome0_rows, new_episode_sink,
                                      select_tail_token, tail_cell, tail_footer, tail_rank_winner,
                                      tail_value, validate_select_tail)
+from wnn.control.ga_dedupe_population import (GA_DEDUPE_POPULATION_MODES, ga_dedupe_meta,
+                                              ga_dedupe_population_on, ga_dedupe_token,
+                                              validate_ga_dedupe_population)
 from wnn.control.stage_select_dedupe import (STAGE_SELECT_DEDUPE_MODES, dedupe_footer,
                                              dedupe_stage_candidates, dedupe_token, twin_rows,
                                              validate_stage_select_dedupe)
@@ -843,6 +847,8 @@ def _build_ga_config(args, gens: int, patience: int, mutation_rate=None):
 	# create_random_genome (applies to BOTH arch and memory stages — the memory
 	# strategy's create_random_genome makes fresh random cell-genomes).
 	gacfg.immigrant_fraction = args.immigrants
+	# CTRL-120: one copy per genome fingerprint in every carried population (off = legacy).
+	gacfg.dedupe_population = ga_dedupe_population_on(args)
 	return gacfg
 
 
@@ -2278,7 +2284,23 @@ def _recalc_headline(args, ec: EpisodeConfig) -> None:
 	# run's log and are unchanged by re-selection. The selector scores the genome
 	# it picks on the test seeds itself, so the headline triple is still the
 	# selected genome's own number.
-	_recalc_summary(args, _select_headline_stage(args, ec, seeds, entries, {}))
+	headline = _select_headline_stage(args, ec, seeds, entries, {})
+	_recalc_summary(args, headline)
+	_recalc_save_pick(args, headline)
+
+
+def _recalc_save_pick(args, headline) -> None:
+	"""--save-winner with --recalc-headline (CTRL-121, 05/12/2026): persist the RE-PICKED genome exactly as a live
+	run's --save-winner persists its headline (best_genome = pop[0] = the pick, the pick's stage top-K behind it,
+	under the pick's own spec), so a re-pick is a scorable controller of its own. Unset = nothing is written (the
+	historical report-only recalc). An arch-only pick was trained in place on the train seed by the selector."""
+	if getattr(args, "save_winner", None) is None:
+		return
+	if headline is None:
+		raise SystemExit("--recalc-headline --save-winner: no headline was picked, nothing to save")
+	print(f"\n[save-winner] best_genome = pop[0] = the RE-PICKED headline genome {headline.key}")
+	_save_winner(args.save_winner, args, headline.spec, headline.genome, headline.population, None,
+	             headline_key=headline.key)
 
 
 def _recalc_summary(args, headline) -> None:
@@ -4239,6 +4261,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "Selection only: GA-search fitness (randomised TRAIN fold), the trainer and "
 	                     "the in-run TEST blocks are unchanged (they keep --track-eval-T). Needs "
 	                     "--track fig8. Unset (default) = VAL flies --track-eval-T, unchanged.")
+	# CTRL-120 (05/12/2026, wnn.ram.strategies.connectivity.population_dedupe): search.
+	ap.add_argument("--ga-dedupe-population", choices=GA_DEDUPE_POPULATION_MODES, default="off",
+	                help="GA stages: on = the carried population never holds two genomes with "
+	                     "the same genome.fingerprint() (shape + connectivity + cells digest). "
+	                     "The mu+lambda pool is deduped AFTER evaluation (Lamarckian write-back "
+	                     "re-stamps cells) and BEFORE ranking, keeping the first copy (elites "
+	                     "lead the pool); a pool left shorter than --pop is refilled with fresh "
+	                     "evaluated offspring. off (default) = the legacy loop, where an "
+	                     "offspring equal to an elite (or to another offspring after write-back) "
+	                     "survives truncation as a second copy.")
 	ap.add_argument("--val-units", type=int, default=DEFAULT_VAL_UNITS, metavar="N",
 	                help="Stage-select val units per candidate (x --test-episodes each). Unit i "
 	                     "= seeds.val + i, asserted disjoint from the test units and the "
@@ -4251,7 +4283,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "original run (they define the episodes, the seeds and the scoring); "
 	                     "nothing is trained and nothing is written. Added 17/08/2026 to "
 	                     "re-headline runs flown while CONNECTIONS/BITS were excluded from "
-	                     "the candidate pool, without re-flying a 4 h search.")
+	                     "the candidate pool, without re-flying a 4 h search. With --save-winner "
+	                     "(CTRL-121) the re-picked genome is saved like a live headline.")
 	ap.add_argument("--fit-weight-steady", type=float, default=0.0,
 	                help="Weight on mean_steady_error_deg (mean attitude err over the last 20%% of steps) "
 	                     "in the harmonic-rank fitness. The I-pressure term: isolates the steady-state "
@@ -5231,6 +5264,7 @@ def main():
 	validate_select_tail(args)
 	validate_stage_select_dedupe(args)
 	validate_track_val_T(args)   # CTRL-121: selection only, needs --track fig8
+	validate_ga_dedupe_population(args)
 	validate_refine_args(args)   # CTRL-58 (after select-tail: --refine-select needs p99)
 	validate_val_units(args)
 	# CTRL-17 G4: one greppable line with the λ the DAgger gate + checkpoint rank on.
@@ -5380,7 +5414,8 @@ def main():
 	                         train_jitter=train_jitter_token(ec),
 	                         train_plant=train_plant_token(ec),
 	                         teacher_priv=teacher_priv_token(ec),
-	                         track=track_token(args, ec)).line())
+	                         track=track_token(args, ec),
+	                         ga_dedupe=ga_dedupe_token(args)).line())
 	if ec.teacher_privileged:
 		print(f"[TEACHER-PRIV] DAgger teacher = PRIVILEGED mpcof ({teacher_priv_token(ec)}): true per-episode plant "
 		      "(wear, mass, lag, inertia) + priority allocation roll/pitch > collective > yaw, training hosts only; "

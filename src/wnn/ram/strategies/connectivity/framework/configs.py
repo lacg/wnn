@@ -184,6 +184,10 @@ class GAConfig(OptimizationConfig):
 	# identical to the GA, so best-fitness-vs-evaluations curves are directly
 	# comparable at matched compute budget.
 	random_search: bool = False
+	# CTRL-120 (05/12/2026, connectivity/population_dedupe.py): the carried population
+	# never holds two genomes with the same fingerprint (pool deduped AFTER evaluation,
+	# before ranking; shortfall topped up with fresh offspring). False = legacy loop.
+	dedupe_population: bool = False
 
 
 @dataclass
