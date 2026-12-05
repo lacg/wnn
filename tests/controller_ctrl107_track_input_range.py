@@ -5,14 +5,18 @@ fitted in Python, evaluator._thresholds_from_samples, and crosses PyO3 only as t
     pair is exactly +-C, consecutive magnitudes share one ratio r = (B/C)^(1/h), the outermost is B/r < B
     (B = the overload point, the top of the last bin); an odd ladder adds one 0; refusals (bad spec, C >= B,
     unknown / duplicate group, a layout without the named rows);
-  * flag OFF is today's TR, measured across two source trees on the SAME wheel: for the flown TR s1 argv
+  * flag OFF is today's TR, measured across two source trees, each on its own wheel: for the flown TR s1 argv
     (below, save paths dropped) the fitted thresholds, the calibration token, the resolved ctbr dict and every
-    parsed argument are EQUAL between $CTRL107_BASE_PYTHONPATH (the pre-CTRL-107 tree) and this tree;
+    parsed argument are EQUAL between the pre-CTRL-107 tree on its ABI-82 wheel and this tree on the installed
+    wheel;
   * flag ON moves exactly the named rows (found BY NAME) to TrackInputRange.cuts; every other row's
     thresholds are byte-identical to flag OFF; the token gains ',track:<spec>';
   * the CLI refuses a group whose rows the run lacks; the registry knows the key, the adapter refuses it.
 
-Run: CTRL107_BASE_PYTHONPATH=<pre-CTRL-107 src> PYTHONPATH=src python tests/controller_ctrl107_track_input_range.py
+The pre-CTRL-107 tree is BASE_COMMIT (the parent of c69da8b3, CTRL-107 lever 1; controller ABI 82); unless
+$CTRL107_BASE_PYTHONPATH is set it is provisioned by tests/_base_tree.py (git archive + its own ABI-82 wheel).
+
+Run: PYTHONPATH=src python tests/controller_ctrl107_track_input_range.py   (or python -m pytest tests/<this file>)
 """
 
 from __future__ import annotations
@@ -27,6 +31,9 @@ import sys
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _base_tree import args_passed, assert_flag_off_equal, base_pythonpath  # noqa: E402
+
 # The flown TR s1 argv (logs/controller/ctrl48/C-S2-d_wposx2_a78_..._l2bnmp_mocap_tr_full_s1.out, deduped by
 # wnn.control_bench.experiment.argv_rebuild), save paths dropped.
 TR_ARGV = "--levels 16 --lamarckian --max-cells-strict --conns-gens 5 --conns-patience 3 --memory-gens 120 --memory-patience 2 --pop 50 --num-eval-folds 5 --check-interval 2 --magnitude-aware-patience --eval-episodes 100 --memory-eval-episodes 200 --steps 2000 --tilt 5.0 --fit-aggregation zscore --zrank-clamp 3.0 --gate-stable 0.70 --gate-err 8.0 --delta-gamma 1.0 --grid-bits 24 --grid-output-neurons 256 --test-episodes 100 --holdout-pop-sample 8 --runs 1 --memory-mode BINARY --airframe cf21_brushless --disturbance L4C --teacher mpcof --obs-peraxis-p --obs-peraxis-i --no-obs-peraxis-yaw --obs-yaw-err --obs-yaw-err-i --obs-collective-cmd --obs-alt-err --obs-vz --translation --reward-lambda-alt 0 --grid-state-neurons 0 --max-state-neurons 0 --skip-stages connections,bits --max-output-neurons 512 --max-cells 1000000000 --teacher-hover derived --xy-offset 0.5 --obs-pos-err-xy --obs-vel-xy --att-err-ref tilt --neurons-gens 15 --neurons-patience 3 --eval-mem-budget auto --rotor-drag 0.78 --motor-lag-s 0.20 --output-mode ctbr --action-repeat 10 --ctbr-delta-law --delta-leak 0.7 --delta-max 0.6 --rg-gate off --fit-weight-err-sq 0.2557 --fit-weight-stable 0.2045 --fit-weight-steady 0.3580 --fit-weight-pos 0.1818 --receptive-fields axis --rf-cross 0.2 --calib-episodes 200 --drop-constant-features --test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 --base-seed 31337001 --obs-att-bias-pred --write-rule vote --vote-share 0.1 --val-units 20 --select-tail p99 --yaw-centred-ladder dense --yaw-integral-leak 0.9995 --obs-tilt-ref-err --zrank-pos-floor auto --obs-yaw-from-att-est --delta-max-yaw 0.5 --ctbr-gamma 1 2 2 3 --gyro-z-ladder dense --gyro-xy-ladder dense_hold --anchor-mass nominal --teacher-privileged --teacher-drop-infeasible --pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07 --track fig8 --track-T-range 3.5 20 --track-hold-frac 0.25 --track-ramp-frac 0.25 --track-ramp-s 1.0 --track-rotate --track-lead-s 0.15 --track-max-tilt-deg 40 --track-crash-m 1.0 --track-teacher ff --track-eval-T 5.5 --track-test fig8:15,5.5,3.5 --track-laps 4 --obs-vel-err-xy --obs-acc-ref-xy"
@@ -34,6 +41,8 @@ TR_TOKEN = "eps:200,regime:flown,ladder:quantile,yaw:dense,tilt:dense,gyroz:dens
 SPEC = "ar=0.1:7,ev=0.01:2"
 ON_FLAG = ["--track-input-range", SPEC]
 TRACK_ROWS = ["ev_x", "ev_y", "ar_x", "ar_y"]
+# The pre-CTRL-107 tree: the parent of c69da8b3 (CTRL-107 lever 1: --track-input-range), controller ABI 82.
+BASE_COMMIT = "0c3e9d1d"
 NEW_KEYS = ("track_input_range",)   # absent from the pre-CTRL-107 tree's namespace
 # Later keys excluded ONLY at their default (off): a non-default value stays in the identity check.
 # CTRL-107 lever 2 (--track-T-dist, ABI 83): "loguniform" = off.
@@ -69,7 +78,7 @@ def dump(extra: list[str]) -> dict:
 	          and not (k in OFF_DEFAULT_KEYS and v == OFF_DEFAULT_KEYS[k])}
 	return {"thresholds": [repr(float(t)) for t in thr], "names": list(feature_names(spec)),
 	        "bpf": int(spec.bits_per_feature), "token": pg.calibration_from_args(args).token(),
-	        "ctbr": repr(sorted(args._ctbr.items())), "args": public, "_src": os.path.dirname(pg.__file__)}
+	        "ctbr": repr(sorted(args._ctbr.items())), "_passed": args_passed(pg.build_arg_parser(), shlex.split(TR_ARGV) + extra), "args": public, "_src": os.path.dirname(pg.__file__)}
 
 
 def _dump_in(pythonpath: str, extra: list[str]) -> dict:
@@ -168,9 +177,9 @@ def test_registry_and_adapter_refusal():
 	print("✓ registry knows controller_track_input_range; the dashboard adapter refuses it (phased_ga-only)")
 
 
-def test_flag_on_moves_track_rows_only(off: dict):
+def test_flag_on_moves_track_rows_only():
 	from wnn.control.track_input_range import TrackInputRange as T
-	on = _dump_in(_here(), ON_FLAG)
+	off, on = _dump_in(_here(), []), _dump_in(_here(), ON_FLAG)
 	assert _moved(off, on) == TRACK_ROWS, _moved(off, on)
 	b = _blocks(on)
 	for n, (c, bb) in (("ar_x", (0.1, 7.0)), ("ar_y", (0.1, 7.0)), ("ev_x", (0.01, 2.0)), ("ev_y", (0.01, 2.0))):
@@ -186,21 +195,16 @@ def test_flag_on_moves_track_rows_only(off: dict):
 		print(f"    {n}: {[round(x, 3) for x in bo[n]]} -> {[round(x, 4) for x in b[n]]}")
 
 
-def test_flag_off_is_tr() -> dict:
-	base_pp = os.environ.get("CTRL107_BASE_PYTHONPATH")
-	if not base_pp:
-		raise SystemExit("set CTRL107_BASE_PYTHONPATH to the pre-CTRL-107 src tree")
+def test_flag_off_is_tr():
+	base_pp = base_pythonpath("CTRL107_BASE_PYTHONPATH", BASE_COMMIT)
 	old, new = _dump_in(base_pp, []), _dump_in(_here(), [])
 	assert old["_src"] != new["_src"], "both dumps imported the same source tree"
 	assert set(old) == set(new)
-	for key in old:
-		if not key.startswith("_"):
-			assert old[key] == new[key], f"flag OFF: {key} moved between the pre-CTRL-107 tree and this tree"
+	assert_flag_off_equal(old, new, "flag OFF vs the pre-CTRL-107 tree")
 	assert new["token"] == TR_TOKEN, new["token"]
 	assert new["names"][-4:] == TRACK_ROWS, new["names"][-4:]
 	print(f"✓ flag OFF == TR s1: {len(old['thresholds'])} thresholds, calib token {old['token']}, ctbr dict and "
 	      f"{len(old['args'])} parsed arguments identical across the two trees ({old['_src']} vs {new['_src']})")
-	return new
 
 
 if __name__ == "__main__":
@@ -213,6 +217,6 @@ if __name__ == "__main__":
 	test_calibration_token()
 	test_cli_refusals()
 	test_registry_and_adapter_refusal()
-	off = test_flag_off_is_tr()
-	test_flag_on_moves_track_rows_only(off)
+	test_flag_off_is_tr()
+	test_flag_on_moves_track_rows_only()
 	print("ALL CTRL-107 track-input-range tests passed")

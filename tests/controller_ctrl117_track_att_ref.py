@@ -88,7 +88,7 @@ def test_registry_and_adapter_refusal():
 def test_wheel_config():
 	from wnn.control._accel import require_accel
 	rc = require_accel()
-	assert int(rc.ABI_VERSION) == 85, rc.ABI_VERSION
+	assert int(rc.ABI_VERSION) >= 85, rc.ABI_VERSION   # --track-att-ref arrived in controller ABI 85
 	base = dict(translation=True, af_mass=0.035, xy_offset=0.5, att_err_tilt_ref=True, track=TR_KWARG)
 	assert rc.RewardGatedConfigPacked(**base).track_att_ref == "led"
 	assert rc.RewardGatedConfigPacked(**base, track_att_ref="now").track_att_ref == "now"

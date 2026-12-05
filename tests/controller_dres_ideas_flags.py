@@ -124,8 +124,12 @@ def dump_pin(extra: list) -> dict:
 	        "train_digest": digest, "scorer_rows": rows}
 
 
-def _run(mode: str, extra: list, pythonpath: str) -> dict:
+def _run(mode: str, extra: list, pythonpath: str, gpu_eval: str | None = None) -> dict:
+	"""`gpu_eval` pins WNN_CONTROLLER_GPU_EVAL for the child (None = inherit): a test that is ABOUT a device
+	must not inherit whatever an earlier test module set at import (several set it to 0 for the session)."""
 	env = dict(os.environ, PYTHONPATH=pythonpath)
+	if gpu_eval is not None:
+		env["WNN_CONTROLLER_GPU_EVAL"] = gpu_eval
 	r = subprocess.run([PY, os.path.abspath(__file__), "--dump", mode, json.dumps(extra)], env=env,
 	                   capture_output=True, text=True, cwd=HERE)
 	if r.returncode != 0:
@@ -210,7 +214,7 @@ def dump_sink() -> dict:
 
 
 def test_sink_on_gpu():
-	d = _run("sink", [], os.environ["PYTHONPATH"])
+	d = _run("sink", [], os.environ["PYTHONPATH"], gpu_eval="1")   # the per-episode export is GPU-scorer only
 	assert d["same"], "arming the sink moved the scorer's metrics"
 	assert d["n"] == 40, f"expected 40 per-episode rows, got {d['n']}"
 	assert abs(d["stable"] - d["agg_stable"]) < 1e-9 and abs(d["err"] - d["agg_err"]) < 1e-6, d
@@ -260,11 +264,15 @@ def _select(pg, mode: str):
 	res = lambda name: SimpleNamespace(final_population=[name], best_genome=name)
 	entries = [(n, None, res(n)) for n in ("GRID", "NEURONS", "MEMORY")]
 	holdouts = {n: SimpleNamespace(acc=0.99, mean_attitude_error_deg=1.0) for n in ("GRID", "NEURONS", "MEMORY")}
-	pg._heldout_row_str = lambda _ho: ""
-	# `test` is part of the seed-set contract since --val-units (val units checked disjoint
-	# from the train AND test seeds, wnn.control.val_units); this fixture predated it.
-	return pg._select_headline_stage(args, None, SimpleNamespace(val=7000, train=1, test=11), entries,
-	                                 holdouts)
+	real = pg._heldout_row_str
+	pg._heldout_row_str = lambda _ho: ""   # restored below: test_ctrl60_mid_window reads the real one later
+	try:
+		# `test` is part of the seed-set contract since --val-units (val units checked disjoint
+		# from the train AND test seeds, wnn.control.val_units); this fixture predated it.
+		return pg._select_headline_stage(args, None, SimpleNamespace(val=7000, train=1, test=11), entries,
+		                                 holdouts)
+	finally:
+		pg._heldout_row_str = real
 
 
 if __name__ == "__main__":

@@ -131,7 +131,7 @@ def test_provenance_registry_adapter():
 
 def test_wheel_accepts_and_refuses():
 	import wnn.control._accel as ra
-	assert int(ra.EXPECTED_ABI) == 65
+	assert int(ra.EXPECTED_ABI) >= 65, "the CTRL-86 actuator kwargs arrived in controller ABI 65"
 	base = dict(translation=True, af_mass=2.064308, af_k_thrust=8.54858, motor_lag_s=0.05)
 	cfg = ra.RewardGatedConfigPacked(**base, motor_lag_down_s=0.10, pwm_min=0.15)
 	_close(cfg.motor_lag_down_s, 0.10, 1e-7, "getter down")
