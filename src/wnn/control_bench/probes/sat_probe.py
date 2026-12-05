@@ -2,37 +2,53 @@
 signal falls PAST the outermost thermometer cut on the TEST figure.
 
 The run's thresholds are its published address function: track.py's own fit (_test_thresholds on the
-nominal 2 s config, the train seed) — never re-derived here. The samples:
+nominal 2 s config, the train seed) — never re-derived here. The default line's samples are NOT the controller's own
+observations (CTRL-116 #0 labels them so):
 
-  * ar = a_ref(k + lead), x and y, from the TEST reference table (TrackConfig.fixed, the Rust table every
+  * ar_x(ref) = a_ref(k + lead), x and y, from the TEST reference table (TrackConfig.fixed, the Rust table every
     scorer reads) over the metric window (k > w0 = ramp): controller-independent, so TR and TRL differ only
-    by their cuts;
-  * ev = v_ref(k) - v(k), x and y, from ONE unit's per-step trace (trace_probe.traced = track.py's
+    by their cuts — the REFERENCE's excursion past the cut, not what any controller read;
+  * ev_x(truev) = v_ref(k) - v(k), x and y, from ONE unit's per-step trace (trace_probe.traced = track.py's
     score_wnn with the ABI-79 trace kwargs) over the in-window, not-yet-crashed rows. v is the TRUE
     velocity (the student reads the mocap sensor: 0.01 m/s noise, 10 ms delay), so ev is approximate.
 
+CTRL-116 #0 (b), --student-obs N: the STUDENT's OWN observed value of EVERY input row (probes/student_obs.py: the
+ABI-49 Rust student sampler, the run's training plant, the figure pinned to each --student-T), per row: the fraction
+past the outermost cut and the occupancy of every thermometer bin; written to <logs>/ctrl116/diag/satobs_<k>.json.
+
   python -m wnn.control_bench.probes.sat_probe <k> [--T 3.5] [--cell all] [--unit 99990101] [--eps 0-31]
-  -> '[satprobe] <k> <cell> T=<T> ar_x cut +-a..b past P% | ar_y .. | ev_x .. | ev_y .. (u<unit> n=<eps>)'
+          [--student-obs 32 --student-T 3.5,5.5 --seed 116]
+  -> '[satprobe] <k> <cell> T=<T> ar_x(ref) cut +-a..b past P% | ar_y(ref) .. | ev_x(truev) .. | ev_y(truev) .. (u<unit> n=<eps>)'
+     (+ with --student-obs: '[satprobe] <k> obs <row> cut a..b | T=3.5 past P% outer Q% | T=5.5 ..' per input row)
 """
 import argparse
+import json
+import os
 
 import numpy as np
 
+from wnn.control_bench.paths import BenchPaths
+from wnn.control_bench.probes import student_obs as SO
 from wnn.control_bench.probes import trace_probe as TP
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.published import load_published
 
 ROWS = ("ar_x", "ar_y", "ev_x", "ev_y")
+LABEL = {"ar_x": "ar_x(ref)", "ar_y": "ar_y(ref)", "ev_x": "ev_x(truev)", "ev_y": "ev_y(truev)"}
+past = SO.past
 
 
 def run_thresholds(k):
 	"""{row name: its bpf cuts} — the fit track.py's score_wnn scores under."""
-	from wnn.control.feature_layout import feature_names
 	pc = load_published(k)
-	spec, ec0 = pc.spec, pc.ec0
-	thr = np.asarray(pc.thr, dtype=float)
-	bpf, names = int(spec.bits_per_feature), list(feature_names(spec))
-	return {n: thr[i * bpf:(i + 1) * bpf] for i, n in enumerate(names) if n in ROWS}, ec0
+	return {n: c for n, c in all_cuts(pc).items() if n in ROWS}, pc.ec0
+
+
+def all_cuts(pc):
+	"""{feature name: its bpf cuts} of a PublishedController, in layout order."""
+	from wnn.control.feature_layout import feature_names
+	thr, bpf = np.asarray(pc.thr, dtype=float), int(pc.spec.bits_per_feature)
+	return {n: thr[i * bpf:(i + 1) * bpf] for i, n in enumerate(feature_names(pc.spec))}
 
 
 def reference(ec0, cell, t, laps):
@@ -42,16 +58,46 @@ def reference(ec0, cell, t, laps):
 	return np.asarray(table, dtype=float).reshape(-1, 6), int(lead), int(w0), int(steps)
 
 
-def past(x, cuts):
-	"""Fraction of samples strictly outside [cuts[0], cuts[-1]]."""
-	return float(np.mean((x < cuts[0]) | (x > cuts[-1]))) if len(x) else float("nan")
-
-
 def ev_samples(k, cell, t, laps, unit, eps, table):
 	tr, _ = TP.traced(k, cell, t, laps, None, unit, eps)
 	keep = (tr[:, TP.C_INWIN] > 0) & (tr[:, TP.C_CRASH] == 0)
 	kk = tr[keep, TP.C_K].astype(int)
 	return {"ev_x": table[kk, 2] - tr[keep, TP.C_VX], "ev_y": table[kk, 3] - tr[keep, TP.C_VY]}
+
+
+def student_rows(pc, periods, laps, n_eps, seed):
+	"""{T: {row: dict(past, occupancy, n)}} of the student's own observations (probes/student_obs.py)."""
+	cuts = all_cuts(pc)
+	names, out = list(cuts), {}
+	for t in periods:
+		cols, per, steps = SO.sample(pc, t, laps, n_eps, seed)
+		keep = SO.keep_mask(cols, names, per, steps, float(pc.ec0.dt), TK.CRASH_M)
+		out[t] = {n: dict(past=SO.past(cols[i][keep], c), occupancy=SO.occupancy(cols[i][keep], c), n=int(keep.sum()),
+		                  rows_per_ep=per) for i, (n, c) in enumerate(cuts.items()) if c[0] != c[-1]}
+	return out
+
+
+def student_lines(k, cuts, res):
+	"""One line per input row: past% and the two outer bins' occupancy (the bins next to the outermost cuts) per period."""
+	lines = []
+	for n in next(iter(res.values())):
+		c, m = cuts[n], len(cuts[n]) // 2
+		per = " | ".join(f"T={t:g} past {100 * r[n]['past']:5.1f}% outer-bins {100 * (r[n]['occupancy'][1] + r[n]['occupancy'][-2]):5.1f}%"
+		                 for t, r in res.items())
+		lines.append(f"[satprobe] {k} obs {n:10s} cut {c[0]:+.3g}..{c[-1]:+.3g} inner {c[m - 1]:+.3g}..{c[m]:+.3g} | {per}")
+	return lines
+
+
+def student_main(k, o):
+	pc = load_published(k)
+	res = student_rows(pc, [float(x) for x in o.student_T.split(",")], o.laps, o.student_obs, o.seed)
+	d = os.path.join(str(BenchPaths.from_env().logs), "ctrl116", "diag")
+	os.makedirs(d, exist_ok=True)
+	path = os.path.join(d, f"satobs_{k}.json")
+	json.dump(dict(controller=k, tag=pc.tag, eps=o.student_obs, seed=o.seed, laps=o.laps,
+	               cuts={n: c.tolist() for n, c in all_cuts(pc).items()}, periods={f"{t:g}": r for t, r in res.items()}), open(path, "w"))
+	print("\n".join(student_lines(k, all_cuts(pc), res)) + f"\n[satprobe] {k} obs -> {path} (student sampler, training plant, "
+	      f"T pinned, ramp starts, no rotation, {o.student_obs} eps, seed {o.seed}; outer-bins = the bins next to the outermost cuts)")
 
 
 def main():
@@ -62,7 +108,13 @@ def main():
 	ap.add_argument("--laps", type=float, default=4.0)
 	ap.add_argument("--unit", type=int, default=99990101)
 	ap.add_argument("--eps", default="0-31", help="'a-b' or a comma list (<= 32, the trace cap)")
+	ap.add_argument("--student-obs", type=int, default=0, help="CTRL-116 #0 (b): N student-sampler episodes per period (0 = off)")
+	ap.add_argument("--student-T", default="3.5,5.5")
+	ap.add_argument("--seed", type=int, default=116)
 	o = ap.parse_args()
+	if o.student_obs > 0:
+		student_main(o.k, o)
+		return
 	lo, _, hi = o.eps.partition("-")
 	eps = list(range(int(lo), int(hi) + 1)) if hi else [int(x) for x in o.eps.split(",")]
 	cuts, ec0 = run_thresholds(o.k)
@@ -76,8 +128,8 @@ def main():
 		if n not in cuts or n not in samples:
 			continue
 		c, x = cuts[n], samples[n]
-		parts.append(f"{n} cut {c[0]:+.3g}..{c[-1]:+.3g} |x|p95 {np.quantile(np.abs(x), 0.95):.3g} past {100 * past(x, c):.1f}%")
-	print(f"[satprobe] {o.k} {o.cell} T={o.T:g} " + " | ".join(parts) + f" (ar: window {len(ks)} steps; ev: u{o.unit} n={len(eps)} eps)")
+		parts.append(f"{LABEL[n]} cut {c[0]:+.3g}..{c[-1]:+.3g} |x|p95 {np.quantile(np.abs(x), 0.95):.3g} past {100 * past(x, c):.1f}%")
+	print(f"[satprobe] {o.k} {o.cell} T={o.T:g} " + " | ".join(parts) + f" (ar: REFERENCE table, window {len(ks)} steps; ev: TRUE v, u{o.unit} n={len(eps)} eps)")
 
 
 if __name__ == "__main__":

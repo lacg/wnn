@@ -44,7 +44,7 @@ from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import stress_cells as C
-from wnn.control_bench.scoring.capture import SinkCall
+from wnn.control_bench.scoring.capture import SinkCall, TraceCall
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, pool_episodes, unit_evaluator
 
 RAMP_S, LEAD_S, CRASH_M, TILT_DEG = 1.0, 0.15, 1.0, 40.0
@@ -86,16 +86,25 @@ def track_ec(ec0, cell, t, laps):
 def score_wnn(k, cell, t, laps, clamp=None, mlp=None):
 	"""mlp (CTRL-108): an MlpPayload; k is then the paired WNN id whose run supplies everything, and the scored
 	controller is that head on the same spec (ev.score_mlp) — the WNN path otherwise unchanged."""
-	from wnn.control.tracking import tilt_clamp_override
 	pc = load_published(k)   # thresholds: the NOMINAL 2 s fit on the genome's own spec
+	units, metrics, prov = score_pc(pc, cell, t, laps, scored_units(), clamp, mlp)
+	return pc.tag, units, metrics, prov
+
+
+def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None):
+	"""score_wnn's body on an already-loaded PublishedController over `unit_seeds` (the TEST units for every read;
+	a run's VAL units for the CTRL-116 #0 selection probe). tracer (CTRL-116 #0): an object with `.eps` (episodes to
+	trace, <= 32) and `.take(unit, rows, sink)`, handed each unit's trace rows right after its call (capture.TraceCall)
+	so a 35-unit trace never sits in memory at once."""
+	from wnn.control.tracking import tilt_clamp_override
 	spec, prov = tilt_clamp_override(pc.spec, clamp)   # Amendment 2: test-time only, the cells are untouched
 	ec, steps = track_ec(pc.ec0, cell, t, laps)
 	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail
 		from wnn.control.mlp_payload import with_preview_tail
 		ec = with_preview_tail(ec, mlp)
 	units, metrics = [], []
-	for unit in scored_units():
-		call = SinkCall("score_controllers_cpu", cell, "wnn")
+	for unit in unit_seeds:
+		call = SinkCall("score_controllers_cpu", cell, "wnn") if tracer is None else TraceCall("score_controllers_cpu", cell, "wnn", tracer.eps)
 		try:
 			ev = unit_evaluator(pc, spec, ec, unit, cell)
 			m = ev.score_genomes([pc.genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
@@ -103,7 +112,9 @@ def score_wnn(k, cell, t, laps, clamp=None, mlp=None):
 			call.restore()
 		units.append(_unit_sink(call, unit, pc.a.test_episodes, steps))
 		metrics.append((m.mean_attitude_error_deg, m.mean_steady_error_deg))
-	return pc.tag, units, metrics, prov
+		if tracer is not None:
+			tracer.take(unit, call.rows, units[-1])
+	return units, metrics, prov
 
 
 def _unit_sink(call, unit, episodes, steps):
