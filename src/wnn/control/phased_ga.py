@@ -2284,7 +2284,23 @@ def _recalc_headline(args, ec: EpisodeConfig) -> None:
 	# run's log and are unchanged by re-selection. The selector scores the genome
 	# it picks on the test seeds itself, so the headline triple is still the
 	# selected genome's own number.
-	_recalc_summary(args, _select_headline_stage(args, ec, seeds, entries, {}))
+	headline = _select_headline_stage(args, ec, seeds, entries, {})
+	_recalc_summary(args, headline)
+	_recalc_save_pick(args, headline)
+
+
+def _recalc_save_pick(args, headline) -> None:
+	"""--save-winner with --recalc-headline (CTRL-121, 05/12/2026): persist the RE-PICKED genome exactly as a live
+	run's --save-winner persists its headline (best_genome = pop[0] = the pick, the pick's stage top-K behind it,
+	under the pick's own spec), so a re-pick is a scorable controller of its own. Unset = nothing is written (the
+	historical report-only recalc). An arch-only pick was trained in place on the train seed by the selector."""
+	if getattr(args, "save_winner", None) is None:
+		return
+	if headline is None:
+		raise SystemExit("--recalc-headline --save-winner: no headline was picked, nothing to save")
+	print(f"\n[save-winner] best_genome = pop[0] = the RE-PICKED headline genome {headline.key}")
+	_save_winner(args.save_winner, args, headline.spec, headline.genome, headline.population, None,
+	             headline_key=headline.key)
 
 
 def _recalc_summary(args, headline) -> None:
@@ -4267,7 +4283,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "original run (they define the episodes, the seeds and the scoring); "
 	                     "nothing is trained and nothing is written. Added 17/08/2026 to "
 	                     "re-headline runs flown while CONNECTIONS/BITS were excluded from "
-	                     "the candidate pool, without re-flying a 4 h search.")
+	                     "the candidate pool, without re-flying a 4 h search. With --save-winner "
+	                     "(CTRL-121) the re-picked genome is saved like a live headline.")
 	ap.add_argument("--fit-weight-steady", type=float, default=0.0,
 	                help="Weight on mean_steady_error_deg (mean attitude err over the last 20%% of steps) "
 	                     "in the harmonic-rank fitness. The I-pressure term: isolates the steady-state "
