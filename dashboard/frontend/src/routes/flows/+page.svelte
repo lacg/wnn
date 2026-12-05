@@ -5,6 +5,7 @@
 	import { formatDate } from '$lib/dateFormat'
 	import { getStatusColor } from '$lib/statusColors'
 	import { page } from '$app/stores'
+	import { makeLatestGuard } from '$lib/api'
 
 	// Helper: get experiments count safely (handles {} stored instead of [])
 	function getExperimentsCount(flow: Flow): number
@@ -25,10 +26,32 @@
 	let pageSize = 30
 	let currentPage = parseInt($page.url.searchParams.get('page') || '0', 10)
 
+	// Architecture filter (CTRL-124): server-side via ?architecture=ids|controller
+	type ArchFilter = 'all' | 'ids' | 'controller'
+	const ARCH_FILTERS: { value: ArchFilter, label: string }[] = [
+		{ value: 'all', label: 'All' },
+		{ value: 'ids', label: 'IDS' },
+		{ value: 'controller', label: 'Controller' },
+	]
+	const archParam = $page.url.searchParams.get('arch')
+	let archFilter: ArchFilter = archParam === 'ids' || archParam === 'controller' ? archParam : 'all'
+	const loadGuard = makeLatestGuard()
+
+	async function setArchFilter(value: ArchFilter)
+	{
+		if (value === archFilter) return
+		archFilter = value
+		currentPage = 0
+		syncUrl()
+		loading = true
+		await loadFlows()
+	}
+
 	// Sync state to URL without navigation (replaceState)
 	function syncUrl()
 	{
 		const params = new URLSearchParams()
+		if (archFilter !== 'all') params.set('arch', archFilter)
 		if (statusFilter !== 'all') params.set('status', statusFilter)
 		if (searchQuery.trim()) params.set('q', searchQuery.trim())
 		if (currentPage > 0) params.set('page', String(currentPage))
@@ -45,20 +68,23 @@
 	async function loadFlows()
 	{
 		error = null  // a previous transient failure must not brick the page forever
+		const token = loadGuard.begin()
+		const arch = archFilter === 'all' ? '' : `&architecture=${archFilter}`
 		try
 		{
-			const response = await fetch('/api/flows?limit=5000')
+			const response = await fetch(`/api/flows?limit=5000${arch}`)
 			if (!response.ok) throw new Error('Failed to fetch flows')
 			const data = await response.json()
+			if (!loadGuard.isCurrent(token)) return  // a newer filter's load superseded this one
 			flows.set(data)
 		}
 		catch (e)
 		{
-			error = e instanceof Error ? e.message : 'Unknown error'
+			if (loadGuard.isCurrent(token)) error = e instanceof Error ? e.message : 'Unknown error'
 		}
 		finally
 		{
-			loading = false
+			if (loadGuard.isCurrent(token)) loading = false
 		}
 	}
 
@@ -100,6 +126,8 @@
 
 	$: filteredFlows = $flows.filter(f =>
 	{
+		// WebSocket events can add flows of another architecture to the store
+		if (archFilter !== 'all' && f.config?.params?.architecture_type !== archFilter) return false
 		if (statusFilter !== 'all' && f.status !== statusFilter) return false
 		if (searchQuery.trim())
 		{
@@ -132,6 +160,16 @@
 			<button class="dismiss-btn" on:click={() => actionError = null}>✕</button>
 		</div>
 	{/if}
+
+	<div class="filters">
+		<div class="status-filters" role="group" aria-label="Architecture">
+			{#each ARCH_FILTERS as a}
+				<button class="filter-btn" class:active={archFilter === a.value} on:click={() => setArchFilter(a.value)}>
+					{a.label}
+				</button>
+			{/each}
+		</div>
+	</div>
 
 	{#if !loading && !error && $flows.length > 0}
 		<div class="filters">

@@ -15,6 +15,7 @@
 	import IDSResultsSection from '$lib/components/flow/IDSResultsSection.svelte'
 	import CombinedResultsTable from '$lib/components/flow/CombinedResultsTable.svelte'
 	import FinalResultsCard from '$lib/components/flow/FinalResultsCard.svelte'
+	import ControllerFlowView from '$lib/components/controller/ControllerFlowView.svelte'
 
 	// Note: With normalized design, experiments come from the experiments table (via DB),
   // NOT from flow.config.experiments. The `experiments` array is fetched separately
@@ -1007,82 +1008,89 @@
 			on:restart={(e) => restartFlow(e.detail)}
 			on:delete={deleteFlow}
 			on:editConfig={() => editMode = true}
+			readOnly={isController}
 		/>
 
 		{#if flow.description}
 			<p class="description">{flow.description}</p>
 		{/if}
 
-		<FlowInfoCards {flow} {isIDS} {isController} />
+		{#if isController}
+			<!-- Controller flows (CTRL-124 P1): read-only mirror. No IDS/LM sections,
+			     no edit-config / add / delete-experiment controls. -->
+			<ControllerFlowView {flow} {experiments} />
+		{:else}
+			<FlowInfoCards {flow} {isIDS} {isController} />
 
-		<!-- Test Progression Chart -->
-		<TestProgressionChart {testSummaries} {displayExperiments} />
+			<!-- Test Progression Chart -->
+			<TestProgressionChart {testSummaries} {displayExperiments} />
 
-		{#if editMode}
-			<FlowConfigEditor
-				{editConfig}
-				{saving}
-				{isBitwise}
-				on:save={saveChanges}
-				on:cancel={cancelEdit}
-			/>
-		{:else if flow.config.params}
-			<FlowParamsPanel
-				{flow}
-				{isBitwise}
-				{saving}
-				on:updateCalculator={(e) => updateFitnessCalculator(e.detail)}
-				on:updateWeight={(e) => updateFitnessWeight(e.detail.field, e.detail.value)}
-			/>
-		{/if}
-
-		<section class="section">
-			<div class="section-header">
-				<h2>Experiments ({experiments.length})</h2>
-				{#if flow.status === 'pending' || flow.status === 'running' || flow.status === 'failed'}
-					<button class="btn btn-sm btn-secondary" on:click={() => showAddPhase = true}>
-						+ Add Experiment
-					</button>
-				{/if}
-			</div>
-
-			{#if showAddPhase}
-				<AddExperimentForm
-					{newPhase}
-					{checkpoints}
+			{#if editMode}
+				<FlowConfigEditor
+					{editConfig}
 					{saving}
-					on:add={addExperiment}
-					on:cancel={() => showAddPhase = false}
+					{isBitwise}
+					on:save={saveChanges}
+					on:cancel={cancelEdit}
+				/>
+			{:else if flow.config.params}
+				<FlowParamsPanel
+					{flow}
+					{isBitwise}
+					{saving}
+					on:updateCalculator={(e) => updateFitnessCalculator(e.detail)}
+					on:updateWeight={(e) => updateFitnessWeight(e.detail.field, e.detail.value)}
 				/>
 			{/if}
 
-			<ExperimentsTable
-				{flow}
-				{displayExperiments}
-				{experiments}
-				{isIDS}
-				{isMulticlass}
-				{saving}
-				{actionInFlight}
-				on:move={(e) => moveExperiment(e.detail.index, e.detail.direction)}
-				on:delete={(e) => deleteExperiment(e.detail)}
-				on:updateIterations={(e) => updateExperimentIterations(e.detail.expId, e.detail.iterations)}
-				on:stop={stopFlow}
-				on:restartFrom={(e) => restartFromExperiment(e.detail)}
-			/>
-		</section>
+			<section class="section">
+				<div class="section-header">
+					<h2>Experiments ({experiments.length})</h2>
+					{#if flow.status === 'pending' || flow.status === 'running' || flow.status === 'failed'}
+						<button class="btn btn-sm btn-secondary" on:click={() => showAddPhase = true}>
+							+ Add Experiment
+						</button>
+					{/if}
+				</div>
 
-		<!-- IDS Metrics (shown for IDS flows when experiments have extra_metrics) -->
-		{#if isIDS}
-			<IDSResultsSection {experiments} />
-		{/if}
+				{#if showAddPhase}
+					<AddExperimentForm
+						{newPhase}
+						{checkpoints}
+						{saving}
+						on:add={addExperiment}
+						on:cancel={() => showAddPhase = false}
+					/>
+				{/if}
 
-		<!-- Combined Results (for completed or running multi-stage flows) -->
-		{#if combinedTestSummaries.length > 0}
-			<CombinedResultsTable {combinedTestSummaries} />
-			<!-- Final Results fallback (single-stage completed flows) -->
-		{:else if flow.status === 'completed'}
-			<FinalResultsCard {checkpoints} {experiments} {isIDS} />
+				<ExperimentsTable
+					{flow}
+					{displayExperiments}
+					{experiments}
+					{isIDS}
+					{isMulticlass}
+					{saving}
+					{actionInFlight}
+					on:move={(e) => moveExperiment(e.detail.index, e.detail.direction)}
+					on:delete={(e) => deleteExperiment(e.detail)}
+					on:updateIterations={(e) => updateExperimentIterations(e.detail.expId, e.detail.iterations)}
+					on:stop={stopFlow}
+					on:restartFrom={(e) => restartFromExperiment(e.detail)}
+				/>
+			</section>
+
+			<!-- IDS Metrics (shown for IDS flows when experiments have extra_metrics) -->
+			{#if isIDS}
+				<IDSResultsSection {experiments} />
+			{/if}
+
+			<!-- Combined Results (for completed or running multi-stage flows) -->
+			{#if combinedTestSummaries.length > 0}
+				<CombinedResultsTable {combinedTestSummaries} />
+				<!-- Final Results fallback (single-stage completed flows) -->
+			{:else if flow.status === 'completed'}
+				<FinalResultsCard {checkpoints} {experiments} {isIDS} />
+			{/if}
 		{/if}
 	{/if}
 </div>

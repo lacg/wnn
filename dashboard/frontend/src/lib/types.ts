@@ -79,7 +79,7 @@ export interface FlowConfig
 export interface ExperimentSpec
 {
 	name: string
-	experiment_type: 'ga' | 'ts' | 'grid_search' | 'graft' | 'ensemble'
+	experiment_type: 'ga' | 'ts' | 'grid_search' | 'graft' | 'ensemble' | 'controller_run' | 'lineage_gate'
 	optimize_bits: boolean
 	optimize_neurons: boolean
 	optimize_connections: boolean
@@ -166,8 +166,10 @@ export interface Experiment
 	gating_results: GatingResults | null
 	// Cluster architecture type (legacy, prefer architecture_type)
 	cluster_type?: 'tiered' | 'bitwise'
-	// Extra metrics (IDS: F1, FPR, confusion matrix)
+	// Extra metrics (IDS: F1, FPR, confusion matrix; controller: see ControllerRunMetrics)
 	extra_metrics?: IDSMetrics | null
+	// Per-experiment params (lambda_sweep, controller run: see ControllerRunParams)
+	params?: Record<string, unknown> | null
 }
 
 // =============================================================================
@@ -217,6 +219,8 @@ export interface Iteration
 	patience_counter: number | null
 	patience_max: number | null
 	candidates_total: number | null
+	// Controller: phased_ga stage name for this gen (null for IDS/LM)
+	stage?: string | null
 	created_at: string
 }
 
@@ -556,3 +560,125 @@ export type WsMessage =
 	| { type: 'CheckpointDeleted', data: { id: number } }
 	| { type: 'GatingRunCreated', data: GatingRun }
 	| { type: 'GatingRunUpdated', data: GatingRun }
+
+// =============================================================================
+// Controller types (CTRL-124: read-only mirror of controller experiments)
+// =============================================================================
+
+/** One arm of a controller experiment (flow.config.params.arms[]). */
+export interface ControllerArm
+{
+	id: string
+	registry_arm?: string
+	/** The arm's hypothesis. */
+	what?: string
+}
+
+/** flow.config.params of a controller flow (all fields optional on the wire). */
+export interface ControllerFlowParams
+{
+	architecture_type: 'controller'
+	imported?: boolean
+	import_key?: string
+	log_tag?: string
+	story?: string
+	prereg?: string
+	parent_arm?: string
+	abi?: number | null
+	seeds?: number[]
+	end_note?: string
+	arms?: ControllerArm[]
+	controller_spec?: Record<string, unknown>
+}
+
+/** experiments.params for a controller run row. */
+export interface ControllerRunParams
+{
+	tag?: string
+	arm?: string
+	seed?: number
+	log_tag?: string
+	abi?: number | null
+	what?: string
+	attempt?: number
+}
+
+/** experiments.extra_metrics for a controller run row (END-line fields). */
+export interface ControllerRunMetrics
+{
+	rc?: number | null
+	stable?: number | null
+	stable_sd?: number | null
+	err?: number | null
+	err_sd?: number | null
+	steady?: number | null
+	steady_sd?: number | null
+	alt?: number | null
+	pos?: number | null
+	pos_hold?: number | null
+	dz_hold?: number | null
+	stable_fail?: number | null
+	n_eps?: number | null
+	maxrss_gb?: number | null
+	wall_min?: number | null
+	genome?: string | null
+	end_note?: string | null
+}
+
+/** A stored report document (flow_reports row). `json` may arrive parsed or as a string. */
+export interface FlowReport
+{
+	id: number
+	flow_id: number | null
+	experiment_id: number | null
+	kind: string
+	json: unknown
+	created_at: string
+}
+
+/** A column group: a header cell above the header spanning `span` columns from `start`. */
+export interface ReportColumnGroup
+{
+	name: string
+	start: number
+	span: number
+}
+
+export type ReportRowKind = 'ref' | 'body' | 'foot' | 'tail'
+
+export interface ReportTextBlock
+{
+	type: 'text'
+	text: string
+}
+
+export interface ReportTableBlock
+{
+	type: 'table'
+	style?: 'plain' | 'box' | 'pair'
+	title?: string
+	caption?: string[]
+	groups?: ReportColumnGroup[]
+	header: string[]
+	rows: string[][]
+	row_kinds?: ReportRowKind[]
+	/** Row indices preceded by a rule. */
+	rules?: number[]
+	notes?: string[]
+}
+
+export type ReportBlock = ReportTextBlock | ReportTableBlock
+
+/** Generic table document (report kinds allin, track, stage_table). */
+export interface ReportDocumentData
+{
+	kind?: string
+	blocks: ReportBlock[]
+}
+
+/** runs_log report: the flow's runs.log lines. */
+export interface RunsLogLine
+{
+	ts?: string | null
+	text: string
+}
