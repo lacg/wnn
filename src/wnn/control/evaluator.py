@@ -1739,6 +1739,18 @@ def _gate_lambda_kwargs(rg) -> dict:
 	)
 
 
+def _reference_asym_kwargs(ec, priv: bool) -> dict:
+	"""_train_asym_kwargs for a REFERENCE rollout, minus `track_att_ref` (CTRL-123, 05/12/2026).
+
+	track_att_ref only moves the G5 TRACKING attitude-error reference, and a reference rollout scores
+	nothing: it gets no att_err_tilt_ref (see the G5 note below), so the ctor refused
+	track_att_ref=now ('needs track and att_err_tilt_ref') and every --track-att-ref now run died in
+	the calibration sampler. The key is absent under the default 'led', so flag-off is byte-identical."""
+	kw = _train_asym_kwargs(ec, priv=priv)
+	kw.pop("track_att_ref", None)
+	return kw
+
+
 def reference_packed_config(ec, teacher: str = "pid", teacher_hover_mode: str = "derived"):
 	"""The RewardGatedConfigPacked a REFERENCE rollout flies (CTRL-17 G1/G2): the
 	threshold-calibration sampler and the MEMORY recorder. Same plant, weather,
@@ -1767,7 +1779,7 @@ def reference_packed_config(ec, teacher: str = "pid", teacher_hover_mode: str = 
 		dist_dropout_prob=dist_dp, dist_dropout_len_steps=dist_dls,
 		dist_obs_delay_steps=dist_ods, dist_torque_scale_jitter=dist_tsj,
 		# CTRL-92: the privileged teacher rides along only when THIS rollout's teacher is mpcof.
-		**_train_asym_kwargs(ec, priv=(teacher == "mpcof")),
+		**_reference_asym_kwargs(ec, priv=(teacher == "mpcof")),
 		teacher_hover_mode=_TEACHER_HOVER_MODES[teacher_hover_mode],
 		**_plant_train_kwargs(ec),
 		**ec.motor_lag_kwargs(),
