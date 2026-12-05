@@ -11,6 +11,8 @@
 #
 # Lineage: TRPL2H5 flew on ABI 84 with src/wnn/control pinned to b0e987af; this flies on ABI 85 + the CTRL-121 src
 # behind a determinism gate on TRPL2H5 s1 (old = site84 + src_trpl2, new = installed ABI 85 + this checkout).
+# Gate PASS 05/12/2026 10:48 EST: legs old/new1/new2 rc 0, gen lines / stage-select / digests / checkpoint fingerprints
+# identical; logs/controller/ctrl121/lineage_gate.json (so sha 08cdd0462eac0d15, control tree c7b0caa6).
 
 [experiment]
 story = "CTRL-121"
