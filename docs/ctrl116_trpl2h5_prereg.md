@@ -1,5 +1,7 @@
 # CTRL-116 prereg: TRPL2H5 (5 s train/select horizon on the TRPL2 tracking base)
 
+**Status: FROZEN (Luiz 05/12/2026 ~00:30 EST approved arm TRPL2H5 = TRPL2 + `--steps 5000`, n = 3, paired by seed vs TRPL2).**
+
 Plane CTRL-116 holds the story and rulings; this file is the driver's prereg pointer.
 
 - Approved: Luiz, 05/12/2026 ~00:30 EST (after the CTRL-109 follow-up analysis).
