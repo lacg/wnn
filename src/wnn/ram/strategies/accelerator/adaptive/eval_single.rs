@@ -94,15 +94,13 @@ pub fn evaluate_genome_hybrid(
 	// This avoids the 10GB GPU→CPU transfer by computing CE on GPU
 	#[cfg(target_os = "macos")]
 	// Not for a coalesced group: the CE kernel averages over the bucket MAX
-	// (no per-cluster masking); the full path below masks.
-	if export.group_info.len() == 1 && export.sparse_exports.len() == 1 && !export.groups[0].is_coalesced()
+	// (no per-cluster masking); the full path below masks. Never under
+	// WNN_NO_METAL: this evaluator used to ignore the flag, so the "CPU-only"
+	// diagnostic ran this path on the GPU (IDS-93).
+	if !metal_disabled() && super::metal_ce_twin::uses_sparse_ce_fast_path(export, num_clusters)
 	{
-		let (is_sparse, group_idx, cluster_ids) = &export.group_info[0];
-		if *is_sparse && cluster_ids.len() == num_clusters
+		let group_idx = &export.group_info[0].1;
 		{
-			// Check if clusters are contiguous 0..num_clusters (identity mapping)
-			let is_contiguous = cluster_ids.iter().enumerate().all(|(i, &c)| c == i);
-			if is_contiguous
 			{
 				// Use MetalSparseCEEvaluator for direct CE computation
 				static CE_EVALUATOR: std::sync::OnceLock<
@@ -401,7 +399,10 @@ pub fn evaluate_genome_hybrid(
 		eprintln!("[EVAL_HYBRID] CPU_FALLBACK total={}ms", total_ms);
 	}
 
-	let (avg_ce, accuracy, predictions) = multiclass_ce_acc(&all_scores, eval_targets);
+	// The GPU CE kernel's f32 arithmetic in its order (IDS-93), not the f64
+	// reference `multiclass_ce_acc`: this branch stands in for the GPU paths.
+	let (avg_ce, accuracy, predictions) =
+		super::metal_ce_twin::metal_ce_twin(export, &all_scores, eval_targets, num_clusters);
 	let (f1, fpr) = search_f1_fpr(&predictions, eval_targets, num_clusters, &settings);
 
 	(avg_ce, accuracy, f1, fpr, 0.5)

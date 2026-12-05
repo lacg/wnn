@@ -45,13 +45,20 @@ static SPARSE_METAL_EVALUATOR: RwLock<Option<Arc<ram_core::metal_sparse::MetalSp
 static GROUP_EVALUATOR: RwLock<Option<Arc<crate::metal_genome_eval::MetalGroupEvaluator>>> =
 	RwLock::new(None);
 
+/// WNN_NO_METAL set: every Metal evaluator is off and scoring runs on the CPU
+/// twins (diagnostics; the IDS-93 parity digest).
+pub(crate) fn metal_disabled() -> bool
+{
+	std::env::var("WNN_NO_METAL").is_ok()
+}
+
 /// Get or initialize the Metal evaluator (resettable, thread-safe)
 /// Returns an Arc that can be held across lock boundaries
 /// Set WNN_NO_METAL=1 to disable Metal and use CPU-only evaluation (for diagnostics)
 pub fn get_metal_evaluator() -> Option<Arc<crate::metal_ramlm::MetalRAMLMEvaluator>>
 {
 	// Check for Metal disable flag (for diagnostics)
-	if std::env::var("WNN_NO_METAL").is_ok()
+	if metal_disabled()
 	{
 		return None;
 	}
@@ -82,7 +89,7 @@ pub fn get_metal_evaluator() -> Option<Arc<crate::metal_ramlm::MetalRAMLMEvaluat
 pub fn get_sparse_metal_evaluator() -> Option<Arc<ram_core::metal_sparse::MetalSparseEvaluator>>
 {
 	// Check for Metal disable flag (for diagnostics)
-	if std::env::var("WNN_NO_METAL").is_ok()
+	if metal_disabled()
 	{
 		return None;
 	}
@@ -113,7 +120,7 @@ pub fn get_sparse_metal_evaluator() -> Option<Arc<ram_core::metal_sparse::MetalS
 pub(crate) fn get_group_evaluator() -> Option<Arc<crate::metal_genome_eval::MetalGroupEvaluator>>
 {
 	// Check for Metal disable flag (for diagnostics)
-	if std::env::var("WNN_NO_METAL").is_ok()
+	if metal_disabled()
 	{
 		return None;
 	}

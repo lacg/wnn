@@ -79,7 +79,8 @@ fn score_cluster_cpu(
 		let cell = memory.read(neuron_base + n, address);
 		sum += cell_to_weight(cell, memory_mode, empty_value);
 	}
-	sum / actual_neurons as f32
+	// The GPU kernels' fast-math mean, bit for bit (IDS-93).
+	ram_core::metal_div::metal_mean(sum, actual_neurons)
 }
 
 /// Training/evaluation data for a tiered stage (direct K-class prediction).
