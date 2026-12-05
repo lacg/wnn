@@ -30,6 +30,12 @@ CTRL-103 (docs/ctrl103_tr_alt_integral_prereg.md): --alt-integral {pi,pole3} re-
 lqi) with the L3 altitude integrator in its altitude law (EpisodeConfig.alt_integral, report-only context rows,
 '+ai-<mode>' in the cache name). Off (default) = the CTRL-101 behaviour, byte-identical cache names. A WNN row carries
 its run's own setting (its argv); row B (mpcofB, the cargo probe) is refused until the probe fixture carries it.
+
+CTRL-117 (controller ABI 85): the G5 TRACKING attitude-error reference (err / steady here) — led = the law's tilt on
+a_ref(t + 0.15) (every ABI <= 84 read), now = on a_ref(t). A WNN / MLP row flies its run's OWN --track-att-ref (argv;
+the cache name is unchanged: the run id already carries it); --track-att-ref sets the RIVAL rows (mpcofA / pid / lqi,
+'+att-now' in the cache name) so a `now` arm's err / steady are read against rivals on the same reference; giving it for
+a WNN whose run disagrees is refused. Row B (mpcofB) reports position metrics only, so the reference does not touch it.
 """
 import argparse
 import dataclasses as dc
@@ -65,21 +71,30 @@ def scored_units():
 	return UNITS[:n] if n else UNITS
 
 
-def base(k, cell, t, clamp=None, ai="off"):
+def base(k, cell, t, clamp=None, ai="off", att="led"):
 	"""Cache stem. The scoring position sensor (ALLIN_POS_SENSOR, cells.pos_sensor_tag: '+pos-mocap-<hash>', '' for
-	the truth) is part of the name, as in scoring/allin.py: a mocap read and a truth read never share a cache."""
+	the truth) is part of the name, as in scoring/allin.py: a mocap read and a truth read never share a cache.
+	CTRL-117: a rival row read on the unled reference carries '+att-now' (`att` is only passed for rivals)."""
 	aitag = "" if ai == "off" else f"+ai-{ai}"
-	return os.path.join(data_dir(), f"{k}__track_{cell}{C.pos_sensor_tag()}{aitag}_fig8_T{t:g}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
+	atttag = "" if att == "led" else f"+att-{att}"
+	return os.path.join(data_dir(), f"{k}__track_{cell}{C.pos_sensor_tag()}{aitag}{atttag}_fig8_T{t:g}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
 
 
-def track_ec(ec0, cell, t, laps):
-	"""The scored config: the cell's stressed plant, the TEST reference at period t, D5's 40° clamp."""
+def run_att_ref(ec0) -> str:
+	"""CTRL-117: the run's own --track-att-ref ('led' for every run without it, and for a hold run)."""
+	tr = getattr(ec0, "track", None)
+	return str(getattr(tr, "att_ref", "led")) if tr is not None else "led"
+
+
+def track_ec(ec0, cell, t, laps, att="led"):
+	"""The scored config: the cell's stressed plant, the TEST reference at period t, D5's 40° clamp, the G5 tracking
+	reference `att` (CTRL-117: the WNN's own, or the rival rows' --track-att-ref)."""
 	from wnn.control_bench.scoring import long_score as L
 	from wnn.control._accel import track_test_steps
 	from wnn.control.track_config import TrackConfig
 	steps, _ = track_test_steps(float(t), float(laps), RAMP_S, float(ec0.dt))
 	ec, _ = L.long_ec(ec0, cell, steps * float(ec0.dt))
-	tr = TrackConfig(lead_s=LEAD_S, ramp_s=RAMP_S, crash_m=CRASH_M, max_tilt_deg=TILT_DEG, eval_period_s=float(t))
+	tr = TrackConfig(lead_s=LEAD_S, ramp_s=RAMP_S, crash_m=CRASH_M, max_tilt_deg=TILT_DEG, eval_period_s=float(t), att_ref=att)
 	return dc.replace(ec, steps_per_episode=steps, track=tr, pos_max_tilt_rad=tr.max_tilt_rad()), steps
 
 
@@ -89,7 +104,7 @@ def score_wnn(k, cell, t, laps, clamp=None, mlp=None):
 	from wnn.control.tracking import tilt_clamp_override
 	pc = load_published(k)   # thresholds: the NOMINAL 2 s fit on the genome's own spec
 	spec, prov = tilt_clamp_override(pc.spec, clamp)   # Amendment 2: test-time only, the cells are untouched
-	ec, steps = track_ec(pc.ec0, cell, t, laps)
+	ec, steps = track_ec(pc.ec0, cell, t, laps, run_att_ref(pc.ec0))   # CTRL-117: the run's own G5 reference
 	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail
 		from wnn.control.mlp_payload import with_preview_tail
 		ec = with_preview_tail(ec, mlp)
@@ -114,10 +129,10 @@ def _unit_sink(call, unit, episodes, steps):
 	return list(call.sink)
 
 
-def score_rival(k, cell, t, laps, ai="off"):
+def score_rival(k, cell, t, laps, ai="off", att="led"):
 	from wnn.control import classical_baseline as CB
 	tag, _, a, ec0 = load_run("l2bnm_s1")
-	ec, steps = track_ec(ec0, cell, t, laps)
+	ec, steps = track_ec(ec0, cell, t, laps, att)
 	if ai != "off":
 		ec = dc.replace(ec, alt_integral=ai)   # CTRL-103: the rival's altitude law carries the L3 integrator
 	_, tid, hold, est, label = ids.rival(k)
@@ -177,13 +192,14 @@ def summary(k, tag, cell, t, units, metrics, laps):
 	            **s, err=float(np.mean(errs)), steady=float(np.mean(steadys)), abi=int(__import__("ram_controller").ABI_VERSION))
 
 
-def score(k, cell, t, laps, clamp=None, ai="off"):
+def score(k, cell, t, laps, clamp=None, ai="off", att=None):
 	student = ids.is_wnn(k) or M.is_mlp(k)   # flies the paired spec's own tilt-reference law (WNN, or an MLP head on it)
 	if clamp is not None and not student:
 		sys.exit(f"--track-tilt-clamp-deg is a WNN (student tilt law) override; {k} already flies the {TILT_DEG:g}° clamp")
 	if ai != "off" and student:
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
-	out = base(k, cell, t, clamp, ai) + ".json"
+	att = _att_for(k, student, att)
+	out = base(k, cell, t, clamp, ai, "led" if student or k == "mpcofB" else att) + ".json"
 	if os.path.exists(out):
 		_print_row(k, ai, cell, t, json.load(open(out)), " (cached)")
 		return
@@ -201,15 +217,28 @@ def score(k, cell, t, laps, clamp=None, ai="off"):
 		s["paired"], s["mlp_payload"] = tag, M.payload_path(k)
 		s["student_tilt_clamp"] = prov or "paired genome's own (the MLP head flies the paired spec's tilt-reference law)"
 	else:
-		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp) if ids.is_wnn(k) else score_rival(k, cell, t, laps, ai)
+		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp) if ids.is_wnn(k) else score_rival(k, cell, t, laps, ai, att)
 		s = summary(k, tag, cell, t, units, metrics, laps)
 		s["student_tilt_clamp"] = prov or ("genome's own" if ids.is_wnn(k) else f"{TILT_DEG:g}deg (rival law)")
 		if ai != "off":
 			s["alt_integral"] = ai
+	if att != "led" and k != "mpcofB":
+		s["track_att_ref"] = att   # CTRL-117: absent = led (every ABI <= 84 cache)
 	s["wall_s"] = round(time.time() - t0, 1)
 	json.dump(s, open(out + ".tmp", "w"), indent=1)
 	os.replace(out + ".tmp", out)
 	_print_row(k, ai, cell, t, s, "")
+
+
+def _att_for(k, student, att):
+	"""CTRL-117: the G5 tracking reference a row is read on — a WNN / MLP row its run's own (a disagreeing
+	--track-att-ref is refused), a rival row --track-att-ref (default led)."""
+	if not student:
+		return att or "led"
+	own = run_att_ref(load_run(M.base_id(k) if M.is_mlp(k) else k)[3])
+	if att is not None and att != own:
+		sys.exit(f"--track-att-ref {att}: {k} flies its run's own --track-att-ref ({own}); the flag sets the RIVAL rows")
+	return own
 
 
 def _print_row(k, ai, cell, t, s, note):
@@ -244,13 +273,16 @@ def main():
 	                     "is read with 40 so every tracking row shares the 40° clamp (Amendment 2)")
 	ap.add_argument("--alt-integral", choices=("off", "pi", "pole3"), default="off",
 	                help="CTRL-103: re-score a RIVAL row with the L3 altitude integrator (report-only; '+ai-<mode>' cache)")
+	ap.add_argument("--track-att-ref", choices=("led", "now"), default=None,
+	                help="CTRL-117: the G5 tracking attitude-error reference of the RIVAL rows (default led; '+att-now' cache). "
+	                     "WNN / MLP rows fly their run's own --track-att-ref; a disagreeing value is refused.")
 	o = ap.parse_args()
 	os.makedirs(data_dir(), exist_ok=True)
 	periods = [float(x) for x in o.T.split(",")]
 	ks = o.what if o.cmd == "score" else o.controllers.split(",")
 	for k in ks:
 		for t in periods:
-			score(k, o.cell, t, o.laps, o.track_tilt_clamp_deg, o.alt_integral)
+			score(k, o.cell, t, o.laps, o.track_tilt_clamp_deg, o.alt_integral, o.track_att_ref)
 
 
 if __name__ == "__main__":

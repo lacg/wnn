@@ -695,8 +695,10 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 	"""'<cell>' or '<cell>+pos-<pos>-<hash>' of the track.py caches (stress_cells.pos_sensor_tag); one hash only."""
 	if not pos:
 		return cell
-	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor).
-	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0] for p in TRACK_DATA.glob(f"*__track_{cell}+pos-{pos}-*_fig8_T*.json")} if TRACK_DATA.exists() else set()
+	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor);
+	# CTRL-117: a rival read on the unled G5 reference carries '+att-now' (same sensor).
+	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0].split("+att-")[0]
+	      for p in TRACK_DATA.glob(f"*__track_{cell}+pos-{pos}-*_fig8_T*.json")} if TRACK_DATA.exists() else set()
 	if len(hs) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' track caches %s (an edited preset?) — keep one" % (len(hs), pos, sorted(hs)))
 	return hs.pop() if hs else f"{cell}+pos-{pos}-none"
@@ -841,6 +843,10 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 	for ai in ("pole3", "pi"):
 		rows += [one(k, f"{sfx}+ai-{ai}", f"{TRACK_SHORT.get(k, lab)} +{ai}") for k, lab in TRACK_RIVALS
 		         if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
+	# CTRL-117: the rivals read on the unled G5 reference (track.py --track-att-ref now) — the err / steady a `now`
+	# arm is compared against (its position columns equal the led row's: only the metric reference moves).
+	rows += [one(k, f"{sfx}+att-now", f"{TRACK_SHORT.get(k, lab)} att-now") for k, lab in TRACK_RIVALS
+	         if _track_cache(k, f"{sfx}+att-now", t) is not None]
 	rows += _track_mlp_rows(a, sfx, t, seeds)
 	return rows, seeds
 

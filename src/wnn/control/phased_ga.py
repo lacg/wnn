@@ -1664,6 +1664,10 @@ def _save_winner(path: str, args, spec: ControllerSpec,
 	_refine = refine_weights_record(args)
 	if _refine is not None:
 		payload["fitness_weights"]["refine"] = _refine
+	# CTRL-117 (ABI 85): the G5 tracking reference is part of the fitness identity (err / steady /
+	# stable read it); recorded only when not the default, so every "led" payload is unchanged.
+	if getattr(args, "track_att_ref", "led") != "led":
+		payload["fitness_weights"]["track_att_ref"] = args.track_att_ref
 	# ABI 59: the latch record (fired / stage / generation / reason / streak) in the marker.
 	_latch = getattr(args, "_refine_latch", None)
 	if _latch is not None:

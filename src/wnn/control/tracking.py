@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import math
 
-from wnn.control.track_config import TrackConfig
+from wnn.control.track_config import ATT_REFS, TrackConfig
 
 SINK = 7  # ref_table.rs TRACK_SINK: [Σe3², Σexy², Σexy, max e3, crashed, crash step, n_W]
 
@@ -45,6 +45,12 @@ def add_track_args(ap) -> None:
 	                    "the student's ar rows read a_ref(t+τ)). Default 0.15.")
 	g.add_argument("--track-max-tilt-deg", type=float, default=40.0,
 	               help="D5: the position loop's tilt clamp under tracking (teacher, rivals, student law, G5).")
+	g.add_argument("--track-att-ref", choices=ATT_REFS, default="led",
+	               help="CTRL-117 (controller ABI 85): the G5 TRACKING attitude-error reference (fitness err / steady / "
+	                    "stable, select-tail, the trainer's gate / checkpoint): the tracking law's tilt on led = "
+	                    "a_ref(t + lead) (today, default) or now = a_ref(t) — a perfect tracker with the ~0.15 s tilt-chain "
+	                    "delay scores ~12 deg under led at T=3.5, ~0 under now. The student's ar rows and the teacher's "
+	                    "labels keep the lead. Needs --track fig8 and --att-err-ref tilt.")
 	g.add_argument("--track-crash-m", type=float, default=1.0, help="D7: lost-track threshold (3-D error, m).")
 	g.add_argument("--track-eval-T", type=float, default=None,
 	               help="the figure a REPORT / VAL pool flies (s); unset = hold episodes (zero table).")
@@ -72,7 +78,7 @@ def track_from_args(args) -> "TrackConfig | None":
 		hold_frac=float(args.track_hold_frac), ramp_frac=float(args.track_ramp_frac), ramp_s=float(args.track_ramp_s),
 		rotate=bool(args.track_rotate), lead_s=float(args.track_lead_s), max_tilt_deg=float(args.track_max_tilt_deg),
 		crash_m=float(args.track_crash_m), eval_period_s=getattr(args, "track_eval_T", None),
-		t_dist=str(getattr(args, "track_T_dist", "loguniform")))
+		t_dist=str(getattr(args, "track_T_dist", "loguniform")), att_ref=str(getattr(args, "track_att_ref", "led")))
 
 
 def resolve_track_args(args) -> None:
@@ -88,6 +94,7 @@ def resolve_track_args(args) -> None:
 	_resolve_track_input_range(args)
 	if not on and getattr(args, "track_T_dist", "loguniform") != "loguniform":
 		raise SystemExit("--track-T-dist needs --track fig8: it shapes the TRAINING figures' periods.")
+	_resolve_track_att_ref(args, on)
 	if not on:
 		return
 	need = {"--translation": getattr(args, "translation", False),
@@ -103,6 +110,18 @@ def resolve_track_args(args) -> None:
 		track_from_args(args).validate()
 	except ValueError as e:
 		raise SystemExit(f"--track-*: {e}")
+
+
+def _resolve_track_att_ref(args, on: bool) -> None:
+	"""CTRL-117: --track-att-ref now moves the TRACKING G5 tilt reference — it needs a reference
+	(--track fig8) and the tilt attitude-error reference (--att-err-ref tilt)."""
+	mode = getattr(args, "track_att_ref", "led")
+	if mode == "led":
+		return
+	if not on:
+		raise SystemExit(f"--track-att-ref {mode} needs --track fig8: it moves the TRACKING attitude-error reference.")
+	if getattr(args, "att_err_ref", "level") != "tilt":
+		raise SystemExit(f"--track-att-ref {mode} needs --att-err-ref tilt: the LEVEL reference has no tracking tilt.")
 
 
 def _resolve_track_input_range(args) -> None:

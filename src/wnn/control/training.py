@@ -619,13 +619,17 @@ class EpisodeConfig:
 		if abs(float(self.pos_max_tilt_rad) - self.track.max_tilt_rad()) > 1e-9:
 			raise ValueError(f"track: pos_max_tilt_rad {self.pos_max_tilt_rad} must be the track's clamp "
 			                 f"{self.track.max_tilt_rad()} (D5: one clamp for teacher, rivals, student law and G5)")
+		if self.track.att_ref != "led" and str(getattr(self, "att_err_ref", "level")) != "tilt":
+			raise ValueError(f"track att_ref={self.track.att_ref} needs the G5 tilt attitude-error reference "
+			                 "(att_err_ref='tilt'): it moves the TRACKING tilt reference, LEVEL has none")
 
 	def track_train_kwargs(self) -> dict:
 		"""CTRL-101: `track=` (7 floats) + the D5 clamp for RewardGatedConfigPacked, only when on."""
 		if self.track is None:
 			return {}
 		self.validate_track()
-		return {"track": self.track.kwarg(), "pos_max_tilt_rad": float(self.pos_max_tilt_rad)}
+		return {"track": self.track.kwarg(), "pos_max_tilt_rad": float(self.pos_max_tilt_rad),
+		        **self.track.track_att_ref_kwargs()}   # CTRL-117 (ABI 85): absent under the default "led"
 
 	def track_scorer_kwargs(self, search: bool, seed: int, episodes: int, steps: int) -> dict:
 		"""CTRL-101: the scorers' `track=` + the D5 clamp, only when on — a randomised per-episode
@@ -635,7 +639,8 @@ class EpisodeConfig:
 		self.validate_track()
 		t = (self.track.fold(seed, episodes, steps, float(self.dt)) if search
 		     else self.track.fixed(self.track.eval_period_s, steps, float(self.dt)))
-		return {"track": t, "pos_max_tilt_rad": float(self.pos_max_tilt_rad)}
+		return {"track": t, "pos_max_tilt_rad": float(self.pos_max_tilt_rad),
+		        **self.track.track_att_ref_kwargs()}   # CTRL-117 (ABI 85): absent under the default "led"
 
 	def pos_sensor_kwargs(self) -> dict:
 		"""CTRL-100: `pos_sensor=` (11 floats) for every Rust host, only when on (every existing

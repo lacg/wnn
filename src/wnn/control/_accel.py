@@ -279,7 +279,13 @@ import os
 # TAIL rows on track_reference_table / track_fold_tables (tail_s=0.0) + track_tail_steps; the
 # dagger_train_mlp fit callback gains a 7th arg `seg` (uint32 rollout id per record); PpoEnvBatch
 # (CTRL-110 Step 2). Metal unchanged: it refuses every non-ABI-83 head.
-EXPECTED_ABI = 84
+# ABI 85 (05/12/2026, Luiz, CTRL-117; default = ABI 84 bit-identical): `track_att_ref="led"|"now"` on
+# score_controllers_cpu|metal, score_classical_baseline, score_position_teacher and RewardGatedConfigPacked
+# (+ its getter): the G5 TRACKING attitude-error reference reads the law's feed-forward at a(t + lead) (led)
+# or a(t) (now) — every AttErrRef consumer (err / steady / stable rows, per-episode errs / select-tail, axis
+# split, fail / lit tilt, trace err column, the trainer's gate / checkpoint / L4 priority); not the student's
+# observation nor the teacher's labels. TrackConfig.track_att_ref_kwargs() passes it only when "now".
+EXPECTED_ABI = 85
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

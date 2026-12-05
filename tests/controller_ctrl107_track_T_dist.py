@@ -36,7 +36,7 @@ from controller_ctrl107_track_input_range import TR_ARGV, TR_TOKEN, _probe  # no
 TR_PROV = "track:fig8:T[3.5,20],hold=0.25,ramp=0.25/1s,rot,lead=0.15s,tilt=40,crash=1m,eval=5.5"
 TR_KWARG = [3.5, 20.0, 0.25, 0.25, 1.0, 1.0, 0.15]
 ON_SPEC = "fastmix:0.3:3.5:4.5"
-OFF_DEFAULT_KEYS = {"track_T_dist": "loguniform"}
+OFF_DEFAULT_KEYS = {"track_T_dist": "loguniform", "track_att_ref": "led"}  # CTRL-117: led = off
 FOLD = (31337001, 64, 2000, 0.001)   # (seed, episodes, steps, dt) of the fold fingerprint
 
 

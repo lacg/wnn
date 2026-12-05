@@ -37,7 +37,7 @@ TRACK_ROWS = ["ev_x", "ev_y", "ar_x", "ar_y"]
 NEW_KEYS = ("track_input_range",)   # absent from the pre-CTRL-107 tree's namespace
 # Later keys excluded ONLY at their default (off): a non-default value stays in the identity check.
 # CTRL-107 lever 2 (--track-T-dist, ABI 83): "loguniform" = off.
-OFF_DEFAULT_KEYS = {"track_T_dist": "loguniform"}
+OFF_DEFAULT_KEYS = {"track_T_dist": "loguniform", "track_att_ref": "led"}  # CTRL-117: led = off
 
 
 def _probe(extra: list[str]):

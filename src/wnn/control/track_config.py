@@ -13,12 +13,21 @@ reference from here and NEVER from a Python re-derivation (CLAUDE.md: no Python 
 
 The tilt clamp (D5) is the position loop's: max_tilt_deg replaces the 30° default for the
 teacher, the rivals' derived loop, the student's tilt law and the G5 reference alike.
+
+CTRL-117 (controller ABI 85, --track-att-ref): att_ref picks the feed-forward row of the G5
+TRACKING attitude-error reference — "led" (a(t + lead), every ABI <= 84 result) or "now" (a(t)).
+It rides the TRAINING hosts (track_train_kwargs: the gate / checkpoint / L4 priority) and every
+scorer (track_scorer_kwargs: err / steady / stable, select-tail, the fail / lit tilt columns);
+never the student's observation nor the teacher's labels (both keep the lead).
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+
+# CTRL-117: the --track-att-ref spellings (controller/track_att_ref.rs TrackAttRef::parse).
+ATT_REFS = ("led", "now")
 
 
 @dataclass(frozen=True)
@@ -44,6 +53,9 @@ class TrackConfig:
 	# MLP: MlpPayload.preview_tail_s()), so its furthest point never reads a frozen final row.
 	# 0 = the ABI-83 tables. Not a training knob: the Rust DAgger trainer sets its own tail.
 	preview_tail_s: float = 0.0
+	# CTRL-117 (ABI 85, --track-att-ref): the G5 tracking attitude-error reference's feed-forward
+	# row — "led" = a(t + lead) (today), "now" = a(t) (controller/track_att_ref.rs).
+	att_ref: str = "led"
 
 	def validate(self) -> None:
 		if self.kind != "fig8":
@@ -61,7 +73,14 @@ class TrackConfig:
 			raise ValueError(f"track eval period must be > 0 s, got {self.eval_period_s}")
 		if not 0.0 <= self.preview_tail_s <= 2.0:
 			raise ValueError(f"track preview tail must be in [0, 2] s (ref_preview.rs), got {self.preview_tail_s}")
+		if self.att_ref not in ATT_REFS:
+			raise ValueError(f"track att_ref {self.att_ref!r}: need one of {ATT_REFS}")
 		self.t_dist_floats()
+
+	def track_att_ref_kwargs(self) -> dict:
+		"""CTRL-117: `track_att_ref=` for every Rust host (RewardGatedConfigPacked and the four scorers),
+		only when it is not the default — every "led" call stays byte-identical to ABI 84."""
+		return {} if self.att_ref == "led" else {"track_att_ref": self.att_ref}
 
 	def t_dist_floats(self) -> list[float]:
 		"""--track-T-dist as the kwarg tail (controller/track_spec.rs PeriodDist): [] for loguniform
@@ -140,5 +159,6 @@ class TrackConfig:
 		ev = f",eval={self.eval_period_s:g}" if self.eval_period_s is not None else ""
 		td = f",Tdist={self.t_dist}" if self.t_dist != "loguniform" else ""
 		pv = f",preview_tail={self.preview_tail_s:g}s" if self.preview_tail_s > 0.0 else ""
+		ar = f",att_ref={self.att_ref}" if self.att_ref != "led" else ""
 		return (f"track:{self.kind}:T[{self.t_lo:g},{self.t_hi:g}]{td},hold={self.hold_frac:g},ramp={self.ramp_frac:g}"
-		        f"/{self.ramp_s:g}s,{rot},lead={self.lead_s:g}s,tilt={self.max_tilt_deg:g},crash={self.crash_m:g}m{ev}{pv}")
+		        f"/{self.ramp_s:g}s,{rot},lead={self.lead_s:g}s,tilt={self.max_tilt_deg:g},crash={self.crash_m:g}m{ev}{pv}{ar}")
