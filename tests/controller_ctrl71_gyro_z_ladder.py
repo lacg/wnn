@@ -1,15 +1,18 @@
 """CTRL-71 (--gyro-z-ladder dense): the fixed yaw-rate ladder, Python side.
 
-  * flag OFF is today's N0, measured across two source trees on the SAME wheel: for the
+  * flag OFF is today's N0, measured across two source trees, each on its own wheel: for the
     flown N0 recipe (the CTRL-67 s1 argv below, save paths dropped) the fitted thresholds,
     the calibration token, the resolved ctbr dict and every parsed argument are EQUAL
-    between $CTRL71_BASE_PYTHONPATH (the pre-CTRL-71 tree) and this tree;
+    between the pre-CTRL-71 tree on its ABI-62 wheel and this tree on the installed wheel;
   * flag ON moves the gyro_z block ONLY, to exactly +-0.011, +-0.05, +-0.15, +-0.45 rad/s;
     every other feature's ladder is byte-identical to flag OFF; provenance says gyroz:dense;
   * the ladder itself (_dense_thresholds with the fixed cuts) at other widths;
   * the flow-param registry knows the key and the dashboard adapter refuses it.
 
-Run: CTRL71_BASE_PYTHONPATH=/tmp/ctrl71_base/src PYTHONPATH=src python tests/controller_ctrl71_gyro_z_ladder.py
+The pre-CTRL-71 tree is BASE_COMMIT (the parent of a8556a97, the CTRL-71 commit; controller ABI 62); unless
+$CTRL71_BASE_PYTHONPATH is set it is provisioned by tests/_base_tree.py (git archive + its own ABI-62 wheel).
+
+Run: PYTHONPATH=src python tests/controller_ctrl71_gyro_z_ladder.py   (or python -m pytest tests/<this file>)
 """
 
 from __future__ import annotations
@@ -22,9 +25,14 @@ import sys
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _base_tree import args_passed, assert_flag_off_equal, base_pythonpath  # noqa: E402
+
 # The flown CTRL-67 N0 s1 argv (logs/controller/ctrl48/..._a61_..._L1_yld_n0_full_s1.out), save paths dropped.
 N0_ARGV = "--levels 16 --lamarckian --skip-stages neurons,bits --max-cells 180000 --max-cells-strict --neurons-gens 5 --neurons-patience 3 --conns-gens 5 --conns-patience 3 --memory-gens 120 --memory-patience 2 --pop 50 --num-eval-folds 5 --check-interval 2 --magnitude-aware-patience --eval-episodes 100 --memory-eval-episodes 200 --steps 2000 --tilt 5.0 --fit-aggregation zscore --zrank-clamp 3.0 --gate-stable 0.70 --gate-err 8.0 --delta-gamma 1.0 --grid-bits 24 --grid-output-neurons 256 --max-output-neurons 256 --test-episodes 100 --holdout-pop-sample 8 --runs 1 --memory-mode BINARY --airframe cf21_brushless --disturbance L4C --teacher mpcof --obs-peraxis-p --obs-peraxis-i --no-obs-peraxis-yaw --obs-yaw-err --obs-yaw-err-i --obs-collective-cmd --obs-alt-err --obs-vz --translation --reward-lambda-alt 0 --grid-state-neurons 0 --max-state-neurons 0 --skip-stages connections,bits --max-output-neurons 512 --max-cells 1000000000 --teacher-hover derived --fit-weight-err-sq 0.28125 --fit-weight-stable 0.225 --fit-weight-steady 0.39375 --fit-weight-pos 0.1 --xy-offset 0.5 --obs-pos-err-xy --obs-vel-xy --att-err-ref tilt --neurons-gens 15 --neurons-patience 3 --eval-mem-budget auto --rotor-drag 0.78 --motor-lag-s 0.20 --output-mode ctbr --action-repeat 10 --ctbr-delta-law --delta-leak 0.7 --delta-max 0.6 --rg-gate off --fit-weight-err-sq 0.2557 --fit-weight-stable 0.2045 --fit-weight-steady 0.3580 --fit-weight-pos 0.1818 --receptive-fields axis --rf-cross 0.2 --calib-episodes 200 --drop-constant-features --test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 --base-seed 31337001 --obs-att-bias-pred --write-rule vote --vote-share 0.1 --val-units 20 --select-tail p99 --yaw-centred-ladder dense --yaw-integral-leak 0.9995 --obs-tilt-ref-err --zrank-pos-floor auto --obs-yaw-from-att-est --delta-max-yaw 0.5"
 FLAG = ["--gyro-z-ladder", "dense"]
+# The pre-CTRL-71 tree: the parent of a8556a97 (CTRL-71: --gyro-z-ladder dense), controller ABI 62.
+BASE_COMMIT = "1987ae35"
 CUTS = (0.011, 0.05, 0.15, 0.45)
 # Flags added at or after CTRL-71 (off by default; their flag-off pins are their own tests,
 # e.g. tests/controller_ctrl75_76_ladders.py): absent from the pre-CTRL-71 tree's namespace.
@@ -62,7 +70,7 @@ def dump(extra: list[str]) -> dict:
 	          and not (k in OFF_DEFAULT_KEYS and v == OFF_DEFAULT_KEYS[k])}
 	return {"thresholds": [repr(float(t)) for t in thr], "names": list(feature_names(spec)),
 	        "bpf": int(spec.bits_per_feature), "token": pg.calibration_from_args(args).token(),
-	        "ctbr": repr(sorted(args._ctbr.items())), "args": public}
+	        "ctbr": repr(sorted(args._ctbr.items())), "_passed": args_passed(pg.build_arg_parser(), shlex.split(N0_ARGV) + extra), "args": public}
 
 
 def _dump_in(pythonpath: str, extra: list[str]) -> dict:
@@ -79,13 +87,10 @@ def _here() -> str:
 
 
 def test_flag_off_is_n0():
-	base_pp = os.environ.get("CTRL71_BASE_PYTHONPATH")
-	if not base_pp:
-		raise SystemExit("set CTRL71_BASE_PYTHONPATH to the pre-CTRL-71 src tree")
+	base_pp = base_pythonpath("CTRL71_BASE_PYTHONPATH", BASE_COMMIT)
 	old, new = _dump_in(base_pp, []), _dump_in(_here(), [])
 	assert set(old) == set(new)
-	for key in old:
-		assert old[key] == new[key], f"flag OFF: {key} moved between the pre-CTRL-71 tree and this tree"
+	assert_flag_off_equal(old, new, "flag OFF vs the pre-CTRL-71 tree")
 	assert new["token"] == "eps:200,regime:flown,ladder:quantile,yaw:dense,tilt:dense", new["token"]
 	print(f"✓ flag OFF == N0: {len(new['thresholds'])} thresholds, calib token, ctbr dict and "
 	      f"{len(new['args'])} parsed arguments identical across the two trees")

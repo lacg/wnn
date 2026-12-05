@@ -8,14 +8,16 @@
     fitted thresholds (the calibration sampler draws its figures through TrackSpec::draw), the calibration
     token, the resolved ctbr dict, every parsed argument (track_T_dist excluded only at its default), the
     track kwarg + provenance and a 64-episode track_fold_tables search fold are EQUAL between
-    $C107L2_BASE_PYTHONPATH (the pre-lever-2 tree on the ABI-82 wheel) and $C107L2_NEW_PYTHONPATH (this tree
-    on the ABI-83 wheel; default <repo>/src on the installed wheel);
+    the pre-lever-2 tree (BASE_COMMIT) on its ABI-82 wheel and $C107L2_NEW_PYTHONPATH (this tree on the
+    installed wheel, ABI 83 or later; default <repo>/src);
   * flag ON (the 83 tree): the kwarg is 11 floats, the fold's periods move, the thresholds of the
     non-tracking rows do not need to (not asserted: the calibration mix changes by design).
 
-Run (before install; each PYTHONPATH may prepend an unpacked wheel dir to shadow the installed one):
-  C107L2_BASE_PYTHONPATH=<w82>:<pre-lever-2 src> C107L2_NEW_PYTHONPATH=<w83>:src PYTHONPATH=src \\
-    python tests/controller_ctrl107_track_T_dist.py
+The pre-lever-2 tree is BASE_COMMIT (the parent of 565925f7, CTRL-107 lever 2; controller ABI 82); unless
+$C107L2_BASE_PYTHONPATH is set it is provisioned by tests/_base_tree.py (git archive + its own ABI-82 wheel).
+
+Run: PYTHONPATH=src python tests/controller_ctrl107_track_T_dist.py   (or python -m pytest tests/<this file>)
+  Before an install, C107L2_NEW_PYTHONPATH=<unpacked new wheel dir>:src shadows the installed wheel.
 """
 
 from __future__ import annotations
@@ -25,12 +27,14 @@ import hashlib
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _base_tree import args_passed, assert_flag_off_equal, base_pythonpath  # noqa: E402
 from controller_ctrl107_track_input_range import TR_ARGV, TR_TOKEN, _probe  # noqa: E402
 
 TR_PROV = "track:fig8:T[3.5,20],hold=0.25,ramp=0.25/1s,rot,lead=0.15s,tilt=40,crash=1m,eval=5.5"
@@ -38,6 +42,8 @@ TR_KWARG = [3.5, 20.0, 0.25, 0.25, 1.0, 1.0, 0.15]
 ON_SPEC = "fastmix:0.3:3.5:4.5"
 OFF_DEFAULT_KEYS = {"track_T_dist": "loguniform", "track_att_ref": "led"}  # CTRL-117: led = off
 FOLD = (31337001, 64, 2000, 0.001)   # (seed, episodes, steps, dt) of the fold fingerprint
+# The pre-lever-2 tree: the parent of 565925f7 (CTRL-107 lever 2: --track-T-dist, ABI 83), controller ABI 82.
+BASE_COMMIT = "9b2797a7"
 
 
 def _here() -> str:
@@ -66,7 +72,7 @@ def dump(extra: list[str]) -> dict:
 	seed, eps, steps, dt = FOLD
 	fold = np.asarray(_accel.track_fold_tables(kw, seed, eps, steps, dt), dtype=np.float32)
 	return {"thresholds": [repr(float(t)) for t in thr], "token": pg.calibration_from_args(args).token(),
-	        "ctbr": repr(sorted(args._ctbr.items())), "args": public, "kwarg": [repr(float(x)) for x in kw],
+	        "ctbr": repr(sorted(args._ctbr.items())), "_passed": args_passed(pg.build_arg_parser(), shlex.split(TR_ARGV) + extra), "args": public, "kwarg": [repr(float(x)) for x in kw],
 	        "prov": ec.track.provenance(), "fold": hashlib.sha1(fold.tobytes()).hexdigest(),
 	        "_abi": int(_accel.require_accel().ABI_VERSION), "_src": os.path.dirname(pg.__file__)}
 
@@ -120,27 +126,26 @@ def test_registry_and_adapter_refusal():
 	print("✓ registry knows controller_track_T_dist; the dashboard adapter refuses it (phased_ga-only)")
 
 
-def test_flag_off_is_tr() -> dict:
-	base_pp = os.environ.get("C107L2_BASE_PYTHONPATH")
-	if not base_pp:
-		raise SystemExit("set C107L2_BASE_PYTHONPATH to the pre-lever-2 src tree (+ its ABI-82 wheel dir)")
-	new_pp = os.environ.get("C107L2_NEW_PYTHONPATH", _here())
+def _new_pythonpath() -> str:
+	return os.environ.get("C107L2_NEW_PYTHONPATH", _here())
+
+
+def test_flag_off_is_tr():
+	base_pp = base_pythonpath("C107L2_BASE_PYTHONPATH", BASE_COMMIT)
+	new_pp = _new_pythonpath()
 	old, new = _dump_in(base_pp, []), _dump_in(new_pp, [])
 	assert old["_src"] != new["_src"], "both dumps imported the same source tree"
 	assert set(old) == set(new)
-	for key in old:
-		if not key.startswith("_"):
-			assert old[key] == new[key], f"flag OFF: {key} moved between the pre-lever-2 tree and this tree"
+	assert_flag_off_equal(old, new, "flag OFF vs the pre-lever-2 tree")
 	assert new["token"] == TR_TOKEN and new["prov"] == TR_PROV, (new["token"], new["prov"])
 	print(f"✓ flag OFF == TR s1 across trees and wheels (ABI {old['_abi']} {old['_src']} vs ABI {new['_abi']} "
 	      f"{new['_src']}): {len(old['thresholds'])} thresholds, token, ctbr, {len(old['args'])} parsed arguments, "
 	      f"kwarg {len(old['kwarg'])} floats, provenance and the {FOLD[1]}-episode fold sha1 {old['fold'][:12]} identical")
-	return new
 
 
-def test_flag_on(off: dict):
-	new_pp = os.environ.get("C107L2_NEW_PYTHONPATH", _here())
-	on = _dump_in(new_pp, ["--track-T-dist", ON_SPEC])
+def test_flag_on():
+	new_pp = _new_pythonpath()
+	off, on = _dump_in(new_pp, []), _dump_in(new_pp, ["--track-T-dist", ON_SPEC])
 	assert len(on["kwarg"]) == 11 and on["fold"] != off["fold"], "flag ON must change the search fold"
 	assert on["prov"].startswith(f"track:fig8:T[3.5,20],Tdist={ON_SPEC},"), on["prov"]
 	moved = sum(a != b for a, b in zip(on["thresholds"], off["thresholds"]))
@@ -157,6 +162,6 @@ if __name__ == "__main__":
 	test_track_config()
 	test_cli()
 	test_registry_and_adapter_refusal()
-	off = test_flag_off_is_tr()
-	test_flag_on(off)
+	test_flag_off_is_tr()
+	test_flag_on()
 	print("ALL CTRL-107 track-T-dist tests passed")

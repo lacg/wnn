@@ -1,9 +1,9 @@
 """CTRL-75 (L2, --gyro-xy-ladder dense) and CTRL-76 (L3, --yaw-err-outer-cut DEG), Python side.
 
-  * flags OFF are today's G+T, measured across two source trees on the SAME wheel: for the
+  * flags OFF are today's G+T, measured across two source trees, each on its own wheel: for the
     flown G+T recipe (the CTRL-71/72 s1 argv below, save paths dropped) the fitted thresholds,
     the calibration token, the resolved ctbr dict and every parsed argument are EQUAL between
-    $CTRL75_BASE_PYTHONPATH (the pre-CTRL-75 tree) and this tree;
+    the pre-CTRL-75 tree on its ABI-62 wheel and this tree on the installed wheel;
   * --gyro-xy-ladder dense moves the gyro_x / gyro_y blocks ONLY, to exactly +-0.004, +-0.013,
     +-0.05, +-0.80 rad/s; provenance says gyroxy:dense;
   * --gyro-xy-ladder dense_hold (L2-b) likewise, to +-0.004, +-0.013, +-0.026, +-0.80 rad/s;
@@ -13,7 +13,10 @@
   * both flags together = the union of the two moves; the fixed-outer helper and the
     calibration validation; the flow-param registry knows both keys, the adapter refuses them.
 
-Run: CTRL75_BASE_PYTHONPATH=<pre-CTRL-75 src> PYTHONPATH=src python tests/controller_ctrl75_76_ladders.py
+The pre-CTRL-75 tree is BASE_COMMIT (the parent of f0190345, the CTRL-75/76 commit; controller ABI 62); unless
+$CTRL75_BASE_PYTHONPATH is set it is provisioned by tests/_base_tree.py (git archive + its own ABI-62 wheel).
+
+Run: PYTHONPATH=src python tests/controller_ctrl75_76_ladders.py   (or python -m pytest tests/<this file>)
 """
 
 from __future__ import annotations
@@ -27,6 +30,9 @@ import sys
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _base_tree import args_passed, assert_flag_off_equal, base_pythonpath  # noqa: E402
+
 # The flown G+T s1 argv (logs/controller/ctrl48/..._a62_..._L1_yld_n0g3gz_full_s1.out), save paths dropped.
 GT_ARGV = "--levels 16 --lamarckian --skip-stages neurons,bits --max-cells 180000 --max-cells-strict --neurons-gens 5 --neurons-patience 3 --conns-gens 5 --conns-patience 3 --memory-gens 120 --memory-patience 2 --pop 50 --num-eval-folds 5 --check-interval 2 --magnitude-aware-patience --eval-episodes 100 --memory-eval-episodes 200 --steps 2000 --tilt 5.0 --fit-aggregation zscore --zrank-clamp 3.0 --gate-stable 0.70 --gate-err 8.0 --delta-gamma 1.0 --grid-bits 24 --grid-output-neurons 256 --max-output-neurons 256 --test-episodes 100 --holdout-pop-sample 8 --runs 1 --memory-mode BINARY --airframe cf21_brushless --disturbance L4C --teacher mpcof --obs-peraxis-p --obs-peraxis-i --no-obs-peraxis-yaw --obs-yaw-err --obs-yaw-err-i --obs-collective-cmd --obs-alt-err --obs-vz --translation --reward-lambda-alt 0 --grid-state-neurons 0 --max-state-neurons 0 --skip-stages connections,bits --max-output-neurons 512 --max-cells 1000000000 --teacher-hover derived --fit-weight-err-sq 0.28125 --fit-weight-stable 0.225 --fit-weight-steady 0.39375 --fit-weight-pos 0.1 --xy-offset 0.5 --obs-pos-err-xy --obs-vel-xy --att-err-ref tilt --neurons-gens 15 --neurons-patience 3 --eval-mem-budget auto --rotor-drag 0.78 --motor-lag-s 0.20 --output-mode ctbr --action-repeat 10 --ctbr-delta-law --delta-leak 0.7 --delta-max 0.6 --rg-gate off --fit-weight-err-sq 0.2557 --fit-weight-stable 0.2045 --fit-weight-steady 0.3580 --fit-weight-pos 0.1818 --receptive-fields axis --rf-cross 0.2 --calib-episodes 200 --drop-constant-features --test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 --base-seed 31337001 --obs-att-bias-pred --write-rule vote --vote-share 0.1 --val-units 20 --select-tail p99 --yaw-centred-ladder dense --yaw-integral-leak 0.9995 --obs-tilt-ref-err --zrank-pos-floor auto --obs-yaw-from-att-est --delta-max-yaw 0.5 --ctbr-gamma 1 2 2 3 --gyro-z-ladder dense"
 GT_TOKEN = "eps:200,regime:flown,ladder:quantile,yaw:dense,tilt:dense,gyroz:dense"
@@ -35,6 +41,8 @@ YO_FLAG = ["--yaw-err-outer-cut", "4.5"]
 XY_CUTS = (0.004, 0.013, 0.05, 0.80)
 XYH_FLAG = ["--gyro-xy-ladder", "dense_hold"]
 XYH_CUTS = (0.004, 0.013, 0.026, 0.80)
+# The pre-CTRL-75 tree: the parent of f0190345 (CTRL-75/76: --gyro-xy-ladder dense + --yaw-err-outer-cut), controller ABI 62.
+BASE_COMMIT = "8c3ad60f"
 # delta_leak_yaw (CTRL-74, merged after this base) and yaw_integral_ladder (CTRL-79) are also absent
 # from the pre-CTRL-75 tree; each is pinned by its own test.
 NEW_KEYS = ("gyro_xy_ladder", "yaw_err_outer_cut", "delta_leak_yaw", "yaw_integral_ladder", "obs_yaw_lead", "obs_yaw_lead_tau")
@@ -71,7 +79,7 @@ def dump(extra: list[str]) -> dict:
 	          and not (k in OFF_DEFAULT_KEYS and v == OFF_DEFAULT_KEYS[k])}
 	return {"thresholds": [repr(float(t)) for t in thr], "names": list(feature_names(spec)),
 	        "bpf": int(spec.bits_per_feature), "token": pg.calibration_from_args(args).token(),
-	        "ctbr": repr(sorted(args._ctbr.items())), "args": public}
+	        "ctbr": repr(sorted(args._ctbr.items())), "_passed": args_passed(pg.build_arg_parser(), shlex.split(GT_ARGV) + extra), "args": public}
 
 
 def _dump_in(pythonpath: str, extra: list[str]) -> dict:
@@ -98,13 +106,10 @@ def _moved(off: dict, on: dict) -> list[str]:
 
 
 def test_flags_off_is_gt():
-	base_pp = os.environ.get("CTRL75_BASE_PYTHONPATH")
-	if not base_pp:
-		raise SystemExit("set CTRL75_BASE_PYTHONPATH to the pre-CTRL-75 src tree")
+	base_pp = base_pythonpath("CTRL75_BASE_PYTHONPATH", BASE_COMMIT)
 	old, new = _dump_in(base_pp, []), _dump_in(_here(), [])
 	assert set(old) == set(new)
-	for key in old:
-		assert old[key] == new[key], f"flags OFF: {key} moved between the pre-CTRL-75 tree and this tree"
+	assert_flag_off_equal(old, new, "flags OFF vs the pre-CTRL-75 tree")
 	assert new["token"] == GT_TOKEN, new["token"]
 	print(f"✓ flags OFF == G+T: {len(new['thresholds'])} thresholds, calib token, ctbr dict and "
 	      f"{len(new['args'])} parsed arguments identical across the two trees")

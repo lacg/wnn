@@ -30,7 +30,8 @@ import sys
 
 import numpy as np
 
-from controller_ctrl79_yaw_integral_ladder import GT_ARGV
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # the sibling test module, under pytest too
+from controller_ctrl79_yaw_integral_ladder import GT_ARGV  # noqa: E402
 
 CASCADE_NAMES = ("rate_i_", "rerr_", "cdhat_", "cresid_")
 CTRL69 = ["--obs-rate-err", "--obs-rate-err-tau", "0.05", "--obs-rate-err-axes", "roll,pitch",
