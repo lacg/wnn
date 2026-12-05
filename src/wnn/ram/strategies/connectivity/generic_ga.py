@@ -49,6 +49,7 @@ from wnn.ram.strategies.connectivity.framework import (
 # Cycle broken (D6a): the template now imports framework primitives from the
 # framework/ package, so this import is no longer circular.
 from wnn.ram.strategies.connectivity.optimization_template import OptimizationTemplate
+from wnn.ram.strategies.connectivity.population_dedupe import distinct_entries, identities
 
 
 
@@ -421,6 +422,10 @@ class GenericGAStrategy(OptimizationTemplate[T]):
 				min_accuracy=initial_threshold,
 			)
 
+		# CTRL-120: a seeded/carried population may already hold twins.
+		if cfg.dedupe_population:
+			population = self._distinct_initial(population)
+
 		# Extract Metrics from population tuples
 		# Population format: (genome, Metrics) — Metrics has ce, acc, f1, fpr
 		from wnn.ram.metrics import IDSMetrics, Metrics
@@ -664,6 +669,11 @@ class GenericGAStrategy(OptimizationTemplate[T]):
 
 			# μ+λ selection: pool elites + offspring, keep top pop_size
 			pool = new_population + offspring
+			# CTRL-120: one copy per fingerprint, decided AFTER evaluation (Lamarckian
+			# write-back re-stamps cells) and BEFORE ranking. Elites lead the pool, so
+			# [0, total_elites) stay the elites.
+			if cfg.dedupe_population:
+				pool = self._distinct_pool(pool, population, current_threshold, generation)
 			pool_metrics = _pop_metrics(pool)
 			pool_scores = fitness_calculator.fitness(pool_metrics)
 
@@ -992,6 +1002,8 @@ class GenericGAStrategy(OptimizationTemplate[T]):
 							single_fn=evaluate_fn,
 							min_accuracy=current_threshold,
 						)
+						if cfg.dedupe_population:
+							new_individuals = self._distinct_growth(population, new_individuals)
 						population.extend(new_individuals)
 				elif cfg.population_size < old_pop_size:
 					# Shrink population — keep best by fitness score
@@ -1088,6 +1100,48 @@ class GenericGAStrategy(OptimizationTemplate[T]):
 			early_stopper.patience_exhausted or shutdown_requested,
 			stop_reason, final_accuracy, final_threshold,
 		)
+
+	# =========================================================================
+	# CTRL-120 carried-population de-duplication (GAConfig.dedupe_population)
+	# =========================================================================
+
+	# Fresh-offspring rounds that may refill a pool the dedup left short.
+	DEDUPE_TOPUP_ATTEMPTS = 3
+
+	def _distinct_initial(self, population: list) -> list:
+		kept, dropped = distinct_entries(population)
+		if dropped:
+			self._log.info(f"[{self.name}] Dedupe: dropped {dropped} twin(s) from the initial population")
+		return kept
+
+	def _distinct_pool(self, pool: list, population: list, threshold: float, generation: int) -> list:
+		"""The mu+lambda pool with one copy per fingerprint (first in pool order), refilled
+		with fresh evaluated offspring while it is shorter than population_size."""
+		pool, dropped = distinct_entries(pool)
+		seen = identities(pool)
+		need = self._config.population_size - len(pool)
+		for _ in range(self.DEDUPE_TOPUP_ATTEMPTS if need > 0 else 0):
+			extra = self._generate_offspring(population, need, threshold, generation)
+			extra, d = distinct_entries(extra, seen)
+			dropped += d
+			pool.extend(extra)
+			need = self._config.population_size - len(pool)
+			if need <= 0:
+				break
+		if dropped:
+			self._log.info(f"[{self.name}] Dedupe: dropped {dropped} twin(s) from the gen {generation + 1} pool")
+		if need > 0:
+			self._log.warning(f"[{self.name}] Dedupe: only {len(pool)} distinct genomes for "
+			                  f"population {self._config.population_size} after "
+			                  f"{self.DEDUPE_TOPUP_ATTEMPTS} top-up rounds")
+		return pool
+
+	def _distinct_growth(self, population: list, new_individuals: list) -> list:
+		"""Adaptive-escalation immigrants minus any twin of the population or of each other."""
+		kept, dropped = distinct_entries(new_individuals, identities(population))
+		if dropped:
+			self._log.info(f"[{self.name}] Dedupe: dropped {dropped} twin(s) from the escalation growth")
+		return kept
 
 	def _evaluate_population(
 		self,
