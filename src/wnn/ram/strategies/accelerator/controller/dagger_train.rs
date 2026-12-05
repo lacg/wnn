@@ -475,6 +475,11 @@ pub struct RewardGatedConfigPacked
 	/// p_ref − p, the teacher flies the Amendment-1 tracking law. Needs the horizontal
 	/// channel. None ⇒ the ABI-76 trainer (no draw, no table).
 	pub(crate) track: Option<crate::track_spec::TrackSpec>,
+	/// CTRL-117 (ABI 85, `--track-att-ref`): the G5 TRACKING attitude-error reference the gate,
+	/// the checkpoint and the L4 priority read (episode_regime::att_err_ref_for) — the law's tilt
+	/// on a(t + lead) (Led, ABI 84) or a(t) (Now). The teacher's law / labels and the student's
+	/// observation keep the lead. Now needs `track` and att_err_tilt_ref.
+	pub(crate) track_att_ref: crate::track_att_ref::TrackAttRef,
 }
 
 #[pymethods]
@@ -529,6 +534,7 @@ impl RewardGatedConfigPacked
 		teacher_privileged = false, teacher_drop_infeasible = false,
 		pos_sensor = None,
 		track = None,
+		track_att_ref = "led",
 ))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn new(
@@ -631,11 +637,14 @@ impl RewardGatedConfigPacked
 		teacher_drop_infeasible: bool,
 		pos_sensor: Option<Vec<f32>>,
 		track: Option<Vec<f32>>,
+		track_att_ref: &str,
 	) -> PyResult<Self>
 	{
 		let pos_sensor = crate::pos_sensor::PosSensorSpec::from_kwarg(pos_sensor.as_deref(), dt as f32)
 			.map_err(pyo3::exceptions::PyValueError::new_err)?;
 		let track = crate::track_spec::TrackSpec::from_kwarg(track.as_deref()).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		let track_att_ref = crate::stage1::parse_track_att_ref(track_att_ref, "RewardGatedConfigPacked")
+			.map_err(pyo3::exceptions::PyValueError::new_err)?;
 		let cfg = Self {
 			num_rounds,
 			episodes_per_round,
@@ -736,6 +745,7 @@ impl RewardGatedConfigPacked
 			teacher_drop_infeasible,
 			pos_sensor,
 			track,
+			track_att_ref,
 		};
 		cfg.validate_pos_sensor().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_track().map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -766,6 +776,13 @@ impl RewardGatedConfigPacked
 	fn track(&self) -> Option<Vec<f32>>
 	{
 		self.track.map(|t| t.to_kwarg())
+	}
+
+	/// CTRL-117 (ABI 85): the G5 tracking reference's feed-forward row ("led" | "now").
+	#[getter]
+	fn track_att_ref(&self) -> &'static str
+	{
+		self.track_att_ref.as_str()
 	}
 }
 
@@ -837,6 +854,14 @@ impl RewardGatedConfigPacked
 		if self.track.is_some() && !(self.translation && self.xy_offset > 0.0)
 		{
 			return Err("track needs translation and the horizontal channel (xy_offset > 0): the tracking teacher is the position loop".into());
+		}
+		// CTRL-117: Now evaluates the TRACKING law's tilt — it needs the G5 tilt reference and a reference.
+		if self.track_att_ref != crate::track_att_ref::TrackAttRef::Led && !(self.track.is_some() && self.att_err_tilt_ref)
+		{
+			return Err(format!(
+				"track_att_ref={} needs track and att_err_tilt_ref (it moves the G5 TRACKING attitude-error reference)",
+				self.track_att_ref.as_str()
+			));
 		}
 		Ok(())
 	}
@@ -4252,6 +4277,9 @@ pub fn eval_ensemble_closed_loop(
 	// tracking law with k_d = rotor_drag (the nominal airframe constant). track_out: the
 	// 7-float per-episode tracking sink (score_controllers_cpu's layout). None ⇒ hold.
 	track = None, track_out = None,
+	// CTRL-117 (ABI 85): "led" (default, ABI 84) | "now" — the G5 TRACKING attitude-error reference's
+	// feed-forward row a(t + lead) | a(t) (track_att_ref.rs). "now" needs att_err_tilt_ref and track.
+	track_att_ref = "led",
 	// CTRL-110 (ABI 84), OPT-IN: a Python list => [lost, episodes] appended — the SAME track-fail
 	// verdict as score_controllers_cpu(fail_out=) (track_fail.rs). None (default) builds nothing.
 	fail_out = None, fail_m = crate::track_fail::TRACK_FAIL_M,
@@ -4328,6 +4356,7 @@ pub fn score_classical_baseline(
 	pos_sensor: Option<Vec<f32>>,
 	track: crate::stage1::TrackKwarg,
 	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	track_att_ref: &str,
 	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	fail_m: f64,
 	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
@@ -4402,6 +4431,7 @@ pub fn score_classical_baseline(
 		teacher_privileged,
 		eps.as_mut(),
 		&track,
+		crate::stage1::parse_track_att_ref(track_att_ref, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?,
 		tsink.as_mut(),
 		tfail.as_mut(),
 	)?;
@@ -4592,6 +4622,7 @@ pub(crate) fn score_classical_baseline_probed(
 		false,
 		None,
 		track,
+		crate::track_att_ref::TrackAttRef::Led,
 		track_sink,
 		track_fail,
 	)
@@ -4672,6 +4703,8 @@ pub(crate) fn score_classical_baseline_core(
 	// CTRL-101 (ABI 78): the reference the episodes track (None ⇒ hold) and the opt-in
 	// per-episode tracking sink (ref_table::TRACK_SINK floats per episode).
 	track: &crate::stage1::TrackKwarg,
+	// CTRL-117 (ABI 85): the G5 tracking reference's feed-forward row (Led ⇒ ABI 84).
+	track_att_ref: crate::track_att_ref::TrackAttRef,
 	mut track_sink: Option<&mut Vec<f64>>,
 	// CTRL-110 (ABI 84): OPT-IN track-fail verdict (track_fail.rs). Measurement only.
 	mut track_fail: Option<&mut crate::track_fail::TrackFailAcc>,
@@ -4685,6 +4718,7 @@ pub(crate) fn score_classical_baseline_core(
 		pos_omega_n as f32,
 		pos_zeta as f32,
 		pos_max_tilt_rad as f32,
+		track_att_ref,
 	)
 	.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let plant = plant
@@ -5672,7 +5706,7 @@ mod rival_plant_tests
 			None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None, None, 1.0, None,
+			None, None, "led", None, 1.0, None,
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -5889,6 +5923,7 @@ mod d0_hover_anchor_tests
 			teacher_drop_infeasible: false,
 			pos_sensor: None,
 			track: None,
+			track_att_ref: crate::track_att_ref::TrackAttRef::Led,
 		}
 	}
 
@@ -6430,6 +6465,7 @@ mod motor_lag_axis_f_tests
 			teacher_drop_infeasible: false,
 			pos_sensor: None,
 			track: None,
+			track_att_ref: crate::track_att_ref::TrackAttRef::Led,
 		}
 	}
 
@@ -6515,7 +6551,7 @@ mod motor_lag_axis_f_tests
 			motor_lag_s, false, 0.0, false, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None, None, 1.0, None,
+			None, None, "led", None, 1.0, None,
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

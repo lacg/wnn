@@ -1031,6 +1031,9 @@ pub(crate) fn rollout_one_core(
 	// track_out (opt-in, needs track): per controller, per episode, the 7-float tracking sink
 	// [Σ‖e‖², Σ‖e_xy‖², Σ‖e_xy‖, max‖e‖, crashed, crash step (−1 none), n_W] appended.
 	track = None, track_out = None,
+	// CTRL-117 (ABI 85): "led" (default, ABI 84) | "now" — the G5 TRACKING attitude-error reference's
+	// feed-forward row a(t + lead) | a(t) (track_att_ref.rs). "now" needs att_err_tilt_ref and track.
+	track_att_ref = "led",
 	// CTRL-101 (ABI 79), OPT-IN, needs translation: a per-PHYSICAL-step diagnostic trace of the
 	// episodes listed in track_trace_eps (1..=32 indices), for EVERY controller in the call —
 	// track_trace.rs TRACE_ROW (37 since ABI 82) floats per row, rows appended flat in
@@ -1126,6 +1129,7 @@ pub fn score_controllers_cpu(
 	pos_sensor: Option<Vec<f32>>,
 	track: crate::stage1::TrackKwarg,
 	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	track_att_ref: &str,
 	track_trace_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_trace_eps: Option<Vec<usize>>,
 	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
@@ -1142,6 +1146,7 @@ pub fn score_controllers_cpu(
 	{
 		return Err(verr(format!("score_controllers_cpu: tail_diverged_err_deg must be finite and > 0 (got {tail_diverged_err_deg})")));
 	}
+	let track_att = crate::stage1::parse_track_att_ref(track_att_ref, "score_controllers_cpu").map_err(verr)?;
 	let (plant, att_ref) = crate::stage1::stage1_extras(
 		imu_specific_force,
 		rotor_drag,
@@ -1150,6 +1155,7 @@ pub fn score_controllers_cpu(
 		pos_omega,
 		pos_zeta,
 		pos_max_tilt_rad,
+		track_att,
 	)
 	.map_err(verr)?;
 	let plant = plant.with_actuator(motor_lag_s, motor_lag_down_s, pwm_min).map_err(verr)?;

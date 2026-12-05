@@ -462,6 +462,10 @@ struct RolloutParams
 	// + 2 (Amendment 2): cos / sin of the G5 tilt clamp (track_g5::g5_consts), FC_TRACK only.
 	trk_g5_cos: f32,
 	trk_g5_sin: f32,
+	// + 1 (CTRL-117, ABI 85), appended in lockstep with the shader twin, FC_TRACK only: the rows
+	// past row k the G5 reference's feed-forward reads (AttErrRef::track_ff_rows) — trk_lead
+	// under `led` (the ABI-84 kernel bit for bit), 0 under `now`.
+	trk_att_lead: u32,
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -1619,6 +1623,11 @@ impl ControllerRolloutEvaluator
 				trk_crash_m: trk.map_or(0.0, |t| t.crash_m as f32),
 				trk_g5_cos: trk_g5[4],
 				trk_g5_sin: trk_g5[5],
+				trk_att_lead: match (trk, stage1)
+				{
+					(Some(t), Some(s)) => s.att_ref.track_ff_rows(t.lead()) as u32,
+					_ => 0,
+				},
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -2016,6 +2025,9 @@ impl ControllerRolloutEvaluator
 	// opt-in 7-float per-episode tracking sink, per controller then per episode (f32 sums on
 	// the GPU). With track on, per_episode rows carry the 7 floats appended. None ⇒ ABI 76.
 	track = None, track_out = None,
+	// CTRL-117 (ABI 85): "led" (default, ABI 84) | "now" — the G5 TRACKING attitude-error reference's
+	// feed-forward row a(t + lead) | a(t) (track_att_ref.rs). "now" needs att_err_tilt_ref and track.
+	track_att_ref = "led",
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_metal(
@@ -2104,10 +2116,12 @@ pub fn score_controllers_metal(
 	pos_sensor: Option<Vec<f32>>,
 	track: crate::stage1::TrackKwarg,
 	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	track_att_ref: &str,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	let verr = pyo3::exceptions::PyValueError::new_err;
 	let pos_sensor = crate::pos_sensor::scorer_spec(pos_sensor.as_deref(), dt, translation, dist_enabled, "score_controllers_metal").map_err(verr)?;
+	let track_att = crate::stage1::parse_track_att_ref(track_att_ref, "score_controllers_metal").map_err(verr)?;
 	let (plant, att_ref) = crate::stage1::stage1_extras(
 		imu_specific_force,
 		rotor_drag,
@@ -2116,6 +2130,7 @@ pub fn score_controllers_metal(
 		pos_omega,
 		pos_zeta,
 		pos_max_tilt_rad,
+		track_att,
 	)
 	.map_err(verr)?;
 	let plant = plant.with_actuator(motor_lag_s, motor_lag_down_s, pwm_min).map_err(verr)?;
@@ -9064,7 +9079,8 @@ mod tests
 		// + 12 (ABI 75, CTRL-100): ps_f[8] + ps_u[4], the position sensor = 225.
 		// + 9 (ABI 78, CTRL-101): trk_n/ev/ar/rows/lead/per_ep/off/w0 + trk_crash_m = 234.
 		// + 2 (Amendment 2): trk_g5_cos / trk_g5_sin = 236.
-		assert_eq!(mem::size_of::<RolloutParams>(), 236 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 1 (CTRL-117, ABI 85): trk_att_lead = 237.
+		assert_eq!(mem::size_of::<RolloutParams>(), 237 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============

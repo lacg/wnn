@@ -185,7 +185,7 @@ fn nominal_mass() -> f32
 fn airframe(rotor_drag: f32) -> Result<AirframeRs, String>
 {
 	use cf21::*;
-	let (plant, _) = crate::stage1::stage1_extras(true, rotor_drag, false, G, 1.0, 1.0, 0.5236)?;
+	let (plant, _) = crate::stage1::stage1_extras(true, rotor_drag, false, G, 1.0, 1.0, 0.5236, crate::track_att_ref::TrackAttRef::Led)?;
 	let plant = plant.with_actuator(MOTOR_LAG_S, 0.0, 0.0)?;
 	let pid_fw = crate::pid_firmware::AttitudePidFirmwareRs::from_si_arrays(
 		PID_ATT, PID_RATE, PID_OUT_LIMIT_N, PID_HOVER_N, KT as f64, (1.0 / DT).round() as u32, PID_ATT_HZ, PID_LPF_HZ,

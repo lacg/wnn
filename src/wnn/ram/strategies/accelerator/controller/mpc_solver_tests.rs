@@ -78,6 +78,7 @@ fn regime(xy: f32, steps: usize, expert_drives: bool) -> RewardGatedConfigPacked
 		teacher_drop_infeasible: false,
 		pos_sensor: None,
 		track: None,
+		track_att_ref: crate::track_att_ref::TrackAttRef::Led,
 	}
 }
 

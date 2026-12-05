@@ -47,6 +47,7 @@ fn rig(u: &Unit) -> Rig
 		u.s("pos_omega_n") as f32,
 		u.s("pos_zeta") as f32,
 		u.s("pos_max_tilt_rad") as f32,
+		crate::track_att_ref::TrackAttRef::Led,
 	)
 	.unwrap();
 	let masses = u.v32("s1_mass");

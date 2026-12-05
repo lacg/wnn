@@ -20,24 +20,66 @@
 
 use crate::controller::AttitudeSim;
 use crate::position_loop::PositionLoop;
+use crate::ref_table::RefTable;
+use crate::track_att_ref::TrackAttRef;
 
 #[derive(Clone, Copy, Debug)]
 pub struct AttErrRef
 {
 	/// None ⇒ LEVEL (identity). Some ⇒ the position loop's tilt reference.
 	pos: Option<PositionLoop>,
+	/// CTRL-117 (ABI 85): the TRACKING reference's feed-forward row (track_att_ref.rs). Led ⇒
+	/// the ABI-84 reference bit for bit; Now only with the tilt reference (with_track).
+	track: TrackAttRef,
 }
 
 impl AttErrRef
 {
-	pub const LEVEL: AttErrRef = AttErrRef { pos: None };
+	pub const LEVEL: AttErrRef = AttErrRef { pos: None, track: TrackAttRef::Led };
 
 	/// The TILT reference, derived from the plant exactly like the teacher's loop.
 	pub fn tilt(gravity: f64, omega_n: f64, zeta: f64, max_tilt_rad: f64) -> Result<Self, String>
 	{
 		Ok(AttErrRef {
 			pos: Some(PositionLoop::from_plant(gravity, omega_n, zeta, max_tilt_rad)?),
+			track: TrackAttRef::Led,
 		})
+	}
+
+	/// CTRL-117: the tracking reference's feed-forward row. `Now` needs the tilt reference
+	/// (LEVEL has no tracking law to evaluate); `Led` is accepted everywhere (a no-op).
+	pub fn with_track(self, track: TrackAttRef) -> Result<Self, String>
+	{
+		if track != TrackAttRef::Led && !self.is_tilt()
+		{
+			return Err(format!(
+				"track_att_ref={}: needs att_err_tilt_ref (the LEVEL reference has no tracking tilt to evaluate)",
+				track.as_str()
+			));
+		}
+		Ok(AttErrRef { track, ..self })
+	}
+
+	/// CTRL-117: `Now` reads the reference table, so a host scoring without one (the hold task)
+	/// refuses it rather than silently scoring the hold law.
+	pub fn require_track(&self, track_armed: bool, site: &str) -> Result<(), String>
+	{
+		if self.track != TrackAttRef::Led && !track_armed
+		{
+			return Err(format!(
+				"{site}: track_att_ref={} needs a tracking reference (track): the hold reference has no feed-forward",
+				self.track.as_str()
+			));
+		}
+		Ok(())
+	}
+
+	/// CTRL-117: the rows past row k the G5 feed-forward reads on a table with `lead` rows of
+	/// lead (the Metal Params' trk_att_lead).
+	#[inline]
+	pub fn track_ff_rows(&self, lead: usize) -> usize
+	{
+		self.track.ff_rows(lead)
 	}
 
 	/// Build from the host's kwargs: `on` false ⇒ LEVEL (nothing derived).
@@ -93,20 +135,29 @@ impl AttErrRef
 	/// with a reference armed it is the TRACKING tilt by the EXACT thrust-vector map with the
 	/// Amendment-1 feed-forward (k_d = the sim's rotor drag) — track_g5::track_g5_quat, the
 	/// f32 quaternion the Metal kernel builds bit for bit. The hold reference is untouched.
+	/// CTRL-117 (ABI 85): the feed-forward row is k + lead (Led) or k (Now): track_quat.
 	pub fn ref_quat(&self, sim: &AttitudeSim) -> Option<[f32; 4]>
 	{
 		let pl = self.pos.as_ref()?;
 		if let Some((tab, k)) = sim.reference()
 		{
-			let (b, w, z, m) = pl.shape();
-			let kc = crate::track_g5::g5_consts([b as f32, w as f32, z as f32, m as f32], sim.rotor_drag_rs());
 			let [x, y, _, vx, vy, _] = sim.pos_truth();
-			return Some(crate::track_g5::track_g5_quat(&tab.row(k), &tab.row(k + tab.lead()), [x, y, vx, vy], &kc));
+			return Some(self.track_quat(pl, tab, k, [x, y, vx, vy], sim.rotor_drag_rs()));
 		}
 		let [x, y] = sim.position_xy_rs();
 		let [vx, vy] = sim.velocity_xy_rs();
 		let (roll, pitch) = pl.tilt_ref(-(x as f64), vx as f64, -(y as f64), vy as f64);
 		Some(rp_to_quat(roll, pitch))
+	}
+
+	/// The TRACKING reference quaternion at row k of `tab` against the TRUE state
+	/// s = [x, y, vx, vy], k_d = the plant's rotor drag (the f32 the Metal kernel builds).
+	#[inline]
+	pub(crate) fn track_quat(&self, pl: &PositionLoop, tab: &RefTable, k: usize, s: [f32; 4], k_d: f32) -> [f32; 4]
+	{
+		let (b, w, z, m) = pl.shape();
+		let kc = crate::track_g5::g5_consts([b as f32, w as f32, z as f32, m as f32], k_d);
+		crate::track_g5::track_g5_quat(&tab.row(k), &tab.row(k + self.track_ff_rows(tab.lead())), s, &kc)
 	}
 
 	/// The per-step attitude error (rad) at the sim's current state. LEVEL is

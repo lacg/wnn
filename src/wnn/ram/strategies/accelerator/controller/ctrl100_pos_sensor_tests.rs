@@ -76,7 +76,7 @@ fn rival(teacher: u8, kw: Option<&Kw>) -> Row8
 		LAG, true, ROTOR_DRAG, true, if teacher == 3 { 0 } else { 10 }, 0, None, 0.0, 0.0,
 		None, None, 1.0, None,
 		0.0, None, false, None, kw.map(|k| k.to_vec()),
-		None, None, None, 1.0, None,
+		None, None, "led", None, 1.0, None,
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")

@@ -113,6 +113,7 @@ pub(crate) fn pin_translation_cfg(xy: f32) -> RewardGatedConfigPacked
 		None, // CTRL-87: train_motor_lag_range off (the fixed lag)
 		0.0, None, // CTRL-89: train plant jitter off
 		false, false, None, None, // CTRL-92: privileged teacher off, drop-infeasible off; CTRL-100: no position sensor; CTRL-101: no tracking
+		"led", // CTRL-117: the ABI-84 G5 tracking reference
 	)
 	.expect("pin config must validate");
 	c.teacher = 0;

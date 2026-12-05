@@ -110,7 +110,10 @@ pub fn scorer_track(kw: &TrackKwarg, episodes: usize, steps: usize, site: &str) 
 /// ABI 32: the scorer kwargs (imu_specific_force, rotor_drag, att_err_tilt_ref +
 /// the position-loop shape) → the two Stage1Cfg extras, validated. Shared by
 /// every PyO3 entry point that builds a Stage1Cfg so the spelling and the
-/// checks cannot drift between hosts.
+/// checks cannot drift between hosts. CTRL-117 (ABI 85): `track_att_ref` (track_att_ref.rs,
+/// the hosts' "led" | "now" kwarg via parse_track_att_ref) — the G5 tracking reference's
+/// feed-forward row; Now needs the tilt reference here and a `track` reference at the host
+/// (AttErrRef::require_track, checked by Stage1Cfg::validate).
 #[allow(clippy::too_many_arguments)]
 pub fn stage1_extras(
 	imu_specific_force: bool,
@@ -120,6 +123,7 @@ pub fn stage1_extras(
 	pos_omega: f32,
 	pos_zeta: f32,
 	pos_max_tilt_rad: f32,
+	track_att_ref: crate::track_att_ref::TrackAttRef,
 ) -> Result<(PlantOpts, AttErrRef), String>
 {
 	let plant = PlantOpts::new(imu_specific_force, rotor_drag)?;
@@ -129,8 +133,15 @@ pub fn stage1_extras(
 		pos_omega as f64,
 		pos_zeta as f64,
 		pos_max_tilt_rad as f64,
-	)?;
+	)?
+	.with_track(track_att_ref)?;
 	Ok((plant, att_ref))
+}
+
+/// CTRL-117 (ABI 85): a scorer's `track_att_ref` kwarg ("led" | "now"), the site in the error.
+pub fn parse_track_att_ref(s: &str, site: &str) -> Result<crate::track_att_ref::TrackAttRef, String>
+{
+	crate::track_att_ref::TrackAttRef::parse(s).map_err(|e| format!("{site}: {e}"))
 }
 
 /// CTRL-83 D2: `anchor_mass` exists only where there is a collective anchor (translation).
@@ -176,6 +187,7 @@ impl Stage1Cfg
 		{
 			return Err("Stage1Cfg: track needs the horizontal channel (init_x / init_y): the reference is a horizontal target".into());
 		}
+		self.att_ref.require_track(self.track.is_some(), "Stage1Cfg")?;
 		for (name, len) in [
 			("init_z", self.init_z.len()),
 			("init_vz", self.init_vz.len()),

@@ -69,6 +69,9 @@ use crate::position_loop::PositionLoop;
 	// teacher reads the truth, its feed-forward drag = rotor_drag) + the opt-in 7-float
 	// per-episode tracking sink. None ⇒ the hold bar, ABI 76.
 	track = None, track_out = None,
+	// CTRL-117 (ABI 85): "led" (default, ABI 84) | "now" — the G5 TRACKING attitude-error reference's
+	// feed-forward row a(t + lead) | a(t) (track_att_ref.rs). "now" needs att_err_tilt_ref and track.
+	track_att_ref = "led",
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_position_teacher(
@@ -123,9 +126,11 @@ pub fn score_position_teacher(
 	pwm_min: f32,
 	track: crate::stage1::TrackKwarg,
 	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	track_att_ref: &str,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64)>
 {
 	let err = |m: String| pyo3::exceptions::PyValueError::new_err(m);
+	let track_att = crate::stage1::parse_track_att_ref(track_att_ref, "score_position_teacher").map_err(err)?;
 	let (plant, att_ref) = crate::stage1::stage1_extras(
 		imu_specific_force,
 		rotor_drag,
@@ -134,6 +139,7 @@ pub fn score_position_teacher(
 		pos_omega_n as f32,
 		pos_zeta as f32,
 		pos_max_tilt_deg.to_radians() as f32,
+		track_att,
 	)
 	.map_err(err)?;
 	let plant = plant.with_actuator(motor_lag_s, motor_lag_down_s, pwm_min).map_err(err)?;
@@ -185,6 +191,7 @@ pub fn score_position_teacher(
 	// CTRL-101: the reference + the tracking law (anchor = this scorer's true hover).
 	let track = crate::stage1::scorer_track(&track, num_episodes, steps, "score_position_teacher").map_err(err)?;
 	crate::stage1::require_track_for_out(track.is_some(), track_out.is_some(), "score_position_teacher").map_err(err)?;
+	att_ref.require_track(track.is_some(), "score_position_teacher").map_err(err)?;
 	let hover0 = (mass as f64 * af_gravity as f64 / (4.0 * af_k_thrust as f64)).sqrt();
 	let track_law = match track.as_ref()
 	{

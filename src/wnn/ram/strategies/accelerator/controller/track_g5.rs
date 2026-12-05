@@ -13,6 +13,10 @@
 //! √((1 ± cos)/2) and the ZYX yaw-0 product (att_err_ref.rs rp_to_quat). Only + − × ÷ √ and
 //! copysign: the Metal twin (controller_rollout.metal tilt_ref_quat_track, strict FP) is
 //! BIT-IDENTICAL (ctrl101_metal_tests). The tilt it encodes is PositionLoop::tilt_ref_track's.
+//!
+//! CTRL-117 (ABI 85): which row `l` is — k + lead (`led`, the teacher's feed-forward, ABI ≤ 84)
+//! or k itself (`now`) — is the caller's (AttErrRef::track_quat / the kernel's trk_att_lead;
+//! track_att_ref.rs). This function is unchanged.
 
 /// [ωn², 2ζωn, k_d, g, cos max_tilt, sin max_tilt] — every value the kernel holds as f32.
 pub(crate) type G5Consts = [f32; 6];

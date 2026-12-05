@@ -462,6 +462,9 @@ struct Params
 	// (track_g5.rs g5_consts) — the exact-map quaternion's clamp constants.
 	float trk_g5_cos;
 	float trk_g5_sin;
+	// CTRL-117 (ABI 85), appended in lockstep with RolloutParams, FC_TRACK only: the rows past
+	// row k the G5 reference's feed-forward reads — trk_lead (`led`, ABI 84) or 0 (`now`).
+	uint trk_att_lead;
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -802,7 +805,8 @@ inline float4 tilt_ref_quat(float xp, float yp, float vxp, float vyp, constant P
 // — BIT-IDENTICAL twin of track_g5.rs track_g5_quat (strict FP; only + − × ÷ √ copysign):
 // a = (a(l) + k_d·v(l) + ωn²·(p(r) − p)) + 2ζωn·(v(r) − v); pitch (cos, sin) = (g, a_x)/√(a_x² + g²),
 // roll (cos, sin) = (√(a_x² + g²), −a_y)/‖(a, g)‖, each clamped at (cm, sm), then half angles and
-// the yaw-0 ZYX product. `r` / `l` = float indices of rows k and k + lead in `tab`.
+// the yaw-0 ZYX product. `r` / `l` = float indices of rows k and k + lead in `tab` (CTRL-117:
+// tilt_ref_quat_track reads l at k + trk_att_lead — the lead under `led`, k itself under `now`).
 inline float4 track_g5_quat(device const float *tab, uint r, uint l, float4 s, float w2, float c2, float kd, float g,
 														float cm, float sm)
 {
@@ -833,7 +837,7 @@ inline float4 tilt_ref_quat_track(float xp, float yp, float vxp, float vyp, devi
 																	constant Params &P)
 {
 	uint r = base + min(k, P.trk_rows - 1u) * 6u;
-	uint l = base + min(k + P.trk_lead, P.trk_rows - 1u) * 6u;
+	uint l = base + min(k + P.trk_att_lead, P.trk_rows - 1u) * 6u;
 	float w2 = P.att_ref_omega * P.att_ref_omega;
 	float c2 = 2.0f * P.att_ref_zeta * P.att_ref_omega;
 	return track_g5_quat(tab, r, l, float4(xp, yp, vxp, vyp), w2, c2, P.rotor_drag, P.att_ref_bxy, P.trk_g5_cos, P.trk_g5_sin);

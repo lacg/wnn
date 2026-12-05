@@ -65,6 +65,7 @@ mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN refere
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
 mod track_obs; // CTRL-101 Phase A §2 (ABI 78): the student's tracking-reference rows (ev, ar)
 mod track_g5; // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking — exact map, f32 quaternion (Metal bit-identical)
+mod track_att_ref; // CTRL-117 (ABI 85): --track-att-ref led|now — the G5 tracking reference's feed-forward row (a(t+lead) | a(t))
 mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference tables (TEST / VAL / randomised folds)
 mod track_trace; // CTRL-101 (ABI 79): opt-in per-physical-step diagnostic trace of selected tracking episodes (CPU scorer)
 #[cfg(test)]
@@ -158,6 +159,8 @@ mod ctrl51_alt_integral_tests; // L3 of block 10 (ABI 51): altitude integrator �
 mod ctrl103_alt_integral_sensor_tests; // ABI 80: alt_integral x pos_sensor — two integrators, flag-off ABI-79 pins, parity, smoke
 #[cfg(test)]
 mod ctrl103_flag_off_pins; // ABI 80: the alt_integral x pos_sensor fixture family + the ABI-79 flag-off pins (captured on a24a5c91)
+#[cfg(test)]
+mod ctrl117_flag_off_pins; // CTRL-117 (ABI 85): --track-att-ref led == ABI 84 (pins captured on 12588860), now: parity + the structural-lag check
 #[cfg(test)]
 mod ctrl103_hold_trace_tests; // ABI 81: the trace on HOLD scoring — inert (row bit for bit + ABI-79 pin), rows recompute err/steady/pos/stable, guard
 #[cfg(test)]
@@ -894,7 +897,19 @@ mod metal_controller;
 ///   track-fail) and CTRL-114 opt-in `lit_out=` (literature block: tilt err, pos / tilt over the
 ///   non-track-failed episodes; track_fail.rs) on score_controllers_cpu / score_classical_baseline.
 ///   Measurement only, rows bit-identical; CPU scorers only (no Metal path).
-pub const ABI_VERSION: u32 = 84;
+/// - 85 (05/12/2026, Luiz, CTRL-117; default = ABI 84 bit-identical, ctrl117_flag_off_pins):
+///   `track_att_ref = "led" | "now"` on score_controllers_cpu / score_controllers_metal /
+///   score_classical_baseline / score_position_teacher and RewardGatedConfigPacked (getter
+///   too). The G5 TRACKING attitude-error reference (track_g5_quat) evaluates the law's
+///   feed-forward at a(t + lead) + k_d·v(t + lead) ("led", every ABI ≤ 84 result) or at
+///   a(t) + k_d·v(t) ("now", track_att_ref.rs) — a perfect tracker with the ~τ tilt-chain
+///   delay is no longer charged the tilt change over τ. Every consumer of AttErrRef switches
+///   together: the scorers' err / steady / stable rows, per-episode errs (select-tail), the
+///   axis split, the CTRL-110/114 fail / lit tilt columns, the track trace's err column, and
+///   the trainer's gate / checkpoint / L4 priority. NOT the student's observation (ar rows,
+///   --obs-tilt-ref-err law) nor the teacher's law / DAgger labels. Metal: RolloutParams +1
+///   word (trk_att_lead, 237). "now" needs att_err_tilt_ref and a `track` reference.
+pub const ABI_VERSION: u32 = 85;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

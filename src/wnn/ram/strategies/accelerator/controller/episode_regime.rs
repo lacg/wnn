@@ -608,7 +608,8 @@ pub(crate) fn validate_privileged_regime(controller: &WnnController, cfg: &Rewar
 /// G5 (ABI 32): the attitude-error reference a config scores against — the
 /// position loop's tilt reference (the teacher's own loop, pos_loop_for) when
 /// cfg.att_err_tilt_ref, else LEVEL. validate_abi32 guarantees the horizontal
-/// channel is armed whenever the flag is on.
+/// channel is armed whenever the flag is on. CTRL-117 (ABI 85): under tracking its
+/// feed-forward row is cfg.track_att_ref's (validate_track: Now only with the tilt reference).
 pub(crate) fn att_err_ref_for(cfg: &RewardGatedConfigPacked) -> AttErrRef
 {
 	if !cfg.att_err_tilt_ref
@@ -621,6 +622,7 @@ pub(crate) fn att_err_ref_for(cfg: &RewardGatedConfigPacked) -> AttErrRef
 		cfg.pos_zeta as f64,
 		cfg.pos_max_tilt_rad as f64,
 	)
+	.and_then(|r| r.with_track(cfg.track_att_ref))
 	.expect("att_err_tilt_ref: the position-loop shape must derive from the config's plant")
 }
 

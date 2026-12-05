@@ -264,3 +264,42 @@ fn gpu_track_refusals_and_capacity()
 	assert!(tr.num_features() <= 40 && crate::metal_controller::kernel_feature_dims_ok("t", tr.num_features(), 2).is_ok());
 	assert!(crate::metal_controller::kernel_feature_dims_ok("t", 41, 1).is_err(), "MAX_FEATURES is 40");
 }
+
+/// One CTRL-117 parity pool: its label and its (fresh) episode set.
+type Pool = (&'static str, Box<dyn Fn() -> Stage1Cfg>);
+
+/// CTRL-117 (ABI 85): the parity sweep with the G5 tracking reference on a(t) (`now`) — the
+/// kernel's trk_att_lead = 0 path. TR on the shared T = 3.5 / 5.5 figures and a randomised
+/// fold: CPU == GPU (aggregate row + sink), the err row MOVES vs `led` on both devices, and the
+/// flight (the tracking sink: positions) is bit-identical to `led`'s on each device.
+#[test]
+fn cpu_fallback_matches_gpu_tracking_att_now()
+{
+	use crate::ctrl117_flag_off_pins::with_att;
+	use crate::track_att_ref::TrackAttRef::{Led, Now};
+	let steps = 1500;
+	let mut cfg = track_cfg(&SPEC_MIX);
+	cfg.steps_per_episode = 400;
+	let mut tr = track_student(0x1020, true);
+	crate::dagger_train::dagger_train_inplace_with(&mut tr, &cfg, [0.0; 3], 101, false);
+	let fold = crate::track_pyapi::track_fold_tables(SPEC_MIX.to_vec(), 0x1021, EPS, steps, DT as f64, 0.0).unwrap();
+	let fig = move |t: f64| move || episodes(Some(shared(RefTraj::Fig8(Fig8::test(t, 0.4).unwrap()), steps)));
+	let pools: Vec<Pool> = vec![
+		("fig-8 T=3.5", Box::new(fig(3.5))),
+		("fig-8 T=5.5", Box::new(fig(5.5))),
+		("a randomised fold", Box::new(move || episodes(Some(ScorerRef::from_kwargs(&fold, true, EPS, steps, LEAD, 400, 1.0).unwrap())))),
+	];
+	for (what, pool) in &pools
+	{
+		let (now, now_sink) = assert_track_parity(&tr, &with_att(pool(), Now), steps, &format!("TR att-now on {what}"));
+		let (led, led_sink) = cpu_with_sink(&tr, &with_att(pool(), Led), steps);
+		assert!((now[1] - led[1]).abs() > 1e-5, "{what}: now did not move the CPU err row ({} vs {})", now[1], led[1]);
+		assert_eq!(now_sink, led_sink, "{what}: the CPU flight moved with the metric reference");
+		if gpu_ok()
+		{
+			let ((gn, gns), (gl, gls)) = (gpu_with_sink(&tr, &with_att(pool(), Now), steps), gpu_with_sink(&tr, &with_att(pool(), Led), steps));
+			assert!((gn[1] - gl[1]).abs() > 1e-5, "{what}: now did not move the GPU err row");
+			assert_eq!(gns, gls, "{what}: the GPU flight moved with the metric reference");
+		}
+	}
+}
