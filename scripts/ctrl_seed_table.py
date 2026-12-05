@@ -852,6 +852,12 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 	# arm is compared against (its position columns equal the led row's: only the metric reference moves).
 	rows += [one(k, f"{sfx}+att-now", f"{TRACK_SHORT.get(k, lab)} att-now") for k, lab in TRACK_RIVALS
 	         if _track_cache(k, f"{sfx}+att-now", t) is not None]
+	# CTRL-123: WNN arms read under the OTHER G5 yardstick (track.py --track-att-ref on a WNN: a led parent under now,
+	# a now arm under led) — same flight, so only err / steady differ from the arm's own row.
+	for ref in ("now", "led"):
+		xarms, xorder = _track_wnn_arms(f"{sfx}+att-{ref}", t, rivals)
+		rows += [(_track_seed_row if a.track_seeds else _track_mean_row)(f"{lab} att-{ref}", xarms[lab], seeds)
+		         for lab in xorder]
 	rows += _track_mlp_rows(a, sfx, t, seeds)
 	return rows, seeds
 
