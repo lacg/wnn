@@ -13,7 +13,7 @@
 [experiment]
 story = "CTRL-116"
 log_tag = "C116Q"
-prereg = "Plane CTRL-116"
+prereg = "docs/ctrl116_trpl2h5_prereg.md"
 abi = 84
 seeds = [1, 2, 3]
 order = "seed-major"
