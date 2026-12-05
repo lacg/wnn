@@ -1,0 +1,58 @@
+# CTRL-121: TRPL2H5V = the adopted tracking base TRPL2H5 (TRPL2 + --steps 5000) with a T=3.5-aware stage-select.
+# Approved by Luiz 05/12/2026 ~10:30 EST (Plane CTRL-121: "adopt TRPL2H5, fly the T=3.5-aware selection next").
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl121.toml [--dry-run | --gate]
+# 'C121Q' lines in ctrl48/runs.log.
+#
+# Hypothesis: CTRL-116 #0 (c) found on every TRPL2 seed a candidate ~2x better at T=3.5 on the same VAL units,
+# ranked 3rd-4th: VAL flew only T=5.5. --track-val-T 3.5,5.5 (wnn.control.val_track_periods) flies every VAL unit at
+# both periods and pools the val fitness + p99 tail over units x periods. SELECTION ONLY: the GA search is the
+# parent's flag-off (the lineage gate proves it), so the pair vs TRPL2H5 sN differs only in the candidate picked.
+# Expected: track succ at T=3.5 up (all + nom), T=15 / 5.5 and hold no worse. Paired vs TRPL2H5 sN, whole vector.
+#
+# Lineage: TRPL2H5 flew on ABI 84 with src/wnn/control pinned to b0e987af; this flies on ABI 85 + the CTRL-121 src
+# behind a determinism gate on TRPL2H5 s1 (old = site84 + src_trpl2, new = installed ABI 85 + this checkout).
+
+[experiment]
+story = "CTRL-121"
+log_tag = "C121Q"
+prereg = "docs/ctrl121_t35_select_prereg.md"
+abi = 85
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16          # TRPL2H5 at 5000 steps; selection adds scoring passes, not memory
+est_hours = 3.5       # TRPL2H5 walls 2.8-3.8 h + the doubled stage-select VAL leg (20 units x 2 periods)
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5"
+
+[lineage]
+parent_abi = 84
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site84"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2/src"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5v"
+registry_arm = "l2bnmp_mocap_trpl2h5v"
+what = "TRPL2H5V = TRPL2H5 with --track-val-T 3.5,5.5: does a stage-select that also flies VAL at T=3.5 pick controllers that track T=3.5 better"
+add = [["--track-val-T", "3.5,5.5"]]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--track-T-dist fastmix:0.3:3.5:4.5 ",
+	"--alt-integral pi", "--steps 5000",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]

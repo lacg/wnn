@@ -350,6 +350,8 @@ from wnn.control.select_tail import (SELECT_TAIL_MODES, genome0_rows, new_episod
 from wnn.control.stage_select_dedupe import (STAGE_SELECT_DEDUPE_MODES, dedupe_footer,
                                              dedupe_stage_candidates, dedupe_token, twin_rows,
                                              validate_stage_select_dedupe)
+from wnn.control.val_track_periods import (track_val_footer, track_val_token, val_episode_configs,
+                                           validate_track_val_T)
 from wnn.control.val_units import (DEFAULT_VAL_UNITS, checked_val_unit_seeds, val_units_count,
                                    val_units_line, validate_val_units)
 from wnn.control.train_ics import (train_ic_header, train_ic_overrides, train_ic_token,
@@ -1671,6 +1673,9 @@ def _save_winner(path: str, args, spec: ControllerSpec,
 	# stable read it); recorded only when not the default, so every "led" payload is unchanged.
 	if getattr(args, "track_att_ref", "led") != "led":
 		payload["fitness_weights"]["track_att_ref"] = args.track_att_ref
+	# CTRL-121: the stage-select VAL periods picked this winner; recorded only when set.
+	if getattr(args, "track_val_T", None):
+		payload["meta"]["track_val_T"] = args.track_val_T
 	# ABI 59: the latch record (fired / stage / generation / reason / streak) in the marker.
 	_latch = getattr(args, "_refine_latch", None)
 	if _latch is not None:
@@ -2280,7 +2285,7 @@ def _recalc_summary(args, headline) -> None:
 	"""ONE greppable line per recalc: the pick under this rule and its report-unit row
 	(the pre-registered comparison, docs/ctrl_select_tail_prereg.md, reads it straight)."""
 	rule = (f"val_units={val_units_count(args)} select={select_tail_token(args).split(',')[0]}"
-	        f"{dedupe_token(args).replace(',', ' ')}")
+	        f"{dedupe_token(args).replace(',', ' ')}{track_val_token(args).replace(',', ' ')}")
 	if headline is None or getattr(headline, "report", None) is None:
 		print(f"[recalc] PICK {args.recalc_headline} {rule} headline=NONE (nothing scored)")
 		return
@@ -2337,6 +2342,7 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 
 	`stage_entries` is [(label, spec, res), ...]. Returns the headline pick
 	(`_headline_pick`: label, key, spec, genome, population) or None."""
+	import itertools
 	import statistics
 	from types import SimpleNamespace
 	from wnn.control.controller_orchestrator import ControllerOrchestrator
@@ -2398,13 +2404,16 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	scored: dict = {}
 	cand_meta: dict = {}
 	tails: dict = {}         # --select-tail: key -> tail term over ALL its pooled val episodes
+	# CTRL-121 --track-val-T: every val unit flies each listed figure period (pooled below);
+	# unset = [("", ec)], the unchanged one call per unit (wnn.control.val_track_periods).
+	val_ecs = val_episode_configs(args, ec)
 	for key, label, spec, genome in cand:
 		per_seed, tail_rows = [], []
-		for vs in VAL_SEEDS:
+		for vs, (t_sfx, vec) in itertools.product(VAL_SEEDS, val_ecs):   # unit-major
 			sink = new_episode_sink(args)    # None (tail off) = the unchanged call
 			try:
-				vm = _holdout_report(args, ec, spec, genome, None,
-				                     vs, seeds.train, stage_label=f"{key}-VAL{vs}",
+				vm = _holdout_report(args, vec, spec, genome, None,
+				                     vs, seeds.train, stage_label=f"{key}-VAL{vs}{t_sfx}",
 				                     episode_sink=sink)
 			except HoldoutScoringError:
 				raise
@@ -2413,13 +2422,13 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 				# is how 25 of the 34 failures on 14/08 went unnoticed until the
 				# run died: every candidate was "excluded from selection" until
 				# nothing was left and the headline silently fell back to MEMORY.
-				print(f"  [stage-select] {key}: val seed {vs} failed ({e})")
+				print(f"  [stage-select] {key}: val seed {vs}{t_sfx} failed ({e})")
 				raise HoldoutScoringError(
-					f"stage-select {key}: val seed {vs} failed: {e}") from e
+					f"stage-select {key}: val seed {vs}{t_sfx} failed: {e}") from e
 			if vm is not None:
 				per_seed.append(vm)
 				if sink is not None:
-					tail_rows.extend(genome0_rows(sink, f"{key}-VAL{vs}"))
+					tail_rows.extend(genome0_rows(sink, f"{key}-VAL{vs}{t_sfx}"))
 		if tail_rows:
 			# Pooled over every val unit: near_fail's count is the per-unit sum it always
 			# was; p99 needs the pool (a percentile of percentiles is not one).
@@ -2517,6 +2526,8 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	      f"{dedupe_footer(twin_of)}")
 	if combined:
 		print(tail_footer(args))
+	if track_val_footer(args):
+		print(track_val_footer(args))
 	if winner is None:
 		print("  [stage-select] no stage could be scored on val — headline falls back to MEMORY")
 		return None
@@ -4220,6 +4231,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "the first listed copy is kept. Copies otherwise enter the z-score "
 	                     "median/MAD and the rank(fit)+rank(tail) sum twice. off (default) = "
 	                     "unchanged selection.")
+	# CTRL-121 (05/12/2026, wnn.control.val_track_periods): selection only.
+	ap.add_argument("--track-val-T", default=None, metavar="T1,T2,..",
+	                help="Stage-select VAL figure periods (s), e.g. 3.5,5.5: every val unit flies "
+	                     "the figure-8 at EACH period (same unit = same ICs / weather / wear) and the "
+	                     "candidate's val metrics and select-tail rows pool ALL units x periods. "
+	                     "Selection only: GA-search fitness (randomised TRAIN fold), the trainer and "
+	                     "the in-run TEST blocks are unchanged (they keep --track-eval-T). Needs "
+	                     "--track fig8. Unset (default) = VAL flies --track-eval-T, unchanged.")
 	ap.add_argument("--val-units", type=int, default=DEFAULT_VAL_UNITS, metavar="N",
 	                help="Stage-select val units per candidate (x --test-episodes each). Unit i "
 	                     "= seeds.val + i, asserted disjoint from the test units and the "
@@ -5211,6 +5230,7 @@ def main():
 	validate_train_ics(args, ec)
 	validate_select_tail(args)
 	validate_stage_select_dedupe(args)
+	validate_track_val_T(args)   # CTRL-121: selection only, needs --track fig8
 	validate_refine_args(args)   # CTRL-58 (after select-tail: --refine-select needs p99)
 	validate_val_units(args)
 	# CTRL-17 G4: one greppable line with the λ the DAgger gate + checkpoint rank on.
@@ -5351,7 +5371,7 @@ def main():
 	                         arch=arch_token(getattr(args, "_ctbr", None), args.teacher,
 	                                         args.action_repeat, ec.dt),
 	                         rf=rf_token(args), calib=calibration_from_args(args).token(),
-	                         drop=drop_token(args), select=select_tail_token(args) + dedupe_token(args),
+	                         drop=drop_token(args), select=select_tail_token(args) + dedupe_token(args) + track_val_token(args),
 	                         train_ic=train_ic_token(args), **ctrl46_tokens(args),
 	                         **block10_tokens(args), refine=refine_token(args),
 	                         actuator=actuator_token(args),

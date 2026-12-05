@@ -62,7 +62,7 @@ def describe(toks: list) -> str:
 	r = resolved(toks)
 	A, E = r["args"], r["ec"]
 	return (f"seed {A['base_seed']} | steps {E['steps_per_episode']} dt {E['dt']} | folds {A['num_eval_folds']} | "
-	        f"test {len(ast.literal_eval(A['test_seeds']))} units | val {A['val_units']} {A['select_tail']} | "
+	        f"test {len(ast.literal_eval(A['test_seeds']))} units | val {A['val_units']} {A['select_tail']} T={A.get('track_val_T')} | "
 	        f"track {A.get('track', 'off')} | TIR {A.get('track_input_range')} | ALT {A.get('alt_integral')} | CAL {r['cal']}")
 
 
