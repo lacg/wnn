@@ -107,6 +107,11 @@ pub(crate) async fn restart_flow(
 		}
 	};
 
+	if is_imported(&flow)
+	{
+		return refuse_imported();
+	}
+
 	// If flow is running or queued, stop it first
 	if flow.status == FlowStatus::Running || flow.status == FlowStatus::Queued
 	{
@@ -344,6 +349,11 @@ pub(crate) async fn resume_flow(
 				.into_response();
 		}
 	};
+
+	if is_imported(&flow)
+	{
+		return refuse_imported();
+	}
 
 	// Only paused flows are meaningful to resume.
 	if flow.status != FlowStatus::Paused

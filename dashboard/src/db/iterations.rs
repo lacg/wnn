@@ -39,7 +39,7 @@ pub async fn get_recent_iterations(
                   avg_accuracy, best_f1, best_fpr, mean_attitude_error_deg,
                   elite_count, offspring_count, offspring_viable,
                   fitness_threshold, elapsed_secs, baseline_ce, delta_baseline,
-                  delta_previous, patience_counter, patience_max, candidates_total,
+                  delta_previous, patience_counter, patience_max, candidates_total, stage,
                   created_at
            FROM iterations
            WHERE experiment_id = ?
@@ -94,6 +94,8 @@ fn row_to_iteration(row: &sqlx::sqlite::SqliteRow) -> Result<Iteration>
 			})?,
 		patience_max: row.get("patience_max"),
 		candidates_total: row.get("candidates_total"),
+		// CTRL-124 column; absent from the legacy SELECT of get_experiment_iterations
+		stage: row.try_get("stage").ok().flatten(),
 		created_at: parse_datetime(row.get("created_at"))?,
 	})
 }

@@ -10,6 +10,8 @@ use super::*;
 pub struct ListFlowsQuery
 {
 	pub status: Option<String>,
+	/// CTRL-124: config.params.architecture_type (ids | controller | tiered | ...)
+	pub architecture: Option<String>,
 	pub limit: Option<i32>,
 	pub offset: Option<i32>,
 }
@@ -22,7 +24,14 @@ pub(crate) async fn list_flows(
 	let limit = query.limit.unwrap_or(50).clamp(1, 100_000);
 	let offset = query.offset.unwrap_or(0).max(0);
 
-	match crate::db::queries::list_flows(&state.db, query.status.as_deref(), limit, offset).await
+	match crate::db::queries::list_flows(
+		&state.db,
+		query.status.as_deref(),
+		query.architecture.as_deref(),
+		limit,
+		offset,
+	)
+	.await
 	{
 		Ok(flows) => (StatusCode::OK, Json(flows)).into_response(),
 		Err(e) => (
@@ -145,6 +154,17 @@ pub(crate) async fn update_flow(
 	Json(req): Json<UpdateFlowRequest>,
 ) -> impl IntoResponse
 {
+	// CTRL-124: an imported controller flow keeps its status and config (only POST /api/flows/import refreshes it)
+	if req.status.is_some() || req.config.is_some()
+	{
+		if let Ok(Some(flow)) = crate::db::queries::get_flow(&state.db, id).await
+		{
+			if is_imported(&flow)
+			{
+				return refuse_imported();
+			}
+		}
+	}
 	let status_str = req.status.as_ref().map(|s| match s
 	{
 		FlowStatus::Pending => "pending",
@@ -385,69 +405,17 @@ pub(crate) async fn add_experiment_to_flow(
 		{
 			"connections"
 		};
-		match exp_spec.experiment_type
-		{
-			ExperimentType::GridSearch => "grid_search".to_string(),
-			ExperimentType::LambdaSweep => "lambda_sweep".to_string(),
-			ExperimentType::Graft => "graft".to_string(),
-			ExperimentType::Ensemble => "ensemble".to_string(),
-			_ =>
-			{
-				let exp_type = match exp_spec.experiment_type
-				{
-					ExperimentType::Ga => "ga",
-					ExperimentType::Ts => "ts",
-					ExperimentType::Neurogenesis => "neurogenesis",
-					ExperimentType::Synaptogenesis => "synaptogenesis",
-					ExperimentType::Axonogenesis => "axonogenesis",
-					ExperimentType::GridSearch
-					| ExperimentType::LambdaSweep
-					| ExperimentType::Graft
-					| ExperimentType::Ensemble => unreachable!(),
-				};
-				format!("{}_{}", exp_type, opt_target)
-			}
-		}
+		exp_spec.experiment_type.phase_type_for(opt_target)
 	};
 
-	// Get max_iterations: first from experiment params, then from flow config
+	// Get max_iterations: first from experiment params, then from flow config (single-step types: 1)
 	let max_iterations = exp_spec
 		.params
 		.get("generations")
 		.or_else(|| exp_spec.params.get("iterations"))
 		.and_then(|v| v.as_i64())
 		.map(|v| v as i32)
-		.or_else(|| {
-			match exp_spec.experiment_type
-			{
-				ExperimentType::GridSearch
-				| ExperimentType::LambdaSweep
-				| ExperimentType::Graft
-				| ExperimentType::Ensemble =>
-				{
-					Some(1) // Grid search / lambda sweep / graft / ensemble is a single step
-				}
-				ExperimentType::Ga => flow
-					.config
-					.params
-					.get("ga_generations")
-					.and_then(|v| v.as_i64())
-					.map(|v| v as i32),
-				ExperimentType::Ts => flow
-					.config
-					.params
-					.get("ts_iterations")
-					.and_then(|v| v.as_i64())
-					.map(|v| v as i32),
-				ExperimentType::Neurogenesis
-				| ExperimentType::Synaptogenesis
-				| ExperimentType::Axonogenesis => exp_spec
-					.params
-					.get("iterations")
-					.and_then(|v| v.as_i64())
-					.map(|v| v as i32),
-			}
-		});
+		.or_else(|| exp_spec.experiment_type.default_max_iterations(&flow.config.params, &exp_spec.params));
 
 	// Create the experiment (use flow's config for tier_config etc.)
 	let exp_params = if exp_spec.params.is_empty()

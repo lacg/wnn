@@ -211,6 +211,69 @@ pub enum ExperimentType
 	Graft,
 	/// IDS fixed-rule ensemble of completed flows (eval-only; Python ExperimentType.ENSEMBLE = 9)
 	Ensemble,
+	/// CTRL-124: one controller run (arm x seed) of a controller experiment flow (driver-flown, never the worker)
+	ControllerRun,
+	/// CTRL-124: the lineage (determinism) gate row of a controller experiment flow
+	LineageGate,
+}
+
+impl ExperimentType
+{
+	/// The derived phase_type: fixed for the single-purpose types, `<search>_<opt_target>` (ga_neurons, ts_bits, ...)
+	/// for the searched ones. ONE place (it was duplicated in db::create_flow and api::add_experiment_to_flow).
+	pub fn phase_type_for(&self, opt_target: &str) -> String
+	{
+		let search = match self
+		{
+			ExperimentType::GridSearch => return "grid_search".to_string(),
+			ExperimentType::LambdaSweep => return "lambda_sweep".to_string(),
+			ExperimentType::Graft => return "graft".to_string(),
+			ExperimentType::Ensemble => return "ensemble".to_string(),
+			ExperimentType::ControllerRun => return "controller_run".to_string(),
+			ExperimentType::LineageGate => return "lineage_gate".to_string(),
+			ExperimentType::Ga => "ga",
+			ExperimentType::Ts => "ts",
+			ExperimentType::Neurogenesis => "neurogenesis",
+			ExperimentType::Synaptogenesis => "synaptogenesis",
+			ExperimentType::Axonogenesis => "axonogenesis",
+		};
+		format!("{}_{}", search, opt_target)
+	}
+
+	/// The max_iterations a searched type takes from the flow / experiment params when the experiment names none
+	pub fn default_max_iterations(
+		&self,
+		flow_params: &HashMap<String, serde_json::Value>,
+		exp_params: &HashMap<String, serde_json::Value>,
+	) -> Option<i32>
+	{
+		let get = |m: &HashMap<String, serde_json::Value>, k: &str| m.get(k).and_then(|v| v.as_i64()).map(|v| v as i32);
+		match self
+		{
+			ExperimentType::Ga => get(flow_params, "ga_generations"),
+			ExperimentType::Ts => get(flow_params, "ts_iterations"),
+			ExperimentType::Neurogenesis | ExperimentType::Synaptogenesis | ExperimentType::Axonogenesis =>
+			{
+				get(exp_params, "iterations")
+			}
+			ExperimentType::ControllerRun => None,
+			_ if self.is_single_step() => Some(1),
+			_ => None,
+		}
+	}
+
+	/// Single-step types: max_iterations is always 1
+	pub fn is_single_step(&self) -> bool
+	{
+		matches!(
+			self,
+			ExperimentType::GridSearch
+				| ExperimentType::LambdaSweep
+				| ExperimentType::Graft
+				| ExperimentType::Ensemble
+				| ExperimentType::LineageGate
+		)
+	}
 }
 
 // =============================================================================
@@ -357,6 +420,9 @@ pub struct Iteration
 	pub patience_counter: Option<f64>,
 	pub patience_max: Option<i32>,
 	pub candidates_total: Option<i32>,
+	/// CTRL-124: the controller GA stage of this generation (GRID / NEURONS / MEMORY ...); NULL for IDS/LM
+	#[serde(default)]
+	pub stage: Option<String>,
 	pub created_at: DateTime<Utc>,
 }
 
@@ -638,6 +704,104 @@ pub struct Checkpoint
 // =============================================================================
 // WebSocket Messages
 // =============================================================================
+
+// =============================================================================
+// Controller experiments (CTRL-124): stored reports and the history import
+// =============================================================================
+
+/// A stored report document (flow_reports). Computed by the ONE Python implementation
+/// (wnn.control_bench.tables / .dashboard); the dashboard only stores and serves it.
+/// flow_id NULL = a global report (the controller catalog); experiment_id = a per-run report.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FlowReport
+{
+	pub id: i64,
+	pub flow_id: Option<i64>,
+	pub experiment_id: Option<i64>,
+	pub kind: String,
+	pub json: serde_json::Value,
+	pub created_at: DateTime<Utc>,
+}
+
+/// One report in an import / report POST body
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReportSpec
+{
+	pub kind: String,
+	pub json: serde_json::Value,
+}
+
+/// One generation of an imported controller run (parsed from the run's .out gen lines)
+#[derive(Debug, Clone, Deserialize)]
+pub struct ImportIteration
+{
+	pub iteration_num: i32,
+	/// best fitness
+	pub best_ce: f64,
+	/// stable % of the best genome
+	pub best_accuracy: Option<f64>,
+	/// stable % of the offspring
+	pub avg_accuracy: Option<f64>,
+	/// err (degrees) of the best genome
+	pub mean_attitude_error_deg: Option<f64>,
+	pub patience_counter: Option<f64>,
+	pub patience_max: Option<i32>,
+	pub elapsed_secs: Option<f64>,
+	pub stage: Option<String>,
+	pub created_at: Option<String>,
+}
+
+/// One imported run (or lineage-gate) row, keyed by its sequence_order within the flow
+#[derive(Debug, Clone, Deserialize)]
+pub struct ImportExperiment
+{
+	pub name: String,
+	pub experiment_type: ExperimentType,
+	pub status: ExperimentStatus,
+	pub started_at: Option<String>,
+	pub ended_at: Option<String>,
+	pub status_message: Option<String>,
+	#[serde(default)]
+	pub params: HashMap<String, serde_json::Value>,
+	pub extra_metrics: Option<serde_json::Value>,
+	pub best_accuracy: Option<f64>,
+	#[serde(default)]
+	pub iterations: Vec<ImportIteration>,
+	#[serde(default)]
+	pub reports: Vec<ReportSpec>,
+}
+
+/// POST /api/flows/import: one finished (or snapshot) controller experiment from runs.log, idempotent on
+/// config.params.import_key. Terminal flow statuses only: an imported flow is never runnable.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ImportFlowRequest
+{
+	pub name: String,
+	pub description: Option<String>,
+	pub config: FlowConfig,
+	pub status: FlowStatus,
+	pub created_at: Option<String>,
+	pub started_at: Option<String>,
+	pub completed_at: Option<String>,
+	pub status_message: Option<String>,
+	#[serde(default)]
+	pub experiments: Vec<ImportExperiment>,
+	#[serde(default)]
+	pub reports: Vec<ReportSpec>,
+}
+
+/// What an import did (all zero on a re-import of unchanged data, apart from the counts)
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct ImportOutcome
+{
+	pub flow_id: i64,
+	pub created: bool,
+	pub experiments: usize,
+	pub iterations: usize,
+	pub reports: usize,
+	/// rows inserted, updated or deleted (0 = the re-import changed nothing)
+	pub changed_rows: usize,
+}
 
 /// Real-time update message for WebSocket
 #[derive(Debug, Clone, Serialize, Deserialize)]
