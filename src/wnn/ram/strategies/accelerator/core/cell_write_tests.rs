@@ -346,7 +346,7 @@ kernel void cell_write_probe(device uint *out [[buffer(0)]], device atomic_uint 
 #[cfg(target_os = "macos")]
 fn run_gpu_probe() -> Option<Vec<u32>>
 {
-	use metal::{CompileOptions, Device, MTLResourceOptions, MTLSize};
+	use crate::mtl::{CompileOptions, Device, MTLResourceOptions, MTLSize};
 	let device = Device::system_default()?;
 	let src = [include_str!("shaders/common.metal"), include_str!("shaders/marker_slots.metal"), GPU_PROBE].join("\n");
 	let lib = device.new_library_with_source(&src, &CompileOptions::new()).expect("probe compiles with common.metal");

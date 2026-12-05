@@ -841,9 +841,9 @@ pub(crate) fn export_genome_for_gpu(
 #[cfg(target_os = "macos")]
 thread_local! {
 		// (reset_gen, num_eval, num_clusters, buffer)
-		pub(crate) static CACHED_SCORES_BUFFER: std::cell::RefCell<Option<(u64, usize, usize, metal::Buffer)>> = std::cell::RefCell::new(None);
+		pub(crate) static CACHED_SCORES_BUFFER: std::cell::RefCell<Option<(u64, usize, usize, ram_core::mtl::Buffer)>> = std::cell::RefCell::new(None);
 		// (reset_gen, size, buffer)
-		pub(crate) static CACHED_INPUT_BUFFER: std::cell::RefCell<Option<(u64, usize, metal::Buffer)>> = std::cell::RefCell::new(None);
+		pub(crate) static CACHED_INPUT_BUFFER: std::cell::RefCell<Option<(u64, usize, ram_core::mtl::Buffer)>> = std::cell::RefCell::new(None);
 }
 
 /// Evaluate a genome export using CPU+GPU hybrid

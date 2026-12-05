@@ -407,7 +407,7 @@ fn ctbr_trainers_cpu_matches_gpu_walk()
 			(cells_and_stats_digest(&c, Some(&st)), crate::abi35_tests::cells_order_digest(&ex.0, &ex.1))
 		};
 		let cpu = run(false);
-		if sn == 0 || std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || metal::Device::system_default().is_none()
+		if sn == 0 || std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || ram_core::mtl::Device::system_default().is_none()
 		{
 			continue;
 		}
@@ -442,7 +442,7 @@ fn ctbr_split_trainer_cpu_matches_gpu()
 		assert!((0.0..=1.0).contains(&scan[m]), "scan label not in decode space: {scan:?}");
 		assert_eq!(scan[m], c.output_decode_target(m, l[m]));
 	}
-	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || metal::Device::system_default().is_none()
+	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || ram_core::mtl::Device::system_default().is_none()
 	{
 		return;
 	}
@@ -463,7 +463,7 @@ fn ctbr_split_trainer_cpu_matches_gpu()
 #[test]
 fn gpu_split_honours_delta_label_scale()
 {
-	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || metal::Device::system_default().is_none()
+	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || ram_core::mtl::Device::system_default().is_none()
 	{
 		return;
 	}

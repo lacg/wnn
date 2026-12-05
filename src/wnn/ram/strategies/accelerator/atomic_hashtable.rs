@@ -546,9 +546,9 @@ enum MarkerStorage
 	#[cfg(target_os = "macos")]
 	Metal
 	{
-		markers_buf: metal::Buffer,
-		keys_buf: metal::Buffer,
-		values_buf: metal::Buffer,
+		markers_buf: ram_core::mtl::Buffer,
+		keys_buf: ram_core::mtl::Buffer,
+		values_buf: ram_core::mtl::Buffer,
 		capacity: usize,
 	},
 }
@@ -583,9 +583,9 @@ impl MarkerStorage
 	}
 
 	#[cfg(target_os = "macos")]
-	fn new_metal(device: &metal::Device, capacity: usize, default_value: u8) -> Self
+	fn new_metal(device: &ram_core::mtl::Device, capacity: usize, default_value: u8) -> Self
 	{
-		use metal::MTLResourceOptions;
+		use ram_core::mtl::MTLResourceOptions;
 		let markers_bytes = (capacity * 4) as u64;
 		let keys_bytes = (capacity * 8) as u64;
 		let values_bytes = (capacity * 4) as u64;
@@ -714,7 +714,7 @@ impl MarkerStorage
 	/// these arrays to compute encoder slots. Returns None for Heap storage.
 	#[cfg(target_os = "macos")]
 	#[allow(dead_code)]
-	pub fn metal_buffers(&self) -> Option<(&metal::Buffer, &metal::Buffer, &metal::Buffer)>
+	pub fn metal_buffers(&self) -> Option<(&ram_core::mtl::Buffer, &ram_core::mtl::Buffer, &ram_core::mtl::Buffer)>
 	{
 		match self
 		{
@@ -769,7 +769,7 @@ impl MarkerInner
 	}
 
 	#[cfg(target_os = "macos")]
-	fn new_metal(device: &metal::Device, capacity: usize, default_value: u8) -> Self
+	fn new_metal(device: &ram_core::mtl::Device, capacity: usize, default_value: u8) -> Self
 	{
 		let cap = capacity.next_power_of_two().max(MIN_CAPACITY);
 		let storage = MarkerStorage::new_metal(device, cap, default_value);
@@ -1142,7 +1142,7 @@ impl MarkerHashTable
 	/// any GPU pointer references). Size via `estimate_capacity(num_train)`
 	/// with adequate headroom for the genome's expected sparse_keys count.
 	#[cfg(target_os = "macos")]
-	pub fn new_metal(device: &metal::Device, initial_capacity: usize, default_value: u8) -> Self
+	pub fn new_metal(device: &ram_core::mtl::Device, initial_capacity: usize, default_value: u8) -> Self
 	{
 		Self {
 			inner: RwLock::new(MarkerInner::new_metal(
@@ -1157,7 +1157,7 @@ impl MarkerHashTable
 	/// Expose the underlying Metal buffers for binding to a compute encoder.
 	/// Returns None for Heap-backed tables. Order: (markers, keys, values).
 	#[cfg(target_os = "macos")]
-	pub fn metal_buffers(&self) -> Option<(metal::Buffer, metal::Buffer, metal::Buffer)>
+	pub fn metal_buffers(&self) -> Option<(ram_core::mtl::Buffer, ram_core::mtl::Buffer, ram_core::mtl::Buffer)>
 	{
 		let guard = self.inner.read().expect("MarkerHashTable RwLock poisoned");
 		guard

@@ -6,7 +6,7 @@
 //! (`metal_ramlm.rs`) or IDS-eval (`metal_genome_eval.rs`) files. Extracted
 //! from the former monolithic metal_ramlm.rs in the 2026-06-19 crate split.
 
-use metal::*;
+use crate::mtl::*;
 use std::mem;
 
 /// Compute default cell value for a memory mode — the IDS lean
@@ -611,7 +611,7 @@ mod tests
 	#[test]
 	fn test_sparse_evaluator_creation()
 	{
-		if metal::Device::system_default().is_some()
+		if crate::mtl::Device::system_default().is_some()
 		{
 			let evaluator = MetalSparseEvaluator::new();
 			assert!(

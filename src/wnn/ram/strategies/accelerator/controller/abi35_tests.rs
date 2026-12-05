@@ -388,7 +388,7 @@ mod tests
 	#[test]
 	fn cpu_walk_matches_gpu()
 	{
-		if metal::Device::system_default().is_none()
+		if ram_core::mtl::Device::system_default().is_none()
 		{
 			return;
 		}
@@ -425,7 +425,7 @@ mod tests
 	#[test]
 	fn dagger_train_cpu_matches_gpu()
 	{
-		if metal::Device::system_default().is_none()
+		if ram_core::mtl::Device::system_default().is_none()
 		{
 			return;
 		}

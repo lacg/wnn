@@ -216,7 +216,7 @@ fn ctrl54_train_and_score_cpu_matches_gpu_within_measured_tolerance()
 	let Ok(ev) = ControllerRolloutEvaluator::new()
 	else
 	{
-		assert!(metal::Device::system_default().is_none(), "GPU present but the rollout evaluator failed to build");
+		assert!(ram_core::mtl::Device::system_default().is_none(), "GPU present but the rollout evaluator failed to build");
 		return;
 	};
 	let s1 = stage2_wide();

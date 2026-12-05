@@ -7,7 +7,7 @@
 //! keys, no values). Every kernel bounds its reads by a count that is 0 for an
 //! empty input, so the placeholder buffer is never read.
 
-use metal::{Buffer, DeviceRef, MTLResourceOptions};
+use crate::mtl::{Buffer, DeviceRef, MTLResourceOptions};
 
 /// Size of the placeholder buffer bound for an empty slice (covers the widest
 /// element any kernel binds, a u64/ulong).
@@ -36,7 +36,7 @@ mod tests
 	#[test]
 	fn empty_and_nonempty_slices_both_yield_a_buffer()
 	{
-		let Some(device) = metal::Device::system_default() else { return };
+		let Some(device) = crate::mtl::Device::system_default() else { return };
 		let empty: [u64; 0] = [];
 		assert_eq!(shared_buffer_of(&device, &empty).length(), EMPTY_PLACEHOLDER_BYTES);
 		let words = [7u32, 9, 11];

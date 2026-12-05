@@ -33,10 +33,13 @@ wgpu = { version = "30", optional = true, default-features = false, features = [
 pollster = { version = "1", optional = true }
 bytemuck = { version = "1", optional = true, features = ["derive"] }
 
-# Metal GPU (Apple Silicon) — macOS only. Used by metal_sparse.rs.
+# Metal GPU (Apple Silicon) — macOS only. `mtl.rs` wraps objc2-metal for the
+# whole workspace (WNN-10: replaced the `metal` crate, whose `block` 0.1.6 dep
+# was flagged future-incompatible); metal_sparse.rs and both cdylibs use it.
 [target.'cfg(target_os = "macos")'.dependencies]
-metal = "0.33"
-objc = "0.2"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSError"] }
+objc2-metal = { version = "0.3", features = ["block2"] }
 
 # Test-only: neuron_memory.rs unit tests shuffle write orders to prove
 # order-independent QUAD training.
