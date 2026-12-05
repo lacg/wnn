@@ -1,0 +1,34 @@
+# CTRL-117 / CTRL-119 controller ABI 85 lineage gate (05/12/2026). GATE-ONLY spec: nothing is queued.
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl117_gate.toml --gate
+#
+# ABI 85 = CTRL-117 --track-att-ref (default = ABI 84 bit-identical) + CTRL-119 opt-in rival trace (measurement only).
+# The gate: ABI 85 + the merged src, flag-off, must reproduce the ABI-84 TRPL2 tree (s3 flew on ABI 84, tree b0e987af).
+#   ref_site = the ABI-84 ram_controller TRPL2 s3 / TRPL2H5 flew (sha 89c76e41..., copied before the 85 install)
+#   ref_src  = git archive 981e8b99 src  (HEAD:src/wnn/control = b0e987aff7170d94afed533b677a2f5670318db0)
+# The default --track-att-ref is led (= ABI 84); a later CTRL-117 A/B (TRPL2 + --track-att-ref now) gets its own spec with a queue and this same [lineage].
+
+[experiment]
+story = "CTRL-117"
+log_tag = "C117G"
+prereg = ""
+abi = 85
+queue = []
+need_gb = 10
+est_hours = 1.5
+nice = 5
+
+[parent]
+arm = "l2bnmp_mocap_trpl2"
+
+[lineage]
+parent_abi = 84
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site84"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2/src"
+gate_seed = 3
+
+[[arm]]
+id = "attnow"
+registry_arm = "l2bnmp_mocap_trpl2_attnow"
+what = "TRPL2 + --track-att-ref now: does referencing the G5 tracking tilt error on the current a(t) instead of the led one cut the T=3.5 lateral losses"
+add = [["--track-att-ref", "now"]]
