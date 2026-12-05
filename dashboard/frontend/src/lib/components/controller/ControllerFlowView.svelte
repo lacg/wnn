@@ -10,6 +10,7 @@
 	import ControllerRunsTable from './ControllerRunsTable.svelte'
 	import ControllerGenChart from './ControllerGenChart.svelte'
 	import ControllerStageTable from './ControllerStageTable.svelte'
+	import ControllerScoring from './ControllerScoring.svelte'
 	import ControllerReports from './ControllerReports.svelte'
 	import RunsLogFeed from './RunsLogFeed.svelte'
 
@@ -74,6 +75,8 @@
 <ControllerGenChart experimentId={selectedId} runName={selected?.name ?? ''} live={selected?.status === 'running'} />
 
 <ControllerStageTable {reports} experimentId={selectedId} runName={selected?.name ?? ''} />
+
+<ControllerScoring {reports} experimentId={selectedId} runName={selected?.name ?? ''} />
 
 {#if reportsError}
 	<p class="error">Reports: {reportsError}</p>

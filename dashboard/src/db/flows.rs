@@ -9,6 +9,8 @@ use super::*;
 
 /// Flows newest first. `status` filters on the status column; `architecture` (CTRL-124) on
 /// config.params.architecture_type, where a flow without one counts as 'tiered' (the experiments-table default).
+/// Each flow carries experiment_count: its rows in the experiments table (the flows-list card's count; config_json
+/// holds no experiments since the normalized schema).
 pub async fn list_flows(
 	pool: &DbPool,
 	status: Option<&str>,
@@ -18,7 +20,8 @@ pub async fn list_flows(
 ) -> Result<Vec<Flow>>
 {
 	let rows = sqlx::query(
-		r#"SELECT id, name, description, config_json, created_at, started_at, completed_at, status, seed_checkpoint_id, pid, last_heartbeat, status_message, pause_requested
+		r#"SELECT id, name, description, config_json, created_at, started_at, completed_at, status, seed_checkpoint_id, pid, last_heartbeat, status_message, pause_requested,
+                  (SELECT COUNT(*) FROM experiments e WHERE e.flow_id = flows.id) AS experiment_count
            FROM flows
            WHERE (?1 IS NULL OR status = ?1)
              AND (?2 IS NULL OR COALESCE(json_extract(config_json, '$.params.architecture_type'), 'tiered') = ?2)
@@ -463,6 +466,8 @@ pub(crate) fn row_to_flow(row: &sqlx::sqlite::SqliteRow) -> Result<Flow>
 			.transpose()?,
 		status_message: row.get("status_message"),
 		pause_requested: row.get::<Option<i64>, _>("pause_requested").unwrap_or(0),
+		// only list_flows selects it; every other flow query leaves it out
+		experiment_count: row.try_get::<i64, _>("experiment_count").ok(),
 	})
 }
 
@@ -498,5 +503,52 @@ mod pause_flag_tests
 			.await
 			.unwrap();
 		assert_eq!((status.as_str(), flag), ("queued", 0));
+	}
+}
+
+#[cfg(test)]
+mod experiment_count_tests
+{
+	use super::*;
+
+	async fn test_pool() -> DbPool
+	{
+		let path = std::env::temp_dir().join(format!("wnn_expcount_{}.db", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		crate::db::init_db(&format!("sqlite://{}?mode=rwc", path.display()))
+			.await
+			.expect("init_db")
+	}
+
+	async fn add_flow(pool: &DbPool, experiments: usize) -> i64
+	{
+		let id = sqlx::query("INSERT INTO flows (name, status, config_json) VALUES ('t', 'completed', '{\"template\":null,\"params\":{}}')")
+			.execute(pool)
+			.await
+			.unwrap()
+			.last_insert_rowid();
+		for i in 0..experiments
+		{
+			sqlx::query("INSERT INTO experiments (flow_id, sequence_order, name, status) VALUES (?, ?, 'e', 'completed')")
+				.bind(id)
+				.bind(i as i64)
+				.execute(pool)
+				.await
+				.unwrap();
+		}
+		id
+	}
+
+	/// CTRL-124 deploy (05/12/2026): the flows-list card read config.experiments (empty since the normalized schema)
+	/// and showed 'EXPERIMENTS 0' for every flow; the list now counts the experiments table.
+	#[tokio::test]
+	async fn list_flows_counts_the_experiments_table()
+	{
+		let pool = test_pool().await;
+		let (a, b) = (add_flow(&pool, 3).await, add_flow(&pool, 0).await);
+		let flows = list_flows(&pool, None, None, 10, 0).await.unwrap();
+		let count = |id: i64| flows.iter().find(|f| f.id == id).and_then(|f| f.experiment_count);
+		assert_eq!((count(a), count(b)), (Some(3), Some(0)));
+		assert_eq!(get_flow(&pool, a).await.unwrap().unwrap().experiment_count, None);
 	}
 }
