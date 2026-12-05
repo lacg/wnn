@@ -33,6 +33,18 @@ def transfer(t, ach, ref, omega):
 	return abs(h), -math.degrees(math.atan2(h.imag, h.real))
 
 
+def decompose(t, e, omega):
+	"""(dc, fundamental RMS, residual RMS) of an error signal e(t): the least-squares split into a constant (drift /
+	offset), the Ω component (the per-cycle gain-phase miss) and everything else (other harmonics, noise, wander)."""
+	t, e = np.asarray(t, dtype=float), np.asarray(e, dtype=float)
+	if len(t) < 3:
+		return float("nan"), float("nan"), float("nan")
+	A = np.column_stack([np.cos(omega * t), np.sin(omega * t), np.ones_like(t)])
+	(a, b, c), *_ = np.linalg.lstsq(A, e, rcond=None)
+	resid = e - A @ np.array([a, b, c])
+	return float(c), float(math.hypot(a, b) / math.sqrt(2.0)), float(np.sqrt(np.mean(resid ** 2)))
+
+
 def accel(t, v):
 	"""Achieved acceleration from the traced TRUE velocity (central differences)."""
 	return np.gradient(np.asarray(v, dtype=float), np.asarray(t, dtype=float))

@@ -39,6 +39,13 @@ def test_transfer_degenerate_window_is_nan():
 	assert math.isnan(g) and math.isnan(lag)
 
 
+def test_decompose_splits_offset_fundamental_rest():
+	t = np.arange(0.0, 3.5, 0.001)
+	e = 0.3 + 0.2 * np.cos(W * t + 0.4) + 0.05 * np.cos(3 * W * t)
+	dc, fu, re = H.decompose(t, e, W)
+	assert abs(dc - 0.3) < 1e-6 and abs(fu - 0.2 / math.sqrt(2)) < 1e-6 and abs(re - 0.05 / math.sqrt(2)) < 1e-4, (dc, fu, re)
+
+
 def test_accel_matches_analytic():
 	t = np.arange(0.0, 3.5, 0.001)
 	v = -W * np.sin(W * t)        # x = cos ωt

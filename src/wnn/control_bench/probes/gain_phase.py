@@ -27,6 +27,8 @@ from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.published import load_published
 
 COLS = ("x_pos_gain", "x_pos_lag", "x_acc_gain", "x_acc_lag", "y_pos_gain", "y_pos_lag", "y_acc_gain", "y_acc_lag")
+# The window's position error per axis split three ways (harmonic.decompose, m): |offset| / fundamental RMS / rest RMS.
+ERR_COLS = ("x_err_dc", "x_err_fund", "x_err_resid", "y_err_dc", "y_err_fund", "y_err_resid")
 
 
 def out_dir():
@@ -57,19 +59,27 @@ def gate(k, cell, t, s):
 def aggregate(episodes):
 	"""{group: {window: {col: (median, q25, q75, n)}}} for failed / survived × lap1 / last."""
 	groups = {"failed": [e for e in episodes if e["crashed"]], "survived": [e for e in episodes if not e["crashed"]]}
-	return {g: {w: {c: H.quartiles([e.get(f"{w}_{c}") for e in es]) for c in COLS} for w in ("lap1", "last")}
+	return {g: {w: {c: H.quartiles([e.get(f"{w}_{c}") for e in es]) for c in COLS + ERR_COLS} for w in ("lap1", "last")}
 	        for g, es in groups.items()}
 
 
-def table_lines(k, agg, n):
-	head = f"  {'group':9s} {'win':5s} {'n':>4s} " + " ".join(f"{c:>17s}" for c in COLS)
-	lines = [f"[gainphase] {k}  (median [q25,q75]; gain = |H|, lag = deg behind the reference; x at w, y at 2w)", head]
+def _cell(c, m, a, b):
+	return (f"{m:6.1f} [{a:4.0f},{b:4.0f}]" if c.endswith("lag") else f"{m:6.3f} [{a:5.3f},{b:5.3f}]" if "_err_" in c
+	        else f"{m:6.2f} [{a:5.2f},{b:5.2f}]").rjust(19)
+
+
+def block(agg, cols):
+	lines = [f"  {'group':9s} {'win':5s} {'n':>4s} " + " ".join(f"{c:>19s}" for c in cols)]
 	for g, ws in agg.items():
 		for w, cs in ws.items():
-			cells = " ".join(f"{m:6.2f} [{a:5.2f},{b:5.2f}]".rjust(17) if c.endswith("gain") else f"{m:6.1f} [{a:4.0f},{b:4.0f}]".rjust(17)
-			                 for c, (m, a, b, _) in cs.items())
-			lines.append(f"  {g:9s} {w:5s} {cs['x_pos_gain'][3]:4d} {cells}")
-	return lines + [f"  ({n} traced episodes)"]
+			lines.append(f"  {g:9s} {w:5s} {cs[cols[0]][3]:4d} " + " ".join(_cell(c, *cs[c][:3]) for c in cols))
+	return lines
+
+
+def table_lines(k, agg, n):
+	return ([f"[gainphase] {k}  (median [q25,q75]; gain = |H|, lag = deg behind the reference; x at w, y at 2w)"] + block(agg, COLS)
+	        + ["  position error split (m): |offset| / fundamental RMS / residual RMS"] + block(agg, ERR_COLS)
+	        + [f"  ({n} traced episodes)"])
 
 
 def main():

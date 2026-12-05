@@ -57,8 +57,10 @@ class GainPhaseTracer:
 		t, k, om = w[:, TP.C_T], w[:, TP.C_K].astype(int), mult * self.omega
 		pg, pl = H.transfer(t, w[:, cp], w[:, cr], om)
 		ag, al = H.transfer(t, H.accel(t, w[:, cv]), self.table[k, ca], om)
-		return {f"{name}_{ax}_pos_gain": pg, f"{name}_{ax}_pos_lag": pl, f"{name}_{ax}_acc_gain": ag, f"{name}_{ax}_acc_lag": al}
+		dc, fu, re = H.decompose(t, w[:, cr] - w[:, cp], om)   # position error ref − p on this axis
+		return {f"{name}_{ax}_pos_gain": pg, f"{name}_{ax}_pos_lag": pl, f"{name}_{ax}_acc_gain": ag, f"{name}_{ax}_acc_lag": al,
+		        f"{name}_{ax}_err_dc": abs(dc), f"{name}_{ax}_err_fund": fu, f"{name}_{ax}_err_resid": re}
 
 	@staticmethod
 	def axis_nan(name, ax):
-		return {f"{name}_{ax}_{q}": float("nan") for q in ("pos_gain", "pos_lag", "acc_gain", "acc_lag")}
+		return {f"{name}_{ax}_{q}": float("nan") for q in ("pos_gain", "pos_lag", "acc_gain", "acc_lag", "err_dc", "err_fund", "err_resid")}
