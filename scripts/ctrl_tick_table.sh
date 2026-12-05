@@ -42,8 +42,12 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 # experiments/controller/ctrl116.toml, 'C116Q' lines; ABI 84, n=3). TRPL2 = the adopted tracking base (Luiz 04/12, CTRL-109).
 # Pair: TRPL2H5 sN vs TRPL2 sN. TRL2 kept as the previous base for context.
 # 05/12 (Luiz): TRPL2H5 ADOPTED as the tracking base (CTRL-116 n=3). Next: CTRL-121 T=3.5-aware stage-select on TRPL2H5.
+# LIVE since 05/12: CTRL-121 TRPL2H5V = TRPL2H5 + --track-val-T 3.5,5.5 (stage-select VAL flies T=3.5 and 5.5, pooled;
+# prereg docs/ctrl121_t35_select_prereg.md; spec experiments/controller/ctrl121.toml, 'C121Q' lines; ABI 85, n=3).
+# Pair: TRPL2H5V sN vs TRPL2H5 sN.
 CURRENT_ARMS=(
 	--arm 'TRPL2H5 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$'
+	--arm 'TRPL2H5V=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5v_full_s{s}$'
 	--arm 'TRPL2 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$'
 	--arm 'TRL2=_a8[0-9]_.*_gt_l2bnmp_mocap_trl2_full_s{s}$'
 )
@@ -54,7 +58,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRPL2H5 (base),TRPL2 (prev base),TRL2'
+				--focus 'TRPL2H5 (base),TRPL2H5V,TRPL2 (prev base),TRL2'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
