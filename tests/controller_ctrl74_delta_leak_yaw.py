@@ -4,11 +4,12 @@ flag-off pin vs ABI 62 across the two builds.
   * FLAG OFF == ABI 62, measured across the two builds on the flown G+T recipe (the CTRL-71/72
     G+T s1 argv, logs/controller/ctrl48/C-S2-d_wposx2_a62_rf_c200_dc_biasin_ms01_P_both_L1_yld_
     n0g3gz_full_s1.out, save paths dropped, shrunk for a probe by trailing overrides):
-      ABI 62: $CTRL74_BASE_PYTHONPATH (the ABI-62 src tree; the ABI-62 wheel = the venv's);
-      ABI 63: this tree with the ABI-63 wheel first on PYTHONPATH.
-    Every dump is EQUAL: the fitted thresholds, the calibration token, the resolved ctbr dict,
-    every parsed argument, the provenance tokens, 40 steps of features, the Lamarckian
-    write-back digest after one short DAgger and the scorer rows.
+      ABI 62: BASE_COMMIT (the parent of 6c20ff42, CTRL-74 / ABI 63) on its own ABI-62 wheel;
+      this:   $CTRL74_NEW_PYTHONPATH (default <repo>/src on the installed wheel, ABI 63 or later).
+    Every dump is EQUAL (tests/_base_tree.assert_flag_off_equal): the fitted thresholds, the
+    calibration token, the resolved ctbr dict, every parsed argument the two trees share (an
+    argument only this tree has must not be passed by the recipe), the provenance tokens, 40 steps
+    of features, the Lamarckian write-back digest after one short DAgger and the scorer rows.
   * --delta-leak-yaw EQUAL to --delta-leak (0.7) is the flag-off run on every behaviour key
     (only the argument / provenance record that it was passed differ);
   * --delta-leak-yaw 0.95 keeps the address function (thresholds, token, features) and MOVES
@@ -16,8 +17,10 @@ flag-off pin vs ABI 62 across the two builds.
   * every Python constructor path hands it to the wheel (build_controller getter); provenance
     says dleak_yaw=0.95; refusals (range, no delta law, no yaw bank); the registry knows the key.
 
-Run: CTRL74_BASE_PYTHONPATH=/tmp/ctrl74_base/src \\
-     PYTHONPATH=/tmp/ctrl74_site:src python tests/controller_ctrl74_delta_leak_yaw.py
+The ABI-62 tree is provisioned by tests/_base_tree.py (git archive + its own ABI-62 wheel) unless
+$CTRL74_BASE_PYTHONPATH is set.
+
+Run: PYTHONPATH=src python tests/controller_ctrl74_delta_leak_yaw.py   (or python -m pytest tests/<this file>)
 """
 
 from __future__ import annotations
@@ -29,6 +32,9 @@ import subprocess
 import sys
 
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _base_tree import args_passed, assert_flag_off_equal, base_pythonpath  # noqa: E402
 
 GT_ARGV = "--levels 16 --lamarckian --skip-stages neurons,bits --max-cells 180000 --max-cells-strict --neurons-gens 5 --neurons-patience 3 --conns-gens 5 --conns-patience 3 --memory-gens 120 --memory-patience 2 --pop 50 --num-eval-folds 5 --check-interval 2 --magnitude-aware-patience --eval-episodes 100 --memory-eval-episodes 200 --steps 2000 --tilt 5.0 --fit-aggregation zscore --zrank-clamp 3.0 --gate-stable 0.70 --gate-err 8.0 --delta-gamma 1.0 --grid-bits 24 --grid-output-neurons 256 --max-output-neurons 256 --test-episodes 100 --holdout-pop-sample 8 --runs 1 --memory-mode BINARY --airframe cf21_brushless --disturbance L4C --teacher mpcof --obs-peraxis-p --obs-peraxis-i --no-obs-peraxis-yaw --obs-yaw-err --obs-yaw-err-i --obs-collective-cmd --obs-alt-err --obs-vz --translation --reward-lambda-alt 0 --grid-state-neurons 0 --max-state-neurons 0 --skip-stages connections,bits --max-output-neurons 512 --max-cells 1000000000 --teacher-hover derived --fit-weight-err-sq 0.28125 --fit-weight-stable 0.225 --fit-weight-steady 0.39375 --fit-weight-pos 0.1 --xy-offset 0.5 --obs-pos-err-xy --obs-vel-xy --att-err-ref tilt --neurons-gens 15 --neurons-patience 3 --eval-mem-budget auto --rotor-drag 0.78 --motor-lag-s 0.20 --output-mode ctbr --action-repeat 10 --ctbr-delta-law --delta-leak 0.7 --delta-max 0.6 --rg-gate off --fit-weight-err-sq 0.2557 --fit-weight-stable 0.2045 --fit-weight-steady 0.3580 --fit-weight-pos 0.1818 --receptive-fields axis --rf-cross 0.2 --calib-episodes 200 --drop-constant-features --test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 --base-seed 31337001 --obs-att-bias-pred --write-rule vote --vote-share 0.1 --val-units 20 --select-tail p99 --yaw-centred-ladder dense --yaw-integral-leak 0.9995 --obs-tilt-ref-err --zrank-pos-floor auto --obs-yaw-from-att-est --delta-max-yaw 0.5 --ctbr-gamma 1 2 2 3 --gyro-z-ladder dense"
 # Probe-sized overrides (argparse: the last occurrence wins) — the same on both builds.
@@ -42,13 +48,18 @@ SHRINK = ("--grid-output-neurons 64 --max-output-neurons 64 --steps 400 --eval-e
 VARIANTS = {"off": [], "equal": ["--delta-leak-yaw", "0.7"], "on": ["--delta-leak-yaw", "0.95"]}
 BEHAVIOUR = ("thresholds", "token", "ctbr", "features", "train_digest", "scorer_rows")
 ADDRESS = ("thresholds", "token", "ctbr", "features")
-# Flags added after CTRL-74 (off by default, each pinned by its own test): absent from the ABI-62 tree.
-LATER_KEYS = ("gyro_xy_ladder", "yaw_err_outer_cut", "yaw_integral_ladder", "obs_yaw_lead", "obs_yaw_lead_tau")
+# The ABI-62 tree: the parent of 6c20ff42 (CTRL-74: --delta-leak-yaw, controller ABI 63).
+BASE_COMMIT = "8c3ad60f"
+BASE_ABI = 62
+
+
+def _argv(extra: list[str]) -> list[str]:
+	return shlex.split(GT_ARGV) + shlex.split(SHRINK) + extra
 
 
 def _args(extra: list[str]):
 	from wnn.control import phased_ga as pg
-	argv = shlex.split(GT_ARGV) + shlex.split(SHRINK) + extra
+	argv = _argv(extra)
 	args = pg.build_arg_parser().parse_args(argv)
 	args.cli_argv = argv
 	ec = pg.episode_config_from_args(args)
@@ -90,10 +101,10 @@ def dump(variant: str) -> dict:
 	gs._evaluator._evaluate_core([g], write_back=True, return_stats=True)
 	digest = list(g.cells.fingerprint()) if g.cells is not None else None
 	rows = [_metrics(m) for m in gs._evaluator.score_genomes([g])]
-	public = {k: repr(v) for k, v in sorted(vars(args).items())
-	          if not k.startswith("_") and k not in ("delta_leak_yaw", "cli_argv") + LATER_KEYS}
+	public = {k: repr(v) for k, v in sorted(vars(args).items()) if not k.startswith("_") and k != "cli_argv"}
 	return {"thresholds": [repr(float(t)) for t in gs.thresholds], "token": pg.calibration_from_args(args).token(),
-	        "ctbr": repr(sorted(args._ctbr.items())), "args": public, "prov": {k: v for k, v in pg.block10_tokens(args).items() if (k, v) != ("dleak_yaw", "")},  # "" = not printed
+	        "ctbr": repr(sorted(args._ctbr.items())), "args": public,
+	        "_passed": args_passed(pg.build_arg_parser(), _argv(VARIANTS[variant])), "prov": {k: v for k, v in pg.block10_tokens(args).items() if v != ""},  # "" = not printed (a later tree adds keys)
 	        "features": feats, "train_digest": digest, "scorer_rows": rows,
 	        "_abi": int(ra.EXPECTED_ABI), "_getter": gs._dly_getter, "_src": os.path.dirname(wnn.__file__)}
 
@@ -111,25 +122,24 @@ def _here() -> str:
 	return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
 
+def _new_pythonpath() -> str:
+	return os.environ.get("CTRL74_NEW_PYTHONPATH", _here())
+
+
 def test_flag_off_is_abi62():
-	base_pp = os.environ.get("CTRL74_BASE_PYTHONPATH")
-	if not base_pp:
-		raise SystemExit("set CTRL74_BASE_PYTHONPATH to the ABI-62 src tree (its wheel = the venv's)")
-	new_pp = os.environ.get("PYTHONPATH", _here())
-	old, new = _dump_in(base_pp, "off"), _dump_in(new_pp, "off")
-	assert (old["_abi"], new["_abi"]) == (62, 63), (old["_abi"], new["_abi"])
+	base_pp = base_pythonpath("CTRL74_BASE_PYTHONPATH", BASE_COMMIT)
+	old, new = _dump_in(base_pp, "off"), _dump_in(_new_pythonpath(), "off")
+	assert old["_abi"] == BASE_ABI < new["_abi"], (old["_abi"], new["_abi"])
 	assert old["_src"] != new["_src"], "both dumps imported the same source tree"
-	for key in old:
-		if not key.startswith("_"):
-			assert old[key] == new[key], f"off: {key} moved between ABI 62 and ABI 63"
+	assert set(old) == set(new)
+	assert_flag_off_equal(old, new, f"off: ABI {old['_abi']} vs this tree (ABI {new['_abi']})")
 	print(f"✓ flag off == ABI 62: thresholds ({len(new['thresholds'])}), token, ctbr, args ({len(new['args'])}), "
 	      f"provenance, features ({len(new['features'])} steps), train digest {new['train_digest']}, scorer rows")
-	return new
 
 
-def test_equal_and_on(off: dict):
-	pp = os.environ.get("PYTHONPATH", _here())
-	eq, on = _dump_in(pp, "equal"), _dump_in(pp, "on")
+def test_equal_and_on():
+	pp = _new_pythonpath()
+	off, eq, on = _dump_in(pp, "off"), _dump_in(pp, "equal"), _dump_in(pp, "on")
 	for key in BEHAVIOUR:
 		assert eq[key] == off[key], f"--delta-leak-yaw 0.7 (== --delta-leak) moved {key}"
 	assert eq["prov"]["dleak_yaw"] == "0.7"
@@ -211,7 +221,7 @@ if __name__ == "__main__":
 			d = dump(sys.argv[2])
 		print(json.dumps(d))
 		sys.exit(0)
-	off = test_flag_off_is_abi62()
-	test_equal_and_on(off)
+	test_flag_off_is_abi62()
+	test_equal_and_on()
 	test_plumbing_and_refusals()
 	print("\nCTRL-74 --delta-leak-yaw: flag-off pin vs ABI 62 + flag tests passed.")

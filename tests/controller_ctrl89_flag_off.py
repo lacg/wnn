@@ -1,15 +1,15 @@
 """CTRL-89 (ABI 70): plant INERTIA scaling + CONTROL LATENCY — the cf21 FLAG-OFF pin vs the
 PREVIOUS build (ABI 68 when written; ABI 69 since the r69 rebase) on the flown l2bnm recipe (the CTRL-86 harness: G+T / l2b argv + --anchor-mass nominal, the same
 shrink, the same dump), plus the stress-plant and training-flag plumbing through the wheel:
-  previous: $CTRL89_BASE_PYTHONPATH (the previous src tree + its wheel first, or the venv's);
-            $CTRL89_BASE_ABI pins which ABI that must be (optional; else any ABI below this tree's);
-  this:     this tree with its own (built, not installed) wheel first on PYTHONPATH — its ABI is
-            this tree's _accel.EXPECTED_ABI, never a number hard-coded here.
+  previous: BASE_COMMIT (the parent of c0e220de, CTRL-89 r69 / ABI 70) on its own ABI-69 wheel; unless
+            $CTRL89_BASE_PYTHONPATH is set it is provisioned by tests/_base_tree.py;
+  this:     $CTRL89_NEW_PYTHONPATH (default <repo>/src on the installed wheel) — its ABI is this
+            tree's _accel.EXPECTED_ABI, never a number hard-coded here.
 
   1. flag off == the previous build: feature names, fitted thresholds, calibration token, resolved ctbr, every
-     parsed argument (minus the two new keys, which must resolve to None), provenance, 40 steps of
+     parsed argument the two trees share (tests/_base_tree.assert_flag_off_equal; the two new keys must resolve to None), provenance, 40 steps of
      features, the Lamarckian write-back digest after one short DAgger and the GA-search scorer rows
-     (default device: Metal unless WNN_CONTROLLER_GPU_EVAL=0).
+     (default device: Metal, WNN_CONTROLLER_GPU_EVAL=1 pinned in the child).
   2. the zeros spelled out (--train-inertia-jitter 0 --train-latency-range 0 0, CPU scorer): every
      behaviour key equal to flag off; provenance records the spelling and nothing else.
   3. the training spread (--train-inertia-jitter 0.30 --train-latency-range 2 12) moves the
@@ -19,8 +19,7 @@ shrink, the same dump), plus the stress-plant and training-flag plumbing through
      kwargs (the score_cell.py plant-identity gate's view), moves both rows, and never reaches the
      trainer (RewardGatedConfigPacked keeps train_* at off).
 
-Run: CTRL89_BASE_PYTHONPATH=/tmp/ctrl87_site:/tmp/ctrl89_base/src \\
-     PYTHONPATH=/tmp/ctrl89_site:src python tests/controller_ctrl89_flag_off.py
+Run: PYTHONPATH=src python tests/controller_ctrl89_flag_off.py   (or python -m pytest tests/<this file>)
 """
 
 from __future__ import annotations
@@ -32,10 +31,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import controller_ctrl86_flag_off as H  # noqa: E402  the CTRL-86 harness (argv, shrink, dump)
+from _base_tree import assert_flag_off_equal, base_pythonpath  # noqa: E402
 
 L2BNM = ["--anchor-mass", "nominal"]
 VARIANTS = {"off": L2BNM, "zeros": L2BNM + ["--train-inertia-jitter", "0", "--train-latency-range", "0", "0"],
             "spread": L2BNM + ["--train-inertia-jitter", "0.30", "--train-latency-range", "2", "12"]}
+# The previous build: the parent of c0e220de (CTRL-89 r69: inertia + latency, controller ABI 70).
+BASE_COMMIT = "d2cb3b4e"
+BASE_ABI = 69
+# Arguments whose resolution the dump reports in `_new`.
 NEW_KEYS = ("anchor_mass", "train_motor_asym_mag", "train_motor_lag_range", "train_inertia_jitter", "train_latency_range",
             "train_mass_jitter", "train_noise_scale", "train_motor_asym_range",  # + the ABI-70 training ranges
             "teacher_privileged", "teacher_drop_infeasible")  # + ABI 72 (off = False; controller_ctrl92_flag_off.py)
@@ -59,9 +63,9 @@ def dump(variant: str) -> dict:
 
 
 def _dump_in(pythonpath: str, variant: str, cpu: bool = False) -> dict:
-	env = dict(os.environ, PYTHONPATH=pythonpath)
-	if cpu:
-		env["WNN_CONTROLLER_GPU_EVAL"] = "0"
+	# The device is pinned, never inherited: a module imported earlier in a pytest session may have set
+	# WNN_CONTROLLER_GPU_EVAL=0 for the whole session (the GPU-vs-CPU checks would then compare CPU with CPU).
+	env = dict(os.environ, PYTHONPATH=pythonpath, WNN_CONTROLLER_GPU_EVAL="0" if cpu else "1")
 	r = subprocess.run([sys.executable, os.path.abspath(__file__), "--dump", variant], env=env,
 	                   capture_output=True, text=True, cwd="/tmp")
 	if r.returncode != 0:
@@ -82,26 +86,26 @@ def previous_build_pair(old: dict, new: dict, env_key: str) -> tuple:
 	return o, n
 
 
-def test_flag_off_is_previous_build() -> dict:
-	base_pp = os.environ.get("CTRL89_BASE_PYTHONPATH")
-	if not base_pp:
-		raise SystemExit("set CTRL89_BASE_PYTHONPATH to the previous build's src tree (+ wheel)")
-	new_pp = os.environ.get("PYTHONPATH", H._here())
-	old, new = _dump_in(base_pp, "off"), _dump_in(new_pp, "off")
+def _new_pythonpath() -> str:
+	return os.environ.get("CTRL89_NEW_PYTHONPATH", H._here())
+
+
+def test_flag_off_is_previous_build():
+	base_pp = base_pythonpath("CTRL89_BASE_PYTHONPATH", BASE_COMMIT)
+	old, new = _dump_in(base_pp, "off"), _dump_in(_new_pythonpath(), "off")
 	o, n = previous_build_pair(old, new, "CTRL89_BASE_ABI")
-	for key in old:
-		if not key.startswith("_"):
-			assert old[key] == new[key], f"off: {key} moved between ABI {o} and ABI {n}"
+	assert o == BASE_ABI or os.environ.get("CTRL89_BASE_PYTHONPATH"), (o, BASE_ABI)
+	assert set(old) == set(new)
+	assert_flag_off_equal(old, new, f"off: ABI {o} vs this tree (ABI {n})")
 	assert new["_jit"] == "(None, None)", new["_jit"]
 	assert new["_new"] == {"train_inertia_jitter": "None", "train_latency_range": "None"}, new["_new"]
 	print(f"✓ flag off (l2bnm) == ABI {o} (this tree ABI {n}): names ({len(new['names'])}), thresholds ({len(new['thresholds'])}), token, "
 	      f"ctbr, args ({len(new['args'])}), provenance, features ({len(new['features'])} steps), train digest "
 	      f"{new['train_digest']}, scorer rows {new['scorer_rows'][0]['mean_attitude_error_deg']}; both new flags None")
-	return new
 
 
 def test_zeros_spelled_out():
-	pp = os.environ.get("PYTHONPATH", H._here())
+	pp = _new_pythonpath()
 	off, spelled = _dump_in(pp, "off", cpu=True), _dump_in(pp, "zeros", cpu=True)
 	for key in H.BEHAVIOUR:
 		if key != "prov":
@@ -111,9 +115,9 @@ def test_zeros_spelled_out():
 	      "off; provenance adds train_jitter=inertia:0+latency:0,0ms only")
 
 
-def test_spread_reaches_every_host(off: dict):
-	pp = os.environ.get("PYTHONPATH", H._here())
-	gpu, cpu = _dump_in(pp, "spread"), _dump_in(pp, "spread", cpu=True)
+def test_spread_reaches_every_host():
+	pp = _new_pythonpath()
+	off, gpu, cpu = _dump_in(pp, "off"), _dump_in(pp, "spread"), _dump_in(pp, "spread", cpu=True)
 	for key in ("thresholds", "train_digest", "scorer_rows"):
 		assert gpu[key] != off[key], f"the jitter did not move {key}"
 	assert gpu["thresholds"] == cpu["thresholds"] and gpu["train_digest"] == cpu["train_digest"]
@@ -127,12 +131,24 @@ def test_spread_reaches_every_host(off: dict):
 
 
 def test_stress_plant_reaches_wnn_and_rival_identically():
-	"""What a stress cell does: dataclasses.replace(ec, **STRESS) on the report config."""
+	"""What a stress cell does: dataclasses.replace(ec, **STRESS) on the report config. In-process on the
+	CPU scorer; the device setting is restored after, so later tests in the session keep their own."""
+	prev = os.environ.get("WNN_CONTROLLER_GPU_EVAL")
+	os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
+	try:
+		_stress_plant_check()
+	finally:
+		if prev is None:
+			os.environ.pop("WNN_CONTROLLER_GPU_EVAL", None)
+		else:
+			os.environ["WNN_CONTROLLER_GPU_EVAL"] = prev
+
+
+def _stress_plant_check():
 	import dataclasses
 	import wnn.control._accel as A
 	from wnn.control import classical_baseline as CB
 	from wnn.control.evaluator import _train_asym_kwargs
-	os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
 	args, ec0 = H._args(VARIANTS["off"])
 	ec = dataclasses.replace(ec0, **STRESS)
 	assert ec.stress_kwargs() == {**ec0.stress_kwargs(), **STRESS}, ec.stress_kwargs()
@@ -227,8 +243,8 @@ if __name__ == "__main__":
 		print(json.dumps(d))
 		sys.exit(0)
 	test_registry_provenance_wheel()
-	off = test_flag_off_is_previous_build()
+	test_flag_off_is_previous_build()
 	test_zeros_spelled_out()
-	test_spread_reaches_every_host(off)
+	test_spread_reaches_every_host()
 	test_stress_plant_reaches_wnn_and_rival_identically()
 	print("\nCTRL-89: cf21 flag-off pin vs the previous build + plant-jitter plumbing passed.")

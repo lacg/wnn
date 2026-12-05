@@ -9,13 +9,16 @@ columns plus all but the first two cascade columns.
     feature_layout names as the cascade block (FAILS on the pre-fix tree for every combination
     with the predictor on; the old range is checked here to be wrong exactly there);
   * a sampler that returns another column count is refused;
-  * flown recipes are untouched, measured across two source trees on the SAME wheel: for the
+  * flown recipes are untouched, measured across two source trees, each on its own wheel: for the
     flown G+T argv, the CTRL-69 first arm (cascade inputs + predictor) and G+T + the cascade
-    residual, the fitted thresholds and the calibration token are EQUAL between
-    $CASFIX_BASE_PYTHONPATH (the pre-fix tree) and this tree, and the refit is never entered
+    residual, the fitted thresholds and the calibration token are EQUAL between the pre-fix tree
+    (BASE_COMMIT on its ABI-63 wheel) and this tree, and the refit is never entered
     (--translation fits every column on the Rust training cascade before it).
 
-Run: CASFIX_BASE_PYTHONPATH=<pre-fix src> PYTHONPATH=src python tests/controller_cascade_refit_columns.py
+The pre-fix tree is BASE_COMMIT (the parent of 2ffbc849, the cascade-refit fix; controller ABI 63); unless
+$CASFIX_BASE_PYTHONPATH is set it is provisioned by tests/_base_tree.py (git archive + its own ABI-63 wheel).
+
+Run: PYTHONPATH=src python tests/controller_cascade_refit_columns.py   (or python -m pytest tests/<this file>)
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # the sibling test module, under pytest too
+from _base_tree import base_pythonpath  # noqa: E402
 from controller_ctrl79_yaw_integral_ladder import GT_ARGV  # noqa: E402
 
 CASCADE_NAMES = ("rate_i_", "rerr_", "cdhat_", "cresid_")
@@ -52,6 +56,8 @@ NEEDS_ABP = ("--obs-att-bias-pred", "--obs-tilt-ref-err")
 # Recipes of the two-tree pin: the base, and flown-style cascade + predictor recipes.
 PINNED: dict[str, list[str]] = {"G+T": [], "G+T + CTRL-69 first arm": CTRL69,
                                 "G+T + cascade residual": ["--obs-cascade-dhat-residual"]}
+# The pre-fix tree: the parent of 2ffbc849 (cascade refit takes its columns from the layout), controller ABI 63.
+BASE_COMMIT = "33aec39f"
 
 
 def _tokens(extra: list[str], abp: bool) -> list[str]:
@@ -184,9 +190,7 @@ def _here() -> str:
 
 def test_flown_recipes_identical_across_trees():
 	import hashlib
-	base_pp = os.environ.get("CASFIX_BASE_PYTHONPATH")
-	if not base_pp:
-		raise SystemExit("set CASFIX_BASE_PYTHONPATH to the pre-fix src tree")
+	base_pp = base_pythonpath("CASFIX_BASE_PYTHONPATH", BASE_COMMIT)
 	for label, extra in PINNED.items():
 		old, new = _dump_in(base_pp, extra), _dump_in(_here(), extra)
 		assert old["_src"] != new["_src"], "both dumps imported the same source tree"

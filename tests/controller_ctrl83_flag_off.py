@@ -1,15 +1,17 @@
 """CTRL-83 (ABI 66): the cf21 FLAG-OFF pin vs ABI 65, measured across the two builds on the
 flown l2b recipe — the CTRL-86 harness (tests/controller_ctrl86_flag_off.py: the same argv,
 the same shrink, the same dump), re-pointed one ABI up:
-  ABI 65: $CTRL83_BASE_PYTHONPATH (the ABI-65 src tree; the ABI-65 wheel = the venv's);
-  ABI 66: this tree with the ABI-66 wheel first on PYTHONPATH.
-Every dump is EQUAL: feature names, fitted thresholds, calibration token, resolved ctbr,
-every parsed argument (minus the new --anchor-mass, which must resolve to 'true'), the
-provenance tokens, 40 steps of features, the Lamarckian write-back digest after one short
-DAgger and the scorer rows. A second ABI-66 dump spells --anchor-mass true out: equal again.
+  ABI 65: BASE_COMMIT (the parent of 6a4a18d9, CTRL-83 sim fairness / ABI 66) on its own ABI-65 wheel;
+          unless $CTRL83_BASE_PYTHONPATH is set it is provisioned by tests/_base_tree.py;
+  this:   $CTRL83_NEW_PYTHONPATH (default <repo>/src on the installed wheel, ABI 66 or later).
+Every dump is EQUAL (tests/_base_tree.assert_flag_off_equal): feature names, fitted thresholds,
+calibration token, resolved ctbr, every parsed argument the two trees share (the new --anchor-mass,
+not passed, must resolve to 'true'), the provenance tokens, 40 steps of features, the Lamarckian
+write-back digest after one short DAgger and the scorer rows. A second dump of this tree spells
+--anchor-mass true out: equal again.
 (The scorer-only D1/D3 options have no CLI: they are pinned in cargo, ctrl83_flag_off_pins.)
 
-Run: CTRL83_BASE_PYTHONPATH=<abi65 src> PYTHONPATH=<abi66 wheel dir>:src python tests/controller_ctrl83_flag_off.py
+Run: PYTHONPATH=src python tests/controller_ctrl83_flag_off.py   (or python -m pytest tests/<this file>)
 """
 
 from __future__ import annotations
@@ -21,9 +23,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import controller_ctrl86_flag_off as H  # noqa: E402  the CTRL-86 harness (argv, shrink, dump)
+from _base_tree import assert_flag_off_equal, base_pythonpath  # noqa: E402
 
 VARIANTS = {"off": [], "anchor_true": ["--anchor-mass", "true"]}
 NEW_KEYS = ("anchor_mass",)
+# The ABI-65 tree: the parent of 6a4a18d9 (CTRL-83 sim fairness: design-model lag, --anchor-mass, ABI 66).
+BASE_COMMIT = "5bec0045"
+BASE_ABI = 65
 
 
 def dump(variant: str) -> dict:
@@ -44,26 +50,25 @@ def _dump_in(pythonpath: str, variant: str) -> dict:
 	return json.loads(r.stdout.strip().splitlines()[-1])
 
 
-def test_flag_off_is_abi65() -> dict:
-	base_pp = os.environ.get("CTRL83_BASE_PYTHONPATH")
-	if not base_pp:
-		raise SystemExit("set CTRL83_BASE_PYTHONPATH to the ABI-65 src tree (its wheel = the venv's)")
-	new_pp = os.environ.get("PYTHONPATH", H._here())
-	old, new = _dump_in(base_pp, "off"), _dump_in(new_pp, "off")
-	assert (old["_abi"], new["_abi"]) == (65, 66), (old["_abi"], new["_abi"])
+def _new_pythonpath() -> str:
+	return os.environ.get("CTRL83_NEW_PYTHONPATH", H._here())
+
+
+def test_flag_off_is_abi65():
+	base_pp = base_pythonpath("CTRL83_BASE_PYTHONPATH", BASE_COMMIT)
+	old, new = _dump_in(base_pp, "off"), _dump_in(_new_pythonpath(), "off")
+	assert old["_abi"] == BASE_ABI < new["_abi"], (old["_abi"], new["_abi"])
 	assert old["_src"] != new["_src"], "both dumps imported the same source tree"
-	for key in old:
-		if not key.startswith("_"):
-			assert old[key] == new[key], f"off: {key} moved between ABI 65 and ABI 66"
+	assert set(old) == set(new)
+	assert_flag_off_equal(old, new, f"off: ABI {old['_abi']} vs this tree (ABI {new['_abi']})")
 	assert new["_anchor"] == "('true', 'true')", new["_anchor"]
 	print(f"✓ flag off == ABI 65: names ({len(new['names'])}), thresholds ({len(new['thresholds'])}), token, ctbr, "
 	      f"args ({len(new['args'])}), provenance, features ({len(new['features'])} steps), train digest "
 	      f"{new['train_digest']}, scorer rows; --anchor-mass resolves to 'true'")
-	return new
 
 
-def test_anchor_true_spelled_out(off: dict):
-	spelled = _dump_in(os.environ.get("PYTHONPATH", H._here()), "anchor_true")
+def test_anchor_true_spelled_out():
+	off, spelled = _dump_in(_new_pythonpath(), "off"), _dump_in(_new_pythonpath(), "anchor_true")
 	for key in H.BEHAVIOUR:
 		assert spelled[key] == off[key], f"--anchor-mass true moved {key}"
 	print("✓ --anchor-mass true: every behaviour key (provenance included) equal to flag off")
@@ -76,6 +81,6 @@ if __name__ == "__main__":
 			d = dump(sys.argv[2])
 		print(json.dumps(d))
 		sys.exit(0)
-	off = test_flag_off_is_abi65()
-	test_anchor_true_spelled_out(off)
+	test_flag_off_is_abi65()
+	test_anchor_true_spelled_out()
 	print("\nCTRL-83: cf21 flag-off pin vs ABI 65 passed.")
