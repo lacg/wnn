@@ -1,0 +1,124 @@
+"""CTRL-124 acceptance: the promoted tables (wnn.control_bench.tables) print BYTE-IDENTICAL text to the pre-promotion
+scripts/ctrl_seed_table.py (git BASE) over today's caches, for the all-in (standard + mocap), track and tick reads and the
+runs.log per-seed tables; and the JSON document carries the same cells as the text (one compute path, two renderers).
+
+Reads the live caches / runs.log read-only (the TRUE-keys counter may append a missing winner to the keys cache, exactly
+as the tick does). Run: python tests/control_bench_tables_identity_test.py   (or pytest)
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+BASE = "b925af98"   # main before the promotion: the old 986-line scripts/ctrl_seed_table.py + ctrl_tick_table.sh
+LIT2 = "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data2"
+ARMS = ("--arm", "TRPL2H5 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$", "--arm",
+	"TRPL2H5V=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5v_full_s{s}$", "--arm", "TRPL2 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$")
+CASES = (
+	("--experiment", "all-in", "--pos-sensor", "mocap", "--seeds", "1-5") + ARMS + ("--focus", "TRPL2H5 (base),TRPL2H5V"),
+	("--experiment", "all-in", "--pos-sensor", "mocap"),
+	("--experiment", "all-in"),
+	("--experiment", "all-in", "--wide"),
+	("--experiment", "all-in", "--horizon", "50"),
+	("--experiment", "all-in", "--legacy-l2b", "--seeds", "1-3"),
+	("--experiment", "track"),
+	("--experiment", "track", "--pos-sensor", "mocap"),
+	("--experiment", "track", "--pos-sensor", "mocap", "--track-split"),
+	("--experiment", "track", "--pos-sensor", "mocap", "--track-seeds"),
+	("--experiment", "track", "--pos-sensor", "mocap", "--cell", "nom", "--track-T", "15,3.5"),
+	("--arm", "M=_a7[34]_.*_gt_l2bnmp_full_s{s}$", "--arm", "I=_a7[034]_.*_gt_l2bnmi_full_s{s}$", "--seeds", "1-10"),
+	("--arm", "M=_a7[34]_.*_gt_l2bnmp_full_s{s}$", "--arm", "I=_a7[034]_.*_gt_l2bnmi_full_s{s}$", "--seeds", "1-10",
+	 "--style", "pair", "--ref", "MPCOF eq-info=100.00,0.691,0.165,0.357,0"),
+	("--arm", "M=_a7[34]_.*_gt_l2bnmp_full_s{s}$", "--arm", "I=_a7[034]_.*_gt_l2bnmi_full_s{s}$", "--arm",
+	 "R=_a7[03]_.*_gt_l2bnmr_full_s{s}$", "--seeds", "1-5", "--style", "arms"),
+	("--arm", "M=_a7[34]_.*_gt_l2bnmp_full_s{s}$", "--arm", "I=_a7[034]_.*_gt_l2bnmi_full_s{s}$", "--seeds", "1-4",
+	 "--delta", "I:M", "--delta", "M:I"),
+)
+TICKS = (("--pos-sensor", "mocap"), ())
+
+
+def _old_tree(td: Path) -> Path:
+	"""The BASE scripts in a scratch tree (the tick cd's to its own parent and runs scripts/ctrl_seed_table.py)."""
+	(td / "scripts").mkdir()
+	for name in ("ctrl_seed_table.py", "ctrl_tick_table.sh"):
+		blob = subprocess.run(["git", "-C", str(ROOT), "show", f"{BASE}:scripts/{name}"], capture_output=True, check=True).stdout
+		(td / "scripts" / name).write_bytes(blob)
+	return td
+
+
+def _run(cmd, env) -> bytes:
+	r = subprocess.run(cmd, capture_output=True, env=env, timeout=1200)
+	return r.stdout + b"\n[rc=%d]\n" % r.returncode + r.stderr.split(b"\n")[-2:][0]
+
+
+def _envs():
+	base = {k: v for k, v in os.environ.items() if k not in ("CTRL114_LIT_DATA", "ALLIN_DATA", "TRACK_DATA")}
+	return (("default", base), ("data2", {**base, "CTRL114_LIT_DATA": LIT2}))
+
+
+def test_text_identity():
+	with tempfile.TemporaryDirectory() as td:
+		old = _old_tree(Path(td))
+		bad = []
+		for tag, env in _envs():
+			for args in CASES:
+				a = _run(["python3", str(old / "scripts/ctrl_seed_table.py"), *args], env)
+				b = _run(["python3", str(ROOT / "scripts/ctrl_seed_table.py"), *args], env)
+				if a != b:
+					bad.append((tag, args))
+			for args in TICKS:
+				a = _run(["bash", str(old / "scripts/ctrl_tick_table.sh"), *args], env)
+				b = _run(["bash", str(ROOT / "scripts/ctrl_tick_table.sh"), *args], env)
+				if a != b:
+					bad.append((tag, "tick", args))
+		assert not bad, bad
+		print("text identity: %d reads x 2 env, byte-identical" % (len(CASES) + len(TICKS)))
+
+
+def _text_rows_match(doc: dict, text: str) -> int:
+	"""Every JSON table cell appears, in order, on the text line of its row: the same numbers in both renderers."""
+	lines, checked, at = text.splitlines(), 0, 0
+	for b in doc["blocks"]:
+		if b["type"] == "text":
+			assert b["text"] in lines, b["text"][:80]
+			continue
+		for row in b["rows"]:
+			cells = [c for c in row if c.strip()]
+			while at < len(lines) and not _in_order(cells, lines[at]):
+				at += 1
+			assert at < len(lines), ("row not found in text", row)
+			checked += 1
+	return checked
+
+
+def _in_order(cells, line) -> bool:
+	pos = 0
+	for c in cells:
+		pos = line.find(c, pos)
+		if pos < 0:
+			return False
+		pos += len(c)
+	return True
+
+
+def test_json_same_numbers():
+	from wnn.control_bench.tables.cli import build_report, parser
+	from wnn.control_bench.tables.json_renderer import render_json
+	from wnn.control_bench.tables.table_options import TableOptions
+	from wnn.control_bench.tables.text_renderer import render_text
+	n = 0
+	for args in CASES:
+		report = build_report(TableOptions.from_args(parser().parse_args(list(args))))
+		doc = json.loads(json.dumps(render_json(report), ensure_ascii=False))
+		n += _text_rows_match(doc, render_text(report))
+	assert n > 100, n
+	print("json vs text: %d table rows, every cell in the text row in order" % n)
+
+
+if __name__ == "__main__":
+	test_text_identity()
+	test_json_same_numbers()
