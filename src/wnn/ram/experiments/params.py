@@ -315,6 +315,9 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# 10/11/2026 (docs/ctrl_select_tail_prereg.md): phased_ga --val-units. Phased_ga-only,
 	# REFUSED by _refuse_unbuilt_keys like the select_tail keys.
 	"controller_val_units",           # stage-select val units per candidate (default 5)
+	# CTRL-118 (05/12/2026): phased_ga --stage-select-dedupe. Phased_ga-only, REFUSED by
+	# _refuse_unbuilt_keys like the select_tail keys.
+	"controller_stage_select_dedupe", # off | on — rank a genome listed by 2 stages once
 	"controller_train_xy_offset",     # DAgger trainer xy start bound (m; None = xy_offset)
 	"controller_train_init_vxy",      # DAgger trainer initial v_xy bound (m/s; default 0)
 	# Block 10 (14/11/2026, docs/ctrl48_block10_levers_spec.md, ABI 51): phased_ga

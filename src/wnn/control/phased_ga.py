@@ -347,6 +347,9 @@ from wnn.control.refine_config import (mid_armed_from_args, refine_config_from_a
 from wnn.control.select_tail import (SELECT_TAIL_MODES, genome0_rows, new_episode_sink,
                                      select_tail_token, tail_cell, tail_footer, tail_rank_winner,
                                      tail_value, validate_select_tail)
+from wnn.control.stage_select_dedupe import (STAGE_SELECT_DEDUPE_MODES, dedupe_footer,
+                                             dedupe_stage_candidates, dedupe_token, twin_rows,
+                                             validate_stage_select_dedupe)
 from wnn.control.val_units import (DEFAULT_VAL_UNITS, checked_val_unit_seeds, val_units_count,
                                    val_units_line, validate_val_units)
 from wnn.control.train_ics import (train_ic_header, train_ic_overrides, train_ic_token,
@@ -2276,7 +2279,8 @@ def _recalc_headline(args, ec: EpisodeConfig) -> None:
 def _recalc_summary(args, headline) -> None:
 	"""ONE greppable line per recalc: the pick under this rule and its report-unit row
 	(the pre-registered comparison, docs/ctrl_select_tail_prereg.md, reads it straight)."""
-	rule = f"val_units={val_units_count(args)} select={select_tail_token(args).split(',')[0]}"
+	rule = (f"val_units={val_units_count(args)} select={select_tail_token(args).split(',')[0]}"
+	        f"{dedupe_token(args).replace(',', ' ')}")
 	if headline is None or getattr(headline, "report", None) is None:
 		print(f"[recalc] PICK {args.recalc_headline} {rule} headline=NONE (nothing scored)")
 		return
@@ -2387,6 +2391,9 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 			pop = [bg]
 		for i, g in enumerate(pop[:_TOP_K]):
 			cand.append((f"{label}#{i}" if len(pop) > 1 else label, label, spec, g))
+	# CTRL-118 --stage-select-dedupe on: one genome listed by two stages (a carry the
+	# later stage never improved) is scored and ranked ONCE. Off = `cand` untouched.
+	cand, twin_of = dedupe_stage_candidates(args, cand)
 
 	scored: dict = {}
 	cand_meta: dict = {}
@@ -2492,6 +2499,8 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 				fit_s += " %s R=%.1f" % (tail_cell(args, tails[key]), combined[key])
 			mark = "  <- HEADLINE" if key == winner else ""
 			print(f"    {key:<14} {val_s:<26} {aux:<44} {fit_s}{mark}")
+		for row in twin_rows(twin_of, label):
+			print(row)
 	# The combine word is READ OFF THE CALCULATOR, never hardcoded. It was
 	# hardcoded to "arithmetic" until 20/08/2026, so a --fit-aggregation
 	# harmonic run printed "ZRank(...), ONE arithmetic weighted-rank" the moment
@@ -2504,7 +2513,8 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	           "desirability": "desirability"}.get(getattr(calc, "aggregation", None), "unnamed")
 	print(f"  (published triple = REPORT seeds, always pop[0]; 'val' = mean over {len(VAL_SEEDS)} "
 	      f"disjoint val seeds {VAL_SEEDS[0]}..{VAL_SEEDS[-1]}; fit = {calc.name if scored else 'n/a'}, "
-	      f"ONE {combine} weighted-rank over ALL {len(scored)} candidates — top-{_TOP_K} of every stage together)")
+	      f"ONE {combine} weighted-rank over ALL {len(scored)} candidates — top-{_TOP_K} of every stage together)"
+	      f"{dedupe_footer(twin_of)}")
 	if combined:
 		print(tail_footer(args))
 	if winner is None:
@@ -4202,6 +4212,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	ap.add_argument("--select-tail-deg", type=float, default=4.0,
 	                help="near_fail bound (deg), in (0, 5): below the 5° stable bound so the "
 	                     "count sees near-misses, not only fails. Default 4.0.")
+	# CTRL-118 (05/12/2026, wnn.control.stage_select_dedupe): selection only.
+	ap.add_argument("--stage-select-dedupe", choices=STAGE_SELECT_DEDUPE_MODES, default="off",
+	                help="Stage-select candidate pool: on = a genome listed by more than one "
+	                     "stage (or twice in one stage's top-K) is scored and ranked ONCE, "
+	                     "identity = genome.fingerprint() (shape + connectivity + cells digest); "
+	                     "the first listed copy is kept. Copies otherwise enter the z-score "
+	                     "median/MAD and the rank(fit)+rank(tail) sum twice. off (default) = "
+	                     "unchanged selection.")
 	ap.add_argument("--val-units", type=int, default=DEFAULT_VAL_UNITS, metavar="N",
 	                help="Stage-select val units per candidate (x --test-episodes each). Unit i "
 	                     "= seeds.val + i, asserted disjoint from the test units and the "
@@ -5192,6 +5210,7 @@ def main():
 	# Ideas #3/#4 of docs/ctrl_dres_failures.md: refuse bad bounds before any work.
 	validate_train_ics(args, ec)
 	validate_select_tail(args)
+	validate_stage_select_dedupe(args)
 	validate_refine_args(args)   # CTRL-58 (after select-tail: --refine-select needs p99)
 	validate_val_units(args)
 	# CTRL-17 G4: one greppable line with the λ the DAgger gate + checkpoint rank on.
@@ -5332,7 +5351,7 @@ def main():
 	                         arch=arch_token(getattr(args, "_ctbr", None), args.teacher,
 	                                         args.action_repeat, ec.dt),
 	                         rf=rf_token(args), calib=calibration_from_args(args).token(),
-	                         drop=drop_token(args), select=select_tail_token(args),
+	                         drop=drop_token(args), select=select_tail_token(args) + dedupe_token(args),
 	                         train_ic=train_ic_token(args), **ctrl46_tokens(args),
 	                         **block10_tokens(args), refine=refine_token(args),
 	                         actuator=actuator_token(args),
