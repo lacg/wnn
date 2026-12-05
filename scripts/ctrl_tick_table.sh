@@ -16,6 +16,8 @@
 # EXPERIMENT CHANGES. Now: CTRL-102 training-horizon ladder (base h2 a75 | h2 control a76 | h10).
 cd "$(dirname "$0")/.." || exit 1
 CURRENT_SEEDS="${CTRL_TICK_SEEDS:-1-5}"
+# CTRL-114 (05/12/2026): the literature columns of the hold all-in come from the re-score overlay (20 + 6 rows, identity-gated).
+export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data2}"
 # LIVE since 02/12 09:10 EST: CTRL-101 figure-8 tracking (prereg docs/ctrl101_trajectory_tracking_prereg.md, FROZEN b25ce876;
 # driver logs/controller/ctrl101/queue_track.sh, 'C101Q' lines). The hold table below is the R2 no-regression read; the
 # tracking read (R1, THE decision) is appended after it. Previous block (CTRL-102, closed 02/12): base a75 | h2 control | h10.
@@ -36,10 +38,13 @@ CURRENT_SEEDS="${CTRL_TICK_SEEDS:-1-5}"
 # driver logs/controller/ctrl109/queue_trl2_levers.sh until WNN-7, now python -m wnn.control_bench.experiment
 # experiments/controller/ctrl109.toml, 'C109Q' lines; ABI 83, the remaining seeds ABI 84, n=3): TRL2R = TRL2 with
 # --track-input-range ar=0.1:17,ev=0.01:2, TRPL2 = TRL2 + --alt-integral pi. Pairs: TRL2R sN vs TRL2 sN, TRPL2 sN vs TRL2 sN.
+# LIVE since 05/12 00:24 EST: CTRL-116 TRPL2H5 = TRPL2 + --steps 5000 (prereg docs/ctrl116_trpl2h5_prereg.md; spec
+# experiments/controller/ctrl116.toml, 'C116Q' lines; ABI 84, n=3). TRPL2 = the adopted tracking base (Luiz 04/12, CTRL-109).
+# Pair: TRPL2H5 sN vs TRPL2 sN. TRL2 kept as the previous base for context.
 CURRENT_ARMS=(
-	--arm 'TRL2 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trl2_full_s{s}$'
-	--arm 'TRL2R=_a8[0-9]_.*_gt_l2bnmp_mocap_trl2r_full_s{s}$'
-	--arm 'TRPL2=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$'
+	--arm 'TRPL2 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$'
+	--arm 'TRPL2H5=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$'
+	--arm 'TRL2 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trl2_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -48,7 +53,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRL2 (base),TRL2R,TRPL2'
+				--focus 'TRPL2 (base),TRPL2H5,TRL2 (prev base)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '

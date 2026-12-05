@@ -17,12 +17,17 @@ def fields(a, ec, unit: int) -> dict:
 	return {"init_qs": list(q0), "init_omegas": list(w0), "steps": draw.steps, "stable_deg": draw.stable_deg, **f}
 
 
+# Knobs of an opt-in output sink: they only configure that sink (None = off), never the row, and the cargo probe
+# applies its own constant. Their wheel default is a Rust const, which inspect shows as `...` (not a plain default).
+SINK_KNOBS = {"fail_m": "fail_out"}   # CTRL-110 (ABI 84): the track-fail threshold of the opt-in fail_out sink
+
+
 def with_defaults(fields: dict, scorer) -> dict:
 	"""Fill the arguments the row leaves at the scorer's own default, read from the
 	wheel's signature (never copied by hand)."""
 	out = dict(fields)
 	for name, p in inspect.signature(scorer).parameters.items():
-		if name in out or name == "teacher_id":
+		if name in out or name == "teacher_id" or name in SINK_KNOBS:
 			continue
 		if p.default is None:
 			continue  # an opt-in output sink (axis_out, ABI 56) — not an argument of the row

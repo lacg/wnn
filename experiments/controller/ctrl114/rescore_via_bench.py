@@ -59,17 +59,18 @@ def score_row(P, k, data, env):
 
 def main():
 	data = os.path.abspath(sys.argv[1])
+	rows = tuple(sys.argv[2:]) or ROWS   # optional explicit rows (e.g. arms adopted after the first pass)
 	P = BenchPaths.from_env()
 	env = {**os.environ, "ALLIN_DATA": data, "ALLIN_POS_SENSOR": "mocap", "WNN_CONTROLLER_GPU_EVAL": "0",
 	       "PYTHONPATH": str(P.src)}
 	os.makedirs(data, exist_ok=True)
-	log(P, f"ARMED (control_bench) pid={os.getpid()} data={data} rows={len(ROWS)}; waits for the C109Q scorers")
+	log(P, f"ARMED (control_bench) pid={os.getpid()} data={data} rows={len(rows)}; waits for the C109Q scorers")
 	while c109q_busy():
 		time.sleep(120)
-	for k in ROWS:
+	for k in rows:
 		env["RAYON_NUM_THREADS"] = "3" if k.startswith(("mpcof", "pid", "lqi")) else "1"
 		score_row(P, k, data, env)
-	log(P, f"DONE {len(ROWS)} rows -> {data} (table: scripts/ctrl_seed_table.py overlays it via CTRL114_LIT_DATA)")
+	log(P, f"DONE {len(rows)} rows -> {data} (table: scripts/ctrl_seed_table.py overlays it via CTRL114_LIT_DATA)")
 
 
 if __name__ == "__main__":
