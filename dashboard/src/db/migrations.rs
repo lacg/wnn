@@ -279,6 +279,33 @@ pub(crate) async fn run_migrations(pool: &DbPool) -> Result<()>
     .execute(pool)
     .await;
 
+	controller_migrations(pool).await
+}
+
+/// CTRL-124 (controller experiments in the dashboard, P1): the controller GA stage of each iteration, and
+/// flow_reports — stored JSON documents (standard tables, runs.log feed, per-run stage tables, the catalog) computed by
+/// the ONE Python implementation (wnn.control_bench.tables); flow_id / experiment_id NULL = a global report (catalog).
+/// Additive only: an older binary ignores both.
+async fn controller_migrations(pool: &DbPool) -> Result<()>
+{
+	let _ = sqlx::query("ALTER TABLE iterations ADD COLUMN stage TEXT")
+		.execute(pool)
+		.await;
+	sqlx::query(
+		r#"CREATE TABLE IF NOT EXISTS flow_reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            flow_id INTEGER REFERENCES flows(id),
+            experiment_id INTEGER REFERENCES experiments(id),
+            kind TEXT NOT NULL,
+            json TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+        )"#,
+	)
+	.execute(pool)
+	.await?;
+	sqlx::query("CREATE INDEX IF NOT EXISTS idx_flow_reports_flow ON flow_reports(flow_id, experiment_id, kind)")
+		.execute(pool)
+		.await?;
 	Ok(())
 }
 

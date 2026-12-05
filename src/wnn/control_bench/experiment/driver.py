@@ -33,11 +33,12 @@ SUMMARY = {   # which output lines of each scorer the runs.log line keeps
 
 
 class ExperimentDriver:
-	def __init__(self, spec, paths: BenchPaths = None, dry: bool = False):
+	def __init__(self, spec, paths: BenchPaths = None, dry: bool = False, sink=None):
 		self.spec, self.P, self.dry = spec, paths or BenchPaths.from_env(), dry
 		self.R = RunRegistry(self.P.registry)
 		self.out_dir = self.P.story_dir(spec.story)
 		self.scorers = []
+		self.sink = sink   # CTRL-124: a DashboardSink (--flow-id) — every log line also goes to that flow; None = off
 
 	# --- naming ---------------------------------------------------------------------------------------------------
 	def parent_tag(self, s: int) -> str:
@@ -80,6 +81,8 @@ class ExperimentDriver:
 			with open(self.P.runs_log, "a") as f:
 				f.write(line + "\n")
 		print(line, flush=True)
+		if self.sink is not None:
+			self.sink.log(line)   # best effort: a dashboard outage never stops a flight
 
 	def abort(self, why: str) -> None:
 		self.log(f"{self.spec.log_tag} ABORT: {why}")

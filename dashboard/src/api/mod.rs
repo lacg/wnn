@@ -21,6 +21,7 @@ use crate::models::*;
 mod best_genomes;
 mod checkpoint_dir_name;
 mod checkpoints;
+mod controller_mirror;
 mod experiments;
 mod flow_lifecycle;
 mod flows;
@@ -32,6 +33,7 @@ mod ws;
 
 use best_genomes::*;
 use checkpoints::*;
+use controller_mirror::*;
 use experiments::*;
 use flow_lifecycle::*;
 use flows::*;
@@ -113,6 +115,16 @@ pub fn routes(state: Arc<AppState>) -> Router
 		.route("/api/snapshot", get(get_snapshot))
 		// Flows
 		.route("/api/flows", get(list_flows).post(create_flow))
+		// CTRL-124: controller experiments mirror (history import, stored report documents)
+		.route("/api/flows/import", post(import_flow))
+		.route(
+			"/api/flows/:id/reports",
+			get(list_flow_reports).post(post_flow_report),
+		)
+		.route(
+			"/api/reports",
+			get(list_global_reports).post(post_global_report),
+		)
 		.route(
 			"/api/flows/:id",
 			get(get_flow).patch(update_flow).delete(delete_flow),

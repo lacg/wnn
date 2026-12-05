@@ -118,6 +118,12 @@ async fn delete_flow_data(pool: &DbPool, flow_id: i64) -> Result<()>
 		delete_experiment_data(pool, *exp_id).await?;
 	}
 
+	// CTRL-124: the flow's stored reports (flow-level rows; per-experiment rows went with each experiment)
+	sqlx::query("DELETE FROM flow_reports WHERE flow_id = ?")
+		.bind(flow_id)
+		.execute(pool)
+		.await?;
+
 	// Delete experiments by flow_id
 	sqlx::query("DELETE FROM experiments WHERE flow_id = ?")
 		.bind(flow_id)
@@ -193,6 +199,12 @@ async fn clear_experiment_display_data(pool: &DbPool, exp_id: i64) -> Result<()>
 /// Delete all data for an experiment (iterations, genome_evaluations, genomes, checkpoints, test_summaries, gating_runs)
 pub(crate) async fn delete_experiment_data(pool: &DbPool, exp_id: i64) -> Result<()>
 {
+	// CTRL-124: per-experiment stored reports (stage tables)
+	sqlx::query("DELETE FROM flow_reports WHERE experiment_id = ?")
+		.bind(exp_id)
+		.execute(pool)
+		.await?;
+
 	// Delete gating runs for this experiment
 	sqlx::query("DELETE FROM gating_runs WHERE experiment_id = ?")
 		.bind(exp_id)

@@ -266,6 +266,34 @@ export function formatTimeOnly(dateStr: string | null): string
 	}
 }
 
+const EASTERN_PARTS = new Intl.DateTimeFormat('en-GB', {
+	timeZone: 'America/New_York',
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23',
+})
+
+/**
+ * Format a timestamp in US Eastern time as DD/MM/YYYY HH:MM (24 h), the
+ * project convention for times shown to Luiz. Ignores the user's display
+ * preferences on purpose: controller START/END times are always Eastern.
+ */
+export function formatEastern(dateStr: string | null | undefined): string
+{
+	if (!dateStr) return '-'
+
+	const date = parseDbDate(dateStr)
+	if (isNaN(date.getTime())) return '-'
+
+	const parts = EASTERN_PARTS.formatToParts(date)
+	const part = (type: Intl.DateTimeFormatPartTypes): string =>
+		parts.find((p) => p.type === type)?.value ?? '??'
+	return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`
+}
+
 /**
  * Get a human-readable description of the detected format.
  * Useful for debugging or showing in settings.

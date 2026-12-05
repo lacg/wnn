@@ -7,40 +7,30 @@ use super::*;
 // Flow queries
 // =============================================================================
 
+/// Flows newest first. `status` filters on the status column; `architecture` (CTRL-124) on
+/// config.params.architecture_type, where a flow without one counts as 'tiered' (the experiments-table default).
 pub async fn list_flows(
 	pool: &DbPool,
 	status: Option<&str>,
+	architecture: Option<&str>,
 	limit: i32,
 	offset: i32,
 ) -> Result<Vec<Flow>>
 {
-	let rows = if let Some(status_filter) = status
-	{
-		sqlx::query(
-            r#"SELECT id, name, description, config_json, created_at, started_at, completed_at, status, seed_checkpoint_id, pid, last_heartbeat, status_message, pause_requested
-               FROM flows WHERE status = ?
-               ORDER BY id DESC
-               LIMIT ? OFFSET ?"#,
-        )
-        .bind(status_filter)
-        .bind(limit)
-        .bind(offset)
-        .fetch_all(pool)
-        .await?
-	}
-	else
-	{
-		sqlx::query(
-            r#"SELECT id, name, description, config_json, created_at, started_at, completed_at, status, seed_checkpoint_id, pid, last_heartbeat, status_message, pause_requested
-               FROM flows
-               ORDER BY id DESC
-               LIMIT ? OFFSET ?"#,
-        )
-        .bind(limit)
-        .bind(offset)
-        .fetch_all(pool)
-        .await?
-	};
+	let rows = sqlx::query(
+		r#"SELECT id, name, description, config_json, created_at, started_at, completed_at, status, seed_checkpoint_id, pid, last_heartbeat, status_message, pause_requested
+           FROM flows
+           WHERE (?1 IS NULL OR status = ?1)
+             AND (?2 IS NULL OR COALESCE(json_extract(config_json, '$.params.architecture_type'), 'tiered') = ?2)
+           ORDER BY id DESC
+           LIMIT ?3 OFFSET ?4"#,
+	)
+	.bind(status)
+	.bind(architecture)
+	.bind(limit)
+	.bind(offset)
+	.fetch_all(pool)
+	.await?;
 
 	let mut flows = Vec::with_capacity(rows.len());
 	for row in rows
@@ -176,41 +166,14 @@ pub async fn create_flow(
 			{
 				"connections"
 			};
-			match exp_spec.experiment_type
-			{
-				crate::models::ExperimentType::GridSearch => "grid_search".to_string(),
-				crate::models::ExperimentType::LambdaSweep => "lambda_sweep".to_string(),
-				crate::models::ExperimentType::Graft => "graft".to_string(),
-				crate::models::ExperimentType::Ensemble => "ensemble".to_string(),
-				_ =>
-				{
-					let exp_type = match exp_spec.experiment_type
-					{
-						crate::models::ExperimentType::Ga => "ga",
-						crate::models::ExperimentType::Ts => "ts",
-						crate::models::ExperimentType::Neurogenesis => "neurogenesis",
-						crate::models::ExperimentType::Synaptogenesis => "synaptogenesis",
-						crate::models::ExperimentType::Axonogenesis => "axonogenesis",
-						crate::models::ExperimentType::GridSearch
-						| crate::models::ExperimentType::LambdaSweep
-						| crate::models::ExperimentType::Graft
-						| crate::models::ExperimentType::Ensemble => unreachable!(),
-					};
-					format!("{}_{}", exp_type, opt_target)
-				}
-			}
+			exp_spec.experiment_type.phase_type_for(opt_target)
 		};
 
-		// Get max_iterations: grid_search is always 1; others from params
-		let max_iterations = if matches!(
-			exp_spec.experiment_type,
-			crate::models::ExperimentType::GridSearch
-				| crate::models::ExperimentType::LambdaSweep
-				| crate::models::ExperimentType::Graft
-				| crate::models::ExperimentType::Ensemble
-		)
+		// Get max_iterations: single-step types (grid search, lambda sweep, graft, ensemble, lineage gate) are
+		// always 1; others from params
+		let max_iterations = if exp_spec.experiment_type.is_single_step()
 		{
-			Some(1) // Grid search / lambda sweep / graft / ensemble is a single step — always 1
+			Some(1)
 		}
 		else
 		{
@@ -220,30 +183,7 @@ pub async fn create_flow(
 				.or_else(|| exp_spec.params.get("iterations"))
 				.and_then(|v| v.as_i64())
 				.map(|v| v as i32)
-				.or_else(|| match exp_spec.experiment_type
-				{
-					crate::models::ExperimentType::GridSearch
-					| crate::models::ExperimentType::LambdaSweep
-					| crate::models::ExperimentType::Graft
-					| crate::models::ExperimentType::Ensemble => unreachable!(),
-					crate::models::ExperimentType::Ga => config
-						.params
-						.get("ga_generations")
-						.and_then(|v| v.as_i64())
-						.map(|v| v as i32),
-					crate::models::ExperimentType::Ts => config
-						.params
-						.get("ts_iterations")
-						.and_then(|v| v.as_i64())
-						.map(|v| v as i32),
-					crate::models::ExperimentType::Neurogenesis
-					| crate::models::ExperimentType::Synaptogenesis
-					| crate::models::ExperimentType::Axonogenesis => exp_spec
-						.params
-						.get("iterations")
-						.and_then(|v| v.as_i64())
-						.map(|v| v as i32),
-				})
+				.or_else(|| exp_spec.experiment_type.default_max_iterations(&config.params, &exp_spec.params))
 		};
 
 		let exp_params = if exp_spec.params.is_empty()

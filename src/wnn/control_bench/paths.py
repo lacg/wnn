@@ -15,6 +15,11 @@ from pathlib import Path
 SHARED_LOGS = "/Users/lacg/wnn/logs/controller"
 VENV_PYTHON = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python"
 REPO_ROOT = Path(__file__).resolve().parents[3]
+# The LIVE checkout: the tables' TRUE-keys cache (experiments/h743_keys.json, appended by scripts/count_true_keys.py) and
+# its counter live there, not in whichever worktree prints a table (scripts/ctrl_seed_table.py always read them there).
+LIVE_REPO = "/Users/lacg/wnn"
+# CTRL-114: the literature-column re-score overlay (CTRL114_LIT_DATA overrides; the tick points it at data2).
+LIT_DATA = "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data"
 
 
 @dataclass(frozen=True)
@@ -57,6 +62,20 @@ class BenchPaths:
 	def track_data(self) -> Path:
 		"""Figure-8 tracking caches; TRACK_DATA overrides."""
 		return Path(os.environ.get("TRACK_DATA") or self.logs / "ctrl101" / "data")
+
+	@property
+	def lit_data(self) -> Path:
+		"""CTRL-114 re-score overlay (literature columns); CTRL114_LIT_DATA overrides."""
+		return Path(os.environ.get("CTRL114_LIT_DATA", LIT_DATA))
+
+	@property
+	def live_repo(self) -> Path:
+		return Path(LIVE_REPO)
+
+	@property
+	def keys_cache(self) -> Path:
+		"""TRUE keys of the published winners (the tables' cells tie-breaker), in the live checkout."""
+		return self.live_repo / "experiments" / "h743_keys.json"
 
 	@property
 	def hold_trace_data(self) -> Path:

@@ -8,6 +8,9 @@
 	export let duplicating: boolean = false
 	export let deleting: boolean = false
 	export let actionInFlight: boolean = false
+	// Read-only mirror (controller flows, CTRL-124 P1): no duplicate / start /
+	// edit config / pause / resume / stop / restart. Rename and delete stay.
+	export let readOnly: boolean = false
 	// Bound to the page so navigation resets cancel an in-progress rename.
 	export let editingName: boolean = false
 	export let editedName: string = ''
@@ -81,54 +84,56 @@
 		{/if}
 	</div>
 	<div class="header-actions">
-		<button class="btn btn-sm btn-secondary" on:click={() => dispatch('duplicate')} disabled={duplicating} title="Duplicate flow">
-			{duplicating ? '...' : '📋 Duplicate'}
-		</button>
-		{#if !editMode && flow.status === 'pending'}
-			<button class="btn btn-primary" on:click={() => dispatch('queue')} disabled={actionInFlight}>
-				Start
+		{#if !readOnly}
+			<button class="btn btn-sm btn-secondary" on:click={() => dispatch('duplicate')} disabled={duplicating} title="Duplicate flow">
+				{duplicating ? '...' : '📋 Duplicate'}
 			</button>
-		{/if}
-		{#if !editMode && flow.status !== 'running' && flow.status !== 'queued'}
-			<button class="btn btn-secondary" on:click={() => dispatch('editConfig')}>
-				Edit Config
-			</button>
-		{/if}
-		{#if flow.status === 'queued'}
-			<span class="queued-hint">Waiting for worker to pick up...</span>
-		{/if}
-		{#if flow.status === 'running'}
-			<button class="btn btn-secondary" on:click={() => dispatch('pause')} disabled={actionInFlight} title="Pause at end of current generation; resume later from checkpoint">
-				⏸ Pause
-			</button>
-		{/if}
-		{#if flow.status === 'paused'}
-			<button class="btn btn-primary" on:click={() => dispatch('resume')} disabled={actionInFlight} title="Resume from per-gen checkpoint (clears pause, re-queues)">
-				▶ Resume
-			</button>
-		{/if}
-		{#if flow.status === 'running' || flow.status === 'queued'}
-			<button class="btn btn-danger" on:click={() => dispatch('stop')} disabled={actionInFlight}>
-				Stop
-			</button>
-		{/if}
-		{#if flow.status === 'failed' || flow.status === 'cancelled'}
-			<button class="btn btn-primary" on:click={() => dispatch('restart', false)} disabled={actionInFlight}>
-				Resume
-			</button>
-			<button class="btn btn-secondary" on:click={() => dispatch('restart', true)} disabled={actionInFlight}>
-				Restart from Beginning
-			</button>
-		{/if}
-		{#if flow.status === 'paused'}
-			<button class="btn btn-secondary" on:click={() => dispatch('restart', true)} disabled={actionInFlight}>
-				Restart from Beginning
-			</button>
-		{/if}
-		{#if flow.status === 'completed'}
-			<button class="btn btn-secondary" on:click={() => dispatch('restart', true)} disabled={actionInFlight}>
-				Run Again
-			</button>
+			{#if !editMode && flow.status === 'pending'}
+				<button class="btn btn-primary" on:click={() => dispatch('queue')} disabled={actionInFlight}>
+					Start
+				</button>
+			{/if}
+			{#if !editMode && flow.status !== 'running' && flow.status !== 'queued'}
+				<button class="btn btn-secondary" on:click={() => dispatch('editConfig')}>
+					Edit Config
+				</button>
+			{/if}
+			{#if flow.status === 'queued'}
+				<span class="queued-hint">Waiting for worker to pick up...</span>
+			{/if}
+			{#if flow.status === 'running'}
+				<button class="btn btn-secondary" on:click={() => dispatch('pause')} disabled={actionInFlight} title="Pause at end of current generation; resume later from checkpoint">
+					⏸ Pause
+				</button>
+			{/if}
+			{#if flow.status === 'paused'}
+				<button class="btn btn-primary" on:click={() => dispatch('resume')} disabled={actionInFlight} title="Resume from per-gen checkpoint (clears pause, re-queues)">
+					▶ Resume
+				</button>
+			{/if}
+			{#if flow.status === 'running' || flow.status === 'queued'}
+				<button class="btn btn-danger" on:click={() => dispatch('stop')} disabled={actionInFlight}>
+					Stop
+				</button>
+			{/if}
+			{#if flow.status === 'failed' || flow.status === 'cancelled'}
+				<button class="btn btn-primary" on:click={() => dispatch('restart', false)} disabled={actionInFlight}>
+					Resume
+				</button>
+				<button class="btn btn-secondary" on:click={() => dispatch('restart', true)} disabled={actionInFlight}>
+					Restart from Beginning
+				</button>
+			{/if}
+			{#if flow.status === 'paused'}
+				<button class="btn btn-secondary" on:click={() => dispatch('restart', true)} disabled={actionInFlight}>
+					Restart from Beginning
+				</button>
+			{/if}
+			{#if flow.status === 'completed'}
+				<button class="btn btn-secondary" on:click={() => dispatch('restart', true)} disabled={actionInFlight}>
+					Run Again
+				</button>
+			{/if}
 		{/if}
 		{#if flow.status !== 'running' && flow.status !== 'queued'}
 			<button class="btn btn-danger" on:click={() => dispatch('delete')} disabled={deleting} title="Delete flow">

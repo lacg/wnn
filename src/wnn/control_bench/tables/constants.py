@@ -1,0 +1,154 @@
+"""The controller tables' fixed vocabulary: experiments, arm lists, column sets, captions (moved verbatim from
+scripts/ctrl_seed_table.py, CTRL-124). Paths come from BenchPaths; nothing here is mutable state."""
+import re
+
+UNITS_EPS = 3500
+END_RE = re.compile(r"END (\S+) rc=0 .*?stable=[\d.]+±.*?err=([\d.]+).*?steady=([\d.]+).*? pos=([\d.]+).*stable_fail=(\d+)")
+START_RE = re.compile(r"START (\S+) ")
+TS_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) ")
+METRICS = ("stable", "err", "steady", "pos", "fails")
+TIEBREAK = ("cells", "min")
+COLUMNS = METRICS + TIEBREAK
+UNIT = {"stable": "%", "err": "°", "steady": "°", "pos": "m", "fails": f"/{UNITS_EPS}", "cells": "M (tb)", "min": "(tb)"}
+# Experiment tables (Luiz 29/11): pos both ways — over ALL episodes and over the NON-FAILED ones (failed episodes
+# drift metres away and inflate the all-episodes mean).
+# CTRL-114: OURS (att-fail .. fails) then LITERATURE (track-fail, pos succ, tilt succ); pos_ok (29/11, conditioned on the
+# 5° rule) is retired from the printed tables (still in the caches).
+EXP_COLUMNS = ("att_fail", "err", "steady", "pos", "fails", "track_fail", "pos_succ", "tilt") + TIEBREAK
+EXP_HEAD = {"att_fail": "OURS att-fail %", "pos": "pos m (all eps)", "track_fail": "LIT track-fail %",
+	"pos_succ": "LIT pos m (succ)", "tilt": "LIT tilt ° (succ)"}
+ENDURANCE_H = 50.0  # all-in at 50 s (RAPTOR 2025): the endurance check, FINAL WINNERS ONLY, never a normal arm
+# Human-facing experiment names (Luiz 28/11): the internal cell id stays `all` (cells.py, the flying driver uses it);
+# every label says "all-in", a variant "all-in + <what differs>". The default horizon is the experiment's own: 10 s
+# (Luiz 28/11 ~22:00 EST; Molchanov 2019 10 s hover). 50 s = the endurance check (RAPTOR 2025), final winners only.
+EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
+	desc="every perturbation drawn per episode: loss-only wear U(0.64,1.00) · mass ±38% · lag U(0.16,0.24) s · "
+	"noise ×1.2 · inertia ±20% · latency 8–12 ms · T/W ≥ 1.44 (resampled)"),
+	# CTRL-101 Phase A: the figure-8 TRACKING read (wnn.control_bench.scoring.track), one table per period T.
+	"track": dict(cell="all", horizon=None, units=35, eps=100,
+	desc="figure-8 2 m × 1 m, TEST reference (phase 0, +1, no rotation, 1 s ramp + 4 laps), per T; window (t_r, t_r + 4T]")}
+TRACK_RIVALS = (("mpcofA", "row A: MPCOF est-fed"), ("pid", "PID (derived-outer DIAGNOSTIC; firmware position PID = Phase B)"),
+	("lqi", "LQI est-fed"))
+TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "err °", "steady °", "fails", "track-fail %", "tilt °")
+TRACK_FAILS_I = TRACK_COLS.index("fails")
+# CTRL-110 (experiment-design ruling 04/12/2026, docs/ctrl110_ppo_selection_ruling.md §3.4): ONE extra column for EVERY
+# row (WNN, MLP, PPO, rivals): track-fail % = episodes that lost the track (> 1 m from the reference / hold setpoint at
+# any step, the D7 rule) or whose sim diverged (controller/track_fail.rs). It sits beside stable / fails, which stay the
+# house criterion (teacher-referenced attitude). "?" = a cache scored before the column existed.
+TRACK_FAIL_NOTE = ("track-fail % = lost track (> 1 m from the reference, D7) or sim diverged — the same verdict for every "
+	"row; pos keeps charging those episodes for EVERY arm, which is stricter than SimpleFlight's success-only error "
+	"(crashed trials dropped); stable / fails = the house criterion (attitude vs the teacher's reference, heading incl.)")
+# CTRL-114 (Luiz 04/12/2026, docs/ctrl114_failure_definitions_vs_literature.md §3.1, "two column blocks side by side for
+# every row"): OURS (strict, house) | LITERATURE (SimpleFlight / Eschmann conventions). One caption line per block.
+OURS_NOTE = ("OURS (strict): att-fail % = sim diverged OR mean attitude err > 5° vs the teacher-law reference (heading 0°) "
+	"[= the old stable / fails]; err° / steady° = geodesic incl. heading (whole episode / hold window); pos m = EVERY "
+	"episode, drifted ones fully charged. No paper we compare with is this strict.")
+LIT_NOTE = ("LITERATURE (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the setpoint by > 1 m at any step "
+	"or sim diverged (SimpleFlight's 1.0 m reset; no ground plane, so a crash trips the same rule); pos m and tilt° over "
+	"the episodes that did NOT track-fail; tilt° = roll/pitch only (thrust-axis angle, heading ignored). Same rule for "
+	"every row; '?' = a cache scored before the column (CTRL-114 re-score).")
+# The CTRL-114 re-score writes the literature columns to a SEPARATE cache dir (allin.py ALLIN_DATA) and never touches the
+# standard caches; load_experiment overlays them only where every existing column matches exactly.
+LIT_FIELDS = ("track_fail", "n_succ", "tilt", "tilt_succ", "pos_succ", "err_roll", "err_pitch")
+CORE_FIELDS = ("stable", "err", "steady", "pos", "fails", "episodes")
+# Context only, unpaired (real flight, different hardware / sensing — never a comparison): T = 15 / 5.5 / 3.5.
+TRACK_LITERATURE = (
+	("Eschmann Table III RMSE e (m): RL", "0.08 / 0.17 / 0.24"),
+	("Eschmann Table III RMSE e (m): PID", "0.23 / 0.72 / 0.88"),
+	("Eschmann Table III RMSE e (m): geometric", "0.06 / 0.16 / 0.36"),
+	("SimpleFlight MED (m, 100 Hz)", "0.016 / 0.028 / 0.051"),
+	("RAPTOR RMSE (m)", "0.12 @ T=10, 0.19 @ T=5.5"))
+# l2bnmi / l2bnmr: s1-s2 (i) / s1 (r) flown on ABI 70, the rest re-flown on ABI 73 (CTRL-94; v73 is flag-off
+# identical), so both tag patterns pair as one arm.
+# Order (Luiz 30/11, after CTRL-99 n=10): l2bnmp = THE BASE (l2bnm + privileged allocation teacher) first, then the
+# previous base l2bnmi (29/11-30/11), l2bnmpi, the base before that l2bnm, and the not-adopted l2bnmr / l2bnmri.
+DEFAULT_ARMS = (("l2bnmp (base)", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"), ("l2bnmi", r"_a7[034]_.*_gt_l2bnmi_full_s{s}$"),
+	("l2bnmpi", r"_a73_.*_gt_l2bnmpi_full_s{s}$"), ("l2bnm", r"_a66_.*_gt_l2bnm_full_s{s}$"),
+	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"),
+	("l2bnmiz (DR)", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"), ("l2bnmpiz (DR+priv)", r"_a73_.*_gt_l2bnmpiz_full_s{s}$"))
+# CTRL-100 (docs/ctrl100_mocap_retrain_prereg.md): the MOCAP read (--pos-sensor mocap). Each candidate twice, paired by
+# seed: retrained AND scored under the lab-mocap sensor (cache <k>__all+pos-mocap-<hash>__<H>s.json), then the same
+# arm's perfect-sensing run from the standard all-in cache (<k>__all__<H>s.json). Rivals / row B: the mocap cache only.
+POS_ARMS = (("l2bnmp mocap", r"_a75_.*_gt_l2bnmp_mocap_full_s{s}$"), ("l2bnmp perfect", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"),
+	("l2bnmiz mocap", r"_a75_.*_gt_l2bnmiz_mocap_full_s{s}$"), ("l2bnmiz perfect", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"))
+LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
+REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
+# CTRL-88 (Luiz 01/12, D1 = yes): the TUNED MPCOF row B is THE comparator wherever it was scored (all-in 10 s mocap,
+# cache mpcofBt__...); the untuned row stays as a history row. Perfect-sensing tables keep the untuned row (no tuned score).
+TUNED_REF_ROW = ("mpcofBt", "MPCOF eq-info TUNED (ref)")
+UNTUNED_HISTORY = "MPCOF untuned (history)"
+RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
+# CTRL-84 MLP baseline (wnn.control_bench.registry.mlp_ids ARMS): controller ids mlp<arm>_s<N>, seed N paired with
+# l2bnm sN; scored on all-in by scoring/allin.py score mlp<arm>_sN (summary tag None, so it never shadows a WNN row).
+MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574 (= WNN 4 B/key size)"),
+	("c", "MLP (c) 2×366 (= WNN compact size)"),
+	# CTRL-97 (docs/ctrl97_mlp_fairness_prereg.md): the same heads with hidden activations capped at their in-range
+	# p99.5 (TRAIN features; same weights, exact doubled net), and retrained with domain randomisation over the
+	# all-in ranges (HP grid selected on VAL). Ids mlp<arm>cap_sN / mlp<arm>dr_sN (registry/mlp_ids.py).
+	("acap", "MLP (a) capped"), ("bcap", "MLP (b) capped"), ("ccap", "MLP (c) capped"),
+	("adr", "MLP (a) DR"), ("bdr", "MLP (b) DR"), ("cdr", "MLP (c) DR"))
+# CTRL-108 (Luiz 03/12: the MLP is a classical rival in the current tables, not "later"): the MLP baseline PAIRED with a
+# sensor-trained base (registry/mlp_ids.py PAIRS), DAgger-trained under that run's own argv (sensor, tracking reference +
+# rows, training conditions verbatim). Ids mlp<pair><arm>_s<N>. Shown in the --pos-sensor all-in read (rivals block) and
+# in the track read (replacing the 'MLP (later)' slot). (c) = equal memory to the paired TR winners' compact pef64 size.
+POS_MLP_ARMS = (("trc5", "MLP (c) 2×555 (= TR compact size)"),  # CTRL-108 c5 supersedes c (2×526, s1 only) — Luiz 03/12
+	# CTRL-110: the SimpleFlight rival (3×256 ELU+LN, 0.5 s preview, DAgger), same pairing — CPU-scored
+	("trsfa", "SF-MLP 3×256 (preview, DAgger)"), ("trsff28", "SF-MLP 3×256 (28 feat + preview)"),
+	("trsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"))
+TRACK_MLP_ARMS = (("mlptrc5", "MLP (c) 2×555 (paired TR)"),
+	("mlptrsfa", "SF-MLP 3×256 (preview, DAgger)"), ("mlptrsff28", "SF-MLP 3×256 (28 feat + preview)"),
+	("mlptrsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"))
+
+# COMPACT experiment view (Luiz 30/11: the 10-seed arms table wrapped and was unreadable). Two narrow tables:
+#   1. SUMMARY  — one row per arm, each cell = the arm's mean over its finished seeds (fails = total / denominator);
+#   2. PER SEED — only for the arms in the current read (--focus, default: the arms flying or with the most seeds),
+#      one row per arm x metric (err, steady, pos, fails), columns = seeds. The wide table stays under --wide.
+# CTRL-114: two blocks side by side (OURS | LITERATURE), then the tie-breakers; "│" columns separate the blocks.
+SUMMARY_KEYS = ("att_fail", "err", "steady", "pos", "fails", "track_fail", "pos_succ", "tilt", "cells", "min")
+SUMMARY_HEAD = {"att_fail": "att-fail %", "err": "err °", "steady": "steady °", "pos": "pos m", "fails": "fails",
+	"track_fail": "track-fail %", "pos_succ": "pos m", "tilt": "tilt °", "cells": "cells M", "min": "min"}
+SUMMARY_BLOCKS = (("OURS (strict) — every episode", "att_fail", "fails"), ("LITERATURE — succ eps", "track_fail", "tilt"),
+	("tie-break", "cells", "min"))
+SEED_KEYS = (("fails", "OURS att-fails", "%d"), ("err", "OURS err °", "%.2f"), ("steady", "OURS steady °", "%.2f"),
+	("pos", "OURS pos m (all)", "%.3f"), ("track_fail", "LIT track-fails", "%d"), ("pos_succ", "LIT pos m (succ)", "%.3f"),
+	("tilt", "LIT tilt ° (succ)", "%.2f"))
+RAW_I = {"err": 0, "steady": 1, "pos": 2, "fails": 3, "pos_ok": 4, "track_fail": 5, "tilt": 7, "pos_succ": 8}
+
+# Luiz 03/12: compact tracking table — one row per controller, seeds inline ("s1 | s2 | s3"), short labels.
+TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", "TRP (TR+pi)"), ("l2bnmp_mocap_trna", "TR-a (no ff)"),
+	("l2bnmp_mocap_tr", "TR (tracking)"), ("l2bnmp_mocap", "T0 hold (clamp 40°)"),
+	# CTRL-107 lever 1 (--track-input-range): TRL = TR + the physical-range tracking ladder, TRPL = TRP + the same.
+	("l2bnmp_mocap_trl", "TRL (TR+range)"), ("l2bnmp_mocap_trpl", "TRPL (TRP+range)"),
+	# CTRL-107 TRL2 amendment: TRL + --track-T-dist fastmix:0.3:3.5:4.5 (lever 2, ABI 83).
+	("l2bnmp_mocap_trl2", "TRL2 (TRL+Tdist)"),
+	# CTRL-109 (docs/ctrl109_trl2_levers_prereg.md): TRL2R = TRL2 with --track-input-range ar=0.1:17,ev=0.01:2;
+	# TRPL2 = TRL2 + --alt-integral pi. Both paired by seed with TRL2.
+	("l2bnmp_mocap_trl2r", "TRL2R (TRL2+ar17)"), ("l2bnmp_mocap_trpl2", "TRPL2 (TRL2+pi)"),
+	# CTRL-116 (docs/ctrl116_trpl2h5_prereg.md): TRPL2H5 = TRPL2 (the adopted base, Luiz 04/12) with --steps 5000.
+	("l2bnmp_mocap_trpl2h5", "TRPL2H5 (TRPL2+5s)"),
+	# CTRL-121 (docs/ctrl121_t35_select_prereg.md): TRPL2H5V = TRPL2H5 + --track-val-T 3.5,5.5 (T=3.5-aware stage-select).
+	("l2bnmp_mocap_trpl2h5v", "TRPL2H5V (H5+T3.5 sel)"))
+TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
+TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "err", "steady", "fails", "track_fail_pct", "tilt_succ")
+# Display order of the WNN arms (base first, then each lever after its parent); unknown arms sort last by name.
+TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
+	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",
+	"TRPL2H5V (H5+T3.5 sel)")
+# Luiz 03/12: ONE tracking table; each metric is ONE column holding the periods in order ("99.9 | 99.8 | 99.3" for
+# T = 15 | 5.5 | 3.5), the four metrics the reads use. --track-split prints the old one-table-per-T view with all eight
+# columns (err/steady/RMSE3/max included).
+# CTRL-114 (two blocks): LITERATURE = track-fail % (= 100 − succ %), RMSExy / MEDxy over the successful episodes, tilt °
+# (succ); OURS = err° / steady° (geodesic incl. heading vs the teacher's tracking law, every episode). succ % and the fails
+# count were the same number as track-fail % (§1d); --track-split keeps every column.
+# Luiz 04/12: succ % (the original column, MPCOF ~100) is back, first; track-fail % = 100 - succ % sits beside it.
+TRACK_MERGED_COLS = (("LIT succ %", 0), ("LIT track-fail %", 8), ("LIT RMSExy m", 2), ("LIT MEDxy m", 3), ("LIT tilt °", 9),
+	("OURS err °", 5), ("OURS steady °", 6))
+TRACK_SUCC_NOTE = ("succ % = the share of episodes that flew the whole figure-8 without ever drifting more than 1 m off the line "
+	"(higher = better, MPCOF ~100). track-fail % = the rest, the episodes that did drift > 1 m or crashed "
+	"(lower = better). They always add up to 100.")
+TRACK_LIT_NOTE = ("LIT (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the track (> 1 m from the reference at any "
+	"step, D7) or sim diverged — on this read it equals the old fails count (a pre-CTRL-110 cache shows fails); RMSExy / "
+	"MEDxy / tilt° (roll/pitch only, heading ignored) over the episodes that did NOT track-fail; tilt '?' = the track "
+	"caches predate the column (not in the CTRL-114 re-score)")
+TRACK_OURS_NOTE = ("OURS (strict): err° / steady° = geodesic attitude error incl. heading vs the teacher's tracking law, EVERY episode "
+	"(whole episode / hold window). No paper we compare with reports this.")

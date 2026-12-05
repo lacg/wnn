@@ -6,6 +6,7 @@
   --score-run A:S score ONE finished run (what the queue spawns after an END rc=0; also a manual re-score)
   --score-only    score the spec's [[controller]] entries (rivals, MLP heads), in order
 Stop before the next run: touch logs/controller/<story>/stop; after seed N: stop_after_s<N>.
+  --flow-id N     (CTRL-124) also send every driver log line to dashboard flow N (its status_message; best effort)
 """
 import argparse
 import fcntl
@@ -63,6 +64,14 @@ def live(d: ExperimentDriver) -> None:
 	d.run_queue()
 
 
+def dashboard_sink(flow_id, url: str):
+	"""A DashboardSink for --flow-id (imported lazily: without the flag the driver never loads the dashboard client)."""
+	if flow_id is None:
+		return None
+	from wnn.control_bench.dashboard.sink import DashboardSink
+	return DashboardSink.connect(url, flow_id)
+
+
 def main(argv) -> None:
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("spec")
@@ -71,8 +80,10 @@ def main(argv) -> None:
 	g.add_argument("--gate", action="store_true")
 	g.add_argument("--score-run", default=None, metavar="ARM:SEED")
 	g.add_argument("--score-only", action="store_true")
+	ap.add_argument("--flow-id", type=int, default=None, help="CTRL-124: mirror the driver log lines to this dashboard flow")
+	ap.add_argument("--dashboard-url", default="https://127.0.0.1:3000")
 	o = ap.parse_args(argv)
-	d = ExperimentDriver(load(o.spec), dry=o.dry_run)
+	d = ExperimentDriver(load(o.spec), dry=o.dry_run, sink=dashboard_sink(o.flow_id, o.dashboard_url))
 	if o.dry_run:
 		dry_run(d)
 	elif o.gate:
