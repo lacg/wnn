@@ -6,7 +6,7 @@ import subprocess
 from datetime import datetime
 
 from wnn.control_bench.paths import BenchPaths
-from wnn.control_bench.tables.constants import END_RE, START_RE, TS_RE
+from wnn.control_bench.tables.constants import END_RE, RECALC_END_RE, START_RE, TS_RE
 
 
 def stamp(line: str):
@@ -18,7 +18,7 @@ def parse_log(lines):
 	"""{tag: (err, steady, pos, fails)} for finished runs, {tag: start time} for started runs, {tag: wall minutes}."""
 	ends, starts, minutes = {}, {}, {}
 	for line in lines:
-		m = END_RE.search(line)
+		m = END_RE.search(line) or RECALC_END_RE.search(line)
 		if m:
 			tag = m.group(1)
 			ends[tag] = (float(m.group(2)), float(m.group(3)), float(m.group(4)), int(m.group(5)))

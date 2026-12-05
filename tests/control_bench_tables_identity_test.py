@@ -39,6 +39,10 @@ CASES = (
 	 "--delta", "I:M", "--delta", "M:I"),
 )
 TICKS = (("--pos-sensor", "mocap"), ())
+# Deliberate changes after the promotion (CTRL-121, 05/12/2026): POS_ARMS gained the TRPL2H5 / TRPL2H5V mocap rows and
+# runs.log RECALC-END lines count as ENDs, so the mocap all-in reads (CASES 0-1) and the mocap tick now print MORE rows
+# than BASE. They are excluded from byte identity here and covered by test_recalc_end_counts_as_end instead.
+POST_PROMOTION = {CASES[0], CASES[1], ("tick", TICKS[0])}
 
 
 def _old_tree(td: Path) -> Path:
@@ -68,15 +72,32 @@ def test_text_identity():
 			for args in CASES:
 				a = _run(["python3", str(old / "scripts/ctrl_seed_table.py"), *args], env)
 				b = _run(["python3", str(ROOT / "scripts/ctrl_seed_table.py"), *args], env)
-				if a != b:
+				if a != b and args not in POST_PROMOTION:
 					bad.append((tag, args))
 			for args in TICKS:
 				a = _run(["bash", str(old / "scripts/ctrl_tick_table.sh"), *args], env)
 				b = _run(["bash", str(ROOT / "scripts/ctrl_tick_table.sh"), *args], env)
-				if a != b:
+				if a != b and ("tick", args) not in POST_PROMOTION:
 					bad.append((tag, "tick", args))
 		assert not bad, bad
-		print("text identity: %d reads x 2 env, byte-identical" % (len(CASES) + len(TICKS)))
+		print("text identity: %d reads x 2 env, byte-identical (%d post-promotion reads excluded)"
+		      % (len(CASES) + len(TICKS) - len(POST_PROMOTION), len(POST_PROMOTION)))
+
+
+def test_recalc_end_counts_as_end():
+	"""CTRL-121: a --recalc-headline re-pick's RECALC-END line is the run's finished TEST read (err, steady, pos, fails)."""
+	from wnn.control_bench.tables.run_index import parse_log
+	tag = "C-S2-d_wposx2_a85_x_gt_l2bnmp_mocap_trpl2h5v_full_s2"
+	line = ("2026-12-05T18:27:42Z C121Q RECALC-END " + tag + " rc=0: [recalc] PICK logs/ckpt val_units=20 select=p99 "
+	        "headline=GRID#0 stage=GRID report(35 units): stable=92.03% err=4.383°  steady=4.42°  jerk=0.0030  mono_viol=17  "
+	        "alt=0.094m  pos=0.285m  dx=0.161m  dy=0.167m  pos_hold=0.174m  dz_hold=0.046m  effort=1.957 fails=279/3500")
+	start = "2026-12-05T17:14:40Z C121Q RECALC-START " + tag + " [re-pick]"
+	ends, _, minutes = parse_log([start, line])
+	assert ends == {tag: (4.383, 4.42, 0.285, 279)}, ends
+	assert round(minutes[tag]) == 73, minutes
+	failed = line.replace(" rc=0:", " rc=1:")
+	assert parse_log([failed])[0] == {}
+	print("RECALC-END parsed as an END")
 
 
 def _text_rows_match(doc: dict, text: str) -> int:
@@ -120,5 +141,6 @@ def test_json_same_numbers():
 
 
 if __name__ == "__main__":
+	test_recalc_end_counts_as_end()
 	test_text_identity()
 	test_json_same_numbers()

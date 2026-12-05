@@ -4,6 +4,11 @@ import re
 
 UNITS_EPS = 3500
 END_RE = re.compile(r"END (\S+) rc=0 .*?stable=[\d.]+±.*?err=([\d.]+).*?steady=([\d.]+).*? pos=([\d.]+).*stable_fail=(\d+)")
+# CTRL-121: a headline re-picked from a flown run's checkpoints (phased_ga --recalc-headline --save-winner) ends with
+# 'RECALC-END <tag> rc=0: [recalc] PICK ... report(35 units): stable=..% err=..°  steady=..° ... pos=..m ... fails=N/3500'
+# instead of a queue END line; it is the run's finished TEST read, so the tables count it as an END.
+RECALC_END_RE = re.compile(r"RECALC-END (\S+) rc=0: .*?report\(\d+ units\): stable=[\d.]+%.*?err=([\d.]+).*?steady=([\d.]+)"
+	r".*? pos=([\d.]+).*?fails=(\d+)/")
 START_RE = re.compile(r"START (\S+) ")
 TS_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) ")
 METRICS = ("stable", "err", "steady", "pos", "fails")
@@ -70,7 +75,11 @@ DEFAULT_ARMS = (("l2bnmp (base)", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"), ("l2bnmi"
 # seed: retrained AND scored under the lab-mocap sensor (cache <k>__all+pos-mocap-<hash>__<H>s.json), then the same
 # arm's perfect-sensing run from the standard all-in cache (<k>__all__<H>s.json). Rivals / row B: the mocap cache only.
 POS_ARMS = (("l2bnmp mocap", r"_a75_.*_gt_l2bnmp_mocap_full_s{s}$"), ("l2bnmp perfect", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"),
-	("l2bnmiz mocap", r"_a75_.*_gt_l2bnmiz_mocap_full_s{s}$"), ("l2bnmiz perfect", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"))
+	("l2bnmiz mocap", r"_a75_.*_gt_l2bnmiz_mocap_full_s{s}$"), ("l2bnmiz perfect", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"),
+	# CTRL-116 / CTRL-121: the tracking base TRPL2H5 (ABI 84) and its T=3.5-aware re-pick TRPL2H5V (ABI 85, RECALC-END),
+	# both trained and scored under mocap (no perfect-sensing twin).
+	("TRPL2H5 mocap", r"_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$"),
+	("TRPL2H5V mocap", r"_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5v_full_s{s}$"))
 LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
 REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 # CTRL-88 (Luiz 01/12, D1 = yes): the TUNED MPCOF row B is THE comparator wherever it was scored (all-in 10 s mocap,
