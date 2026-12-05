@@ -10,6 +10,7 @@ mechanism (CLAUDE.md's one-class-per-file exception).
   FailCall     LitCapture under the name the long scorer's rival path used (CTRL-110 track-fail + CTRL-114)
   OneCall      the WNN long-scorer call: + the per-episode sink, the axis split and both literature sinks
   SinkCall     + the per-episode tracking sink (track_out)
+  TraceCall    SinkCall + the ABI-79 per-step trace of selected episodes (CTRL-116 #0 gain/phase probe)
 """
 import inspect
 
@@ -92,7 +93,24 @@ class SinkCall:
 			aa, kk = self.cap._select(aa, kk)
 		self.cap.calls.append((aa, kk))
 		self.sink = []
-		return self.cap.real(*aa, **{**kk, "track_out": self.sink})
+		return self.cap.real(*aa, **{**kk, **self.sinks()})
+
+	def sinks(self) -> dict:
+		"""The measurement-only kwargs the flown call carries on top of the recorded one."""
+		return {"track_out": self.sink}
 
 	def restore(self):
 		self.cap.restore()
+
+
+class TraceCall(SinkCall):
+	"""SinkCall + the ABI-79 per-physical-step trace (track_trace_out / track_trace_eps) of up to 32 listed
+	episodes of the ONE WNN scorer call (measurement only: the sink and the score are the untraced call's, pinned in
+	cargo ctrl101_track_trace_tests). Row layout = ram_controller.TRACK_TRACE_ROW (controller/track_trace.rs)."""
+	def __init__(self, name, cell, role, eps):
+		super().__init__(name, cell, role)
+		self.eps, self.rows = [int(e) for e in eps], []
+
+	def sinks(self) -> dict:
+		self.rows = []
+		return {**super().sinks(), "track_trace_out": self.rows, "track_trace_eps": list(self.eps)}

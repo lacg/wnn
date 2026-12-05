@@ -39,13 +39,25 @@ def load_run(controller):
 
 
 def load_published(controller) -> PublishedController:
-	from wnn.control.phased_ga import _test_thresholds, _ctl_load
-	from wnn.seeds import resolve_seed_set
+	from wnn.control.phased_ga import _ctl_load
 	tag, txt, a, ec0 = load_run(controller)
-	seeds = resolve_seed_set(base=a.base_seed, run_index=0, train=a.train_seed, test=a.test_seed, val=a.val_seed)
 	pay = _ctl_load(str(BenchPaths.from_env().winner(tag)))
-	thr = _test_thresholds(a, ec0, pay["spec"], UNITS[0], seeds.train, use_score=True)
-	return PublishedController(tag, txt, a, ec0, pay["spec"], pay["best_genome"], thr)
+	return PublishedController(tag, txt, a, ec0, pay["spec"], pay["best_genome"], train_thresholds(a, ec0, pay["spec"]))
+
+
+def train_thresholds(a, ec0, spec):
+	"""The address function a scored genome of this run reads: the NOMINAL 2 s fit on `spec`, the run's train seed."""
+	from wnn.control.phased_ga import _test_thresholds
+	from wnn.seeds import resolve_seed_set
+	seeds = resolve_seed_set(base=a.base_seed, run_index=0, train=a.train_seed, test=a.test_seed, val=a.val_seed)
+	return _test_thresholds(a, ec0, spec, UNITS[0], seeds.train, use_score=True)
+
+
+def load_candidate(controller, spec, genome) -> PublishedController:
+	"""A NON-published genome of the same run (a stage-select candidate from its stage checkpoint) under the same
+	thresholds rule as load_published: the train-seed fit on the candidate's own spec (CTRL-116 #0 (c))."""
+	tag, txt, a, ec0 = load_run(controller)
+	return PublishedController(tag, txt, a, ec0, spec, genome, train_thresholds(a, ec0, spec))
 
 
 def pool_episodes(a, cell):

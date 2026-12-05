@@ -38,12 +38,14 @@ def traced(k, cell, t, laps, clamp, unit, eps):
 		kk = {**kk, "track_trace_out": rows, "track_trace_eps": list(eps)}
 		return real_call(self, *aa, **kk)
 
+	real_units = TK.scored_units
 	SinkCall.__call__ = call
 	TK.scored_units = lambda: [unit]
 	try:
 		_, units, _, _ = TK.score_wnn(k, cell, t, laps, clamp)
-	finally:
+	finally:   # both patches restored (the unit patch used to leak: a 2nd call in-process scored one unit)
 		SinkCall.__call__ = real_call
+		TK.scored_units = real_units
 	import ram_controller as RC
 	return np.array(rows, dtype=np.float64).reshape(-1, RC.TRACK_TRACE_ROW), units[0]
 
