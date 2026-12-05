@@ -318,6 +318,9 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# CTRL-118 (05/12/2026): phased_ga --stage-select-dedupe. Phased_ga-only, REFUSED by
 	# _refuse_unbuilt_keys like the select_tail keys.
 	"controller_stage_select_dedupe", # off | on — rank a genome listed by 2 stages once
+	# CTRL-120 (05/12/2026): phased_ga --ga-dedupe-population. Phased_ga-only, REFUSED by
+	# _refuse_unbuilt_keys (not an ADAPTER_KEYS entry).
+	"controller_ga_dedupe_population", # off | on — one copy per fingerprint in GA populations
 	"controller_train_xy_offset",     # DAgger trainer xy start bound (m; None = xy_offset)
 	"controller_train_init_vxy",      # DAgger trainer initial v_xy bound (m/s; default 0)
 	# Block 10 (14/11/2026, docs/ctrl48_block10_levers_spec.md, ABI 51): phased_ga
