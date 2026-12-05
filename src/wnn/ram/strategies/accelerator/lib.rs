@@ -335,6 +335,9 @@ mod streamer_parity_tests;
 // CPU scorers skip the -1 prefix-pad connections like the GPU kernels (12/10/2026).
 #[cfg(all(test, target_os = "macos"))]
 mod mixed_bits_scorer_tests;
+// IDS-93: CPU scorer == Metal scorer BIT for bit (05/12/2026).
+#[cfg(all(test, target_os = "macos"))]
+mod ids93_scorer_bit_parity_tests;
 // Mixed widths with a >64b neuron: padded wide names = the neuron's own name (30/11/2026).
 #[cfg(test)]
 mod mixed_width_wide_tests;

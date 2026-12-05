@@ -236,7 +236,8 @@ impl Forward for CpuForward
 						let rng = qsr_key(r.run_seed, neuron as u64, address, ex as u64);
 						sum += cell_to_weight_rng(cell as i64, mode, r.empty_value, rng);
 					}
-					*slot = sum / l.neurons_per_cluster as f32;
+					// The Metal kernel's fast-math mean, bit for bit (IDS-93).
+					*slot = crate::metal_div::metal_mean(sum, l.neurons_per_cluster);
 				}
 			});
 		Ok(out)

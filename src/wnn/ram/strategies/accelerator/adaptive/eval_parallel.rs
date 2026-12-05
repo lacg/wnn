@@ -431,7 +431,7 @@ pub(crate) fn evaluate_genomes_parallel_legacy(
                         sum += cell_to_weight(cell, memory_mode, empty_value);
                     }
 
-                    scores[cluster_id] = (sum / actual_neurons as f32) as f64;
+                    scores[cluster_id] = ram_core::metal_div::metal_mean(sum, actual_neurons) as f64; // GPU-twin mean (IDS-93)
                 }
             });
         }

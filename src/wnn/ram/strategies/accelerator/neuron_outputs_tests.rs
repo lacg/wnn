@@ -1,10 +1,10 @@
 //! Per-neuron output export (IDS-57 arm E, 12/11/2026): the exported cells,
 //! combined by the scorer's rule, ARE the reported scores, on the same training
 //! path as `evaluate_at_thresholds` / `export_trained`: bit-exact against the
-//! CPU scorer; against the Metal scorer the integer numerator is exact and the
-//! score within 1 f32 ULP (Metal's division is fast-math — a pre-existing
-//! CPU/GPU difference of the SCORE, see `same_numerators`). Column 0 of the
-//! exported scores is bit-identical to what those two entry points return.
+//! CPU scorer AND the Metal scorer (since IDS-93 every CPU mean is Metal's
+//! fast-math division, `ram_core::metal_div::metal_mean`; before, the Metal
+//! score was only pinned to 1 f32 ULP). Column 0 of the exported scores is
+//! bit-identical to what those two entry points return.
 //!
 //! Sweep: BINARY lattice, BINARY vote (majority and θ = 0.2), TERNARY, QUAD_
 //! WEIGHTED, QUAD_BINARY × {single-cluster, two-cluster} × {plain, class-
@@ -93,20 +93,12 @@ fn export(c: &IDSCache, g: &(Vec<usize>, Vec<usize>, Vec<i64>), part: &str, rows
 	export_neuron_outputs_ids_cached(c, &g.0, &g.1, &g.2, EMPTY_VALUE, 1.0, 0, part, rows, packed).expect("export")
 }
 
-/// Against the PRODUCTION scorer (Metal when present). Its float division is
-/// fast-math (not IEEE-rounded: 6/7 differs from the CPU's by 1 ULP), so the
-/// pin is the exact part — the integer numerator: the cells' weight sum in
-/// quarters equals round(score · n · 4) — plus |Δ| <= 1 f32 ULP on the score.
+/// Against the PRODUCTION scorer (Metal when present), bit for bit: the
+/// combined cells use the Metal kernels' fast-math division (IDS-93; until
+/// then 6/7 differed by 1 ULP and only the integer numerator was pinned).
 fn same_numerators(out: &NeuronOutputs, what: &str)
 {
-	let combined = out.cluster_scores().expect("deterministic mode");
-	let k = out.neurons_per_cluster.len();
-	for (i, (&got, &want)) in combined.iter().zip(&out.scores).enumerate()
-	{
-		let quarters = out.neurons_per_cluster[i % k] as f64 * 4.0;
-		assert_eq!((got * quarters).round(), (want * quarters).round(), "{what}: numerator differs at {i} ({got} vs {want})");
-		assert!((got - want).abs() <= f32::EPSILON as f64, "{what}: score {i} off by more than 1 ULP ({got} vs {want})");
-	}
+	same(&out.cluster_scores().expect("deterministic mode"), &out.scores, &format!("{what}: production scorer"));
 }
 
 /// One configuration: every partition reproduces the scorer bit-exactly.

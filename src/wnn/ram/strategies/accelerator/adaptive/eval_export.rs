@@ -3,6 +3,7 @@
 //! Split out of adaptive/eval.rs (D3 follow-up, 11/06/2026).
 
 use super::*;
+use ram_core::metal_div::metal_mean;
 
 // =============================================================================
 // PARALLEL HYBRID CPU+GPU EVALUATION
@@ -1093,7 +1094,8 @@ fn score_export_at(
 								sum += mult(neuron_base + n) * cell_to_weight_rng(cell as i64, memory_mode, empty_value, rng);
 							}
 
-							scores[cluster_id] = (sum / norm(local_cluster, actual_neurons) as f32) as f64;
+							// The GPU kernel's fast-math mean, bit for bit (IDS-93).
+							scores[cluster_id] = metal_mean(sum, norm(local_cluster, actual_neurons)) as f64;
 						}
 					});
 			}
@@ -1206,7 +1208,8 @@ fn score_export_at(
 								sum += mult(neuron_base + n) * cell_to_weight_rng(cell, memory_mode, empty_value, rng);
 							}
 
-							scores[cluster_id] = (sum / norm(local_cluster, actual_neurons) as f32) as f64;
+							// The GPU kernel's fast-math mean, bit for bit (IDS-93).
+							scores[cluster_id] = metal_mean(sum, norm(local_cluster, actual_neurons)) as f64;
 						}
 					});
 			}

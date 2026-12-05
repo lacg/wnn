@@ -56,6 +56,7 @@ pub(crate) use distinct_scoring::DistinctScoring;
 mod unit_table;
 pub use unit_table::{cell_weight_quarters, UnitTable};
 mod eval_single;
+pub(crate) mod metal_ce_twin;
 pub use eval_single::*;
 mod neuron_outputs;
 mod vote_export;

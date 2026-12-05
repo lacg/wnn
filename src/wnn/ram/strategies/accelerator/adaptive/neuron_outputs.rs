@@ -82,7 +82,8 @@ impl NeuronOutputs
 	}
 
 	/// The scorer's rule over the exported cells: per cluster, the f32 sum of
-	/// the cell weights divided by the cluster's neuron count. `num_rows ×
+	/// the cell weights divided by the cluster's neuron count — the Metal
+	/// kernels' fast-math division (`metal_mean`, IDS-93). `num_rows ×
 	/// num_clusters`; None for a stochastic mode.
 	pub fn cluster_scores(&self) -> Option<Vec<f64>>
 	{
@@ -94,7 +95,7 @@ impl NeuronOutputs
 			for (c, &n) in self.neurons_per_cluster.iter().enumerate()
 			{
 				let sum: f32 = (0..n).map(|j| weights[self.cell(row, starts[c] + j) as usize]).sum();
-				out.push((sum / n as f32) as f64);
+				out.push(ram_core::metal_div::metal_mean(sum, n) as f64);
 			}
 		}
 		Some(out)
