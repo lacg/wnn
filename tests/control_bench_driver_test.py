@@ -98,7 +98,7 @@ def test_scoring_plan():
 	assert st[0].args == ("score", "k_s3", "--T", "15,5.5,3.5", "--cell", "all")
 	assert dict(st[2].env) == {"RAYON_NUM_THREADS": "2"}                       # allin: the sensor via its flag
 	probes = [x for x in st if x.label == "PROBE"]
-	assert len(probes) == 9 and probes[2].args[0] == "report" and probes[2].env == () and not probes[2].nice
+	assert len(probes) == 9 and probes[2].args[0] == "report" and dict(probes[2].env).get("ALLIN_POS_SENSOR") == dict(probes[0].env)["ALLIN_POS_SENSOR"] and "RAYON_NUM_THREADS" not in dict(probes[2].env) and not probes[2].nice
 	each = SP.steps("m", "", ("track:nom@5.5,3.5/each",), s.scoring, 6)
 	assert [x.args[3] for x in each] == ["5.5", "3.5"]
 	assert st[0].argv("PY")[:5] == ["nice", "-n", "15", "PY", "-m"]
