@@ -11,8 +11,11 @@ Row layout = ram_controller.TRACK_TRACE_ROW (controller/track_trace.rs), the WNN
 every column reader apply unchanged. Rival meanings: col 0 = 0; cols 16..19 = the cascade rival's held CTBR label
 (NaN for a motor-level rival: lqi); col 30 = its nominal hover anchor; col 31 = its altitude-law input.
 
+CTRL-127: scored on the production read's position sensor (probes/scoring_sensor.resolve), the WNN trace's.
+
   python -m wnn.control_bench.probes.rival_trace <mpcofA|pid|lqi|mpcofB> --unit 99990101 --eps 0,1 [--T 3.5] [--cell all]
-  -> data/traceprobe/<k>[-<row>]__<cell>_T<T>_u<unit>.npz (+ the per-episode summary on stdout)
+          [--pos-sensor mocap|truth]
+  -> data/traceprobe/<k>[-<row>]__<cell><pos>_T<T>_u<unit>.npz (+ the per-episode summary on stdout)
 """
 import argparse
 import json
@@ -21,6 +24,7 @@ import sys
 
 import numpy as np
 
+from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.probes.trace_probe import C_CRASH, C_EP, C_T, summarize
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.capture import SinkCall
@@ -67,7 +71,7 @@ def traced_row_b(cell, t, laps, unit, eps):
 def save(k, cell, t, unit, tr, eps):
 	out = os.path.join(TK.data_dir(), "traceprobe")
 	os.makedirs(out, exist_ok=True)
-	path = os.path.join(out, f"{k}__{cell}_T{t:g}_u{unit}.npz")
+	path = os.path.join(out, f"{k}__{cell}{TK.C.pos_sensor_tag()}_T{t:g}_u{unit}.npz")
 	np.savez_compressed(path, trace=tr.astype(np.float32), eps=np.array(eps))
 	dt = float(tr[1, C_T] - tr[0, C_T]) if len(tr) > 1 else 0.001
 	for ep in eps:
@@ -84,7 +88,9 @@ def main():
 	ap.add_argument("--cell", choices=("nom", "all"), default="all")
 	ap.add_argument("--laps", type=float, default=4.0)
 	ap.add_argument("--track-att-ref", choices=("led", "now"), default="led", help="CTRL-117: the rival rows' G5 reference")
+	SS.add_arg(ap)
 	o = ap.parse_args()
+	print(SS.resolve(TK.data_dir(), o.k, o.cell, o.T, o.pos_sensor), flush=True)
 	eps = [int(x) for x in o.eps.split(",")]
 	if o.k == "mpcofB":
 		for row, tr in traced_row_b(o.cell, o.T, o.laps, o.unit, eps).items():
