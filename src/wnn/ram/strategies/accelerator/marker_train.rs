@@ -222,6 +222,14 @@ pub mod metal_impl
 	{
 		pub fn new() -> Result<Self, String>
 		{
+			// WNN_NO_METAL = no Metal anywhere: the trainer too (IDS-93; the
+			// MARKER_TRAIN_BATCHED dispatch used to ignore the flag). The IDS
+			// callers fall back to the CPU trainer on Err; the LM tiered_sparse
+			// entry points raise.
+			if crate::adaptive::metal_disabled()
+			{
+				return Err("Metal training disabled by WNN_NO_METAL".into());
+			}
 			let device = Device::system_default().ok_or("No Metal device available")?;
 			let gpu_info = GpuInfo::from_device(&device);
 			eprintln!(

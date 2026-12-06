@@ -45,8 +45,10 @@ static SPARSE_METAL_EVALUATOR: RwLock<Option<Arc<ram_core::metal_sparse::MetalSp
 static GROUP_EVALUATOR: RwLock<Option<Arc<crate::metal_genome_eval::MetalGroupEvaluator>>> =
 	RwLock::new(None);
 
-/// WNN_NO_METAL set: every Metal evaluator is off and scoring runs on the CPU
-/// twins (diagnostics; the IDS-93 parity digest).
+/// WNN_NO_METAL set: no Metal anywhere. Every Metal evaluator AND the marker
+/// trainer (`MarkerTrainer::new`, batched routing, eval-in-place) are off, so
+/// training and scoring run on the CPU paths (diagnostics; IDS-93). Unset, no
+/// output changes.
 pub(crate) fn metal_disabled() -> bool
 {
 	std::env::var("WNN_NO_METAL").is_ok()
