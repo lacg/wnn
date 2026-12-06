@@ -10,7 +10,7 @@ from pathlib import Path
 
 LINEAGE_MODES = ("tree", "determinism")
 ORDERS = ("seed-major", "arm-major")
-STAGE_KINDS = ("track", "allin", "allin_pos", "probe", "sat", "sat_pair", "hold_trace")
+STAGE_KINDS = ("track", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace")
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,7 @@ class ScoreEntry:
 class ExperimentSpec:
 	story: str
 	log_tag: str
-	prereg: str
+	prereg: "str | tuple"         # one path, or one per lever (preregs())
 	abi: int
 	parent_arm: str
 	arms: tuple
@@ -76,6 +76,12 @@ class ExperimentSpec:
 	require: tuple = ()           # substrings every arm argv must carry (the old common_checks)
 	forbid: tuple = ()            # flags no arm argv may carry
 	path: str = ""
+
+	def preregs(self) -> tuple:
+		"""The prereg paths: `prereg` is one path or a list of them (one per lever)."""
+		if not self.prereg:
+			return ()
+		return (self.prereg,) if isinstance(self.prereg, str) else tuple(self.prereg)
 
 	def arm(self, arm_id: str) -> ArmSpec:
 		return {a.id: a for a in self.arms}[arm_id]
@@ -106,6 +112,10 @@ def _queue(e: dict, arms: tuple) -> tuple:
 	return q
 
 
+def _prereg(raw):
+	return tuple(raw) if isinstance(raw, list) else raw
+
+
 def _stages(raw) -> tuple:
 	for s in raw:
 		if s.split(":")[0] not in STAGE_KINDS:
@@ -120,7 +130,7 @@ def load(path: str) -> ExperimentSpec:
 	if lin and lin.get("mode") not in LINEAGE_MODES:
 		raise SystemExit(f"lineage.mode {lin.get('mode')!r} not in {LINEAGE_MODES}")
 	return ExperimentSpec(
-		story=e["story"], log_tag=e["log_tag"], prereg=e.get("prereg", ""), abi=int(e["abi"]),
+		story=e["story"], log_tag=e["log_tag"], prereg=_prereg(e.get("prereg", "")), abi=int(e["abi"]),
 		parent_arm=d.get("parent", {}).get("arm", ""), arms=arms, queue=_queue(e, arms) if arms else (),
 		lineage=LineageSpec(**{k: v for k, v in lin.items()}) if lin else LineageSpec(parent_abi=int(e["abi"]), mode="tree"),
 		scoring=ScoringSpec(**{**sc, **{k: tuple(sc[k]) for k in ("periods", "probe_periods") if k in sc},

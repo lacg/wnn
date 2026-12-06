@@ -7,6 +7,8 @@ Stage syntax (ExperimentSpec.scoring.stages / ScoreEntry.stages):
   allin_pos                        scoring/allin_pos.py <k> --horizon 10
   probe                            per probe period: fail_probe dump <pair> / dump <k> / report <k> --vs <pair>
   sat | sat_pair                   probes/sat_probe.py <k | pair> --T <sat_T> --cell all
+  satobs                           probes/sat_probe.py <k> --student-obs 32 --student-T 3.5,5.5,hold (CTRL-127: every
+                                   input row's own observed values vs its cuts, quantiles; JSON in ctrl116/diag)
   hold_trace                       probes/hold_trace.py <k> --unit <u> for the run's worst hold-fail units (runtime)
 Every step's env is exactly what the old drivers passed (the gate compares them): the sensor env where the scorer
 needs it, RAYON_NUM_THREADS = the stage threads, nice 15; the fail-probe report reads caches only (no env, no nice).
@@ -33,6 +35,7 @@ ALLIN_POS = "wnn.control_bench.scoring.allin_pos"
 FAIL_PROBE = "wnn.control_bench.probes.fail_probe"
 SAT = "wnn.control_bench.probes.sat_probe"
 HOLD_TRACE = "wnn.control_bench.probes.hold_trace"
+SATOBS_T = "3.5,5.5,hold"   # CTRL-127: the student-obs periods (hold = hover)
 
 
 def _g(t) -> str:
@@ -81,6 +84,9 @@ def steps(k: str, pair: str, stages: tuple, sc, threads: int) -> list:
 			who = k if kind == "sat" else pair
 			out.append(ScoreStep("SAT", SAT, (who, "--T", _g(sc.sat_T), "--cell", "all"), env,
 			                     note=who + ("" if kind == "sat" else " (pair partner)")))
+		elif kind == "satobs":
+			out.append(ScoreStep("SAT", SAT, (k, "--student-obs", "32", "--student-T", SATOBS_T, "--seed", "116"),
+			                     (("RAYON_NUM_THREADS", str(threads)),), note=f"{k} student obs"))
 		elif kind == "hold_trace":
 			out.append(ScoreStep("HOLDTRACE", HOLD_TRACE, (k, "--unit", "<hold-fail unit>"), env,
 			                     note=f"up to {sc.hold_trace_units} worst hold-fail units, resolved after ALLIN"))

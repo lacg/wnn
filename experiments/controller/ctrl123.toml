@@ -1,0 +1,61 @@
+# CTRL-123: TRPL2H5A = the adopted tracking base TRPL2H5 (TRPL2 + --steps 5000) with --track-att-ref now (CTRL-117).
+# Approved by Luiz 05/12/2026 (Plane CTRL-123: "fly next (CTRL-117 lever) on the adopted base TRPL2H5, after the
+# controller wheel is rebuilt with WNN-10 (determinism gate)").
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl123.toml [--dry-run | --gate]
+# 'C123Q' lines in ctrl48/runs.log.
+#
+# Hypothesis: the led G5 reference a_ref(t + 0.15) charges a perfect tracker ~12 deg mean attitude error at T=3.5
+# (the physical tilt-chain delay); measuring err / steady / stable on a_ref(t) removes that structural penalty from the
+# GA fitness, the stage-select VAL fitness, the p99 select-tail and the trainer's reward gate, so search + selection
+# reward correct fast tracking. Expected: track succ at T=3.5 up (all + nom), T=15 / 5.5 and hold no worse.
+# Paired vs TRPL2H5 sN, whole vector. err / steady compared on ONE yardstick: the parent and the rivals re-scored under
+# now (track.py --track-att-ref now), the led numbers shown beside (docs/ctrl123_trpl2h5_attref_now_prereg.md).
+#
+# Lineage: TRPL2H5 flew on ABI 84 with src/wnn/control pinned to b0e987af; this flies on ABI 85 (the WNN-10 objc2-metal
+# controller wheel) + this checkout behind a determinism gate on TRPL2H5 s1 (old = site84 + src_trpl2, new = installed).
+
+[experiment]
+story = "CTRL-123"
+log_tag = "C123Q"
+prereg = "docs/ctrl123_trpl2h5_attref_now_prereg.md"
+abi = 85
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16          # TRPL2H5 peak RSS 7.8-10.1 GB at 5000 steps; the reference changes no memory
+est_hours = 3.5       # TRPL2H5 walls 2.7-3.8 h
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5"
+
+[lineage]
+parent_abi = 84
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site84"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2/src"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5a"
+registry_arm = "l2bnmp_mocap_trpl2h5a"
+what = "TRPL2H5A = TRPL2H5 with --track-att-ref now: does measuring the G5 tracking attitude error on the unled a_ref(t) let search + selection reward correct fast tracking (T=3.5 succ up)"
+add = [["--track-att-ref", "now"]]
+allow_ec = ["track"]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--track-T-dist fastmix:0.3:3.5:4.5 ",
+	"--alt-integral pi", "--steps 5000", "--att-err-ref tilt",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]

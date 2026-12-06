@@ -81,6 +81,16 @@ def test_specs_load():
 	assert m.controllers[0].env == (("OMP_NUM_THREADS", "2"),) and m.controllers[0].threads == 6
 
 
+def test_ctrl127_spec_two_preregs_interleaved_satobs():
+	s = load(str(ROOT / "experiments" / "controller" / "ctrl127.toml"))
+	assert s.preregs() == ("docs/ctrl128_input_outer_range_prereg.md", "docs/ctrl129_bpf10_prereg.md")
+	assert s.queue == (("trpl2h5o", 1), ("trpl2h5b10", 1), ("trpl2h5o", 2), ("trpl2h5b10", 2), ("trpl2h5o", 3), ("trpl2h5b10", 3))
+	ob = [x for x in SP.steps("k_s1", "p_s1", s.scoring.stages, s.scoring, 2) if "--student-obs" in x.args]
+	assert len(ob) == 1 and ob[0].args == ("k_s1", "--student-obs", "32", "--student-T", "3.5,5.5,hold", "--seed", "116")
+	one = load(str(ROOT / "experiments" / "controller" / "ctrl123.toml"))
+	assert one.preregs() == ("docs/ctrl123_trpl2h5_attref_now_prereg.md",)
+
+
 def test_scoring_plan():
 	s = load(str(ROOT / "experiments" / "controller" / "ctrl109.toml"))
 	st = SP.steps("k_s3", "p_s3", s.scoring.stages, s.scoring, 2)

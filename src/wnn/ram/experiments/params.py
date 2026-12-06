@@ -333,6 +333,7 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	"controller_yaw_err_outer_cut",   # CTRL-76: fixed outer yaw-error cut, deg (phased_ga-only, refused here)
 	"controller_yaw_integral_ladder", # CTRL-79: dense = fixed yaw_err_i cuts (phased_ga-only, refused here)
 	"controller_track_input_range",   # CTRL-107: fixed physical-range ladder on the ev/ar tracking rows (phased_ga-only, refused here)
+	"controller_input_outer_range",   # CTRL-128: outer cuts of abp/pos/vel/ev/ar rows reach the physical range (phased_ga-only, refused here)
 	"controller_track_T_dist",        # CTRL-107 lever 2 (ABI 83): TRAIN period distribution loguniform|freq|fastmix:P:LO:HI (phased_ga-only, refused here)
 	"controller_track_att_ref",       # CTRL-117 (ABI 85): G5 tracking attitude-error reference led|now (phased_ga-only, refused here)
 	"controller_track_val_T",         # CTRL-121: stage-select VAL figure periods "3.5,5.5" (selection only; phased_ga-only, refused here)

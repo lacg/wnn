@@ -34,8 +34,11 @@ its run's own setting (its argv); row B (mpcofB, the cargo probe) is refused unt
 CTRL-117 (controller ABI 85): the G5 TRACKING attitude-error reference (err / steady here) — led = the law's tilt on
 a_ref(t + 0.15) (every ABI <= 84 read), now = on a_ref(t). A WNN / MLP row flies its run's OWN --track-att-ref (argv;
 the cache name is unchanged: the run id already carries it); --track-att-ref sets the RIVAL rows (mpcofA / pid / lqi,
-'+att-now' in the cache name) so a `now` arm's err / steady are read against rivals on the same reference; giving it for
-a WNN whose run disagrees is refused. Row B (mpcofB) reports position metrics only, so the reference does not touch it.
+'+att-now' in the cache name) so a `now` arm's err / steady are read against rivals on the same reference. CTRL-123
+(05/12/2026): given for a WNN / MLP row whose run flew the OTHER reference it is a test-time YARDSTICK override (the
+flight is unchanged — obs, law and crash are reference-free; only err / steady move), recorded as '+att-<ref>' in the
+cache name and run_track_att_ref in the cache, so a led parent is read under now beside a now arm (and the now arm under
+led). Row B (mpcofB) reports position metrics only, so the reference does not touch it.
 """
 import argparse
 import dataclasses as dc
@@ -71,12 +74,13 @@ def scored_units():
 	return UNITS[:n] if n else UNITS
 
 
-def base(k, cell, t, clamp=None, ai="off", att="led"):
+def base(k, cell, t, clamp=None, ai="off", att="led", own="led"):
 	"""Cache stem. The scoring position sensor (ALLIN_POS_SENSOR, cells.pos_sensor_tag: '+pos-mocap-<hash>', '' for
 	the truth) is part of the name, as in scoring/allin.py: a mocap read and a truth read never share a cache.
-	CTRL-117: a rival row read on the unled reference carries '+att-now' (`att` is only passed for rivals)."""
+	CTRL-117: a row read on a reference other than its own (`own`: led for a rival, the run's for a WNN) carries
+	'+att-<att>' — a rival on now, a WNN under the CTRL-123 yardstick override."""
 	aitag = "" if ai == "off" else f"+ai-{ai}"
-	atttag = "" if att == "led" else f"+att-{att}"
+	atttag = "" if att == own else f"+att-{att}"
 	return os.path.join(data_dir(), f"{k}__track_{cell}{C.pos_sensor_tag()}{aitag}{atttag}_fig8_T{t:g}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
 
 
@@ -98,22 +102,23 @@ def track_ec(ec0, cell, t, laps, att="led"):
 	return dc.replace(ec, steps_per_episode=steps, track=tr, pos_max_tilt_rad=tr.max_tilt_rad()), steps
 
 
-def score_wnn(k, cell, t, laps, clamp=None, mlp=None):
+def score_wnn(k, cell, t, laps, clamp=None, mlp=None, att=None):
 	"""mlp (CTRL-108): an MlpPayload; k is then the paired WNN id whose run supplies everything, and the scored
-	controller is that head on the same spec (ev.score_mlp) — the WNN path otherwise unchanged."""
+	controller is that head on the same spec (ev.score_mlp) — the WNN path otherwise unchanged. att (CTRL-123): the
+	G5 yardstick override (None = the run's own)."""
 	pc = load_published(k)   # thresholds: the NOMINAL 2 s fit on the genome's own spec
-	units, metrics, prov = score_pc(pc, cell, t, laps, scored_units(), clamp, mlp)
+	units, metrics, prov = score_pc(pc, cell, t, laps, scored_units(), clamp, mlp, att=att)
 	return pc.tag, units, metrics, prov
 
 
-def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None):
+def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, att=None):
 	"""score_wnn's body on an already-loaded PublishedController over `unit_seeds` (the TEST units for every read;
 	a run's VAL units for the CTRL-116 #0 selection probe). tracer (CTRL-116 #0): an object with `.eps` (episodes to
 	trace, <= 32) and `.take(unit, rows, sink)`, handed each unit's trace rows right after its call (capture.TraceCall)
 	so a 35-unit trace never sits in memory at once."""
 	from wnn.control.tracking import tilt_clamp_override
 	spec, prov = tilt_clamp_override(pc.spec, clamp)   # Amendment 2: test-time only, the cells are untouched
-	ec, steps = track_ec(pc.ec0, cell, t, laps, run_att_ref(pc.ec0))   # CTRL-117: the run's own G5 reference
+	ec, steps = track_ec(pc.ec0, cell, t, laps, att or run_att_ref(pc.ec0))   # CTRL-117: the run's own G5 reference
 	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail
 		from wnn.control.mlp_payload import with_preview_tail
 		ec = with_preview_tail(ec, mlp)
@@ -216,8 +221,8 @@ def score(k, cell, t, laps, clamp=None, ai="off", att=None):
 		sys.exit(f"--track-tilt-clamp-deg is a WNN (student tilt law) override; {k} already flies the {TILT_DEG:g}° clamp")
 	if ai != "off" and student:
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
-	att = _att_for(k, student, att)
-	out = base(k, cell, t, clamp, ai, "led" if student or k == "mpcofB" else att) + ".json"
+	att, own = _att_for(k, student, att)
+	out = base(k, cell, t, clamp, ai, att, own) + ".json"
 	if os.path.exists(out):
 		_print_row(k, ai, cell, t, json.load(open(out)), " (cached)")
 		return
@@ -230,18 +235,20 @@ def score(k, cell, t, laps, clamp=None, ai="off", att=None):
 			s["alt_integral"] = ai
 	elif M.is_mlp(k):
 		from wnn.control.mlp_payload import MlpPayload
-		tag, units, metrics, prov = score_wnn(M.base_id(k), cell, t, laps, clamp, mlp=MlpPayload.load(M.payload_path(k)))
+		tag, units, metrics, prov = score_wnn(M.base_id(k), cell, t, laps, clamp, mlp=MlpPayload.load(M.payload_path(k)), att=att)
 		s = summary(k, None, cell, t, units, metrics, laps)
 		s["paired"], s["mlp_payload"] = tag, M.payload_path(k)
 		s["student_tilt_clamp"] = prov or "paired genome's own (the MLP head flies the paired spec's tilt-reference law)"
 	else:
-		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp) if ids.is_wnn(k) else score_rival(k, cell, t, laps, ai, att)
+		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp, att=att) if ids.is_wnn(k) else score_rival(k, cell, t, laps, ai, att)
 		s = summary(k, tag, cell, t, units, metrics, laps)
 		s["student_tilt_clamp"] = prov or ("genome's own" if ids.is_wnn(k) else f"{TILT_DEG:g}deg (rival law)")
 		if ai != "off":
 			s["alt_integral"] = ai
 	if att != "led" and k != "mpcofB":
 		s["track_att_ref"] = att   # CTRL-117: absent = led (every ABI <= 84 cache)
+	if att != own:
+		s["track_att_ref"], s["run_track_att_ref"] = att, own   # CTRL-123: a yardstick override of a student row
 	s["wall_s"] = round(time.time() - t0, 1)
 	json.dump(s, open(out + ".tmp", "w"), indent=1)
 	os.replace(out + ".tmp", out)
@@ -249,14 +256,13 @@ def score(k, cell, t, laps, clamp=None, ai="off", att=None):
 
 
 def _att_for(k, student, att):
-	"""CTRL-117: the G5 tracking reference a row is read on — a WNN / MLP row its run's own (a disagreeing
-	--track-att-ref is refused), a rival row --track-att-ref (default led)."""
+	"""(the G5 tracking reference a row is read on, the row's own). CTRL-117: a rival's own is led (row B always reads
+	led: position metrics only); --track-att-ref sets it. A WNN / MLP row's own is its run's; CTRL-123: a different
+	--track-att-ref is a test-time yardstick override (the flight is unchanged, only err / steady move)."""
 	if not student:
-		return att or "led"
+		return ("led" if k == "mpcofB" else att or "led"), "led"
 	own = run_att_ref(load_run(M.base_id(k) if M.is_mlp(k) else k)[3])
-	if att is not None and att != own:
-		sys.exit(f"--track-att-ref {att}: {k} flies its run's own --track-att-ref ({own}); the flag sets the RIVAL rows")
-	return own
+	return att or own, own
 
 
 def _print_row(k, ai, cell, t, s, note):
@@ -293,7 +299,8 @@ def main():
 	                help="CTRL-103: re-score a RIVAL row with the L3 altitude integrator (report-only; '+ai-<mode>' cache)")
 	ap.add_argument("--track-att-ref", choices=("led", "now"), default=None,
 	                help="CTRL-117: the G5 tracking attitude-error reference of the RIVAL rows (default led; '+att-now' cache). "
-	                     "WNN / MLP rows fly their run's own --track-att-ref; a disagreeing value is refused.")
+	                     "WNN / MLP rows default to their run's own; CTRL-123: another value is a yardstick override "
+	                     "('+att-<ref>' cache; the flight is unchanged, only err / steady move).")
 	o = ap.parse_args()
 	os.makedirs(data_dir(), exist_ok=True)
 	periods = [float(x) for x in o.T.split(",")]
