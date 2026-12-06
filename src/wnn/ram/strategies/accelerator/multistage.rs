@@ -4622,6 +4622,13 @@ mod metal_shader_compile_tests
 			eprintln!("skipping: no Metal device");
 			return;
 		}
+		// WNN_NO_METAL = no Metal anywhere: the trainers refuse to build by
+		// design (IDS-93), so there is nothing to compile-check.
+		if crate::adaptive::metal_disabled()
+		{
+			eprintln!("skipping: WNN_NO_METAL set");
+			return;
+		}
 		crate::metal_ramlm::MetalRAMLMEvaluator::new().expect("ramlm.metal");
 		ram_core::metal_sparse::MetalSparseEvaluator::new().expect("sparse_forward.metal");
 		crate::metal_genome_eval::MetalSparseCEEvaluator::new().expect("sparse_ce.metal");
