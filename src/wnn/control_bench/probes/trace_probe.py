@@ -3,10 +3,15 @@
 Re-scores ONE unit through track.py's own score_wnn (the production scorer call, unchanged) with the ABI-79
 opt-in per-step trace (score_controllers_cpu track_trace_out / track_trace_eps; row layout =
 ram_controller.TRACK_TRACE_ROW, see controller/track_trace.rs; 36 since ABI 81 — col 35 = att err appended). Gate: the traced episodes' crashed flags must
-equal the fail-probe dump of the same (controller, cell, T, unit).
+equal the fail-probe dump of the same (controller, cell, T, sensor, unit).
+
+CTRL-127: the trace is scored on the production read's position sensor (probes/scoring_sensor.resolve: --pos-sensor,
+else ALLIN_POS_SENSOR, else the sensor of the controller's own track cache) and gated against the fail-probe dump of
+THAT sensor (fail_probe.existing); before, a by-hand run scored the truth against a mocap dump and "failed".
 
   python -m wnn.control_bench.probes.trace_probe <controller> --unit 99990127 --eps 0,5,6,1,2 [--T 15] [--cell nom] [--clamp]
-  -> data/traceprobe/<k>__<cell>_T<T>_u<unit>.npz + a per-episode summary on stdout
+          [--pos-sensor mocap|truth]
+  -> data/traceprobe/<k>__<cell><pos>_T<T>_u<unit>.npz + a per-episode summary on stdout
 """
 import argparse
 import json
@@ -15,6 +20,8 @@ import sys
 
 import numpy as np
 
+from wnn.control_bench.probes import fail_probe as FP
+from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.capture import SinkCall
 
@@ -67,6 +74,22 @@ def summarize(tr, ep, dt):
 	            alt_err_fed_end=float(r[i, C_ALTERR]))
 
 
+def gate(k, cell, t, unit, eps, sink):
+	"""The traced episodes' crashed flags (the scorer's own sink) == the same-sensor fail-probe dump."""
+	fp = FP.existing(k, cell, t)
+	if fp is None:
+		return f"[trace] gate n/a: no {k} {cell} T={t:g} fail-probe dump on this sensor ('{TK.C.pos_sensor_tag()}')"
+	bad = mismatches(json.load(open(fp))["episodes"], unit, eps, sink)
+	if bad:
+		sys.exit(f"TRACE GATE FAIL: crashed flags differ from the fail-probe dump {os.path.basename(fp)} on eps {bad}")
+	return f"[trace] gate ok: crashed flags == fail-probe dump {os.path.basename(fp)} on {len(eps)} episodes"
+
+
+def mismatches(dump_eps, unit, eps, sink):
+	want = {e["ep"]: e["crashed"] for e in dump_eps if e["unit"] == unit}
+	return [ep for ep in eps if want.get(ep) != bool(sink[ep * 7 + 4])]
+
+
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("k")
@@ -76,20 +99,15 @@ def main():
 	ap.add_argument("--cell", choices=("nom", "all"), default="nom")
 	ap.add_argument("--laps", type=float, default=4.0)
 	ap.add_argument("--clamp", type=float, default=None)
+	SS.add_arg(ap)
 	o = ap.parse_args()
+	print(SS.resolve(TK.data_dir(), o.k, o.cell, o.T, o.pos_sensor), flush=True)
 	eps = [int(x) for x in o.eps.split(",")]
 	tr, sink = traced(o.k, o.cell, o.T, o.laps, o.clamp, o.unit, eps)
-	fp = os.path.join(TK.data_dir(), "failprobe", f"{o.k}__{o.cell}_T{o.T:g}.json")
-	if os.path.exists(fp):
-		want = {e["ep"]: e["crashed"] for e in json.load(open(fp))["episodes"] if e["unit"] == o.unit}
-		got = {ep: bool(sink[ep * 7 + 4]) for ep in eps}
-		bad = [ep for ep in eps if want.get(ep) != got[ep]]
-		if bad:
-			sys.exit(f"TRACE GATE FAIL: crashed flags differ from the fail-probe dump on eps {bad}")
-		print(f"[trace] gate ok: crashed flags == fail-probe dump on {len(eps)} episodes")
+	print(gate(o.k, o.cell, o.T, o.unit, eps, sink))
 	out = os.path.join(TK.data_dir(), "traceprobe")
 	os.makedirs(out, exist_ok=True)
-	path = os.path.join(out, f"{o.k}__{o.cell}_T{o.T:g}_u{o.unit}.npz")
+	path = os.path.join(out, f"{o.k}__{o.cell}{TK.C.pos_sensor_tag()}_T{o.T:g}_u{o.unit}.npz")
 	np.savez_compressed(path, trace=tr.astype(np.float32), eps=np.array(eps))
 	dt = float(tr[1, C_T] - tr[0, C_T]) if len(tr) > 1 else 0.001
 	for ep in eps:

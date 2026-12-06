@@ -28,6 +28,7 @@ import os
 import numpy as np
 
 from wnn.control_bench.paths import BenchPaths
+from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.probes import student_obs as SO
 from wnn.control_bench.probes import trace_probe as TP
 from wnn.control_bench.scoring import track as TK
@@ -111,10 +112,12 @@ def main():
 	ap.add_argument("--student-obs", type=int, default=0, help="CTRL-116 #0 (b): N student-sampler episodes per period (0 = off)")
 	ap.add_argument("--student-T", default="3.5,5.5")
 	ap.add_argument("--seed", type=int, default=116)
+	SS.add_arg(ap)
 	o = ap.parse_args()
 	if o.student_obs > 0:
 		student_main(o.k, o)
 		return
+	print(SS.resolve(TK.data_dir(), o.k, o.cell, o.T, o.pos_sensor), flush=True)   # CTRL-127: ev from the production sensor
 	lo, _, hi = o.eps.partition("-")
 	eps = list(range(int(lo), int(hi) + 1)) if hi else [int(x) for x in o.eps.split(",")]
 	cuts, ec0 = run_thresholds(o.k)
