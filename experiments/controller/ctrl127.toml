@@ -1,0 +1,68 @@
+# CTRL-127 levers 1 and 2 on the adopted tracking base TRPL2H5 (TRPL2 + --steps 5000).
+# Approved by Luiz 06/12/2026 07:05 EST (Plane CTRL-127; the diagnosis comment of 06/12 ~07:10 EST).
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl127.toml [--dry-run | --gate]
+# 'C127Q' lines in ctrl48/runs.log. One story per lever: CTRL-128 (L1), CTRL-129 (L2).
+#
+# Diagnosis: TRPL2H5 drifts sideways on fast figures because its input ladders were sized for hovering. On the
+# student's own observations at T=3.5 (sat_probe --student-obs, s1-s3) abp_r is past its +-0.1 rad cut on 74 % of
+# steps, e_y past +-0.18 m on 74-84 %, roll_err has one bin 0.45-7.6 deg, gyro_x one bin 0.026-0.8 rad/s, ar clips at
+# +-2.42 m/s^2.
+#
+# L1 (CTRL-128, TRPL2H5O): --input-outer-range: the abp / pos / vel / ev / ar rows keep their 2 inner cut pairs (the
+#   hover addresses) and their outer cuts reach the measured T=3.5 p99 (docs/ctrl128_input_outer_range_prereg.md).
+# L2 (CTRL-129, TRPL2H5B10): --bits-per-feature 10: one more cut pair on every row (docs/ctrl129_bpf10_prereg.md).
+# Paired vs TRPL2H5 sN (same seed), whole vector. Arms interleaved seed-major: L1 s1, L2 s1, L1 s2, ...
+#
+# Lineage: TRPL2H5 flew on ABI 84 with src/wnn/control pinned to b0e987af; these fly on ABI 85 + this checkout behind
+# a determinism gate on TRPL2H5 s1 (old = site84 + src_trpl2, new = installed; flag off).
+
+[experiment]
+story = "CTRL-127"
+log_tag = "C127Q"
+prereg = ["docs/ctrl128_input_outer_range_prereg.md", "docs/ctrl129_bpf10_prereg.md"]
+abi = 85
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 30          # TRPL2H5 peak RSS 7.8-10.1 GB: start only when the run can peak and still leave 20 GB to IDS
+est_hours = 3.0       # TRPL2H5 walls 2.7-3.8 h, TRPL2H5A 2.8 h at 5000 steps
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5"
+
+[lineage]
+parent_abi = 84
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site84"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2/src"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5o"
+registry_arm = "l2bnmp_mocap_trpl2h5o"
+what = "CTRL-128 TRPL2H5O = TRPL2H5 + --input-outer-range: abp/pos/vel/ev/ar keep 2 inner cut pairs, outer cuts reach the T=3.5 p99; can the student see bias and offset past the hover cuts and stop the sideways drift (T=3.5 succ up, hold flat)"
+add = [["--input-outer-range", "abp=2:0.4,pos=2:0.9,vel=2:2.5,ev=2:1.5,ar=2:6.5"]]
+
+[[arm]]
+id = "trpl2h5b10"
+registry_arm = "l2bnmp_mocap_trpl2h5b10"
+what = "CTRL-129 TRPL2H5B10 = TRPL2H5 + --bits-per-feature 10: does one more cut pair per row (roll/pitch_err split at ~2.6 deg) improve the fast-figure attitude loop and hold err/steady"
+add = [["--bits-per-feature", "10"]]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--track-T-dist fastmix:0.3:3.5:4.5 ",
+	"--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]
