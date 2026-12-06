@@ -162,6 +162,37 @@ def test_gain_phase_gate_finds_the_mocap_cache():
 		assert GP.gate(K, "all", 3.5, dict(fails=1882, rmse_xy=0.25)).startswith("gate ok")
 
 
+def test_hold_trace_resolves_and_gates_on_the_allin_sensor():
+	"""Bug 3 (hold_trace): unset env scored the TRUTH and gated against whatever all+pos-* cache the glob found."""
+	import numpy as np
+	from wnn.control_bench.probes import hold_trace as HT
+	with Env(None) as d:
+		old = os.environ.get("ALLIN_DATA")
+		os.environ["ALLIN_DATA"] = d
+		try:
+			tag = mocap_tag()
+			np.savez(os.path.join(d, f"{K}__all{tag}__10s.npz"), units=np.array([[99990118, 0, 0, 0, 7]]))
+			assert HT.allin_tags(K) == [tag]
+			line = HT.resolve_sensor(K, None)
+			assert os.environ[SS.ENV] == "mocap" and C.pos_sensor_tag() == tag, line
+			assert HT.cached_fails(K, 99990118) == 7
+			np.savez(os.path.join(d, f"{K}__all+pos-flow-0123abcd__10s.npz"), units=np.array([[1, 0, 0, 0, 0]]))
+			os.environ.pop(SS.ENV)
+			try:
+				HT.resolve_sensor(K, None)
+				raise AssertionError("two all-in sensors must be refused")
+			except SystemExit:
+				pass
+			HT.resolve_sensor(K, "truth")
+			try:
+				HT.cached_fails(K, 99990118)
+				raise AssertionError("a truth trace has no truth cache here: the gate must fail, not read mocap")
+			except SystemExit:
+				pass
+		finally:
+			_set("ALLIN_DATA", old)
+
+
 if __name__ == "__main__":
 	for name, fn in list(globals().items()):
 		if name.startswith("test_"):

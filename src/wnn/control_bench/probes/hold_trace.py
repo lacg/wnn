@@ -1,6 +1,7 @@
 """CTRL-103: trace TRI's HOLD fails (REPORT-ONLY, Luiz 03/12 "trace the 21 hover fails first").
 
-Runs scoring/long_score.py's own WNN hold scorer (all-in 10 s + ALLIN_POS_SENSOR) unchanged, and adds the ABI-81
+Runs scoring/long_score.py's own WNN hold scorer (all-in 10 s + ALLIN_POS_SENSOR; CTRL-127: resolved like the other
+probes, --pos-sensor / a set ALLIN_POS_SENSOR / the controller's own all-in cache, and gated against THAT sensor's cache) unchanged, and adds the ABI-81
 opt-in per-step trace (track_trace_out / track_trace_eps on the hold call; row = ram_controller.TRACK_TRACE_ROW,
 col 36 = the scorer's per-episode "not stable" verdict (ABI 82), col 35 = the scorer's attitude error, rad) to the ONE
 scorer call of the target unit (all 35 units are still scored, thresholds fitted on unit 1 as in the production read). Episodes are traced in chunks of 32 (the trace cap).
@@ -18,6 +19,8 @@ import sys
 import numpy as np
 
 from wnn.control_bench.paths import BenchPaths
+from wnn.control_bench.probes import scoring_sensor as SS
+from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring import long_score as LS
 from wnn.control_bench.scoring.capture import OneCall
 from wnn.control_bench.scoring.published import UNITS
@@ -48,8 +51,33 @@ def traced_chunk(controller, unit, eps, seconds):
 	return np.array(rows, dtype=np.float64).reshape(-1, RC.TRACK_TRACE_ROW)
 
 
+def allin_tags(controller):
+	"""The sensor tags ('+pos-<spec>-<hash>') of the controller's all-in 10 s hold caches."""
+	d = str(BenchPaths.from_env().allin_data)
+	return sorted(os.path.basename(f)[len(controller) + len("__all"):-len("__10s.npz")]
+	              for f in glob.glob(os.path.join(d, f"{controller}__all+pos-*__10s.npz")))
+
+
+def resolve_sensor(controller, explicit):
+	"""CTRL-127: the hold scorer reads the sensor ONLY from ALLIN_POS_SENSOR (unset = the truth). By hand, without it,
+	this probe used to trace the TRUTH and gate against the mocap cache. --pos-sensor wins, then a set ALLIN_POS_SENSOR
+	(the driver), else the sensor of the controller's own all-in cache (exactly one variant)."""
+	if explicit is not None or os.environ.get(SS.ENV, "").strip():
+		return SS.resolve("", controller, "all", 10.0, explicit)
+	tags = allin_tags(controller)
+	if len(tags) != 1:
+		sys.exit(f"[sensor] {controller} has all-in caches on {len(tags)} sensors {tags}: pass --pos-sensor")
+	os.environ[SS.ENV] = SS.spec_of_tag(tags[0])
+	if C.pos_sensor_tag() != tags[0]:
+		sys.exit(f"[sensor] the preset now resolves to '{C.pos_sensor_tag()}', the all-in cache is '{tags[0]}' (edited preset?)")
+	return f"[sensor] scoring position sensor: {os.environ[SS.ENV]} ({tags[0]}) <- the all-in cache {controller}__all{tags[0]}__10s"
+
+
 def cached_fails(controller, unit):
-	f = glob.glob(os.path.join(str(BenchPaths.from_env().allin_data), f"{controller}__all+pos-*__10s.npz"))[0]
+	"""The all-in cache scored on the SAME sensor as this trace (the gate compares like with like)."""
+	f = os.path.join(str(BenchPaths.from_env().allin_data), f"{controller}__all{C.pos_sensor_tag()}__10s.npz")
+	if not os.path.exists(f):
+		sys.exit(f"HOLD TRACE GATE FAIL: no all-in cache on this trace's sensor ({f})")
 	u = np.load(f)["units"]
 	return int([r for r in u if int(r[0]) == unit][0][4])
 
@@ -75,7 +103,9 @@ def main():
 	ap.add_argument("--unit", type=int, required=True)
 	ap.add_argument("--seconds", type=float, default=10.0)
 	ap.add_argument("--show", default="", help="comma list of episodes to summarize as well (e.g. another arm's fails)")
+	SS.add_arg(ap)
 	o = ap.parse_args()
+	print(resolve_sensor(o.controller, o.pos_sensor), flush=True)
 	parts = [traced_chunk(o.controller, o.unit, range(a, min(a + 32, 100)), o.seconds) for a in range(0, 100, 32)]
 	tr = np.concatenate(parts)
 	eps = sorted({int(e) for e in tr[:, 1]})
