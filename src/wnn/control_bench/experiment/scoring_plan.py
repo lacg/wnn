@@ -54,13 +54,16 @@ def _track(k, stage, sc, threads):
 
 
 def _probe(k, pair, sc, threads):
+	"""dump pair / dump k / report k --vs pair, all on the scoring sensor: report reads the dumps by their sensor tag, so
+	it needs ALLIN_POS_SENSOR too (no RAYON: it only reads JSON). Without it report looked for truth dumps (C127Q s1 rc=1)."""
 	env = (("ALLIN_POS_SENSOR", sc.pos_sensor), ("RAYON_NUM_THREADS", str(threads)))
 	out = []
 	for t in sc.probe_periods:
 		T = _g(t)
 		out += [ScoreStep("PROBE", FAIL_PROBE, ("dump", pair, "--T", T, "--cell", "all"), env, note=f"{k} all T={T} vs {pair}"),
 		        ScoreStep("PROBE", FAIL_PROBE, ("dump", k, "--T", T, "--cell", "all"), env, note=f"{k} all T={T} vs {pair}"),
-		        ScoreStep("PROBE", FAIL_PROBE, ("report", k, "--T", T, "--cell", "all", "--vs", pair), (), nice=False,
+		        ScoreStep("PROBE", FAIL_PROBE, ("report", k, "--T", T, "--cell", "all", "--vs", pair),
+		                  (("ALLIN_POS_SENSOR", sc.pos_sensor),), nice=False,
 		                  note=f"{k} all T={T} vs {pair}")]
 	return out
 
