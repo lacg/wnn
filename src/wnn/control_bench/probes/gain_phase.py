@@ -6,13 +6,16 @@ Re-scores a published WNN through scoring/track.py's own scorer path (score_pc =
 each traced episode to the figure fundamental of the achieved motion vs the reference (probes/gain_phase_tracer.py:
 world x at ω, y at 2ω; position and acceleration; lap-1 and last-period windows). Episodes are split by the scorer's
 own crash flag (the 7-float sink of the same call). Gate: the 35-unit summary of the traced call == the cached
-track.py result for the same (controller, cell, T, sensor) — the trace is measurement-only.
+track.py result for the same (controller, cell, T, sensor) — the trace is measurement-only. CTRL-127: the sensor is
+the production read's (probes/scoring_sensor.resolve: --pos-sensor, else ALLIN_POS_SENSOR, else the sensor of the
+controller's own track cache); before, a by-hand run scored the truth and looked for a truth cache that never existed
+("gate n/a (no track cache)") beside the mocap one.
 
 The MPCOF reference rows are NOT available: the ABI-79 trace exists only on score_controllers_cpu (the WNN scorer);
 score_classical_baseline / the row-B cargo probe carry no per-step trace (a Rust addition, raised in the report).
 
-  python -m wnn.control_bench.probes.gain_phase <k> [<k2> ..] [--T 3.5] [--cell all] [--eps 16]
-  -> <logs>/ctrl116/diag/gainphase_<k>__<cell>_T<T>.json + one '[gainphase]' table per controller
+  python -m wnn.control_bench.probes.gain_phase <k> [<k2> ..] [--T 3.5] [--cell all] [--eps 16] [--pos-sensor mocap|truth]
+  -> <logs>/ctrl116/diag/gainphase_<k>__<cell><pos>_T<T>.json + one '[gainphase]' table per controller
 """
 import argparse
 import json
@@ -21,6 +24,7 @@ import sys
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.probes import harmonic as H
+from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.probes.gain_phase_tracer import GainPhaseTracer
 from wnn.control_bench.probes.sat_probe import reference
 from wnn.control_bench.scoring import track as TK
@@ -82,6 +86,13 @@ def table_lines(k, agg, n):
 	        + [f"  ({n} traced episodes)"])
 
 
+def _set_env(value):
+	if value is None:
+		os.environ.pop(SS.ENV, None)
+	else:
+		os.environ[SS.ENV] = value
+
+
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("controllers", nargs="+")
@@ -89,13 +100,18 @@ def main():
 	ap.add_argument("--cell", choices=("nom", "all"), default="all")
 	ap.add_argument("--laps", type=float, default=4.0)
 	ap.add_argument("--eps", type=int, default=16, help="episodes traced per unit (0..eps-1, <= 32)")
+	SS.add_arg(ap)
 	o = ap.parse_args()
 	os.makedirs(out_dir(), exist_ok=True)
+	env = os.environ.get(SS.ENV)
 	for k in o.controllers:
+		_set_env(env)   # each controller resolves its own production sensor, from the same starting point
+		print(SS.resolve(TK.data_dir(), k, o.cell, o.T, o.pos_sensor), flush=True)
 		tag, s, eps = traced_run(k, o.cell, o.T, o.laps, o.eps)
 		g, agg = gate(k, o.cell, o.T, s), aggregate(eps)
-		path = os.path.join(out_dir(), f"gainphase_{k}__{o.cell}_T{o.T:g}.json")
-		json.dump(dict(controller=k, tag=tag, cell=o.cell, period_s=o.T, summary=s, gate=g, aggregate=agg, episodes=eps), open(path, "w"))
+		path = os.path.join(out_dir(), f"gainphase_{k}__{o.cell}{TK.C.pos_sensor_tag()}_T{o.T:g}.json")
+		json.dump(dict(controller=k, tag=tag, cell=o.cell, period_s=o.T, pos_sensor=TK.C.pos_sensor_tag(), summary=s, gate=g,
+		               aggregate=agg, episodes=eps), open(path, "w"))
 		print("\n".join(table_lines(k, agg, len(eps))) + f"\n  {g} -> {path}", flush=True)
 
 
