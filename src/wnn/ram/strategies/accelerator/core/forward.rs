@@ -236,8 +236,22 @@ impl Forward for CpuForward
 						let rng = qsr_key(r.run_seed, neuron as u64, address, ex as u64);
 						sum += cell_to_weight_rng(cell as i64, mode, r.empty_value, rng);
 					}
-					// The Metal kernel's fast-math mean, bit for bit (IDS-93).
-					*slot = crate::metal_div::metal_mean(sum, l.neurons_per_cluster);
+					// IDS-93 (Luiz, 05/12/2026), CPU/Metal score discrepancy: ACCEPTED and documented.
+					// The Metal shaders compile with fast math (Metal's default), kept on purpose for
+					// speed. The final per-score `sum / count` is therefore computed as
+					// `sum * rcp(count)`, which is 1 ulp off for some counts (the first is 33; 53,729
+					// of the odd counts below 2^20 on the M4 Max). Fast-math `exp`/`log` in the CE
+					// kernels are not correctly rounded either (up to 16 / 3 ulp). The CPU fallback
+					// divides exactly, so it can differ from Metal by 1 ulp per score and by about
+					// 5e-8 relative in CE. Impact: margin scores are quantised, so many examples tie,
+					// and a 1-ulp shift can move a tied group across the calibrated threshold.
+					// Measured in the 05/12 gate on case b34_s0, margin_val_cal: FPR 0.907% on Metal
+					// vs 0.202% with exact division, acc +0.14 pp; usually the difference is about
+					// 0.01 pp F1. All production/paper numbers are computed on Metal and are
+					// self-consistent. Results from the CPU fallback, a non-Apple machine or
+					// exact-arithmetic hardware (the FPGA) can differ on those tie plateaus.
+					// Reference: Plane IDS-93.
+					*slot = sum / l.neurons_per_cluster as f32;
 				}
 			});
 		Ok(out)

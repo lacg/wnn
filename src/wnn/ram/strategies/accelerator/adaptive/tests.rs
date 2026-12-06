@@ -673,6 +673,23 @@ mod flat_genome_validation_tests
 		assert_eq!(a, b, "hybrid eval is non-deterministic under single-thread");
 	}
 
+	/// The snapshot CE was baked on Metal. Metal on: bit-exact (a single-ULP
+	/// drift is a behavior change). WNN_NO_METAL: the CPU fallback's exact
+	/// division and f64 CE vs Metal's fast-math rcp/exp/log, so the documented
+	/// IDS-93 bound of 1e-6 relative applies (the paragraph is at
+	/// `multiclass_ce_acc`'s call in eval_single.rs and in
+	/// ids93_scorer_parity_tests.rs; measured here: 1.4e-7).
+	fn assert_golden_ce(got: f64, expected: f64, genome: usize)
+	{
+		if !crate::adaptive::metal_disabled()
+		{
+			assert_eq!(got.to_bits(), expected.to_bits(), "genome {genome} ce drift: {got} vs {expected}");
+			return;
+		}
+		let rel = (got - expected).abs() / expected;
+		assert!(rel <= 1e-6, "genome {genome} ce beyond the IDS-93 bound: {got} vs {expected} (rel {rel:e})");
+	}
+
 	#[test]
 	fn golden_hybrid_dense_cpu_snapshot()
 	{
@@ -699,12 +716,8 @@ mod flat_genome_validation_tests
 		};
 		for (i, g) in got.iter().enumerate()
 		{
+			assert_golden_ce(g.0, expected.0, i);
 			// Bit-exact comparison (a single-ULP drift is a behavior change).
-			assert_eq!(
-				g.0.to_bits(),
-				expected.0.to_bits(),
-				"genome {i} ce drift: {g:?}"
-			);
 			assert_eq!(
 				g.1.to_bits(),
 				expected.1.to_bits(),

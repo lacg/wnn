@@ -97,10 +97,14 @@ pub fn evaluate_genome_hybrid(
 	// (no per-cluster masking); the full path below masks. Never under
 	// WNN_NO_METAL: this evaluator used to ignore the flag, so the "CPU-only"
 	// diagnostic ran this path on the GPU (IDS-93).
-	if !metal_disabled() && super::metal_ce_twin::uses_sparse_ce_fast_path(export, num_clusters)
+	if !metal_disabled() && export.group_info.len() == 1 && export.sparse_exports.len() == 1 && !export.groups[0].is_coalesced()
 	{
-		let group_idx = &export.group_info[0].1;
+		let (is_sparse, group_idx, cluster_ids) = &export.group_info[0];
+		if *is_sparse && cluster_ids.len() == num_clusters
 		{
+			// Check if clusters are contiguous 0..num_clusters (identity mapping)
+			let is_contiguous = cluster_ids.iter().enumerate().all(|(i, &c)| c == i);
+			if is_contiguous
 			{
 				// Use MetalSparseCEEvaluator for direct CE computation
 				static CE_EVALUATOR: std::sync::OnceLock<
@@ -399,10 +403,22 @@ pub fn evaluate_genome_hybrid(
 		eprintln!("[EVAL_HYBRID] CPU_FALLBACK total={}ms", total_ms);
 	}
 
-	// The GPU CE kernel's f32 arithmetic in its order (IDS-93), not the f64
-	// reference `multiclass_ce_acc`: this branch stands in for the GPU paths.
-	let (avg_ce, accuracy, predictions) =
-		super::metal_ce_twin::metal_ce_twin(export, &all_scores, eval_targets, num_clusters);
+	// IDS-93 (Luiz, 05/12/2026), CPU/Metal score discrepancy: ACCEPTED and documented.
+	// The Metal shaders compile with fast math (Metal's default), kept on purpose for
+	// speed. The final per-score `sum / count` is therefore computed as
+	// `sum * rcp(count)`, which is 1 ulp off for some counts (the first is 33; 53,729
+	// of the odd counts below 2^20 on the M4 Max). Fast-math `exp`/`log` in the CE
+	// kernels are not correctly rounded either (up to 16 / 3 ulp). The CPU fallback
+	// divides exactly, so it can differ from Metal by 1 ulp per score and by about
+	// 5e-8 relative in CE. Impact: margin scores are quantised, so many examples tie,
+	// and a 1-ulp shift can move a tied group across the calibrated threshold.
+	// Measured in the 05/12 gate on case b34_s0, margin_val_cal: FPR 0.907% on Metal
+	// vs 0.202% with exact division, acc +0.14 pp; usually the difference is about
+	// 0.01 pp F1. All production/paper numbers are computed on Metal and are
+	// self-consistent. Results from the CPU fallback, a non-Apple machine or
+	// exact-arithmetic hardware (the FPGA) can differ on those tie plateaus.
+	// Reference: Plane IDS-93.
+	let (avg_ce, accuracy, predictions) = multiclass_ce_acc(&all_scores, eval_targets);
 	let (f1, fpr) = search_f1_fpr(&predictions, eval_targets, num_clusters, &settings);
 
 	(avg_ce, accuracy, f1, fpr, 0.5)

@@ -16,8 +16,6 @@ pub mod cell_mode;
 pub mod cell_write;
 pub mod forward;
 pub mod neuron_memory;
-// sum / float(count) as the Metal scorers compute it (IDS-93, 05/12/2026).
-pub mod metal_div;
 pub mod aligned_words;
 pub mod packed_bits;
 pub mod sparse_memory;
@@ -79,9 +77,6 @@ pub mod metal_input_buffer;
 // Host slice -> Metal buffer, safe for an empty slice (IDS-81).
 #[cfg(target_os = "macos")]
 pub mod metal_buffer;
-// The Metal scorers' fast-math mean, reproduced on the CPU (IDS-93).
-#[cfg(all(test, target_os = "macos"))]
-mod metal_div_tests;
 
 #[cfg(not(target_os = "macos"))]
 pub mod metal_sparse

@@ -573,7 +573,8 @@ fn try_eval_in_place_batch(
 	calib: Option<&CalibSet>,
 ) -> Option<Vec<(usize, f64, f64, f64, f64, f64, u32)>>
 {
-	if std::env::var("WNN_EVAL_IN_PLACE").ok().as_deref() != Some("1")
+	// The probe trains and scores on the GPU: never under WNN_NO_METAL (IDS-93).
+	if std::env::var("WNN_EVAL_IN_PLACE").ok().as_deref() != Some("1") || metal_disabled()
 	{
 		return None;
 	}
@@ -888,7 +889,8 @@ fn decide_batch_routing(
 		.unwrap_or(100.0);
 	let gpu_wins_here =
 		max_bits_in_batch > SPARSE_THRESHOLD && parallelism_ratio >= affinity_ratio_threshold;
-	let use_gpu_batched = if force_cpu || legacy_off
+	// WNN_NO_METAL routes to the CPU trainer outright, even over "force" (IDS-93).
+	let use_gpu_batched = if force_cpu || legacy_off || metal_disabled()
 	{
 		false
 	}
