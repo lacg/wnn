@@ -27,7 +27,7 @@ ROW_FIELDS = re.compile(r"stable=[^ ]+  err=[^ ]+  steady=[^ ]+|alt=[^ ]+|pos=[^
 SUMMARY = {   # which output lines of each scorer the runs.log line keeps
 	SP.TRACK: re.compile(r"^\[track\]"), SP.ALLIN: re.compile(r"^\[allin\]"),
 	SP.ALLIN_POS: re.compile(r"^\[allin-pos\] .*pos\(non-failed\)|Error|allin_pos:"),
-	SP.FAIL_PROBE: re.compile(r"^==|WHEN|SPLIT|H1 |PAIRED|failprobe\]"), SP.SAT: re.compile(r"^\[satprobe\]|Error"),
+	SP.FAIL_PROBE: re.compile(r"^==|WHEN|SPLIT|H1 |PAIRED|failprobe\]"), SP.SAT: re.compile(r"^\[satprobe\] \S+ (all|nom) T=|^\[satprobe\] \S+ obs ->|Error"),
 	SP.HOLD_TRACE: re.compile(r"^\[holdtrace\] (gate|FAIL|STABLE)|GATE FAIL|Error"),
 }
 
@@ -230,19 +230,24 @@ class ExperimentDriver:
 		self.log(f"{self.spec.log_tag} DONE queue [{q}]")
 
 	def preflight(self) -> None:
-		"""A LIVE start: the prereg committed, clean, FROZEN and naming every arm flag; the spec committed and clean."""
+		"""A LIVE start: every prereg committed, clean and FROZEN, together naming every arm flag; the spec committed
+		and clean. (A spec lists one prereg per lever when its arms are separate stories, CTRL-127.)"""
 		repo, sp = str(self.P.repo), self.spec
-		if sp.prereg:
-			text = (self.P.repo / sp.prereg).read_text()
-			if not H.committed_clean(repo, sp.prereg) or "**Status: FROZEN" not in text:
-				self.abort(f"prereg {sp.prereg} is not committed, clean and FROZEN")
+		texts = [self.prereg_text(repo, p) for p in sp.preregs()]
+		if texts:
 			for a in sp.arms:
 				for f, v in a.replace + a.add:
-					if f"{f} {' '.join(v)}" not in text:
-						self.abort(f"prereg {sp.prereg} does not name '{f} {' '.join(v)}'")
+					if not any(f"{f} {' '.join(v)}" in t for t in texts):
+						self.abort(f"no prereg of {list(sp.preregs())} names '{f} {' '.join(v)}'")
 		rel = os.path.relpath(sp.path, repo)
 		if not H.committed_clean(repo, rel):
 			self.abort(f"spec {rel} is not committed and clean")
+
+	def prereg_text(self, repo: str, path: str) -> str:
+		text = (self.P.repo / path).read_text()
+		if not H.committed_clean(repo, path) or "**Status: FROZEN" not in text:
+			self.abort(f"prereg {path} is not committed, clean and FROZEN")
+		return text
 
 
 def row(out: Path) -> str:

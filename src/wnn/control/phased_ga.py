@@ -3781,6 +3781,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                help="Input thermometer resolution per sensor feature (default 8). Higher = finer "
 	                     "address resolution → can sense/correct smaller attitude deviations (attacks the "
 	                     "~0.94° hover floor + the high-tilt degradation). The encoding-resolution lever.")
+	from wnn.control.input_outer_range import add_input_outer_range_arg
+	add_input_outer_range_arg(ap)  # CTRL-128
 	ap.add_argument("--difficulty-adaptive", action=argparse.BooleanOptionalAction, default=False,
 	                help="Mastery-gated difficulty curriculum with BACKTRACKING (vs the fixed-phase ramp): "
 	                     "advance d+=step when the level is mastered (stable ≥ --mastery-threshold), regress "
@@ -4945,6 +4947,8 @@ def episode_config_from_args(args) -> EpisodeConfig:
 	resolve_yaw_channel_args(args)  # ARM 2/3 (12/11/2026)
 	from wnn.control.tracking import resolve_track_args, track_from_args
 	resolve_track_args(args)  # CTRL-101 (ABI 78)
+	from wnn.control.input_outer_range import resolve_input_outer_range
+	resolve_input_outer_range(args)  # CTRL-128
 	_track = track_from_args(args)
 	dist = DisturbanceConfig.preset(args.disturbance, seed=911)
 	if getattr(args, "motor_fault", None):

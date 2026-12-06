@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from wnn.control.input_outer_range import InputOuterRange
 from wnn.control.track_input_range import TrackInputRange
 
 CALIB_REGIMES = ("flown", "train_mix")
@@ -79,6 +80,9 @@ class ThresholdCalibration:
 	# CTRL-107 lever 1 (--track-input-range): the tracking rows (ev_x/ev_y, ar_x/ar_y) take the
 	# fixed log-uniform ladder over their physical range (track_input_range.py). None = byte-identical.
 	track_range: TrackInputRange | None = None
+	# CTRL-128 (--input-outer-range): the named rows keep their K innermost fitted cut pairs and their
+	# outer cuts reach the measured physical range (input_outer_range.py). None = byte-identical.
+	outer_range: InputOuterRange | None = None
 	student_samples: tuple | None = field(default=None, repr=False)
 
 	def __post_init__(self):
@@ -143,6 +147,8 @@ class ThresholdCalibration:
 			base = f"{base},yawi:dense"
 		if self.track_range is not None:
 			base = f"{base},track:{self.track_range.token()}"
+		if self.outer_range is not None:
+			base = f"{base},outer:{self.outer_range.token()}"
 		return base if self.student_samples is None else f"{base},student:{self.student_sample_count()}"
 
 
@@ -174,6 +180,7 @@ def calibration_from_args(args) -> ThresholdCalibration:
 		yaw_err_outer_deg=getattr(args, "yaw_err_outer_cut", None),
 		yaw_integral_dense=getattr(args, "yaw_integral_ladder", "quantile") == "dense",
 		track_range=track_range_from_args(args),
+		outer_range=outer_range_from_args(args),
 		# Set by phased_ga's refit (_refit_thresholds_from_student) once the grid winner
 		# has been rolled out; every later fit site reads it from here.
 		student_samples=getattr(args, "_threshold_refit_samples", None),
@@ -186,5 +193,11 @@ def track_range_from_args(args) -> "TrackInputRange | None":
 	return None if spec is None else TrackInputRange.parse(spec)
 
 
+def outer_range_from_args(args) -> "InputOuterRange | None":
+	"""CTRL-128: --input-outer-range parsed (None when unset)."""
+	spec = getattr(args, "input_outer_range", None)
+	return None if spec is None else InputOuterRange.parse(spec)
+
+
 __all__ = ["ThresholdCalibration", "CalibrationFit", "CALIB_REGIMES", "CALIB_LADDERS",
-           "calibration_from_args", "track_range_from_args"]
+           "calibration_from_args", "track_range_from_args", "outer_range_from_args"]

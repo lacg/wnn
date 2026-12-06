@@ -17,6 +17,9 @@ import numpy as np
 
 from wnn.control_bench.scoring import track as TK
 
+# CTRL-127 check (b): a hover sample is as long as the all-in hold episode (10 s).
+HOLD_S = 10.0
+
 
 def pinned_ec(ec0, t, laps):
 	"""The run's nominal config flying ONE figure period T over the TEST length (see the module note)."""
@@ -26,10 +29,18 @@ def pinned_ec(ec0, t, laps):
 	return dc.replace(ec0, steps_per_episode=int(steps), track=tr), int(steps)
 
 
+def pinned_hold_ec(ec0, seconds):
+	"""CTRL-127 check (b): the run's nominal config HOVERING (the zero table: hold_frac 1) for `seconds`."""
+	steps = int(round(float(seconds) / float(ec0.dt)))
+	tr = dc.replace(ec0.track, hold_frac=1.0, ramp_frac=0.0, rotate=False, t_dist="loguniform")
+	return dc.replace(ec0, steps_per_episode=steps, track=tr), steps
+
+
 def sample(pc, t, laps, n_eps, seed):
-	"""(features [n_feat, rows], rows per episode or None) of the published student flying the pinned figure."""
+	"""(features [n_feat, rows], rows per episode or None) of the published student flying the pinned figure,
+	or hovering for HOLD_S when t is None."""
 	from wnn.control.evaluator import collect_student_feature_samples, controller_genome_from_arch
-	ec, steps = pinned_ec(pc.ec0, t, laps)
+	ec, steps = pinned_hold_ec(pc.ec0, HOLD_S) if t is None else pinned_ec(pc.ec0, t, laps)
 	g = controller_genome_from_arch(pc.genome, pc.spec, list(pc.thr))
 	cols = np.asarray(collect_student_feature_samples(g, ec, int(n_eps), int(seed)), dtype=np.float64)
 	per = cols.shape[1] // int(n_eps) if cols.shape[1] % int(n_eps) == 0 else None
@@ -59,3 +70,13 @@ def past(x, cuts):
 	"""Fraction of samples strictly outside [cuts[0], cuts[-1]] (the outermost cut, either side)."""
 	x = np.asarray(x, dtype=float)
 	return float(np.mean((x < cuts[0]) | (x > cuts[-1]))) if len(x) else float("nan")
+
+
+def quantiles(x):
+	"""CTRL-127 check (a): the row's spread — signed p1 / p50 / p99 and |x| p99 / p99.9 (the ladder's physical range)."""
+	x = np.asarray(x, dtype=float)
+	if not len(x):
+		return {}
+	q = np.quantile(x, [0.01, 0.5, 0.99])
+	a = np.quantile(np.abs(x), [0.99, 0.999])
+	return dict(p01=float(q[0]), p50=float(q[1]), p99=float(q[2]), abs_p99=float(a[0]), abs_p999=float(a[1]))

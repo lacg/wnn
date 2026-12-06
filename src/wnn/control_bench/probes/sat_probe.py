@@ -73,8 +73,28 @@ def student_rows(pc, periods, laps, n_eps, seed):
 		cols, per, steps = SO.sample(pc, t, laps, n_eps, seed)
 		keep = SO.keep_mask(cols, names, per, steps, float(pc.ec0.dt), TK.CRASH_M)
 		out[t] = {n: dict(past=SO.past(cols[i][keep], c), occupancy=SO.occupancy(cols[i][keep], c), n=int(keep.sum()),
-		                  rows_per_ep=per) for i, (n, c) in enumerate(cuts.items()) if c[0] != c[-1]}
+		                  rows_per_ep=per, q=SO.quantiles(cols[i][keep]))
+		          for i, (n, c) in enumerate(cuts.items()) if c[0] != c[-1]}
 	return out
+
+
+def parse_periods(spec):
+	"""'3.5,5.5,hold' -> [3.5, 5.5, None] (None = hover, CTRL-127 check (b))."""
+	return [None if x.strip() == "hold" else float(x) for x in spec.split(",")]
+
+
+def period_label(t):
+	return "hold" if t is None else f"T={t:g}"
+
+
+def quantile_lines(k, res):
+	"""CTRL-127 check (a): one line per input row, |x| p99 (and signed p1 / p99) per period."""
+	lines = []
+	for n in next(iter(res.values())):
+		per = " | ".join(f"{period_label(t)} |x|p99 {r[n]['q']['abs_p99']:.3g} (p1 {r[n]['q']['p01']:+.3g} p99 {r[n]['q']['p99']:+.3g})"
+		                 for t, r in res.items())
+		lines.append(f"[satprobe] {k} q   {n:10s} {per}")
+	return lines
 
 
 def student_lines(k, cuts, res):
@@ -82,7 +102,7 @@ def student_lines(k, cuts, res):
 	lines = []
 	for n in next(iter(res.values())):
 		c, m = cuts[n], len(cuts[n]) // 2
-		per = " | ".join(f"T={t:g} past {100 * r[n]['past']:5.1f}% outer-bins {100 * (r[n]['occupancy'][1] + r[n]['occupancy'][-2]):5.1f}%"
+		per = " | ".join(f"{period_label(t)} past {100 * r[n]['past']:5.1f}% outer-bins {100 * (r[n]['occupancy'][1] + r[n]['occupancy'][-2]):5.1f}%"
 		                 for t, r in res.items())
 		lines.append(f"[satprobe] {k} obs {n:10s} cut {c[0]:+.3g}..{c[-1]:+.3g} inner {c[m - 1]:+.3g}..{c[m]:+.3g} | {per}")
 	return lines
@@ -90,13 +110,13 @@ def student_lines(k, cuts, res):
 
 def student_main(k, o):
 	pc = load_published(k)
-	res = student_rows(pc, [float(x) for x in o.student_T.split(",")], o.laps, o.student_obs, o.seed)
+	res = student_rows(pc, parse_periods(o.student_T), o.laps, o.student_obs, o.seed)
 	d = os.path.join(str(BenchPaths.from_env().logs), "ctrl116", "diag")
 	os.makedirs(d, exist_ok=True)
 	path = os.path.join(d, f"satobs_{k}.json")
 	json.dump(dict(controller=k, tag=pc.tag, eps=o.student_obs, seed=o.seed, laps=o.laps,
-	               cuts={n: c.tolist() for n, c in all_cuts(pc).items()}, periods={f"{t:g}": r for t, r in res.items()}), open(path, "w"))
-	print("\n".join(student_lines(k, all_cuts(pc), res)) + f"\n[satprobe] {k} obs -> {path} (student sampler, training plant, "
+	               cuts={n: c.tolist() for n, c in all_cuts(pc).items()}, periods={period_label(t).removeprefix("T="): r for t, r in res.items()}), open(path, "w"))
+	print("\n".join(student_lines(k, all_cuts(pc), res) + quantile_lines(k, res)) + f"\n[satprobe] {k} obs -> {path} (student sampler, training plant, "
 	      f"T pinned, ramp starts, no rotation, {o.student_obs} eps, seed {o.seed}; outer-bins = the bins next to the outermost cuts)")
 
 
@@ -109,7 +129,7 @@ def main():
 	ap.add_argument("--unit", type=int, default=99990101)
 	ap.add_argument("--eps", default="0-31", help="'a-b' or a comma list (<= 32, the trace cap)")
 	ap.add_argument("--student-obs", type=int, default=0, help="CTRL-116 #0 (b): N student-sampler episodes per period (0 = off)")
-	ap.add_argument("--student-T", default="3.5,5.5")
+	ap.add_argument("--student-T", default="3.5,5.5", help="comma list of figure periods (s); 'hold' = hover (zero table)")
 	ap.add_argument("--seed", type=int, default=116)
 	o = ap.parse_args()
 	if o.student_obs > 0:
