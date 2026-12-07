@@ -1,0 +1,49 @@
+# CTRL-130 (CTRL-127 L4): the fast-period mix on the adopted base TRPL2H5O (CTRL-128, adopted 06/12 n=3).
+# Approved by Luiz 06/12/2026 ~22:55 EST ("Go"). Prereg docs/ctrl130_fastmix05_prereg.md. Plane CTRL-130.
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl130.toml [--dry-run | --gate]; 'C130Q' lines.
+# Delta: --track-T-dist fastmix:0.3:3.5:4.5 -> fastmix:0.5:3.0:4.5, plus --track-T-range 3.0 20 (floor 3.5 -> 3.0, needed for LO=3.0). Paired vs TRPL2H5O sN (same seed), whole vector.
+# Same ABI (85) and same src/wnn/control as the parent (unchanged since 4893cb52): lineage mode tree.
+
+[experiment]
+story = "CTRL-130"
+log_tag = "C130Q"
+prereg = ["docs/ctrl130_fastmix05_prereg.md"]
+abi = 85
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16          # TRPL2H5O peak RSS 6.8-8.8 GB (C127Q); same budget as CTRL-127 next to the IDS worker
+est_hours = 2.5       # TRPL2H5O walls 128-146 min
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5o"
+
+[lineage]
+parent_abi = 85
+mode = "tree"
+tree = "657e7e957f9c80f2fc22b60bf32f85fd73970980"
+
+[[arm]]
+id = "trpl2h5of"
+registry_arm = "l2bnmp_mocap_trpl2h5of"
+what = "CTRL-130 TRPL2H5OF = TRPL2H5O + --track-T-dist fastmix:0.5:3.0:4.5: do more and faster fast-figure training episodes close the T=3.5 gap to MPCOF (T=3.5 succ up / RMSExy down, hold flat)"
+replace = [["--track-T-dist", "fastmix:0.5:3.0:4.5"], ["--track-T-range", "3.0", "20.0"]]   # T-range floor 3.5 -> 3.0 (fastmix LO must lie inside it)
+
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", 
+	"--track-T-dist fastmix:0.5:3.0:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2", "--input-outer-range abp=2:0.4,pos=2:0.9,vel=2:2.5,ev=2:1.5,ar=2:6.5",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]
