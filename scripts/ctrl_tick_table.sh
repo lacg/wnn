@@ -46,8 +46,13 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 # prereg docs/ctrl121_t35_select_prereg.md; spec experiments/controller/ctrl121.toml, 'C121Q' lines; ABI 85, n=3).
 # Pair: TRPL2H5V sN vs TRPL2H5 sN.
 # 06/12 (Luiz): CTRL-128 TRPL2H5O (L1, --input-outer-range) ADOPTED as the tracking base at n=3 (CTRL-127).
+# 07/12: CTRL-130 TRPL2H5OF done (reads NOT ADOPTED); LIVE CTRL-131/132 (C131Q, ABI 86): OI = O + --obs-pos-err-xy-i 0.9995,
+# OT = O + --obs-outer-twins (no memory stage). Pairs: OI sN / OT sN / OF sN vs TRPL2H5O sN.
 CURRENT_ARMS=(
 	--arm 'TRPL2H5O (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5o_full_s{s}$'
+	--arm 'TRPL2H5OI=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5oi_full_s{s}$'
+	--arm 'TRPL2H5OT=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5ot_full_s{s}$'
+	--arm 'TRPL2H5OF=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5of_full_s{s}$'
 	--arm 'TRPL2H5B10=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5b10_full_s{s}$'
 	--arm 'TRPL2H5 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$'
 	--arm 'TRPL2=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$'
@@ -59,7 +64,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRPL2H5O (base),TRPL2H5B10,TRPL2H5 (prev base),TRPL2'
+				--focus 'TRPL2H5O (base),TRPL2H5OI,TRPL2H5OT,TRPL2H5OF,TRPL2H5B10,TRPL2H5 (prev base)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
