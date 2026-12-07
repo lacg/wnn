@@ -744,7 +744,10 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	# CTRL-116 (docs/ctrl116_trpl2h5_prereg.md): TRPL2H5 = TRPL2 (the adopted base, Luiz 04/12) with --steps 5000.
 	("l2bnmp_mocap_trpl2h5", "TRPL2H5 (TRPL2+5s)"),
 	# CTRL-121 (docs/ctrl121_t35_select_prereg.md): TRPL2H5V = TRPL2H5 + --track-val-T 3.5,5.5 (T=3.5-aware stage-select).
-	("l2bnmp_mocap_trpl2h5v", "TRPL2H5V (H5+T3.5 sel)"))
+	("l2bnmp_mocap_trpl2h5v", "TRPL2H5V (H5+T3.5 sel)"),
+	# CTRL-127 (06/12): L1 = CTRL-128 TRPL2H5O = TRPL2H5 + --input-outer-range (ADOPTED as the tracking base, Luiz 06/12 n=3);
+	# L2 = CTRL-129 TRPL2H5B10 = TRPL2H5 + --bits-per-feature 10.
+	("l2bnmp_mocap_trpl2h5o", "TRPL2H5O (H5+outer)"), ("l2bnmp_mocap_trpl2h5b10", "TRPL2H5B10 (H5+b10)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 
 
@@ -805,7 +808,7 @@ def _track_all_seeds(sfx: str, rivals: set) -> list:
 # Display order of the WNN arms (base first, then each lever after its parent); unknown arms sort last by name.
 TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",
-	"TRPL2H5V (H5+T3.5 sel)")
+	"TRPL2H5V (H5+T3.5 sel)", "TRPL2H5O (H5+outer)", "TRPL2H5B10 (H5+b10)")
 
 
 def _is_track_mlp(k: str) -> bool:

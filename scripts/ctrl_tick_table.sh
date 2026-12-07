@@ -45,11 +45,12 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 # LIVE since 05/12: CTRL-121 TRPL2H5V = TRPL2H5 + --track-val-T 3.5,5.5 (stage-select VAL flies T=3.5 and 5.5, pooled;
 # prereg docs/ctrl121_t35_select_prereg.md; spec experiments/controller/ctrl121.toml, 'C121Q' lines; ABI 85, n=3).
 # Pair: TRPL2H5V sN vs TRPL2H5 sN.
+# 06/12 (Luiz): CTRL-128 TRPL2H5O (L1, --input-outer-range) ADOPTED as the tracking base at n=3 (CTRL-127).
 CURRENT_ARMS=(
-	--arm 'TRPL2H5 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$'
-	--arm 'TRPL2H5V=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5v_full_s{s}$'
-	--arm 'TRPL2 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$'
-	--arm 'TRL2=_a8[0-9]_.*_gt_l2bnmp_mocap_trl2_full_s{s}$'
+	--arm 'TRPL2H5O (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5o_full_s{s}$'
+	--arm 'TRPL2H5B10=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5b10_full_s{s}$'
+	--arm 'TRPL2H5 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$'
+	--arm 'TRPL2=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -58,7 +59,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRPL2H5 (base),TRPL2H5V,TRPL2 (prev base),TRL2'
+				--focus 'TRPL2H5O (base),TRPL2H5B10,TRPL2H5 (prev base),TRPL2'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
