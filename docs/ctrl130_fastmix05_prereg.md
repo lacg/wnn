@@ -1,6 +1,6 @@
 # CTRL-130 (CTRL-127 L4): TRPL2H5O + fast-period training mix — preregistration (06/12/2026)
 
-Status: FROZEN 06/12/2026 ~23:00 EST. Approved by Luiz 06/12/2026 ~22:55 EST ("Go"), after the fast-period arm was
+**Status: FROZEN 06/12/2026 ~23:00 EST.** Approved by Luiz 06/12/2026 ~22:55 EST ("Go"), after the fast-period arm was
 approved in principle on 06/12 (CTRL-127 plan: "FAST-PERIOD arm (fastmix 0.3 -> 0.5, low end 3.0) on top of L1, after
 L1's n=3 read"). Plane CTRL-130 (child of CTRL-127). Spec `experiments/controller/ctrl130.toml`, 'C130Q' lines.
 
@@ -8,7 +8,7 @@ L1's n=3 read"). Plane CTRL-130 (child of CTRL-127). Spec `experiments/controlle
 - Delta (one flag value): `--track-T-dist fastmix:0.3:3.5:4.5` -> `fastmix:0.5:3.0:4.5`. With probability P a training
   figure draws its period from [LO, HI]; P 0.3 -> 0.5 doubles the fast-band share minus the overlap, LO 3.5 -> 3.0 puts
   training mass below the T=3.5 test figure (today T=3.5 is the band's edge).
-- Plus `--track-T-range 3.0 20` (default 3.5 20): the training period floor must reach LO=3.0 (the fastmix validator
+- Plus `--track-T-range 3.0 20.0` (default 3.5 20): the training period floor must reach LO=3.0 (the fastmix validator
   requires LO inside the range). Side effect, disclosed: the other half of the figures (loguniform) also spans [3.0, 20]
   instead of [3.5, 20]. Eval / TEST figures are unchanged (their periods are set separately).
 - Same ABI (85) and same `src/wnn/control` tree as the parent (lineage mode tree, pinned 657e7e95).
