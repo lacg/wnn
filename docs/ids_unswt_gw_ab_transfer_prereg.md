@@ -539,3 +539,62 @@ This inflates the CV of the picks (check D), which is never reported.
 5. **Q5: AB-t paired with G.**
 6. **Q6:** a new Plane story in the IDS project (**IDS-94**), linked to IDS-87/88/89, **and** the ladder-only arm A-t, for
    attribution (AB-t vs A-t isolates the quota).
+
+## Pre-flight record (06/12/2026, TRAIN only; committed before batch 1 is posted)
+
+Every run below used TRAIN only: VAL was dropped and TEST replaced by two TRAIN rows right after the load. Nothing was
+written to the DB. All runs used `nice 10` on the idle worker box. Scripts: `scripts/ids94_quota_derive.py`,
+`scripts/ids94_graft_dry_run.py`, `scripts/ids94_queue_flows.py`. Logs (untracked, on the WD volume):
+`logs/ids/ids94/`.
+
+**Check Q: PASS.** Q-gen on unswt T (strata_t1; contrast 8,770 TRAIN rows, Fuzzers 6,035, benign 2,735;
+n = 2, W_min = 8, a = 2, |src| = 53). The table is identical on 7600, 7601 and 7602:
+
+```
+feature            pool  E[bits]@Wmin  reach  binds  rfgain share %
+sbytes               23     2.706      yes    no       40.37
+ct_srv_dst            4     0.471      yes    yes      25.33   <- pick
+ct_src_dport_ltm      5     0.588      yes    yes      14.42   <- pick
+proto                 1     0.118      no     yes      11.94
+ct_dst_sport_ltm      2     0.235      yes    yes       5.40
+Spkts                 2     0.235      yes    yes       1.46
+Sjit                  5     0.588      yes    yes       1.07
+```
+
+- **Frozen quota:** `ids_graft_feature_quota = [{}, {"ct_src_dport_ltm": 2, "ct_srv_dst": 2}, {}]`.
+- On unswt, Q-gen picks the same feature pair as unswr's AB (on unswr it would have picked {ct_srv_dst, dur}, §2.3).
+- The full-TRAIN pools reproduce the IDS-87b pins on all 3 hosts: S 1efdca4ec066a2ec, T 8d8b8faba01c8438,
+  U 8f03f3d029351484.
+- **Erratum, wording only:** §2.3 step 3 says "a 100-tree RF". The rule also names "the selector's TREES and
+  RF_SEED", which is what ran: `SeparatingBitSelector.TREES` = 200, RF_SEED = 20421, the same as the IDS-89 check-0
+  script. No procedure change.
+
+**Check G-id: PASS 3/3.** The IDS-87b G body through the dry-run harness on the current tree reproduces the stored
+graft provenance of 7656, 7659 and 7662 exactly: every source's pick, the whole candidate table at float equality,
+and the refit pool hashes.
+
+**Checks P and D: PASS 6/6** (AB-t and A-t × 7600, 7601, 7602).
+- Refit pools equal the pins.
+- **Subset identity holds on every source.** Every G row the arm visited is float-identical: A-t, all G rows; AB-t,
+  the q_T = 0 rows. The G rows AB-t did not visit are fine-pass rows off its own coarse picks.
+- Quota availability (AB-t, 5 folds + full TRAIN): ct_src_dport_ltm 5 everywhere; ct_srv_dst 4-5. So n = 2 is
+  always reachable.
+- Every width fits.
+
+**Picks on the best_f1 source.** These are TRAIN-CV selection numbers, never results:
+
+```
+host  G pick (CV F1)      A-t pick (CV F1)               AB-t pick (CV F1)    G's pick in AB-t's table
+7600  S48q48 (94.223)     S48q48 (= G)                   S48q76 (94.210)      not visited (fine pass)
+7601  S54q32 (94.286)     S41q100 T16q32 (94.221)        S54q40 (94.298)      94.286
+7602  S51q56 (94.368)     S51q56 (= G)                   S51q56 (= G)         94.368
+```
+
+- One_se moved A-t on 7601 to a candidate with a lower CV than G's pick. This is the §1 known risk, and it is
+  reported.
+- Ties with G (identical genome, not positive under §5): A-t 2/3 hosts, AB-t 1/3.
+- AB-t picks T on no best_f1 source. It picks T16q32 once, on the 7601 best_ce source.
+
+**Measured dry-run time** (graft search only, TRAIN): G 98-256 s; AB-t 214-746 s; A-t 223-724 s. The stored G
+flows took 2.2-5.7 min, about 1.3 × their dry run. So an AB-t or A-t flow is about 5-16 min, and the 10 of them
+about 1.5-2.5 h, inside the §4.3 range.
