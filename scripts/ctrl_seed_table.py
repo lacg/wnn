@@ -747,7 +747,10 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5v", "TRPL2H5V (H5+T3.5 sel)"),
 	# CTRL-127 (06/12): L1 = CTRL-128 TRPL2H5O = TRPL2H5 + --input-outer-range (ADOPTED as the tracking base, Luiz 06/12 n=3);
 	# L2 = CTRL-129 TRPL2H5B10 = TRPL2H5 + --bits-per-feature 10.
-	("l2bnmp_mocap_trpl2h5o", "TRPL2H5O (H5+outer)"), ("l2bnmp_mocap_trpl2h5b10", "TRPL2H5B10 (H5+b10)"))
+	("l2bnmp_mocap_trpl2h5o", "TRPL2H5O (H5+outer)"), ("l2bnmp_mocap_trpl2h5b10", "TRPL2H5B10 (H5+b10)"),
+	# CTRL-130 TRPL2H5OF = O + --track-T-dist fastmix; CTRL-131 OI = O + --obs-pos-err-xy-i; CTRL-132 OT = O + --obs-outer-twins.
+	("l2bnmp_mocap_trpl2h5of", "TRPL2H5OF (O+fastmix)"), ("l2bnmp_mocap_trpl2h5oi", "TRPL2H5OI (O+xy-i)"),
+	("l2bnmp_mocap_trpl2h5ot", "TRPL2H5OT (O+twins)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 
 
@@ -808,7 +811,8 @@ def _track_all_seeds(sfx: str, rivals: set) -> list:
 # Display order of the WNN arms (base first, then each lever after its parent); unknown arms sort last by name.
 TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",
-	"TRPL2H5V (H5+T3.5 sel)", "TRPL2H5O (H5+outer)", "TRPL2H5B10 (H5+b10)")
+	"TRPL2H5V (H5+T3.5 sel)", "TRPL2H5O (H5+outer)", "TRPL2H5B10 (H5+b10)", "TRPL2H5OF (O+fastmix)",
+	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)")
 
 
 def _is_track_mlp(k: str) -> bool:
