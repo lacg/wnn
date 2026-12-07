@@ -42,6 +42,19 @@ LEVER_NAME.update({"G": "IDS87b-G-unswt-%-r{seed}-src%", "RA": "IDS87b-RA-unswt-
 GRAFT_PLANE = {"E": "IDS-73", "G": "IDS-87", "RA": "IDS-87", "RW": "IDS-87"}
 GRAFT_LEGEND = ("E = adopted production unswt (7600-7602) · G = focused graft (strata_t1) · RA = anchored-random graft · "
 	"RW = random graft — all graft-only on E's GA winners (prereg docs/ids87_unswt_graft_transfer_prereg.md)")
+# IDS-94 (06/12): IDS-87b extended to n=5 (new E hosts r20424/25 = 7723/7724, graft-only G/RA/RW named IDS94-*) and
+# the AB-t / A-t transfer arms (graft-only on every E host). G on r20421-23 is the IDS-87b flow.
+N5_CONTROLS = {20421: 7600, 20422: 7601, 20423: 7602, 20424: "IDS73-unswt-%-cutE-r20424", 20425: "IDS73-unswt-%-cutE-r20425"}
+N5_GRAFT_ARMS = ("E", "G", "RA", "RW")
+N5_T_ARMS = ("G", "ABt", "At")
+N5_NAMES = {a: ("IDS87b-%s-unswt-%%-r{seed}-src%%" % a, "IDS94-%s-unswt-%%-r{seed}-src%%" % a) for a in ("G", "RA", "RW")}
+N5_NAMES.update({a: ("IDS94-%s-unswt-%%-r{seed}-src%%" % a,) for a in ("ABt", "At")})
+N5_PLANE = {"E": "IDS-73", "G": "IDS-87", "RA": "IDS-87", "RW": "IDS-87", "ABt": "IDS-94", "At": "IDS-94"}
+N5_LEGEND = ("E = adopted production unswt (7600-7602 + IDS-94 hosts 7723/7724) · G/RA/RW = IDS-87b graft arms (s4/s5 = IDS-87b "
+	"Amendment 1, graft-only) · ABt = AB on unswt (T ladder + S floor + T quota {ct_srv_dst, ct_src_dport_ltm} x2) · At = ladder only "
+	"(no quota) — prereg docs/ids_unswt_gw_ab_transfer_prereg.md; IDS-94 reads AB-t vs G at n=3 first (s1-s3) AFTER the IDS-87b n=5 verdict")
+COLS5 = ("arm", "story", "F1 %  s1 | s2 | s3 | s4 | s5 | mean", "ΔF1", "FPR %  s1 | s2 | s3 | s4 | s5 | mean", "ΔFPR",
+	"acc %  s1 | s2 | s3 | s4 | s5 | mean", "Δacc", "cells", "hours")
 LEVER_PLANE = {"E": "IDS-73", "C": "IDS-64", "D24": "IDS-65", "D16": "IDS-65", "MDL": "IDS-72", "E64": "IDS-72"}
 LEVER_LEGEND = ("E = adopted production unswt (cut E + dedupe on, 7600-7602) · C = train_only feature ranking · "
 	"D24 / D16 = ~910 x 24b / ~1970 x 16b neurons at equal cells · MDL = MDLP cuts (no bit budget) · E64 = cut E at 64-bit encoder")
@@ -81,8 +94,25 @@ COLS = ("arm", "story", "F1 %  s1 | s2 | s3 | mean", "ΔF1", "FPR %  s1 | s2 | s
 	"acc %  s1 | s2 | s3 | mean", "Δacc", "cells", "hours")
 
 
-def arm_cells(db, arm: str) -> list[dict]:
-	return [T.cell_values(db, arm, s) for s in CONTROLS]
+def arm_cells(db, arm: str, seeds: tuple = None) -> list[dict]:
+	return [T.cell_values(db, arm, s) for s in (seeds or tuple(CONTROLS))]
+
+
+def n5_flow_for(db, arm: str, seed: int):
+	"""IDS-94 section: E = the host (id or name pattern); graft arms = first non-cancelled flow matching a name pattern."""
+	if arm == "E":
+		host = N5_CONTROLS[seed]
+		if isinstance(host, int):
+			return db.execute("select id, status, started_at, completed_at from flows where id=?", (host,)).fetchone()
+		pats = (host,)
+	else:
+		pats = tuple(p.format(seed=seed) for p in N5_NAMES[arm])
+	for pat in pats:
+		row = db.execute("select id, status, started_at, completed_at from flows where name like ? and status != 'cancelled' "
+			"order by id asc limit 1", (pat,)).fetchone()
+		if row:
+			return row
+	return None
 
 
 def seeds_and_mean(cells: list[dict], key: str, fmt: str) -> str:
@@ -117,11 +147,11 @@ def classical_arm_rows() -> list[tuple]:
 	return [(name, "IDS-10", f1, "", fpr, "", acc, "", size, "") for name, f1, fpr, acc, size, _b, _h in classical_rows()]
 
 
-def box(rows: list[tuple], split_after: int) -> str:
-	widths = [max(len(r[i]) for r in rows + [COLS]) + 2 for i in range(len(COLS))]
+def box(rows: list[tuple], split_after: int, cols: tuple = COLS) -> str:
+	widths = [max(len(r[i]) for r in rows + [cols]) + 2 for i in range(len(cols))]
 	rule = lambda l, m, r, ch="─": l + m.join(ch * w for w in widths) + r  # noqa: E731
-	line = lambda r: "│" + "│".join((" " + r[i]).ljust(widths[i]) if i < 2 else r[i].center(widths[i]) for i in range(len(COLS))) + "│"  # noqa: E731
-	out = [rule("┌", "┬", "┐"), line(COLS), rule("├", "┼", "┤")]
+	line = lambda r: "│" + "│".join((" " + r[i]).ljust(widths[i]) if i < 2 else r[i].center(widths[i]) for i in range(len(cols))) + "│"  # noqa: E731
+	out = [rule("┌", "┬", "┐"), line(cols), rule("├", "┼", "┤")]
 	out += [line(r) for r in rows[:split_after]] + [rule("╞", "╪", "╡", "═")] + [line(r) for r in rows[split_after:]]
 	return "\n".join(out + [rule("└", "┴", "┘")])
 
@@ -148,6 +178,23 @@ def main():
 	print("unswt GRAFT TRANSFER (IDS-87b, 02/12) · same cell and columns · Δ = PAIRED mean vs E (seeds better / paired)")
 	print(GRAFT_LEGEND)
 	print(box(classical + rows, len(classical)))
+	print_n5(db, classical)
+
+
+def print_n5(db, classical: list[tuple]) -> None:
+	"""IDS-87b at n=5 (G/RA/RW vs E) and IDS-94 (AB-t / A-t vs G), five seeds r20421-25."""
+	T.flow_for = n5_flow_for
+	seeds = tuple(N5_CONTROLS)
+	cells = {a: arm_cells(db, a, seeds) for a in ("E", "G", "RA", "RW", "ABt", "At")}
+	rows = [arm_row(a, cells[a], cells["E"], N5_PLANE, "E") for a in N5_GRAFT_ARMS]
+	print()
+	print("unswt IDS-87b at n=5 (IDS-94 hosts r20424/25) · same cell · Δ = PAIRED mean vs E (seeds better / paired)")
+	print(N5_LEGEND)
+	print(box(classical + rows, len(classical), COLS5))
+	rows = [arm_row(a, cells[a], cells["G"], N5_PLANE, "G") for a in N5_T_ARMS]
+	print()
+	print("unswt IDS-94 T-stratum transfer · same cell · Δ = PAIRED mean vs G (seeds better / paired) · AB-t vs At = the quota's share (information)")
+	print(box(classical + rows, len(classical), COLS5))
 
 
 if __name__ == "__main__":
