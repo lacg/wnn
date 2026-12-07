@@ -8,6 +8,7 @@ L1's n=3 read"). Plane CTRL-130 (child of CTRL-127). Spec `experiments/controlle
 - Delta (one flag value): `--track-T-dist fastmix:0.3:3.5:4.5` -> `fastmix:0.5:3.0:4.5`. With probability P a training
   figure draws its period from [LO, HI]; P 0.3 -> 0.5 doubles the fast-band share minus the overlap, LO 3.5 -> 3.0 puts
   training mass below the T=3.5 test figure (today T=3.5 is the band's edge).
+- Arm flags (driver-checked spelling): `--track-T-dist fastmix:0.5:3.0:4.5` and `--track-T-range 3.0 20.0`.
 - Plus `--track-T-range 3.0 20.0` (default 3.5 20): the training period floor must reach LO=3.0 (the fastmix validator
   requires LO inside the range). Side effect, disclosed: the other half of the figures (loguniform) also spans [3.0, 20]
   instead of [3.5, 20]. Eval / TEST figures are unchanged (their periods are set separately).
