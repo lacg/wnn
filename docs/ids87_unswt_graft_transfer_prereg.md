@@ -417,3 +417,21 @@ TEST stays a single read of the refit.
 
 Checks P and D (§4) add the run-time side that ingestion cannot see. On the main tree, the same validation passes
 only after the deploy merges the branch (the waiter re-runs it).
+
+## Amendment 1 (06/12/2026): n = 5 extension hosts are pure E flows + graft-only G / RA / RW
+
+Luiz approved this on 06/12/2026 at about 19:10 EST (Q1 of `docs/ids_unswt_gw_ab_transfer_prereg.md`). It is
+committed before any r20424/25 flow is posted and before any r20424/25 TEST cell exists.
+
+The n = 3 read gave EXTEND (G vs E: dF1 +0.1054 / +0.2483 / −0.0156; mean FPR 3.310 %; mean dAcc +0.1117).
+
+**What changes.** §4 described the r20424/25 extension hosts as "new unswt E flows + graft phase". They are instead:
+- **pure E hosts**: flow 7600's two-phase body (grid_search → ga_neurons) verbatim, with only `seed` changed;
+- **graft-only G, RA and RW flows** on each completed host, with the §2 bodies verbatim (only `ids_graft_source_flow`
+  changes).
+
+**Why.** All five G cells then come from the same graft-only path as the n = 3 cells (7656 / 7659 / 7662). The hosts
+are byte-for-byte clones of the adopted E recipe.
+
+**What does not change.** §1-§3 and §5-§8, the pins, the checks and the n = 5 rule. The n = 5 verdict is recorded
+before any AB-t / A-t TEST cell of the unswt GW/AB transfer prereg is read.
