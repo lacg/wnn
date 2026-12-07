@@ -19,7 +19,7 @@ POOLS = ("focused", "anchored_random", "random")
 # The registered strata maps (src/wnn/ids/graft_strata/<map>/<dataset>.json): strata_v1 = IDS-86
 # (found on unswr VAL); strata_t1 = IDS-87b (re-derived on unswt TRAIN 5-fold CV only); strata_v2wide = IDS-88
 # (strata_v1's strata and anchors, one 7-feature set per stratum; docs/ids88_gwide_prereg.md).
-STRATA_MAPS = ("strata_v1", "strata_t1", "strata_v2wide")
+STRATA_MAPS = ("strata_v1", "strata_t1", "strata_v2wide", "strata_x1")  # strata_x1: IDS-95 cicids/ciciot (map files land as data)
 COARSE_ONLY = ("ids_graft_coarse_widths", "ids_graft_refine", "ids_graft_fine_step", "ids_graft_fine_radius",
 	"ids_graft_fine_step_w")
 

@@ -1,7 +1,9 @@
 """GraftStrataMap: the versioned per-dataset strata map of the IDS focused graft (IDS-86).
 
 A map file (`graft_strata/<version>/<dataset>.json`) names the anchor features and the
-strata. Each stratum has a raw-column rule (column -> allowed values), a positive attack
+strata. Each stratum has a raw-column rule (column -> allowed values, or since IDS-95 column ->
+{"ranges": [[lo, hi], ...]}: a union of half-open raw-value intervals [lo, hi), null = unbounded,
+for continuous anchors such as cut-E buckets), a positive attack
 category, the negative class ("benign" = binary label 0) and the feature sets its separating
 bits are fitted on. Strata are read on TRAIN only, from the raw columns the loader retained
 (`IDSDataset.train_columns`). See docs/ids_focused_graft_phase_design.md §2.
@@ -19,10 +21,49 @@ STRATA_ROOT = Path(__file__).parent / "graft_strata"
 
 
 @dataclass(frozen=True)
+class GraftRangeRule:
+	"""A union of half-open raw-value intervals [lo, hi) (None = unbounded); tightly coupled to GraftStratum.
+	Sorted and non-overlapping by construction (`parse` refuses anything else)."""
+	intervals: tuple[tuple[float | None, float | None], ...]
+
+	@classmethod
+	def parse(cls, column: str, raw: dict) -> "GraftRangeRule":
+		if set(raw) != {"ranges"} or not isinstance(raw["ranges"], list) or not raw["ranges"]:
+			raise ValueError(f"rule {column!r}: a dict rule must be exactly {{'ranges': [[lo, hi], ...]}}, got {raw!r}")
+		ivs = []
+		for iv in raw["ranges"]:
+			if not isinstance(iv, list) or len(iv) != 2:
+				raise ValueError(f"rule {column!r}: interval {iv!r} must be [lo, hi]")
+			lo, hi = (None if b is None else float(b) for b in iv)
+			if lo is not None and hi is not None and not lo < hi:
+				raise ValueError(f"rule {column!r}: interval [{lo}, {hi}) is empty (need lo < hi)")
+			ivs.append((lo, hi))
+		ivs.sort(key=lambda t: -np.inf if t[0] is None else t[0])
+		for (_, h0), (l1, _) in zip(ivs, ivs[1:]):
+			if h0 is None or l1 is None or l1 < h0:
+				raise ValueError(f"rule {column!r}: intervals {ivs} overlap")
+		return cls(tuple(ivs))
+
+	def mask(self, column: str, values: np.ndarray) -> np.ndarray:
+		x = np.asarray(values, dtype=np.float64)
+		if np.isnan(x).any():
+			raise ValueError(f"rule {column!r}: TRAIN column has NaN; a range rule cannot place it")
+		out = np.zeros(len(x), dtype=bool)
+		for lo, hi in self.intervals:
+			m = np.ones(len(x), dtype=bool)
+			if lo is not None:
+				m &= x >= lo
+			if hi is not None:
+				m &= x < hi
+			out |= m
+		return out
+
+
+@dataclass(frozen=True)
 class GraftStratum:
 	"""One stratum of the map (tightly coupled to GraftStrataMap)."""
 	name: str
-	rule: tuple[tuple[str, tuple], ...]
+	rule: tuple[tuple[str, "tuple | GraftRangeRule"], ...]
 	positive: str
 	negative: str
 	feature_sets: tuple[tuple[str, ...], ...]
@@ -54,7 +95,8 @@ class GraftStrataMap:
 	def _stratum(raw: dict) -> GraftStratum:
 		if raw.get("negative") != "benign":
 			raise ValueError(f"stratum {raw.get('name')!r}: negative must be 'benign', got {raw.get('negative')!r}")
-		rule = tuple((col, tuple(vals)) for col, vals in raw["rule"].items())
+		rule = tuple((col, GraftRangeRule.parse(col, vals) if isinstance(vals, dict) else tuple(vals))
+			for col, vals in raw["rule"].items())
 		sets = tuple(tuple(fs) for fs in raw["feature_sets"])
 		return GraftStratum(raw["name"], rule, raw["positive"], raw["negative"], sets)
 
@@ -91,7 +133,10 @@ class GraftStrataMap:
 		cols = dataset.train_columns
 		mask = np.ones(len(dataset.y_train_binary), dtype=bool)
 		for col, allowed in self.strata[k].rule:
-			mask &= np.isin(cols[col], np.asarray(allowed))
+			if isinstance(allowed, GraftRangeRule):
+				mask &= allowed.mask(col, cols[col])
+			else:
+				mask &= np.isin(cols[col], np.asarray(allowed))
 		return mask
 
 	def label_masks(self, dataset, k: int) -> tuple[np.ndarray, np.ndarray]:
