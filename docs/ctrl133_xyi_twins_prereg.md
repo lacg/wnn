@@ -1,6 +1,6 @@
 # CTRL-133 (CTRL-127 L5 + L6): TRPL2H5O + leaky xy position-error integral + outer twins — preregistration (07/12/2026)
 
-**Status: FROZEN 07/12/2026 ~07:30 EST.** "Pre approved" by Luiz 07/12/2026 ~07:10 EST (the lever combinations proposed
+**Status: FROZEN 07/12/2026 ~07:12 EST.** "Pre approved" by Luiz 07/12/2026 ~07:10 EST (the lever combinations proposed
 after CTRL-131 / CTRL-132 were frozen), CONDITIONAL: it launches only if BOTH CTRL-131 and CTRL-132 pass the mechanical
 launch condition below. Plane CTRL-133 (child of CTRL-127). Spec `experiments/controller/ctrl133.toml` ('C133Q'; with the
 CTRL-134 arm interleaved seed-major — CTRL-133 never flies without CTRL-132 passing, which also launches CTRL-134).

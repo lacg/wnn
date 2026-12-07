@@ -1,6 +1,6 @@
 # CTRL-134 (CTRL-127 L6 + L4): TRPL2H5O + outer twins + the fast-period mix — preregistration (07/12/2026)
 
-**Status: FROZEN 07/12/2026 ~07:30 EST.** "Pre approved" by Luiz 07/12/2026 ~07:10 EST (the lever combinations proposed
+**Status: FROZEN 07/12/2026 ~07:12 EST.** "Pre approved" by Luiz 07/12/2026 ~07:10 EST (the lever combinations proposed
 after CTRL-131 / CTRL-132 were frozen), CONDITIONAL: it launches only if CTRL-132 passes the mechanical launch condition
 below — regardless of CTRL-130 (#3 alone, leaning negative at n=2 when this was frozen: hold steady +0.16 deg on both
 seeds, T=15 / T=5.5 worse on both, T=3.5 −8.5 / +9.6 points). Plane CTRL-134 (child of CTRL-127). Spec
