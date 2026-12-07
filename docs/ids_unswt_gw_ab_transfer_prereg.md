@@ -1,4 +1,4 @@
-# unswt GW / AB transfer: porting the IDS-88 (GW) and IDS-89 (AB) graft recipes to UNSW-NB15 temporal_3way, preregistration
+# IDS-94: unswt GW / AB transfer: porting the IDS-88 (GW) and IDS-89 (AB) graft recipes to UNSW-NB15 temporal_3way, preregistration
 
 Status: **FROZEN 06/12/2026.** Luiz approved it at about 19:10 EST on 06/12/2026: "agree with the recommended
 approach", on all six open questions of the DRAFT (00a5d98e). The resolutions are in §10. This commit is the
@@ -10,7 +10,7 @@ At this commit:
 - the TRAIN-only pre-flight (§4.4 checks Q, P, G-id, D) has not run yet. Its logs are committed before batch 1 is
   posted.
 
-Plane story: recorded in the follow-up commit (§10, Q6).
+Plane story: **IDS-94** (opened 06/12/2026; relates to IDS-87, IDS-88 and IDS-89).
 
 Template: IDS-87b (`docs/ids87_unswt_graft_transfer_prereg.md`), same sections 0-8, plus §9 (transfer to cicids /
 ciciot) and §10 (resolutions).
@@ -537,5 +537,5 @@ This inflates the CV of the picks (check D), which is never reported.
 4. **Q4: house rule.** n = 3 first on r20421-23, n = 5 only if ambiguous, with no fresh-seed agreement requirement.
    G's n = 5 is mandated by IDS-87b and recorded before any AB-t TEST cell is read.
 5. **Q5: AB-t paired with G.**
-6. **Q6:** a new Plane story in the IDS project, linked to IDS-87/88/89, **and** the ladder-only arm A-t, for
+6. **Q6:** a new Plane story in the IDS project (**IDS-94**), linked to IDS-87/88/89, **and** the ladder-only arm A-t, for
    attribution (AB-t vs A-t isolates the quota).
