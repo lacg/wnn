@@ -1,6 +1,6 @@
 # CTRL-132 (CTRL-127 L6): TRPL2H5O + outer twins of the attitude-loop rows — preregistration (07/12/2026)
 
-**Status: FROZEN 07/12/2026 ~01:30 EST.** Approved by Luiz 06/12/2026 ~23:20 EST ("let's test #1, #2 and #3", after
+**Status: FROZEN 07/12/2026 ~00:15 EST.** Approved by Luiz 06/12/2026 ~23:20 EST ("let's test #1, #2 and #3", after
 reading the CTRL-127 diagnosis that ranked this lever #2). Plane CTRL-132 (child of CTRL-127). Spec
 `experiments/controller/ctrl131.toml` (both CTRL-131 and CTRL-132 arms, interleaved seed-major), 'C131Q' lines.
 

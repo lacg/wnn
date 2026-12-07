@@ -1,6 +1,6 @@
 # CTRL-131 (CTRL-127 L5): TRPL2H5O + a leaky xy position-error integral input — preregistration (07/12/2026)
 
-**Status: FROZEN 07/12/2026 ~01:30 EST.** Approved by Luiz 06/12/2026 ~23:20 EST ("let's test #1, #2 and #3", after
+**Status: FROZEN 07/12/2026 ~00:15 EST.** Approved by Luiz 06/12/2026 ~23:20 EST ("let's test #1, #2 and #3", after
 reading the CTRL-127 diagnosis that ranked this lever #1). Plane CTRL-131 (child of CTRL-127). Spec
 `experiments/controller/ctrl131.toml` (both CTRL-131 and CTRL-132 arms, interleaved seed-major), 'C131Q' lines.
 
