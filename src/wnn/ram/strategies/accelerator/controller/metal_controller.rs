@@ -466,6 +466,15 @@ struct RolloutParams
 	// past row k the G5 reference's feed-forward reads (AttErrRef::track_ff_rows) — trk_lead
 	// under `led` (the ABI-84 kernel bit for bit), 0 under `now`.
 	trk_att_lead: u32,
+	// + 17 (CTRL-131/132, ABI 86), appended in lockstep with the shader twin, read only by the
+	// FC_XTAIL(13) specialization: the extra tail rows (tail_extra.rs XtGpu) — count (inside
+	// trk_n), the position-error integral (on, leak, 1 − leak), the outer twins (count, sources).
+	xt_n: u32,
+	xt_posi: u32,
+	xt_leak: f32,
+	xt_gain: f32,
+	xt_twin_n: u32,
+	xt_src: [u32; crate::tail_extra::MAX_TWINS],
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -641,7 +650,8 @@ pub struct ControllerRolloutEvaluator
 	// ABI 71: keyed (.., mlp) — FC_MLP(10) composes (and alone selects this map).
 	// ABI 75: keyed (.., pos_sensor) — FC_POS_SENSOR(11) composes (and alone selects this map).
 	// ABI 78: keyed (.., track) — FC_TRACK(12) composes (and alone selects this map).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool), ComputePipelineState>>,
+	// ABI 86: keyed (.., xt) — FC_XTAIL(13) composes (it needs FC_TRACK).
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool), ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -816,9 +826,10 @@ impl ControllerRolloutEvaluator
 		mlp: bool,
 		psens: bool,
 		trk: bool,
+		xt: bool,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = (cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk);
+		let key = (cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt);
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -877,6 +888,11 @@ impl ControllerRolloutEvaluator
 		if trk
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 12);
+		}
+		// ABI 86: the extra tail rows (set ONLY when on, so every ABI-85 key is the ABI-85 pipeline).
+		if xt
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 13);
 		}
 		let func = self
 			.library
@@ -1283,6 +1299,17 @@ impl ControllerRolloutEvaluator
 			return Err("score_controllers_metal: the controllers read tracking rows (obs_vel_err_xy / obs_acc_ref_xy) but no `track` reference was given".into());
 		}
 		let trk_on = trk.is_some();
+		// CTRL-131/132 (ABI 86): the extra tail rows ride the tracking tail (FC_TRACK).
+		let xt = controllers[0].tail_extra().gpu();
+		if controllers.iter().any(|c| !c.tail_extra().same_rows(controllers[0].tail_extra()))
+		{
+			return Err("score_controllers_metal: the population mixes extra tail rows (obs_pos_err_xy_i / obs_outer_twins) — score each kind separately".into());
+		}
+		let xt_on = xt.n != 0;
+		if xt_on && !trk_on
+		{
+			return Err("score_controllers_metal: extra tail rows (obs_pos_err_xy_i / obs_outer_twins) need the tracking dispatch".into());
+		}
 		// Amendment 2: the G5 exact-map clamp constants, the CPU's own (AttErrRef → track_g5).
 		let trk_g5 = att_ref_shape.map_or([0.0; 6], |s| crate::track_g5::g5_consts(s, 0.0));
 		// §4: the in-kernel firmware PID / allocator rollouts (the residual baselines, the
@@ -1295,7 +1322,7 @@ impl ControllerRolloutEvaluator
 		let geom_pipeline = match geometry
 		{
 			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on)?),
-			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on =>
+			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on =>
 			{
 				Some(self.cascade_obs_pipeline(
 					cas_on,
@@ -1309,6 +1336,7 @@ impl ControllerRolloutEvaluator
 					mlp_on,
 					psens,
 					trk_on,
+					xt_on,
 				)?)
 			}
 			None => None,
@@ -1612,7 +1640,7 @@ impl ControllerRolloutEvaluator
 				mlp_stride: mlp.as_ref().map_or(0, |m| m.stride),
 				ps_f,
 				ps_u,
-				trk_n: trk_obs.count() as u32,
+				trk_n: trk_obs.count() as u32 + xt.n,
 				trk_ev: trk_obs.vel_err() as u32,
 				trk_ar: trk_obs.acc_ref() as u32,
 				trk_rows: trk.map_or(0, |t| t.rows() as u32),
@@ -1628,6 +1656,12 @@ impl ControllerRolloutEvaluator
 					(Some(t), Some(s)) => s.att_ref.track_ff_rows(t.lead()) as u32,
 					_ => 0,
 				},
+				xt_n: xt.n,
+				xt_posi: xt.posi,
+				xt_leak: xt.leak,
+				xt_gain: xt.gain,
+				xt_twin_n: xt.twin_n,
+				xt_src: xt.src,
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -2752,6 +2786,15 @@ struct TrainParams
 	trk_ev: u32,
 	trk_ar: u32,
 	trk_ref_off: u32,
+	// + 17 (CTRL-131/132, ABI 86), appended in lockstep with the shader twin, read only by the
+	// FC_XTAIL(13) specialization: the extra tail rows (tail_extra.rs XtGpu) — count (inside
+	// trk_n), the position-error integral (on, leak, 1 − leak), the outer twins (count, sources).
+	xt_n: u32,
+	xt_posi: u32,
+	xt_leak: f32,
+	xt_gain: f32,
+	xt_twin_n: u32,
+	xt_src: [u32; crate::tail_extra::MAX_TWINS],
 }
 
 /// ABI 62: the cas_rec device buffer — the six-value record, with the rate-error stream
@@ -2899,7 +2942,7 @@ pub struct ControllerTrainer
 	// (false, false) key is never built (the default pipelines below are it).
 	// ABI 64: keyed (ytp, rate_loop_obs, yaw_lead) — FC_YAW_LEAD(6) composes with both.
 	library: ram_core::mtl::Library,
-	spec_pipelines: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool), (ComputePipelineState, ComputePipelineState)>>,
+	spec_pipelines: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool, bool), (ComputePipelineState, ComputePipelineState)>>,
 	pipeline: ComputePipelineState,              // controller_train
 	record_pipeline: ComputePipelineState,       // controller_record (P2a)
 	scan_pipeline: ComputePipelineState,         // controller_scan (P2b)
@@ -3125,8 +3168,13 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 			CascadeGpu::from_controller(c0).rate_loop_obs(),
 			c0.yaw_lead_tau().is_some(),
 			c0.track_obs().any(), // ABI 78: FC_TRACK(12)
+			c0.tail_extra().any(), // ABI 86: FC_XTAIL(13)
 		);
-		if key == (false, false, false, false)
+		if controllers.iter().any(|c| !c.tail_extra().same_rows(c0.tail_extra()))
+		{
+			return Err("Metal train/record: the population mixes extra tail rows (obs_pos_err_xy_i / obs_outer_twins)".into());
+		}
+		if key == (false, false, false, false, false)
 		{
 			return Ok(None);
 		}
@@ -3152,6 +3200,10 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 			if key.3
 			{
 				fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 12);
+			}
+			if key.4
+			{
+				fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 13);
 			}
 			let func = self.library.get_function(name, Some(fcv)).map_err(|e| format!("{name} {key:?} specialization failed: {e}"))?;
 			self.device.new_compute_pipeline_state_with_function(&func).map_err(|e| format!("{name} {key:?} pipeline creation failed: {e}"))
@@ -3454,10 +3506,16 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 			cas_rerr_mask: CascadeGpu::from_controller(controllers[0]).masks().1,
 			cas_rerr_off: batch.cas_rec.len() as u32,
 			ylead_tau: controllers[0].yaw_lead_tau().unwrap_or(0.0),
-			trk_n: controllers[0].track_obs().count() as u32,
+			trk_n: controllers[0].track_obs().count() as u32 + controllers[0].tail_extra().gpu().n,
 			trk_ev: controllers[0].track_obs().vel_err() as u32,
 			trk_ar: controllers[0].track_obs().acc_ref() as u32,
 			trk_ref_off: Self::trk_ref_off(batch, controllers[0])?,
+			xt_n: controllers[0].tail_extra().gpu().n,
+			xt_posi: controllers[0].tail_extra().gpu().posi,
+			xt_leak: controllers[0].tail_extra().gpu().leak,
+			xt_gain: controllers[0].tail_extra().gpu().gain,
+			xt_twin_n: controllers[0].tail_extra().gpu().twin_n,
+			xt_src: controllers[0].tail_extra().gpu().src,
 		};
 
 		let b_sc = self.buf(&state_conns);
@@ -3693,10 +3751,16 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 			cas_rerr_mask: CascadeGpu::from_controller(controllers[0]).masks().1,
 			cas_rerr_off: batch.cas_rec.len() as u32,
 			ylead_tau: controllers[0].yaw_lead_tau().unwrap_or(0.0),
-			trk_n: controllers[0].track_obs().count() as u32,
+			trk_n: controllers[0].track_obs().count() as u32 + controllers[0].tail_extra().gpu().n,
 			trk_ev: controllers[0].track_obs().vel_err() as u32,
 			trk_ar: controllers[0].track_obs().acc_ref() as u32,
 			trk_ref_off: Self::trk_ref_off(batch, controllers[0])?,
+			xt_n: controllers[0].tail_extra().gpu().n,
+			xt_posi: controllers[0].tail_extra().gpu().posi,
+			xt_leak: controllers[0].tail_extra().gpu().leak,
+			xt_gain: controllers[0].tail_extra().gpu().gain,
+			xt_twin_n: controllers[0].tail_extra().gpu().twin_n,
+			xt_src: controllers[0].tail_extra().gpu().src,
 		};
 
 		let rec_out = vec![0u32; total_records * out_words];
@@ -5408,6 +5472,7 @@ fn build_parity_fixture_variant(
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
+		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
 	)
 	.map_err(|e| format!("{e}"))?;
 	for _ in 0..(n_state * 4)
@@ -7300,6 +7365,7 @@ fn controller_plant_latch_parity_at(high_on: bool, sbpn: usize) -> Result<(usize
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
+		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -7496,6 +7562,7 @@ fn controller_plant_counter_parity_once() -> Result<(usize, usize, usize), Strin
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
+		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -7680,6 +7747,7 @@ fn controller_plant_bidir_parity_once() -> Result<(usize, usize, usize), String>
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
+		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8365,6 +8433,7 @@ fn controller_record_obs_pwm_parity_once() -> Result<(usize, usize, usize, bool)
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
+		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8524,6 +8593,7 @@ fn controller_record_att_est_parity_once() -> Result<(usize, usize, usize, bool)
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
+		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8678,6 +8748,7 @@ fn controller_record_vertical_obs_parity_once() -> Result<(usize, usize, usize, 
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
+		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -9080,7 +9151,8 @@ mod tests
 		// + 9 (ABI 78, CTRL-101): trk_n/ev/ar/rows/lead/per_ep/off/w0 + trk_crash_m = 234.
 		// + 2 (Amendment 2): trk_g5_cos / trk_g5_sin = 236.
 		// + 1 (CTRL-117, ABI 85): trk_att_lead = 237.
-		assert_eq!(mem::size_of::<RolloutParams>(), 237 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 17 (CTRL-131/132, ABI 86): xt_n, xt_posi, xt_leak, xt_gain, xt_twin_n, xt_src[12] = 254.
+		assert_eq!(mem::size_of::<RolloutParams>(), 254 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============

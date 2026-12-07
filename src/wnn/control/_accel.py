@@ -289,7 +289,12 @@ import os
 # track_trace_eps=None) — the rival scorer's opt-in per-step trace in the SAME TRACK_TRACE_ROW layout
 # (col 0 = 0; cols 16..19 = the cascade rival's held CTBR label, NaN motor-level; col 30 = its hover anchor);
 # the row-B cargo probe reads fixture keys track_trace_eps / track_att_ref (wnn.control_bench.scoring.rowb).
-EXPECTED_ABI = 85
+# ABI 86 (07/12/2026, Luiz, CTRL-131/132; default = ABI 85 bit-identical): WnnController /
+# dagger_train_batch_inplace gain `obs_pos_err_xy_i=None` (the leaky position-error integral's leak)
+# and `obs_outer_twins=[]` (outer twins' SOURCE indices) — the extra tail rows after the tracking rows
+# (controller/tail_extra.rs; feature_layout._tail_extra_block builds them: pos_err_xy_i_kw /
+# outer_twins_kw). Metal: FC_XTAIL(13), Params / TrainParams +17 words; needs the tracking rows.
+EXPECTED_ABI = 86
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

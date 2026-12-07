@@ -46,6 +46,7 @@ from typing import Optional
 import numpy as np
 
 from wnn.control._accel import AttitudeSim, WnnController, compute_reward, monotonicity_violations
+from wnn.control.feature_layout import outer_twins_kw, pos_err_xy_i_kw  # CTRL-131/132 (ABI 86)
 
 from .pid import AttitudePID, AttitudePIDConfig
 from .evaluator import ControllerSpec, NUM_FEATURES, random_connectivity, tilt_ref_err_kw, yaw_trim_err_kw, yaw_trim_err_p_kw, yaw_from_att_est_kw, delta_max_yaw_kw, delta_leak_yaw_kw, yaw_lead_kw, yaw_trim_ff_kw
@@ -512,6 +513,7 @@ def reward_gated_train(
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
 		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
 		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
+		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec),  # CTRL-131/132 (ABI 86)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		dhat_b=(list(spec.dhat_b) if spec.dhat_b is not None else None), dhat_l_gain=spec.dhat_l_gain, dhat_ff=getattr(spec, 'dhat_ff', False), dhat_ff_clamp=getattr(spec, 'dhat_ff_clamp', 0.30), dt=spec.dt, integral_leak=spec.integral_leak, integral_scale=spec.integral_scale, decouple_outputs=spec.decouple_outputs,
 		action_repeat=spec.action_repeat,

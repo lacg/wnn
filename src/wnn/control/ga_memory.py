@@ -36,6 +36,7 @@ from typing import Any, Callable, Optional
 import numpy as np
 
 from wnn.control._accel import WnnController
+from wnn.control.feature_layout import outer_twins_kw, pos_err_xy_i_kw  # CTRL-131/132 (ABI 86)
 from wnn.control import _accel as ra   # memory_* cell operators (Rust, counter RNG)
 
 from wnn.ram.strategies.connectivity.generic_strategies import GenericGAStrategy
@@ -181,6 +182,7 @@ def record_address_universe(
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
 		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
 		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
+		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec),  # CTRL-131/132 (ABI 86)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),
@@ -361,6 +363,7 @@ def build_controller_from_memory(genome: MemoryGenome, thresholds: list[float]) 
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
 		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
 		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
+		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec),  # CTRL-131/132 (ABI 86)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),

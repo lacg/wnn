@@ -148,7 +148,7 @@ fn gpu_with_sink(c: &WnnController, s1: &Stage1Cfg, steps: usize) -> (Vec<f64>, 
 
 /// CPU == GPU on the aggregate row (the ctrl100 policy) and on the tracking sink (f32 sums on
 /// the GPU: relative tolerance; crash flags and window counts equal).
-fn assert_track_parity(c: &WnnController, s1: &Stage1Cfg, steps: usize, what: &str) -> (Vec<f64>, Vec<f64>)
+pub(crate) fn assert_track_parity(c: &WnnController, s1: &Stage1Cfg, steps: usize, what: &str) -> (Vec<f64>, Vec<f64>)
 {
 	let (cr, cs) = cpu_with_sink(c, s1, steps);
 	assert_eq!(cs.len(), EPS * TRACK_SINK, "{what}: CPU sink");
