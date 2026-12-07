@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from enum import IntFlag
 from typing import TYPE_CHECKING
 
+from .outer_twins import OUTER_TWIN_GROUPS, OuterTwins, twin_name
+
 if TYPE_CHECKING:
 	from .evaluator import ControllerSpec
 
@@ -98,7 +100,11 @@ FAMILY: dict[str, AxisFamily] = {
 	# feed-forward a_ref also informs THRUST: the collective needs |a| for the 1/cos θ thrust.
 	"ev_x": _P, "ev_y": _R,                             # v_ref − v
 	"ar_x": _P | _T, "ar_y": _R | _T,                   # a_ref(t + 0.15 s)
+	# CTRL-131 (ABI 86): the leaky position-error integral — world frame like e_x (same CAVEAT).
+	"e_x_i": _P, "e_y_i": _R,
 }
+# CTRL-132 (ABI 86): an outer twin informs its source's axis (outer_twins.py).
+FAMILY.update({twin_name(f): FAMILY[f] for g in OUTER_TWIN_GROUPS.values() for f in g})
 
 
 # Features whose natural reference is 0 (errors, body rates, deviations, observers,
@@ -113,7 +119,8 @@ ZERO_REFERENCED: frozenset[str] = frozenset({
 	"rerr_x", "rerr_y", "rerr_z",
 	"abp_r", "abp_p",
 	"ev_x", "ev_y", "ar_x", "ar_y",
-})
+	"e_x_i", "e_y_i",
+}) | frozenset(twin_name(f) for g in OUTER_TWIN_GROUPS.values() for f in g)
 
 # CTRL-101 (ABI 78): the tracking-reference rows. On a hold-only flight they are CONSTANT
 # (ev = −v is not, but ar ≡ 0), so a calibration that never flew the reference would let
@@ -248,8 +255,35 @@ def _track_block(spec: "ControllerSpec") -> list[str]:
 	        + ["ar_x", "ar_y"] * bool(getattr(spec, "obs_acc_ref_xy", False)))
 
 
-_BLOCKS = (_base_block, _attitude_block, _actuator_block, _translation_block, _cascade_block,
-           _att_bias_block, _track_block)
+def _tail_extra_block(spec: "ControllerSpec") -> list[str]:
+	"""CTRL-131/132 (ABI 86) extra rows AFTER the tracking rows (controller/tail_extra.rs): the
+	leaky position-error integral, then the outer twins in the spec's order."""
+	twins = getattr(spec, "obs_outer_twins", None)
+	return (["e_x_i", "e_y_i"] * (getattr(spec, "obs_pos_err_xy_i", None) is not None)
+	        + ([twin_name(f) for f in OuterTwins.parse(twins).sources()] if twins else []))
+
+
+_CORE_BLOCKS = (_base_block, _attitude_block, _actuator_block, _translation_block, _cascade_block,
+                _att_bias_block, _track_block)
+_BLOCKS = _CORE_BLOCKS + (_tail_extra_block,)
+
+
+def pos_err_xy_i_kw(spec) -> "float | None":
+	"""CTRL-131: WnnController(obs_pos_err_xy_i=) — the integral's leak, None = off."""
+	v = getattr(spec, "obs_pos_err_xy_i", None)
+	return None if v is None else float(v)
+
+
+def outer_twins_kw(spec) -> list[int]:
+	"""CTRL-132: WnnController(obs_outer_twins=) — each twin's SOURCE index in the layout before
+	the extra block (Rust copies feats[source]); [] = off. Refuses a source the layout lacks."""
+	twins = getattr(spec, "obs_outer_twins", None)
+	if not twins:
+		return []
+	core = [n for block in _CORE_BLOCKS for n in block(spec)]
+	ot = OuterTwins.parse(twins)
+	ot.check_layout(core)
+	return [core.index(f) for f in ot.sources()]
 
 
 def feature_layout(spec: "ControllerSpec") -> tuple[FeatureDesc, ...]:
@@ -263,4 +297,4 @@ def feature_names(spec: "ControllerSpec") -> list[str]:
 
 __all__ = ["AxisFamily", "ALL_AXES", "BANK_FAMILIES", "FeatureDesc", "FAMILY", "ZERO_REFERENCED", "TRACK_REFERENCE_FEATURES",
            "YAW_ERROR_FEATURES", "YAW_RATE_FEATURES", "YAW_LEAD_FEATURES", "ROLL_PITCH_RATE_FEATURES", "AXIS_BITS", "AXES_ALL", "axes_mask", "axes_in", "cascade_columns",
-           "feature_layout", "feature_names"]
+           "feature_layout", "feature_names", "pos_err_xy_i_kw", "outer_twins_kw"]

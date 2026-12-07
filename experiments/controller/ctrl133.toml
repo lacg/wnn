@@ -1,0 +1,61 @@
+# CTRL-133 (#1 + #2) and CTRL-134 (#2 + #3) on TRPL2H5O, interleaved seed-major — the spec the ctrl133 waiter launches
+# when BOTH launch conditions PASS (CTRL-131 and CTRL-132 moved in the expected direction at n=3; mechanical rule in the
+# preregs, evaluated by python -m wnn.control_bench.scoring.launch_condition). Pre-approved by Luiz 07/12/2026 ~07:10 EST.
+# When only CTRL-132 passes, the waiter launches experiments/controller/ctrl134.toml (CTRL-134 alone); CTRL-133 needs both.
+# Paired vs TRPL2H5O sN, whole vector, no memory stage, ABI 86 behind a lineage determinism gate vs ABI 85.
+# The T-dist invariant is dropped here: the CTRL-134 arm sets it (fastmix 0.5:3.0:4.5), CTRL-133 keeps the parent's.
+
+[experiment]
+story = "CTRL-133"
+log_tag = "C133Q"
+prereg = ["docs/ctrl133_xyi_twins_prereg.md", "docs/ctrl134_twins_fastmix_prereg.md"]
+abi = 86
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16          # TRPL2H5O peak RSS 6.8-8.8 GB (C127Q); same budget as CTRL-127/130/131 next to the IDS worker
+est_hours = 3.5       # C130Q walls 3.5-3.9 h at 5000 steps on this box; no memory stage (-~0.5 h), more rows (+)
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5o"
+
+[lineage]
+parent_abi = 85
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site85"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2h5o/src"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5oit"
+registry_arm = "l2bnmp_mocap_trpl2h5oit"
+what = "CTRL-133 TRPL2H5OIT = TRPL2H5O + --obs-pos-err-xy-i 0.9995 + --obs-outer-twins (no memory stage): do the two levers that each moved in the expected direction add up (T=3.5 succ up / RMSExy down beyond either alone, hold flat)"
+add = [["--obs-pos-err-xy-i", "0.9995"], ["--obs-outer-twins", "gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7"]]
+replace = [["--skip-stages", "connections,bits,memory"]]
+
+[[arm]]
+id = "trpl2h5otf"
+registry_arm = "l2bnmp_mocap_trpl2h5otf"
+what = "CTRL-134 TRPL2H5OTF = TRPL2H5O + --obs-outer-twins + fastmix 0.5:3.0:4.5 (no memory stage): does the fast-period mix become useful once the attitude rows can see the extremes (interaction with CTRL-132)"
+add = [["--obs-outer-twins", "gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7"]]
+replace = [["--skip-stages", "connections,bits,memory"], ["--track-T-dist", "fastmix:0.5:3.0:4.5"], ["--track-T-range", "3.0", "20.0"]]   # T-range floor 3.5 -> 3.0 (fastmix LO must lie inside it), as CTRL-130
+allow_ec = ["track"]   # the episode config's track block carries t_dist and t_lo: exactly what the two flags set (CTRL-130)
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ",
+	"--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,pos=2:0.9,vel=2:2.5,ev=2:1.5,ar=2:6.5", "--skip-stages connections,bits,memory",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]

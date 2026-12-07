@@ -18,7 +18,7 @@ SITE="$BASE/site"
 DATA="$BASE/data"
 PY=/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python
 RUNS_LOG=/Users/lacg/wnn/logs/controller/ctrl48/runs.log
-IDS57_SUMMARY=/Volumes/20260401-WDBlack-SN850X-2TB/wnn10-wheels/gates/ids/summary.txt
+IDS57_SUMMARY=/Volumes/20260401-WDBlack-SN850X-2TB/src/wnn/10/wheels/gates/ids/summary.txt
 IDS57_PID=20730
 # Order: the doc's plan (§5), row B LAST so a row-B probe mismatch cannot block the MLP rows.
 ROWS=(l2bnmp_mocap_trl2_s1 l2bnmp_mocap_trl2_s2 l2bnmp_mocap_trl2_s3 l2bnmp_mocap_trl2_s4 l2bnmp_mocap_trl2_s5

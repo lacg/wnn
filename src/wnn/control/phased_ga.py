@@ -610,6 +610,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
                delta_leak_yaw: float | None = None,
                obs_yaw_lead: float | None = None,
                obs_vel_err_xy: bool = False, obs_acc_ref_xy: bool = False,
+               obs_pos_err_xy_i: float | None = None, obs_outer_twins: str | None = None,
                dt: float = 0.001,
                decouple_outputs: bool = False, bits_per_feature: int = 8,
                feature_balance_ratio: float = 0.0,
@@ -674,6 +675,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
 		delta_leak_yaw=delta_leak_yaw,
 		obs_yaw_lead=obs_yaw_lead,
 		obs_vel_err_xy=obs_vel_err_xy, obs_acc_ref_xy=obs_acc_ref_xy,  # ABI 78 (CTRL-101)
+		obs_pos_err_xy_i=obs_pos_err_xy_i, obs_outer_twins=obs_outer_twins,  # CTRL-131/132 (ABI 86)
 		dt=dt,
 		decouple_outputs=decouple_outputs,
 		feature_balance_ratio=feature_balance_ratio,
@@ -5065,7 +5067,19 @@ def track_token(args, ec) -> str:
 	if getattr(ec, "track", None) is None:
 		return ""
 	rows = "+".join(n for n, on in (("ev", getattr(args, "obs_vel_err_xy", False)), ("ar", getattr(args, "obs_acc_ref_xy", False))) if on)
-	return ec.track.provenance() + (f"+rows:{rows}" if rows else "+rows:none")
+	return ec.track.provenance() + (f"+rows:{rows}" if rows else "+rows:none") + _tail_extra_token(args)
+
+
+def _tail_extra_token(args) -> str:
+	"""CTRL-131/132 provenance: '+posi:LEAK' / '+twins:SPEC' — appended only when on, so every
+	ABI-85 token is byte-identical."""
+	tok = ""
+	if getattr(args, "obs_pos_err_xy_i", None) is not None:
+		tok += f"+posi:{float(args.obs_pos_err_xy_i):g}"
+	if getattr(args, "obs_outer_twins", None):
+		from wnn.control.outer_twins import OuterTwins
+		tok += f"+twins:{OuterTwins.parse(args.obs_outer_twins).token()}"
+	return tok
 
 
 def _add_pos_sensor_args(ap) -> None:

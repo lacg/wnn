@@ -3691,6 +3691,8 @@ pub fn dagger_train_inplace(
 	// +2 / +4 features at the very tail). false ⇒ off.
 	obs_vel_err_xy = false,
 	obs_acc_ref_xy = false,
+	obs_pos_err_xy_i = None,
+	obs_outer_twins = Vec::new(),
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn dagger_train_batch_inplace(
@@ -3782,6 +3784,9 @@ pub fn dagger_train_batch_inplace(
 	obs_yaw_lead: Option<f32>,
 	obs_vel_err_xy: bool,
 	obs_acc_ref_xy: bool,
+	// CTRL-131/132 (ABI 86): the extra tail rows (tail_extra.rs); None / empty ⇒ off.
+	obs_pos_err_xy_i: Option<f32>,
+	obs_outer_twins: Vec<u32>,
 ) -> PyResult<Vec<(Py<WnnController>, TrainStats)>>
 {
 	use rayon::prelude::*;
@@ -3891,6 +3896,7 @@ pub fn dagger_train_batch_inplace(
 					0.1, // est_ki
 					ctbr.clone(),
 					obs_att_bias_pred, yaw_integral_leak, obs_tilt_ref_err, obs_yaw_trim_err, obs_yaw_trim_err_p, obs_yaw_from_att_est, delta_max_yaw, yaw_trim_ff, delta_leak_yaw, obs_yaw_lead, obs_vel_err_xy, obs_acc_ref_xy,
+					obs_pos_err_xy_i, obs_outer_twins.clone(),
 				)?;
 				controller
 					.set_target_levels_core(target_levels)

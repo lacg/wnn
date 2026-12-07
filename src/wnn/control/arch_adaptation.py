@@ -30,6 +30,7 @@ from typing import Any, Callable, Optional
 import numpy as np
 
 from .evaluator import ControllerSpec, arch_shape_from_spec, tilt_ref_err_kw, yaw_trim_err_kw, yaw_trim_err_p_kw, yaw_from_att_est_kw, delta_max_yaw_kw, delta_leak_yaw_kw, yaw_lead_kw, yaw_trim_ff_kw
+from wnn.control.feature_layout import outer_twins_kw, pos_err_xy_i_kw  # CTRL-131/132 (ABI 86)
 from .arch_strategy import default_controller_arch_config, _random_arch_genome
 from .recurrent_genome import RecurrentArchGenome, RecurrentArchShape, RecurrentArchConfig
 
@@ -87,6 +88,7 @@ def record_input_entropy(spec: ControllerSpec, thresholds: list, state_connectio
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
 		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
 		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
+		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec),  # CTRL-131/132 (ABI 86)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 	)
 	# axonogenesis getters (last_state_layer_input / last_output_layer_input) are live

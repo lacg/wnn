@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))   # experiments/controller/ctrl88 -> the repo
 ACC = os.path.join(REPO, "src", "wnn", "ram", "strategies", "accelerator")
 PY = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python"
-TARGET = "/Volumes/20260401-WDBlack-SN850X-2TB/cargo-target-ctrl88"
+TARGET = "/Volumes/20260401-WDBlack-SN850X-2TB/build/cargo/ctrl88"
 OUT = "/Users/lacg/wnn/logs/controller/ctrl88"   # its outputs stay in the story OUTPUT dir (WNN-7)
 LOG, JSON, TABLE, FROZEN = (os.path.join(OUT, n) for n in ("val_grid.log", "val_grid.json", "val_table.txt", "frozen.json"))
 SHIPPED = dict(td=0.20, q_att=100.0, q_rate=0.5, l=0.02)

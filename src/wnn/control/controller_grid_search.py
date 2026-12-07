@@ -214,6 +214,8 @@ class ControllerGridSearch(GenericGridSearch):
 			obs_yaw_lead=yaw_lead_tau_from_args(args),  # ABI 64 (CTRL-80)
 			obs_vel_err_xy=bool(getattr(args, "obs_vel_err_xy", False)),  # ABI 78 (CTRL-101)
 			obs_acc_ref_xy=bool(getattr(args, "obs_acc_ref_xy", False)),  # ABI 78 (CTRL-101)
+			obs_pos_err_xy_i=getattr(args, "obs_pos_err_xy_i", None),  # CTRL-131 (ABI 86)
+			obs_outer_twins=getattr(args, "obs_outer_twins", None),  # CTRL-132 (ABI 86)
 			yaw_trim_ff=bool(getattr(args, "yaw_trim_ff", False)),  # ABI 58
 			decouple_outputs=args.decouple_outputs,
 			bits_per_feature=args.bits_per_feature,
