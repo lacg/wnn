@@ -29,6 +29,7 @@ id = "trpl2h5of"
 registry_arm = "l2bnmp_mocap_trpl2h5of"
 what = "CTRL-130 TRPL2H5OF = TRPL2H5O + --track-T-dist fastmix:0.5:3.0:4.5: do more and faster fast-figure training episodes close the T=3.5 gap to MPCOF (T=3.5 succ up / RMSExy down, hold flat)"
 replace = [["--track-T-dist", "fastmix:0.5:3.0:4.5"], ["--track-T-range", "3.0", "20.0"]]   # T-range floor 3.5 -> 3.0 (fastmix LO must lie inside it)
+allow_ec = ["track"]   # the episode config's track block carries t_dist and t_lo: exactly what the two flags set
 
 
 [invariants]
