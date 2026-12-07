@@ -296,7 +296,7 @@ All from `/Users/lacg/wnn`, venv `V=/Volumes/20260401-WDBlack-SN850X-2TB/wnn/ven
 4. **Install the ABI-84 controller wheel** (controller only, swap-free; the IDS worker wheel is untouched). The ABI-83
    copy the lineage gate needs is already saved in `$S/site83` (copied before this step).
    ```bash
-   W=/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-wheels/ram_controller-2026.212.37-cp311-abi3-macosx_11_0_arm64.whl
+   W=/Volumes/20260401-WDBlack-SN850X-2TB/src/ctrl/114/wheels/ram_controller-2026.212.37-cp311-abi3-macosx_11_0_arm64.whl
    shasum -a 256 $W        # c4c7122c5a69f053bd37d1b6892891bcbec397d501118a44e6cacb48cbdede36
    $V/bin/pip install --no-deps --force-reinstall $W
    (cd /tmp && PYTHONPATH=/Users/lacg/wnn/src $V/bin/python -c "import ram_controller as c, wnn.control._accel as f; print(c.ABI_VERSION, f.EXPECTED_ABI)")   # 84 84

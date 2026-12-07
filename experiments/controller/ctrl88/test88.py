@@ -15,7 +15,7 @@ import grid88 as G
 
 CELLS = ("all", "nom", "wear30", "mass25", "lag30", "lag10", "noise2", "wear25", "wear40", "mass35", "lag40", "noise3",
          "pay25", "pay50", "drop20")
-FIXROOT = "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl88/test_fixtures"
+FIXROOT = "/Volumes/20260401-WDBlack-SN850X-2TB/src/ctrl/88/test_fixtures"
 CACHE = "/Users/lacg/wnn/logs/controller/ctrl83/data"
 RX = re.compile(r"^\[(ctrl88-test-(?:untuned|tuned))\] (\{.*\})$")
 

@@ -10,7 +10,7 @@ never paused or stopped for this landing.
 `--expert-drives` raw-pwm fix), sorted (largest-first) sub-batch packing, and the `--rg-easy-tilt-deg` /
 `--rg-full-tilt-deg` flags (defaults 8/30, so no run changes until an arm sets them). Audit:
 `docs/ctrl17_stage2_trainer_audit.md`). Wheel staged at
-`/Volumes/20260401-WDBlack-SN850X-2TB/cargo-target-stage2/wheels/ram_controller-2026.212.37-cp311-abi3-macosx_11_0_arm64.whl`
+`/Volumes/20260401-WDBlack-SN850X-2TB/src/ctrl/17/stage2-wheel/ram_controller-2026.212.37-cp311-abi3-macosx_11_0_arm64.whl`
 sha256 `5407561d291e1e29ad5b6b5ad1894c82c41d1042eea182bd97ef6800763af5f8` (this supersedes a65ae29a).
 The merge-tree dry run was clean against b03be615.
 

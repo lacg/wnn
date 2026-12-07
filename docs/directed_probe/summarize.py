@@ -3,7 +3,7 @@ import json, sys
 from math import comb
 import numpy as np
 
-OUT = "/Volumes/20260401-WDBlack-SN850X-2TB/dm-probe/wnn/logs/ids/directed_probe"
+OUT = "/Volumes/20260401-WDBlack-SN850X-2TB/src/ids/directed-probe/wnn/logs/ids/directed_probe"
 ARMS = ("directed", "random", "noanchor")
 rows = [json.loads(l) for l in open(f"{OUT}/children.jsonl")]
 flows = sorted({r["flow"] for r in rows})

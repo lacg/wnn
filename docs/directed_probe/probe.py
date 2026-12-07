@@ -18,7 +18,7 @@ usage: probe.py [smoke]
 """
 import os, sys, json, time, dataclasses, sqlite3, gc
 os.environ.setdefault("RAYON_NUM_THREADS", "8")
-SCRATCH = "/Volumes/20260401-WDBlack-SN850X-2TB/dm-probe"
+SCRATCH = "/Volumes/20260401-WDBlack-SN850X-2TB/src/ids/directed-probe"
 OUT = f"{SCRATCH}/wnn/logs/ids/directed_probe"
 sys.path.insert(0, "/Users/lacg/wnn/scripts")
 import numpy as np
