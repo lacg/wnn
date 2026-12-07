@@ -348,3 +348,35 @@ need its own derivation on 46 M TRAIN; that is a separate prereg.
 | D10 | comparators | compute RF/XGB raw + thermo64-cut-E, 5 seeds, VAL-calibrated | the existing JSONs are single-seed at threshold 0.5 |
 | D11 | code | range rule + `strata_x1` registration, Python, swap at a genuine idle | exact-value rules cannot express continuous cells |
 | D12 | idle vs early swap | queue all 6 hosts now; swap at the first genuine idle | "I don't want to have ids idle"; Luiz can open an earlier window |
+
+## Record (06/12/2026 23:10 EST): hosts posted; code branch ready, not deployed
+
+**Hosts posted** with `scripts/ids95_queue_hosts.py --post`. Each was verified after creation: 2 experiments, status
+queued, stored params equal to the body. FIFO, behind IDS-94 (7733-7740):
+
+| flow | name |
+|---|---|
+| 7741 | IDS95-E-ciciot-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rktrain-nb02-fixb80-encoff-cutE-r20421 |
+| 7742 | IDS95-E-ciciot-…-r20422 |
+| 7743 | IDS95-E-ciciot-…-r20423 |
+| 7744 | IDS95-E-cicids-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rktrain-nb02-fixb80-encoff-cutE-r20421 |
+| 7745 | IDS95-E-cicids-…-r20422 |
+| 7746 | IDS95-E-cicids-…-r20423 |
+
+**§6 code: branch `ids95-range-strata`, commit 356c2ccd, worktree `.claude/worktrees/ids95-range-strata`. NOT
+deployed.**
+- `GraftRangeRule` (half-open interval unions) is in `graft_strata_map.py`, and `strata_x1` is added to
+  `STRATA_MAPS`. There is no `KNOWN_PARAMS` change, no wheel change and no ABI bump.
+- **Tests:** the new `tests/test_ids95_range_strata.py` plus the graft unit, flag-off, e2e and IDS-89 suites, 89
+  passed on the branch.
+- **Check C on unswt TRAIN, PASS.** `strata_t1` written as ranges selects identical rows (S 33,009 / T 78,859 /
+  U 16,346) and gives identical full-TRAIN pools (the IDS-87b pins) and per-fold pools (5 fold-outs)
+  (`logs/ids/ids95/check_c_range_equivalence.txt`).
+- **Flag-off identity on the branch, TRAIN-only dry runs, PASS.**
+  - unswt G-id (7600 vs stored 7656): every pick and the whole candidate table are identical.
+  - unswr GW identity (r20423 vs stored 7671): every pick identical, the pool pins match
+    (`logs/ids/ids95/branch_Gid_7600.txt`, `branch_GW_7671.txt`).
+- **Deploy** needs a genuine worker idle (§6), and the 6 hosts keep the worker busy until about 10-11/12. No
+  automatic swap waiter is armed. The swap is Luiz's call: either at that idle, or earlier if he opens a window by
+  holding the not-yet-started cicids hosts (§4).
+- **No graft flow is queued**, and none will be before the swap and the §2.2 derivation.
