@@ -36,7 +36,7 @@ expectations: T=3.5 succ up / RMSExy down, T=5.5 and T=15 no worse, hold flat) i
 - C2 T=3.5 track succ: Δ > 0 on at least 2 of the 3 seeds
 - C3 T=3.5 track RMSExy: mean Δ <= 0
 - C4 T=5.5 and T=15 track succ: mean Δ >= −1.0 point each
-- C5 hold all-in 10 s err: mean Δ <= +0.05 deg
+- C5 hold all-in 10 s err: mean Δ <= +0.10 deg (Amendment 1, see below)
 - C6 hold all-in fails: total Δ over s1-s3 <= +5 (of 10500)
 
 A missing cache is a FAIL (nothing launches on missing data). The waiter (`logs/controller/ctrl133/waiter.sh`) runs the
@@ -49,3 +49,8 @@ was adopted) this rule FAILS C5 by 0.002 deg (+0.0524) and passes C1-C4 and C6 �
 
 The interaction ("the mix helps once the rows see the extremes") needs CTRL-134 to beat CTRL-132 alone on the same
 seeds; beating only TRPL2H5O is reported as the twins' effect, not an interaction. Not an MPCOF-gap closure at n=3.
+
+
+## Amendment 1 (07/12/2026 ~08:05 EST, before any CTRL-131/132 result exists)
+
+C5 loosened from +0.05 to +0.10 deg by Luiz ("agree", to the recommendation "loosen C5 to +0.10°"): the +0.05 rule failed the adopted base CTRL-128 (+0.0524). At +0.10 CTRL-128 passes C1-C6; the negative arms seen so far (CTRL-129 b10, CTRL-130 at n=2) still fail C4. No other condition changed. C131Q has not started; no CTRL-131/132 cache exists at amendment time.

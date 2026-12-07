@@ -10,7 +10,7 @@ The conditions (docs/ctrl133_*_prereg.md, docs/ctrl134_*_prereg.md), Δ = arm �
   C2  T=3.5 succ: Δ > 0 on at least 2 of the 3 seeds
   C3  T=3.5 RMSExy: mean Δ <= 0
   C4  T=5.5 and T=15 succ: mean Δ >= −1.0 point each (the preregs' "no worse")
-  C5  hold all-in err: mean Δ <= +0.05 deg
+  C5  hold all-in err: mean Δ <= +0.10 deg
   C6  hold all-in fails: total Δ over the seeds <= +5 (of 10500)
 PASS = every condition holds and every cache is present; a missing cache is a FAIL (nothing launches on missing data).
 
@@ -26,7 +26,7 @@ from wnn.control_bench.paths import BenchPaths
 
 POS = "+pos-mocap-087307d6"
 SUCC_TOL_PP = 1.0
-HOLD_ERR_TOL_DEG = 0.05
+HOLD_ERR_TOL_DEG = 0.10
 HOLD_FAILS_TOL = 5
 
 
@@ -69,7 +69,7 @@ def conditions(d: dict) -> list:
 		("C3 T=3.5 RMSExy mean d <= 0", mean(d["rmse3.5"]) <= 0, f"mean {mean(d['rmse3.5']):+.4f} m {fmt(d['rmse3.5'])}"),
 		("C4 T=5.5 / T=15 succ mean d >= -1 pp", min(mean(d["succ5.5"]), mean(d["succ15"])) >= -SUCC_TOL_PP,
 		 f"T=5.5 {mean(d['succ5.5']):+.2f} pp, T=15 {mean(d['succ15']):+.2f} pp"),
-		("C5 hold err mean d <= +0.05 deg", mean(d["err"]) <= HOLD_ERR_TOL_DEG, f"mean {mean(d['err']):+.4f} deg {fmt(d['err'])}"),
+		("C5 hold err mean d <= +0.10 deg", mean(d["err"]) <= HOLD_ERR_TOL_DEG, f"mean {mean(d['err']):+.4f} deg {fmt(d['err'])}"),
 		("C6 hold fails total d <= +5", sum(d["fails"]) <= HOLD_FAILS_TOL, f"total {sum(d['fails']):+d} {d['fails']}"),
 	]
 
