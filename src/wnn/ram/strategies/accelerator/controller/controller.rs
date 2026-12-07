@@ -2258,6 +2258,53 @@ impl WnnController
 		self.track_obs
 	}
 
+	/// CTRL-131/132 (ABI 86): append the extra tail rows AFTER the tracking rows — the leaky
+	/// position-error integral [e_x_i, e_y_i] (`posi_leak`) and the outer twins (`twins` = source
+	/// row indices), `thresholds` their thermometer rows. Refused without the tracking rows: the
+	/// Metal kernels count the block into the tracking tail (trk_n, FC_TRACK), so a hold-only
+	/// controller would mis-anchor every tail-relative row. That limit is RAISED in
+	/// docs/ctrl131_pos_err_xy_i_prereg.md (Rule 6b), not a permanent answer. Must follow
+	/// enable_track_obs (the LAST layout-changing enable before it).
+	pub(crate) fn enable_tail_extra(&mut self, posi_leak: Option<f32>, twins: Vec<u32>, thresholds: Vec<f32>) -> Result<(), String>
+	{
+		let t = crate::tail_extra::TailExtra::new(posi_leak, twins, self.num_features)?;
+		if !t.any()
+		{
+			return if thresholds.is_empty() { Ok(()) } else { Err("tail extra: thresholds given with every row off".into()) };
+		}
+		self.check_tail_extra_needs(&t)?;
+		if thresholds.len() != t.count() * self.bits_per_feature
+		{
+			return Err(format!("tail extra: need {} thermometer thresholds ({} rows × {} bits), got {}",
+				t.count() * self.bits_per_feature, t.count(), self.bits_per_feature, thresholds.len()));
+		}
+		self.thresholds.extend_from_slice(&thresholds);
+		self.num_features += t.count();
+		self.last_feature_vector = vec![0.0f32; self.num_features];
+		self.tail_extra = t;
+		Ok(())
+	}
+
+	fn check_tail_extra_needs(&self, t: &crate::tail_extra::TailExtra) -> Result<(), String>
+	{
+		if !self.track_obs.any()
+		{
+			return Err("obs_pos_err_xy_i / obs_outer_twins need the tracking rows (obs_vel_err_xy or obs_acc_ref_xy): \
+			            the GPU kernels count the block into the tracking tail".into());
+		}
+		if t.posi().is_some() && !self.obs_pos_err_xy
+		{
+			return Err("obs_pos_err_xy_i needs obs_pos_err_xy (it integrates e_x / e_y)".into());
+		}
+		Ok(())
+	}
+
+	/// CTRL-131/132: the extra tail rows (the GPU hosts' view).
+	pub(crate) fn tail_extra(&self) -> &crate::tail_extra::TailExtra
+	{
+		&self.tail_extra
+	}
+
 	/// CTRL-101: the reference observation the NEXT step() addresses on (ReplayObs.ref_obs).
 	pub fn ref_obs(&self) -> [f32; 4]
 	{
@@ -3586,6 +3633,7 @@ impl WnnController
 			vote_tally: None,
 			att_bias: None,
 			track_obs: crate::track_obs::TrackObs::OFF,
+			tail_extra: crate::tail_extra::TailExtra::default(),
 			ref_obs: [0.0f32; 4],
 			tilt_ref_err: None,
 			yaw_trim_err: None,
@@ -4585,6 +4633,9 @@ pub struct WnnController
 	// the layout's VERY tail (after the att-bias block), [ev_x, ev_y] then [ar_x, ar_y].
 	// ref_obs holds this step's [ev_x, ev_y, ar_x, ar_y] (set_reference_obs). Off ⇒ no rows.
 	track_obs: crate::track_obs::TrackObs,
+	// CTRL-131/132 (ABI 86, --obs-pos-err-xy-i / --obs-outer-twins): the extra rows AFTER the
+	// tracking rows (tail_extra.rs). Off ⇒ no rows, no state.
+	tail_extra: crate::tail_extra::TailExtra,
 	ref_obs: [f32; 4],
 	// L1 of block 10 (ABI 51, --obs-tilt-ref-err): measure roll_err / pitch_err
 	// against the position loop's tilt reference, bias-corrected (tilt_ref_err.rs).
@@ -4827,6 +4878,8 @@ impl WnnController
 		obs_yaw_lead = None,
 		obs_vel_err_xy = false,
 		obs_acc_ref_xy = false,
+		obs_pos_err_xy_i = None,
+		obs_outer_twins = Vec::new(),
 	))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn new(
@@ -4905,9 +4958,25 @@ impl WnnController
 		// [ev_x, ev_y] / [ar_x, ar_y] at the layout's VERY tail (track_obs.rs). false ⇒ off.
 		obs_vel_err_xy: bool,
 		obs_acc_ref_xy: bool,
+		// CTRL-131 (ABI 86, --obs-pos-err-xy-i): the leak of the student's leaky position-error
+		// integral [e_x_i, e_y_i], after the tracking rows (tail_extra.rs). None ⇒ off.
+		obs_pos_err_xy_i: Option<f32>,
+		// CTRL-132 (ABI 86, --obs-outer-twins): the source row index of every outer twin, after
+		// the integral pair. Empty ⇒ off.
+		obs_outer_twins: Vec<u32>,
 	) -> PyResult<Self>
 	{
 		let mut thresholds = thresholds;
+		// CTRL-131/132: the extra rows are the VERY tail (after the tracking rows).
+		let n_xt = (2 * obs_pos_err_xy_i.is_some() as usize + obs_outer_twins.len()) * bits_per_feature;
+		if thresholds.len() < n_xt
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err(format!(
+				"thresholds length {} is shorter than the extra tail rows' {n_xt}",
+				thresholds.len()
+			)));
+		}
+		let xt_thresholds = thresholds.split_off(thresholds.len() - n_xt);
 		// CTRL-101: the tracking rows are the VERY tail (after the att-bias block).
 		let n_trk = crate::track_obs::TrackObs::new(obs_vel_err_xy, obs_acc_ref_xy).count() * bits_per_feature;
 		if thresholds.len() < n_trk
@@ -5055,7 +5124,23 @@ impl WnnController
 		}
 		// CTRL-101: LAST (its rows are the tail; its refusals read tilt_ref_err).
 		c.enable_track_obs(obs_vel_err_xy, obs_acc_ref_xy, trk_thresholds).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		// CTRL-131/132: after the tracking rows (the block's refusals read them).
+		c.enable_tail_extra(obs_pos_err_xy_i, obs_outer_twins, xt_thresholds).map_err(pyo3::exceptions::PyValueError::new_err)?;
 		Ok(c)
+	}
+
+	/// CTRL-131 (ABI 86): the --obs-pos-err-xy-i leak (None when off).
+	#[getter]
+	pub fn obs_pos_err_xy_i(&self) -> Option<f32>
+	{
+		self.tail_extra.posi().map(|(l, _)| l)
+	}
+
+	/// CTRL-132 (ABI 86): the --obs-outer-twins source rows (empty when off).
+	#[getter]
+	pub fn obs_outer_twins(&self) -> Vec<u32>
+	{
+		self.tail_extra.twins().to_vec()
 	}
 
 	/// CTRL-101 (ABI 78): the --obs-vel-err-xy row pair is on.
@@ -5425,6 +5510,7 @@ impl WnnController
 		{
 			*v = 0.0;
 		}
+		self.tail_extra.reset(); // CTRL-131: the position-error integral is per-episode state
 		// Yaw-anchored ⇒ seed heading to the episode's true initial yaw (absolute
 		// reference for the obs_yaw_err channel). Un-anchored ⇒ legacy 0.0 seed.
 		self.yaw_heading = if self.obs_yaw_err || self.obs_yaw_err_i
@@ -7418,6 +7504,7 @@ impl WnnController
 		self.append_cascade_features(&mut feats, gyro, cas_early);
 		self.append_att_bias_features(&mut feats, abp_early);
 		self.track_obs.append(&mut feats, self.ref_obs);
+		self.tail_extra.append(&mut feats, [self.horiz_obs[0], self.horiz_obs[1]]);
 		self.last_feature_vector.clone_from(&feats);
 		feats
 	}

@@ -39,7 +39,7 @@ constant uint MAX_RING_FLOATS = 168u;
 // whole-batch-zeros / 0-viable stall). The host now also guards sn>MAX → CPU fallback.
 #define MAX_STATE_NEURONS 64
 #define MAX_WINDOW 8
-#define MAX_INTEGRALS 5 // tilt_i + 3×peraxis_i + yaw_err_i
+#define MAX_INTEGRALS 7 // tilt_i + 3×peraxis_i + yaw_err_i + 2 × xt pos-I (CTRL-131, slots 5/6)
 #define MAX_ROTORS 8		// overactuated Phase 1 (octo-X is the widest preset)
 // Thread-local PID state slots. The legacy single loop uses [0..3); the firmware
 // cascade uses all 23 (layout documented at pidfw_pid).
@@ -145,6 +145,14 @@ constant bool PSENS = is_function_constant_defined(FC_POS_SENSOR) ? FC_POS_SENSO
 // leaves it undefined ⇒ false ⇒ every TRK expression folds to its ABI-76 text.
 constant bool FC_TRACK [[function_constant(12)]];
 constant bool TRK = is_function_constant_defined(FC_TRACK) ? FC_TRACK : false;
+
+// CTRL-131/132 (ABI 86): the extra tail rows AFTER the tracking rows (tail_extra.rs) — the
+// leaky position-error integral [e_x_i, e_y_i] and the outer twins. Their count is inside
+// trk_n, so every tail-relative slot is unchanged; xt_apply writes them at the END of
+// derive_features. Set ONLY for a dispatch that carries them (it needs FC_TRACK); every other
+// pipeline leaves it undefined ⇒ false ⇒ every XT expression folds away (the ABI-85 text).
+constant bool FC_XTAIL [[function_constant(13)]];
+constant bool XT = is_function_constant_defined(FC_XTAIL) ? FC_XTAIL : false;
 
 // One rotor of the geometry buffer — 48 B, all-float, mirrors the Rust-side
 // RotorGpu upload. k_thrust is the EFFECTIVE coefficient (nominal x per-rotor
@@ -465,6 +473,16 @@ struct Params
 	// CTRL-117 (ABI 85), appended in lockstep with RolloutParams, FC_TRACK only: the rows past
 	// row k the G5 reference's feed-forward reads — trk_lead (`led`, ABI 84) or 0 (`now`).
 	uint trk_att_lead;
+	// CTRL-131/132 (ABI 86), appended in lockstep with the Rust twin, read only under
+	// FC_XTAIL(13): the extra tail rows (tail_extra.rs) — their count (inside trk_n: the block
+	// sits after the tracking rows), the position-error integral (on, leak, 1 − leak) and the
+	// outer twins (count, source slots).
+	uint xt_n;
+	uint xt_posi;
+	float xt_leak;
+	float xt_gain;
+	uint xt_twin_n;
+	uint xt_src[12];
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -1274,6 +1292,17 @@ struct FwdParams
 	uint trk_ev;
 	uint trk_ar;
 	float trk_evx, trk_evy, trk_arx, trk_ary;
+	// CTRL-131/132 (ABI 86), assigned after the positional
+	// initializer at every site under `if (XT)`, read only under
+	// FC_XTAIL(13): the extra tail rows (tail_extra.rs) — their count (inside trk_n: the block
+	// sits after the tracking rows), the position-error integral (on, leak, 1 − leak) and the
+	// outer twins (count, source slots).
+	uint xt_n;
+	uint xt_posi;
+	float xt_leak;
+	float xt_gain;
+	uint xt_twin_n;
+	uint xt_src[12];
 };
 
 // ABI 61: deterministic f32 atan2 from IEEE basic ops — BIT-IDENTICAL twin of
@@ -1361,6 +1390,31 @@ inline float yaw_lead_value(float yaw_err, float gyro_z, float tau)
 // or forwarding the state layer — the exact twin of controller.rs
 // compute_features() being "called exactly once per timestep". MUST mirror it.
 // =============================================================================
+// CTRL-131/132 (ABI 86): the extra tail rows — BIT-IDENTICAL twin of tail_extra.rs
+// TailExtra::append (same expressions, same order, strict FP): the leaky position-error
+// integral I ← leak·I + (1 − leak)·e (integ[5], integ[6]; reset per episode with integ[]),
+// then each outer twin copies its source slot. Called at the end of derive_features (every
+// physical step, holds included — the CPU compute_features cadence).
+inline void xt_apply(thread float *sensors, thread const FwdParams &P, thread float *integ)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	uint fi = P.num_features - P.xt_n;
+	if (P.xt_posi != 0u)
+	{
+		float ax = P.xt_leak * integ[5];
+		float bx = P.xt_gain * P.horiz_err_x;
+		integ[5] = ax + bx;
+		float ay = P.xt_leak * integ[6];
+		float by = P.xt_gain * P.horiz_err_y;
+		integ[6] = ay + by;
+		sensors[fi++] = integ[5];
+		sensors[fi++] = integ[6];
+	}
+	for (uint j = 0u; j < P.xt_twin_n && j < 12u; j++)
+		sensors[fi++] = sensors[P.xt_src[j]];
+}
+
 inline void derive_features(
 		thread float *sensors, // [num_features]; [0..NUM_FEATURES) prefilled by caller
 		thread const FwdParams &P,
@@ -1507,6 +1561,9 @@ inline void derive_features(
 			sensors[fi++] = P.horiz_vy;
 		}
 	}
+	// CTRL-131/132 (ABI 86): the extra tail rows, LAST — every source slot is final here.
+	if (XT && P.xt_n != 0u)
+		xt_apply(sensors, P, integ);
 }
 
 // L1 of block 10 (ABI 51, --obs-tilt-ref-err): the targets derive_features measures
@@ -1974,7 +2031,7 @@ kernel void controller_rollout(
 	uint pushes = 0u; // frame-stride tick source (twin of controller.rs frame_pushes)
 	// H2 per-thread (per-episode) state: leaky-integral accumulators + gyro-z
 	// dead-reckoned yaw heading. Zeroed at thread start = reset() at episode start.
-	float integ[MAX_INTEGRALS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+	float integ[MAX_INTEGRALS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 	// Yaw-anchored ⇒ seed heading to the episode's true initial yaw from q0 (in-shader,
 	// GPU-derived, mirrors controller.rs yaw_from_quat). Else legacy 0.0 (dead-reckon).
 	float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u) ? yaw_from_quat(q) : 0.0f;
@@ -2216,6 +2273,17 @@ kernel void controller_rollout(
 								 P.integral_leak, P.integral_scale, P.target0, P.target1, P.target2, P.dt,
 								 P.memory_mode, P.output_decode};
 	F.yaw_integral_leak = P.yaw_integral_leak; // ARM 3
+	// CTRL-131/132 (ABI 86): the extra tail rows' parameters (FC_XTAIL only).
+	if (XT)
+	{
+		F.xt_n = P.xt_n;
+		F.xt_posi = P.xt_posi;
+		F.xt_leak = P.xt_leak;
+		F.xt_gain = P.xt_gain;
+		F.xt_twin_n = P.xt_twin_n;
+		for (uint j = 0u; j < 12u; j++)
+			F.xt_src[j] = P.xt_src[j];
+	}
 	if (YTP) // L2y' (ABI 52): the cascade residual's last slot is cresid_z
 	{
 		F.ytp_kappa = P.ytp_kappa;
@@ -3392,6 +3460,16 @@ struct TrainParams
 	uint trk_ev;
 	uint trk_ar;
 	uint trk_ref_off;
+	// CTRL-131/132 (ABI 86), appended in lockstep with the Rust twin, read only under
+	// FC_XTAIL(13): the extra tail rows (tail_extra.rs) — their count (inside trk_n: the block
+	// sits after the tracking rows), the position-error integral (on, leak, 1 − leak) and the
+	// outer twins (count, source slots).
+	uint xt_n;
+	uint xt_posi;
+	float xt_leak;
+	float xt_gain;
+	uint xt_twin_n;
+	uint xt_src[12];
 };
 
 // Mirror of WnnController::output_decode_target (controller.rs): map a per-motor
@@ -3544,6 +3622,17 @@ kernel void controller_train(
 								 P.integral_leak, P.integral_scale, P.target0, P.target1, P.target2, P.dt,
 								 P.memory_mode, P.output_decode};
 	F.yaw_integral_leak = P.yaw_integral_leak; // ARM 3
+	// CTRL-131/132 (ABI 86): the extra tail rows' parameters (FC_XTAIL only).
+	if (XT)
+	{
+		F.xt_n = P.xt_n;
+		F.xt_posi = P.xt_posi;
+		F.xt_leak = P.xt_leak;
+		F.xt_gain = P.xt_gain;
+		F.xt_twin_n = P.xt_twin_n;
+		for (uint j = 0u; j < 12u; j++)
+			F.xt_src[j] = P.xt_src[j];
+	}
 	if (YTP) // L2y' (ABI 52): the cascade residual's last slot is cresid_z
 	{
 		F.ytp_kappa = P.ytp_kappa;
@@ -3793,6 +3882,17 @@ kernel void controller_record(
 								 P.integral_leak, P.integral_scale, P.target0, P.target1, P.target2, P.dt,
 								 P.memory_mode, P.output_decode};
 	F.yaw_integral_leak = P.yaw_integral_leak; // ARM 3
+	// CTRL-131/132 (ABI 86): the extra tail rows' parameters (FC_XTAIL only).
+	if (XT)
+	{
+		F.xt_n = P.xt_n;
+		F.xt_posi = P.xt_posi;
+		F.xt_leak = P.xt_leak;
+		F.xt_gain = P.xt_gain;
+		F.xt_twin_n = P.xt_twin_n;
+		for (uint j = 0u; j < 12u; j++)
+			F.xt_src[j] = P.xt_src[j];
+	}
 	if (YTP) // L2y' (ABI 52): the cascade residual's last slot is cresid_z
 	{
 		F.ytp_kappa = P.ytp_kappa;

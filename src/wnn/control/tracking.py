@@ -63,6 +63,15 @@ def add_track_args(ap) -> None:
 	g.add_argument("--track-test", default=None, metavar="fig8:T1,T2,..",
 	               help="the TEST read's figure periods (s), e.g. fig8:15,5.5,3.5 (logs/controller/ctrl101/track.py).")
 	g.add_argument("--track-laps", type=float, default=4.0, help="TEST: laps after the ramp (window (t_r, t_r + laps·T]).")
+	g.add_argument("--obs-pos-err-xy-i", type=float, default=None, metavar="LEAK",
+	               help="CTRL-131 (controller ABI 86): student inputs e_x_i, e_y_i = the leaky, normalised integral of its "
+	                    "own position error, I <- LEAK*I + (1-LEAK)*e per physical step (an EMA of e, metres; "
+	                    "time constant dt/(1-LEAK)), 2 rows after the tracking rows. Needs --track and the tracking rows.")
+	g.add_argument("--obs-outer-twins", default=None, metavar="GROUP=C:B,..",
+	               help="CTRL-132 (controller ABI 86): an outer-range TWIN of each row of the named groups (gyro = gyro_x/y, "
+	                    "att = roll/pitch_err, atti = roll/pitch_i, acc = acc_x/y, vz) — the same raw value with a fixed "
+	                    "ladder past the source's outer cut C out to B (wnn/control/outer_twins.py); the source rows keep "
+	                    "every cut. Rows after the integral pair. Needs --track and the tracking rows.")
 	g.add_argument("--track-input-range", default=None, metavar="ar=C:B,ev=C:B",
 	               help="CTRL-107 lever 1: the tracking rows named (ar = ar_x/ar_y, ev = ev_x/ev_y) take a FIXED "
 	                    "log-uniform ladder, cuts +-C*r^k (k < bits_per_feature/2, r = (B/C)^(2/bits_per_feature)), "
@@ -92,6 +101,7 @@ def resolve_track_args(args) -> None:
 	if getattr(args, "track_test", None):
 		parse_track_test(args.track_test)
 	_resolve_track_input_range(args)
+	_resolve_tail_extra(args)
 	if not on and getattr(args, "track_T_dist", "loguniform") != "loguniform":
 		raise SystemExit("--track-T-dist needs --track fig8: it shapes the TRAINING figures' periods.")
 	_resolve_track_att_ref(args, on)
@@ -138,6 +148,39 @@ def _resolve_track_input_range(args) -> None:
 	off = [TRACK_RANGE_ROW_FLAGS[g] for g, _, _ in rng.groups if not on[g]]
 	if off:
 		raise SystemExit(f"--track-input-range {spec}: needs {', '.join(off)} (it re-ladders rows the run does not have).")
+
+
+# CTRL-132: the obs flag each outer-twin group's SOURCE rows need (gyro / acc are base rows).
+_TWIN_SOURCE_FLAGS: dict[str, tuple[str, str]] = {
+	"att": ("obs_peraxis_p", "--obs-peraxis-p"), "atti": ("obs_peraxis_i", "--obs-peraxis-i"), "vz": ("obs_vz", "--obs-vz"),
+}
+
+
+def _resolve_tail_extra(args) -> None:
+	"""CTRL-131/132 refusals at argv time: the extra rows ride the tracking tail (the Metal kernels
+	count them into trk_n), the integral reads e_x / e_y, and every twin needs its source row."""
+	posi = getattr(args, "obs_pos_err_xy_i", None)
+	twins = getattr(args, "obs_outer_twins", None)
+	if posi is None and not twins:
+		return
+	if not (getattr(args, "obs_vel_err_xy", False) or getattr(args, "obs_acc_ref_xy", False)):
+		raise SystemExit("--obs-pos-err-xy-i / --obs-outer-twins need the tracking rows (--obs-vel-err-xy or --obs-acc-ref-xy).")
+	if posi is not None and not (0.0 < float(posi) < 1.0 and getattr(args, "obs_pos_err_xy", False)):
+		raise SystemExit(f"--obs-pos-err-xy-i {posi}: needs 0 < LEAK < 1 and --obs-pos-err-xy (it integrates e_x / e_y).")
+	if twins:
+		_resolve_outer_twins(args, twins)
+
+
+def _resolve_outer_twins(args, spec: str) -> None:
+	from wnn.control.outer_twins import OuterTwins
+	try:
+		ot = OuterTwins.parse(spec)
+	except ValueError as e:
+		raise SystemExit(f"--obs-outer-twins: {e}")
+	off = [flag for g, _, _ in ot.groups if g in _TWIN_SOURCE_FLAGS
+	       for attr, flag in (_TWIN_SOURCE_FLAGS[g],) if not getattr(args, attr, False)]
+	if off:
+		raise SystemExit(f"--obs-outer-twins {spec}: needs {', '.join(off)} (a twin copies a row the run does not have).")
 
 
 def refuse_constant_track_rows(spec, constant_features) -> None:

@@ -64,6 +64,7 @@ mod ppo_env; // CTRL-110 Step 2 (ABI 84): the vectorised PPO environment (PpoEnv
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
 mod track_obs; // CTRL-101 Phase A §2 (ABI 78): the student's tracking-reference rows (ev, ar)
+mod tail_extra; // CTRL-131/132 (ABI 86): the extra tail rows — leaky position-error integral, outer twins
 mod track_g5; // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking — exact map, f32 quaternion (Metal bit-identical)
 mod track_att_ref; // CTRL-117 (ABI 85): --track-att-ref led|now — the G5 tracking reference's feed-forward row (a(t+lead) | a(t))
 mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference tables (TEST / VAL / randomised folds)
@@ -76,6 +77,8 @@ mod ctrl101_tests; // CTRL-101: TT-0 law physics, hold pin, teacher smoke, #[ign
 mod ctrl101_phase_a_tests; // CTRL-101 Phase A (ABI 78): hold pins on a zero table, draw order, rows + replay, trainer / rival / calibration tracking
 #[cfg(all(test, target_os = "macos"))]
 mod ctrl101_metal_tests; // CTRL-101 Phase A (ABI 78): FC_TRACK — bit-exact reads/rows/law, tracking parity sweep + sink, split/walk parity, refusals
+#[cfg(all(test, target_os = "macos"))]
+mod ctrl131_xtail_tests; // CTRL-131/132 (ABI 86): extra tail rows — rows, CPU/GPU score/split/walk parity, flag-off, refusals
 #[cfg(test)]
 mod ctrl101_track_trace_tests; // CTRL-101 (ABI 79): the opt-in tracking trace — inert (rows + sink bit for bit), recomputes the sink, guards
 mod record_ops; // reference-rollout recorders (address universe, input entropy)
@@ -919,7 +922,15 @@ mod metal_controller;
 ///   altitude-law input; col 32 = its measured z). The row-B cargo probe (rival_probe_tests)
 ///   reads fixture keys `track_trace_eps e…` (absent = off: trace_row<R>_unit_<seed>.f64 beside
 ///   the fixture, raw little-endian f64) and `track_att_ref 0|1` (led | now; absent = led).
-pub const ABI_VERSION: u32 = 85;
+/// - 86 (07/12/2026, Luiz, CTRL-131/132; default = ABI 85 bit-identical, ctrl131_xtail_tests):
+///   `obs_pos_err_xy_i=None, obs_outer_twins=[]` on WnnController / dagger_train_batch_inplace
+///   (getters too) — the EXTRA tail rows after the tracking rows (tail_extra.rs): the leaky,
+///   normalised position-error integral [e_x_i, e_y_i] (I ← leak·I + (1 − leak)·e per physical
+///   step, reset per episode) and outer twins (copies of named source rows, their own ladder).
+///   Needs the tracking rows. Metal: FC_XTAIL(13); RolloutParams / TrainParams / FwdParams + 17
+///   words (xt_n, xt_posi, xt_leak, xt_gain, xt_twin_n, xt_src[12]); the block counts into
+///   trk_n; MAX_INTEGRALS 5 → 7 (slots 5/6 = the integral).
+pub const ABI_VERSION: u32 = 86;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

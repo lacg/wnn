@@ -19,6 +19,7 @@ Run: PYTHONPATH=src python tests/controller_feature_layout.py
 from __future__ import annotations
 
 import itertools
+from dataclasses import replace
 
 import numpy as np
 
@@ -217,6 +218,54 @@ def _assert_track_positions(spec: ControllerSpec) -> None:
 	assert sum(nm in ("ev_x", "ev_y", "ar_x", "ar_y") for nm in names) == 2 * (spec.obs_vel_err_xy + spec.obs_acc_ref_xy)
 
 
+XT_LEAK = 0.9
+XT_TWINS = "gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7"
+
+
+def test_tail_extra_rows_count_position_and_value():
+	"""CTRL-131/132 (ABI 86): the extra rows sit AFTER the tracking rows — [e_x_i, e_y_i] then the
+	outer twins — in every tracking combination (COUNT), and on the sentinel step the integral is
+	(1 - leak) * e (I starts at 0) and each twin is its source's value (POSITION + VALUE). The
+	wheel refuses the block without the tracking rows."""
+	every = {f: True for f in FLAGS}
+	n = 0
+	for tr in TRACKS:
+		if not any(tr):
+			continue
+		for posi, twins in ((XT_LEAK, None), (None, XT_TWINS), (XT_LEAK, XT_TWINS)):
+			spec = replace(_spec(every, track=tr), obs_pos_err_xy_i=posi, obs_outer_twins=twins)
+			names = feature_names(spec)
+			base = len(feature_names(_spec(every, track=tr)))
+			assert _controller(spec).num_features() == len(names), (tr, posi, twins)
+			_assert_tail_extra_values(spec, names, base)
+			n += 1
+	try:
+		_controller(replace(_spec(every), obs_pos_err_xy_i=XT_LEAK))
+	except ValueError as e:
+		assert "tracking rows" in str(e), e
+	else:
+		raise AssertionError("extra tail rows without the tracking rows accepted")
+	print(f"✓ extra tail rows (ABI 86): {n} combinations — slot after the tracking rows, integral and twin values")
+
+
+def _assert_tail_extra_values(spec: ControllerSpec, names: list, base: int) -> None:
+	c = _controller(spec)
+	c.reset()
+	c.set_vertical_obs(*VERT)
+	c.set_horizontal_obs(*HORIZ)
+	c.set_reference_obs(list(REF))
+	c.step([0.011, 0.022, 0.0], [0.0, 0.0, 9.81], list(TARGET))
+	vec = [float(v) for v in c.get_last_feature_vector()]
+	tail = names[base:]
+	for i, nm in enumerate(tail, start=base):
+		if nm in ("e_x_i", "e_y_i"):
+			e = HORIZ[0] if nm == "e_x_i" else HORIZ[1]
+			want = (1.0 - XT_LEAK) * e
+		else:
+			want = vec[names.index(nm[:-len("_o")])]
+		assert abs(vec[i] - want) < 1e-5, f"{nm} at {i}: expected {want}, Rust has {vec[i]}"
+
+
 def test_recipe_family_sizes():
 	"""The CTRL-37/38 posx2 recipe layout (22 features) has the design's family sizes."""
 	from wnn.control.feature_layout import BANK_FAMILIES
@@ -235,4 +284,5 @@ if __name__ == "__main__":
 	test_count_every_flag_combination()
 	test_yaw_lead_slot_count_and_value()
 	test_track_rows_count_and_position()
+	test_tail_extra_rows_count_position_and_value()
 	print("\nAll feature-layout parity tests passed.")
