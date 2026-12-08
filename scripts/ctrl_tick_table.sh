@@ -48,14 +48,13 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 # 06/12 (Luiz): CTRL-128 TRPL2H5O (L1, --input-outer-range) ADOPTED as the tracking base at n=3 (CTRL-127).
 # 07/12: CTRL-130 TRPL2H5OF done (reads NOT ADOPTED); LIVE CTRL-131/132 (C131Q, ABI 86): OI = O + --obs-pos-err-xy-i 0.9995,
 # OT = O + --obs-outer-twins (no memory stage). Pairs: OI sN / OT sN / OF sN vs TRPL2H5O sN.
+# 08/12 (Luiz): only live / adopted arms in the tick; discarded (OI, OF, B10, TRPL2, H5V, H5A, TRL2*) dropped.
 CURRENT_ARMS=(
 	--arm 'TRPL2H5O (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5o_full_s{s}$'
-	--arm 'TRPL2H5OI=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5oi_full_s{s}$'
 	--arm 'TRPL2H5OT=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5ot_full_s{s}$'
-	--arm 'TRPL2H5OF=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5of_full_s{s}$'
-	--arm 'TRPL2H5B10=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5b10_full_s{s}$'
+	--arm 'TRPL2H5OTB28=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb28_full_s{s}$'
+	--arm 'TRPL2H5OTB10=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
 	--arm 'TRPL2H5 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$'
-	--arm 'TRPL2=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -64,7 +63,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRPL2H5O (base),TRPL2H5OI,TRPL2H5OT,TRPL2H5OF,TRPL2H5B10,TRPL2H5 (prev base)'
+				--focus 'TRPL2H5O (base),TRPL2H5OT,TRPL2H5OTB28,TRPL2H5OTB10,TRPL2H5 (prev base)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
@@ -73,7 +72,7 @@ skip && /^experiment:/ { skip = 0 }
 /^LITERATURE \(real flight/ { exit }
 skip { next }
 /^MPCOF untuned/ { next }
-/│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \()/ { next }
+/│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |l2bnmp_mocap_trpl2h5a )/ { next }   # 08/12 (Luiz): discarded arms out of the tick
 /\+pole3|\+pi / { next }
 { print }'
 		exit ;;

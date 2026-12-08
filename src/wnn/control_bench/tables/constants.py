@@ -142,14 +142,16 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5o", "TRPL2H5O (H5+outer)"), ("l2bnmp_mocap_trpl2h5b10", "TRPL2H5B10 (H5+b10)"),
 	# CTRL-130 TRPL2H5OF = O + --track-T-dist fastmix; CTRL-131 OI = O + --obs-pos-err-xy-i; CTRL-132 OT = O + --obs-outer-twins.
 	("l2bnmp_mocap_trpl2h5of", "TRPL2H5OF (O+fastmix)"), ("l2bnmp_mocap_trpl2h5oi", "TRPL2H5OI (O+xy-i)"),
-	("l2bnmp_mocap_trpl2h5ot", "TRPL2H5OT (O+twins)"))
+	("l2bnmp_mocap_trpl2h5ot", "TRPL2H5OT (O+twins)"),
+	# CTRL-135 OTB28 = OT + --grid-bits 28; CTRL-136 OTB10 = OT + --bits-per-feature 10 (Luiz 07/12 21:20).
+	("l2bnmp_mocap_trpl2h5otb28", "TRPL2H5OTB28 (OT+gb28)"), ("l2bnmp_mocap_trpl2h5otb10", "TRPL2H5OTB10 (OT+b10)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "err", "steady", "fails", "track_fail_pct", "tilt_succ")
 # Display order of the WNN arms (base first, then each lever after its parent); unknown arms sort last by name.
 TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",
 	"TRPL2H5V (H5+T3.5 sel)", "TRPL2H5O (H5+outer)", "TRPL2H5B10 (H5+b10)", "TRPL2H5OF (O+fastmix)",
-	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)")
+	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)", "TRPL2H5OTB28 (OT+gb28)", "TRPL2H5OTB10 (OT+b10)")
 # Luiz 03/12: ONE tracking table; each metric is ONE column holding the periods in order ("99.9 | 99.8 | 99.3" for
 # T = 15 | 5.5 | 3.5), the four metrics the reads use. --track-split prints the old one-table-per-T view with all eight
 # columns (err/steady/RMSE3/max included).
