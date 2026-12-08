@@ -1,0 +1,58 @@
+# CTRL-142 + CTRL-143 (CTRL-127 programme): the overnight queue after C137Q, two levers on TRPL2H5OTB10 (CTRL-136,
+# ADOPTED 08/12 n=3). Approved by Luiz 08/12/2026 ~17:10 EST: "go with both" (512 neurons; 384 neurons + 26 bits).
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl142.toml [--dry-run]; 'C142Q' lines.
+# Launched by logs/controller/ctrl142/waiter.sh after 'C137Q DONE'.
+# Arms interleaved seed-major (N512 s1, N384B26 s1, N512 s2, ...), paired vs TRPL2H5OTB10 sN, whole vector.
+# Same ABI (86) and same src/wnn/control tree (59785b2b) as OTB10 flew -> lineage mode "tree" (no gate legs).
+# Preregs: docs/ctrl142_otb10_n512_prereg.md, docs/ctrl143_otb10_n384b26_prereg.md.
+
+[experiment]
+story = "CTRL-142"
+log_tag = "C142Q"
+prereg = ["docs/ctrl142_otb10_n512_prereg.md", "docs/ctrl143_otb10_n384b26_prereg.md"]
+abi = 86
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16          # OTB10 maxrss 4.3 GB at 256 neurons; 384 neurons ~1.5x; 26-bit addresses are sparse
+est_hours = 3.0       # C137Q N384 START-to-START ~2.4 h, B26 ~1.9 h; N512 ~2x search
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10"
+
+[lineage]
+parent_abi = 86
+mode = "tree"
+tree = "59785b2bff774b19b9286a0a861be37989e88bf7"
+
+[[arm]]
+id = "trpl2h5otb10n512"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10n512"
+what = "CTRL-142 TRPL2H5OTB10N512 = TRPL2H5OTB10 + --grid-output-neurons 512: do 2x neurons at the same 24-bit width cover the twin-diluted rows further (hold err/steady + tilt down vs OTB10, T=3.5 succ kept)"
+replace = [["--grid-output-neurons", "512"]]
+
+[[arm]]
+id = "trpl2h5otb10n384b26"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10n384b26"
+what = "CTRL-143 TRPL2H5OTB10N384B26 = TRPL2H5OTB10 + --grid-output-neurons 384 --grid-bits 26: do more neurons give back the T=3.5 coverage the 26-bit addresses lose, keeping B26's hold precision (hold err/steady down vs OTB10, T=3.5 succ kept)"
+replace = [["--grid-output-neurons", "384"], ["--grid-bits", "26"]]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ",
+	"--track-T-dist fastmix:0.3:3.5:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,pos=2:0.9,vel=2:2.5,ev=2:1.5,ar=2:6.5", "--skip-stages connections,bits,memory",
+	"--obs-outer-twins gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7", "--bits-per-feature 10",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref", "--obs-pos-err-xy-i"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]
