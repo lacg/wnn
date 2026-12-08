@@ -38,7 +38,7 @@ the cache name is unchanged: the run id already carries it); --track-att-ref set
 (05/12/2026): given for a WNN / MLP row whose run flew the OTHER reference it is a test-time YARDSTICK override (the
 flight is unchanged — obs, law and crash are reference-free; only err / steady move), recorded as '+att-<ref>' in the
 cache name and run_track_att_ref in the cache, so a led parent is read under now beside a now arm (and the now arm under
-led). Row B (mpcofB) reports position metrics only, so the reference does not touch it.
+led). Row B (mpcofB) reads led (CTRL-140, 08/12: the probe now reports err / steady per row, gated on row A == mpcofA).
 """
 import argparse
 import dataclasses as dc
@@ -198,6 +198,10 @@ def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
 	rows = {m.group(1): dict(success_pct=float(m.group(2)), rmse3=float(m.group(3)), rmse_xy=float(m.group(4)),
 	                         rmse_xy_pooled=float(m.group(5)), med_xy=float(m.group(6) or "nan"), max3=float(m.group(7)),
 	                         fails=int(m.group(8)), episodes=int(m.group(9))) for m in rx.finditer(p.stdout)}
+	# CTRL-140 (Luiz 08/12): err° / steady° per row (G5 tracking-law reference, mean over units); gated on row A below
+	for m in re.finditer(r"\[track\] row (\w+): .*? fails \d+/\d+ err ([\d.]+) steady ([\d.]+)", p.stdout):
+		if m.group(1) in rows:
+			rows[m.group(1)].update(err=float(m.group(2)), steady=float(m.group(3)))
 	if p.returncode != 0 or sorted(rows) != ["A", "B", "B88"]:
 		sys.exit(f"CTRL101 GATE FAIL: row-B tracking probe failed (rc {p.returncode}):\n{(p.stdout + p.stderr)[-3000:]}")
 	for r in rows.values():   # CTRL-110: the probe's `fails` IS the crashed count (CellSummary::crashes) = track-fail
@@ -281,6 +285,11 @@ def _gate_row_a(cell, t, a_row, ai="off"):
 		return f"row-A gate n/a (mpcofA cache has {r.get('units')} units — a smoke cache)"
 	if abs(r["rmse3"] - a_row["rmse3"]) > 1e-4 or r["fails"] != a_row["fails"]:
 		sys.exit(f"CTRL101 GATE FAIL: probe row A {a_row} != track.py mpcofA {r['rmse3']:.4f} / {r['fails']}")
+	if "err" in a_row:   # CTRL-140: the probe's err / steady are the Python rival scorer's quantity (same law, same units)
+		if r.get("track_att_ref", "led") != "led" or abs(r["err"] - a_row["err"]) > 1e-3 or abs(r["steady"] - a_row["steady"]) > 1e-3:
+			sys.exit(f"CTRL140 GATE FAIL: probe row A err/steady {a_row['err']:.4f}/{a_row['steady']:.4f} != track.py mpcofA "
+			         f"{r['err']:.4f}/{r['steady']:.4f}")
+		return "row-A gate ok (incl. err/steady)"
 	return "row-A gate ok"
 
 
