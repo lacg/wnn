@@ -46,6 +46,11 @@ from pathlib import Path
 RUNS_LOG = Path("/Users/lacg/wnn/logs/controller/ctrl48/runs.log")
 UNITS_EPS = 3500
 END_RE = re.compile(r"END (\S+) rc=0 .*?stable=[\d.]+±.*?err=([\d.]+).*?steady=([\d.]+).*? pos=([\d.]+).*stable_fail=(\d+)")
+# CTRL-121: a headline re-picked from a flown run's checkpoints (phased_ga --recalc-headline --save-winner) ends with
+# 'RECALC-END <tag> rc=0: [recalc] PICK ... report(35 units): stable=..% err=..°  steady=..° ... pos=..m ... fails=N/3500'
+# instead of a queue END line; it is the run's finished TEST read, so the tables count it as an END.
+RECALC_END_RE = re.compile(r"RECALC-END (\S+) rc=0: .*?report\(\d+ units\): stable=[\d.]+%.*?err=([\d.]+).*?steady=([\d.]+)"
+	r".*? pos=([\d.]+).*?fails=(\d+)/")
 START_RE = re.compile(r"START (\S+) ")
 TS_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) ")
 REPO = Path("/Users/lacg/wnn")
@@ -75,7 +80,9 @@ EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 TRACK_DATA = REPO / "logs/controller/ctrl101/data"
 TRACK_RIVALS = (("mpcofA", "row A: MPCOF est-fed"), ("pid", "PID (derived-outer DIAGNOSTIC; firmware position PID = Phase B)"),
 	("lqi", "LQI est-fed"))
-TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "err °", "steady °", "fails", "track-fail %", "tilt °")
+# CTRL-140 (Luiz 08/12): no tilt° on the track read (the literature tracking metrics are succ % / RMSExy / MEDxy; the
+# all-in read keeps tilt, the attitude comparison across rivals); OURS err° / steady° carry attitude on the figure-8.
+TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "err °", "steady °", "fails", "track-fail %")
 TRACK_FAILS_I = TRACK_COLS.index("fails")
 # CTRL-110 (experiment-design ruling 04/12/2026, docs/ctrl110_ppo_selection_ruling.md §3.4): ONE extra column for EVERY
 # row (WNN, MLP, PPO, rivals): track-fail % = episodes that lost the track (> 1 m from the reference / hold setpoint at
@@ -148,7 +155,11 @@ DEFAULT_ARMS = (("l2bnmp (base)", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"), ("l2bnmi"
 # seed: retrained AND scored under the lab-mocap sensor (cache <k>__all+pos-mocap-<hash>__<H>s.json), then the same
 # arm's perfect-sensing run from the standard all-in cache (<k>__all__<H>s.json). Rivals / row B: the mocap cache only.
 POS_ARMS = (("l2bnmp mocap", r"_a75_.*_gt_l2bnmp_mocap_full_s{s}$"), ("l2bnmp perfect", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"),
-	("l2bnmiz mocap", r"_a75_.*_gt_l2bnmiz_mocap_full_s{s}$"), ("l2bnmiz perfect", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"))
+	("l2bnmiz mocap", r"_a75_.*_gt_l2bnmiz_mocap_full_s{s}$"), ("l2bnmiz perfect", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"),
+	# CTRL-116 / CTRL-121: the tracking base TRPL2H5 (ABI 84) and its T=3.5-aware re-pick TRPL2H5V (ABI 85, RECALC-END),
+	# both trained and scored under mocap (no perfect-sensing twin).
+	("TRPL2H5 mocap", r"_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$"),
+	("TRPL2H5V mocap", r"_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5v_full_s{s}$"))
 LEGACY_ARM = ("l2b (legacy)", r"_a63_.*_L1_yld_gt_l2b_full_s{s}$")
 REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 # CTRL-88 (Luiz 01/12, D1 = yes): the TUNED MPCOF row B is THE comparator wherever it was scored (all-in 10 s mocap,
@@ -203,7 +214,7 @@ def parse_log(lines):
 	"""{tag: (err, steady, pos, fails)} for finished runs, {tag: start time} for started runs, {tag: wall minutes}."""
 	ends, starts, minutes = {}, {}, {}
 	for line in lines:
-		m = END_RE.search(line)
+		m = END_RE.search(line) or RECALC_END_RE.search(line)
 		if m:
 			tag = m.group(1)
 			ends[tag] = (float(m.group(2)), float(m.group(3)), float(m.group(4)), int(m.group(5)))
@@ -727,10 +738,9 @@ def _track_cells(s, md: int = 3) -> list:
 		return ["–"] * len(TRACK_COLS)
 	f = lambda v, d: "nan" if v is None or v != v else f"{v:.{d}f}"
 	tfp = s.get("track_fail_pct")
-	tilt = s.get("tilt_succ")
 	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
 	        f(s.get("max3"), md), f(s.get("err"), 3), f(s.get("steady"), 3), f"{s.get('fails', '–')}/{s.get('episodes', '–')}",
-	        "?" if tfp is None else f(tfp, 2), "?" if tilt is None else f(tilt, 3)]
+	        "?" if tfp is None else f(tfp, 2)]
 
 
 # Luiz 03/12: compact tracking table — one row per controller, seeds inline ("s1 | s2 | s3"), short labels.
@@ -771,7 +781,7 @@ def _track_arm(name: str):
 	return base, seed
 
 
-TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "err", "steady", "fails", "track_fail_pct", "tilt_succ")
+TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "err", "steady", "fails", "track_fail_pct")
 
 
 def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
@@ -785,7 +795,7 @@ def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
 		v = [d.get(k) for d in have if d.get(k) is not None and d.get(k) == d.get(k)]
 		mean[k] = sum(v) / len(v) if v else None
 	mean["episodes"] = have[0].get("episodes", "–")
-	for k in ("track_fail_pct", "tilt_succ"):
+	for k in ("track_fail_pct",):
 		if any(d.get(k) is None for d in have):
 			mean[k] = None   # one seed cache without the column: the mean is unknown, not partial
 	cells = _track_cells(mean)
@@ -884,7 +894,7 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 # (succ); OURS = err° / steady° (geodesic incl. heading vs the teacher's tracking law, every episode). succ % and the fails
 # count were the same number as track-fail % (§1d); --track-split keeps every column.
 # Luiz 04/12: succ % (the original column, MPCOF ~100) is back, first; track-fail % = 100 - succ % sits beside it.
-TRACK_MERGED_COLS = (("LIT succ %", 0), ("LIT track-fail %", 8), ("LIT RMSExy m", 2), ("LIT MEDxy m", 3), ("LIT tilt °", 9),
+TRACK_MERGED_COLS = (("LIT succ %", 0), ("LIT track-fail %", 8), ("LIT RMSExy m", 2), ("LIT MEDxy m", 3),
 	("OURS err °", 5), ("OURS steady °", 6))
 
 
@@ -949,8 +959,7 @@ def main_track(a):
 		"(lower = better). They always add up to 100.")
 	print("LIT (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the track (> 1 m from the reference at any "
 		"step, D7) or sim diverged — on this read it equals the old fails count (a pre-CTRL-110 cache shows fails); RMSExy / "
-		"MEDxy / tilt° (roll/pitch only, heading ignored) over the episodes that did NOT track-fail; tilt '?' = the track "
-		"caches predate the column (not in the CTRL-114 re-score)")
+		"MEDxy over the episodes that did NOT track-fail")
 	print("OURS (strict): err° / steady° = geodesic attitude error incl. heading vs the teacher's tracking law, EVERY episode "
 		"(whole episode / hold window). No paper we compare with reports this.")
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
