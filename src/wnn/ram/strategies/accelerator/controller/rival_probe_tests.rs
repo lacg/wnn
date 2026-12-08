@@ -849,7 +849,9 @@ fn test_units_rival_rows_track()
 	let rows: [(&str, &(dyn Fn() -> RivalProbe + Sync), bool); 3] = [("A", &RivalProbe::measure_only, false), ("B", &b, false), ("B88", &tuned, true)];
 	for (row, make, ctrl88) in rows
 	{
-		let sinks: Vec<Vec<f64>> = {
+		// CTRL-140 (Luiz 08/12): each unit's err° / steady° (the G5 tracking-law reference, the score_classical_baseline
+		// row the Python rival scorer averages over units) ride along with the position sink.
+		let per: Vec<(Vec<f64>, f64, f64)> = {
 			use rayon::prelude::*;
 			units
 				.par_iter()
@@ -862,17 +864,20 @@ fn test_units_rival_rows_track()
 						tw.stress = Some(crate::stress_opts::StressKwargs { model_motor_lag_s: Some(crate::ctrl101_track_probe::CTRL88_TUNED.0 as f32), ..u.stress_kw() });
 					}
 					let mut tr = u.new_trace();
-					u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s), None, tr.as_mut());
+					let r = u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s), None, tr.as_mut());
 					u.write_trace(row, tr);
-					s
+					(s, r.1, r.2)
 				})
 				.collect()
 		};
+		let sinks: Vec<&Vec<f64>> = per.iter().map(|(s, _, _)| s).collect();
+		let err = mean(per.iter().map(|(_, e, _)| *e));
+		let steady = mean(per.iter().map(|(_, _, d)| *d));
 		let eps: Vec<crate::ref_table::TrackEpisode> = sinks.iter().flat_map(|s| s.chunks(crate::ref_table::TRACK_SINK).map(track_episode_of)).collect();
 		let c = crate::ctrl101_track_probe::CellSummary::of(&eps);
 		println!(
-			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{}",
-			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes
+			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6}",
+			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes, err, steady
 		);
 	}
 }
