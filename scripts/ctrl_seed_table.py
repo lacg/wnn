@@ -643,7 +643,9 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if a.pos_sensor else MLP_ARMS
-	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in mlp_arms]
+	# CTRL-141 (Luiz 08/12): a rival MLP row with no scored cache yet is hidden (it reappears once scored)
+	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in mlp_arms
+	         if any(by_k.get("mlp%s_s%d" % (arm, s)) is not None for s in seeds)]
 	print(experiment_header(a.experiment, horizon, a.pos_sensor))
 	print("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; LITERATURE succ "
 		"means pooled over the seeds' successful episodes; cells, min = tie-breakers")
@@ -829,6 +831,8 @@ def _track_mlp_rows(a, sfx: str, t: float, seeds: list) -> list:
 	rows = []
 	for pre, lab in TRACK_MLP_ARMS:
 		per_seed = {s: _track_cache(f"{pre}_s{s}", sfx, t) for s in seeds}
+		if all(v is None for v in per_seed.values()):
+			continue   # CTRL-141 (Luiz 08/12): hidden until scored
 		rows.append((_track_seed_row if a.track_seeds else _track_mean_row)(lab, per_seed, seeds))
 	return rows
 
