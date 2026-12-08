@@ -115,16 +115,33 @@ def run_child(module, args):
 		sys.stderr.write(p.stderr[-2000:]); sys.exit(p.returncode)
 
 
+# CTRL-139 (Luiz 08/12/2026): mpcofBt = row B88 of the same probe (the CTRL-88 TUNED knobs). Its cache was hand-written
+# from the CTRL-88 TEST log (no literature columns); the probe row must reproduce that TEST row exactly (the gate below).
+ROW_B_OF = {"mpcofB": "B", "mpcofBt": "B88"}
+CTRL88_TEST_ROW = dict(err=0.432, steady=0.313, pos=0.349, fails=0)
+
+
+def _gate_tuned(k, b):
+	"""mpcofBt only: the probe's B88 must equal the CTRL-88 TEST row at the log's 3 decimals (exit 2 otherwise)."""
+	if k != "mpcofBt" or CELL != "all":
+		return None
+	got = dict(err=round(b["err"], 3), steady=round(b["steady"], 3), pos=round(b["pos"], 3), fails=b["fails"])
+	if got != CTRL88_TEST_ROW:
+		sys.stderr.write(f"CTRL139 GATE FAIL: probe B88 {got} != CTRL-88 TEST row {CTRL88_TEST_ROW}\n"); sys.exit(2)
+	return "CTRL-88 TEST row reproduced (CTRL-139)"
+
+
 def score_row_b(k, h):
 	out, tmp = base(k, h) + ".json", base(k, h) + ".probe.json"
 	run_child("wnn.control_bench.scoring.rowb", ["long", CELL, str(h), tmp])
 	r = json.load(open(tmp))
-	b = r["rows"]["B"]
+	b = r["rows"][ROW_B_OF[k]]
+	tuned_gate = _gate_tuned(k, b)
 	s = dict(controller=k, tag=None, experiment=experiment(), cell=CELL, horizon_s=h, units=35, episodes=b["episodes"],
 	         stable=floor_pct(b["fails"], b["episodes"]), err=b["err"], steady=b["steady"], pos=b["pos"],
 	         fails=b["fails"], track_fail=b.get("track_fail"),
 	         **{k2: b[k2] for k2 in ("n_succ", "tilt", "tilt_succ", "pos_succ") if k2 in b},   # CTRL-114 (probe)
-	         abi=r["abi_wheel"], gate=r["gate"])
+	         abi=r["abi_wheel"], gate=r["gate"] if tuned_gate is None else f'{r["gate"]}; {tuned_gate}')
 	write_json(out, s)
 	os.remove(tmp)
 	_print_row(k, h, s, "")
@@ -134,7 +151,7 @@ def score(k, h):
 	if done(k, h):
 		_print_row(k, h, json.load(open(base(k, h) + ".json")), " (cached)")
 		return
-	if k == "mpcofB":
+	if k in ROW_B_OF:
 		return score_row_b(k, h)
 	npz = base(k, h) + ".npz"
 	run_child("wnn.control_bench.scoring.long_score", [k, CELL, str(h), npz])
@@ -230,7 +247,7 @@ def main():
 	if o.cmd == "tag":
 		print(ids.controller_id(o.what[0]))
 	elif o.cmd == "score":
-		score(ids.controller_id(o.what[0]) if o.what[0] != "mpcofB" else "mpcofB", o.horizon)
+		score(o.what[0] if o.what[0] in ROW_B_OF else ids.controller_id(o.what[0]), o.horizon)
 	elif o.cmd == "lane":
 		sys.exit(lane(float(o.what[0]), o.what[1].split(",")))
 	elif o.cmd == "after-end":

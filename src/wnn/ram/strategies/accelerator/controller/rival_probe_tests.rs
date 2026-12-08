@@ -812,7 +812,22 @@ fn test_units_rival_rows_rescore_f32_lineage()
 			ns as usize, (ta / lost[1]).to_degrees(), (ts / ns).to_degrees(), ps / ns);
 		arms.push(a);
 	}
-	print_table("CTRL-69 — MPCOF rows A/B/C re-scored on the f32 (ABI 61/62) lineage, TEST (35 units × 100 episodes)", &units, &arms, 0);
+	// CTRL-139 (Luiz 08/12/2026): row B88 = row B with the CTRL-88 TUNED knobs (T_d design lag on every unit, q_att /
+	// q_rate, observer gain l; ctrl88_test_once's tuned path) — the all-in TUNED comparator, now with the CTRL-110 /
+	// CTRL-114 columns. OLD = the CTRL-88 TEST row (logs/controller/ctrl88/test_once.log); rowb.py gates on it.
+	let (td, qa, qr, l) = crate::ctrl101_track_probe::CTRL88_TUNED;
+	let tuned_units = ctrl88_units_at(&units, td);
+	let tuned = move || ctrl88_probe('B', qa, qr, l, true);
+	let (per_unit, lost, lit) = fly_track_fail(&tuned_units, "B88", true, &tuned);
+	let a = Arm { name: "B88 MPCOF>rate(h10) est-fed + bias comp, CTRL-88 TUNED (eq-info COMPARATOR)".to_string(), per_unit };
+	println!("[rescore] row B88 NEW(f32): stable {:.2} err {:.3} steady {:.3} pos {:.3} fails {}/{} track-fail {}/{} pos_hold {:.3} | OLD(CTRL-88 TEST): stable 100.00 err 0.432 steady 0.313 pos 0.349 | {}",
+		100.0 * m(&a, &|r| r.0), m(&a, &|r| r.1), m(&a, &|r| r.2), m(&a, &|r| r.4), fails(&a), units.len() * 100,
+		lost[0] as usize, lost[1] as usize, mean(a.per_unit.iter().map(|(_, p)| p.pos_fifths[4])), a.name);
+	let [ns, ta, ts, ps] = lit;
+	println!("[rescore-lit] row B88 n_succ {} tilt {:.6} tilt_succ {:.6} pos_succ {:.6}",
+		ns as usize, (ta / lost[1]).to_degrees(), (ts / ns).to_degrees(), ps / ns);
+	arms.push(a);
+	print_table("CTRL-69 — MPCOF rows A/B/C (+ B88 tuned, CTRL-139) re-scored on the f32 (ABI 61/62) lineage, TEST (35 units × 100 episodes)", &units, &arms, 0);
 }
 
 /// CTRL-101 Phase A (ABI 78): the MPCOF rows on the figure-8 TEST reference the fixture carries
