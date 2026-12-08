@@ -53,6 +53,8 @@ CURRENT_ARMS=(
 	--arm 'TRPL2H5OI=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5oi_full_s{s}$'
 	--arm 'TRPL2H5OT=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5ot_full_s{s}$'
 	--arm 'TRPL2H5OF=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5of_full_s{s}$'
+	--arm 'TRPL2H5OTB28=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb28_full_s{s}$'
+	--arm 'TRPL2H5OTB10=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
 	--arm 'TRPL2H5B10=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5b10_full_s{s}$'
 	--arm 'TRPL2H5 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$'
 	--arm 'TRPL2=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$'
@@ -64,7 +66,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRPL2H5O (base),TRPL2H5OI,TRPL2H5OT,TRPL2H5OF,TRPL2H5B10,TRPL2H5 (prev base)'
+				--focus 'TRPL2H5O (base),TRPL2H5OI,TRPL2H5OT,TRPL2H5OTB28,TRPL2H5OTB10,TRPL2H5OF,TRPL2H5B10,TRPL2H5 (prev base)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
