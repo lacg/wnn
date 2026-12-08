@@ -33,9 +33,9 @@ from wnn.control_bench.scoring.published import load_run
 
 TEST = "rival_probe_tests::test_units_rival_rows_rescore_f32_lineage"
 MPCOF = 4
-RX = re.compile(r"\[rescore\] row (\w) NEW\(f32\): stable ([\d.]+) err ([\d.]+) steady ([\d.]+) pos ([\d.]+) fails (\d+)/(\d+)")
-RX_TRACK_FAIL = re.compile(r"\[rescore\] row (\w) NEW\(f32\): .*? fails \d+/\d+ track-fail (\d+)/\d+")
-RX_LIT = re.compile(r"\[rescore-lit\] row (\w) n_succ (\d+) tilt (\S+) tilt_succ (\S+) pos_succ (\S+)")
+RX = re.compile(r"\[rescore\] row (\w+) NEW\(f32\): stable ([\d.]+) err ([\d.]+) steady ([\d.]+) pos ([\d.]+) fails (\d+)/(\d+)")
+RX_TRACK_FAIL = re.compile(r"\[rescore\] row (\w+) NEW\(f32\): .*? fails \d+/\d+ track-fail (\d+)/\d+")
+RX_LIT = re.compile(r"\[rescore-lit\] row (\w+) n_succ (\d+) tilt (\S+) tilt_succ (\S+) pos_succ (\S+)")
 PANEL_REF, LONG_REF = "wnn_s1", "l2bnm_s1"
 RX_TRACE_FILE = re.compile(r"^trace_row(\w+)_unit_(\d+)\.f64$")
 
@@ -120,8 +120,8 @@ def run_probe(fix, out, threads, who):
 		sys.exit(2)
 	rows = {m.group(1): dict(stable=float(m.group(2)), err=float(m.group(3)), steady=float(m.group(4)),
 	                         pos=float(m.group(5)), fails=int(m.group(6)), episodes=int(m.group(7))) for m in RX.finditer(log)}
-	if sorted(rows) != ["A", "B", "C"]:
-		print(f"{who} GATE FAIL: expected rows A/B/C, got {sorted(rows)}", file=sys.stderr)
+	if sorted(rows) not in (["A", "B", "C"], ["A", "B", "B88", "C"]):   # B88: CTRL-139 (the tuned row, newer builds)
+		print(f"{who} GATE FAIL: expected rows A/B/C[/B88], got {sorted(rows)}", file=sys.stderr)
 		sys.exit(2)
 	return rows, log
 
