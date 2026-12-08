@@ -14,7 +14,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-BASE = "b925af98"   # main before the promotion: the old 986-line scripts/ctrl_seed_table.py + ctrl_tick_table.sh
+# Re-baselined 08/12/2026 (Luiz): the LIVE tree (the integration branch the tick and the queues run) still carries the
+# monolithic scripts/ctrl_seed_table.py + ctrl_tick_table.sh while main runs this package; every table change is made
+# in both, so the package must print the SAME bytes as the live scripts. Retire this test when the live tree adopts the
+# package. (Was b925af98, main before the promotion, which every later table edit drifted from.)
+BASE = "controller-grid-orchestrator-unification"
 LIT2 = "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data2"
 ARMS = ("--arm", "TRPL2H5 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$", "--arm",
 	"TRPL2H5V=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5v_full_s{s}$", "--arm", "TRPL2 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$")
@@ -42,7 +46,7 @@ TICKS = (("--pos-sensor", "mocap"), ())
 # Deliberate changes after the promotion (CTRL-121, 05/12/2026): POS_ARMS gained the TRPL2H5 / TRPL2H5V mocap rows and
 # runs.log RECALC-END lines count as ENDs, so the mocap all-in reads (CASES 0-1) and the mocap tick now print MORE rows
 # than BASE. They are excluded from byte identity here and covered by test_recalc_end_counts_as_end instead.
-POST_PROMOTION = {CASES[0], CASES[1], ("tick", TICKS[0])}
+POST_PROMOTION = set()   # none: the live scripts and the package must agree on every read
 
 
 def _old_tree(td: Path) -> Path:

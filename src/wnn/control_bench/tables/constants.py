@@ -34,7 +34,9 @@ EXPERIMENTS = {"all-in": dict(cell="all", horizon=10.0, units=35, eps=100,
 	desc="figure-8 2 m × 1 m, TEST reference (phase 0, +1, no rotation, 1 s ramp + 4 laps), per T; window (t_r, t_r + 4T]")}
 TRACK_RIVALS = (("mpcofA", "row A: MPCOF est-fed"), ("pid", "PID (derived-outer DIAGNOSTIC; firmware position PID = Phase B)"),
 	("lqi", "LQI est-fed"))
-TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "err °", "steady °", "fails", "track-fail %", "tilt °")
+# CTRL-140 (Luiz 08/12): no tilt° on the track read (the literature tracking metrics are succ % / RMSExy / MEDxy; the
+# all-in read keeps tilt, the attitude comparison across rivals); OURS err° / steady° carry attitude on the figure-8.
+TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "err °", "steady °", "fails", "track-fail %")
 TRACK_FAILS_I = TRACK_COLS.index("fails")
 # CTRL-110 (experiment-design ruling 04/12/2026, docs/ctrl110_ppo_selection_ruling.md §3.4): ONE extra column for EVERY
 # row (WNN, MLP, PPO, rivals): track-fail % = episodes that lost the track (> 1 m from the reference / hold setpoint at
@@ -148,7 +150,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	# 08/12 (Luiz): OTB10 ADOPTED (tracking base). CTRL-137 N384 = OTB10 + --grid-output-neurons 384; CTRL-138 B26 = OTB10 + --grid-bits 26.
 	("l2bnmp_mocap_trpl2h5otb10n384", "OTB10N384 (b10+384n)"), ("l2bnmp_mocap_trpl2h5otb10b26", "OTB10B26 (b10+gb26)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
-TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "err", "steady", "fails", "track_fail_pct", "tilt_succ")
+TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "err", "steady", "fails", "track_fail_pct")
 # Display order of the WNN arms (base first, then each lever after its parent); unknown arms sort last by name.
 TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",
@@ -161,14 +163,13 @@ TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP
 # (succ); OURS = err° / steady° (geodesic incl. heading vs the teacher's tracking law, every episode). succ % and the fails
 # count were the same number as track-fail % (§1d); --track-split keeps every column.
 # Luiz 04/12: succ % (the original column, MPCOF ~100) is back, first; track-fail % = 100 - succ % sits beside it.
-TRACK_MERGED_COLS = (("LIT succ %", 0), ("LIT track-fail %", 8), ("LIT RMSExy m", 2), ("LIT MEDxy m", 3), ("LIT tilt °", 9),
+TRACK_MERGED_COLS = (("LIT succ %", 0), ("LIT track-fail %", 8), ("LIT RMSExy m", 2), ("LIT MEDxy m", 3),
 	("OURS err °", 5), ("OURS steady °", 6))
 TRACK_SUCC_NOTE = ("succ % = the share of episodes that flew the whole figure-8 without ever drifting more than 1 m off the line "
 	"(higher = better, MPCOF ~100). track-fail % = the rest, the episodes that did drift > 1 m or crashed "
 	"(lower = better). They always add up to 100.")
 TRACK_LIT_NOTE = ("LIT (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the track (> 1 m from the reference at any "
 	"step, D7) or sim diverged — on this read it equals the old fails count (a pre-CTRL-110 cache shows fails); RMSExy / "
-	"MEDxy / tilt° (roll/pitch only, heading ignored) over the episodes that did NOT track-fail; tilt '?' = the track "
-	"caches predate the column (not in the CTRL-114 re-score)")
+	"MEDxy over the episodes that did NOT track-fail")
 TRACK_OURS_NOTE = ("OURS (strict): err° / steady° = geodesic attitude error incl. heading vs the teacher's tracking law, EVERY episode "
 	"(whole episode / hold window). No paper we compare with reports this.")

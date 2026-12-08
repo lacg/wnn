@@ -53,10 +53,9 @@ def _track_cells(s, md: int = 3) -> list:
 		return ["–"] * len(TRACK_COLS)
 	f = lambda v, d: "nan" if v is None or v != v else f"{v:.{d}f}"  # noqa: E731
 	tfp = s.get("track_fail_pct")
-	tilt = s.get("tilt_succ")
 	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
 	        f(s.get("max3"), md), f(s.get("err"), 3), f(s.get("steady"), 3), f"{s.get('fails', '–')}/{s.get('episodes', '–')}",
-	        "?" if tfp is None else f(tfp, 2), "?" if tilt is None else f(tilt, 3)]
+	        "?" if tfp is None else f(tfp, 2)]
 
 
 def _track_arm(name: str):
@@ -80,7 +79,7 @@ def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
 		v = [d.get(k) for d in have if d.get(k) is not None and d.get(k) == d.get(k)]
 		mean[k] = sum(v) / len(v) if v else None
 	mean["episodes"] = have[0].get("episodes", "–")
-	for k in ("track_fail_pct", "tilt_succ"):
+	for k in ("track_fail_pct",):
 		if any(d.get(k) is None for d in have):
 			mean[k] = None   # one seed cache without the column: the mean is unknown, not partial
 	cells = _track_cells(mean)
