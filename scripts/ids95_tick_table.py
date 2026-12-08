@@ -1,0 +1,73 @@
+"""IDS-95 tick table: the E hosts on cicids / ciciot vs the 5-seed classical rows (Luiz 08/12: printed only on change).
+
+WNN cells = TEST best_f1 of the GA Neurons 'final' checkpoint, reporting mode margin_val_cal (house reporting cell), plus
+margin_fixed0 beside it (the 0.5 threshold: on ciciot it holds FPR far lower). Classical rows = RF / XGB mean±SD over
+r20419-23 from logs/ids/ids95_baselines (scripts/ids95_seed_baselines.py, VAL-calibrated, TEST); the TRAIN-only top-20
+raw rows (= the IDS-95 hosts' feature list, decision D10) and the same-input 64b cut-E thermometer rows.
+Usage: python3 scripts/ids95_tick_table.py
+"""
+import json
+import sqlite3
+import statistics as st
+from pathlib import Path
+
+DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
+BL = Path(__file__).resolve().parent.parent / "logs" / "ids" / "ids95_baselines"
+DATASETS = (("ciciot", "CIC-IoT subsample"), ("cicids", "CICIDS2017"))
+SEEDS = (20421, 20422, 20423)
+CLASSICAL = (("raw_train_only", "raw top-20 (TRAIN-only)"), ("thermo64_info_gain_mc_train_only", "64b cut E (same input)"))
+MODES = ("margin_val_cal", "margin_fixed0")
+
+
+def classical_rows(ds: str) -> list:
+	rows = []
+	for enc, label in CLASSICAL:
+		f = BL / f"bl_{ds}_random_3way_{enc}.jsonl"
+		recs = [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
+		for model in ("rf", "xgb"):
+			v = [r for r in recs if r["model"] == model]
+			if v:
+				rows.append((f"{model.upper()} {label}", _ms(v, "test_f1"), _ms(v, "test_fpr")))
+	return rows
+
+
+def _ms(v: list, key: str) -> str:
+	xs = [r[key] for r in v]
+	return f"{st.mean(xs):.2f}±{st.stdev(xs) if len(xs) > 1 else 0:.2f}"
+
+
+def host_cells(db, ds: str, seed: int) -> tuple:
+	"""(status text, {mode: (f1, fpr)}) for the E host of this dataset and seed."""
+	row = db.execute("select id, status, started_at from flows where name like ? order by id desc limit 1",
+		(f"IDS95-E-{ds}-%-r{seed}",)).fetchone()
+	if not row:
+		return "–", {}
+	fid, status = row[0], row[1]
+	meta = db.execute("select ts.threshold_metadata from test_summaries ts join experiments e on e.id = ts.experiment_id "
+		"where e.flow_id = ? and e.name = 'GA Neurons' and ts.test_point = 'final' and ts.genome_type = 'best_f1'",
+		(fid,)).fetchone()
+	if not meta:
+		return f"{fid} {status}", {}
+	d = json.loads(meta[0])
+	return f"{fid} done", {m: (d[m]["f1"] * 100, d[m]["fpr"] * 100) for m in MODES if m in d}
+
+
+def render(db) -> str:
+	out = []
+	for ds, title in DATASETS:
+		out.append(f"{title} random_3way, TEST (WNN = E host best_f1; classical = 5 seeds r20419-23)")
+		out.append(f"{'row':34} {'F1 % val_cal':>13} {'FPR % val_cal':>14} │ {'F1 % fixed0':>12} {'FPR % fixed0':>13}")
+		for label, f1, fpr in classical_rows(ds):
+			out.append(f"{label:34} {f1:>13} {fpr:>14} │ {'':>12} {'':>13}")
+		for seed in SEEDS:
+			state, cells = host_cells(db, ds, seed)
+			vc, f0 = cells.get("margin_val_cal"), cells.get("margin_fixed0")
+			a = (f"{vc[0]:>13.2f} {vc[1]:>14.2f}" if vc else f"{'':>13} {'':>14}")
+			b = (f"{f0[0]:>12.2f} {f0[1]:>13.2f}" if f0 else f"{'':>12} {'':>13}")
+			out.append(f"{'E r' + str(seed) + ' (' + state + ')':34} {a} │ {b}")
+		out.append("")
+	return "\n".join(out).rstrip()
+
+
+if __name__ == "__main__":
+	print(render(sqlite3.connect(DB, uri=True)))
