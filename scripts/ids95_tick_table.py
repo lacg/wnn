@@ -17,6 +17,8 @@ DATASETS = (("ciciot", "CIC-IoT subsample"), ("cicids", "CICIDS2017"))
 SEEDS = (20421, 20422, 20423)
 CLASSICAL = (("raw_train_only", "raw top-20 (TRAIN-only)"), ("thermo64_info_gain_mc_train_only", "64b cut E (same input)"))
 MODES = ("margin_val_cal", "margin_fixed0")
+# IDS-96 (08/12): ciciot capacity arm, 7741 with max_neurons 500, paired vs E r20421.
+EXTRA = {"ciciot": (("E500 r20421 (IDS-96)", "IDS96-E500-ciciot-%-r20421"),)}
 
 
 def classical_rows(ds: str) -> list:
@@ -36,10 +38,10 @@ def _ms(v: list, key: str) -> str:
 	return f"{st.mean(xs):.2f}±{st.stdev(xs) if len(xs) > 1 else 0:.2f}"
 
 
-def host_cells(db, ds: str, seed: int) -> tuple:
-	"""(status text, {mode: (f1, fpr)}) for the E host of this dataset and seed."""
+def host_cells(db, pattern: str) -> tuple:
+	"""(status text, {mode: (f1, fpr)}) for the newest flow whose name matches the LIKE pattern."""
 	row = db.execute("select id, status, started_at from flows where name like ? order by id desc limit 1",
-		(f"IDS95-E-{ds}-%-r{seed}",)).fetchone()
+		(pattern,)).fetchone()
 	if not row:
 		return "–", {}
 	fid, status = row[0], row[1]
@@ -59,12 +61,14 @@ def render(db) -> str:
 		out.append(f"{'row':34} {'F1 % val_cal':>13} {'FPR % val_cal':>14} │ {'F1 % fixed0':>12} {'FPR % fixed0':>13}")
 		for label, f1, fpr in classical_rows(ds):
 			out.append(f"{label:34} {f1:>13} {fpr:>14} │ {'':>12} {'':>13}")
-		for seed in SEEDS:
-			state, cells = host_cells(db, ds, seed)
+		hosts = [(f"E r{seed}", f"IDS95-E-{ds}-%-r{seed}") for seed in SEEDS]
+		hosts += [(label, pat) for label, pat in EXTRA.get(ds, ())]
+		for label, pattern in hosts:
+			state, cells = host_cells(db, pattern)
 			vc, f0 = cells.get("margin_val_cal"), cells.get("margin_fixed0")
 			a = (f"{vc[0]:>13.2f} {vc[1]:>14.2f}" if vc else f"{'':>13} {'':>14}")
 			b = (f"{f0[0]:>12.2f} {f0[1]:>13.2f}" if f0 else f"{'':>12} {'':>13}")
-			out.append(f"{'E r' + str(seed) + ' (' + state + ')':34} {a} │ {b}")
+			out.append(f"{label + ' (' + state + ')':34} {a} │ {b}")
 		out.append("")
 	return "\n".join(out).rstrip()
 
