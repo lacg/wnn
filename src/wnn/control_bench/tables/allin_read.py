@@ -27,7 +27,9 @@ def summary_table(o: TableOptions, arms, seeds, per_arm, by_k) -> TableBlock:
 	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if o.pos_sensor else MLP_ARMS
-	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in mlp_arms]
+	# CTRL-141 (Luiz 08/12): a rival MLP row with no scored cache yet is hidden (it reappears once scored)
+	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in mlp_arms
+		if any(by_k.get("mlp%s_s%d" % (arm, s)) is not None for s in seeds)]
 	groups = tuple((b[0], SUMMARY_KEYS.index(b[1])) for b in SUMMARY_BLOCKS)
 	return TableBlock(style="plain", header=tuple(h), rows=tuple(rows), title=SUMMARY_TITLE, caption=(OURS_NOTE, LIT_NOTE),
 		seps=(nref, nref + len(arms)), groups=groups, lead=2)

@@ -119,6 +119,8 @@ def _track_mlp_rows(o: TableOptions, sfx: str, t: float, seeds: list) -> list:
 	rows = []
 	for pre, lab in TRACK_MLP_ARMS:
 		per_seed = {s: _track_cache(f"{pre}_s{s}", sfx, t) for s in seeds}
+		if all(v is None for v in per_seed.values()):
+			continue   # CTRL-141 (Luiz 08/12): hidden until scored
 		rows.append((_track_seed_row if o.track_seeds else _track_mean_row)(lab, per_seed, seeds))
 	return rows
 
