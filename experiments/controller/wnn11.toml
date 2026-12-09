@@ -9,9 +9,8 @@
 #   git -C /Users/lacg/wnn archive 59785b2bff774b19b9286a0a861be37989e88bf7 src | tar -x -C <WD>/wnn7/src_trpl2h5otb10
 #   unzip the ABI-87 wheel (maturin build --release -m controller/Cargo.toml) into <WD>/wnn7/site87_wnn11
 # Quanta: experiments/controller/wnn11/quanta_v1.json (flight-dynamics review sections 1, 3, 5; WNN-11 merge 09/12).
-# Correlation prior: --fs-correlation p1b_physics_v1 (physics-only, the P1b recommendation). Luiz has NOT yet chosen
-# between it and the NMI mix (--fs-correlation p1b_nmi_v1: 0.5 physics + 0.5 NMI rank, coll_cmd excluded); swap the
-# value in every arm's `add` before flying. FSN needs the single-layer recipe (sn = 0; phased_ga refuses sn > 0).
+# Correlation prior (Luiz 09/12/2026 ~15:10 EST): --fs-correlation p1b_nmi_v1 = 0.5 physics + 0.5 NMI rank, coll_cmd
+# excluded (synergy mix failed validation 1/13; NMI 8/13). Physics-only (p1b_physics_v1) stays the comparison arm. FSN needs the single-layer recipe (sn = 0; phased_ga refuses sn > 0).
 # Luiz's three P1b variants, in flight order: (1) width floor 12 bits, (2) DeepenFirst spill, (3) Spill (P1 rule).
 
 [experiment]
@@ -42,7 +41,7 @@ id = "otb10fsm12"
 registry_arm = "l2bnmp_mocap_trpl2h5otb10fsm12"
 what = "WNN-11 variant 1 OTB10FSM12 = TRPL2H5OTB10 + FSN with a 12-bit width FLOOR (cap 32, spill): do narrower, more coherent specialists (fewer padding units) cut the altitude-dominated T=3.5 crashes without losing hold / steady, inside 2 MB"
 add = [["--feature-specialisation", "on"], ["--fs-max-bits", "32"], ["--fs-specialist-fraction", "0.7"],
-       ["--fs-quanta", "experiments/controller/wnn11/quanta_v1.json"], ["--fs-correlation", "p1b_physics_v1"],
+       ["--fs-quanta", "experiments/controller/wnn11/quanta_v1.json"], ["--fs-correlation", "p1b_nmi_v1"],
        ["--fs-min-bits", "12"], ["--fs-spill", "spill"]]
 
 [[arm]]
@@ -50,7 +49,7 @@ id = "otb10fsdf"
 registry_arm = "l2bnmp_mocap_trpl2h5otb10fsdf"
 what = "WNN-11 variant 2 OTB10FSDF = TRPL2H5OTB10 + FSN, DeepenFirst: a specialist out of correlated units deepens its held units before spilling. Does keeping neurons coherent (finer resolution of the coupled set) beat diluting them"
 add = [["--feature-specialisation", "on"], ["--fs-max-bits", "32"], ["--fs-specialist-fraction", "0.7"],
-       ["--fs-quanta", "experiments/controller/wnn11/quanta_v1.json"], ["--fs-correlation", "p1b_physics_v1"],
+       ["--fs-quanta", "experiments/controller/wnn11/quanta_v1.json"], ["--fs-correlation", "p1b_nmi_v1"],
        ["--fs-spill", "deepen_first"]]
 
 [[arm]]
@@ -58,7 +57,7 @@ id = "otb10fs"
 registry_arm = "l2bnmp_mocap_trpl2h5otb10fs"
 what = "WNN-11 variant 3 OTB10FS = TRPL2H5OTB10 + FSN, Spill (the P1 rule; floor = --grid-bits, cap 32, specialists 0.7, RF folded into the projection): does a better wiring PRIOR alone cut the altitude-dominated T=3.5 crashes without losing hold / steady, inside 2 MB (h743 keys)"
 add = [["--feature-specialisation", "on"], ["--fs-max-bits", "32"], ["--fs-specialist-fraction", "0.7"],
-       ["--fs-quanta", "experiments/controller/wnn11/quanta_v1.json"], ["--fs-correlation", "p1b_physics_v1"],
+       ["--fs-quanta", "experiments/controller/wnn11/quanta_v1.json"], ["--fs-correlation", "p1b_nmi_v1"],
        ["--fs-spill", "spill"]]
 
 [invariants]
