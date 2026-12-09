@@ -28,14 +28,15 @@ pub struct FeatureMap
 impl FeatureMap
 {
 	/// `unit_bits[u]` = the bits of unit u in level order; `quantum[u]` in [1, |unit|];
-	/// `weight[u]` >= 0 is the anchor prior (None = the unit's share of the encoded bits).
-	pub fn new(unit_bits: Vec<Vec<i64>>, quantum: Vec<u8>, weight: Option<Vec<f32>>) -> Result<Self, String>
+	/// `weight[u]` >= 0 is the anchor prior (None = the unit's share of the encoded bits);
+	/// `input_bits` = the encoded input width: every unit bit must lie in [0, input_bits).
+	pub fn new(unit_bits: Vec<Vec<i64>>, quantum: Vec<u8>, weight: Option<Vec<f32>>, input_bits: usize) -> Result<Self, String>
 	{
 		let weight = weight.unwrap_or_else(|| unit_bits.iter().map(|b| b.len() as f32).collect());
 		check_lengths(&unit_bits, &quantum, &weight)?;
 		check_quanta(&unit_bits, &quantum)?;
 		check_weights(&weight)?;
-		let (unit_of_bit, level_of_bit) = index_bits(&unit_bits)?;
+		let (unit_of_bit, level_of_bit) = index_bits(&unit_bits, input_bits)?;
 		let weight = weight.into_iter().map(f64::from).collect();
 		let levels = LevelRules::open(&unit_bits.iter().map(Vec::len).collect::<Vec<_>>());
 		let groups = CoGroups::none(unit_bits.len());
@@ -171,16 +172,18 @@ fn check_weights(weight: &[f32]) -> Result<(), String>
 	}
 }
 
-/// (unit_of_bit, level_of_bit) over [0, max bit]; refuses negative or shared bits.
-fn index_bits(unit_bits: &[Vec<i64>]) -> Result<(Vec<u32>, Vec<u32>), String>
+/// (unit_of_bit, level_of_bit) over [0, input_bits); refuses out-of-range or shared bits. The
+/// range check runs BEFORE the tables are allocated, so a bad index is an error, never a huge
+/// allocation (abort) or a capacity-overflow panic.
+fn index_bits(unit_bits: &[Vec<i64>], input_bits: usize) -> Result<(Vec<u32>, Vec<u32>), String>
 {
-	let span = unit_bits.iter().flatten().copied().max().map_or(0, |b| b.max(-1) + 1) as usize;
-	let (mut unit_of, mut level_of) = (vec![NO_UNIT; span], vec![0u32; span]);
+	check_bit_range(unit_bits, input_bits)?;
+	let (mut unit_of, mut level_of) = (vec![NO_UNIT; input_bits], vec![0u32; input_bits]);
 	for (u, bits) in unit_bits.iter().enumerate()
 	{
 		for (level, &bit) in bits.iter().enumerate()
 		{
-			let slot = usize::try_from(bit).map_err(|_| format!("feature map: unit {u} has negative bit {bit}"))?;
+			let slot = bit as usize;
 			if unit_of[slot] != NO_UNIT
 			{
 				return Err(format!("feature map: bit {bit} is in units {} and {u}", unit_of[slot]));
@@ -189,4 +192,16 @@ fn index_bits(unit_bits: &[Vec<i64>]) -> Result<(Vec<u32>, Vec<u32>), String>
 		}
 	}
 	Ok((unit_of, level_of))
+}
+
+fn check_bit_range(unit_bits: &[Vec<i64>], input_bits: usize) -> Result<(), String>
+{
+	for (u, bits) in unit_bits.iter().enumerate()
+	{
+		if let Some(&bit) = bits.iter().find(|&&b| usize::try_from(b).map_or(true, |s| s >= input_bits))
+		{
+			return Err(format!("feature map: unit {u} bit {bit} is outside the encoded input [0, {input_bits})"));
+		}
+	}
+	Ok(())
 }

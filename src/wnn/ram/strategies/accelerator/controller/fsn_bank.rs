@@ -49,12 +49,14 @@ fn spill_policy(name: &str) -> PyResult<SpillPolicy>
 #[pymethods]
 impl FsnBank
 {
-	/// `unit_bits[u]`: unit u's encoded bits in THRESHOLD order; `corr`: a flat U x U table.
+	/// `unit_bits[u]`: unit u's encoded bits in THRESHOLD order, each in [0, `input_bits`) (the
+	/// encoded input width; out-of-range bits raise ValueError); `corr`: a flat U x U table.
 	#[new]
-	#[pyo3(signature = (unit_bits, quantum, weight, corr, min_bits, max_bits, specialist_fraction, corr_floor, level_spread_name, spill_policy_name, level_masks, mirror_centres, co_groups))]
+	#[pyo3(signature = (unit_bits, input_bits, quantum, weight, corr, min_bits, max_bits, specialist_fraction, corr_floor, level_spread_name, spill_policy_name, level_masks, mirror_centres, co_groups))]
 	#[allow(clippy::too_many_arguments)]
 	fn new(
 		unit_bits: Vec<Vec<i64>>,
+		input_bits: usize,
 		quantum: Vec<u8>,
 		weight: Option<Vec<f32>>,
 		corr: Vec<f32>,
@@ -70,7 +72,7 @@ impl FsnBank
 	) -> PyResult<Self>
 	{
 		let units = unit_bits.len();
-		let map = FeatureMap::new(unit_bits, quantum, weight)
+		let map = FeatureMap::new(unit_bits, quantum, weight, input_bits)
 			.and_then(|m| m.with_level_masks(level_masks))
 			.and_then(|m| m.with_mirror_centres(mirror_centres))
 			.and_then(|m| m.with_co_groups(co_groups))

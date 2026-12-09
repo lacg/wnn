@@ -2,7 +2,7 @@
 //! width varies inside [min, max] under the BITS kind and only there, and counter draws are
 //! order-free.
 
-use super::tests::{assert_invariants, block_corr, neurons, project_rng, spec, LEVELS, UNITS};
+use super::tests::{assert_invariants, block_corr, neurons, project_rng, spec, INPUT_BITS, LEVELS, UNITS};
 use super::*;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -11,7 +11,7 @@ fn fsn() -> FeatureSpecialisation
 {
 	let unit_bits = (0..UNITS).map(|u| (0..LEVELS).map(|l| (u * LEVELS + l) as i64).collect()).collect();
 	let quanta = (0..UNITS).map(|u| if u < 4 { 5 } else { 2 }).collect();
-	FeatureSpecialisation::new(FeatureMap::new(unit_bits, quanta, None).unwrap(), block_corr(), spec()).unwrap()
+	FeatureSpecialisation::new(FeatureMap::new(unit_bits, quanta, None, INPUT_BITS).unwrap(), block_corr(), spec()).unwrap()
 }
 
 /// A satisfied population: empty neurons projected to fresh ones.

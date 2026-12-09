@@ -1,6 +1,6 @@
 //! WNN-11 flight-dynamics review rules: merged ladders, level masks, sign mirrors, co-occur groups.
 
-use super::tests::{assert_invariants, block_corr, neurons, project_rng, scrambled_genome, spec, CountingDraw, LEVELS, UNITS};
+use super::tests::{assert_invariants, block_corr, neurons, project_rng, scrambled_genome, spec, CountingDraw, INPUT_BITS, LEVELS, UNITS};
 use super::*;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -13,7 +13,7 @@ fn rich_fsn() -> FeatureSpecialisation
 	let quanta = vec![5, 5, 5, 5, 2, 2, 2, 4, 2, 2, 2, 2];
 	let masks = (0..UNITS).map(|u| (u == 8).then(|| vec![0, 9])).collect();
 	let mirrors = (0..UNITS).map(|u| (u == 6 || u == 7).then_some(5)).collect();
-	let m = FeatureMap::new(unit_bits, quanta, None).unwrap().with_level_masks(masks).unwrap().with_mirror_centres(mirrors).unwrap();
+	let m = FeatureMap::new(unit_bits, quanta, None, INPUT_BITS).unwrap().with_level_masks(masks).unwrap().with_mirror_centres(mirrors).unwrap();
 	let m = m.with_co_groups(vec![vec![10, 11]]).unwrap();
 	FeatureSpecialisation::new(m, block_corr(), spec()).unwrap()
 }
@@ -115,7 +115,7 @@ fn merged_ladder_from_two_blocks_is_one_unit()
 {
 	// One feature = outer twin negative cuts (bits 100..104), source (0..9), outer positive (105..109).
 	let ladder: Vec<i64> = (100..105).chain(0..10).chain(105..110).collect();
-	let m = FeatureMap::new(vec![ladder.clone(), (10..40).collect()], vec![8, 2], None).unwrap();
+	let m = FeatureMap::new(vec![ladder.clone(), (10..40).collect()], vec![8, 2], None, INPUT_BITS).unwrap();
 	assert!(ladder.iter().all(|&b| m.unit_of(b) == Some(0)));
 	assert_eq!((m.level_of(100), m.level_of(0), m.level_of(109)), (0, 5, 19), "threshold order across blocks");
 	let spec = SpecialisationSpec { min_bits: 8, max_bits: 16, ..spec() };
@@ -131,12 +131,12 @@ fn merged_ladder_from_two_blocks_is_one_unit()
 #[test]
 fn bad_rules_are_refused()
 {
-	let base = || FeatureMap::new(vec![(0..10).collect(), (10..20).collect(), (20..30).collect()], vec![3, 2, 2], None).unwrap();
+	let base = || FeatureMap::new(vec![(0..10).collect(), (10..20).collect(), (20..30).collect()], vec![3, 2, 2], None, INPUT_BITS).unwrap();
 	assert!(base().with_level_masks(vec![Some(vec![0, 9]), None, None]).is_err(), "quantum 3 > 2 allowed levels");
 	assert!(base().with_level_masks(vec![None, Some(vec![10]), None]).is_err(), "mask level outside the ladder");
 	let masked = base().with_level_masks(vec![None, Some(vec![0, 9]), None]).unwrap();
 	assert!(masked.with_mirror_centres(vec![None, Some(5), None]).is_err(), "sign pair masked out");
-	assert!(FeatureMap::new(vec![(0..10).collect()], vec![1], None).unwrap().with_mirror_centres(vec![Some(5)]).is_err(), "q=1 cannot hold the sign pair");
+	assert!(FeatureMap::new(vec![(0..10).collect()], vec![1], None, INPUT_BITS).unwrap().with_mirror_centres(vec![Some(5)]).is_err(), "q=1 cannot hold the sign pair");
 	assert!(base().with_mirror_centres(vec![Some(0), None, None]).is_err(), "centre 0 has no negative side");
 	assert!(base().with_co_groups(vec![vec![0, 1], vec![1, 2]]).is_err(), "overlapping groups");
 	assert!(base().with_co_groups(vec![vec![0]]).is_err(), "singleton group");
