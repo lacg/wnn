@@ -139,8 +139,30 @@ def default_controller_arch_config(spec: ControllerSpec) -> RecurrentArchConfig:
 		# (e.g. 176/4 = 44 bits, not even a feature boundary) — fixed 08/11/2026.
 		input_window_k=int(spec.input_window_k) if getattr(spec, "output_full_window", False) else 1,
 		memory_mode=getattr(spec, "memory_mode", "QUAD_WEIGHTED"),
+		fsn=_fsn_runtime(spec),
 		**_rf_fields(spec),
 	)
+
+
+def _fsn_runtime(spec: ControllerSpec):
+	"""WNN-11: the per-bank FSN runtime of this spec (None when off). Built from the spec's own
+	layout: feature names / axis families, bits per feature, output frames, the excluded
+	features (rf feature mask 0) and, with receptive fields on, the bank families (home units)."""
+	settings = getattr(spec, "feature_specialisation", None)
+	if settings is None:
+		return None
+	from .feature_layout import feature_layout
+	from .feature_quanta import Geometry
+	from .fsn_runtime import FsnRuntime
+	layout = feature_layout(spec)
+	rf = _rf_fields(spec)
+	masks = rf.get("rf_feature_masks") or tuple(int(d.family) for d in layout)
+	excluded = frozenset(d.name for d, m in zip(layout, masks) if m == 0)
+	frames = int(spec.input_window_k) if getattr(spec, "output_full_window", False) else 1
+	geo = Geometry(names=tuple(d.name for d in layout), families=tuple(int(d.family) for d in layout),
+	               bpf=int(spec.bits_per_feature), frames=frames)
+	banks = rf.get("rf_bank_masks") if rf.get("receptive_fields", "off") != "off" else None
+	return FsnRuntime(settings, geo, excluded, banks, float(rf.get("rf_cross", 1.0)), int(spec.num_motors))
 
 
 def rf_summary(spec: ControllerSpec, widths: list[int]) -> str:
@@ -248,7 +270,8 @@ def _filter_inherited_cells(child: "RecurrentArchGenome", parent: "RecurrentArch
 		child.state_neurons, child.state_bits_per_neuron,
 		sorted(changed_state or ()),
 		child.output_neurons, child.output_bits_per_neuron,
-		sorted(changed_output or ()))
+		sorted(changed_output or ()),
+		child.output_widths if child.variable_width else None)   # WNN-11: per-neuron 2^width
 
 
 class ControllerArchGAStrategy(RefineFitnessMixin, ControllerCancelMixin, GenericGAStrategy):

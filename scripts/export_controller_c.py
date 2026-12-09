@@ -40,6 +40,12 @@ Emits (both kinds):
   wnn_conn[N*B]   input-bit index feeding each neuron's address bit (MSB first)
   wnn_keys[]      all neurons' sorted ON-set addresses, concatenated
   wnn_off[N+1]    start offset per neuron into wnn_keys
+  wnn_width[N]    WNN-11 variable width only (WNN_VARIABLE_WIDTH 1): each neuron's real
+                  width. Its row is still B slots wide, the leading B - width slots are -1
+                  pads (wnn_conn_t becomes int16_t), and wnn_cascade.c's neuron_address
+                  reads a negative connection as 0 (neuron_memory.rs address_over), so the
+                  address IS the narrow neuron's own and every key fits 2^width. A layer
+                  without pads emits the historical header byte for byte.
 
 KEY FORMAT (20/11/2026). --key-format uint32 (default) is the above, byte for
 byte. --key-format pef64 replaces wnn_keys with a partitioned Elias-Fano store
@@ -151,6 +157,27 @@ def _concat_onsets(onsets, neurons: int) -> tuple:
 	return keys, off
 
 
+def row_widths(conn: list, neurons: int, bits: int) -> list:
+	"""WNN-11: each neuron's real width (its row = leading -1 pads, then real connections).
+	Refuses an interior pad: the C, like Rust, would read it as a 0 in the middle."""
+	widths = []
+	for n in range(neurons):
+		row = conn[n * bits:(n + 1) * bits]
+		pads = next((i for i, c in enumerate(row) if c >= 0), len(row))
+		if pads == len(row) or any(c < 0 for c in row[pads:]):
+			raise SystemExit(f"output neuron {n}: pads must be leading and a row must hold a connection ({row})")
+		widths.append(bits - pads)
+	return widths
+
+
+def check_key_widths(keys: list, off: list, widths: list) -> None:
+	"""Every TRUE key of neuron n is an address of its own 2^width space (a padded slot is a 0)."""
+	for n, w in enumerate(widths):
+		bad = [k for k in keys[off[n]:off[n + 1]] if k >> w]
+		if bad:
+			raise SystemExit(f"output neuron {n} (width {w}): key {bad[0]:#x} sets a padded address bit")
+
+
 def true_onset_genome(genome, base_spec) -> dict:
 	"""TRUE-only on-set of an already-loaded genome (e.g. a stage-select
 	headline pulled from a stage checkpoint). Same geometry rules as true_onset."""
@@ -165,9 +192,17 @@ def true_onset_genome(genome, base_spec) -> dict:
 	onsets, n_true, n_false = _onsets_by_neuron(genome.cells)
 	keys, off = _concat_onsets(onsets, neurons)
 	nf, bpf = _feature_geometry(spec)
+	conn = [int(c) for c in out_conn]
+	widths = row_widths(conn, neurons, bits)
+	check_key_widths(keys, off, widths)
 	return dict(neurons=neurons, bits=bits, motors=motors, levels=levels,
 	            features=nf, bits_per_feature=bpf, in_bits=nf * bpf,
-	            conn=[int(c) for c in out_conn], keys=keys, off=off, n_true=n_true, n_false=n_false)
+	            conn=conn, keys=keys, off=off, n_true=n_true, n_false=n_false, widths=widths)
+
+
+def variable_width(o: dict) -> bool:
+	"""WNN-11: some neuron is narrower than the stride (pads present)."""
+	return any(w != o["bits"] for w in o.get("widths", ()))
 
 
 # ---------------------------------------------------------------- refusals --
@@ -413,7 +448,7 @@ def render_geometry(o: dict) -> list:
 		f"#define WNN_BITS_PER_FEATURE {o['bits_per_feature']}",
 		f"#define WNN_NUM_KEYS  {len(o['keys'])}",
 		f"typedef {conn_ctype(o['conn'])} wnn_conn_t;",
-	]
+	] + (["#define WNN_VARIABLE_WIDTH 1"] if variable_width(o) else [])
 
 
 FEATURE_FLAGS = (
@@ -553,6 +588,8 @@ def render_pef_macros(pef) -> list:
 
 def render_tables(o: dict, thresholds, pef=None) -> list:
 	out = [emit_array("wnn_conn", "wnn_conn_t", o["conn"], 24)] + render_key_tables(o, pef)
+	if variable_width(o):
+		out.append(emit_array("wnn_width", "uint8_t", o["widths"], 24))
 	if thresholds is not None:
 		out.append(emit_array("wnn_thresholds", "float", [f32_lit(t) for t in thresholds], 4))
 	return out

@@ -63,8 +63,31 @@ def count_one(winner: str) -> dict:
 	return entry_from_onset(true_onset(winner), winner)
 
 
+def conn_bytes(m: dict) -> int:
+	"""The connectivity's flash. Uniform width: one byte per slot (the historical column, kept
+	byte-identical). WNN-11 variable width: the -1 pads make wnn_conn int16_t (2 bytes per slot)
+	plus the uint8 wnn_width[N] table (export_controller_c.py)."""
+	if any(w != m['bits'] for w in m.get('widths', ())):
+		return 2 * len(m['conn']) + m['neurons']
+	return len(m['conn'])
+
+
+def packed_key_bits(m: dict) -> int:
+	"""Tight packing: each key at its OWN neuron's width (== bits everywhere when uniform)."""
+	widths = m.get('widths') or [m['bits']] * m['neurons']
+	return sum((m['off'][n + 1] - m['off'][n]) * w for n, w in enumerate(widths))
+
+
+def width_fields(m: dict) -> dict:
+	"""WNN-11 width columns, only for a variable-width winner (uniform entries unchanged)."""
+	widths = m.get('widths') or []
+	if not any(w != m['bits'] for w in widths):
+		return {}
+	return dict(width_mean=round(sum(widths) / len(widths), 3), width_min=min(widths), width_max=max(widths))
+
+
 def entry_from_onset(m: dict, source: str) -> dict:
-	keys, conn = len(m['keys']), len(m['conn'])
+	keys, conn = len(m['keys']), conn_bytes(m)
 	return dict(
 		true_keys=keys,
 		populated=m['n_true'] + m['n_false'],
@@ -73,14 +96,14 @@ def entry_from_onset(m: dict, source: str) -> dict:
 		# What export_controller_c.py ships: uint32 keys + uint8 connectivity.
 		bytes_uint32=keys * 4 + conn,
 		# Tight packing at exactly `bits` per key — the floor for a plain sorted array.
-		bytes_packed=(keys * m['bits'] + 7) // 8 + conn,
+		bytes_packed=(packed_key_bits(m) + 7) // 8 + conn,
 		# What `export_controller_c.py --key-format pef64` ships: EVERY PEF array
 		# (off, block index, EF bitstream) + connectivity. Reported only — the
 		# flash rule still reads bytes_uint32 (20/11/2026: not decided).
 		bytes_pef64=PefEncoder().encode(m['keys'], m['off']).nbytes() + conn,
 		source=os.path.relpath(source, ROOT),
 		counted=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-	)
+	) | width_fields(m)
 
 
 def load_cache(path: str) -> dict:

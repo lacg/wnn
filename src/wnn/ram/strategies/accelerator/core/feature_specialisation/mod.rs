@@ -31,6 +31,7 @@ mod level_rules;
 mod neuron_holding;
 mod neuron_role;
 mod projected_genome;
+mod quanta_mutation;
 mod quanta_projection;
 mod rng_draw;
 mod specialisation;
@@ -49,6 +50,7 @@ pub use level_rules::LevelRules;
 pub use neuron_holding::NeuronHolding;
 pub use neuron_role::NeuronRole;
 pub use projected_genome::ProjectedGenome;
+pub use quanta_mutation::{MutationKind, QuantaMutation};
 pub use quanta_projection::QuantaProjection;
 pub use rng_draw::RngDraw;
 pub use specialisation::FeatureSpecialisation;
@@ -84,3 +86,7 @@ mod rules_tests;
 #[cfg(test)]
 #[path = "trace_tests.rs"]
 mod trace_tests;
+
+#[cfg(test)]
+#[path = "mutation_tests.rs"]
+mod mutation_tests;

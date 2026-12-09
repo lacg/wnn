@@ -386,6 +386,10 @@ class ControllerSpec:
 	# calibration). Connection-space only: the frame layout, thresholds and kernels are
 	# unchanged; default_controller_arch_config turns it into feature masks of 0.
 	drop_features: tuple = ()
+	# WNN-11 feature-specialised output neurons (ABI 87, fsn_settings.FsnSettings): None = off,
+	# bit-identical (no draw, no pad). On: default_controller_arch_config builds the per-bank FSN
+	# runtime from it; the genomes carry a padded output stride (variable per-neuron width).
+	feature_specialisation: "object | None" = None
 	# Feature-balance cap (26/06/2026): no input feature may capture more than this ratio ×
 	# the least-wired feature's connection count (targets obs_yaw_err's 2.14x over-wiring →
 	# coupling). 0/≤1 disables. Threaded → RecurrentArchConfig.feature_balance_ratio.

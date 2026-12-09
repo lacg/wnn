@@ -128,11 +128,13 @@ inline void bw_write(device uint *idx, device ulong *ent, device uint *cnt, uint
 	*cnt = n + 1u;
 }
 
+// WNN-11: a `-1` connection is a pad (a narrow neuron right-aligned in a wider stride). It reads
+// as a FORCED 0 bit (ram_core address_over) — never an index: as (uint) it read past the input.
 inline ulong bw_address(device const uint *in, device const int *conn, uint bits)
 {
 	WnnAddr a = wnn_addr_begin(bits);
 	for (uint k = 0u; k < bits; ++k)
-		wnn_addr_push(a, k, bw_bit(in, (uint)conn[k]));
+		wnn_addr_push(a, k, conn[k] >= 0 && bw_bit(in, (uint)conn[k]));
 	return wnn_addr_finish(a);
 }
 
@@ -140,9 +142,20 @@ inline ulong bw_project(device const uint *in, device const int *conn, uint bits
 {
 	ulong p = 0ul;
 	for (uint k = 0u; k < bits; ++k)
-		if (bw_bit(in, (uint)conn[k]))
+		if (conn[k] >= 0 && bw_bit(in, (uint)conn[k]))
 			p |= (1ul << (ulong)(bits - 1u - k));
 	return p;
+}
+
+// WNN-11: the address-bit mask of the pad slots (controller_training::pad_mask twin). A candidate
+// with a 1 there is unreachable; the Hamming hunt flips only the free slots.
+inline ulong bw_pad_mask(device const int *conn, uint bits)
+{
+	ulong m = 0ul;
+	for (uint k = 0u; k < bits; ++k)
+		if (conn[k] < 0)
+			m |= (1ul << (ulong)(bits - 1u - k));
+	return m;
 }
 
 inline void bw_topk_insert(thread uint *r, thread ulong *a, thread uint &cnt, uint k, uint rank, ulong addr)
@@ -183,11 +196,13 @@ inline void bw_phase1(
 		bool active = (tid / L) < per_pass && j < ntask;
 		uint4 m = active ? meta[j] : uint4(0u);
 		ulong proj = 0ul;
+		ulong pad = 0ul;
 		bool target_true = false;
 		if (active)
 		{
 			device const int *conn = conns + j * n_bits;
 			proj = bw_project(input, conn, n_bits);
+			pad = bw_pad_mask(conn, n_bits);
 			target_true = task_tgt[tk0 + j] != 0u;
 			thread uint r[BW_MAX_KTOP];
 			thread ulong a[BW_MAX_KTOP];
@@ -200,6 +215,8 @@ inline void bw_phase1(
 				if (cell == WNN_CELL_EMPTY)
 					continue; // deleted (canonical default) = absent
 				ulong addr = v >> 8;
+				if ((addr & pad) != 0ul)
+					continue; // a 1 on a pad slot: unreachable (CPU reachable_topk_core (a))
 				bw_topk_insert(r, a, c, k, ctrl_candidate_rank(cell, target_true, mode, addr, proj), addr);
 			}
 			for (uint i = 0u; i < c; ++i)
@@ -221,11 +238,17 @@ inline void bw_phase1(
 				for (uint i = 0u; i < ln_cnt[src]; ++i)
 					bw_topk_insert(r, a, c, k, ln_rank[src * BW_MAX_KTOP + i], ln_addr[src * BW_MAX_KTOP + i]);
 			}
-			// (b) untrained cells at ascending Hamming radius (value EMPTY).
+			// (b) untrained cells at ascending Hamming radius (value EMPTY), flipping only the
+			// non-pad slots (CPU free_positions; no pads => free = 0..n_bits, the old walk).
 			uint def_base = wnn_nudge_distance(WNN_CELL_EMPTY, target_true, mode) * 7u;
 			uint collected = 0u, examined = 0u;
 			bool stop = false;
-			for (uint h = 0u; h <= n_bits && !stop; ++h)
+			thread uint freep[64];
+			uint nf = 0u;
+			for (uint q = 0u; q < n_bits; ++q)
+				if (((pad >> (ulong)(n_bits - 1u - q)) & 1ul) == 0ul)
+					freep[nf++] = q;
+			for (uint h = 0u; h <= nf && !stop; ++h)
 			{
 				thread uint combo[64];
 				for (uint q = 0u; q < h; ++q)
@@ -235,7 +258,7 @@ inline void bw_phase1(
 				{
 					ulong addr = proj;
 					for (uint q = 0u; q < h; ++q)
-						addr ^= (1ul << (ulong)(n_bits - 1u - combo[q]));
+						addr ^= (1ul << (ulong)(n_bits - 1u - freep[combo[q]]));
 					uint e = bw_find(idx, ent, m, addr);
 					bool trained = e != BW_NONE && (uint)(ent[m.x + e] & 0xFFul) != WNN_CELL_EMPTY;
 					if (!trained)
@@ -256,7 +279,7 @@ inline void bw_phase1(
 					while (i > 0u)
 					{
 						i -= 1u;
-						if (combo[i] != i + n_bits - h)
+						if (combo[i] != i + nf - h)
 						{
 							combo[i] += 1u;
 							for (uint q = i + 1u; q < h; ++q)
@@ -291,6 +314,8 @@ inline void bw_cand_info(device const int *conn, uint n_bits, ulong addr, device
 	bool imm_ok = true;
 	for (uint k = 0u; k < n_bits; ++k)
 	{
+		if (conn[k] < 0)
+			continue; // a pad: a forced 0 the address already holds, never an input position
 		uint pos = (uint)conn[k];
 		bool b = ((addr >> (ulong)(n_bits - 1u - k)) & 1ul) != 0ul;
 		if (pos < n_imm)

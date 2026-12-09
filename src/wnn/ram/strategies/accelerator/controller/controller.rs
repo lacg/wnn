@@ -3465,6 +3465,7 @@ impl WnnController
 				output_connections.len(), expected_output_conn
 			));
 		}
+		let output_widths = crate::output_widths::output_widths_of(&output_connections, output_bits_per_neuron)?;
 
 		Ok(Self {
 			num_motors,
@@ -3489,6 +3490,7 @@ impl WnnController
 				CellMode::of(memory_mode).default_cell(UnwrittenLean::True),
 			),
 			output_connections,
+			output_widths,
 			thresholds,
 			prev_state: vec![0u8; state_neurons],
 			input_history: VecDeque::with_capacity(input_window_k),
@@ -3767,6 +3769,13 @@ impl WnnController
 	/// State-layer width. Needed to enumerate the state memory when fingerprinting the
 	/// whole cell function (the bptt-window parity gate) without the caller having to
 	/// re-derive the fixture's shape and drift from it.
+	/// WNN-11: per output neuron, its real (unpadded) width (tests; Python reads the getter).
+	#[cfg(test)]
+	pub(crate) fn output_widths_ref(&self) -> &[u16]
+	{
+		&self.output_widths
+	}
+
 	pub(crate) fn state_neurons_pub(&self) -> usize
 	{
 		self.state_neurons
@@ -4413,6 +4422,10 @@ pub struct WnnController
 	output_bits_per_neuron: usize,
 	output_memory: SparseLayerMemory,
 	output_connections: Vec<i64>, // flat: (num_motors * levels_per_motor) * output_bits_per_neuron
+	// WNN-11: per output neuron, its real width inside the stride `output_bits_per_neuron` (the
+	// row's leading `-1` pads are the rest). DERIVED from output_connections at construction
+	// (output_widths.rs); == stride everywhere when no row is padded (every pre-WNN-11 genome).
+	output_widths: Vec<u16>,
 
 	// Per-feature thermometer thresholds, flat: NUM_FEATURES * bits_per_feature.
 	// thresholds[f*bits_per_feature + b] is the b-th threshold for feature f.
@@ -7032,6 +7045,13 @@ impl WnnController
 	fn state_neurons(&self) -> usize
 	{
 		self.state_neurons
+	}
+	/// WNN-11 (ABI 87): per output neuron, its real width inside the stride (leading `-1` pads
+	/// are the rest). Equals `[output_bits_per_neuron] * n` for an unpadded (pre-WNN-11) genome.
+	#[getter]
+	fn output_widths(&self) -> Vec<usize>
+	{
+		self.output_widths.iter().map(|&w| w as usize).collect()
 	}
 	#[getter]
 	fn input_window_k(&self) -> usize

@@ -1,0 +1,56 @@
+# WNN-11 (feature-specialised neurons, docs/wnn11_feature_specialised_neurons_design.md section 10): DRAFT, not
+# approved to fly. Arm 1 `otb10fs` = TRPL2H5OTB10 + FSN as a better PRIOR only (stages unchanged).
+# Driver: python -m wnn.control_bench.experiment experiments/controller/wnn11.toml [--dry-run | --gate]; 'W11Q' lines.
+#
+# Lineage: TRPL2H5OTB10 flew on ABI 86 with src/wnn/control tree 59785b2b; FSN needs ABI 87 (WNN-11 P2, branch
+# wnn11-p2). An ABI move inside a lineage flies only behind --gate: flag OFF, ABI 87 + this checkout must reproduce
+# the parent's s1 tree (gen lines, stage-select / held-out lines, gen digests, checkpoint fingerprints) against
+# old = the ABI-86 wheel (site86_ctrl131) + the parent's own src tree. Prep (once, box quiet):
+#   git -C /Users/lacg/wnn archive 59785b2bff774b19b9286a0a861be37989e88bf7 src | tar -x -C <WD>/wnn7/src_trpl2h5otb10
+#   unzip the ABI-87 wheel (maturin build --release -m controller/Cargo.toml) into <WD>/wnn7/site87_wnn11
+# BLOCKER for the arm (not for the gate): the per-bank quanta table experiments/controller/wnn11/quanta_v1.json
+# (flight-dynamics review sections 1-3; P1 physics table) does not exist yet.
+
+[experiment]
+story = "WNN-11"
+log_tag = "W11Q"
+prereg = ["docs/wnn11_feature_specialised_neurons_design.md"]
+abi = 87
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16
+est_hours = 3.0
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10"
+
+[lineage]
+parent_abi = 86
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site86_ctrl131"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2h5otb10/src"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site87_wnn11"
+gate_seed = 1
+
+[[arm]]
+id = "otb10fs"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10fs"
+what = "WNN-11 OTB10FS = TRPL2H5OTB10 + feature-specialised output neurons (quanta, physics-correlated specialists 0.7, width 24..32, RF folded into the projection): does a better wiring PRIOR alone cut the altitude-dominated T=3.5 crashes without losing hold / steady, inside 2 MB (h743 keys)"
+add = [["--feature-specialisation", "on"], ["--fs-max-bits", "32"], ["--fs-specialist-fraction", "0.7"],
+       ["--fs-quanta", "experiments/controller/wnn11/quanta_v1.json"], ["--fs-corr", "experiments/controller/wnn11/corr_domain_v1.json"]]
+
+[invariants]
+require = [
+	"--output-mode ctbr ", "--memory-mode BINARY ", "--num-eval-folds 5 ", "--skip-stages connections,bits,memory",
+	"--bits-per-feature 10", "--receptive-fields axis",
+]
+forbid = ["--conn-policy", "--feature-balance-ratio", "--conn-mutation-scope"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]

@@ -294,7 +294,11 @@ import os
 # and `obs_outer_twins=[]` (outer twins' SOURCE indices) — the extra tail rows after the tracking rows
 # (controller/tail_extra.rs; feature_layout._tail_extra_block builds them: pos_err_xy_i_kw /
 # outer_twins_kw). Metal: FC_XTAIL(13), Params / TrainParams +17 words; needs the tracking rows.
-EXPECTED_ABI = 86
+# ABI 87 (09/12/2026, Luiz, WNN-11 P2; default = ABI 86 bit-identical): variable per-neuron OUTPUT width
+# (leading -1 pads in a stride row; WnnController.output_widths), every EDRA solver treats a pad as a forced 0,
+# GenomeCells.validate / filter_inherited take output_widths=None, and the feature-specialisation GA operators
+# FsnBank / arch_fsn_project / arch_fsn_mutate / arch_fsn_stats (wnn/control/fsn_runtime.py drives them).
+EXPECTED_ABI = 87
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
