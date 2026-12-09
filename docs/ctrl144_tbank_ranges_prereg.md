@@ -1,6 +1,6 @@
 # CTRL-144: T-bank input ranges (arm A = acc_z twin + vz twin reach) on TRPL2H5OTB10 — preregistration (09/12/2026)
 
-**Status: FROZEN-READY (draft, 09/12/2026).** It freezes when Luiz approves the launch. Luiz decisions 09/12/2026
+**Status: FROZEN (Luiz 09/12/2026 ~16:40 EST: "go ahead with the plan when C142Q finishes" = launch approved; WNN-11 merged first, so arm A flies on controller ABI 87 behind the lineage gate, PASS 17:00 EST).** Luiz decisions 09/12/2026
 ~15:30 EST: fly arm A FIRST (Python-only, no ABI change); arm B (`fz_err`) is built later and ships with the WNN-11
 controller ABI release; `fz_err` uses the FULL horizontal command from `tilt_ref_track`; go ahead with the prereg.
 
@@ -30,6 +30,8 @@ Two flag deltas vs the OTB10 argv, nothing else:
    The row is NOT zero-referenced.
 2. `--obs-outer-twins ... vz=0.11:1.2` (was `vz=0.11:0.7`). This is a value change: the `vz_o` cuts become
    ±0.177 / 0.286 / 0.461 / 0.744 / 1.2 m/s (were ±0.159 / 0.231 / 0.334 / 0.483 / 0.7). The source `vz` is untouched.
+   Full flag as flown (the other four twins unchanged from OTB10):
+   `--obs-outer-twins gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:1.2`
 
 Layout 37 → 38 rows (MAX_TWINS 10 of 12). Flag-off identity is proven by
 `tests/controller_ctrl144_accz_twin.py::test_flag_off_is_otb10`. Across the two trees, these are byte-identical:

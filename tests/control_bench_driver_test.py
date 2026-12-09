@@ -171,3 +171,14 @@ def test_spec_path_is_absolute():
 	finally:
 		os.chdir(old)
 	assert os.path.isabs(p) and Path(p).exists()
+
+
+def test_frozen_status_is_exact():
+	"""A 'FROZEN-READY' draft is not frozen (C144Q 09/12: the old substring check let the draft through)."""
+	from wnn.control_bench.experiment.driver import FROZEN_STATUS
+	assert FROZEN_STATUS.search("# T\n\n**Status: FROZEN (Luiz 09/12)** go")
+	assert FROZEN_STATUS.search("**Status: FROZEN** go")
+	assert FROZEN_STATUS.search("**Status: FROZEN 09/12** go")
+	assert not FROZEN_STATUS.search("**Status: FROZEN-READY (draft, 09/12/2026).**")
+	assert not FROZEN_STATUS.search("**Status: DRAFT** (FROZEN when Luiz approves)")
+	assert not FROZEN_STATUS.search("x **Status: FROZEN** mid-line")
