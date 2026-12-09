@@ -390,6 +390,7 @@ from wnn.control.recurrent_genome import (
 	RecurrentArchGenome, MemoryPayload, CONN_POLICY_NAMES, conn_policy_from_name,
 )
 from wnn.control.controller_grid_search import _steady_str
+from wnn.control.fsn_settings import add_fsn_args
 from wnn.control.training import EpisodeConfig, make_pid_action_fn
 from wnn.control.dagger import eval_closed_loop_reset
 from wnn.control.pid import AttitudePID, AttitudePIDConfig
@@ -618,6 +619,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
                conn_mutation_scope: str = "free",
                receptive_fields: str = "off", rf_cross: float = 0.2,
                drop_features: tuple = (),
+               feature_specialisation: "object | None" = None,
                output_full_window: bool = False, frame_stride: int = 1,
                target_levels: int = 0,
                threshold_gamma: float = 1.0,
@@ -683,6 +685,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
 		conn_mutation_scope=conn_mutation_scope,
 		receptive_fields=receptive_fields, rf_cross=rf_cross,
 		drop_features=tuple(drop_features),
+		feature_specialisation=feature_specialisation,
 		output_full_window=output_full_window, frame_stride=frame_stride,
 		target_levels=target_levels,
 		threshold_gamma=threshold_gamma,
@@ -963,8 +966,31 @@ def _print_stage_result(idx: int, name: str, res, gens: int, dt: float, ev: Cont
 	      f"stable={m.acc*100:.1f}%  "
 	      f"arch sn={sn} on={on} sb={sb} ob={ob}  ({dt:.0f}s, "
 	      f"{dt/max(res.iterations_run,1):.1f}s/gen)")
+	_log_fsn_stats(f"STAGE {idx} ({name})", ev.spec, best)
 	_log_split_pressure(res, name)
 	return m
+
+
+def _fsn_runtime_for(spec: ControllerSpec, genome):
+	"""WNN-11: the spec's FsnRuntime when FSN is on and `genome` is an arch genome, else None."""
+	if getattr(spec, "feature_specialisation", None) is None or not hasattr(genome, "output_sampled"):
+		return None
+	from wnn.control.arch_strategy import _fsn_runtime
+	return _fsn_runtime(spec)
+
+
+def fsn_stats(spec: ControllerSpec, genome) -> "dict | None":
+	"""WNN-11: the winner's FSN telemetry (realised specialist share, width mean/min/max,
+	reachable bits); None when feature specialisation is off (no call, output unchanged)."""
+	rt = _fsn_runtime_for(spec, genome)
+	return None if rt is None else rt.stats(genome.output_sampled)
+
+
+def _log_fsn_stats(label: str, spec: ControllerSpec, genome) -> None:
+	"""WNN-11: one [fsn] line per stage result when FSN is on (silent when off)."""
+	rt = _fsn_runtime_for(spec, genome)
+	if rt is not None:
+		print(f"  {rt.stats_line(label, genome.output_sampled)}")
 
 
 def resolved_drop_features(args) -> tuple:
@@ -999,10 +1025,42 @@ def _refuse_projection_combos(args) -> None:
 		                 "the projection (it moves bits TO an excluded / out-of-family feature).")
 
 
+def _refuse_fsn_combos(args) -> None:
+	"""WNN-11: FSN REPLACES the fresh-map policy, the index drift and the uniform resize of the
+	OUTPUT layer, so the flags that configure those have nothing left to act on. They are refused
+	(not silently ignored).
+
+	FSN needs the single-layer recipe (--grid-state-neurons 0 --max-state-neurons 0). With sn > 0
+	every state reshape moves each output address bit by a per-neuron amount the scalar cell
+	remaps cannot express, so the output layer drops and relearns its cells on every NEURONS
+	mutation (recurrent_genome._drop_variable_output_cells), and prefix + width can pass the MCU's
+	uint32 key (not exportable). OPEN ITEM (Rule 6b, WNN-11): a per-neuron output-cell remap in
+	ram_core + a prefix-aware export budget would make sn > 0 + FSN a supported combination."""
+	if getattr(args, "feature_specialisation", "off") != "on":
+		return
+	grid_sn = [int(x) for x in (getattr(args, "grid_state_neurons", None) or [0])]
+	if max(grid_sn) > 0 or getattr(args, "max_state_neurons", None) != 0:
+		raise SystemExit("--feature-specialisation on needs the single-layer recipe "
+		                 "(--grid-state-neurons 0 --max-state-neurons 0): with state neurons the "
+		                 "variable-width output cells are dropped and relearned on every state reshape "
+		                 "and the controller is not exportable (WNN-11 open item: per-neuron output "
+		                 "cell remap).")
+	if getattr(args, "conn_policy", "spread") != "spread":
+		raise SystemExit(f"--feature-specialisation on replaces --conn-policy {args.conn_policy} "
+		                 "(fresh output maps are drawn by quanta): use spread.")
+	if float(getattr(args, "feature_balance_ratio", 0.0)) > 1.0:
+		raise SystemExit("--feature-specialisation on refuses --feature-balance-ratio > 1: FSN magnifies "
+		                 "chosen features on purpose; a global per-feature cap would undo it.")
+	if getattr(args, "conn_mutation_scope", "free") != "free":
+		raise SystemExit("--feature-specialisation on replaces --conn-mutation-scope (output connections "
+		                 "move by unit re-level / swap): use free.")
+
+
 def _refuse_rf_combos(args) -> None:
 	"""CTRL-45 v1 refusals (design §4.4): combinations the axis projection would
 	silently break, refused at arg-parse instead of flying a meaningless arm."""
 	_refuse_projection_combos(args)
+	_refuse_fsn_combos(args)
 	if getattr(args, "receptive_fields", "off") == "off":
 		return
 	if not 0.0 <= float(args.rf_cross) <= 1.0:
@@ -1684,6 +1742,10 @@ def _save_winner(path: str, args, spec: ControllerSpec,
 	# CTRL-121: the stage-select VAL periods picked this winner; recorded only when set.
 	if getattr(args, "track_val_T", None):
 		payload["meta"]["track_val_T"] = args.track_val_T
+	# WNN-11: the winner's FSN telemetry in the marker; recorded only when FSN is on.
+	_fsn = fsn_stats(spec, best_genome)
+	if _fsn is not None:
+		payload.setdefault("meta", {})["fsn"] = _fsn
 	# ABI 59: the latch record (fired / stage / generation / reason / streak) in the marker.
 	_latch = getattr(args, "_refine_latch", None)
 	if _latch is not None:
@@ -3635,6 +3697,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "after init, mutation, crossover and genesis. off = bit-identical. Needs "
 	                     "--output-mode ctbr or --decouple-outputs; refuses min*/framed1 policies and "
 	                     "--feature-balance-ratio > 1.")
+	add_fsn_args(ap)   # WNN-11 (ABI 87): --feature-specialisation / --fs-* (fsn_settings.py)
 	ap.add_argument("--rf-cross", type=float, default=0.2,
 	                help="CTRL-45: fraction of an output neuron's connections allowed OUTSIDE its "
 	                     "bank's axis family (a COUNT budget, floor(c x width); 24 bits at 0.2 -> 4). "

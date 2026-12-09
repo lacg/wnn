@@ -95,6 +95,44 @@ fn address_bit(addr: usize, i: usize, n_bits: usize) -> bool
 	((addr >> (n_bits - 1 - i)) & 1) != 0
 }
 
+/// WNN-11: the address-bit mask of a neuron's `-1` pad slots (MSB-first, the `address_bit`
+/// order). A pad is a FORCED 0 bit (ram_core `address_over`: a narrow neuron right-aligned in a
+/// wider stride), never a free variable and never an index: a candidate address with a 1 on a pad
+/// slot is unreachable, and the solver never writes a pad back into the input. No pads (every
+/// genome before WNN-11) => 0, which every caller treats as a no-op.
+#[inline]
+pub(crate) fn pad_mask(conn: &[i64], n_bits: usize) -> usize
+{
+	conn[..n_bits].iter().enumerate().filter(|&(_, &c)| c < 0).fold(0usize, |m, (k, _)| m | (1usize << (n_bits - 1 - k)))
+}
+
+/// The address space a neuron really owns: 2^(n_bits - pads). Its occupancy (the saturation
+/// term) is measured against THIS, so a padded neuron costs exactly as its narrow self.
+#[inline]
+fn own_memory_size(pad: usize, n_bits: usize) -> usize
+{
+	1usize << (n_bits - pad.count_ones() as usize)
+}
+
+/// Occupancy of a neuron's OWN space from its written entries: (QSR count = unwritten cells read
+/// EMPTY + written cells != WEAK_FALSE, TRINARY count = written cells != EMPTY). An entry with a
+/// 1 on a pad slot is outside the own space and is not counted (no pads: every entry counts).
+#[inline]
+fn own_occupancy(entries: &[(u64, u8)], pad: usize, own: usize) -> (usize, usize)
+{
+	let mine = || entries.iter().filter(|&&(a, _)| a as usize & pad == 0);
+	let written = mine().count();
+	let qsr = (own - written) + mine().filter(|&&(_, v)| v != WEAK_FALSE).count();
+	(qsr, mine().filter(|&&(_, v)| v != TRI_EMPTY).count())
+}
+
+/// The non-pad slots of a neuron, ascending: the only positions a Hamming hunt may flip.
+#[inline]
+fn free_positions(pad: usize, n_bits: usize) -> Vec<usize>
+{
+	(0..n_bits).filter(|&k| (pad >> (n_bits - 1 - k)) & 1 == 0).collect()
+}
+
 /// A candidate partial assignment of input bits during the beam search.
 /// `bits[j]` is -1 (unset), 0 (FALSE), or 1 (TRUE) for input bit j.
 #[derive(Clone)]
@@ -144,17 +182,19 @@ pub fn solve_partial_connectivity_trinary<F: Fn(usize, usize) -> u8>(
 	{
 		let conn = &connections[n * n_bits_per_neuron..(n + 1) * n_bits_per_neuron];
 		let desired = if target_bits[n] { TRI_TRUE } else { TRI_FALSE };
+		let pad = pad_mask(conn, n_bits_per_neuron);
 
-		// Occupancy → saturation penalty (fraction of non-empty cells).
+		// Occupancy → saturation penalty (fraction of non-empty cells of the OWN space).
 		let mut occupied = 0usize;
-		for addr in 0..memory_size
+		for addr in (0..memory_size).filter(|a| a & pad == 0)
 		{
 			if read_cell(n, addr) != TRI_EMPTY
 			{
 				occupied += 1;
 			}
 		}
-		let saturation_penalty = SATURATION_COST * (occupied as f64 / memory_size as f64);
+		let saturation_penalty =
+			SATURATION_COST * (occupied as f64 / own_memory_size(pad, n_bits_per_neuron) as f64);
 
 		// Current address bits for this neuron (the input projected onto conn).
 		// Used for the Hamming term.
@@ -167,7 +207,7 @@ pub fn solve_partial_connectivity_trinary<F: Fn(usize, usize) -> u8>(
 		let mut has_dupes = false;
 		{
 			let mut seen = std::collections::HashMap::new();
-			for &c in conn.iter()
+			for &c in conn.iter().filter(|&&c| c >= 0)
 			{
 				*seen.entry(c).or_insert(0usize) += 1;
 				if seen[&c] > 1
@@ -183,8 +223,8 @@ pub fn solve_partial_connectivity_trinary<F: Fn(usize, usize) -> u8>(
 			let conflict = cell != TRI_EMPTY && cell != desired;
 			let empty = cell == TRI_EMPTY;
 
-			// validity
-			let mut ok = if allow_override { true } else { !conflict };
+			// validity (a 1 on a pad slot is unreachable: pads are forced 0s)
+			let mut ok = (if allow_override { true } else { !conflict }) && addr & pad == 0;
 
 			// duplicate-index consistency
 			if ok && has_dupes
@@ -195,7 +235,7 @@ pub fn solve_partial_connectivity_trinary<F: Fn(usize, usize) -> u8>(
 				// (Recomputed per address — cheap for small memory_size.)
 				let mut groups: std::collections::HashMap<i64, Vec<usize>> =
 					std::collections::HashMap::new();
-				for (k, &c) in conn.iter().enumerate()
+				for (k, &c) in conn.iter().enumerate().filter(|&(_, &c)| c >= 0)
 				{
 					groups.entry(c).or_default().push(k);
 				}
@@ -223,7 +263,7 @@ pub fn solve_partial_connectivity_trinary<F: Fn(usize, usize) -> u8>(
 			for k in 0..n_bits_per_neuron
 			{
 				let abit = address_bit(addr, k, n_bits_per_neuron);
-				let cbit = input_bits[conn[k] as usize];
+				let cbit = conn[k] >= 0 && input_bits[conn[k] as usize];
 				if abit != cbit
 				{
 					hamming += 1;
@@ -344,7 +384,7 @@ fn run_beam_search_from_topk(
 			for &(addr, acost) in addr_cost
 			{
 				let mut conflict = false;
-				for k in 0..n_bits_per_neuron
+				for k in (0..n_bits_per_neuron).filter(|&k| conn[k] >= 0)
 				{
 					let pos = conn[k] as usize;
 					let abit = address_bit(addr, k, n_bits_per_neuron) as i8;
@@ -374,7 +414,7 @@ fn run_beam_search_from_topk(
 		for (pi, addr, cost) in refs
 		{
 			let mut bits = beam[pi].bits.clone();
-			for k in 0..n_bits_per_neuron
+			for k in (0..n_bits_per_neuron).filter(|&k| conn[k] >= 0)
 			{
 				let pos = conn[k] as usize;
 				bits[pos] = address_bit(addr as usize, k, n_bits_per_neuron) as i8;
@@ -512,15 +552,9 @@ pub(crate) fn projected_address(conn: &[i64], input_bits: &[bool], n_bits: usize
 		"projected_address: {n_bits}-bit layer exceeds the 64-bit raw-address regime; \
 		 wide layers cannot use the beam trainer (drop-and-relearn instead)"
 	);
-	let mut proj: usize = 0;
-	for k in 0..n_bits
-	{
-		if input_bits[conn[k] as usize]
-		{
-			proj |= 1usize << (n_bits - 1 - k);
-		}
-	}
-	proj
+	// ONE address definition (ram_core::neuron_memory::address_over): a `-1` pad reads as a 0
+	// bit (WNN-11: `input_bits[-1 as usize]` panicked in debug and read garbage in release).
+	ram_core::neuron_memory::compute_address(input_bits, conn, n_bits)
 }
 
 pub(crate) fn reachable_topk_for_neuron(
@@ -557,6 +591,7 @@ pub(crate) fn reachable_topk_for_neuron(
 		&|a: usize| trained.contains(&a),
 		default_val,
 		proj,
+		pad_mask(conn, n_bits),
 		&dup_ok,
 		n_bits,
 		k_top,
@@ -574,6 +609,7 @@ pub(crate) fn reachable_topk_core(
 	trained: &dyn Fn(usize) -> bool,
 	default_val: u8,
 	proj: usize,
+	pad: usize,
 	dup_ok: &dyn Fn(usize) -> bool,
 	n_bits: usize,
 	k_top: usize,
@@ -583,11 +619,11 @@ pub(crate) fn reachable_topk_core(
 {
 	let mut cands: Vec<(usize, f64)> = Vec::new();
 
-	// (a) Trained cells.
+	// (a) Trained cells (never one with a 1 on a pad slot: unreachable).
 	for &(addr, val) in entries
 	{
 		let a = addr as usize;
-		if !dup_ok(a)
+		if !dup_ok(a) || a & pad != 0
 		{
 			continue;
 		}
@@ -598,21 +634,25 @@ pub(crate) fn reachable_topk_core(
 		}
 	}
 
-	// (b) k_top lowest-Hamming untrained cells (value = default_val).
+	// (b) k_top lowest-Hamming untrained cells (value = default_val), flipping only the
+	// non-pad slots (a pad is a forced 0, so `proj` already holds it at 0). No pads => the
+	// free slots are 0..n_bits and the enumeration is the historical one.
 	if let Some(base_def) = base_and_valid(default_val)
 	{
+		let free = free_positions(pad, n_bits);
+		let nf = free.len();
 		let mut collected = 0usize;
 		let mut examined = 0usize;
 		let mut h = 0usize;
-		'radius: while h <= n_bits
+		'radius: while h <= nf
 		{
 			let mut combo: Vec<usize> = (0..h).collect();
 			loop
 			{
 				let mut addr = proj;
-				for &k in &combo
+				for &q in &combo
 				{
-					addr ^= 1usize << (n_bits - 1 - k);
+					addr ^= 1usize << (n_bits - 1 - free[q]);
 				}
 				if !trained(addr) && dup_ok(addr)
 				{
@@ -627,7 +667,7 @@ pub(crate) fn reachable_topk_core(
 				{
 					break 'radius;
 				}
-				if !next_combination(&mut combo, n_bits)
+				if !next_combination(&mut combo, nf)
 				{
 					break;
 				}
@@ -687,9 +727,10 @@ pub(crate) fn solve_qsr_reachable_view(
 			let conn = &connections[n * n_bits_per_neuron..(n + 1) * n_bits_per_neuron];
 			let target_true = target_bits[n];
 			let entries = view.entries(base + n);
-			let occ_written = entries.iter().filter(|&&(_, v)| v != WEAK_FALSE).count();
-			let occupied = (memory_size - entries.len()) + occ_written;
-			let saturation = SATURATION_COST * (occupied as f64 / memory_size as f64);
+			let pad = pad_mask(conn, n_bits_per_neuron);
+			let own = own_memory_size(pad, n_bits_per_neuron);
+			let (occupied, _) = own_occupancy(entries, pad, own);
+			let saturation = SATURATION_COST * (occupied as f64 / own as f64);
 			let base_cost = |val: u8| -> Option<f64> {
 				Some(
 					QSR_DISTANCE_COST
@@ -702,6 +743,7 @@ pub(crate) fn solve_qsr_reachable_view(
 				&|a: usize| view.contains(base + n, a as u64),
 				ram_core::neuron_memory::EMPTY_U8,
 				proj,
+				pad,
 				&|_a: usize| true,
 				n_bits_per_neuron,
 				k_top,
@@ -751,11 +793,13 @@ pub fn solve_partial_connectivity_trinary_reachable<G: Fn(usize) -> Vec<(u64, u8
 			let desired = if target_bits[n] { TRI_TRUE } else { TRI_FALSE };
 			let entries = entries_fn(n);
 			// Occupancy: written cells != EMPTY (untrained == EMPTY don't count).
-			let occupied = entries.iter().filter(|&&(_, v)| v != TRI_EMPTY).count();
-			let saturation = SATURATION_COST * (occupied as f64 / memory_size as f64);
+			let pad = pad_mask(conn, n_bits_per_neuron);
+			let own = own_memory_size(pad, n_bits_per_neuron);
+			let (_, occupied) = own_occupancy(&entries, pad, own);
+			let saturation = SATURATION_COST * (occupied as f64 / own as f64);
 			// Duplicate connection-position groups (consistency filter).
 			let mut groups: std::collections::HashMap<i64, Vec<usize>> = std::collections::HashMap::new();
-			for (k, &c) in conn.iter().enumerate()
+			for (k, &c) in conn.iter().enumerate().filter(|&(_, &c)| c >= 0)
 			{
 				groups.entry(c).or_default().push(k);
 			}
@@ -824,9 +868,10 @@ pub fn solve_partial_connectivity_qsr_reachable<G: Fn(usize) -> Vec<(u64, u8)> +
 			let entries = entries_fn(n);
 			// Occupancy: read_cell != WEAK_FALSE. Untrained read as EMPTY(2) != 1
 			// ⇒ all untrained occupied; plus written cells != WEAK_FALSE.
-			let occ_written = entries.iter().filter(|&&(_, v)| v != WEAK_FALSE).count();
-			let occupied = (memory_size - entries.len()) + occ_written;
-			let saturation = SATURATION_COST * (occupied as f64 / memory_size as f64);
+			let pad = pad_mask(conn, n_bits_per_neuron);
+			let own = own_memory_size(pad, n_bits_per_neuron);
+			let (occupied, _) = own_occupancy(&entries, pad, own);
+			let saturation = SATURATION_COST * (occupied as f64 / own as f64);
 			// Mode-aware graded cost (ABI 12): QUAD = lattice steps 0..3;
 			// TERNARY/BINARY = 0 match / 1 untrained / 2 explicit flip.
 			let base = |val: u8| -> Option<f64> {
@@ -912,26 +957,33 @@ pub fn solve_partial_connectivity_qsr<F: Fn(usize, usize) -> u8>(
 	{
 		let conn = &connections[n * n_bits_per_neuron..(n + 1) * n_bits_per_neuron];
 		let target_true = target_bits[n];
+		let pad = pad_mask(conn, n_bits_per_neuron);
 
-		// Occupancy: fraction of cells differing from the WEAK_FALSE default.
+		// Occupancy: fraction of the OWN cells differing from the WEAK_FALSE default.
 		let mut occupied = 0usize;
-		for addr in 0..memory_size
+		for addr in (0..memory_size).filter(|a| a & pad == 0)
 		{
 			if read_cell(n, addr) != WEAK_FALSE
 			{
 				occupied += 1;
 			}
 		}
-		let saturation_penalty = SATURATION_COST * (occupied as f64 / memory_size as f64);
+		let saturation_penalty =
+			SATURATION_COST * (occupied as f64 / own_memory_size(pad, n_bits_per_neuron) as f64);
 
 		for addr in 0..memory_size
 		{
+			if addr & pad != 0
+			{
+				per_neuron_cost[n][addr] = f64::INFINITY; // a 1 on a pad slot: unreachable
+				continue;
+			}
 			let cell = read_cell(n, addr);
 			let dist = CellMode::QuadWeighted.nudge_distance(cell, target_true) as f64;
 			let mut hamming = 0u32;
 			for k in 0..n_bits_per_neuron
 			{
-				if address_bit(addr, k, n_bits_per_neuron) != input_bits[conn[k] as usize]
+				if address_bit(addr, k, n_bits_per_neuron) != (conn[k] >= 0 && input_bits[conn[k] as usize])
 				{
 					hamming += 1;
 				}

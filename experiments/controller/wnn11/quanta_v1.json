@@ -1,0 +1,2009 @@
+{
+ "_header": [
+  "WNN-11 per-bank quanta v1 (feature_quanta.py format, version 1) for the TRPL2H5OTB10 layout (bits-per-feature 10).",
+  "Source: docs/wnn11_flight_dynamics_review.md (git 4e372401) sections 1, 3, 5.1, 5.4, 5.5; unit names = the",
+  "physics coupling table's (src/wnn/control/fsn_tables/physics_v1.json), so --fs-correlation tables match by name.",
+  "T: alt_err 6; vz + vz_o merged 8; coll_cmd 4; acc_z 3; ar_x / ar_y 2 each, OUTER cuts only (levels 1, 8 = +-2.15)",
+  "and paired (co-group). p / q: default 2; the merged twin core units (roll_err*, gyro_x*, roll_i* and mirrors) 4;",
+  "acc_x* / acc_y* 3 (review section 3). r: yaw_err, gyro_z, yaw_err_i keep 6 (the emergent r neuron, status quo).",
+  "Merged twins (review 5.1): rows [X_o levels 0-4 (negative half), X all 10, X_o levels 5-9 (positive half)], one",
+  "monotone 20-level thermometer. Sign-symmetric (review 5.5) for every feature_layout.ZERO_REFERENCED unit:",
+  "mirror_centre = 5 on a plain row, 10 on a merged twin unit (levels c-1, c are taken first). acc_z and coll_cmd",
+  "are not zero-referenced. NOTE: the centres assume the quantile ladder straddles 0 between cuts 4 and 5 (median",
+  "split); a run whose calibrated ladder is off-centre gets the median split, not the exact sign bit.",
+  "CAVEAT (docs/wnn11_crash_onset_decomposition.md, git 4f3ea70a): at T=3.5 the failures are thrust-magnitude at",
+  "launch with acc_z and vz PAST their ladder range; quanta add resolution inside a ladder, not range. A pending",
+  "range-fix lever (offset-centred acc_z extension / acc_z - g row, review 5.3) may revise the acc_z / vz quanta."
+ ],
+ "version": 1,
+ "default_quantum": 2,
+ "banks": [
+  {
+   "name": "T",
+   "default_quantum": 2,
+   "only_listed": false,
+   "units": [
+    {
+     "name": "gyro_x",
+     "rows": [
+      [
+       "gyro_x_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "gyro_x",
+       "all"
+      ],
+      [
+       "gyro_x_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "gyro_y",
+     "rows": [
+      [
+       "gyro_y_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "gyro_y",
+       "all"
+      ],
+      [
+       "gyro_y_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "gyro_z",
+     "rows": [
+      [
+       "gyro_z",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "acc_x",
+     "rows": [
+      [
+       "acc_x_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "acc_x",
+       "all"
+      ],
+      [
+       "acc_x_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "acc_y",
+     "rows": [
+      [
+       "acc_y_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "acc_y",
+       "all"
+      ],
+      [
+       "acc_y_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "acc_z",
+     "rows": [
+      [
+       "acc_z",
+       "all"
+      ]
+     ],
+     "quantum": 3
+    },
+    {
+     "name": "tgt_r",
+     "rows": [
+      [
+       "tgt_r",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "tgt_p",
+     "rows": [
+      [
+       "tgt_p",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "tgt_y",
+     "rows": [
+      [
+       "tgt_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "roll_err",
+     "rows": [
+      [
+       "roll_err_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "roll_err",
+       "all"
+      ],
+      [
+       "roll_err_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "pitch_err",
+     "rows": [
+      [
+       "pitch_err_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "pitch_err",
+       "all"
+      ],
+      [
+       "pitch_err_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "roll_i",
+     "rows": [
+      [
+       "roll_i_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "roll_i",
+       "all"
+      ],
+      [
+       "roll_i_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "pitch_i",
+     "rows": [
+      [
+       "pitch_i_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "pitch_i",
+       "all"
+      ],
+      [
+       "pitch_i_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "yaw_err",
+     "rows": [
+      [
+       "yaw_err",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "yaw_err_i",
+     "rows": [
+      [
+       "yaw_err_i",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "coll_cmd",
+     "rows": [
+      [
+       "coll_cmd",
+       "all"
+      ]
+     ],
+     "quantum": 4
+    },
+    {
+     "name": "alt_err",
+     "rows": [
+      [
+       "alt_err",
+       "all"
+      ]
+     ],
+     "quantum": 6,
+     "mirror_centre": 5
+    },
+    {
+     "name": "vz",
+     "rows": [
+      [
+       "vz_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "vz",
+       "all"
+      ],
+      [
+       "vz_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 8,
+     "mirror_centre": 10
+    },
+    {
+     "name": "e_x",
+     "rows": [
+      [
+       "e_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "e_y",
+     "rows": [
+      [
+       "e_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "v_x",
+     "rows": [
+      [
+       "v_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "v_y",
+     "rows": [
+      [
+       "v_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "abp_r",
+     "rows": [
+      [
+       "abp_r",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "abp_p",
+     "rows": [
+      [
+       "abp_p",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ev_x",
+     "rows": [
+      [
+       "ev_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ev_y",
+     "rows": [
+      [
+       "ev_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ar_x",
+     "rows": [
+      [
+       "ar_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "levels": [
+      1,
+      8
+     ]
+    },
+    {
+     "name": "ar_y",
+     "rows": [
+      [
+       "ar_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "levels": [
+      1,
+      8
+     ]
+    }
+   ],
+   "co_groups": [
+    [
+     "ar_x",
+     "ar_y"
+    ]
+   ]
+  },
+  {
+   "name": "p",
+   "default_quantum": 2,
+   "only_listed": false,
+   "units": [
+    {
+     "name": "gyro_x",
+     "rows": [
+      [
+       "gyro_x_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "gyro_x",
+       "all"
+      ],
+      [
+       "gyro_x_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 4,
+     "mirror_centre": 10
+    },
+    {
+     "name": "gyro_y",
+     "rows": [
+      [
+       "gyro_y_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "gyro_y",
+       "all"
+      ],
+      [
+       "gyro_y_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "gyro_z",
+     "rows": [
+      [
+       "gyro_z",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "acc_x",
+     "rows": [
+      [
+       "acc_x_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "acc_x",
+       "all"
+      ],
+      [
+       "acc_x_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "acc_y",
+     "rows": [
+      [
+       "acc_y_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "acc_y",
+       "all"
+      ],
+      [
+       "acc_y_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 3,
+     "mirror_centre": 10
+    },
+    {
+     "name": "acc_z",
+     "rows": [
+      [
+       "acc_z",
+       "all"
+      ]
+     ],
+     "quantum": 2
+    },
+    {
+     "name": "tgt_r",
+     "rows": [
+      [
+       "tgt_r",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "tgt_p",
+     "rows": [
+      [
+       "tgt_p",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "tgt_y",
+     "rows": [
+      [
+       "tgt_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "roll_err",
+     "rows": [
+      [
+       "roll_err_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "roll_err",
+       "all"
+      ],
+      [
+       "roll_err_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 4,
+     "mirror_centre": 10
+    },
+    {
+     "name": "pitch_err",
+     "rows": [
+      [
+       "pitch_err_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "pitch_err",
+       "all"
+      ],
+      [
+       "pitch_err_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "roll_i",
+     "rows": [
+      [
+       "roll_i_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "roll_i",
+       "all"
+      ],
+      [
+       "roll_i_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 4,
+     "mirror_centre": 10
+    },
+    {
+     "name": "pitch_i",
+     "rows": [
+      [
+       "pitch_i_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "pitch_i",
+       "all"
+      ],
+      [
+       "pitch_i_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "yaw_err",
+     "rows": [
+      [
+       "yaw_err",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "yaw_err_i",
+     "rows": [
+      [
+       "yaw_err_i",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "coll_cmd",
+     "rows": [
+      [
+       "coll_cmd",
+       "all"
+      ]
+     ],
+     "quantum": 2
+    },
+    {
+     "name": "alt_err",
+     "rows": [
+      [
+       "alt_err",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "vz",
+     "rows": [
+      [
+       "vz_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "vz",
+       "all"
+      ],
+      [
+       "vz_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "e_x",
+     "rows": [
+      [
+       "e_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "e_y",
+     "rows": [
+      [
+       "e_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "v_x",
+     "rows": [
+      [
+       "v_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "v_y",
+     "rows": [
+      [
+       "v_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "abp_r",
+     "rows": [
+      [
+       "abp_r",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "abp_p",
+     "rows": [
+      [
+       "abp_p",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ev_x",
+     "rows": [
+      [
+       "ev_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ev_y",
+     "rows": [
+      [
+       "ev_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ar_x",
+     "rows": [
+      [
+       "ar_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ar_y",
+     "rows": [
+      [
+       "ar_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    }
+   ],
+   "co_groups": []
+  },
+  {
+   "name": "q",
+   "default_quantum": 2,
+   "only_listed": false,
+   "units": [
+    {
+     "name": "gyro_x",
+     "rows": [
+      [
+       "gyro_x_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "gyro_x",
+       "all"
+      ],
+      [
+       "gyro_x_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "gyro_y",
+     "rows": [
+      [
+       "gyro_y_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "gyro_y",
+       "all"
+      ],
+      [
+       "gyro_y_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 4,
+     "mirror_centre": 10
+    },
+    {
+     "name": "gyro_z",
+     "rows": [
+      [
+       "gyro_z",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "acc_x",
+     "rows": [
+      [
+       "acc_x_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "acc_x",
+       "all"
+      ],
+      [
+       "acc_x_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 3,
+     "mirror_centre": 10
+    },
+    {
+     "name": "acc_y",
+     "rows": [
+      [
+       "acc_y_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "acc_y",
+       "all"
+      ],
+      [
+       "acc_y_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "acc_z",
+     "rows": [
+      [
+       "acc_z",
+       "all"
+      ]
+     ],
+     "quantum": 2
+    },
+    {
+     "name": "tgt_r",
+     "rows": [
+      [
+       "tgt_r",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "tgt_p",
+     "rows": [
+      [
+       "tgt_p",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "tgt_y",
+     "rows": [
+      [
+       "tgt_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "roll_err",
+     "rows": [
+      [
+       "roll_err_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "roll_err",
+       "all"
+      ],
+      [
+       "roll_err_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "pitch_err",
+     "rows": [
+      [
+       "pitch_err_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "pitch_err",
+       "all"
+      ],
+      [
+       "pitch_err_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 4,
+     "mirror_centre": 10
+    },
+    {
+     "name": "roll_i",
+     "rows": [
+      [
+       "roll_i_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "roll_i",
+       "all"
+      ],
+      [
+       "roll_i_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "pitch_i",
+     "rows": [
+      [
+       "pitch_i_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "pitch_i",
+       "all"
+      ],
+      [
+       "pitch_i_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 4,
+     "mirror_centre": 10
+    },
+    {
+     "name": "yaw_err",
+     "rows": [
+      [
+       "yaw_err",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "yaw_err_i",
+     "rows": [
+      [
+       "yaw_err_i",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "coll_cmd",
+     "rows": [
+      [
+       "coll_cmd",
+       "all"
+      ]
+     ],
+     "quantum": 2
+    },
+    {
+     "name": "alt_err",
+     "rows": [
+      [
+       "alt_err",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "vz",
+     "rows": [
+      [
+       "vz_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "vz",
+       "all"
+      ],
+      [
+       "vz_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "e_x",
+     "rows": [
+      [
+       "e_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "e_y",
+     "rows": [
+      [
+       "e_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "v_x",
+     "rows": [
+      [
+       "v_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "v_y",
+     "rows": [
+      [
+       "v_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "abp_r",
+     "rows": [
+      [
+       "abp_r",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "abp_p",
+     "rows": [
+      [
+       "abp_p",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ev_x",
+     "rows": [
+      [
+       "ev_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ev_y",
+     "rows": [
+      [
+       "ev_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ar_x",
+     "rows": [
+      [
+       "ar_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ar_y",
+     "rows": [
+      [
+       "ar_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    }
+   ],
+   "co_groups": []
+  },
+  {
+   "name": "r",
+   "default_quantum": 2,
+   "only_listed": false,
+   "units": [
+    {
+     "name": "gyro_x",
+     "rows": [
+      [
+       "gyro_x_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "gyro_x",
+       "all"
+      ],
+      [
+       "gyro_x_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "gyro_y",
+     "rows": [
+      [
+       "gyro_y_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "gyro_y",
+       "all"
+      ],
+      [
+       "gyro_y_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "gyro_z",
+     "rows": [
+      [
+       "gyro_z",
+       "all"
+      ]
+     ],
+     "quantum": 6,
+     "mirror_centre": 5
+    },
+    {
+     "name": "acc_x",
+     "rows": [
+      [
+       "acc_x_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "acc_x",
+       "all"
+      ],
+      [
+       "acc_x_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "acc_y",
+     "rows": [
+      [
+       "acc_y_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "acc_y",
+       "all"
+      ],
+      [
+       "acc_y_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "acc_z",
+     "rows": [
+      [
+       "acc_z",
+       "all"
+      ]
+     ],
+     "quantum": 2
+    },
+    {
+     "name": "tgt_r",
+     "rows": [
+      [
+       "tgt_r",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "tgt_p",
+     "rows": [
+      [
+       "tgt_p",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "tgt_y",
+     "rows": [
+      [
+       "tgt_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "roll_err",
+     "rows": [
+      [
+       "roll_err_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "roll_err",
+       "all"
+      ],
+      [
+       "roll_err_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "pitch_err",
+     "rows": [
+      [
+       "pitch_err_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "pitch_err",
+       "all"
+      ],
+      [
+       "pitch_err_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "roll_i",
+     "rows": [
+      [
+       "roll_i_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "roll_i",
+       "all"
+      ],
+      [
+       "roll_i_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "pitch_i",
+     "rows": [
+      [
+       "pitch_i_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "pitch_i",
+       "all"
+      ],
+      [
+       "pitch_i_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "yaw_err",
+     "rows": [
+      [
+       "yaw_err",
+       "all"
+      ]
+     ],
+     "quantum": 6,
+     "mirror_centre": 5
+    },
+    {
+     "name": "yaw_err_i",
+     "rows": [
+      [
+       "yaw_err_i",
+       "all"
+      ]
+     ],
+     "quantum": 6,
+     "mirror_centre": 5
+    },
+    {
+     "name": "coll_cmd",
+     "rows": [
+      [
+       "coll_cmd",
+       "all"
+      ]
+     ],
+     "quantum": 2
+    },
+    {
+     "name": "alt_err",
+     "rows": [
+      [
+       "alt_err",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "vz",
+     "rows": [
+      [
+       "vz_o",
+       [
+        0,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      [
+       "vz",
+       "all"
+      ],
+      [
+       "vz_o",
+       [
+        5,
+        6,
+        7,
+        8,
+        9
+       ]
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 10
+    },
+    {
+     "name": "e_x",
+     "rows": [
+      [
+       "e_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "e_y",
+     "rows": [
+      [
+       "e_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "v_x",
+     "rows": [
+      [
+       "v_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "v_y",
+     "rows": [
+      [
+       "v_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "abp_r",
+     "rows": [
+      [
+       "abp_r",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "abp_p",
+     "rows": [
+      [
+       "abp_p",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ev_x",
+     "rows": [
+      [
+       "ev_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ev_y",
+     "rows": [
+      [
+       "ev_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ar_x",
+     "rows": [
+      [
+       "ar_x",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    },
+    {
+     "name": "ar_y",
+     "rows": [
+      [
+       "ar_y",
+       "all"
+      ]
+     ],
+     "quantum": 2,
+     "mirror_centre": 5
+    }
+   ],
+   "co_groups": []
+  }
+ ]
+}

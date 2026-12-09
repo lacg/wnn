@@ -62,6 +62,10 @@ pub mod receptive_fields;
 // so genome operators can move to Rust and run under rayon without the
 // sequential-stream dependency that pinned them to Python.
 pub mod counter_rng;
+// WNN-11 feature-specialised neurons (docs/wnn11_feature_specialised_neurons_design.md): unit
+// quanta + correlation-driven specialist/generalist sampling + the idempotent quanta projection.
+// Host-side GA operator, domain-blind; unreachable when the flag is off.
+pub mod feature_specialisation;
 
 // Metal sparse forward: real on macOS, stub elsewhere (mirrors the worker's
 // per-platform Metal gating so the crate still type-checks on non-macOS).

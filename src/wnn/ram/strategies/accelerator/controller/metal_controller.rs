@@ -5990,14 +5990,14 @@ pub fn run_controller_projected_address_parity_test() -> Vec<(String, bool, Stri
 
 	for &n_bits in &[4usize, 12, 24, 30]
 	{
-		for (label, fill) in [("random", 2u8), ("all_zero", 0), ("all_one", 1)]
+		for (label, fill) in [("random", 2u8), ("all_zero", 0), ("all_one", 1), ("padded", 3)]
 		{
 			let tag = format!("proj_addr_b{n_bits}_{label}");
 			let num_neurons = 24usize;
 			let total_input_bits = 512usize;
 			let input_bits: Vec<u8> = (0..total_input_bits)
 				.map(|_| {
-					if fill == 2
+					if fill >= 2
 					{
 						(next() % 2) as u8
 					}
@@ -6007,8 +6007,9 @@ pub fn run_controller_projected_address_parity_test() -> Vec<(String, bool, Stri
 					}
 				})
 				.collect();
+			// WNN-11 "padded": the first third of every row is `-1` pads (forced 0 bits).
 			let conns: Vec<i32> = (0..num_neurons * n_bits)
-				.map(|_| (next() % total_input_bits as u64) as i32)
+				.map(|i| if fill == 3 && i % n_bits < n_bits / 3 { -1 } else { (next() % total_input_bits as u64) as i32 })
 				.collect();
 
 			let (b_c, b_i) = (t.buf(&conns), t.buf(&input_bits));
