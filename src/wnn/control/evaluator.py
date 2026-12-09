@@ -356,6 +356,9 @@ class ControllerSpec:
 	# same raw value, a fixed ladder past the source's outer cut; outer_twins.py), after the
 	# integral pair. The SPEC string carries the sources AND the ladders. None = off.
 	obs_outer_twins: str | None = None
+	# CTRL-144 arm A (--obs-accz-twin LO_B:LO_C:HI_C:HI_B, no ABI change): ONE more outer twin, acc_z_o,
+	# with a FIXED g-centred asymmetric ladder (accz_twin.py), the last twin row. None = off.
+	obs_accz_twin: str | None = None
 	# ABI 58 (--yaw-trim-ff, Luiz 17/11/2026): yaw-rate feed-forward cT·cresid_z on the CTBR yaw
 	# setpoint (cT derived in Rust); bank 3 learns the remainder. False = off.
 	yaw_trim_ff: bool = False
@@ -1091,17 +1094,39 @@ def _track_range_cuts(spec, track_range) -> list:
 
 def _outer_twin_cuts(spec) -> list:
 	"""CTRL-132 (--obs-outer-twins): per feature, the fixed outer-range ladder of an outer twin row
-	(outer_twins.OuterTwins.cuts, from the spec's own SPEC string), else None. Off = all None."""
+	(outer_twins.OuterTwins.cuts, from the spec's own SPEC string), else None. CTRL-144
+	(--obs-accz-twin): acc_z_o takes the g-centred ladder (accz_twin.AccZTwin.cuts). Off = all None."""
 	twins = getattr(spec, "obs_outer_twins", None)
-	if not twins:
+	accz = getattr(spec, "obs_accz_twin", None)
+	if not twins and not accz:
 		return [None] * spec.num_features()
+	from .accz_twin import ACCZ_TWIN, AccZTwin
 	from .outer_twins import OuterTwins
-	ot = OuterTwins.parse(twins)
+	ot = OuterTwins.parse(twins) if twins else None
+	az = AccZTwin.parse(accz) if accz else None
+	bpf = int(spec.bits_per_feature)
 	out = []
 	for d in feature_layout(spec):
-		g = ot.group_of(d.name)
-		out.append(None if g is None else ot.cuts(g[0], g[1], int(spec.bits_per_feature)))
+		g = ot.group_of(d.name) if ot is not None else None
+		if g is not None:
+			out.append(ot.cuts(g[0], g[1], bpf))
+		elif az is not None and d.name == ACCZ_TWIN:
+			out.append(az.cuts(bpf))
+		else:
+			out.append(None)
 	return out
+
+
+def _check_accz_twin_past_source(spec, thresholds: list) -> None:
+	"""CTRL-144: the acc_z twin's first cuts must lie past acc_z's FITTED outer cuts (AccZTwin.check_source,
+	spec §1a) — checked on every fit, since the source ladder is per-run. No-op when the flag is off."""
+	accz = getattr(spec, "obs_accz_twin", None)
+	if not accz:
+		return
+	from .accz_twin import ACCZ_SOURCE, AccZTwin
+	bpf = int(spec.bits_per_feature)
+	f = [d.name for d in feature_layout(spec)].index(ACCZ_SOURCE)
+	AccZTwin.parse(accz).check_source(thresholds[f * bpf:(f + 1) * bpf], bpf)
 
 
 def _outer_range_reach(spec, outer_range) -> list:
@@ -1211,6 +1236,7 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 		if outer_reach[f] is not None:
 			ts = outer_range.reach(ts, outer_reach[f][0], outer_reach[f][1])
 		thresholds.extend(float(t) for t in ts)
+	_check_accz_twin_past_source(spec, thresholds)  # CTRL-144
 	return thresholds
 
 

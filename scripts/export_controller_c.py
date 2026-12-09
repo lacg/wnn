@@ -219,12 +219,18 @@ _UNPORTED_BOOL = (
 	# CTRL-101 (ABI 78): the tracking rows need the on-board reference table + lead read (track_obs.rs).
 	("obs_vel_err_xy", "CTRL-101 tracking velocity-error rows v_ref - v (track_obs.rs, ABI 78)"),
 	("obs_acc_ref_xy", "CTRL-101 tracking feed-forward rows a_ref(t + lead) (track_obs.rs, ABI 78)"),
+	# CTRL-131/132/144 (ABI 86): the extra tail rows after the tracking rows (tail_extra.rs). The on-board C
+	# has no tail block, so a winner carrying them must be REFUSED, never exported with the rows dropped.
+	("obs_pos_err_xy_i", "CTRL-131 leaky position-error integral rows e_x_i / e_y_i (tail_extra.rs, ABI 86)"),
+	("obs_outer_twins", "CTRL-132 outer-range twin rows <row>_o (tail_extra.rs, ABI 86)"),
+	("obs_accz_twin", "CTRL-144 g-centred acc_z twin row acc_z_o (tail_extra.rs, ABI 86)"),
 )
 
 
 def _yaw_block_refusals(spec) -> list:
+	"""Every unported obs flag that is ON (a bool True, or a set value: a leak / a SPEC string)."""
 	return [f"{flag} ({what}): not ported to the on-board C yet"
-	        for flag, what in _UNPORTED_BOOL if bool(getattr(spec, flag, False))]
+	        for flag, what in _UNPORTED_BOOL if getattr(spec, flag, None) not in (None, False, "")]
 
 
 def cascade_refusals(spec, onset) -> list:
