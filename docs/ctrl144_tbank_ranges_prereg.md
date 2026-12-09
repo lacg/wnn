@@ -134,9 +134,8 @@ The optional decomposition arm (`--obs-accz-twin` alone, to split acc_z from vz)
 
 ## Amendment 1 — arm B (`trpl2h5otb10azf`, log tag C144B, controller ABI 88)
 
-**Amendment status: FROZEN-READY** (written 09/12/2026 ~18:00 EST; needs Luiz's freeze before C144B's live start. The
-driver's FROZEN check reads only the Status line at the top of this file, which is already FROZEN for arm A, so it
-cannot see this amendment's state: the freeze is Luiz's call, not the driver's).
+**Amendment status: FROZEN** (Luiz 09/12/2026 ~17:40 EST: "go ahead, freeze both when the agent reports"). The
+driver's FROZEN check reads only the Status line at the top of this file, so this amendment's state was Luiz's call.
 
 **Decision it implements.** Luiz 09/12/2026 17:10 EST: "queue arm B and the FSN arms after C144Q". B therefore flies on
 arm A, decided BEFORE A's read (the "Arm B" section above said the base would be chosen from A's read; this amendment
