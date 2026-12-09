@@ -10,7 +10,9 @@ export const meta = {
 	],
 }
 
-// args: { base: string (REQUIRED), wheel?: 'worker'|'controller'|'auto' } — an OBJECT or a JSON STRING.
+// args: { base: string (REQUIRED), head?: string (default 'HEAD'), wheel?: 'worker'|'controller'|'auto', notes?: string }
+// — an OBJECT or a JSON STRING. `head` reviews a branch that is NOT checked out (e.g. origin/<feature>) as
+// BASE...head; `notes` is deploy context passed verbatim to the scope and review agents (Luiz 09/12/2026).
 // The Workflow tool delivers `args` as a STRING, so `args.base` was always undefined and the scope
 // silently fell back to main...HEAD (the 27/11 mis-scoped review; Plane WNN-3 #10). Parse, FAIL LOUD.
 let _A = args
@@ -22,6 +24,8 @@ if (!_A || !_A.base) {
 }
 const BASE = _A.base
 const WHEEL = _A.wheel || 'auto'
+const HEADREF = _A.head || 'HEAD'
+const EXTRA = _A.notes || ''
 
 const ACCEL = 'src/wnn/ram/strategies/accelerator'
 
@@ -89,9 +93,9 @@ Repo facts you MUST hold while reviewing (${ACCEL}):
 phase('Scope')
 const scope = await agent(
 	`Determine the review scope for an accelerator change.\n` +
-	`Run: git diff --stat ${BASE}...HEAD -- ${ACCEL} ; and git diff ${BASE}...HEAD --name-only.\n` +
+	`Run: git diff --stat ${BASE}...${HEADREF} -- ${ACCEL} ; and git diff ${BASE}...${HEADREF} --name-only.\n` +
 	`Also check for uncommitted work: git status --short.\n\n` +
-	`${CONTEXT}\n` +
+	`${CONTEXT}\n${EXTRA}\n` +
 	`Decide which wheel(s) this forces to rebuild (requested: ${WHEEL}). Flag whether ram_core, any Metal\n` +
 	`shader, or the PyO3/ABI surface is touched. List the changed files under the accelerator.`,
 	{ label: 'scope', phase: 'Scope', schema: SCOPE_SCHEMA },
@@ -149,8 +153,8 @@ log(`running ${DIMENSIONS.length} review dimension(s)`)
 const reviewed = await pipeline(
 	DIMENSIONS,
 	d => agent(
-		`${d.prompt}\n\nCHANGED FILES:\n${FILES}\n\nDIFF BASE: ${BASE}\n\n${CONTEXT}\n` +
-		`Read the actual diff (git diff ${BASE}...HEAD -- <file>) and the surrounding code before judging.\n` +
+		`${d.prompt}\n\nCHANGED FILES:\n${FILES}\n\nDIFF BASE: ${BASE} (head ${HEADREF})\n\n${CONTEXT}\n${EXTRA}\n` +
+		`Read the actual diff (git diff ${BASE}...${HEADREF} -- <file>) and the surrounding code before judging.\n` +
 		`Report ONLY defects you can name a concrete failure for. No style notes, no speculation.`,
 		{ label: `review:${d.key}`, phase: 'Review', schema: FINDINGS_SCHEMA, agentType: d.agentType },
 	),
