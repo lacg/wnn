@@ -1,0 +1,64 @@
+# CTRL-144 (WNN-11 diagnosis -> T-bank input ranges) arm A on TRPL2H5OTB10 (CTRL-136, ADOPTED 08/12 n=3).
+# Approved by Luiz 09/12/2026 ~15:30 EST: "fly ARM A FIRST (Python-only, no ABI change); B's Rust work is built later and
+# ships with the WNN-11 controller ABI release; go ahead with the prereg".
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl144.toml [--dry-run | --gate]; 'C144Q' lines.
+# Arm A = OTB10 + --obs-accz-twin 6.91:9.56:10.81:14.71 + the vz twin reach 0.7 -> 1.2, n=3 seed-major s1..s3, paired vs
+# TRPL2H5OTB10 sN, whole vector. Spec: docs/ctrl144_tbank_ranges_spec.md. Prereg: docs/ctrl144_tbank_ranges_prereg.md.
+#
+# 09/12/2026 ~17:00 EST (Luiz: "do them together, wnn11 first"): WNN-11 merged first and controller ABI 87 installed
+# (wnn11.toml --gate PASS, flag-off OTB10 s1 reproduced on 87). Arm A therefore flies on ABI 87; the lineage gate below
+# compares ABI 87 + this checkout (flags off) against the parent's ABI-86 wheel + its own tree.
+# Original note (written for ABI 86): same ABI (86) and the SAME wheel (.so sha 40882fb5 == wnn7/site86_ctrl131) as OTB10 flew, but src/wnn/control
+# moves (accz_twin.py, feature_layout / evaluator / tracking / phased_ga / grid search), so the tree pin 59785b2b no
+# longer holds -> determinism gate on OTB10 s1, flag off: old = site86_ctrl131 + the OTB10 tree (an archive of commit
+# 620a4e72, HEAD:src/wnn/control 59785b2b, in wnn7/src_trpl2h5otb10), new = installed ABI 86 + this checkout.
+
+[experiment]
+story = "CTRL-144"
+log_tag = "C144Q"
+prereg = "docs/ctrl144_tbank_ranges_prereg.md"
+abi = 87
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16          # OTB10 maxrss 4.3 GB at 256 neurons; one more row (37 -> 38) is noise on that
+est_hours = 2.5       # C135Q OTB10 START-to-START ~2.3 h incl. scoring; same search, one more row
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10"
+
+[lineage]
+parent_abi = 86
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site86_ctrl131"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2h5otb10/src"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site87_wnn11"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5otb10az"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10az"
+what = "CTRL-144 A TRPL2H5OTB10AZ = TRPL2H5OTB10 + --obs-accz-twin 6.91:9.56:10.81:14.71 + vz twin reach 1.2: does ranging the thrust-state rows let the T bank read the launch thrust surplus (T=3.5 track-fails down, mostly climbs / high-surplus bins; hold unchanged within noise; sinks roughly unchanged)"
+replace = [["--obs-outer-twins", "gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:1.2"]]
+add = [["--obs-accz-twin", "6.91:9.56:10.81:14.71"]]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ",
+	"--track-T-dist fastmix:0.3:3.5:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,pos=2:0.9,vel=2:2.5,ev=2:1.5,ar=2:6.5", "--skip-stages connections,bits,memory",
+	"--obs-outer-twins gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:1.2", "--bits-per-feature 10",
+	"--obs-accz-twin 6.91:9.56:10.81:14.71", "--grid-output-neurons 256 ", "--grid-bits 24 ",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref", "--obs-pos-err-xy-i"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]

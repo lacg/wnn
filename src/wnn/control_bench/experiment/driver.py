@@ -23,6 +23,9 @@ from wnn.control_bench.experiment import scoring_plan as SP
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry.run_registry import RunRegistry
 
+# A frozen prereg's status line: '**Status: FROZEN' followed by a space, '*' or '(' (NOT 'FROZEN-READY').
+FROZEN_STATUS = re.compile(r"^\*\*Status: FROZEN(?![-\w])", re.M)
+
 ROW_FIELDS = re.compile(r"stable=[^ ]+  err=[^ ]+  steady=[^ ]+|alt=[^ ]+|pos=[^ ]+|pos_hold=[^ ]+|dz_hold=[^ ]+|stable_fail=[^ ]+")
 SUMMARY = {   # which output lines of each scorer the runs.log line keeps
 	SP.TRACK: re.compile(r"^\[track\]"), SP.ALLIN: re.compile(r"^\[allin\]"),
@@ -235,22 +238,31 @@ class ExperimentDriver:
 	def preflight(self) -> None:
 		"""A LIVE start: every prereg committed, clean and FROZEN, together naming every arm flag; the spec committed
 		and clean. (A spec lists one prereg per lever when its arms are separate stories, CTRL-127.)"""
+		problems = self.prereg_problems()
+		if problems:
+			self.abort(problems[0])
+
+	def prereg_problems(self) -> list:
+		"""Every reason a LIVE start would refuse, in check order (the dry run prints them all, the live run aborts on
+		the first). FROZEN means the status line says exactly FROZEN: a 'FROZEN-READY' draft is not frozen."""
 		repo, sp = str(self.P.repo), self.spec
-		texts = [self.prereg_text(repo, p) for p in sp.preregs()]
-		if texts:
-			for a in sp.arms:
-				for f, v in a.replace + a.add:
-					if not any(f"{f} {' '.join(v)}" in t for t in texts):
-						self.abort(f"no prereg of {list(sp.preregs())} names '{f} {' '.join(v)}'")
+		problems = [p for path in sp.preregs() for p in self.prereg_state(repo, path)]
+		texts = [(self.P.repo / path).read_text() for path in sp.preregs()]
+		problems += [f"no prereg of {list(sp.preregs())} names '{flag}'" for flag in self.arm_flags()
+		             if texts and not any(flag in t for t in texts)]
 		rel = os.path.relpath(sp.path, repo)
 		if not H.committed_clean(repo, rel):
-			self.abort(f"spec {rel} is not committed and clean")
+			problems.append(f"spec {rel} is not committed and clean")
+		return problems
 
-	def prereg_text(self, repo: str, path: str) -> str:
+	def arm_flags(self) -> list:
+		return [f"{f} {' '.join(v)}" for a in self.spec.arms for f, v in a.replace + a.add]
+
+	def prereg_state(self, repo: str, path: str) -> list:
 		text = (self.P.repo / path).read_text()
-		if not H.committed_clean(repo, path) or "**Status: FROZEN" not in text:
-			self.abort(f"prereg {path} is not committed, clean and FROZEN")
-		return text
+		if not H.committed_clean(repo, path) or not FROZEN_STATUS.search(text):
+			return [f"prereg {path} is not committed, clean and FROZEN"]
+		return []
 
 
 def row(out: Path) -> str:

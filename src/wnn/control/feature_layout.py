@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from enum import IntFlag
 from typing import TYPE_CHECKING
 
+from .accz_twin import ACCZ_SOURCE, ACCZ_TWIN
 from .outer_twins import OUTER_TWIN_GROUPS, OuterTwins, twin_name
 
 if TYPE_CHECKING:
@@ -103,14 +104,16 @@ FAMILY: dict[str, AxisFamily] = {
 	# CTRL-131 (ABI 86): the leaky position-error integral — world frame like e_x (same CAVEAT).
 	"e_x_i": _P, "e_y_i": _R,
 }
-# CTRL-132 (ABI 86): an outer twin informs its source's axis (outer_twins.py).
-FAMILY.update({twin_name(f): FAMILY[f] for g in OUTER_TWIN_GROUPS.values() for f in g})
+# CTRL-132 (ABI 86): an outer twin informs its source's axis (outer_twins.py); CTRL-144 adds the
+# g-centred acc_z twin (accz_twin.py), family T like its source.
+TWIN_SOURCES: tuple[str, ...] = tuple(f for g in OUTER_TWIN_GROUPS.values() for f in g) + (ACCZ_SOURCE,)
+FAMILY.update({twin_name(f): FAMILY[f] for f in TWIN_SOURCES})
 
 
 # Features whose natural reference is 0 (errors, body rates, deviations, observers,
 # integrators). NOT acc_z (≈ g), coll_cmd (≈ hover pwm) or tilt (≥ 0): their
 # operating point is elsewhere, so they keep the quantile ladder.
-ZERO_REFERENCED: frozenset[str] = frozenset({
+_ZERO_REFERENCED_CORE: frozenset[str] = frozenset({
 	"gyro_x", "gyro_y", "gyro_z", "acc_x", "acc_y", "tgt_r", "tgt_p", "tgt_y",
 	"roll_err", "pitch_err", "yaw_err_pa", "roll_i", "pitch_i", "yaw_i_pa",
 	"pwm", "yaw_err", "yaw_err_i", "yaw_lead", "dhat_r", "dhat_p", "dhat_y", "alt_err", "vz",
@@ -120,7 +123,12 @@ ZERO_REFERENCED: frozenset[str] = frozenset({
 	"abp_r", "abp_p",
 	"ev_x", "ev_y", "ar_x", "ar_y",
 	"e_x_i", "e_y_i",
-}) | frozenset(twin_name(f) for g in OUTER_TWIN_GROUPS.values() for f in g)
+})
+# A twin is zero-referenced exactly when its SOURCE is (CTRL-144): every CTRL-132 group source is, so their
+# twins stay in the set; acc_z_o is g-centred like acc_z, so it is NOT (the pre-CTRL-144 rule added every
+# twin name unconditionally, which would have mislabelled it).
+ZERO_REFERENCED: frozenset[str] = _ZERO_REFERENCED_CORE | frozenset(
+	twin_name(f) for f in TWIN_SOURCES if f in _ZERO_REFERENCED_CORE)
 
 # CTRL-101 (ABI 78): the tracking-reference rows. On a hold-only flight they are CONSTANT
 # (ev = −v is not, but ar ≡ 0), so a calibration that never flew the reference would let
@@ -257,10 +265,18 @@ def _track_block(spec: "ControllerSpec") -> list[str]:
 
 def _tail_extra_block(spec: "ControllerSpec") -> list[str]:
 	"""CTRL-131/132 (ABI 86) extra rows AFTER the tracking rows (controller/tail_extra.rs): the
-	leaky position-error integral, then the outer twins in the spec's order."""
-	twins = getattr(spec, "obs_outer_twins", None)
+	leaky position-error integral, then the outer twins in the spec's order, then (CTRL-144) the
+	g-centred acc_z twin — the LAST twin, so every CTRL-132 layout is unchanged."""
 	return (["e_x_i", "e_y_i"] * (getattr(spec, "obs_pos_err_xy_i", None) is not None)
-	        + ([twin_name(f) for f in OuterTwins.parse(twins).sources()] if twins else []))
+	        + [twin_name(f) for f in twin_sources(spec)])
+
+
+def twin_sources(spec) -> list[str]:
+	"""Every twin's SOURCE row, in emit order: the --obs-outer-twins groups, then acc_z when
+	--obs-accz-twin is on (CTRL-144). [] = no twin."""
+	twins = getattr(spec, "obs_outer_twins", None)
+	return ((list(OuterTwins.parse(twins).sources()) if twins else [])
+	        + [ACCZ_SOURCE] * bool(getattr(spec, "obs_accz_twin", None)))
 
 
 _CORE_BLOCKS = (_base_block, _attitude_block, _actuator_block, _translation_block, _cascade_block,
@@ -276,14 +292,16 @@ def pos_err_xy_i_kw(spec) -> "float | None":
 
 def outer_twins_kw(spec) -> list[int]:
 	"""CTRL-132: WnnController(obs_outer_twins=) — each twin's SOURCE index in the layout before
-	the extra block (Rust copies feats[source]); [] = off. Refuses a source the layout lacks."""
-	twins = getattr(spec, "obs_outer_twins", None)
-	if not twins:
+	the extra block (Rust copies feats[source]); [] = off. Refuses a source the layout lacks.
+	CTRL-144: the acc_z twin rides the same generic copy, appended last (no ABI change)."""
+	sources = twin_sources(spec)
+	if not sources:
 		return []
 	core = [n for block in _CORE_BLOCKS for n in block(spec)]
-	ot = OuterTwins.parse(twins)
-	ot.check_layout(core)
-	return [core.index(f) for f in ot.sources()]
+	missing = [f for f in sources if f not in core]
+	if missing:
+		raise ValueError(f"outer twins: the layout has no {missing} rows (their obs flags are off)")
+	return [core.index(f) for f in sources]
 
 
 def feature_layout(spec: "ControllerSpec") -> tuple[FeatureDesc, ...]:
@@ -297,4 +315,5 @@ def feature_names(spec: "ControllerSpec") -> list[str]:
 
 __all__ = ["AxisFamily", "ALL_AXES", "BANK_FAMILIES", "FeatureDesc", "FAMILY", "ZERO_REFERENCED", "TRACK_REFERENCE_FEATURES",
            "YAW_ERROR_FEATURES", "YAW_RATE_FEATURES", "YAW_LEAD_FEATURES", "ROLL_PITCH_RATE_FEATURES", "AXIS_BITS", "AXES_ALL", "axes_mask", "axes_in", "cascade_columns",
-           "feature_layout", "feature_names", "pos_err_xy_i_kw", "outer_twins_kw"]
+           "feature_layout", "feature_names", "pos_err_xy_i_kw", "outer_twins_kw", "twin_sources", "TWIN_SOURCES",
+           "ACCZ_TWIN"]

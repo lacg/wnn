@@ -220,23 +220,27 @@ def _assert_track_positions(spec: ControllerSpec) -> None:
 
 XT_LEAK = 0.9
 XT_TWINS = "gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7"
+XT_ACCZ = "6.91:9.56:10.81:14.71"   # CTRL-144 arm A: the g-centred acc_z twin (no ABI change)
+XT_COMBOS = ((XT_LEAK, None, None), (None, XT_TWINS, None), (XT_LEAK, XT_TWINS, None),
+             (None, None, XT_ACCZ), (None, XT_TWINS, XT_ACCZ), (XT_LEAK, XT_TWINS, XT_ACCZ))
 
 
 def test_tail_extra_rows_count_position_and_value():
 	"""CTRL-131/132 (ABI 86): the extra rows sit AFTER the tracking rows — [e_x_i, e_y_i] then the
-	outer twins — in every tracking combination (COUNT), and on the sentinel step the integral is
-	(1 - leak) * e (I starts at 0) and each twin is its source's value (POSITION + VALUE). The
-	wheel refuses the block without the tracking rows."""
+	outer twins, then (CTRL-144) the acc_z twin — in every tracking combination (COUNT), and on the
+	sentinel step the integral is (1 - leak) * e (I starts at 0) and each twin is its source's value
+	(POSITION + VALUE). The wheel refuses the block without the tracking rows."""
 	every = {f: True for f in FLAGS}
 	n = 0
 	for tr in TRACKS:
 		if not any(tr):
 			continue
-		for posi, twins in ((XT_LEAK, None), (None, XT_TWINS), (XT_LEAK, XT_TWINS)):
-			spec = replace(_spec(every, track=tr), obs_pos_err_xy_i=posi, obs_outer_twins=twins)
+		for posi, twins, accz in XT_COMBOS:
+			spec = replace(_spec(every, track=tr), obs_pos_err_xy_i=posi, obs_outer_twins=twins, obs_accz_twin=accz)
 			names = feature_names(spec)
 			base = len(feature_names(_spec(every, track=tr)))
-			assert _controller(spec).num_features() == len(names), (tr, posi, twins)
+			assert _controller(spec).num_features() == len(names), (tr, posi, twins, accz)
+			assert (names[-1] == "acc_z_o") == (accz is not None), names[base:]
 			_assert_tail_extra_values(spec, names, base)
 			n += 1
 	try:
@@ -245,7 +249,8 @@ def test_tail_extra_rows_count_position_and_value():
 		assert "tracking rows" in str(e), e
 	else:
 		raise AssertionError("extra tail rows without the tracking rows accepted")
-	print(f"✓ extra tail rows (ABI 86): {n} combinations — slot after the tracking rows, integral and twin values")
+	print(f"✓ extra tail rows (ABI 86): {n} combinations — slot after the tracking rows, integral and twin values "
+	      f"(+ the CTRL-144 acc_z twin)")
 
 
 def _assert_tail_extra_values(spec: ControllerSpec, names: list, base: int) -> None:

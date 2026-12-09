@@ -32,6 +32,10 @@ def dry_run(d: ExperimentDriver) -> None:
 	print(f"DRY ABI installed: '{H.abi_now(d.P.python, env)}' (spec {sp.abi}), ram_controller .so sha {so}")
 	print(f"DRY tree: HEAD:src/wnn/control = {tree} clean={clean}; lineage {sp.lineage.mode}: "
 	      f"{LG.verdict(d.P, sp, so) or 'PASS'}")
+	problems = d.prereg_problems()
+	print(f"DRY prereg: {'OK (committed, clean, FROZEN, every arm flag named)' if not problems else ''}")
+	for p in problems:
+		print(f"    LIVE WOULD ABORT: {p}")
 	print(f"DRY OK ({sp.log_tag}): {len(sp.queue)} runs queued (~{len(sp.queue) * sp.est_hours:g} h), "
 	      f"{len(sp.controllers)} score-only entries; avail now {H.avail_gb():.0f} GB (need {sp.need_gb:g})")
 
