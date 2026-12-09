@@ -4679,7 +4679,8 @@ inline ulong ctrl_projected_address(device const int *conn, device const uchar *
 	ulong proj = 0ul;
 	for (uint k = 0u; k < n_bits; ++k)
 	{
-		if (input_bits[(uint)conn[k]] != 0u)
+		// WNN-11: a `-1` pad is a forced 0 (ram_core address_over), never an index.
+		if (conn[k] >= 0 && input_bits[(uint)conn[k]] != 0u)
 			proj |= (1ul << (ulong)(n_bits - 1u - k));
 	}
 	return proj;
