@@ -772,6 +772,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	# 09/12 (Luiz): CTRL-144 arm A OTB10AZ = OTB10 + --obs-accz-twin 6.91:9.56:10.81:14.71 + vz twin reach 1.2 (C144Q).
 	("l2bnmp_mocap_trpl2h5otb10az", "OTB10AZ (b10+accz twin)"),
 	# 09/12 17:40 (Luiz): C144B arm B OTB10AZF = A + --obs-thrust-err; W11Q FSN arms (feature-specialised neurons, ABI 88).
+	("l2bnmp_mocap_trpl2h5otb10azfc", "OTB10AZFC (B fixed cuts)"),
 	("l2bnmp_mocap_trpl2h5otb10azf", "OTB10AZF (A+thrust err)"), ("l2bnmp_mocap_trpl2h5otb10fsm12", "OTB10FSM12 (FSN floor 12)"),
 	("l2bnmp_mocap_trpl2h5otb10fsdf", "OTB10FSDF (FSN deepen)"), ("l2bnmp_mocap_trpl2h5otb10fs", "OTB10FS (FSN spill)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
