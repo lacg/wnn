@@ -84,13 +84,16 @@ def test_same_shape_crossover_unchanged():
 		(ao, _), (an, _) = _pair(0, 256, 0, 24, 100 + seed)
 		(bo, _), (bn, _) = _pair(0, 256, 0, 24, 200 + seed)
 		off = new_rg.RecurrentArchConfig()          # receptive_fields="off"
-		for op in ("crossover", "crossover_average"):
-			co = getattr(old_rg.RecurrentArchGenome, op)(ao, bo, np.random.default_rng(seed))
-			for cfg in (None, off):
-				cn = getattr(new_rg.RecurrentArchGenome, op)(an, bn, np.random.default_rng(seed), cfg)
-				assert (co.output_sampled, co.state_sampled) == (cn.output_sampled, cn.state_sampled), \
-					f"{op} (config={cfg is not None}): same-shape child moved"
-	print("✓ same-shape crossover / crossover_average bit-identical (no config, and rf off)")
+		co = old_rg.RecurrentArchGenome.crossover(ao, bo, np.random.default_rng(seed))
+		for cfg in (None, off):
+			cn = new_rg.RecurrentArchGenome.crossover(an, bn, np.random.default_rng(seed), cfg)
+			assert (co.output_sampled, co.state_sampled) == (cn.output_sampled, cn.state_sampled), \
+				f"crossover (config={cfg is not None}): same-shape child moved"
+			# crossover_average on two sn = 0 parents: DELIBERATE change at the WNN-11 merge (09/12/2026),
+			# the reference grafted a 1-neuron state layer; the child now stays single-layer.
+			cn = new_rg.RecurrentArchGenome.crossover_average(an, bn, np.random.default_rng(seed), cfg)
+			assert cn.state_neurons == 0 and cn.state_sampled == [], "sn = 0 parents must breed sn = 0"
+	print("✓ same-shape crossover bit-identical (no config, and rf off); crossover_average keeps sn = 0")
 
 
 def test_same_shape_lamarckian_inheritance_unchanged():

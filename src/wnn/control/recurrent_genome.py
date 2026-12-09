@@ -187,6 +187,14 @@ class RecurrentArchConfig:
 	# cell mutation, values 0..3) / "TERNARY"/"BINARY" (flip FALSE↔TRUE, values
 	# {0,1}). Threaded from ControllerSpec.memory_mode like feature_balance_ratio.
 	memory_mode: str = "QUAD_WEIGHTED"
+	# WNN-11 feature-specialised neurons (ABI 87, docs/wnn11_feature_specialised_neurons_design.md):
+	# the run's per-bank FSN handles (fsn_runtime.FsnRuntime, built from ControllerSpec's
+	# FsnSettings by default_controller_arch_config). On: fresh OUTPUT maps are drawn by quanta,
+	# the output layer's mutations move whole units / levels, the per-neuron width varies inside
+	# [min, max] (rows padded to a stride), and the FSN projection REPLACES the standalone RF
+	# projection on the output layer (it enforces the family and cross budget itself). None
+	# (default) = no call, no draw, no pad: bit-identical.
+	fsn: "object | None" = None
 
 
 # The CLI / flow vocabulary of the connection-creation policy (--conn-policy,
@@ -359,7 +367,11 @@ def _align_output_layer(layer: list, new_n: int, quantum: int) -> list:
 def _fresh_output_suffix(space: int, width: int, rng: np.random.Generator,
                          config: "RecurrentArchConfig | None") -> list[int]:
 	"""Policy dispatch for a fresh OUTPUT-layer map. None/spread = the exact
-	legacy draw, so every banked result reproduces bit-identically."""
+	legacy draw, so every banked result reproduces bit-identically. WNN-11 FSN:
+	an EMPTY map, which the FSN projection turns into a fresh neuron (role draw +
+	quanta) at the operator's single projection site."""
+	if config is not None and config.fsn is not None:
+		return []
 	if config is not None and config.conn_policy == "framed1":
 		return _sample_framed1(space, width, config.bits_per_feature,
 		                       config.input_window_k, rng)
@@ -421,6 +433,15 @@ def _project_receptive_fields(sampled: list[list[int]], space: int,
 	for ni in changed:
 		sampled[ni][:] = [int(b) for b in out[offsets[ni]:offsets[ni + 1]]]
 	return [int(n) for n in changed]
+
+
+def _project_output_layer(sampled: list[list[int]], space: int,
+                          config: "RecurrentArchConfig | None", rng: np.random.Generator) -> list[int]:
+	"""The OUTPUT layer's one projection site: WNN-11 FSN when on (quanta + RF family and
+	budget in one pass), else the CTRL-45 receptive fields (no-op, no draw, when off)."""
+	if config is not None and config.fsn is not None:
+		return config.fsn.project(sampled, rng)
+	return _project_receptive_fields(sampled, space, config, rng)
 
 
 def _flatten_suffixes(sampled: list[list[int]]) -> tuple[list[int], list[int]]:
@@ -600,6 +621,11 @@ class RecurrentArchGenome:
 	# mutations remap it best-effort (the universe is keyed by addresses, which
 	# move when the architecture changes).
 	cells: "MemoryPayload | None" = None
+	# WNN-11 (ABI 87): 0 = uniform output suffixes (every genome before WNN-11, bit-identical);
+	# > 0 = VARIABLE per-neuron width, every output row padded to `prefix + stride` with leading
+	# -1s at to_connections() (the ram_core pad convention: a pad reads as a leading 0 bit, so a
+	# neuron's address is its own narrow address). Set to FsnRuntime.stride by FSN init.
+	output_suffix_stride: int = 0
 	# Phase 5c: GA-handshake pressure from the LAST evaluation of THIS genome —
 	# (saturation_count, wished_state_input_bits) emitted by the splitting trainer.
 	# EVAL metadata, NOT structure: compare=False so it never affects identity, and
@@ -622,7 +648,20 @@ class RecurrentArchGenome:
 
 	@property
 	def output_suffix_width(self) -> int:
+		"""The output layer's suffix STRIDE: the uniform width, or (WNN-11) the padded stride."""
+		if self.output_suffix_stride:
+			return self.output_suffix_stride
 		return len(self.output_sampled[0]) if self.output_sampled else 0
+
+	@property
+	def variable_width(self) -> bool:
+		"""WNN-11: the output layer carries per-neuron widths inside a padded stride."""
+		return self.output_suffix_stride > 0
+
+	@property
+	def output_widths(self) -> list[int]:
+		"""Per output neuron its REAL address width (prefix + own suffix, pads excluded)."""
+		return [self.forced_prefix + len(s) for s in self.output_sampled]
 
 	@property
 	def state_bits_per_neuron(self) -> int:
@@ -658,10 +697,11 @@ class RecurrentArchGenome:
 			fb, bpf, r = shape.output_input_space, config.bits_per_feature, config.feature_balance_ratio
 			_rebalance_features(ss, shape.state_input_space, fb, bpf, r, rng)
 			_rebalance_features(os, shape.output_input_space, fb, bpf, r, rng)
-		_project_receptive_fields(os, shape.output_input_space, config, rng)
+		_project_output_layer(os, shape.output_input_space, config, rng)
 		_project_receptive_fields(ss, shape.state_input_space, config, rng, state_layer=True)
+		stride = config.fsn.stride if config is not None and config.fsn is not None else 0
 		return cls(shape=shape, state_neurons=state_neurons, output_neurons=output_neurons,
-		           state_sampled=ss, output_sampled=os)
+		           state_sampled=ss, output_sampled=os, output_suffix_stride=stride)
 
 	def clone(self) -> "RecurrentArchGenome":
 		return RecurrentArchGenome(
@@ -671,6 +711,7 @@ class RecurrentArchGenome:
 			state_sampled=[list(s) for s in self.state_sampled],
 			output_sampled=[list(s) for s in self.output_sampled],
 			cells=self.cells.clone() if self.cells is not None else None,
+			output_suffix_stride=self.output_suffix_stride,
 		)
 
 	# ---- materialization (the canonical prefix is rebuilt HERE) -------------
@@ -686,7 +727,10 @@ class RecurrentArchGenome:
 			sc.extend(state_prefix)
 			sc.extend(suffix)
 		oc: list[int] = []
+		stride = self.output_suffix_stride
 		for suffix in self.output_sampled:
+			if stride:   # WNN-11: right-align in the stride behind leading -1 pads
+				oc.extend([-1] * (stride - len(suffix)))
 			oc.extend(out_prefix)
 			oc.extend(suffix)
 		return sc, oc
@@ -700,6 +744,8 @@ class RecurrentArchGenome:
 			tuple(tuple(s) for s in self.state_sampled),
 			tuple(tuple(s) for s in self.output_sampled),
 		)
+		if self.output_suffix_stride:   # WNN-11 (absent when off: identity tuples unchanged)
+			base = base + (("stride", self.output_suffix_stride),)
 		return base if self.cells is None else base + (self.cells.fingerprint(),)
 
 	# ---- recording interface (so the shared Experiment checkpoint/dashboard
@@ -747,7 +793,7 @@ class RecurrentArchGenome:
 			"state_sampled": [list(s) for s in self.state_sampled],
 			"output_sampled": [list(s) for s in self.output_sampled],
 			"cells": cells_payload,
-		}
+		} | ({"output_suffix_stride": self.output_suffix_stride} if self.output_suffix_stride else {})
 
 	@classmethod
 	def deserialize(cls, data: dict) -> "RecurrentArchGenome":
@@ -781,6 +827,8 @@ class RecurrentArchGenome:
 			state_sampled=[[int(b) for b in s_] for s_ in data["state_sampled"]],
 			output_sampled=[[int(b) for b in s_] for s_ in data["output_sampled"]],
 			cells=cells,
+			# WNN-11: absent in every pre-ABI-87 checkpoint => 0 = uniform width (loads as before).
+			output_suffix_stride=int(data.get("output_suffix_stride", 0)),
 		)
 
 	def compute_tier_stats(self, tier_config) -> dict:
@@ -816,8 +864,8 @@ class RecurrentArchGenome:
 		excluded features (both layers) IN PLACE, dropping the cells of any neuron whose
 		wiring changed. No-op when off. Every operator that creates or moves a
 		connection ends here (one enforcement point)."""
-		changed = _project_receptive_fields(self.output_sampled, self.shape.output_input_space,
-		                                    config, rng)
+		changed = _project_output_layer(self.output_sampled, self.shape.output_input_space,
+		                                config, rng)
 		changed_s = _project_receptive_fields(self.state_sampled, self.shape.state_input_space,
 		                                      config, rng, state_layer=True)
 		if self.cells is not None and changed:
@@ -944,7 +992,9 @@ class RecurrentArchGenome:
 				delta = g._grow_within_budget(config, delta, True)
 			cap = min(config.max_suffix, g.shape.state_input_space)
 			g.set_state_suffix(min(cap, max(config.min_suffix, g.state_suffix_width + delta)), rng)
-		if ra.counter_rng_uniform(_sd, 0, 0, 0, 2, 0) < rate and _sfd > 0:
+		if config.fsn is not None:      # WNN-11: per-neuron deepen / add / drop / thin
+			g._fsn_mutate_output("bits", rate, config, rng)
+		elif ra.counter_rng_uniform(_sd, 0, 0, 0, 2, 0) < rate and _sfd > 0:
 			delta = int(ra.counter_rng_below(2 * _sfd + 1, _sd, 0, 0, 0, 3, 0)) - _sfd
 			if g._cells_at_budget(config):    # re-checked AFTER the state grow above
 				delta = min(delta, 0)
@@ -967,9 +1017,12 @@ class RecurrentArchGenome:
 		# (space = k * frame_bits, k threaded like bits_per_feature).
 		_k = max(1, getattr(config, "input_window_k", 1)) if config else 1
 		_fb = g.shape.output_input_space // _k
-		for suffix in g.output_sampled:
-			_resample_in_place(suffix, g.shape.output_input_space, rng, rate,
-			                   config=config, frame_bits=_fb)
+		if config is not None and config.fsn is not None:   # WNN-11: re-level / swap a unit
+			config.fsn.mutate(g.output_sampled, "connections", rate, rng)
+		else:
+			for suffix in g.output_sampled:
+				_resample_in_place(suffix, g.shape.output_input_space, rng, rate,
+				                   config=config, frame_bits=_fb)
 		# Phase 5c: CONNECTIVITY pressure — route a state neuron to each WISHED
 		# sensor bit (a separator the trainer wanted but no neuron observed). Inject
 		# the wish into a random state-neuron suffix (replacing a random entry); the
@@ -990,6 +1043,14 @@ class RecurrentArchGenome:
 			if changed_o:
 				g.cells.drop_changed_output(sorted(changed_o))
 		return g
+
+	def _fsn_mutate_output(self, kind: str, rate: float, config: RecurrentArchConfig,
+	                       rng: np.random.Generator) -> None:
+		"""WNN-11: quanta-aware output mutation IN PLACE; the moved neurons lose their cells
+		(their address semantics changed). mutate() then ends in the FSN projection."""
+		changed = config.fsn.mutate(self.output_sampled, kind, rate, rng)
+		if self.cells is not None and changed:
+			self.cells.drop_changed_output(sorted(set(changed)))
 
 	def _mutate_memory(self, rate: float, rng: np.random.Generator,
 	                   memory_mode: str = "QUAD_WEIGHTED") -> "RecurrentArchGenome":
@@ -1036,6 +1097,7 @@ class RecurrentArchGenome:
 			return
 		sw, ow = self.state_suffix_width, self.output_suffix_width  # unchanged by neuro
 		old_sb, old_ob = self.state_bits_per_neuron, self.output_bits_per_neuron
+		self._drop_variable_output_cells()
 		self._resize_state_neurons(target, rng)
 		if self.cells is not None:
 			self._remap_state_neuro(k, sw, ow, removed_floor=target,
@@ -1074,6 +1136,9 @@ class RecurrentArchGenome:
 
 	def set_output_suffix(self, target: int, rng: np.random.Generator) -> None:
 		"""Synaptogenesis: set output sampled-suffix width to `target`; remap cells."""
+		if self.variable_width:
+			raise ValueError("set_output_suffix: a variable-width (WNN-11) output layer has no uniform "
+			                 "width; its widths move through the FSN bits mutation")
 		old = self.output_suffix_width
 		if target == old:
 			return
@@ -1102,12 +1167,20 @@ class RecurrentArchGenome:
 		p_lsb_o = (pf * n + w_o) - pf - pf * k
 		del self.state_sampled[k]
 		self.state_neurons = n - 1
+		self._drop_variable_output_cells()
 		if self.cells is not None:
 			# Rust compound op: drop neuron k's cells + reindex higher state
 			# neurons down + excise the pf-bit window from BOTH layers.
 			# Widths BEFORE the excision; a hashed (>64-bit) layer drops instead.
 			self.cells.remove_state_neuron(k, p_lsb_s, p_lsb_o, pf,
 			                               pf * n + w_s, pf * n + w_o)
+
+	def _drop_variable_output_cells(self) -> None:
+		"""WNN-11: a state-prefix reshape moves every output address bit by a per-neuron
+		amount when widths vary, which the scalar cell remaps cannot express: the output
+		layer DROPS its cells and relearns (the wide-layer rule). No-op when uniform."""
+		if self.variable_width and self.cells is not None:
+			self.cells.drop_output_neurons_ge(0)
 
 	def rewire_suffix(self, state_changes: dict, output_changes: dict) -> None:
 		"""Axonogenesis: replace specific neurons' sampled suffixes IN PLACE (each
@@ -1165,7 +1238,8 @@ class RecurrentArchGenome:
 		# level counts the same index is a different bank/level/half (identity when
 		# the counts agree, so same-shape crossover is unchanged).
 		_mix_blocks(child.output_sampled, _align_output_layer(
-			other.output_sampled, child.output_neurons, child.shape.output_quantum), rng)
+			other.output_sampled, child.output_neurons, child.shape.output_quantum), rng,
+			any_width=child.variable_width)
 		# Mixed blocks keep their families only when the parents share a level
 		# count; the projection repairs the rest (no-op, no draw, when off).
 		return child.apply_receptive_fields(config, rng)
@@ -1208,7 +1282,11 @@ class RecurrentArchGenome:
 		q = shape.output_quantum
 
 		# ---- Target shape: element-wise average of parents -----------------
-		target_state_n = max(1, (a.state_neurons + b.state_neurons) // 2)
+		# Two single-layer parents (sn = 0, the production recipe) breed a single-layer child.
+		# The old unconditional max(1, ..) grafted a state layer onto it (WNN-11 merge, 09/12/2026;
+		# reached only through ControllerMixedGAStrategy, which no live entry point builds).
+		both_single = a.state_neurons == 0 and b.state_neurons == 0
+		target_state_n = 0 if both_single else max(1, (a.state_neurons + b.state_neurons) // 2)
 		avg_out = (a.output_neurons + b.output_neurons) // 2
 		target_output_n = max(q, int(round(avg_out / q)) * q)  # nearest multiple of q
 
@@ -1252,10 +1330,14 @@ class RecurrentArchGenome:
 		# Output neurons pair by ROLE (segment, rank) in the target layout.
 		out_a = _align_output_layer(a.output_sampled, target_output_n, q)
 		out_b = _align_output_layer(b.output_sampled, target_output_n, q)
-		new_output_sampled = [
-			_pick_or_resample(out_a, out_b, i, shape.output_input_space, target_output_suf)
-			for i in range(target_output_n)
-		]
+		stride = max(a.output_suffix_stride, b.output_suffix_stride)
+		if stride:   # WNN-11: whole neurons keep their own width; the FSN projection repairs
+			new_output_sampled = [_pick_whole(out_a, out_b, i, _pick) for i in range(target_output_n)]
+		else:
+			new_output_sampled = [
+				_pick_or_resample(out_a, out_b, i, shape.output_input_space, target_output_suf)
+				for i in range(target_output_n)
+			]
 
 		return RecurrentArchGenome(
 			shape=shape,
@@ -1264,6 +1346,7 @@ class RecurrentArchGenome:
 			state_sampled=new_state_sampled,
 			output_sampled=new_output_sampled,
 			cells=None,  # universe is shape-keyed; let evaluator handle/re-record
+			output_suffix_stride=stride,
 		).apply_receptive_fields(config, rng)   # resized suffixes grew free bits
 
 	@staticmethod
@@ -1322,7 +1405,10 @@ class RecurrentArchGenome:
 			assert len(set(s)) == len(s), "duplicate state sampled bit"
 			assert all(0 <= x < sh.state_input_space for x in s), "state sampled bit out of range"
 		for o in self.output_sampled:
-			assert len(o) == ow, "non-uniform output suffix width"
+			if self.variable_width:   # WNN-11: per-neuron width inside the stride
+				assert 1 <= len(o) <= ow, "output suffix width outside [1, stride]"
+			else:
+				assert len(o) == ow, "non-uniform output suffix width"
 			assert len(set(o)) == len(o), "duplicate output sampled bit"
 			assert all(0 <= x < sh.output_input_space for x in o), "output sampled bit out of range"
 		if self.cells is not None:
@@ -1335,15 +1421,18 @@ class RecurrentArchGenome:
 		try:
 			self.cells.validate(
 				self.state_neurons, self.state_bits_per_neuron,
-				self.output_neurons, self.output_bits_per_neuron)
+				self.output_neurons, self.output_bits_per_neuron,
+				self.output_widths if self.variable_width else None)
 		except ValueError as e:
 			raise AssertionError(str(e)) from None
 
 
-def _mix_blocks(into: list[list[int]], other: list[list[int]], rng: np.random.Generator) -> None:
+def _mix_blocks(into: list[list[int]], other: list[list[int]], rng: np.random.Generator,
+                any_width: bool = False) -> None:
 	"""For each block in `into`, with p=0.5 take `other`'s block of the same
 	index — but only if it exists (not None) and has matching width (keeps
-	suffix uniform)."""
+	suffix uniform). `any_width` (WNN-11 variable width): any width is taken,
+	the FSN projection repairs; the coin draws are identical either way."""
 	if not into:
 		return
 	width = len(into[0])
@@ -1353,8 +1442,20 @@ def _mix_blocks(into: list[list[int]], other: list[list[int]], rng: np.random.Ge
 	seed = int(rng.integers(0, 1 << 63))
 	take = ra.arch_pick_mask(len(into), seed, 0, 0, 0)
 	for i in range(len(into)):
-		if take[i] and i < len(other) and other[i] is not None and len(other[i]) == width:
+		if take[i] and i < len(other) and other[i] is not None and (any_width or len(other[i]) == width):
 			into[i] = list(other[i])
+
+
+def _pick_whole(layer_a: list, layer_b: list, i: int, pick: list) -> list[int]:
+	"""WNN-11 crossover_average: parent neuron i as a whole (coin `pick`), its width kept;
+	an empty map (no parent has the role) becomes a fresh FSN neuron at projection."""
+	a_has = i < len(layer_a) and layer_a[i] is not None
+	b_has = i < len(layer_b) and layer_b[i] is not None
+	if a_has and b_has:
+		return list(layer_a[i] if pick[i % len(pick)] else layer_b[i])
+	if a_has or b_has:
+		return list(layer_a[i] if a_has else layer_b[i])
+	return []
 
 
 __all__ = ["RecurrentArchGenome", "RecurrentArchShape", "RecurrentArchConfig", "MemoryPayload",

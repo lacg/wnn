@@ -161,6 +161,20 @@ def test_stress_many_random_pairs(shape):
 		assert c.state_neurons == max(1, (sn_a + sn_b) // 2)
 
 
+def test_single_layer_parents_breed_single_layer_child(shape):
+	"""sn = 0 + sn = 0 (the production single-layer recipe) -> sn = 0, not a grafted state layer
+	(the pre-09/12/2026 max(1, ..) forced sn = 1). One sn > 0 parent keeps the old floor."""
+	a = _mk(shape, sn=0, on=16, ssuf=0, osuf=8, seed=1)
+	b = _mk(shape, sn=0, on=32, ssuf=0, osuf=12, seed=2)
+	c = RecurrentArchGenome.crossover_average(a, b, np.random.default_rng(7))
+	c.assert_valid()
+	assert c.state_neurons == 0 and c.state_sampled == []
+	d = RecurrentArchGenome.crossover_average(a, _mk(shape, sn=1, on=16, ssuf=4, osuf=8, seed=3),
+	                                          np.random.default_rng(7))
+	d.assert_valid()
+	assert d.state_neurons == 1
+
+
 if __name__ == "__main__":
 	import sys
 	pytest.main([__file__, "-v"] + sys.argv[1:])

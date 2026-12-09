@@ -1876,6 +1876,13 @@ inline void forward_state(
 		for (uint i = 0u; i < P.sbpn; i++)
 		{
 			int c = state_conns[cbase + i];
+			if (c < 0)
+			{
+				// WNN-11 pad: a 0 bit (leading zero), the CPU address_over convention. As
+				// (uint) it failed the sensor test and read prev_state out of bounds.
+				wnn_addr_push(acc, i, false);
+				continue;
+			}
 			bool bit = false;
 			uint cu = (uint)c;
 			if (cu < P.sensor_total)
@@ -1924,6 +1931,13 @@ inline ulong out_neuron_addr(
 	for (uint i = 0u; i < P.obpn; i++)
 	{
 		int c = output_conns[cbase + i];
+		if (c < 0)
+		{
+			// WNN-11 pad: a 0 bit (leading zero), the CPU address_over convention, in BOTH
+			// branches. As (uint) it fell into the fire-bit branch and read new_state out of bounds.
+			wnn_addr_push(acc, i, false);
+			continue;
+		}
 		bool bit = false;
 		uint cu = (uint)c;
 		if (P.out_full_window != 0u)
@@ -4665,7 +4679,8 @@ inline ulong ctrl_projected_address(device const int *conn, device const uchar *
 	ulong proj = 0ul;
 	for (uint k = 0u; k < n_bits; ++k)
 	{
-		if (input_bits[(uint)conn[k]] != 0u)
+		// WNN-11: a `-1` pad is a forced 0 (ram_core address_over), never an index.
+		if (conn[k] >= 0 && input_bits[(uint)conn[k]] != 0u)
 			proj |= (1ul << (ulong)(n_bits - 1u - k));
 	}
 	return proj;

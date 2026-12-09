@@ -41,6 +41,10 @@ pub(crate) struct ImitCapture
 	/// every physical step — no decode targets (diag_targets refuses
 	/// dagger_label_delta), no addresses. See calib_sampler::sample_student_features_rs.
 	pub features_only: bool,
+	/// ABI 87 (WNN-11 P1b): record the feature vector AND the bank-space label at every
+	/// DECISION step (the trainer's records) — no decode targets, no addresses.
+	/// See student_records::sample_student_records_rs.
+	pub labelled: bool,
 	pub feats: Vec<Vec<f32>>,
 	pub decoded: Vec<[f32; 4]>,
 	pub target: Vec<[f32; 4]>,
@@ -72,6 +76,7 @@ impl ImitCapture
 			sync_accumulator,
 			want_addresses,
 			features_only: false,
+			labelled: false,
 			feats: Vec::new(),
 			decoded: Vec::new(),
 			target: Vec::new(),
@@ -92,6 +97,14 @@ impl ImitCapture
 	{
 		let mut c = ImitCapture::new(false, false);
 		c.features_only = true;
+		c
+	}
+
+	/// ABI 87: a read-only (feature vector, label) recorder on the decision steps.
+	pub(crate) fn labelled_sampler() -> Self
+	{
+		let mut c = ImitCapture::new(false, false);
+		c.labelled = true;
 		c
 	}
 
@@ -137,9 +150,13 @@ impl ImitCapture
 	/// `label` = the bank-space label the trajectory recorded this step.
 	pub(crate) fn record(&mut self, c: &mut WnnController, label: [f32; 4], applied: [f32; 4])
 	{
-		if self.features_only
+		if self.features_only || self.labelled
 		{
 			self.feats.push(c.last_feature_vector_ref().to_vec());
+			if self.labelled
+			{
+				self.label.push(label);
+			}
 			return;
 		}
 		self.label.push(label);

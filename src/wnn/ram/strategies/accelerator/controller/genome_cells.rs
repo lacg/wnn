@@ -481,12 +481,26 @@ fn unpack_layer(
 	Ok((on, oa, ov))
 }
 
+/// WNN-11: a neuron's own address width — its entry of `widths` (a variable-width output layer,
+/// stride-padded), else the layer's uniform `bits` (every pre-WNN-11 genome).
+fn neuron_bits(widths: Option<&[u32]>, n: u32, bits: u32) -> u32
+{
+	widths.and_then(|w| w.get(n as usize).copied()).unwrap_or(bits)
+}
+
+/// The address fits the neuron's own 2^bits space (bits >= 64: no address check).
+fn fits(a: u64, bits: u32) -> bool
+{
+	bits >= 64 || (a as u128) < (1u128 << bits)
+}
+
 fn validate_layer(
 	n: &NeurCol,
 	a: &AddrCol,
 	v: &[u8],
 	n_neurons: u32,
 	bits: u32,
+	widths: Option<&[u32]>,
 	what: &str,
 ) -> PyResult<()>
 {
@@ -504,10 +518,10 @@ fn validate_layer(
 				"{what} cell neuron out of range"
 			)));
 		}
-		if bits < 64 && (a.get(i) as u128) >= (1u128 << bits)
+		if !fits(a.get(i), neuron_bits(widths, n.get(i), bits))
 		{
 			return Err(PyValueError::new_err(format!(
-				"{what} cell address exceeds 2^bits"
+				"{what} cell address exceeds 2^bits (of its neuron)"
 			)));
 		}
 		if v[i] > 3
@@ -820,12 +834,16 @@ impl GenomeCells
 
 	// ---- validity (mirrors recurrent_genome._check_layer) -------------------
 
+	/// `output_widths` (WNN-11, ABI 87): per output neuron its own width in a stride-padded
+	/// variable-width layer; None = the uniform `output_bits` (bit-identical to ABI 86).
+	#[pyo3(signature = (state_neurons, state_bits, output_neurons, output_bits, output_widths=None))]
 	pub fn validate(
 		&self,
 		state_neurons: u32,
 		state_bits: u32,
 		output_neurons: u32,
 		output_bits: u32,
+		output_widths: Option<Vec<u32>>,
 	) -> PyResult<()>
 	{
 		validate_layer(
@@ -834,6 +852,7 @@ impl GenomeCells
 			&self.sv,
 			state_neurons,
 			state_bits,
+			None,
 			"state",
 		)?;
 		validate_layer(
@@ -842,6 +861,7 @@ impl GenomeCells
 			&self.ov,
 			output_neurons,
 			output_bits,
+			output_widths.as_deref(),
 			"output",
 		)
 	}
@@ -1045,8 +1065,11 @@ impl GenomeCells
 	/// Inheritance filter (arch_strategy._filter_inherited_cells): keep a cell iff
 	/// its neuron survives in the child, its address fits the child's 2^bits space
 	/// (addresses are u64 by construction, so bits >= 64 means no address check),
-	/// and its neuron's wiring did not change.
+	/// and its neuron's wiring did not change. WNN-11 (ABI 87): `output_widths` = the
+	/// child's per-neuron output widths (a cell must fit ITS neuron's 2^width); None =
+	/// the uniform `output_bits` (bit-identical to ABI 86).
 	#[allow(clippy::too_many_arguments)]
+	#[pyo3(signature = (state_neurons, state_bits, changed_state, output_neurons, output_bits, changed_output, output_widths=None))]
 	pub fn filter_inherited(
 		&self,
 		state_neurons: u32,
@@ -1055,13 +1078,15 @@ impl GenomeCells
 		output_neurons: u32,
 		output_bits: u32,
 		changed_output: Vec<u32>,
+		output_widths: Option<Vec<u32>>,
 	) -> Self
 	{
 		use std::collections::HashSet;
 		let cs: HashSet<u32> = changed_state.into_iter().collect();
 		let co: HashSet<u32> = changed_output.into_iter().collect();
+		let ow = output_widths.as_deref();
 		let keep = |n: u32, a: u64, limit: u32, bits: u32, changed: &HashSet<u32>| {
-			n < limit && (bits >= 64 || (a as u128) < (1u128 << bits)) && !changed.contains(&n)
+			n < limit && fits(a, bits) && !changed.contains(&n)
 		};
 		let mut out = Self::default();
 		for i in 0..self.sn.len()
@@ -1085,7 +1110,7 @@ impl GenomeCells
 				self.on_.get(i),
 				self.oa.get(i),
 				output_neurons,
-				output_bits,
+				neuron_bits(ow, self.on_.get(i), output_bits),
 				&co,
 			)
 			{
@@ -1319,6 +1344,21 @@ mod wide_layer_tests
 			vec![3, 1],
 		)
 		.unwrap()
+	}
+
+	/// WNN-11: a variable-width output layer checks each cell against ITS neuron's 2^width;
+	/// None (or widths == the layer's bits) is the ABI 86 uniform check.
+	#[test]
+	fn per_neuron_widths_bound_output_cells()
+	{
+		let g = GenomeCells::from_columns(vec![], vec![], vec![], vec![0, 1, 1], vec![0b111, 0b11, 0b1111], vec![3, 1, 3]).unwrap();
+		assert!(g.validate(0, 0, 2, 4, None).is_ok(), "uniform 4 bits: all fit");
+		assert!(g.validate(0, 0, 2, 4, Some(vec![4, 4])).is_ok(), "widths == layer bits: identical");
+		assert!(g.validate(0, 0, 2, 4, Some(vec![3, 2])).is_err(), "neuron 1 is 2 bits wide: 0b1111 does not fit");
+		let kept = g.filter_inherited(0, 0, vec![], 2, 4, vec![], Some(vec![3, 2]));
+		assert_eq!(kept.to_triples().1, vec![(0, 0b111, 3), (1, 0b11, 1)], "the cell beyond its neuron's width goes");
+		let uniform = g.filter_inherited(0, 0, vec![], 2, 4, vec![], None);
+		assert_eq!(uniform.to_triples(), g.filter_inherited(0, 0, vec![], 2, 4, vec![], Some(vec![4, 4])).to_triples());
 	}
 
 	#[test]
