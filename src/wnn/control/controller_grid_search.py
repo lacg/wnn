@@ -180,7 +180,7 @@ class ControllerGridSearch(GenericGridSearch):
 		args = self._args
 		num_motors = getattr(args, '_geometry_num_motors', 4)
 		levels = args.levels if on is None else int(on) // num_motors
-		return _make_spec(
+		return self._with_fsn(sn, ob, _make_spec(
 			sn, levels, b, args.delta_control, args.delta_leak,
 			getattr(args, "delta_max", 0.1),
 			getattr(args, "delta_gamma", 1.0),
@@ -234,7 +234,15 @@ class ControllerGridSearch(GenericGridSearch):
 			input_window_k=getattr(args, "input_window_k", 4),
 			memory_mode=args.memory_mode,
 			output_decode=getattr(args, "output_decode", None),
-			ctbr=getattr(args, "_ctbr", None))
+			ctbr=getattr(args, "_ctbr", None)))
+
+	def _with_fsn(self, sn: int, ob: int, spec):
+		"""WNN-11: attach the run's FsnSettings (None = off, spec unchanged). The width floor
+		defaults to this grid point's OUTPUT suffix (--grid-bits minus the forced prefix)."""
+		from dataclasses import replace
+		from wnn.control.fsn_settings import fsn_settings_from_args
+		settings = fsn_settings_from_args(self._args, ob - arch_shape_from_spec(spec).prefix_factor * sn)
+		return spec if settings is None else replace(spec, feature_specialisation=settings)
 
 	def _rg_config(self):
 		from wnn.control.phased_ga import _rg_config
@@ -289,6 +297,8 @@ class ControllerGridSearch(GenericGridSearch):
 		default_controller_arch_config(probe_spec)   # refuses unknown --drop-features names now
 		if probe_spec.receptive_fields != "off":
 			print(rf_summary(probe_spec, sorted({ob - sn for (sn, _sb, ob, _on) in valid_pairs})))
+		if probe_spec.feature_specialisation is not None:
+			print(probe_spec.feature_specialisation.summary())
 		return valid_pairs, probe_spec
 
 	# ---- GenericGridSearch hooks -----------------------------------------

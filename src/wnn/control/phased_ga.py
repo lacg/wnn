@@ -390,6 +390,7 @@ from wnn.control.recurrent_genome import (
 	RecurrentArchGenome, MemoryPayload, CONN_POLICY_NAMES, conn_policy_from_name,
 )
 from wnn.control.controller_grid_search import _steady_str
+from wnn.control.fsn_settings import add_fsn_args
 from wnn.control.training import EpisodeConfig, make_pid_action_fn
 from wnn.control.dagger import eval_closed_loop_reset
 from wnn.control.pid import AttitudePID, AttitudePIDConfig
@@ -618,6 +619,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
                conn_mutation_scope: str = "free",
                receptive_fields: str = "off", rf_cross: float = 0.2,
                drop_features: tuple = (),
+               feature_specialisation: "object | None" = None,
                output_full_window: bool = False, frame_stride: int = 1,
                target_levels: int = 0,
                threshold_gamma: float = 1.0,
@@ -683,6 +685,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
 		conn_mutation_scope=conn_mutation_scope,
 		receptive_fields=receptive_fields, rf_cross=rf_cross,
 		drop_features=tuple(drop_features),
+		feature_specialisation=feature_specialisation,
 		output_full_window=output_full_window, frame_stride=frame_stride,
 		target_levels=target_levels,
 		threshold_gamma=threshold_gamma,
@@ -999,10 +1002,30 @@ def _refuse_projection_combos(args) -> None:
 		                 "the projection (it moves bits TO an excluded / out-of-family feature).")
 
 
+def _refuse_fsn_combos(args) -> None:
+	"""WNN-11: FSN REPLACES the fresh-map policy, the index drift and the uniform resize of the
+	OUTPUT layer, so the flags that configure those have nothing left to act on. They are refused
+	(not silently ignored). The MCU deploy rule (uint32 keys) needs prefix + max <= 32, i.e. the
+	single-layer recipe (sn = 0); sn > 0 flies (the output cells relearn on a state reshape,
+	recurrent_genome._drop_variable_output_cells) but is not exportable."""
+	if getattr(args, "feature_specialisation", "off") != "on":
+		return
+	if getattr(args, "conn_policy", "spread") != "spread":
+		raise SystemExit(f"--feature-specialisation on replaces --conn-policy {args.conn_policy} "
+		                 "(fresh output maps are drawn by quanta): use spread.")
+	if float(getattr(args, "feature_balance_ratio", 0.0)) > 1.0:
+		raise SystemExit("--feature-specialisation on refuses --feature-balance-ratio > 1: FSN magnifies "
+		                 "chosen features on purpose; a global per-feature cap would undo it.")
+	if getattr(args, "conn_mutation_scope", "free") != "free":
+		raise SystemExit("--feature-specialisation on replaces --conn-mutation-scope (output connections "
+		                 "move by unit re-level / swap): use free.")
+
+
 def _refuse_rf_combos(args) -> None:
 	"""CTRL-45 v1 refusals (design §4.4): combinations the axis projection would
 	silently break, refused at arg-parse instead of flying a meaningless arm."""
 	_refuse_projection_combos(args)
+	_refuse_fsn_combos(args)
 	if getattr(args, "receptive_fields", "off") == "off":
 		return
 	if not 0.0 <= float(args.rf_cross) <= 1.0:
@@ -3635,6 +3658,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "after init, mutation, crossover and genesis. off = bit-identical. Needs "
 	                     "--output-mode ctbr or --decouple-outputs; refuses min*/framed1 policies and "
 	                     "--feature-balance-ratio > 1.")
+	add_fsn_args(ap)   # WNN-11 (ABI 87): --feature-specialisation / --fs-* (fsn_settings.py)
 	ap.add_argument("--rf-cross", type=float, default=0.2,
 	                help="CTRL-45: fraction of an output neuron's connections allowed OUTSIDE its "
 	                     "bank's axis family (a COUNT budget, floor(c x width); 24 bits at 0.2 -> 4). "

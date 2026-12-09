@@ -22,6 +22,9 @@ mod altitude_pd; // scope C stage 1: outer altitude loop handing a collective to
 mod box_qp; // exact box-QP solver for the MPC teachers (PDAS + primal active-set)
 mod arch_ops; // architecture (connectivity) operators (counter_rng, Rust-first)
 mod receptive_fields; // ABI 44 (CTRL-45): axis receptive-field projection (GA connectivity operator)
+mod output_widths; // WNN-11 (ABI 87): per-neuron output width inside a -1-padded stride (derived, validated)
+mod fsn_bank; // WNN-11 (ABI 87): one output bank's feature specialisation (PyO3 handle over ram_core)
+mod fsn_ops; // WNN-11 (ABI 87): FSN GA operators (project / quanta-aware mutate / stats) per bank
 mod cell_mode;
 mod vote_tally; // CTRL-46 (ABI 46): per-round DAgger vote tally storage (rule = ram_core WriteRule::Vote)
 mod bptt_plan; // ABI 35: a bptt window's memory-independent inputs (CPU + GPU walk)
@@ -88,6 +91,8 @@ mod abi32_tests; // ABI 32 behaviour + CPU/Metal parity (plant, G5, dx/dy, estim
 mod wnn11_pad_tests; // WNN-11: -1 connection pads read as leading zeros (rollout shader + projected_address)
 #[cfg(test)]
 mod wnn11_solver_pad_tests; // WNN-11: a pad is a forced 0 in every EDRA solver, CPU and GPU (bptt walk, DAgger)
+#[cfg(test)]
+mod wnn11_mixed_width_tests; // WNN-11 P2 (ABI 87): mixed output widths in one stride, CPU == GPU (rollout, walk, DAgger)
 #[cfg(test)]
 mod abi35_tests; // ABI 35: bptt walk fixtures, CPU pins, CPU/GPU walk parity
 #[cfg(test)]
@@ -1967,6 +1972,10 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(arch_pick_mask, m)?)?;
 	m.add_function(wrap_pyfunction!(arch_output_segment_map, m)?)?;
 	m.add_function(wrap_pyfunction!(arch_project_receptive_fields, m)?)?;
+	m.add_class::<fsn_bank::FsnBank>()?; // WNN-11 (ABI 87)
+	m.add_function(wrap_pyfunction!(fsn_ops::arch_fsn_project, m)?)?;
+	m.add_function(wrap_pyfunction!(fsn_ops::arch_fsn_mutate, m)?)?;
+	m.add_function(wrap_pyfunction!(fsn_ops::arch_fsn_stats, m)?)?;
 	m.add_function(wrap_pyfunction!(record_address_universe, m)?)?;
 	m.add_function(wrap_pyfunction!(record_input_entropy, m)?)?;
 	m.add_function(wrap_pyfunction!(sample_calibration_features, m)?)?;

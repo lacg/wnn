@@ -75,6 +75,25 @@ pub(crate) fn pad_rows(rows: &[i64], width: usize, pad: usize) -> Vec<i64>
 
 pub(crate) fn walk_controller_padded(s: &WalkShape, out_pad: usize) -> WnnController
 {
+	walk_controller_rows(s, &|rows, w| (pad_rows(rows, w, out_pad), w + out_pad))
+}
+
+/// WNN-11 mixed widths: row n keeps only its last `w - (n * 7 + seed) % (w / 2 + 1)` connections
+/// (the rest become leading pads), so one stride carries several real widths. Deterministic.
+pub(crate) fn mix_rows(rows: &[i64], width: usize, seed: u64) -> Vec<i64>
+{
+	rows.chunks(width)
+		.enumerate()
+		.flat_map(|(n, r)| {
+			let drop = (n as u64 * 7 + seed) as usize % (width / 2 + 1);
+			std::iter::repeat(-1i64).take(drop).chain(r[drop..].iter().copied()).collect::<Vec<_>>()
+		})
+		.collect()
+}
+
+/// The walk fixture with its output rows passed through `rows_fn(rows, obpn) -> (rows, stride)`.
+pub(crate) fn walk_controller_rows(s: &WalkShape, rows_fn: &dyn Fn(&[i64], usize) -> (Vec<i64>, usize)) -> WnnController
+{
 	let num_motors = 4usize;
 	let nf = if s.prod { 26 } else { 9 };
 	let frame_bits = nf * s.bpf;
@@ -95,10 +114,10 @@ pub(crate) fn walk_controller_padded(s: &WalkShape, out_pad: usize) -> WnnContro
 	};
 	let sconn: Vec<i64> = (0..s.sn * s.sbpn).map(|_| pick(&mut rng, state_in, s.sn)).collect();
 	let oconn: Vec<i64> = (0..num_motors * s.levels * s.obpn).map(|_| pick(&mut rng, out_in, s.sn)).collect();
-	let oconn = pad_rows(&oconn, s.obpn, out_pad);
+	let (oconn, stride) = rows_fn(&oconn, s.obpn);
 	let decode = if s.mode == ram_core::neuron_memory::BINARY { Some(crate::cell_mode::DECODE_ANTAGONIST) } else { None };
 	WnnController::new_core(
-		num_motors, s.levels, s.bpf, s.window_k, s.sn, s.sbpn, s.obpn + out_pad, thresholds, sconn, oconn,
+		num_motors, s.levels, s.bpf, s.window_k, s.sn, s.sbpn, stride, thresholds, sconn, oconn,
 		true, 0.1, 0.95, 1.0,
 		false, false, s.prod, s.prod, false, s.prod, s.prod, s.prod,
 		0.99, 1.0, 0.001, false, 1,
@@ -229,6 +248,12 @@ pub(crate) fn dagger_student(mode: u8, sn: usize) -> WnnController
 /// WNN-11: `dagger_student` with every output row behind `out_pad` leading `-1` pads.
 pub(crate) fn dagger_student_padded(mode: u8, sn: usize, out_pad: usize) -> WnnController
 {
+	dagger_student_rows(mode, sn, &|rows, w| (pad_rows(rows, w, out_pad), w + out_pad))
+}
+
+/// `dagger_student` with its output rows passed through `rows_fn(rows, obpn) -> (rows, stride)`.
+pub(crate) fn dagger_student_rows(mode: u8, sn: usize, rows_fn: &dyn Fn(&[i64], usize) -> (Vec<i64>, usize)) -> WnnController
+{
 	let (levels, bpf, obpn, sbpn, k) = (8usize, 3usize, 10usize, 10usize, 2usize);
 	let nf = 12usize;
 	let frame_bits = nf * bpf;
@@ -236,10 +261,10 @@ pub(crate) fn dagger_student_padded(mode: u8, sn: usize, out_pad: usize) -> WnnC
 	let thresholds: Vec<f32> = (0..frame_bits).map(|_| rng.gen_range(-2.0f32..2.0)).collect();
 	let sconn: Vec<i64> = (0..sn * sbpn).map(|_| rng.gen_range(0..k * frame_bits + sn) as i64).collect();
 	let oconn: Vec<i64> = (0..4 * levels * obpn).map(|_| rng.gen_range(0..frame_bits + sn) as i64).collect();
-	let oconn = pad_rows(&oconn, obpn, out_pad);
+	let (oconn, stride) = rows_fn(&oconn, obpn);
 	let decode = if mode == ram_core::neuron_memory::BINARY { Some(crate::cell_mode::DECODE_ANTAGONIST) } else { None };
 	WnnController::new_core(
-		4, levels, bpf, k, sn, sbpn, obpn + out_pad, thresholds, sconn, oconn,
+		4, levels, bpf, k, sn, sbpn, stride, thresholds, sconn, oconn,
 		true, 0.1, 0.9, 1.0,
 		false, false, false, false, false, false, false, false,
 		0.99, 1.0, 0.001, false, 1,
@@ -265,7 +290,13 @@ pub(crate) fn dagger_digest_with(mode: u8, sn: usize, gpu: bool) -> ((u64, Vec<u
 /// `dagger_digest_with` on the `out_pad`-padded student (WNN-11 pad invariance).
 pub(crate) fn dagger_digest_padded(mode: u8, sn: usize, gpu: bool, out_pad: usize) -> ((u64, Vec<usize>), String)
 {
-	let mut c = dagger_student_padded(mode, sn, out_pad);
+	dagger_digest_of(dagger_student_padded(mode, sn, out_pad), gpu)
+}
+
+/// Whole reward-gated DAgger on a given student: ((cells digest, per-round writes), stats + egress).
+pub(crate) fn dagger_digest_of(student: WnnController, gpu: bool) -> ((u64, Vec<usize>), String)
+{
+	let mut c = student;
 	let cfg = crate::ctrl17_pins::pin_translation_cfg(0.0);
 	let st = crate::dagger_train::dagger_train_inplace_with(&mut c, &cfg, [0.0; 3], 0x5EED, gpu);
 	let fp = format!(

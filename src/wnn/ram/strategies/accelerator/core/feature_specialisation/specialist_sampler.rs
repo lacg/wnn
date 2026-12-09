@@ -88,7 +88,7 @@ impl<'a> SpecialistSampler<'a>
 		}
 	}
 
-	fn next_unit(&self, holding: &NeuronHolding, role: NeuronRole, allowed: &AllowedUnits, draw: &mut impl Draw) -> Option<usize>
+	pub(super) fn next_unit(&self, holding: &NeuronHolding, role: NeuronRole, allowed: &AllowedUnits, draw: &mut impl Draw) -> Option<usize>
 	{
 		match role
 		{
