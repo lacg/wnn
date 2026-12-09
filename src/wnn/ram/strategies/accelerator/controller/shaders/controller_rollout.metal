@@ -1876,6 +1876,13 @@ inline void forward_state(
 		for (uint i = 0u; i < P.sbpn; i++)
 		{
 			int c = state_conns[cbase + i];
+			if (c < 0)
+			{
+				// WNN-11 pad: a 0 bit (leading zero), the CPU address_over convention. As
+				// (uint) it failed the sensor test and read prev_state out of bounds.
+				wnn_addr_push(acc, i, false);
+				continue;
+			}
 			bool bit = false;
 			uint cu = (uint)c;
 			if (cu < P.sensor_total)
@@ -1924,6 +1931,13 @@ inline ulong out_neuron_addr(
 	for (uint i = 0u; i < P.obpn; i++)
 	{
 		int c = output_conns[cbase + i];
+		if (c < 0)
+		{
+			// WNN-11 pad: a 0 bit (leading zero), the CPU address_over convention, in BOTH
+			// branches. As (uint) it fell into the fire-bit branch and read new_state out of bounds.
+			wnn_addr_push(acc, i, false);
+			continue;
+		}
 		bool bit = false;
 		uint cu = (uint)c;
 		if (P.out_full_window != 0u)

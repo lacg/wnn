@@ -512,15 +512,9 @@ pub(crate) fn projected_address(conn: &[i64], input_bits: &[bool], n_bits: usize
 		"projected_address: {n_bits}-bit layer exceeds the 64-bit raw-address regime; \
 		 wide layers cannot use the beam trainer (drop-and-relearn instead)"
 	);
-	let mut proj: usize = 0;
-	for k in 0..n_bits
-	{
-		if input_bits[conn[k] as usize]
-		{
-			proj |= 1usize << (n_bits - 1 - k);
-		}
-	}
-	proj
+	// ONE address definition (ram_core::neuron_memory::address_over): a `-1` pad reads as a 0
+	// bit (WNN-11: `input_bits[-1 as usize]` panicked in debug and read garbage in release).
+	ram_core::neuron_memory::compute_address(input_bits, conn, n_bits)
 }
 
 pub(crate) fn reachable_topk_for_neuron(
