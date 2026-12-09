@@ -22,7 +22,7 @@ const XT_ROWS: [f32; 12] = [-0.05, 0.0, 0.05, -0.05, 0.0, 0.05, -2.0, 1.0, 2.0, 
 
 fn with_xt(mut c: WnnController) -> WnnController
 {
-	c.enable_tail_extra(Some(LEAK), TWINS.to_vec(), XT_ROWS.to_vec()).expect("extra tail on");
+	c.enable_tail_extra(Some(LEAK), TWINS.to_vec(), false, XT_ROWS.to_vec()).expect("extra tail on");
 	c
 }
 
@@ -106,7 +106,7 @@ fn flag_off_is_the_abi85_controller()
 		let mut c = track_student(0x1314, true);
 		if off
 		{
-			c.enable_tail_extra(None, Vec::new(), Vec::new()).expect("empty block");
+			c.enable_tail_extra(None, Vec::new(), false, Vec::new()).expect("empty block");
 		}
 		let st = crate::dagger_train::dagger_train_inplace_with(&mut c, &cfg, [0.0; 3], 85, false);
 		(c.num_features(), crate::abi38_pins::cells_and_stats_digest(&c, Some(&st)))
@@ -118,13 +118,13 @@ fn flag_off_is_the_abi85_controller()
 fn refusals()
 {
 	let mut no_track = crate::abi38_tests::ctbr_student(0, 10, 0x1315);
-	let e = no_track.enable_tail_extra(Some(LEAK), Vec::new(), XT_ROWS[..6].to_vec()).unwrap_err();
+	let e = no_track.enable_tail_extra(Some(LEAK), Vec::new(), false, XT_ROWS[..6].to_vec()).unwrap_err();
 	assert!(e.contains("tracking rows"), "{e}");
 	let mut c = track_student(0x1316, true);
 	let n = c.num_features() as u32;
-	assert!(c.clone().enable_tail_extra(None, vec![n], vec![0.0; 3]).is_err(), "a twin past the layout accepted");
-	assert!(c.clone().enable_tail_extra(Some(LEAK), Vec::new(), XT_ROWS.to_vec()).is_err(), "wrong ladder length accepted");
-	assert!(c.enable_tail_extra(None, Vec::new(), vec![0.0]).is_err(), "thresholds with every row off accepted");
+	assert!(c.clone().enable_tail_extra(None, vec![n], false, vec![0.0; 3]).is_err(), "a twin past the layout accepted");
+	assert!(c.clone().enable_tail_extra(Some(LEAK), Vec::new(), false, XT_ROWS.to_vec()).is_err(), "wrong ladder length accepted");
+	assert!(c.enable_tail_extra(None, Vec::new(), false, vec![0.0]).is_err(), "thresholds with every row off accepted");
 	let _ = TRACK_ROWS;
 }
 

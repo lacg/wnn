@@ -36,8 +36,9 @@ from wnn.control._accel import AttitudeSim, WnnController
 from .feature_layout import (ROLL_PITCH_RATE_FEATURES, TILT_ERROR_FEATURES, YAW_ERROR_FEATURES,
                              YAW_INTEGRAL_DENSE_FEATURES, YAW_INTEGRAL_FEATURES, YAW_LEAD_FEATURES,
                              YAW_PROPORTIONAL_FEATURES, YAW_RATE_FEATURES,
-                             feature_layout, outer_twins_kw, pos_err_xy_i_kw)
+                             feature_layout, outer_twins_kw, pos_err_xy_i_kw, thrust_err_kw)
 from .threshold_calibration import CalibrationFit, ThresholdCalibration
+from .thrust_err import THRUST_ERR_ROW, thrust_err_cuts
 from .pid import AttitudePID, AttitudePIDConfig
 from .training import (
 	EpisodeConfig,
@@ -359,6 +360,10 @@ class ControllerSpec:
 	# CTRL-144 arm A (--obs-accz-twin LO_B:LO_C:HI_C:HI_B, no ABI change): ONE more outer twin, acc_z_o,
 	# with a FIXED g-centred asymmetric ladder (accz_twin.py), the last twin row. None = off.
 	obs_accz_twin: str | None = None
+	# CTRL-144 arm B (--obs-thrust-err, ABI 88): the fz_err row (acc_z - the tracking law's specific-thrust
+	# command, controller/tail_extra.rs), LAST in the extra block; its ladder is thrust_err.py. Needs
+	# obs_tilt_ref_err and obs_vel_err_xy. False = off.
+	obs_thrust_err: bool = False
 	# ABI 58 (--yaw-trim-ff, Luiz 17/11/2026): yaw-rate feed-forward cT·cresid_z on the CTBR yaw
 	# setpoint (cT derived in Rust); bank 3 learns the remainder. False = off.
 	yaw_trim_ff: bool = False
@@ -835,7 +840,7 @@ def _feature_controller(spec: ControllerSpec) -> WnnController:
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
 		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
 		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
-		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec),  # CTRL-131/132 (ABI 86)
+		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec), obs_thrust_err=thrust_err_kw(spec),  # CTRL-131/132 (ABI 86), CTRL-144 B (ABI 88)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),
@@ -1164,6 +1169,7 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 	bpf = spec.bits_per_feature
 	track_cuts = _track_range_cuts(spec, track_range)
 	twin_cuts = _outer_twin_cuts(spec)  # CTRL-132
+	fz_row = [d.name == THRUST_ERR_ROW for d in feature_layout(spec)]  # CTRL-144 B
 	outer_reach = _outer_range_reach(spec, outer_range)
 	zero_ref = [d.zero_ref for d in feature_layout(spec)] if ladder == "centred" else [False] * nf
 	yaw_c = [d.name in YAW_ERROR_FEATURES for d in feature_layout(spec)] if yaw_centred else [False] * nf
@@ -1197,6 +1203,8 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 			ts = twin_cuts[f]
 		elif track_cuts[f] is not None:
 			ts = track_cuts[f]
+		elif method == "quantile" and fz_row[f]:
+			ts = thrust_err_cuts(_centred_thresholds(arr, bpf, outer_quantile))
 		elif method == "quantile" and dense_inner[f] is not None:
 			ts = _dense_thresholds(arr, bpf, dense_inner[f], outer_quantile)
 			if fixed_outer[f] is not None:
@@ -2024,7 +2032,7 @@ def build_controller(genome: ControllerGenome) -> WnnController:
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
 		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
 		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
-		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec),  # CTRL-131/132 (ABI 86)
+		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec), obs_thrust_err=thrust_err_kw(spec),  # CTRL-131/132 (ABI 86), CTRL-144 B (ABI 88)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),
@@ -2654,7 +2662,7 @@ class ControllerEvaluator:
 			obs_yaw_lead=yaw_lead_kw(first_spec),  # ABI 64 (CTRL-80)
 			obs_vel_err_xy=getattr(first_spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
 			obs_acc_ref_xy=getattr(first_spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
-			obs_pos_err_xy_i=pos_err_xy_i_kw(first_spec), obs_outer_twins=outer_twins_kw(first_spec),  # CTRL-131/132 (ABI 86)
+			obs_pos_err_xy_i=pos_err_xy_i_kw(first_spec), obs_outer_twins=outer_twins_kw(first_spec), obs_thrust_err=thrust_err_kw(first_spec),  # CTRL-131/132 (ABI 86), CTRL-144 B (ABI 88)
 			yaw_trim_ff=yaw_trim_ff_kw(first_spec),  # ABI 58
 			output_full_window=getattr(first_spec, 'output_full_window', False),
 			frame_stride=int(getattr(first_spec, 'frame_stride', 1)),
@@ -2782,7 +2790,7 @@ class ControllerEvaluator:
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
 		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
 		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
-		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec),  # CTRL-131/132 (ABI 86)
+		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec), obs_thrust_err=thrust_err_kw(spec),  # CTRL-131/132 (ABI 86), CTRL-144 B (ABI 88)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),

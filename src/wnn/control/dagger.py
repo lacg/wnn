@@ -50,7 +50,7 @@ from typing import Optional
 import numpy as np
 
 from wnn.control._accel import AttitudeSim, WnnController
-from wnn.control.feature_layout import outer_twins_kw, pos_err_xy_i_kw  # CTRL-131/132 (ABI 86)
+from wnn.control.feature_layout import outer_twins_kw, pos_err_xy_i_kw, thrust_err_kw  # CTRL-131/132 (ABI 86), CTRL-144 B
 
 from .pid import AttitudePID, AttitudePIDConfig, PIDGains
 from .evaluator import ControllerSpec, NUM_FEATURES, tilt_ref_err_kw, yaw_trim_err_kw, yaw_trim_err_p_kw, yaw_from_att_est_kw, delta_max_yaw_kw, delta_leak_yaw_kw, yaw_lead_kw, yaw_trim_ff_kw
@@ -414,7 +414,7 @@ def train_dagger(
 		obs_yaw_lead=yaw_lead_kw(spec),  # ABI 64 (CTRL-80)
 		obs_vel_err_xy=getattr(spec, 'obs_vel_err_xy', False),  # ABI 78 (CTRL-101)
 		obs_acc_ref_xy=getattr(spec, 'obs_acc_ref_xy', False),  # ABI 78 (CTRL-101)
-		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec),  # CTRL-131/132 (ABI 86)
+		obs_pos_err_xy_i=pos_err_xy_i_kw(spec), obs_outer_twins=outer_twins_kw(spec), obs_thrust_err=thrust_err_kw(spec),  # CTRL-131/132 (ABI 86), CTRL-144 B (ABI 88)
 		yaw_trim_ff=yaw_trim_ff_kw(spec),  # ABI 58
 		output_full_window=getattr(spec, 'output_full_window', False),
 		frame_stride=int(getattr(spec, 'frame_stride', 1)),

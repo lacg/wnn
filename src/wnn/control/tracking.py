@@ -78,6 +78,13 @@ def add_track_args(ap) -> None:
 	                    "cuts per side log-uniform in |acc_z - g| from LO_C / HI_C out to LO_B / HI_B "
 	                    "(wnn/control/accz_twin.py; e.g. 6.91:9.56:10.81:14.71). acc_z keeps its fitted cuts; the "
 	                    "first twin cut must lie past them (checked per fit). Needs --track and the tracking rows.")
+	g.add_argument("--obs-thrust-err", action="store_true", default=False,
+	               help="CTRL-144 arm B (controller ABI 88): one row fz_err = acc_z - sqrt(a_cmd,x^2 + a_cmd,y^2 + g^2) "
+	                    "(m/s^2), a_cmd = the student's tracking tilt law command (ar + wn^2 e + 2 zeta wn ev): the "
+	                    "measured BODY-z specific force minus the commanded specific thrust, no privileged information. "
+	                    "LAST row of the extra block; centred ladder, 2 inner pairs kept, outer cuts to -2.9 / +4.9 "
+	                    "(wnn/control/thrust_err.py). Needs --track, --att-err-ref tilt, --obs-tilt-ref-err and "
+	                    "--obs-vel-err-xy.")
 	g.add_argument("--track-input-range", default=None, metavar="ar=C:B,ev=C:B",
 	               help="CTRL-107 lever 1: the tracking rows named (ar = ar_x/ar_y, ev = ev_x/ev_y) take a FIXED "
 	                    "log-uniform ladder, cuts +-C*r^k (k < bits_per_feature/2, r = (B/C)^(2/bits_per_feature)), "
@@ -108,6 +115,7 @@ def resolve_track_args(args) -> None:
 		parse_track_test(args.track_test)
 	_resolve_track_input_range(args)
 	_resolve_tail_extra(args)
+	_resolve_thrust_err(args, on)
 	if not on and getattr(args, "track_T_dist", "loguniform") != "loguniform":
 		raise SystemExit("--track-T-dist needs --track fig8: it shapes the TRAINING figures' periods.")
 	_resolve_track_att_ref(args, on)
@@ -179,6 +187,21 @@ def _resolve_tail_extra(args) -> None:
 		raise SystemExit(f"--obs-pos-err-xy-i {posi}: needs 0 < LEAK < 1 and --obs-pos-err-xy (it integrates e_x / e_y).")
 	if twins:
 		_resolve_outer_twins(args, twins)
+
+
+def _resolve_thrust_err(args, on: bool) -> None:
+	"""CTRL-144 B: fz_err is measured against the student's own TRACKING tilt law (--obs-tilt-ref-err,
+	whose shape is the --att-err-ref tilt position loop) on its velocity-error rows; it rides the
+	tracking tail like every extra row. Refused at argv (the wheel refuses too)."""
+	if not getattr(args, "obs_thrust_err", False):
+		return
+	need = {"--track fig8": on, "--att-err-ref tilt": getattr(args, "att_err_ref", "level") == "tilt",
+	        "--obs-tilt-ref-err": bool(getattr(args, "obs_tilt_ref_err", False)),
+	        "--obs-vel-err-xy": bool(getattr(args, "obs_vel_err_xy", False))}
+	missing = [k for k, v in need.items() if not v]
+	if missing:
+		raise SystemExit(f"--obs-thrust-err needs {', '.join(missing)}: fz_err is acc_z minus the tracking tilt law's "
+		                 f"specific-thrust command.")
 
 
 def _resolve_accz_twin(args, spec: str) -> None:

@@ -259,6 +259,7 @@ _UNPORTED_BOOL = (
 	("obs_pos_err_xy_i", "CTRL-131 leaky position-error integral rows e_x_i / e_y_i (tail_extra.rs, ABI 86)"),
 	("obs_outer_twins", "CTRL-132 outer-range twin rows <row>_o (tail_extra.rs, ABI 86)"),
 	("obs_accz_twin", "CTRL-144 g-centred acc_z twin row acc_z_o (tail_extra.rs, ABI 86)"),
+	("obs_thrust_err", "CTRL-144 B thrust-error row fz_err (tail_extra.rs, ABI 88)"),
 )
 
 

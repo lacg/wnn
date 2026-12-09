@@ -110,13 +110,19 @@ class InputOuterRange:
 	@staticmethod
 	def reach(base, keep: int, bound: float) -> np.ndarray:
 		"""The base ladder with its outer h-K cuts per half replaced (module note); ascending, len(base) cuts."""
+		return InputOuterRange.reach_sides(base, keep, bound, bound)
+
+	@staticmethod
+	def reach_sides(base, keep: int, bound_dn: float, bound_up: float) -> np.ndarray:
+		"""reach with its own bound per side: the lower half out to -bound_dn, the upper to +bound_up
+		(CTRL-144 B, fz_err's asymmetric reach). bound_dn == bound_up is reach, bit for bit."""
 		c = np.asarray(base, dtype=float)
 		h = len(c) // 2
 		n = h - int(keep)
 		if n < 1:
 			raise ValueError(f"input outer range: K={keep} leaves no outer cut of a {len(c)}-cut ladder")
-		upper = InputOuterRange._side(float(c[len(c) - h + int(keep) - 1]), float(bound), n, c[len(c) - n:])
-		lower = -InputOuterRange._side(-float(c[h - int(keep)]), float(bound), n, -c[:n][::-1])[::-1]
+		upper = InputOuterRange._side(float(c[len(c) - h + int(keep) - 1]), float(bound_up), n, c[len(c) - n:])
+		lower = -InputOuterRange._side(-float(c[h - int(keep)]), float(bound_dn), n, -c[:n][::-1])[::-1]
 		return np.concatenate([lower, c[n:len(c) - n], upper])
 
 	@staticmethod

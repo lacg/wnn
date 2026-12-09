@@ -483,6 +483,9 @@ struct Params
 	float xt_gain;
 	uint xt_twin_n;
 	uint xt_src[12];
+	// CTRL-144 arm B (ABI 88), appended in lockstep with the Rust twin, read only under FC_XTAIL(13):
+	// 1 => the fz_err row (the law's shape is tre_*: the student's own tilt law).
+	uint xt_fz;
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -1303,6 +1306,12 @@ struct FwdParams
 	float xt_gain;
 	uint xt_twin_n;
 	uint xt_src[12];
+	// CTRL-144 arm B (ABI 88): the fz_err row on (xt_fz) and the tilt law's shape it reads
+	// (b_xy = g, omega_n, zeta — the kernel's tre_*), assigned with the other xt_* fields.
+	uint xt_fz;
+	float xt_fz_bxy;
+	float xt_fz_omega;
+	float xt_fz_zeta;
 };
 
 // ABI 61: deterministic f32 atan2 from IEEE basic ops — BIT-IDENTICAL twin of
@@ -1390,11 +1399,28 @@ inline float yaw_lead_value(float yaw_err, float gyro_z, float tau)
 // or forwarding the state layer — the exact twin of controller.rs
 // compute_features() being "called exactly once per timestep". MUST mirror it.
 // =============================================================================
+// CTRL-144 arm B (ABI 88): the tracking law's specific-thrust command — BIT-IDENTICAL twin of
+// tilt_ref_err.rs TiltRefErr::thrust_ref_track: a = (ar + ωn²·e) + 2ζωn·ev (without ar:
+// ωn²·e + 2ζωn·ev, the tilt_ref_rp_track command), then √((a_x² + a_y²) + g²), correctly rounded.
+inline float xt_fz_ref(thread const FwdParams &P)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float w2 = P.xt_fz_omega * P.xt_fz_omega;
+	float c2 = 2.0f * P.xt_fz_zeta * P.xt_fz_omega;
+	bool use_ar = P.trk_ar != 0u;
+	float ax = use_ar ? ((P.trk_arx + w2 * P.horiz_err_x) + c2 * P.trk_evx) : (w2 * P.horiz_err_x + c2 * P.trk_evx);
+	float ay = use_ar ? ((P.trk_ary + w2 * P.horiz_err_y) + c2 * P.trk_evy) : (w2 * P.horiz_err_y + c2 * P.trk_evy);
+	float s = ax * ax + ay * ay;
+	return precise::sqrt(s + P.xt_fz_bxy * P.xt_fz_bxy);
+}
+
 // CTRL-131/132 (ABI 86): the extra tail rows — BIT-IDENTICAL twin of tail_extra.rs
 // TailExtra::append (same expressions, same order, strict FP): the leaky position-error
 // integral I ← leak·I + (1 − leak)·e (integ[5], integ[6]; reset per episode with integ[]),
-// then each outer twin copies its source slot. Called at the end of derive_features (every
-// physical step, holds included — the CPU compute_features cadence).
+// then each outer twin copies its source slot, then (CTRL-144 B) fz_err = acc_z (slot 5) −
+// xt_fz_ref. Called at the end of derive_features (every physical step, holds included — the
+// CPU compute_features cadence; this step's tracking rows are already in F via trk_apply).
 inline void xt_apply(thread float *sensors, thread const FwdParams &P, thread float *integ)
 {
 #pragma METAL fp math_mode(safe)
@@ -1413,6 +1439,11 @@ inline void xt_apply(thread float *sensors, thread const FwdParams &P, thread fl
 	}
 	for (uint j = 0u; j < P.xt_twin_n && j < 12u; j++)
 		sensors[fi++] = sensors[P.xt_src[j]];
+	if (P.xt_fz != 0u)
+	{
+		float fz = xt_fz_ref(P);
+		sensors[fi++] = sensors[5] - fz;
+	}
 }
 
 inline void derive_features(
@@ -2297,6 +2328,10 @@ kernel void controller_rollout(
 		F.xt_twin_n = P.xt_twin_n;
 		for (uint j = 0u; j < 12u; j++)
 			F.xt_src[j] = P.xt_src[j];
+		F.xt_fz = P.xt_fz; // CTRL-144 B (ABI 88)
+		F.xt_fz_bxy = P.tre_bxy;
+		F.xt_fz_omega = P.tre_omega;
+		F.xt_fz_zeta = P.tre_zeta;
 	}
 	if (YTP) // L2y' (ABI 52): the cascade residual's last slot is cresid_z
 	{
@@ -3484,6 +3519,9 @@ struct TrainParams
 	float xt_gain;
 	uint xt_twin_n;
 	uint xt_src[12];
+	// CTRL-144 arm B (ABI 88), appended in lockstep with the Rust twin, read only under FC_XTAIL(13):
+	// 1 => the fz_err row (the law's shape is tre_*: the student's own tilt law).
+	uint xt_fz;
 };
 
 // Mirror of WnnController::output_decode_target (controller.rs): map a per-motor
@@ -3646,6 +3684,10 @@ kernel void controller_train(
 		F.xt_twin_n = P.xt_twin_n;
 		for (uint j = 0u; j < 12u; j++)
 			F.xt_src[j] = P.xt_src[j];
+		F.xt_fz = P.xt_fz; // CTRL-144 B (ABI 88)
+		F.xt_fz_bxy = P.tre_bxy;
+		F.xt_fz_omega = P.tre_omega;
+		F.xt_fz_zeta = P.tre_zeta;
 	}
 	if (YTP) // L2y' (ABI 52): the cascade residual's last slot is cresid_z
 	{
@@ -3906,6 +3948,10 @@ kernel void controller_record(
 		F.xt_twin_n = P.xt_twin_n;
 		for (uint j = 0u; j < 12u; j++)
 			F.xt_src[j] = P.xt_src[j];
+		F.xt_fz = P.xt_fz; // CTRL-144 B (ABI 88)
+		F.xt_fz_bxy = P.tre_bxy;
+		F.xt_fz_omega = P.tre_omega;
+		F.xt_fz_zeta = P.tre_zeta;
 	}
 	if (YTP) // L2y' (ABI 52): the cascade residual's last slot is cresid_z
 	{
