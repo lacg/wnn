@@ -5,7 +5,10 @@
 # Arm A = OTB10 + --obs-accz-twin 6.91:9.56:10.81:14.71 + the vz twin reach 0.7 -> 1.2, n=3 seed-major s1..s3, paired vs
 # TRPL2H5OTB10 sN, whole vector. Spec: docs/ctrl144_tbank_ranges_spec.md. Prereg: docs/ctrl144_tbank_ranges_prereg.md.
 #
-# Lineage: same ABI (86) and the SAME wheel (.so sha 40882fb5 == wnn7/site86_ctrl131) as OTB10 flew, but src/wnn/control
+# 09/12/2026 ~17:00 EST (Luiz: "do them together, wnn11 first"): WNN-11 merged first and controller ABI 87 installed
+# (wnn11.toml --gate PASS, flag-off OTB10 s1 reproduced on 87). Arm A therefore flies on ABI 87; the lineage gate below
+# compares ABI 87 + this checkout (flags off) against the parent's ABI-86 wheel + its own tree.
+# Original note (written for ABI 86): same ABI (86) and the SAME wheel (.so sha 40882fb5 == wnn7/site86_ctrl131) as OTB10 flew, but src/wnn/control
 # moves (accz_twin.py, feature_layout / evaluator / tracking / phased_ga / grid search), so the tree pin 59785b2b no
 # longer holds -> determinism gate on OTB10 s1, flag off: old = site86_ctrl131 + the OTB10 tree (an archive of commit
 # 620a4e72, HEAD:src/wnn/control 59785b2b, in wnn7/src_trpl2h5otb10), new = installed ABI 86 + this checkout.
@@ -14,7 +17,7 @@
 story = "CTRL-144"
 log_tag = "C144Q"
 prereg = "docs/ctrl144_tbank_ranges_prereg.md"
-abi = 86
+abi = 87
 seeds = [1, 2, 3]
 order = "seed-major"
 need_gb = 16          # OTB10 maxrss 4.3 GB at 256 neurons; one more row (37 -> 38) is noise on that
@@ -30,6 +33,7 @@ parent_abi = 86
 mode = "determinism"
 ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site86_ctrl131"
 ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2h5otb10/src"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site87_wnn11"
 gate_seed = 1
 
 [[arm]]
