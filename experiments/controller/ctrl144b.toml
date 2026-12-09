@@ -4,7 +4,11 @@
 # Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl144b.toml [--dry-run | --gate]; 'C144B' lines.
 # Arm B = A + --obs-thrust-err (one row fz_err, controller ABI 88), n=3 seed-major s1..s3, paired vs A sN AND vs
 # TRPL2H5OTB10 sN (same base seed), whole vector. Spec: docs/ctrl144_tbank_ranges_spec.md §1c / §2(c).
-# Prereg: docs/ctrl144_tbank_ranges_prereg.md "Amendment 1 — arm B" (needs Luiz's freeze before a LIVE start).
+# Prereg: docs/ctrl144_tbank_ranges_prereg.md "Amendment 1 — arm B" (FROZEN 09/12 ~17:40 EST).
+# Arm B(c) (Luiz 09/12 ~18:20 EST, "I would like (a) and (c) and see how it goes to compare regardless"): B with the
+# fz_err ladder FIXED above the accelerometer noise (--obs-thrust-err-cuts, no ABI change; Python thresholds only).
+# Prereg "Amendment 2 — arm B(c)" (FROZEN). Both arms fly, seed-major interleaved:
+#   azf s1, azfc s1, azf s2, azfc s2, azf s3, azfc s3 (6 runs, ~2.5 h each, one at a time = ~15 h).
 #
 # Lineage: the parent (A) flies on ABI 87 from tree b912c22a; B needs ABI 88 (the fz_err row: tail_extra.rs, Metal
 # xt_apply, RolloutParams / TrainParams + 1 word) and src/wnn/control moves -> determinism gate on A s1, flag off:
@@ -43,6 +47,12 @@ id = "trpl2h5otb10azf"
 registry_arm = "l2bnmp_mocap_trpl2h5otb10azf"
 what = "CTRL-144 B TRPL2H5OTB10AZF = TRPL2H5OTB10AZ + --obs-thrust-err (fz_err = acc_z - sqrt(a_cmd^2 + g^2), a_cmd = the tracking tilt-law command): does the thrust error against the LOBE demand also fix the lobe sinks (s2) and the s1 drift onsets that acc_z - g cannot show (T=3.5 track-fails down vs A and vs OTB10, sinks down, hold kept, tilt / lobe height not worse)"
 add = [["--obs-thrust-err"]]
+
+[[arm]]
+id = "trpl2h5otb10azfc"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10azfc"
+what = "CTRL-144 B(c) TRPL2H5OTB10AZFC = TRPL2H5OTB10AZF with the fz_err ladder FIXED above the accelerometer noise (--obs-thrust-err-cuts, a +-0.25 m/s^2 ~2 sigma dead band around hover, geometric-ish out to the same -2.9 / +4.9 reach) instead of B's data-placed ladder whose inner cuts (+-0.02 / +-0.056) flicker in hover noise: does a noise-robust fz_err keep B's lobe-sink / drift-onset gain (or deliver it where B's flicker hid it) with the hold triple held (Amendment 2)"
+add = [["--obs-thrust-err"], ["--obs-thrust-err-cuts", "-2.9:-1.6:-0.9:-0.5:-0.25:0.25:0.5:0.9:2.0:4.9"]]
 
 [invariants]
 require = [

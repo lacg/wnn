@@ -614,6 +614,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
                obs_pos_err_xy_i: float | None = None, obs_outer_twins: str | None = None,
                obs_accz_twin: str | None = None,
                obs_thrust_err: bool = False,
+               obs_thrust_err_cuts: str | None = None,
                dt: float = 0.001,
                decouple_outputs: bool = False, bits_per_feature: int = 8,
                feature_balance_ratio: float = 0.0,
@@ -682,6 +683,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
 		obs_pos_err_xy_i=obs_pos_err_xy_i, obs_outer_twins=obs_outer_twins,  # CTRL-131/132 (ABI 86)
 		obs_accz_twin=obs_accz_twin,  # CTRL-144 arm A (no ABI change)
 		obs_thrust_err=obs_thrust_err,  # CTRL-144 arm B (ABI 88)
+		obs_thrust_err_cuts=obs_thrust_err_cuts,  # CTRL-144 arm B(c) (no ABI change)
 		dt=dt,
 		decouple_outputs=decouple_outputs,
 		feature_balance_ratio=feature_balance_ratio,
@@ -5139,8 +5141,8 @@ def track_token(args, ec) -> str:
 
 def _tail_extra_token(args) -> str:
 	"""CTRL-131/132 provenance: '+posi:LEAK' / '+twins:SPEC' / (CTRL-144) '+acczt:LO_B:LO_C:HI_C:HI_B' /
-	(CTRL-144 B) '+fzerr:K2:-2.9:+4.9' — appended only when on, so every ABI-85 / CTRL-132 / arm-A token is
-	byte-identical."""
+	(CTRL-144 B) '+fzerr:K2:-2.9:+4.9' (B(c), --obs-thrust-err-cuts: '+fzerr:fixed:<cuts>') — appended only when
+	on, so every ABI-85 / CTRL-132 / arm-A / arm-B token is byte-identical."""
 	tok = ""
 	if getattr(args, "obs_pos_err_xy_i", None) is not None:
 		tok += f"+posi:{float(args.obs_pos_err_xy_i):g}"
@@ -5152,7 +5154,7 @@ def _tail_extra_token(args) -> str:
 		tok += f"+acczt:{AccZTwin.parse(args.obs_accz_twin).token()}"
 	if getattr(args, "obs_thrust_err", False):
 		from wnn.control.thrust_err import token
-		tok += f"+fzerr:{token()}"
+		tok += f"+fzerr:{token(getattr(args, 'obs_thrust_err_cuts', None))}"
 	return tok
 
 

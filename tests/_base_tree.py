@@ -63,6 +63,18 @@ def provision(commit: str) -> str:
 	return os.pathsep.join((site, os.path.join(tree, "src")))
 
 
+def source_tree(commit: str) -> str:
+	"""The extracted <cache>/<full commit>/src of `commit` alone (no wheel): for a base that runs on the SAME wheel
+	as this tree (a Python-only change), whose caller puts that wheel in front."""
+	repo = _repo_root()
+	full = _git(repo, "rev-parse", "--verify", f"{commit}^{{commit}}").strip()
+	root = os.environ.get("WNN_TEST_BASE_TREES", DEFAULT_CACHE)
+	os.makedirs(root, exist_ok=True)
+	with _locked(os.path.join(root, ".lock")):
+		tree = _materialize_tree(repo, full, root)
+	return os.path.join(tree, "src")
+
+
 def _repo_root() -> str:
 	return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

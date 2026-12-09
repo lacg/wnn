@@ -15,6 +15,10 @@
     scores byte-identically on CPU (10 episodes, TEST unit 1);
   * flag ON (arm B = A + --obs-thrust-err) appends fz_err with its ladder from the Rust-sampled calibration (the
     wheel builds the row), every other row byte-identical to A.
+  * arm B(c) (= B + --obs-thrust-err-cuts, prereg Amendment 2): the fz_err ladder IS the given cuts, every other row,
+    the names and the other tokens byte-identical to B; the cuts are refused when the count != bits_per_feature,
+    unsorted, off the -2.9 / +4.9 reach, inside (-0.2, +0.2), unparsable, or without --obs-thrust-err. Flag absent:
+    the OTB10, arm-A and arm-B resolves equal those of the pre-B(c) tree (PRE_C_COMMIT on the same ABI-88 wheel).
 
 Trees: base = $CTRL144B_BASE_PYTHONPATH, else <wnn7>/site87_wnn11:<wnn7>/src_ctrl144a/src (an archive of b912c22a)
 when present, else provisioned by tests/_base_tree.py. This tree = $CTRL144B_NEW_SITE (default
@@ -36,7 +40,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _base_tree import args_passed, assert_flag_off_equal, base_pythonpath  # noqa: E402
+from _base_tree import args_passed, assert_flag_off_equal, base_pythonpath, source_tree  # noqa: E402
 from controller_ctrl144_accz_twin import ACCZ, OTB10_ARGV, OTB10_TAG, TWINS_ARM_A, TWINS_OTB10  # noqa: E402
 
 WNN7 = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7"
@@ -45,15 +49,21 @@ BASE_COMMIT = "b912c22a"
 ARM_A_TAG = "C-S2-d_wposx2_a87_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10az_full_s1"
 FZ_TOKEN = "+fzerr:K2:-2.9:+4.9"
 LAYOUTS = ("otb10", "a", "b")
+# Arm B(c) (prereg Amendment 2): fixed fz_err cuts above the accelerometer noise; the tree before the flag existed.
+CUTS_C = "-2.9:-1.6:-0.9:-0.5:-0.25:0.25:0.5:0.9:2.0:4.9"
+FZ_TOKEN_C = "+fzerr:fixed:-2.9:-1.6:-0.9:-0.5:-0.25:0.25:0.5:0.9:2:4.9"
+PRE_C_COMMIT = "ad9096a2"
 
 
 def _argv(layout: str) -> list[str]:
 	argv = shlex.split(OTB10_ARGV)
-	if layout in ("a", "b"):
+	if layout in ("a", "b", "c"):
 		argv[argv.index(TWINS_OTB10)] = TWINS_ARM_A
 		argv += ["--obs-accz-twin", ACCZ]
-	if layout == "b":
+	if layout in ("b", "c"):
 		argv += ["--obs-thrust-err"]
+	if layout == "c":
+		argv += ["--obs-thrust-err-cuts", CUTS_C]
 	return argv
 
 
@@ -316,6 +326,81 @@ def test_flag_on_arm_b():
 	print(f"    fz_err: {[round(x, 3) for x in fz]}")
 
 
+def test_fixed_cuts_parse_and_refusals():
+	from wnn.control.thrust_err import parse_fixed_cuts, thrust_err_cuts, token
+	base = np.linspace(-1.0, 1.0, 10)
+	assert np.array_equal(thrust_err_cuts(base, CUTS_C), np.array([float(c) for c in CUTS_C.split(":")]))
+	assert np.array_equal(thrust_err_cuts(base, None), thrust_err_cuts(base)), "None = the data-placed ladder"
+	assert token(CUTS_C) == FZ_TOKEN_C[len("+fzerr:"):] and token(None) == token() == "K2:-2.9:+4.9"
+	bad = {"wrong count": "-2.9:-0.5:0.5:4.9", "unsorted": "-2.9:-1.6:-0.5:-0.9:-0.25:0.25:0.5:0.9:2.0:4.9",
+	       "repeated": "-2.9:-1.6:-0.9:-0.5:-0.25:0.25:0.5:0.5:2.0:4.9",
+	       "inside the noise band": "-2.9:-1.6:-0.9:-0.5:-0.1:0.25:0.5:0.9:2.0:4.9",
+	       "first not -2.9": "-3.0:-1.6:-0.9:-0.5:-0.25:0.25:0.5:0.9:2.0:4.9",
+	       "last not +4.9": "-2.9:-1.6:-0.9:-0.5:-0.25:0.25:0.5:0.9:2.0:5.0",
+	       "not a float": "-2.9:-1.6:x:-0.5:-0.25:0.25:0.5:0.9:2.0:4.9"}
+	for why, cuts in bad.items():
+		assert _refuses(lambda: parse_fixed_cuts(cuts, 10), ValueError), f"must refuse ({why}): {cuts}"
+		assert _refuses(lambda: thrust_err_cuts(base, cuts), ValueError), f"the fit must refuse too ({why})"
+	assert parse_fixed_cuts("-2.9:-0.2:0.2:4.9", 4) == (-2.9, -0.2, 0.2, 4.9), "+-0.2 itself is outside the open band"
+	assert _refuses(lambda: thrust_err_cuts(np.linspace(-1, 1, 8), CUTS_C), ValueError), "per fit: count = base count"
+	print("✓ fixed fz_err cuts: returned verbatim; refused on count / order / reach / noise band / parse; token "
+	      f"'{FZ_TOKEN_C}'")
+
+
+def test_cli_fixed_cuts():
+	from wnn.control import phased_ga as pg
+	from wnn.control.tracking import resolve_track_args
+	parse = pg.build_arg_parser().parse_args
+	assert parse(_argv("b")).obs_thrust_err_cuts is None
+	args = parse(_argv("c"))
+	assert args.obs_thrust_err_cuts == CUTS_C, "argparse reads the leading-minus colon list as the value"
+	resolve_track_args(args)
+	no_b = [t for t in _argv("c") if t != "--obs-thrust-err"]
+	assert _refuses(lambda: resolve_track_args(parse(no_b)), SystemExit), "must refuse without --obs-thrust-err"
+	for cuts in ("-2.9:-0.5:0.5:4.9", "-2.9:-1.6:-0.9:-0.5:0.1:0.25:0.5:0.9:2.0:4.9",
+	             "-2.9:-1.6:-0.9:-0.25:-0.5:0.25:0.5:0.9:2.0:4.9"):
+		argv = _argv("c")
+		argv[argv.index(CUTS_C)] = cuts
+		assert _refuses(lambda: resolve_track_args(parse(argv)), SystemExit), f"must refuse {cuts}"
+	assert pg._tail_extra_token(parse(_argv("c"))) == pg._tail_extra_token(parse(_argv("a"))) + FZ_TOKEN_C
+	assert pg._tail_extra_token(parse(_argv("b"))) == pg._tail_extra_token(parse(_argv("a"))) + FZ_TOKEN
+	print("✓ CLI B(c): parses the cuts; refuses without --obs-thrust-err / wrong count / noise band / unsorted; "
+	      f"token gains '{FZ_TOKEN_C}' instead of '{FZ_TOKEN}'")
+
+
+def test_flag_on_arm_c():
+	b, c = _dump_in(_here(), "--dump", "b"), _dump_in(_here(), "--dump", "c")
+	assert c["names"] == b["names"] and c["names"][-1] == "fz_err"
+	bb, bc = _blocks(b), _blocks(c)
+	moved = [n for n in bb if bb[n] != bc[n]]
+	assert moved == ["fz_err"], moved
+	assert bc["fz_err"] == [float(x) for x in CUTS_C.split(":")], bc["fz_err"]
+	assert c["twin_src"] == b["twin_src"] and c["token"] == b["token"] and c["ctbr"] == b["ctbr"]
+	assert c["track_token"] == b["track_token"].replace(FZ_TOKEN, FZ_TOKEN_C)
+	moved_args = {k for k in c["args"] if c["args"][k] != b["args"][k]}
+	assert moved_args == {"obs_thrust_err_cuts"}, moved_args
+	print(f"✓ arm B(c): fz_err ladder == the fixed cuts, the other {len(bb) - 1} rows byte-identical to arm B")
+	print(f"    fz_err (B):    {[round(x, 4) for x in bb['fz_err']]}")
+	print(f"    fz_err (B(c)): {bc['fz_err']}")
+
+
+def _pre_c() -> str:
+	"""The tree before --obs-thrust-err-cuts, on THIS tree's ABI-88 wheel (a Python-only change)."""
+	src = os.environ.get("CTRL144C_PRE_SRC") or source_tree(PRE_C_COMMIT)
+	return os.pathsep.join((os.environ.get("CTRL144B_NEW_SITE", f"{WNN7}/site88_ctrl144b"), src))
+
+
+def test_flag_absent_is_pre_c():
+	pre = _pre_c()
+	for layout in LAYOUTS:
+		old, new = _dump_in(pre, "--dump", layout), _dump_in(_here(), "--dump", layout)
+		assert old["_src"] != new["_src"], "both dumps imported the same source tree"
+		assert set(old) == set(new)
+		assert_flag_off_equal(old, new, f"--obs-thrust-err-cuts absent ({layout}) vs the pre-B(c) tree")
+		print(f"✓ flag absent ({layout}) == the pre-B(c) tree {PRE_C_COMMIT}: {len(old['thresholds'])} thresholds, "
+		      f"{len(old['names'])} rows, tokens and {len(old['args'])} parsed arguments identical")
+
+
 if __name__ == "__main__":
 	if len(sys.argv) >= 3 and sys.argv[1].startswith("--dump"):
 		with contextlib.redirect_stdout(io.StringIO()):
@@ -327,5 +412,9 @@ if __name__ == "__main__":
 	test_cli_token_and_export_refusal()
 	test_fsn_tables_v2()
 	test_flag_on_arm_b()
+	test_fixed_cuts_parse_and_refusals()
+	test_cli_fixed_cuts()
+	test_flag_on_arm_c()
+	test_flag_absent_is_pre_c()
 	test_flag_off_is_abi87()
-	print("ALL CTRL-144 arm B (fz_err) tests passed")
+	print("ALL CTRL-144 arm B / B(c) (fz_err) tests passed")

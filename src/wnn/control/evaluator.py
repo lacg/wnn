@@ -364,6 +364,9 @@ class ControllerSpec:
 	# command, controller/tail_extra.rs), LAST in the extra block; its ladder is thrust_err.py. Needs
 	# obs_tilt_ref_err and obs_vel_err_xy. False = off.
 	obs_thrust_err: bool = False
+	# CTRL-144 arm B(c) (--obs-thrust-err-cuts C1:C2:.., no ABI change): the fz_err ladder FIXED to these
+	# cuts (thrust_err.parse_fixed_cuts) instead of the data-placed one. None = data-placed.
+	obs_thrust_err_cuts: str | None = None
 	# ABI 58 (--yaw-trim-ff, Luiz 17/11/2026): yaw-rate feed-forward cT·cresid_z on the CTBR yaw
 	# setpoint (cT derived in Rust); bank 3 learns the remainder. False = off.
 	yaw_trim_ff: bool = False
@@ -1204,7 +1207,7 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 		elif track_cuts[f] is not None:
 			ts = track_cuts[f]
 		elif method == "quantile" and fz_row[f]:
-			ts = thrust_err_cuts(_centred_thresholds(arr, bpf, outer_quantile))
+			ts = thrust_err_cuts(_centred_thresholds(arr, bpf, outer_quantile), getattr(spec, "obs_thrust_err_cuts", None))
 		elif method == "quantile" and dense_inner[f] is not None:
 			ts = _dense_thresholds(arr, bpf, dense_inner[f], outer_quantile)
 			if fixed_outer[f] is not None:

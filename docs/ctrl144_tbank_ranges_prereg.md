@@ -225,3 +225,61 @@ hold triple moves) goes to n=5 (s4, s5). If B beats OTB10 but not A, the fz_err 
 
 **What will not be claimed.** No MPCOF-gap closure at n=3; no attribution beyond the crash-onset re-run; no claim
 that B fixes climbs beyond A; the in-run TEST on the VAL figure is not the read.
+
+## Amendment 2 — arm B(c) fixed fz_err cuts (`trpl2h5otb10azfc`, log tag C144B, controller ABI 88)
+
+**Amendment status: FROZEN** (Luiz 09/12/2026 ~18:20 EST: "I would like (a) and (c) and see how it goes to compare
+regardless"). Both arms fly in C144B: (a) = arm B `trpl2h5otb10azf` exactly as Amendment 1 froze it, (c) = this arm.
+
+**Why.** Arm B's data-placed ladder (Amendment 1: centred quantile base, K = 2 inner pairs kept) resolves on s1 to
+
+```
+-2.9  -0.7788  -0.2092  -0.0562  -0.0195  0.0195  0.0562  0.2491  1.1048  4.9   (m/s², arm B s1, ABI 88)
+```
+
+Its inner cuts (±0.02, ±0.056) sit inside the accelerometer noise (σ about 0.126 m/s²), so at hover those bits
+flicker with sensor noise, not with a thrust error. Arm B(c) keeps the row, its layout and its outer reach and only
+moves the cuts above the noise.
+
+**The arm.** Two flags on top of arm A's flown argv (`add`; the first is arm B's):
+
+```
+--obs-thrust-err 
+--obs-thrust-err-cuts -2.9:-1.6:-0.9:-0.5:-0.25:0.25:0.5:0.9:2.0:4.9
+```
+
+- Cuts (m/s², 10 = `--bits-per-feature 10`, the same count as B's ladder, so the layout (39 rows) and the bit
+  count do not move): −2.9, −1.6, −0.9, −0.5, −0.25, +0.25, +0.5, +0.9, +2.0, +4.9. A ±0.25 dead band (about 2σ of the
+  noise) around hover, geometric-ish outward, the same −2.9 / +4.9 physical reach as B (spec §1c).
+- `--obs-thrust-err-cuts` (`src/wnn/control/thrust_err.py` `parse_fixed_cuts`) is refused unless `--obs-thrust-err`
+  is on, the count equals bits_per_feature, the cuts strictly ascend, the first is −2.9 and the last +4.9, and none
+  lies inside (−0.2, +0.2). Provenance `+fzerr:fixed:-2.9:-1.6:-0.9:-0.5:-0.25:0.25:0.5:0.9:2:4.9` (B keeps
+  `+fzerr:K2:-2.9:+4.9`).
+- No Rust change and no ABI move: the cuts are thresholds handed to the ABI-88 wheel like B's (site88_ctrl144b stays
+  valid). Gates (`tests/controller_ctrl144b_thrust_err.py`): flag absent, the OTB10 / arm-A / arm-B s1 resolves equal
+  the pre-B(c) tree's (ad9096a2, same wheel); flag on, the fz_err thresholds ARE the cuts and every other row, the
+  names and the other tokens equal arm B's.
+
+**Hypothesis.** B's fz_err inner bits toggle with accelerometer noise in hover, so the T bank either learns noise at
+hover addresses or ignores the row. Cuts above the noise make every fz_err bit flip only on a real thrust error
+(≥ 0.25 m/s²; Amendment 1's onset figures, f/m 9.2–10.2 vs f_ref 10.1–10.9, put most lobe-sink deficits past it), so (c) keeps (or delivers) B's lobe-sink and drift-onset gain with
+a steadier hold. Against it: the fine inner cuts may carry the small-deficit onset signal the T bank needs early, and
+(c) loses it.
+
+**Queue.** Seed-major, interleaved with B: azf s1, azfc s1, azf s2, azfc s2, azf s3, azfc s3 (one at a time).
+
+**Read.** Whole vector, per seed, four rows side by side: azfc sN, azf sN, arm A sN, TRPL2H5OTB10 sN. The same reads as
+Amendment 1 (standard all-in 10 s mocap table with the MPCOF eq-info row, figure-8 T = 15 / 5.5 / 3.5 track reads and
+fails, satobs, hold_trace, crash-onset re-run with `--arm l2bnmp_mocap_trpl2h5otb10azfc`). Predictions vs azf sN:
+T=3.5 sinks / drift onsets / track-fails NOT worse (DOWN if the flicker hid the gain); hold triple and pos at all-in
+10 s NOT worse (steadier if hover flicker cost B); T = 15 / 5.5 unchanged within seed noise; fz_err past ±0.25 at hold
+(satobs) rare. Predictions vs A and OTB10 as Amendment 1's B column. Decision rule as Amendment 1 (ADOPT = consistently
+better in the expected direction, the rest held, no magnitude bar, Luiz rules on the whole vector; n=3 first, n=5 if
+ambiguous). If (c) and (a) both beat A, the one with the better whole vector is the candidate; if only one does, the
+ladder placement is credited, not the row alone.
+
+**Falsifier.** (c) ≈ (a) on every read: the inner-cut flicker was not binding (the T bank already ignored or averaged
+it). (c) worse than (a) on sinks / onsets: the sub-noise inner cuts carried usable onset signal (averaged over the
+address population), and the dead band hides it.
+
+**What will not be claimed.** As Amendment 1; and no claim about the optimal fz_err ladder from two placements.

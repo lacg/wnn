@@ -24,6 +24,7 @@ SINK = 7  # ref_table.rs TRACK_SINK: [Σe3², Σexy², Σexy, max e3, crashed, c
 def add_track_args(ap) -> None:
 	"""The CTRL-101 flags (all default OFF ⇒ today's behaviour)."""
 	g = ap.add_argument_group("figure-8 tracking (CTRL-101, controller ABI 78)")
+	_accept_negative_number_lists(ap)
 	g.add_argument("--track", choices=("off", "fig8"), default="off",
 	               help="train on the figure-8 TRACKING mix (design §1.3): every training episode draws its "
 	                    "reference after the collective jitter; GA-search pools fly randomised folds. Needs "
@@ -85,11 +86,25 @@ def add_track_args(ap) -> None:
 	                    "LAST row of the extra block; centred ladder, 2 inner pairs kept, outer cuts to -2.9 / +4.9 "
 	                    "(wnn/control/thrust_err.py). Needs --track, --att-err-ref tilt, --obs-tilt-ref-err and "
 	                    "--obs-vel-err-xy.")
+	g.add_argument("--obs-thrust-err-cuts", default=None, metavar="C1:C2:..",
+	               help="CTRL-144 arm B(c): the fz_err ladder FIXED to these cuts (m/s^2) instead of the data-placed "
+	                    "one: exactly bits_per_feature cuts, strictly ascending, first -2.9 and last +4.9 (the "
+	                    "physical reach), none inside (-0.2, +0.2) (the accelerometer noise band). Needs "
+	                    "--obs-thrust-err. Unset = the data-placed ladder (wnn/control/thrust_err.py).")
 	g.add_argument("--track-input-range", default=None, metavar="ar=C:B,ev=C:B",
 	               help="CTRL-107 lever 1: the tracking rows named (ar = ar_x/ar_y, ev = ev_x/ev_y) take a FIXED "
 	                    "log-uniform ladder, cuts +-C*r^k (k < bits_per_feature/2, r = (B/C)^(2/bits_per_feature)), "
 	                    "instead of the quantile fit; every other row is untouched. Unset = today's ladder. "
 	                    "Needs the named rows (--obs-acc-ref-xy / --obs-vel-err-xy).")
+
+
+def _accept_negative_number_lists(ap) -> None:
+	"""--obs-thrust-err-cuts -2.9:-1.6:..: argparse reads a token that starts with '-' as an OPTION unless it is a
+	single negative number, so a colon list starting with a negative cut would be refused ('expected one argument').
+	This parser also reads colon lists of numbers as values. No flag is spelled like one, so no argv that parsed
+	before parses differently (a token it newly accepts was an error before)."""
+	import re
+	ap._negative_number_matcher = re.compile(r"^-\d+$|^-\d*\.\d+$|^-?\d*\.?\d+(:-?\d*\.?\d+)+$")
 
 
 def track_from_args(args) -> "TrackConfig | None":
@@ -193,6 +208,7 @@ def _resolve_thrust_err(args, on: bool) -> None:
 	"""CTRL-144 B: fz_err is measured against the student's own TRACKING tilt law (--obs-tilt-ref-err,
 	whose shape is the --att-err-ref tilt position loop) on its velocity-error rows; it rides the
 	tracking tail like every extra row. Refused at argv (the wheel refuses too)."""
+	_resolve_thrust_err_cuts(args)
 	if not getattr(args, "obs_thrust_err", False):
 		return
 	need = {"--track fig8": on, "--att-err-ref tilt": getattr(args, "att_err_ref", "level") == "tilt",
@@ -202,6 +218,21 @@ def _resolve_thrust_err(args, on: bool) -> None:
 	if missing:
 		raise SystemExit(f"--obs-thrust-err needs {', '.join(missing)}: fz_err is acc_z minus the tracking tilt law's "
 		                 f"specific-thrust command.")
+
+
+def _resolve_thrust_err_cuts(args) -> None:
+	"""CTRL-144 B(c): --obs-thrust-err-cuts rides --obs-thrust-err and obeys thrust_err.parse_fixed_cuts (count =
+	bits_per_feature, ascending, -2.9 .. +4.9, nothing inside the noise band)."""
+	cuts = getattr(args, "obs_thrust_err_cuts", None)
+	if cuts is None:
+		return
+	if not getattr(args, "obs_thrust_err", False):
+		raise SystemExit("--obs-thrust-err-cuts needs --obs-thrust-err: it fixes the fz_err row's ladder.")
+	from wnn.control.thrust_err import parse_fixed_cuts
+	try:
+		parse_fixed_cuts(cuts, int(args.bits_per_feature))
+	except ValueError as e:
+		raise SystemExit(f"--obs-thrust-err-cuts {cuts}: {e}") from None
 
 
 def _resolve_accz_twin(args, spec: str) -> None:
