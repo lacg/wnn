@@ -380,3 +380,24 @@ deployed.**
   automatic swap waiter is armed. The swap is Luiz's call: either at that idle, or earlier if he opens a window by
   holding the not-yet-started cicids hosts (§4).
 - **No graft flow is queued**, and none will be before the swap and the §2.2 derivation.
+
+## Amendment 1 (08/12/2026 ~19:05 EST, approved by Luiz before any graft flow and before either dataset's 3rd host)
+
+**Why.** Building `scripts/ids95_derive_strata.py` showed the §2.2 step-2 anchor score is degenerate: summing the
+top-3 cells' RF-substitution dF1 gives any partition with <= 3 cells the whole RF - E gap, so the coarsest feature wins
+(ciciot 7741: HTTPS, 1 cell = all TRAIN, +4.432). On unswt (the validation target) it picks dttl and does not find the
+TTL cells. Info-only comparison of 6 candidate rules: `logs/ids/ids95_grafts/anchor_rules.txt` (Plane IDS-95, 08/12).
+
+**Change.**
+- **A1.** §2.2 step 2: a cell is eligible for the anchor score only if it holds <= 20 % of TRAIN rows.
+- **A2.** §2.2 step 3 is unchanged (no row cap there), so unswt keeps IDS-87b's three strata.
+- **A3.** Features with no cut-E cuts (one bucket, e.g. ciciot HTTPS) are not anchor candidates, alone or in pairs.
+
+**Evidence at approval (one host per new dataset; the min over 3 hosts may move).** unswt 7600-7602: dttl x sttl,
+strata = IDS-87b S / T / U (error share 67.1 / 23.2 / 9.4 %, dF1 +0.653 / +0.111 / +0.205; each strata_t1 cell
+contained, +0.2 / 2.5 / 7 % extra rows). ciciot 7741: Weight, X1 = Weight in [35.08, 42.25) (17.1 % rows, 90.7 % of
+E's errors, dF1 +3.588). cicids 7747: Packet Length Mean < 0.845 (12.6 % rows, 53.3 % errors, dF1 +0.141).
+
+**Queue (Luiz 08/12, option b).** Each dataset's graft flows run ahead of the not-yet-started 7751 / 7752: the waiter
+holds them `pending` while the dataset's 3rd host runs, posts the grafts when its strata are derived, and re-queues the
+held flows after the grafts (at once on "no pocket" or any failure). Nothing running is touched.
