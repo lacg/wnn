@@ -736,7 +736,7 @@ def _track_cells(s, md: int = 3) -> list:
 	"""md = decimals of the metre columns (3 = mm, the compact table; Luiz 03/12)."""
 	if s is None:
 		return ["–"] * len(TRACK_COLS)
-	f = lambda v, d: "nan" if v is None or v != v else f"{v:.{d}f}"
+	f = lambda v, d: "–" if v is None or v != v else f"{v:.{d}f}"   # Luiz 09/12: no "nan" — a success-conditioned mean with 0 succ eps is "–"
 	tfp = s.get("track_fail_pct")
 	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
 	        f(s.get("max3"), md), f(s.get("err"), 3), f(s.get("steady"), 3), f"{s.get('fails', '–')}/{s.get('episodes', '–')}",
@@ -963,7 +963,7 @@ def main_track(a):
 		"(lower = better). They always add up to 100.")
 	print("LIT (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the track (> 1 m from the reference at any "
 		"step, D7) or sim diverged — on this read it equals the old fails count (a pre-CTRL-110 cache shows fails); RMSExy / "
-		"MEDxy over the episodes that did NOT track-fail")
+		"MEDxy over the episodes that did NOT track-fail (– = no successful episode at that T, e.g. succ 0.0 %)")
 	print("OURS (strict): err° / steady° = geodesic attitude error incl. heading vs the teacher's tracking law, EVERY episode "
 		"(whole episode / hold window). No paper we compare with reports this.")
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
