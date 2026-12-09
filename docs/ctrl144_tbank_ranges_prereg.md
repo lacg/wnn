@@ -92,6 +92,19 @@ fail rate by anchor-surplus bin, the climb / sink split, the onset thrust Δv_z,
 `acc_z_o` / `vz_o` past their outer cut. The method and gate are those of the WNN-11 doc: every traced episode's crashed
 flag equals the fail-probe dump.
 
+Commands (needs each tag's `probe` scoring stage done; one heavy process at a time, `nice -n 15`):
+
+```
+for s in 1 2 3; do python -m wnn.control_bench.probes.crash_onset --arm l2bnmp_mocap_trpl2h5otb10az --seed $s; done
+python -m wnn.control_bench.probes.crash_onset_report --arm l2bnmp_mocap_trpl2h5otb10az --seeds 1 2 3
+python -m wnn.control_bench.probes.crash_onset_report --arm l2bnmp_mocap_trpl2h5otb10 --seeds 1 2 3 \
+	--out-dir /Users/lacg/wnn/logs/controller/ctrl144/onset/base        # the 09/12 base read, unchanged
+```
+
+Outputs: `logs/controller/ctrl144/onset/onset_<key>.json`. The base JSONs and report of 09/12 (the WNN-11 doc's
+numbers) are kept in `logs/controller/ctrl144/onset/base/`. Arm-A keys also carry `accz_o_past` (the `acc_z_o` share
+of the onset window past its outer cut); the report adds an `acc_z_o` column when every episode in a group has it.
+
 ## Arm B (follow-up, NOT in this experiment)
 
 `trpl2h5otb10azf` = A + `--obs-thrust-err`. It is one zero-referenced row:
