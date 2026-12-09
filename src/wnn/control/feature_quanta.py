@@ -60,6 +60,11 @@ class Geometry:
 	bpf: int
 	frames: int
 
+	@property
+	def input_bits(self) -> int:
+		"""Encoded width the unit bits index into: frames x features x bpf."""
+		return self.frames * len(self.names) * self.bpf
+
 
 def load_json(path: str) -> dict:
 	with open(path) as f:

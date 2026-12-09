@@ -6,6 +6,8 @@ use rand::{Rng, SeedableRng};
 
 pub(super) const UNITS: usize = 12;
 pub(super) const LEVELS: usize = 10;
+/// Encoded input width for the test maps (every test bit is below it; the merged-ladder test uses 100..110).
+pub(super) const INPUT_BITS: usize = 128;
 const MIN: u16 = 24;
 const CAP: u16 = 32;
 
@@ -38,7 +40,7 @@ pub(super) fn map() -> FeatureMap
 {
 	let unit_bits = (0..UNITS).map(|u| (0..LEVELS).map(|l| (u * LEVELS + l) as i64).collect()).collect();
 	let quanta = (0..UNITS).map(|u| if u < 4 { 5 } else { 2 }).collect();
-	FeatureMap::new(unit_bits, quanta, None).unwrap()
+	FeatureMap::new(unit_bits, quanta, None, INPUT_BITS).unwrap()
 }
 
 /// Three blocks of four units: 0.9 inside a block, 0.05 across.
@@ -235,7 +237,7 @@ fn generalists_ignore_correlation()
 fn two_block_fsn() -> FeatureSpecialisation
 {
 	let unit_bits = (0..UNITS).map(|u| (0..LEVELS).map(|l| (u * LEVELS + l) as i64).collect()).collect();
-	let m = FeatureMap::new(unit_bits, vec![4; UNITS], None).unwrap();
+	let m = FeatureMap::new(unit_bits, vec![4; UNITS], None, INPUT_BITS).unwrap();
 	let v = (0..UNITS * UNITS).map(|i| if (i / UNITS) / 6 == (i % UNITS) / 6 { 0.9 } else { 0.05 }).collect();
 	FeatureSpecialisation::new(m, CorrelationTable::new(UNITS, v).unwrap(), spec()).unwrap()
 }
@@ -364,11 +366,15 @@ fn flag_off_is_never_reached()
 fn bad_configurations_are_refused()
 {
 	let bits = || vec![vec![0i64, 1, 2], vec![3, 4]];
-	assert!(FeatureMap::new(bits(), vec![0, 1], None).is_err(), "quantum 0");
-	assert!(FeatureMap::new(bits(), vec![4, 1], None).is_err(), "quantum > unit");
-	assert!(FeatureMap::new(vec![vec![0, 1], vec![1, 2]], vec![1, 1], None).is_err(), "shared bit");
-	assert!(FeatureMap::new(vec![vec![-1, 1]], vec![1], None).is_err(), "negative bit");
-	assert!(FeatureMap::new(bits(), vec![1, 1], Some(vec![1.0, -1.0])).is_err(), "negative weight");
+	assert!(FeatureMap::new(bits(), vec![0, 1], None, INPUT_BITS).is_err(), "quantum 0");
+	assert!(FeatureMap::new(bits(), vec![4, 1], None, INPUT_BITS).is_err(), "quantum > unit");
+	assert!(FeatureMap::new(vec![vec![0, 1], vec![1, 2]], vec![1, 1], None, INPUT_BITS).is_err(), "shared bit");
+	assert!(FeatureMap::new(vec![vec![-1, 1]], vec![1], None, INPUT_BITS).is_err(), "negative bit");
+	assert!(FeatureMap::new(bits(), vec![1, 1], None, 5).is_ok(), "bits 0..4 fit a 5-bit input");
+	assert!(FeatureMap::new(bits(), vec![1, 1], None, 4).is_err(), "bit 4 is outside a 4-bit input");
+	assert!(FeatureMap::new(vec![vec![0, 1, 2], vec![1 << 36]], vec![1, 1], None, INPUT_BITS).is_err(), "huge bit: error, not a 512 GB allocation");
+	assert!(FeatureMap::new(vec![vec![i64::MAX]], vec![1], None, INPUT_BITS).is_err(), "i64::MAX: error, not a capacity-overflow panic");
+	assert!(FeatureMap::new(bits(), vec![1, 1], Some(vec![1.0, -1.0]), INPUT_BITS).is_err(), "negative weight");
 	assert!(CorrelationTable::new(2, vec![0.0; 3]).is_err());
 	assert!(CorrelationTable::new(1, vec![1.5]).is_err());
 	assert!(FeatureSpecialisation::new(map(), CorrelationTable::zeros(3), spec()).is_err(), "table size");

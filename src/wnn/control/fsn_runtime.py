@@ -29,7 +29,7 @@ class FsnRuntime:
 		self.settings = settings
 		self._inputs = (settings, geo, excluded, bank_masks, rf_cross, num_banks)
 		tables = build_tables(settings.quanta_file, settings.correlation, geo, set(excluded), bank_masks, num_banks)
-		self.banks = [self._bank(t) for t in tables]
+		self.banks = [self._bank(t, geo.input_bits) for t in tables]
 		self.home = [t.home_units for t in tables]
 		self.cross_budget = cross_budget_bits(rf_cross, settings.min_bits) if bank_masks is not None else 0
 		self.num_banks = num_banks
@@ -37,10 +37,10 @@ class FsnRuntime:
 	def __reduce__(self):
 		return (FsnRuntime, self._inputs)
 
-	def _bank(self, t: BankTable):
+	def _bank(self, t: BankTable, input_bits: int):
 		s = self.settings
 		return ra.FsnBank(
-			t.unit_bits, t.quantum, t.weight, t.corr, s.min_bits, s.max_bits, s.specialist_fraction,
+			t.unit_bits, input_bits, t.quantum, t.weight, t.corr, s.min_bits, s.max_bits, s.specialist_fraction,
 			s.corr_floor, s.level_spread, s.spill, t.level_masks, t.mirror_centres, t.co_groups)
 
 	@property

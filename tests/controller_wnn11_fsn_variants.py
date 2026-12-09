@@ -44,8 +44,9 @@ def _otb10_geometry() -> Geometry:
 
 
 def _banks(spill: str, correlation: str, min_bits: int = 24):
-	tables = build_tables(QUANTA_V1, correlation, _otb10_geometry(), set(), None, 4)
-	return tables, [ra.FsnBank(t.unit_bits, t.quantum, t.weight, t.corr, min_bits, 32, 0.7, 0.3, "stratified", spill,
+	geo = _otb10_geometry()
+	tables = build_tables(QUANTA_V1, correlation, geo, set(), None, 4)
+	return tables, [ra.FsnBank(t.unit_bits, geo.input_bits, t.quantum, t.weight, t.corr, min_bits, 32, 0.7, 0.3, "stratified", spill,
 	                           t.level_masks, t.mirror_centres, t.co_groups) for t in tables]
 
 
