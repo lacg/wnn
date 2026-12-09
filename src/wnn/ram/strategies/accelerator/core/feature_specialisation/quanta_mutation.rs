@@ -123,10 +123,7 @@ impl<'a> QuantaMutation<'a>
 		{
 			return;
 		}
-		if let Some(u) = self.sampler.next_unit(holding, role, allowed, draw)
-		{
-			self.sampler.take_unit(holding, u, draw);
-		}
+		self.sampler.step_once(holding, role, allowed, draw);
 	}
 
 	/// A held unit with a free allowed level gains one.
@@ -150,10 +147,7 @@ impl<'a> QuantaMutation<'a>
 	fn add(&self, holding: &mut NeuronHolding, allowed: &AllowedUnits, draw: &mut impl Draw)
 	{
 		let role = self.fs.derive_role(holding).unwrap_or_else(|| self.sampler.draw_role(draw));
-		if let Some(u) = self.sampler.next_unit(holding, role, allowed, draw)
-		{
-			self.sampler.take_unit(holding, u, draw);
-		}
+		self.sampler.step_once(holding, role, allowed, draw);
 	}
 
 	/// A non-anchor unit's group goes (true when one went).

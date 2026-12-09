@@ -966,8 +966,31 @@ def _print_stage_result(idx: int, name: str, res, gens: int, dt: float, ev: Cont
 	      f"stable={m.acc*100:.1f}%  "
 	      f"arch sn={sn} on={on} sb={sb} ob={ob}  ({dt:.0f}s, "
 	      f"{dt/max(res.iterations_run,1):.1f}s/gen)")
+	_log_fsn_stats(f"STAGE {idx} ({name})", ev.spec, best)
 	_log_split_pressure(res, name)
 	return m
+
+
+def _fsn_runtime_for(spec: ControllerSpec, genome):
+	"""WNN-11: the spec's FsnRuntime when FSN is on and `genome` is an arch genome, else None."""
+	if getattr(spec, "feature_specialisation", None) is None or not hasattr(genome, "output_sampled"):
+		return None
+	from wnn.control.arch_strategy import _fsn_runtime
+	return _fsn_runtime(spec)
+
+
+def fsn_stats(spec: ControllerSpec, genome) -> "dict | None":
+	"""WNN-11: the winner's FSN telemetry (realised specialist share, width mean/min/max,
+	reachable bits); None when feature specialisation is off (no call, output unchanged)."""
+	rt = _fsn_runtime_for(spec, genome)
+	return None if rt is None else rt.stats(genome.output_sampled)
+
+
+def _log_fsn_stats(label: str, spec: ControllerSpec, genome) -> None:
+	"""WNN-11: one [fsn] line per stage result when FSN is on (silent when off)."""
+	rt = _fsn_runtime_for(spec, genome)
+	if rt is not None:
+		print(f"  {rt.stats_line(label, genome.output_sampled)}")
 
 
 def resolved_drop_features(args) -> tuple:
@@ -1005,11 +1028,23 @@ def _refuse_projection_combos(args) -> None:
 def _refuse_fsn_combos(args) -> None:
 	"""WNN-11: FSN REPLACES the fresh-map policy, the index drift and the uniform resize of the
 	OUTPUT layer, so the flags that configure those have nothing left to act on. They are refused
-	(not silently ignored). The MCU deploy rule (uint32 keys) needs prefix + max <= 32, i.e. the
-	single-layer recipe (sn = 0); sn > 0 flies (the output cells relearn on a state reshape,
-	recurrent_genome._drop_variable_output_cells) but is not exportable."""
+	(not silently ignored).
+
+	FSN needs the single-layer recipe (--grid-state-neurons 0 --max-state-neurons 0). With sn > 0
+	every state reshape moves each output address bit by a per-neuron amount the scalar cell
+	remaps cannot express, so the output layer drops and relearns its cells on every NEURONS
+	mutation (recurrent_genome._drop_variable_output_cells), and prefix + width can pass the MCU's
+	uint32 key (not exportable). OPEN ITEM (Rule 6b, WNN-11): a per-neuron output-cell remap in
+	ram_core + a prefix-aware export budget would make sn > 0 + FSN a supported combination."""
 	if getattr(args, "feature_specialisation", "off") != "on":
 		return
+	grid_sn = [int(x) for x in (getattr(args, "grid_state_neurons", None) or [0])]
+	if max(grid_sn) > 0 or getattr(args, "max_state_neurons", None) != 0:
+		raise SystemExit("--feature-specialisation on needs the single-layer recipe "
+		                 "(--grid-state-neurons 0 --max-state-neurons 0): with state neurons the "
+		                 "variable-width output cells are dropped and relearned on every state reshape "
+		                 "and the controller is not exportable (WNN-11 open item: per-neuron output "
+		                 "cell remap).")
 	if getattr(args, "conn_policy", "spread") != "spread":
 		raise SystemExit(f"--feature-specialisation on replaces --conn-policy {args.conn_policy} "
 		                 "(fresh output maps are drawn by quanta): use spread.")
@@ -1707,6 +1742,10 @@ def _save_winner(path: str, args, spec: ControllerSpec,
 	# CTRL-121: the stage-select VAL periods picked this winner; recorded only when set.
 	if getattr(args, "track_val_T", None):
 		payload["meta"]["track_val_T"] = args.track_val_T
+	# WNN-11: the winner's FSN telemetry in the marker; recorded only when FSN is on.
+	_fsn = fsn_stats(spec, best_genome)
+	if _fsn is not None:
+		payload.setdefault("meta", {})["fsn"] = _fsn
 	# ABI 59: the latch record (fired / stage / generation / reason / streak) in the marker.
 	_latch = getattr(args, "_refine_latch", None)
 	if _latch is not None:

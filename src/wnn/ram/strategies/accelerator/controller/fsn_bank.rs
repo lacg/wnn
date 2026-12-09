@@ -8,7 +8,7 @@
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use ram_core::feature_specialisation::{CorrelationTable, FeatureMap, FeatureSpecialisation, LevelSpread, SpecialisationSpec};
+use ram_core::feature_specialisation::{CorrelationTable, FeatureMap, FeatureSpecialisation, LevelSpread, SpecialisationSpec, SpillPolicy};
 
 #[pyclass(frozen, module = "ram_controller")]
 pub struct FsnBank
@@ -35,12 +35,23 @@ fn level_spread(name: &str) -> PyResult<LevelSpread>
 	}
 }
 
+/// The spec's spill-policy name ("spill" | "deepen_first"; ram_core `SpillPolicy`).
+fn spill_policy(name: &str) -> PyResult<SpillPolicy>
+{
+	match name
+	{
+		"spill" => Ok(SpillPolicy::Spill),
+		"deepen_first" => Ok(SpillPolicy::DeepenFirst),
+		_ => Err(PyValueError::new_err(format!("fsn: spill_policy must be 'spill' or 'deepen_first', got {name:?}"))),
+	}
+}
+
 #[pymethods]
 impl FsnBank
 {
 	/// `unit_bits[u]`: unit u's encoded bits in THRESHOLD order; `corr`: a flat U x U table.
 	#[new]
-	#[pyo3(signature = (unit_bits, quantum, weight, corr, min_bits, max_bits, specialist_fraction, corr_floor, level_spread_name, level_masks, mirror_centres, co_groups))]
+	#[pyo3(signature = (unit_bits, quantum, weight, corr, min_bits, max_bits, specialist_fraction, corr_floor, level_spread_name, spill_policy_name, level_masks, mirror_centres, co_groups))]
 	#[allow(clippy::too_many_arguments)]
 	fn new(
 		unit_bits: Vec<Vec<i64>>,
@@ -52,6 +63,7 @@ impl FsnBank
 		specialist_fraction: f32,
 		corr_floor: f32,
 		level_spread_name: &str,
+		spill_policy_name: &str,
 		level_masks: Vec<Option<Vec<usize>>>,
 		mirror_centres: Vec<Option<usize>>,
 		co_groups: Vec<Vec<usize>>,
@@ -64,7 +76,14 @@ impl FsnBank
 			.and_then(|m| m.with_co_groups(co_groups))
 			.map_err(PyValueError::new_err)?;
 		let corr = CorrelationTable::new(units, corr).map_err(PyValueError::new_err)?;
-		let spec = SpecialisationSpec { min_bits, max_bits, specialist_fraction, corr_floor, level_spread: level_spread(level_spread_name)? };
+		let spec = SpecialisationSpec {
+			min_bits,
+			max_bits,
+			specialist_fraction,
+			corr_floor,
+			level_spread: level_spread(level_spread_name)?,
+			spill_policy: spill_policy(spill_policy_name)?,
+		};
 		Ok(Self { fs: FeatureSpecialisation::new(map, corr, spec).map_err(PyValueError::new_err)? })
 	}
 
@@ -78,6 +97,17 @@ impl FsnBank
 	fn max_bits(&self) -> usize
 	{
 		self.fs.max_bits()
+	}
+
+	/// The specialist fallback ("spill" | "deepen_first").
+	#[getter]
+	fn spill_policy(&self) -> &'static str
+	{
+		match self.fs.spec().spill_policy
+		{
+			SpillPolicy::Spill => "spill",
+			SpillPolicy::DeepenFirst => "deepen_first",
+		}
 	}
 
 	#[getter]

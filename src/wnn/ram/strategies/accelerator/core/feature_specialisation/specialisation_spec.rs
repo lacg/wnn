@@ -2,6 +2,8 @@
 
 use crate::neuron_memory::WIDE_ADDRESS_THRESHOLD;
 
+use super::spill_policy::SpillPolicy;
+
 /// Which thermometer levels a quantum takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LevelSpread
@@ -15,7 +17,9 @@ pub enum LevelSpread
 #[derive(Clone, Copy, Debug)]
 pub struct SpecialisationSpec
 {
-	/// The configured width, now a FLOOR.
+	/// The width FLOOR every neuron grows to. The controller default is the configured width
+	/// (`--grid-bits`), but it is its own knob, so a narrower floor (e.g. 12 under a 24-bit grid)
+	/// is expressible; the only coupling is that one growth step from below it fits `max_bits`.
 	pub min_bits: u16,
 	/// Hard cap (the controller ships <= 32 for its uint32 MCU keys; ram_core allows the raw
 	/// 64-bit address regime).
@@ -25,6 +29,8 @@ pub struct SpecialisationSpec
 	/// A specialist only adds units with C >= floor (else the best available).
 	pub corr_floor: f32,
 	pub level_spread: LevelSpread,
+	/// A specialist's fallback when no correlated unit is left (default: the P1 Spill rule).
+	pub spill_policy: SpillPolicy,
 }
 
 impl SpecialisationSpec

@@ -24,7 +24,11 @@ mod co_groups;
 mod correlation_table;
 mod cooccurrence;
 mod counter_draw;
+mod dependence_spec;
+mod dependence_tables;
+mod discrete_columns;
 mod draw;
+mod entropy;
 mod feature_map;
 mod level_picker;
 mod level_rules;
@@ -37,13 +41,18 @@ mod rng_draw;
 mod specialisation;
 mod specialisation_spec;
 mod specialist_sampler;
+mod spill_policy;
 mod trace_dependence;
+mod trace_records;
 
 pub use allowed_units::AllowedUnits;
 pub use co_groups::CoGroups;
 pub use cooccurrence::feature_cooccurrence;
 pub use correlation_table::CorrelationTable;
 pub use counter_draw::CounterDraw;
+pub use dependence_spec::DependenceSpec;
+pub use dependence_tables::DependenceTables;
+pub use discrete_columns::DiscreteColumn;
 pub use draw::Draw;
 pub use feature_map::FeatureMap;
 pub use level_rules::LevelRules;
@@ -56,7 +65,9 @@ pub use rng_draw::RngDraw;
 pub use specialisation::FeatureSpecialisation;
 pub use specialisation_spec::{LevelSpread, SpecialisationSpec};
 pub use specialist_sampler::SpecialistSampler;
+pub use spill_policy::SpillPolicy;
 pub use trace_dependence::feature_trace_dependence;
+pub use trace_records::TraceRecords;
 
 /// THE flag gate every operator site calls. `None` (feature specialisation off) returns `Ok(None)`
 /// without touching `draw`, so the caller keeps its genome byte for byte.
@@ -90,3 +101,11 @@ mod trace_tests;
 #[cfg(test)]
 #[path = "mutation_tests.rs"]
 mod mutation_tests;
+
+#[cfg(test)]
+#[path = "spill_tests.rs"]
+mod spill_tests;
+
+#[cfg(test)]
+#[path = "dependence_tests.rs"]
+mod dependence_tests;

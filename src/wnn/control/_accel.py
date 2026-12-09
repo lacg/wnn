@@ -298,6 +298,10 @@ import os
 # (leading -1 pads in a stride row; WnnController.output_widths), every EDRA solver treats a pad as a forced 0,
 # GenomeCells.validate / filter_inherited take output_widths=None, and the feature-specialisation GA operators
 # FsnBank / arch_fsn_project / arch_fsn_mutate / arch_fsn_stats (wnn/control/fsn_runtime.py drives them).
+# The same ABI 87 also carries WNN-11 P1b (additive, ABI 86 bit-identical): sample_student_records(controller,
+# cfg, num_episodes, seed) -> (features, labels, episode) at the student rollout's decision steps, and
+# feature_dependence_tables(values, labels, cuts, units, label_bins) -> {nmi, spearman, synergy,
+# joint_mi, label_mi, unit_entropy, label_entropy} (ram_core DependenceTables).
 EXPECTED_ABI = 87
 
 BUILD_HINT = (

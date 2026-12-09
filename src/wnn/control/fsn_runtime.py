@@ -28,7 +28,7 @@ class FsnRuntime:
 	             bank_masks: "tuple | None", rf_cross: float, num_banks: int):
 		self.settings = settings
 		self._inputs = (settings, geo, excluded, bank_masks, rf_cross, num_banks)
-		tables = build_tables(settings.quanta_file, settings.corr_file, geo, set(excluded), bank_masks, num_banks)
+		tables = build_tables(settings.quanta_file, settings.correlation, geo, set(excluded), bank_masks, num_banks)
 		self.banks = [self._bank(t) for t in tables]
 		self.home = [t.home_units for t in tables]
 		self.cross_budget = cross_budget_bits(rf_cross, settings.min_bits) if bank_masks is not None else 0
@@ -41,7 +41,7 @@ class FsnRuntime:
 		s = self.settings
 		return ra.FsnBank(
 			t.unit_bits, t.quantum, t.weight, t.corr, s.min_bits, s.max_bits, s.specialist_fraction,
-			s.corr_floor, s.level_spread, t.level_masks, t.mirror_centres, t.co_groups)
+			s.corr_floor, s.level_spread, s.spill, t.level_masks, t.mirror_centres, t.co_groups)
 
 	@property
 	def stride(self) -> int:
@@ -85,7 +85,7 @@ class FsnRuntime:
 			bank, flat, off, base, home, self.cross_budget, kind, float(rate), seed, 0, 0, 0))
 
 	def stats(self, sampled: list[list[int]]) -> dict:
-		"""Telemetry: realised specialist share (neuron-weighted), width and log2-reachable mean/max."""
+		"""Telemetry: realised specialist share (bank mean), width mean/min/max, log2-reachable mean/max."""
 		per = self._per_bank(sampled)
 		shares, reach = [], []
 		for b, bank in enumerate(self.banks):
@@ -95,8 +95,16 @@ class FsnRuntime:
 			reach.extend(r)
 		widths = [len(s) for s in sampled]
 		return dict(specialist_share=float(np.mean(shares)) if shares else 0.0,
-		            width_mean=float(np.mean(widths)) if widths else 0.0, width_max=max(widths, default=0),
+		            width_mean=float(np.mean(widths)) if widths else 0.0, width_min=min(widths, default=0),
+		            width_max=max(widths, default=0),
 		            reach_mean=float(np.mean(reach)) if reach else 0.0, reach_max=float(max(reach, default=0.0)))
+
+	def stats_line(self, label: str, sampled: list[list[int]]) -> str:
+		"""The one greppable per-stage telemetry line ([fsn] <label>: ...)."""
+		s = self.stats(sampled)
+		return (f"[fsn] {label}: specialists {s['specialist_share']:.3f}  width mean {s['width_mean']:.2f} "
+		        f"min {s['width_min']} max {s['width_max']}  reachable bits mean {s['reach_mean']:.2f} "
+		        f"max {s['reach_max']:.2f}  (spill {self.settings.spill})")
 
 
 def _flatten(sampled: list[list[int]]) -> tuple[list[int], list[int]]:

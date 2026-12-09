@@ -72,6 +72,8 @@ mod track_g5; // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking 
 mod track_att_ref; // CTRL-117 (ABI 85): --track-att-ref led|now — the G5 tracking reference's feed-forward row (a(t+lead) | a(t))
 mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference tables (TEST / VAL / randomised folds)
 mod track_trace; // CTRL-101 (ABI 79): opt-in per-physical-step diagnostic trace of selected tracking episodes (CPU scorer)
+mod student_records; // WNN-11 P1b (ABI 87): the trained student's (features, label) training records
+mod feature_dependence_pyapi; // WNN-11 P1b (ABI 87): PyO3 surface of the feature-dependence tables
 #[cfg(test)]
 mod ctrl101_track_probe; // CTRL-101 Stage 0: nominal tracking rig for the teacher / rival probe (test-only)
 #[cfg(test)]
@@ -185,6 +187,8 @@ mod init_vxy_tests; // ABI 48: training-only initial horizontal velocity (draw o
 mod scorer_chunk_tests; // 09/11: CPU scorer vs Metal across score chunks on the rf_c200_dres recipe (ep_vert global index)
 #[cfg(test)]
 mod ctrl49_tests; // ABI 49: the student feature sampler (--threshold-refit-from-student)
+#[cfg(test)]
+mod wnn11_records_tests; // ABI 87 (WNN-11 P1b): the student's labelled training records
 #[cfg(test)]
 mod ctrl48_tests; // CTRL-48: the cascade unabsorbed-disturbance block — physics, replay, CPU/GPU parity
 #[cfg(test)]
@@ -949,11 +953,18 @@ mod metal_controller;
 ///   WnnController.output_widths (getter); GenomeCells.validate(.., output_widths=None) and
 ///   .filter_inherited(.., output_widths=None) (a cell must fit ITS neuron's 2^width); the FSN GA
 ///   operators over one bank's suffixes: class FsnBank(unit_bits, quantum, weight, corr, min_bits,
-///   max_bits, specialist_fraction, corr_floor, level_spread_name, level_masks, mirror_centres,
-///   co_groups) (getters min_bits / max_bits / num_units, unit_of), arch_fsn_project (repair / init,
+///   max_bits, specialist_fraction, corr_floor, level_spread_name, spill_policy_name ("spill" | "deepen_first",
+///   P1b SpillPolicy), level_masks, mirror_centres,
+///   co_groups) (getters min_bits / max_bits / spill_policy / num_units, unit_of), arch_fsn_project (repair / init,
 ///   index base 0x5000), arch_fsn_mutate (kind "connections" | "bits", 0x6000), arch_fsn_stats. Metal:
 ///   controller_bptt.metal bw_address / bw_project / bw_pad_mask / phase 1 / bw_cand_info,
 ///   controller_rollout.metal ctrl_projected_address; no Params change.
+///   The same ABI 87 also carries WNN-11 P1b (additive, every existing path ABI 86 bit-identical): two new
+///   exports — `sample_student_records(controller, cfg, num_episodes, seed)` -> (features
+///   [rows, nf], labels [rows, 4], episode [rows]) at the decision steps of the student rollout
+///   (student_records.rs), and `feature_dependence_tables(values, labels, cuts, units,
+///   label_bins)` -> {nmi, spearman, synergy, joint_mi, label_mi, unit_entropy, label_entropy}
+///   (ram_core feature_specialisation::DependenceTables).
 pub const ABI_VERSION: u32 = 87;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
@@ -1995,6 +2006,8 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(record_input_entropy, m)?)?;
 	m.add_function(wrap_pyfunction!(sample_calibration_features, m)?)?;
 	m.add_function(wrap_pyfunction!(sample_student_features, m)?)?;
+	m.add_function(wrap_pyfunction!(feature_dependence_pyapi::sample_student_records, m)?)?;
+	m.add_function(wrap_pyfunction!(feature_dependence_pyapi::feature_dependence_tables, m)?)?;
 	m.add("LAYER_STATE", memory_ops::LAYER_STATE)?;
 	m.add("LAYER_OUTPUT", memory_ops::LAYER_OUTPUT)?;
 	// Untrained-cell decode anchor (delta-control + residual neutral point),

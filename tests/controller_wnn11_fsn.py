@@ -90,12 +90,18 @@ def test_flag_off_head_parity():
 				mn = gn.mutate(dim, 0.5, cn, np.random.default_rng(seed + 10))
 				assert mo.fingerprint() == mn.fingerprint(), f"mutate {dim.name} (rf={rf}) moved"
 			(bo, _), (bn, _) = _pair(old_rg, seed + 50, rf)
-			for op in ("crossover", "crossover_average"):
-				xo = getattr(old_rg.RecurrentArchGenome, op)(go, bo, np.random.default_rng(seed), co)
-				xn = getattr(new_rg.RecurrentArchGenome, op)(gn, bn, np.random.default_rng(seed), cn)
-				assert (xo.output_sampled, xo.state_sampled) == (xn.output_sampled, xn.state_sampled), f"{op} (rf={rf}) moved"
-				assert xo.to_connections() == xn.to_connections()
-	print("✓ FSN off: random / mutate x4 / crossover x2 / serialize bit-identical to", BASE_REF, "(rf off and on)")
+			xo = old_rg.RecurrentArchGenome.crossover(go, bo, np.random.default_rng(seed), co)
+			xn = new_rg.RecurrentArchGenome.crossover(gn, bn, np.random.default_rng(seed), cn)
+			assert (xo.output_sampled, xo.state_sampled) == (xn.output_sampled, xn.state_sampled), f"crossover (rf={rf}) moved"
+			assert xo.to_connections() == xn.to_connections()
+			# crossover_average on two sn = 0 parents is a DELIBERATE change at the WNN-11 merge: the
+			# reference grafted a 1-neuron state layer (max(1, ..)); the child now stays single-layer.
+			# Reached only via ControllerMixedGAStrategy, which no live entry point builds.
+			xn = new_rg.RecurrentArchGenome.crossover_average(gn, bn, np.random.default_rng(seed), cn)
+			xn.assert_valid()
+			assert xn.state_neurons == 0 and xn.output_neurons == gn.output_neurons
+	print("✓ FSN off: random / mutate x4 / crossover / serialize bit-identical to", BASE_REF,
+	      "(rf off and on); crossover_average keeps sn = 0")
 
 
 # ---- 2. FSN on through the real builders ---------------------------------------
@@ -137,7 +143,7 @@ def _fresh(spec: ControllerSpec, seed: int):
 def _check_layout(g) -> None:
 	g.assert_valid()
 	assert g.variable_width and g.output_suffix_stride == 28
-	p = g.forced_prefix   # crossover_average forces sn >= 1 (pre-existing): rows = prefix + stride
+	p = g.forced_prefix   # sn = 0 parents breed sn = 0 (crossover_average fixed at the WNN-11 merge): p = 0
 	assert all(16 <= w - p <= 28 for w in g.output_widths), g.output_widths
 	_, oc = g.to_connections()
 	b = g.output_bits_per_neuron

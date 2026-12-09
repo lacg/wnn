@@ -19,7 +19,10 @@ QUANTA FILE (JSON, version 1):
   zero of a sign-symmetric unit. `only_listed` false: every other (non-excluded) feature is its
   own unit at the bank's default quantum. With a K-frame output window each unit exists once per
   frame ("name@f"), same-name units of two frames correlate 1.0.
-CORRELATION FILE (JSON): {"units": [base unit names], "C": [[...]]}; missing pairs are 0.
+CORRELATION (--fs-correlation, fsn_correlation.py): one table PER BANK, matched by the quanta bank "name" (a
+fsn_tables name such as physics_v1 / p1b_physics_v1 / p1b_v1 / p1b_nmi_v1, or a path; the legacy flat
+{"units": [base unit names], "C": [[...]]} applies to every bank). Unit names match the quanta file's unit
+names (the coupling table's merged-twin names: "vz" = vz + vz_o); missing pairs are 0.
 
 Excluded features (rf feature mask 0: --drop-features / constant features) never enter a unit.
 """
@@ -29,6 +32,8 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
+
+from wnn.control.fsn_correlation import bank_correlations
 
 QUANTA_VERSION = 1
 
@@ -156,18 +161,18 @@ def build_bank(bank: dict, default_q: int, geo: Geometry, excluded: set, corr: "
 	return t
 
 
-def build_tables(quanta_file: str, corr_file: str, geo: Geometry, excluded: set,
+def build_tables(quanta_file: str, correlation: str, geo: Geometry, excluded: set,
                  bank_masks: "tuple | None", num_banks: int) -> list[BankTable]:
-	"""Every bank's table, in output bank order."""
+	"""Every bank's table, in output bank order (`correlation`: fsn_correlation.bank_correlations)."""
 	q = load_json(quanta_file)
 	if int(q.get("version", 0)) != QUANTA_VERSION:
 		raise ValueError(f"fs-quanta {quanta_file}: version {q.get('version')} != {QUANTA_VERSION}")
 	banks = q["banks"]
 	if len(banks) != num_banks:
 		raise ValueError(f"fs-quanta {quanta_file}: {len(banks)} banks, the output layer has {num_banks}")
-	corr = load_json(corr_file) if corr_file else None
+	corrs = bank_correlations(correlation, [str(b.get("name", i)) for i, b in enumerate(banks)])
 	dq = int(q.get("default_quantum", 2))
-	return [build_bank(b, dq, geo, excluded, corr, None if bank_masks is None else int(bank_masks[i]))
+	return [build_bank(b, dq, geo, excluded, corrs[i], None if bank_masks is None else int(bank_masks[i]))
 	        for i, b in enumerate(banks)]
 
 

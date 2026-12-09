@@ -7,16 +7,22 @@ run by feature_quanta.py and turned into the Rust per-bank handles by fsn_runtim
 
 None (the default) = off: no Rust FSN call, no RNG draw, no pad — bit-identical to ABI 86.
 
-CLI (phased_ga / controller_grid_search, shared by `add_fsn_args`):
+CLI (phased_ga / controller_grid_search / the experiment driver's arm flags, shared by `add_fsn_args`):
   --feature-specialisation off|on  master switch
   --fs-min-bits N                  width FLOOR of an output suffix (default: the run's --grid-bits)
   --fs-max-bits 32                 width CAP (the MCU ships uint32 keys: <= 32)
   --fs-specialist-fraction 0.7     P(specialist) of a FRESH neuron (sampled, reported, never enforced)
-  --fs-corr-floor 0.3              a specialist grows only by units with C >= floor (else best available)
+  --fs-corr-floor 0.3              a specialist grows only by units with C >= floor
   --fs-level-spread stratified|random
-  --fs-spill best_available        what a specialist does when no unit clears the floor
+  --fs-spill spill|deepen_first    a specialist with no correlated unit left: spill = take the
+                                   best available unit (the P1 rule, bit-identical); deepen_first =
+                                   first add levels to its held units, spill only at their ladder
   --fs-quanta <json>               per-bank units / quanta / level rules (feature_quanta.py)
-  --fs-corr <json>                 the unit correlation table (absent = all zero: weight prior only)
+  --fs-correlation <name|json>     the per-bank unit correlation prior (fsn_correlation.py): a
+                                   src/wnn/control/fsn_tables name (physics_v1, p1b_physics_v1,
+                                   p1b_v1, p1b_nmi_v1) or a path; absent = all zero (weight prior)
+
+Luiz's three P1b variants (wnn11.toml arms): --fs-min-bits 12 | --fs-spill deepen_first | --fs-spill spill.
 """
 
 from __future__ import annotations
@@ -25,10 +31,8 @@ import argparse
 from dataclasses import dataclass
 
 LEVEL_SPREADS = ("stratified", "random")
-# The spill policy of P1 (a specialist with no unit above the floor takes the best-correlated
-# available unit, ties by weight). The wnn11-p1b branch adds further policies; the merge extends
-# this tuple and the Rust spec together.
-SPILL_POLICIES = ("best_available",)
+# ram_core SpillPolicy (WNN-11 P1b): "spill" is the P1 rule (the default, bit-identical to P1).
+SPILL_POLICIES = ("spill", "deepen_first")
 # The MCU exporter ships uint32 keys and builds the address in a uint32.
 MCU_MAX_BITS = 32
 
@@ -41,9 +45,9 @@ class FsnSettings:
 	specialist_fraction: float = 0.7
 	corr_floor: float = 0.3
 	level_spread: str = "stratified"
-	spill: str = "best_available"
+	spill: str = "spill"
 	quanta_file: str = ""
-	corr_file: str = ""
+	correlation: str = ""
 
 	def __post_init__(self):
 		if not 1 <= self.min_bits <= self.max_bits <= MCU_MAX_BITS:
@@ -63,7 +67,7 @@ class FsnSettings:
 		"""The one greppable startup line naming what an FSN run flies."""
 		return (f"[fsn] on: width {self.min_bits}..{self.max_bits}, specialists {self.specialist_fraction}, "
 		        f"floor {self.corr_floor}, {self.level_spread}, spill {self.spill}, "
-		        f"quanta {self.quanta_file}, corr {self.corr_file or 'none (weight prior)'}")
+		        f"quanta {self.quanta_file}, correlation {self.correlation or 'none (weight prior)'}")
 
 
 def add_fsn_args(ap: argparse.ArgumentParser) -> None:
@@ -82,18 +86,25 @@ def add_fsn_args(ap: argparse.ArgumentParser) -> None:
 	                help="WNN-11: a specialist grows only by units with correlation >= floor.")
 	ap.add_argument("--fs-level-spread", choices=list(LEVEL_SPREADS), default="stratified",
 	                help="WNN-11: which thermometer levels a quantum takes.")
-	ap.add_argument("--fs-spill", choices=list(SPILL_POLICIES), default="best_available",
-	                help="WNN-11: a specialist with no unit above the floor takes the best available.")
+	ap.add_argument("--fs-spill", choices=list(SPILL_POLICIES), default="spill",
+	                help="WNN-11: a specialist with no correlated unit left. spill = the best available "
+	                     "unit (P1 rule); deepen_first = more levels on its held units first.")
 	ap.add_argument("--fs-quanta", default="",
 	                help="WNN-11: per-bank unit/quanta JSON (wnn/control/feature_quanta.py format).")
-	ap.add_argument("--fs-corr", default="",
-	                help="WNN-11: unit correlation JSON {units: [...], C: [[...]]} (absent = zeros).")
+	ap.add_argument("--fs-correlation", default="",
+	                help="WNN-11: per-bank unit correlation prior — a fsn_tables name (physics_v1, "
+	                     "p1b_physics_v1, p1b_v1, p1b_nmi_v1) or a JSON path (absent = zeros).")
+
+
+def _any_fsn_flag(args: argparse.Namespace) -> bool:
+	return bool(getattr(args, "fs_quanta", "") or getattr(args, "fs_correlation", "")
+	            or getattr(args, "fs_min_bits", None) is not None or getattr(args, "fs_spill", "spill") != "spill")
 
 
 def fsn_settings_from_args(args: argparse.Namespace, grid_bits: int) -> "FsnSettings | None":
 	"""None when off; refuses --fs-* flags given without --feature-specialisation on."""
 	if getattr(args, "feature_specialisation", "off") != "on":
-		if getattr(args, "fs_quanta", "") or getattr(args, "fs_corr", "") or getattr(args, "fs_min_bits", None) is not None:
+		if _any_fsn_flag(args):
 			raise SystemExit("--fs-* flags have no effect without --feature-specialisation on")
 		return None
 	min_bits = args.fs_min_bits if args.fs_min_bits is not None else int(grid_bits)
@@ -102,7 +113,7 @@ def fsn_settings_from_args(args: argparse.Namespace, grid_bits: int) -> "FsnSett
 			min_bits=int(min_bits), max_bits=int(args.fs_max_bits),
 			specialist_fraction=float(args.fs_specialist_fraction), corr_floor=float(args.fs_corr_floor),
 			level_spread=args.fs_level_spread, spill=args.fs_spill,
-			quanta_file=args.fs_quanta, corr_file=args.fs_corr)
+			quanta_file=args.fs_quanta, correlation=args.fs_correlation)
 	except ValueError as e:
 		raise SystemExit(str(e)) from None
 

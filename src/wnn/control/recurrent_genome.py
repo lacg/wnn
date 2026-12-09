@@ -1282,7 +1282,11 @@ class RecurrentArchGenome:
 		q = shape.output_quantum
 
 		# ---- Target shape: element-wise average of parents -----------------
-		target_state_n = max(1, (a.state_neurons + b.state_neurons) // 2)
+		# Two single-layer parents (sn = 0, the production recipe) breed a single-layer child.
+		# The old unconditional max(1, ..) grafted a state layer onto it (WNN-11 merge, 09/12/2026;
+		# reached only through ControllerMixedGAStrategy, which no live entry point builds).
+		both_single = a.state_neurons == 0 and b.state_neurons == 0
+		target_state_n = 0 if both_single else max(1, (a.state_neurons + b.state_neurons) // 2)
 		avg_out = (a.output_neurons + b.output_neurons) // 2
 		target_output_n = max(q, int(round(avg_out / q)) * q)  # nearest multiple of q
 

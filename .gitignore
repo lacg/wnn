@@ -321,6 +321,9 @@ results_*.json
 # logs and winner .yaml.gz that produced them live under the gitignored logs/, so losing
 # this directory means re-flying 29 runs to recover the table in docs/controller_results.md.
 !/experiments/gatedwsweep_markers/
+# WNN-11 P1b dependence tables (09/12/2026): the per-seed source of docs/wnn11_p1b_dependence_validation.md
+# and of src/wnn/control/fsn_tables/trace_otb10_v1.json; re-measuring needs the winners under logs/.
+!/experiments/wnn11/
 # Sweep-ladder markers — same reasoning, and they are also RESUME STATE: the chain skips
 # any point whose marker exists, so this directory is what lets the ladder survive a stop.
 !/experiments/sweepladder_markers/
