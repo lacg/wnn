@@ -939,7 +939,22 @@ mod metal_controller;
 ///   Needs the tracking rows. Metal: FC_XTAIL(13); RolloutParams / TrainParams / FwdParams + 17
 ///   words (xt_n, xt_posi, xt_leak, xt_gain, xt_twin_n, xt_src[12]); the block counts into
 ///   trk_n; MAX_INTEGRALS 5 → 7 (slots 5/6 = the integral).
-pub const ABI_VERSION: u32 = 86;
+/// - 87 (09/12/2026, Luiz, WNN-11 P2; default = ABI 86 bit-identical: wnn11_* tests, the abi35 / ctrl17 / 83 /
+///   86 / 103 / 117 pins and every CPU/GPU parity sweep green): VARIABLE per-neuron OUTPUT width
+///   (docs/wnn11_feature_specialised_neurons_design.md section 4, option A). A row of the stride
+///   `output_bits_per_neuron` may carry leading `-1` pads (a forced 0 bit, the ram_core address_over
+///   convention); the real width is DERIVED at construction (output_widths.rs: interior / trailing /
+///   all-pad rows and pads above 64 bits refused). Every EDRA solver (exhaustive, reachable, beam,
+///   the GPU bptt walk) treats a pad as a forced 0, never an index or a free bit. New PyO3 surface:
+///   WnnController.output_widths (getter); GenomeCells.validate(.., output_widths=None) and
+///   .filter_inherited(.., output_widths=None) (a cell must fit ITS neuron's 2^width); the FSN GA
+///   operators over one bank's suffixes: class FsnBank(unit_bits, quantum, weight, corr, min_bits,
+///   max_bits, specialist_fraction, corr_floor, level_spread_name, level_masks, mirror_centres,
+///   co_groups) (getters min_bits / max_bits / num_units, unit_of), arch_fsn_project (repair / init,
+///   index base 0x5000), arch_fsn_mutate (kind "connections" | "bits", 0x6000), arch_fsn_stats. Metal:
+///   controller_bptt.metal bw_address / bw_project / bw_pad_mask / phase 1 / bw_cand_info,
+///   controller_rollout.metal ctrl_projected_address; no Params change.
+pub const ABI_VERSION: u32 = 87;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
