@@ -34,7 +34,7 @@ impl Draw for CountingDraw
 }
 
 /// 12 thermometer units of 10 levels; units 0-3 have quantum 5 (the "magnified" block), the rest 2.
-fn map() -> FeatureMap
+pub(super) fn map() -> FeatureMap
 {
 	let unit_bits = (0..UNITS).map(|u| (0..LEVELS).map(|l| (u * LEVELS + l) as i64).collect()).collect();
 	let quanta = (0..UNITS).map(|u| if u < 4 { 5 } else { 2 }).collect();
@@ -50,10 +50,17 @@ pub(super) fn block_corr() -> CorrelationTable
 
 pub(super) fn spec() -> SpecialisationSpec
 {
-	SpecialisationSpec { min_bits: MIN, max_bits: CAP, specialist_fraction: 0.7, corr_floor: 0.3, level_spread: LevelSpread::Stratified }
+	SpecialisationSpec {
+		min_bits: MIN,
+		max_bits: CAP,
+		specialist_fraction: 0.7,
+		corr_floor: 0.3,
+		level_spread: LevelSpread::Stratified,
+		spill_policy: SpillPolicy::Spill,
+	}
 }
 
-fn fsn(corr: CorrelationTable) -> FeatureSpecialisation
+pub(super) fn fsn(corr: CorrelationTable) -> FeatureSpecialisation
 {
 	FeatureSpecialisation::new(map(), corr, spec()).unwrap()
 }
@@ -233,7 +240,7 @@ fn two_block_fsn() -> FeatureSpecialisation
 	FeatureSpecialisation::new(m, CorrelationTable::new(UNITS, v).unwrap(), spec()).unwrap()
 }
 
-fn blocks_of(fs: &FeatureSpecialisation, slots: &[i64], block: usize) -> std::collections::BTreeSet<usize>
+pub(super) fn blocks_of(fs: &FeatureSpecialisation, slots: &[i64], block: usize) -> std::collections::BTreeSet<usize>
 {
 	NeuronHolding::parse(fs.map(), slots).unwrap().units(fs.map()).iter().map(|&(u, _)| u / block).collect()
 }

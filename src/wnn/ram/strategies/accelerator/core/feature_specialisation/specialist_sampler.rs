@@ -7,6 +7,8 @@
 //!    generalists draw it by weight over home units plus cross units within the cross budget.
 //!    Every candidate's whole growth step (its co-occur group's quanta) must still fit under
 //!    max_bits. When no new unit fits, a held unit deepens by one allowed level.
+//!    When no CORRELATED unit is left, a specialist follows its [`super::SpillPolicy`]: Spill
+//!    takes the best available unit, DeepenFirst first deepens its held units to their ladder.
 //!
 //! Level choice inside a unit honours the unit's [`super::LevelRules`]: only allowed levels, and a
 //! mirrored (sign-symmetric) unit takes its sign pair first, then mirrored pairs.
@@ -18,6 +20,7 @@ use super::level_picker::LevelPicker;
 use super::neuron_holding::NeuronHolding;
 use super::neuron_role::NeuronRole;
 use super::specialisation::FeatureSpecialisation;
+use super::spill_policy::SpillPolicy;
 
 pub struct SpecialistSampler<'a>
 {
@@ -79,21 +82,22 @@ impl<'a> SpecialistSampler<'a>
 	{
 		while holding.width() < self.fs.min_bits()
 		{
-			match self.next_unit(holding, role, allowed, draw)
+			match self.next_step(holding, role, allowed, draw)
 			{
-				Some(u) => self.take_unit(holding, u, draw),
-				None if self.deepen(holding, allowed, draw) => {}
-				None => break,
+				Step::Take(u) => self.take_unit(holding, u, draw),
+				Step::Deepened => {}
+				Step::NoUnit if self.deepen(holding, allowed, draw) => {}
+				Step::NoUnit => break,
 			}
 		}
 	}
 
-	fn next_unit(&self, holding: &NeuronHolding, role: NeuronRole, allowed: &AllowedUnits, draw: &mut impl Draw) -> Option<usize>
+	fn next_step(&self, holding: &mut NeuronHolding, role: NeuronRole, allowed: &AllowedUnits, draw: &mut impl Draw) -> Step
 	{
 		match role
 		{
 			NeuronRole::Specialist => self.next_specialist(holding, allowed, draw),
-			NeuronRole::Generalist => self.next_generalist(holding, allowed, draw),
+			NeuronRole::Generalist => Step::from(self.next_generalist(holding, allowed, draw)),
 		}
 	}
 
@@ -111,7 +115,7 @@ impl<'a> SpecialistSampler<'a>
 		holding.width() + self.map().step_bits(u) <= self.fs.max_bits() && budget_ok
 	}
 
-	fn next_specialist(&self, holding: &NeuronHolding, allowed: &AllowedUnits, draw: &mut impl Draw) -> Option<usize>
+	fn next_specialist(&self, holding: &mut NeuronHolding, allowed: &AllowedUnits, draw: &mut impl Draw) -> Step
 	{
 		let cands: Vec<usize> = allowed.home_units().filter(|&u| self.fits_new(holding, u, allowed, true)).collect();
 		let scores: Vec<f64> = cands.iter().map(|&u| self.affinity(holding, u)).collect();
@@ -120,9 +124,21 @@ impl<'a> SpecialistSampler<'a>
 		if !above.is_empty()
 		{
 			let w: Vec<f64> = above.iter().map(|&i| scores[i]).collect();
-			return draw.pick_weighted(&w).map(|k| cands[above[k]]);
+			return Step::from(draw.pick_weighted(&w).map(|k| cands[above[k]]));
 		}
-		self.best_available(&cands, &scores, draw)
+		self.spill(holding, allowed, &cands, &scores, draw)
+	}
+
+	/// No correlated unit left. Spill: the best available unit. DeepenFirst: a held unit takes one
+	/// more level first; spill only once every held unit is at its full allowed ladder (or the cap).
+	/// Spill draws exactly what P1 drew (flag-default identity).
+	fn spill(&self, holding: &mut NeuronHolding, allowed: &AllowedUnits, cands: &[usize], scores: &[f64], draw: &mut impl Draw) -> Step
+	{
+		match self.fs.spec().spill_policy
+		{
+			SpillPolicy::DeepenFirst if self.deepen(holding, allowed, draw) => Step::Deepened,
+			_ => Step::from(self.best_available(cands, scores, draw)),
+		}
 	}
 
 	/// No unit clears the floor: the candidates with the highest C, drawn by their weight prior.
@@ -186,5 +202,24 @@ impl<'a> SpecialistSampler<'a>
 		let picker = LevelPicker::new(self.map().levels(), u, self.map().unit_size(u), self.fs.spec().level_spread);
 		let bits: Vec<i64> = picker.pick(&held, k, draw).iter().map(|&l| self.map().unit_bits(u)[l]).collect();
 		holding.append(&bits);
+	}
+}
+
+/// One growth step's outcome (tightly-coupled helper of the sampler).
+enum Step
+{
+	/// Take this unit (and its co-occur group) at quantum.
+	Take(usize),
+	/// A held unit already took one more level (DeepenFirst).
+	Deepened,
+	/// No new unit fits: the generic deepen-or-stop fallback.
+	NoUnit,
+}
+
+impl From<Option<usize>> for Step
+{
+	fn from(unit: Option<usize>) -> Self
+	{
+		unit.map_or(Step::NoUnit, Step::Take)
 	}
 }

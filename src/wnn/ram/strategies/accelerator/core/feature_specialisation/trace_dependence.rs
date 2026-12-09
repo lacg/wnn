@@ -48,7 +48,8 @@ fn standard_ranks(values: &[f32], n_rows: usize, n_units: usize, u: usize) -> Ve
 	ranks.iter().map(|r| (r - mean) / sd).collect()
 }
 
-fn average_ranks(column: &[f32]) -> Vec<f64>
+/// 0-based ranks, ties sharing their mean rank.
+pub(super) fn average_ranks(column: &[f32]) -> Vec<f64>
 {
 	let mut order: Vec<usize> = (0..column.len()).collect();
 	order.sort_by(|&i, &j| column[i].total_cmp(&column[j]));
