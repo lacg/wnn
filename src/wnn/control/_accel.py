@@ -294,7 +294,12 @@ import os
 # and `obs_outer_twins=[]` (outer twins' SOURCE indices) — the extra tail rows after the tracking rows
 # (controller/tail_extra.rs; feature_layout._tail_extra_block builds them: pos_err_xy_i_kw /
 # outer_twins_kw). Metal: FC_XTAIL(13), Params / TrainParams +17 words; needs the tracking rows.
-EXPECTED_ABI = 86
+# ABI 87 (09/12/2026, WNN-11 P1b; additive, ABI 86 bit-identical): sample_student_records(controller,
+# cfg, num_episodes, seed) -> (features, labels, episode) at the student rollout's decision steps, and
+# feature_dependence_tables(values, labels, cuts, units, label_bins) -> {nmi, spearman, synergy,
+# joint_mi, label_mi, unit_entropy, label_entropy} (ram_core DependenceTables). wnn11-p2 also claims 87;
+# the merge reconciles the number.
+EXPECTED_ABI = 87
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

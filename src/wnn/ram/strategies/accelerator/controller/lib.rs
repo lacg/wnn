@@ -936,7 +936,14 @@ mod metal_controller;
 ///   Needs the tracking rows. Metal: FC_XTAIL(13); RolloutParams / TrainParams / FwdParams + 17
 ///   words (xt_n, xt_posi, xt_leak, xt_gain, xt_twin_n, xt_src[12]); the block counts into
 ///   trk_n; MAX_INTEGRALS 5 → 7 (slots 5/6 = the integral).
-pub const ABI_VERSION: u32 = 86;
+/// - 87 (09/12/2026, WNN-11 P1b; additive, every existing path ABI 86 bit-identical): two new
+///   exports — `sample_student_records(controller, cfg, num_episodes, seed)` -> (features
+///   [rows, nf], labels [rows, 4], episode [rows]) at the decision steps of the student rollout
+///   (student_records.rs), and `feature_dependence_tables(values, labels, cuts, units,
+///   label_bins)` -> {nmi, spearman, synergy, joint_mi, label_mi, unit_entropy, label_entropy}
+///   (ram_core feature_specialisation::DependenceTables). NOTE: branch wnn11-p2 also claims 87
+///   (variable-width runtime); the merge reconciles the number (one of the two becomes 88).
+pub const ABI_VERSION: u32 = 87;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
