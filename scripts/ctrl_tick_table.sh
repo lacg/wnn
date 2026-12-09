@@ -48,6 +48,8 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 # 06/12 (Luiz): CTRL-128 TRPL2H5O (L1, --input-outer-range) ADOPTED as the tracking base at n=3 (CTRL-127).
 # 07/12: CTRL-130 TRPL2H5OF done (reads NOT ADOPTED); LIVE CTRL-131/132 (C131Q, ABI 86): OI = O + --obs-pos-err-xy-i 0.9995,
 # OT = O + --obs-outer-twins (no memory stage). Pairs: OI sN / OT sN / OF sN vs TRPL2H5O sN.
+# 09/12 17:40 (Luiz): queued after C144Q — C144B arm B OTB10AZF (A + --obs-thrust-err, ABI 88), then W11Q FSN arms
+#   OTB10FSM12 / OTB10FSDF / OTB10FS (ABI 88); rows show once they fly.
 # 09/12 17:10 (Luiz): only TRPL2H5OTB10 (base) as the WNN comparison + the live arms + the classical rivals;
 #   TRPL2H5OT and TRPL2H5O (prev base) dropped from the tick (hold + track).
 # 09/12 (Luiz): + CTRL-144 arm A OTB10AZ = OTB10 + --obs-accz-twin + vz twin reach 1.2 (C144Q, after C142Q).
@@ -60,6 +62,10 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 CURRENT_ARMS=(
 	--arm 'TRPL2H5OTB10 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
 	--arm 'OTB10AZ=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10az_full_s{s}$'
+	--arm 'OTB10AZF=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10azf_full_s{s}$'
+	--arm 'OTB10FSM12=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10fsm12_full_s{s}$'
+	--arm 'OTB10FSDF=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10fsdf_full_s{s}$'
+	--arm 'OTB10FS=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10fs_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -68,7 +74,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRPL2H5OTB10 (base),OTB10AZ'
+				--focus 'TRPL2H5OTB10 (base),OTB10AZ,OTB10AZF,OTB10FSM12,OTB10FSDF,OTB10FS'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
