@@ -174,6 +174,6 @@ TRACK_SUCC_NOTE = ("succ % = the share of episodes that flew the whole figure-8 
 	"(lower = better). They always add up to 100.")
 TRACK_LIT_NOTE = ("LIT (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the track (> 1 m from the reference at any "
 	"step, D7) or sim diverged — on this read it equals the old fails count (a pre-CTRL-110 cache shows fails); RMSExy / "
-	"MEDxy over the episodes that did NOT track-fail")
+	"MEDxy over the episodes that did NOT track-fail (– = no successful episode at that T, e.g. succ 0.0 %)")
 TRACK_OURS_NOTE = ("OURS (strict): err° / steady° = geodesic attitude error incl. heading vs the teacher's tracking law, EVERY episode "
 	"(whole episode / hold window). No paper we compare with reports this.")
