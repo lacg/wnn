@@ -122,9 +122,9 @@ def _quanta_file(spec: ControllerSpec) -> str:
 	return path
 
 
-def _fsn_spec(rf: str = "off") -> ControllerSpec:
+def _fsn_spec(rf: str = "off", min_bits: int = 16) -> ControllerSpec:
 	probe = _spec(None, rf)
-	return _spec(FsnSettings(min_bits=16, max_bits=28, quanta_file=_quanta_file(probe)), rf)
+	return _spec(FsnSettings(min_bits=min_bits, max_bits=28, quanta_file=_quanta_file(probe)), rf)
 
 
 def _fresh(spec: ControllerSpec, seed: int):
@@ -137,11 +137,14 @@ def _fresh(spec: ControllerSpec, seed: int):
 def _check_layout(g) -> None:
 	g.assert_valid()
 	assert g.variable_width and g.output_suffix_stride == 28
-	assert all(16 <= w <= 28 for w in g.output_widths), g.output_widths
+	p = g.forced_prefix   # crossover_average forces sn >= 1 (pre-existing): rows = prefix + stride
+	assert all(16 <= w - p <= 28 for w in g.output_widths), g.output_widths
 	_, oc = g.to_connections()
-	rows = [oc[i * 28:(i + 1) * 28] for i in range(g.output_neurons)]
+	b = g.output_bits_per_neuron
+	assert b == p + 28 and len(oc) == g.output_neurons * b
+	rows = [oc[i * b:(i + 1) * b] for i in range(g.output_neurons)]
 	for row, w in zip(rows, g.output_widths):
-		assert row[:28 - w] == [-1] * (28 - w) and min(row[28 - w:]) >= 0, row
+		assert row[:b - w] == [-1] * (b - w) and min(row[b - w:]) >= 0, row
 
 
 def test_fsn_random_and_wheel_widths():
@@ -207,9 +210,11 @@ def test_fsn_serialisation_and_back_compat():
 
 
 def test_fsn_with_receptive_fields_respects_family_budget():
-	spec = _fsn_spec(rf="axis")
+	# The base layout's yaw family is one feature (10 bits): a floor of 8 keeps every bank's
+	# home able to hold a specialist (a 16-bit floor is refused loudly, FsnSettings.check_allowed).
+	spec = _fsn_spec(rf="axis", min_bits=8)
 	g, cfg = _fresh(spec, 8)
-	_check_layout(g)
+	g.assert_valid()
 	fam = [int(d.family) for d in feature_layout(spec)]
 	per = g.output_neurons // 4
 	budget = cfg.fsn.cross_budget

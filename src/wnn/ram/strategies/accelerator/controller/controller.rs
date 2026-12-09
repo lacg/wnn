@@ -3769,7 +3769,8 @@ impl WnnController
 	/// State-layer width. Needed to enumerate the state memory when fingerprinting the
 	/// whole cell function (the bptt-window parity gate) without the caller having to
 	/// re-derive the fixture's shape and drift from it.
-	/// WNN-11: per output neuron, its real (unpadded) width.
+	/// WNN-11: per output neuron, its real (unpadded) width (tests; Python reads the getter).
+	#[cfg(test)]
 	pub(crate) fn output_widths_ref(&self) -> &[u16]
 	{
 		&self.output_widths

@@ -99,7 +99,7 @@ def _instantiate(units: list[dict], geo: Geometry) -> list[tuple[str, str, int, 
 	return out
 
 
-def _home(units: list[dict], geo: Geometry, bank_mask: "int | None") -> "list[int] | None":
+def _home(units: list, geo: Geometry, bank_mask: "int | None") -> "list[int] | None":
 	"""RF on: the units whose every row feature serves the bank's axis family."""
 	if bank_mask is None:
 		return None
@@ -152,7 +152,7 @@ def build_bank(bank: dict, default_q: int, geo: Geometry, excluded: set, corr: "
 	t.weight = None if all(w is None for w in weights) else [float(w if w is not None else len(b)) for w, b in zip(weights, t.unit_bits)]
 	t.co_groups = _groups(bank, inst)
 	t.corr = _corr(inst, corr)
-	t.home_units = _home([u for _, _, _, u in inst], geo, bank_mask)
+	t.home_units = _home(inst, geo, bank_mask)
 	return t
 
 
