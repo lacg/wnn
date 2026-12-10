@@ -76,6 +76,8 @@ class ExperimentSpec:
 	require: tuple = ()           # substrings every arm argv must carry (the old common_checks)
 	forbid: tuple = ()            # flags no arm argv may carry
 	path: str = ""
+	parent_seed: int = 0          # [parent] seed: build EVERY seed from the parent's flown s<seed> (new seeds of a flown
+	                              # recipe: only --seed and the tag move); 0 = the parent's same seed (the default)
 
 	def preregs(self) -> tuple:
 		"""The prereg paths: `prereg` is one path or a list of them (one per lever)."""
@@ -131,7 +133,7 @@ def load(path: str) -> ExperimentSpec:
 		raise SystemExit(f"lineage.mode {lin.get('mode')!r} not in {LINEAGE_MODES}")
 	return ExperimentSpec(
 		story=e["story"], log_tag=e["log_tag"], prereg=_prereg(e.get("prereg", "")), abi=int(e["abi"]),
-		parent_arm=d.get("parent", {}).get("arm", ""), arms=arms, queue=_queue(e, arms) if arms else (),
+		parent_arm=d.get("parent", {}).get("arm", ""), parent_seed=int(d.get("parent", {}).get("seed", 0)), arms=arms, queue=_queue(e, arms) if arms else (),
 		lineage=LineageSpec(**{k: v for k, v in lin.items()}) if lin else LineageSpec(parent_abi=int(e["abi"]), mode="tree"),
 		scoring=ScoringSpec(**{**sc, **{k: tuple(sc[k]) for k in ("periods", "probe_periods") if k in sc},
 		                       "stages": _stages(sc.get("stages", []))}),
