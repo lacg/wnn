@@ -14,8 +14,11 @@ QUANTA FILE (JSON, version 1):
                                                 ["vz_o", [5, 6, 7, 8, 9]]],
                          "quantum": 8, "mirror_centre": 10, "levels": null, "weight": null}],
               "co_groups": [["ar_x", "ar_y"]]}, ...]}
-  rows: [feature name, "all" | level indices of that feature's ladder]; a unit's levels are the
-  concatenation. `levels` = allowed unit levels (None = all); `mirror_centre` = first level above
+  rows: [feature name, "all" | level indices of that feature's ladder (, "optional")]; a unit's levels are
+  the concatenation. An "optional" row (CTRL-144) is dropped when the run's layout lacks its feature, and a unit
+  left with no row is dropped: one quanta file serves layouts with and without a row (quanta_v2: the arm-A
+  acc_z twin merged into acc_z, the arm-B fz_err unit), and on a layout without them it resolves exactly as the
+  file without those rows. A row WITHOUT the marker must exist (a typo is an error). `levels` = allowed unit levels (None = all); `mirror_centre` = first level above
   zero of a sign-symmetric unit. `only_listed` false: every other (non-excluded) feature is its
   own unit at the bank's default quantum. With a K-frame output window each unit exists once per
   frame ("name@f"), same-name units of two frames correlate 1.0.
@@ -86,13 +89,29 @@ def _rows_bits(rows: list, geo: Geometry, frame: int) -> list[int]:
 	return bits
 
 
+OPTIONAL = "optional"
+
+
+def _present_rows(unit: dict, geo: Geometry) -> dict:
+	"""The unit with its optional rows of absent features dropped, every row as [feature, levels]."""
+	rows = []
+	for row in unit["rows"]:
+		if len(row) == 3 and row[2] != OPTIONAL:
+			raise ValueError(f"fs-quanta: unit {unit.get('name')}: row marker {row[2]!r} is not {OPTIONAL!r}")
+		if len(row) == 3 and row[0] not in geo.names:
+			continue
+		rows.append([row[0], row[1]])
+	return dict(unit, rows=rows)
+
+
 def _bank_units(bank: dict, default_q: int, geo: Geometry, excluded: set) -> list[dict]:
 	"""The bank's unit specs: listed ones + (unless only_listed) one per remaining feature."""
 	dropped = excluded | set(bank.get("exclude", ()))
-	listed = [u for u in bank.get("units", []) if not any(feat in dropped for feat, _ in u["rows"])]
+	units = [u for u in (_present_rows(u, geo) for u in bank.get("units", [])) if u["rows"]]
+	listed = [u for u in units if not any(feat in dropped for feat, _ in u["rows"])]
 	if bank.get("only_listed", False):
 		return listed
-	covered = {feat for u in bank.get("units", []) for feat, _ in u["rows"]}
+	covered = {feat for u in units for feat, _ in u["rows"]}
 	q = int(bank.get("default_quantum", default_q))
 	rest = [{"name": n, "rows": [[n, "all"]], "quantum": min(q, geo.bpf)} for n in geo.names
 	        if n not in covered and n not in dropped]
@@ -186,4 +205,4 @@ def cross_budget_bits(rf_cross: float, min_bits: int) -> int:
 	return int(math.floor(float(rf_cross) * min_bits + 1e-9))
 
 
-__all__ = ["BankTable", "Geometry", "build_bank", "build_tables", "cross_budget_bits", "QUANTA_VERSION"]
+__all__ = ["BankTable", "Geometry", "build_bank", "build_tables", "cross_budget_bits", "QUANTA_VERSION", "OPTIONAL"]

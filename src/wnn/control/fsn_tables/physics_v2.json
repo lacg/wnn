@@ -1,0 +1,494 @@
+{
+	"version": "physics_v2",
+	"source": "docs/wnn11_flight_dynamics_review.md (09/12/2026) §1-§3; names from src/wnn/control/feature_layout.py; v2 (CTRL-144, 09/12/2026): docs/ctrl144_tbank_ranges_spec.md §1a/§1c — acc_z merged with its arm-A g-centred twin acc_z_o, and the arm-B unit fz_err (T groups T2/T3/T4)",
+	"layout": "TRPL2H5OTB10 (OTB10): 28 units = 37 rows with the outer twins merged into their source (review §5.1); v2 also covers arm A (acc_z_o merged into acc_z: 28 units = 38 rows) and arm B (+ fz_err: 29 units = 39 rows)",
+	"banks": [
+		"T",
+		"p",
+		"q",
+		"r"
+	],
+	"strength": {
+		"H": 1.0,
+		"M": 0.6,
+		"LM": 0.45,
+		"L": 0.3
+	},
+	"units": {
+		"gyro_x": [
+			"gyro_x",
+			"gyro_x_o"
+		],
+		"gyro_y": [
+			"gyro_y",
+			"gyro_y_o"
+		],
+		"gyro_z": [
+			"gyro_z"
+		],
+		"acc_x": [
+			"acc_x",
+			"acc_x_o"
+		],
+		"acc_y": [
+			"acc_y",
+			"acc_y_o"
+		],
+		"acc_z": [
+			"acc_z",
+			"acc_z_o"
+		],
+		"tgt_r": [
+			"tgt_r"
+		],
+		"tgt_p": [
+			"tgt_p"
+		],
+		"tgt_y": [
+			"tgt_y"
+		],
+		"roll_err": [
+			"roll_err",
+			"roll_err_o"
+		],
+		"pitch_err": [
+			"pitch_err",
+			"pitch_err_o"
+		],
+		"roll_i": [
+			"roll_i",
+			"roll_i_o"
+		],
+		"pitch_i": [
+			"pitch_i",
+			"pitch_i_o"
+		],
+		"yaw_err": [
+			"yaw_err"
+		],
+		"yaw_err_i": [
+			"yaw_err_i"
+		],
+		"coll_cmd": [
+			"coll_cmd"
+		],
+		"alt_err": [
+			"alt_err"
+		],
+		"vz": [
+			"vz",
+			"vz_o"
+		],
+		"e_x": [
+			"e_x"
+		],
+		"e_y": [
+			"e_y"
+		],
+		"v_x": [
+			"v_x"
+		],
+		"v_y": [
+			"v_y"
+		],
+		"abp_r": [
+			"abp_r"
+		],
+		"abp_p": [
+			"abp_p"
+		],
+		"ev_x": [
+			"ev_x"
+		],
+		"ev_y": [
+			"ev_y"
+		],
+		"ar_x": [
+			"ar_x"
+		],
+		"ar_y": [
+			"ar_y"
+		],
+		"fz_err": [
+			"fz_err"
+		]
+	},
+	"sign_symmetric_note": "every unit whose source row is in feature_layout.ZERO_REFERENCED (all but acc_z and coll_cmd): the quantum takes the innermost cut on each side of 0 first, then mirrored pairs (review §3, §5.5)",
+	"not_sign_symmetric": [
+		"acc_z",
+		"coll_cmd"
+	],
+	"quanta": {
+		"default": 2,
+		"T": {
+			"alt_err": 6,
+			"vz": 8,
+			"coll_cmd": 4,
+			"acc_z": 3,
+			"ar_x": 2,
+			"ar_y": 2,
+			"fz_err": 3
+		},
+		"p": {
+			"roll_err": 4,
+			"gyro_x": 4,
+			"roll_i": 4,
+			"acc_y": 3
+		},
+		"q": {
+			"pitch_err": 4,
+			"gyro_y": 4,
+			"pitch_i": 4,
+			"acc_x": 3
+		},
+		"r": {
+			"yaw_err": 6,
+			"gyro_z": 6,
+			"yaw_err_i": 6
+		}
+	},
+	"level_masks": {
+		"T": {
+			"ar_x": {
+				"levels": [
+					1,
+					8
+				],
+				"cuts": [
+					-2.15,
+					2.15
+				],
+				"why": "thrust needs |a|^2: only the +-2.15 cut of the 10-cut log ladder is thrust-relevant (review §1, §5.4)"
+			},
+			"ar_y": {
+				"levels": [
+					1,
+					8
+				],
+				"cuts": [
+					-2.15,
+					2.15
+				],
+				"why": "as ar_x"
+			}
+		}
+	},
+	"co_groups": {
+		"T": [
+			[
+				"ar_x",
+				"ar_y"
+			]
+		]
+	},
+	"magnify": {
+		"T": [
+			"alt_err",
+			"vz"
+		]
+	},
+	"pairs": {
+		"T": [
+			{
+				"a": "alt_err",
+				"b": "vz",
+				"s": "H",
+				"group": "T1",
+				"why": "vertical PD: az = w^2 e_eff - 2 zeta w vz (x / x-dot)"
+			},
+			{
+				"a": "vz",
+				"b": "acc_z",
+				"s": "H",
+				"group": "T2",
+				"why": "acc_z = the only observation of delivered thrust"
+			},
+			{
+				"a": "acc_z",
+				"b": "coll_cmd",
+				"s": "H",
+				"group": "T2",
+				"why": "acc_z vs the anchor at launch = the unit's T/W error"
+			},
+			{
+				"a": "ar_x",
+				"b": "ar_y",
+				"s": "H",
+				"group": "T3",
+				"why": "f_ref = sqrt(g^2 + |a|^2): must co-occur"
+			},
+			{
+				"a": "ar_x",
+				"b": "acc_z",
+				"s": "H",
+				"group": "T3",
+				"why": "f_ref vs delivered f"
+			},
+			{
+				"a": "ar_y",
+				"b": "acc_z",
+				"s": "H",
+				"group": "T3",
+				"why": "f_ref vs delivered f"
+			},
+			{
+				"a": "coll_cmd",
+				"b": "alt_err",
+				"s": "M",
+				"group": "T4",
+				"why": "anchor offset (1+c)^2 vs the integral in alt_err"
+			},
+			{
+				"a": "ar_y",
+				"b": "roll_err",
+				"s": "M",
+				"group": "T5",
+				"why": "vertical = f cos(theta); H at T=3.5"
+			},
+			{
+				"a": "ar_x",
+				"b": "pitch_err",
+				"s": "M",
+				"group": "T5",
+				"why": "as above, pitch"
+			},
+			{
+				"a": "alt_err",
+				"b": "ar_x",
+				"s": "LM",
+				"group": "T6",
+				"why": "DC turn deficit (+12 % g mean) shows in alt_err"
+			},
+			{
+				"a": "alt_err",
+				"b": "ar_y",
+				"s": "LM",
+				"group": "T6",
+				"why": "as above"
+			},
+			{
+				"a": "fz_err",
+				"b": "vz",
+				"s": "H",
+				"group": "T2",
+				"why": "fz_err = acc_z - f_ref/m: the thrust error against the LOBE demand; vz integrates it (x-dot / x)"
+			},
+			{
+				"a": "fz_err",
+				"b": "coll_cmd",
+				"s": "H",
+				"group": "T2",
+				"why": "the anchor's T/W error read against f_ref, not g (lobe sinks)"
+			},
+			{
+				"a": "fz_err",
+				"b": "acc_z",
+				"s": "M",
+				"group": "T2",
+				"why": "the same measured force against two references (g, f_ref)"
+			},
+			{
+				"a": "fz_err",
+				"b": "ar_x",
+				"s": "M",
+				"group": "T3",
+				"why": "f_ref carries |a|; ar says where on the lobe the demand peaks"
+			},
+			{
+				"a": "fz_err",
+				"b": "ar_y",
+				"s": "M",
+				"group": "T3",
+				"why": "as ar_x"
+			},
+			{
+				"a": "fz_err",
+				"b": "alt_err",
+				"s": "M",
+				"group": "T4",
+				"why": "thrust error vs the vertical PI state (drift onsets)"
+			}
+		],
+		"p": [
+			{
+				"a": "roll_err",
+				"b": "gyro_x",
+				"s": "H",
+				"group": "P1",
+				"why": "attitude PD (x / x-dot)"
+			},
+			{
+				"a": "roll_err",
+				"b": "roll_i",
+				"s": "H",
+				"group": "P2",
+				"why": "attitude PI: bias / wear rejection"
+			},
+			{
+				"a": "ar_y",
+				"b": "gyro_x",
+				"s": "M",
+				"group": "P3",
+				"why": "feed-forward: reference roll RATE"
+			},
+			{
+				"a": "ar_y",
+				"b": "roll_err",
+				"s": "M",
+				"group": "P3",
+				"why": "feed-forward"
+			},
+			{
+				"a": "e_y",
+				"b": "v_y",
+				"s": "M",
+				"group": "P4",
+				"why": "position PD (x / x-dot)"
+			},
+			{
+				"a": "ev_y",
+				"b": "v_y",
+				"s": "M",
+				"group": "P4",
+				"why": "velocity-error vs velocity"
+			},
+			{
+				"a": "acc_y",
+				"b": "v_y",
+				"s": "M",
+				"group": "P5",
+				"why": "rotor drag: BODY specific force y ~ -k v_y"
+			},
+			{
+				"a": "abp_r",
+				"b": "roll_err",
+				"s": "M",
+				"group": "P6",
+				"why": "estimator bias share of roll_err"
+			},
+			{
+				"a": "ar_x",
+				"b": "roll_err",
+				"s": "L",
+				"group": "P7",
+				"why": "roll_ref = atan2(-a_y, sqrt(a_x^2 + g^2))"
+			},
+			{
+				"a": "acc_z",
+				"b": "roll_err",
+				"s": "L",
+				"group": "cross",
+				"why": "available horizontal force = f sin(theta)"
+			}
+		],
+		"q": [
+			{
+				"a": "pitch_err",
+				"b": "gyro_y",
+				"s": "H",
+				"group": "P1",
+				"why": "attitude PD (x / x-dot)"
+			},
+			{
+				"a": "pitch_err",
+				"b": "pitch_i",
+				"s": "H",
+				"group": "P2",
+				"why": "attitude PI"
+			},
+			{
+				"a": "ar_x",
+				"b": "gyro_y",
+				"s": "M",
+				"group": "P3",
+				"why": "feed-forward"
+			},
+			{
+				"a": "ar_x",
+				"b": "pitch_err",
+				"s": "M",
+				"group": "P3",
+				"why": "feed-forward"
+			},
+			{
+				"a": "e_x",
+				"b": "v_x",
+				"s": "M",
+				"group": "P4",
+				"why": "position PD (x / x-dot)"
+			},
+			{
+				"a": "ev_x",
+				"b": "v_x",
+				"s": "M",
+				"group": "P4",
+				"why": "velocity-error vs velocity"
+			},
+			{
+				"a": "acc_x",
+				"b": "v_x",
+				"s": "M",
+				"group": "P5",
+				"why": "rotor drag"
+			},
+			{
+				"a": "abp_p",
+				"b": "pitch_err",
+				"s": "M",
+				"group": "P6",
+				"why": "estimator bias"
+			},
+			{
+				"a": "acc_z",
+				"b": "pitch_err",
+				"s": "L",
+				"group": "cross",
+				"why": "available horizontal force"
+			}
+		],
+		"r": [
+			{
+				"a": "yaw_err",
+				"b": "gyro_z",
+				"s": "H",
+				"group": "R1",
+				"why": "yaw PI-D"
+			},
+			{
+				"a": "yaw_err",
+				"b": "yaw_err_i",
+				"s": "H",
+				"group": "R1",
+				"why": "yaw PI-D"
+			},
+			{
+				"a": "gyro_z",
+				"b": "yaw_err_i",
+				"s": "H",
+				"group": "R1",
+				"why": "yaw PI-D"
+			},
+			{
+				"a": "gyro_y",
+				"b": "ar_y",
+				"s": "M",
+				"group": "R2",
+				"why": "r = -q tan(phi) in a bank (M at T=3.5)"
+			},
+			{
+				"a": "acc_z",
+				"b": "gyro_z",
+				"s": "LM",
+				"group": "R3",
+				"why": "wear: yaw drag torque moves with collective"
+			},
+			{
+				"a": "coll_cmd",
+				"b": "gyro_z",
+				"s": "LM",
+				"group": "R3",
+				"why": "as above"
+			}
+		]
+	}
+}

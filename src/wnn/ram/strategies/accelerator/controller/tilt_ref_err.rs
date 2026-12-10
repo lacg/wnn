@@ -79,6 +79,20 @@ impl TiltRefErr
 	#[inline]
 	pub(crate) fn tilt_ref_track(&self, horiz: [f32; 4], ev: [f32; 2], ar: Option<[f32; 2]>) -> (f32, f32)
 	{
+		let (ax, ay) = self.track_command(horiz, ev, ar);
+		let atan2 = crate::mahony_f32::atan2_det;
+		let h = (ax * ax + self.b_xy * self.b_xy).sqrt();
+		let pitch = atan2(ax, self.b_xy).clamp(-self.max_tilt, self.max_tilt);
+		let roll = atan2(-ay, h).clamp(-self.max_tilt, self.max_tilt);
+		(roll, pitch)
+	}
+
+	/// The tracking law's horizontal acceleration command a_cmd (WORLD xy, m/s²) on the student's
+	/// rows: (ar + ωn²·e) + 2ζωn·ev, or ωn²·e + 2ζωn·ev without the ar row. The one definition
+	/// tilt_ref_track and thrust_ref_track share (the kernels' tilt_ref_rp_track / xt_fz_ref).
+	#[inline]
+	fn track_command(&self, horiz: [f32; 4], ev: [f32; 2], ar: Option<[f32; 2]>) -> (f32, f32)
+	{
 		let w2 = self.omega_n * self.omega_n;
 		let c2 = 2.0 * self.zeta * self.omega_n;
 		let ax = match ar
@@ -91,11 +105,20 @@ impl TiltRefErr
 			Some(a) => (a[1] + w2 * horiz[1]) + c2 * ev[1],
 			None => w2 * horiz[1] + c2 * ev[1],
 		};
-		let atan2 = crate::mahony_f32::atan2_det;
-		let h = (ax * ax + self.b_xy * self.b_xy).sqrt();
-		let pitch = atan2(ax, self.b_xy).clamp(-self.max_tilt, self.max_tilt);
-		let roll = atan2(-ay, h).clamp(-self.max_tilt, self.max_tilt);
-		(roll, pitch)
+		(ax, ay)
+	}
+
+	/// CTRL-144 arm B (ABI 88, `--obs-thrust-err`): the commanded specific-thrust magnitude
+	/// f_ref/m = √(a_cmd,x² + a_cmd,y² + g²) of the tracking law (a_cmd = track_command, g = b_xy),
+	/// in m/s². Unclamped: the thrust vector the law asks for, not the tilt the attitude loop may
+	/// fly. Strict order ((ax² + ay²) + g²), then the correctly rounded sqrt — the kernel's
+	/// xt_fz_ref is BIT-IDENTICAL.
+	#[inline]
+	pub(crate) fn thrust_ref_track(&self, horiz: [f32; 4], ev: [f32; 2], ar: Option<[f32; 2]>) -> f32
+	{
+		let (ax, ay) = self.track_command(horiz, ev, ar);
+		let s = ax * ax + ay * ay;
+		(s + self.b_xy * self.b_xy).sqrt()
 	}
 
 	/// effective_target with the tracking branch when the student reads a velocity error
@@ -138,6 +161,25 @@ mod tests
 		}
 		let (r, p) = t.tilt_ref([40.0, -40.0, 0.0, 0.0]);
 		assert_eq!((r, p), (0.5236, 0.5236), "a large error saturates at the tilt clamp");
+	}
+
+	/// CTRL-144 B: the thrust reference is |a_cmd + g ẑ| of the same command the tilt law maps.
+	#[test]
+	fn thrust_ref_is_the_command_magnitude()
+	{
+		let t = TiltRefErr::new(9.81, 1.2, 0.9, 0.5236).unwrap();
+		let (h, ev, ar) = ([0.3f32, -0.2, 0.05, 0.4], [0.1f32, -0.3], [2.0f32, -1.5]);
+		let (w2, c2) = (1.2f64 * 1.2, 2.0 * 0.9 * 1.2);
+		for a in [Some(ar), None]
+		{
+			let (fx, fy) = a.map_or((0.0, 0.0), |v| (v[0] as f64, v[1] as f64));
+			let ax = fx + w2 * h[0] as f64 + c2 * ev[0] as f64;
+			let ay = fy + w2 * h[1] as f64 + c2 * ev[1] as f64;
+			let want = (ax * ax + ay * ay + 9.81f64 * 9.81).sqrt();
+			let got = t.thrust_ref_track(h, ev, a) as f64;
+			assert!((got - want).abs() < 1e-5, "{a:?}: {got} vs {want}");
+		}
+		assert_eq!(t.thrust_ref_track([0.0; 4], [0.0; 2], Some([0.0; 2])), 9.81f32, "at rest the reference is g");
 	}
 
 	#[test]

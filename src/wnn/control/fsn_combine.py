@@ -20,6 +20,12 @@ episode identifier and conditioning on it is rewarded by a finite-sample informa
 caveat). Its physics entries (T2 acc_z-coll_cmd H, T4 coll_cmd-alt_err M, R3 coll_cmd-gyro_z LM) still enter via P_b.
 The synergy table p1b_v1 keeps its original rule (no exclusion) so it stays reproducible bit for bit.
 Output: fsn_tables/trace_nmi_otb10_v1.json (N) and fsn_tables/p1b_nmi_v1.json (the mix).
+
+EXTENSION (CTRL-144, 09/12/2026): a physics table with units the measured trace never saw (physics_v2 adds fz_err,
+the arm-B row; no run has flown it, so there is no data for it) extends a combined table with `extend`: every
+entry between the base table's units is copied VERBATIM (so a layout without the new units resolves exactly as
+the base table), and a new unit's entries are alpha * P_b, i.e. the data term is 0 for it, the way an excluded
+unit's is; co-occur pairs forced to 1. Output: p1b_physics_v2 (alpha 1) and p1b_nmi_v2 (alpha 0.5).
 """
 from __future__ import annotations
 
@@ -43,6 +49,23 @@ def combine(physics: dict, trace: CouplingTable | None, alpha: float) -> Couplin
 	_force_co_groups(tables, physics, phys.names)
 	tag = "physics" if trace is None or alpha == 1.0 else f"{trace.version}@a{alpha:g}"
 	return CouplingTable(units=phys.units, tables=tables, version=f"{physics['version']}+{tag}")
+
+
+def extend(base: CouplingTable, physics: dict, alpha: float) -> CouplingTable:
+	"""`base` (a combined table over a prefix of physics' units) over every physics unit: the base entries verbatim,
+	a new unit's entries alpha * P_b (no data for it yet), the co-occur pairs forced to 1 (module EXTENSION)."""
+	phys = CouplingTable.from_physics(physics)
+	n = len(base.names)
+	if phys.names[:n] != base.names:
+		raise ValueError(f"fsn extend: the base units {base.names} are not a prefix of the physics units {phys.names}")
+	tables = {}
+	for b in phys.tables:
+		t = np.clip(float(alpha) * phys.tables[b], 0.0, 1.0)
+		t[:n, :n] = base.tables[b]
+		np.fill_diagonal(t, 0.0)
+		tables[b] = t
+	_force_co_groups(tables, physics, phys.names)
+	return CouplingTable(units=phys.units, tables=tables, version=f"{physics['version']}+{base.version}@ext{alpha:g}")
 
 
 def _combine_bank(p: np.ndarray, d: np.ndarray | None, alpha: float) -> np.ndarray:

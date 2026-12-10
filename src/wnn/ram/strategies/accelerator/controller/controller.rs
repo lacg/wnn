@@ -2265,9 +2265,17 @@ impl WnnController
 	/// controller would mis-anchor every tail-relative row. That limit is RAISED in
 	/// docs/ctrl131_pos_err_xy_i_prereg.md (Rule 6b), not a permanent answer. Must follow
 	/// enable_track_obs (the LAST layout-changing enable before it).
-	pub(crate) fn enable_tail_extra(&mut self, posi_leak: Option<f32>, twins: Vec<u32>, thresholds: Vec<f32>) -> Result<(), String>
+	/// CTRL-144 arm B (ABI 88): `thrust_err` adds the fz_err row LAST, measured against the
+	/// student's own tilt law (obs_tilt_ref_err) on its velocity-error rows (refused without them).
+	pub(crate) fn enable_tail_extra(
+		&mut self,
+		posi_leak: Option<f32>,
+		twins: Vec<u32>,
+		thrust_err: bool,
+		thresholds: Vec<f32>,
+	) -> Result<(), String>
 	{
-		let t = crate::tail_extra::TailExtra::new(posi_leak, twins, self.num_features)?;
+		let t = self.thrust_err_block(crate::tail_extra::TailExtra::new(posi_leak, twins, self.num_features)?, thrust_err)?;
 		if !t.any()
 		{
 			return if thresholds.is_empty() { Ok(()) } else { Err("tail extra: thresholds given with every row off".into()) };
@@ -2283,6 +2291,27 @@ impl WnnController
 		self.last_feature_vector = vec![0.0f32; self.num_features];
 		self.tail_extra = t;
 		Ok(())
+	}
+
+	/// CTRL-144 B: `t` with the fz_err row when asked — the law is the student's tilt law, and the
+	/// row reads the tracking law's ev (and ar when the student reads it), so both must be inputs.
+	fn thrust_err_block(&self, t: crate::tail_extra::TailExtra, on: bool) -> Result<crate::tail_extra::TailExtra, String>
+	{
+		if !on
+		{
+			return Ok(t);
+		}
+		let Some(law) = self.tilt_ref_err
+		else
+		{
+			return Err("obs_thrust_err needs obs_tilt_ref_err: fz_err is measured against the student's own tilt law \
+			            (its ωn, ζ, g)".into());
+		};
+		if !self.track_obs.vel_err()
+		{
+			return Err("obs_thrust_err needs obs_vel_err_xy: the tracking law's command a_cmd reads ev".into());
+		}
+		Ok(t.with_thrust_err(law))
 	}
 
 	fn check_tail_extra_needs(&self, t: &crate::tail_extra::TailExtra) -> Result<(), String>
@@ -4893,6 +4922,7 @@ impl WnnController
 		obs_acc_ref_xy = false,
 		obs_pos_err_xy_i = None,
 		obs_outer_twins = Vec::new(),
+		obs_thrust_err = false,
 	))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn new(
@@ -4977,11 +5007,14 @@ impl WnnController
 		// CTRL-132 (ABI 86, --obs-outer-twins): the source row index of every outer twin, after
 		// the integral pair. Empty ⇒ off.
 		obs_outer_twins: Vec<u32>,
+		// CTRL-144 arm B (ABI 88, --obs-thrust-err): the fz_err row (acc_z − the tracking law's
+		// specific-thrust command), LAST, after the twins. false ⇒ off.
+		obs_thrust_err: bool,
 	) -> PyResult<Self>
 	{
 		let mut thresholds = thresholds;
-		// CTRL-131/132: the extra rows are the VERY tail (after the tracking rows).
-		let n_xt = (2 * obs_pos_err_xy_i.is_some() as usize + obs_outer_twins.len()) * bits_per_feature;
+		// CTRL-131/132 (+ CTRL-144 B): the extra rows are the VERY tail (after the tracking rows).
+		let n_xt = (2 * obs_pos_err_xy_i.is_some() as usize + obs_outer_twins.len() + obs_thrust_err as usize) * bits_per_feature;
 		if thresholds.len() < n_xt
 		{
 			return Err(pyo3::exceptions::PyValueError::new_err(format!(
@@ -5138,8 +5171,16 @@ impl WnnController
 		// CTRL-101: LAST (its rows are the tail; its refusals read tilt_ref_err).
 		c.enable_track_obs(obs_vel_err_xy, obs_acc_ref_xy, trk_thresholds).map_err(pyo3::exceptions::PyValueError::new_err)?;
 		// CTRL-131/132: after the tracking rows (the block's refusals read them).
-		c.enable_tail_extra(obs_pos_err_xy_i, obs_outer_twins, xt_thresholds).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		c.enable_tail_extra(obs_pos_err_xy_i, obs_outer_twins, obs_thrust_err, xt_thresholds)
+			.map_err(pyo3::exceptions::PyValueError::new_err)?;
 		Ok(c)
+	}
+
+	/// CTRL-144 arm B (ABI 88): the --obs-thrust-err row (fz_err) is on.
+	#[getter]
+	pub fn obs_thrust_err(&self) -> bool
+	{
+		self.tail_extra.thrust_err()
 	}
 
 	/// CTRL-131 (ABI 86): the --obs-pos-err-xy-i leak (None when off).
@@ -7524,7 +7565,7 @@ impl WnnController
 		self.append_cascade_features(&mut feats, gyro, cas_early);
 		self.append_att_bias_features(&mut feats, abp_early);
 		self.track_obs.append(&mut feats, self.ref_obs);
-		self.tail_extra.append(&mut feats, [self.horiz_obs[0], self.horiz_obs[1]]);
+		self.tail_extra.append(&mut feats, self.horiz_obs, self.track_obs.law_ref(self.ref_obs));
 		self.last_feature_vector.clone_from(&feats);
 		feats
 	}

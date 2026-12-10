@@ -475,6 +475,9 @@ struct RolloutParams
 	xt_gain: f32,
 	xt_twin_n: u32,
 	xt_src: [u32; crate::tail_extra::MAX_TWINS],
+	// + 1 (CTRL-144 arm B, ABI 88), appended in lockstep with the shader twin, FC_XTAIL(13) only:
+	// 1 ⇒ the fz_err row (the law's shape is tre_shape: the student's own tilt law).
+	xt_fz: u32,
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -1303,12 +1306,12 @@ impl ControllerRolloutEvaluator
 		let xt = controllers[0].tail_extra().gpu();
 		if controllers.iter().any(|c| !c.tail_extra().same_rows(controllers[0].tail_extra()))
 		{
-			return Err("score_controllers_metal: the population mixes extra tail rows (obs_pos_err_xy_i / obs_outer_twins) — score each kind separately".into());
+			return Err("score_controllers_metal: the population mixes extra tail rows (obs_pos_err_xy_i / obs_outer_twins / obs_thrust_err) — score each kind separately".into());
 		}
 		let xt_on = xt.n != 0;
 		if xt_on && !trk_on
 		{
-			return Err("score_controllers_metal: extra tail rows (obs_pos_err_xy_i / obs_outer_twins) need the tracking dispatch".into());
+			return Err("score_controllers_metal: extra tail rows (obs_pos_err_xy_i / obs_outer_twins / obs_thrust_err) need the tracking dispatch".into());
 		}
 		// Amendment 2: the G5 exact-map clamp constants, the CPU's own (AttErrRef → track_g5).
 		let trk_g5 = att_ref_shape.map_or([0.0; 6], |s| crate::track_g5::g5_consts(s, 0.0));
@@ -1662,6 +1665,7 @@ impl ControllerRolloutEvaluator
 				xt_gain: xt.gain,
 				xt_twin_n: xt.twin_n,
 				xt_src: xt.src,
+				xt_fz: xt.fz,
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -2795,6 +2799,9 @@ struct TrainParams
 	xt_gain: f32,
 	xt_twin_n: u32,
 	xt_src: [u32; crate::tail_extra::MAX_TWINS],
+	// + 1 (CTRL-144 arm B, ABI 88), appended in lockstep with the shader twin, FC_XTAIL(13) only:
+	// 1 ⇒ the fz_err row (the law's shape is tre_shape: the student's own tilt law).
+	xt_fz: u32,
 }
 
 /// ABI 62: the cas_rec device buffer — the six-value record, with the rate-error stream
@@ -3172,7 +3179,7 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 		);
 		if controllers.iter().any(|c| !c.tail_extra().same_rows(c0.tail_extra()))
 		{
-			return Err("Metal train/record: the population mixes extra tail rows (obs_pos_err_xy_i / obs_outer_twins)".into());
+			return Err("Metal train/record: the population mixes extra tail rows (obs_pos_err_xy_i / obs_outer_twins / obs_thrust_err)".into());
 		}
 		if key == (false, false, false, false, false)
 		{
@@ -3516,6 +3523,7 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 			xt_gain: controllers[0].tail_extra().gpu().gain,
 			xt_twin_n: controllers[0].tail_extra().gpu().twin_n,
 			xt_src: controllers[0].tail_extra().gpu().src,
+			xt_fz: controllers[0].tail_extra().gpu().fz,
 		};
 
 		let b_sc = self.buf(&state_conns);
@@ -3761,6 +3769,7 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 			xt_gain: controllers[0].tail_extra().gpu().gain,
 			xt_twin_n: controllers[0].tail_extra().gpu().twin_n,
 			xt_src: controllers[0].tail_extra().gpu().src,
+			xt_fz: controllers[0].tail_extra().gpu().fz,
 		};
 
 		let rec_out = vec![0u32; total_records * out_words];
@@ -5472,7 +5481,7 @@ fn build_parity_fixture_variant(
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
-		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
+		None, Vec::new(), false, // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86), obs_thrust_err (CTRL-144 B, ABI 88)
 	)
 	.map_err(|e| format!("{e}"))?;
 	for _ in 0..(n_state * 4)
@@ -7366,7 +7375,7 @@ fn controller_plant_latch_parity_at(high_on: bool, sbpn: usize) -> Result<(usize
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
-		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
+		None, Vec::new(), false, // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86), obs_thrust_err (CTRL-144 B, ABI 88)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -7563,7 +7572,7 @@ fn controller_plant_counter_parity_once() -> Result<(usize, usize, usize), Strin
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
-		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
+		None, Vec::new(), false, // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86), obs_thrust_err (CTRL-144 B, ABI 88)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -7748,7 +7757,7 @@ fn controller_plant_bidir_parity_once() -> Result<(usize, usize, usize), String>
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
-		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
+		None, Vec::new(), false, // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86), obs_thrust_err (CTRL-144 B, ABI 88)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8434,7 +8443,7 @@ fn controller_record_obs_pwm_parity_once() -> Result<(usize, usize, usize, bool)
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
-		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
+		None, Vec::new(), false, // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86), obs_thrust_err (CTRL-144 B, ABI 88)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8594,7 +8603,7 @@ fn controller_record_att_est_parity_once() -> Result<(usize, usize, usize, bool)
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
-		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
+		None, Vec::new(), false, // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86), obs_thrust_err (CTRL-144 B, ABI 88)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -8749,7 +8758,7 @@ fn controller_record_vertical_obs_parity_once() -> Result<(usize, usize, usize, 
 		false, None, None, false, false, false, None, false, None,
 		None, // obs_yaw_lead (ABI 64)
 		false, false, // obs_vel_err_xy, obs_acc_ref_xy (CTRL-101, ABI 78)
-		None, Vec::new(), // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86)
+		None, Vec::new(), false, // obs_pos_err_xy_i, obs_outer_twins (CTRL-131/132, ABI 86), obs_thrust_err (CTRL-144 B, ABI 88)
 	)
 	.map_err(|e| format!("{e}"))?;
 
@@ -9153,7 +9162,8 @@ mod tests
 		// + 2 (Amendment 2): trk_g5_cos / trk_g5_sin = 236.
 		// + 1 (CTRL-117, ABI 85): trk_att_lead = 237.
 		// + 17 (CTRL-131/132, ABI 86): xt_n, xt_posi, xt_leak, xt_gain, xt_twin_n, xt_src[12] = 254.
-		assert_eq!(mem::size_of::<RolloutParams>(), 254 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 1 (CTRL-144 arm B, ABI 88): xt_fz = 255.
+		assert_eq!(mem::size_of::<RolloutParams>(), 255 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============
