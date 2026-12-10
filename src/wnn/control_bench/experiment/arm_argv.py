@@ -14,13 +14,14 @@ from wnn.control_bench.experiment import argv_rebuild as R
 SAVE_FLAGS = R.SAVE_FLAGS
 
 
-def arm_tag(parent_tag: str, parent_arm: str, registry_arm: str, abi: int) -> str:
-	"""The arm run's tag: the parent's with its ABI token set to the flying ABI and its arm name swapped."""
+def arm_tag(parent_tag: str, parent_arm: str, registry_arm: str, abi: int, seed: int) -> str:
+	"""The arm run's tag: the parent's with its ABI token set to the flying ABI, its arm name swapped and its seed
+	suffix set to `seed` (the parent's own seed unless the spec pins [parent] seed)."""
 	tag, n = re.subn(r"_a\d+_", f"_a{abi}_", parent_tag, count=1)
 	old, new = f"_{parent_arm}_full_s", f"_{registry_arm}_full_s"
-	if n != 1 or tag.count(old) != 1:
+	if n != 1 or tag.count(old) != 1 or not re.search(r"_full_s\d+$", tag):
 		raise SystemExit(f"parent tag {parent_tag} does not have the _a<abi>_ ... _{parent_arm}_full_s<N> shape")
-	return tag.replace(old, new)
+	return re.sub(r"_full_s\d+$", f"_full_s{seed}", tag.replace(old, new))
 
 
 def flown_argv(out_path: str) -> list:

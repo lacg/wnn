@@ -44,7 +44,15 @@ class ExperimentDriver:
 
 	# --- naming ---------------------------------------------------------------------------------------------------
 	def parent_tag(self, s: int) -> str:
-		return self.R.tag(self.spec.parent_arm, s)
+		return self.R.tag(self.spec.parent_arm, self.spec.parent_seed or s)
+
+	def arm_ops(self, arm_id: str, s: int):
+		"""The arm's flag delta for seed s. With [parent] seed pinned, the run is the parent's flown s<seed> argv with
+		--base-seed moved to this seed (31337000 + s, the controller seed convention) on top of the arm's own flags."""
+		a = self.spec.arm(arm_id)
+		if not self.spec.parent_seed:
+			return a
+		return dc.replace(a, replace=a.replace + (("--base-seed", (str(31337000 + s),)),))
 
 	def tag(self, arm_id: str, s: int) -> str:
 		"""A run that already ENDED rc=0 keeps its registry tag (it may have flown on an older ABI); a run still to fly
@@ -54,7 +62,7 @@ class ExperimentDriver:
 			flown = self.R.tag(a.registry_arm, s)
 			if (self.P.runs / f"{flown}.done").exists():
 				return flown
-		return AA.arm_tag(self.parent_tag(s), self.spec.parent_arm, a.registry_arm, self.spec.abi)
+		return AA.arm_tag(self.parent_tag(s), self.spec.parent_arm, a.registry_arm, self.spec.abi, s)
 
 	def cid(self, arm_id: str, s: int) -> str:
 		return f"{self.spec.arm(arm_id).registry_arm}_s{s}"
@@ -93,7 +101,7 @@ class ExperimentDriver:
 		ptag, tag = self.parent_tag(s), self.tag(arm_id, s)
 		if not (self.P.runs / f"{ptag}.done").exists():
 			self.abort(f"{arm_id} s{s}: the parent {ptag} has not ended rc=0")
-		toks = AA.build(str(self.P.run_out(ptag)), ptag, tag, self.spec.arm(arm_id))
+		toks = AA.build(str(self.P.run_out(ptag)), ptag, tag, self.arm_ops(arm_id, s))
 		self.check_invariants(arm_id, s, toks)
 		return toks
 
@@ -106,7 +114,7 @@ class ExperimentDriver:
 
 	def resolve_problem(self, arm_id: str, s: int, toks: list) -> str:
 		parent = AA.flown_argv(str(self.P.run_out(self.parent_tag(s))))
-		return RC.check_arm(parent, toks, self.spec.arm(arm_id))
+		return RC.check_arm(parent, toks, self.arm_ops(arm_id, s))
 
 	# --- scoring ----------------------------------------------------------------------------------------------------
 	def run_steps(self, k: str, pair: str, stages: tuple, threads: int, env: tuple = ()) -> list:
@@ -188,7 +196,7 @@ class ExperimentDriver:
 			self.abort(f"lineage gate (before {tag}): {why}")
 
 	def fly(self, arm_id: str, s: int, toks: list, so_sha: str) -> int:
-		tag, ptag, a = self.tag(arm_id, s), self.parent_tag(s), self.spec.arm(arm_id)
+		tag, ptag, a = self.tag(arm_id, s), self.parent_tag(s), self.arm_ops(arm_id, s)
 		self.wait_host(tag)
 		self.check_build(so_sha, tag)
 		self.register(arm_id, s, tag)

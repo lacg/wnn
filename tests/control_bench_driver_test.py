@@ -35,12 +35,36 @@ def _out(td, argv=ARGV) -> str:
 
 
 def test_arm_tag():
-	t = AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trl2r", 84)
+	t = AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trl2r", 84, 3)
 	assert t == "C-S2-d_wposx2_a84_rf_c200_gt_l2bnmp_mocap_trl2r_full_s3"
+	# [parent] seed pinned: a new seed of a flown recipe moves only the seed suffix (and the same arm name may repeat)
+	assert AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trl2", 88, 5) == "C-S2-d_wposx2_a88_rf_c200_gt_l2bnmp_mocap_trl2_full_s5"
+
+
+def test_parent_seed_build():
+	"""A pinned parent seed: the s5 run is the parent's s3 argv with --base-seed moved and the tag renamed, nothing else."""
+	from wnn.control_bench.experiment.driver import ExperimentDriver
+	from wnn.control_bench.experiment.spec import ExperimentSpec, LineageSpec, ScoringSpec
+	argv = ARGV + " --base-seed 31337003"
+	arm = ArmSpec("x", "l2bnmp_mocap_trl2", "")
+	sp = ExperimentSpec(story="T", log_tag="T", prereg="", abi=88, parent_arm="l2bnmp_mocap_trl2", arms=(arm,),
+	                    queue=(("x", 5),), lineage=LineageSpec(parent_abi=88, mode="tree"), scoring=ScoringSpec(),
+	                    parent_seed=3)
+	d = ExperimentDriver.__new__(ExperimentDriver)
+	d.spec = sp
+	ops = d.arm_ops("x", 5)
+	assert ops.replace == (("--base-seed", ("31337005",)),)
+	tag = AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trl2", 88, 5)
+	with tempfile.TemporaryDirectory() as td:
+		r = AA.build(_out(td, argv), PTAG, tag, ops)
+		assert r[r.index("--base-seed") + 1] == "31337005" and f"logs/ckpt_{tag}" in r and not any(PTAG in x for x in r)
+	sp0 = ExperimentSpec(**{**sp.__dict__, "parent_seed": 0})
+	d.spec = sp0
+	assert d.arm_ops("x", 5) is arm   # unpinned: the arm's own ops, unchanged
 
 
 def test_build_replace_add_remove():
-	tag = AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trpl2", 84)
+	tag = AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trpl2", 84, 3)
 	with tempfile.TemporaryDirectory() as td:
 		out = _out(td)
 		r = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", replace=(("--track-input-range", ("ar=0.1:17,ev=0.01:2",)),)))
