@@ -125,6 +125,13 @@ def _here() -> str:
 	return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
 
+def _here_pp() -> str:
+	"""This tree's PYTHONPATH for the dumps: $CTRL144_NEW_SITE (a wheel dir matching this tree's controller ABI, when
+	the installed wheel does not) in front of src; unset = src on the installed wheel."""
+	site = os.environ.get("CTRL144_NEW_SITE")
+	return os.pathsep.join((site, _here())) if site else _here()
+
+
 def _blocks(d: dict) -> dict:
 	bpf = d["bpf"]
 	return {n: [float(t) for t in d["thresholds"][i * bpf:(i + 1) * bpf]] for i, n in enumerate(d["names"])}
@@ -238,14 +245,14 @@ def test_cli_token_and_export_refusal():
 
 def test_flag_off_is_otb10():
 	base_pp = base_pythonpath("CTRL144_BASE_PYTHONPATH", BASE_COMMIT)
-	old, new = _dump_in(base_pp, "--dump-off"), _dump_in(_here(), "--dump-off")
+	old, new = _dump_in(base_pp, "--dump-off"), _dump_in(_here_pp(), "--dump-off")
 	assert old["_src"] != new["_src"], "both dumps imported the same source tree"
 	assert set(old) == set(new)
 	assert_flag_off_equal(old, new, "flag OFF vs the TRPL2H5OTB10 tree")
 	assert "acc_z_o" not in new["names"]
 	print(f"✓ flag OFF == TRPL2H5OTB10 s1: {len(old['thresholds'])} thresholds, {len(old['names'])} rows, twin sources "
 	      f"{old['twin_src']}, tokens and {len(old['args'])} parsed arguments identical across the two trees")
-	so, sn = _dump_in(base_pp, "--dump-score"), _dump_in(_here(), "--dump-score")
+	so, sn = _dump_in(base_pp, "--dump-score"), _dump_in(_here_pp(), "--dump-score")
 	assert so["thresholds"] == sn["thresholds"], "the winner's address function moved"
 	assert so["metrics"] == sn["metrics"], {k: (so["metrics"][k], sn["metrics"].get(k)) for k in so["metrics"]
 	                                        if so["metrics"][k] != sn["metrics"].get(k)}
@@ -256,7 +263,7 @@ def test_flag_off_is_otb10():
 def test_flag_on_arm_a():
 	from wnn.control.accz_twin import AccZTwin
 	from wnn.control.outer_twins import OuterTwins
-	off, on = _dump_in(_here(), "--dump-off"), _dump_in(_here(), "--dump-on")
+	off, on = _dump_in(_here_pp(), "--dump-off"), _dump_in(_here_pp(), "--dump-on")
 	assert on["names"] == off["names"] + ["acc_z_o"], on["names"][len(off["names"]):]
 	b_off, b_on = _blocks(off), _blocks(on)
 	moved = [n for n in b_off if b_off[n] != b_on[n]]

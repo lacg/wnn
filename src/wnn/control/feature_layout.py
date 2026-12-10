@@ -103,6 +103,9 @@ FAMILY: dict[str, AxisFamily] = {
 	"ar_x": _P | _T, "ar_y": _R | _T,                   # a_ref(t + 0.15 s)
 	# CTRL-131 (ABI 86): the leaky position-error integral — world frame like e_x (same CAVEAT).
 	"e_x_i": _P, "e_y_i": _R,
+	# CTRL-144 arm B (ABI 88): acc_z minus the tracking law's specific-thrust command — a
+	# frame-invariant thrust-magnitude error, the T bank's own row.
+	"fz_err": _T,
 }
 # CTRL-132 (ABI 86): an outer twin informs its source's axis (outer_twins.py); CTRL-144 adds the
 # g-centred acc_z twin (accz_twin.py), family T like its source.
@@ -123,6 +126,7 @@ _ZERO_REFERENCED_CORE: frozenset[str] = frozenset({
 	"abp_r", "abp_p",
 	"ev_x", "ev_y", "ar_x", "ar_y",
 	"e_x_i", "e_y_i",
+	"fz_err",                                           # CTRL-144 B: 0 = the law's thrust delivered
 })
 # A twin is zero-referenced exactly when its SOURCE is (CTRL-144): every CTRL-132 group source is, so their
 # twins stay in the set; acc_z_o is g-centred like acc_z, so it is NOT (the pre-CTRL-144 rule added every
@@ -266,9 +270,16 @@ def _track_block(spec: "ControllerSpec") -> list[str]:
 def _tail_extra_block(spec: "ControllerSpec") -> list[str]:
 	"""CTRL-131/132 (ABI 86) extra rows AFTER the tracking rows (controller/tail_extra.rs): the
 	leaky position-error integral, then the outer twins in the spec's order, then (CTRL-144) the
-	g-centred acc_z twin — the LAST twin, so every CTRL-132 layout is unchanged."""
+	g-centred acc_z twin — the LAST twin, so every CTRL-132 layout is unchanged — then (CTRL-144
+	arm B, ABI 88) fz_err, the block's last row."""
 	return (["e_x_i", "e_y_i"] * (getattr(spec, "obs_pos_err_xy_i", None) is not None)
-	        + [twin_name(f) for f in twin_sources(spec)])
+	        + [twin_name(f) for f in twin_sources(spec)]
+	        + ["fz_err"] * thrust_err_kw(spec))
+
+
+def thrust_err_kw(spec) -> bool:
+	"""CTRL-144 arm B (ABI 88): WnnController(obs_thrust_err=) — the fz_err row is on."""
+	return bool(getattr(spec, "obs_thrust_err", False))
 
 
 def twin_sources(spec) -> list[str]:
@@ -315,5 +326,5 @@ def feature_names(spec: "ControllerSpec") -> list[str]:
 
 __all__ = ["AxisFamily", "ALL_AXES", "BANK_FAMILIES", "FeatureDesc", "FAMILY", "ZERO_REFERENCED", "TRACK_REFERENCE_FEATURES",
            "YAW_ERROR_FEATURES", "YAW_RATE_FEATURES", "YAW_LEAD_FEATURES", "ROLL_PITCH_RATE_FEATURES", "AXIS_BITS", "AXES_ALL", "axes_mask", "axes_in", "cascade_columns",
-           "feature_layout", "feature_names", "pos_err_xy_i_kw", "outer_twins_kw", "twin_sources", "TWIN_SOURCES",
+           "feature_layout", "feature_names", "pos_err_xy_i_kw", "outer_twins_kw", "thrust_err_kw", "twin_sources", "TWIN_SOURCES",
            "ACCZ_TWIN"]

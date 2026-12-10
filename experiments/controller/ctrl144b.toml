@@ -1,0 +1,75 @@
+# CTRL-144 arm B (WNN-11 diagnosis -> T-bank input ranges): fz_err = acc_z - the tracking law's specific-thrust command,
+# on top of arm A (TRPL2H5OTB10AZ, C144Q, controller ABI 87).
+# Approved by Luiz 09/12/2026 17:10 EST: "queue arm B and the FSN arms after C144Q" — B flies the moment C144Q ends.
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl144b.toml [--dry-run | --gate]; 'C144B' lines.
+# Arm B = A + --obs-thrust-err (one row fz_err, controller ABI 88), n=3 seed-major s1..s3, paired vs A sN AND vs
+# TRPL2H5OTB10 sN (same base seed), whole vector. Spec: docs/ctrl144_tbank_ranges_spec.md §1c / §2(c).
+# Prereg: docs/ctrl144_tbank_ranges_prereg.md "Amendment 1 — arm B" (FROZEN 09/12 ~17:40 EST).
+# Arm B(c) (Luiz 09/12 ~18:20 EST, "I would like (a) and (c) and see how it goes to compare regardless"): B with the
+# fz_err ladder FIXED above the accelerometer noise (--obs-thrust-err-cuts, no ABI change; Python thresholds only).
+# Prereg "Amendment 2 — arm B(c)" (FROZEN). Both arms fly, seed-major interleaved:
+#   azf s1, azfc s1, azf s2, azfc s2, azf s3, azfc s3 (6 runs, ~2.5 h each, one at a time = ~15 h).
+#
+# Lineage: the parent (A) flies on ABI 87 from tree b912c22a; B needs ABI 88 (the fz_err row: tail_extra.rs, Metal
+# xt_apply, RolloutParams / TrainParams + 1 word) and src/wnn/control moves -> determinism gate on A s1, flag off:
+# old = site87_wnn11 + the A tree (an archive of b912c22a in wnn7/src_ctrl144a), new = site88_ctrl144b + this checkout.
+# Prep (done 09/12, branch ctrl144b-thrust-err): git archive b912c22a src | tar -x -C <WD>/wnn7/src_ctrl144a;
+# maturin build --release -m controller/Cargo.toml -> unzipped into <WD>/wnn7/site88_ctrl144b (wheel copy in
+# <WD>/wnn/wheels_ctrl144b). The worker wheel does not change (controller-only, no ram_core diff).
+# Deploy: install the ABI-88 controller wheel only AFTER C144Q's last phased_ga ends (the venv's ABI-87 wheel is in
+# use until then); --gate before the live start.
+
+[experiment]
+story = "CTRL-144"
+log_tag = "C144B"
+prereg = "docs/ctrl144_tbank_ranges_prereg.md"
+abi = 88
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16          # A: 38 rows at 256 neurons, OTB10 maxrss 4.3 GB; one more row (38 -> 39) is noise on that
+est_hours = 2.5       # A's search + one row
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10az"
+
+[lineage]
+parent_abi = 87
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site87_wnn11"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_ctrl144a/src"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site88_ctrl144b"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5otb10azf"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10azf"
+what = "CTRL-144 B TRPL2H5OTB10AZF = TRPL2H5OTB10AZ + --obs-thrust-err (fz_err = acc_z - sqrt(a_cmd^2 + g^2), a_cmd = the tracking tilt-law command): does the thrust error against the LOBE demand also fix the lobe sinks (s2) and the s1 drift onsets that acc_z - g cannot show (T=3.5 track-fails down vs A and vs OTB10, sinks down, hold kept, tilt / lobe height not worse)"
+add = [["--obs-thrust-err"]]
+
+[[arm]]
+id = "trpl2h5otb10azfc"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10azfc"
+what = "CTRL-144 B(c) TRPL2H5OTB10AZFC = TRPL2H5OTB10AZF with the fz_err ladder FIXED above the accelerometer noise (--obs-thrust-err-cuts, a +-0.25 m/s^2 ~2 sigma dead band around hover, geometric-ish out to the same -2.9 / +4.9 reach) instead of B's data-placed ladder whose inner cuts (+-0.02 / +-0.056) flicker in hover noise: does a noise-robust fz_err keep B's lobe-sink / drift-onset gain (or deliver it where B's flicker hid it) with the hold triple held (Amendment 2)"
+add = [["--obs-thrust-err"], ["--obs-thrust-err-cuts", "-2.9:-1.6:-0.9:-0.5:-0.25:0.25:0.5:0.9:2.0:4.9"]]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--obs-tilt-ref-err ",
+	"--track-T-dist fastmix:0.3:3.5:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,pos=2:0.9,vel=2:2.5,ev=2:1.5,ar=2:6.5", "--skip-stages connections,bits,memory",
+	"--obs-outer-twins gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:1.2", "--bits-per-feature 10",
+	"--obs-accz-twin 6.91:9.56:10.81:14.71", "--obs-thrust-err", "--grid-output-neurons 256 ", "--grid-bits 24 ",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref", "--obs-pos-err-xy-i"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]

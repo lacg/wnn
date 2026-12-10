@@ -302,7 +302,12 @@ import os
 # cfg, num_episodes, seed) -> (features, labels, episode) at the student rollout's decision steps, and
 # feature_dependence_tables(values, labels, cuts, units, label_bins) -> {nmi, spearman, synergy,
 # joint_mi, label_mi, unit_entropy, label_entropy} (ram_core DependenceTables).
-EXPECTED_ABI = 87
+# ABI 88 (09/12/2026, Luiz, CTRL-144 arm B; default = ABI 87 bit-identical): WnnController /
+# dagger_train_batch_inplace gain `obs_thrust_err=False` (+ getter) — the fz_err row, LAST in the extra
+# tail block: acc_z - sqrt(a_cmd,x^2 + a_cmd,y^2 + g^2), a_cmd = the student's tracking tilt-law command
+# (controller/tail_extra.rs, tilt_ref_err.rs thrust_ref_track; feature_layout.thrust_err_kw). Needs
+# obs_tilt_ref_err + obs_vel_err_xy. Metal: xt_apply under FC_XTAIL(13), Params / TrainParams + 1 word (xt_fz).
+EXPECTED_ABI = 88
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

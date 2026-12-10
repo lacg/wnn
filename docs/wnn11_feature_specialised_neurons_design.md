@@ -1,6 +1,7 @@
 # WNN-11 — Feature-specialised neurons: architecture design
 
-Status: DRAFT for Luiz (09/12/2026). Design only, no code. Plane: WNN-11.
+**Status: FROZEN (Luiz 09/12/2026 ~17:40 EST: "go ahead, freeze both"; the W11Q arms in section 13 as flown, after C144Q and
+C144B, controller ABI 88).** Was: DRAFT for Luiz (09/12/2026). Plane: WNN-11.
 Companion: `docs/wnn11_connectivity_diagnostic.md` (09/12/2026), which reports bits-per-feature and address usage of
 the TRPL2H5OTB10 / n512 winners. Its findings are folded in below and summarised in section 1b.
 
@@ -322,3 +323,16 @@ apart, because enabling the connections stage is itself a lever:
    default 2, cap 32. Which units count as "altitude" should be confirmed (flight-dynamics review in P1).
 5. **Correlation source for arm 1:** physics/domain table only (recommended, cleanest), or `mix` with the DAgger trace
    table from P1b?
+
+## 13. Arms as flown (W11Q, experiments/controller/wnn11.toml; frozen 09/12/2026)
+
+Parent TRPL2H5OTB10 (`l2bnmp_mocap_trpl2h5otb10`), n=3 seed-major s1..s3, paired by seed vs TRPL2H5OTB10 sN, whole
+vector (hold all-in 10 s + mocap, figure-8 tracking at T = 15 / 5.5 / 3.5). Controller ABI 88 behind the determinism gate
+(flag off reproduces OTB10 s1 on ABI 86). Order: (1) width floor 12, (2) DeepenFirst, (3) Spill. Each arm adds, verbatim:
+
+1. `otb10fsm12`: `--feature-specialisation on` `--fs-max-bits 32` `--fs-specialist-fraction 0.7` `--fs-quanta experiments/controller/wnn11/quanta_v1.json` `--fs-correlation p1b_nmi_v1` `--fs-min-bits 12` `--fs-spill spill`
+2. `otb10fsdf`: `--feature-specialisation on` `--fs-max-bits 32` `--fs-specialist-fraction 0.7` `--fs-quanta experiments/controller/wnn11/quanta_v1.json` `--fs-correlation p1b_nmi_v1` `--fs-spill deepen_first`
+3. `otb10fs`: `--feature-specialisation on` `--fs-max-bits 32` `--fs-specialist-fraction 0.7` `--fs-quanta experiments/controller/wnn11/quanta_v1.json` `--fs-correlation p1b_nmi_v1` `--fs-spill spill`
+
+Hypothesis (all three): a better wiring PRIOR (quantised, correlated, specialist neurons) cuts the altitude-dominated
+T=3.5 track-fails without losing hold / steady, inside the 2 MB H743 budget. Adopt rule: Luiz reads the whole vector.
