@@ -92,6 +92,8 @@ mod record_ops; // reference-rollout recorders (address universe, input entropy)
 #[cfg(test)]
 mod abi32_tests; // ABI 32 behaviour + CPU/Metal parity (plant, G5, dx/dy, estimator)
 #[cfg(test)]
+mod wnn11_decide_probe_tests; // WNN-11: read-only decide_from_features == the in-flight decision, controller untouched
+#[cfg(test)]
 mod wnn11_pad_tests; // WNN-11: -1 connection pads read as leading zeros (rollout shader + projected_address)
 #[cfg(test)]
 mod wnn11_solver_pad_tests; // WNN-11: a pad is a forced 0 in every EDRA solver, CPU and GPU (bptt walk, DAgger)
