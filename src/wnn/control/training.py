@@ -584,6 +584,14 @@ class EpisodeConfig:
 	train_mass_jitter: float | None = None
 	train_noise_scale: float | None = None
 	train_motor_asym_range: tuple | None = None
+	# --- T/W-tail training (ABI 89, Luiz 10/12/2026; controller/tw_tail.rs): (p_lo, lo, p_hi, hi). A
+	# TRAINING-only SAMPLER: per training episode (DAgger rollouts + per-round eval, calibration
+	# sampler, MEMORY recorder) a coin sends it to the low T/W tail (share p_lo, T/W < lo), the high
+	# tail (share p_hi, T/W > hi) or its ordinary draw; a tail plant (mass + per-motor wear) is
+	# rejection-sampled from the TRAINING prior itself (mass_jitter / train_mass_jitter, the training
+	# wear). TEST / VAL / every scorer, GA-search pools included, never read it. None = off
+	# (byte-identical: tw_tail_kwargs() is empty and the trainer takes no extra draw).
+	train_tw_tail: tuple | None = None
 	# --- CTRL-92 (ABI 72): the PRIVILEGED DAgger teacher ("learning by cheating"). The mpcof
 	# cascade teacher reads each TRAINING episode's true plant (per-motor wear, mass, lag,
 	# inertia) and governs saturation by priority allocation (roll/pitch, collective, yaw);
@@ -732,6 +740,26 @@ class EpisodeConfig:
 		when off, so every existing call stays byte-identical."""
 		r = self.train_motor_lag_range
 		return {} if r is None else {"train_motor_lag_range": (float(r[0]), float(r[1]))}
+
+	def tw_tail_kwargs(self) -> dict:
+		"""ABI 89: `train_tw_tail=` (p_lo, lo, p_hi, hi) for RewardGatedConfigPacked, only when on."""
+		t = self.train_tw_tail
+		return {} if t is None else {"train_tw_tail": tuple(float(x) for x in t)}
+
+	def validate_tw_tail(self) -> None:
+		"""ABI 89 refusals the Python side can see (the Rust ctor adds the reach check: a tail the
+		training prior never reaches is refused there)."""
+		t = self.train_tw_tail
+		if t is None:
+			return
+		if len(t) != 4 or not all(math.isfinite(float(x)) for x in t):
+			raise ValueError(f"train_tw_tail must be 4 finite numbers (p_lo, lo, p_hi, hi), got {t}")
+		p_lo, lo, p_hi, hi = (float(x) for x in t)
+		if not (0.0 <= p_lo <= 1.0 and 0.0 <= p_hi <= 1.0 and 0.0 < p_lo + p_hi <= 1.0 and 0.0 < lo <= hi):
+			raise ValueError(f"train_tw_tail ({p_lo}, {lo}, {p_hi}, {hi}) needs p_lo, p_hi in [0, 1], "
+			                 "0 < p_lo + p_hi <= 1 and 0 < lo <= hi")
+		if not self.translation or self.disturbance is None:
+			raise ValueError("train_tw_tail needs translation (the mass draw) and a disturbance (the wear draw)")
 
 	def train_spread_on(self) -> bool:
 		return (self.train_motor_asym_mag is not None or self.train_motor_lag_range is not None

@@ -169,17 +169,46 @@ impl AltitudeSensing
 /// Call AFTER `sim.reset` (reset zeroes the translational state). Returns the
 /// episode's commanded collective in ABSOLUTE pwm — 0.0 when translation is off,
 /// in which case nothing is drawn and the sim is untouched.
+/// Test-only since ABI 89: every host draws through draw_training_episode (the mix-off identity
+/// with this + apply_cfg_disturbance is pinned by twtail_tests).
+#[cfg(test)]
 pub(crate) fn draw_translation_episode(
 	sim: &mut AttitudeSim,
 	cfg: &RewardGatedConfigPacked,
 	rng: &mut SmallRng,
 ) -> f32
 {
+	draw_translation_episode_at(sim, cfg, rng, None)
+}
+
+/// A TRAINING episode's plant + starts + weather, in the trainer's draw order: the T/W-tail
+/// mix's verdict (ABI 89; mix off ⇒ no draw), draw_translation_episode, then the weather
+/// (dagger_train::apply_cfg_disturbance). A tail episode flies the mix's mass and wear in place
+/// of the ordinary draws (which are still consumed, so every other draw keeps its slot).
+/// Returns the episode's commanded collective, as draw_translation_episode.
+pub(crate) fn draw_training_episode(sim: &mut AttitudeSim, cfg: &RewardGatedConfigPacked, rng: &mut SmallRng) -> f32
+{
+	let tail = cfg.tw_tail_draw(rng);
+	let collective = draw_translation_episode_at(sim, cfg, rng, tail.map(|t| t.mass));
+	crate::dagger_train::apply_cfg_disturbance_wear(sim, cfg, rng, tail.map(|t| t.wear));
+	collective
+}
+
+/// draw_translation_episode with the episode's mass optionally fixed (the T/W-tail mix): the
+/// mass draw is consumed either way; `mass` (when Some) is the plant's and the true anchor's.
+pub(crate) fn draw_translation_episode_at(
+	sim: &mut AttitudeSim,
+	cfg: &RewardGatedConfigPacked,
+	rng: &mut SmallRng,
+	mass: Option<f32>,
+) -> f32
+{
 	if !cfg.translation
 	{
 		return 0.0;
 	}
-	let m = cfg.af_mass * (1.0 + jitter_sym(rng, cfg.mass_jitter));
+	let drawn = cfg.af_mass * (1.0 + jitter_sym(rng, cfg.mass_jitter));
+	let m = mass.unwrap_or(drawn);
 	sim
 		.set_translation_core(m)
 		.expect("stage-1 mass must be positive");

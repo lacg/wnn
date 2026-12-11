@@ -104,7 +104,9 @@ def _train_asym_kwargs(ec, priv: bool = True) -> dict:
 	ps = ec.pos_sensor_kwargs() if hasattr(ec, "pos_sensor_kwargs") else {}
 	# CTRL-101 (ABI 78): the TRAIN reference mix + the D5 tilt clamp, absent when off.
 	trk = ec.track_train_kwargs() if hasattr(ec, "track_train_kwargs") else {}
-	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk, **ps, **trk}
+	# ABI 89: the T/W-tail training mix (a TRAINING-host sampler; no scorer reads it), absent when off.
+	twt = ec.tw_tail_kwargs() if hasattr(ec, "tw_tail_kwargs") else {}
+	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk, **ps, **trk, **twt}
 
 
 def train_asym_token(ec) -> str:
@@ -136,8 +138,14 @@ def train_plant_token(ec) -> str:
 	k = getattr(ec, "train_noise_scale", None)
 	r = getattr(ec, "train_motor_asym_range", None)
 	parts = (([f"mass:{float(m):g}"] if m is not None else []) + ([f"noise:x{float(k):g}"] if k is not None else [])
-	         + ([f"asym:{float(r[0]):g},{float(r[1]):g}"] if r is not None else []))
+	         + ([f"asym:{float(r[0]):g},{float(r[1]):g}"] if r is not None else []) + _tw_tail_part(ec))
 	return "+".join(parts)
+
+
+def _tw_tail_part(ec) -> list:
+	"""ABI 89 provenance: ['twtail:<p_lo>,<lo>,<p_hi>,<hi>'] under --train-tw-tail-mix, else []."""
+	t = getattr(ec, "train_tw_tail", None)
+	return [] if t is None else ["twtail:" + ",".join(f"{float(x):g}" for x in t)]
 
 
 def teacher_priv_token(ec) -> str:

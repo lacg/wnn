@@ -480,6 +480,12 @@ pub struct RewardGatedConfigPacked
 	/// on a(t + lead) (Led, ABI 84) or a(t) (Now). The teacher's law / labels and the student's
 	/// observation keep the lead. Now needs `track` and att_err_tilt_ref.
 	pub(crate) track_att_ref: crate::track_att_ref::TrackAttRef,
+	/// T/W-tail training mix (ABI 89, OPT-IN, `--train-tw-tail-mix`; tw_tail.rs): a share of the
+	/// TRAINING episodes (DAgger rollouts + per-round eval, calibration sampler, MEMORY recorder)
+	/// fly a plant rejection-sampled from this config's own mass / wear prior, conditioned on a
+	/// thrust-to-weight tail. Scorers never read it. Needs translation and the weather. None ⇒
+	/// the ABI-88 trainer, byte-identical (no extra loop-rng draw).
+	pub(crate) train_tw_tail: Option<crate::tw_tail::TwTailMix>,
 }
 
 #[pymethods]
@@ -535,6 +541,7 @@ impl RewardGatedConfigPacked
 		pos_sensor = None,
 		track = None,
 		track_att_ref = "led",
+		train_tw_tail = None,
 ))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn new(
@@ -638,8 +645,10 @@ impl RewardGatedConfigPacked
 		pos_sensor: Option<Vec<f32>>,
 		track: Option<Vec<f32>>,
 		track_att_ref: &str,
+		train_tw_tail: Option<(f32, f32, f32, f32)>,
 	) -> PyResult<Self>
 	{
+		let train_tw_tail = crate::tw_tail::TwTailMix::from_kwarg(train_tw_tail).map_err(pyo3::exceptions::PyValueError::new_err)?;
 		let pos_sensor = crate::pos_sensor::PosSensorSpec::from_kwarg(pos_sensor.as_deref(), dt as f32)
 			.map_err(pyo3::exceptions::PyValueError::new_err)?;
 		let track = crate::track_spec::TrackSpec::from_kwarg(track.as_deref()).map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -746,7 +755,9 @@ impl RewardGatedConfigPacked
 			pos_sensor,
 			track,
 			track_att_ref,
+			train_tw_tail,
 		};
+		cfg.validate_tw_tail().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_pos_sensor().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_track().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_privileged().map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -784,10 +795,61 @@ impl RewardGatedConfigPacked
 	{
 		self.track_att_ref.as_str()
 	}
+
+	/// ABI 89: the T/W-tail training mix as its kwarg (p_lo, lo, p_hi, hi); None = off.
+	#[getter]
+	fn train_tw_tail(&self) -> Option<(f32, f32, f32, f32)>
+	{
+		self.train_tw_tail.map(|t| t.kwarg())
+	}
 }
 
 impl RewardGatedConfigPacked
 {
+	/// ABI 89: the TRAINING plant prior the T/W-tail mix rejection-samples — the trainer's own
+	/// mass draw (af_mass, mass_jitter) and per-episode wear draw (dist_motor_asym, _mag).
+	pub(crate) fn tw_plant_prior(&self) -> crate::tw_tail::PlantPrior
+	{
+		crate::tw_tail::PlantPrior {
+			nominal_mass: self.af_mass,
+			mass_jitter: self.mass_jitter,
+			wear_base: self.dist_motor_asym,
+			wear_mag: self.dist_motor_asym_mag,
+			k_thrust: self.af_k_thrust,
+			gravity: self.af_gravity,
+		}
+	}
+
+	/// ABI 89: the T/W-tail mix's refusals (translation: the mass; the weather: the wear).
+	pub(crate) fn validate_tw_tail(&self) -> Result<(), String>
+	{
+		let Some(mix) = self.train_tw_tail
+		else
+		{
+			return Ok(());
+		};
+		if !(self.translation && self.dist_enabled && self.af_mass > 0.0)
+		{
+			return Err("train_tw_tail needs translation (the mass draw) and the weather (the wear draw)".into());
+		}
+		mix.validate_reach(&self.tw_plant_prior())
+	}
+
+	/// ABI 89: a loop-rng training host's tail plant for its next episode. Off ⇒ None and NO
+	/// draw (the loop rng is untouched); on ⇒ one u64 (the tail seed), then the mix's verdict.
+	pub(crate) fn tw_tail_draw(&self, rng: &mut SmallRng) -> Option<crate::tw_tail::TailPlant>
+	{
+		let mix = self.train_tw_tail?;
+		let seed: u64 = rng.gen();
+		mix.draw(&self.tw_plant_prior(), seed)
+	}
+
+	/// ABI 89: the tail plant of a host keyed on an episode seed (the MEMORY recorder).
+	pub(crate) fn tw_tail_for_seed(&self, seed: u64) -> Option<crate::tw_tail::TailPlant>
+	{
+		self.train_tw_tail.and_then(|mix| mix.draw(&self.tw_plant_prior(), seed))
+	}
+
 	/// ABI 32: the real-life plant options, validated (finite k_d >= 0).
 	pub(crate) fn plant_opts(&self) -> crate::plant_opts::PlantOpts
 	{
@@ -1231,7 +1293,7 @@ use crate::controller::{
 use crate::episode_regime::alt_pd_for;
 use crate::episode_regime::{
 	scored_att_err,
-	anchor_controller, draw_translation_episode, feed_live_obs, step_reward, AltitudeSensing,
+	anchor_controller, draw_training_episode, feed_live_obs, step_reward, AltitudeSensing,
 	OuterLoops,
 };
 use crate::optimal::Teacher;
@@ -1814,12 +1876,24 @@ pub(crate) fn sim_default(cfg: &RewardGatedConfigPacked) -> AttitudeSim
 /// Enabled ⇒ one extra u64 draw per episode = that episode's weather seed.
 pub(crate) fn apply_cfg_disturbance(sim: &mut AttitudeSim, cfg: &RewardGatedConfigPacked, rng: &mut SmallRng)
 {
+	apply_cfg_disturbance_wear(sim, cfg, rng, None);
+}
+
+/// apply_cfg_disturbance with the episode's wear fixed by the T/W-tail mix (ABI 89): `wear`
+/// replaces the per-episode train_motor_asym draw; None ⇒ apply_cfg_disturbance exactly.
+pub(crate) fn apply_cfg_disturbance_wear(
+	sim: &mut AttitudeSim,
+	cfg: &RewardGatedConfigPacked,
+	rng: &mut SmallRng,
+	wear: Option<[f32; 4]>,
+)
+{
 	if !cfg.dist_enabled
 	{
 		return;
 	}
 	let ep_seed: u64 = rng.gen();
-	arm_cfg_disturbance(sim, cfg, ep_seed);
+	arm_cfg_disturbance_wear(sim, cfg, ep_seed, wear);
 }
 
 /// Arm a training episode's weather from the config and THIS episode's seed —
@@ -1827,11 +1901,18 @@ pub(crate) fn apply_cfg_disturbance(sim: &mut AttitudeSim, cfg: &RewardGatedConf
 /// fixed multipliers alone when dist_motor_asym_mag is 0).
 pub(crate) fn arm_cfg_disturbance(sim: &mut AttitudeSim, cfg: &RewardGatedConfigPacked, ep_seed: u64)
 {
+	arm_cfg_disturbance_wear(sim, cfg, ep_seed, None);
+}
+
+/// arm_cfg_disturbance with an optional T/W-tail wear (ABI 89; None ⇒ the ep_seed draw).
+pub(crate) fn arm_cfg_disturbance_wear(sim: &mut AttitudeSim, cfg: &RewardGatedConfigPacked, ep_seed: u64, wear: Option<[f32; 4]>)
+{
+	let asym = wear.unwrap_or_else(|| crate::controller::train_motor_asym(cfg.dist_motor_asym, cfg.dist_motor_asym_mag, ep_seed));
 	sim.set_disturbance(
 		cfg.dist_tau_bias,
 		cfg.dist_gust_sigma,
 		cfg.dist_gust_tau_c,
-		crate::controller::train_motor_asym(cfg.dist_motor_asym, cfg.dist_motor_asym_mag, ep_seed),
+		asym,
 		cfg.dist_gyro_sigma,
 		cfg.dist_gyro_bias_walk,
 		cfg.dist_accel_sigma,
@@ -2118,9 +2199,9 @@ pub(crate) fn rollout_and_label_inner(
 	// the commanded collective in ABSOLUTE pwm, drawn from the SAME loop rng as the
 	// attitude IC (episode_regime::draw_translation_episode — shared with the
 	// checkpoint eval and the calibration sampler). translation=false draws NOTHING.
-	let ep_collective_pwm: f32 = draw_translation_episode(sim, cfg, rng);
-	// W2: per-episode weather (no-op when cfg.dist_enabled is false).
-	apply_cfg_disturbance(sim, cfg, rng);
+	// W2: + the per-episode weather (no-op when cfg.dist_enabled is false); ABI 89: + the
+	// T/W-tail mix (off ⇒ no draw: exactly draw_translation_episode + apply_cfg_disturbance).
+	let ep_collective_pwm: f32 = draw_training_episode(sim, cfg, rng);
 	teacher.reset();
 	// Yaw-anchor: seed the controller's heading to this episode's true initial yaw so
 	// the GENERATING rollout's obs_yaw_err matches what training/scoring will see.
@@ -2744,11 +2825,11 @@ pub fn eval_closed_loop_rs(
 		// (e, v, alt_err, vz), held constant — a phantom offset a round that learned
 		// lateral control would tilt toward and be discarded for. translation=false
 		// draws nothing, so attitude-only evals are byte-identical.
-		let ep_collective_pwm = draw_translation_episode(sim, cfg, rng);
-		// W2: per-episode weather in the per-round eval too (train-under-weather
+		// W2: + the per-episode weather in the per-round eval too (train-under-weather
 		// must be SCORED under weather or the gate/checkpoint ranks on the wrong
-		// regime). No-op when disabled.
-		apply_cfg_disturbance(sim, cfg, rng);
+		// regime; no-op when disabled). ABI 89: + the T/W-tail mix — the per-round eval
+		// is a TRAINING episode (off ⇒ no draw, byte-identical).
+		let ep_collective_pwm = draw_training_episode(sim, cfg, rng);
 		// Yaw-anchor: seed the eval rollout's heading from this episode's true initial yaw.
 		controller.reset(yaw_from_quat_rs(init_q));
 		controller.seed_att_estimator(init_q); // ABI 32 (no-op when off)
@@ -5985,6 +6066,7 @@ mod d0_hover_anchor_tests
 			pos_sensor: None,
 			track: None,
 			track_att_ref: crate::track_att_ref::TrackAttRef::Led,
+			train_tw_tail: None,
 		}
 	}
 
@@ -6527,6 +6609,7 @@ mod motor_lag_axis_f_tests
 			pos_sensor: None,
 			track: None,
 			track_att_ref: crate::track_att_ref::TrackAttRef::Led,
+			train_tw_tail: None,
 		}
 	}
 

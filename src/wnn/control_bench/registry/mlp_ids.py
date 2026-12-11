@@ -35,7 +35,7 @@ BASE_ARM = "l2bnm"  # the paired WNN arm (a run registry arm) — the base, reve
 # noise / inertia / latency ranges all off). mlp_baseline.py refuses a paired argv that does not parse to them.
 BASE_TRAIN = dict(anchor_mass="nominal")
 TRAIN_RANGE_FIELDS = ("train_motor_asym_mag", "train_motor_lag_range", "train_inertia_jitter", "train_latency_ms",
-                      "train_mass_jitter", "train_noise_scale", "train_motor_asym_range")
+                      "train_mass_jitter", "train_noise_scale", "train_motor_asym_range", "train_tw_tail")
 # CTRL-97 (docs/ctrl97_mlp_fairness_prereg.md): two VARIANTS of each head, scorable under their own ids
 # mlp<arm><variant>_s<N>, payloads in ctrl97/data (never in DATA):
 #   cap = the SAME weights with every hidden activation capped at its in-range p99.5 (TRAIN-seed features; the exact
