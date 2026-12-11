@@ -82,9 +82,12 @@ TRACK_RIVALS = (("mpcofA", "row A: MPCOF est-fed"), ("pid", "PID (derived-outer 
 	("lqi", "LQI est-fed"))
 # CTRL-140 (Luiz 08/12): no tilt° on the track read (the literature tracking metrics are succ % / RMSExy / MEDxy; the
 # all-in read keeps tilt, the attitude comparison across rivals); OURS err° / steady° carry attitude on the figure-8.
-# Luiz 11/12/2026: + OURS stable % per T (the all-in strict rule on the figure-8: 100 − the episodes that diverged OR whose
-# whole-episode mean err° > 5°, floored), ADDED before err °; '?' = a cache scored before it (track.py backfill).
-TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "stable %", "err °", "steady °", "fails", "track-fail %")
+# Luiz 11/12/2026 (bar frozen ~16:20 EST, CTRL-114): + OURS trk-stbl % per T = 100 − the episodes that diverged OR whose
+# whole-episode mean err° > bar(T) = 5° + the perfect tracker's led-reference cost (track.py TRK_BAR_DEG), floored; ADDED
+# before err °; '?' = a cache scored before it (track.py backfill). Never mixed with the hold's 5° stable %.
+TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "trk-stbl %", "err °", "steady °", "fails", "track-fail %")
+TRK_STBL_NOTE = ("trk-stbl % = not diverged and mean err ≤ 5° + perfect-tracker cost: 5.25 / 8.63 / 17.14° at T = 15 / 5.5 / "
+	"3.5 s (frozen 11/12, CTRL-114); the all-in hold stable % uses 5°")
 TRACK_FAILS_I = TRACK_COLS.index("fails")
 # CTRL-110 (experiment-design ruling 04/12/2026, docs/ctrl110_ppo_selection_ruling.md §3.4): ONE extra column for EVERY
 # row (WNN, MLP, PPO, rivals): track-fail % = episodes that lost the track (> 1 m from the reference / hold setpoint at
@@ -742,14 +745,14 @@ def _track_cells(s, md: int = 3) -> list:
 	f = lambda v, d: "–" if v is None or v != v else f"{v:.{d}f}"   # Luiz 09/12: no "nan" — a success-conditioned mean with 0 succ eps is "–"
 	tfp = s.get("track_fail_pct")
 	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
-	        f(s.get("max3"), md), _track_stable(s), f(s.get("err"), 3), f(s.get("steady"), 3),
+	        f(s.get("max3"), md), _track_trk_stable(s), f(s.get("err"), 3), f(s.get("steady"), 3),
 	        f"{s.get('fails', '–')}/{s.get('episodes', '–')}", "?" if tfp is None else f(tfp, 2)]
 
 
-def _track_stable(s) -> str:
-	"""OURS stable % from the att_fail count (floored: one fail never prints 100.00); '?' = a pre-column cache. A mean
-	row's att_fail is the per-seed mean, so this is the seeds' pooled rate."""
-	af, n = s.get("att_fail"), s.get("episodes")
+def _track_trk_stable(s) -> str:
+	"""OURS trk-stbl % from the trk_fail count (floored: one fail never prints 100.00); '?' = a pre-column cache. A mean
+	row's trk_fail is the per-seed mean, so this is the seeds' pooled rate."""
+	af, n = s.get("trk_fail"), s.get("episodes")
 	return "?" if af is None or not isinstance(n, int) else "%.2f" % stable_pct(af, n, 2)
 
 
@@ -801,7 +804,7 @@ def _track_arm(name: str):
 	return base, seed
 
 
-TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "att_fail", "err", "steady", "fails", "track_fail_pct")
+TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "trk_fail", "err", "steady", "fails", "track_fail_pct")
 
 
 def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
@@ -815,7 +818,7 @@ def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
 		v = [d.get(k) for d in have if d.get(k) is not None and d.get(k) == d.get(k)]
 		mean[k] = sum(v) / len(v) if v else None
 	mean["episodes"] = have[0].get("episodes", "–")
-	for k in ("track_fail_pct", "att_fail"):
+	for k in ("track_fail_pct", "trk_fail"):
 		if any(d.get(k) is None for d in have):
 			mean[k] = None   # one seed cache without the column: the mean is unknown, not partial
 	cells = _track_cells(mean)
@@ -917,7 +920,7 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 # Luiz 04/12: succ % (the original column, MPCOF ~100) is back, first; track-fail % = 100 - succ % sits beside it.
 TRACK_MERGED_COLS = tuple((lab, TRACK_COLS.index(col)) for lab, col in (("LIT succ %", "succ %"),
 	("LIT track-fail %", "track-fail %"), ("LIT RMSExy m", "RMSExy m"), ("LIT MEDxy m", "MEDxy m"),
-	("OURS stable %", "stable %"), ("OURS err °", "err °"), ("OURS steady °", "steady °")))
+	("OURS trk-stbl %", "trk-stbl %"), ("OURS err °", "err °"), ("OURS steady °", "steady °")))
 
 
 def _track_key(label: str) -> str:
@@ -984,8 +987,7 @@ def main_track(a):
 		"MEDxy over the episodes that did NOT track-fail (– = no successful episode at that T, e.g. succ 0.0 %)")
 	print("OURS (strict): err° / steady° = geodesic attitude error incl. heading vs the teacher's tracking law, EVERY episode "
 		"(whole episode / hold window). No paper we compare with reports this.")
-	print("OURS stable % = 100 − att-fail %, att-fail = sim diverged OR that episode's mean err° > 5° (the all-in rule), "
-		"floored (one fail never prints 100.00); ? = cached before the column (track.py backfill)")
+	print(TRK_STBL_NOTE + "; ? = cached before the column (track.py backfill)")
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
 	for lab, v in TRACK_LITERATURE:
 		print(f"  {lab}: {v}")

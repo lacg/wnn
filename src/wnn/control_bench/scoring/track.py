@@ -40,15 +40,20 @@ flight is unchanged — obs, law and crash are reference-free; only err / steady
 cache name and run_track_att_ref in the cache, so a led parent is read under now beside a now arm (and the now arm under
 led). Row B (mpcofB) reads led (CTRL-140, 08/12: the probe now reports err / steady per row, gated on row A == mpcofA).
 
-OURS stable % per T (Luiz 11/12/2026): att_fail = the episodes the Rust scorer itself marks NOT stable — sim diverged OR
-the whole-episode mean attitude error (the same `err` above: geodesic incl. heading vs the G5 tracking law) > 5°
-(cpu_score.rs / dagger_train.rs `ep_stable`, the all-in OURS strict rule). Aggregation only: each unit's stable_rate
-(WNN / MLP: ControllerMetrics.stable_rate; rivals: teacher_metrics' stable_rate; row B: the probe's per-unit count)
-× its episode count, summed over units; stable_pct = floored (allin.floor_pct: one fail never prints 100.00). A cache
-written before has neither key (the table prints '?'); `backfill` re-scores a cached row, gates every existing field
-equal (wall_s / abi / gate excepted) and appends att_fail / stable_pct / att_fail_abi — existing values untouched.
+OURS trk-stbl % per T (frozen by Luiz 11/12/2026 ~16:20 EST, Plane CTRL-114): trk_fail = the episodes that diverged OR
+whose whole-episode mean attitude error (the same `err` above: geodesic incl. heading vs the G5 tracking law) exceeds
+bar(T) = 5° + c_pt(T), c_pt = the err a PERFECT tracker is charged on the led reference (cargo
+ctrl117_perfect_tracker_structural_penalty): TRK_BAR_DEG = 5.25 / 8.63 / 17.14° at T = 15 / 5.5 / 3.5 s. Never the hold's
+5° fields (allin stable / att-fail): the cache keys are trk_fail / trk_stable_pct / bar_deg. No Rust change:
+  WNN / MLP  each episode's mean err from the scorer's ABI-59 export on the SAME call (capture.SinkCall; diverged = SENT)
+  rivals     score_classical_baseline's own per-episode verdict with stable_deg = bar(T) (HoldoutDraw.stable_deg; it
+             feeds ep_stable only) — the unit's stable_rate × its episodes
+  row B      the cargo probe on a fixture whose stable_deg = bar(T), its per-unit count printed as trk_fail
+trk_stable_pct = floored (allin.floor_pct: one fail never prints 100.00). A T without a frozen bar gets no trk keys. A
+cache written before has none (the table prints '?'); `backfill` re-scores a cached row, gates every existing field
+equal (wall_s / abi / gate excepted) and appends trk_fail / trk_stable_pct / bar_deg / trk_fail_abi.
 
-  python -m wnn.control_bench.scoring.track backfill <controller> [--T ...] [--cell all]   add att_fail to cached rows
+  python -m wnn.control_bench.scoring.track backfill <controller> [--T ...] [--cell all]   add trk_fail to cached rows
 """
 import argparse
 import dataclasses as dc
@@ -69,6 +74,13 @@ from wnn.control_bench.scoring.published import UNITS, load_published, load_run,
 
 RAMP_S, LEAD_S, CRASH_M, TILT_DEG = 1.0, 0.15, 1.0, 40.0
 RIVAL_IDS = ("mpcofB", "mpcofA", "pid", "lqi")
+# Frozen 11/12/2026 (Luiz, CTRL-114): the track-stable bar per TEST period, 5° + the perfect tracker's led-reference cost.
+TRK_BAR_DEG = {15.0: 5.25, 5.5: 8.63, 3.5: 17.14}
+
+
+def trk_bar_deg(t):
+	"""bar(T) in degrees, or None for a period without a frozen bar (no trk keys are then written)."""
+	return TRK_BAR_DEG.get(float(t))
 
 
 def smoke_units():
@@ -142,25 +154,36 @@ def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, a
 		finally:
 			call.restore()
 		units.append(_unit_sink(call, unit, pc.a.test_episodes, steps))
-		metrics.append((m.mean_attitude_error_deg, m.mean_steady_error_deg, att_fails(m.stable_rate, units[-1])))
+		metrics.append((m.mean_attitude_error_deg, m.mean_steady_error_deg, trk_fails_from_errs(call.ep_errs, trk_bar_deg(t))))
 		if tracer is not None:
 			tracer.take(unit, call.rows, units[-1])
 	return units, metrics, prov
 
 
-def att_fails(stable_rate, sink) -> int:
-	"""OURS strict, one unit: the episodes the Rust scorer marked NOT stable (diverged OR mean attitude err > 5°), from
-	its own stable_rate (= n_stable / n, exact) and the unit's episode count (the 7-float tracking sink)."""
+def trk_fails_from_errs(ep_errs, bar):
+	"""One WNN unit (one controller): the episodes that diverged (SENT) OR whose mean err > bar; None without a bar."""
+	from wnn.control_bench.scoring.capture import SENT
+	if bar is None:
+		return None
+	if len(ep_errs) != 1:
+		sys.exit(f"TRACK GATE FAIL: {len(ep_errs)} controllers' episode errs in the track call, expected 1")
+	return sum(1 for e in ep_errs[0] if e >= SENT or e > bar)
+
+
+def trk_fails_from_rate(stable_rate, sink, bar):
+	"""One rival unit: its scorer's own verdict at stable_deg = bar (diverged OR mean err > bar), as rate × the unit's
+	episode count (the 7-float tracking sink); None without a bar."""
 	from wnn.control.tracking import SINK
-	n = len(sink) // SINK
-	return int(round((1.0 - float(stable_rate)) * n))
+	if bar is None:
+		return None
+	return int(round((1.0 - float(stable_rate)) * (len(sink) // SINK)))
 
 
-def stable_fields(att_fail, episodes) -> dict:
-	"""The two cache keys of the OURS stable % column; {} when the source carries no count (an old probe build)."""
-	if att_fail is None:
+def trk_fields(trk_fail, episodes, bar) -> dict:
+	"""The OURS trk-stbl % cache keys; {} when there is no count (no frozen bar, or an old probe build)."""
+	if trk_fail is None or bar is None:
 		return {}
-	return dict(att_fail=int(att_fail), stable_pct=floor_pct(int(att_fail), int(episodes)))
+	return dict(trk_fail=int(trk_fail), trk_stable_pct=floor_pct(int(trk_fail), int(episodes)), bar_deg=float(bar))
 
 
 def _unit_sink(call, unit, episodes, steps):
@@ -183,22 +206,31 @@ def score_rival(k, cell, t, laps, ai="off", att="led"):
 	for unit in scored_units():
 		call = SinkCall("score_classical_baseline", cell, "rival")
 		try:
-			draw = CB.HoldoutDraw(seed=unit, episodes=pool_episodes(a, cell), steps=steps, eval_folds=a.num_eval_folds)
+			draw = CB.HoldoutDraw(seed=unit, episodes=pool_episodes(a, cell), steps=steps, eval_folds=a.num_eval_folds,
+			                      stable_deg=_rival_stable_deg(t))
 			r = CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label)
 		finally:
 			call.restore()
 		units.append(_unit_sink(call, unit, a.test_episodes, steps))
-		metrics.append((r["mean_attitude_error_deg"], r["mean_steady_error_deg"], att_fails(r["stable_rate"], units[-1])))
+		metrics.append((r["mean_attitude_error_deg"], r["mean_steady_error_deg"], trk_fails_from_rate(r["stable_rate"], units[-1], trk_bar_deg(t))))
 	return None, units, metrics, None   # prov: rivals fly their own law (no clamp override)
+
+
+def _rival_stable_deg(t) -> float:
+	"""The rival scorer's per-episode stable threshold on the track read: bar(T) (it feeds ep_stable only — err, steady and
+	the sink are threshold-free; the backfill reproduction gate re-checks that); the class default without a bar."""
+	from wnn.control import classical_baseline as CB
+	bar = trk_bar_deg(t)
+	return CB.HoldoutDraw.stable_deg if bar is None else bar
 
 
 def rowb_fixture_dir(cell, t, ai="off"):
 	return os.path.join(data_dir(), "fixtures", f"{cell}_fig8_T{t:g}" + ("" if ai == "off" else f"_ai-{ai}"))
 
 
-def probe_rows(stdout) -> dict:
-	"""The cargo track probe's '[track] row' lines -> {row: fields}; err / steady (CTRL-140) and att_fail (OURS stable %,
-	11/12) only when the probe build prints them."""
+def probe_rows(stdout, bar=None) -> dict:
+	"""The cargo track probe's '[track] row' lines -> {row: fields}; err / steady (CTRL-140) and trk_fail (OURS trk-stbl
+	%, 11/12, counted on the fixture's stable_deg = bar) only when the probe build prints them."""
 	rx = re.compile(r"\[track\] row (\w+): succ ([\d.]+) RMSE3 ([\d.na]+) RMSExy ([\d.na]+) RMSExy_pooled ([\d.na]+)(?: MEDxy ([\d.na]+))? max ([\d.na]+) fails (\d+)/(\d+)")
 	rows = {m.group(1): dict(success_pct=float(m.group(2)), rmse3=float(m.group(3)), rmse_xy=float(m.group(4)),
 	                         rmse_xy_pooled=float(m.group(5)), med_xy=float(m.group(6) or "nan"), max3=float(m.group(7)),
@@ -207,9 +239,9 @@ def probe_rows(stdout) -> dict:
 	for m in re.finditer(r"\[track\] row (\w+): .*? fails \d+/\d+ err ([\d.]+) steady ([\d.]+)", stdout):
 		if m.group(1) in rows:
 			rows[m.group(1)].update(err=float(m.group(2)), steady=float(m.group(3)))
-	for m in re.finditer(r"\[track\] row (\w+): .*? att_fail (\d+)", stdout):   # OURS stable % (11/12)
+	for m in re.finditer(r"\[track\] row (\w+): .*? trk_fail (\d+)", stdout):   # OURS trk-stbl % (11/12)
 		if m.group(1) in rows:
-			rows[m.group(1)].update(stable_fields(int(m.group(2)), rows[m.group(1)]["episodes"]))
+			rows[m.group(1)].update(trk_fields(int(m.group(2)), rows[m.group(1)]["episodes"], bar))
 	return rows
 
 
@@ -228,7 +260,7 @@ def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
 	clear_traces(fix)
 	fl = C.floor_of(cell)
 	for unit in (int(u) for u in a.test_seeds):
-		f = unit_fields(a, ec, unit, fl)
+		f = {**unit_fields(a, ec, unit, fl), "stable_deg": _rival_stable_deg(t)}   # trk-stbl: the probe's verdict at bar(T)
 		lines = [F.line("unit_seed", unit)] + [F.line(kk, v) for kk, v in f.items()] + [F.line("track_fig8", [t, RAMP_S, LEAD_S, CRASH_M])]
 		lines += trace_lines(unit, trace_eps, trace_units)
 		open(os.path.join(fix, f"unit_{unit}.txt"), "w").write("\n".join(lines) + "\n")
@@ -237,7 +269,7 @@ def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
 	cmd = ["nice", "-n", "15", "cargo", "test", "--release", "-p", "ram_controller", "--lib", "--no-default-features",
 	       "rival_probe_tests::test_units_rival_rows_track", "--", "--ignored", "--nocapture", "--test-threads", "1"]
 	p = subprocess.run(cmd, cwd=str(P.accelerator), env=env, capture_output=True, text=True)
-	rows = probe_rows(p.stdout)
+	rows = probe_rows(p.stdout, trk_bar_deg(t))
 	if p.returncode != 0 or sorted(rows) != ["A", "B", "B88"]:
 		sys.exit(f"CTRL101 GATE FAIL: row-B tracking probe failed (rc {p.returncode}):\n{(p.stdout + p.stderr)[-3000:]}")
 	for r in rows.values():   # CTRL-110: the probe's `fails` IS the crashed count (CellSummary::crashes) = track-fail
@@ -250,10 +282,10 @@ def summary(k, tag, cell, t, units, metrics, laps):
 	from wnn.control.tracking import summarize_sink
 	pooled = [x for u in units for x in u]
 	s = summarize_sink(pooled)
-	errs, steadys, att = zip(*metrics)
+	errs, steadys, trk = zip(*metrics)
 	return dict(controller=k, tag=tag, experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps, units=len(units),
 	            **s, err=float(np.mean(errs)), steady=float(np.mean(steadys)), abi=int(__import__("ram_controller").ABI_VERSION),
-	            **stable_fields(sum(att), s["episodes"]))
+	            **trk_fields(None if None in trk else sum(trk), s["episodes"], trk_bar_deg(t)))
 
 
 def _resolve(k, cell, t, clamp, ai, att):
@@ -316,26 +348,27 @@ BACKFILL_FREE = ("wall_s", "abi", "gate")
 
 
 def backfill(k, cell, t, laps, clamp=None, ai="off", att=None):
-	"""OURS stable % on a row cached before it existed: re-score, require every existing field to reproduce exactly
-	(BACKFILL_FREE excepted; exit 2 otherwise, nothing written), then append att_fail / stable_pct / att_fail_abi. The
-	cache's existing keys and values stay byte-identical (json.dump of the same dict, new keys at the end)."""
+	"""OURS trk-stbl % on a row cached before it existed: re-score, require every existing field to reproduce exactly
+	(BACKFILL_FREE excepted; exit 2 otherwise, nothing written), then append trk_fail / trk_stable_pct / bar_deg /
+	trk_fail_abi. The cache's existing keys and values stay byte-identical (json.dump of the same dict, new keys at the
+	end). Prints no trk value (freeze discipline: values first appear in the table)."""
 	att, own, out = _resolve(k, cell, t, clamp, ai, att)
 	if not os.path.exists(out):
 		print(f"[track] backfill {k} T={t:g}: no cache {os.path.basename(out)} (score it instead)", flush=True)
 		return
 	old = json.load(open(out))
-	if "att_fail" in old:
-		print(f"[track] backfill {k} T={t:g}: already has att_fail {old['att_fail']}", flush=True)
+	if "trk_fail" in old:
+		print(f"[track] backfill {k} T={t:g}: already has trk_fail", flush=True)
 		return
 	new = json.loads(json.dumps(compute(k, cell, t, laps, clamp, ai, att, own)))   # the cache's own float round-trip
 	diff = reproduce_diff(old, new)
 	if diff:
 		print(f"TRACK BACKFILL GATE FAIL: {k} T={t:g} does not reproduce {os.path.basename(out)}: {diff}", file=sys.stderr)
 		sys.exit(2)
-	if "att_fail" not in new:
-		sys.exit(f"[track] backfill {k} T={t:g}: the scorer returned no att_fail (row B: the probe build predates it)")
-	_write(out, {**old, **stable_fields(new["att_fail"], old["episodes"]), "att_fail_abi": new["abi"]})
-	print(f"[track] backfill {k} T={t:g}: att_fail {new['att_fail']}/{old['episodes']} stable {new['stable_pct']:.2f}", flush=True)
+	if "trk_fail" not in new:
+		sys.exit(f"[track] backfill {k} T={t:g}: no trk_fail (no frozen bar at this T, or row B's probe build predates it)")
+	_write(out, {**old, **trk_fields(new["trk_fail"], old["episodes"], new["bar_deg"]), "trk_fail_abi": new["abi"]})
+	print(f"[track] backfill {k} T={t:g}: trk fields added (existing fields reproduced)", flush=True)
 
 
 def reproduce_diff(old, new, path="") -> list:
@@ -388,8 +421,8 @@ def _gate_row_a(cell, t, a_row, ai="off"):
 		if r.get("track_att_ref", "led") != "led" or abs(r["err"] - a_row["err"]) > 1e-3 or abs(r["steady"] - a_row["steady"]) > 1e-3:
 			sys.exit(f"CTRL140 GATE FAIL: probe row A err/steady {a_row['err']:.4f}/{a_row['steady']:.4f} != track.py mpcofA "
 			         f"{r['err']:.4f}/{r['steady']:.4f}")
-		if "att_fail" in a_row and "att_fail" in r and a_row["att_fail"] != r["att_fail"]:
-			sys.exit(f"TRACK STABLE GATE FAIL: probe row A att_fail {a_row['att_fail']} != track.py mpcofA {r['att_fail']}")
+		if "trk_fail" in a_row and "trk_fail" in r and a_row["trk_fail"] != r["trk_fail"]:
+			sys.exit("TRACK STABLE GATE FAIL: probe row A trk_fail != track.py mpcofA trk_fail")
 		return "row-A gate ok (incl. err/steady)"
 	return "row-A gate ok"
 

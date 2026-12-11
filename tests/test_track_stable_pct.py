@@ -1,12 +1,14 @@
-"""OURS stable % per T on the figure-8 track read (Luiz 11/12/2026).
+"""OURS trk-stbl % per T on the figure-8 track read (bar frozen by Luiz 11/12/2026 ~16:20 EST, Plane CTRL-114).
 
-att_fail = the episodes the Rust scorer marks NOT stable (sim diverged OR whole-episode mean attitude err > 5° vs the
-G5 tracking law), aggregated from each unit's stable_rate; stable % = 100 − att-fail %, floored.
+trk_fail = the episodes that diverged OR whose whole-episode mean attitude err > bar(T) = 5° + the perfect tracker's
+led-reference cost (5.25 / 8.63 / 17.14° at T = 15 / 5.5 / 3.5 s); trk-stbl % = 100 − trk-fail %, floored.
 
-Fast tests (always): the aggregation, the floor, the backfill reproduction gate, the table's '?' for pre-column caches.
-Recount tests (WNN_TRACK_RECOUNT=1, one TEST unit, nice it): the count equals an independent recount from the scorer's
-per-episode export (WNN: the ABI-59 episode-tail sink, diverged = sentinel; rival: score_classical_baseline episode_out).
+Fast tests (always): bar table, counting, floor, the backfill reproduction gate, the table's '?' for pre-column caches.
+Recount tests (WNN_TRACK_RECOUNT=1, one TEST unit, nice it): WNN — the per-episode err export reproduces the Rust
+scorer's OWN 5° verdict (row stable_rate), and trk_fail equals the recount against bar(T); rival — trk_fail equals the
+scorer's per-episode verdict (episode_out) at stable_deg = bar(T). Freeze discipline: no test prints a trk value.
 """
+import json
 import os
 import sys
 from pathlib import Path
@@ -18,7 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))   # THIS checkout's wnn package (never the
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from wnn.control_bench.scoring import track as TK  # noqa: E402
-from wnn.control_bench.scoring.capture import N_MET, SENT, SinkCall  # noqa: E402
+from wnn.control_bench.scoring.capture import SENT, SinkCall  # noqa: E402
 from wnn.control.tracking import SINK  # noqa: E402
 import ctrl_seed_table as T  # noqa: E402
 
@@ -34,26 +36,40 @@ def test_imports_this_checkout():
 	assert Path(TK.__file__).resolve().is_relative_to(ROOT), TK.__file__
 
 
-def test_att_fails_from_stable_rate():
-	assert TK.att_fails(1.0, _sink(100)) == 0
-	assert TK.att_fails(0.97, _sink(100)) == 3
-	assert TK.att_fails(0.0, _sink(100)) == 100
-	assert TK.att_fails(1 - 1 / 3, _sink(3)) == 1   # rate × n back to the exact integer
+def test_frozen_bar():
+	assert (TK.trk_bar_deg(15), TK.trk_bar_deg(5.5), TK.trk_bar_deg(3.5)) == (5.25, 8.63, 17.14)
+	assert TK.trk_bar_deg(7.0) is None
 
 
-def test_stable_fields_floor():
-	assert TK.stable_fields(None, 3500) == {}
-	assert TK.stable_fields(0, 3500) == dict(att_fail=0, stable_pct=100.0)
-	assert TK.stable_fields(1, 3500) == dict(att_fail=1, stable_pct=99.97)   # one fail never prints 100.00
-	assert TK.stable_fields(3500, 3500)["stable_pct"] == 0.0
+def test_trk_fails_from_errs():
+	errs = [[1.0, 5.25, 5.26, SENT, 0.5]]
+	assert TK.trk_fails_from_errs(errs, 5.25) == 2   # > bar (not >=) and the diverged sentinel
+	assert TK.trk_fails_from_errs(errs, 17.14) == 1
+	assert TK.trk_fails_from_errs(errs, None) is None
+	with pytest.raises(SystemExit):
+		TK.trk_fails_from_errs([[1.0], [2.0]], 5.25)
 
 
-def test_summary_sums_units(monkeypatch):
-	import ram_controller  # noqa: F401  (summary stamps the wheel ABI)
+def test_trk_fails_from_rate():
+	assert TK.trk_fails_from_rate(1.0, _sink(100), 8.63) == 0
+	assert TK.trk_fails_from_rate(0.97, _sink(100), 8.63) == 3
+	assert TK.trk_fails_from_rate(1 - 1 / 3, _sink(3), 8.63) == 1   # rate × n back to the exact integer
+	assert TK.trk_fails_from_rate(0.5, _sink(100), None) is None
+
+
+def test_trk_fields_floor():
+	assert TK.trk_fields(None, 3500, 5.25) == {} and TK.trk_fields(3, 3500, None) == {}
+	assert TK.trk_fields(0, 3500, 5.25) == dict(trk_fail=0, trk_stable_pct=100.0, bar_deg=5.25)
+	assert TK.trk_fields(1, 3500, 5.25)["trk_stable_pct"] == 99.97   # one fail never prints 100.00
+
+
+def test_summary_sums_units():
 	units = [_sink(2), _sink(2)]
 	s = TK.summary("k", "tag", "all", 3.5, units, [(1.0, 2.0, 1), (3.0, 4.0, 2)], 4.0)
-	assert (s["att_fail"], s["episodes"], s["stable_pct"]) == (3, 4, 25.0)
+	assert (s["trk_fail"], s["episodes"], s["trk_stable_pct"], s["bar_deg"]) == (3, 4, 25.0, 17.14)
 	assert (s["err"], s["steady"]) == (2.0, 3.0)
+	assert "att_fail" not in s and "stable_pct" not in s   # never the hold's 5° keys
+	assert "trk_fail" not in TK.summary("k", "tag", "all", 7.0, units, [(1.0, 2.0, None), (3.0, 4.0, None)], 4.0)
 
 
 def test_reproduce_diff():
@@ -66,63 +82,61 @@ def test_reproduce_diff():
 
 
 def test_backfill_keeps_existing_bytes(tmp_path, monkeypatch):
-	import json
 	out = tmp_path / "k.json"
 	old = dict(controller="k", episodes=3500, fails=12, err=1.25, wall_s=3.0, abi=86)
 	out.write_text(json.dumps(old, indent=1))
 	before = out.read_text()
 	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
-	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, wall_s=None, abi=89, att_fail=7, stable_pct=99.8))
+	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, wall_s=None, abi=89, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14))
 	TK.backfill("k", "all", 3.5, 4.0)
 	after = out.read_text()
 	assert after.startswith(before[:-2])   # every existing key / value byte-identical, new keys appended
 	d = json.loads(after)
-	assert (d["att_fail"], d["stable_pct"], d["att_fail_abi"], d["abi"]) == (7, 99.8, 89, 86)
+	assert (d["trk_fail"], d["trk_stable_pct"], d["bar_deg"], d["trk_fail_abi"], d["abi"]) == (7, 99.8, 17.14, 89, 86)
 
 
 def test_backfill_refuses_a_non_reproduction(tmp_path, monkeypatch):
-	import json
 	out = tmp_path / "k.json"
 	out.write_text(json.dumps(dict(episodes=3500, err=1.25)))
 	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
-	monkeypatch.setattr(TK, "compute", lambda *a: dict(episodes=3500, err=1.26, abi=89, att_fail=7, stable_pct=99.8))
+	monkeypatch.setattr(TK, "compute", lambda *a: dict(episodes=3500, err=1.26, abi=89, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14))
 	with pytest.raises(SystemExit):
 		TK.backfill("k", "all", 3.5, 4.0)
-	assert "att_fail" not in json.loads(out.read_text())
+	assert "trk_fail" not in json.loads(out.read_text())
 
 
 def test_table_column_old_and_new_cache():
-	i = T.TRACK_COLS.index("stable %")
+	i = T.TRACK_COLS.index("trk-stbl %")
 	assert T.TRACK_COLS[i + 1] == "err °"   # added beside err, never replacing it
 	assert T._track_cells(dict(episodes=3500, err=1.0))[i] == "?"
-	assert T._track_cells(dict(episodes=3500, att_fail=1))[i] == "99.97"
-	assert T._track_cells(dict(episodes=3500, att_fail=0))[i] == "100.00"
+	assert T._track_cells(dict(episodes=3500, att_fail=1))[i] == "?"   # a hold-style 5° key is never read as trk
+	assert T._track_cells(dict(episodes=3500, trk_fail=1))[i] == "99.97"
+	assert T._track_cells(dict(episodes=3500, trk_fail=0))[i] == "100.00"
+	assert "5.25 / 8.63 / 17.14°" in T.TRK_STBL_NOTE and "hold stable % uses 5°" in T.TRK_STBL_NOTE
 
 
 def test_table_mean_row_pools_and_unknown():
-	i = 1 + T.TRACK_COLS.index("stable %")
-	both = {1: dict(episodes=3500, att_fail=10), 2: dict(episodes=3500, att_fail=20)}
+	i = 1 + T.TRACK_COLS.index("trk-stbl %")
+	both = {1: dict(episodes=3500, trk_fail=10), 2: dict(episodes=3500, trk_fail=20)}
 	assert T._track_mean_row("x", both, [1, 2])[i] == "%.2f" % T.stable_pct(15, 3500, 2)
-	part = {1: dict(episodes=3500, att_fail=10), 2: dict(episodes=3500)}
+	part = {1: dict(episodes=3500, trk_fail=10), 2: dict(episodes=3500)}
 	assert T._track_mean_row("x", part, [1, 2])[i] == "?"   # one seed without the column: unknown, never partial
 
 
 class RecountCall(SinkCall):
-	"""SinkCall + the scorer's per-episode export on the SAME flown call (measurement only, pinned in Rust): the WNN
-	call's ABI-59 episode-tail sink (a diverged episode = SENT), the rival's episode_out [err deg, stable]."""
+	"""SinkCall that keeps the full WNN rows (stable_rate = row[2], the scorer's own 5° verdict) and, on the rival
+	scorer, arms episode_out (per episode [mean err deg, stable at the call's stable_deg]); measurement only."""
 	last = None
 
-	def __call__(self, *aa, **kk):
-		if self.cap.floor is not None:
-			aa, kk = self.cap._select(aa, kk)
-		self.cap.calls.append((aa, kk))
-		self.sink, RecountCall.last = [], self
-		if self.cap.name == "score_classical_baseline":
-			self.ep = []
-			return self.cap.real(*aa, **{**kk, "track_out": self.sink, "episode_out": self.ep})
-		rows = self.cap.real(*aa, **{**kk, "track_out": self.sink, "episode_errs": True, "tail_diverged_err_deg": SENT})
-		self.ep = list(rows[0][N_MET + 1:N_MET + 1 + int(rows[0][N_MET])])
-		return [list(r[:N_MET]) for r in rows]
+	def sinks(self) -> dict:
+		RecountCall.last, self.pairs = self, []
+		if self._wnn():
+			return super().sinks()
+		return {**super().sinks(), "episode_out": self.pairs}
+
+	def _rows(self, out):
+		self.full = out
+		return super()._rows(out)
 
 
 @pytest.mark.skipif(not RECOUNT, reason="WNN_TRACK_RECOUNT=1 flies one TEST unit")
@@ -132,28 +146,26 @@ def test_wnn_recount_one_unit(monkeypatch, t):
 	monkeypatch.setattr(TK, "SinkCall", RecountCall)
 	pc = TK.load_published(CACHED_WNN)
 	units, metrics, _ = TK.score_pc(pc, "all", t, 4.0, TK.UNITS[:1])
-	ep = RecountCall.last.ep
-	assert len(ep) == len(units[0]) // SINK == 100
-	recount = sum(1 for e in ep if e >= SENT or e > 5.0)
-	print(f"[recount] {CACHED_WNN} u{TK.UNITS[0]} T={t:g}: att_fail {metrics[0][2]} recount {recount} "
-	      f"diverged {sum(1 for e in ep if e >= SENT)}")
-	assert metrics[0][2] == recount
+	call = RecountCall.last
+	ep, n = call.ep_errs[0], len(units[0]) // SINK
+	assert len(ep) == n == 100
+	at5 = sum(1 for e in ep if e >= SENT or e > 5.0)
+	assert at5 == round((1.0 - call.full[0][2]) * n)   # the export reproduces the Rust scorer's own 5° verdict
+	assert metrics[0][2] == sum(1 for e in ep if e >= SENT or e > TK.trk_bar_deg(t)) <= at5
 
 
 @pytest.mark.skipif(not RECOUNT, reason="WNN_TRACK_RECOUNT=1 flies one TEST unit")
-@pytest.mark.parametrize("t", (15.0, 5.5))
+@pytest.mark.parametrize("t", (15.0, 5.5, 3.5))
 def test_rival_recount_one_unit(monkeypatch, t):
 	monkeypatch.setenv("ALLIN_POS_SENSOR", "mocap")
 	monkeypatch.setenv("TRACK_UNITS", "1")
 	monkeypatch.setattr(TK, "SinkCall", RecountCall)
 	_, units, metrics, _ = TK.score_rival("pid", "all", t, 4.0)
-	flat = RecountCall.last.ep   # two floats per episode, flat: [err deg, stable]
+	flat = RecountCall.last.pairs   # two floats per episode, flat: [err deg, stable at bar(T)]
 	ep = list(zip(flat[0::2], flat[1::2]))
 	assert len(ep) == len(units[0]) // SINK
-	recount = sum(1 for _, st in ep if st == 0.0)
-	assert all(st == 0.0 for e, st in ep if e > 5.0)   # the flag carries the > 5° rule
-	print(f"[recount] pid u{TK.UNITS[0]} T={t:g}: att_fail {metrics[0][2]} recount {recount}")
-	assert metrics[0][2] == recount
+	assert all(st == 0.0 for e, st in ep if e > TK.trk_bar_deg(t))   # the flag carries the bar(T) rule
+	assert metrics[0][2] == sum(1 for _, st in ep if st == 0.0)
 
 
 OLD_PROBE = ("[track] row B88: succ 99.3 RMSE3 0.1500 RMSExy 0.1290 RMSExy_pooled 0.1300 MEDxy 0.1110 max 0.4000 "
@@ -161,8 +173,8 @@ OLD_PROBE = ("[track] row B88: succ 99.3 RMSE3 0.1500 RMSExy 0.1290 RMSExy_poole
 
 
 def test_probe_rows_old_and_new_build():
-	old = TK.probe_rows(OLD_PROBE)["B88"]
-	assert "att_fail" not in old and (old["err"], old["steady"], old["fails"]) == (9.587, 9.148, 26)
-	new = TK.probe_rows(OLD_PROBE + " att_fail 3412")["B88"]
-	assert {k: v for k, v in new.items() if k not in ("att_fail", "stable_pct")} == old   # flag-free fields identical
-	assert (new["att_fail"], new["stable_pct"]) == (3412, TK.floor_pct(3412, 3500))
+	old = TK.probe_rows(OLD_PROBE, 17.14)["B88"]
+	assert "trk_fail" not in old and (old["err"], old["steady"], old["fails"]) == (9.587, 9.148, 26)
+	new = TK.probe_rows(OLD_PROBE + " trk_fail 12", 17.14)["B88"]
+	assert {k: v for k, v in new.items() if k not in ("trk_fail", "trk_stable_pct", "bar_deg")} == old   # flag-free identical
+	assert (new["trk_fail"], new["trk_stable_pct"], new["bar_deg"]) == (12, TK.floor_pct(12, 3500), 17.14)

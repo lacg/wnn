@@ -851,8 +851,9 @@ fn test_units_rival_rows_track()
 	{
 		// CTRL-140 (Luiz 08/12): each unit's err° / steady° (the G5 tracking-law reference, the score_classical_baseline
 		// row the Python rival scorer averages over units) ride along with the position sink.
-		// OURS stable % (Luiz 11/12): + each unit's NOT-stable count = (1 − the row's stable rate) × the unit's episodes
-		// (the scorer's own ep_stable: diverged OR mean attitude err > 5°), summed below — the Python rows' att_fail.
+		// OURS trk-stbl % (Luiz 11/12, CTRL-114): + each unit's NOT-stable count = (1 − the row's stable rate) × the unit's
+		// episodes (the scorer's own ep_stable at the fixture's stable_deg, which track.py writes as bar(T): diverged OR
+		// mean attitude err > bar), summed below — the Python rows' trk_fail.
 		let per: Vec<(Vec<f64>, f64, f64, usize)> = {
 			use rayon::prelude::*;
 			units
@@ -869,20 +870,20 @@ fn test_units_rival_rows_track()
 					let r = u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s), None, tr.as_mut());
 					u.write_trace(row, tr);
 					let n = s.len() / crate::ref_table::TRACK_SINK;
-					let att_fail = ((1.0 - r.0) * n as f64).round() as usize;
-					(s, r.1, r.2, att_fail)
+					let trk_fail = ((1.0 - r.0) * n as f64).round() as usize;
+					(s, r.1, r.2, trk_fail)
 				})
 				.collect()
 		};
 		let sinks: Vec<&Vec<f64>> = per.iter().map(|(s, ..)| s).collect();
 		let err = mean(per.iter().map(|(_, e, ..)| *e));
 		let steady = mean(per.iter().map(|(_, _, d, _)| *d));
-		let att_fail: usize = per.iter().map(|(.., f)| *f).sum();
+		let trk_fail: usize = per.iter().map(|(.., f)| *f).sum();
 		let eps: Vec<crate::ref_table::TrackEpisode> = sinks.iter().flat_map(|s| s.chunks(crate::ref_table::TRACK_SINK).map(track_episode_of)).collect();
 		let c = crate::ctrl101_track_probe::CellSummary::of(&eps);
 		println!(
-			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6} att_fail {}",
-			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes, err, steady, att_fail
+			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6} trk_fail {}",
+			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes, err, steady, trk_fail
 		);
 	}
 }
