@@ -39,6 +39,16 @@ the cache name is unchanged: the run id already carries it); --track-att-ref set
 flight is unchanged — obs, law and crash are reference-free; only err / steady move), recorded as '+att-<ref>' in the
 cache name and run_track_att_ref in the cache, so a led parent is read under now beside a now arm (and the now arm under
 led). Row B (mpcofB) reads led (CTRL-140, 08/12: the probe now reports err / steady per row, gated on row A == mpcofA).
+
+OURS stable % per T (Luiz 11/12/2026): att_fail = the episodes the Rust scorer itself marks NOT stable — sim diverged OR
+the whole-episode mean attitude error (the same `err` above: geodesic incl. heading vs the G5 tracking law) > 5°
+(cpu_score.rs / dagger_train.rs `ep_stable`, the all-in OURS strict rule). Aggregation only: each unit's stable_rate
+(WNN / MLP: ControllerMetrics.stable_rate; rivals: teacher_metrics' stable_rate; row B: the probe's per-unit count)
+× its episode count, summed over units; stable_pct = floored (allin.floor_pct: one fail never prints 100.00). A cache
+written before has neither key (the table prints '?'); `backfill` re-scores a cached row, gates every existing field
+equal (wall_s / abi / gate excepted) and appends att_fail / stable_pct / att_fail_abi — existing values untouched.
+
+  python -m wnn.control_bench.scoring.track backfill <controller> [--T ...] [--cell all]   add att_fail to cached rows
 """
 import argparse
 import dataclasses as dc
@@ -53,6 +63,7 @@ from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import stress_cells as C
+from wnn.control_bench.scoring.allin import floor_pct
 from wnn.control_bench.scoring.capture import SinkCall, TraceCall
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, pool_episodes, unit_evaluator
 
@@ -131,10 +142,25 @@ def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, a
 		finally:
 			call.restore()
 		units.append(_unit_sink(call, unit, pc.a.test_episodes, steps))
-		metrics.append((m.mean_attitude_error_deg, m.mean_steady_error_deg))
+		metrics.append((m.mean_attitude_error_deg, m.mean_steady_error_deg, att_fails(m.stable_rate, units[-1])))
 		if tracer is not None:
 			tracer.take(unit, call.rows, units[-1])
 	return units, metrics, prov
+
+
+def att_fails(stable_rate, sink) -> int:
+	"""OURS strict, one unit: the episodes the Rust scorer marked NOT stable (diverged OR mean attitude err > 5°), from
+	its own stable_rate (= n_stable / n, exact) and the unit's episode count (the 7-float tracking sink)."""
+	from wnn.control.tracking import SINK
+	n = len(sink) // SINK
+	return int(round((1.0 - float(stable_rate)) * n))
+
+
+def stable_fields(att_fail, episodes) -> dict:
+	"""The two cache keys of the OURS stable % column; {} when the source carries no count (an old probe build)."""
+	if att_fail is None:
+		return {}
+	return dict(att_fail=int(att_fail), stable_pct=floor_pct(int(att_fail), int(episodes)))
 
 
 def _unit_sink(call, unit, episodes, steps):
@@ -162,12 +188,29 @@ def score_rival(k, cell, t, laps, ai="off", att="led"):
 		finally:
 			call.restore()
 		units.append(_unit_sink(call, unit, a.test_episodes, steps))
-		metrics.append((r["mean_attitude_error_deg"], r["mean_steady_error_deg"]))
+		metrics.append((r["mean_attitude_error_deg"], r["mean_steady_error_deg"], att_fails(r["stable_rate"], units[-1])))
 	return None, units, metrics, None   # prov: rivals fly their own law (no clamp override)
 
 
 def rowb_fixture_dir(cell, t, ai="off"):
 	return os.path.join(data_dir(), "fixtures", f"{cell}_fig8_T{t:g}" + ("" if ai == "off" else f"_ai-{ai}"))
+
+
+def probe_rows(stdout) -> dict:
+	"""The cargo track probe's '[track] row' lines -> {row: fields}; err / steady (CTRL-140) and att_fail (OURS stable %,
+	11/12) only when the probe build prints them."""
+	rx = re.compile(r"\[track\] row (\w+): succ ([\d.]+) RMSE3 ([\d.na]+) RMSExy ([\d.na]+) RMSExy_pooled ([\d.na]+)(?: MEDxy ([\d.na]+))? max ([\d.na]+) fails (\d+)/(\d+)")
+	rows = {m.group(1): dict(success_pct=float(m.group(2)), rmse3=float(m.group(3)), rmse_xy=float(m.group(4)),
+	                         rmse_xy_pooled=float(m.group(5)), med_xy=float(m.group(6) or "nan"), max3=float(m.group(7)),
+	                         fails=int(m.group(8)), episodes=int(m.group(9))) for m in rx.finditer(stdout)}
+	# CTRL-140 (Luiz 08/12): err° / steady° per row (G5 tracking-law reference, mean over units); gated on row A below
+	for m in re.finditer(r"\[track\] row (\w+): .*? fails \d+/\d+ err ([\d.]+) steady ([\d.]+)", stdout):
+		if m.group(1) in rows:
+			rows[m.group(1)].update(err=float(m.group(2)), steady=float(m.group(3)))
+	for m in re.finditer(r"\[track\] row (\w+): .*? att_fail (\d+)", stdout):   # OURS stable % (11/12)
+		if m.group(1) in rows:
+			rows[m.group(1)].update(stable_fields(int(m.group(2)), rows[m.group(1)]["episodes"]))
+	return rows
 
 
 def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
@@ -194,14 +237,7 @@ def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
 	cmd = ["nice", "-n", "15", "cargo", "test", "--release", "-p", "ram_controller", "--lib", "--no-default-features",
 	       "rival_probe_tests::test_units_rival_rows_track", "--", "--ignored", "--nocapture", "--test-threads", "1"]
 	p = subprocess.run(cmd, cwd=str(P.accelerator), env=env, capture_output=True, text=True)
-	rx = re.compile(r"\[track\] row (\w+): succ ([\d.]+) RMSE3 ([\d.na]+) RMSExy ([\d.na]+) RMSExy_pooled ([\d.na]+)(?: MEDxy ([\d.na]+))? max ([\d.na]+) fails (\d+)/(\d+)")
-	rows = {m.group(1): dict(success_pct=float(m.group(2)), rmse3=float(m.group(3)), rmse_xy=float(m.group(4)),
-	                         rmse_xy_pooled=float(m.group(5)), med_xy=float(m.group(6) or "nan"), max3=float(m.group(7)),
-	                         fails=int(m.group(8)), episodes=int(m.group(9))) for m in rx.finditer(p.stdout)}
-	# CTRL-140 (Luiz 08/12): err° / steady° per row (G5 tracking-law reference, mean over units); gated on row A below
-	for m in re.finditer(r"\[track\] row (\w+): .*? fails \d+/\d+ err ([\d.]+) steady ([\d.]+)", p.stdout):
-		if m.group(1) in rows:
-			rows[m.group(1)].update(err=float(m.group(2)), steady=float(m.group(3)))
+	rows = probe_rows(p.stdout)
 	if p.returncode != 0 or sorted(rows) != ["A", "B", "B88"]:
 		sys.exit(f"CTRL101 GATE FAIL: row-B tracking probe failed (rc {p.returncode}):\n{(p.stdout + p.stderr)[-3000:]}")
 	for r in rows.values():   # CTRL-110: the probe's `fails` IS the crashed count (CellSummary::crashes) = track-fail
@@ -214,23 +250,37 @@ def summary(k, tag, cell, t, units, metrics, laps):
 	from wnn.control.tracking import summarize_sink
 	pooled = [x for u in units for x in u]
 	s = summarize_sink(pooled)
-	errs, steadys = zip(*metrics)
+	errs, steadys, att = zip(*metrics)
 	return dict(controller=k, tag=tag, experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps, units=len(units),
-	            **s, err=float(np.mean(errs)), steady=float(np.mean(steadys)), abi=int(__import__("ram_controller").ABI_VERSION))
+	            **s, err=float(np.mean(errs)), steady=float(np.mean(steadys)), abi=int(__import__("ram_controller").ABI_VERSION),
+	            **stable_fields(sum(att), s["episodes"]))
 
 
-def score(k, cell, t, laps, clamp=None, ai="off", att=None):
+def _resolve(k, cell, t, clamp, ai, att):
+	"""(the read's G5 reference, the row's own, the cache path) after the flag checks score / backfill share."""
 	student = ids.is_wnn(k) or M.is_mlp(k)   # flies the paired spec's own tilt-reference law (WNN, or an MLP head on it)
 	if clamp is not None and not student:
 		sys.exit(f"--track-tilt-clamp-deg is a WNN (student tilt law) override; {k} already flies the {TILT_DEG:g}° clamp")
 	if ai != "off" and student:
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
 	att, own = _att_for(k, student, att)
-	out = base(k, cell, t, clamp, ai, att, own) + ".json"
+	return att, own, base(k, cell, t, clamp, ai, att, own) + ".json"
+
+
+def score(k, cell, t, laps, clamp=None, ai="off", att=None):
+	att, own, out = _resolve(k, cell, t, clamp, ai, att)
 	if os.path.exists(out):
 		_print_row(k, ai, cell, t, json.load(open(out)), " (cached)")
 		return
 	t0 = time.time()
+	s = compute(k, cell, t, laps, clamp, ai, att, own)
+	s["wall_s"] = round(time.time() - t0, 1)
+	_write(out, s)
+	_print_row(k, ai, cell, t, s, "")
+
+
+def compute(k, cell, t, laps, clamp, ai, att, own) -> dict:
+	"""One row's summary (no wall_s): the scorer call(s) + the provenance keys."""
 	if k == "mpcofB":
 		rows = score_rowb(cell, t, laps, ai)
 		s = dict(controller=k, tag=None, experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps, units=35,
@@ -253,10 +303,59 @@ def score(k, cell, t, laps, clamp=None, ai="off", att=None):
 		s["track_att_ref"] = att   # CTRL-117: absent = led (every ABI <= 84 cache)
 	if att != own:
 		s["track_att_ref"], s["run_track_att_ref"] = att, own   # CTRL-123: a yardstick override of a student row
-	s["wall_s"] = round(time.time() - t0, 1)
+	return s
+
+
+def _write(out, s):
 	json.dump(s, open(out + ".tmp", "w"), indent=1)
 	os.replace(out + ".tmp", out)
-	_print_row(k, ai, cell, t, s, "")
+
+
+# backfill: the keys a re-score may legitimately differ on (timing, the wheel it ran on, the row-A gate's status text).
+BACKFILL_FREE = ("wall_s", "abi", "gate")
+
+
+def backfill(k, cell, t, laps, clamp=None, ai="off", att=None):
+	"""OURS stable % on a row cached before it existed: re-score, require every existing field to reproduce exactly
+	(BACKFILL_FREE excepted; exit 2 otherwise, nothing written), then append att_fail / stable_pct / att_fail_abi. The
+	cache's existing keys and values stay byte-identical (json.dump of the same dict, new keys at the end)."""
+	att, own, out = _resolve(k, cell, t, clamp, ai, att)
+	if not os.path.exists(out):
+		print(f"[track] backfill {k} T={t:g}: no cache {os.path.basename(out)} (score it instead)", flush=True)
+		return
+	old = json.load(open(out))
+	if "att_fail" in old:
+		print(f"[track] backfill {k} T={t:g}: already has att_fail {old['att_fail']}", flush=True)
+		return
+	new = json.loads(json.dumps(compute(k, cell, t, laps, clamp, ai, att, own)))   # the cache's own float round-trip
+	diff = reproduce_diff(old, new)
+	if diff:
+		print(f"TRACK BACKFILL GATE FAIL: {k} T={t:g} does not reproduce {os.path.basename(out)}: {diff}", file=sys.stderr)
+		sys.exit(2)
+	if "att_fail" not in new:
+		sys.exit(f"[track] backfill {k} T={t:g}: the scorer returned no att_fail (row B: the probe build predates it)")
+	_write(out, {**old, **stable_fields(new["att_fail"], old["episodes"]), "att_fail_abi": new["abi"]})
+	print(f"[track] backfill {k} T={t:g}: att_fail {new['att_fail']}/{old['episodes']} stable {new['stable_pct']:.2f}", flush=True)
+
+
+def reproduce_diff(old, new, path="") -> list:
+	"""[(key path, old, new)] where an existing field of `old` is not reproduced by `new` (NaN == NaN; dicts recurse)."""
+	out = []
+	for key, v in old.items():
+		if not path and key in BACKFILL_FREE:
+			continue
+		w = new.get(key, KeyError) if isinstance(new, dict) else KeyError
+		if isinstance(v, dict) and isinstance(w, dict):
+			out += reproduce_diff(v, w, f"{path}{key}.")
+		elif not _same(v, w):
+			out.append((path + key, v, None if w is KeyError else w))
+	return out
+
+
+def _same(v, w) -> bool:
+	if isinstance(v, float) and isinstance(w, float) and v != v and w != w:
+		return True
+	return v == w and type(v) is type(w)
 
 
 def _att_for(k, student, att):
@@ -289,13 +388,15 @@ def _gate_row_a(cell, t, a_row, ai="off"):
 		if r.get("track_att_ref", "led") != "led" or abs(r["err"] - a_row["err"]) > 1e-3 or abs(r["steady"] - a_row["steady"]) > 1e-3:
 			sys.exit(f"CTRL140 GATE FAIL: probe row A err/steady {a_row['err']:.4f}/{a_row['steady']:.4f} != track.py mpcofA "
 			         f"{r['err']:.4f}/{r['steady']:.4f}")
+		if "att_fail" in a_row and "att_fail" in r and a_row["att_fail"] != r["att_fail"]:
+			sys.exit(f"TRACK STABLE GATE FAIL: probe row A att_fail {a_row['att_fail']} != track.py mpcofA {r['att_fail']}")
 		return "row-A gate ok (incl. err/steady)"
 	return "row-A gate ok"
 
 
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument("cmd", choices=("score", "run"))
+	ap.add_argument("cmd", choices=("score", "run", "backfill"))
 	ap.add_argument("what", nargs="*")
 	ap.add_argument("--T", default="15,5.5,3.5", help="figure period(s), s (TEST set: 15,5.5,3.5)")
 	ap.add_argument("--cell", choices=("nom", "all"), default="all", help="all = THE read (D1); nom = the literature table")
@@ -313,10 +414,11 @@ def main():
 	o = ap.parse_args()
 	os.makedirs(data_dir(), exist_ok=True)
 	periods = [float(x) for x in o.T.split(",")]
-	ks = o.what if o.cmd == "score" else o.controllers.split(",")
+	ks = o.what if o.cmd in ("score", "backfill") else o.controllers.split(",")
+	act = backfill if o.cmd == "backfill" else score
 	for k in ks:
 		for t in periods:
-			score(k, o.cell, t, o.laps, o.track_tilt_clamp_deg, o.alt_integral, o.track_att_ref)
+			act(k, o.cell, t, o.laps, o.track_tilt_clamp_deg, o.alt_integral, o.track_att_ref)
 
 
 if __name__ == "__main__":
