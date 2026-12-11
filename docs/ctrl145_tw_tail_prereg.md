@@ -1,9 +1,9 @@
 # CTRL-145: T/W-tail thrust failures — hybrid FSN T bank + T/W-tail training oversample, on TRPL2H5OTB10 — preregistration (draft 10/12/2026)
 
 **Status: DRAFT (not frozen).** Luiz 10/12/2026 ~20:10 EST: "draft the story and start lever 2"; ~22:05 EST arms 2a + 2b
-agreed (flags below). Arm 1 is ON HOLD: the response sweep (10/12 21:08) argued AGAINST the narrow-T-bank hybrid
-(FSM12's T bank carries its climb; its T=3.5 win is not in the alt_err x coll_cmd surface) — re-designed after the
-bank-splice probe, or dropped. Luiz freezes before launch.
+agreed (flags below). Arm 1 is DROPPED (11/12 ~06:10 EST): the response sweep (10/12 21:08) argued against the narrow-T-bank hybrid
+(FSM12's T bank carries its climb), and FSM12's T=3.5 'win' did not replicate at n=3 (s1 46 / s2 20 / s3 529 track-fails vs
+base 240 / 44 / 104; μ 5.67 % vs 3.70 %), so there is no T=3.5 mechanism to transplant; the bank-splice probe is not run. Luiz freezes before launch.
 
 - Plane CTRL-145 (56e04630-1649-4915-a159-a8522d0722e2).
 - Parent: TRPL2H5OTB10 (`l2bnmp_mocap_trpl2h5otb10`, CTRL-136, ADOPTED 08/12 n=3; stays the base after CTRL-144 NOT
@@ -25,7 +25,7 @@ bank-splice probe, or dropped. Luiz freezes before launch.
   away), but T=15 435 vs 75 (slow climbs on T/W >= 2.5: its T neurons see coll_cmd / acc_z in only 23 / 29 of 64 vs 62
   in the base, and its T output is flat in alt_err past the cut) and hold worse (2.1-2.7 Hz roll oscillation).
 
-## Arm 1: hybrid FSN T bank (`trpl2h5otb10tfs`, name provisional)
+## Arm 1: hybrid FSN T bank — DROPPED 11/12 (see Status; kept for the record)
 
 FSN wiring (WNN-11) in the T bank ONLY, with coll_cmd and acc_z forced into every T specialist; the p / q / r banks keep
 the base wiring. Hypothesis: the narrow, fully trained T specialists remove the high-T/W fast-lobe runaways (as in
