@@ -1,4 +1,4 @@
-"""IDS-95 tick table: the E hosts on cicids / ciciot vs the 5-seed classical rows (Luiz 08/12: printed only on change).
+"""IDS-95/96/97 tick table: the E hosts on cicids / ciciot vs the 5-seed classical rows (Luiz 08/12: printed only on change).
 
 WNN cells = TEST best_f1 of the GA Neurons 'final' checkpoint, reporting mode margin_val_cal (house reporting cell), plus
 margin_fixed0 beside it (the 0.5 threshold: on ciciot it holds FPR far lower). Classical rows = RF / XGB mean±SD over
@@ -22,6 +22,9 @@ MODES = ("margin_val_cal", "margin_fixed0")
 GRAFT_ARMS = ("GWx", "RA")
 GRAFT_EXP = "Focused Graft (K-fold search)"
 EXTRA = {"ciciot": (("E500 r20421 (IDS-96)", "IDS96-E500-ciciot-%-r20421"),)}
+# IDS-97 (11/12, prereg docs/ids97_vs15_cs100_prereg.md): same-seed one-key clones of each E host, paired vs that host.
+# VS15 = ids_vote_share 0.02 -> 0.15 (ciciot); CS100 = max_neurons 250 -> 50 (cicids).
+SEED_ARMS = {"ciciot": (("VS15", "IDS97-VS15-ciciot-%-r{seed}"),), "cicids": (("CS100", "IDS97-CS100-cicids-%-r{seed}"),)}
 
 
 def classical_rows(ds: str) -> list:
@@ -42,40 +45,44 @@ def _ms(v: list, key: str) -> str:
 
 
 def host_cells(db, pattern: str, experiment: str = "GA Neurons") -> tuple:
-	"""(status text, {mode: (f1, fpr)}) for the newest flow whose name matches the LIKE pattern (the experiment's
+	"""(status text, {mode: (f1, fpr)}, (neurons, cells) | None) for the newest flow whose name matches the LIKE pattern (the experiment's
 	'final' best_f1 TEST cell: GA Neurons for an E host, the Focused Graft search for a graft flow)."""
 	row = db.execute("select id, status, started_at from flows where name like ? order by id desc limit 1",
 		(pattern,)).fetchone()
 	if not row:
-		return "–", {}
+		return "–", {}, None
 	fid, status = row[0], row[1]
-	meta = db.execute("select ts.threshold_metadata from test_summaries ts join experiments e on e.id = ts.experiment_id "
+	meta = db.execute("select ts.threshold_metadata, ts.logical_neurons, ts.logical_cells from test_summaries ts join experiments e on e.id = ts.experiment_id "
 		"where e.flow_id = ? and e.name = ? and ts.test_point = 'final' and ts.genome_type = 'best_f1'",
 		(fid, experiment)).fetchone()
 	if not meta:
-		return f"{fid} {status}", {}
+		return f"{fid} {status}", {}, None
 	d = json.loads(meta[0])
-	return f"{fid} done", {m: (d[m]["f1"] * 100, d[m]["fpr"] * 100) for m in MODES if m in d}
+	size = (meta[1], meta[2]) if meta[1] is not None else None
+	return f"{fid} done", {m: (d[m]["f1"] * 100, d[m]["fpr"] * 100) for m in MODES if m in d}, size
 
 
 def render(db) -> str:
 	out = []
 	for ds, title in DATASETS:
 		out.append(f"{title} random_3way, TEST (WNN = E host / graft best_f1; classical = 5 seeds r20419-23)")
-		out.append(f"{'row':34} {'F1 % val_cal':>13} {'FPR % val_cal':>14} │ {'F1 % fixed0':>12} {'FPR % fixed0':>13}")
+		out.append(f"{'row':40} {'F1 % val_cal':>13} {'FPR % val_cal':>14} │ {'F1 % fixed0':>12} {'FPR % fixed0':>13}"
+			f" │ {'neurons':>7} {'cells M':>8}")
 		for label, f1, fpr in classical_rows(ds):
-			out.append(f"{label:34} {f1:>13} {fpr:>14} │ {'':>12} {'':>13}")
+			out.append(f"{label:40} {f1:>13} {fpr:>14} │ {'':>12} {'':>13}")
 		hosts = []
 		for seed in SEEDS:
 			hosts.append((f"E r{seed}", f"IDS95-E-{ds}-%-r{seed}", "GA Neurons"))
 			hosts += [(f"  {arm} r{seed} (graft)", f"IDS95-{arm}-{ds}-r{seed}-src%", GRAFT_EXP) for arm in GRAFT_ARMS]
+			hosts += [(f"  {arm} r{seed} (IDS-97)", pat.format(seed=seed), "GA Neurons") for arm, pat in SEED_ARMS.get(ds, ())]
 		hosts += [(label, pat, "GA Neurons") for label, pat in EXTRA.get(ds, ())]
 		for label, pattern, exp in hosts:
-			state, cells = host_cells(db, pattern, exp)
+			state, cells, size = host_cells(db, pattern, exp)
 			vc, f0 = cells.get("margin_val_cal"), cells.get("margin_fixed0")
 			a = (f"{vc[0]:>13.2f} {vc[1]:>14.2f}" if vc else f"{'':>13} {'':>14}")
 			b = (f"{f0[0]:>12.2f} {f0[1]:>13.2f}" if f0 else f"{'':>12} {'':>13}")
-			out.append(f"{label + ' (' + state + ')':34} {a} │ {b}")
+			c = f"{size[0]:>7} {size[1] / 1e6:>8.2f}" if size else f"{'':>7} {'':>8}"
+			out.append(f"{label + ' (' + state + ')':40} {a} │ {b} │ {c}")
 		out.append("")
 	return "\n".join(out).rstrip()
 
