@@ -311,7 +311,7 @@ pub(crate) fn pool_axes(rig: &mut Rig, cfg: &RewardGatedConfigPacked, c: &WnnCon
 fn fly_axes(rig: &mut Rig, cfg: &RewardGatedConfigPacked, c: &WnnController, student: bool, n: usize) -> [f64; 10]
 {
 	use crate::episode_regime::{
-		anchor_controller, draw_translation_episode, feed_live_obs, scored_att_err, AltitudeSensing, OuterLoops,
+		anchor_controller, draw_training_episode, feed_live_obs, scored_att_err, AltitudeSensing, OuterLoops,
 	};
 	let hold = c.action_repeat_n().max(1);
 	let loops = OuterLoops::for_cfg(cfg);
@@ -328,8 +328,7 @@ fn fly_axes(rig: &mut Rig, cfg: &RewardGatedConfigPacked, c: &WnnController, stu
 			[cfg.active_roll, cfg.active_pitch, cfg.active_yaw],
 		);
 		rig.sim.reset(Some(q0), Some(w0));
-		let coll = draw_translation_episode(&mut rig.sim, cfg, &mut rng);
-		crate::dagger_train::apply_cfg_disturbance(&mut rig.sim, cfg, &mut rng);
+		let coll = draw_training_episode(&mut rig.sim, cfg, &mut rng);
 		let teacher = rig.teachers.get_mut(cfg.teacher_id_for(0, ep));
 		teacher.reset();
 		cc.reset(crate::controller::yaw_from_quat_rs(q0));
@@ -441,7 +440,7 @@ fn gauss(rng: &mut SmallRng) -> f64
 /// per-episode weather incl. the train-time motor asymmetry). (stable %, err °, steady °).
 fn fly(rig: &mut Rig, cfg: &RewardGatedConfigPacked, c: &WnnController, xf: &Xf, n: usize, tilt: f64, seed: u64) -> (f64, f64, f64)
 {
-	use crate::episode_regime::{alt_integrator_for, draw_translation_episode, scored_att_err, sense_altitude, OuterLoops};
+	use crate::episode_regime::{alt_integrator_for, draw_training_episode, scored_att_err, sense_altitude, OuterLoops};
 	let hold = c.action_repeat_n().max(1);
 	let loops = OuterLoops::for_cfg(cfg);
 	let mut rng = SmallRng::seed_from_u64(seed);
@@ -454,8 +453,7 @@ fn fly(rig: &mut Rig, cfg: &RewardGatedConfigPacked, c: &WnnController, xf: &Xf,
 			[cfg.active_roll, cfg.active_pitch, cfg.active_yaw],
 		);
 		rig.sim.reset(Some(q0), Some(w0));
-		draw_translation_episode(&mut rig.sim, cfg, &mut rng);
-		crate::dagger_train::apply_cfg_disturbance(&mut rig.sim, cfg, &mut rng);
+		draw_training_episode(&mut rig.sim, cfg, &mut rng);
 		let teacher = rig.teachers.get_mut(cfg.teacher_id_for(0, ep));
 		teacher.reset();
 		let mut alt_int = alt_integrator_for(cfg); // L3: fresh per episode

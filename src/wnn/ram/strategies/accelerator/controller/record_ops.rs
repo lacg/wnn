@@ -142,6 +142,8 @@ impl<'a> CascadeDriver<'a>
 const RECORDER_WEATHER_SALT: u64 = 0x7EC0_4DE5_A5A3_0038;
 /// CTRL-101 (ABI 78): the recorder's per-episode reference draw (Driver::arm_reference).
 const RECORDER_TRACK_SALT: u64 = 0x7EC0_4DE5_C101_0078;
+/// ABI 89: the recorder's per-episode T/W-tail stream (Driver::tw_tail).
+const RECORDER_TW_TAIL_SALT: u64 = 0x7EC0_4DE5_7717_0089;
 
 impl Driver<'_>
 {
@@ -151,7 +153,7 @@ impl Driver<'_>
 	/// one the asymmetric trainer writes. With mag 0 the recorder stays the ABI-37
 	/// clean-plant recorder, bit-identically (that the recorder flies NO weather at
 	/// all is a pre-existing gap, a lineage decision left to Luiz).
-	fn arm_weather(&self, sim: &mut AttitudeSim, ep: usize)
+	fn arm_weather(&self, sim: &mut AttitudeSim, ep: usize, tail: Option<crate::tw_tail::TailPlant>)
 	{
 		if let Driver::Cascade(c) = self
 		{
@@ -163,12 +165,32 @@ impl Driver<'_>
 				&& (c.cfg.dist_motor_asym_mag > 0.0
 					|| c.cfg.train_motor_lag_range.is_some()
 					|| !c.cfg.plant_jitter().is_off()
-					|| c.cfg.pos_sensor.is_some())
+					|| c.cfg.pos_sensor.is_some()
+					|| c.cfg.train_tw_tail.is_some())
 			{
+				// ABI 89: a T/W-tail episode flies the mix's wear (None ⇒ the seed's draw).
 				let seed = crate::controller::disturbance_episode_seed(RECORDER_WEATHER_SALT, ep as u64);
-				crate::dagger_train::arm_cfg_disturbance(sim, c.cfg, seed);
+				crate::dagger_train::arm_cfg_disturbance_wear(sim, c.cfg, seed, tail.map(|t| t.wear));
 			}
 		}
+	}
+
+	/// ABI 89: the T/W-tail mix's plant for recorder episode `ep` (training cascade only, keyed on
+	/// its own salted stream — the recorder has no loop rng). Mix off ⇒ None.
+	fn tw_tail(&self, ep: usize) -> Option<crate::tw_tail::TailPlant>
+	{
+		match self
+		{
+			Driver::Cascade(c) => c.cfg.tw_tail_for_seed(crate::controller::disturbance_episode_seed(RECORDER_TW_TAIL_SALT, ep as u64)),
+			_ => None,
+		}
+	}
+
+	/// ABI 89: whether the collective anchor follows the TRUE mass (a tail mass moves it) — false
+	/// under anchor_nominal_mass, whose Stage1Cfg draws are already rebased onto the nominal hover.
+	fn anchor_follows_mass(&self) -> bool
+	{
+		matches!(self, Driver::Cascade(c) if !c.cfg.anchor_nominal_mass)
 	}
 
 	/// CTRL-101 (ABI 78): on a tracking training config the cascade recorder flies the
@@ -310,10 +332,12 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 	// EXACT order — set_translation AFTER reset (reset zeroes z/vz), then the
 	// anchor AFTER c.reset (which seeds the accumulators from the current
 	// anchor). None ⇒ none of this runs ⇒ bit-identical to attitude-only.
+	// ABI 89: the T/W-tail mix's plant (translating cascade recorder only; off ⇒ None).
+	let tail = if s1.is_some() { driver.tw_tail(ep) } else { None };
 	if let Some(s) = s1
 	{
 		sim
-			.set_translation_core(s.cfg.mass[ep])
+			.set_translation_core(tail.map_or(s.cfg.mass[ep], |t| t.mass))
 			.expect("validated stage1 mass");
 		sim.set_vertical_state(s.cfg.init_z[ep], s.cfg.init_vz[ep]);
 		// CTRL-17 G2: the horizontal start (displaced at rest), which the recorder
@@ -322,11 +346,16 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 		{
 			sim.set_horizontal_state(s.cfg.init_x[ep], s.cfg.init_y[ep], 0.0, 0.0);
 		}
-		c.set_collective_anchor(s.cfg.collective_pwm(ep, s.gravity, s.k_thrust));
+		let coll = match tail
+		{
+			Some(t) if driver.anchor_follows_mass() => s.cfg.collective_pwm_at(ep, t.mass, s.gravity, s.k_thrust),
+			_ => s.cfg.collective_pwm(ep, s.gravity, s.k_thrust),
+		};
+		c.set_collective_anchor(coll);
 		// CTRL-101: the training reference mix (cascade recorder on a tracking config).
 		driver.arm_reference(sim, ep);
 	}
-	driver.arm_weather(sim, ep);
+	driver.arm_weather(sim, ep, tail);
 	// CTRL-92: the privileged teacher flies this episode's true plant (translating
 	// cascade recorder only: the mass draw is the stage-1 one).
 	if s1.is_some()

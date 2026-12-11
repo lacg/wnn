@@ -15,6 +15,7 @@ mod design_model; // CTRL-83 D1 (ABI 66): the controllers' design-time actuator 
 mod payload_step; // CTRL-83 D3 (ABI 66): mid-episode payload (mass) step
 mod stress_opts; // CTRL-83 (ABI 66): D1 + D3 as ONE scorer-side value on Stage1Cfg
 mod train_lag_range; // CTRL-87 (ABI 68): per-episode TRAINING motor-lag spread (trainer + search scorers)
+mod tw_tail; // ABI 89 (T/W-tail training): TRAINING-only thrust-to-weight tail mix (rejection-sampled plant)
 mod pos_sensor; // CTRL-100 (ABI 75): position / velocity / altitude MEASUREMENT model (noise, delay, hold, drift, drops)
 mod plant_jitter; // CTRL-89 (ABI 70): per-episode plant inertia scale + control latency (stress cell + training spread)
 mod altitude_integrator; // L3 (ABI 51): altitude integrator in front of the altitude PD (--alt-integral)
@@ -86,6 +87,8 @@ mod ctrl101_metal_tests; // CTRL-101 Phase A (ABI 78): FC_TRACK — bit-exact re
 mod ctrl131_xtail_tests; // CTRL-131/132 (ABI 86): extra tail rows — rows, CPU/GPU score/split/walk parity, flag-off, refusals
 #[cfg(all(test, target_os = "macos"))]
 mod ctrl144_thrust_err_tests; // CTRL-144 arm B (ABI 88): fz_err — row value, CPU/GPU score/split/walk parity, flag-off pins, refusals
+#[cfg(test)]
+mod twtail_tests; // ABI 89: the T/W-tail mix — flag-off draw identity, one-extra-draw slotting, histogram shift, support, trainer reach, refusals
 #[cfg(test)]
 mod ctrl101_track_trace_tests; // CTRL-101 (ABI 79): the opt-in tracking trace — inert (rows + sink bit for bit), recomputes the sink, guards
 mod record_ops; // reference-rollout recorders (address universe, input entropy)
@@ -974,7 +977,15 @@ mod metal_controller;
 ///   thrust_ref_track). Needs obs_tilt_ref_err and obs_vel_err_xy. Metal: xt_apply / xt_fz_ref under
 ///   FC_XTAIL(13); RolloutParams / TrainParams + 1 word (xt_fz, 255 words), FwdParams + 4 (xt_fz +
 ///   the law's shape from tre_*).
-pub const ABI_VERSION: u32 = 88;
+/// - 89 (10/12/2026, Luiz, "T/W-tail training"; default = ABI 88 bit-identical, twtail_tests + every flag-off
+///   pin): `train_tw_tail=None` on RewardGatedConfigPacked (+ getter) — (p_lo, lo, p_hi, hi): per TRAINING
+///   episode (DAgger rollouts + per-round eval, calibration sampler, MEMORY recorder, the PPO env / imitation
+///   probes that share the draw) a coin sends it to the low tail (T/W < lo, share p_lo), the high tail (T/W > hi,
+///   share p_hi) or its ordinary draw; a tail plant (mass + per-motor wear) is rejection-sampled from the config's
+///   own training prior on a per-episode tail seed (tw_tail.rs; one extra loop-rng u64 per episode, ONLY when
+///   on). Scorers never read it. Needs translation and the weather; an unreachable tail is refused. CPU only (the
+///   training plant draws are host-side): no Metal / Params change.
+pub const ABI_VERSION: u32 = 89;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

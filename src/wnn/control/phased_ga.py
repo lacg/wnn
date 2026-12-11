@@ -3623,6 +3623,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "per-motor factor U(LO, HI) x the preset base (spelled base x (LO+HI)/2 x "
 	                     "(1 +/- (HI-LO)/(HI+LO)), the stress cell's construction); TEST / VAL / held-out "
 	                     "keep the preset. Exclusive with --train-motor-asym-mag. Unset = off.")
+	ap.add_argument("--train-tw-tail-mix", type=_tw_tail_arg, default=None, metavar="PLO:LO:PHI:HI",
+	                help="ABI 89 (T/W-tail training): a TRAINING-only sampler — per training episode (DAgger "
+	                     "rollouts + per-round eval, calibration sampler, MEMORY recorder) a coin sends it to "
+	                     "the low thrust-to-weight tail (share PLO, T/W < LO), the high tail (share PHI, "
+	                     "T/W > HI) or its ordinary draw; a tail plant (mass + per-motor wear) is "
+	                     "rejection-sampled from the training prior itself (--mass-jitter / --train-mass-jitter, "
+	                     "the training wear), T/W = 4 k min(wear) / (m g). TEST / VAL / every scorer (GA-search "
+	                     "pools included) are unchanged. A tail the prior cannot reach is refused. Needs "
+	                     "--translation and a --disturbance. Unset = off (byte-identical).")
 	ap.add_argument("--target-altitude", type=float, default=0.0,
 	                help="Stage 1: the altitude every episode holds (m).")
 	ap.add_argument("--reward-lambda-alt", type=float, default=None,
@@ -5089,6 +5098,8 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		                   else float(args.train_noise_scale)),
 		train_motor_asym_range=(None if getattr(args, "train_motor_asym_range", None) is None
 		                        else tuple(float(x) for x in args.train_motor_asym_range)),
+		# ABI 89: the T/W-tail training mix (None = off, byte-identical).
+		train_tw_tail=getattr(args, "train_tw_tail_mix", None),
 		# CTRL-92 (ABI 72): the privileged teacher (False = off, byte-identical).
 		teacher_privileged=bool(getattr(args, "teacher_privileged", False)),
 		teacher_drop_infeasible=bool(getattr(args, "teacher_drop_infeasible", False)),
@@ -5128,7 +5139,23 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		raise SystemExit(f"--train-motor-asym-mag / --train-motor-lag-range / --train-inertia-jitter / "
 		                 f"--train-latency-range / --train-mass-jitter / --train-noise-scale / "
 		                 f"--train-motor-asym-range: {e}")
+	try:
+		ec.validate_tw_tail()
+	except ValueError as e:
+		raise SystemExit(f"--train-tw-tail-mix: {e}")
 	return ec
+
+
+def _tw_tail_arg(text: str) -> tuple:
+	"""argparse type of --train-tw-tail-mix: 'PLO:LO:PHI:HI' -> (p_lo, lo, p_hi, hi) floats."""
+	parts = text.split(":")
+	try:
+		vals = tuple(float(x) for x in parts)
+	except ValueError:
+		vals = ()
+	if len(vals) != 4:
+		raise argparse.ArgumentTypeError(f"expected PLO:LO:PHI:HI (4 numbers), got {text!r}")
+	return vals
 
 
 def track_token(args, ec) -> str:
@@ -5510,6 +5537,10 @@ def main():
 	                         teacher_priv=teacher_priv_token(ec),
 	                         track=track_token(args, ec),
 	                         ga_dedupe=ga_dedupe_token(args)).line())
+	if ec.train_tw_tail is not None:
+		_plo, _lo, _phi, _hi = ec.train_tw_tail
+		print(f"[TW-TAIL] training hosts only: per episode P={_plo:g} -> plant redrawn from the prior with T/W < {_lo:g}, "
+		      f"P={_phi:g} -> T/W > {_hi:g}, else the ordinary draw | TEST / VAL / GA-search pools: unchanged", flush=True)
 	if ec.teacher_privileged:
 		print(f"[TEACHER-PRIV] DAgger teacher = PRIVILEGED mpcof ({teacher_priv_token(ec)}): true per-episode plant "
 		      "(wear, mass, lag, inertia) + priority allocation roll/pitch > collective > yaw, training hosts only; "

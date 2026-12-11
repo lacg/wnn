@@ -235,7 +235,13 @@ impl Stage1Cfg
 	/// "hold hover" and +0.1 means "10% above hover thrust".
 	pub fn collective_pwm(&self, ep: usize, gravity: f32, k_thrust: f32) -> f32
 	{
-		let hover = (self.mass[ep] * gravity / (4.0 * k_thrust)).sqrt();
+		self.collective_pwm_at(ep, self.mass[ep], gravity, k_thrust)
+	}
+
+	/// collective_pwm at a given mass (ABI 89: the T/W-tail mix's mass under the true anchor).
+	pub fn collective_pwm_at(&self, ep: usize, mass: f32, gravity: f32, k_thrust: f32) -> f32
+	{
+		let hover = (mass * gravity / (4.0 * k_thrust)).sqrt();
 		(hover * (1.0 + self.collective_frac[ep])).clamp(0.0, 1.0)
 	}
 
