@@ -62,9 +62,6 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 # 08/12 (Luiz): only live / adopted arms in the tick; discarded (OI, OF, B10, TRPL2, H5V, H5A, TRL2*) dropped.
 CURRENT_ARMS=(
 	--arm 'TRPL2H5OTB10 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
-	--arm 'OTB10FSM12=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10fsm12_full_s{s}$'
-	--arm 'OTB10FSDF=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10fsdf_full_s{s}$'
-	--arm 'OTB10FS=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10fs_full_s{s}$'
 	--arm 'OTB10TWT (2a)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twt_full_s{s}$'
 	--arm 'OTB10TWTM (2b, train mass ±38%)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s{s}$'
 )
@@ -75,7 +72,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRPL2H5OTB10 (base),OTB10FSM12,OTB10FSDF,OTB10FS,OTB10TWT (2a),OTB10TWTM (2b, train mass ±38%)'
+				--focus 'TRPL2H5OTB10 (base),OTB10TWT (2a),OTB10TWTM (2b, train mass ±38%)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
@@ -84,7 +81,7 @@ skip && /^experiment:/ { skip = 0 }
 /^LITERATURE \(real flight/ { exit }
 skip { next }
 /^MPCOF untuned/ { next }
-/│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a )/ { next }   # 08/12 (Luiz): discarded arms out of the tick
+/│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
 /\+pole3|\+pi / { next }
 { print }'
 		exit ;;
