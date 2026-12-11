@@ -39,6 +39,10 @@ use ram_core::sparse_memory::SparseLayerMemory;
 #[path = "bptt_walk_cpu.rs"]
 mod bptt_walk_cpu;
 
+// WNN-11: read-only decision probe (child module: reaches private fields; additive only).
+#[path = "decide_probe.rs"]
+mod decide_probe;
+
 // Strategy-5 QSR weight lookup = the canonical QUAD table (single source of
 // truth in neuron_memory.rs; the GPU twin lives in shaders/common.metal).
 use ram_core::neuron_memory::QUAD_WEIGHTS as QSR_WEIGHTS;
@@ -5946,6 +5950,26 @@ impl WnnController
 	pub fn get_last_feature_vector(&self) -> Vec<f32>
 	{
 		self.last_feature_vector.clone()
+	}
+
+	/// WNN-11 (FSM12 response sweep): READ-ONLY — what the output banks decide for `feats`
+	/// (length num_features), without stepping the plant. Runs the in-flight decision
+	/// (encode, ring, state + output lookups, decode, inner loop) on a CLONE: this
+	/// controller is untouched. `obs = (gyro, accel, target_attitude)` first advances the
+	/// clone's observation context as the next step() would; with `feats` = that step's
+	/// features the result IS that step's decision. `obs = None` decides in the context
+	/// the last step left. Returns (raw_decode per bank ∈ [0,1] pre action scaling,
+	/// action = what step() returns, CTBR held setpoint or None, output cells).
+	#[pyo3(signature = (feats, gyro, obs = None))]
+	pub fn decide_from_features(
+		&self,
+		feats: Vec<f32>,
+		gyro: [f32; 3],
+		obs: Option<([f32; 3], [f32; 3], [f32; 3])>,
+	) -> PyResult<(Vec<f32>, Vec<f32>, Option<[f64; 4]>, Vec<u8>)>
+	{
+		let p = self.decide_probe(&feats, gyro, obs).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		Ok((p.raw_decode, p.action, p.setpoint, p.output_cells))
 	}
 
 	/// Threshold-fitter hook (obs_pwm ladder fix, 13/09/2026): hand the feature
