@@ -25,12 +25,12 @@
 
 use crate::controller::{yaw_from_quat_rs, AttitudeSim, WnnController};
 use crate::dagger_train::{
-	apply_cfg_disturbance, rollout_and_label_inner, sample_initial_state, AirframeRs, RewardGatedConfigPacked,
+	rollout_and_label_inner, sample_initial_state, AirframeRs, RewardGatedConfigPacked,
 	TeacherBank,
 };
 use crate::imitation_probe::ImitCapture;
 use crate::episode_regime::{
-	anchor_controller, draw_translation_episode, feed_live_obs, AltitudeSensing, OuterLoops,
+	anchor_controller, draw_training_episode, feed_live_obs, AltitudeSensing, OuterLoops,
 };
 use crate::optimal::Teacher;
 use rand::rngs::SmallRng;
@@ -213,8 +213,8 @@ impl CalibEpisode<'_>
 			[cfg.active_roll, cfg.active_pitch, cfg.active_yaw],
 		);
 		sim.reset(Some(init_q), Some(init_omega));
-		let collective = draw_translation_episode(sim, cfg, rng);
-		apply_cfg_disturbance(sim, cfg, rng);
+		// ABI 89: + the T/W-tail mix (off ⇒ exactly draw_translation_episode + apply_cfg_disturbance).
+		let collective = draw_training_episode(sim, cfg, rng);
 		teacher.reset();
 		controller.reset(yaw_from_quat_rs(init_q));
 		controller.seed_att_estimator(init_q); // ABI 32 (no-op when off)

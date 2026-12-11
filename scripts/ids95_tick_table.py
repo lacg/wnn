@@ -18,6 +18,9 @@ SEEDS = (20421, 20422, 20423)
 CLASSICAL = (("raw_train_only", "raw top-20 (TRAIN-only)"), ("thermo64_info_gain_mc_train_only", "64b cut E (same input)"))
 MODES = ("margin_val_cal", "margin_fixed0")
 # IDS-96 (08/12): ciciot capacity arm, 7741 with max_neurons 500, paired vs E r20421.
+# IDS-95 grafts (posted by logs/ids/ids95_grafts/graft_waiter_v3/v4 after each dataset's 3rd host): GWx + RA per seed.
+GRAFT_ARMS = ("GWx", "RA")
+GRAFT_EXP = "Focused Graft (K-fold search)"
 EXTRA = {"ciciot": (("E500 r20421 (IDS-96)", "IDS96-E500-ciciot-%-r20421"),)}
 
 
@@ -38,16 +41,17 @@ def _ms(v: list, key: str) -> str:
 	return f"{st.mean(xs):.2f}±{st.stdev(xs) if len(xs) > 1 else 0:.2f}"
 
 
-def host_cells(db, pattern: str) -> tuple:
-	"""(status text, {mode: (f1, fpr)}) for the newest flow whose name matches the LIKE pattern."""
+def host_cells(db, pattern: str, experiment: str = "GA Neurons") -> tuple:
+	"""(status text, {mode: (f1, fpr)}) for the newest flow whose name matches the LIKE pattern (the experiment's
+	'final' best_f1 TEST cell: GA Neurons for an E host, the Focused Graft search for a graft flow)."""
 	row = db.execute("select id, status, started_at from flows where name like ? order by id desc limit 1",
 		(pattern,)).fetchone()
 	if not row:
 		return "–", {}
 	fid, status = row[0], row[1]
 	meta = db.execute("select ts.threshold_metadata from test_summaries ts join experiments e on e.id = ts.experiment_id "
-		"where e.flow_id = ? and e.name = 'GA Neurons' and ts.test_point = 'final' and ts.genome_type = 'best_f1'",
-		(fid,)).fetchone()
+		"where e.flow_id = ? and e.name = ? and ts.test_point = 'final' and ts.genome_type = 'best_f1'",
+		(fid, experiment)).fetchone()
 	if not meta:
 		return f"{fid} {status}", {}
 	d = json.loads(meta[0])
@@ -57,14 +61,17 @@ def host_cells(db, pattern: str) -> tuple:
 def render(db) -> str:
 	out = []
 	for ds, title in DATASETS:
-		out.append(f"{title} random_3way, TEST (WNN = E host best_f1; classical = 5 seeds r20419-23)")
+		out.append(f"{title} random_3way, TEST (WNN = E host / graft best_f1; classical = 5 seeds r20419-23)")
 		out.append(f"{'row':34} {'F1 % val_cal':>13} {'FPR % val_cal':>14} │ {'F1 % fixed0':>12} {'FPR % fixed0':>13}")
 		for label, f1, fpr in classical_rows(ds):
 			out.append(f"{label:34} {f1:>13} {fpr:>14} │ {'':>12} {'':>13}")
-		hosts = [(f"E r{seed}", f"IDS95-E-{ds}-%-r{seed}") for seed in SEEDS]
-		hosts += [(label, pat) for label, pat in EXTRA.get(ds, ())]
-		for label, pattern in hosts:
-			state, cells = host_cells(db, pattern)
+		hosts = []
+		for seed in SEEDS:
+			hosts.append((f"E r{seed}", f"IDS95-E-{ds}-%-r{seed}", "GA Neurons"))
+			hosts += [(f"  {arm} r{seed} (graft)", f"IDS95-{arm}-{ds}-r{seed}-src%", GRAFT_EXP) for arm in GRAFT_ARMS]
+		hosts += [(label, pat, "GA Neurons") for label, pat in EXTRA.get(ds, ())]
+		for label, pattern, exp in hosts:
+			state, cells = host_cells(db, pattern, exp)
 			vc, f0 = cells.get("margin_val_cal"), cells.get("margin_fixed0")
 			a = (f"{vc[0]:>13.2f} {vc[1]:>14.2f}" if vc else f"{'':>13} {'':>14}")
 			b = (f"{f0[0]:>12.2f} {f0[1]:>13.2f}" if f0 else f"{'':>12} {'':>13}")

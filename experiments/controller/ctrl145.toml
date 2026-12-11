@@ -1,0 +1,61 @@
+# CTRL-145: T/W-tail training on TRPL2H5OTB10 — arms 2a (tail mix inside the training spread) and 2b (+ training mass
+# ±38 %). Prereg docs/ctrl145_tw_tail_prereg.md (arm 1 dropped 11/12). Luiz 10/12 ~22:05 EST agreed both arms + flags.
+# Controller ABI 89 (branch ctrl-twtail cf76169d merged 11/12; flag off = ABI 88 byte-identical, 722 Rust tests).
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl145.toml [--dry-run|--gate]; 'C145Q' lines.
+
+[experiment]
+story = "CTRL-145"
+log_tag = "C145Q"
+prereg = "docs/ctrl145_tw_tail_prereg.md"
+abi = 89
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16
+est_hours = 2.2
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10"
+
+[lineage]
+parent_abi = 86
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site86_ctrl131"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2h5otb10/src"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5otb10twt"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twt"
+what = "CTRL-145 2a TRPL2H5OTB10TWT = TRPL2H5OTB10 + --train-tw-tail-mix 0:1.7:0.3:2.5 (30 % of training episodes at T/W > 2.5, inside the training spread): does near-tail training cut the T=3.5 high-T/W climbs on the harder TEST units (TEST stays OOD)"
+add = [["--train-tw-tail-mix", "0:1.7:0.3:2.5"]]
+allow_ec = ["train_tw_tail"]
+
+[[arm]]
+id = "trpl2h5otb10twtm"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtm"
+what = "CTRL-145 2b TRPL2H5OTB10TWTM = 2a + --train-mass-jitter 0.38 (training + GA-search pools mass ±38 %; TEST/VAL keep ±15 % flag, TEST cell no longer OOD on mass — label 'train mass ±38 %'): is the tail failure a coverage gap"
+add = [["--train-tw-tail-mix", "0:1.7:0.3:2.5"], ["--train-mass-jitter", "0.38"]]
+allow_ec = ["train_mass_jitter", "train_tw_tail"]
+pair = "l2bnmp_mocap_trpl2h5otb10twt"
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--obs-tilt-ref-err ",
+	"--track-T-dist fastmix:0.3:3.5:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,pos=2:0.9,vel=2:2.5,ev=2:1.5,ar=2:6.5", "--skip-stages connections,bits,memory",
+	"--bits-per-feature 10",
+	"--grid-output-neurons 256 ", "--grid-bits 24 ",
+]
+forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref", "--obs-pos-err-xy-i"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]
+probe_periods = [15, 5.5, 3.5]

@@ -307,7 +307,10 @@ import os
 # tail block: acc_z - sqrt(a_cmd,x^2 + a_cmd,y^2 + g^2), a_cmd = the student's tracking tilt-law command
 # (controller/tail_extra.rs, tilt_ref_err.rs thrust_ref_track; feature_layout.thrust_err_kw). Needs
 # obs_tilt_ref_err + obs_vel_err_xy. Metal: xt_apply under FC_XTAIL(13), Params / TrainParams + 1 word (xt_fz).
-EXPECTED_ABI = 88
+# ABI 89 (10/12/2026, Luiz, "T/W-tail training"; default = ABI 88 bit-identical): RewardGatedConfigPacked gains
+# `train_tw_tail=None` (+ getter) — (p_lo, lo, p_hi, hi), the TRAINING-only thrust-to-weight tail mix
+# (controller/tw_tail.rs; EpisodeConfig.tw_tail_kwargs via _train_asym_kwargs). CPU only, no Metal / Params change.
+EXPECTED_ABI = 89
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

@@ -44,8 +44,8 @@
 //! Python process carries. No GPU: the sim is CPU; the policy's device is the trainer's choice.
 
 use crate::controller::{yaw_from_quat_rs, AttitudeSim, StepBegin, WnnController};
-use crate::dagger_train::{apply_cfg_disturbance, sample_initial_state, sim_default, validate_train_regime, RewardGatedConfigPacked};
-use crate::episode_regime::{anchor_controller, draw_translation_episode, feed_live_obs, AltitudeSensing};
+use crate::dagger_train::{sample_initial_state, sim_default, validate_train_regime, RewardGatedConfigPacked};
+use crate::episode_regime::{anchor_controller, draw_training_episode, feed_live_obs, AltitudeSensing};
 use numpy::{IntoPyArray, PyReadonlyArray1};
 use pyo3::prelude::*;
 use rand::rngs::SmallRng;
@@ -157,8 +157,7 @@ impl PpoEnv
 			[cfg.active_roll, cfg.active_pitch, cfg.active_yaw],
 		);
 		self.sim.reset(Some(q), Some(w));
-		self.coll = draw_translation_episode(&mut self.sim, cfg, &mut self.rng);
-		apply_cfg_disturbance(&mut self.sim, cfg, &mut self.rng);
+		self.coll = draw_training_episode(&mut self.sim, cfg, &mut self.rng);
 		self.c.reset(yaw_from_quat_rs(q));
 		self.c.seed_att_estimator(q);
 		anchor_controller(&mut self.c, cfg, self.coll);
