@@ -525,8 +525,9 @@ def single_row(label, d, ncols):
 
 
 def single_vals(d) -> list:
-	"""One single-score row (reference / rival) in SUMMARY_KEYS order: OURS block, LITERATURE block, then 2 blank tb."""
-	return ["%.2f" % att_fail_pct(d["fails"], d["episodes"]), "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
+	"""One single-score row (reference / rival) in SUMMARY_KEYS order: OURS block (stable % beside att-fail %, Luiz 11/12),
+	LITERATURE block, then 2 blank tb."""
+	return ["%.2f" % stable_pct(d["fails"], d["episodes"], 2), "%.2f" % att_fail_pct(d["fails"], d["episodes"]), "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
 		"%d/%d" % (d["fails"], d["episodes"]), track_fail_pct(d.get("track_fail"), d["episodes"]),
 		opt(d.get("pos_succ"), "%.3f"), opt(d.get("tilt_succ"), "%.3f"), "", ""]
 
@@ -547,10 +548,10 @@ def experiment_header(name, horizon, pos=None):
 #   2. PER SEED — only for the arms in the current read (--focus, default: the arms flying or with the most seeds),
 #      one row per arm x metric (err, steady, pos, fails), columns = seeds. The wide table stays under --wide.
 # CTRL-114: two blocks side by side (OURS | LITERATURE), then the tie-breakers; "│" columns separate the blocks.
-SUMMARY_KEYS = ("att_fail", "err", "steady", "pos", "fails", "track_fail", "pos_succ", "tilt", "cells", "min")
-SUMMARY_HEAD = {"att_fail": "att-fail %", "err": "err °", "steady": "steady °", "pos": "pos m", "fails": "fails",
+SUMMARY_KEYS = ("stable", "att_fail", "err", "steady", "pos", "fails", "track_fail", "pos_succ", "tilt", "cells", "min")
+SUMMARY_HEAD = {"stable": "stable %", "att_fail": "att-fail %", "err": "err °", "steady": "steady °", "pos": "pos m", "fails": "fails",
 	"track_fail": "track-fail %", "pos_succ": "pos m", "tilt": "tilt °", "cells": "cells M", "min": "min"}
-SUMMARY_BLOCKS = (("OURS (strict) — every episode", "att_fail", "fails"), ("LITERATURE — succ eps", "track_fail", "tilt"),
+SUMMARY_BLOCKS = (("OURS (strict) — every episode", "stable", "fails"), ("LITERATURE — succ eps", "track_fail", "tilt"),
 	("tie-break", "cells", "min"))
 SEED_KEYS = (("fails", "OURS att-fails", "%d"), ("err", "OURS err °", "%.2f"), ("steady", "OURS steady °", "%.2f"),
 	("pos", "OURS pos m (all)", "%.3f"), ("track_fail", "LIT track-fails", "%d"), ("pos_succ", "LIT pos m (succ)", "%.3f"),
@@ -575,7 +576,7 @@ def summary_cells(cells):
 	tb = lambda j: [c["tb"][j] for c in done if c.get("tb") and c["tb"][j] is not None]  # noqa: E731
 	tf = raw(5)
 	eps = UNITS_EPS * len(done)
-	return [n, "%.2f" % att_fail_pct(fails, eps), mean_or_dash(raw(0), "%.3f"), mean_or_dash(raw(1), "%.3f"),
+	return [n, "%.2f" % stable_pct(fails, eps, 2), "%.2f" % att_fail_pct(fails, eps), mean_or_dash(raw(0), "%.3f"), mean_or_dash(raw(1), "%.3f"),
 		mean_or_dash(raw(2), "%.3f"), "%d/%d" % (fails, eps),
 		track_fail_pct(None if None in tf else sum(tf), eps), opt(pooled_succ([c["raw"] for c in done], 8), "%.3f"),
 		opt(pooled_succ([c["raw"] for c in done], 7), "%.3f"),
