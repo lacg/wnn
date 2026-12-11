@@ -1,8 +1,9 @@
 # CTRL-145: T/W-tail thrust failures — hybrid FSN T bank + T/W-tail training oversample, on TRPL2H5OTB10 — preregistration (draft 10/12/2026)
 
-**Status: DRAFT (not frozen).** Luiz 10/12/2026 ~20:10 EST: "draft the story and start lever 2". Arm 1's exact wiring
-waits for the decide_from_features response sweep and the FSDF s1 read; arm 2's flag string waits for its implementation
-(branch `ctrl-twtail`). Luiz freezes it before launch.
+**Status: DRAFT (not frozen).** Luiz 10/12/2026 ~20:10 EST: "draft the story and start lever 2"; ~22:05 EST arms 2a + 2b
+agreed (flags below). Arm 1 is ON HOLD: the response sweep (10/12 21:08) argued AGAINST the narrow-T-bank hybrid
+(FSM12's T bank carries its climb; its T=3.5 win is not in the alt_err x coll_cmd surface) — re-designed after the
+bank-splice probe, or dropped. Luiz freezes before launch.
 
 - Plane CTRL-145 (56e04630-1649-4915-a159-a8522d0722e2).
 - Parent: TRPL2H5OTB10 (`l2bnmp_mocap_trpl2h5otb10`, CTRL-136, ADOPTED 08/12 n=3; stays the base after CTRL-144 NOT
@@ -32,20 +33,36 @@ FSM12), the forced coll_cmd + acc_z context restores the T=15 altitude recovery,
 hold. Exact flags: TO BE FILLED after the response sweep (if the sweep does not show FSM12's near-sign step + flat T
 response, this arm is re-designed before freezing).
 
-## Arm 2: T/W-tail training oversample (`trpl2h5otb10twt`, name provisional)
+## Arm 2a: T/W-tail training oversample inside the training spread (`trpl2h5otb10twt`)
 
-Training-only: with probability P a training episode's unit is redrawn (rejection-sampling the existing perturbation
-distribution) until its T/W < LO or > HI. Validation, TEST and every scorer are byte-identical; flag off = byte-identical
-training. Hypothesis: the memory barely trains on the T/W tails, so the T bank has few or no addresses for those
-regimes; more tail episodes give it them. Flag string: TO BE FILLED from the implementation (initial values to discuss:
-P 0.3, LO 1.7, HI 2.5).
+Luiz 10/12/2026 ~22:05 EST: "Fly it within the training spread — agree". Flag `--train-tw-tail-mix 0:1.7:0.3:2.5`
+(branch `ctrl-twtail` cf76169d, controller ABI 89; flag off = ABI 88 byte-identical). Per training episode a coin sends
+30 % of episodes to the HIGH T/W tail (> 2.5), rejection-sampled from the trainer's own prior (mass ±15 %, wear ±20 %),
+so every other marginal is unchanged; no low-tail share (13 % of training is already < 1.6). Measured training T/W
+histogram (20 000 draws): [2.5, 2.8) 0.3 % -> 30.2 %. Validation, TEST, GA-search pools and every scorer are untouched.
+Limit (measured): the training prior tops out at T/W 2.93 / anchor surplus +0.39, while most TEST climbs sit at
+surplus >= +0.45 (87 % fail) — so 2a tests whether near-tail training GENERALISES to the harder TEST units; the TEST
+cell stays out-of-distribution (the golden-cell claim is unchanged). Hypothesis: the T bank has few addresses for
+strong units; near-tail episodes give it them.
+
+## Arm 2b: 2a + training mass ±38 % (`trpl2h5otb10twtm`)
+
+Luiz 10/12/2026 ~22:05 EST: "Also widen training mass to ±38 % — and let's also do this". Flags 2a +
+`--train-mass-jitter 0.38` (an existing ABI-70 flag: training + GA-search pools fly mass x (1 + U(-0.38, 0.38));
+TEST / VAL stage-select / held-out keep `--mass-jitter` 0.15). With it the high tail reaches the TEST climb regime
+(surplus >= +0.45). **Claim change, stated up front:** for 2b the TEST cell is no longer out-of-distribution on MASS
+(TEST draws mass ±38 %, as training now does); wear, lag, noise, inertia and latency stay beyond training. 2b's rows
+are labelled "train mass ±38 %" in every table and never put next to the golden-cell OOD claim without that label.
+Hypothesis: the tail fails are a coverage gap, so covering the TEST mass range cuts them (expected the largest
+T=3.5 / high-T/W drop of the three arms); falsified if 2b ≈ 2a.
 
 ## Predictions (each arm vs TRPL2H5OTB10, same seed; direction, not magnitude)
 
 - T=3.5 track-fails DOWN, with the reduction concentrated in the T/W tails (crash-onset fail rate by band).
 - T=15 / 5.5 track-fails NOT worse; hold triple (att-fail, err, steady) and pos NOT worse.
 - Arm 1 only: cells and wall-clock reported; the T bank's coll_cmd / acc_z coverage = every T neuron.
-- Arm 2 only: middle-band (T/W 1.9-2.5) results NOT worse (the oversample takes training episodes from there).
+- Arms 2a / 2b: middle-band (T/W 1.9-2.5) results NOT worse (the oversample takes training episodes from there);
+  2b's drop in the high-T/W band >= 2a's (coverage), reported with its 'train mass ±38 %' label.
 
 ## Decision rule
 
