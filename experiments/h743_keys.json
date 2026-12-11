@@ -3134,6 +3134,20 @@
   "source": "logs/controller/ctrl48/C-S2-d_wposx2_a88_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10azfc_full_s3_winner.yaml.gz",
   "true_keys": 272833
  },
+ "C-S2-d_wposx2_a88_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10fs_full_s1": {
+  "bits": 32,
+  "bytes_packed": 1231826,
+  "bytes_pef64": 676100,
+  "bytes_uint32": 1549824,
+  "counted": "2026-12-11T03:59:16Z",
+  "neurons": 256,
+  "populated": 383296,
+  "source": "logs/controller/ctrl48/C-S2-d_wposx2_a88_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10fs_full_s1_winner.yaml.gz",
+  "true_keys": 383296,
+  "width_max": 29,
+  "width_mean": 24.898,
+  "width_min": 24
+ },
  "C-S2-d_wposx2_a88_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10fsdf_full_s1": {
   "bits": 32,
   "bytes_packed": 1231826,
