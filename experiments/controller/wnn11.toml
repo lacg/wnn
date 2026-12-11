@@ -24,6 +24,8 @@ prereg = ["docs/wnn11_feature_specialised_neurons_design.md"]
 abi = 88
 seeds = [1, 2, 3]
 order = "seed-major"
+# 11/12: FS s2/s3 dropped — FS == FSDF at this config (identical s1 gen lines + winner; deepen_first never triggers at widths 24-32)
+queue = ["otb10fsm12:1", "otb10fsdf:1", "otb10fs:1", "otb10fsm12:2", "otb10fsdf:2", "otb10fsm12:3", "otb10fsdf:3"]
 need_gb = 16
 est_hours = 3.0
 nice = 5
