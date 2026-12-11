@@ -441,6 +441,7 @@ impl TokenCacheWrapper
 			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
+			connection_prior: None,
 		};
 
 		// Set up live progress for observer thread
@@ -668,6 +669,7 @@ impl TokenCacheWrapper
 			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
+			connection_prior: None,
 		};
 
 		// Set up live progress for observer thread

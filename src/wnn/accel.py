@@ -187,7 +187,11 @@ import os
 #   raise ValueError on mismatched genome lengths (was a Rust panic); LM bitwise GPU
 #   adaptation stats read cells through the mode's own semantics; bitwise GPU address
 #   cap 128M (1 GB). IDS live paths bit-identical to ABI 33. Lands at a worker-idle swap.
-EXPECTED_ABI = 34
+# 35 (11/12/2026, IDS-97 connectivity prior): additive — class ConnectionPrior(weights)
+#   and the search_offspring / search_neighbors kwarg connection_prior (None = uniform =
+#   bit-identical). Flow param ids_connectivity_prior ("off" | "rf_importance_train" |
+#   "rf_importance_train_shuffled"). Lands at a worker-idle swap together with this Python.
+EXPECTED_ABI = 35
 
 BUILD_HINT = (
 	"Rebuild the accelerator: cd src/wnn/ram/strategies/accelerator && "

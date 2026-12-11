@@ -21,6 +21,7 @@
 //! already present), then with random inputs. `Inherit` draws no RNG, so default
 //! offspring stay bit-identical (golden digests).
 
+use crate::connection_prior::InputDraw;
 use rand::Rng;
 
 /// Width rule applied to a crossover child.
@@ -105,7 +106,7 @@ fn prefix(counts: &[usize]) -> Vec<usize>
 }
 
 /// Apply `rule` to a crossover child of (p1, p2). `Inherit` returns it unchanged.
-pub fn apply(rule: CrossoverBits, child: Child, p1: &Parent, p2: &Parent, total_input_bits: usize, rng: &mut impl Rng) -> Child
+pub fn apply(rule: CrossoverBits, child: Child, p1: &Parent, p2: &Parent, draw: InputDraw, rng: &mut impl Rng) -> Child
 {
 	if rule == CrossoverBits::Inherit
 	{
@@ -115,7 +116,7 @@ pub fn apply(rule: CrossoverBits, child: Child, p1: &Parent, p2: &Parent, total_
 	let cluster_w: Vec<Option<usize>> = (0..child.1.len())
 		.map(|c| if rule == CrossoverBits::BlendCluster { cluster_width(&v1, &v2, c, rng) } else { None })
 		.collect();
-	refit_child(&child, &v1, &v2, &cluster_w, total_input_bits, rng)
+	refit_child(&child, &v1, &v2, &cluster_w, draw, rng)
 }
 
 /// BlendCluster: one width ~ U[min, max] over both parents' cluster c (None if both empty).
@@ -132,7 +133,7 @@ fn draw(lo: usize, hi: usize, rng: &mut impl Rng) -> usize
 }
 
 /// Rebuild the child neuron by neuron with each neuron's target width.
-fn refit_child(child: &Child, v1: &View, v2: &View, cluster_w: &[Option<usize>], tib: usize, rng: &mut impl Rng) -> Child
+fn refit_child(child: &Child, v1: &View, v2: &View, cluster_w: &[Option<usize>], draw: InputDraw, rng: &mut impl Rng) -> Child
 {
 	let has_conns = !child.2.is_empty();
 	let conn_off = prefix(&child.0);
@@ -149,7 +150,7 @@ fn refit_child(child: &Child, v1: &View, v2: &View, cluster_w: &[Option<usize>],
 			{
 				let own = &child.2[conn_off[n]..conn_off[n + 1]];
 				let partners = [v1.conns_at(c, local), v2.conns_at(c, local)];
-				conns.extend(refit(own, w, &partners, tib, rng));
+				conns.extend(refit(own, w, &partners, draw, rng));
 			}
 			n += 1;
 		}
@@ -169,7 +170,7 @@ fn neuron_width(own: usize, b1: Option<usize>, b2: Option<usize>, rng: &mut impl
 }
 
 /// Resize one neuron's connections to `w` (see module doc for the rule).
-fn refit(own: &[i64], w: usize, partners: &[&[i64]; 2], tib: usize, rng: &mut impl Rng) -> Vec<i64>
+fn refit(own: &[i64], w: usize, partners: &[&[i64]; 2], draw: InputDraw, rng: &mut impl Rng) -> Vec<i64>
 {
 	if w <= own.len()
 	{
@@ -189,7 +190,8 @@ fn refit(own: &[i64], w: usize, partners: &[&[i64]; 2], tib: usize, rng: &mut im
 	}
 	while out.len() < w
 	{
-		out.push(rng.gen_range(0..tib as i64));
+		let c = draw.one(&out, rng);
+		out.push(c);
 	}
 	out
 }

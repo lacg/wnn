@@ -91,7 +91,7 @@ class ArchitectureTSStrategy(ArchitectureStrategyMixin, GenericTSStrategy['Clust
 			bits_bounds_per_cluster=cfg.bits_bounds_per_cluster,
 		)
 		tib = cfg.total_input_bits or 64
-		mutant = genome.mutate(self._phase_type, mutation_rate, mutation_config, tib, self._rng)
+		mutant = genome.mutate(self._phase_type, mutation_rate, mutation_config, tib, self._rng, cfg.connectivity_prior)
 		# ids_receptive_fields (ABI 27): the Python neighbour path projects like Rust's.
 		from wnn.ram.strategies.connectivity.receptive_fields import project_if_on
 		mutant = project_if_on(cfg.receptive_fields, mutant, self._rng)
@@ -461,11 +461,13 @@ class ArchitectureTSStrategy(ArchitectureStrategyMixin, GenericTSStrategy['Clust
 
 			# Ensure initial genome has connections
 			if not initial_genome.has_connections():
-				initial_genome.initialize_connections(self._cached_evaluator.total_input_bits)
+				initial_genome.initialize_connections(self._cached_evaluator.total_input_bits,
+				                                      prior=self._arch_config.connectivity_prior)
 			if initial_neighbors:
 				for g in initial_neighbors:
 					if not g.has_connections():
-						g.initialize_connections(self._cached_evaluator.total_input_bits)
+						g.initialize_connections(self._cached_evaluator.total_input_bits,
+						                         prior=self._arch_config.connectivity_prior)
 			# ids_receptive_fields: the start genome + seeded neighbours obey the families.
 			rf = self._arch_config.receptive_fields
 			if rf is not None:

@@ -1180,7 +1180,8 @@ impl IDSCacheWrapper
         max_neurons_per_cluster = None,
         max_bit_delta = 0,
         rf_bit_family = None,
-        rf_cross = 0.2
+        rf_cross = 0.2,
+        connection_prior = None
     ))]
 	fn search_neighbors(
 		&self,
@@ -1221,6 +1222,8 @@ impl IDSCacheWrapper
 		// ABI 27 (flow param `ids_receptive_fields`): bit -> family map; None = off.
 		rf_bit_family: Option<Vec<u8>>,
 		rf_cross: f64,
+		// ABI 35 (flow param `ids_connectivity_prior`): per-bit draw weights; None = uniform.
+		connection_prior: Option<PyRef<'_, PyConnectionPrior>>,
 	) -> PyResult<Vec<(Vec<usize>, Vec<usize>, Vec<i64>, f64, f64, f64, f64)>>
 	{
 		if let Some(folds) = &train_folds
@@ -1254,6 +1257,7 @@ impl IDSCacheWrapper
 			max_neurons_per_cluster: per_cluster_caps_arg(max_neurons_per_cluster, num_clusters, min_neurons)?,
 			max_bit_delta,
 			receptive_fields: receptive_fields_arg(rf_bit_family, rf_cross, total_input_bits)?,
+			connection_prior: connection_prior_arg(connection_prior, total_input_bits)?,
 		};
 
 		let lp_arc = self.inner.live_progress.clone();
@@ -1403,7 +1407,8 @@ impl IDSCacheWrapper
         max_neurons_per_cluster = None,
         max_bit_delta = 0,
         rf_bit_family = None,
-        rf_cross = 0.2
+        rf_cross = 0.2,
+        connection_prior = None
     ))]
 	fn search_offspring(
 		&self,
@@ -1465,6 +1470,8 @@ impl IDSCacheWrapper
 		// ABI 27 (flow param `ids_receptive_fields`): bit -> family map; None = off.
 		rf_bit_family: Option<Vec<u8>>,
 		rf_cross: f64,
+		// ABI 35 (flow param `ids_connectivity_prior`): per-bit draw weights; None = uniform.
+		connection_prior: Option<PyRef<'_, PyConnectionPrior>>,
 	) -> PyResult<(
 		Vec<(Vec<usize>, Vec<usize>, Vec<i64>, f64, f64, f64, f64)>,
 		usize,
@@ -1518,6 +1525,7 @@ impl IDSCacheWrapper
 			max_neurons_per_cluster: per_cluster_caps_arg(max_neurons_per_cluster, num_clusters, min_neurons)?,
 			max_bit_delta,
 			receptive_fields: receptive_fields_arg(rf_bit_family, rf_cross, total_input_bits)?,
+			connection_prior: connection_prior_arg(connection_prior, total_input_bits)?,
 		};
 
 		let lp_arc = self.inner.live_progress.clone();

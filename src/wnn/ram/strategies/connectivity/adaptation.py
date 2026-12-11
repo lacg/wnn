@@ -70,6 +70,11 @@ class AdaptationConfig:
 	# (Rust does the GA children / TS neighbours / genesis). None = off: no
 	# projection, no RNG draw. A ReceptiveFields (connectivity/receptive_fields.py).
 	receptive_fields: Optional[Any] = None
+	# ids_connectivity_prior (worker ABI 35, IDS-97): every fresh input bit this
+	# strategy draws in Python follows these per-bit weights (Rust does the GA
+	# children / TS neighbours). None = uniform, the original draws. A
+	# ConnectivityPrior (connectivity/connectivity_prior.py).
+	connectivity_prior: Optional[Any] = None
 
 
 class AdaptationStrategy(ArchitectureStrategyMixin):
@@ -157,7 +162,7 @@ class AdaptationStrategy(ArchitectureStrategyMixin):
 			base = population[len(population) % len(population)]
 			clone = base.clone()
 			if hasattr(clone, 'initialize_connections') and cfg.total_input_bits:
-				clone.initialize_connections(cfg.total_input_bits)
+				clone.initialize_connections(cfg.total_input_bits, prior=cfg.connectivity_prior)
 				# ids_receptive_fields (ABI 27): fresh wiring obeys the families.
 				from wnn.ram.strategies.connectivity.receptive_fields import project_if_on
 				clone = project_if_on(cfg.receptive_fields, clone, self._rng)

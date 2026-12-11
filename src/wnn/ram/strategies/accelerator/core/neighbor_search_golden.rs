@@ -115,13 +115,14 @@ pub(super) fn ga_config(pop: &[Genome], phase: PhaseType, tib: usize, ratios: (f
 		max_neurons_per_cluster: None,
 		max_bit_delta: 0,
 		receptive_fields: None,
+		connection_prior: None,
 	}
 }
 
 /// The new knob at its default: original operators.
-fn xo_off(total_input_bits: usize) -> NeuronXo
+fn xo_off(total_input_bits: usize) -> NeuronXo<'static>
 {
-	NeuronXo { dedupe: false, total_input_bits, fill: true, min_neurons: 0 }
+	NeuronXo { dedupe: false, total_input_bits, fill: true, min_neurons: 0, prior: None }
 }
 
 /// Deterministic stand-in for the IDS evaluator: metrics are a hash of the genome.
@@ -222,7 +223,7 @@ fn dedupe_operator_digest() -> u64
 		let mut rng = StdRng::seed_from_u64(SEED ^ 0xD3D0);
 		for fill in [true, false]
 		{
-			let xo = NeuronXo { dedupe: true, total_input_bits: tib, fill, min_neurons: 2 };
+			let xo = NeuronXo { dedupe: true, total_input_bits: tib, fill, min_neurons: 2, prior: None };
 			for k in 0..pop.len() - 1
 			{
 				let (a, b) = crossover_ps_neurons(&pop[k], &pop[k + 1], nc, xo, &mut rng);

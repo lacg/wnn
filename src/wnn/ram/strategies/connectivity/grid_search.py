@@ -75,6 +75,11 @@ class GridSearchConfig:
 	# (Rust does the GA children / TS neighbours / genesis). None = off: no
 	# projection, no RNG draw. A ReceptiveFields (connectivity/receptive_fields.py).
 	receptive_fields: Optional[Any] = None
+	# ids_connectivity_prior (worker ABI 35, IDS-97): every fresh input bit this
+	# strategy draws in Python follows these per-bit weights (Rust does the GA
+	# children / TS neighbours). None = uniform, the original draws. A
+	# ConnectivityPrior (connectivity/connectivity_prior.py).
+	connectivity_prior: Optional[Any] = None
 
 
 class GridSearchStrategy:
@@ -132,7 +137,7 @@ class GridSearchStrategy:
 		connections = None
 		if cfg.total_input_bits is not None:
 			from wnn.ram.strategies.connectivity.adaptive_cluster import generate_connections
-			connections = generate_connections(bits, cfg.total_input_bits, self._rng.randint(0, 2**63))
+			connections = generate_connections(bits, cfg.total_input_bits, self._rng.randint(0, 2**63), cfg.connectivity_prior)
 
 		genome = ClusterGenome(bits_per_neuron=bits, neurons_per_cluster=neurons, connections=connections)
 		return self._project_rf(genome)
@@ -149,7 +154,7 @@ class GridSearchStrategy:
 		connections = None
 		if cfg.total_input_bits is not None:
 			from wnn.ram.strategies.connectivity.adaptive_cluster import generate_connections
-			connections = generate_connections(bits, cfg.total_input_bits, self._rng.randint(0, 2**63))
+			connections = generate_connections(bits, cfg.total_input_bits, self._rng.randint(0, 2**63), cfg.connectivity_prior)
 		genome = ClusterGenome(bits_per_neuron=bits,
 		                       neurons_per_cluster=list(neurons_per_cluster),
 		                       connections=connections)

@@ -97,10 +97,20 @@ pub struct MutationConfig
 	/// genome is re-projected onto per-neuron feature families
 	/// (receptive_fields.rs). None = off: no projection, no RNG draw.
 	pub receptive_fields: Option<std::sync::Arc<crate::receptive_fields::ReceptiveFields>>,
+	/// Flow param `ids_connectivity_prior` (worker ABI 35): every fresh input bit a
+	/// mutation draws follows these weights (connection_prior.rs). None = uniform,
+	/// the original `gen_range` stream.
+	pub connection_prior: Option<std::sync::Arc<crate::connection_prior::ConnectionPrior>>,
 }
 
 impl MutationConfig
 {
+	/// The fresh-input rule of this mutation (uniform when the prior is off).
+	fn input_draw(&self) -> InputDraw<'_>
+	{
+		InputDraw { total_input_bits: self.total_input_bits, prior: self.connection_prior.as_deref() }
+	}
+
 	/// Neuron cap of cluster `c`: its own cap when the flow set per-cluster caps,
 	/// else the global `max_neurons`.
 	fn cluster_max_neurons(&self, c: usize) -> usize
@@ -303,6 +313,8 @@ fn compute_conn_offsets(bits_per_neuron: &[usize]) -> Vec<usize>
 	offsets
 }
 
+use crate::connection_prior::{ConnectionPrior, InputDraw};
+
 /// Get mutable cluster indices from config.
 fn mutable_clusters(config: &MutationConfig) -> Vec<usize>
 {
@@ -479,7 +491,7 @@ fn mutate_neurons_phase(
 		// Add new neurons with mode bit size + random connections
 		for _ in keep_n..new_n
 		{
-			push_random_neuron(&mut new_bits, &mut new_conns, mode_bits, config.total_input_bits, rng);
+			push_random_neuron(&mut new_bits, &mut new_conns, mode_bits, config.input_draw(), rng);
 		}
 	}
 
@@ -500,14 +512,12 @@ fn cluster_mode_bits(cluster_bits: &[usize]) -> Option<usize>
 	counts.iter().max_by_key(|&(&b, &count)| (count, std::cmp::Reverse(b))).map(|(&b, _)| b)
 }
 
-/// Append one fresh neuron: `mode_bits` bits, uniformly random connections.
-fn push_random_neuron(bits: &mut Vec<usize>, conns: &mut Vec<i64>, mode_bits: usize, total_input_bits: usize, rng: &mut impl Rng)
+/// Append one fresh neuron: `mode_bits` bits drawn by `draw` (uniform = the
+/// original one `gen_range` per bit; a connectivity prior = distinct weighted bits).
+fn push_random_neuron(bits: &mut Vec<usize>, conns: &mut Vec<i64>, mode_bits: usize, draw: InputDraw, rng: &mut impl Rng)
 {
 	bits.push(mode_bits);
-	for _ in 0..mode_bits
-	{
-		conns.push(rng.gen_range(0..total_input_bits as i64));
-	}
+	conns.extend(draw.neuron(mode_bits, rng));
 }
 
 /// Bits phase mutation: change bit counts per neuron.
@@ -524,6 +534,7 @@ fn mutate_bits_phase(
 ) -> (Vec<usize>, Vec<usize>, Vec<i64>)
 {
 	let bits_delta_max = config.bits_delta_max();
+	let draw = config.input_draw();
 	let neuron_off = compute_neuron_offsets(neurons_per_cluster);
 	let conn_off = compute_conn_offsets(bits_per_neuron);
 	let mutable = mutable_clusters(config);
@@ -569,11 +580,13 @@ fn mutate_bits_phase(
 		}
 		else if new_b > old_b
 		{
-			// More bits: keep ALL existing connections, add random for new bits
+			// More bits: keep ALL existing connections, add fresh ones for new bits
+			let start = new_conns.len();
 			new_conns.extend_from_slice(&connections[cs..cs + old_b]);
 			for _ in 0..(new_b - old_b)
 			{
-				new_conns.push(rng.gen_range(0..config.total_input_bits as i64));
+				let c = draw.one(&new_conns[start..], rng);
+				new_conns.push(c);
 			}
 		}
 		else
@@ -613,6 +626,11 @@ fn mutate_connections_phase(
 {
 	let new_bits = bits_per_neuron.to_vec();
 	let new_neurons = neurons_per_cluster.to_vec();
+	if let Some(prior) = config.connection_prior.as_deref()
+	{
+		let new_conns = resample_from_prior(bits_per_neuron, connections, config.bits_mutation_rate, prior, rng);
+		return (new_bits, new_neurons, new_conns);
+	}
 
 	let mut new_conns = connections.to_vec();
 	let limit = config.total_input_bits as i64;
@@ -626,6 +644,35 @@ fn mutate_connections_phase(
 	}
 
 	(new_bits, new_neurons, new_conns)
+}
+
+/// Connections-phase mutation under a connectivity prior (ABI 35): each connection,
+/// with probability `rate` (the same gate draw as the ±2 operator), is re-drawn from
+/// the prior, excluding the neuron's other bits. A local ±2 step would walk off the
+/// prior's mass; resampling keeps every mutated bit distributed as the prior.
+fn resample_from_prior(
+	bits_per_neuron: &[usize],
+	connections: &[i64],
+	rate: f64,
+	prior: &ConnectionPrior,
+	rng: &mut impl Rng,
+) -> Vec<i64>
+{
+	let mut out = connections.to_vec();
+	let mut start = 0;
+	for &w in bits_per_neuron
+	{
+		for k in start..start + w
+		{
+			if rng.gen::<f64>() < rate
+			{
+				let others: Vec<i64> = (start..start + w).filter(|&j| j != k).map(|j| out[j]).collect();
+				out[k] = prior.draw_excluding(&others, rng);
+			}
+		}
+		start += w;
+	}
+	out
 }
 
 /// Generate random connections for a genome from scratch.
@@ -1092,29 +1139,48 @@ pub struct GAConfig
 	pub max_bit_delta: usize,
 	/// Flow param `ids_receptive_fields` (see MutationConfig; None = off).
 	pub receptive_fields: Option<std::sync::Arc<crate::receptive_fields::ReceptiveFields>>,
+	/// Flow param `ids_connectivity_prior` (see MutationConfig; None = uniform).
+	pub connection_prior: Option<std::sync::Arc<crate::connection_prior::ConnectionPrior>>,
+}
+
+impl GAConfig
+{
+	/// The fresh-input rule of every operator this config drives.
+	fn input_draw(&self) -> InputDraw<'_>
+	{
+		InputDraw { total_input_bits: self.total_input_bits, prior: self.connection_prior.as_deref() }
+	}
 }
 
 /// Neuron-crossover options. `dedupe` false = the original operators, same RNG draws.
 #[derive(Clone, Copy)]
-pub struct NeuronXo
+pub struct NeuronXo<'a>
 {
 	pub dedupe: bool,
 	pub total_input_bits: usize,
 	/// Refill a deduped cluster to its full count (true) or only to `min_neurons`.
 	pub fill: bool,
 	pub min_neurons: usize,
+	/// Flow param `ids_connectivity_prior`: refill neurons draw from it (None = uniform).
+	pub prior: Option<&'a ConnectionPrior>,
 }
 
-impl NeuronXo
+impl<'a> NeuronXo<'a>
 {
-	fn from_config(config: &GAConfig) -> Self
+	fn from_config(config: &'a GAConfig) -> Self
 	{
 		NeuronXo {
 			dedupe: config.dedupe_neurons,
 			total_input_bits: config.total_input_bits,
 			fill: config.dedupe_fill,
 			min_neurons: config.min_neurons,
+			prior: config.connection_prior.as_deref(),
 		}
+	}
+
+	fn input_draw(&self) -> InputDraw<'a>
+	{
+		InputDraw { total_input_bits: self.total_input_bits, prior: self.prior }
 	}
 
 	/// Neurons cluster c ends with after dedupe: the full `wanted` count when
@@ -1221,7 +1287,7 @@ fn crossover(
 	rng: &mut impl Rng,
 ) -> (Vec<usize>, Vec<usize>, Vec<i64>)
 {
-	let xo = NeuronXo { dedupe: false, total_input_bits, fill: true, min_neurons: 0 };
+	let xo = NeuronXo { dedupe: false, total_input_bits, fill: true, min_neurons: 0, prior: None };
 	if pool_shuffle_ratio > 0.0 && rng.gen::<f64>() < pool_shuffle_ratio
 	{
 		let (child1, _) = crossover_pool_shuffle(parent1, parent2, num_clusters, phase_type, xo, rng);
@@ -1378,7 +1444,7 @@ fn blend_bits(
 	rng: &mut impl Rng,
 ) -> Child
 {
-	crate::crossover_bits::apply(config.crossover_bits, child, p1, p2, config.total_input_bits, rng)
+	crate::crossover_bits::apply(config.crossover_bits, child, p1, p2, config.input_draw(), rng)
 }
 
 /// Per cluster, the mode bits over BOTH parents' neurons (0 if both are empty;
@@ -1415,7 +1481,7 @@ fn dedupe_fill(child: &Child, present: &[usize], modes: &[usize], xo: NeuronXo, 
 		let mut seen = push_distinct(&mut out, child, &conn_off, c, start..start + present[c]);
 		let target = xo.target(child.1[c], seen.len());
 		out.1[c] = target;
-		fill_fresh(&mut out, &mut seen, c, target, modes[c], xo.total_input_bits, rng);
+		fill_fresh(&mut out, &mut seen, c, target, modes[c], xo.input_draw(), rng);
 		start += present[c];
 	}
 	out
@@ -1455,7 +1521,7 @@ fn fill_fresh(
 	cluster: usize,
 	target: usize,
 	mode_bits: usize,
-	total_input_bits: usize,
+	draw: InputDraw,
 	rng: &mut impl Rng,
 )
 {
@@ -1464,7 +1530,7 @@ fn fill_fresh(
 	while have < target
 	{
 		let (mut b, mut c) = (Vec::new(), Vec::new());
-		push_random_neuron(&mut b, &mut c, mode_bits, total_input_bits, rng);
+		push_random_neuron(&mut b, &mut c, mode_bits, draw, rng);
 		if seen.insert(NeuronKey::of(cluster as u32, mode_bits as u32, &c)) || redraws >= 16
 		{
 			out.0.push(mode_bits);
@@ -2071,6 +2137,7 @@ fn mutate_ga(
 		max_neurons_per_cluster: config.max_neurons_per_cluster.clone(),
 		max_bit_delta: config.max_bit_delta,
 		receptive_fields: config.receptive_fields.clone(),
+		connection_prior: config.connection_prior.clone(),
 	};
 	mutate_genome(bits, neurons, connections, &mutation_config, rng)
 }
@@ -2398,7 +2465,7 @@ mod tests
 {
 	use super::*;
 
-	const XO_OFF: NeuronXo = NeuronXo { dedupe: false, total_input_bits: 64, fill: true, min_neurons: 0 };
+	const XO_OFF: NeuronXo = NeuronXo { dedupe: false, total_input_bits: 64, fill: true, min_neurons: 0, prior: None };
 
 	#[test]
 	fn test_mutation_config()
@@ -2418,6 +2485,7 @@ mod tests
 			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
+			connection_prior: None,
 		};
 
 		assert_eq!(config.bits_delta_max(), 2); // 10% of 24 = 2.4 -> 2
@@ -2444,6 +2512,7 @@ mod tests
 			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
+			connection_prior: None,
 		}
 	}
 
@@ -2941,3 +3010,7 @@ mod knob_tests;
 #[cfg(test)]
 #[path = "neighbor_search_cap_tests.rs"]
 mod cap_tests;
+
+#[cfg(test)]
+#[path = "neighbor_search_prior_tests.rs"]
+mod prior_tests;

@@ -431,6 +431,19 @@ def resolve_rf_cross(params: dict) -> float:
 	return float(value)
 
 
+CONNECTIVITY_PRIOR_VALUES = ("off", "rf_importance_train", "rf_importance_train_shuffled")
+
+
+def resolve_connectivity_prior(params: dict) -> str:
+	"""ids_connectivity_prior (ABI 35, IDS-97): "off" (default; unset or None too —
+	uniform draws, bit-identical) | "rf_importance_train" | "rf_importance_train_shuffled"
+	(see params.py). Anything else is refused — a typo must not silently fly uniform."""
+	value = params.get("ids_connectivity_prior") or "off"
+	if value not in CONNECTIVITY_PRIOR_VALUES:
+		raise ValueError(f"ids_connectivity_prior={value!r}: expected one of {CONNECTIVITY_PRIOR_VALUES}")
+	return value
+
+
 def oi_env_enabled(env_value: Optional[str]) -> bool:
 	"""Mirror of ram_core neuron_memory::order_independent_training_enabled():
 	WNN_ORDER_INDEPENDENT_TRAIN is on iff "1" or "true" (any case)."""
