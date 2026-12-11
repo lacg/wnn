@@ -37,7 +37,7 @@ parent_abi = 86
 mode = "determinism"
 ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site86_ctrl131"
 ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_trpl2h5otb10/src"
-new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site88_ctrl144b"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site88_decide"
 gate_seed = 1
 
 [[arm]]
