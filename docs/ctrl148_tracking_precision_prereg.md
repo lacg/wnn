@@ -1,6 +1,6 @@
 # CTRL-148: closing the figure-8 precision gap on TRPL2H5OTB10TWTM — arms A1 "deadband" and A2 "xy-integral" — preregistration (12/12/2026)
 
-**Status: READY TO FREEZE (12/12/2026).** Luiz said "yes, please" on 12/12/2026 to arms A1 + A2 as proposed in the
+**Status: FROZEN 12/12/2026 13:58 EST — Luiz: "let's do both" (A1 AND A2 fly; A2 despite the stated CTRL-131 prior).** Luiz said "yes, please" on 12/12/2026 to arms A1 + A2 as proposed in the
 diagnosis. He still has to rule on A2 given the CTRL-131 prior (see the A2 section) before this is frozen. The
 driver refuses a live start until the status reads FROZEN.
 Plane CTRL-148 (6b47c804-d848-40d4-a664-fdf519be5cfc). Spec `experiments/controller/ctrl148.toml` ('C148Q' lines).
