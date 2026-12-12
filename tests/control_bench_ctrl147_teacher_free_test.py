@@ -1,4 +1,4 @@
-"""CTRL-147: the Python half of the teacher-free groundwork (needs the ABI-91 controller wheel).
+"""CTRL-147: the Python half of the teacher-free groundwork (needs the ABI-92 controller wheel).
 
   1. TeacherFreeGuard: every teacher entry point raises TeacherCallError inside the block (counted), the score-only
      scorers stay callable, and everything is restored on exit;
@@ -42,7 +42,7 @@ def test_guard_blocks_every_teacher_entry_and_restores():
 		assert len(g.calls) == len(ACCEL_TEACHER_ENTRIES) + len(EVALUATOR_TEACHER_METHODS)
 		# the score-only paths and the teacher-free entry points stay open
 		for n in ("score_controllers_cpu", "score_controllers_metal", "reward_write_iteration", "reward_write_greedy_eval",
-		          "sample_self_flown_features", "record_student_addresses"):
+		          "sample_self_flown_features", "record_student_addresses", "reward_write_iteration_accumulate"):
 			assert not getattr(getattr(A, n), "__name__", "") == "blocked", n
 	assert {n: getattr(A, n) for n in before} == before
 	assert {n: getattr(ControllerEvaluator, n) for n in EVALUATOR_TEACHER_METHODS} == ev_before
@@ -61,6 +61,25 @@ def test_reward_write_config_schedules():
 			raise AssertionError(f"{bad} accepted")
 		except ValueError:
 			pass
+
+
+def test_r2_config_arms():
+	from wnn.control.reward_write_config import R2_DECLARED_ITERATIONS, gate_iterations
+	q = RewardWriteConfig.for_arm("r2q")
+	b = RewardWriteConfig.for_arm("r2b")
+	assert q.accumulate and b.accumulate and q.memory_mode == "QUAD_WEIGHTED" and b.memory_mode == "BINARY"
+	assert q.iterations == b.iterations == R2_DECLARED_ITERATIONS == gate_iterations("r2q") == 20000
+	assert (q.z_commit, q.min_iters, q.diag_z, q.diag_every, q.eval_every) == (3.0, 100, 2.0, 100, 100)
+	assert q.eps_at(0) == 0.05 and abs(b.eps_at(0) - 0.25) < 1e-12 and abs(b.eps_at(19999) - 0.05) < 1e-12
+	assert not RewardWriteConfig.for_arm("rq").accumulate and gate_iterations("rq") == 300
+	for bad in (dict(arm="rq", accumulate=True), dict(arm="r2q", accumulate=False), dict(arm="r2q", accumulate=True, min_iters=0)):
+		try:
+			RewardWriteConfig(**bad)
+			raise AssertionError(f"{bad} accepted")
+		except ValueError:
+			pass
+	led = A.RewardEvidenceLedger()
+	assert led.cells == 0 and led.pending == 0 and led.split_half(2.0)[0] == 0
 
 
 def test_calibration_regime_self():

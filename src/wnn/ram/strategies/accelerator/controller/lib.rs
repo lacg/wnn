@@ -78,6 +78,8 @@ mod sf_reward; // CTRL-147 (ABI 91): SimpleFlight's code reward + THE RETURN RUL
 mod reward_writes; // CTRL-147 (ABI 91): teacher-free paths — arm R reward-modulated writes, greedy eval, self-flown calibration, student-driven universe
 mod student_reward_env; // WNN-15 a1: the controller's ram_core::learn::RewardEnv (one explored StudentFlight per episode)
 mod output_cell_store; // WNN-15 a1: the controller's output layer as a ram_core::learn::CellStore
+mod reward_evidence; // CTRL-147 R2 (ABI 92): evidence-accumulating reward writes (ram_core::learn::evidence_write_iteration adapter)
+mod reward_evidence_ledger; // CTRL-147 R2 (ABI 92): the Python handle on one run's EvidenceLedger
 mod teacher_guard; // CTRL-147 (ABI 91): --teacher none — every teacher builder panics on TEACHER_NONE (never a silent PID)
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
@@ -247,6 +249,8 @@ mod ctrl146_metal_mission_tests; // CTRL-146 (ABI 90): FC_MISSION — replay = C
 mod ctrl147_tests; // CTRL-147 (ABI 91): arm R write rule (both modes), zero advantage, toy bandit, thread invariance, explore decode, teacher guard
 #[cfg(test)]
 mod wnn15_learn_pins; // WNN-15 a1: arm R bit-identity pins (R-Q, R-B; 1 and 4 threads) across the ram_core::learn extraction
+#[cfg(test)]
+mod ctrl147_r2_tests; // CTRL-147 R2 (ABI 92): evidence writes on the student — thread invariance (both modes), ledger persistence
 #[cfg(test)]
 mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
 #[cfg(all(test, target_os = "macos"))]
@@ -1032,7 +1036,11 @@ mod metal_controller;
 ///     record_student_addresses (reward_writes.rs): arm R's reward-modulated writes (QUAD nudge / BINARY
 ///     overwrite, twin baseline), its greedy learning curve, calibration regime `self` (D2) and the
 ///     student-driven address universe (arm G's groundwork).
-pub const ABI_VERSION: u32 = 91;
+/// ABI 92 (12/12/2026, CTRL-147 arm R2; default = ABI 91 bit-identical, the WNN-15 a1 pins hold): additive
+///   reward_write_iteration_accumulate(controller, cfg, ledger, ...) + class RewardEvidenceLedger — the R2 rule
+///   (ram_core::learn::evidence_write_iteration: centred evidence persisted across iterations, |S|/sqrt(Q) >= z
+///   commit, D8 cap ranked by |z|, split-half diagnostic; docs/ctrl147_r2_prereg.md). Arm R's entry points unchanged.
+pub const ABI_VERSION: u32 = 92;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2093,6 +2101,9 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(reward_writes::reward_write_greedy_eval, m)?)?;
 	m.add_function(wrap_pyfunction!(reward_writes::sample_self_flown_features, m)?)?;
 	m.add_function(wrap_pyfunction!(reward_writes::record_student_addresses, m)?)?;
+	// CTRL-147 R2 (ABI 92): evidence-accumulating reward writes (reward_evidence.rs).
+	m.add_function(wrap_pyfunction!(reward_evidence::reward_write_iteration_accumulate, m)?)?;
+	m.add_class::<reward_evidence_ledger::RewardEvidenceLedger>()?;
 	m.add_class::<genome_cells::GenomeCells>()?;
 	m.add_class::<controller::AttitudePidRs>()?;
 	// L1: plant control-effectiveness b, the d̂ observer's one plant constant.

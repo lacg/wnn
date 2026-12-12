@@ -7,6 +7,10 @@ the 1-bit overwrite). This class only schedules eps, calls the iteration, and lo
 `eval_every` iterations (and before the first) a GREEDY flight of the current memory on a FIXED set of TRAIN draws
 (common random numbers across the run) — mean SimpleFlight return, decisions per episode, the loss rate.
 
+Arm R2 (config.accumulate; docs/ctrl147_r2_prereg.md): each iteration is ram_controller.reward_write_iteration_accumulate
+over ONE RewardEvidenceLedger held for the whole run (the evidence persists across iterations in Rust; Python only
+passes the handle). Every diag_every iterations (and at the last) the split-half diagnostic is computed and logged.
+
 The deployed memory is the controller as it stands after the last iteration (the CTRL-110 final-checkpoint rule).
 """
 
@@ -23,6 +27,7 @@ class RewardWriteTrainer:
 		self.steps = config.episode_steps(float(packed_cfg.dt))
 		self.history: list = []
 		self.curve: list = []
+		self.ledger = self._ra().RewardEvidenceLedger() if config.accumulate else None
 
 	def _ra(self):
 		from wnn.control import _accel as ra
@@ -43,13 +48,31 @@ class RewardWriteTrainer:
 		k = self.config
 		eps = k.eps_at(it)
 		t0 = time.time()
-		st = self._ra().reward_write_iteration(
+		st = self._accumulate(it, eps) if k.accumulate else self._ra().reward_write_iteration(
 			self.c, self.cfg, int(it), int(k.seed), n_ics=int(k.n_ics), eps=float(eps), gamma=float(k.gamma),
 			kappa=int(k.kappa), w_scale=float(k.w_scale), w_max=int(k.w_max), episode_steps=self.steps,
 			tilt_deg=k.tilt_deg, threads=int(k.threads), write_cap=float(k.write_cap))
 		row = dict(it=it + 1, eps=eps, secs=time.time() - t0, **dict(st))
 		self.history.append(row)
 		return row
+
+	def _accumulate(self, it: int, eps: float):
+		"""Arm R2's iteration: the same flights and credit, the evidence carried in self.ledger."""
+		k = self.config
+		diag = (it + 1) % int(k.diag_every) == 0 or it == int(k.iterations) - 1
+		return self._ra().reward_write_iteration_accumulate(
+			self.c, self.cfg, self.ledger, int(it), int(k.seed), n_ics=int(k.n_ics), eps=float(eps), gamma=float(k.gamma),
+			w_scale=float(k.w_scale), w_max=int(k.w_max), episode_steps=self.steps, tilt_deg=k.tilt_deg,
+			threads=int(k.threads), write_cap=float(k.write_cap), z_commit=float(k.z_commit), min_iters=int(k.min_iters),
+			diag_z=float(k.diag_z), diag=bool(diag))
+
+	@staticmethod
+	def split_line(row: dict) -> str:
+		"""The R2 diagnostic in one phrase (empty when the row carries none)."""
+		if "split_tests" not in row:
+			return ""
+		return (f" | ledger {row['ledger_cells']} max|z| {row['max_z']:.2f} | split-half agree {row['split_agreement']:.3f} "
+		        f"held-out z {row['split_heldout_z']:.2f} ({row['split_tests']} tests) signal {'YES' if row['split_signal'] else 'no'}")
 
 	def train(self) -> list:
 		k = self.config
@@ -65,7 +88,9 @@ class RewardWriteTrainer:
 				self.log(f"[rw] it {it + 1}: explore return {row['mean_return']:.2f} lost {100 * row['lost_frac']:.0f}% | "
 				         f"greedy {g['greedy_return']:.2f} lost {100 * g['greedy_lost']:.0f}% | eps {row['eps']:.3f} | "
 				         f"A sd {row['adv_sd']:.2f} | keys {row['keys']} committed {row['committed']} changed {row['changed']} (cap {row['cap']}, withheld {row['capped']}) | "
-				         f"{row['secs']:.1f} s/it")
+				         f"{row['secs']:.1f} s/it{self.split_line(row)}")
+			elif "split_tests" in row:
+				self.log(f"[rw] it {it + 1}: changed {row['changed']}{self.split_line(row)}")
 		return self.history
 
 

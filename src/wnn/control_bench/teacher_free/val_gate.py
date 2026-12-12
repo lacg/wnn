@@ -1,9 +1,10 @@
 """CTRL-147: the VAL feasibility gate (design §5, ruling D4) for ONE arm / seed — prints PASS or FAIL.
 
-  python -m wnn.control_bench.teacher_free.val_gate --arm rq|rb --seed 1 [--iterations 300] [--artifact PATH]
+  python -m wnn.control_bench.teacher_free.val_gate --arm rq|rb|r2q|r2b --seed 1 [--iterations N] [--artifact PATH]
             [--replicates 5] [--val-units U] [--val-episodes V] [--threads T] [--out-dir DIR]
 
-Trains the arm at the GATE budget (--iterations, default 300; rw_train.py) unless --artifact names a trained run, then
+Trains the arm at the GATE budget (--iterations, default the arm's: R 300, R2 its declared 20,000 — prereg
+docs/ctrl147_r2_prereg.md §3; rw_train.py) unless --artifact names a trained run, then
 scores it on the run's VAL units (the paired base run's 20 stage-select units x its test_episodes, the CPU scorer, the
 self-flown ladder) and applies the three declared criteria — ALL must hold:
   (a) VAL mean SimpleFlight return per episode > the EMPTY controller's + 3 SD, the EMPTY controller (same connections,
@@ -105,16 +106,17 @@ def verdict(trained: dict, empties: list) -> dict:
 
 def parse():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument("--arm", choices=["rq", "rb"], required=True)
+	from wnn.control.reward_write_config import ARMS
+	ap.add_argument("--arm", choices=sorted(ARMS), required=True)
 	ap.add_argument("--seed", type=int, default=1)
-	ap.add_argument("--iterations", type=int, default=300, help="the gate budget (design §4: 300)")
+	ap.add_argument("--iterations", type=int, default=None, help="the gate budget (default the arm's: R 300, R2 20000)")
 	ap.add_argument("--artifact", default=None, help="score this trained run instead of training one")
 	ap.add_argument("--replicates", type=int, default=5)
 	ap.add_argument("--val-units", type=int, default=None, help="SMOKE ONLY: the first U VAL units")
 	ap.add_argument("--val-episodes", type=int, default=None, help="SMOKE ONLY: episodes per VAL unit")
 	ap.add_argument("--threads", type=int, default=2)
-	ap.add_argument("--n-ics", type=int, default=32)
-	ap.add_argument("--eval-every", type=int, default=25)
+	ap.add_argument("--n-ics", type=int, default=None, help="default: the arm's")
+	ap.add_argument("--eval-every", type=int, default=None, help="default: the arm's")
 	ap.add_argument("--out-dir", default=None)
 	return ap.parse_args()
 
@@ -129,8 +131,13 @@ def main():
 	smoke = o.val_units is not None or o.val_episodes is not None
 	path = o.artifact
 	if path is None:
-		targs = R.parse(["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(o.iterations), "--threads", str(o.threads),
-		                 "--n-ics", str(o.n_ics), "--eval-every", str(o.eval_every), "--out-dir", out_dir])
+		from wnn.control.reward_write_config import gate_iterations
+		iterations = o.iterations if o.iterations is not None else gate_iterations(o.arm)
+		argv = ["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(iterations), "--threads", str(o.threads), "--out-dir", out_dir]
+		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every)):
+			if v is not None:
+				argv += [flag, str(v)]
+		targs = R.parse(argv)
 		_, _, _, path = R.train(targs, log=log)
 	with TeacherFreeGuard() as guard:
 		run = S.setup(o.arm, o.seed, log=log)

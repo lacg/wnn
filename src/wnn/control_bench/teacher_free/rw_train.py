@@ -1,7 +1,12 @@
 """CTRL-147 arm R: train ONE teacher-free WNN (R-Q or R-B) by reward-modulated writes, paired with the base sN run.
 
-  python -m wnn.control_bench.teacher_free.rw_train --arm rq|rb --seed N --iterations I [--n-ics K] [--threads T]
-            [--eval-every E] [--eval-episodes V] [--episode-s S] [--kappa K] [--out-dir DIR] [--dry-run]
+  python -m wnn.control_bench.teacher_free.rw_train --arm rq|rb|r2q|r2b --seed N --iterations I [--n-ics K] [--threads T]
+            [--eval-every E] [--eval-episodes V] [--episode-s S] [--kappa K] [--z-commit Z] [--min-iters M]
+            [--diag-z D] [--diag-every N] [--out-dir DIR] [--dry-run]
+
+Arms r2q / r2b are CTRL-147 arm R2 (docs/ctrl147_r2_prereg.md): evidence accumulates across iterations (kappa unused;
+commit at |z| >= --z-commit after --min-iters visited iterations; split-half diagnostic every --diag-every). Every
+knob left unset takes the ARM's default (RewardWriteConfig.for_arm), so the prereg's declared values are the defaults.
 
 Teacher-free by construction (--teacher none, the only value): the whole run executes inside TeacherFreeGuard (every
 Python teacher entry point raises) and the Rust trainer flies under TEACHER_NONE (every teacher builder panics). The
@@ -19,6 +24,12 @@ os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")
 DATA = "/Users/lacg/wnn/logs/controller/ctrl147/data"
 
 
+# The trainer knobs settable from the command line (name, type); None = the arm's default.
+KNOBS = (("n_ics", int), ("threads", int), ("eval_every", int), ("eval_episodes", int), ("episode_s", float),
+         ("kappa", int), ("gamma", float), ("write_cap", float), ("z_commit", float), ("min_iters", int),
+         ("diag_z", float), ("diag_every", int))
+
+
 def log(msg):
 	print(f"[ctrl147 {time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
@@ -28,26 +39,24 @@ def cid(arm: str, seed: int) -> str:
 
 
 def parse(argv=None):
-	from wnn.control.reward_write_config import ARMS, RewardWriteConfig
-	d = RewardWriteConfig()
+	from wnn.control.reward_write_config import ARMS
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("--arm", choices=sorted(ARMS), required=True)
 	ap.add_argument("--seed", type=int, required=True)
 	ap.add_argument("--teacher", choices=["none"], default="none", help="CTRL-147: teacher-free (the only value)")
-	ap.add_argument("--iterations", type=int, required=True, help="the DECLARED budget (D4: 2000; VAL gate: 300)")
-	for name, typ in (("n_ics", int), ("threads", int), ("eval_every", int), ("eval_episodes", int), ("episode_s", float),
-	                  ("kappa", int), ("gamma", float), ("write_cap", float)):
-		ap.add_argument("--" + name.replace("_", "-"), type=typ, default=getattr(d, name))
+	ap.add_argument("--iterations", type=int, required=True, help="the DECLARED budget (R: D4 2000, VAL gate 300; R2: 20000 = its VAL gate)")
+	for name, typ in KNOBS:
+		ap.add_argument("--" + name.replace("_", "-"), type=typ, default=None, help="default: the arm's (RewardWriteConfig.for_arm)")
 	ap.add_argument("--out-dir", default=DATA)
 	ap.add_argument("--dry-run", action="store_true")
 	return ap.parse_args(argv)
 
 
 def config_of(o):
+	"""The arm's config with every knob the command line set (unset knobs keep the arm's defaults)."""
 	from wnn.control.reward_write_config import RewardWriteConfig
-	return RewardWriteConfig.for_arm(o.arm, iterations=o.iterations, n_ics=o.n_ics, threads=o.threads,
-	                                 eval_every=o.eval_every, eval_episodes=o.eval_episodes, episode_s=o.episode_s,
-	                                 kappa=o.kappa, gamma=o.gamma, write_cap=o.write_cap, seed=o.seed)
+	over = {name: getattr(o, name) for name, _ in KNOBS if getattr(o, name, None) is not None}
+	return RewardWriteConfig.for_arm(o.arm, iterations=o.iterations, seed=o.seed, **over)
 
 
 def save(path: str, run, cfg, trainer, c, train_s: float) -> None:
@@ -61,6 +70,14 @@ def save(path: str, run, cfg, trainer, c, train_s: float) -> None:
 	np.savez_compressed(path, meta=json.dumps(meta, default=float), thresholds=np.asarray(run.thresholds, dtype=np.float32),
 	                    state_conns=np.asarray(sc, dtype=np.int64), output_conns=np.asarray(oc, dtype=np.int64),
 	                    output_cells=np.asarray(out, dtype=np.int64).reshape(-1, 3))
+
+
+def rule_tag(cfg) -> str:
+	"""The commit rule in one phrase: R's kappa, or R2's accumulated z test."""
+	if cfg.accumulate:
+		return (f"R2 accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} after >= {cfg.min_iters} visited it, cap by |z|, "
+		        f"split-half every {cfg.diag_every} (|z_half| >= {cfg.diag_z:g})")
+	return f"kappa {cfg.kappa}"
 
 
 def train(o, log=log):
@@ -78,7 +95,7 @@ def train(o, log=log):
 		    f"{run.spec.num_motors * run.spec.levels_per_motor} output neurons x {run.spec.output_bits_per_neuron} bits, sn 0 "
 		    f"(frozen base shape, fresh RF connections, seed {run.seeds.train}) | ladder: calibration regime self | "
 		    f"{cfg.iterations} it x {cfg.n_ics} ICs x 2 twins x {cfg.episode_s:g} s | eps {cfg.eps_start:g}->{cfg.eps_end:g} | "
-		    f"kappa {cfg.kappa} | write cap {100 * cfg.write_cap:g}% | gamma {cfg.gamma:g} | threads {cfg.threads} | teacher none")
+		    f"{rule_tag(cfg)} | write cap {100 * cfg.write_cap:g}% | gamma {cfg.gamma:g} | threads {cfg.threads} | teacher none")
 		if o.dry_run:
 			log("dry run: nothing trained")
 			return run, c, tr, None

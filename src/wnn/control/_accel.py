@@ -317,7 +317,9 @@ import os
 # ABI 91 (11/12/2026, CTRL-147; default = ABI 90 bit-identical): opt-in `sf_out=` (SimpleFlight return) on
 # score_controllers_cpu / score_controllers_metal; TEACHER_NONE (255) panics at every teacher builder; the teacher-free
 # entry points reward_write_iteration / reward_write_greedy_eval / sample_self_flown_features / record_student_addresses.
-EXPECTED_ABI = 91
+# ABI 92 (12/12/2026, CTRL-147 arm R2; default = ABI 91 bit-identical, the WNN-15 a1 pins hold): additive
+# reward_write_iteration_accumulate(controller, cfg, ledger, ...) + class RewardEvidenceLedger (docs/ctrl147_r2_prereg.md).
+EXPECTED_ABI = 92
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
