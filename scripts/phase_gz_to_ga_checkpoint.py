@@ -1,5 +1,5 @@
 """Rebuild a resumable GA population checkpoint from an experiment-end PhaseResult
-`.json.gz` (the `<phase>.json.gz` that experiment.py writes via _save_checkpoint).
+`.yaml.gz` (legacy `.json.gz`; the `<phase>.yaml.gz` that experiment.py writes via _save_checkpoint).
 
 Why this exists
 ---------------
@@ -18,7 +18,7 @@ early-stopping state — pass the values recorded for the last completed gen.
 Usage
 -----
     python scripts/phase_gz_to_ga_checkpoint.py \
-        --gz   /path/exp_01/ga_neurons.json.gz \
+        --gz   /path/exp_01/ga_neurons.yaml.gz \
         --checkpoint-dir /path/exp_01 \
         --resume-iteration 75 --patience-counter 4 --threshold 0.00296 \
         --best-ce 0.04019011287897468 --best-acc 0.9892181268024033 \
@@ -98,7 +98,7 @@ def main() -> int:
 	print(f"  patience       : {args.patience_counter}")
 	print(f"  threshold      : {args.threshold}")
 	print(f"  best_fitness   : ce={args.best_ce:.5f} acc={args.best_acc:.5%}")
-	print(f"  checkpoint     : {ckpt_dir / (prefix + '_ga.json')}")
+	print(f"  checkpoint     : {ckpt_dir / (prefix + '_ga.yaml.gz')}")
 
 	if args.dry_run:
 		print("\n[dry-run] nothing written.")
