@@ -60,10 +60,11 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 # 08/12 17:10 (Luiz): + CTRL-142 N512 / CTRL-143 N384B26 (C142Q, after C137Q).
 # 08/12 11:45 (Luiz): OTB10 ADOPTED base; live CTRL-137 N384 / CTRL-138 B26 (C137Q); OTB28 + TRPL2H5 dropped.
 # 08/12 (Luiz): only live / adopted arms in the tick; discarded (OI, OF, B10, TRPL2, H5V, H5A, TRL2*) dropped.
+# 12/12 (CTRL-145 ruling, Luiz): OTB10TWTM (2b) ADOPTED = THE base; TRPL2H5OTB10 = the previous base (kept beside it).
 CURRENT_ARMS=(
-	--arm 'TRPL2H5OTB10 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
-	--arm 'OTB10TWT (2a)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twt_full_s{s}$'
-	--arm 'OTB10TWTM (2b, train mass ±38%)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s{s}$'
+	--arm 'OTB10TWTM (base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s{s}$'
+	--arm 'TRPL2H5OTB10 (prev base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
+	--arm 'OTB10TWT (2a)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twt_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -72,7 +73,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRPL2H5OTB10 (base),OTB10TWT (2a),OTB10TWTM (2b, train mass ±38%)'
+				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '

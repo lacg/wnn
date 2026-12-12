@@ -543,15 +543,15 @@ def single_row(label, d, ncols):
 	"""One controller scored once on the experiment (reference / rival): plain values, fails with its denominator."""
 	if d is None:
 		return [label, "pending"] + ["–"] * (ncols - 2)
-	return [label] + single_vals(d)[:-2] + [""] * (ncols - 1 - len(single_vals(d)[:-2]))
+	return [label] + single_vals(d)[:-4] + [""] * (ncols - 1 - len(single_vals(d)[:-4]))
 
 
 def single_vals(d) -> list:
 	"""One single-score row (reference / rival) in SUMMARY_KEYS order: OURS block (stable % beside att-fail %, Luiz 11/12),
-	LITERATURE block, then 2 blank tb."""
+	LITERATURE block, then the blank size / cost block (cells, KB, params, min)."""
 	return ["%.2f" % stable_pct(d["fails"], d["episodes"], 2), "%.2f" % att_fail_pct(d["fails"], d["episodes"]), "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
 		"%d/%d" % (d["fails"], d["episodes"]), track_fail_pct(d.get("track_fail"), d["episodes"]),
-		opt(d.get("pos_succ"), "%.3f"), opt(d.get("tilt_succ"), "%.3f"), "", ""]
+		opt(d.get("pos_succ"), "%.3f"), opt(d.get("tilt_succ"), "%.3f"), "", "", "", ""]
 
 
 def experiment_header(name, horizon, pos=None):
@@ -570,11 +570,51 @@ def experiment_header(name, horizon, pos=None):
 #   2. PER SEED — only for the arms in the current read (--focus, default: the arms flying or with the most seeds),
 #      one row per arm x metric (err, steady, pos, fails), columns = seeds. The wide table stays under --wide.
 # CTRL-114: two blocks side by side (OURS | LITERATURE), then the tie-breakers; "│" columns separate the blocks.
-SUMMARY_KEYS = ("stable", "att_fail", "err", "steady", "pos", "fails", "track_fail", "pos_succ", "tilt", "cells", "min")
+SUMMARY_KEYS = ("stable", "att_fail", "err", "steady", "pos", "fails", "track_fail", "pos_succ", "tilt", "cells", "kb", "params", "min")
 SUMMARY_HEAD = {"stable": "stable %", "att_fail": "att-fail %", "err": "err °", "steady": "steady °", "pos": "pos m", "fails": "fails",
-	"track_fail": "track-fail %", "pos_succ": "pos m", "tilt": "tilt °", "cells": "cells M", "min": "min"}
+	"track_fail": "track-fail %", "pos_succ": "pos m", "tilt": "tilt °", "cells": "cells M", "kb": "KB", "params": "params",
+	"min": "min"}
 SUMMARY_BLOCKS = (("OURS (strict) — every episode", "stable", "fails"), ("LITERATURE — succ eps", "track_fail", "tilt"),
-	("tie-break", "cells", "min"))
+	("size / cost (tie-break)", "cells", "min"))
+# 12/12 (CTRL-145 ruling, Luiz): sizes side by side. WNN KB = TRUE cells x 2 bits (the QUAD cell) / 8 / 1024; MLP KB =
+# params x 4 B (fp32) / 1024, params = the payload's parameter count; min = wall training minutes (WNN: runs.log
+# START..END; MLP: the trainer's 'TRAIN done (N min)' / 'train <id> END rc=0 (N min)' line) — '–' where unknown.
+CELL_BITS = 2
+MLP_MIN_RE = re.compile(r"(?:MLP (mlp\S+) TRAIN done|train (mlp\S+) END rc=0) \((\d+) min\)")
+
+
+def kb_of_cells(cells) -> float:
+	return cells * CELL_BITS / 8 / 1024
+
+
+def mlp_train_minutes(log_path) -> dict:
+	"""{MLP controller id: wall training minutes} from the runs.log trainer lines (the last line of an id wins)."""
+	out = {}
+	try:
+		text = Path(log_path).read_text(errors="replace")
+	except OSError:
+		return out
+	for m in MLP_MIN_RE.finditer(text):
+		out[m.group(1) or m.group(2)] = float(m.group(3))
+	return out
+
+
+def mlp_params(k: str):
+	"""The parameter count of an MLP's deployed payload (registry mlp_ids.payload_path), None when it is not on disk."""
+	from wnn.control_bench.registry import mlp_ids as M
+	try:
+		import numpy as np
+		with np.load(M.payload_path(k), allow_pickle=False) as z:
+			return int(z["params"].size)
+	except (OSError, KeyError, ValueError, StopIteration):
+		return None
+
+
+def mlp_size_cells(ids, minutes: dict) -> list:
+	"""The size / cost block of one MLP row (cells M, KB, params, min): cells n/a, the seeds' mean params / KB / minutes."""
+	ps = [p for p in (mlp_params(k) for k in ids) if p is not None]
+	mins = [minutes[k] for k in ids if k in minutes]
+	return ["–", mean_or_dash([p * 4 / 1024 for p in ps], "%.0f"), mean_or_dash(ps, "%.0f"), mean_or_dash(mins, "%.0f")]
 SEED_KEYS = (("fails", "OURS att-fails", "%d"), ("err", "OURS err °", "%.2f"), ("steady", "OURS steady °", "%.2f"),
 	("pos", "OURS pos m (all)", "%.3f"), ("track_fail", "LIT track-fails", "%d"), ("pos_succ", "LIT pos m (succ)", "%.3f"),
 	("tilt", "LIT tilt ° (succ)", "%.2f"))
@@ -602,7 +642,8 @@ def summary_cells(cells):
 		mean_or_dash(raw(2), "%.3f"), "%d/%d" % (fails, eps),
 		track_fail_pct(None if None in tf else sum(tf), eps), opt(pooled_succ([c["raw"] for c in done], 8), "%.3f"),
 		opt(pooled_succ([c["raw"] for c in done], 7), "%.3f"),
-		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash(tb(1), "%.0f")]
+		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash([kb_of_cells(x) for x in tb(0)], "%.0f"), "–",
+		mean_or_dash(tb(1), "%.0f")]
 
 
 def single_summary(label, d):
@@ -614,7 +655,7 @@ def single_summary(label, d):
 def focus_arms(arms, per_arm, focus):
 	"""Arms in the current read: --focus labels, else the base + every arm flying or with the most finished seeds."""
 	if focus:
-		return [i for i, (lab, _) in enumerate(arms) if lab.split(" (")[0] in focus]
+		return [i for i, (lab, _) in enumerate(arms) if lab in focus or lab.split(" (")[0] in focus]   # full or short label
 	done = [sum(1 for c in cells if "raw" in c) for cells in per_arm]
 	top = max(done) if done else 0
 	pick = {i for i, cells in enumerate(per_arm) if done[i] == top or any(c.get("state") == "f" for c in cells)}
@@ -678,11 +719,18 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if a.pos_sensor else MLP_ARMS
 	# CTRL-141 (Luiz 08/12): a rival MLP row with no scored cache yet is hidden (it reappears once scored)
-	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in mlp_arms
-	         if any(by_k.get("mlp%s_s%d" % (arm, s)) is not None for s in seeds)]
+	mins = mlp_train_minutes(a.log)
+	for arm, lab in mlp_arms:
+		ids = ["mlp%s_s%d" % (arm, s) for s in seeds]
+		if any(by_k.get(k) is not None for k in ids):
+			r = [lab] + summary_cells([mlp_cell(by_k.get(k)) for k in ids])
+			scored = [k for k in ids if by_k.get(k) is not None]
+			r[-4:] = mlp_size_cells(scored, mins)
+			rows.append(r)
 	print(experiment_header(a.experiment, horizon, a.pos_sensor))
 	print("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; LITERATURE succ "
-		"means pooled over the seeds' successful episodes; cells, min = tie-breakers")
+		"means pooled over the seeds' successful episodes; cells, min = tie-breakers; KB = WNN TRUE cells x 2 bits, "
+		"MLP params x 4 B (fp32); params = MLP parameter count; min = wall training minutes")
 	print(OURS_NOTE)
 	print(LIT_NOTE)
 	h2, rows2, group = with_blocks(h, rows, SUMMARY_KEYS, SUMMARY_BLOCKS)
@@ -794,7 +842,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5of", "TRPL2H5OF (O+fastmix)"), ("l2bnmp_mocap_trpl2h5oi", "TRPL2H5OI (O+xy-i)"),
 	("l2bnmp_mocap_trpl2h5ot", "TRPL2H5OT (O+twins)"),
 	# CTRL-135 OTB28 = OT + --grid-bits 28; CTRL-136 OTB10 = OT + --bits-per-feature 10 (Luiz 07/12 21:20).
-	("l2bnmp_mocap_trpl2h5otb28", "TRPL2H5OTB28 (OT+gb28)"), ("l2bnmp_mocap_trpl2h5otb10", "TRPL2H5OTB10 (OT+b10)"),
+	("l2bnmp_mocap_trpl2h5otb28", "TRPL2H5OTB28 (OT+gb28)"), ("l2bnmp_mocap_trpl2h5otb10", "TRPL2H5OTB10 (prev base)"),
 	# 08/12 (Luiz): OTB10 ADOPTED (tracking base). CTRL-137 N384 = OTB10 + --grid-output-neurons 384; CTRL-138 B26 = OTB10 + --grid-bits 26.
 	("l2bnmp_mocap_trpl2h5otb10n384", "OTB10N384 (b10+384n)"), ("l2bnmp_mocap_trpl2h5otb10b26", "OTB10B26 (b10+gb26)"),
 	# 08/12 17:10 (Luiz): CTRL-142 N512 = OTB10 + 512 neurons; CTRL-143 N384B26 = OTB10 + 384 neurons + grid-bits 26 (C142Q).
@@ -806,7 +854,8 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10azf", "OTB10AZF (A+thrust err)"), ("l2bnmp_mocap_trpl2h5otb10fsm12", "OTB10FSM12 (FSN floor 12)"),
 	("l2bnmp_mocap_trpl2h5otb10fsdf", "OTB10FSDF (FSN deepen)"), ("l2bnmp_mocap_trpl2h5otb10fs", "OTB10FS (FSN spill)"),
 	# 11/12 (Luiz): CTRL-145 2a OTB10TWT = OTB10 + --train-tw-tail-mix 0:1.7:0.3:2.5; 2b OTB10TWTM = 2a + --train-mass-jitter 0.38.
-	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (2b, train mass ±38%)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"))
+	# 12/12 (CTRL-145 ruling): OTB10TWTM ADOPTED = THE base; TRPL2H5OTB10 = the previous base.
+	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (base)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 
 
@@ -868,8 +917,9 @@ def _track_all_seeds(sfx: str, rivals: set) -> list:
 TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",
 	"TRPL2H5V (H5+T3.5 sel)", "TRPL2H5O (H5+outer)", "TRPL2H5B10 (H5+b10)", "TRPL2H5OF (O+fastmix)",
-	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)", "TRPL2H5OTB28 (OT+gb28)", "TRPL2H5OTB10 (OT+b10)",
-	"OTB10TWT (2a, T/W tail)", "OTB10TWTM (2b, train mass ±38%)")
+	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)", "TRPL2H5OTB28 (OT+gb28)")
+# 12/12 (CTRL-145 ruling): the base first, the previous base next, then the history above, then the rest.
+TRACK_ARM_ORDER = ("OTB10TWTM (base)", "TRPL2H5OTB10 (prev base)", "OTB10TWT (2a, T/W tail)") + TRACK_ARM_ORDER
 
 
 def _is_track_mlp(k: str) -> bool:
@@ -936,7 +986,7 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 # count were the same number as track-fail % (§1d); --track-split keeps every column.
 # Luiz 04/12: succ % (the original column, MPCOF ~100) is back, first; track-fail % = 100 - succ % sits beside it.
 TRACK_MERGED_COLS = tuple((lab, TRACK_COLS.index(col)) for lab, col in (("LIT succ %", "succ %"),
-	("LIT track-fail %", "track-fail %"), ("LIT RMSExy m", "RMSExy m"), ("LIT MEDxy m", "MEDxy m"),
+	("LIT track-fail %", "track-fail %"), ("LIT RMSExy m", "RMSExy m"), ("LIT RMSExyz m", "RMSE3 m"), ("LIT MEDxy m", "MEDxy m"),
 	("OURS trk-stbl %", "trk-stbl %"), ("OURS err °", "err °"), ("OURS steady °", "steady °")))
 
 
@@ -980,7 +1030,8 @@ def main_track(a):
 	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or sim diverged, "
 	      "out of 3500 episodes per seed; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if a.track_seeds
 	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)")
-	      + ("" if split else "; metres for RMSExy / MEDxy; --track-split for one table per T with all columns (RMSE3, max, err, steady)"))
+	      + ("" if split else "; metres for RMSExy / RMSExyz / MEDxy (RMSExyz = the 3-D RMSE, RMSE3 of --track-split); "
+	        "--track-split for one table per T with all columns (RMSE3, max, err, steady)"))
 	per_t = [_track_rows(a, sfx, t, rivals) for t in periods]
 	if split:
 		for t, (rows, seeds) in zip(periods, per_t):
