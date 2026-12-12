@@ -68,7 +68,18 @@ fn emit_sequence(out: &mut String, seq: &[Value], indent: usize)
 	{
 		pad(out, indent);
 		out.push('-');
-		emit_child(out, item, indent);
+		match item
+		{
+			// "- k: v" with the rest of the mapping aligned under the first key
+			Value::Mapping(m) if !m.is_empty() =>
+			{
+				let mut body = String::new();
+				emit_mapping(&mut body, m, indent + 2);
+				out.push(' ');
+				out.push_str(&body[indent + 2..]);
+			}
+			_ => emit_child(out, item, indent),
+		}
 	}
 }
 
@@ -221,5 +232,13 @@ mod tests
 		let back: Value = serde_norway::from_str(&yaml).unwrap();
 		assert_eq!(back, v, "{yaml}");
 		assert!(yaml.contains("- \"off\""), "{yaml}");
+		assert!(yaml.contains("- e: true"), "{yaml}");
+	}
+
+	#[test]
+	fn sequence_of_mappings_is_compact()
+	{
+		let v: Value = serde_norway::from_str(r#"[{"id": 1, "x": {"z": [1]}}, {"id": 2}]"#).unwrap();
+		assert_eq!(emit(&v), "- id: 1\n  x:\n    z:\n      - 1\n- id: 2\n");
 	}
 }
