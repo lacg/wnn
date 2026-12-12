@@ -203,3 +203,15 @@ One controller run at a time. IDS keeps priority.
   optimises) vs the house composite fitness, which is teacher-referenced (T4) and therefore excluded unless D1/T4 are
   re-ruled.
 - **D7** Arm count: run all 4 regardless, or skip G when R-B passes well.
+
+## Rulings (Luiz 11/12/2026 ~21:15 EST: "go with your picks")
+
+- **D1** keep the house inputs incl. `tilt_ref_err` (an input, not a label; the teacher-trained arms get the same inputs, so the comparison isolates the training signal; stated in the paper).
+- **D2** thresholds calibrated on the untrained WNN's own flights, then frozen.
+- **D3** architecture frozen for v1; architecture search with R inside only if an R arm passes.
+- **D4** gates accepted: VAL track-fail <= 50 % and stable >= 20 %; budgets G 400 generations, R 2000 iterations (declared before launch).
+- **D5** twin-flight baseline; a RAM value critic is a separate future design story.
+- **D6** SimpleFlight's code reward (teacher-free; identical to the SF-PPO rival, CTRL-110).
+- **D7** fly G (GA-Memory v2) even if R-B passes.
+
+Order: shared groundwork (built after the CTRL-146 GPU mission path lands, since both touch the GPU scorer) -> R-Q / R-B VAL gates -> n=3 for each passing arm -> G-B, G-Q. Behind C145Q and CTRL-146; IDS keeps priority.
