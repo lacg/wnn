@@ -20,6 +20,19 @@ main is the public face of the repo and must never be stale.
 - Never commit personal or employer-related docs (travel, budgets, emails, HR). Keep them outside the repo or gitignored.
 - **No stale branches or worktrees, ever (applies retroactively; cleanup WNN-5, 03/12/2026).** Every branch is either useful, so merge it into main, or not, so delete it, both locally and on GitHub. Nothing is "parked". When a branch is merged or abandoned, delete it and remove its worktree in the same session, detached worktrees included. A closed probe's results (docs/logs) go into main before its code branch is deleted. The only branches that may exist are main, the integration branch and in-flight work with a named Plane story.
 
+### NO JSON — YAML ONLY (Luiz, reinstated and made absolute 11/12/2026)
+**Every research file is YAML. JSON is banned.** Luiz: "Luiz prefers YAML, means Luiz prefers YAML and hates JSON and
+anything Java related... so, no JSON." This is a hard rule, not a preference.
+- Every file we write — results, caches, markers, summaries, registries, configs, fixtures, goldens, probe outputs,
+  experiment specs — is `.yaml` (large ones `.yaml.gz`; streams/append logs = multi-document YAML, `---` per record).
+  Never create a `.json` / `.jsonl` file, never add `json.dump`/`json.load` for a file, never `serde_json` for a file.
+- Python goes through the shared helper (`wnn/io` research YAML: `yaml.CSafeLoader` / `CSafeDumper`, libyaml). JSON
+  is a subset of YAML, so the reader also opens any legacy `.json` still on disk — migrate it, don't keep writing it.
+- The ONLY exceptions are formats a third-party tool mandates and we cannot change: HTTP wire payloads of external
+  APIs (Plane, GitHub), npm `package.json` / `package-lock.json` / `tsconfig.json`, Xcode asset `Contents.json`,
+  Claude Code `.claude/settings*.json`. Our own dashboard API / DB JSON columns are being migrated (CTRL/WNN story),
+  not exempt. Anything else that "needs" JSON → raise it with Luiz first.
+
 ### Memory Mode: QUAD_WEIGHTED Always
 **The default memory mode is QUAD_WEIGHTED (mode=2). NEVER use TERNARY mode.**
 - QUAD_WEIGHTED uses 4-state nudging cells: FALSE=0.0, WEAK_FALSE=0.25, WEAK_TRUE=0.75, TRUE=1.0
