@@ -61,6 +61,7 @@ pub fn evaluate_genomes_parallel_hybrid(
 		class_weights,
 		None, // override_threshold: default = calibrate on training data
 		None, // calib: the full train set
+		None, // refine: supervised writes only
 	)
 }
 
@@ -90,6 +91,7 @@ pub fn evaluate_genomes_parallel_hybrid_calibrated(
 	rng_seed: u64,
 	class_weights: Option<&[u32]>,
 	calib: Option<&CalibSet>,
+	refine: Option<&crate::ids_learn::IdsRewardRefine>,
 ) -> Vec<(f64, f64, f64, f64, f64, u32)>
 {
 	evaluate_genomes_parallel_hybrid_impl(
@@ -113,6 +115,7 @@ pub fn evaluate_genomes_parallel_hybrid_calibrated(
 		class_weights,
 		None,
 		calib,
+		refine,
 	)
 }
 
@@ -1468,6 +1471,7 @@ fn evaluate_genomes_parallel_hybrid_impl(
 	class_weights: Option<&[u32]>,
 	override_threshold: Option<f64>,
 	calib: Option<&CalibSet>,
+	refine: Option<&crate::ids_learn::IdsRewardRefine>,
 ) -> Vec<(f64, f64, f64, f64, f64, u32)>
 {
 	let empty_value = settings.empty_value;
@@ -1623,8 +1627,10 @@ fn evaluate_genomes_parallel_hybrid_impl(
 		// scored by probing the resident GPU table per chunk — no sorted
 		// export, no separate eval pass. Falls through to the normal path
 		// whenever any gate fails.
+		// The reward-write refinement (ids_rw_*) writes into the trained export, which the
+		// fused probe never materialises: a refined batch always takes the export path.
 		#[cfg(target_os = "macos")]
-		if let Some(fused) = try_eval_in_place_batch(
+		if let Some(fused) = refine.is_none().then(|| try_eval_in_place_batch(
 			&cfg,
 			batch_start,
 			batch_end,
@@ -1634,7 +1640,7 @@ fn evaluate_genomes_parallel_hybrid_impl(
 			settings,
 			override_threshold,
 			calib,
-		)
+		)).flatten()
 		{
 			all_results.extend(fused);
 			continue;
@@ -1674,6 +1680,13 @@ fn evaluate_genomes_parallel_hybrid_impl(
 			cpu_cores,
 			num_batches,
 		);
+
+		// ids_rw_*: the cost-aware reward-write refinement of each supervised export, on the
+		// same train rows, BEFORE the threshold calibration (which then sees the refined memory).
+		if let Some(cfg) = refine
+		{
+			refine_batch(&mut batch_exports, genomes_neurons_flat, num_clusters, train_input_bits, train_targets, total_input_bits, settings, cfg);
+		}
 
 		// Single-cluster: calibrate thresholds sequentially (compute_per_example_scores
 		// uses par_iter internally, which would deadlock inside the outer par_iter above)
@@ -1866,6 +1879,32 @@ fn evaluate_genomes_parallel_hybrid_impl(
 	assemble_sorted_results(all_results, num_genomes)
 }
 
+/// The reward-write refinement of every export of one trained batch (genome g's neurons per
+/// cluster at `neurons_flat[g × K ..]`). The config was validated when the cache took it, so a
+/// failure here is a broken invariant: it panics loudly (never a silently unrefined score).
+#[allow(clippy::too_many_arguments)]
+fn refine_batch(
+	batch_exports: &mut [(usize, GenomeExport, Option<f64>)],
+	neurons_flat: &[usize],
+	num_clusters: usize,
+	rows: &ram_core::packed_bits::PackedBits,
+	targets: &[i64],
+	total_input_bits: usize,
+	settings: ram_core::neuron_memory::EvalSettings,
+	cfg: &crate::ids_learn::IdsRewardRefine,
+)
+{
+	for (g, export, _) in batch_exports.iter_mut()
+	{
+		if export.groups.is_empty()
+		{
+			continue; // a cancelled genome's empty export (see train_one_genome_cpu)
+		}
+		let npc = &neurons_flat[*g * num_clusters..(*g + 1) * num_clusters];
+		crate::ids_learn::refine_or_panic(export, Some(cfg), npc, rows, targets, total_input_bits, settings);
+	}
+}
+
 /// Train `num_genomes` genomes exactly as `evaluate_genomes_parallel_hybrid`
 /// trains them (same budget batch size, same per-batch routing, same seed,
 /// `train_batch` itself) and hand each trained export to `sink` instead of
@@ -1981,6 +2020,7 @@ pub fn evaluate_genomes_parallel_hybrid_with_override(
 	rng_seed: u64,
 	class_weights: Option<&[u32]>,
 	override_threshold: Option<f64>,
+	refine: Option<&crate::ids_learn::IdsRewardRefine>,
 ) -> Vec<(f64, f64, f64, f64, f64, u32)>
 {
 	evaluate_genomes_parallel_hybrid_impl(
@@ -2004,6 +2044,7 @@ pub fn evaluate_genomes_parallel_hybrid_with_override(
 		class_weights,
 		override_threshold,
 		None, // calib: validation/final calls always calibrate on the full set
+		refine,
 	)
 }
 

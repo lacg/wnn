@@ -46,6 +46,8 @@
 	let idsFeatureRanking = 'legacy'
 	let idsReceptiveFields = 'off'
 	let idsRfCross = 0.2
+	let idsCellTrainer = 'supervised'
+	let idsRwCost = ''
 	let idsMaxBitDelta = 0
 	let idsNeuronSampleRate = 0.25
 	let idsBalanceClasses = true
@@ -678,6 +680,11 @@
 					params.ids_receptive_fields = 'family'
 					params.ids_rf_cross = idsRfCross
 				}
+				if (idsCellTrainer === 'reward_refine')
+				{
+					params.ids_cell_trainer = 'reward_refine'
+					if (idsRwCost.trim() !== '') params.ids_rw_cost = idsRwCost.split(',').map((c) => Number(c.trim()))
+				}
 				if (idsFeatureSelection === 'top20_split')
 				{
 					params.ids_rest_bits = idsRestBits
@@ -873,6 +880,8 @@
 							bind:idsFeatureRanking
 							bind:idsReceptiveFields
 							bind:idsRfCross
+							bind:idsCellTrainer
+							bind:idsRwCost
 							bind:idsMaxBitDelta
 							bind:idsNeuronSampleRate
 							bind:idsBalanceClasses

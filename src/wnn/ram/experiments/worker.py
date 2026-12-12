@@ -32,7 +32,7 @@ from wnn.ram.experiments.inert_params import refuse_inert_experiment_knobs
 from wnn.ram.experiments.tracker import create_tracker, ExperimentTracker
 from wnn.ram.experiments import scheduler
 from wnn.ram.experiments.ids_param_resolution import (
-    IDS_DEFAULT_MAX_BITS, LM_MEMORY_MODES, memory_mode_code, require_neuron_cache_phase, resolve_memory_mode,
+    IDS_DEFAULT_MAX_BITS, LM_MEMORY_MODES, memory_mode_code, require_neuron_cache_phase, require_reward_refine_phase, resolve_memory_mode,
 )
 
 # How often to send heartbeats (seconds)
@@ -1566,6 +1566,8 @@ class FlowWorker:
             refuse_inert_experiment_knobs(params, self._experiment_kind(experiment_type, is_adaptation))
             # ids_neuron_cache: a bits / genesis phase is refused here, before any training.
             require_neuron_cache_phase(params, str(exp_data.get("name") or phase_type), optimize_bits, is_adaptation)
+            # ids_cell_trainer="reward_refine": a genesis phase is refused here (its trainer is not plumbed).
+            require_reward_refine_phase(params, str(exp_data.get("name") or phase_type), is_adaptation)
 
             # Determine cluster_type from architecture_type
             from wnn.ram.experiments.experiment import ClusterType

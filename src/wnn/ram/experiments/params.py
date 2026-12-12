@@ -81,6 +81,20 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# thresholds (train_cal, val_cal, platt, beta, empirical*) never subsample.
 	# Rejected (non-zero) on two-cluster, multiclass and hierarchical flows.
 	"ids_calib_sample",
+	# ids_cell_trainer (12/12/2026, WNN-15 b, worker ABI 36): "supervised" (default —
+	# today's label writes, bit-identical) | "reward_refine" (supervised, then the
+	# ram_core::learn reward-write rule over the SAME train rows as a cost-aware
+	# refinement pass; K-fold CV / TEST protocol unchanged). QUAD_WEIGHTED / BINARY,
+	# flat classification, in-memory cache; refused with ids_neuron_cache and genesis
+	# phases. Pinned in the test-cache key ("rw=", only when on).
+	"ids_cell_trainer",
+	# ids_rw_* (only with ids_cell_trainer="reward_refine", refused as inert otherwise):
+	# ids_rw_cost = flat K x K cost list, row = true class, column = predicted (absent =
+	# symmetric 1 - I; binary [0, false_alarm, miss, 0]); the rule's budget and knobs
+	# (strategies/learn/reward_refine_config.py defaults): iterations 4, pairs 32, rows per
+	# episode 256, eps 0.05, kappa 2, w_scale 1.0, w_max 4, write_cap 0.01, seed = flow seed.
+	"ids_rw_cost", "ids_rw_iterations", "ids_rw_pairs", "ids_rw_rows", "ids_rw_eps",
+	"ids_rw_kappa", "ids_rw_w_scale", "ids_rw_w_max", "ids_rw_write_cap", "ids_rw_seed",
 	# max_bit_delta: wired 08/11/2026 (IDS-54, worker ABI 26) — before, only the
 	# Python mutate read it; the Rust GA/TS search derived its own delta. Now
 	# FlowConfig -> evaluator._max_bit_delta -> search_offspring/_neighbors ->

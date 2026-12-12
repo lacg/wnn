@@ -30,7 +30,9 @@ INCLUDED (changes the trained memory or the reported score of a fixed genome):
                     neuron_sample_rate, ids_coverage_aware, ids_suppress_negatives,
                     balance_classes, undersample_majority, flip_labels,
                     class_weight_multiplier, ids_val_fraction (hierarchical only),
-                    effective WNN_ORDER_INDEPENDENT_TRAIN
+                    effective WNN_ORDER_INDEPENDENT_TRAIN,
+                    ids_cell_trainer="reward_refine" + its resolved ids_rw_* config (WNN-15 b:
+                    the reward-write pass rewrites the trained cells; emitted only when on)
   scoring           single-cluster threshold-fitness weights set on the test
                     evaluator (fitness_weight_*, default 0); the experiment's own
                     fitness weights are appended by the Experiment (empirical_cumulative)
@@ -63,6 +65,7 @@ from wnn.ram.experiments.ids_param_resolution import (
 	resolve_invalid_encoding,
 	resolve_memory_mode,
 	resolve_receptive_fields,
+	resolve_reward_refine,
 	resolve_rf_cross,
 	resolve_vote_share,
 	resolve_write_rule,
@@ -153,7 +156,7 @@ def _model_parts(params: dict) -> list:
 		("nsr", float(params.get("neuron_sample_rate", 0.25))),
 		("cov", bool(params.get("ids_coverage_aware", False))),
 		("negs", bool(params.get("ids_suppress_negatives", False))),
-	] + _write_rule_parts(params) + _sampling_parts(params) + [
+	] + _write_rule_parts(params) + _sampling_parts(params) + _reward_refine_parts(params) + [
 		("hvf", float(params.get("ids_val_fraction", 0.25)) if hierarchical else None),
 	]
 
@@ -166,6 +169,14 @@ def _write_rule_parts(params: dict) -> list:
 	if rule == DEFAULT_WRITE_RULE:
 		return []
 	return [("wr", rule)] + share
+
+
+def _reward_refine_parts(params: dict) -> list:
+	"""ids_cell_trainer="reward_refine" (WNN-15 b) rewrites the trained cells. Emitted ONLY when
+	on (the resolved config, symmetric cost as "symmetric"), so every supervised key stays
+	byte-identical."""
+	refine = resolve_reward_refine(params)
+	return [] if refine is None else [("rw", refine.key())]
 
 
 def _vote_share_parts(params: dict) -> list:

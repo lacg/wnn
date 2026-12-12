@@ -242,6 +242,8 @@ mod token_cache;
 mod ids_cache;
 // One stratified train fold as row indices into the cache's full train matrix.
 mod ids_fold;
+// WNN-15 (b): the IDS adapter of the ram_core::learn plugs (reward-write refinement, ids_rw_*).
+mod ids_learn;
 mod ids_streaming;
 mod multiclass_metrics;
 // Desirability CE half-anchor reference scale (26/08/2026). IDS-only: the
@@ -578,7 +580,15 @@ use pyapi::*;
 /// (1 GB). IDS (QUAD_WEIGHTED / BINARY vote, ids_cache, metal_genome_eval) is
 /// bit-identical to ABI 33 (ids81 / ids86 pins); ram_core also changed (SparseTrainer
 /// weight saturation, wgpu empty-buffer pad), so both wheels are rebuilt.
-pub const ABI_VERSION: u32 = 34;
+/// 35 is IDS-97's (branch ids-rf-prior: ConnectionPrior, ids_connectivity_prior).
+/// 36 (12/12/2026, WNN-15 b IDS reward-write refinement): additive — IDSCacheWrapper.
+/// set_reward_refine / reward_refine (flow params ids_rw_*): after the supervised write,
+/// every genome the cache trains (K-fold fitness, train subsets, full train -> test / val
+/// scoring, exports) gets the ram_core::learn reward-write rule over its own train rows
+/// (ids_learn/). OFF (default; the setter is never called) is bit-identical to ABI 34/35
+/// (ids57 digest + breeding, ids81 pins). Numbered on top of 35: merging after ids-rf-prior
+/// keeps both entries; merging first leaves 35 unused until IDS-97 lands.
+pub const ABI_VERSION: u32 = 36;
 
 #[pymodule]
 fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>

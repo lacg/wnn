@@ -490,3 +490,90 @@ def _check_graft_abi(g, params: dict, installed_abi: Optional[int]) -> None:
 		raise ValueError(
 			f"graft widths {list(g.all_widths)} mix with {min_bits}-{max_bits}b hosts above 64 bits; worker ABI "
 			f"{installed_abi} scores that wrongly (IDS-83 fix needs ABI >= {WIDE_MIXED_MIN_ABI}). Refused, not dropped.")
+
+
+# ------------------------------------------------------------------ WNN-15 b: reward-write refinement
+
+RW_KNOBS = MappingProxyType({
+	# flow param -> (RewardRefineConfig field, type)
+	"ids_rw_iterations": ("iterations", int),
+	"ids_rw_pairs": ("n_pairs", int),
+	"ids_rw_rows": ("rows_per_episode", int),
+	"ids_rw_eps": ("eps", float),
+	"ids_rw_kappa": ("kappa", int),
+	"ids_rw_w_scale": ("w_scale", float),
+	"ids_rw_w_max": ("w_max", int),
+	"ids_rw_write_cap": ("write_cap", float),
+	"ids_rw_seed": ("seed", int),
+})
+
+
+def resolve_cell_trainer(params: dict) -> str:
+	"""ids_cell_trainer (WNN-15 b, worker ABI 36): "supervised" (absent/None, today's trainer,
+	bit-identical) | "reward_refine" (supervised, then the ram_core::learn reward-write rule over
+	the same train rows as a cost-aware refinement pass)."""
+	from wnn.ram.strategies.learn import CellTrainerType
+	value = params.get("ids_cell_trainer")
+	if value is None:
+		return CellTrainerType.SUPERVISED.value
+	valid = [t.value for t in CellTrainerType]
+	if value not in valid:
+		raise ValueError(f"ids_cell_trainer={value!r}: expected one of {valid}")
+	return value
+
+
+def resolve_reward_refine(params: dict):
+	"""The flow's RewardRefineConfig, None with ids_cell_trainer="supervised" (then every ids_rw_*
+	knob is REFUSED as inert). On: refused outside its plumbed scope (streaming, hierarchical, the
+	neuron vote cache, a mode other than QUAD_WEIGHTED / BINARY); ids_rw_cost is a K x K
+	row-major list (row = true class) or absent (symmetric); ids_rw_seed defaults to the flow seed.
+	Rust validates the numbers again against the cache's classes (ValueError)."""
+	from wnn.ram.strategies.learn import CellTrainerType, RewardRefineConfig
+	on = resolve_cell_trainer(params) == CellTrainerType.REWARD_REFINE.value
+	set_knobs = sorted(k for k in ("ids_rw_cost", *RW_KNOBS) if params.get(k) is not None)
+	if not on:
+		if set_knobs:
+			raise ValueError(f"{set_knobs} have no effect without ids_cell_trainer='reward_refine'")
+		return None
+	_require_reward_refine_scope(params)
+	fields = {"seed": int(params.get("seed", 42))}
+	for key, (field, kind) in RW_KNOBS.items():
+		value = params.get(key)
+		if value is None:
+			continue
+		if isinstance(value, bool) or not isinstance(value, (int, float)) or (kind is int and value != int(value)):
+			raise ValueError(f"{key}={value!r}: expected {kind.__name__}")
+		fields[field] = kind(value)
+	return RewardRefineConfig(cost=_resolve_rw_cost(params.get("ids_rw_cost")), **fields)
+
+
+def _resolve_rw_cost(value) -> Optional[tuple]:
+	"""ids_rw_cost: a flat K x K list (row = true class, column = predicted), or None (symmetric)."""
+	if value is None:
+		return None
+	if not isinstance(value, (list, tuple)) or not value or any(isinstance(c, bool) or not isinstance(c, (int, float)) for c in value):
+		raise ValueError(f"ids_rw_cost={value!r}: expected a flat K x K list of costs (row = true class)")
+	k = int(round(len(value) ** 0.5))
+	if k * k != len(value):
+		raise ValueError(f"ids_rw_cost has {len(value)} entries: not a K x K matrix")
+	return tuple(float(c) for c in value)
+
+
+def _require_reward_refine_scope(params: dict) -> None:
+	out_of_scope = [reason for reason, hit in (
+		("memory_mode must be QUAD_WEIGHTED or BINARY", resolve_memory_mode(params) not in ("QUAD_WEIGHTED", "BINARY")),
+		("hierarchical classification is not plumbed", params.get("ids_classification", "binary") == "hierarchical"),
+		("ids_streaming is not plumbed (needs the in-memory IDS cache)", bool(params.get("ids_streaming", False))),
+		("ids_neuron_cache scores from cached supervised bits", bool(params.get("ids_neuron_cache", False))),
+	) if hit]
+	if out_of_scope:
+		raise ValueError("ids_cell_trainer='reward_refine' is refused: " + "; ".join(out_of_scope))
+
+
+def require_reward_refine_phase(params: dict, phase_name: str, adaptation: bool) -> None:
+	"""Refuse, at flow ingestion, a genesis / adaptation phase under the reward-write
+	refinement: its trainer (adaptive_eval.rs) is not plumbed with the pass yet (the Rust wheel
+	refuses it too). A no-op unless ids_cell_trainer='reward_refine'."""
+	if adaptation and resolve_reward_refine(params) is not None:
+		raise ValueError(f"ids_cell_trainer='reward_refine' is refused: experiment {phase_name!r} is a genesis / "
+			"adaptation phase (its trainer is not plumbed with the reward-write pass yet)")
