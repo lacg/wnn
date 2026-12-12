@@ -44,7 +44,7 @@ def load_targets(rows_path: str, only_flow: int | None) -> dict[int, list[dict]]
 		if key is not None:
 			continue  # already re-validated (stamped with the scoped key) — resume-safe
 		if only_flow is None or fid == only_flow:
-			by_flow[fid].append(dict(id=vid, flow=fid, exp=eid, gt=gt, gh=gh, old=json.loads(tm) if tm else None))  # WNN-12 phase 2
+			by_flow[fid].append(dict(id=vid, flow=fid, exp=eid, gt=gt, gh=gh, old=ry.loads(tm) if tm else None))
 	return by_flow
 
 
@@ -55,7 +55,7 @@ def load_genome(gh: str, exp_id: int):
 	row = ro().execute("""select tiers_json, connections_json from genomes
 		where genome_hash=? and connections_json is not null order by id limit 1""", (gh,)).fetchone()
 	if row is not None:
-		tiers = json.loads(row[0])  # WNN-12 phase 2
+		tiers = ry.loads(row[0])
 		return ClusterGenome(bits_per_neuron=tiers["bits_per_neuron"],
 			neurons_per_cluster=tiers["neurons_per_cluster"], connections=[int(x) for x in row[1].split(",")])
 	return genome_from_checkpoint(gh, exp_id)
@@ -114,7 +114,7 @@ def stored_row(vid: int) -> tuple:
 def verify_row(t: dict, expect_abi: int) -> dict:
 	"""The upsert must have landed with all 7 modes + scope stamped (no silent fallback)."""
 	tm, key, abi = stored_row(t["id"])
-	new = json.loads(tm) if tm else {}  # WNN-12 phase 2
+	new = ry.loads(tm) if tm else {}
 	missing = [m for m in MODES if not isinstance(new.get(m), dict)]
 	if missing or key is None or abi != expect_abi:
 		raise RuntimeError(f"row {t['id']}: missing modes {missing} key={key is not None} abi={abi}")

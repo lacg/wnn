@@ -33,7 +33,7 @@ def stored_g(source: int) -> dict:
 	import sqlite3
 	with sqlite3.connect(DB_URI, uri=True) as c:
 		raw = c.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'", (FLOWN_G[source],)).fetchone()[0]
-	return json.loads(raw)["graft"]  # WNN-12 phase 2
+	return ry.loads(raw)["graft"]
 
 
 def check_pools(prov: dict) -> bool:

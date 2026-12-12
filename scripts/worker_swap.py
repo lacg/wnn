@@ -53,6 +53,7 @@ import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 
 from wnn.io import research_yaml as ry
 
@@ -254,9 +255,9 @@ def relaunch_worker(project: Path, venv: Path, rayon: str | None, worker_args: s
 
 def api_restart_flow(url: str, flow_id: int, verify: bool) -> bool:
 	"""POST /api/flows/:id/restart {from_beginning:false} — requeue from checkpoint."""
-	body = json.dumps({"from_beginning": False}).encode()  # WNN-12 phase 2
+	body = DashboardYaml.encode({"from_beginning": False})
 	req = urllib.request.Request(f"{url}/api/flows/{flow_id}/restart", data=body,
-	                             headers={"Content-Type": "application/json"}, method="POST")
+	                             headers=DashboardYaml.HEADERS, method="POST")
 	ctx = None
 	if url.startswith("https") and not verify:
 		ctx = ssl.create_default_context()

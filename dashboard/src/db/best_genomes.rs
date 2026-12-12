@@ -21,6 +21,8 @@ pub async fn list_best_genomes(
 	ids_split: Option<&str>,
 ) -> Result<Vec<BestGenome>>
 {
+	let filter = FlowParamFilter { feature_selection, n_bits, ids_dataset, ids_split };
+	let flow_ids = matching_flow_ids(pool, &filter).await?;
 	let rows = sqlx::query(
 		r#"SELECT bg.id, bg.task_type, bg.stage, bg.metric,
                   bg.genome_id, bg.genome_hash, bg.rank,
@@ -32,14 +34,10 @@ pub async fn list_best_genomes(
                   g.tiers_json, g.total_clusters, g.total_neurons, g.architecture_type
            FROM best_genomes bg
            LEFT JOIN genomes g ON g.id = bg.genome_id
-           LEFT JOIN flows f ON f.id = bg.flow_id
            WHERE (? IS NULL OR bg.task_type = ?)
              AND (? IS NULL OR bg.stage = ?)
              AND (? IS NULL OR bg.metric = ?)
-             AND (? IS NULL OR json_extract(f.config_json, '$.params.ids_feature_selection') = ?)
-             AND (? IS NULL OR json_extract(f.config_json, '$.params.ids_n_bits') = ?)
-             AND (? IS NULL OR json_extract(f.config_json, '$.params.ids_dataset') = ?)
-             AND (? IS NULL OR json_extract(f.config_json, '$.params.ids_split') = ?)
+             AND (? IS NULL OR instr(?, ',' || bg.flow_id || ',') > 0)
            ORDER BY bg.rank ASC NULLS LAST, bg.f1_macro DESC NULLS LAST, bg.ce ASC
            LIMIT ? OFFSET ?"#,
 	)
@@ -49,14 +47,8 @@ pub async fn list_best_genomes(
 	.bind(stage)
 	.bind(metric)
 	.bind(metric)
-	.bind(feature_selection)
-	.bind(feature_selection)
-	.bind(n_bits)
-	.bind(n_bits)
-	.bind(ids_dataset)
-	.bind(ids_dataset)
-	.bind(ids_split)
-	.bind(ids_split)
+	.bind(&flow_ids)
+	.bind(&flow_ids)
 	.bind(limit)
 	.bind(offset)
 	.fetch_all(pool)
@@ -68,6 +60,63 @@ pub async fn list_best_genomes(
 		results.push(row_to_best_genome(&row)?);
 	}
 	Ok(results)
+}
+
+/// The flow-config params a leaderboard query can filter on (WNN-13). flows.config_json holds YAML,
+/// so SQLite's json_extract cannot read it: the matching flows are found here by parsing each config
+/// (legacy JSON rows parse too), and the SQL filters on their ids.
+struct FlowParamFilter<'a>
+{
+	feature_selection: Option<&'a str>,
+	n_bits: Option<i32>,
+	ids_dataset: Option<&'a str>,
+	ids_split: Option<&'a str>,
+}
+
+impl FlowParamFilter<'_>
+{
+	fn is_empty(&self) -> bool
+	{
+		self.feature_selection.is_none() && self.n_bits.is_none() && self.ids_dataset.is_none() && self.ids_split.is_none()
+	}
+
+	/// Same semantics as the old `json_extract(config, '$.params.k') = ?`: a string param matches
+	/// a string value, `n_bits` matches an integer value; a missing key never matches.
+	fn matches(&self, params: &crate::yaml::Value) -> bool
+	{
+		let text_eq = |key: &str, want: Option<&str>| want.is_none_or(|w| params.get(key).and_then(|v| v.as_str()) == Some(w));
+		text_eq("ids_feature_selection", self.feature_selection)
+			&& text_eq("ids_dataset", self.ids_dataset)
+			&& text_eq("ids_split", self.ids_split)
+			&& self.n_bits.is_none_or(|n| params.get("ids_n_bits").and_then(|v| v.as_i64()) == Some(n as i64))
+	}
+}
+
+/// `None` when no param filter is set; else `",id1,id2,...,"` of the flows whose config matches
+/// (`","` when none does, which matches no row).
+async fn matching_flow_ids(pool: &DbPool, filter: &FlowParamFilter<'_>) -> Result<Option<String>>
+{
+	if filter.is_empty()
+	{
+		return Ok(None);
+	}
+	let rows = sqlx::query("SELECT id, config_json FROM flows").fetch_all(pool).await?;
+	let mut ids = String::from(",");
+	for row in rows
+	{
+		let config: String = row.get("config_json");
+		let Ok(doc) = crate::yaml::from_text::<crate::yaml::Value>(&config)
+		else
+		{
+			continue;
+		};
+		if filter.matches(&doc["params"])
+		{
+			let id: i64 = row.get("id");
+			ids.push_str(&format!("{id},"));
+		}
+	}
+	Ok(Some(ids))
 }
 
 /// Get a single best genome entry by ID
@@ -98,7 +147,7 @@ pub async fn get_best_genome(pool: &DbPool, id: i64) -> Result<Option<BestGenome
 }
 
 /// Get genome data (connections_json) for download
-pub async fn get_best_genome_data(pool: &DbPool, id: i64) -> Result<Option<serde_json::Value>>
+pub async fn get_best_genome_data(pool: &DbPool, id: i64) -> Result<Option<crate::yaml::Value>>
 {
 	let row = sqlx::query(
 		r#"SELECT g.connections_json, g.tiers_json, g.total_clusters, g.total_neurons,
@@ -128,7 +177,7 @@ pub async fn get_best_genome_data(pool: &DbPool, id: i64) -> Result<Option<serde
 			let f1_macro: Option<f64> = r.get("f1_macro");
 			let fpr: Option<f64> = r.get("fpr");
 
-			Ok(Some(serde_json::json!({
+			Ok(Some(crate::yaml!({
 					"genome_hash": genome_hash,
 					"connections_json": connections_json,
 					"tiers_json": tiers_json,
@@ -160,7 +209,7 @@ pub async fn submit_best_genome(
 	fpr: Option<f64>,
 	flow_id: Option<i64>,
 	experiment_id: Option<i64>,
-	genome_data: Option<&serde_json::Value>,
+	genome_data: Option<&crate::yaml::Value>,
 ) -> Result<Option<i64>>
 {
 	let now = Utc::now().to_rfc3339();

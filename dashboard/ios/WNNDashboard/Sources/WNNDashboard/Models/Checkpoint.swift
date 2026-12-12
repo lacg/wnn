@@ -61,7 +61,7 @@ public struct Checkpoint: Codable, Identifiable {
         checkpoint_type = (try? container.decode(CheckpointType.self, forKey: .checkpoint_type)) ?? .auto
         best_ce = try container.decodeIfPresent(Double.self, forKey: .best_ce)
         best_accuracy = try container.decodeIfPresent(Double.self, forKey: .best_accuracy)
-        // genome_stats is arbitrary JSON from backend — decode defensively
+        // genome_stats is an arbitrary document from backend — decode defensively
         genome_stats = try? container.decodeIfPresent(GenomeStats.self, forKey: .genome_stats)
         created_at = try container.decode(String.self, forKey: .created_at)
         flow_id = try? container.decodeIfPresent(Int64.self, forKey: .flow_id)

@@ -10,10 +10,10 @@ pub(crate) async fn list_experiments(State(state): State<Arc<AppState>>) -> impl
 {
 	match crate::db::queries::list_experiments(&state.db, 100, 0).await
 	{
-		Ok(experiments) => (StatusCode::OK, Json(experiments)).into_response(),
+		Ok(experiments) => (StatusCode::OK, Yaml(experiments)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -26,25 +26,25 @@ pub struct CreateExperimentRequest
 	pub name: String,
 	pub flow_id: Option<i64>,
 	#[serde(default)]
-	pub config: serde_json::Value,
+	pub config: crate::yaml::Value,
 	pub log_path: Option<String>,
 }
 
 pub(crate) async fn create_experiment(
 	State(state): State<Arc<AppState>>,
-	Json(req): Json<CreateExperimentRequest>,
+	Yaml(req): Yaml<CreateExperimentRequest>,
 ) -> impl IntoResponse
 {
 	match crate::db::queries::create_experiment(&state.db, &req.name, req.flow_id, &req.config).await
 	{
 		Ok(id) => match crate::db::queries::get_experiment(&state.db, id).await
 		{
-			Ok(Some(exp)) => (StatusCode::CREATED, Json(exp)).into_response(),
-			_ => (StatusCode::CREATED, Json(serde_json::json!({"id": id}))).into_response(),
+			Ok(Some(exp)) => (StatusCode::CREATED, Yaml(exp)).into_response(),
+			_ => (StatusCode::CREATED, Yaml(crate::yaml!({"id": id}))).into_response(),
 		},
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -55,15 +55,15 @@ pub(crate) async fn get_current_experiment(State(state): State<Arc<AppState>>)
 {
 	match crate::db::queries::get_running_experiment(&state.db).await
 	{
-		Ok(Some(exp)) => (StatusCode::OK, Json(exp)).into_response(),
+		Ok(Some(exp)) => (StatusCode::OK, Yaml(exp)).into_response(),
 		Ok(None) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "No running experiment"})),
+			Yaml(crate::yaml!({"error": "No running experiment"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -76,15 +76,15 @@ pub(crate) async fn get_experiment(
 {
 	match crate::db::queries::get_experiment(&state.db, id).await
 	{
-		Ok(Some(exp)) => (StatusCode::OK, Json(exp)).into_response(),
+		Ok(Some(exp)) => (StatusCode::OK, Yaml(exp)).into_response(),
 		Ok(None) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Experiment not found"})),
+			Yaml(crate::yaml!({"error": "Experiment not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -110,12 +110,12 @@ pub struct UpdateExperimentRequest
 pub(crate) async fn update_experiment(
 	State(state): State<Arc<AppState>>,
 	Path(id): Path<i64>,
-	Json(req): Json<UpdateExperimentRequest>,
+	Yaml(req): Yaml<UpdateExperimentRequest>,
 ) -> impl IntoResponse
 {
 	// Serialize the typed status back to its canonical snake_case string
 	let status_str = req.status.as_ref().map(|s| {
-		serde_json::to_value(s)
+		serde_norway::to_value(s)
 			.ok()
 			.and_then(|v| v.as_str().map(String::from))
 			.unwrap_or_default()
@@ -144,19 +144,19 @@ pub(crate) async fn update_experiment(
 					let _ = state
 						.ws_tx
 						.send(WsMessage::ExperimentStatusChanged(exp.clone()));
-					(StatusCode::OK, Json(exp)).into_response()
+					(StatusCode::OK, Yaml(exp)).into_response()
 				}
-				_ => (StatusCode::OK, Json(serde_json::json!({"updated": true}))).into_response(),
+				_ => (StatusCode::OK, Yaml(crate::yaml!({"updated": true}))).into_response(),
 			}
 		}
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Experiment not found"})),
+			Yaml(crate::yaml!({"error": "Experiment not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -172,7 +172,7 @@ pub(crate) async fn delete_experiment(
 		Ok(true) => StatusCode::NO_CONTENT.into_response(),
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Experiment not found"})),
+			Yaml(crate::yaml!({"error": "Experiment not found"})),
 		)
 			.into_response(),
 		Err(e) =>
@@ -186,7 +186,7 @@ pub(crate) async fn delete_experiment(
 			{
 				StatusCode::INTERNAL_SERVER_ERROR
 			};
-			(status, Json(serde_json::json!({"error": msg}))).into_response()
+			(status, Yaml(crate::yaml!({"error": msg}))).into_response()
 		}
 	}
 }
@@ -206,10 +206,10 @@ pub(crate) async fn get_experiment_iterations(
 	let limit = query.limit.unwrap_or(100).clamp(1, 100_000);
 	match crate::db::queries::get_recent_iterations(&state.db, experiment_id, limit).await
 	{
-		Ok(iterations) => (StatusCode::OK, Json(iterations)).into_response(),
+		Ok(iterations) => (StatusCode::OK, Yaml(iterations)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -222,10 +222,10 @@ pub(crate) async fn get_test_summaries(
 {
 	match crate::db::queries::get_test_summaries(&state.db, experiment_id).await
 	{
-		Ok(summaries) => (StatusCode::OK, Json(summaries)).into_response(),
+		Ok(summaries) => (StatusCode::OK, Yaml(summaries)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -270,7 +270,7 @@ impl CreateTestSummaryRequest
 pub(crate) async fn create_test_summary(
 	State(state): State<Arc<AppState>>,
 	Path(experiment_id): Path<i64>,
-	Json(req): Json<CreateTestSummaryRequest>,
+	Yaml(req): Yaml<CreateTestSummaryRequest>,
 ) -> impl IntoResponse
 {
 	match crate::db::queries::upsert_test_summary(
@@ -290,10 +290,10 @@ pub(crate) async fn create_test_summary(
 	)
 	.await
 	{
-		Ok(id) => (StatusCode::CREATED, Json(serde_json::json!({"id": id}))).into_response(),
+		Ok(id) => (StatusCode::CREATED, Yaml(crate::yaml!({"id": id}))).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -323,7 +323,7 @@ pub(crate) async fn check_cached_test_summary(
 	{
 		Ok(Some((ce, accuracy, f1_macro, fpr, threshold_metadata, footprint))) => (
 			StatusCode::OK,
-			Json(serde_json::json!({
+			Yaml(crate::yaml!({
 					"found": true,
 					"ce": ce,
 					"accuracy": accuracy,
@@ -336,14 +336,14 @@ pub(crate) async fn check_cached_test_summary(
 			.into_response(),
 		Ok(None) => (
 			StatusCode::OK,
-			Json(serde_json::json!({
+			Yaml(crate::yaml!({
 					"found": false
 			})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -356,10 +356,10 @@ pub(crate) async fn get_flow_test_summaries(
 {
 	match crate::db::queries::get_flow_test_summaries(&state.db, flow_id).await
 	{
-		Ok(summaries) => (StatusCode::OK, Json(summaries)).into_response(),
+		Ok(summaries) => (StatusCode::OK, Yaml(summaries)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -376,10 +376,10 @@ pub(crate) async fn get_combined_test_summaries(
 {
 	match crate::db::queries::get_combined_test_summaries(&state.db, flow_id).await
 	{
-		Ok(tests) => (StatusCode::OK, Json(tests)).into_response(),
+		Ok(tests) => (StatusCode::OK, Yaml(tests)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -399,7 +399,7 @@ pub struct CreateCombinedTestSummaryRequest
 pub(crate) async fn create_combined_test_summary(
 	State(state): State<Arc<AppState>>,
 	Path(flow_id): Path<i64>,
-	Json(req): Json<CreateCombinedTestSummaryRequest>,
+	Yaml(req): Yaml<CreateCombinedTestSummaryRequest>,
 ) -> impl IntoResponse
 {
 	let per_stage_ce_slice = req.per_stage_ce.as_deref();
@@ -416,10 +416,10 @@ pub(crate) async fn create_combined_test_summary(
 	)
 	.await
 	{
-		Ok(id) => (StatusCode::CREATED, Json(serde_json::json!({"id": id}))).into_response(),
+		Ok(id) => (StatusCode::CREATED, Yaml(crate::yaml!({"id": id}))).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -436,10 +436,10 @@ pub(crate) async fn get_iteration_genomes(
 {
 	match crate::db::queries::get_genome_evaluations(&state.db, iteration_id).await
 	{
-		Ok(evaluations) => (StatusCode::OK, Json(evaluations)).into_response(),
+		Ok(evaluations) => (StatusCode::OK, Yaml(evaluations)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}

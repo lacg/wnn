@@ -34,7 +34,7 @@ def stored_cell(db, flow_id: int, phase: str) -> tuple[dict, str]:
 		"and t.genome_type='best_f1'", (flow_id, phase)).fetchone()
 	if row is None:
 		raise SystemExit(f"flow {flow_id}: no final best_f1 row for {phase}")
-	return json.loads(row[0])["margin_val_cal"], row[1]  # WNN-12 phase 2
+	return ry.loads(row[0])["margin_val_cal"], row[1]
 
 
 def genome_for(db, flow_id: int, genome_hash: str):
@@ -43,7 +43,7 @@ def genome_for(db, flow_id: int, genome_hash: str):
 		"where e.flow_id=? and g.genome_hash=? limit 1", (flow_id, genome_hash)).fetchone()
 	if row is None or not row[1]:
 		raise SystemExit(f"flow {flow_id}: genome {genome_hash} not stored")
-	tiers = json.loads(row[0])  # WNN-12 phase 2
+	tiers = ry.loads(row[0])
 	return ClusterGenome(bits_per_neuron=list(tiers["bits_per_neuron"]),
 		neurons_per_cluster=list(tiers["neurons_per_cluster"]),
 		connections=[int(c) for c in row[1].split(",")])

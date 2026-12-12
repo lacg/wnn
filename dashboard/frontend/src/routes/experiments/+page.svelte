@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { readYaml } from '$lib/yamlApi'
 	import { onMount } from 'svelte'
 	import type { Experiment } from '$lib/types'
 	import { formatDate } from '$lib/dateFormat'
@@ -15,7 +16,7 @@
 		{
 			const response = await fetch('/api/experiments')
 			if (!response.ok) throw new Error('Failed to fetch experiments')
-			experiments = await response.json()
+			experiments = await readYaml(response)
 		}
 		catch (e)
 		{

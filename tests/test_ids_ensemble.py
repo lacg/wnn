@@ -141,7 +141,7 @@ def _member_flow(tmp_path, flow_id, seed, genome, total_bits, modes, cells=1000)
 def _stored(test_eval, genome) -> dict:
 	"""Exactly what Experiment stores as threshold_metadata for a multiclass test row."""
 	mc = test_eval.evaluate_multiclass_at_thresholds(genome)
-	return json.loads(json.dumps(dict(mc["modes"], val_partition=mc["val_partition"])))  # WNN-12 phase 2: the threshold_metadata DB column
+	return ry.loads(ry.dumps(dict(mc["modes"], val_partition=mc["val_partition"])))
 
 
 def _cohort(ds, evs, tmp_path, seeds=(3, 1, 2)):
@@ -213,8 +213,8 @@ def test_each_member_is_trained_once_and_every_singleton_reproduces_it_exactly(d
 		stored = member.stored_modes
 		assert set(single["modes"]) == set(stored) - {"val_partition"}
 		for mode, entry in single["modes"].items():
-			assert json.loads(json.dumps(entry)) == stored[mode], f"flow {member.flow_id} {mode}: bit for bit"  # WNN-12 phase 2
-		assert json.loads(json.dumps(single["val_partition"])) == stored["val_partition"]  # WNN-12 phase 2
+			assert ry.loads(ry.dumps(entry)) == stored[mode], f"flow {member.flow_id} {mode}: bit for bit"
+		assert ry.loads(ry.dumps(single["val_partition"])) == stored["val_partition"]
 
 
 def test_the_fidelity_gate_refuses_a_row_it_cannot_reproduce(ds, evs, tmp_path):
@@ -278,20 +278,20 @@ def test_phase_writes_one_marked_row_per_subset(ds, evs, tmp_path):
 		assert row["genome_type"].startswith("ens_m") and not row["genome_type"].startswith("best")
 		assert (row["experiment_id"], row["test_point"], row["flow_id"], row["scope"]) == (555, "final", 9000, None)
 		assert row["genome_hash"].startswith("ens-")
-		meta = json.loads(row["threshold_metadata"])  # WNN-12 phase 2
+		meta = ry.loads(row["threshold_metadata"])
 		marker = meta["ensemble"]
 		assert row["genome_type"] == f"ens_m{marker['size_m']}_" + "-".join(map(str, marker["subset_flows"]))
 		assert marker["member_flows"] == flows and len(marker["subset_flows"]) == marker["size_m"]
 		assert row["footprint"].logical_cells == sum(cells[f] for f in marker["subset_flows"])
 		assert "margin_val_cal" in meta and "margin_val_cal" in meta["val_partition"]
-	by_m = [sum(json.loads(r["threshold_metadata"])["ensemble"]["size_m"] == m for r in rows) for m in range(1, 6)]  # WNN-12 phase 2
+	by_m = [sum(ry.loads(r["threshold_metadata"])["ensemble"]["size_m"] == m for r in rows) for m in range(1, 6)]
 	assert by_m == [5, 10, 10, 5, 1]
-	singles = {json.loads(r["threshold_metadata"])["ensemble"]["subset_flows"][0]: r for r in rows if r["genome_type"].startswith("ens_m1_")}  # WNN-12 phase 2
+	singles = {ry.loads(r["threshold_metadata"])["ensemble"]["subset_flows"][0]: r for r in rows if r["genome_type"].startswith("ens_m1_")}
 	for m in members:
-		meta = json.loads(singles[m.flow_id]["threshold_metadata"])  # WNN-12 phase 2
+		meta = ry.loads(singles[m.flow_id]["threshold_metadata"])
 		assert meta["margin_val_cal"] == m.stored_modes["margin_val_cal"], "the 1-member row = the member's row"
 	assert client.completed == [555]
-	assert res.strategy_type == "ensemble" and res.test_f1 == json.loads(rows[-1]["threshold_metadata"])["argmax"]["f1"]  # WNN-12 phase 2
+	assert res.strategy_type == "ensemble" and res.test_f1 == ry.loads(rows[-1]["threshold_metadata"])["argmax"]["f1"]
 
 
 def test_size_report_lines():

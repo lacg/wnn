@@ -85,11 +85,11 @@ pub async fn create_checkpoint(
 	iteration_id: Option<i64>,
 	best_ce: Option<f64>,
 	best_accuracy: Option<f64>,
-	genome_stats: Option<&serde_json::Value>,
+	genome_stats: Option<&crate::yaml::Value>,
 ) -> Result<i64>
 {
 	let now = Utc::now().to_rfc3339();
-	let genome_stats_json = genome_stats.map(|v| serde_json::to_string(v).unwrap_or_default());
+	let genome_stats_json = genome_stats.map(|v| crate::yaml::to_text(v).unwrap_or_default());
 
 	let result = sqlx::query(
 		r#"INSERT INTO checkpoints
@@ -141,7 +141,7 @@ fn row_to_checkpoint(row: &sqlx::sqlite::SqliteRow) -> Result<Checkpoint>
 {
 	let checkpoint_type_str: String = row.get("checkpoint_type");
 	let genome_stats_json: Option<String> = row.get("genome_stats_json");
-	let genome_stats = genome_stats_json.and_then(|s| serde_json::from_str(&s).ok());
+	let genome_stats = genome_stats_json.and_then(|s| crate::yaml::from_text(&s).ok());
 
 	Ok(Checkpoint {
 		id: row.get("id"),
@@ -164,7 +164,7 @@ fn row_to_checkpoint_with_flow(row: &sqlx::sqlite::SqliteRow) -> Result<Checkpoi
 {
 	let checkpoint_type_str: String = row.get("checkpoint_type");
 	let genome_stats_json: Option<String> = row.get("genome_stats_json");
-	let genome_stats = genome_stats_json.and_then(|s| serde_json::from_str(&s).ok());
+	let genome_stats = genome_stats_json.and_then(|s| crate::yaml::from_text(&s).ok());
 
 	Ok(Checkpoint {
 		id: row.get("id"),

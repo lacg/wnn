@@ -57,7 +57,7 @@ def host_cells(db, pattern: str, experiment: str = "GA Neurons") -> tuple:
 		(fid, experiment)).fetchone()
 	if not meta:
 		return f"{fid} {status}", {}, None
-	d = json.loads(meta[0])  # WNN-12 phase 2
+	d = ry.loads(meta[0])
 	size = (meta[1], meta[2]) if meta[1] is not None else None
 	return f"{fid} done", {m: (d[m]["f1"] * 100, d[m]["fpr"] * 100) for m in MODES if m in d}, size
 

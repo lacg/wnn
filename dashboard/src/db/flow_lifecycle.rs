@@ -390,7 +390,7 @@ pub async fn update_flow_for_restart(
 				.bind(id)
 				.fetch_one(pool)
 				.await?;
-			let flow_config: crate::models::FlowConfig = serde_json::from_str(&config_json)?;
+			let flow_config: crate::models::FlowConfig = crate::yaml::from_text(&config_json)?;
 
 			for (name, sequence_order, phase_type, _old_max_iterations) in &saved_experiments
 			{
@@ -453,7 +453,7 @@ pub async fn update_flow_for_restart(
 			.bind(id)
 			.fetch_one(pool)
 			.await?;
-		let flow_config: crate::models::FlowConfig = serde_json::from_str(&config_json)?;
+		let flow_config: crate::models::FlowConfig = crate::yaml::from_text(&config_json)?;
 
 		let all_experiments: Vec<(i64, Option<String>)> =
 			sqlx::query_as("SELECT id, phase_type FROM experiments WHERE flow_id = ?")

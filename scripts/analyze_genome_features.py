@@ -24,6 +24,7 @@ import sqlite3
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 from wnn.io import research_yaml as ry
 
@@ -71,7 +72,7 @@ def fetch_genome(con, gid):
 	).fetchone()
 	if not row or not row["tiers_json"] or not row["connections_json"]:
 		sys.exit(f"Genome {gid} missing tiers_json or connections_json")
-	tiers = json.loads(row["tiers_json"])  # WNN-12 phase 2
+	tiers = ry.loads(row["tiers_json"])
 	if not isinstance(tiers, dict) or "bits_per_neuron" not in tiers:
 		sys.exit(f"Genome {gid} has unexpected tiers_json shape: {type(tiers).__name__}")
 	conns = [int(x) for x in row["connections_json"].split(",")]

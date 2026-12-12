@@ -15,7 +15,6 @@ No RAM lookup is done in Python.
 """
 
 import gzip
-import json
 import sqlite3
 import sys
 import time
@@ -43,7 +42,7 @@ def host(flow_id: int):
 		(flow_id,)).fetchone()
 	ghash, tm = db.execute("select genome_hash, threshold_metadata from test_summaries where experiment_id=? and "
 		"test_point='final' and genome_type='best_f1'", (exp_id,)).fetchone()
-	return name, json.loads(cfg)["params"], seq, ghash, json.loads(tm)  # WNN-12 phase 2
+	return name, ry.loads(cfg)["params"], seq, ghash, ry.loads(tm)
 
 
 def genome_from_checkpoint(name: str, seq: int, wanted: str):

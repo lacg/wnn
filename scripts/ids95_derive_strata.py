@@ -103,7 +103,7 @@ def flow_row(flow: int) -> tuple:
 	row = db().execute("select name, status, config_json from flows where id=?", (flow,)).fetchone()
 	if row is None:
 		fail(f"flow {flow} not found")
-	return row[0], row[1], json.loads(row[2])["params"]  # WNN-12 phase 2
+	return row[0], row[1], ry.loads(row[2])["params"]
 
 
 def best_f1_genome(flow: int):

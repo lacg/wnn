@@ -49,7 +49,7 @@ def get_flow_config(flow_id: int) -> dict:
 	if not row:
 		raise ValueError(f"Flow {flow_id} not found in DB")
 	name, cfg_json = row
-	cfg = json.loads(cfg_json)  # WNN-12 phase 2
+	cfg = ry.loads(cfg_json)
 	return {"name": name, **cfg["params"]}
 
 

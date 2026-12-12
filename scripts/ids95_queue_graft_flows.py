@@ -177,7 +177,7 @@ def post_and_queue(b: dict) -> tuple[int, str]:
 	call("PATCH", f"{API}/{fid}", {"status": "queued"})
 	n = db_one("select count(*) from experiments where flow_id = ?", (fid,))[0]
 	st, cfg = db_one("select status, config_json from flows where id = ?", (fid,))
-	same = json.loads(cfg)["params"] == b["config"]["params"]  # WNN-12 phase 2
+	same = ry.loads(cfg)["params"] == b["config"]["params"]
 	print(f"posted {fid} {b['name']} status={st} experiments={n} stored-params==body: {same}")
 	if n != 1 or st != "queued" or not same:
 		fail(f"flow {fid}: experiments={n} status={st} params-equal={same} - STOP")
@@ -228,7 +228,7 @@ def run(a) -> None:
 	checks = [validate(b, a.dataset, h, arm, gw, x1, d) for b, h, arm in out]  # all validated before any post
 	for (b, _, _), v in zip(out, checks):
 		if not a.quiet:
-			print(json.dumps(b) if a.post else json.dumps(b, indent=1))  # WNN-12 phase 2
+			print(ry.dumps_line(b) if a.post else ry.dumps(b))
 		print(v)
 	print(f"\n{len(out)} bodies, {len(checks)} validated ({'PROVISIONAL map ' + str(root) if a.strata_root else 'map ' + str(root)})")
 	if not a.post:

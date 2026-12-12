@@ -8,6 +8,7 @@
 
 set -e
 DB="/Users/lacg/wnn/db/wnn.db"
+YSQL="python3 -m wnn.dashboard_api.yaml_sql"  # WNN-13: config_json etc. are YAML; sqlite3 json_extract/json_set cannot read them
 LOG="/Users/lacg/wnn/logs/watcher_bits.log"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') | $1" | tee -a "$LOG"; }
@@ -17,7 +18,7 @@ log "Sleeping 2 hours..."
 sleep 7200
 
 while true; do
-	remaining=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE (name LIKE 'BITS-ciciot%' OR name LIKE 'USAMP-ciciot-8b-f1dom%' OR name LIKE 'USAMP-ciciot-8b-baseline%') AND status IN ('queued', 'running')")
+	remaining=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE (name LIKE 'BITS-ciciot%' OR name LIKE 'USAMP-ciciot-8b-f1dom%' OR name LIKE 'USAMP-ciciot-8b-baseline%') AND status IN ('queued', 'running')")
 	log "BITS/USAMP remaining: $remaining"
 
 	if [ "$remaining" -eq 0 ]; then
@@ -26,7 +27,7 @@ while true; do
 	elif [ "$remaining" -le 2 ]; then
 		log "Last $remaining flow(s) running — switching to 3min polling"
 		while true; do
-			last=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE (name LIKE 'BITS-ciciot%' OR name LIKE 'USAMP-ciciot-8b-f1dom%' OR name LIKE 'USAMP-ciciot-8b-baseline%') AND status IN ('queued', 'running')")
+			last=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE (name LIKE 'BITS-ciciot%' OR name LIKE 'USAMP-ciciot-8b-f1dom%' OR name LIKE 'USAMP-ciciot-8b-baseline%') AND status IN ('queued', 'running')")
 			if [ "$last" -eq 0 ]; then
 				log "All done!"
 				break 2
@@ -41,10 +42,10 @@ done
 log "=== Analyzing BITS/USAMP results ==="
 
 # Show all results grouped by max_bits and data strategy
-sqlite3 -header "$DB" "
+$YSQL -header "$DB" "
 SELECT
-  CASE WHEN json_extract(f.config_json, '\$.params.undersample_majority') = 1 THEN 'USAMP' ELSE 'Regular' END as strategy,
-  json_extract(f.config_json, '\$.params.max_bits') as max_bits,
+  CASE WHEN yaml_extract(f.config_json, '\$.params.undersample_majority') = 1 THEN 'USAMP' ELSE 'Regular' END as strategy,
+  yaml_extract(f.config_json, '\$.params.max_bits') as max_bits,
   COUNT(DISTINCT f.id) as runs,
   ROUND(AVG(vs.f1_macro) * 100, 2) as avg_f1,
   ROUND(AVG(vs.fpr) * 100, 2) as avg_fpr,
@@ -62,10 +63,10 @@ ORDER BY avg_fpr ASC
 " | tee -a "$LOG"
 
 # Pick winner: best avg FPR with F1 > 80%
-winner_row=$(sqlite3 "$DB" "
+winner_row=$($YSQL "$DB" "
 SELECT
-  CASE WHEN json_extract(f.config_json, '\$.params.undersample_majority') = 1 THEN 'true' ELSE 'false' END as usamp,
-  json_extract(f.config_json, '\$.params.max_bits') as max_bits,
+  CASE WHEN yaml_extract(f.config_json, '\$.params.undersample_majority') = 1 THEN 'true' ELSE 'false' END as usamp,
+  yaml_extract(f.config_json, '\$.params.max_bits') as max_bits,
   ROUND(AVG(vs.f1_macro) * 100, 2) as avg_f1,
   ROUND(AVG(vs.fpr) * 100, 2) as avg_fpr
 FROM test_summaries vs
@@ -92,14 +93,14 @@ log "Winner: max_bits=$win_max_bits, usamp=$win_usamp — avg F1=$win_avg_f1% FP
 # === Update PUB50 flows ===
 log "=== Updating PUB50 flows ==="
 
-pending=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending'")
+pending=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending'")
 log "Found $pending pending PUB50 flows"
 
 # Update max_bits, undersample, and ensure baseline weights + top20 + random_3way
-sqlite3 "$DB" "
-UPDATE flows SET config_json = json_set(config_json,
+$YSQL "$DB" "
+UPDATE flows SET config_json = yaml_set(config_json,
   '\$.params.max_bits', CAST($win_max_bits AS INTEGER),
-  '\$.params.undersample_majority', CASE WHEN '$win_usamp' = 'true' THEN json('true') ELSE json('false') END,
+  '\$.params.undersample_majority', CASE WHEN '$win_usamp' = 'true' THEN 1 ELSE 0 END,
   '\$.params.fitness_weight_ce', 0.2,
   '\$.params.fitness_weight_f1', 0.3,
   '\$.params.fitness_weight_fpr', 0.4,
@@ -112,13 +113,13 @@ WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending';
 log "Updated PUB50: max_bits=$win_max_bits, usamp=$win_usamp, baseline weights, top20, random_3way"
 
 # Verify
-r3w=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending' AND json_extract(config_json, '\$.params.ids_split') = 'random_3way'")
-total=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending'")
+r3w=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending' AND yaml_extract(config_json, '\$.params.ids_split') = 'random_3way'")
+total=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending'")
 log "Verified: $r3w/$total PUB50 flows on random_3way"
 
 # Queue PUB50
-sqlite3 "$DB" "UPDATE flows SET status = 'queued' WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending';"
-queued=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'queued'")
+$YSQL "$DB" "UPDATE flows SET status = 'queued' WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending';"
+queued=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'queued'")
 log "Queued $queued PUB50 flows"
 
 log "=== BITS/USAMP Watcher complete ==="

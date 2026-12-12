@@ -15,6 +15,7 @@ import sys
 import urllib.request
 from pathlib import Path
 from wnn.io import research_yaml as ry
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -33,7 +34,7 @@ BODIES = ROOT / "docs" / "ids71_flows.yaml"
 def control(db, seed: int, flow_id: int) -> tuple[dict, str]:
 	"""The config C (<=64b) control for one seed, asserted to be the recipe IDS71 clones."""
 	name, cfg = db.execute("select name, config_json from flows where id=?", (flow_id,)).fetchone()
-	cfg = json.loads(cfg)  # WNN-12 phase 2
+	cfg = ry.loads(cfg)
 	p = cfg["params"]
 	assert name == f"{CONTROL_PREFIX}-r{seed}" and p["seed"] == seed, name
 	assert p["ids_split"] == "random_3way" and p["ids_k_folds"] == 5 and p["ids_kfold_per_gen"] == 5
@@ -61,9 +62,9 @@ def bodies(db) -> list[dict]:
 
 def post_once(b: dict) -> dict:
 	"""POST without retry: a retried POST whose first attempt landed would create a duplicate flow."""
-	req = urllib.request.Request(Q.API, method="POST", headers={"Content-Type": "application/json"},
-		data=json.dumps(b).encode())  # WNN-12 phase 2
-	return json.load(urllib.request.urlopen(req, context=Q.CTX, timeout=120))  # WNN-12 phase 2
+	req = urllib.request.Request(Q.API, method="POST", headers=DashboardYaml.HEADERS,
+		data=DashboardYaml.encode(b))
+	return ry.loads(urllib.request.urlopen(req, context=Q.CTX, timeout=120))
 
 
 def verify(db, flow_id: int, b: dict) -> None:
@@ -71,7 +72,7 @@ def verify(db, flow_id: int, b: dict) -> None:
 	n = db.execute("select count(*) from experiments where flow_id=?", (flow_id,)).fetchone()[0]
 	if n != len(b["experiments"]):
 		raise SystemExit(f"flow {flow_id}: {n} experiments, expected {len(b['experiments'])}; left pending")
-	stored = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]  # WNN-12 phase 2
+	stored = ry.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
 	sent = b["config"]["params"]
 	wrong = {k: [v, stored.get(k)] for k, v in sent.items() if stored.get(k) != v}
 	if wrong:

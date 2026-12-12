@@ -36,7 +36,7 @@ def params_for(seed: int, arm: str) -> dict:
 def compare(provenance: dict, pair: int) -> bool:
 	"""Picks, whole candidate tables (float equality) and refit pool hashes vs the stored GW flow."""
 	with sqlite3.connect(DB_URI, uri=True) as c:
-		stored = json.loads(c.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'",  # WNN-12 phase 2
+		stored = ry.loads(c.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'",
 			(pair,)).fetchone()[0])["graft"]
 	ok = True
 	for t, src in stored["sources"].items():

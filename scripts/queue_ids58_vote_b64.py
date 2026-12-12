@@ -26,6 +26,7 @@ from wnn.io import research_yaml as ry
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_ids56_vote_share_ab as Q  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 WORKER_ABI = 29  # the A1 controls of the primary contrast ran on 29; another ABI makes the primary cross-build
 THETA = 0.02
@@ -57,7 +58,7 @@ def expected(base: dict, overrides: dict) -> dict:
 
 def read_flow(db, flow_id: int) -> tuple[str, str, str, dict]:
 	name, status, cfg = db.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
-	cfg = json.loads(cfg)  # WNN-12 phase 2
+	cfg = ry.loads(cfg)
 	return name, status, cfg["template"], cfg["params"]
 
 

@@ -58,8 +58,8 @@ def collect_genomes(con, cohort_prefix, phase):
 	).fetchall()
 	for row in rows:
 		try:
-			tiers = json.loads(row["tiers_json"])  # WNN-12 phase 2
-		except (TypeError, json.JSONDecodeError):  # WNN-12 phase 2
+			tiers = ry.loads(row["tiers_json"])
+		except (TypeError, ry.YAMLError):
 			continue
 		if not isinstance(tiers, dict) or "bits_per_neuron" not in tiers:
 			continue

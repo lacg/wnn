@@ -78,7 +78,7 @@ def flow_cells(c, fid, excl=(set(), set())):
 	for vid, ph, gt, tm in c.execute(q, (fid,)):
 		if ph not in PHASE_ABBR or gt not in GTYPES or not tm or vid in drop_all:
 			continue
-		d = json.loads(tm)  # WNN-12 phase 2
+		d = ry.loads(tm)
 		for m in MODES:
 			if m == "empirical_cumulative" and vid in drop_ec:
 				continue
@@ -328,7 +328,7 @@ def main():
 				tm = c.execute("""select v.threshold_metadata from test_summaries v join experiments e on e.id=v.experiment_id
 					where v.flow_id=? and v.test_point='final' and e.phase_type='ga_neurons' and v.genome_type=?""", (r["fid"], g)).fetchone()
 				if tm and tm[0]:
-					x = json.loads(tm[0]).get("val_cal") or {}  # WNN-12 phase 2
+					x = ry.loads(tm[0]).get("val_cal") or {}
 					for k2 in ("f1", "fpr", "acc"):
 						if x.get(k2) is not None:
 							acc[g][k2].append(100 * x[k2])

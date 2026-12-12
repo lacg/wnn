@@ -6,12 +6,19 @@ options:
     macOS: "14.0"
   xcodeVersion: "16.0"
 
+packages:
+  Yams:
+    url: https://github.com/jpsim/Yams
+    exactVersion: 6.2.2
+
 targets:
   WNNDashboard:
     type: application
     platform: [iOS, macOS]
     sources:
       - path: Sources/WNNDashboard
+    dependencies:
+      - package: Yams
     info:
       path: Sources/WNNDashboard/Info.plist
       properties:

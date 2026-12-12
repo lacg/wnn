@@ -13,9 +13,15 @@ let package = Package(
             targets: ["WNNDashboard"]
         )
     ],
+    dependencies: [
+        .package(url: "https://github.com/jpsim/Yams", exact: "6.2.2")
+    ],
     targets: [
         .target(
             name: "WNNDashboard",
+            dependencies: [
+                .product(name: "Yams", package: "Yams")
+            ],
             resources: [
                 .process("Resources")
             ]

@@ -26,7 +26,7 @@ def stored(flow: int) -> dict:
 	rows = con.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'", (flow,)).fetchall()
 	if len(rows) != 1:
 		raise SystemExit(f"flow {flow}: {len(rows)} graft experiments")
-	return json.loads(rows[0][0])["graft"]  # WNN-12 phase 2
+	return ry.loads(rows[0][0])["graft"]
 
 
 def winner(entry: dict) -> dict:

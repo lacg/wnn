@@ -16,6 +16,7 @@ import sqlite3
 import statistics
 import sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 from wnn.io.canonical_key import canonical_key_text
 
@@ -41,14 +42,14 @@ def connect():
 
 def graft(db, flow: int) -> dict:
 	row = db.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'", (flow,)).fetchone()
-	return json.loads(row[0])["graft"]  # WNN-12 phase 2
+	return ry.loads(row[0])["graft"]
 
 
 def test_row(db, flow: int, phases=("graft",)) -> dict:
 	row = db.execute("select t.threshold_metadata, t.logical_cells, t.genome_hash from test_summaries t join experiments e "
 		"on e.id=t.experiment_id where t.flow_id=? and e.phase_type in (%s) and t.test_point='final' and t.genome_type='best_f1' "
 		"order by e.id desc limit 1" % ",".join("?" * len(phases)), (flow, *phases)).fetchone()
-	return {"tm": json.loads(row[0]), "cells": row[1], "hash": row[2]}  # WNN-12 phase 2
+	return {"tm": ry.loads(row[0]), "cells": row[1], "hash": row[2]}
 
 
 def label(src: dict) -> str:

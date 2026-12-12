@@ -48,12 +48,12 @@ def log(msg: str) -> None:
 
 def ensemble_flow(db, flow_id: int) -> tuple[dict, dict]:
 	"""(the ensemble flow's stored params, its stored all-member row's threshold_metadata)."""
-	params = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]  # WNN-12 phase 2
+	params = ry.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
 	row = db.execute("select threshold_metadata from test_summaries where flow_id=? and genome_type like 'ens_m5_%'",
 		(flow_id,)).fetchall()
 	if len(row) != 1:
 		raise SystemExit(f"flow {flow_id}: {len(row)} ens_m5 rows (expected 1)")
-	return params, json.loads(row[0][0])  # WNN-12 phase 2
+	return params, ry.loads(row[0][0])
 
 
 def entry(t) -> dict:

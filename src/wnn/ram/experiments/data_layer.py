@@ -41,6 +41,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Optional
+from wnn.io import research_yaml as ry
+
 
 from wnn.io.canonical_key import canonical_sha256
 
@@ -115,7 +117,7 @@ class GenomeConfig:
     tiers: list[TierConfig]
 
     def to_json(self) -> str:
-        return json.dumps([t.to_dict() for t in self.tiers])  # WNN-12 phase 2 (genomes.tiers_json)
+        return ry.dumps([t.to_dict() for t in self.tiers])  # genomes.tiers_json is YAML (WNN-13)
 
     def compute_hash(self) -> str:
         """Compute unique hash for this genome configuration."""
@@ -367,7 +369,7 @@ class DataLayer:
             cursor = conn.execute(
                 """INSERT INTO flows (name, description, config_json, seed_checkpoint_id, created_at)
                    VALUES (?, ?, ?, ?, ?)""",
-                (name, description, json.dumps(config), seed_checkpoint_id, _now_iso()),  # WNN-12 phase 2
+                (name, description, ry.dumps(config), seed_checkpoint_id, _now_iso()),
             )
             flow_id = cursor.lastrowid
             self._logger(f"Created flow {flow_id}: {name}")
@@ -598,11 +600,11 @@ class DataLayer:
             )
 
     def update_experiment_extra_metrics(self, experiment_id: int, metrics: dict) -> None:
-        """Store extra metrics (IDS: F1, FPR, confusion matrix) as JSON."""
+        """Store extra metrics (IDS: F1, FPR, confusion matrix) as YAML."""
         with self._transaction() as conn:
             conn.execute(
                 "UPDATE experiments SET extra_metrics_json = ? WHERE id = ?",
-                (json.dumps(metrics), experiment_id),  # WNN-12 phase 2
+                (ry.dumps(metrics), experiment_id),
             )
 
     # =========================================================================

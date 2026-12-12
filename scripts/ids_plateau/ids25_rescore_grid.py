@@ -57,7 +57,7 @@ class CaptureClient:
 	def create_test_summary(self, experiment_id, test_point, genome_type, genome_hash, ce, accuracy,
 			flow_id, f1_macro, fpr, threshold_metadata, scope):
 		self.rows.append(dict(genome_hash=genome_hash, ce=ce, acc=accuracy, f1=f1_macro, fpr=fpr,
-			tm=json.loads(threshold_metadata) if threshold_metadata else None))  # WNN-12 phase 2
+			tm=ry.loads(threshold_metadata) if threshold_metadata else None))
 
 	def __getattr__(self, name):
 		raise RuntimeError(f"CaptureClient: refused dashboard call '{name}'")
