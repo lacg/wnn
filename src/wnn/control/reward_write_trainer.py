@@ -46,7 +46,7 @@ class RewardWriteTrainer:
 		st = self._ra().reward_write_iteration(
 			self.c, self.cfg, int(it), int(k.seed), n_ics=int(k.n_ics), eps=float(eps), gamma=float(k.gamma),
 			kappa=int(k.kappa), w_scale=float(k.w_scale), w_max=int(k.w_max), episode_steps=self.steps,
-			tilt_deg=k.tilt_deg, threads=int(k.threads))
+			tilt_deg=k.tilt_deg, threads=int(k.threads), write_cap=float(k.write_cap))
 		row = dict(it=it + 1, eps=eps, secs=time.time() - t0, **dict(st))
 		self.history.append(row)
 		return row
@@ -64,7 +64,7 @@ class RewardWriteTrainer:
 				row.update(g)
 				self.log(f"[rw] it {it + 1}: explore return {row['mean_return']:.2f} lost {100 * row['lost_frac']:.0f}% | "
 				         f"greedy {g['greedy_return']:.2f} lost {100 * g['greedy_lost']:.0f}% | eps {row['eps']:.3f} | "
-				         f"A sd {row['adv_sd']:.2f} | keys {row['keys']} committed {row['committed']} changed {row['changed']} | "
+				         f"A sd {row['adv_sd']:.2f} | keys {row['keys']} committed {row['committed']} changed {row['changed']} (cap {row['cap']}, withheld {row['capped']}) | "
 				         f"{row['secs']:.1f} s/it")
 		return self.history
 

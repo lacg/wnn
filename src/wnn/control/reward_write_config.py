@@ -6,7 +6,8 @@ Two arms, one trainer (controller/reward_writes.rs):
   R-B  BINARY (1-bit cells; the antagonist decode is forced): an epsilon-FLIP on read, eps annealed 0.25 -> 0.05
        (eps0 = 0.25 gives the same decode sigma as QUAD at init); the commit OVERWRITES the cell to sign(net).
 The rest is shared: 32 ICs x 2 antithetic coin twins per iteration (the twin is the baseline, D5), gamma = PPO's 0.99,
-integer vote weight w = clamp(round(4 |A|), 0, 8), hysteresis kappa, SimpleFlight's code reward (D6), episodes of the
+integer vote weight w = clamp(round(4 |A|), 0, 8), hysteresis kappa, a write cap (D8: at most 1 % of the
+cells visited in an iteration change; largest |tally| first), SimpleFlight's code reward (D6), episodes of the
 PPO rival's length (5 s). The declared budget is 2000 iterations (D4), the VAL feasibility gate 300; the deployed
 memory is the FINAL one at the declared budget (no checkpoint picking, the CTRL-110 rule).
 """
@@ -29,6 +30,7 @@ class RewardWriteConfig:
 	eps_end: float = 0.05
 	gamma: float = 0.99
 	kappa: int = 8
+	write_cap: float = 0.01        # D8 (pre-approved 12/12): <= 1 % of the cells visited per iteration may change
 	w_scale: float = 4.0
 	w_max: int = 8
 	episode_s: float = 5.0
@@ -43,6 +45,8 @@ class RewardWriteConfig:
 			raise ValueError(f"reward writes: arm {self.arm!r} — one of {sorted(ARMS)}")
 		if int(self.iterations) < 1 or int(self.n_ics) < 1 or int(self.eval_every) < 1:
 			raise ValueError("reward writes: iterations, n_ics and eval_every must be >= 1")
+		if not 0.0 < float(self.write_cap) <= 1.0:
+			raise ValueError(f"reward writes: write_cap {self.write_cap} must be in (0, 1]")
 		for e in (self.eps_start, self.eps_end):
 			if not 0.0 <= float(e) <= 0.5:
 				raise ValueError(f"reward writes: eps {e} must be in [0, 0.5]")

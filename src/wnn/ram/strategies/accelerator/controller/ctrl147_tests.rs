@@ -58,7 +58,7 @@ pub(crate) fn rw_cfg() -> RewardGatedConfigPacked
 
 fn params(iteration: u64, eps: f32, threads: usize) -> RwParams
 {
-	RwParams { iteration, seed: 0x147, n_ics: 3, eps, gamma: 0.99, kappa: 4, w_scale: 4.0, w_max: 8, steps: STEPS, tilt_rad: 10f64.to_radians(), threads }
+	RwParams { iteration, seed: 0x147, n_ics: 3, eps, gamma: 0.99, kappa: 4, w_scale: 4.0, w_max: 8, write_cap: 1.0, steps: STEPS, tilt_rad: 10f64.to_radians(), threads }
 }
 
 fn cells(c: &WnnController) -> Vec<(usize, u64, u8)>
@@ -269,4 +269,53 @@ fn ctrl147_iterations_write_and_stay_finite()
 	no_tr.translation = false;
 	assert!(reward_write_iteration_core(&c, &no_tr, &params(0, 0.25, 1)).is_err());
 	assert!(reward_write_iteration_core(&crate::abi38_tests::ctbr_student(2, 10, 1), &rw_cfg(), &params(0, 0.25, 1)).is_err());
+}
+
+/// D8: the write cap — binds / does not bind, deterministic ranking, both modes; and 1 vs 4 threads
+/// under a binding cap commit identical cells.
+#[test]
+fn ctrl147_write_cap_binds_deterministically_both_modes()
+{
+	for (mode, cur) in [(QUAD_WEIGHTED, ram_core::neuron_memory::EMPTY_U8), (BINARY, ram_core::neuron_memory::FALSE_U8)]
+	{
+		let mut t: FxHashMap<(u32, u64), i64> = FxHashMap::default();
+		// 6 cells over κ = 8 (nets 20, -20, 30, 9, 9, 8 — every one a change from `cur` except BINARY's negatives),
+		// 194 visited below κ: 200 visited ⇒ the 1 % cap is 2.
+		for (k, net) in [((3, 1), 20i64), ((1, 2), -20), ((2, 5), 30), ((0, 9), 9), ((0, 4), 9), ((5, 5), 8)]
+		{
+			t.insert(k, net);
+		}
+		for i in 0..194u64
+		{
+			t.insert((7, 1000 + i), (i % 7) as i64 - 3);
+		}
+		assert_eq!(write_cap_cells(t.len(), 0.01), 2);
+		let read = |_: u32, _: u64| cur;
+		let (all, committed, withheld0) = commit_plan(&t, read, 8, mode, usize::MAX);
+		assert_eq!(committed, 6);
+		assert_eq!(withheld0, 0, "an unbinding cap withheld a change");
+		let (plan, _, withheld) = commit_plan(&t, read, 8, mode, 2);
+		assert_eq!(plan.len(), 2);
+		assert_eq!(withheld, all.len() - 2);
+		// largest |net| first, ties by (neuron, address): 30 @ (2,5), then 20 @ (1,2) before 20 @ (3,1)
+		let keys: Vec<(u32, u64)> = plan.iter().map(|p| (p.0, p.1)).collect();
+		let want = if mode == BINARY { vec![(2, 5), (3, 1)] } else { vec![(2, 5), (1, 2)] }; // BINARY: −20 on FALSE is no change
+		assert_eq!(keys, want, "mode {mode}");
+		// insertion order cannot move the plan
+		let mut t2: FxHashMap<(u32, u64), i64> = FxHashMap::default();
+		let mut items: Vec<_> = t.iter().map(|(k, v)| (*k, *v)).collect();
+		items.reverse();
+		t2.extend(items);
+		assert_eq!(commit_plan(&t2, read, 8, mode, 2).0, plan);
+	}
+	for mode in [QUAD_WEIGHTED, BINARY]
+	{
+		let (a, b) = (rw_student(mode, 0x14d8), rw_student(mode, 0x14d8));
+		let p = |th| RwParams { write_cap: 0.01, ..params(3, 0.25, th) };
+		let sa = reward_write_iteration_core(&a, &rw_cfg(), &p(1)).unwrap();
+		let sb = reward_write_iteration_core(&b, &rw_cfg(), &p(4)).unwrap();
+		assert!(sa.capped > 0 && sa.changed == sa.cap && sa.cap == sa.keys / 100, "mode {mode}: the cap did not bind: {sa:?}");
+		assert_eq!(cells(&a), cells(&b), "mode {mode}: threads moved the capped commit");
+		assert_eq!((sa.changed, sa.capped), (sb.changed, sb.capped));
+	}
 }

@@ -36,7 +36,7 @@ def parse(argv=None):
 	ap.add_argument("--teacher", choices=["none"], default="none", help="CTRL-147: teacher-free (the only value)")
 	ap.add_argument("--iterations", type=int, required=True, help="the DECLARED budget (D4: 2000; VAL gate: 300)")
 	for name, typ in (("n_ics", int), ("threads", int), ("eval_every", int), ("eval_episodes", int), ("episode_s", float),
-	                  ("kappa", int), ("gamma", float)):
+	                  ("kappa", int), ("gamma", float), ("write_cap", float)):
 		ap.add_argument("--" + name.replace("_", "-"), type=typ, default=getattr(d, name))
 	ap.add_argument("--out-dir", default=DATA)
 	ap.add_argument("--dry-run", action="store_true")
@@ -47,7 +47,7 @@ def config_of(o):
 	from wnn.control.reward_write_config import RewardWriteConfig
 	return RewardWriteConfig.for_arm(o.arm, iterations=o.iterations, n_ics=o.n_ics, threads=o.threads,
 	                                 eval_every=o.eval_every, eval_episodes=o.eval_episodes, episode_s=o.episode_s,
-	                                 kappa=o.kappa, gamma=o.gamma, seed=o.seed)
+	                                 kappa=o.kappa, gamma=o.gamma, write_cap=o.write_cap, seed=o.seed)
 
 
 def save(path: str, run, cfg, trainer, c, train_s: float) -> None:
@@ -78,7 +78,7 @@ def train(o, log=log):
 		    f"{run.spec.num_motors * run.spec.levels_per_motor} output neurons x {run.spec.output_bits_per_neuron} bits, sn 0 "
 		    f"(frozen base shape, fresh RF connections, seed {run.seeds.train}) | ladder: calibration regime self | "
 		    f"{cfg.iterations} it x {cfg.n_ics} ICs x 2 twins x {cfg.episode_s:g} s | eps {cfg.eps_start:g}->{cfg.eps_end:g} | "
-		    f"kappa {cfg.kappa} | gamma {cfg.gamma:g} | threads {cfg.threads} | teacher none")
+		    f"kappa {cfg.kappa} | write cap {100 * cfg.write_cap:g}% | gamma {cfg.gamma:g} | threads {cfg.threads} | teacher none")
 		if o.dry_run:
 			log("dry run: nothing trained")
 			return run, c, tr, None

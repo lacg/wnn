@@ -18,7 +18,9 @@
 //!     XOR (A < 0), w = clamp(round(w_scale·|A|), 0, w_max) — an integer sum, so the pair order,
 //!     the thread count and the decision order cannot move it. Commit ONCE per iteration, only where
 //!     |net| ≥ κ (hysteresis): QUAD_WEIGHTED nudges one lattice step toward sign(net)
-//!     (ram_core quad_step); BINARY sets the cell to sign(net) (the 1-bit overwrite).
+//!     (ram_core quad_step); BINARY sets the cell to sign(net) (the 1-bit overwrite). D8 (pre-approved
+//!     12/12): at most floor(write_cap · cells visited this iteration) cells change (default 1 %); when
+//!     the cap binds, the largest |tally| win, ties by (neuron, address) ascending.
 //!     OUTPUT LAYER ONLY (exact credit for sn = 0: there is no hidden RAM layer); sn > 0 refused.
 //!   * `reward_write_greedy_eval` — the same flight with the normal deterministic read, on fixed
 //!     seeds: the trainer's logged learning curve (mean return, decisions, losses).
@@ -337,6 +339,8 @@ pub(crate) struct RwParams
 	pub(crate) kappa: i64,
 	pub(crate) w_scale: f64,
 	pub(crate) w_max: u32,
+	/// D8 (pre-approved 12/12): at most this fraction of the cells VISITED in the iteration may change.
+	pub(crate) write_cap: f64,
 	pub(crate) steps: usize,
 	pub(crate) tilt_rad: f64,
 	pub(crate) threads: usize,
@@ -357,6 +361,10 @@ impl RwParams
 		if self.kappa < 1 || self.w_max == 0 || !(self.w_scale.is_finite() && self.w_scale > 0.0)
 		{
 			return Err(format!("reward writes: kappa {} >= 1, w_max {} >= 1, w_scale {} > 0", self.kappa, self.w_max, self.w_scale));
+		}
+		if !(self.write_cap.is_finite() && self.write_cap > 0.0 && self.write_cap <= 1.0)
+		{
+			return Err(format!("reward writes: write_cap {} must be in (0, 1]", self.write_cap));
 		}
 		if !(self.tilt_rad.is_finite() && self.tilt_rad >= 0.0)
 		{
@@ -389,6 +397,9 @@ pub(crate) struct RwStats
 	pub(crate) keys: usize,
 	pub(crate) committed: usize,
 	pub(crate) changed: usize,
+	/// D8: changes the cap allowed / changes it withheld.
+	pub(crate) cap: usize,
+	pub(crate) capped: usize,
 }
 
 /// Discounted returns of one reward sequence (a loss already ended it).
@@ -427,15 +438,16 @@ pub(crate) fn tally_trace(tally: &mut FxHashMap<(u32, u64), i64>, tr: &Trace, ad
 	for (t, &a) in adv.iter().enumerate()
 	{
 		let w = vote_weight(a / sd, p.w_scale, p.w_max);
-		if w == 0
-		{
-			continue;
-		}
 		let row = t * num_out;
 		for n in 0..num_out
 		{
-			let toward = tr.fired[row + n] ^ (a < 0.0);
-			*tally.entry((n as u32, tr.addrs[row + n])).or_insert(0) += VoteShare::MAJORITY.delta(toward, w) as i64;
+			// D8: every VISITED cell is a key (a zero-weight visit adds 0), so tally.len() = cells visited.
+			let e = tally.entry((n as u32, tr.addrs[row + n])).or_insert(0);
+			if w > 0
+			{
+				let toward = tr.fired[row + n] ^ (a < 0.0);
+				*e += VoteShare::MAJORITY.delta(toward, w) as i64;
+			}
 		}
 	}
 }
@@ -452,27 +464,56 @@ pub(crate) fn committed_cell(cell: u8, net: i64, kappa: i64, mode: u8) -> Option
 	Some(if cm.is_quad_family() { ram_core::cell_write::quad_step(cell, net > 0) } else if net > 0 { cm.true_cell() } else { cm.false_cell() })
 }
 
-/// Commit the tally into `c`'s output layer: (cells committed, cells whose value changed).
-pub(crate) fn commit_tally(c: &WnnController, tally: &FxHashMap<(u32, u64), i64>, kappa: i64) -> (usize, usize)
+/// D8: the write cap of an iteration that visited `visited` cells — floor(cap · visited) changes.
+#[inline]
+pub(crate) fn write_cap_cells(visited: usize, cap: f64) -> usize
 {
-	let mode = c.memory_mode_u8();
-	let (mut committed, mut changed) = (0usize, 0usize);
-	let mut keys: Vec<(&(u32, u64), &i64)> = tally.iter().collect();
-	keys.sort_unstable_by_key(|(k, _)| **k);
-	for (&(n, addr), &net) in keys
+	(cap * visited as f64).floor() as usize
+}
+
+/// The commit plan of a tally against the current cells `read(n, addr)`: the changes to make, the
+/// cells at/above κ, and how many changes the D8 cap withheld. When the cap binds the kept changes
+/// are the largest |tally| first, ties by (neuron, address) ascending — a pure function of the
+/// tally (an integer sum), so the thread count and the pair order cannot move it.
+pub(crate) fn commit_plan(
+	tally: &FxHashMap<(u32, u64), i64>,
+	read: impl Fn(u32, u64) -> u8,
+	kappa: i64,
+	mode: u8,
+	cap: usize,
+) -> (Vec<(u32, u64, u8)>, usize, usize)
+{
+	let mut committed = 0usize;
+	let mut changes: Vec<(i64, u32, u64, u8)> = Vec::new();
+	for (&(n, addr), &net) in tally
 	{
-		let cur = c.output_cell_or_default(n as usize, addr);
+		let cur = read(n, addr);
 		if let Some(v) = committed_cell(cur, net, kappa, mode)
 		{
 			committed += 1;
 			if v != cur
 			{
-				changed += 1;
-				c.write_output_cell_internal(n as usize, addr, v);
+				changes.push((net.abs(), n, addr, v));
 			}
 		}
 	}
-	(committed, changed)
+	changes.sort_unstable_by(|a, b| b.0.cmp(&a.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+	let withheld = changes.len().saturating_sub(cap);
+	changes.truncate(cap);
+	(changes.into_iter().map(|(_, n, a, v)| (n, a, v)).collect(), committed, withheld)
+}
+
+/// Commit the tally into `c`'s output layer under κ and the D8 cap (`write_cap` of the visited
+/// cells): (cells committed, cells changed, the cap, changes withheld).
+pub(crate) fn commit_tally(c: &WnnController, tally: &FxHashMap<(u32, u64), i64>, kappa: i64, write_cap: f64) -> (usize, usize, usize, usize)
+{
+	let cap = write_cap_cells(tally.len(), write_cap);
+	let (plan, committed, withheld) = commit_plan(tally, |n, a| c.output_cell_or_default(n as usize, a), kappa, c.memory_mode_u8(), cap);
+	for &(n, addr, v) in &plan
+	{
+		c.write_output_cell_internal(n as usize, addr, v);
+	}
+	(committed, plan.len(), cap, withheld)
 }
 
 /// Arm R, one iteration (module doc). `c` is read by the rollout clones and written at the commit.
@@ -535,10 +576,12 @@ pub(crate) fn reward_write_iteration_core(c: &WnnController, cfg: &RewardGatedCo
 		}
 	}
 	stats.keys = tally.len();
-	// 4. Commit once, under the hysteresis κ.
-	let (committed, changed) = commit_tally(c, &tally, p.kappa);
+	// 4. Commit once, under the hysteresis κ and the D8 write cap.
+	let (committed, changed, cap, capped) = commit_tally(c, &tally, p.kappa, p.write_cap);
 	stats.committed = committed;
 	stats.changed = changed;
+	stats.cap = cap;
+	stats.capped = capped;
 	Ok(stats)
 }
 
@@ -616,7 +659,7 @@ fn verr(e: String) -> PyErr
 /// ARM R: one reward-write iteration on `controller` (its output cells are written in place).
 /// Returns a dict of the iteration's statistics.
 #[pyfunction]
-#[pyo3(signature = (controller, cfg, iteration, seed, n_ics = 32, eps = 0.25, gamma = 0.99, kappa = 8, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2))]
+#[pyo3(signature = (controller, cfg, iteration, seed, n_ics = 32, eps = 0.25, gamma = 0.99, kappa = 8, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2, write_cap = 0.01))]
 #[allow(clippy::too_many_arguments)]
 pub fn reward_write_iteration<'py>(
 	py: Python<'py>,
@@ -633,10 +676,11 @@ pub fn reward_write_iteration<'py>(
 	episode_steps: usize,
 	tilt_deg: Option<f64>,
 	threads: usize,
+	write_cap: f64,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>>
 {
 	let tilt_rad = tilt_deg.unwrap_or(cfg.full_tilt_deg).to_radians();
-	let p = RwParams { iteration, seed, n_ics, eps, gamma, kappa, w_scale, w_max, steps: episode_steps, tilt_rad, threads };
+	let p = RwParams { iteration, seed, n_ics, eps, gamma, kappa, w_scale, w_max, write_cap, steps: episode_steps, tilt_rad, threads };
 	let c: &WnnController = &controller;
 	let st = py.allow_threads(|| reward_write_iteration_core(c, &cfg, &p)).map_err(verr)?;
 	let d = pyo3::types::PyDict::new(py);
@@ -647,6 +691,8 @@ pub fn reward_write_iteration<'py>(
 	d.set_item("keys", st.keys)?;
 	d.set_item("committed", st.committed)?;
 	d.set_item("changed", st.changed)?;
+	d.set_item("cap", st.cap)?;
+	d.set_item("capped", st.capped)?;
 	Ok(d)
 }
 
