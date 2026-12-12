@@ -50,7 +50,7 @@ Precedent: Eduardo & Caarls 2022 (reached = ≤ 0.15 m from the waypoint, plus a
 ## 4. Open choices (need ratification)
 
 - **A1** Pentagram size 0.7 m comes from the code, not the paper. Alternative: 1.0 m (the code's `NPointedStar` default).
-- **A2** Pentagram laps: DRAFT 2. The paper reports "three single-run trials" and prints no lap count. Alternative: 1.
+- **A2** Pentagram laps: 2 (ratified). The paper reports "three single-run trials" and prints no lap count. Alternative: 1.
 - **A3** Polynomial: the paper says C1–C3. A quintic with free junction states gives C² (p, v, a); the code is C² too.
   The junction distribution and the 1 m/s rejection are my proposal. Neither the paper nor the code makes them
   reproducible (the code draws in [−2.5, 2.5] with no speed bound).
