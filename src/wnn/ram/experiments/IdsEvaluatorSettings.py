@@ -24,6 +24,7 @@ from wnn.ram.experiments.ids_param_resolution import (
 	resolve_kfold_per_gen,
 	resolve_memory_mode,
 	resolve_neuron_cache,
+	resolve_reward_refine,
 	resolve_neuron_cache_gb,
 	IDS_DEFAULT_MAX_BITS,
 	resolve_offspring_folds,
@@ -89,6 +90,7 @@ class IdsEvaluatorSettings:
 	fitness_weights: tuple[float, float, float, float]
 	order_independent_train: bool
 	graft: Optional["GraftSettings"] = None  # IDS-86 focused graft; None = off (bit-identical)
+	reward_refine: Optional["RewardRefineConfig"] = None  # WNN-15 b ids_cell_trainer; None = off (bit-identical)
 
 	@classmethod
 	def from_params(cls, params: dict) -> IdsEvaluatorSettings:
@@ -146,6 +148,7 @@ class IdsEvaluatorSettings:
 			),
 			order_independent_train=cls.oi_requested(params),
 			graft=resolve_graft(params),
+			reward_refine=resolve_reward_refine(params),
 		)
 
 	@staticmethod

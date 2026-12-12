@@ -124,6 +124,7 @@ class IDSEvaluator(BaseEvaluator):
 		fold_rotation: bool = False,  # ids_fold_rotation: re-draw the K-fold partition every GA generation
 		neuron_cache: bool = False,  # ids_neuron_cache: K-fold fitness from cached per-neuron held-out bits
 		neuron_cache_gb: float = 4.0,  # ids_neuron_cache_gb: byte cap (GB) of that cache
+		reward_refine: Optional[Any] = None,  # ids_cell_trainer: RewardRefineConfig (WNN-15 b); None = off
 	):
 		if classification == "binary":
 			y_train = dataset.y_train_binary
@@ -466,6 +467,22 @@ class IDSEvaluator(BaseEvaluator):
 
 			if calib_sample > 0:
 				self._set_calib_sample(dataset, calib_sample, classification, undersample_majority, len(y_train))
+
+			# ids_cell_trainer="reward_refine" (worker ABI 36). Off never calls the setter, so a
+			# flow without it runs on any wheel; on a stale wheel it refuses LOUDLY. Set after
+			# set_memory_mode (Rust validates the mode and the K x K cost against the cache).
+			if reward_refine is not None:
+				if getattr(self._cache, "set_reward_refine", None) is None:
+					raise RuntimeError(
+						"ids_cell_trainer='reward_refine' needs a rebuilt ram_accelerator (IDSCacheWrapper."
+						"set_reward_refine is missing, ABI < 36). Rebuild the worker wheel and swap it at "
+						"worker-idle via scripts/worker_swap.py.")
+				reward_refine.apply_to(self._cache, num_classes)
+
+		if reward_refine is not None and self._cache is None:
+			raise NotImplementedError(
+				"ids_cell_trainer='reward_refine' needs the in-memory IDS cache; the streaming path "
+				"(IDSGenomeStreamer) is not plumbed with the reward-write pass")
 
 		if calib_sample > 0 and self._cache is None:
 			raise NotImplementedError(

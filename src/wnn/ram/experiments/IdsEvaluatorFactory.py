@@ -210,6 +210,9 @@ class IdsEvaluatorFactory:
 		if s.fold_rotation:
 			self._log("  ids_fold_rotation=true: the K-fold partition of the TRAIN rows is re-drawn every GA "
 				"generation (generation 0 = the fixed folds); carried elites + incumbent are re-scored on it")
+		if s.reward_refine is not None:
+			self._log(f"  ids_cell_trainer=reward_refine {s.reward_refine.key()}: every genome's supervised memory is "
+				"refined by the reward-write rule on its own train rows (K-fold: the 4 train folds)")
 		if s.neuron_cache:
 			self._log(f"  ids_neuron_cache=true (cap {s.neuron_cache_gb:g} GB): the K-fold fitness trains only "
 				"uncached neurons and scores genomes from cached held-out bits (bit-identical results)")
@@ -250,6 +253,7 @@ class IdsEvaluatorFactory:
 			class_weight_multiplier=s.class_weight_multiplier, reuse_cache=reuse_cache,
 			calib_sample=calib_sample, fold_rotation=fold_rotation,
 			neuron_cache=neuron_cache, neuron_cache_gb=s.neuron_cache_gb,
+			reward_refine=s.reward_refine,
 		)
 
 	def _set_fitness_weights(self, s: IdsEvaluatorSettings, *evaluators) -> None:

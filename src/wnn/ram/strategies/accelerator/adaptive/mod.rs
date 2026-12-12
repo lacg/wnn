@@ -60,6 +60,7 @@ pub use eval_single::*;
 mod neuron_outputs;
 mod vote_export;
 pub use neuron_outputs::NeuronOutputs;
+pub(crate) use neuron_outputs::NeuronSite;
 mod calib_sample;
 pub use calib_sample::CalibSet;
 mod eval_hybrid;

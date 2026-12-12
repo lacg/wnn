@@ -23,6 +23,10 @@
 	export let idsRfCross = 0.2
 	// Worker ABI 35 (IDS-97): per-bit draw weights for fresh connections (ids_connectivity_prior)
 	export let idsConnectivityPrior = 'off'
+	// WNN-15 b (worker ABI 36): "reward_refine" = supervised writes, then the reward-write
+	// refinement pass (ids_cell_trainer); its cost matrix, K x K comma-separated (ids_rw_cost)
+	export let idsCellTrainer = 'supervised'
+	export let idsRwCost = ''
 	export let idsMaxBitDelta = 0
 	export let idsNeuronSampleRate = 0.25
 	export let idsBalanceClasses = true
@@ -254,6 +258,25 @@
 				{/if}
 			</span>
 		</div>
+		<div class="form-group">
+			<label for="idsCellTrainer">Cell Trainer</label>
+			<select id="idsCellTrainer" bind:value={idsCellTrainer}>
+				<option value="supervised">Supervised (label writes)</option>
+				<option value="reward_refine">Supervised + reward refinement</option>
+			</select>
+			<span class="field-hint">
+				{#if idsCellTrainer === 'reward_refine'}After the supervised write, the reward-write rule explores the same train rows and commits by cost (QUAD / BINARY, in-memory cache)
+				{:else}Today's trainer
+				{/if}
+			</span>
+		</div>
+		{#if idsCellTrainer === 'reward_refine'}
+			<div class="form-group">
+				<label for="idsRwCost">Cost Matrix</label>
+				<input type="text" id="idsRwCost" bind:value={idsRwCost} placeholder="symmetric (e.g. 0,1,5,0)" />
+				<span class="field-hint">K x K, row = true class, column = predicted (binary: 0,FA,miss,0); empty = symmetric</span>
+			</div>
+		{/if}
 	</div>
 </div>
 

@@ -47,6 +47,8 @@
 	let idsReceptiveFields = 'off'
 	let idsRfCross = 0.2
 	let idsConnectivityPrior = 'off'
+	let idsCellTrainer = 'supervised'
+	let idsRwCost = ''
 	let idsMaxBitDelta = 0
 	let idsNeuronSampleRate = 0.25
 	let idsBalanceClasses = true
@@ -680,6 +682,11 @@
 					params.ids_rf_cross = idsRfCross
 				}
 				if (idsConnectivityPrior !== 'off') params.ids_connectivity_prior = idsConnectivityPrior
+				if (idsCellTrainer === 'reward_refine')
+				{
+					params.ids_cell_trainer = 'reward_refine'
+					if (idsRwCost.trim() !== '') params.ids_rw_cost = idsRwCost.split(',').map((c) => Number(c.trim()))
+				}
 				if (idsFeatureSelection === 'top20_split')
 				{
 					params.ids_rest_bits = idsRestBits
@@ -876,6 +883,8 @@
 							bind:idsReceptiveFields
 							bind:idsRfCross
 							bind:idsConnectivityPrior
+							bind:idsCellTrainer
+							bind:idsRwCost
 							bind:idsMaxBitDelta
 							bind:idsNeuronSampleRate
 							bind:idsBalanceClasses
