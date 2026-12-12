@@ -101,7 +101,7 @@ impl<T: Serialize> IntoResponse for Yaml<T>
 {
 	fn into_response(self) -> Response
 	{
-		match serde_norway::to_string(&self.0)
+		match super::to_text(&self.0)
 		{
 			Ok(text) =>
 			{
@@ -175,6 +175,6 @@ mod tests
 		let res = Yaml(probe()).into_response();
 		assert_eq!(res.headers()[header::CONTENT_TYPE], YAML_CONTENT_TYPE);
 		let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
-		assert_eq!(std::str::from_utf8(&bytes).unwrap(), "name: x\nn: 3\n");
+		assert_eq!(std::str::from_utf8(&bytes).unwrap(), "name: x\n\"n\": 3\n"); // `n` is a YAML 1.1 bool word: quoted
 	}
 }

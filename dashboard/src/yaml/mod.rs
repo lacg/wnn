@@ -11,14 +11,15 @@
 //! - `Yaml<T>`: the axum body extractor + response (see `body.rs`).
 
 mod body;
+mod emit;
 
 pub use body::{YAML_CONTENT_TYPE, Yaml};
 pub use serde_norway::{Mapping, Value};
 
-/// Serialize to one YAML document (block style; floats shortest-round-trip).
+/// Serialize to one YAML document that YAML 1.1 and 1.2 readers type identically (see `emit.rs`).
 pub fn to_text<T: serde::Serialize + ?Sized>(value: &T) -> Result<String, serde_norway::Error>
 {
-	serde_norway::to_string(value)
+	Ok(emit::emit(&serde_norway::to_value(value)?))
 }
 
 /// Parse one YAML (or legacy JSON) document.
