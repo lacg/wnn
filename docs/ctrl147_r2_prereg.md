@@ -1,6 +1,6 @@
 # CTRL-147 arm R2 — evidence-accumulating reward writes: pre-registration
 
-**Status: READY TO FREEZE — awaiting Luiz's go.** Nothing below has been run on VAL or TEST. Written 12/12/2026
+**Status: FROZEN 12/12/2026 11:05 EST (Luiz: "R2 is a go"), including the four §9 departures.** Nothing below has been run on VAL or TEST. Written 12/12/2026
 (training-algorithms specialist). Code: branch `ctrl147-r2` (from `wnn15-learn-plugs-a1` 5ba4afbd1), controller ABI 92.
 
 Sources: `docs/ctrl147_teacher_free_wnn_design.md` (rulings D1–D8, the R gate FAIL),
