@@ -84,3 +84,14 @@ wheel in a `/tmp` site: `PYTHONPATH=/tmp/r2lsite:<this branch>/src`):
 
 The same commands resume after any stop. Outputs in `logs/controller/ctrl147/data/`: `ctrl147r2l{q,b}_s1__ckpt.npz`
 (rolling state), `…_m<M>.npz` (gate artifacts), `…_m<M>__val_gate.yaml` (verdicts), `…__r2long.yaml` (decisions).
+
+## Amendment 1 (Luiz 12/12/2026 ~17:15 EST, decided BEFORE either 100k VAL gate result)
+
+**100k is the LAST milestone — no 1M / 2M.** The TRAINING greedy curve shows clear diminishing returns (r2lq gain
+per 10k on the SimpleFlight return: +1080, +830, +624, +488, +165, +146, +88; on-track flat at 72 % on both arms
+over the last 10–20k), while 1M costs ≥ 42 h per arm (realistically 2–3 days at ~0.2 s/it) for an expected
+≈ 3–5 points of return. §4 at 100k becomes: PASS → n = 3 at 100k (unchanged); FAIL → NOT ADOPTED at 100k regardless
+of the learning-still-improving rule (still computed and logged, descriptive only). Mechanism:
+`logs/controller/ctrl147/r2l/stop_at_100k.sh` (one detached watcher per arm) stops an arm right after its 100k
+decision line if it says CONTINUE ('R2L-A1' lines in ctrl48/runs.log); the arms are never resumed afterwards.
+Recorded on Plane CTRL-147.
