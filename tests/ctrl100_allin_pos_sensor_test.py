@@ -17,7 +17,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 # The run registry is data (WNN-7); the tracked seed is a valid read-only registry for the ids used here.
-os.environ.setdefault("WNN_CTRL_REGISTRY", os.path.join(ROOT, "experiments", "controller", "registry_seed.jsonl"))
+os.environ.setdefault("WNN_CTRL_REGISTRY", os.path.join(ROOT, "experiments", "controller", "registry_seed.yaml"))
 
 
 def _sensor_trained_run():

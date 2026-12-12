@@ -15,8 +15,8 @@ def call(method, url, body=None):
 	for _ in range(8):
 		try:
 			r = urllib.request.Request(url, method=method, headers={"Content-Type": "application/json"},
-			                           data=None if body is None else json.dumps(body).encode())
-			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))
+			                           data=None if body is None else json.dumps(body).encode())  # WNN-12 phase 2
+			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))  # WNN-12 phase 2
 		except Exception as e:
 			err = e
 			time.sleep(2)
@@ -25,7 +25,7 @@ def call(method, url, body=None):
 
 def main():
 	db = sqlite3.connect(DB, uri=True)
-	cfg = json.loads(db.execute("select config_json from flows where id=7125").fetchone()[0])
+	cfg = json.loads(db.execute("select config_json from flows where id=7125").fetchone()[0])  # WNN-12 phase 2
 	have = {r[0] for r in db.execute("select name from flows")}
 	for s in range(20419, 20424):
 		for arm, extra in (("rfoff", {"ids_receptive_fields": "off"}), ("rffam02", {"ids_receptive_fields": "family", "ids_rf_cross": 0.2})):

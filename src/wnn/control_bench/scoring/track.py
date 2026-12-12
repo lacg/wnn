@@ -23,7 +23,7 @@ the EXACT thrust-vector map). A WNN's own tilt-reference law keeps its genome's 
 --track-tilt-clamp-deg D overrides it at test time (wnn.control.tracking.tilt_clamp_override): the T0 control (a
 hold genome, 30°) is read with --track-tilt-clamp-deg 40 so every tracking row shares 40° except the firmware PID
 (as-is, ±20°, Phase B). The override is recorded in the cache (student_tilt_clamp) and in its file name (__clampD).
-Cache: data/<k>__track_<cell>[+pos-<spec>-<hash>][+ai-<mode>]_fig8_T<T>[__clampD].json (the sensor = ALLIN_POS_SENSOR). Gate: row A of the cargo probe == this script's mpcofA
+Cache: data/<k>__track_<cell>[+pos-<spec>-<hash>][+ai-<mode>]_fig8_T<T>[__clampD].yaml (the sensor = ALLIN_POS_SENSOR). Gate: row A of the cargo probe == this script's mpcofA
 (RMSE3 to 1e-4 m, fails equal) when that cache exists.
 
 CTRL-103 (docs/ctrl103_tr_alt_integral_prereg.md): --alt-integral {pi,pole3} re-scores a RIVAL row (mpcofA / pid /
@@ -60,14 +60,13 @@ with SimpleFlight's other references (Chen et al. 2025 §V-A.1: pentagram:0.5 / 
 and the waypoint mission (waypoints, DRAFT rules), every one built in Rust (controller/ref_shape_spec.rs, ref_mission.rs;
 TrackConfig.eval_shape). Same units, episodes, cells, scorers, law, clamp and D7 rule; the random shapes fly 100 fixed
 per-episode draws (the same for every unit and controller). The cache stem ends in the shape tag instead of fig8_T<T>
-(e.g. ..._pentagram-v1-l2.json, ..._waypoints.json) and adds succ_at_m / ep_max3 (+ the mission keys), all SUCCESS %
+(e.g. ..._pentagram-v1-l2.yaml, ..._waypoints.yaml) and adds succ_at_m / ep_max3 (+ the mission keys), all SUCCESS %
 (scoring/track_shape_summary.py). A float read (the figure) is byte-identical to before. No trk keys (no frozen bar).
 
   python -m wnn.control_bench.scoring.track run --shape pentagram:0.5,pentagram:1,zigzag,poly,waypoints --controllers k1,k2
 """
 import argparse
 import dataclasses as dc
-import json
 import os
 import re
 import subprocess
@@ -81,6 +80,7 @@ from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring.allin import floor_pct
 from wnn.control_bench.scoring.capture import SinkCall, TraceCall
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, pool_episodes, unit_evaluator
+from wnn.io import research_yaml as ry
 
 RAMP_S, LEAD_S, CRASH_M, TILT_DEG = 1.0, 0.15, 1.0, 40.0
 RIVAL_IDS = ("mpcofB", "mpcofA", "pid", "lqi")
@@ -375,13 +375,13 @@ def _resolve(k, cell, t, clamp, ai, att):
 	if ai != "off" and student:
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
 	att, own = _att_for(k, student, att)
-	return att, own, base(k, cell, t, clamp, ai, att, own) + ".json"
+	return att, own, base(k, cell, t, clamp, ai, att, own) + ".yaml"
 
 
 def score(k, cell, t, laps, clamp=None, ai="off", att=None):
 	att, own, out = _resolve(k, cell, t, clamp, ai, att)
-	if os.path.exists(out):
-		_print_row(k, ai, cell, t, json.load(open(out)), " (cached)")
+	if ry.exists(out):
+		_print_row(k, ai, cell, t, ry.load(out), " (cached)")
 		return
 	t0 = time.time()
 	s = compute(k, cell, t, laps, clamp, ai, att, own)
@@ -420,8 +420,7 @@ def compute(k, cell, t, laps, clamp, ai, att, own) -> dict:
 
 
 def _write(out, s):
-	json.dump(s, open(out + ".tmp", "w"), indent=1)
-	os.replace(out + ".tmp", out)
+	ry.dump(s, out)   # atomic (tmp + rename)
 
 
 # backfill: the keys a re-score may legitimately differ on (timing, the wheel it ran on, the row-A gate's status text).
@@ -431,17 +430,17 @@ BACKFILL_FREE = ("wall_s", "abi", "gate")
 def backfill(k, cell, t, laps, clamp=None, ai="off", att=None):
 	"""OURS trk-stbl % on a row cached before it existed: re-score, require every existing field to reproduce exactly
 	(BACKFILL_FREE excepted; exit 2 otherwise, nothing written), then append trk_fail / trk_stable_pct / bar_deg /
-	trk_fail_abi. The cache's existing keys and values stay byte-identical (json.dump of the same dict, new keys at the
+	trk_fail_abi. The cache's existing keys and values stay byte-identical (ry.dump of the same dict, new keys at the
 	end). Prints no trk value (freeze discipline: values first appear in the table)."""
 	att, own, out = _resolve(k, cell, t, clamp, ai, att)
-	if not os.path.exists(out):
+	if not ry.exists(out):
 		print(f"[track] backfill {k} T={t:g}: no cache {os.path.basename(out)} (score it instead)", flush=True)
 		return
-	old = json.load(open(out))
+	old = ry.load(out)
 	if "trk_fail" in old:
 		print(f"[track] backfill {k} T={t:g}: already has trk_fail", flush=True)
 		return
-	new = json.loads(json.dumps(compute(k, cell, t, laps, clamp, ai, att, own)))   # the cache's own float round-trip
+	new = ry.loads(ry.dumps(compute(k, cell, t, laps, clamp, ai, att, own)))   # the cache's own float round-trip
 	diff = reproduce_diff(old, new)
 	if diff:
 		print(f"TRACK BACKFILL GATE FAIL: {k} T={t:g} does not reproduce {os.path.basename(out)}: {diff}", file=sys.stderr)
@@ -490,10 +489,10 @@ def _print_row(k, ai, cell, t, s, note):
 
 
 def _gate_row_a(cell, t, a_row, ai="off"):
-	p = base("mpcofA", cell, t, None, ai) + ".json"
-	if not os.path.exists(p):
+	p = base("mpcofA", cell, t, None, ai) + ".yaml"
+	if not ry.exists(p):
 		return "row-A gate n/a (no mpcofA cache yet)"
-	r = json.load(open(p))
+	r = ry.load(p)
 	if int(r.get("units", 0)) != 35:
 		return f"row-A gate n/a (mpcofA cache has {r.get('units')} units — a smoke cache)"
 	if abs(r["rmse3"] - a_row["rmse3"]) > 1e-4 or r["fails"] != a_row["fails"]:

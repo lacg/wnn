@@ -49,7 +49,7 @@ EXPERIMENTS = [
 
 def main():
 	db = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
-	cfg = json.loads(db.execute("select config_json from flows where id=?",
+	cfg = json.loads(db.execute("select config_json from flows where id=?",  # WNN-12 phase 2
 	                            (REFERENCE_FLOW,)).fetchone()[0])
 	assert cfg["params"]["ids_dataset"] == "ciciot2023_neto_subsample", "reference moved"
 
@@ -73,13 +73,13 @@ def main():
 			"config": {**cfg, "params": params},
 			"experiments": EXPERIMENTS,
 		}
-		r = requests.post(API, json=body, verify=False, timeout=30)
+		r = requests.post(API, json=body, verify=False, timeout=30)  # WNN-12 phase 2
 		if r.status_code not in (200, 201):
 			sys.exit(f"FAILED {name}: {r.status_code} {r.text[:200]}")
-		fid = (r.json() or {}).get("id")
+		fid = (r.json() or {}).get("id")  # WNN-12 phase 2
 		if fid is None:
 			sys.exit(f"{name}: created but no id returned — cannot queue")
-		q = requests.patch(f"{API}/{fid}", json={"status": "queued"}, verify=False, timeout=30)
+		q = requests.patch(f"{API}/{fid}", json={"status": "queued"}, verify=False, timeout=30)  # WNN-12 phase 2
 		if q.status_code != 200:
 			sys.exit(f"{name}: created but QUEUE failed {q.status_code}")
 		created += 1

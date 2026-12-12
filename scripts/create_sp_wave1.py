@@ -52,7 +52,7 @@ def fetch_template(con: sqlite3.Connection, flow_id: int) -> dict:
 	row = con.execute("SELECT config_json FROM flows WHERE id = ?", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"template flow {flow_id} not found")
-	return json.loads(row[0])
+	return json.loads(row[0])  # WNN-12 phase 2
 
 
 def used_seeds(con: sqlite3.Connection) -> set:
@@ -97,7 +97,7 @@ def build_flow(template: dict, ds: str, tag: str, seed: int, task: str, wave: in
 
 
 def post_flow(body: dict) -> dict:
-	data = json.dumps(body).encode("utf-8")
+	data = json.dumps(body).encode("utf-8")  # WNN-12 phase 2
 	req = urllib.request.Request(
 		API_URL, data=data,
 		headers={"Content-Type": "application/json"}, method="POST",
@@ -106,11 +106,11 @@ def post_flow(body: dict) -> dict:
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as resp:
-		return json.loads(resp.read().decode("utf-8"))
+		return json.loads(resp.read().decode("utf-8"))  # WNN-12 phase 2
 
 
 def patch_queued(flow_id: int) -> None:
-	data = json.dumps({"status": "queued"}).encode("utf-8")
+	data = json.dumps({"status": "queued"}).encode("utf-8")  # WNN-12 phase 2
 	req = urllib.request.Request(
 		f"{API_URL}/{flow_id}", data=data,
 		headers={"Content-Type": "application/json"}, method="PATCH",

@@ -13,7 +13,6 @@ Bug 2 (gain_phase gate): the same unset sensor made TK.base() name a truth cache
   5. gain_phase.gate finds the mocap track cache once the sensor is resolved (bug 2).
 Run: python tests/control_bench_ctrl127_probe_sensor_test.py   (or pytest)
 """
-import json
 import os
 import sys
 import tempfile
@@ -22,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from wnn.io import research_yaml as ry  # noqa: E402
 from wnn.control_bench.probes import fail_probe as FP  # noqa: E402
 from wnn.control_bench.probes import gain_phase as GP  # noqa: E402
 from wnn.control_bench.probes import scoring_sensor as SS  # noqa: E402
@@ -67,12 +67,11 @@ def mocap_tag():
 
 
 def write(d, name, body):
-	with open(os.path.join(d, name), "w") as f:
-		json.dump(body, f)
+	ry.dump(body, os.path.join(d, name))
 
 
 def cache(d, tag, fails, k=K, extra=""):
-	write(d, f"{k}__track_all{tag}{extra}_fig8_T3.5.json", dict(fails=fails, rmse_xy=0.25, success_pct=46.2, episodes=3500))
+	write(d, f"{k}__track_all{tag}{extra}_fig8_T3.5.yaml", dict(fails=fails, rmse_xy=0.25, success_pct=46.2, episodes=3500))
 
 
 def dump_body(crashed, tag=None):
@@ -89,7 +88,7 @@ def test_cache_tags_plain_reads_only():
 		cache(d, m, 1, extra="+ai-pi")
 		cache(d, m, 1, extra="+att-now")
 		cache(d, m, 1, k=K + "x")
-		write(d, f"{K}__track_all{m}_fig8_T3.5__clamp40.json", {})
+		write(d, f"{K}__track_all{m}_fig8_T3.5__clamp40.yaml", {})
 		assert SS.cache_tags(d, K, "all", 3.5) == [m]
 		assert SS.cache_tags(d, K, "all", 5.5) == [] and SS.cache_tags(d, K, "nom", 3.5) == []
 
@@ -126,8 +125,8 @@ def test_resolve_explicit_and_env_win():
 def test_failprobe_existing_never_crosses_sensors():
 	with Env("mocap") as d:
 		cache(d, mocap_tag(), 2)
-		write(os.path.join(d, "failprobe"), f"{K}__all_T3.5.json", dump_body([True, True, False]))
-		assert FP.existing(K, "all", 3.5).endswith(f"{K}__all_T3.5.json")   # legacy, reproduces the mocap cache
+		write(os.path.join(d, "failprobe"), f"{K}__all_T3.5.yaml", dump_body([True, True, False]))
+		assert FP.existing(K, "all", 3.5).endswith(f"{K}__all_T3.5.yaml")   # legacy, reproduces the mocap cache
 		cache(d, mocap_tag(), 3)
 		assert FP.existing(K, "all", 3.5) is None                             # legacy, does not
 		os.environ[SS.ENV] = ""
@@ -138,10 +137,10 @@ def test_failprobe_existing_never_crosses_sensors():
 def test_failprobe_tagged_dump_by_recorded_sensor():
 	with Env("mocap") as d:
 		m = mocap_tag()
-		write(os.path.join(d, "failprobe"), f"{K}__all{m}_T3.5.json", dump_body([True], m))
-		assert FP.existing(K, "all", 3.5).endswith(f"{K}__all{m}_T3.5.json")
+		write(os.path.join(d, "failprobe"), f"{K}__all{m}_T3.5.yaml", dump_body([True], m))
+		assert FP.existing(K, "all", 3.5).endswith(f"{K}__all{m}_T3.5.yaml")
 		os.environ[SS.ENV] = ""
-		write(os.path.join(d, "failprobe"), f"{K}__all_T3.5.json", dump_body([True], m))
+		write(os.path.join(d, "failprobe"), f"{K}__all_T3.5.yaml", dump_body([True], m))
 		assert FP.existing(K, "all", 3.5) is None
 
 

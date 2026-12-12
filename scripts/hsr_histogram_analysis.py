@@ -72,7 +72,7 @@ def fetch_rows(db_path: str, cohort_prefix: str) -> list[dict]:
 	rows = []
 	for r in cur.fetchall():
 		try:
-			tiers = json.loads(r["tiers_json"])
+			tiers = json.loads(r["tiers_json"])  # WNN-12 phase 2
 			bits = tiers[0]["bits"] if tiers else None
 		except Exception:
 			bits = None

@@ -89,7 +89,7 @@ def build_flows(db):
 	"""[(name, body)] in round-robin cohort order (the interleave rule)."""
 	plans = {}
 	for tag, (ref_id, mode, enc) in COHORTS.items():
-		cfg = json.loads(db.execute(
+		cfg = json.loads(db.execute(  # WNN-12 phase 2
 			"select config_json from flows where id=?", (ref_id,)).fetchone()[0])
 		if mode is None:
 			cfg["params"].pop("memory_mode", None)   # absent = QUAD_WEIGHTED default
@@ -136,7 +136,7 @@ def main():
 	for name, body in flows:
 		if name in existing:
 			continue
-		r = requests.post(API, json=body, verify=False, timeout=30)
+		r = requests.post(API, json=body, verify=False, timeout=30)  # WNN-12 phase 2
 		if r.status_code in (200, 201):
 			created += 1
 			# POST creates flows as "pending"; the worker polls status="queued"
@@ -144,12 +144,12 @@ def main():
 			# cohort sits forever looking healthy — 500 rows, all with their
 			# experiments, and zero work done. Found 10/08/2026 after the first
 			# 500-flow batch idled for 35 min with a live worker.
-			fid = (r.json() or {}).get("id")
+			fid = (r.json() or {}).get("id")  # WNN-12 phase 2
 			if fid is None:
 				failed += 1
 				print(f"  {name}: created but no id returned — cannot queue")
 			else:
-				q = requests.patch(f"{API}/{fid}", json={"status": "queued"},
+				q = requests.patch(f"{API}/{fid}", json={"status": "queued"},  # WNN-12 phase 2
 				                   verify=False, timeout=30)
 				if q.status_code != 200:
 					failed += 1

@@ -15,17 +15,16 @@ Usage:
   python run_coarse_fine_search.py --pass 1 --base-patience 2
 
   # Second pass (refinement, patience=4)
-  python run_coarse_fine_search.py --pass 2 --patience 4 --seed-from results_pass1.json
+  python run_coarse_fine_search.py --pass 2 --patience 4 --seed-from results_pass1.yaml
 
   # Third pass (patience=2, reset to explore new areas)
-  python run_coarse_fine_search.py --pass 3 --patience 2 --seed-from results_pass2.json
+  python run_coarse_fine_search.py --pass 3 --patience 2 --seed-from results_pass2.yaml
 
   # Or use --base-patience for automatic calculation (doubles each pass)
-  python run_coarse_fine_search.py --pass 2 --base-patience 2 --seed-from results_pass1.json
+  python run_coarse_fine_search.py --pass 2 --base-patience 2 --seed-from results_pass1.yaml
 """
 
 import argparse
-import json
 import sys
 import time
 from datetime import datetime
@@ -35,9 +34,13 @@ from typing import Optional
 # Add src to path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
+from wnn.io import research_yaml as ry
 from wnn.logger import Logger
 from wnn.ram.experiments import PhasedSearchConfig, PhasedSearchRunner
 from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run_phased_search import plain_tree  # noqa: E402
 
 
 # Global logger instance
@@ -57,15 +60,13 @@ def load_seed_data(seed_file: str) -> tuple[Optional[ClusterGenome], Optional[li
 	Load seed genome, population, and threshold from a previous run's JSON output.
 
 	Supports:
-	- Direct genome files (.json)
-	- Phased search results (results_*.json)
-	- Phase checkpoint files (.json.gz with phase_result key)
+	- Direct genome files (.yaml)
+	- Phased search results (results_*.yaml)
+	- Phase checkpoint files (.yaml.gz with phase_result key; legacy .json[.gz] still read)
 
 	Returns:
 		Tuple of (seed_genome, seed_population, seed_threshold). Any may be None if not available.
 	"""
-	import gzip
-
 	# Try ClusterGenome.load() first (direct genome file - no population/threshold)
 	try:
 		genome, _ = ClusterGenome.load(seed_file)
@@ -73,14 +74,9 @@ def load_seed_data(seed_file: str) -> tuple[Optional[ClusterGenome], Optional[li
 	except (KeyError, TypeError):
 		pass
 
-	# Load JSON (possibly gzipped)
+	# Load YAML (possibly gzipped; a legacy JSON file reads the same)
 	try:
-		if seed_file.endswith('.gz'):
-			with gzip.open(seed_file, 'rt') as f:
-				data = json.load(f)
-		else:
-			with open(seed_file, 'r') as f:
-				data = json.load(f)
+		data = ry.load(seed_file)
 
 		genome = None
 		population = None
@@ -276,7 +272,7 @@ def main():
 	# Auto-generate output filename if not specified
 	if args.output is None:
 		timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-		args.output = f"results_pass{args.pass_num}_{timestamp}.json"
+		args.output = f"results_pass{args.pass_num}_{timestamp}.yaml"
 
 	# Determine seed: time-based if not specified
 	rotation_seed = args.seed if args.seed is not None else int(time.time() * 1000) % (2**32)
@@ -485,8 +481,7 @@ def main():
 	output_path = Path(args.output)
 	output_path.parent.mkdir(parents=True, exist_ok=True)
 
-	with open(output_path, "w") as f:
-		json.dump(results, f, indent=2, default=str)
+	output_path = ry.dump(plain_tree(results), output_path)
 	log("")
 	log(f"Results saved to: {output_path}")
 

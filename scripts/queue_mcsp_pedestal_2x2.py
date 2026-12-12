@@ -104,7 +104,7 @@ def main() -> int:
 	if not row:
 		print(f"REFUSED: source flow {SOURCE} not found")
 		return 4
-	cfg = json.loads(row[0])
+	cfg = json.loads(row[0])  # WNN-12 phase 2
 
 	plan = []
 	for arm, overrides in ARMS.items():
@@ -137,17 +137,17 @@ def main() -> int:
 			"config": {"template": cfg.get("template", "ids-binary-2-phase"), "params": p},
 			"experiments": HIER_EXPERIMENTS,
 		}
-		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=60)
+		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=60)  # WNN-12 phase 2
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], arm, seed, name))
-		print(f"  + {r.json()['id']:>5}  {name}")
+		created.append((r.json()["id"], arm, seed, name))  # WNN-12 phase 2
+		print(f"  + {r.json()['id']:>5}  {name}")  # WNN-12 phase 2
 		time.sleep(0.2)
 
 	for fid, arm, seed, name in created:
 		if seed == SMOKE_SEED:
-			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=60)
+			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=60)  # WNN-12 phase 2
 			print(f"  -> queued SMOKE {fid} {name}  ({arm})")
 		else:
 			print(f"  . left pending {fid} {name}")
@@ -157,7 +157,7 @@ def main() -> int:
 	for fid, arm, seed, name in created:
 		st, = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()
 		ne, = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]  # WNN-12 phase 2
 		want = "queued" if seed == SMOKE_SEED else "pending"
 		ok = ne == 4 and st in (want, "running") and all(q.get(k) == v for k, v in ARMS[arm].items())
 		if not ok:

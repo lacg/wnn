@@ -14,11 +14,10 @@ Measures:
 Usage:
 	python tests/test_ram_transformer.py
 	python tests/test_ram_transformer.py --epochs 5
-	python tests/test_ram_transformer.py --output experiments/ram_transformer_results.json
+	python tests/test_ram_transformer.py --output experiments/ram_transformer_results.yaml
 """
 
 import argparse
-import json
 import sys
 import time
 from collections import Counter
@@ -26,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src" / "wnn"))
 
+from wnn.io import research_yaml as ry
 from wnn.ram.core.models import RAMLM
 
 
@@ -66,7 +66,7 @@ def create_ram_model(train_tokens: list[int]) -> RAMLM:
 def main():
 	parser = argparse.ArgumentParser(description="WS3: RAM embedding experiment")
 	parser.add_argument("--epochs", type=int, default=3)
-	parser.add_argument("--output", type=str, default="experiments/ram_transformer_results.json")
+	parser.add_argument("--output", type=str, default="experiments/ram_transformer_results.yaml")
 	parser.add_argument("--feature-dim", type=int, default=256)
 	parser.add_argument("--seq-len", type=int, default=32)
 	parser.add_argument("--batch-size", type=int, default=16)
@@ -222,8 +222,7 @@ def main():
 		},
 	}
 
-	with open(output_path, "w") as f:
-		json.dump(output, f, indent=2)
+	ry.dump(output, output_path)
 	print(f"\nResults saved to {output_path}")
 
 

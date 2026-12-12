@@ -98,7 +98,7 @@ def main():
 	for r in cur:
 		phase = "GS" if r["phase_type"] == "grid_search" else "GA"
 		gt = r["genome_type"]
-		tm = json.loads(r["threshold_metadata"])
+		tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
 		for mode in MODES:
 			md = tm.get(mode, {})
 			if isinstance(md, dict) and md.get("f1") is not None:
@@ -134,7 +134,7 @@ def main():
 		arch[phase][gt]["n"].append(r["total_neurons"])
 		# Compute bits = avg bits_per_neuron from tiers_json
 		try:
-			tiers = json.loads(r["tiers_json"])
+			tiers = json.loads(r["tiers_json"])  # WNN-12 phase 2
 			bpn = tiers.get("bits_per_neuron", [])
 			if bpn:
 				arch[phase][gt]["b"].append(statistics.mean(bpn))

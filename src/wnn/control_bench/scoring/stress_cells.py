@@ -364,8 +364,8 @@ def pos_sensor_tag():
 	spec = pos_sensor_spec()
 	if not spec:
 		return ""
-	import hashlib, json
 	from wnn.control.pos_sensor_config import parse_pos_sensor
-	h = hashlib.sha1(json.dumps(parse_pos_sensor(spec).kwarg()).encode()).hexdigest()[:8]
+	from wnn.io.canonical_key import canonical_sha1
+	h = canonical_sha1(parse_pos_sensor(spec).kwarg())[:8]   # WNN-12/14: canonical YAML key (new hex; old = sha1 of json.dumps)
 	name = spec if "," not in spec else "custom"
 	return f"+pos-{name}-{h}"

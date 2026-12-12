@@ -14,7 +14,6 @@ THAT sensor (fail_probe.existing); before, a by-hand run scored the truth agains
   -> data/traceprobe/<k>__<cell><pos>_T<T>_u<unit>.npz + a per-episode summary on stdout
 """
 import argparse
-import json
 import os
 import sys
 
@@ -24,6 +23,7 @@ from wnn.control_bench.probes import fail_probe as FP
 from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.capture import SinkCall
+from wnn.io import research_yaml as ry
 
 # row layout (controller/track_trace.rs; 35 floats on ABI 79-80, 36 since ABI 81: col 35 = att err rad)
 C_EP, C_K, C_T = 1, 2, 3
@@ -79,7 +79,7 @@ def gate(k, cell, t, unit, eps, sink):
 	fp = FP.existing(k, cell, t)
 	if fp is None:
 		return f"[trace] gate n/a: no {k} {cell} T={t:g} fail-probe dump on this sensor ('{TK.C.pos_sensor_tag()}')"
-	bad = mismatches(json.load(open(fp))["episodes"], unit, eps, sink)
+	bad = mismatches(ry.load(fp)["episodes"], unit, eps, sink)
 	if bad:
 		sys.exit(f"TRACE GATE FAIL: crashed flags differ from the fail-probe dump {os.path.basename(fp)} on eps {bad}")
 	return f"[trace] gate ok: crashed flags == fail-probe dump {os.path.basename(fp)} on {len(eps)} episodes"
@@ -111,7 +111,7 @@ def main():
 	np.savez_compressed(path, trace=tr.astype(np.float32), eps=np.array(eps))
 	dt = float(tr[1, C_T] - tr[0, C_T]) if len(tr) > 1 else 0.001
 	for ep in eps:
-		print("[trace]", json.dumps({kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in summarize(tr, ep, dt).items()}))
+		print("[trace]", ry.dumps_line({kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in summarize(tr, ep, dt).items()}))
 	print(f"[trace] -> {path}")
 
 

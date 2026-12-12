@@ -9,12 +9,11 @@ and n_jobs capped so the live IDS worker keeps its cores.
 
 Usage (niced, n_jobs<=3):
   PYTHONPATH=src/wnn nice -n 15 python scripts/ids53_leak_baselines.py \
-      --dataset cicids --encoding raw --seeds 42,43,44,45,46 --out results.jsonl
+      --dataset cicids --encoding raw --seeds 42,43,44,45,46 --out results.yaml
 """
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import time
 from pathlib import Path
@@ -24,6 +23,7 @@ import verify_ids_baselines as vib   # the banked comparator protocol — one im
 
 from wnn.ids.feature_ranking import train_only_features
 from wnn.ids.loaders import CICIDSLoader, CICIoTLoader, LoadSpec
+from wnn.io import research_yaml as ry
 
 SPLIT = "random_3way"
 RANKING_KEY = {"cicids": "cicids2017", "ciciot": "ciciot2023_neto_subsample", "unsw": "unsw-nb15"}
@@ -86,16 +86,15 @@ def main():
 				t1 = time.time()
 				rows = vib._evaluate(f"{name} seed={seed}", clf, Xtr, y_train, Xte, y_test, Xva, y_val)
 				wall = time.time() - t1
-				with open(args.out, "a") as fh:
-					for r in rows:
-						fh.write(json.dumps({
-							"dataset": args.dataset, "split": SPLIT, "encoding": args.encoding,
-							"n_bits": args.n_bits if args.encoding != "raw" else None, "ranking": ranking,
-							"model": key, "seed": seed, "mode": r.mode, "thr": r.threshold,
-							"f1": r.f1, "fpr": r.fpr, "acc": r.acc, "size_bytes": r.size_bytes,
-							"fit_eval_s": wall, "load_s": load_s, "features": feats,
-							"n_train": int(len(y_train)), "n_test": int(len(y_test)), "n_val": int(len(y_val)),
-						}) + "\n")
+				for r in rows:
+					ry.append_record(args.out, {
+						"dataset": args.dataset, "split": SPLIT, "encoding": args.encoding,
+						"n_bits": args.n_bits if args.encoding != "raw" else None, "ranking": ranking,
+						"model": key, "seed": seed, "mode": r.mode, "thr": r.threshold,
+						"f1": r.f1, "fpr": r.fpr, "acc": r.acc, "size_bytes": r.size_bytes,
+						"fit_eval_s": wall, "load_s": load_s, "features": feats,
+						"n_train": int(len(y_train)), "n_test": int(len(y_test)), "n_val": int(len(y_val)),
+					})
 				del clf
 
 

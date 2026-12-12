@@ -22,6 +22,7 @@ exists on those seeds (secondary stays n=3). Created QUEUED, not paused (release
 Usage: python scripts/queue_ids58_vote_b64.py [--dry-run] [--extension]"""
 import json, sqlite3, sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_ids56_vote_share_ab as Q  # noqa: E402
@@ -56,7 +57,7 @@ def expected(base: dict, overrides: dict) -> dict:
 
 def read_flow(db, flow_id: int) -> tuple[str, str, str, dict]:
 	name, status, cfg = db.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = json.loads(cfg)  # WNN-12 phase 2
 	return name, status, cfg["template"], cfg["params"]
 
 
@@ -132,10 +133,10 @@ def plan_seed(db, seed: int) -> tuple[str, str, dict, str]:
 	d_a1 = check_paired_arm(db, a1, seed, template, params, UNWEIGHTED_VOTE, "A1")
 	d_u = check_paired_arm(db, u, seed, template, params, {"max_bits": MAX_BITS}, "IDS56U")
 	name = NEW_PREFIX + str(seed)
-	print(f"{name}\n  base {control} (lattice, 34b)  diff-vs-base {json.dumps(d_ctl)}  "
+	print(f"{name}\n  base {control} (lattice, 34b)  diff-vs-base {ry.dumps_line(d_ctl)}  "
 	      f"(inherited {len(params) - len(OVERRIDES)} keys verbatim)\n"
-	      f"  vs A1 {a1} (PRIMARY)      {json.dumps(d_a1)}\n"
-	      f"  vs IDS56U {u} (SECONDARY) {json.dumps(d_u)}")
+	      f"  vs A1 {a1} (PRIMARY)      {ry.dumps_line(d_a1)}\n"
+	      f"  vs IDS56U {u} (SECONDARY) {ry.dumps_line(d_u)}")
 	return name, template, params, describe(control, u, a1)
 
 
@@ -148,7 +149,7 @@ def plan_ext_seed(db, seed: int) -> tuple[str, str, dict, str]:
 	if d_ctl != expected(cp, OVERRIDES):
 		raise SystemExit(f"r{seed}: diff vs control {d_ctl} != the four overrides")
 	name = NEW_PREFIX + str(seed)
-	print(f"{name}\n  base {control} (lattice, 34b)  diff-vs-base {json.dumps(d_ctl)}")
+	print(f"{name}\n  base {control} (lattice, 34b)  diff-vs-base {ry.dumps_line(d_ctl)}")
 	desc = (f"IDS58 §6.3 EXTENSION (Luiz 15/11): clone of lattice control {control} with ids_write_rule=vote, "
 	        f"ids_vote_share={THETA}, balance_classes=false, max_bits={MAX_BITS} only. Primary pair: the IDS57 A1 "
 	        f"extension flow of r{seed} (same base, max_bits only). Worker ABI {WORKER_ABI}.")

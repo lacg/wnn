@@ -15,10 +15,9 @@ The MPCOF reference rows are NOT available: the ABI-79 trace exists only on scor
 score_classical_baseline / the row-B cargo probe carry no per-step trace (a Rust addition, raised in the report).
 
   python -m wnn.control_bench.probes.gain_phase <k> [<k2> ..] [--T 3.5] [--cell all] [--eps 16] [--pos-sensor mocap|truth]
-  -> <logs>/ctrl116/diag/gainphase_<k>__<cell><pos>_T<T>.json + one '[gainphase]' table per controller
+  -> <logs>/ctrl116/diag/gainphase_<k>__<cell><pos>_T<T>.yaml + one '[gainphase]' table per controller
 """
 import argparse
-import json
 import os
 import sys
 
@@ -29,6 +28,7 @@ from wnn.control_bench.probes.gain_phase_tracer import GainPhaseTracer
 from wnn.control_bench.probes.sat_probe import reference
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.published import load_published
+from wnn.io import research_yaml as ry
 
 COLS = ("x_pos_gain", "x_pos_lag", "x_acc_gain", "x_acc_lag", "y_pos_gain", "y_pos_lag", "y_acc_gain", "y_acc_lag")
 # The window's position error per axis split three ways (harmonic.decompose, m): |offset| / fundamental RMS / rest RMS.
@@ -50,10 +50,10 @@ def traced_run(k, cell, t, laps, n_eps):
 
 def gate(k, cell, t, s):
 	"""The traced call reproduces the cached production read (succ, RMSExy, fails) — else the trace perturbed it."""
-	p = TK.base(k, cell, t) + ".json"
-	if not os.path.exists(p):
+	p = TK.base(k, cell, t) + ".yaml"
+	if not ry.exists(p):
 		return "gate n/a (no track cache)"
-	c = json.load(open(p))
+	c = ry.load(p)
 	same = c["fails"] == s["fails"] and abs(c["rmse_xy"] - s["rmse_xy"]) < 1e-9
 	if not same:
 		sys.exit(f"GAINPHASE GATE FAIL {k}: traced {s['fails']} / {s['rmse_xy']} vs cache {c['fails']} / {c['rmse_xy']}")
@@ -109,9 +109,9 @@ def main():
 		print(SS.resolve(TK.data_dir(), k, o.cell, o.T, o.pos_sensor), flush=True)
 		tag, s, eps = traced_run(k, o.cell, o.T, o.laps, o.eps)
 		g, agg = gate(k, o.cell, o.T, s), aggregate(eps)
-		path = os.path.join(out_dir(), f"gainphase_{k}__{o.cell}{TK.C.pos_sensor_tag()}_T{o.T:g}.json")
-		json.dump(dict(controller=k, tag=tag, cell=o.cell, period_s=o.T, pos_sensor=TK.C.pos_sensor_tag(), summary=s, gate=g,
-		               aggregate=agg, episodes=eps), open(path, "w"))
+		path = os.path.join(out_dir(), f"gainphase_{k}__{o.cell}{TK.C.pos_sensor_tag()}_T{o.T:g}.yaml")
+		ry.dump(dict(controller=k, tag=tag, cell=o.cell, period_s=o.T, pos_sensor=TK.C.pos_sensor_tag(), summary=s, gate=g,
+		             aggregate=agg, episodes=eps), path)
 		print("\n".join(table_lines(k, agg, len(eps))) + f"\n  {g} -> {path}", flush=True)
 
 

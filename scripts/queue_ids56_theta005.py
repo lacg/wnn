@@ -4,7 +4,7 @@ The offline theta sweep (read on TEST, hence post-hoc) put the encoff peak at th
 lattice and ms01 flows (7481-7500). Pre-registered: adopt theta=0.05 over 0.1 only if it wins F1 (GA best_f1,
 margin_val_cal) paired >= 4/5 without an FPR loss, per dedupe arm. Same base/params as
 queue_ids56_vote_share_ab.py except the share. Usage: python scripts/queue_ids56_theta005.py [--dry-run]"""
-import json, sqlite3, sys
+import sqlite3, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

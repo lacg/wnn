@@ -12,9 +12,9 @@ scoring is Experiment.revalidate_genome -> _validate_one_genome, the same method
 _run_test_eval calls. Nothing is re-implemented here.
 
 Usage:
-  python scripts/ids2/revalidate_inherited.py --rows experiments/ids2_inherited_cells.json --dry-run
+  python scripts/ids2/revalidate_inherited.py --rows experiments/ids2_inherited_cells.yaml --dry-run
   python scripts/ids2/revalidate_inherited.py --rows ... --flow 6338          # smoke one flow
-  python scripts/ids2/revalidate_inherited.py --rows ... --out experiments/ids2_revalidation.json
+  python scripts/ids2/revalidate_inherited.py --rows ... --out experiments/ids2_revalidation.yaml
 """
 import argparse
 import json
@@ -22,6 +22,7 @@ import sqlite3
 import sys
 import time
 from collections import defaultdict
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 MODES = ["train_cal", "fixed_05", "platt", "beta", "empirical", "empirical_cumulative", "val_cal"]
@@ -33,7 +34,7 @@ def ro():
 
 def load_targets(rows_path: str, only_flow: int | None) -> dict[int, list[dict]]:
 	"""Row ids from the audit file -> {flow_id: [row, ...]} with the row's stored values."""
-	spec = json.load(open(rows_path))
+	spec = ry.load(rows_path)
 	ids = set(spec["drop_all_modes"]["row_ids"]) | set(spec["drop_empirical_cumulative_only"]["row_ids"])
 	c = ro()
 	q = f"""select v.id, v.flow_id, v.experiment_id, v.genome_type, v.genome_hash, v.threshold_metadata, v.cache_key
@@ -43,7 +44,7 @@ def load_targets(rows_path: str, only_flow: int | None) -> dict[int, list[dict]]
 		if key is not None:
 			continue  # already re-validated (stamped with the scoped key) — resume-safe
 		if only_flow is None or fid == only_flow:
-			by_flow[fid].append(dict(id=vid, flow=fid, exp=eid, gt=gt, gh=gh, old=json.loads(tm) if tm else None))
+			by_flow[fid].append(dict(id=vid, flow=fid, exp=eid, gt=gt, gh=gh, old=json.loads(tm) if tm else None))  # WNN-12 phase 2
 	return by_flow
 
 
@@ -54,7 +55,7 @@ def load_genome(gh: str, exp_id: int):
 	row = ro().execute("""select tiers_json, connections_json from genomes
 		where genome_hash=? and connections_json is not null order by id limit 1""", (gh,)).fetchone()
 	if row is not None:
-		tiers = json.loads(row[0])
+		tiers = json.loads(row[0])  # WNN-12 phase 2
 		return ClusterGenome(bits_per_neuron=tiers["bits_per_neuron"],
 			neurons_per_cluster=tiers["neurons_per_cluster"], connections=[int(x) for x in row[1].split(",")])
 	return genome_from_checkpoint(gh, exp_id)
@@ -70,13 +71,12 @@ def checkpoint_genome_dicts(ckpt: dict):
 
 
 def genome_from_checkpoint(gh: str, exp_id: int):
-	import gzip
 	from wnn.ram.experiments.experiment import Experiment
 	from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 	for (path,) in ro().execute("select file_path from checkpoints where experiment_id=? order by id desc", (exp_id,)):
 		full = path if path.startswith("/") else f"/Users/lacg/wnn/{path}"
 		try:
-			ckpt = json.load(gzip.open(full))
+			ckpt = ry.load(full)
 		except OSError:
 			continue
 		for d in checkpoint_genome_dicts(ckpt):
@@ -114,7 +114,7 @@ def stored_row(vid: int) -> tuple:
 def verify_row(t: dict, expect_abi: int) -> dict:
 	"""The upsert must have landed with all 7 modes + scope stamped (no silent fallback)."""
 	tm, key, abi = stored_row(t["id"])
-	new = json.loads(tm) if tm else {}
+	new = json.loads(tm) if tm else {}  # WNN-12 phase 2
 	missing = [m for m in MODES if not isinstance(new.get(m), dict)]
 	if missing or key is None or abi != expect_abi:
 		raise RuntimeError(f"row {t['id']}: missing modes {missing} key={key is not None} abi={abi}")
@@ -172,7 +172,7 @@ def main() -> int:
 	ap = argparse.ArgumentParser()
 	ap.add_argument("--rows", required=True)
 	ap.add_argument("--flow", type=int, default=None)
-	ap.add_argument("--out", default="experiments/ids2_revalidation.json")
+	ap.add_argument("--out", default="experiments/ids2_revalidation.yaml")
 	ap.add_argument("--dry-run", action="store_true")
 	ap.add_argument("--list-flows", action="store_true", help="print the flow ids still pending and exit")
 	ap.add_argument("--url", default="https://localhost:3000")
@@ -193,7 +193,7 @@ def main() -> int:
 	for i, (fid, ts) in enumerate(sorted(by_flow.items()), 1):
 		results += revalidate_flow(worker, fid, ts, abi)
 		print(f"[reval] {i}/{len(by_flow)} flow {fid}: {len(ts)} rows ({time.time() - t0:.0f}s)", flush=True)
-	json.dump(dict(worker_abi=abi, rows=results), open(a.out, "w"), indent=1)
+	ry.dump(dict(worker_abi=abi, rows=results), a.out)
 	print(f"[reval] DONE {len(results)} rows in {time.time() - t0:.0f}s -> {a.out}")
 	return 0
 

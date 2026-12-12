@@ -69,7 +69,7 @@ def main() -> int:
 
 	plan = []
 	for sname, cj in sources:
-		cfg = json.loads(cj)
+		cfg = json.loads(cj)  # WNN-12 phase 2
 		p = dict(cfg["params"])
 		p["memory_mode"] = "BINARY"          # <- THE ONLY CHANGE
 		name = sname.replace("MCST-unswt-quad", "MCSB-unswt-binary")
@@ -77,7 +77,7 @@ def main() -> int:
 
 	if "--dry-run" in sys.argv:
 		for sname, name, cfg, p in plan:
-			base = json.loads(dict(sources)[sname])["params"]
+			base = json.loads(dict(sources)[sname])["params"]  # WNN-12 phase 2
 			diff = {k: (base.get(k), p[k]) for k in p if base.get(k) != p[k]}
 			print(f"  would create {name}  (seed {p['seed']})  diff-vs-control: {diff}")
 		print("DRY RUN — nothing created.")
@@ -103,17 +103,17 @@ def main() -> int:
 			"config": {"template": cfg.get("template", "ids-binary-2-phase"), "params": p},
 			"experiments": HIER_EXPERIMENTS,
 		}
-		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=60)
+		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=60)  # WNN-12 phase 2
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], name, p["seed"]))
-		print(f"  + {r.json()['id']:>5}  {name}")
+		created.append((r.json()["id"], name, p["seed"]))  # WNN-12 phase 2
+		print(f"  + {r.json()['id']:>5}  {name}")  # WNN-12 phase 2
 		time.sleep(0.2)
 
 	for fid, name, seed in created:
 		if seed == SMOKE_SEED:
-			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=60)
+			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=60)  # WNN-12 phase 2
 			print(f"  -> queued SMOKE {fid} {name}")
 		else:
 			print(f"  . left pending {fid} {name} (release after the smoke passes)")
@@ -123,7 +123,7 @@ def main() -> int:
 	for fid, name, seed in created:
 		st, = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()
 		ne, = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]  # WNN-12 phase 2
 		want = "queued" if seed == SMOKE_SEED else "pending"
 		ok = (ne == 4 and st in (want, "running")
 		      and q.get("memory_mode") == "BINARY"

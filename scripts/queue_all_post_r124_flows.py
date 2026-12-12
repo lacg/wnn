@@ -54,7 +54,7 @@ def get_base_config(flow_name_or_id) -> dict:
 	con.close()
 	if not row:
 		raise ValueError(f"Base flow {flow_name_or_id!r} not found")
-	return json.loads(row[0])
+	return json.loads(row[0])  # WNN-12 phase 2
 
 
 def create_pending(name: str, description: str, params: dict) -> int | None:
@@ -65,16 +65,16 @@ def create_pending(name: str, description: str, params: dict) -> int | None:
 		"config": {"template": "ids-binary-2-phase", "params": params},
 		"experiments": EXPERIMENTS,
 	}
-	r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+	r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 	if r.status_code in (200, 201):
-		return r.json().get("id")
+		return r.json().get("id")  # WNN-12 phase 2
 	print(f"  ✗ create failed for {name}: {r.status_code} {r.text[:200]}")
 	return None
 
 
 def queue_flow(fid: int) -> bool:
 	"""POST /api/flows/{id}/restart — transitions pending → queued."""
-	r = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=10)
+	r = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=10)  # WNN-12 phase 2
 	return r.status_code == 200
 
 

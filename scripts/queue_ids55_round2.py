@@ -29,8 +29,8 @@ def call(method, url, body=None):
 	for _ in range(8):
 		try:
 			r = urllib.request.Request(url, method=method, headers={"Content-Type": "application/json"},
-			                           data=None if body is None else json.dumps(body).encode())
-			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))
+			                           data=None if body is None else json.dumps(body).encode())  # WNN-12 phase 2
+			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))  # WNN-12 phase 2
 		except Exception as e:
 			err = e
 			time.sleep(2)
@@ -60,7 +60,7 @@ def main(dry_run: bool):
 	for name, base, extra, desc in plan(db):
 		if name in have:
 			continue
-		cfg = json.loads(db.execute("select config_json from flows where id=?", (base,)).fetchone()[0])
+		cfg = json.loads(db.execute("select config_json from flows where id=?", (base,)).fetchone()[0])  # WNN-12 phase 2
 		p = {**cfg["params"], **extra, "seed": int(name.rsplit("-r", 1)[1])}
 		if dry_run:
 			print(f"[dry] {name}  base {base}  " + " ".join(f"{k}={p.get(k)}" for k in

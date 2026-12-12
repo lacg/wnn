@@ -3,11 +3,11 @@ Checkpoint — Save and load reproducible model checkpoints.
 
 Checkpoint format:
 	checkpoint_dir/
-	├── config.json          # Architecture + eval_task + metadata (required)
+	├── config.yaml          # Architecture + eval_task + metadata (required)
 	├── connections.pt       # Connection maps per cluster (required, ~381 KB)
 	└── memory.pt            # Trained memory tables (optional, ~58 MB)
 
-The minimal reproducible unit is config.json + connections.pt (~381 KB).
+The minimal reproducible unit is config.yaml + connections.pt (~381 KB).
 Memory is optional because anyone can retrain from connections + data,
 proving the result is reproducible, not just loadable.
 
@@ -30,13 +30,14 @@ Usage:
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 import torch
+
+from wnn.io import research_yaml as ry
 
 from wnn.eval.task import EvalTask
 
@@ -108,7 +109,7 @@ class Checkpoint:
 			if memory:
 				torch.save(memory, path / "memory.pt")
 
-		# ── Config JSON ───────────────────────────────────────────
+		# ── Config YAML ───────────────────────────────────────────
 		config = {
 			"checkpoint_version": CHECKPOINT_VERSION,
 			"model_type": model_type,
@@ -123,8 +124,7 @@ class Checkpoint:
 				**(extra_metadata or {}),
 			},
 		}
-		with open(path / "config.json", "w") as f:
-			json.dump(config, f, indent=2)
+		ry.dump(config, path / "config.yaml")
 
 		return path
 
@@ -142,8 +142,7 @@ class Checkpoint:
 		path = Path(path)
 
 		# ── Config ────────────────────────────────────────────────
-		with open(path / "config.json") as f:
-			config = json.load(f)
+		config = ry.load(path / "config.yaml")  # legacy config.json read too
 
 		version = config.get("checkpoint_version", "0.0.0")
 		if version != CHECKPOINT_VERSION:

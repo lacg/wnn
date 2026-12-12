@@ -18,7 +18,9 @@ LIGHT, LOW PRIORITY: run it under `nice -n 15` (the IDS worker keeps priority); 
 Writes <out-dir>/ctrl147<arm>_s<N>.npz: meta (argv, base tag, config, history, learning curve), the thresholds, the
 connections, the output cells — what val_gate.py scores (and, later, the TEST scorer).
 """
-import argparse, dataclasses as dc, json, os, sys, time
+import argparse, dataclasses as dc, os, sys, time
+
+from wnn.io import research_yaml as ry
 
 os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")
 DATA = "/Users/lacg/wnn/logs/controller/ctrl147/data"
@@ -67,7 +69,7 @@ def save(path: str, run, cfg, trainer, c, train_s: float) -> None:
 	            drop_auto=list(getattr(run.a, "_drop_auto", ()) or ()), constant=list(run.constant), config=dc.asdict(cfg),
 	            train_s=round(train_s, 1), history=trainer.history, curve=trainer.curve,
 	            selection=f"FINAL memory at the declared budget ({cfg.iterations} iterations; CTRL-110 rule)")
-	np.savez_compressed(path, meta=json.dumps(meta, default=float), thresholds=np.asarray(run.thresholds, dtype=np.float32),
+	np.savez_compressed(path, meta=ry.dumps(meta, default=float), thresholds=np.asarray(run.thresholds, dtype=np.float32),
 	                    state_conns=np.asarray(sc, dtype=np.int64), output_conns=np.asarray(oc, dtype=np.int64),
 	                    output_cells=np.asarray(out, dtype=np.int64).reshape(-1, 3))
 

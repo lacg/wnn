@@ -2,8 +2,8 @@
 prereg docs/ids70_cut_method_prereg.md). Per seed r20421-23: clone the IDS62 control (7585/7586/7587) VERBATIM and add
 exactly `ids_cut_method` (arm E = "info_gain_mc", arm B = "xgb_splits"). Controls are NOT re-flown.
 
-  --write-bodies   build the 6 POST /api/flows bodies from the read-only DB -> docs/ids70_flows.json (no API call)
-  --dry-run        re-derive the bodies, check them against docs/ids70_flows.json, print the plan (no API call)
+  --write-bodies   build the 6 POST /api/flows bodies from the read-only DB -> docs/ids70_flows.yaml (no API call)
+  --dry-run        re-derive the bodies, check them against docs/ids70_flows.yaml, print the plan (no API call)
   (no flag)        POST the bodies in file order, verify each flow (experiments + stored params), PATCH queued
 
 Order = ARM-major: E r20421, E r20422, E r20423, then B r20421-23 (FIFO = lowest id first). E is the pre-check's
@@ -17,6 +17,7 @@ import sqlite3
 import sys
 import urllib.request
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -29,13 +30,13 @@ WORKER_ABI = 29
 PREFIX = "IDS70-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cut{arm}"
 CONTROL_PREFIX = "IDS62-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff"
 PREREG = "docs/ids70_cut_method_prereg.md"
-BODIES = ROOT / "docs" / "ids70_flows.json"
+BODIES = ROOT / "docs" / "ids70_flows.yaml"
 
 
 def control(db, seed: int, flow_id: int) -> tuple[dict, str]:
 	"""The IDS62 fixed-80b control for one seed, asserted to be the recipe IDS70 clones."""
 	name, cfg = db.execute("select name, config_json from flows where id=?", (flow_id,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = json.loads(cfg)  # WNN-12 phase 2
 	p = cfg["params"]
 	assert name == f"{CONTROL_PREFIX}-r{seed}" and p["seed"] == seed, name
 	assert p["ids_split"] == "random_3way" and p["ids_k_folds"] == 5 and p["ids_kfold_per_gen"] == 5
@@ -64,8 +65,8 @@ def bodies(db) -> list[dict]:
 def post_once(b: dict) -> dict:
 	"""POST without retry: a retried POST whose first attempt landed would create a duplicate flow."""
 	req = urllib.request.Request(Q.API, method="POST", headers={"Content-Type": "application/json"},
-		data=json.dumps(b).encode())
-	return json.load(urllib.request.urlopen(req, context=Q.CTX, timeout=120))
+		data=json.dumps(b).encode())  # WNN-12 phase 2
+	return json.load(urllib.request.urlopen(req, context=Q.CTX, timeout=120))  # WNN-12 phase 2
 
 
 def verify(db, flow_id: int, b: dict) -> None:
@@ -73,7 +74,7 @@ def verify(db, flow_id: int, b: dict) -> None:
 	n = db.execute("select count(*) from experiments where flow_id=?", (flow_id,)).fetchone()[0]
 	if n != len(b["experiments"]):
 		raise SystemExit(f"flow {flow_id}: {n} experiments, expected {len(b['experiments'])}; left pending")
-	stored = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
+	stored = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]  # WNN-12 phase 2
 	sent = b["config"]["params"]
 	wrong = {k: [v, stored.get(k)] for k, v in sent.items() if stored.get(k) != v}
 	if wrong:
@@ -102,10 +103,10 @@ def main(mode: str) -> None:
 	db = sqlite3.connect(Q.DB, uri=True)
 	planned = bodies(db)
 	if mode == "write":
-		BODIES.write_text(json.dumps(planned, indent=1) + "\n")
+		ry.dump(planned, BODIES)
 		print("wrote", BODIES, len(planned), "bodies")
 		return
-	if json.loads(BODIES.read_text()) != planned:
+	if ry.load(BODIES) != planned:
 		raise SystemExit(f"{BODIES} differs from the bodies re-derived from the DB; refusing")
 	if mode == "dry":
 		for b in planned:

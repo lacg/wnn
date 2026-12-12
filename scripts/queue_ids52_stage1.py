@@ -22,8 +22,8 @@ def call(method, url, body=None):
 	for _ in range(8):
 		try:
 			r = urllib.request.Request(url, method=method, headers={"Content-Type": "application/json"},
-			                           data=None if body is None else json.dumps(body).encode())
-			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))
+			                           data=None if body is None else json.dumps(body).encode())  # WNN-12 phase 2
+			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))  # WNN-12 phase 2
 		except Exception as e:
 			err = e
 			time.sleep(2)
@@ -31,7 +31,7 @@ def call(method, url, body=None):
 
 
 def base_cfg(db, fid):
-	return json.loads(db.execute("select config_json from flows where id=?", (fid,)).fetchone()[0])
+	return json.loads(db.execute("select config_json from flows where id=?", (fid,)).fetchone()[0])  # WNN-12 phase 2
 
 
 def plan():

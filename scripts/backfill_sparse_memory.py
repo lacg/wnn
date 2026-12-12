@@ -57,7 +57,7 @@ def _dataset_key(conn: sqlite3.Connection, genome_id: int) -> tuple:
 	if not row or not row[0]:
 		return ("<unknown>",)
 	import json
-	params = json.loads(row[0]).get("params", {})
+	params = json.loads(row[0]).get("params", {})  # WNN-12 phase 2
 	return (
 		params.get("ids_dataset"),
 		params.get("ids_split"),

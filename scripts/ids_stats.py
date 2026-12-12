@@ -66,8 +66,8 @@ def fetch(db_path: str, like: str, phase_prefix: str) -> dict:
 	out: dict = defaultdict(dict)
 	for r in rows:
 		try:
-			tm = json.loads(r["threshold_metadata"])
-		except (TypeError, json.JSONDecodeError):
+			tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
+		except (TypeError, json.JSONDecodeError):  # WNN-12 phase 2
 			continue
 		for mode, vals in tm.items():
 			if not isinstance(vals, dict):

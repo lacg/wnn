@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IDS-2 UNSW-random decision readout (view A = rule mean±SD; view B = best-of-best cell, n=1), applied literally from experiments/ids2_unswr_rule.json.
+"""IDS-2 UNSW-random decision readout (view A = rule mean±SD; view B = best-of-best cell, n=1), applied literally from experiments/ids2_unswr_rule.yaml.
 
 READ-ONLY (sqlite mode=ro). No completion assumptions: every arm uses whatever
 COMPLETED flows exist; flows still queued/running for an arm are listed and get a
@@ -10,9 +10,10 @@ Usage: python3 ids2_rule_readout.py [--label "EARLY LOOK 91/94 - not the decisio
 import argparse, json, math, re, sqlite3, statistics as st
 from collections import defaultdict
 from datetime import datetime
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
-RULE = "/Users/lacg/wnn/experiments/ids2_unswr_rule.json"
+RULE = "/Users/lacg/wnn/experiments/ids2_unswr_rule.yaml"
 WEIGHTS = ["B05-AC", "B05-CE", "B10-AC", "B10-CE", "B15-AC", "B15-CE", "B34-CTRL", "CE20", "Wb-CTRL"]
 MODES = ["train_cal", "fixed_05", "platt", "beta", "empirical", "empirical_cumulative", "val_cal"]
 GTYPES = ["best_f1", "best_fpr", "best_acc", "best_ce", "best_fitness"]
@@ -63,7 +64,7 @@ def load_exclusions(path):
 	"""Cache-inherited cells to drop: (row ids dropped whole, row ids dropping empirical_cumulative only)."""
 	if not path:
 		return set(), set()
-	d = json.load(open(path))
+	d = ry.load(path)
 	return set(d["drop_all_modes"]["row_ids"]), set(d["drop_empirical_cumulative_only"]["row_ids"])
 
 
@@ -77,7 +78,7 @@ def flow_cells(c, fid, excl=(set(), set())):
 	for vid, ph, gt, tm in c.execute(q, (fid,)):
 		if ph not in PHASE_ABBR or gt not in GTYPES or not tm or vid in drop_all:
 			continue
-		d = json.loads(tm)
+		d = json.loads(tm)  # WNN-12 phase 2
 		for m in MODES:
 			if m == "empirical_cumulative" and vid in drop_ec:
 				continue
@@ -208,10 +209,10 @@ def what_if(arms, key, metric, grid):
 def main():
 	ap = argparse.ArgumentParser()
 	ap.add_argument("--label", default="")
-	ap.add_argument("--exclude", default="", help="JSON of cache-inherited row ids to drop (experiments/ids2_inherited_cells.json)")
+	ap.add_argument("--exclude", default="", help="YAML of cache-inherited row ids to drop (experiments/ids2_inherited_cells.yaml)")
 	a = ap.parse_args()
 	excl = load_exclusions(a.exclude)
-	rule = json.load(open(RULE))
+	rule = ry.load(RULE)
 	floor = rule["criterion_a"]["f1_floor"]
 	c = conn()
 	L = a.label
@@ -327,7 +328,7 @@ def main():
 				tm = c.execute("""select v.threshold_metadata from test_summaries v join experiments e on e.id=v.experiment_id
 					where v.flow_id=? and v.test_point='final' and e.phase_type='ga_neurons' and v.genome_type=?""", (r["fid"], g)).fetchone()
 				if tm and tm[0]:
-					x = json.loads(tm[0]).get("val_cal") or {}
+					x = json.loads(tm[0]).get("val_cal") or {}  # WNN-12 phase 2
 					for k2 in ("f1", "fpr", "acc"):
 						if x.get(k2) is not None:
 							acc[g][k2].append(100 * x[k2])

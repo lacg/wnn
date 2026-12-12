@@ -3,14 +3,12 @@ digested (genome hashes, iterations, genome evaluations, test_summaries — timi
 
 The SAME script runs on the pre-graft tree (origin/ids-mixed-width-fix + its ABI-32 wheel) and on
 the graft branch (ABI 33) with the graft OFF; the digests must be equal. The pre-graft digest is
-pinned in tests/ids86_flag_off_golden.json (test_ids_graft_flag_off.py).
+pinned in tests/ids86_flag_off_golden.yaml (test_ids_graft_flag_off.py).
 
-	PYTHONPATH=<site>:<tree>/src:<tree> python tests/ids86_flag_off_digest.py [--out file.json]
+	PYTHONPATH=<site>:<tree>/src:<tree> python tests/ids86_flag_off_digest.py [--out file.yaml]
 """
 
 import argparse
-import hashlib
-import json
 import os
 import random
 import sys
@@ -91,7 +89,8 @@ def run() -> dict:
 
 
 def digest(payload: dict) -> str:
-	return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+	from wnn.io.canonical_key import canonical_sha256
+	return canonical_sha256(payload)
 
 
 if __name__ == "__main__":
@@ -102,5 +101,5 @@ if __name__ == "__main__":
 	d = digest(payload)
 	print(f"[flag-off] digest {d} ({len(payload['client'])} client calls, {len(payload['tracker'])} tracker calls)")
 	if a.out:
-		with open(a.out, "w") as f:
-			json.dump({"digest": d, "payload": payload}, f, sort_keys=True, indent=0)
+		from wnn.io import research_yaml as ry
+		ry.dump({"digest": d, "payload": payload}, a.out, sort_keys=True)

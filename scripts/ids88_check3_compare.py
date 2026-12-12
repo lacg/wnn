@@ -13,6 +13,7 @@ import json
 import sqlite3
 import sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 OUT = Path("/Users/lacg/wnn/logs/ids/ids88")
@@ -25,7 +26,7 @@ def stored(flow: int) -> dict:
 	rows = con.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'", (flow,)).fetchall()
 	if len(rows) != 1:
 		raise SystemExit(f"flow {flow}: {len(rows)} graft experiments")
-	return json.loads(rows[0][0])["graft"]
+	return json.loads(rows[0][0])["graft"]  # WNN-12 phase 2
 
 
 def winner(entry: dict) -> dict:
@@ -40,7 +41,7 @@ def same_table(a: list, b: list) -> bool:
 def compare_g(src: int, fails: list) -> dict:
 	flow = PAIRS[src]
 	db = stored(flow)
-	dry = json.loads((OUT / f"check3_G_{src}.json").read_text())
+	dry = ry.load(OUT / f"check3_G_{src}.yaml")
 	pools = {n: v["hash_with_anchors"] for n, v in db["pools_all"].items()}
 	if pools != {n: v["hash_with_anchors"] for n, v in dry["pools_all"].items()}:
 		fails.append(f"{flow}: refit pool hashes differ")
@@ -56,12 +57,12 @@ def compare_g(src: int, fails: list) -> dict:
 
 
 def gw_rows(src: int, db: dict, fails: list) -> None:
-	path = OUT / f"check3_GW_{src}.json"
+	path = OUT / f"check3_GW_{src}.yaml"
 	if not path.exists():
 		print(f"GW {src}: not run yet")
 		fails.append(f"GW {src} missing")
 		return
-	gw = json.loads(path.read_text())
+	gw = ry.load(path)
 	pools = {n: v["hash_with_anchors"] for n, v in gw["pools_all"].items()}
 	if pools != PINS_V2:
 		fails.append(f"GW {src}: refit pools {pools} != pins")

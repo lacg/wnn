@@ -20,7 +20,7 @@ def plan(db):
 	out = []
 	for seed, ctl in CONTROLS.items():
 		name, cfg = db.execute("select name, config_json from flows where id=?", (ctl,)).fetchone()
-		cfg = json.loads(cfg)
+		cfg = json.loads(cfg)  # WNN-12 phase 2
 		base = cfg["params"]
 		assert name.startswith("IDS58-unswr-") and name.endswith(f"-nb02-b64-encoff-r{seed}") and base["seed"] == seed
 		assert base["ids_split"] == "random_3way" and base["ids_k_folds"] == 5 and base["ids_kfold_per_gen"] == 5
@@ -30,7 +30,7 @@ def plan(db):
 		assert sorted(d) == ["max_bits"], d
 		Q.check(name, new)
 		desc = (f"IDS61 (prereg docs/ids61_unswr_b80_prereg.md): max_bits 80 on unswr config C; clone of {ctl} (r{seed}) "
-			f"with only {json.dumps(d)}. Worker ABI {WORKER_ABI}.")
+			f"with only {json.dumps(d)}. Worker ABI {WORKER_ABI}.")  # WNN-12 phase 2
 		out.append((f"{PREFIX}-r{seed}", cfg["template"], new, desc))
 	return out
 

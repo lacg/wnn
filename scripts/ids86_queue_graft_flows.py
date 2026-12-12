@@ -59,7 +59,7 @@ HOST_EXPS = [
 def host_flow() -> tuple:
 	con = sqlite3.connect(DB_URI, uri=True)
 	name, cfg = con.execute("select name, config_json from flows where id=?", (TEMPLATE_FLOW,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = json.loads(cfg)  # WNN-12 phase 2
 	return name, cfg["template"], cfg["params"]
 
 
@@ -93,12 +93,12 @@ def batch_later(name: str, template: str, params: dict, sources: dict) -> list:
 
 
 def post(b: dict) -> dict:
-	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})
+	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})  # WNN-12 phase 2
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.load(r)
+		return json.load(r)  # WNN-12 phase 2
 
 
 def main() -> None:
@@ -111,7 +111,7 @@ def main() -> None:
 	sources = {int(k): int(v) for k, v in (s.split("=") for s in a.source)}
 	bodies = batch_later(name, template, params, sources) if a.later else batch_now(name, template, params)
 	for b in bodies:
-		print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+		print(json.dumps(b) if a.post else json.dumps(b, indent=1))  # WNN-12 phase 2
 		if a.post:
 			r = post(b)
 			print(f"POSTED {r.get('id')} {b['name']} experiments={len(r.get('experiments', []))}")

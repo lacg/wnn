@@ -177,7 +177,7 @@ def test_experiment_validates_binary_two_cluster_through_decode_modes():
 	exp._validate_one_genome(_genome(2), GenomeType.BEST_F1, "final", None, results,
 		use_cache=False, submit_leaderboard=False)
 	import json
-	tm = json.loads(captured["threshold_metadata"])
+	tm = json.loads(captured["threshold_metadata"])  # WNN-12 phase 2
 	assert "argmax" in tm and "margin_val_f1" in tm and "margin_val_cal" in tm
 	r = results[GenomeType.BEST_F1.value]
 	assert r["f1"] == pytest.approx(tm["argmax"]["f1"])        # headline = argmax, macro F1

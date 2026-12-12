@@ -4,7 +4,7 @@ approval — NOTHING is queued until he picks the arms. Every arm is a clone of 
 seed vs that flow (the control is NOT re-flown):
 
   C    (IDS-64) ids_feature_ranking=train_only: the top-20 re-derived by RF on this split's own TRAIN rows
-       (feature_rankings/train_only_v1/unsw-nb15_temporal_3way.json). 12/20 features shared; drops the 3
+       (feature_rankings/train_only_v1/unsw-nb15_temporal_3way.yaml). 12/20 features shared; drops the 3
        categoricals; cut-E budget 288 -> 320, 318 bits after dedupe (control: 287).
   D24  (IDS-65) equal-cell width-vs-count: max_bits 34 -> 24, max_neurons 250 -> 455. The control's GA sits
        at both caps (499 neurons, 32-34 b, 0.265 M cells); 24 b trains 292.7 cells/neuron (evolved-prefix
@@ -27,6 +27,7 @@ import sqlite3
 import sys
 import urllib.request
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -61,13 +62,13 @@ WHY = {
 # 22/11/2026) — used only to print the predicted D operating point.
 CELLS_PER_NEURON = {34: 534.0, 24: 292.7, 20: 208.1, 16: 134.6}
 LIVE_CUT_METHOD = Path("/Users/lacg/wnn/src/wnn/representations/cut_method.py")
-BODIES = ROOT / "docs" / "ids_levers_cdm_flows.json"
+BODIES = ROOT / "docs" / "ids_levers_cdm_flows.yaml"
 
 
 def control(db, seed: int) -> tuple[dict, str]:
 	"""The production unswt control for one seed, asserted to be the adopted IDS-73 Eon recipe."""
 	name, cfg = db.execute("select name, config_json from flows where id=?", (CONTROLS[seed],)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = json.loads(cfg)  # WNN-12 phase 2
 	p = cfg["params"]
 	assert name == f"{CONTROL_PREFIX}-r{seed}" and p["seed"] == seed, name
 	assert p["ids_split"] == "temporal_3way" and p["ids_k_folds"] == 5 and p["ids_kfold_per_gen"] == 5
@@ -91,7 +92,7 @@ def dry_construct(params: dict, want_bits: int) -> None:
 def not_a_repeat(db, params: dict) -> None:
 	"""Never repeat a recipe on the same seed: no live flow may already carry these exact params."""
 	for fid, cfg in db.execute("select id, config_json from flows where status != 'cancelled'"):
-		if json.loads(cfg).get("params") == params:
+		if json.loads(cfg).get("params") == params:  # WNN-12 phase 2
 			raise SystemExit(f"flow {fid} already runs this exact recipe on seed {params['seed']}")
 
 
@@ -110,7 +111,7 @@ def body(db, arm: str, seed: int) -> dict:
 	not_a_repeat(db, params)
 	dry_construct(params, want_bits)
 	desc = (f"{story} arm {arm} (unswt screen, 22/11/2026): {WHY[arm]}. Clone of production {CONTROLS[seed]} "
-		f"(IDS-73 Eon, r{seed}) with {json.dumps(change)}; paired control = {CONTROLS[seed]}. Worker ABI {WORKER_ABI}.")
+		f"(IDS-73 Eon, r{seed}) with {json.dumps(change)}; paired control = {CONTROLS[seed]}. Worker ABI {WORKER_ABI}.")  # WNN-12 phase 2
 	return {"name": f"{prefix}-r{seed}", "description": desc,
 		"config": {"template": template, "params": params}, "experiments": Q.EXPS}
 
@@ -126,8 +127,8 @@ def print_operating_point(arm: str) -> None:
 def post_once(b: dict) -> dict:
 	"""POST without retry: a retried POST whose first attempt landed would create a duplicate flow."""
 	req = urllib.request.Request(Q.API, method="POST", headers={"Content-Type": "application/json"},
-		data=json.dumps(b).encode())
-	return json.load(urllib.request.urlopen(req, context=Q.CTX, timeout=120))
+		data=json.dumps(b).encode())  # WNN-12 phase 2
+	return json.load(urllib.request.urlopen(req, context=Q.CTX, timeout=120))  # WNN-12 phase 2
 
 
 def verify(db, flow_id: int, b: dict) -> None:
@@ -135,7 +136,7 @@ def verify(db, flow_id: int, b: dict) -> None:
 	n = db.execute("select count(*) from experiments where flow_id=?", (flow_id,)).fetchone()[0]
 	if n != len(b["experiments"]):
 		raise SystemExit(f"flow {flow_id}: {n} experiments, expected {len(b['experiments'])}; left pending")
-	stored = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
+	stored = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]  # WNN-12 phase 2
 	wrong = {k: [v, stored.get(k)] for k, v in b["config"]["params"].items() if stored.get(k) != v}
 	if wrong:
 		raise SystemExit(f"flow {flow_id}: stored params differ from the body: {wrong}; left pending")
@@ -167,15 +168,15 @@ def main(mode: str, arms: list[str]) -> None:
 	for arm in arms:
 		print_operating_point(arm)
 	if mode == "write":
-		BODIES.write_text(json.dumps(planned, indent=1) + "\n")
+		ry.dump(planned, BODIES)
 		print("wrote", BODIES, len(planned), "bodies")
 		return
-	saved = json.loads(BODIES.read_text())
+	saved = ry.load(BODIES)
 	if any(b not in saved for b in planned):
 		raise SystemExit(f"{BODIES} lacks (or differs from) a body re-derived from the DB; refusing")
 	if mode == "dry":
 		for b in planned:
-			print("[dry]", b["name"], json.dumps(diff(json.loads(sqlite3.connect(Q.DB, uri=True).execute(
+			print("[dry]", b["name"], ry.dumps_line(diff(json.loads(sqlite3.connect(Q.DB, uri=True).execute(  # WNN-12 phase 2
 				"select config_json from flows where id=?", (CONTROLS[b["config"]["params"]["seed"]],)).fetchone()[0])["params"],
 				b["config"]["params"])), len(b["experiments"]), "experiments")
 		return

@@ -7,7 +7,6 @@ re-exports everything, so existing imports keep working.
 
 from __future__ import annotations
 
-import json
 import random
 import threading
 from dataclasses import dataclass, field, asdict

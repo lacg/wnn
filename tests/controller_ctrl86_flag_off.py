@@ -15,7 +15,7 @@ Run: CTRL86_BASE_PYTHONPATH=/tmp/ctrl86_base/src \\
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # tests/: the child->parent dump line (WNN-12)
 import os
 import shlex
 import subprocess
@@ -101,7 +101,7 @@ def _dump_in(pythonpath: str, variant: str) -> dict:
 	                   capture_output=True, text=True, cwd="/tmp")
 	if r.returncode != 0:
 		raise RuntimeError(f"{variant} @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def _here() -> str:
@@ -143,7 +143,7 @@ if __name__ == "__main__":
 		import contextlib, io
 		with contextlib.redirect_stdout(io.StringIO()):
 			d = dump(sys.argv[2])
-		print(json.dumps(d))
+		print(P.encode(d))
 		sys.exit(0)
 	off = test_flag_off_is_abi64()
 	test_down_equals_up(off)

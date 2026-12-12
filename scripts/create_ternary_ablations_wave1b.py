@@ -23,12 +23,12 @@ EXPERIMENTS = [
 ]
 
 def post(body):
-	data = json.dumps(body).encode()
+	data = json.dumps(body).encode()  # WNN-12 phase 2
 	req = urllib.request.Request(API_URL, data=data,
 		headers={"Content-Type": "application/json"}, method="POST")
 	ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.loads(r.read().decode())
+		return json.loads(r.read().decode())  # WNN-12 phase 2
 
 def main():
 	ap = argparse.ArgumentParser()
@@ -45,7 +45,7 @@ def main():
 			(like, N_ABL)).fetchall()
 		if len(rows) != N_ABL:
 			raise SystemExit(f"{ds}: expected {N_ABL} bin flows, got {len(rows)}")
-		per_ds[ds] = [(name.rsplit("-r", 1)[1], json.loads(cfg), tag) for name, cfg in rows]
+		per_ds[ds] = [(name.rsplit("-r", 1)[1], json.loads(cfg), tag) for name, cfg in rows]  # WNN-12 phase 2
 	for k in range(N_ABL):
 		for ds in COHORTS:
 			seed, cfg, tag = per_ds[ds][k]
@@ -69,7 +69,7 @@ def main():
 		if fid is None: raise SystemExit(f"no id for {f['name']}: {resp}")
 		created.append(fid)
 		if args.queue:
-			data = json.dumps({"status": "queued"}).encode()
+			data = json.dumps({"status": "queued"}).encode()  # WNN-12 phase 2
 			req = urllib.request.Request(f"{API_URL}/{fid}", data=data,
 				headers={"Content-Type": "application/json"}, method="PATCH")
 			ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE

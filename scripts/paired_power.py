@@ -27,14 +27,14 @@ block sizes the CONDITION arm with the anchor held at its banked n.
 """
 
 import argparse
-import glob
-import json
 import math
 import os
 import re
 
+from wnn.io import research_yaml as ry
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MARKER_GLOB = os.path.join(ROOT, 'experiments', '*_markers', '*.json')
+MARKER_GLOB = os.path.join('experiments', '*_markers', '*.yaml')
 METRICS = ('stable', 'err', 'steady', 'alt')
 # Lower is better for err/steady/alt; higher is better for stable.
 LOWER_BETTER = {'stable': False, 'err': True, 'steady': True, 'alt': True}
@@ -67,9 +67,9 @@ def parse_args():
 
 def load_markers():
 	out = {}
-	for path in glob.glob(MARKER_GLOB):
+	for path in ry.glob(ROOT, MARKER_GLOB):
 		try:
-			doc = json.load(open(path))
+			doc = ry.load(path)
 		except Exception:
 			continue
 		tag = doc.get('tag') or os.path.basename(path)[:-5]

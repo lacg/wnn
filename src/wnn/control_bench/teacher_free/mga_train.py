@@ -16,7 +16,9 @@ LOW PRIORITY: run it under `nice -n 15` (the IDS worker keeps priority); --threa
 Writes <out-dir>/ctrl147<arm>_s<N>.npz in arm R's artifact format (meta, thresholds, connections, output cells), so
 val_gate.py (and later the TEST scorer) reads it unchanged.
 """
-import argparse, contextlib, dataclasses as dc, json, os, sys, time
+import argparse, contextlib, dataclasses as dc, os, sys, time
+
+from wnn.io import research_yaml as ry
 
 DATA = "/Users/lacg/wnn/logs/controller/ctrl147/data"
 REFLY_SEED_OFFSET = 7_919        # the re-flight pool: a disjoint TRAIN seed (never VAL / TEST units)
@@ -94,7 +96,7 @@ def save(path: str, run, cfg, trainer, pop, train_s: float) -> None:
 	# PyO3 hands a Vec<u8> back as `bytes`.
 	vals = np.frombuffer(bytes(v), dtype=np.uint8).astype(np.int64)
 	cells = np.stack([np.asarray(n, dtype=np.int64), np.asarray(a, dtype=np.uint64).astype(np.int64), vals], axis=1) if len(n) else np.zeros((0, 3), dtype=np.int64)
-	np.savez_compressed(path, meta=json.dumps(meta, default=float), thresholds=np.asarray(run.thresholds, dtype=np.float32),
+	np.savez_compressed(path, meta=ry.dumps(meta, default=float), thresholds=np.asarray(run.thresholds, dtype=np.float32),
 	                    state_conns=np.asarray(sc, dtype=np.int64), output_conns=np.asarray(oc, dtype=np.int64), output_cells=cells)
 
 

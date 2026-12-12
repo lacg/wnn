@@ -37,6 +37,8 @@ Exit codes:
   3 → smoke test failed
   4 → git commit/push failed
 """
+# WNN-12 phase 2: historical one-shot patch (already applied). Its templates are the genomes.tiers_json
+# DB-column JSON it injected (dashboard API / DB, phase 2), left verbatim.
 
 import ast
 import subprocess

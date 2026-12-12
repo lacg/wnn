@@ -23,7 +23,7 @@ def winner_nb(tiers_json):
 	if not tiers_json:
 		return None
 	try:
-		t = json.loads(tiers_json)
+		t = json.loads(tiers_json)  # WNN-12 phase 2
 		n = (t.get("neurons_per_cluster") or [t.get("neurons")])[0]
 		b = t.get("bits_per_neuron")
 		if n is None or not b:
@@ -42,7 +42,7 @@ def main():
 
 	by_width = {}  # thermo -> list of dict(seed, mins, n, blo, bhi, iso_f1)
 	for fid, name, cfg, started, completed in flows:
-		p = json.loads(cfg).get("params", {})
+		p = json.loads(cfg).get("params", {})  # WNN-12 phase 2
 		thermo = p.get("ids_n_bits")
 		seed = p.get("seed")
 		mins = db.execute(

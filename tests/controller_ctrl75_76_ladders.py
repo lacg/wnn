@@ -18,7 +18,7 @@ Run: CTRL75_BASE_PYTHONPATH=<pre-CTRL-75 src> PYTHONPATH=src python tests/contro
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # tests/: the child->parent dump line (WNN-12)
 import math
 import os
 import shlex
@@ -80,7 +80,7 @@ def _dump_in(pythonpath: str, extra: list[str]) -> dict:
 	                   capture_output=True, text=True, cwd="/tmp")
 	if r.returncode != 0:
 		raise RuntimeError(f"dump @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def _here() -> str:
@@ -209,7 +209,7 @@ if __name__ == "__main__":
 		import io
 		with contextlib.redirect_stdout(io.StringIO()):
 			d = dump(sys.argv[2:])
-		print(json.dumps(d))
+		print(P.encode(d))
 		sys.exit(0)
 	test_fixed_outer_helper_and_validation()
 	test_registry_and_adapter_refusal()

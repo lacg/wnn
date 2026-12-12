@@ -7,22 +7,22 @@ mode "determinism" (an ABI move, e.g. TRL2 flew on 83, the remaining seeds fly o
 scripts/ctrl_determinism_gate.sh (reused, not copied) three times on the parent s<gate_seed> argv shrunk to the gate
 budget — old = the parent ABI's wheel (ref_site) + the parent's src tree (ref_src); new1, new2 = the flying wheel
 (new_site, else the installed one) + this checkout's src — then `compare new1 new2 old`. PASS = identical gen lines,
-stage-select / held-out lines, gen digests and checkpoint fingerprints. It writes <story dir>/lineage_gate.json;
+stage-select / held-out lines, gen digests and checkpoint fingerprints. It writes <story dir>/lineage_gate.yaml;
 `verdict()` (checked before EVERY run) requires that file to say PASS for the CURRENT .so sha and control tree.
 Cost: 3 legs x ~1.5 min wall (the ctrl107 legs took 84 s each), ~1-2 GB, and no other phased_ga alive (the gate
 script refuses otherwise).
 """
-import json
 import os
 import subprocess
 import time
 from pathlib import Path
 
 from wnn.control_bench.experiment import host_guard as H
+from wnn.io import research_yaml as ry
 
 
 def gate_path(paths, spec) -> Path:
-	return paths.story_dir(spec.story) / "lineage_gate.json"
+	return paths.story_dir(spec.story) / "lineage_gate.yaml"
 
 
 def _src(site: str, src: str) -> str:
@@ -51,8 +51,7 @@ def run(paths, spec, parent_tag: str) -> dict:
 	v = dict(passed=all(rc == 0 for rc in rcs.values()) and cmp.returncode == 0, legs=rcs, base=base_out,
 	         abi=spec.abi, ref_abi=L.parent_abi, so_sha=H.so_sha(paths.python, env), tree=tree, tree_clean=clean,
 	         utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), compare_tail=(cmp.stdout + cmp.stderr)[-600:])
-	gate_path(paths, spec).parent.mkdir(parents=True, exist_ok=True)
-	gate_path(paths, spec).write_text(json.dumps(v, indent=1))
+	ry.dump(v, gate_path(paths, spec))
 	return v
 
 
@@ -69,9 +68,9 @@ def verdict(paths, spec, so_sha: str) -> str:
 	if L.mode == "tree":
 		return "" if tree == L.tree else f"src/wnn/control is {tree[:8]}, not the pinned tree {L.tree[:8]}"
 	p = gate_path(paths, spec)
-	if not p.exists():
+	if not ry.exists(p):
 		return f"no lineage gate verdict ({p}): run the driver with --gate first (box quiet, ~5 min)"
-	v = json.loads(p.read_text())
+	v = ry.load(p)
 	if not v.get("passed"):
 		return f"the lineage gate FAILED ({p}): ABI {spec.abi} does not reproduce ABI {L.parent_abi} flag-off"
 	if v.get("so_sha") != so_sha or v.get("tree") != tree:

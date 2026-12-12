@@ -33,7 +33,7 @@ pytestmark = pytest.mark.skipif(not DB.exists(), reason="dashboard DB not mounte
 sys.path.insert(0, str(SCRIPTS))
 OI_AT_IMPORT = os.environ.get("WNN_ORDER_INDEPENDENT_TRAIN")
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "fpga_fidelity"
-GAF_REFERENCE = FIXTURES / "gaf_6928_best_f1_ga_neurons.json"
+GAF_REFERENCE = FIXTURES / "gaf_6928_best_f1_ga_neurons.yaml"
 
 
 def _adder_sums(trained, rows: np.ndarray) -> np.ndarray:
@@ -58,8 +58,8 @@ def _adder_sums(trained, rows: np.ndarray) -> np.ndarray:
 def _with_reference(source, path: Path):
 	"""The flow's genome + params, verified against a re-recorded reference row."""
 	import dataclasses
-	import json
-	ref = json.loads(path.read_text())
+	from wnn.io import research_yaml as ry
+	ref = ry.load(path)
 	assert ref["flow_id"] == source.flow_id and ref["genome_hash"] == source.genome_hash, "reference is for another genome"
 	return dataclasses.replace(source, threshold_metadata=ref["threshold_metadata"], worker_abi=ref["worker_abi"])
 

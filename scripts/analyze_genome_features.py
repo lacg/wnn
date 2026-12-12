@@ -25,15 +25,16 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from wnn.io import research_yaml as ry
+
 DB = Path("/Users/lacg/wnn/db/wnn.db")
-FEATURES_FILE = Path("/Users/lacg/wnn/data/top20_canonical_neto_full.json")
+FEATURES_FILE = Path("/Users/lacg/wnn/data/top20_canonical_neto_full.yaml")
 BITS_PER_FEATURE = 96
 NUM_FEATURES = 20
 
 
 def load_features():
-	with FEATURES_FILE.open() as f:
-		top20 = json.load(f)
+	top20 = ry.load(FEATURES_FILE)
 	features = top20["top20"]
 	importances = dict(top20["all_ranked"])
 	assert len(features) == NUM_FEATURES, f"expected 20 features, got {len(features)}"
@@ -70,7 +71,7 @@ def fetch_genome(con, gid):
 	).fetchone()
 	if not row or not row["tiers_json"] or not row["connections_json"]:
 		sys.exit(f"Genome {gid} missing tiers_json or connections_json")
-	tiers = json.loads(row["tiers_json"])
+	tiers = json.loads(row["tiers_json"])  # WNN-12 phase 2
 	if not isinstance(tiers, dict) or "bits_per_neuron" not in tiers:
 		sys.exit(f"Genome {gid} has unexpected tiers_json shape: {type(tiers).__name__}")
 	conns = [int(x) for x in row["connections_json"].split(",")]

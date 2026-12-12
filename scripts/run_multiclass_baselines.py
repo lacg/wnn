@@ -9,14 +9,15 @@ the report partition; VAL (10%) is untouched (no calibration for argmax models).
 
 Usage:
   python scripts/run_multiclass_baselines.py --dataset unsw-nb15 --split temporal_3way
-Outputs JSON to docs/multiclass_baselines/<dataset>_<split>.json + stdout report.
+Outputs YAML to docs/multiclass_baselines/<dataset>_<split>.yaml + stdout report.
 """
 import argparse
-import json
 import time
 from pathlib import Path
 
 import numpy as np
+
+from wnn.io import research_yaml as ry
 
 
 def parse_args():
@@ -196,16 +197,16 @@ def main():
 	# space, so hold an unambiguous reference rather than trusting loop leakage.
 	y_test_multi_ref = ym_test
 
-	out = Path(args.out_dir) / f"{args.dataset}_{args.split}.json"
+	out = Path(args.out_dir) / f"{args.dataset}_{args.split}.yaml"
 	results = {"dataset": args.dataset, "split": args.split,
 			   "feature_selection": args.feature_selection, "features": feats,
 			   "classes": names, "rows": {"train": len(x_train), "test": len(x_test)},
 			   "models": {}}
 	if args.only_cascade:
-		if not out.exists():
+		if not ry.exists(out):
 			raise SystemExit(f"--only-cascade needs an existing {out} to merge into; run the "
 			                 "full pass first so the flat comparators exist.")
-		banked = json.loads(out.read_text())
+		banked = ry.load(out)
 		# Keep the banked flat rows verbatim rather than recomputing: they are the
 		# published comparators, and a silent refit would let a library-version
 		# drift rewrite a number the paper already cites.
@@ -239,8 +240,7 @@ def main():
 		print("  per-class recall: " + "  ".join(
 			f"{n}={r:.3f}" for n, r in m["per_class_recall"].items()))
 
-	out.parent.mkdir(parents=True, exist_ok=True)
-	out.write_text(json.dumps(results, indent=1))
+	ry.dump(results, out)
 	print(f"wrote {out}")
 
 

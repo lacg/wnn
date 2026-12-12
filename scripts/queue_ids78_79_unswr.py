@@ -11,7 +11,7 @@ true (worker ABI 30), same 2 experiments (Grid -> GA Neurons: rotation acts insi
 reproduces the control's). Queue order IDS-78 < IDS-76 < IDS-79 is enforced: ids76 needs every ids78 flow to exist,
 ids79 every ids76 flow. IDS-78 bodies keep "Worker ABI 29" (as created); IDS-76/79 say ABI 30.
 
-  --write-bodies   build the bodies from the read-only DB -> docs/ids78_79_flows.json (no API call)
+  --write-bodies   build the bodies from the read-only DB -> docs/ids78_79_flows.yaml (no API call)
   --dry-run        re-derive, check against the file, print the plan (no API call)
   --queue ARM      POST the bodies of ARM (ids78 | ids76 | ids79) in file order, verify, PATCH queued"""
 import argparse
@@ -20,6 +20,7 @@ import sqlite3
 import sys
 import urllib.request
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -34,7 +35,7 @@ NAME78 = "IDS78-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rk
 NAME76 = "IDS76-unswr-WbCTRL-desir-BINARY-2m-max250-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE-foldrot"
 NAME79 = "IDS79-unswr-WbCTRL-desir-BINARY-2m-max500-xo_blend_cluster-rate0.25-rklegacy-nb02-fixb80-encoff-cutE"
 PREREG = "docs/ids78_76_79_unswr_prereg.md"
-BODIES = ROOT / "docs" / "ids78_79_flows.json"
+BODIES = ROOT / "docs" / "ids78_79_flows.yaml"
 EXP_GA_CONN = [{"name": "GA Connections", "experiment_type": "ga", "phase_type": "ga_connections",
 	"optimize_bits": False, "optimize_neurons": False, "optimize_connections": True}]
 
@@ -42,7 +43,7 @@ EXP_GA_CONN = [{"name": "GA Connections", "experiment_type": "ga", "phase_type":
 def control(db, seed: int, flow_id: int) -> tuple[dict, str]:
 	"""The IDS-70 E control for one seed, asserted to be the recipe both arms clone."""
 	name, cfg, status = db.execute("select name, config_json, status from flows where id=?", (flow_id,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = json.loads(cfg)  # WNN-12 phase 2
 	p = cfg["params"]
 	assert name == f"{CONTROL_PREFIX}-r{seed}" and p["seed"] == seed and status == "completed", name
 	assert p["ids_split"] == "random_3way" and p["ids_k_folds"] == 5 and p["ids_kfold_per_gen"] == 5
@@ -107,8 +108,8 @@ def bodies(db) -> dict:
 def post_once(b: dict) -> dict:
 	"""POST without retry: a retried POST whose first attempt landed would create a duplicate flow."""
 	req = urllib.request.Request(Q.API, method="POST", headers={"Content-Type": "application/json"},
-		data=json.dumps(b).encode())
-	return json.load(urllib.request.urlopen(req, context=Q.CTX, timeout=120))
+		data=json.dumps(b).encode())  # WNN-12 phase 2
+	return json.load(urllib.request.urlopen(req, context=Q.CTX, timeout=120))  # WNN-12 phase 2
 
 
 def verify(db, flow_id: int, b: dict) -> None:
@@ -119,7 +120,7 @@ def verify(db, flow_id: int, b: dict) -> None:
 	if [r[0] for r in rows] != want:
 		raise SystemExit(f"flow {flow_id}: experiments {rows}, expected {want}; left pending")
 	cfg, seed_ckpt = db.execute("select config_json, seed_checkpoint_id from flows where id=?", (flow_id,)).fetchone()
-	stored = json.loads(cfg)["params"]
+	stored = json.loads(cfg)["params"]  # WNN-12 phase 2
 	sent = b["config"]["params"]
 	wrong = {k: [v, stored.get(k)] for k, v in sent.items() if stored.get(k) != v}
 	if wrong:
@@ -161,10 +162,10 @@ def main(mode: str, arm: str | None) -> None:
 	db = sqlite3.connect(Q.DB, uri=True)
 	planned = bodies(db)
 	if mode == "write":
-		BODIES.write_text(json.dumps(planned, indent=1) + "\n")
+		ry.dump(planned, BODIES)
 		print("wrote", BODIES, {k: len(v) for k, v in planned.items()})
 		return
-	if json.loads(BODIES.read_text()) != planned:
+	if ry.load(BODIES) != planned:
 		raise SystemExit(f"{BODIES} differs from the bodies re-derived from the DB; refusing")
 	if mode == "dry":
 		for a, bs in planned.items():

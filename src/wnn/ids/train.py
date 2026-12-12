@@ -21,7 +21,6 @@ With --genesis: 0 → 1a → 1b → 1c → 2a → 2b → 2c → 3a → 3b → 3c
 """
 
 import argparse
-import json
 import math
 import time
 from dataclasses import dataclass, field
@@ -31,6 +30,7 @@ from typing import Optional
 import numpy as np
 
 from wnn.ids import load_unsw_nb15, create_attack_only_dataset, split_train_validation
+from wnn.io import research_yaml as ry
 from wnn.ids.bitwise import create_bitwise_codebook, create_per_bit_dataset
 from wnn.ids.metrics import compute_ids_metrics, format_ids_report
 from wnn.ram.architecture.ids_evaluator import IDSEvaluator
@@ -445,10 +445,7 @@ def run_ids_experiment(cfg: IDSTrainConfig) -> dict:
 	}
 
 	if cfg.output:
-		output_path = Path(cfg.output)
-		output_path.parent.mkdir(parents=True, exist_ok=True)
-		output_path.write_text(json.dumps(metrics, indent=2))
-		print(f"\nResults saved to {cfg.output}")
+		print(f"\nResults saved to {ry.dump(metrics, cfg.output, default=str)}")
 
 	return metrics
 
@@ -860,10 +857,7 @@ def run_hierarchical_experiment(cfg: IDSTrainConfig) -> dict:
 	}
 
 	if cfg.output:
-		output_path = Path(cfg.output)
-		output_path.parent.mkdir(parents=True, exist_ok=True)
-		output_path.write_text(json.dumps(metrics, indent=2))
-		print(f"\nResults saved to {cfg.output}")
+		print(f"\nResults saved to {ry.dump(metrics, cfg.output, default=str)}")
 
 	return metrics
 
@@ -1075,10 +1069,7 @@ def run_bitwise_experiment(cfg: IDSTrainConfig) -> dict:
 	}
 
 	if cfg.output:
-		output_path = Path(cfg.output)
-		output_path.parent.mkdir(parents=True, exist_ok=True)
-		output_path.write_text(json.dumps(metrics, indent=2, default=str))
-		print(f"\nResults saved to {cfg.output}")
+		print(f"\nResults saved to {ry.dump(metrics, cfg.output, default=str)}")
 
 	return metrics
 

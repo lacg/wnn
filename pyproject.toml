@@ -23,6 +23,7 @@ dependencies = [
 	"tiktoken>=0.5",
 	"datasets>=2.14",
 	"pytdigest>=0.1",  # Phase F: streaming quantile estimation in ThermometerEncoder
+	"pyyaml>=6.0",  # WNN-12: research files are YAML (libyaml C loader/dumper)
 ]
 
 [project.urls]

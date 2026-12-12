@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -42,14 +43,14 @@ def host(flow_id: int):
 		(flow_id,)).fetchone()
 	ghash, tm = db.execute("select genome_hash, threshold_metadata from test_summaries where experiment_id=? and "
 		"test_point='final' and genome_type='best_f1'", (exp_id,)).fetchone()
-	return name, json.loads(cfg)["params"], seq, ghash, json.loads(tm)
+	return name, json.loads(cfg)["params"], seq, ghash, json.loads(tm)  # WNN-12 phase 2
 
 
 def genome_from_checkpoint(name: str, seq: int, wanted: str):
 	from wnn.ram.experiments.flow import read_experiment_checkpoint
 	from wnn.ram.experiments.flow_dir_name import flow_dir_name
 	from wnn.ram.genome_hash import genome_hash
-	path = sorted((CHECKPOINTS / flow_dir_name(name) / f"exp_{int(seq):02d}").glob("*.json.gz"))[0]
+	path = ry.glob(CHECKPOINTS / flow_dir_name(name) / f"exp_{int(seq):02d}", "*.yaml.gz")[0]
 	r = read_experiment_checkpoint(path, "ids97")
 	for g in [r.best_genome, *(r.final_population or [])]:
 		if genome_hash(g) == wanted:

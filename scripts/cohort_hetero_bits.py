@@ -24,16 +24,16 @@ import sqlite3
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = Path("/Users/lacg/wnn/db/wnn.db")
-FEATURES_FILE = Path("/Users/lacg/wnn/data/top20_canonical_neto_full.json")
+FEATURES_FILE = Path("/Users/lacg/wnn/data/top20_canonical_neto_full.yaml")
 BITS_PER_FEATURE = 96
 NUM_FEATURES = 20
 
 
 def load_features():
-	with FEATURES_FILE.open() as f:
-		top20 = json.load(f)
+	top20 = ry.load(FEATURES_FILE)
 	features = top20["top20"]
 	importances = dict(top20["all_ranked"])
 	return features, importances
@@ -58,8 +58,8 @@ def collect_genomes(con, cohort_prefix, phase):
 	).fetchall()
 	for row in rows:
 		try:
-			tiers = json.loads(row["tiers_json"])
-		except (TypeError, json.JSONDecodeError):
+			tiers = json.loads(row["tiers_json"])  # WNN-12 phase 2
+		except (TypeError, json.JSONDecodeError):  # WNN-12 phase 2
 			continue
 		if not isinstance(tiers, dict) or "bits_per_neuron" not in tiers:
 			continue

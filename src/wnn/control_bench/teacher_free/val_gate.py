@@ -17,7 +17,9 @@ self-flown ladder) and applies the three declared criteria — ALL must hold:
 A FAIL is a result: log it on the story; the arm is not re-tuned on VAL. --val-units / --val-episodes shrink the read
 for a SMOKE (the verdict is then labelled SMOKE, never a gate result).
 """
-import argparse, json, math, os, sys, time
+import argparse, math, os, sys, time
+
+from wnn.io import research_yaml as ry
 
 os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")
 
@@ -95,7 +97,7 @@ def trained_genome(run, artifact: str):
 	from wnn.control.recurrent_genome import MemoryPayload
 	g = run.genome.clone()
 	g.cells = MemoryPayload.from_triples([], [[int(n), int(a), int(v)] for n, a, v in z["output_cells"]])
-	return g, json.loads(str(z["meta"]))
+	return g, ry.loads(str(z["meta"]))   # YAML meta (a pre-WNN-12 artifact's JSON meta parses too)
 
 
 def verdict(trained: dict, empties: list) -> dict:
@@ -189,9 +191,9 @@ def main():
 	print(f"{tag}{word}  {R.cid(o.arm, o.seed)}  (a) sf_return {trained['sf_return']:.2f} > EMPTY {v['empty_mean']:.2f} + 3 SD "
 	      f"{v['empty_sd']:.2f} = {v['bar']:.2f}: {c['a']} | (b) track-fail {100 * trained['track_fail']:.1f}% <= 50%: {c['b']} | "
 	      f"(c) stable {100 * trained['stable']:.1f}% >= 20% (teacher-referenced): {c['c']}", flush=True)
-	gate_path = os.path.join(out_dir, R.cid(o.arm, o.seed) + ("__smoke_gate.json" if smoke else "__val_gate.json"))
-	json.dump(dict(cid=R.cid(o.arm, o.seed), artifact=path, smoke=smoke, units=units, episodes=eps, trained=trained,
-	               empties=empties, **v), open(gate_path, "w"), indent=1, default=float)
+	gate_path = os.path.join(out_dir, R.cid(o.arm, o.seed) + ("__smoke_gate.yaml" if smoke else "__val_gate.yaml"))
+	ry.dump(dict(cid=R.cid(o.arm, o.seed), artifact=path, smoke=smoke, units=units, episodes=eps, trained=trained,
+	             empties=empties, **v), gate_path, default=float)
 	log(f"-> {gate_path}")
 
 

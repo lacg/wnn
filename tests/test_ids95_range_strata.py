@@ -8,12 +8,11 @@
 	- strata_x1 is registered (a missing map file is refused by GraftStrataMap.load, as before).
 """
 
-import json
-
 import numpy as np
 import pytest
 
 from ids_graft_fixtures import dataset, strata_map
+from wnn.io import research_yaml as ry
 from wnn.ids.graft_strata_map import STRATA_ROOT, GraftRangeRule, GraftStrataMap, GraftStratum
 from wnn.ids.separating_bit_selector import SeparatingBitSelector
 from wnn.ram.experiments.graft_settings import STRATA_MAPS
@@ -41,7 +40,7 @@ def test_range_refuses_nan_column():
 @pytest.mark.parametrize("version", ["strata_v1", "strata_t1", "strata_v2wide"])
 def test_flag_off_shipped_maps_load_as_value_tuples(version):
 	m = GraftStrataMap.load(version, "unsw-nb15")
-	raw = json.loads((STRATA_ROOT / version / "unsw-nb15.json").read_text())
+	raw = ry.load(STRATA_ROOT / version / "unsw-nb15.yaml")
 	for s, rs in zip(m.strata, raw["strata"]):
 		assert s.rule == tuple((c, tuple(v)) for c, v in rs["rule"].items())
 		assert not any(isinstance(v, GraftRangeRule) for _, v in s.rule)

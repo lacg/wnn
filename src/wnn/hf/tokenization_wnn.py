@@ -48,7 +48,7 @@ class WNNTokenizerConfig:
 			"vocab_size": self.vocab_size,
 		}
 
-		config_path = save_directory / "tokenizer_config.json"
+		config_path = save_directory / "tokenizer_config.json"  # WNN-12 exempt: HF transformers mandates tokenizer_config.json
 		with open(config_path, "w") as f:
 			json.dump(config, f, indent=2)
 
@@ -58,14 +58,14 @@ class WNNTokenizerConfig:
 			"bos_token": "<|endoftext|>",
 			"unk_token": "<|endoftext|>",
 		}
-		tokens_path = save_directory / "special_tokens_map.json"
+		tokens_path = save_directory / "special_tokens_map.json"  # WNN-12 exempt: HF transformers mandates special_tokens_map.json
 		with open(tokens_path, "w") as f:
 			json.dump(special_tokens, f, indent=2)
 
 	@classmethod
 	def from_pretrained(cls, pretrained_path: str | Path) -> WNNTokenizerConfig:
 		"""Load tokenizer config from a directory."""
-		config_path = Path(pretrained_path) / "tokenizer_config.json"
+		config_path = Path(pretrained_path) / "tokenizer_config.json"  # WNN-12 exempt: HF transformers file
 		with open(config_path) as f:
 			config = json.load(f)
 

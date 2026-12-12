@@ -23,7 +23,6 @@ Usage:
     python scripts/create_ciciot2023_neto_full_dataset.py
 """
 
-import json
 import gc
 import tempfile
 import time
@@ -34,6 +33,7 @@ import pandas as pd
 import polars as pl
 from huggingface_hub import HfApi
 from sklearn.ensemble import RandomForestClassifier
+from wnn.io import research_yaml as ry
 
 SOURCE_CSV = Path("/Users/lacg/wnn/.cache/kaggle_ciciot_full/ciciot23.csv")
 TARGET_REPO = "lacg030175/CIC-IoT-2023-neto-full"
@@ -253,8 +253,7 @@ def main():
 		df_train.write_parquet(r / "train-00000-of-00001.parquet")
 		df_rand_test.write_parquet(r / "test-00000-of-00001.parquet")
 
-		with open(tmpdir / "feature_importance.json", "w") as f:
-			json.dump({"top20": top20, "all_ranked": [(ft, float(i)) for ft, i in ranked]}, f, indent=2)
+		ry.dump({"top20": top20, "all_ranked": [(ft, float(i)) for ft, i in ranked]}, tmpdir / "feature_importance.yaml")
 
 		readme = f"""---
 language: [en]

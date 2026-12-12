@@ -54,7 +54,7 @@ def flow_row(flow_id: int) -> tuple:
 		row = con.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"flow {flow_id} not found")
-	cfg = json.loads(row[2])
+	cfg = json.loads(row[2])  # WNN-12 phase 2
 	return row[0], row[1], cfg["template"], cfg["params"]
 
 
@@ -116,12 +116,12 @@ def validate(b: dict, arm: str, seed: int) -> str:
 
 
 def post(b: dict) -> dict:
-	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})
+	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})  # WNN-12 phase 2
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.load(r)
+		return json.load(r)  # WNN-12 phase 2
 
 
 def existing_flow(name: str):
@@ -153,7 +153,7 @@ def add_pairs(specs: list) -> list:
 
 def queue(flow_id: int) -> None:
 	"""POST leaves a flow 'pending'; the worker only claims 'queued' (CLAUDE.md Rule 2)."""
-	req = urllib.request.Request(f"{API}/{flow_id}", json.dumps({"status": "queued"}).encode(),
+	req = urllib.request.Request(f"{API}/{flow_id}", json.dumps({"status": "queued"}).encode(),  # WNN-12 phase 2
 		{"Content-Type": "application/json"}, method="PATCH")
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
@@ -175,7 +175,7 @@ def main() -> None:
 		raise SystemExit("duplicate body names")
 	for (b, _, _), v in zip(out, results):
 		if not a.quiet:
-			print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+			print(json.dumps(b) if a.post else json.dumps(b, indent=1))  # WNN-12 phase 2
 		print(v)
 		if a.post:
 			fid = existing_flow(b["name"])

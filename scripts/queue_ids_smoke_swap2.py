@@ -35,7 +35,7 @@ WORKER_ABI = 31
 
 def source(db) -> tuple[dict, str]:
 	name, cfg, status = db.execute("select name, config_json, status from flows where id=?", (SOURCE,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = json.loads(cfg)  # WNN-12 phase 2
 	p = cfg["params"]
 	assert name.startswith("IDS79-unswr") and status == "completed" and p["seed"] == 20421, name
 	assert p["min_bits"] == p["max_bits"] == 80 and p["bits_grid"] == [80] and p["memory_mode"] == "BINARY"

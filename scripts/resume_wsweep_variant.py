@@ -45,7 +45,7 @@ if not targets:
 
 print(f"Resuming {len(targets)} flows for variant {variant}:")
 for r in targets:
-	resp = requests.post(f"{DASHBOARD}/api/flows/{r['id']}/restart", json={}, verify=False, timeout=15)
+	resp = requests.post(f"{DASHBOARD}/api/flows/{r['id']}/restart", json={}, verify=False, timeout=15)  # WNN-12 phase 2
 	flag = "✓" if resp.ok else "✗"
 	print(f"  {flag} id={r['id']}  {r['name']}  → queued")
 	time.sleep(0.5)

@@ -3,9 +3,9 @@ validation, and the combined FSN prior.
 
   measure <k>   records (probes/fsn_records.py) on the figure-8 at each --periods (and 'hold' if listed), then per
                 regime and pooled: NMI, label-aware synergy per bank (y = the teacher's bank label), |Spearman|
-                (ram_controller.feature_dependence_tables, ABI 87) -> <logs>/wnn11/dep_<k>.json (+ records_<k>.npz)
-  validate DEP.json ...   where the physics pairs (fsn_tables/physics_v1.json) rank, per bank and measure
-  combine DEP.json ...    trace table (mean data rank over the given seeds, pooled regime) + the P1b table
+                (ram_controller.feature_dependence_tables, ABI 87) -> <logs>/wnn11/dep_<k>.yaml (+ records_<k>.npz)
+  validate DEP.yaml ...   where the physics pairs (fsn_tables/physics_v1.yaml) rank, per bank and measure
+  combine DEP.yaml ...    trace table (mean data rank over the given seeds, pooled regime) + the P1b table
                           (fsn_combine.py rule) -> --trace-out / --out. --measure synergy (default, p1b_v1) | nmi
                           (the NMI mix, p1b_nmi_v1: coll_cmd excluded from the rank, fsn_combine.DATA_EXCLUDED_UNITS)
 
@@ -14,7 +14,6 @@ validation, and the combined FSN prior.
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +22,7 @@ from wnn.control.fsn_combine import DATA_EXCLUDED_UNITS, DEFAULT_ALPHA, combine,
 from wnn.control.fsn_coupling import BANKS, CouplingTable, load_json, strong_pairs
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.probes import fsn_records as FR
+from wnn.io import research_yaml as ry
 
 PHYSICS = "physics_v1"
 MEASURES = ("NMI", "synergy", "joint MI", "Spearman")
@@ -62,7 +62,7 @@ def collect(pc, periods, o):
 
 
 def tables(features, labels, names, cuts, units, bins):
-	"""One regime's tables as JSON-ready lists."""
+	"""One regime's tables as plain (YAML-ready) lists."""
 	from wnn.control import _accel as ra
 	idx = [[names.index(m) for m in ms] for ms in units.values()]
 	t = ra.feature_dependence_tables(np.ascontiguousarray(features, dtype=np.float32), np.ascontiguousarray(labels, dtype=np.float32),
@@ -102,8 +102,7 @@ def measure(o):
 	res = {r: tables(f, y, names, cuts, units, o.label_bins) for r, (f, y) in {**regimes, "pooled": pooled}.items()}
 	dep = dict(version=f"dep_{o.k}", controller=o.k, tag=pc.tag, periods=o.periods, eps=o.eps, seed=o.seed, laps=o.laps,
 	           max_s=o.max_s, label_bins=o.label_bins, units=units, banks=list(BANKS), regimes=res)
-	path = out_dir(o.out_dir) / f"dep_{o.k}.json"
-	path.write_text(json.dumps(dep))
+	path = ry.dump(dep, out_dir(o.out_dir) / f"dep_{o.k}.yaml")
 	print(f"[fsn-dep] {o.k} -> {path}")
 	print("\n".join(validation_lines([dep], "pooled")))
 
@@ -172,7 +171,7 @@ COMBINE_RULE = {"synergy": "C_b = alpha*P_b + (1-alpha)*D_b; co-groups forced to
 
 
 def combine_main(o):
-	deps = [json.loads(Path(p).read_text()) for p in o.dep]
+	deps = [ry.load(p) for p in o.dep]
 	tr = trace_table(deps, o.trace_version, o.measure)
 	_write(o.trace_out, dict(tr.to_json(), measure=TRACE_MEASURE[o.measure], sources=[d["version"] for d in deps]))
 	physics = load_json(PHYSICS)
@@ -182,8 +181,7 @@ def combine_main(o):
 
 
 def _write(path, obj):
-	Path(path).write_text(json.dumps(obj, indent=1))
-	print(f"[fsn-dep] -> {path}")
+	print(f"[fsn-dep] -> {ry.dump(obj, path)}")
 
 
 def main():
@@ -214,7 +212,7 @@ def main():
 	if o.cmd == "measure":
 		measure(o)
 	elif o.cmd == "validate":
-		print("\n".join(validation_lines([json.loads(Path(p).read_text()) for p in o.dep], o.regime)))
+		print("\n".join(validation_lines([ry.load(p) for p in o.dep], o.regime)))
 	else:
 		combine_main(o)
 

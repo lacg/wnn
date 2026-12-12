@@ -5,7 +5,7 @@
 2. FSN + state neurons is refused at CLI parse (open item: per-neuron output-cell remap).
 3. --fs-correlation accepts every table format: physics_v1 == p1b_physics_v1 (physics + co-groups), the NMI mix
    p1b_nmi_v1 keeps coll_cmd out of the data term, the legacy flat table applies to every bank.
-4. experiments/controller/wnn11/quanta_v1.json resolves on the OTB10 rows and builds a valid FsnBank per bank.
+4. experiments/controller/wnn11/quanta_v1.yaml resolves on the OTB10 rows and builds a valid FsnBank per bank.
 5. FsnRuntime.stats / stats_line carry share, width mean/min/max and reachable bits.
 
 Run: PYTHONPATH=src python tests/controller_wnn11_fsn_variants.py   (needs the ABI-87 ram_controller wheel)
@@ -14,9 +14,10 @@ Run: PYTHONPATH=src python tests/controller_wnn11_fsn_variants.py   (needs the A
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import tempfile
+
+from wnn.io import research_yaml as ry
 
 import numpy as np
 
@@ -28,7 +29,7 @@ from wnn.control.fsn_coupling import BANKS, load_json
 from wnn.control.fsn_settings import add_fsn_args, fsn_settings_from_args
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-QUANTA_V1 = os.path.join(REPO, "experiments", "controller", "wnn11", "quanta_v1.json")
+QUANTA_V1 = os.path.join(REPO, "experiments", "controller", "wnn11", "quanta_v1.yaml")
 PHYS = load_json("physics_v1")
 
 
@@ -100,9 +101,7 @@ def test_correlation_formats():
 	names, t = _table(nmi, "T")
 	assert t[names.index("ar_x"), names.index("ar_y")] == 1.0, "co-group forced to 1"
 	flat = {"units": ["a", "b"], "C": [[0, 0.4], [0.4, 0]]}
-	path = os.path.join(tempfile.mkdtemp(), "flat.json")
-	with open(path, "w") as f:
-		json.dump(flat, f)
+	path = str(ry.dump(flat, os.path.join(tempfile.mkdtemp(), "flat.yaml")))
 	assert bank_correlations(path, ["T", "p"]) == [flat, flat]
 	assert bank_correlations("", ["T"]) == [None]
 	try:

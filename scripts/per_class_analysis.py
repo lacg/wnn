@@ -32,6 +32,7 @@ from pathlib import Path
 from collections import Counter
 
 import numpy as np
+from wnn.io import research_yaml as ry
 
 DB_PATH = Path(__file__).resolve().parents[1] / "db" / "wnn.db"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "wnn"))
@@ -48,7 +49,7 @@ def get_flow_config(flow_id: int) -> dict:
 	if not row:
 		raise ValueError(f"Flow {flow_id} not found in DB")
 	name, cfg_json = row
-	cfg = json.loads(cfg_json)
+	cfg = json.loads(cfg_json)  # WNN-12 phase 2
 	return {"name": name, **cfg["params"]}
 
 
@@ -65,7 +66,6 @@ def get_best_genomes(flow_id: int, threshold_mode: str = THRESHOLD_MODE_CANONICA
 	dict with bits_per_neuron + neurons_per_cluster + connections + threshold)
 	or None if not reconstructable.
 	"""
-	import gzip
 	con = sqlite3.connect(str(DB_PATH))
 
 	# Find the flow's checkpoint dir (best_genomes db rows reference flow_id)
@@ -75,14 +75,13 @@ def get_best_genomes(flow_id: int, threshold_mode: str = THRESHOLD_MODE_CANONICA
 	ckpt_dir = ckpt_root / (flow_name.lower() if flow_name else "")
 
 	# Try the GA Neurons checkpoint first (exp_01); fall back to grid (exp_00)
-	ckpt_paths = [ckpt_dir / "exp_01" / "ga_neurons.json.gz",
-				  ckpt_dir / "exp_00" / "grid_search.json.gz",
-				  ckpt_dir / "exp_00" / "ga_neurons.json.gz"]
-	ckpt_path = next((p for p in ckpt_paths if p.exists()), None)
+	ckpt_paths = [ckpt_dir / "exp_01" / "ga_neurons.yaml.gz",
+				  ckpt_dir / "exp_00" / "grid_search.yaml.gz",
+				  ckpt_dir / "exp_00" / "ga_neurons.yaml.gz"]
+	ckpt_path = next((p for p in ckpt_paths if ry.exists(p)), None)  # .yaml.gz, or the legacy .json.gz
 	ckpt_genomes_by_size = {}  # n_neurons → list of genome dicts
 	if ckpt_path:
-		with gzip.open(ckpt_path, "rt") as f:
-			ckpt = json.load(f)
+		ckpt = ry.load(ckpt_path)
 		# Single named genomes
 		for key in ["best_ce_genome", "best_acc_genome", "best_f1_genome",
 					"best_fpr_genome", "best_fitness_genome"]:

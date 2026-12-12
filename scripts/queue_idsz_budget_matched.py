@@ -75,7 +75,7 @@ def load_arms(con: sqlite3.Connection) -> list[tuple[str, float, float, float, f
 	).fetchall()
 	for name, cfg in rows:
 		arm = name.replace("IDSZ-unswt-quad-16b-", "").rsplit("-r", 1)[0]
-		p = json.loads(cfg).get("params", {})
+		p = json.loads(cfg).get("params", {})  # WNN-12 phase 2
 		arms[arm] = (
 			p["fitness_weight_ce"], p["fitness_weight_acc"],
 			p["fitness_weight_f1"], p["fitness_weight_fpr"],
@@ -102,7 +102,7 @@ def main() -> int:
 	if not row:
 		print(f"ERROR: template flow {TEMPLATE_FLOW} not found.")
 		return 1
-	base_params = dict(json.loads(row[0])["params"])
+	base_params = dict(json.loads(row[0])["params"])  # WNN-12 phase 2
 	arms = load_arms(con)
 	con.close()
 
@@ -159,18 +159,18 @@ def main() -> int:
 				},
 				"experiments": EXPERIMENTS,
 			}
-			resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+			resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 			if resp.status_code not in (200, 201):
 				print(f"  x FAILED {name} ({resp.status_code}): {resp.text[:200]}")
 				return 2
-			fid = resp.json()["id"]
+			fid = resp.json()["id"]  # WNN-12 phase 2
 			created.append((fid, name))
 			print(f"  + id={fid}  {name}")
 			time.sleep(0.3)
 
 	print(f"\nFlipping {len(created)} pending -> queued...")
 	for fid, name in created:
-		r = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		r = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)  # WNN-12 phase 2
 		if r.status_code not in (200, 201, 204):
 			print(f"  ! restart failed for {fid} ({r.status_code})")
 		time.sleep(0.2)
@@ -183,7 +183,7 @@ def main() -> int:
 		mi = con.execute(
 			"SELECT max_iterations FROM experiments WHERE flow_id=? AND name LIKE 'GA%'", (fid,)
 		).fetchone()
-		cfg = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])
+		cfg = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])  # WNN-12 phase 2
 		pat = cfg["params"].get("patience")
 		ok = (ne == 2 and st in ("queued", "running")
 		      and mi and mi[0] == GA_GENERATIONS and pat == PATIENCE)

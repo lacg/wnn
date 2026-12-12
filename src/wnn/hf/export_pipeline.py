@@ -45,7 +45,7 @@ def export_to_hf(
 	connections = [int(c) for c in connections_str.split(",") if c.strip()] if connections_str else []
 
 	tiers_json = genome_data.get("tiers_json", "[]")
-	tiers = json.loads(tiers_json) if tiers_json.startswith("[") else []
+	tiers = json.loads(tiers_json) if tiers_json.startswith("[") else []  # WNN-12 phase 2 (genomes.tiers_json)
 
 	bits_per_neuron = []
 	neurons_per_cluster = []
@@ -235,7 +235,7 @@ def main():
 		import requests
 		resp = requests.post(
 			f"{args.dashboard_url}/api/best-genomes/{args.best_genome_id}/export-hf",
-			json={"repo_id": args.repo},
+			json={"repo_id": args.repo},  # WNN-12 phase 2 (dashboard REST API)
 			verify=not args.no_ssl_verify,
 		)
 		if resp.ok:

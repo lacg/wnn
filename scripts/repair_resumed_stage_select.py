@@ -41,7 +41,6 @@ import contextlib
 import datetime as _dt
 import glob
 import io
-import json
 import os
 import re
 import sys
@@ -49,6 +48,9 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+from wnn.io import research_yaml as ry  # noqa: E402
+from rescore_first_test_seed import rewrite_marker  # noqa: E402
 STAGES = ("GRID", "NEURONS", "BITS", "CONNECTIONS", "MEMORY")
 
 
@@ -110,12 +112,12 @@ def main() -> int:
 	                                   _recalc_headline)
 
 	tag = pa.tag
-	marker_p = _one(pa.root, f"experiments/*_markers/{tag}.json")
+	marker_p = _one(pa.root, f"experiments/*_markers/{tag}.yaml") or _one(pa.root, f"experiments/*_markers/{tag}.json")
 	out_p = _one(pa.root, f"logs/controller/*/{tag}.out")
 	ck = _one(pa.root, f"logs/controller/*/ckpt/{tag}")
 	if not (marker_p and out_p and ck):
 		raise SystemExit(f"missing input: marker={marker_p} out={out_p} ckpt={ck}")
-	marker = json.load(open(marker_p))
+	marker = ry.load(marker_p)
 	if "headline_recalc" in marker:
 		raise SystemExit(f"{tag}: marker already carries headline_recalc — refusing to overwrite")
 	logs = _logs_oldest_first(out_p)
@@ -192,10 +194,7 @@ def main() -> int:
 		candidates_before=len(old_val), candidates_after=int(n_c.group(1)) if n_c else len(new_val),
 		val_lines_reproduced=sorted(old_val), stage_rows_from=[os.path.basename(p) for p in logs],
 		at=_dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"), secs=secs)
-	tmp = marker_p + ".tmp"
-	with open(tmp, "w") as fh:
-		json.dump(marker, fh)
-	os.replace(tmp, marker_p)
+	rewrite_marker(marker_p, marker)
 	with open(os.path.join(keep_dir, f"{tag}.repair.out"), "w") as fh:
 		fh.write(text)
 	print(f"  headline {prev} -> {new}{'  (CHANGED)' if prev != new else ''} over "

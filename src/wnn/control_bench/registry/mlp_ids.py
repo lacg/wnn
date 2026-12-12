@@ -22,10 +22,10 @@ from wnn.control_bench.paths import BenchPaths
 SHARED_LOGS = str(BenchPaths.from_env().logs)
 DATA = os.environ.get("CTRL84_DATA", os.path.join(SHARED_LOGS, "ctrl84", "data"))
 # (b) = fp32 weight count ~ the l2bnm winners' TRUE keys: 296,260 / 386,398 / 356,077 (s1-s3,
-# experiments/h743_keys.json = runs.log "cells M (tb)", mean 346,245) -> 2 x 574 = 346,700 params (+0.13 %;
+# experiments/h743_keys.yaml = runs.log "cells M (tb)", mean 346,245) -> 2 x 574 = 346,700 params (+0.13 %;
 # 2 x 573 = 345,523 is -0.21 %) (prereg §Arms).
 # (c) = fp32 bytes ~ the l2bnm winners' COMPACT pef64 encoding (what export_controller_c.py --key-format pef64 ships):
-# bytes_pef64 511,760 / 632,932 / 593,096 (s1-s3, experiments/h743_keys.json, mean 579,262.7 B) / 4 B = 144,815.7 params
+# bytes_pef64 511,760 / 632,932 / 593,096 (s1-s3, experiments/h743_keys.yaml, mean 579,262.7 B) / 4 B = 144,815.7 params
 # -> 2 x 366 = 144,940 params = 579,760 B (+0.09 %; 2 x 365 = 144,179 is -0.44 %) (prereg §Arms). (b) is ~2.4x (c).
 # params(h) = 24*h + h + h*h + h + 4*h + 4 = h^2 + 30 h + 4 (24 features, 4 motors; mlp_payload.param_count).
 ARMS = {"a": (64, 64), "b": (574, 574), "c": (366, 366)}
@@ -49,7 +49,7 @@ MLP_IDS = tuple(f"mlp{a}{v}_s{s}" for v in VARIANT_DATA for a in ARMS for s in S
 #   tr = the mocap TRACKING base l2bnmp_mocap_tr (CTRL-101 TR: --track fig8 + ev/ar rows, lab-mocap position sensor), read
 #        on all-in 10 s + pos sensor mocap (scoring/allin.py) and on the figure-8 track read (scoring/track.py).
 #        (c) = EQUAL MEMORY to the TR winners' COMPACT pef64 encoding, s1-s3 (the seeds this campaign pairs first, as
-#        CTRL-84 sized (c) on its s1-s3): bytes_pef64 1,271,552 / 1,123,856 / 1,139,440 (experiments/h743_keys.json),
+#        CTRL-84 sized (c) on its s1-s3): bytes_pef64 1,271,552 / 1,123,856 / 1,139,440 (experiments/h743_keys.yaml),
 #        mean 1,178,282.7 B / 4 B = 294,570.7 fp32 params. 28 features (24 + ev_x ev_y ar_x ar_y), 4 motors:
 #        params(h) = 28 h + h + h^2 + h + 4 h + 4 = h^2 + 34 h + 4 -> 2 x 526 = 294,564 params (-0.002 %; 2 x 527 = 295,651
 #        is +0.37 %). (s1-s5 mean 1,306,400.8 B would give 2 x 555.)

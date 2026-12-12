@@ -169,8 +169,8 @@ class DashboardClient:
 		self._logger = logger or (lambda x: None)
 		self._session = requests.Session()
 		self._session.headers.update({
-			"Content-Type": "application/json",
-			"Accept": "application/json",
+			"Content-Type": "application/json",  # WNN-12 phase 2 (dashboard REST API wire format)
+			"Accept": "application/json",  # WNN-12 phase 2
 		})
 		# Configure SSL verification
 		self._session.verify = self._config.verify_ssl
@@ -239,7 +239,7 @@ class DashboardClient:
 				response = self._session.request(
 					method=method,
 					url=url,
-					json=json_data,
+					json=json_data,  # WNN-12 phase 2 (every _request body goes through here)
 					params=params,
 					# (connect, read): a hung dashboard fails fast on connect;
 					# the read budget applies to a server that accepted the
@@ -261,7 +261,7 @@ class DashboardClient:
 				response.raise_for_status()
 				if not response.content:
 					return None
-				return response.json()
+				return response.json()  # WNN-12 phase 2
 
 			except requests.exceptions.ConnectTimeout as e:
 				# Nothing reached the server — safe to retry any method.
@@ -1062,10 +1062,10 @@ class DashboardClient:
 		try:
 			if checkpoint_path.endswith(".gz"):
 				with gzip.open(checkpoint_path, "rt") as f:
-					genome_data = json.load(f)
+					genome_data = json.load(f)  # WNN-12 phase 2 (reads a checkpoint FILE: must become ry.load, WNN-13)
 			else:
 				with open(checkpoint_path, "r") as f:
-					genome_data = json.load(f)
+					genome_data = json.load(f)  # WNN-12 phase 2
 		except (FileNotFoundError, OSError) as e:
 			raise FileNotFoundError(f"Checkpoint file not found: {checkpoint_path}") from e
 

@@ -1,12 +1,12 @@
-"""Summarise reach.jsonl (VAL): per probe, dF1 / dFPR vs the same-draw G pick, wins over 9 (3 genomes x 3 draws)."""
-import json
+"""Summarise reach.yaml (VAL): per probe, dF1 / dFPR vs the same-draw G pick, wins over 9 (3 genomes x 3 draws)."""
 from collections import defaultdict
 
 import numpy as np
 
 import ids_graft_gap_common as C
+from wnn.io import research_yaml as ry
 
-rows = [json.loads(l) for l in open(f"{C.OUT}/reach.jsonl")]
+rows = list(ry.load_records(f"{C.OUT}/reach.yaml"))
 ref = {(r["flow"], r["seed_off"]): r for r in rows if r["probe"] == "G (pick)"}
 by = defaultdict(list)
 for r in rows:

@@ -23,7 +23,6 @@ Gates (exit 2 on failure, nothing written):
      the run printed ("vs PID[est]", "vs MPCOF>rate(h10)[est]"; 0.01 deg print precision).
 """
 import argparse
-import json
 import math
 import os
 import time
@@ -41,6 +40,7 @@ from wnn.control_bench.scoring.gates import AXIS_KW, PLANT_MAP, as_arr, bound, d
 from wnn.control_bench.scoring.lit import lit_summary, lit_unit  # noqa: E402
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, unit_evaluator  # noqa: E402
 from wnn.control_bench.scoring.rival_rows import rival_call, rival_episodes  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 CAP_DEG = 8.0       # per-episode err cap for the tail (episode_tail.rs gate limit); applied to BOTH sides at report
                     # time — the WNN scorer caps only episodes it flags diverged, so raw values are cached
@@ -197,7 +197,7 @@ def write(o, tag, a, U, EPS, KEPT, t0):
 		meta["floor"] = dict(tw_floor=fl, pool=C.FLOOR_POOL, accepted_first100=[int(k) for k in KEPT],
 		                     acceptance=round(sum(KEPT) / (len(KEPT) * a.test_episodes), 4))
 	tmp = o.out + ".tmp.npz"
-	np.savez(tmp, units=U, eps=EPS, meta=json.dumps(meta))
+	np.savez(tmp, units=U, eps=EPS, meta=ry.dumps_line(meta))
 	os.replace(tmp, o.out)
 	return meta, fl
 

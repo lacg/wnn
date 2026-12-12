@@ -19,7 +19,7 @@ CRITERIA = ["best_f1", "best_fpr", "best_acc"]
 
 def bit_range(tiers_json):
 	try:
-		b = json.loads(tiers_json).get("bits_per_neuron")
+		b = json.loads(tiers_json).get("bits_per_neuron")  # WNN-12 phase 2
 		return (min(b), max(b)) if b else None
 	except Exception:
 		return None
@@ -49,7 +49,7 @@ def main():
 	# data[thermo][genome_type] -> list of dict
 	data = {}
 	for fid, name, cfg in flows:
-		p = json.loads(cfg).get("params", {})
+		p = json.loads(cfg).get("params", {})  # WNN-12 phase 2
 		thermo = p.get("ids_n_bits")
 		rows = db.execute(
 			"SELECT vs.genome_type, g.total_neurons, g.tiers_json, vs.f1_macro, vs.fpr, vs.accuracy "

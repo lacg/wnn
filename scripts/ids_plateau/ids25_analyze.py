@@ -1,6 +1,6 @@
 """IDS-25 analysis: does the k-fold search fitness rank grid genomes like held-out TEST does?
 
-Input: experiments/ids_plateau/ids25/flow_<id>.json from ids25_rescore_grid.py.
+Input: experiments/ids_plateau/ids25/flow_<id>.yaml from ids25_rescore_grid.py.
 Per run (50 grid genomes = the grid phase final population): Spearman rho between
   search side (k-fold CV on the 80% train): fitness_score (lower = better), kf_f1, kf_fpr, kf_ce
   held-out TEST: val_cal F1 / FPR (Protocol v2: threshold from VAL), CE (threshold-free)
@@ -10,9 +10,10 @@ Plus selection regret: held-out val_cal F1 of the search-fitness-best genome vs 
 held-out genome in the same population (pp), and its held-out rank.
 Usage: python scripts/ids_plateau/ids25_analyze.py [dir]
 """
-import glob, json, os, re, sys
+import os, re, sys
 import numpy as np
 from scipy import stats
+from wnn.io import research_yaml as ry
 
 RNG = np.random.default_rng(20261010)
 DS = re.compile(r"-(cicids|ciciot|unswr|unswt)-")
@@ -59,8 +60,8 @@ def run_stats(gs):
 def main():
 	d = sys.argv[1] if len(sys.argv) > 1 else "/Users/lacg/wnn/experiments/ids_plateau/ids25"
 	runs = {}
-	for p in sorted(glob.glob(os.path.join(d, "flow_*.json"))):
-		j = json.load(open(p))
+	for p in ry.glob(d, "flow_*.yaml"):
+		j = ry.load(p)
 		if len(j["genomes"]) < 10:
 			continue
 		runs[j["flow"]] = (j["name"], DS.search(j["name"]).group(1), run_stats(j["genomes"]), j["wall_s"])

@@ -90,16 +90,16 @@ def fresh_seeds(n, used):
 
 
 def cancel(fid):
-	r = requests.post(f"{API}/{fid}/stop", json={}, verify=False, timeout=20)
+	r = requests.post(f"{API}/{fid}/stop", json={}, verify=False, timeout=20)  # WNN-12 phase 2
 	log(f"cancel {fid}: HTTP {r.status_code}")
 
 
 def queue_flow(thermo, seed):
 	body = build_flow(DS, thermo, WEIGHT, seed, arch_override=ARCH)
-	r = requests.post(API, json=body, verify=False, timeout=30)
+	r = requests.post(API, json=body, verify=False, timeout=30)  # WNN-12 phase 2
 	r.raise_for_status()
-	fid = r.json().get("id")
-	rr = requests.post(f"{API}/{fid}/restart", json={}, verify=False, timeout=15)
+	fid = r.json().get("id")  # WNN-12 phase 2
+	rr = requests.post(f"{API}/{fid}/restart", json={}, verify=False, timeout=15)  # WNN-12 phase 2
 	rr.raise_for_status()
 	log(f"queued flow {fid}: {body['name']}")
 	return fid

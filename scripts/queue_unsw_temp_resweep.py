@@ -41,6 +41,7 @@ import argparse
 import sys
 import urllib3
 import requests
+from wnn.io import research_yaml as ry
 
 sys.path.insert(0, "scripts")
 from queue_cross_dataset import BASE_PARAMS, EXPERIMENTS, DATASETS, DATASET_ARCH, API
@@ -112,17 +113,17 @@ def main():
 		print(f"\nDRY-RUN — pass --execute to POST to {API}.")
 		print(f"First flow body sample:")
 		import json
-		print(json.dumps(flows[0]["config"]["params"], indent=2)[:600] + "...")
+		print(ry.dumps(flows[0]["config"]["params"])[:600] + "...")
 		return
 
 	sess = requests.Session()
 	sess.verify = False
 	for f in flows:
-		r = sess.post(API, json=f, timeout=30)
+		r = sess.post(API, json=f, timeout=30)  # WNN-12 phase 2
 		if r.status_code not in (200, 201):
 			print(f"  ERROR queueing {f['name']}: {r.status_code} {r.text[:200]}")
 			continue
-		body = r.json()
+		body = r.json()  # WNN-12 phase 2
 		fid = body.get("id") or body.get("flow", {}).get("id")
 		print(f"  queued flow {fid}: {f['name']}")
 

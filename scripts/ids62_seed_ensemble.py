@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -49,7 +50,7 @@ def stored_cell(db, flow_id: int) -> tuple[dict, str, int]:
 		"and t.test_point='final' and t.genome_type='best_f1'", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"flow {flow_id}: no final GA best_f1 row")
-	return json.loads(row[0])["margin_val_cal"], row[1], row[2]
+	return json.loads(row[0])["margin_val_cal"], row[1], row[2]  # WNN-12 phase 2
 
 
 def decode(accel, test, train, val, labels, k: int, normal: int) -> dict:
@@ -134,7 +135,7 @@ def report_cohort(name: str, members: list[dict], ens: dict) -> None:
 			print(f"{kind}-ensemble     | {fmt(ens[kind]['test'])} | {fmt(ens[kind]['val'])} | {cells}")
 		else:
 			print(f"{kind}-ensemble     | n/a (even member count can tie)")
-	print("JSON", json.dumps({"cohort": name, "members": [{"flow": m["flow"], "genome": m["genome"], "cells": m["cells"],
+	print("YAML", ry.dumps_line({"cohort": name, "members": [{"flow": m["flow"], "genome": m["genome"], "cells": m["cells"],
 		"test": m["test_cell"], "VAL": m["val_cell"]} for m in members],
 		"ensembles": {k: {"test": v["test"], "VAL": v["val"]} for k, v in ens.items()}}), flush=True)
 

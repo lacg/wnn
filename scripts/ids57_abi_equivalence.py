@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """IDS-57 A1 wheel-equivalence harness (docs/ids57_a1_prereg.md §8, W1-W4).
 
-Runs on WHATEVER ram_accelerator wheel is installed and writes a JSON of digests,
+Runs on WHATEVER ram_accelerator wheel is installed and writes a YAML of digests,
 so the same command before and after a worker-wheel swap gives two files that
 must be bit-identical. Everything trains and scores in Rust through the worker's
 own construction path (IdsEvaluatorSettings -> IdsEvaluatorFactory -> IDSEvaluator
@@ -58,6 +58,8 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from wnn.io import research_yaml as ry
+from wnn.io.canonical_key import canonical_sha256
 
 REPO = Path(__file__).resolve().parents[1]
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
@@ -156,7 +158,7 @@ def flow_params(db: sqlite3.Connection, flow_id: int) -> dict:
 	row = db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"flow {flow_id} not found")
-	return json.loads(row[0])["params"]
+	return json.loads(row[0])["params"]  # WNN-12 phase 2
 
 
 def settings_for(params: dict):
@@ -539,14 +541,14 @@ def stored_final(db: sqlite3.Connection, flow_id: int, genome_type: str = DEFAUL
 	if len(rows) != 1:
 		raise SystemExit(f"flow {flow_id}: expected one GA {genome_type} final row in test_summaries, found {len(rows)}")
 	row = rows[0]
-	return row[0], json.loads(row[1]), int(row[2])
+	return row[0], json.loads(row[1]), int(row[2])  # WNN-12 phase 2
 
 
 def stored_genome(db: sqlite3.Connection, genome_hash: str):
 	from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 	tiers_json, connections_json = db.execute("""select tiers_json, connections_json from genomes
 		where genome_hash=? and connections_json is not null limit 1""", (genome_hash,)).fetchone()
-	tiers = json.loads(tiers_json)
+	tiers = json.loads(tiers_json)  # WNN-12 phase 2
 	return ClusterGenome(bits_per_neuron=tiers["bits_per_neuron"], neurons_per_cluster=tiers["neurons_per_cluster"],
 		connections=[int(c) for c in connections_json.split(",")])
 
@@ -699,7 +701,7 @@ def flatten(node, prefix: str = "") -> dict:
 
 
 def run_compare(path_a: str, path_b: str) -> int:
-	a, b = (json.loads(Path(p).read_text()) for p in (path_a, path_b))
+	a, b = (ry.load(p) for p in (path_a, path_b))  # YAML; reference documents written before WNN-12 are JSON
 	flat_a, flat_b = flatten(payload_of(a)), flatten(payload_of(b))
 	differing = sorted(key for key in set(flat_a) | set(flat_b) if flat_a.get(key) != flat_b.get(key))
 	print(f"A: {path_a}  ABI {a['meta']['abi']}  git {a['meta']['git_head'][:10]}  payload {a['payload_sha256']}")
@@ -716,17 +718,15 @@ def run_compare(path_a: str, path_b: str) -> int:
 def write_output(payload: dict, out: str, started: float) -> None:
 	extra = payload.pop("meta_extra", {})
 	document = {"meta": run_meta(started, extra), **payload}
-	document["payload_sha256"] = _sha(json.dumps(payload, sort_keys=True).encode())
-	path = Path(out)
-	path.parent.mkdir(parents=True, exist_ok=True)
-	path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
+	document["payload_sha256"] = canonical_sha256(payload)  # WNN-14: was sha256(json.dumps(payload, sort_keys=True))
+	path = ry.dump(document, out, sort_keys=True)
 	_log(f"wrote {path} (ABI {document['meta']['abi']}, payload {document['payload_sha256']}, "
 		f"{document['meta']['runtime_s']}s, peak RSS {document['meta']['peak_rss_gb']} GB)")
 
 
 def parse_args() -> argparse.Namespace:
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	parser.add_argument("--out", help="output JSON (digest / retrain modes)")
+	parser.add_argument("--out", help="output YAML (digest / retrain modes)")
 	parser.add_argument("--cases", nargs="+", help="digest / breeding mode: only these case names (timing probes)")
 	parser.add_argument("--breeding", action="store_true", help="W1b mode: one GA generation's offspring search")
 	parser.add_argument("--retrain-finals", nargs="+", type=int, metavar="FLOW", help=f"W3 mode, e.g. {CONTROL_FLOWS}")

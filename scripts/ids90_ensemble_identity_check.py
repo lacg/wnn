@@ -13,17 +13,18 @@ tree is first on PYTHONPATH:
 
 Run it on the deployed tree and on the patched tree; the two JSON digests must be byte-identical:
 
-  PYTHONPATH=/Users/lacg/wnn/src python scripts/ids90_ensemble_identity_check.py > /tmp/before.json
-  PYTHONPATH=<patched tree>/src python scripts/ids90_ensemble_identity_check.py > /tmp/after.json
-  cmp /tmp/before.json /tmp/after.json && echo IDENTICAL
+  PYTHONPATH=/Users/lacg/wnn/src python scripts/ids90_ensemble_identity_check.py > /tmp/before.yaml
+  PYTHONPATH=<patched tree>/src python scripts/ids90_ensemble_identity_check.py > /tmp/after.yaml
+  cmp /tmp/before.yaml /tmp/after.yaml && echo IDENTICAL
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sqlite3
 import sys
+from wnn.io import research_yaml as ry
+from wnn.io.canonical_key import canonical_sha256
 
 DB = "file:/Users/lacg/wnn/db/wnn.db?mode=ro"
 # GW / AB / host / E / G flows of the live unswr cohort + the running host (default set).
@@ -31,13 +32,13 @@ DEFAULT_FLOWS = (7591, 7592, 7593, 7654, 7655, 7669, 7670, 7671, 7672, 7673, 767
 
 
 def flow_rows(db, flow_id: int) -> tuple[dict, list[dict]]:
-	params = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
+	params = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]  # WNN-12 phase 2
 	cols = ("name", "phase_type", "params_json", "population_size", "max_iterations", "sequence_order")
 	rows = db.execute(f"select {','.join(cols)} from experiments where flow_id=? order by sequence_order", (flow_id,)).fetchall()
 	exps = []
 	for row in rows:
 		e = dict(zip(cols, row))
-		e["params"] = json.loads(e.pop("params_json") or "{}")
+		e["params"] = json.loads(e.pop("params_json") or "{}")  # WNN-12 phase 2
 		exps.append(e)
 	return params, exps
 
@@ -67,12 +68,12 @@ def digest(flow_id: int, params: dict, exps: list[dict]) -> dict:
 		"cache_key": build_test_cache_key(params, bool(params.get("wnn_order_independent_train"))),
 		"phases": [repr(c) for c in configs]}
 	print(f"flow {flow_id}: ensemble check -> {ensemble_check(params, phases)}", file=sys.stderr)
-	return {"flow": flow_id, "sha256": hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest(), **out}
+	return {"flow": flow_id, "sha256": canonical_sha256(out), **out}  # WNN-14: was sha256(json.dumps(out, sort_keys=True))
 
 
 def main(flow_ids: list[int]) -> None:
 	db = sqlite3.connect(DB, uri=True)
-	print(json.dumps([digest(f, *flow_rows(db, f)) for f in flow_ids], indent=1, sort_keys=True))
+	print(ry.dumps([digest(f, *flow_rows(db, f)) for f in flow_ids], sort_keys=True), end="")
 
 
 if __name__ == "__main__":

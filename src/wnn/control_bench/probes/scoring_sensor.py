@@ -23,8 +23,9 @@ TRUTH = "truth"
 
 def cache_tags(data_dir, k, cell, t):
 	"""The sensor tags ('' = truth, '+pos-<spec>-<hash>') of k's plain production track caches at (cell, T):
-	the +ai- / +att- rival variants and the __clamp overrides are other reads, not sensors."""
-	rx = re.compile(re.escape(f"{k}__track_{cell}") + r"(\+pos-[^+_]+-[0-9a-f]{8})?" + re.escape(f"_fig8_T{t:g}.json") + "$")
+	the +ai- / +att- rival variants and the __clamp overrides are other reads, not sensors. WNN-12: a .yaml cache or a
+	legacy .json one still on disk."""
+	rx = re.compile(re.escape(f"{k}__track_{cell}") + r"(\+pos-[^+_]+-[0-9a-f]{8})?" + re.escape(f"_fig8_T{t:g}.") + "(?:yaml|json)$")
 	names = os.listdir(data_dir) if os.path.isdir(data_dir) else []
 	return sorted({m.group(1) or "" for m in map(rx.match, names) if m})
 

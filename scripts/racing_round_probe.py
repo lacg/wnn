@@ -37,11 +37,10 @@ against ~65 min for the fold probe. Cheap enough to answer the question outright
 Usage (the chain wraps this):
   PYTHONPATH=src/wnn python scripts/racing_round_probe.py \
       --ckpt <stageN.yaml.gz> --recipe-args "<phased_ga argv>" \
-      --out experiments/racing_markers/PROBE_rounds_<tag>.json
+      --out experiments/racing_markers/PROBE_rounds_<tag>.yaml
 """
 
 import argparse
-import json
 import os
 import sys
 import time
@@ -53,6 +52,7 @@ from racing_fold_probe import (  # noqa: E402
 	build_episode_config, build_evaluator_and_strategy, fitness_of, make_offspring,
 	metrics_from_scored, spearman,
 )
+from wnn.io import research_yaml as ry  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -195,10 +195,7 @@ def main():
 		                      "the curriculum twice. Would need (round_offset, total_rounds) in "
 		                      "dagger_train.rs. Deliberately NOT paid for before the signal."),
 		timing=timing, cuts=cuts, per_rounds=per_r)
-	os.makedirs(os.path.dirname(pa.out) or ".", exist_ok=True)
-	with open(pa.out, "w") as f:
-		json.dump(result, f, indent=1)
-	log(f"wrote {pa.out}")
+	log(f"wrote {ry.dump(result, pa.out)}")
 	for c in cuts:
 		log(f"  cut after round {c['cut_after_round']}: spearman {c['spearman']:+.3f}  "
 		    f"top-third kept {c['top_kept']}/{c['top_size']}  regret {c['regret']:.4f}  "

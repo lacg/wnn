@@ -83,7 +83,7 @@ def main() -> int:
 		}, "_metadata": {"phase_key": "1a"}}
 		lp = Path(td) / "legacy.json.gz"
 		with gzip.open(lp, "wt") as f:
-			json.dump(legacy, f)
+			json.dump(legacy, f)  # WNN-12 exempt: a LEGACY JSON checkpoint on purpose (the legacy-read check)
 		ck = load_checkpoint(lp, codec)
 		checks["legacy json loads"] = ck.final_fitness == 9.9 and ck.best_genome == ["legacy"] and ck.iterations_run == 7
 

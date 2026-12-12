@@ -20,10 +20,9 @@ Search-side numbers per genome (k-fold CV on the 80% train, the GA's view):
   population_metrics[i] {ce, acc, f1, fpr} + fitness_score from the grid's final iteration
   (genome_evaluations, matched by position and verified on ce).
 
-Usage: python scripts/ids_plateau/ids25_rescore_grid.py --flow 5965 --out experiments/ids_plateau/ids25_flow_5965.json [--limit N]
+Usage: python scripts/ids_plateau/ids25_rescore_grid.py --flow 5965 --out experiments/ids_plateau/ids25_flow_5965.yaml [--limit N]
 """
 import argparse
-import gzip
 import json
 import os
 import sqlite3
@@ -31,9 +30,10 @@ import sys
 import threading
 import time
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
-GRID_CKPT = "grid_search_(neurons_x_bits).json.gz"
+GRID_CKPT = "grid_search_(neurons_x_bits).yaml.gz"  # ry.load falls back to the legacy .json.gz
 
 
 class ReadOnlyClient:
@@ -57,7 +57,7 @@ class CaptureClient:
 	def create_test_summary(self, experiment_id, test_point, genome_type, genome_hash, ce, accuracy,
 			flow_id, f1_macro, fpr, threshold_metadata, scope):
 		self.rows.append(dict(genome_hash=genome_hash, ce=ce, acc=accuracy, f1=f1_macro, fpr=fpr,
-			tm=json.loads(threshold_metadata) if threshold_metadata else None))
+			tm=json.loads(threshold_metadata) if threshold_metadata else None))  # WNN-12 phase 2
 
 	def __getattr__(self, name):
 		raise RuntimeError(f"CaptureClient: refused dashboard call '{name}'")
@@ -96,7 +96,7 @@ def grid_experiment(fid: int) -> tuple[int, str]:
 
 def load_checkpoint(name: str) -> dict:
 	p = Path("/Users/lacg/wnn/checkpoints") / name.lower() / "exp_00" / GRID_CKPT
-	return json.load(gzip.open(p))
+	return ry.load(p)
 
 
 def fitness_scores(eid: int) -> list[tuple[int, float, float]]:
@@ -168,8 +168,8 @@ def main() -> int:
 	t0 = time.time()
 	rescore(worker, a.flow, eid, ckpt, rows, a.limit)  # env overrides are process-local; process exits after
 	Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-	json.dump(dict(flow=a.flow, name=name, grid_exp=eid, wall_s=time.time() - t0,
-		genomes=[r for r in rows if "ho_modes" in r]), open(a.out, "w"), indent=1)
+	ry.dump(dict(flow=a.flow, name=name, grid_exp=eid, wall_s=time.time() - t0,
+		genomes=[r for r in rows if "ho_modes" in r]), a.out)
 	print(f"[ids25] flow {a.flow} done {sum('ho_modes' in r for r in rows)} genomes in {time.time() - t0:.0f}s -> {a.out}")
 	return 0
 

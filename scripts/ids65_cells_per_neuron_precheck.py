@@ -20,7 +20,7 @@ from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 db = sqlite3.connect("file:/Users/lacg/wnn/db/wnn.db?mode=ro", uri=True)
 fid = int(sys.argv[1])
 widths = [int(x) for x in sys.argv[2].split(",")]
-params = json.loads(db.execute("select config_json from flows where id=?", (fid,)).fetchone()[0])["params"]
+params = json.loads(db.execute("select config_json from flows where id=?", (fid,)).fetchone()[0])["params"]  # WNN-12 phase 2
 apply_production_env(params)
 s = IdsEvaluatorSettings.from_params(params)
 fac = IdsEvaluatorFactory(lambda m: None)

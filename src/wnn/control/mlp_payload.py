@@ -17,10 +17,11 @@ obs "feat") has a Metal twin; every other head scores on the CPU (WNN_CONTROLLER
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 
 import numpy as np
+
+from wnn.io import research_yaml as ry
 
 
 @dataclass
@@ -89,14 +90,14 @@ class MlpPayload:
 	def save(self, path: str) -> None:
 		np.savez(path, in_dim=self.in_dim, hidden=np.array(self.hidden), activation=self.activation,
 		         out_dim=self.out_dim, shift=self.shift, scale=self.scale, params=self.params,
-		         meta=json.dumps(self.meta), obs=self.obs)
+		         meta=ry.dumps_line(self.meta), obs=self.obs)
 
 	@classmethod
 	def load(cls, path: str) -> "MlpPayload":
 		z = np.load(path, allow_pickle=False)
 		return cls(in_dim=int(z["in_dim"]), hidden=tuple(int(h) for h in z["hidden"]), activation=str(z["activation"]),
 		           out_dim=int(z["out_dim"]), shift=z["shift"], scale=z["scale"], params=z["params"],
-		           meta=json.loads(str(z["meta"])), obs=str(z["obs"]) if "obs" in z.files else "feat")
+		           meta=ry.loads(str(z["meta"])), obs=str(z["obs"]) if "obs" in z.files else "feat")
 
 
 def with_preview_tail(ec, payload: "MlpPayload"):

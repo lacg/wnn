@@ -144,7 +144,7 @@ def main():
 		if gt not in GENOMES:
 			continue
 		seen_seeds[(cfg, phase, gt)].add(seed)
-		tm = json.loads(r["threshold_metadata"])
+		tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
 		for mode in MODES:
 			md = tm.get(mode, {})
 			if not isinstance(md, dict) or md.get("f1") is None:
@@ -182,7 +182,7 @@ def main():
 		phase = "GS" if r["phase_type"] == "grid_search" else "GA"
 		arch[cfg][phase][gt]["n"].append(r["total_neurons"])
 		try:
-			tiers = json.loads(r["tiers_json"])
+			tiers = json.loads(r["tiers_json"])  # WNN-12 phase 2
 			bpn = tiers.get("bits_per_neuron", [])
 			if bpn:
 				arch[cfg][phase][gt]["b"].append(statistics.mean(bpn))

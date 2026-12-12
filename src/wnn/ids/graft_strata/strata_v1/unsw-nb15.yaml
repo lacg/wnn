@@ -1,0 +1,24 @@
+version: strata_v1
+dataset: unsw-nb15
+source: docs/ids_fuzzers_s_separation.md (IDS-85, S) + docs/ids_outside_s_and_width.md (IDS-86, T); pools reproduced in docs/ids_focused_fine_sweep_and_strata.md
+  A.1.5
+anchor_features: [sttl, ct_state_ttl, dttl]
+strata:
+- name: S
+  rule:
+    sttl: [254]
+    ct_state_ttl: [1]
+  positive: Fuzzers
+  negative: benign
+  feature_sets:
+  - [sbytes, Spkts, ct_srv_dst]
+  - [sbytes, ct_srv_dst, smeansz]
+- name: T
+  rule:
+    sttl: [254]
+    ct_state_ttl: [2]
+  positive: Fuzzers
+  negative: benign
+  feature_sets:
+  - [sbytes, ct_srv_dst, ct_src_dport_ltm]
+  - [smeansz, ct_srv_dst, ct_src_dport_ltm]

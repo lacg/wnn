@@ -9,8 +9,6 @@ Encapsulates the three-phase optimization approach:
 Each phase uses GA then TS refinement.
 """
 
-import gzip
-import json
 import random
 from collections import Counter
 from dataclasses import asdict, dataclass, field
@@ -19,6 +17,8 @@ from typing import Any, Callable, Optional
 
 import yaml
 
+from wnn.io import research_yaml as ry
+from wnn.ram.genome import compressed_yaml_name
 from wnn.ram.strategies.factory import OptimizerStrategyFactory, OptimizerStrategyType
 from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 from wnn.ram.core.reporting import OptimizationResultsTable, PhaseComparisonTable, PhaseMetrics
@@ -397,7 +397,7 @@ class PhaseResult:
 
 	def save(self, filepath: str, **metadata: Any) -> None:
 		"""
-		Save phase result to a compressed JSON file (.json.gz).
+		Save phase result to a compressed YAML file (.yaml.gz).
 
 		Args:
 			filepath: Output file path (auto-adds .gz if not present)
@@ -409,20 +409,12 @@ class PhaseResult:
 		if metadata:
 			data["_metadata"] = metadata
 
-		path = Path(filepath)
-		# Auto-add .gz extension for compression
-		if not path.suffix == '.gz':
-			path = path.with_suffix(path.suffix + '.gz')
-		path.parent.mkdir(parents=True, exist_ok=True)
-
-		# Write compressed (no indent for better compression)
-		with gzip.open(path, 'wt', encoding='utf-8') as f:
-			json.dump(data, f, separators=(',', ':'))
+		ry.dump(data, compressed_yaml_name(filepath))
 
 	@classmethod
 	def load(cls, filepath: str) -> tuple['PhaseResult', dict[str, Any]]:
 		"""
-		Load phase result from a JSON file (compressed or uncompressed).
+		Load phase result from a YAML file (compressed or uncompressed; legacy JSON too).
 
 		Args:
 			filepath: Input file path
@@ -430,23 +422,16 @@ class PhaseResult:
 		Returns:
 			Tuple of (PhaseResult, metadata dict)
 		"""
-		path = Path(filepath)
-
 		# Try compressed first, then uncompressed
-		if path.suffix == '.gz' or path.with_suffix(path.suffix + '.gz').exists():
-			gz_path = path if path.suffix == '.gz' else path.with_suffix(path.suffix + '.gz')
-			with gzip.open(gz_path, 'rt', encoding='utf-8') as f:
-				data = json.load(f)
-		else:
-			with open(path, 'r') as f:
-				data = json.load(f)
+		gz_path = compressed_yaml_name(filepath)
+		data = ry.load(gz_path if ry.exists(gz_path) else filepath)
 
 		result = cls.deserialize(data["phase_result"])
 		metadata = data.get("_metadata", {})
 		return result, metadata
 
 
-# Phase name constants for checkpoint files (without extension - .json.gz added automatically)
+# Phase name constants for checkpoint files (without extension - .yaml.gz added automatically)
 # "neurons_first" order (default): neurons -> bits -> connections
 PHASE_NAMES_NEURONS_FIRST = {
 	"1a": "phase_1a_ga_neurons",
@@ -491,7 +476,7 @@ class _SearchOrchestrator(PhasedOrchestrator):
 	"""PhasedSearchRunner's phases on the shared PhasedOrchestrator skeleton (D3).
 
 	Tightly-coupled adapter (lives with the runner): checkpoints delegate to
-	the runner's schema-2 .json.gz store (named via PHASE_NAMES), and
+	the runner's schema-2 .yaml.gz store (named via PHASE_NAMES), and
 	run_phase carries the runner's dashboard dynamic-config / tracker /
 	train-subset-rotation logic. The skeleton owns the loop, resume, and the
 	full-population CarryState; SIGTERM crash-save is the GA strategy's own
@@ -629,7 +614,7 @@ class PhasedSearchRunner:
 
 	def save_checkpoint(self, phase_key: str, result: PhaseResult) -> Optional[str]:
 		"""
-		Save checkpoint after a phase completes (compressed .json.gz).
+		Save checkpoint after a phase completes (compressed .yaml.gz).
 
 		Args:
 			phase_key: Phase identifier (e.g., "1a", "1b", "2a")
@@ -643,8 +628,8 @@ class PhasedSearchRunner:
 
 		self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
 		phase_names = self._get_phase_names()
-		# Use .json extension - save() will auto-add .gz
-		filename = f"{phase_names.get(phase_key, phase_key)}.json"
+		# The store strips the suffix and writes the canonical .yaml.gz
+		filename = f"{phase_names.get(phase_key, phase_key)}.yaml"
 		filepath = self.checkpoint_dir / filename
 
 		# Unified schema-2 store (D1): carries generation + patience so resume
@@ -692,7 +677,7 @@ class PhasedSearchRunner:
 
 	def load_checkpoint(self, phase_key: str) -> Optional[PhaseResult]:
 		"""
-		Load checkpoint for a specific phase (supports .json.gz and .json).
+		Load checkpoint for a specific phase (.yaml.gz; legacy .json.gz and .json).
 
 		Args:
 			phase_key: Phase identifier (e.g., "1a", "1b", "2a")
@@ -709,7 +694,7 @@ class PhasedSearchRunner:
 		# Unified store loader: reads schema-2 AND the legacy phase_result
 		# json.gz written before D1 (11/06/2026).
 		from wnn.ram.strategies.phased import ClusterGenomeCodec, load_checkpoint as _store_load
-		path = self.checkpoint_dir / f"{base_filename}.json"
+		path = self.checkpoint_dir / f"{base_filename}.yaml"
 		ckpt = _store_load(path, ClusterGenomeCodec())
 		if ckpt is None:
 			return None
