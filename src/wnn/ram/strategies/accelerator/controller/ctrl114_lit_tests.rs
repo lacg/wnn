@@ -66,7 +66,7 @@ fn wnn(c: &WnnController, s1: &Stage1Cfg, fail_m: Option<f64>) -> (Vec<f64>, Opt
 fn rival(s1: &Stage1Cfg, table: Option<Vec<f32>>, fail_m: Option<f64>) -> (Vec<f64>, Option<Lit>)
 {
 	let (q0, w0) = ics();
-	let kw = table.map(|t| (t, LEAD, false, 400, 1.0));
+	let kw = table.map(|t| (t, LEAD, false, 400, 1.0).into());
 	let mut sink = Vec::new();
 	let want_sink = kw.is_some();
 	let mut tf = fail_m.map(TrackFailAcc::new);

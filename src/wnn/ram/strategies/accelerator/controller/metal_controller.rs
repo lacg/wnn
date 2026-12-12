@@ -2265,6 +2265,13 @@ pub fn score_controllers_metal(
 			pos_sensor,
 			track: crate::stage1::scorer_track(&track, num_episodes, steps, "score_controllers_metal").map_err(verr)?,
 		};
+		// CTRL-146 (ABI 90): the waypoint-mission record is CPU-only for now (the kernel's sink is the
+		// fixed 7 floats). RAISED on CTRL-146 (Rule 6b): port it to controller_rollout.metal before a GPU
+		// scorer flies a mission; until then a mission on Metal is refused loudly, never dropped.
+		if cfg.track.as_ref().is_some_and(|t| t.has_mission())
+		{
+			return Err(verr("score_controllers_metal: a waypoint-mission track (CTRL-146) is CPU-only — score it with score_controllers_cpu".to_string()));
+		}
 		// CTRL-83 D2: rebase the draws ONCE, host-side, so the kernel's in-shader hover
 		// reads the same anchor the CPU scorer does (validated first: the rebase divides
 		// by each mass draw).

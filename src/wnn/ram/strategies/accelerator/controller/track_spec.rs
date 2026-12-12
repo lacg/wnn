@@ -91,8 +91,8 @@ pub(crate) struct TrackSpec
 	tail_s: f64,
 }
 
-/// One training episode's reference.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// One training episode's reference. (Not Copy since CTRL-146: RefTraj::Shape shares its path.)
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TrackDraw
 {
 	pub(crate) traj: RefTraj,
@@ -255,9 +255,9 @@ mod tests
 			{
 				let _: f64 = b.gen();
 			}
-			holds += matches!(d.traj, RefTraj::Hold) as usize;
+			holds += matches!(&d.traj, RefTraj::Hold) as usize;
 			at_speed += d.at_speed as usize;
-			if let RefTraj::Fig8(f) = d.traj
+			if let RefTraj::Fig8(f) = &d.traj
 			{
 				assert!((3.5..=20.0).contains(&f.period_s()));
 				assert!(f.ramp_s() == 0.0 || f.ramp_s() == 1.0);
@@ -316,7 +316,7 @@ mod tests
 			{
 				let (x, y) = (s.draw(&mut a, false), base.draw(&mut b, false));
 				assert_eq!(x.at_speed, y.at_speed);
-				match (x.traj, y.traj)
+				match (&x.traj, &y.traj)
 				{
 					(RefTraj::Hold, RefTraj::Hold) => {}
 					(RefTraj::Fig8(f), RefTraj::Fig8(g)) =>

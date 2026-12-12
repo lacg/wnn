@@ -61,6 +61,14 @@ mod position_loop; // scope C stage 2: outermost position loop handing a TILT RE
 mod position_score; // scope C stage 2: score the full-state cascade in METRES
 mod ref_traj; // CTRL-101 §1.1: THE reference definition (figure-8 / hold), f64
 mod ref_table; // CTRL-101 Phase A §1.2 (ABI 78): the host-built f32 reference table + the per-episode tracking sink
+mod ref_polyline; // CTRL-146 (ABI 90): piecewise-linear per-axis path (pentagram / zigzag)
+mod ref_quintic_chain; // CTRL-146 (ABI 90): C² chain of quintic Hermite segments (polynomial / mission transfers)
+mod ref_shape; // CTRL-146 (ABI 90): the SHAPE reference kind (RefTraj::Shape): path + the shared warp + P(0) shift
+mod ref_shape_spec; // CTRL-146 (ABI 90): which shape and how an episode's path is drawn (SimpleFlight + mission)
+mod ref_mission; // CTRL-146 Part B (ABI 90): the waypoint-mission plan (DRAFT rules)
+mod mission_record; // CTRL-146 Part B (ABI 90): the per-episode waypoint-mission record
+mod track_record; // CTRL-146 (ABI 90): TrackEpisode + the optional mission record, as the CPU hosts keep it
+mod track_arg; // CTRL-146 (ABI 90): the scorers' `track` kwarg (5-tuple, or 6 with a mission wire)
 mod ref_preview; // CTRL-110 (ABI 84): the shared reference-PREVIEW block (N future offsets, SimpleFlight / WNN lever 3)
 mod mlp_obs; // CTRL-110 (ABI 84): the MLP head's observation spec (feat | preview | vel | rot | uprev | anchor)
 mod track_fail; // CTRL-110 (ABI 84): the uniform TEST track-fail verdict (opt-in fail_out)
@@ -227,6 +235,8 @@ mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollo
 mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
 #[cfg(test)]
 mod ctrl110_track_fail_tests; // CTRL-110 (ABI 84): TEST track-fail sink — flag-off, = D7 crash flags, hold
+#[cfg(test)]
+mod ctrl146_flag_off_pins; // CTRL-146 (ABI 90): shape kinds + mission record additive — warp pin, record = TrackEpisode, measurement only
 #[cfg(test)]
 mod ctrl114_lit_tests; // CTRL-114 (ABI 84): literature block sums (tilt err; pos / tilt over successes) through both scorers
 mod stage1; // scope C stage 1 vertical-channel config (scorer parameter object) // Phase-0 N-rotor allocation substrate (not wired; docs/OVERACTUATED_RESIDUAL_DESIGN.md)
@@ -987,7 +997,14 @@ mod metal_controller;
 ///   own training prior on a per-episode tail seed (tw_tail.rs; one extra loop-rng u64 per episode, ONLY when
 ///   on). Scorers never read it. Needs translation and the weather; an unreachable tail is refused. CPU only (the
 ///   training plant draws are host-side): no Metal / Params change.
-pub const ABI_VERSION: u32 = 89;
+/// - 90 (11/12/2026, Luiz, CTRL-146; default = ABI 89 bit-identical, ctrl146_flag_off_pins): the SHAPE reference
+///   kind (RefTraj::Shape; ref_shape*.rs, ref_polyline.rs, ref_quintic_chain.rs) — SimpleFlight's pentagram /
+///   zigzag / polynomial and the waypoint mission (ref_mission.rs), built by track_shape_tables /
+///   track_shape_steps / track_shape_floats / track_shape_tag / track_mission_layout; the scorers' `track`
+///   kwarg also takes a 6-tuple whose last element is a mission wire (track_arg.rs), arming the per-episode
+///   mission record (mission_record.rs) after the 7 tracking floats of track_out on score_controllers_cpu,
+///   score_classical_baseline and score_position_teacher. Metal refuses a mission (CPU-only, raised on CTRL-146).
+pub const ABI_VERSION: u32 = 90;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2074,6 +2091,11 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(position_score::score_position_teacher, m)?)?;
 	// CTRL-101 Phase A (ABI 78): the reference-table builders (the scorers' `track` kwarg).
 	m.add_function(wrap_pyfunction!(track_pyapi::track_reference_table, m)?)?;
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_steps, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_tables, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_floats, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_tag, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_mission_layout, m)?)?; // CTRL-146 (ABI 90)
 	m.add_function(wrap_pyfunction!(track_pyapi::track_fold_tables, m)?)?;
 	m.add_function(wrap_pyfunction!(track_pyapi::track_test_steps, m)?)?;
 	m.add_function(wrap_pyfunction!(track_pyapi::track_lead_steps, m)?)?;

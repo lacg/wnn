@@ -22,9 +22,31 @@
 //! would step a_ref and kick the feed-forward). The ramp is never scored: every metric
 //! window starts at t_r (§6.1).
 //!
-//! HOLD is the degenerate kind (P ≡ 0). The waypoint kind (§7) is Phase C.
+//! HOLD is the degenerate kind (P ≡ 0).
+//!
+//! CTRL-146 (ABI 90): SHAPE is the third kind — the SimpleFlight benchmark shapes (pentagram,
+//! zigzag, polynomial; Chen et al. 2025 §V-A.1) and the waypoint mission's reference, built by
+//! ref_shape.rs on the SAME warp and the SAME P(0) shift. Fig8 / Hold are unchanged (the warp
+//! moved to `time_warp`, the same arithmetic).
 
 use std::f64::consts::TAU;
+use std::sync::Arc;
+
+use crate::ref_shape::ShapeTraj;
+
+/// (s, ṡ, s̈) of the C² time warp of ramp `tr` at time t (see the module doc). THE warp of
+/// every kind: Fig8::warp and ShapeTraj call it (moved here verbatim from Fig8::warp, CTRL-146).
+#[inline]
+pub(crate) fn time_warp(tr: f64, t: f64) -> (f64, f64, f64)
+{
+	if t >= tr
+	{
+		return (t - 0.5 * tr, 1.0, 0.0);
+	}
+	let tau = t / tr;
+	let (t2, t3) = (tau * tau, tau * tau * tau);
+	(tr * (t3 - 0.5 * t3 * tau), 3.0 * t2 - 2.0 * t3, 6.0 * (tau - t2) / tr)
+}
 
 /// The reference at one instant (WORLD xy; m, m/s, m/s²).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -46,13 +68,14 @@ pub(crate) struct Fig8
 	ramp_s: f64,
 }
 
-/// One reference kind (§1.1). Hold = the position-hold task (P ≡ 0).
-#[derive(Clone, Copy, Debug, PartialEq)]
-
+/// One reference kind (§1.1). Hold = the position-hold task (P ≡ 0). CTRL-146: Shape = a
+/// SimpleFlight benchmark shape or a waypoint mission (ref_shape.rs), shared read-only.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum RefTraj
 {
 	Hold,
 	Fig8(Fig8),
+	Shape(Arc<ShapeTraj>),
 }
 
 impl Fig8
@@ -108,14 +131,7 @@ impl Fig8
 	/// (s, ṡ, s̈) of the C² time warp at time t.
 	pub(crate) fn warp(&self, t: f64) -> (f64, f64, f64)
 	{
-		let tr = self.ramp_s;
-		if t >= tr
-		{
-			return (t - 0.5 * tr, 1.0, 0.0);
-		}
-		let tau = t / tr;
-		let (t2, t3) = (tau * tau, tau * tau * tau);
-		(tr * (t3 - 0.5 * t3 * tau), 3.0 * t2 - 2.0 * t3, 6.0 * (tau - t2) / tr)
+		time_warp(self.ramp_s, t)
 	}
 
 	/// Unrotated, unshifted shape and its first two derivatives in s at the phase-shifted s.
@@ -162,6 +178,7 @@ impl RefTraj
 		{
 			RefTraj::Hold => RefSample::default(),
 			RefTraj::Fig8(f) => f.sample(t),
+			RefTraj::Shape(sh) => sh.sample(t),
 		}
 	}
 }

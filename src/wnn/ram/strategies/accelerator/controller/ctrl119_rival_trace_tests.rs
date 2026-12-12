@@ -44,7 +44,7 @@ fn table(fig8: bool, crash_m: f64) -> crate::stage1::TrackKwarg
 {
 	fig8.then(|| {
 		let flat = RefTable::build(&RefTraj::Fig8(Fig8::test(5.5, 0.4).unwrap()), STEPS, DT as f64, LEAD).flat();
-		(flat, LEAD, false, W0, crash_m)
+		(flat, LEAD, false, W0, crash_m).into()
 	})
 }
 

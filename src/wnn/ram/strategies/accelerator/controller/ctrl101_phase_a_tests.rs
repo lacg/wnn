@@ -289,7 +289,7 @@ fn rival_scorer_tracks_and_fills_the_sink()
 	let s1 = episodes(None);
 	let (q0, w0) = ics();
 	let table = RefTable::build(&RefTraj::Fig8(Fig8::test(5.5, 1.0).unwrap()), steps, DT as f64, LEAD).flat();
-	let kw = Some((table, LEAD, false, 1000, 1.0));
+	let kw = Some((table, LEAD, false, 1000, 1.0).into());
 	let mut sink = Vec::new();
 	let mut probe = crate::rival_probe::RivalProbe::measure_only().with_bias_comp();
 	crate::dagger_train::score_classical_baseline_probed(

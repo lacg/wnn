@@ -350,12 +350,41 @@ impl Unit
 	/// the line is absent (every older fixture: the hold task).
 	fn track(&self) -> crate::stage1::TrackKwarg
 	{
+		if let Some(t) = self.track_shape()
+		{
+			return Some(t);
+		}
 		let v = self.f.get("track_fig8")?;
 		assert_eq!(v.len(), 4, "track_fig8: expected T ramp_s lead_s crash_m");
 		let (steps, dt) = (self.s("steps") as usize, self.s("af_dt"));
 		let table = crate::track_pyapi::track_reference_table(v[0], steps, dt, v[2], v[1], 0.0, 1.0, 0.0, 0.0).expect("track_fig8 table");
 		let lead = crate::ref_table::RefTable::lead_steps(v[2], dt).expect("lead");
-		Some((table, lead, false, (v[1] / dt).round() as usize, v[3]))
+		Some((table, lead, false, (v[1] / dt).round() as usize, v[3]).into())
+	}
+
+	/// CTRL-146 (ABI 90): the fixture's SHAPE reference — `track_shape <wire floats>` (ShapeSpec::to_floats,
+	/// written by wnn.control_bench.scoring.track via track_shape_floats) + `track_shape_ctl ramp_s lead_s crash_m`
+	/// — built by the SAME Rust builder the Python scorers call (track_pyapi::shape_tables): one shared table or
+	/// one per episode, and the mission wire for a waypoint mission. None when the line is absent.
+	fn track_shape(&self) -> crate::stage1::TrackKwarg
+	{
+		let spec = crate::ref_shape_spec::ShapeSpec::from_floats(self.f.get("track_shape")?).expect("track_shape wire");
+		let c = self.f.get("track_shape_ctl").expect("track_shape needs track_shape_ctl ramp_s lead_s crash_m");
+		assert_eq!(c.len(), 3, "track_shape_ctl: expected ramp_s lead_s crash_m");
+		let (steps, dt) = (self.s("steps") as usize, self.s("af_dt"));
+		let (want, w0) = crate::track_pyapi::shape_steps(&spec, c[0], dt).expect("shape steps");
+		assert_eq!(steps, want, "track_shape: the fixture's steps must be the shape's TEST length");
+		let lead = crate::ref_table::RefTable::lead_steps(c[1], dt).expect("lead");
+		let (table, per_episode, wire) = crate::track_pyapi::shape_tables(&spec, self.episodes(), steps, dt, lead, c[0], 0).expect("shape tables");
+		let mission = (!wire.is_empty()).then_some(wire);
+		Some(crate::track_arg::TrackArg { table, lead, per_episode, w0, crash_m: c[2], mission })
+	}
+
+	/// CTRL-146: where row `row`'s per-episode sinks of ALL units go (raw little-endian f64, unit-seed order,
+	/// 7 tracking floats [+ the mission record] per episode): beside the fixture files.
+	fn sink_path(&self, row: &str) -> std::path::PathBuf
+	{
+		self.path.with_file_name(format!("sink_row{row}.f64"))
 	}
 
 	/// The same row with the TASK changed (position-loop ω_n, episode length) — the
@@ -842,7 +871,7 @@ fn test_units_rival_rows_track()
 {
 	let units = units_from("WNN_RIVAL_TRACK_FIXTURE", true);
 	assert_eq!(units.iter().map(|u| u.seed).collect::<Vec<u64>>(), (99990101..=99990135).collect::<Vec<u64>>());
-	assert!(units.iter().all(|u| u.track().is_some()), "every unit must carry track_fig8");
+	assert!(units.iter().all(|u| u.track().is_some()), "every unit must carry track_fig8 or track_shape");
 	let (_, qa, qr, l) = crate::ctrl101_track_probe::CTRL88_TUNED;
 	let tuned = || RivalProbe::measure_only().with_mpc_weights(qa, qr, 1.0).with_observer_gain(l).with_bias_comp();
 	let b = || RivalProbe::measure_only().with_bias_comp();
@@ -869,7 +898,7 @@ fn test_units_rival_rows_track()
 					let mut tr = u.new_trace();
 					let r = u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s), None, tr.as_mut());
 					u.write_trace(row, tr);
-					let n = s.len() / crate::ref_table::TRACK_SINK;
+					let n = u.episodes(); // CTRL-146: not s.len() / 7 — a mission sink is wider
 					let trk_fail = ((1.0 - r.0) * n as f64).round() as usize;
 					(s, r.1, r.2, trk_fail)
 				})
@@ -879,7 +908,11 @@ fn test_units_rival_rows_track()
 		let err = mean(per.iter().map(|(_, e, ..)| *e));
 		let steady = mean(per.iter().map(|(_, _, d, _)| *d));
 		let trk_fail: usize = per.iter().map(|(.., f)| *f).sum();
-		let eps: Vec<crate::ref_table::TrackEpisode> = sinks.iter().flat_map(|s| s.chunks(crate::ref_table::TRACK_SINK).map(track_episode_of)).collect();
+		// CTRL-146: an episode's sink is 7 tracking floats [+ the mission record]; the raw sinks go beside the fixture.
+		let width = sinks[0].len() / units[0].episodes();
+		let bytes: Vec<u8> = sinks.iter().flat_map(|s| s.iter()).flat_map(|x| x.to_le_bytes()).collect();
+		std::fs::write(units[0].sink_path(row), bytes).expect("row sink file");
+		let eps: Vec<crate::ref_table::TrackEpisode> = sinks.iter().flat_map(|s| s.chunks(width).map(|c| track_episode_of(&c[..crate::ref_table::TRACK_SINK]))).collect();
 		let c = crate::ctrl101_track_probe::CellSummary::of(&eps);
 		println!(
 			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6} trk_fail {}",

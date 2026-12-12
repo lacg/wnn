@@ -455,7 +455,7 @@ pub(crate) fn rollout_one_core(
 		let mut last_exc_rel = 0.0f64;
 		let (mut ep_itae, mut ep_iae, mut ep_ise) = (0.0f64, 0.0f64, 0.0f64);
 		// CTRL-101: this episode's tracking record (None on the hold task).
-		let mut trk = stage1.and_then(|s| s.track.as_ref()).map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
+		let mut trk = stage1.and_then(|s| s.track.as_ref()).map(|t| (t.record(ep), t.w0, t.crash_m));
 		if let Some(f) = track_fail.as_deref_mut()
 		{
 			f.begin_episode();

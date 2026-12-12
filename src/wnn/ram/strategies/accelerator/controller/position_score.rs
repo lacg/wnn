@@ -309,7 +309,7 @@ pub fn score_position_teacher(
 		let mut done = 0usize;
 		let mut last_applied = [0.5f64; 4];
 		let mut diverged = false;
-		let mut trk = track.as_ref().map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
+		let mut trk = track.as_ref().map(|t| (t.record(ep), t.w0, t.crash_m));
 		for t in 0..steps
 		{
 			if sim.is_unstable()
