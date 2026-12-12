@@ -1,0 +1,70 @@
+"""CTRL-147 arm R: the reward-write trainer's knobs (docs/ctrl147_teacher_free_wnn_design.md §4, rulings D4-D6).
+
+Two arms, one trainer (controller/reward_writes.rs):
+  R-Q  QUAD_WEIGHTED + --output-decode antagonist: the 2-bit pRAM read (a cell fires with p = its weight) with an
+       epsilon FLOOR p in [eps, 1 - eps] so saturated cells keep exploring; the commit nudges ONE lattice step.
+  R-B  BINARY (1-bit cells; the antagonist decode is forced): an epsilon-FLIP on read, eps annealed 0.25 -> 0.05
+       (eps0 = 0.25 gives the same decode sigma as QUAD at init); the commit OVERWRITES the cell to sign(net).
+The rest is shared: 32 ICs x 2 antithetic coin twins per iteration (the twin is the baseline, D5), gamma = PPO's 0.99,
+integer vote weight w = clamp(round(4 |A|), 0, 8), hysteresis kappa, SimpleFlight's code reward (D6), episodes of the
+PPO rival's length (5 s). The declared budget is 2000 iterations (D4), the VAL feasibility gate 300; the deployed
+memory is the FINAL one at the declared budget (no checkpoint picking, the CTRL-110 rule).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+ARMS = {"rq": "QUAD_WEIGHTED", "rb": "BINARY"}
+DECLARED_ITERATIONS = 2000      # ruling D4
+GATE_ITERATIONS = 300           # design §4 feasibility gate budget
+
+
+@dataclass(frozen=True)
+class RewardWriteConfig:
+	arm: str = "rq"
+	iterations: int = DECLARED_ITERATIONS
+	n_ics: int = 32
+	eps_start: float = 0.05
+	eps_end: float = 0.05
+	gamma: float = 0.99
+	kappa: int = 8
+	w_scale: float = 4.0
+	w_max: int = 8
+	episode_s: float = 5.0
+	tilt_deg: float | None = None   # None = the paired training config's full tilt (the PPO rival's default)
+	threads: int = 2
+	eval_every: int = 25
+	eval_episodes: int = 32
+	seed: int = 0
+
+	def __post_init__(self):
+		if self.arm not in ARMS:
+			raise ValueError(f"reward writes: arm {self.arm!r} — one of {sorted(ARMS)}")
+		if int(self.iterations) < 1 or int(self.n_ics) < 1 or int(self.eval_every) < 1:
+			raise ValueError("reward writes: iterations, n_ics and eval_every must be >= 1")
+		for e in (self.eps_start, self.eps_end):
+			if not 0.0 <= float(e) <= 0.5:
+				raise ValueError(f"reward writes: eps {e} must be in [0, 0.5]")
+
+	@classmethod
+	def for_arm(cls, arm: str, **over) -> "RewardWriteConfig":
+		"""The arm's defaults: R-Q a constant 0.05 floor, R-B the 0.25 -> 0.05 flip anneal."""
+		base = dict(arm=arm, eps_start=0.25, eps_end=0.05) if arm == "rb" else dict(arm=arm)
+		return cls(**{**base, **over})
+
+	@property
+	def memory_mode(self) -> str:
+		return ARMS[self.arm]
+
+	def eps_at(self, it: int) -> float:
+		"""Linear anneal eps_start -> eps_end over the declared iterations."""
+		n = max(int(self.iterations) - 1, 1)
+		f = min(max(it / n, 0.0), 1.0)
+		return float(self.eps_start + (self.eps_end - self.eps_start) * f)
+
+	def episode_steps(self, dt: float) -> int:
+		return int(round(float(self.episode_s) / float(dt)))
+
+
+__all__ = ["RewardWriteConfig", "ARMS", "DECLARED_ITERATIONS", "GATE_ITERATIONS"]

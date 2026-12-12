@@ -171,81 +171,9 @@ class ControllerGridSearch(GenericGridSearch):
 		return fit.thresholds
 
 	def _spec(self, sn: int, b: int, ob: int, on: "int | None" = None):
-		"""Build a ControllerSpec for a grid point. Lazy-imports `_make_spec`
-		from phased_ga (module-level import would be circular).
-
-		`on` (output_neurons) selects the point's PWM resolution: levels_per_motor
-		= on // num_motors, matching evaluator.spec_from_arch. None → --levels."""
-		from wnn.control.phased_ga import _make_spec, resolved_drop_features
-		args = self._args
-		num_motors = getattr(args, '_geometry_num_motors', 4)
-		levels = args.levels if on is None else int(on) // num_motors
-		return self._with_fsn(sn, ob, _make_spec(
-			sn, levels, b, args.delta_control, args.delta_leak,
-			getattr(args, "delta_max", 0.1),
-			getattr(args, "delta_gamma", 1.0),
-			delta_label_scale=getattr(args, "delta_label_scale", 1.0),
-			dagger_label_delta=getattr(args, "dagger_label_delta", False),
-			obs_tilt_p=args.obs_tilt_p, obs_tilt_i=args.obs_tilt_i,
-			obs_peraxis_p=args.obs_peraxis_p, obs_peraxis_i=args.obs_peraxis_i,
-			obs_peraxis_yaw=args.obs_peraxis_yaw, obs_pwm=args.obs_pwm,
-			obs_yaw_err=args.obs_yaw_err, obs_yaw_err_i=args.obs_yaw_err_i,
-			dhat_b=getattr(args, "_dhat_b", None),
-			dhat_l_gain=getattr(args, "dhat_l_gain", 0.05),
-			dhat_ff=getattr(args, "dhat_ff", False),
-			dhat_ff_clamp=getattr(args, "dhat_ff_clamp", 0.30),
-			obs_collective_cmd=getattr(args, "obs_collective_cmd", False),
-			obs_pos_err_xy=getattr(args, "obs_pos_err_xy", False),
-			obs_vel_xy=getattr(args, "obs_vel_xy", False),
-			# ABI 32: resolved by phased_ga (real-life default ON with specific force).
-			obs_att_estimator=getattr(args, "obs_att_estimator", False),
-			obs_att_bias_pred=getattr(args, "obs_att_bias_pred", False),  # CTRL-46
-			obs_alt_err=getattr(args, "obs_alt_err", False),
-			obs_vz=getattr(args, "obs_vz", False),
-			integral_leak=args.integral_leak, integral_scale=args.integral_scale,
-			yaw_integral_leak=getattr(args, "yaw_integral_leak", None),  # ARM 3 (ABI 50)
-			# Block 10 L1 (ABI 51): the position loop's shape, from the run's EpisodeConfig.
-			obs_tilt_ref_err=(self._ec.tilt_ref_shape() if getattr(args, "obs_tilt_ref_err", False) else None),
-			obs_yaw_trim_err=bool(getattr(args, "obs_yaw_trim_err", False)),  # block 10 L2y (ABI 51)
-			obs_yaw_trim_err_p=bool(getattr(args, "obs_yaw_trim_err_p", False)),  # block 10 L2y' (ABI 52)
-			obs_yaw_from_att_est=bool(getattr(args, "obs_yaw_from_att_est", False)),  # lever 1 (ABI 55)
-			delta_max_yaw=getattr(args, "delta_max_yaw", None),  # ABI 57
-			delta_leak_yaw=getattr(args, "delta_leak_yaw", None),  # ABI 63 (CTRL-74)
-			obs_yaw_lead=yaw_lead_tau_from_args(args),  # ABI 64 (CTRL-80)
-			obs_vel_err_xy=bool(getattr(args, "obs_vel_err_xy", False)),  # ABI 78 (CTRL-101)
-			obs_acc_ref_xy=bool(getattr(args, "obs_acc_ref_xy", False)),  # ABI 78 (CTRL-101)
-			obs_pos_err_xy_i=getattr(args, "obs_pos_err_xy_i", None),  # CTRL-131 (ABI 86)
-			obs_outer_twins=getattr(args, "obs_outer_twins", None),  # CTRL-132 (ABI 86)
-			obs_accz_twin=getattr(args, "obs_accz_twin", None),  # CTRL-144 arm A (no ABI change)
-			obs_thrust_err=bool(getattr(args, "obs_thrust_err", False)),  # CTRL-144 arm B (ABI 88)
-			obs_thrust_err_cuts=getattr(args, "obs_thrust_err_cuts", None),  # CTRL-144 arm B(c) (no ABI change)
-			yaw_trim_ff=bool(getattr(args, "yaw_trim_ff", False)),  # ABI 58
-			decouple_outputs=args.decouple_outputs,
-			bits_per_feature=args.bits_per_feature,
-			feature_balance_ratio=args.feature_balance_ratio,
-			conn_policy=getattr(args, "_conn_policy", "spread"),
-			conn_policy_min=getattr(args, "_conn_policy_min", 2),
-			conn_mutation_scope=getattr(args, "conn_mutation_scope", "free"),
-			receptive_fields=getattr(args, "receptive_fields", "off"),
-			rf_cross=float(getattr(args, "rf_cross", 0.2)),
-			drop_features=resolved_drop_features(args),
-			output_full_window=getattr(args, "output_full_window", False),
-			frame_stride=int(getattr(args, "frame_stride", 1)),
-			target_levels=int(getattr(args, "target_levels", 0)),
-			threshold_gamma=args.threshold_gamma, action_repeat=args.action_repeat,
-			output_bits=ob, num_motors=num_motors,
-			input_window_k=getattr(args, "input_window_k", 4),
-			memory_mode=args.memory_mode,
-			output_decode=getattr(args, "output_decode", None),
-			ctbr=getattr(args, "_ctbr", None)))
-
-	def _with_fsn(self, sn: int, ob: int, spec):
-		"""WNN-11: attach the run's FsnSettings (None = off, spec unchanged). The width floor
-		defaults to this grid point's OUTPUT suffix (--grid-bits minus the forced prefix)."""
-		from dataclasses import replace
-		from wnn.control.fsn_settings import fsn_settings_from_args
-		settings = fsn_settings_from_args(self._args, ob - arch_shape_from_spec(spec).prefix_factor * sn)
-		return spec if settings is None else replace(spec, feature_specialisation=settings)
+		"""Build a ControllerSpec for a grid point (grid_point_spec, the module-level builder the
+		CTRL-147 teacher-free driver shares)."""
+		return grid_point_spec(self._args, self._ec, sn, b, ob, on)
 
 	def _rg_config(self):
 		from wnn.control.phased_ga import _rg_config
@@ -365,3 +293,83 @@ class ControllerGridSearch(GenericGridSearch):
 		      f"stable={wm.acc*100:.1f}%  alt={_alt_str(wm)}  "
 		      f"seed_pop={len(outcome.seed_population)}  "
 		      f"({self.elapsed:.0f}s)")
+
+
+def grid_point_spec(args, ec, sn: int, b: int, ob: int, on: "int | None" = None):
+	"""Build a ControllerSpec for a grid point. Lazy-imports `_make_spec`
+	from phased_ga (module-level import would be circular).
+
+	`on` (output_neurons) selects the point's PWM resolution: levels_per_motor
+	= on // num_motors, matching evaluator.spec_from_arch. None → --levels.
+	CTRL-147: module-level (was ControllerGridSearch._spec, body unchanged) so the teacher-free
+	driver builds the run's frozen base shape with the grid's own builder."""
+	from wnn.control.phased_ga import _make_spec, resolved_drop_features
+	num_motors = getattr(args, '_geometry_num_motors', 4)
+	levels = args.levels if on is None else int(on) // num_motors
+	return _with_fsn(args, sn, ob, _make_spec(
+		sn, levels, b, args.delta_control, args.delta_leak,
+		getattr(args, "delta_max", 0.1),
+		getattr(args, "delta_gamma", 1.0),
+		delta_label_scale=getattr(args, "delta_label_scale", 1.0),
+		dagger_label_delta=getattr(args, "dagger_label_delta", False),
+		obs_tilt_p=args.obs_tilt_p, obs_tilt_i=args.obs_tilt_i,
+		obs_peraxis_p=args.obs_peraxis_p, obs_peraxis_i=args.obs_peraxis_i,
+		obs_peraxis_yaw=args.obs_peraxis_yaw, obs_pwm=args.obs_pwm,
+		obs_yaw_err=args.obs_yaw_err, obs_yaw_err_i=args.obs_yaw_err_i,
+		dhat_b=getattr(args, "_dhat_b", None),
+		dhat_l_gain=getattr(args, "dhat_l_gain", 0.05),
+		dhat_ff=getattr(args, "dhat_ff", False),
+		dhat_ff_clamp=getattr(args, "dhat_ff_clamp", 0.30),
+		obs_collective_cmd=getattr(args, "obs_collective_cmd", False),
+		obs_pos_err_xy=getattr(args, "obs_pos_err_xy", False),
+		obs_vel_xy=getattr(args, "obs_vel_xy", False),
+		# ABI 32: resolved by phased_ga (real-life default ON with specific force).
+		obs_att_estimator=getattr(args, "obs_att_estimator", False),
+		obs_att_bias_pred=getattr(args, "obs_att_bias_pred", False),  # CTRL-46
+		obs_alt_err=getattr(args, "obs_alt_err", False),
+		obs_vz=getattr(args, "obs_vz", False),
+		integral_leak=args.integral_leak, integral_scale=args.integral_scale,
+		yaw_integral_leak=getattr(args, "yaw_integral_leak", None),  # ARM 3 (ABI 50)
+		# Block 10 L1 (ABI 51): the position loop's shape, from the run's EpisodeConfig.
+		obs_tilt_ref_err=(ec.tilt_ref_shape() if getattr(args, "obs_tilt_ref_err", False) else None),
+		obs_yaw_trim_err=bool(getattr(args, "obs_yaw_trim_err", False)),  # block 10 L2y (ABI 51)
+		obs_yaw_trim_err_p=bool(getattr(args, "obs_yaw_trim_err_p", False)),  # block 10 L2y' (ABI 52)
+		obs_yaw_from_att_est=bool(getattr(args, "obs_yaw_from_att_est", False)),  # lever 1 (ABI 55)
+		delta_max_yaw=getattr(args, "delta_max_yaw", None),  # ABI 57
+		delta_leak_yaw=getattr(args, "delta_leak_yaw", None),  # ABI 63 (CTRL-74)
+		obs_yaw_lead=yaw_lead_tau_from_args(args),  # ABI 64 (CTRL-80)
+		obs_vel_err_xy=bool(getattr(args, "obs_vel_err_xy", False)),  # ABI 78 (CTRL-101)
+		obs_acc_ref_xy=bool(getattr(args, "obs_acc_ref_xy", False)),  # ABI 78 (CTRL-101)
+		obs_pos_err_xy_i=getattr(args, "obs_pos_err_xy_i", None),  # CTRL-131 (ABI 86)
+		obs_outer_twins=getattr(args, "obs_outer_twins", None),  # CTRL-132 (ABI 86)
+		obs_accz_twin=getattr(args, "obs_accz_twin", None),  # CTRL-144 arm A (no ABI change)
+		obs_thrust_err=bool(getattr(args, "obs_thrust_err", False)),  # CTRL-144 arm B (ABI 88)
+		obs_thrust_err_cuts=getattr(args, "obs_thrust_err_cuts", None),  # CTRL-144 arm B(c) (no ABI change)
+		yaw_trim_ff=bool(getattr(args, "yaw_trim_ff", False)),  # ABI 58
+		decouple_outputs=args.decouple_outputs,
+		bits_per_feature=args.bits_per_feature,
+		feature_balance_ratio=args.feature_balance_ratio,
+		conn_policy=getattr(args, "_conn_policy", "spread"),
+		conn_policy_min=getattr(args, "_conn_policy_min", 2),
+		conn_mutation_scope=getattr(args, "conn_mutation_scope", "free"),
+		receptive_fields=getattr(args, "receptive_fields", "off"),
+		rf_cross=float(getattr(args, "rf_cross", 0.2)),
+		drop_features=resolved_drop_features(args),
+		output_full_window=getattr(args, "output_full_window", False),
+		frame_stride=int(getattr(args, "frame_stride", 1)),
+		target_levels=int(getattr(args, "target_levels", 0)),
+		threshold_gamma=args.threshold_gamma, action_repeat=args.action_repeat,
+		output_bits=ob, num_motors=num_motors,
+		input_window_k=getattr(args, "input_window_k", 4),
+		memory_mode=args.memory_mode,
+		output_decode=getattr(args, "output_decode", None),
+		ctbr=getattr(args, "_ctbr", None)))
+
+
+def _with_fsn(args, sn: int, ob: int, spec):
+	"""WNN-11: attach the run's FsnSettings (None = off, spec unchanged). The width floor
+	defaults to this grid point's OUTPUT suffix (--grid-bits minus the forced prefix)."""
+	from dataclasses import replace
+	from wnn.control.fsn_settings import fsn_settings_from_args
+	settings = fsn_settings_from_args(args, ob - arch_shape_from_spec(spec).prefix_factor * sn)
+	return spec if settings is None else replace(spec, feature_specialisation=settings)

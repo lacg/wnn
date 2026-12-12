@@ -314,7 +314,10 @@ import os
 # pentagram / zigzag / polynomial and the waypoint mission (track_shape_tables / track_shape_steps / track_shape_floats /
 # track_shape_tag / track_mission_layout; TrackConfig.eval_shape); the scorers' `track` kwarg also takes a 6-tuple whose
 # last element is the mission wire, appending the per-episode mission record to track_out (CPU and Metal scorers).
-EXPECTED_ABI = 90
+# ABI 91 (11/12/2026, CTRL-147; default = ABI 90 bit-identical): opt-in `sf_out=` (SimpleFlight return) on
+# score_controllers_cpu / score_controllers_metal; TEACHER_NONE (255) panics at every teacher builder; the teacher-free
+# entry points reward_write_iteration / reward_write_greedy_eval / sample_self_flown_features / record_student_addresses.
+EXPECTED_ABI = 91
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

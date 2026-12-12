@@ -2159,6 +2159,8 @@ impl Teacher
 		hover: f64,
 	) -> Teacher
 	{
+		// CTRL-147 (ABI 91): the teacher-free id panics here instead of the `_` arm's PID.
+		crate::teacher_guard::on_build(id, "Teacher::from_id_with_hover");
 		let authority = 0.4;
 		match id
 		{
@@ -2202,6 +2204,7 @@ impl Teacher
 		motor_lag_s: f32,
 	) -> Teacher
 	{
+		crate::teacher_guard::on_build(id, "Teacher::from_id_lagged"); // CTRL-147 (ABI 91)
 		if !(motor_lag_s > 0.0)
 		{
 			return Self::from_id_with_hover(id, dt, arm_length, k_thrust, k_drag, inertia, gravity, hover);

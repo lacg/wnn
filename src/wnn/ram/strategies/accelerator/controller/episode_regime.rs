@@ -261,6 +261,35 @@ pub(crate) fn arm_track_episode(sim: &mut AttitudeSim, cfg: &RewardGatedConfigPa
 	sim.arm_reference(Some(std::sync::Arc::new(tab)));
 }
 
+/// CTRL-147 (ABI 91): the start of a STUDENT-driven training episode — the PPO env's (CTRL-110)
+/// and the teacher-free trainer's (reward_writes.rs) — in the trainer's draw order: the initial
+/// state, the plant / reference / weather draw (draw_training_episode), the controller reset, its
+/// estimator seed and the collective anchor. No teacher exists here. Returns the episode's
+/// commanded collective (0.0 without translation).
+pub(crate) fn start_student_episode(
+	c: &mut WnnController,
+	sim: &mut AttitudeSim,
+	rng: &mut SmallRng,
+	cfg: &RewardGatedConfigPacked,
+	tilt_rad: f64,
+) -> f32
+{
+	let (q, w) = crate::dagger_train::sample_initial_state(
+		rng,
+		tilt_rad,
+		cfg.max_initial_yaw_rad,
+		cfg.max_initial_body_rate,
+		cfg.max_initial_yaw_rate,
+		[cfg.active_roll, cfg.active_pitch, cfg.active_yaw],
+	);
+	sim.reset(Some(q), Some(w));
+	let coll = draw_training_episode(sim, cfg, rng);
+	c.reset(crate::controller::yaw_from_quat_rs(q));
+	c.seed_att_estimator(q);
+	anchor_controller(c, cfg, coll);
+	coll
+}
+
 /// Anchor the delta accumulator at the episode's commanded collective. Call AFTER
 /// `controller.reset` (reset seeds the accumulators from the current anchor).
 pub(crate) fn anchor_controller(
@@ -598,6 +627,12 @@ pub(crate) fn validate_ctbr_regime(controller: &WnnController, cfg: &RewardGated
 	ids.dedup();
 	for id in ids
 	{
+		// CTRL-147 (ABI 91): a teacher-free config (teacher_guard::teacher_free) has no teacher to
+		// check — it never builds one (any later teacher call panics in teacher_guard::on_build).
+		if id == crate::teacher_guard::TEACHER_NONE
+		{
+			continue;
+		}
 		if !af.teacher(id).supports_ctbr()
 		{
 			return Err(format!(

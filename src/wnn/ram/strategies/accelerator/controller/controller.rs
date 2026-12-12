@@ -294,6 +294,8 @@ pub const DIST_CH_LATENCY: u32 = 10;
 /// CTRL-100 (ABI 75): the position sensor's noise / drop / scale / offset streams
 /// (pos_sensor.rs, hashed per stream first). Metal twin: DIST_CH_POS_SENSOR.
 pub const DIST_CH_POS_SENSOR: u32 = 11;
+// 12 = tw_tail.rs DIST_CH_TW_TAIL (ABI 89); 13 = reward_writes.rs DIST_CH_RW_EXPLORE (CTRL-147,
+// ABI 91: the reward-write trainer's exploration coin, host-side only). Never renumber.
 pub const DIST_CH_EP_SEED: u32 = 15;
 
 // 2π as the SAME f32 literal used in the Metal twin (DIST_TWO_PI) so Box-Muller
@@ -3232,6 +3234,36 @@ impl WnnController
 		Ok(())
 	}
 
+	/// CTRL-147 (ABI 91): arm (Some) or disarm (None) the reward-write trainer's exploration decode.
+	/// Refused off its substrate: an MLP head, a non-antagonist decode, or a mode other than
+	/// QUAD_WEIGHTED / BINARY (reward_writes.rs ExploreDecode::validate).
+	pub(crate) fn set_explore(&mut self, x: Option<crate::reward_writes::ExploreDecode>) -> Result<(), String>
+	{
+		if let Some(e) = x.as_ref()
+		{
+			if self.mlp.is_some()
+			{
+				return Err("explore decode: an MLP head has no output cells".into());
+			}
+			e.validate(self.memory_mode, self.output_decode)?;
+		}
+		self.explore = x;
+		Ok(())
+	}
+
+	/// CTRL-147: the armed exploration decode (None off the reward-write trainer's clones).
+	pub(crate) fn explore_ref(&self) -> Option<&crate::reward_writes::ExploreDecode>
+	{
+		self.explore.as_ref()
+	}
+
+	/// CTRL-147: the cells and coin index of the LAST decision's exploration decode — what the
+	/// trainer recomputes the fired bits from (step_decide advanced decode_step past it).
+	pub(crate) fn last_decision_cells(&self) -> (&[u8], u32)
+	{
+		(&self.last_output_cells, self.decode_step.wrapping_sub(1))
+	}
+
 	/// CTRL-110 Step 2: the CTBR setpoint the last decision decoded, per bank / its range (the
 	/// normalised action SimpleFlight's smoothness reward differences). None off CTBR.
 	pub(crate) fn ctbr_setpoint_norm(&self) -> Option<[f32; 4]>
@@ -3628,6 +3660,7 @@ impl WnnController
 			mlp_extra: Vec::new(),
 			mlp_in: Vec::new(),
 			mlp_action_override: None,
+			explore: None,
 			// L1 d̂ observer state. b is stored as f32 (the feature path is f32
 			// throughout); the division guard mirrors the teacher's — a zero b axis
 			// would make the estimate meaningless, so it is rejected at construction.
@@ -4846,6 +4879,11 @@ pub struct WnnController
 	// forward (each bank clamped to [0, 1] like the forward's output). One-shot; None ⇒ the
 	// forward (every non-PPO path never sets it).
 	mlp_action_override: Option<Vec<f32>>,
+	// CTRL-147 (ABI 91): the reward-write trainer's STOCHASTIC exploration decode (reward_writes.rs
+	// ExploreDecode: a counter-RNG coin per output cell on DIST_CH_RW_EXPLORE). None ⇒ the normal
+	// deterministic read — every scorer, every other trainer; only the trainer's own rollout clones
+	// set it (set_explore), so no score or Metal path can see it.
+	explore: Option<crate::reward_writes::ExploreDecode>,
 }
 
 #[pymethods]
@@ -7916,6 +7954,11 @@ impl WnnController
 			return self.mlp_out[m];
 		}
 		let start = m * self.levels_per_motor;
+		// CTRL-147: the reward-write trainer's exploration decode (None on every other path).
+		if let Some(x) = self.explore.as_ref()
+		{
+			return x.bank_decode(&self.last_output_cells[start..start + self.levels_per_motor], start, self.decode_step, self.memory_mode);
+		}
 		if CellMode::of(self.memory_mode).is_stochastic()
 		{
 			self.decode_motor_cells_coin(m)

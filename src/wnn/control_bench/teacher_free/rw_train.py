@@ -1,0 +1,103 @@
+"""CTRL-147 arm R: train ONE teacher-free WNN (R-Q or R-B) by reward-modulated writes, paired with the base sN run.
+
+  python -m wnn.control_bench.teacher_free.rw_train --arm rq|rb --seed N --iterations I [--n-ics K] [--threads T]
+            [--eval-every E] [--eval-episodes V] [--episode-s S] [--kappa K] [--out-dir DIR] [--dry-run]
+
+Teacher-free by construction (--teacher none, the only value): the whole run executes inside TeacherFreeGuard (every
+Python teacher entry point raises) and the Rust trainer flies under TEACHER_NONE (every teacher builder panics). The
+run's world, architecture and ladder are run_setup's (the paired base run's argv + the arm's overrides; frozen base
+shape; calibration regime `self`). SELECTION: the FINAL memory at --iterations — the declared budget (ruling D4: 2000;
+the VAL feasibility gate: 300). Nothing here reads VAL or TEST.
+
+LIGHT, LOW PRIORITY: run it under `nice -n 15` (the IDS worker keeps priority); --threads rayon workers (default 2).
+Writes <out-dir>/ctrl147<arm>_s<N>.npz: meta (argv, base tag, config, history, learning curve), the thresholds, the
+connections, the output cells — what val_gate.py scores (and, later, the TEST scorer).
+"""
+import argparse, dataclasses as dc, json, os, sys, time
+
+os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")
+DATA = "/Users/lacg/wnn/logs/controller/ctrl147/data"
+
+
+def log(msg):
+	print(f"[ctrl147 {time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def cid(arm: str, seed: int) -> str:
+	return f"ctrl147{arm}_s{seed}"
+
+
+def parse(argv=None):
+	from wnn.control.reward_write_config import ARMS, RewardWriteConfig
+	d = RewardWriteConfig()
+	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+	ap.add_argument("--arm", choices=sorted(ARMS), required=True)
+	ap.add_argument("--seed", type=int, required=True)
+	ap.add_argument("--teacher", choices=["none"], default="none", help="CTRL-147: teacher-free (the only value)")
+	ap.add_argument("--iterations", type=int, required=True, help="the DECLARED budget (D4: 2000; VAL gate: 300)")
+	for name, typ in (("n_ics", int), ("threads", int), ("eval_every", int), ("eval_episodes", int), ("episode_s", float),
+	                  ("kappa", int), ("gamma", float)):
+		ap.add_argument("--" + name.replace("_", "-"), type=typ, default=getattr(d, name))
+	ap.add_argument("--out-dir", default=DATA)
+	ap.add_argument("--dry-run", action="store_true")
+	return ap.parse_args(argv)
+
+
+def config_of(o):
+	from wnn.control.reward_write_config import RewardWriteConfig
+	return RewardWriteConfig.for_arm(o.arm, iterations=o.iterations, n_ics=o.n_ics, threads=o.threads,
+	                                 eval_every=o.eval_every, eval_episodes=o.eval_episodes, episode_s=o.episode_s,
+	                                 kappa=o.kappa, gamma=o.gamma, seed=o.seed)
+
+
+def save(path: str, run, cfg, trainer, c, train_s: float) -> None:
+	import numpy as np
+	_, out = c.export_cells()
+	sc, oc = run.genome.to_connections()
+	meta = dict(cid=os.path.basename(path)[:-4], paired=run.tag, arm=run.arm, seed=run.seed, argv=run.argv,
+	            drop_auto=list(getattr(run.a, "_drop_auto", ()) or ()), constant=list(run.constant), config=dc.asdict(cfg),
+	            train_s=round(train_s, 1), history=trainer.history, curve=trainer.curve,
+	            selection=f"FINAL memory at the declared budget ({cfg.iterations} iterations; CTRL-110 rule)")
+	np.savez_compressed(path, meta=json.dumps(meta, default=float), thresholds=np.asarray(run.thresholds, dtype=np.float32),
+	                    state_conns=np.asarray(sc, dtype=np.int64), output_conns=np.asarray(oc, dtype=np.int64),
+	                    output_cells=np.asarray(out, dtype=np.int64).reshape(-1, 3))
+
+
+def train(o, log=log):
+	"""Set up, train, save. Returns (run, controller, trainer, path)."""
+	from wnn.control.reward_write_trainer import RewardWriteTrainer
+	from wnn.control.teacher_free_guard import TeacherFreeGuard
+	from wnn.control_bench.teacher_free import run_setup as S
+	cfg = config_of(o)
+	with TeacherFreeGuard() as guard:
+		run = S.setup(o.arm, o.seed, log=log)
+		c = S.build(run)
+		packed = S.train_evaluator(run).packed_train_config()
+		tr = RewardWriteTrainer(c, packed, cfg, log=log)
+		log(f"{cid(o.arm, o.seed)}: paired {run.tag} | {run.spec.memory_mode} + antagonist | "
+		    f"{run.spec.num_motors * run.spec.levels_per_motor} output neurons x {run.spec.output_bits_per_neuron} bits, sn 0 "
+		    f"(frozen base shape, fresh RF connections, seed {run.seeds.train}) | ladder: calibration regime self | "
+		    f"{cfg.iterations} it x {cfg.n_ics} ICs x 2 twins x {cfg.episode_s:g} s | eps {cfg.eps_start:g}->{cfg.eps_end:g} | "
+		    f"kappa {cfg.kappa} | gamma {cfg.gamma:g} | threads {cfg.threads} | teacher none")
+		if o.dry_run:
+			log("dry run: nothing trained")
+			return run, c, tr, None
+		t0 = time.time()
+		tr.train()
+		train_s = time.time() - t0
+		if guard.calls:
+			sys.exit(f"CTRL-147: teacher paths were called: {guard.calls}")
+	os.makedirs(o.out_dir, exist_ok=True)
+	path = os.path.join(o.out_dir, cid(o.arm, o.seed) + ".npz")
+	save(path, run, cfg, tr, c, train_s)
+	log(f"{cid(o.arm, o.seed)}: trained {train_s / 60:.1f} min ({train_s / cfg.iterations:.1f} s/it); "
+	    f"{len(c.export_cells()[1])} output cells -> {path}")
+	return run, c, tr, path
+
+
+def main():
+	train(parse())
+
+
+if __name__ == "__main__":
+	main()

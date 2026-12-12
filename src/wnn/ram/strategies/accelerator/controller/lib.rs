@@ -74,6 +74,9 @@ mod ref_preview; // CTRL-110 (ABI 84): the shared reference-PREVIEW block (N fut
 mod mlp_obs; // CTRL-110 (ABI 84): the MLP head's observation spec (feat | preview | vel | rot | uprev | anchor)
 mod track_fail; // CTRL-110 (ABI 84): the uniform TEST track-fail verdict (opt-in fail_out)
 mod ppo_env; // CTRL-110 Step 2 (ABI 84): the vectorised PPO environment (PpoEnvBatch) around the Rust rollout
+mod sf_reward; // CTRL-147 (ABI 91): SimpleFlight's code reward + THE RETURN RULE, shared (PPO env, scorers' sf_out, Metal twin, reward writes)
+mod reward_writes; // CTRL-147 (ABI 91): teacher-free paths — arm R reward-modulated writes, greedy eval, self-flown calibration, student-driven universe
+mod teacher_guard; // CTRL-147 (ABI 91): --teacher none — every teacher builder panics on TEACHER_NONE (never a silent PID)
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
 mod track_obs; // CTRL-101 Phase A §2 (ABI 78): the student's tracking-reference rows (ev, ar)
@@ -238,6 +241,12 @@ mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy e
 mod ctrl110_track_fail_tests; // CTRL-110 (ABI 84): TEST track-fail sink — flag-off, = D7 crash flags, hold
 #[cfg(all(test, target_os = "macos"))]
 mod ctrl146_metal_mission_tests; // CTRL-146 (ABI 90): FC_MISSION — replay = CPU record, trace = sink, measurement only, CPU/GPU mission parity
+#[cfg(test)]
+mod ctrl147_tests; // CTRL-147 (ABI 91): arm R write rule (both modes), zero advantage, toy bandit, thread invariance, explore decode, teacher guard
+#[cfg(test)]
+mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
+#[cfg(all(test, target_os = "macos"))]
+mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only, kernel half exact, CPU/GPU return parity
 #[cfg(test)]
 mod ctrl146_flag_off_pins; // CTRL-146 (ABI 90): shape kinds + mission record additive — warp pin, record = TrackEpisode, measurement only
 #[cfg(test)]
@@ -1010,7 +1019,16 @@ mod metal_controller;
 ///   score_classical_baseline, score_position_teacher and score_controllers_metal (the kernel traces the flight's
 ///   sink operands under FC_MISSION(14) and the host replays them through the same MissionRecord —
 ///   MissionRecord::replay_trace — so the record is one implementation; ctrl146_metal_mission_tests).
-pub const ABI_VERSION: u32 = 90;
+/// ABI 91 (11/12/2026, CTRL-147; default = ABI 90 bit-identical): the teacher-free groundwork + arm R.
+///   * opt-in `sf_out=` on score_controllers_cpu / score_controllers_metal (FC_SF_REWARD(15)): per controller
+///     [Σ SimpleFlight episode return, Σ decisions paid, episodes] under sf_reward.rs THE RETURN RULE —
+///     measurement only (ctrl147_sf_scorer_tests: rows bit-identical with/without, CPU/GPU parity);
+///   * TEACHER_NONE (255): every teacher builder panics on it (teacher_guard.rs) — never the old silent PID;
+///   * reward_write_iteration / reward_write_greedy_eval / sample_self_flown_features /
+///     record_student_addresses (reward_writes.rs): arm R's reward-modulated writes (QUAD nudge / BINARY
+///     overwrite, twin baseline), its greedy learning curve, calibration regime `self` (D2) and the
+///     student-driven address universe (arm G's groundwork).
+pub const ABI_VERSION: u32 = 91;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2066,6 +2084,11 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_class::<controller::WnnController>()?;
 	m.add_class::<ctbr::CtbrSpec>()?; // ABI 38: the cascade contract
 	m.add_class::<ppo_env::PpoEnvBatch>()?; // CTRL-110 Step 2 (ABI 84): the vectorised PPO env
+	// CTRL-147 (ABI 91): the teacher-free paths (reward_writes.rs).
+	m.add_function(wrap_pyfunction!(reward_writes::reward_write_iteration, m)?)?;
+	m.add_function(wrap_pyfunction!(reward_writes::reward_write_greedy_eval, m)?)?;
+	m.add_function(wrap_pyfunction!(reward_writes::sample_self_flown_features, m)?)?;
+	m.add_function(wrap_pyfunction!(reward_writes::record_student_addresses, m)?)?;
 	m.add_class::<genome_cells::GenomeCells>()?;
 	m.add_class::<controller::AttitudePidRs>()?;
 	// L1: plant control-effectiveness b, the d̂ observer's one plant constant.
