@@ -34,8 +34,8 @@ mod tests
 	fn matches_the_worker_rule_on_the_shared_cases()
 	{
 		let raw = include_str!("../../../src/wnn/ram/experiments/flow_dir_name_cases.json");
-		let doc: serde_json::Value = serde_json::from_str(raw).expect("cases json");
-		let cases = doc["cases"].as_array().expect("cases array");
+		let doc: crate::yaml::Value = crate::yaml::from_text(raw).expect("cases document");
+		let cases = doc["cases"].as_sequence().expect("cases array");
 		assert!(!cases.is_empty());
 		for case in cases
 		{

@@ -75,9 +75,9 @@ pub(crate) async fn handle_socket(mut socket: axum::extract::ws::WebSocket, stat
 	// Initial snapshot for this client (one query per connect); live updates
 	// come from the shared snapshot poller via the broadcast channel.
 	let snapshot = build_snapshot(&state.db).await;
-	if let Ok(json) = serde_json::to_string(&WsMessage::Snapshot(snapshot))
+	if let Ok(text) = crate::yaml::to_text(&WsMessage::Snapshot(snapshot))
 	{
-		if socket.send(Message::Text(json.into())).await.is_err()
+		if socket.send(Message::Text(text.into())).await.is_err()
 		{
 			return;
 		}
@@ -91,7 +91,7 @@ pub(crate) async fn handle_socket(mut socket: axum::extract::ws::WebSocket, stat
 		{
 			Ok(msg) =>
 			{
-				let json_result = match &msg
+				let frame = match &msg
 				{
 					WsMessage::Snapshot(_)
 					| WsMessage::IterationCompleted(_)
@@ -101,12 +101,12 @@ pub(crate) async fn handle_socket(mut socket: axum::extract::ws::WebSocket, stat
 					| WsMessage::FlowFailed { .. }
 					| WsMessage::FlowCancelled(_)
 					| WsMessage::GatingRunCreated(_)
-					| WsMessage::GatingRunUpdated(_) => serde_json::to_string(&msg),
+					| WsMessage::GatingRunUpdated(_) => crate::yaml::to_text(&msg),
 					_ => continue, // Skip other messages
 				};
-				if let Ok(json) = json_result
+				if let Ok(text) = frame
 				{
-					if socket.send(Message::Text(json.into())).await.is_err()
+					if socket.send(Message::Text(text.into())).await.is_err()
 					{
 						return;
 					}

@@ -19,6 +19,7 @@ mod flows;
 mod gating;
 mod iterations;
 mod migrations;
+pub mod yaml_migration;
 mod parse;
 mod schema;
 mod test_summaries;

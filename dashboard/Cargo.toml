@@ -6,19 +6,22 @@ authors = ["lacg"]
 description = "Real-time dashboard for WNN architecture search experiments"
 
 [dependencies]
-# Web framework
-axum = { version = "0.7", features = ["ws"] }
+# Web framework. default-features off drops axum's `json` feature: the dashboard has no JSON
+# extractor/response at all (WNN-13, NO JSON — YAML ONLY); `crate::yaml::Yaml` is the body type.
+axum = { version = "0.7", default-features = false, features = ["ws", "http1", "tokio", "query", "matched-path", "original-uri", "tower-log", "tracing", "form"] }
 axum-server = { version = "0.7", features = ["tls-rustls"] }
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
 tower-http = { version = "0.5", features = ["cors", "fs"] }
 
-# Database
-sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite"] }
+# Database. default-features off drops sqlx's `json` feature (no serde_json in the graph).
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
 
-# Serialization
+# Serialization. YAML for wire bodies, WebSocket frames and the document columns (WNN-13).
+# serde_norway = the maintained serde_yaml fork (same Value/Mapping API); floats are written
+# shortest-round-trip (ryu) and parsed exactly, so cached test-summary metadata round-trips bit-exact.
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }  # cached test-summary metadata must round-trip bit-exact
+serde_norway = "=0.9.42"
 
 # Timestamps
 chrono = { version = "0.4", features = ["serde"] }

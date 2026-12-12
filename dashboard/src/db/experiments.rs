@@ -196,7 +196,7 @@ pub async fn create_experiment(
 	pool: &DbPool,
 	name: &str,
 	flow_id: Option<i64>,
-	config: &serde_json::Value,
+	config: &crate::yaml::Value,
 ) -> Result<i64>
 {
 	let now = Utc::now().to_rfc3339();
@@ -216,7 +216,13 @@ pub async fn create_experiment(
 		.get("fitness_weight_acc")
 		.and_then(|v| v.as_f64())
 		.unwrap_or(1.0);
-	let tier_config = config.get("tier_config").map(|v| v.to_string());
+	// tier_config is a spec string ("100,15,20;rest,5,8"); stored verbatim. A non-string value
+	// (never sent today) is stored as its YAML text.
+	let tier_config = config.get("tier_config").map(|v| match v.as_str()
+	{
+		Some(s) => s.to_string(),
+		None => crate::yaml::to_text(v).unwrap_or_default().trim_end().to_string(),
+	});
 	let context_size = config
 		.get("context_size")
 		.and_then(|v| v.as_i64())
@@ -264,7 +270,7 @@ pub async fn create_pending_experiment<'e, E>(
 	phase_type: Option<&str>,
 	max_iterations: Option<i32>,
 	flow_config: &crate::models::FlowConfig,
-	exp_params: Option<&std::collections::HashMap<String, serde_json::Value>>,
+	exp_params: Option<&std::collections::HashMap<String, crate::yaml::Value>>,
 ) -> Result<i64>
 where
 	E: sqlx::SqliteExecutor<'e>,
@@ -311,7 +317,7 @@ where
 
 	let params_json = exp_params
 		.filter(|p| !p.is_empty())
-		.map(|p| serde_json::to_string(p).unwrap_or_default());
+		.map(|p| crate::yaml::to_text(p).unwrap_or_default());
 
 	let result = sqlx::query(
 		r#"INSERT INTO experiments (
@@ -582,7 +588,7 @@ fn row_to_experiment(row: &sqlx::sqlite::SqliteRow) -> Result<Experiment>
 		.try_get::<Option<String>, _>("gating_results")
 		.ok()
 		.flatten()
-		.and_then(|s| serde_json::from_str(&s).ok());
+		.and_then(|s| crate::yaml::from_text(&s).ok());
 
 	let architecture_type: ArchitectureType = row
 		.try_get::<Option<String>, _>("architecture_type")
@@ -635,11 +641,11 @@ fn row_to_experiment(row: &sqlx::sqlite::SqliteRow) -> Result<Experiment>
 			.try_get::<Option<String>, _>("params_json")
 			.ok()
 			.flatten()
-			.and_then(|s| serde_json::from_str(&s).ok()),
+			.and_then(|s| crate::yaml::from_text(&s).ok()),
 		extra_metrics: row
 			.try_get::<Option<String>, _>("extra_metrics_json")
 			.ok()
 			.flatten()
-			.and_then(|s| serde_json::from_str(&s).ok()),
+			.and_then(|s| crate::yaml::from_text(&s).ok()),
 	})
 }

@@ -16,7 +16,7 @@ pub(crate) async fn stop_flow(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Flow not found"})),
+				Yaml(crate::yaml!({"error": "Flow not found"})),
 			)
 				.into_response();
 		}
@@ -24,7 +24,7 @@ pub(crate) async fn stop_flow(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -35,7 +35,7 @@ pub(crate) async fn stop_flow(
 	{
 		return (
 			StatusCode::BAD_REQUEST,
-			Json(serde_json::json!({"error": "Flow is not running or queued"})),
+			Yaml(crate::yaml!({"error": "Flow is not running or queued"})),
 		)
 			.into_response();
 	}
@@ -45,7 +45,7 @@ pub(crate) async fn stop_flow(
 	{
 		return (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response();
 	}
@@ -58,12 +58,12 @@ pub(crate) async fn stop_flow(
 			let _ = state
 				.ws_tx
 				.send(WsMessage::FlowCancelled(updated_flow.clone()));
-			(StatusCode::OK, Json(updated_flow)).into_response()
+			(StatusCode::OK, Yaml(updated_flow)).into_response()
 		}
-		Ok(None) => (StatusCode::OK, Json(serde_json::json!({"stopped": true}))).into_response(),
+		Ok(None) => (StatusCode::OK, Yaml(crate::yaml!({"stopped": true}))).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -82,7 +82,7 @@ pub struct RestartFlowRequest
 pub(crate) async fn restart_flow(
 	State(state): State<Arc<AppState>>,
 	Path(id): Path<i64>,
-	Json(req): Json<RestartFlowRequest>,
+	Yaml(req): Yaml<RestartFlowRequest>,
 ) -> impl IntoResponse
 {
 	// Get the flow
@@ -93,7 +93,7 @@ pub(crate) async fn restart_flow(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Flow not found"})),
+				Yaml(crate::yaml!({"error": "Flow not found"})),
 			)
 				.into_response();
 		}
@@ -101,7 +101,7 @@ pub(crate) async fn restart_flow(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -114,7 +114,7 @@ pub(crate) async fn restart_flow(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": format!("Failed to stop flow: {}", e)})),
+				Yaml(crate::yaml!({"error": format!("Failed to stop flow: {}", e)})),
 			)
 				.into_response();
 		}
@@ -176,10 +176,10 @@ pub(crate) async fn restart_flow(
 			// FlowConfig has params: HashMap<String, Value>
 			current_flow.config.params.insert(
 				"start_from_experiment".to_string(),
-				serde_json::json!(start_idx),
+				crate::yaml!(start_idx),
 			);
-			// Serialize FlowConfig to serde_json::Value for update
-			if let Ok(config_json) = serde_json::to_value(&current_flow.config)
+			// Serialize FlowConfig to crate::yaml::Value for update
+			if let Ok(config_json) = serde_norway::to_value(&current_flow.config)
 			{
 				let _ = crate::db::queries::update_flow(
 					&state.db,
@@ -206,16 +206,16 @@ pub(crate) async fn restart_flow(
 				let _ = state
 					.ws_tx
 					.send(WsMessage::FlowQueued(updated_flow.clone()));
-				(StatusCode::OK, Json(updated_flow)).into_response()
+				(StatusCode::OK, Yaml(updated_flow)).into_response()
 			}
 			else
 			{
-				(StatusCode::OK, Json(serde_json::json!({"restarted": true}))).into_response()
+				(StatusCode::OK, Yaml(crate::yaml!({"restarted": true}))).into_response()
 			}
 		}
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -252,7 +252,7 @@ pub(crate) async fn pause_flow(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Flow not found"})),
+				Yaml(crate::yaml!({"error": "Flow not found"})),
 			)
 				.into_response();
 		}
@@ -260,7 +260,7 @@ pub(crate) async fn pause_flow(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -273,8 +273,8 @@ pub(crate) async fn pause_flow(
 	{
 		return (
 			StatusCode::BAD_REQUEST,
-			Json(
-				serde_json::json!({"error": format!("Flow is not running/queued (status={:?})", flow.status)}),
+			Yaml(
+				crate::yaml!({"error": format!("Flow is not running/queued (status={:?})", flow.status)}),
 			),
 		)
 			.into_response();
@@ -295,14 +295,14 @@ pub(crate) async fn pause_flow(
 	{
 		return (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response();
 	}
 
 	(
 		StatusCode::OK,
-		Json(serde_json::json!({
+		Yaml(crate::yaml!({
 				"id": id,
 				"pause_requested": true,
 				// Tells the caller whether the flow is ALREADY gated or merely
@@ -331,7 +331,7 @@ pub(crate) async fn resume_flow(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Flow not found"})),
+				Yaml(crate::yaml!({"error": "Flow not found"})),
 			)
 				.into_response();
 		}
@@ -339,7 +339,7 @@ pub(crate) async fn resume_flow(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -350,7 +350,7 @@ pub(crate) async fn resume_flow(
 	{
 		return (
 			StatusCode::BAD_REQUEST,
-			Json(serde_json::json!({"error": format!("Flow is not paused (status={:?})", flow.status)})),
+			Yaml(crate::yaml!({"error": format!("Flow is not paused (status={:?})", flow.status)})),
 		)
 			.into_response();
 	}
@@ -363,7 +363,7 @@ pub(crate) async fn resume_flow(
 	{
 		return (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response();
 	}
@@ -374,13 +374,13 @@ pub(crate) async fn resume_flow(
 		let _ = state
 			.ws_tx
 			.send(WsMessage::FlowQueued(updated_flow.clone()));
-		(StatusCode::OK, Json(updated_flow)).into_response()
+		(StatusCode::OK, Yaml(updated_flow)).into_response()
 	}
 	else
 	{
 		(
 			StatusCode::OK,
-			Json(serde_json::json!({
+			Yaml(crate::yaml!({
 					"id": id,
 					"status": "queued",
 					"pause_requested": false,
@@ -400,20 +400,20 @@ pub struct UpdateFlowPidRequest
 pub(crate) async fn update_flow_pid(
 	State(state): State<Arc<AppState>>,
 	Path(id): Path<i64>,
-	Json(req): Json<UpdateFlowPidRequest>,
+	Yaml(req): Yaml<UpdateFlowPidRequest>,
 ) -> impl IntoResponse
 {
 	match crate::db::queries::update_flow_pid(&state.db, id, req.pid).await
 	{
-		Ok(true) => (StatusCode::OK, Json(serde_json::json!({"success": true}))).into_response(),
+		Ok(true) => (StatusCode::OK, Yaml(crate::yaml!({"success": true}))).into_response(),
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Flow not found"})),
+			Yaml(crate::yaml!({"error": "Flow not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -427,15 +427,15 @@ pub(crate) async fn update_flow_heartbeat(
 {
 	match crate::db::queries::update_flow_heartbeat(&state.db, id).await
 	{
-		Ok(true) => (StatusCode::OK, Json(serde_json::json!({"success": true}))).into_response(),
+		Ok(true) => (StatusCode::OK, Yaml(crate::yaml!({"success": true}))).into_response(),
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Flow not found"})),
+			Yaml(crate::yaml!({"error": "Flow not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}

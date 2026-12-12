@@ -24,10 +24,10 @@ pub(crate) async fn list_flows(
 
 	match crate::db::queries::list_flows(&state.db, query.status.as_deref(), limit, offset).await
 	{
-		Ok(flows) => (StatusCode::OK, Json(flows)).into_response(),
+		Ok(flows) => (StatusCode::OK, Yaml(flows)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -59,14 +59,14 @@ pub struct CreateFlowRequest
 
 pub(crate) async fn create_flow(
 	State(state): State<Arc<AppState>>,
-	Json(req): Json<CreateFlowRequest>,
+	Yaml(req): Yaml<CreateFlowRequest>,
 ) -> impl IntoResponse
 {
 	if req.name.trim().is_empty()
 	{
 		return (
 			StatusCode::BAD_REQUEST,
-			Json(serde_json::json!({"error": "Flow name must not be empty"})),
+			Yaml(crate::yaml!({"error": "Flow name must not be empty"})),
 		)
 			.into_response();
 	}
@@ -74,7 +74,7 @@ pub(crate) async fn create_flow(
 	{
 		return (
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({
+            Yaml(crate::yaml!({
                 "error": "Flow has no experiments — the worker would mark it completed instantly with zero work (Rule 2). \
                           Pass experiments at top level (NOT nested inside config), or set allow_empty_experiments=true."
             })),
@@ -95,13 +95,13 @@ pub(crate) async fn create_flow(
 			// Fetch the created flow to return it
 			match crate::db::queries::get_flow(&state.db, id).await
 			{
-				Ok(Some(flow)) => (StatusCode::CREATED, Json(flow)).into_response(),
-				_ => (StatusCode::CREATED, Json(serde_json::json!({"id": id}))).into_response(),
+				Ok(Some(flow)) => (StatusCode::CREATED, Yaml(flow)).into_response(),
+				_ => (StatusCode::CREATED, Yaml(crate::yaml!({"id": id}))).into_response(),
 			}
 		}
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -114,15 +114,15 @@ pub(crate) async fn get_flow(
 {
 	match crate::db::queries::get_flow(&state.db, id).await
 	{
-		Ok(Some(flow)) => (StatusCode::OK, Json(flow)).into_response(),
+		Ok(Some(flow)) => (StatusCode::OK, Yaml(flow)).into_response(),
 		Ok(None) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Flow not found"})),
+			Yaml(crate::yaml!({"error": "Flow not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -134,7 +134,7 @@ pub struct UpdateFlowRequest
 	pub name: Option<String>,
 	pub description: Option<String>,
 	pub status: Option<FlowStatus>,
-	pub config: Option<serde_json::Value>,
+	pub config: Option<crate::yaml::Value>,
 	pub seed_checkpoint_id: Option<Option<i64>>, // None = don't update, Some(None) = clear, Some(Some(id)) = set
 	pub status_message: Option<String>,
 }
@@ -142,7 +142,7 @@ pub struct UpdateFlowRequest
 pub(crate) async fn update_flow(
 	State(state): State<Arc<AppState>>,
 	Path(id): Path<i64>,
-	Json(req): Json<UpdateFlowRequest>,
+	Yaml(req): Yaml<UpdateFlowRequest>,
 ) -> impl IntoResponse
 {
 	let status_str = req.status.as_ref().map(|s| match s
@@ -199,15 +199,15 @@ pub(crate) async fn update_flow(
 							{}
 						}
 					}
-					(StatusCode::OK, Json(flow)).into_response()
+					(StatusCode::OK, Yaml(flow)).into_response()
 				}
-				_ => (StatusCode::OK, Json(serde_json::json!({"updated": true}))).into_response(),
+				_ => (StatusCode::OK, Yaml(crate::yaml!({"updated": true}))).into_response(),
 			}
 		}
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(
-				serde_json::json!({"error": "Flow not found (or a concurrent status change won the race)"}),
+			Yaml(
+				crate::yaml!({"error": "Flow not found (or a concurrent status change won the race)"}),
 			),
 		)
 			.into_response(),
@@ -223,7 +223,7 @@ pub(crate) async fn update_flow(
 			{
 				StatusCode::INTERNAL_SERVER_ERROR
 			};
-			(code, Json(serde_json::json!({"error": msg}))).into_response()
+			(code, Yaml(crate::yaml!({"error": msg}))).into_response()
 		}
 	}
 }
@@ -238,12 +238,12 @@ pub(crate) async fn delete_flow(
 		Ok(true) => StatusCode::NO_CONTENT.into_response(),
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Flow not found"})),
+			Yaml(crate::yaml!({"error": "Flow not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -256,10 +256,10 @@ pub(crate) async fn list_flow_experiments(
 {
 	match crate::db::queries::list_flow_experiments(&state.db, flow_id).await
 	{
-		Ok(experiments) => (StatusCode::OK, Json(experiments)).into_response(),
+		Ok(experiments) => (StatusCode::OK, Yaml(experiments)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -276,7 +276,7 @@ pub struct LinkExperimentRequest
 pub(crate) async fn link_experiment_to_flow(
 	State(state): State<Arc<AppState>>,
 	Path(flow_id): Path<i64>,
-	Json(req): Json<LinkExperimentRequest>,
+	Yaml(req): Yaml<LinkExperimentRequest>,
 ) -> impl IntoResponse
 {
 	match crate::db::queries::link_experiment_to_flow(
@@ -287,15 +287,15 @@ pub(crate) async fn link_experiment_to_flow(
 	)
 	.await
 	{
-		Ok(true) => (StatusCode::OK, Json(serde_json::json!({"linked": true}))).into_response(),
+		Ok(true) => (StatusCode::OK, Yaml(crate::yaml!({"linked": true}))).into_response(),
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Experiment not found"})),
+			Yaml(crate::yaml!({"error": "Experiment not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -314,7 +314,7 @@ pub struct AddExperimentRequest
 pub(crate) async fn add_experiment_to_flow(
 	State(state): State<Arc<AppState>>,
 	Path(flow_id): Path<i64>,
-	Json(req): Json<AddExperimentRequest>,
+	Yaml(req): Yaml<AddExperimentRequest>,
 ) -> impl IntoResponse
 {
 	// Verify flow exists
@@ -325,7 +325,7 @@ pub(crate) async fn add_experiment_to_flow(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Flow not found"})),
+				Yaml(crate::yaml!({"error": "Flow not found"})),
 			)
 				.into_response();
 		}
@@ -333,7 +333,7 @@ pub(crate) async fn add_experiment_to_flow(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -344,7 +344,7 @@ pub(crate) async fn add_experiment_to_flow(
 	{
 		return (
 			StatusCode::BAD_REQUEST,
-			Json(serde_json::json!({"error": "Cannot add experiments to a running flow"})),
+			Yaml(crate::yaml!({"error": "Cannot add experiments to a running flow"})),
 		)
 			.into_response();
 	}
@@ -357,7 +357,7 @@ pub(crate) async fn add_experiment_to_flow(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -475,13 +475,13 @@ pub(crate) async fn add_experiment_to_flow(
 			// Fetch the created experiment
 			match crate::db::queries::get_experiment(&state.db, id).await
 			{
-				Ok(Some(exp)) => (StatusCode::CREATED, Json(exp)).into_response(),
-				_ => (StatusCode::CREATED, Json(serde_json::json!({"id": id}))).into_response(),
+				Ok(Some(exp)) => (StatusCode::CREATED, Yaml(exp)).into_response(),
+				_ => (StatusCode::CREATED, Yaml(crate::yaml!({"id": id}))).into_response(),
 			}
 		}
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -497,7 +497,7 @@ pub struct ReorderExperimentsRequest
 pub(crate) async fn reorder_flow_experiments(
 	State(state): State<Arc<AppState>>,
 	Path(flow_id): Path<i64>,
-	Json(req): Json<ReorderExperimentsRequest>,
+	Yaml(req): Yaml<ReorderExperimentsRequest>,
 ) -> impl IntoResponse
 {
 	// Verify flow exists and is not running
@@ -508,7 +508,7 @@ pub(crate) async fn reorder_flow_experiments(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Flow not found"})),
+				Yaml(crate::yaml!({"error": "Flow not found"})),
 			)
 				.into_response();
 		}
@@ -516,7 +516,7 @@ pub(crate) async fn reorder_flow_experiments(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -526,7 +526,7 @@ pub(crate) async fn reorder_flow_experiments(
 	{
 		return (
 			StatusCode::BAD_REQUEST,
-			Json(serde_json::json!({"error": "Cannot reorder experiments while flow is running"})),
+			Yaml(crate::yaml!({"error": "Cannot reorder experiments while flow is running"})),
 		)
 			.into_response();
 	}
@@ -538,22 +538,22 @@ pub(crate) async fn reorder_flow_experiments(
 			// Return updated experiment list
 			match crate::db::queries::list_flow_experiments(&state.db, flow_id).await
 			{
-				Ok(experiments) => (StatusCode::OK, Json(experiments)).into_response(),
+				Ok(experiments) => (StatusCode::OK, Yaml(experiments)).into_response(),
 				Err(e) => (
 					StatusCode::INTERNAL_SERVER_ERROR,
-					Json(serde_json::json!({"error": e.to_string()})),
+					Yaml(crate::yaml!({"error": e.to_string()})),
 				)
 					.into_response(),
 			}
 		}
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Flow not found"})),
+			Yaml(crate::yaml!({"error": "Flow not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::BAD_REQUEST,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -582,35 +582,42 @@ mod graft_phase_tests
 
 	/// docs/ids_focused_graft_phase_design.md §6 body, with `experiments` at
 	/// the TOP level (nested inside `config` it is rejected — Rule 2 guard).
-	fn section6_body() -> serde_json::Value
+	fn section6_body() -> crate::yaml::Value
 	{
-		serde_json::json!({
-			"name": "unswr E + graft search S{80..160/8}x{0,16,32,64,100} T{80}x{0,32,64} one_se s1",
-			"config": {
-				"params": {
-					"architecture_type": "ids", "ids_dataset": "unsw-nb15", "ids_split": "random_3way", "seed": 20421,
-					"ids_graft_strata_map": "strata_v1", "ids_graft_strata": ["S", "T"],
-					"ids_graft_widths": [[80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160], [80]],
-					"ids_graft_qs": [[0, 16, 32, 64, 100], [0, 32, 64]],
-					"ids_graft_search": "grid", "ids_graft_select": "one_se",
-					"ids_graft_anchor_bits": 2, "ids_graft_fpr_margin": 0.00033, "ids_graft_pool": "focused"
-				}
-			},
-			"experiments": [
-				{"name": "Grid Search (neurons x bits)", "phase_type": "grid_search", "experiment_type": "grid_search"},
-				{"name": "GA Neurons", "phase_type": "ga_neurons", "experiment_type": "ga"},
-				{"name": "Focused Graft (K-fold search)", "phase_type": "graft", "experiment_type": "graft"}
-			]
-		})
+		crate::yaml::from_text(
+			r#"
+name: unswr E + graft search S{80..160/8}x{0,16,32,64,100} T{80}x{0,32,64} one_se s1
+config:
+  params:
+    architecture_type: ids
+    ids_dataset: unsw-nb15
+    ids_split: random_3way
+    seed: 20421
+    ids_graft_strata_map: strata_v1
+    ids_graft_strata: [S, T]
+    ids_graft_widths: [[80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160], [80]]
+    ids_graft_qs: [[0, 16, 32, 64, 100], [0, 32, 64]]
+    ids_graft_search: grid
+    ids_graft_select: one_se
+    ids_graft_anchor_bits: 2
+    ids_graft_fpr_margin: 0.00033
+    ids_graft_pool: focused
+experiments:
+  - {name: Grid Search (neurons x bits), phase_type: grid_search, experiment_type: grid_search}
+  - {name: GA Neurons, phase_type: ga_neurons, experiment_type: ga}
+  - {name: Focused Graft (K-fold search), phase_type: graft, experiment_type: graft}
+"#,
+		)
+		.expect("section6 YAML body")
 	}
 
-	async fn post_flow(state: &Arc<AppState>, body: serde_json::Value) -> i64
+	async fn post_flow(state: &Arc<AppState>, body: crate::yaml::Value) -> i64
 	{
-		let req: CreateFlowRequest = serde_json::from_value(body).expect("CreateFlowRequest");
-		let resp = create_flow(State(state.clone()), Json(req)).await.into_response();
+		let req: CreateFlowRequest = serde_norway::from_value(body).expect("CreateFlowRequest");
+		let resp = create_flow(State(state.clone()), Yaml(req)).await.into_response();
 		assert_eq!(resp.status(), StatusCode::CREATED);
 		let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-		let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+		let v: crate::yaml::Value = crate::yaml::from_text(std::str::from_utf8(&bytes).unwrap()).unwrap();
 		v["id"].as_i64().expect("flow id")
 	}
 
@@ -638,7 +645,7 @@ mod graft_phase_tests
 	{
 		let state = test_state("derive").await;
 		let mut body = section6_body();
-		body["experiments"][2].as_object_mut().unwrap().remove("phase_type");
+		body["experiments"][2].as_mapping_mut().unwrap().remove("phase_type");
 		let id = post_flow(&state, body).await;
 		let exps = crate::db::queries::list_flow_experiments(&state.db, id).await.unwrap();
 		assert_eq!(exps[2].phase_type.as_deref(), Some("graft"));
@@ -651,12 +658,16 @@ mod graft_phase_tests
 	async fn ensemble_experiment_type_derives_phase_type()
 	{
 		let state = test_state("ensemble").await;
-		let body = serde_json::json!({
-			"name": "IDS90 ensemble GW r20421-25 k5",
-			"config": {"params": {"architecture_type": "ids", "seed": 20421,
-				"ensemble_member_flows": [7669, 7670, 7671, 7672, 7673], "ensemble_combine": "mean_score"}},
-			"experiments": [{"name": "Ensemble (fixed rule)", "experiment_type": "ensemble"}]
-		});
+		let body: crate::yaml::Value = crate::yaml::from_text(
+			r#"
+name: IDS90 ensemble GW r20421-25 k5
+config:
+  params: {architecture_type: ids, seed: 20421, ensemble_member_flows: [7669, 7670, 7671, 7672, 7673], ensemble_combine: mean_score}
+experiments:
+  - {name: Ensemble (fixed rule), experiment_type: ensemble}
+"#,
+		)
+		.expect("ensemble YAML body");
 		let id = post_flow(&state, body).await;
 		let exps = crate::db::queries::list_flow_experiments(&state.db, id).await.unwrap();
 		assert_eq!(exps.len(), 1);
@@ -674,7 +685,7 @@ mod graft_phase_tests
 		let id = post_flow(&state, section6_body()).await;
 		let flow = crate::db::queries::get_flow(&state.db, id).await.unwrap().unwrap();
 		let exps = crate::db::queries::list_flow_experiments(&state.db, id).await.unwrap();
-		let specs: Vec<serde_json::Value> = exps
+		let specs: Vec<crate::yaml::Value> = exps
 			.iter()
 			.map(|e|
 			{
@@ -685,18 +696,18 @@ mod graft_phase_tests
 					p if p.starts_with("ts") => "ts".to_string(),
 					_ => "ga".to_string(),
 				};
-				let mut params = serde_json::json!({"population_size": 50, "neighbors_per_iter": 50});
+				let mut params = crate::yaml!({"population_size": 50, "neighbors_per_iter": 50});
 				if et == "ga"
 				{
-					params["generations"] = serde_json::json!(250);
+					params["generations"] = crate::yaml!(250);
 				}
-				serde_json::json!({
+				crate::yaml!({
 					"name": e.name, "experiment_type": et, "phase_type": pt,
 					"optimize_neurons": pt.contains("neurons"), "params": params,
 				})
 			})
 			.collect();
-		let dup = serde_json::json!({
+		let dup = crate::yaml!({
 			"name": format!("{} (copy)", flow.name),
 			"config": flow.config,
 			"experiments": specs,

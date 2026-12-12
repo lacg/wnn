@@ -42,9 +42,9 @@ fn row_to_gating_run(row: &sqlx::sqlite::SqliteRow) -> Result<GatingRun>
 		id: row.try_get("id")?,
 		experiment_id: row.try_get("experiment_id")?,
 		status: str_to_gating_status(&status_str),
-		config: config_json.and_then(|s| serde_json::from_str(&s).ok()),
+		config: config_json.and_then(|s| crate::yaml::from_text(&s).ok()),
 		genomes_tested: row.try_get("genomes_tested")?,
-		results: results_json.and_then(|s| serde_json::from_str(&s).ok()),
+		results: results_json.and_then(|s| crate::yaml::from_text(&s).ok()),
 		error: row.try_get("error")?,
 		created_at: DateTime::parse_from_rfc3339(&created_at_str)
 			.map(|dt| dt.with_timezone(&Utc))
@@ -70,7 +70,7 @@ pub async fn create_gating_run(
 ) -> Result<i64>
 {
 	let now = Utc::now().to_rfc3339();
-	let config_json = config.map(|c| serde_json::to_string(c).unwrap_or_default());
+	let config_json = config.map(|c| crate::yaml::to_text(c).unwrap_or_default());
 
 	let result = sqlx::query(
 		r#"INSERT INTO gating_runs (experiment_id, status, config_json, created_at)
@@ -206,7 +206,7 @@ pub async fn update_gating_run_results(
 ) -> Result<Option<GatingRun>>
 {
 	let now = Utc::now().to_rfc3339();
-	let results_json = serde_json::to_string(results)?;
+	let results_json = crate::yaml::to_text(results)?;
 	let status = if error.is_some()
 	{
 		"failed"
@@ -242,7 +242,7 @@ pub async fn update_gating_run_results(
 		results: results.to_vec(),
 		error: error.map(|s| s.to_string()),
 	};
-	let exp_results_json = serde_json::to_string(&gating_results)?;
+	let exp_results_json = crate::yaml::to_text(&gating_results)?;
 
 	let _ = sqlx::query(
         "UPDATE experiments SET gating_status = ?, gating_results = ? WHERE id = (SELECT experiment_id FROM gating_runs WHERE id = ?)"

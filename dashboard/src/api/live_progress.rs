@@ -9,7 +9,7 @@ use super::*;
 pub(crate) async fn post_live_progress(
 	State(state): State<Arc<AppState>>,
 	Path(id): Path<i64>,
-	Json(data): Json<serde_json::Value>,
+	Yaml(data): Yaml<crate::yaml::Value>,
 ) -> impl IntoResponse
 {
 	let mut map = state.live_progress.lock().unwrap();
@@ -33,7 +33,7 @@ pub(crate) async fn get_live_progress(
 	{
 		Some(entry) if entry.updated_at.elapsed() < std::time::Duration::from_secs(300) =>
 		{
-			(StatusCode::OK, Json(entry.data.clone())).into_response()
+			(StatusCode::OK, Yaml(entry.data.clone())).into_response()
 		}
 		_ => StatusCode::NOT_FOUND.into_response(),
 	}

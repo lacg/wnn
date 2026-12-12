@@ -89,7 +89,7 @@ impl<'a> CacheScope<'a>
 }
 
 type CachedTestSummary =
-	(f64, f64, Option<f64>, Option<f64>, Option<serde_json::Value>, Option<TestFootprint>);
+	(f64, f64, Option<f64>, Option<f64>, Option<crate::yaml::Value>, Option<TestFootprint>);
 
 /// Check if a genome has already been tested UNDER THE SAME SCOPE.
 /// Returns the cached CE, accuracy, f1_macro, fpr, threshold_metadata and footprint if found.
@@ -127,7 +127,7 @@ pub async fn get_cached_test_summary(
 fn cached_test_summary_from_row(r: &sqlx::sqlite::SqliteRow) -> CachedTestSummary
 {
 	let tm_str: Option<String> = r.get("threshold_metadata");
-	let tm = tm_str.and_then(|s| serde_json::from_str(&s).ok());
+	let tm = tm_str.and_then(|s| crate::yaml::from_text(&s).ok());
 	(r.get("ce"), r.get("accuracy"), r.get("f1_macro"), r.get("fpr"), tm, footprint_from_row(r))
 }
 
@@ -209,7 +209,7 @@ fn row_to_test_summary(row: &sqlx::sqlite::SqliteRow) -> Result<TestSummary>
 	let test_point_str: String = row.get("test_point");
 	let genome_type_str: String = row.get("genome_type");
 	let threshold_metadata_str: Option<String> = row.get("threshold_metadata");
-	let threshold_metadata = threshold_metadata_str.and_then(|s| serde_json::from_str(&s).ok());
+	let threshold_metadata = threshold_metadata_str.and_then(|s| crate::yaml::from_text(&s).ok());
 
 	Ok(TestSummary {
 		id: row.get("id"),
@@ -295,8 +295,8 @@ pub async fn upsert_combined_test_summary(
 ) -> Result<i64>
 {
 	let now = Utc::now().to_rfc3339();
-	let per_stage_ce_json = per_stage_ce.map(|v| serde_json::to_string(v).unwrap_or_default());
-	let per_stage_acc_json = per_stage_acc.map(|v| serde_json::to_string(v).unwrap_or_default());
+	let per_stage_ce_json = per_stage_ce.map(|v| crate::yaml::to_text(v).unwrap_or_default());
+	let per_stage_acc_json = per_stage_acc.map(|v| crate::yaml::to_text(v).unwrap_or_default());
 
 	let result = sqlx::query(
         r#"INSERT INTO combined_test_summaries
@@ -329,10 +329,10 @@ fn row_to_combined_test_summary(row: &sqlx::sqlite::SqliteRow) -> Result<Combine
 	let genome_type_str: String = row.get("genome_type");
 	let per_stage_ce_json: Option<String> = row.get("per_stage_ce_json");
 	let per_stage_ce =
-		per_stage_ce_json.and_then(|json| serde_json::from_str::<Vec<f64>>(&json).ok());
+		per_stage_ce_json.and_then(|json| crate::yaml::from_text::<Vec<f64>>(&json).ok());
 	let per_stage_acc_json: Option<String> = row.get("per_stage_acc_json");
 	let per_stage_acc =
-		per_stage_acc_json.and_then(|json| serde_json::from_str::<Vec<f64>>(&json).ok());
+		per_stage_acc_json.and_then(|json| crate::yaml::from_text::<Vec<f64>>(&json).ok());
 
 	let unigram_lambda: Option<f64> = row.try_get("unigram_lambda").unwrap_or(None);
 
@@ -362,8 +362,8 @@ mod cache_scope_tests
 
 	fn fixture_key(name: &str) -> String
 	{
-		let v: serde_json::Value = serde_json::from_str(FIXTURE).expect("fixture json");
-		let cases = v["cases"].as_array().expect("cases").clone();
+		let v: crate::yaml::Value = crate::yaml::from_text(FIXTURE).expect("fixture document");
+		let cases = v["cases"].as_sequence().expect("cases").clone();
 		let case = cases.into_iter().find(|c| c["name"] == name).expect("fixture case");
 		case["key"].as_str().expect("key").to_string()
 	}
@@ -403,17 +403,17 @@ mod cache_scope_tests
 	}
 
 	/// A cache hit re-serves the stored threshold_metadata, which the worker
-	/// then stores AGAIN as the final row. serde_json's default float parse is
-	/// best-effort (not correctly rounded), so every hit shifted metrics by an
+	/// then stores AGAIN as the final row. the old serde_json default float parse
+	/// was best-effort (not correctly rounded), so every hit shifted metrics by an
 	/// ULP (recorded 0.010594594594594596 for 196/18500 = 0.010594594594594595).
-	/// With `float_roundtrip` the cached metadata comes back bit-exact.
+	/// The YAML column (WNN-13) writes ryu shortest-round-trip and parses exactly: bit-exact.
 	#[tokio::test]
 	async fn cached_threshold_metadata_floats_round_trip_exactly()
 	{
 		let pool = test_pool("floats").await;
 		let quad = fixture_key("quad_default");
 		let values = [196.0f64 / 18500.0, 0.8150955590204203, 0.1 + 0.2, 1.0 / 3.0, 0.977505087852478];
-		let tm = serde_json::json!({ "empirical": { "fpr": values[0], "f1": values[1], "a": values[2], "b": values[3], "t": values[4] } }).to_string();
+		let tm = crate::yaml::to_text(&crate::yaml!({"empirical": crate::yaml!({"fpr": values[0], "f1": values[1], "a": values[2], "b": values[3], "t": values[4]})})).unwrap();
 		let exp = new_experiment(&pool).await;
 		upsert_test_summary(&pool, None, exp, "final", "best_f1", "g1", 0.1, 0.9, Some(0.5), Some(0.05), Some(&tm), scope(&quad, 17), None)
 			.await
@@ -542,8 +542,8 @@ mod ensemble_genome_type_tests
 		assert_eq!(parse_genome_test_type("ens_m3_7675-7679-7683"), GenomeTestType::Ensemble);
 		assert_eq!(parse_genome_test_type("best_f1"), GenomeTestType::BestF1);
 		assert_eq!(
-			serde_json::to_value(GenomeTestType::Ensemble).unwrap(),
-			serde_json::json!("ensemble")
+			serde_norway::to_value(GenomeTestType::Ensemble).unwrap(),
+			crate::yaml!("ensemble")
 		);
 	}
 }

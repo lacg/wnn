@@ -12,6 +12,7 @@
 mod api;
 mod db;
 mod models;
+mod yaml;
 
 use anyhow::Result;
 use axum::{Router, extract::Host, http::Uri, response::Redirect, routing::any};
@@ -36,6 +37,14 @@ async fn main() -> Result<()>
 		))
 		.with(tracing_subscriber::fmt::layer())
 		.init();
+
+	// One-shot tool (WNN-13): `wnn-dashboard migrate-yaml <db> [--batch N] [--dry-run]`
+	let args: Vec<String> = std::env::args().skip(1).collect();
+	if args.first().map(String::as_str) == Some("migrate-yaml")
+	{
+		let margs = db::yaml_migration::parse_args(&args[1..])?;
+		return db::yaml_migration::run(&margs).await;
+	}
 
 	// Initialize database (standard location: db/wnn.db relative to project root)
 	let db_url =

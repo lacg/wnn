@@ -42,10 +42,10 @@ pub(crate) async fn list_best_genomes(
 	)
 	.await
 	{
-		Ok(genomes) => (StatusCode::OK, Json(genomes)).into_response(),
+		Ok(genomes) => (StatusCode::OK, Yaml(genomes)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -58,15 +58,15 @@ pub(crate) async fn get_best_genome(
 {
 	match crate::db::queries::get_best_genome(&state.db, id).await
 	{
-		Ok(Some(genome)) => (StatusCode::OK, Json(genome)).into_response(),
+		Ok(Some(genome)) => (StatusCode::OK, Yaml(genome)).into_response(),
 		Ok(None) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Best genome not found"})),
+			Yaml(crate::yaml!({"error": "Best genome not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -79,15 +79,15 @@ pub(crate) async fn download_best_genome(
 {
 	match crate::db::queries::get_best_genome_data(&state.db, id).await
 	{
-		Ok(Some(data)) => (StatusCode::OK, Json(data)).into_response(),
+		Ok(Some(data)) => (StatusCode::OK, Yaml(data)).into_response(),
 		Ok(None) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Best genome data not found"})),
+			Yaml(crate::yaml!({"error": "Best genome data not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -106,7 +106,7 @@ pub(crate) struct SubmitBestGenomeEntry
 	fpr: Option<f64>,
 	flow_id: Option<i64>,
 	experiment_id: Option<i64>,
-	genome_data: Option<serde_json::Value>,
+	genome_data: Option<crate::yaml::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -117,7 +117,7 @@ pub(crate) struct SubmitBestGenomesRequest
 
 pub(crate) async fn submit_best_genomes(
 	State(state): State<Arc<AppState>>,
-	Json(req): Json<SubmitBestGenomesRequest>,
+	Yaml(req): Yaml<SubmitBestGenomesRequest>,
 ) -> impl IntoResponse
 {
 	let mut accepted = Vec::new();
@@ -143,18 +143,18 @@ pub(crate) async fn submit_best_genomes(
 		{
 			Ok(Some(id)) =>
 			{
-				accepted.push(serde_json::json!({"genome_hash": entry.genome_hash, "id": id}))
+				accepted.push(crate::yaml!({"genome_hash": entry.genome_hash, "id": id}))
 			}
 			Ok(None) => rejected
-				.push(serde_json::json!({"genome_hash": entry.genome_hash, "reason": "genome not found"})),
+				.push(crate::yaml!({"genome_hash": entry.genome_hash, "reason": "genome not found"})),
 			Err(e) => rejected
-				.push(serde_json::json!({"genome_hash": entry.genome_hash, "reason": e.to_string()})),
+				.push(crate::yaml!({"genome_hash": entry.genome_hash, "reason": e.to_string()})),
 		}
 	}
 
 	(
 		StatusCode::OK,
-		Json(serde_json::json!({
+		Yaml(crate::yaml!({
 				"accepted": accepted,
 				"rejected": rejected,
 		})),
@@ -179,7 +179,7 @@ fn default_max_entries() -> i32
 
 pub(crate) async fn recalculate_best_genomes(
 	State(state): State<Arc<AppState>>,
-	Json(req): Json<RecalculateRequest>,
+	Yaml(req): Yaml<RecalculateRequest>,
 ) -> impl IntoResponse
 {
 	match crate::db::queries::recalculate_rankings(
@@ -191,10 +191,10 @@ pub(crate) async fn recalculate_best_genomes(
 	)
 	.await
 	{
-		Ok(count) => (StatusCode::OK, Json(serde_json::json!({"ranked": count}))).into_response(),
+		Ok(count) => (StatusCode::OK, Yaml(crate::yaml!({"ranked": count}))).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -210,12 +210,12 @@ pub(crate) async fn delete_best_genome(
 		Ok(true) => StatusCode::NO_CONTENT.into_response(),
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Best genome not found"})),
+			Yaml(crate::yaml!({"error": "Best genome not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -230,28 +230,28 @@ pub(crate) struct BestGenomeExportHfRequest
 pub(crate) async fn export_best_genome_hf(
 	State(state): State<Arc<AppState>>,
 	Path(id): Path<i64>,
-	Json(req): Json<BestGenomeExportHfRequest>,
+	Yaml(req): Yaml<BestGenomeExportHfRequest>,
 ) -> impl IntoResponse
 {
 	match crate::db::queries::update_best_genome_hf(&state.db, id, &req.repo_id).await
 	{
 		Ok(true) => match crate::db::queries::get_best_genome(&state.db, id).await
 		{
-			Ok(Some(genome)) => (StatusCode::OK, Json(genome)).into_response(),
+			Ok(Some(genome)) => (StatusCode::OK, Yaml(genome)).into_response(),
 			_ => (
 				StatusCode::OK,
-				Json(serde_json::json!({"id": id, "hf_repo_id": req.repo_id})),
+				Yaml(crate::yaml!({"id": id, "hf_repo_id": req.repo_id})),
 			)
 				.into_response(),
 		},
 		Ok(false) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Best genome not found"})),
+			Yaml(crate::yaml!({"error": "Best genome not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}

@@ -3,7 +3,7 @@
 //! Unified API (no V1/V2 distinction) - database as source of truth
 
 use axum::{
-	Json, Router,
+	Router,
 	extract::{DefaultBodyLimit, Path, Query, State, WebSocketUpgrade},
 	http::StatusCode,
 	response::IntoResponse,
@@ -16,6 +16,7 @@ use tokio::sync::broadcast;
 use tokio::sync::RwLock;
 
 use crate::db::DbPool;
+use crate::yaml::Yaml;
 use crate::models::*;
 
 mod best_genomes;
@@ -46,7 +47,7 @@ pub use ws::start_snapshot_poller;
 /// In-memory live progress entry (no DB persistence).
 pub(crate) struct LiveProgressEntry
 {
-	data: serde_json::Value,
+	data: crate::yaml::Value,
 	updated_at: std::time::Instant,
 }
 

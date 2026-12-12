@@ -32,10 +32,10 @@ pub(crate) async fn list_checkpoints(
 	)
 	.await
 	{
-		Ok(checkpoints) => (StatusCode::OK, Json(checkpoints)).into_response(),
+		Ok(checkpoints) => (StatusCode::OK, Yaml(checkpoints)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -87,19 +87,19 @@ pub struct CreateCheckpointRequest
 	pub best_accuracy: Option<f64>,
 	pub checkpoint_type: Option<String>,
 	pub iteration_id: Option<i64>,
-	pub genome_stats: Option<serde_json::Value>,
+	pub genome_stats: Option<crate::yaml::Value>,
 }
 
 pub(crate) async fn create_checkpoint(
 	State(state): State<Arc<AppState>>,
-	Json(req): Json<CreateCheckpointRequest>,
+	Yaml(req): Yaml<CreateCheckpointRequest>,
 ) -> impl IntoResponse
 {
 	if !checkpoint_path_is_safe(&req.file_path)
 	{
 		return (
 			StatusCode::BAD_REQUEST,
-			Json(serde_json::json!({
+			Yaml(crate::yaml!({
 					"error": format!(
 							"file_path must be a relative path under checkpoints/ with no '..' components, got {:?}",
 							req.file_path
@@ -133,14 +133,14 @@ pub(crate) async fn create_checkpoint(
 					let _ = state
 						.ws_tx
 						.send(WsMessage::CheckpointCreated(checkpoint.clone()));
-					(StatusCode::CREATED, Json(checkpoint)).into_response()
+					(StatusCode::CREATED, Yaml(checkpoint)).into_response()
 				}
-				_ => (StatusCode::CREATED, Json(serde_json::json!({"id": id}))).into_response(),
+				_ => (StatusCode::CREATED, Yaml(crate::yaml!({"id": id}))).into_response(),
 			}
 		}
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -153,15 +153,15 @@ pub(crate) async fn get_checkpoint(
 {
 	match crate::db::queries::get_checkpoint(&state.db, id).await
 	{
-		Ok(Some(checkpoint)) => (StatusCode::OK, Json(checkpoint)).into_response(),
+		Ok(Some(checkpoint)) => (StatusCode::OK, Yaml(checkpoint)).into_response(),
 		Ok(None) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Checkpoint not found"})),
+			Yaml(crate::yaml!({"error": "Checkpoint not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -203,12 +203,12 @@ pub(crate) async fn delete_checkpoint(
 		}
 		Ok((false, _)) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Checkpoint not found"})),
+			Yaml(crate::yaml!({"error": "Checkpoint not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::CONFLICT,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -231,7 +231,7 @@ pub(crate) async fn download_checkpoint(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Checkpoint not found"})),
+				Yaml(crate::yaml!({"error": "Checkpoint not found"})),
 			)
 				.into_response();
 		}
@@ -239,7 +239,7 @@ pub(crate) async fn download_checkpoint(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -251,7 +251,7 @@ pub(crate) async fn download_checkpoint(
 	{
 		return (
 			StatusCode::FORBIDDEN,
-			Json(serde_json::json!({
+			Yaml(crate::yaml!({
 					"error": "Checkpoint file_path is outside the checkpoints root"
 			})),
 		)
@@ -266,7 +266,7 @@ pub(crate) async fn download_checkpoint(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({
+				Yaml(crate::yaml!({
 						"error": format!("Checkpoint file not found: {}", e)
 				})),
 			)
@@ -278,16 +278,17 @@ pub(crate) async fn download_checkpoint(
 	let filename = std::path::Path::new(&checkpoint.file_path)
 		.file_name()
 		.and_then(|n| n.to_str())
-		.unwrap_or("checkpoint.json.gz");
+		.unwrap_or("checkpoint.yaml.gz");
 
-	// Determine content type
+	// Determine content type. The file is streamed verbatim: a legacy `.json` checkpoint still on
+	// disk (WNN-12 converts them) goes out as an opaque download, never labelled as a JSON body.
 	let content_type = if filename.ends_with(".gz")
 	{
 		"application/gzip"
 	}
-	else if filename.ends_with(".json")
+	else if filename.ends_with(".yaml")
 	{
-		"application/json"
+		crate::yaml::YAML_CONTENT_TYPE
 	}
 	else
 	{
@@ -336,7 +337,7 @@ fn default_export_dir() -> String
 pub(crate) async fn export_checkpoint_hf(
 	State(state): State<Arc<AppState>>,
 	Path(id): Path<i64>,
-	Json(req): Json<ExportHfRequest>,
+	Yaml(req): Yaml<ExportHfRequest>,
 ) -> impl IntoResponse
 {
 	// Get checkpoint
@@ -347,7 +348,7 @@ pub(crate) async fn export_checkpoint_hf(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Checkpoint not found"})),
+				Yaml(crate::yaml!({"error": "Checkpoint not found"})),
 			)
 				.into_response();
 		}
@@ -355,7 +356,7 @@ pub(crate) async fn export_checkpoint_hf(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -370,7 +371,7 @@ pub(crate) async fn export_checkpoint_hf(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Experiment not found"})),
+				Yaml(crate::yaml!({"error": "Experiment not found"})),
 			)
 				.into_response();
 		}
@@ -378,7 +379,7 @@ pub(crate) async fn export_checkpoint_hf(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -387,7 +388,7 @@ pub(crate) async fn export_checkpoint_hf(
 	// Return all the data needed for Python-side HF export
 	(
 		StatusCode::OK,
-		Json(serde_json::json!({
+		Yaml(crate::yaml!({
 				"checkpoint_id": checkpoint.id,
 				"checkpoint_path": checkpoint.file_path,
 				"checkpoint_name": checkpoint.name,
