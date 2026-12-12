@@ -115,8 +115,8 @@ class GenomeConfig:
         return total
 
     def to_json(self) -> str:
-        """Serialize to JSON for storage."""
-        import json
+        """Serialize to YAML for storage (genomes.tiers_json, WNN-13)."""
+        from wnn.io import research_yaml as ry
         result = []
         for t in self.tiers:
             entry = {"tier": t.tier, "clusters": t.clusters, "neurons": t.neurons, "bits": t.bits}
@@ -126,7 +126,7 @@ class GenomeConfig:
             if t.end_cluster is not None:
                 entry["end_cluster"] = t.end_cluster
             result.append(entry)
-        return json.dumps(result)
+        return ry.dumps(result)
 
     def compute_hash(self) -> str:
         """Compute deterministic hash for deduplication."""

@@ -31,7 +31,7 @@ Manual test:
      "[ArchitectureGA] Gen 003/020: best=..."
 
 4) Pause from the UI (click the ⏸ Pause button) OR via curl:
-   curl -k -X POST -H 'Content-Type: application/json' -d '{}' \
+   curl -k -X POST -H 'Content-Type: application/yaml' -d '{}' \
        https://localhost:3000/api/flows/9999/pause
 
 5) Watch the worker log. Within ~10s (the dashboard poll interval used by
@@ -50,7 +50,7 @@ Manual test:
      → should contain *_ga.json with current_iteration=<paused gen>, complete=false
 
 8) Resume from the UI (click the ▶ Resume button) OR via curl:
-   curl -k -X POST -H 'Content-Type: application/json' -d '{}' \
+   curl -k -X POST -H 'Content-Type: application/yaml' -d '{}' \
        https://localhost:3000/api/flows/9999/resume
 
 9) Worker picks the flow back up (id-DESC ordering — no front-jump). In the

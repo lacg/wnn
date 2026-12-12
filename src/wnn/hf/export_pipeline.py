@@ -11,10 +11,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import tempfile
 from pathlib import Path
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+
 
 
 def export_to_hf(
@@ -45,7 +46,7 @@ def export_to_hf(
 	connections = [int(c) for c in connections_str.split(",") if c.strip()] if connections_str else []
 
 	tiers_json = genome_data.get("tiers_json", "[]")
-	tiers = json.loads(tiers_json) if tiers_json.startswith("[") else []
+	tiers = DashboardYaml.decode_list(tiers_json)
 
 	bits_per_neuron = []
 	neurons_per_cluster = []
@@ -235,7 +236,8 @@ def main():
 		import requests
 		resp = requests.post(
 			f"{args.dashboard_url}/api/best-genomes/{args.best_genome_id}/export-hf",
-			json={"repo_id": args.repo},
+			data=DashboardYaml.encode({"repo_id": args.repo}),
+			headers=DashboardYaml.HEADERS,
 			verify=not args.no_ssl_verify,
 		)
 		if resp.ok:

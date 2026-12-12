@@ -22,6 +22,8 @@ from wnn.ram.experiments.dashboard_client import DashboardClient, FlowConfig as 
 from wnn.ram.experiments.test_cache_scope import TestCacheScope
 from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 from wnn.ram.strategies.phased.worker_abi_guard import completed_phase_refusal, installed_worker_abi
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 
 class FlowStoppedError(Exception):
@@ -2305,7 +2307,7 @@ class Flow:
 				flow_id=self._flow_id,
 				f1_macro=combined_result["f1_macro"],
 				fpr=combined_result["benign_fpr"],
-				threshold_metadata=json.dumps(metadata),
+				threshold_metadata=ry.dumps(metadata),
 			)
 			self.log(f"  Cascade persisted: genome_type=hierarchical_cascade, "
 					 f"{combined_result['num_classes']}-class per-class + confusion")
@@ -2339,7 +2341,7 @@ class Flow:
 				flow_id=self._flow_id,
 				f1_macro=combined_result.get("s0_f1_macro") or 0.0,
 				fpr=combined_result.get("s0_fpr"),
-				threshold_metadata=json.dumps(gate_meta),
+				threshold_metadata=ry.dumps(gate_meta),
 			)
 			self.log(f"  Frozen S0 gate persisted: genome_type=frozen_s0_gate"
 					 + (f", {sum(s0_genome.neurons_per_cluster)} neurons" if s0_genome is not None else ""))
@@ -2678,9 +2680,8 @@ class Flow:
 				connections_str = data["connections_json"]
 				connections = [int(c) for c in connections_str.split(",") if c.strip()]
 				# Parse tiers to get bits_per_neuron and neurons_per_cluster
-				# tiers_json from genome.__str__() or stored as JSON array
-				import json as _json
-				tiers = _json.loads(tiers_json) if tiers_json.startswith("[") else []
+				# tiers_json from genome.__str__() or stored as a YAML (legacy JSON) list
+				tiers = DashboardYaml.decode_list(tiers_json)
 				if tiers and isinstance(tiers[0], dict):
 					bits_per_neuron = []
 					neurons_per_cluster = []

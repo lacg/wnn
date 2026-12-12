@@ -19,6 +19,9 @@ os.environ.setdefault("WNN_ORDER_INDEPENDENT_TRAIN", "1")
 os.environ.setdefault("WNN_GRID_SEARCH_PARALLEL", "1")  # the parity-deterministic grid path (tracker writes in order)
 
 DROP = ("elapsed", "time", "_ms", "duration", "scope", "footprint")
+# Text fields that carry a serialized document (stored verbatim in the DB): digested as the DATA they
+# hold, so the JSON -> YAML switch of their text (WNN-13) leaves the digest unchanged. ry.loads reads both.
+DOC_TEXT = ("threshold_metadata", "tiers_json")
 PARAMS = {"architecture_type": "ids", "ids_dataset": "unsw-nb15", "ids_classification": "binary", "seed": 20421,
 	"memory_mode": "BINARY", "ids_write_rule": "vote", "ids_vote_share": 0.02, "neuron_sample_rate": 0.5,
 	"ids_k_folds": 5, "ids_num_parts": 5, "fitness_weight_ce": 0.1, "fitness_weight_acc": 0.2,
@@ -35,7 +38,7 @@ class Recorder:
 		def call(*args, **kwargs):
 			self._n += 1
 			kept = {k: v for k, v in kwargs.items() if not any(d in k for d in DROP)}
-			self.calls.append([name, [_plain(a) for a in args], {k: _plain(v) for k, v in sorted(kept.items())}])
+			self.calls.append([name, [_plain(a) for a in args], {k: _doc(k, _plain(v)) for k, v in sorted(kept.items())}])
 			return {"get_experiment_by_flow_sequence": None, "check_cached_test_summary": None,
 				"create_test_summary": {}}.get(name, self._n)
 		return call
@@ -47,12 +50,20 @@ def _plain(v):
 	if isinstance(v, (list, tuple)):
 		return [_plain(x) for x in v]
 	if isinstance(v, dict):
-		return {str(k): _plain(x) for k, x in sorted(v.items()) if not any(d in str(k) for d in DROP)}
+		return {str(k): _doc(str(k), _plain(x)) for k, x in sorted(v.items()) if not any(d in str(k) for d in DROP)}
 	if hasattr(v, "to_json"):
-		return v.to_json()
+		return _doc("tiers_json", v.to_json())
 	if hasattr(v, "value"):
 		return str(v.value)
 	return repr(type(v).__name__)
+
+
+def _doc(key, v):
+	"""A serialized-document text field -> its data (JSON or YAML text alike)."""
+	if key in DOC_TEXT and isinstance(v, str) and v:
+		from wnn.io import research_yaml as ry
+		return _plain(ry.loads(v))
+	return v
 
 
 def _configs():

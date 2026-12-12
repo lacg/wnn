@@ -9,7 +9,6 @@ the Rust neurons-operator convention), validates the defaults instead of
 clamping them, and tracks heterogeneous clusters exactly. No GPU, no training.
 """
 
-import json
 import random
 
 import pytest
@@ -19,6 +18,7 @@ from wnn.ram.strategies.connectivity.framework import GAConfig
 from wnn.ram.strategies.connectivity.architecture_config import ArchitectureConfig
 from wnn.ram.strategies.connectivity.architecture_ga import ArchitectureGAStrategy
 from wnn.ram.experiments.experiment import _phase_defaults
+from wnn.io import research_yaml as ry
 
 
 def _genome(bits: list[int], neurons: list[int] | None = None) -> ClusterGenome:
@@ -165,7 +165,7 @@ def test_mutate_neurons_grows_with_cluster_mode_bits():
 
 def test_tracked_genome_serialization_is_exact_for_hybrid():
 	s = _strategy(min_bits=4, max_bits=64, optimize_bits=False)
-	tiers = json.loads(s.genome_to_config(_genome([34] * 27 + [8] * 7)).to_json())
+	tiers = ry.loads(s.genome_to_config(_genome([34] * 27 + [8] * 7)).to_json())
 	assert [(t["neurons"], t["bits"], t["clusters"], t["start_cluster"], t["end_cluster"]) for t in tiers] \
 		== [(27, 34, 1, 0, 1), (7, 8, 1, 0, 1)]
 	assert 27 not in {t["bits"] for t in tiers}  # the rounded mean is gone
@@ -174,7 +174,7 @@ def test_tracked_genome_serialization_is_exact_for_hybrid():
 def test_tracked_genome_homogeneous_shape_unchanged():
 	s = _strategy(min_bits=4, max_bits=64, optimize_bits=False, num_clusters=3)
 	gc = s.genome_to_config(_genome([34] * 30, neurons=[10, 10, 10]))
-	assert json.loads(gc.to_json()) == [
+	assert ry.loads(gc.to_json()) == [
 		{"tier": 0, "clusters": 3, "neurons": 10, "bits": 34, "start_cluster": 0, "end_cluster": 3}]
 	assert gc.total_neurons == 30 and gc.total_clusters == 3
 
@@ -186,11 +186,11 @@ def test_db_to_ga_checkpoint_reads_both_shapes():
 		"db_to_ga_checkpoint", Path(__file__).resolve().parent.parent / "scripts" / "db_to_ga_checkpoint.py")
 	mod = importlib.util.module_from_spec(spec)
 	spec.loader.exec_module(mod)
-	exact = json.dumps([
+	exact = ry.dumps([
 		{"tier": 0, "clusters": 1, "neurons": 27, "bits": 34, "start_cluster": 0, "end_cluster": 1},
 		{"tier": 0, "clusters": 1, "neurons": 7, "bits": 8, "start_cluster": 0, "end_cluster": 1}])
 	assert mod.tiers_to_arch(exact) == ([34] * 27 + [8] * 7, [34])
-	legacy = json.dumps([{"tier": 0, "clusters": 2, "neurons": 3, "bits": 16}])
+	legacy = ry.dumps([{"tier": 0, "clusters": 2, "neurons": 3, "bits": 16}])
 	assert mod.tiers_to_arch(legacy) == ([16] * 6, [3, 3])
 
 

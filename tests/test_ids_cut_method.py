@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -294,7 +295,7 @@ MDL_PRECHECK = Path("/Users/lacg/wnn/logs/ids/encoding_mdl/cuts_MDL.json")
 def _flow_7585_dataset(method: str):
 	from wnn.ram.experiments.IdsEvaluatorFactory import IdsEvaluatorFactory
 	from wnn.ram.experiments.IdsEvaluatorSettings import IdsEvaluatorSettings
-	params = json.loads(sqlite3.connect(DB, uri=True).execute(
+	params = ry.loads(sqlite3.connect(DB, uri=True).execute(
 		"select config_json from flows where id=7585").fetchone()[0])["params"]
 	return IdsEvaluatorFactory(log=print).load(IdsEvaluatorSettings.from_params(dict(params, ids_cut_method=method)))
 

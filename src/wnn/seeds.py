@@ -29,7 +29,6 @@ Usage:
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import sqlite3
@@ -38,6 +37,8 @@ from datetime import datetime, timezone
 from typing import Optional
 
 import numpy as np
+from wnn.io import research_yaml as ry
+
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +138,7 @@ def record_seed_set(s: SeedSet, *, script: str, db_path: Optional[str] = None,
                 "train_seed, test_seed, val_seed, extra_json) VALUES (?,?,?,?,?,?,?,?,?)",
                 (datetime.now(timezone.utc).isoformat(), script, s.source, s.base,
                  s.run_index, s.train, s.test, s.val,
-                 json.dumps(extra) if extra is not None else None),
+                 ry.dumps(extra) if extra is not None else None),
             )
             conn.commit()
             return int(cur.lastrowid)

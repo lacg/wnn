@@ -1,6 +1,6 @@
 {
-	"digest": "c7e6ef237b9ae39546985e512501d5cde8685f6bbc2cbf01acf528f40c3feff0",
+	"digest": "ddd9d26394db3379a0f351a6c1222318873653388d4f2a20a1129213e74342cf",
 	"client_calls": 51,
 	"tracker_calls": 74,
-	"captured_from": "origin/ids-mixed-width-fix 8c03b72d + its ABI-32 worker wheel (pre-graft tree), tests/ids86_flag_off_digest.py, 30/11/2026"
+	"captured_from": "origin/ids-mixed-width-fix 8c03b72d + its ABI-32 worker wheel (pre-graft tree), tests/ids86_flag_off_digest.py, 30/11/2026 (old digest c7e6ef23..., over JSON text fields). WNN-13 11/12/2026: the digest now hashes threshold_metadata / tiers_json as DATA (DOC_TEXT); re-captured on the pre-WNN-13 tree 4cd627af (which reproduced c7e6ef23 under the old digest) and reproduced bit-for-bit on the WNN-13 YAML tree"
 }

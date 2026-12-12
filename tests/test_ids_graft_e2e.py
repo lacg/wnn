@@ -16,6 +16,7 @@ import json
 
 import numpy as np
 import pytest
+from wnn.io import research_yaml as ry
 
 ram_accelerator = pytest.importorskip("ram_accelerator")
 if getattr(ram_accelerator, "ABI_VERSION", 0) < 33:
@@ -386,7 +387,7 @@ def test_graft_experiment_from_a_completed_source(ds, evs, tmp_path):
 	assert {(p, t) for p in ("init", "final") for t in types} <= set(rows)
 	for t in types:
 		assert rows[("init", t)]["genome_hash"] == src.paired_hashes[t], "init = the source's GA rows"
-		modes = json.loads(rows[("final", t)]["threshold_metadata"])
+		modes = ry.loads(rows[("final", t)]["threshold_metadata"])
 		assert len(modes.get("modes", modes)) >= 7
 		chosen = res.graft_provenance["sources"][t]
 		if chosen["label"] == "base":

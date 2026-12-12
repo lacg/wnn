@@ -9,12 +9,12 @@ Needs the local HuggingFace cache of the unswr dataset and the read-only DB, so 
 	WNN_GRAFT_REAL=1 PYTHONPATH=src python -m pytest tests/test_ids_graft_pool_parity_real.py -q
 """
 
-import json
 import os
 import sqlite3
 
 import numpy as np
 import pytest
+from wnn.io import research_yaml as ry
 
 if os.environ.get("WNN_GRAFT_REAL") != "1":
 	pytest.skip("real-data parity is opt-in (WNN_GRAFT_REAL=1)", allow_module_level=True)
@@ -31,7 +31,7 @@ EXPECTED = {"S": (205, "c9e43b01e197ed34", "1180d782c0bca6f9"), "T": (195, "95ed
 
 def source_params() -> dict:
 	row = sqlite3.connect(DB_URI, uri=True).execute("select config_json from flows where id=?", (SOURCE_FLOW,)).fetchone()
-	return json.loads(row[0])["params"]
+	return ry.loads(row[0])["params"]
 
 
 @pytest.fixture(scope="module")

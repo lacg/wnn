@@ -7,7 +7,6 @@ Provides methods for:
 - Sending lifecycle events (flow started, completed, etc.)
 """
 
-import json
 import os
 from dataclasses import dataclass, asdict
 from pathlib import Path
@@ -16,6 +15,8 @@ from urllib.parse import urljoin
 
 from wnn.ram.experiments.test_cache_scope import TestCacheScope
 from wnn.ram.footprint import Footprint
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 try:
 	import requests
@@ -168,10 +169,8 @@ class DashboardClient:
 		self._config = config or DashboardClientConfig()
 		self._logger = logger or (lambda x: None)
 		self._session = requests.Session()
-		self._session.headers.update({
-			"Content-Type": "application/json",
-			"Accept": "application/json",
-		})
+		# WNN-13: our dashboard API speaks YAML both ways (NO JSON — YAML ONLY).
+		self._session.headers.update(DashboardYaml.HEADERS)
 		# Configure SSL verification
 		self._session.verify = self._config.verify_ssl
 
@@ -212,7 +211,7 @@ class DashboardClient:
 		self,
 		method: str,
 		path: str,
-		json_data: Optional[dict] = None,
+		body: Optional[dict] = None,
 		params: Optional[dict] = None,
 	) -> Optional[dict]:
 		"""Make HTTP request with retries.
@@ -239,7 +238,7 @@ class DashboardClient:
 				response = self._session.request(
 					method=method,
 					url=url,
-					json=json_data,
+					data=None if body is None else DashboardYaml.encode(body),
 					params=params,
 					# (connect, read): a hung dashboard fails fast on connect;
 					# the read budget applies to a server that accepted the
@@ -261,7 +260,7 @@ class DashboardClient:
 				response.raise_for_status()
 				if not response.content:
 					return None
-				return response.json()
+				return DashboardYaml.decode(response.content)
 
 			except requests.exceptions.ConnectTimeout as e:
 				# Nothing reached the server — safe to retry any method.
@@ -312,7 +311,7 @@ class DashboardClient:
 			"seed_checkpoint_id": seed_checkpoint_id,
 		}
 
-		result = self._request("POST", "/api/flows", json_data=data)
+		result = self._request("POST", "/api/flows", body=data)
 		flow_id = result["id"]
 		self._logger(f"Created flow {flow_id}: {config.name}")
 		return flow_id
@@ -387,14 +386,14 @@ class DashboardClient:
 			data["status_message"] = status_message
 		if config is not None:
 			data["config"] = config
-		return self._request("PATCH", f"/api/flows/{flow_id}", json_data=data)
+		return self._request("PATCH", f"/api/flows/{flow_id}", body=data)
 
 	def set_flow_checkpoint(self, flow_id: int, checkpoint_id: int) -> dict:
 		"""Set the seed checkpoint for a flow (for resumption after stop)."""
 		return self._request(
 			"PATCH",
 			f"/api/flows/{flow_id}",
-			json_data={"seed_checkpoint_id": checkpoint_id}
+			body={"seed_checkpoint_id": checkpoint_id}
 		)
 
 	def delete_flow(self, flow_id: int) -> None:
@@ -433,7 +432,7 @@ class DashboardClient:
 		Returns:
 			Response from server
 		"""
-		return self._request("PATCH", f"/api/flows/{flow_id}/pid", json_data={"pid": pid})
+		return self._request("PATCH", f"/api/flows/{flow_id}/pid", body={"pid": pid})
 
 	def send_heartbeat(self, flow_id: int) -> bool:
 		"""Send a heartbeat for a running flow.
@@ -483,7 +482,7 @@ class DashboardClient:
 		Returns:
 			Updated flow data
 		"""
-		return self._request("POST", f"/api/flows/{flow_id}/restart", json_data={"from_beginning": from_beginning})
+		return self._request("POST", f"/api/flows/{flow_id}/restart", body={"from_beginning": from_beginning})
 
 	def watch_log(self, log_path: str) -> dict:
 		"""Tell the dashboard to watch a log file.
@@ -495,7 +494,7 @@ class DashboardClient:
 			Response from the server
 		"""
 		try:
-			result = self._request("POST", "/api/watch", json_data={"log_path": log_path})
+			result = self._request("POST", "/api/watch", body={"log_path": log_path})
 			self._logger(f"Dashboard now watching: {log_path}")
 			return result
 		except Exception as e:
@@ -533,7 +532,7 @@ class DashboardClient:
 			"config": config or {},
 		}
 
-		result = self._request("POST", "/api/experiments", json_data=data)
+		result = self._request("POST", "/api/experiments", body=data)
 		exp_id = result["id"]
 		self._logger(f"Created experiment {exp_id}: {name}")
 		return exp_id
@@ -582,7 +581,7 @@ class DashboardClient:
 			data["current_iteration"] = current_iteration
 		if cluster_type is not None:
 			data["architecture_type"] = cluster_type
-		return self._request("PATCH", f"/api/experiments/{experiment_id}", json_data=data)
+		return self._request("PATCH", f"/api/experiments/{experiment_id}", body=data)
 
 	def experiment_started(self, experiment_id: int, cluster_type: Optional[str] = None) -> dict:
 		"""Mark experiment as started/running."""
@@ -632,7 +631,7 @@ class DashboardClient:
 		# /experiments/link is the LinkExperimentRequest route; the sibling
 		# /experiments route is add_experiment_to_flow (different body) and
 		# rejects this payload with 422.
-		self._request("POST", f"/api/flows/{flow_id}/experiments/link", json_data=data)
+		self._request("POST", f"/api/flows/{flow_id}/experiments/link", body=data)
 		self._logger(f"Linked experiment {experiment_id} to flow {flow_id}")
 
 	# =========================================================================
@@ -730,7 +729,7 @@ class DashboardClient:
 		}
 		if footprint is not None:
 			data.update(footprint.to_payload())
-		result = self._request("POST", f"/api/experiments/{experiment_id}/summaries", json_data=data)
+		result = self._request("POST", f"/api/experiments/{experiment_id}/summaries", body=data)
 		self._logger(f"Created {test_point}/{genome_type} test evaluation for experiment {experiment_id}")
 		return result
 
@@ -787,7 +786,7 @@ class DashboardClient:
 			"genome_stats": genome_stats,    # Per-tier stats and genome info
 		}
 
-		result = self._request("POST", "/api/checkpoints", json_data=data)
+		result = self._request("POST", "/api/checkpoints", body=data)
 		ckpt_id = result["id"]
 		self._logger(f"Registered checkpoint {ckpt_id}: {name} (type={checkpoint_type})")
 		return ckpt_id
@@ -877,7 +876,7 @@ class DashboardClient:
 			"per_stage_acc": per_stage_acc,
 			"unigram_lambda": unigram_lambda,
 		}
-		result = self._request("POST", f"/api/flows/{flow_id}/combined-test-summaries", json_data=data)
+		result = self._request("POST", f"/api/flows/{flow_id}/combined-test-summaries", body=data)
 		self._logger(f"Created combined test summary for flow {flow_id}: {genome_type}")
 		return result
 
@@ -974,7 +973,7 @@ class DashboardClient:
 		result = self._request(
 			"PATCH",
 			f"/api/experiments/{experiment_id}/gating/{gating_run_id}",
-			json_data={"status": status}
+			body={"status": status}
 		)
 		self._logger(f"Updated gating run {gating_run_id} status to {status}")
 		return result or {}
@@ -1011,7 +1010,7 @@ class DashboardClient:
 		result = self._request(
 			"PATCH",
 			f"/api/experiments/{experiment_id}/gating/{gating_run_id}",
-			json_data=data
+			body=data
 		)
 		self._logger(f"Updated gating run {gating_run_id} with {len(results)} genome results")
 		return result or {}
@@ -1045,7 +1044,7 @@ class DashboardClient:
 		result = self._request(
 			"POST",
 			f"/api/checkpoints/{checkpoint_id}/export-hf",
-			json_data={"output_dir": output_dir}
+			body={"output_dir": output_dir}
 		)
 		if result is None:
 			raise ValueError(f"Checkpoint {checkpoint_id} not found")
@@ -1062,10 +1061,10 @@ class DashboardClient:
 		try:
 			if checkpoint_path.endswith(".gz"):
 				with gzip.open(checkpoint_path, "rt") as f:
-					genome_data = json.load(f)
+					genome_data = ry.loads(f.read())
 			else:
 				with open(checkpoint_path, "r") as f:
-					genome_data = json.load(f)
+					genome_data = ry.loads(f.read())
 		except (FileNotFoundError, OSError) as e:
 			raise FileNotFoundError(f"Checkpoint file not found: {checkpoint_path}") from e
 
@@ -1112,11 +1111,11 @@ class DashboardClient:
 
 	def submit_best_genomes(self, genomes_payload: list[dict]) -> dict:
 		"""POST /api/best-genomes — submit genome(s) to leaderboard."""
-		return self._request("POST", "/api/best-genomes", json_data={"genomes": genomes_payload}) or {}
+		return self._request("POST", "/api/best-genomes", body={"genomes": genomes_payload}) or {}
 
 	def recalculate_best_genomes(self, task_type: str, stage: str, metric: str, max_entries: int = 150) -> dict:
 		"""POST /api/best-genomes/recalculate — trigger re-ranking."""
-		return self._request("POST", "/api/best-genomes/recalculate", json_data={
+		return self._request("POST", "/api/best-genomes/recalculate", body={
 			"task_type": task_type,
 			"stage": stage,
 			"metric": metric,
@@ -1167,7 +1166,7 @@ class DashboardClient:
 	def post_live_progress(self, experiment_id: int, data: dict) -> bool:
 		"""POST live progress to dashboard (in-memory store)."""
 		try:
-			self._request("POST", f"/api/experiments/{experiment_id}/live-progress", json_data=data)
+			self._request("POST", f"/api/experiments/{experiment_id}/live-progress", body=data)
 			return True
 		except Exception:
 			return False

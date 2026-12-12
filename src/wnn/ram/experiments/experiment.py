@@ -23,6 +23,7 @@ from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 from wnn.ram.genome import mode_or_midpoint
 from wnn.ram.experiments.phased_search import PhaseResult
 from wnn.ram.experiments.test_cache_scope import TestCacheScope
+from wnn.io import research_yaml as ry
 
 
 
@@ -1440,7 +1441,7 @@ class Experiment:
 				and getattr(val_evaluator, "_y_test_multi", None) is not None)
 			if _needs_per_class and cached_threshold_metadata is not None:
 				try:
-					_cached_tm = cached_threshold_metadata if isinstance(cached_threshold_metadata, dict) else json.loads(cached_threshold_metadata)
+					_cached_tm = cached_threshold_metadata if isinstance(cached_threshold_metadata, dict) else ry.loads(cached_threshold_metadata)
 					if "per_class" not in _cached_tm:
 						self.log(f"  {genome_type.value}: cached but missing per_class — re-validating")
 						cached = None
@@ -1454,7 +1455,7 @@ class Experiment:
 				_mc_cached_ok = False
 				if cached_threshold_metadata is not None:
 					try:
-						_cached_tm = cached_threshold_metadata if isinstance(cached_threshold_metadata, dict) else json.loads(cached_threshold_metadata)
+						_cached_tm = cached_threshold_metadata if isinstance(cached_threshold_metadata, dict) else ry.loads(cached_threshold_metadata)
 						_mc_cached_ok = "argmax" in _cached_tm
 					except Exception:
 						pass
@@ -1813,7 +1814,7 @@ class Experiment:
 					flow_id=flow_id,
 					f1_macro=f1,
 					fpr=fpr_val,
-					threshold_metadata=json.dumps(threshold_metadata) if threshold_metadata else None,
+					threshold_metadata=ry.dumps(threshold_metadata) if threshold_metadata else None,
 					scope=self.test_scope,
 					footprint=footprint,
 				)
@@ -1843,7 +1844,7 @@ class Experiment:
 				# Allows downstream tools to reconstruct the genome without gzipped
 				# checkpoints, and stores full per-neuron bits.
 				if hasattr(genome, "to_json_dict"):
-					_tiers_json = json.dumps(genome.to_json_dict())
+					_tiers_json = ry.dumps(genome.to_json_dict())
 				else:
 					_tiers_json = str(genome)  # back-compat for non-ClusterGenome types
 				base_genome_data = {
