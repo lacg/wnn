@@ -29,6 +29,7 @@ import numpy as np
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry import controller_ids as ids
+from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import long_score as L
 from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring.capture import N_MET, SENT, OneCall
@@ -60,13 +61,33 @@ def prefix(named, k):
 	return out
 
 
-def wnn_unit(k, unit, Urow, pc, ec):
+def published_for(k):
+	"""(published run, MLP payload or None). An MLP id (registry mlp_ids) flies its VAL-selected head on its PAIRED WNN
+	run's plant / episodes / spec — long_score.score_wnn's own path (ev.score_mlp: the same Rust score_controllers_cpu
+	call and per-episode err sink as a WNN), so it takes the WNN prefix-differencing branch, never the rival one."""
+	if M.is_mlp(k):
+		from wnn.control.mlp_payload import MlpPayload
+		return load_published(M.base_id(k)), MlpPayload.load(M.payload_path(k))
+	return load_published(k), None
+
+
+def fly(ev, pc, mlp):
+	"""The one scored call of a unit evaluator: the winner genome, or the MLP head (CTRL-84 score_mlp)."""
+	return ev.score_genomes([pc.genome]) if mlp is None else ev.score_mlp([mlp])
+
+
+def uses_wnn_path(k) -> bool:
+	"""WNN winners and MLP heads (scored through score_controllers_cpu with the per-episode err sink); else a rival."""
+	return ids.is_wnn(k) or M.is_mlp(k)
+
+
+def wnn_unit(k, unit, Urow, pc, ec, mlp=None):
 	"""(sum of pos over non-failed episodes, n non-failed) on one unit."""
 	import wnn.control._accel as A
 	real = A.score_controllers_cpu
 	cap = OneCall("score_controllers_cpu", "all", "wnn")
 	try:
-		unit_evaluator(pc, pc.spec, ec, unit, "all").score_genomes([pc.genome])
+		fly(unit_evaluator(pc, pc.spec, ec, unit, "all"), pc, mlp)
 	finally:
 		A.score_controllers_cpu = real
 	named = passed(real, *cap.calls[0])
@@ -96,8 +117,11 @@ def prefix_pos(k, unit, real, named, failed, ep):
 
 def score_wnn(k, h, units):
 	U = np.load(base(k, h) + ".npz")["units"]
-	pc = load_published(k)
+	pc, mlp = published_for(k)
 	ec, _ = L.long_ec(pc.ec0, "all", h)
+	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail (as long_score.score_wnn)
+		from wnn.control.mlp_payload import with_preview_tail
+		ec = with_preview_tail(ec, mlp)
 	out = []
 	for Urow in U:
 		unit = int(Urow[0])
@@ -106,7 +130,7 @@ def score_wnn(k, h, units):
 		if int(Urow[4]) == 0:
 			out.append([unit, 100 * Urow[8], 100])
 		else:
-			out.append([unit, *wnn_unit(k, unit, Urow, pc, ec)])
+			out.append([unit, *wnn_unit(k, unit, Urow, pc, ec, mlp)])
 	return out
 
 
@@ -176,7 +200,7 @@ def main():
 	i, N = (int(x) for x in o.part.split("/"))
 	units = UNITS[i::N]
 	t0 = time.time()
-	rows = score_wnn(k, h, units) if ids.is_wnn(k) else score_rival(k, h, units)
+	rows = score_wnn(k, h, units) if uses_wnn_path(k) else score_rival(k, h, units)
 	ry.dump(rows, base(k, h) + f".posok.part{i}of{N}.yaml")
 	print(f"[allin-pos] {k} part {i}/{N}: {len(rows)} units in {time.time() - t0:.0f}s", flush=True)
 	if N == 1:
