@@ -50,11 +50,17 @@ def mode_or_midpoint(values: Sequence[int], lo: int, hi: int) -> int:
 	return max(lo, min(hi, picked))
 
 
-def generate_connections(bits_per_neuron: list[int], total_input_bits: int, seed: int | None = None) -> list[int]:
+def generate_connections(bits_per_neuron: list[int], total_input_bits: int, seed: int | None = None,
+		prior: Any = None) -> list[int]:
 	"""Generate random connections via the Rust accelerator (numpy fallback
-	only behind the WNN_ALLOW_PY_FALLBACK escape — see wnn.accel)."""
+	only behind the WNN_ALLOW_PY_FALLBACK escape — see wnn.accel). `prior`
+	(ids_connectivity_prior, a ConnectivityPrior; None = uniform, the original
+	call) draws each neuron's distinct bits from its weights in Rust instead."""
 	if seed is None:
 		seed = random.randint(0, 2**63)
+	if prior is not None:
+		_check_prior_width(prior, total_input_bits)
+		return prior.generate(bits_per_neuron, seed)
 	from wnn.accel import accel_or_none
 	accel = accel_or_none()
 	if accel is not None:
@@ -62,6 +68,19 @@ def generate_connections(bits_per_neuron: list[int], total_input_bits: int, seed
 	import numpy as np
 	np_rng = np.random.default_rng(seed)
 	return np_rng.integers(0, total_input_bits, size=sum(bits_per_neuron)).tolist()
+
+
+def _check_prior_width(prior: Any, total_input_bits: int) -> None:
+	if prior.total_input_bits != total_input_bits:
+		raise ValueError(f"connectivity prior covers {prior.total_input_bits} bits, the genome draws from {total_input_bits}")
+
+
+def draw_input(rng: random.Random, total_input_bits: int, neuron: list[int], prior: Any = None) -> int:
+	"""One fresh input bit for a neuron holding `neuron`: uniform `rng.randint`
+	(prior None — the original draw) or the prior's Rust sampler, seeded from `rng`."""
+	if prior is None:
+		return rng.randint(0, total_input_bits - 1)
+	return prior.draw_one(neuron, rng.getrandbits(63))
 
 
 def enforce_unique_connections(
@@ -806,26 +825,28 @@ class ClusterGenome:
 		config: AdaptiveClusterConfig,
 		total_input_bits: int,
 		rng: random.Random | None = None,
+		prior: Any = None,
 	) -> ClusterGenome:
-		"""Phase-aware mutation dispatch."""
+		"""Phase-aware mutation dispatch. `prior` (ids_connectivity_prior; None =
+		uniform, the original draws) shapes every fresh input bit, like Rust's."""
 		if rng is None:
 			rng = random.Random()
 		match phase_type:
 			case PhaseType.CLUSTER | PhaseType.JOINT:
 				# All-dimension mutation: neurons, then bits, then connections
-				g = self._mutate_neurons(mutation_rate, config, total_input_bits, rng)
-				g = g._mutate_bits(mutation_rate, config, total_input_bits, rng)
-				return g._mutate_connections(mutation_rate, config, total_input_bits, rng)
+				g = self._mutate_neurons(mutation_rate, config, total_input_bits, rng, prior)
+				g = g._mutate_bits(mutation_rate, config, total_input_bits, rng, prior)
+				return g._mutate_connections(mutation_rate, config, total_input_bits, rng, prior)
 			case PhaseType.NEURONS:
-				return self._mutate_neurons(mutation_rate, config, total_input_bits, rng)
+				return self._mutate_neurons(mutation_rate, config, total_input_bits, rng, prior)
 			case PhaseType.BITS:
-				return self._mutate_bits(mutation_rate, config, total_input_bits, rng)
+				return self._mutate_bits(mutation_rate, config, total_input_bits, rng, prior)
 			case PhaseType.CONNECTIONS:
-				return self._mutate_connections(mutation_rate, config, total_input_bits, rng)
+				return self._mutate_connections(mutation_rate, config, total_input_bits, rng, prior)
 
 	def _mutate_neurons(
 		self, mutation_rate: float, config: AdaptiveClusterConfig,
-		total_input_bits: int, rng: random.Random,
+		total_input_bits: int, rng: random.Random, prior: Any = None,
 	) -> ClusterGenome:
 		"""Neurons phase: add/remove neurons. Existing neurons keep bits + connections."""
 		neurons_delta_max = max(1, round(0.1 * (config.min_neurons + config.max_neurons)))
@@ -865,18 +886,20 @@ class ClusterGenome:
 				if new_conns is not None:
 					new_conns.extend(self.connections[conn_off[g]:conn_off[g + 1]])
 
-			# Add new neurons with mode bits + random connections
+			# Add new neurons with mode bits + fresh connections
 			for _ in range(keep, new_n):
 				new_bits.append(mode_bits)
 				if new_conns is not None:
+					neuron: list[int] = []
 					for _ in range(mode_bits):
-						new_conns.append(rng.randint(0, total_input_bits - 1))
+						neuron.append(draw_input(rng, total_input_bits, neuron, prior))
+					new_conns.extend(neuron)
 
 		return ClusterGenome(bits_per_neuron=new_bits, neurons_per_cluster=new_neurons, connections=new_conns)
 
 	def _mutate_bits(
 		self, mutation_rate: float, config: AdaptiveClusterConfig,
-		total_input_bits: int, rng: random.Random,
+		total_input_bits: int, rng: random.Random, prior: Any = None,
 	) -> ClusterGenome:
 		"""Bits phase: change bit counts per neuron. No drift on existing connections."""
 		if config.max_bit_delta > 0:
@@ -917,10 +940,11 @@ class ClusterGenome:
 				if new_b == old_b:
 					new_conns.extend(self.connections[cs:cs + old_b])
 				elif new_b > old_b:
-					# Keep all existing, add random for new bits
-					new_conns.extend(self.connections[cs:cs + old_b])
+					# Keep all existing, add fresh bits
+					neuron = list(self.connections[cs:cs + old_b])
 					for _ in range(new_b - old_b):
-						new_conns.append(rng.randint(0, total_input_bits - 1))
+						neuron.append(draw_input(rng, total_input_bits, neuron, prior))
+					new_conns.extend(neuron)
 				else:
 					# Fewer bits: randomly select which to keep (Fisher-Yates)
 					indices = list(range(old_b))
@@ -935,11 +959,13 @@ class ClusterGenome:
 
 	def _mutate_connections(
 		self, mutation_rate: float, config: AdaptiveClusterConfig,
-		total_input_bits: int, rng: random.Random,
+		total_input_bits: int, rng: random.Random, prior: Any = None,
 	) -> ClusterGenome:
 		"""Connections phase: perturb connection targets. Architecture unchanged."""
 		new_conns = None
-		if self.connections is not None:
+		if self.connections is not None and prior is not None:
+			new_conns = self._resample_from_prior(mutation_rate, rng, prior)
+		elif self.connections is not None:
 			new_conns = self.connections.copy()
 			for i in range(len(new_conns)):
 				if rng.random() < mutation_rate:
@@ -951,6 +977,20 @@ class ClusterGenome:
 			neurons_per_cluster=self.neurons_per_cluster.copy(),
 			connections=new_conns,
 		)
+
+	def _resample_from_prior(self, mutation_rate: float, rng: random.Random, prior: Any) -> list[int]:
+		"""Connections mutation under a connectivity prior: each connection, gated by
+		the same `rng.random() < rate` draw, is re-drawn from the prior excluding the
+		neuron's other bits (Rust mutate_connections_phase does the same)."""
+		out = self.connections.copy()
+		start = 0
+		for w in self.bits_per_neuron:
+			for k in range(start, start + w):
+				if rng.random() < mutation_rate:
+					others = [out[j] for j in range(start, start + w) if j != k]
+					out[k] = prior.draw_one(others, rng.getrandbits(63))
+			start += w
+		return out
 
 	# =========================================================================
 	# Properties and Utilities
@@ -999,9 +1039,9 @@ class ClusterGenome:
 		"""Check if this genome has initialized connections."""
 		return self.connections is not None and len(self.connections) > 0
 
-	def initialize_connections(self, total_input_bits: int, rng: Optional[int] = None) -> None:
-		"""Initialize random connections for this genome."""
-		self.connections = generate_connections(self.bits_per_neuron, total_input_bits, rng)
+	def initialize_connections(self, total_input_bits: int, rng: Optional[int] = None, prior: Any = None) -> None:
+		"""Initialize random connections for this genome (`prior`: ids_connectivity_prior, None = uniform)."""
+		self.connections = generate_connections(self.bits_per_neuron, total_input_bits, rng, prior)
 
 	def fingerprint(self) -> tuple:
 		"""Identity tuple for deduplication — same genome = same eval result.

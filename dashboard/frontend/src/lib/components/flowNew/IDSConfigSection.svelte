@@ -21,6 +21,8 @@
 	export let idsReceptiveFields = 'off'
 	// Out-of-family share per neuron, [0, 0.5) (ids_rf_cross)
 	export let idsRfCross = 0.2
+	// Worker ABI 35 (IDS-97): per-bit draw weights for fresh connections (ids_connectivity_prior)
+	export let idsConnectivityPrior = 'off'
 	export let idsMaxBitDelta = 0
 	export let idsNeuronSampleRate = 0.25
 	export let idsBalanceClasses = true
@@ -236,6 +238,22 @@
 				<span class="field-hint">Out-of-family connections per neuron = floor(share x bits); 0.2 = the controller's value</span>
 			</div>
 		{/if}
+	</div>
+	<div class="form-row">
+		<div class="form-group">
+			<label for="idsConnectivityPrior">Connectivity Prior</label>
+			<select id="idsConnectivityPrior" bind:value={idsConnectivityPrior}>
+				<option value="off">Off (uniform draws)</option>
+				<option value="rf_importance_train">RF importance (train only)</option>
+				<option value="rf_importance_train_shuffled">RF importance, shuffled over bits (control)</option>
+			</select>
+			<span class="field-hint">
+				{#if idsConnectivityPrior === 'rf_importance_train'}Every fresh connection (grid, GA init, mutation, crossover refill) picks a bit with probability proportional to its Random-Forest importance on the train partition (100 trees, flow seed, fixed: no sharpness knob)
+				{:else if idsConnectivityPrior === 'rf_importance_train_shuffled'}Same importance values permuted over the bits with a fixed seed: same sharpness, wrong bits (the control arm)
+				{:else}Connections drawn uniformly over every encoded bit
+				{/if}
+			</span>
+		</div>
 	</div>
 </div>
 

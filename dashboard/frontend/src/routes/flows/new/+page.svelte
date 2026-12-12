@@ -46,6 +46,7 @@
 	let idsFeatureRanking = 'legacy'
 	let idsReceptiveFields = 'off'
 	let idsRfCross = 0.2
+	let idsConnectivityPrior = 'off'
 	let idsMaxBitDelta = 0
 	let idsNeuronSampleRate = 0.25
 	let idsBalanceClasses = true
@@ -678,6 +679,7 @@
 					params.ids_receptive_fields = 'family'
 					params.ids_rf_cross = idsRfCross
 				}
+				if (idsConnectivityPrior !== 'off') params.ids_connectivity_prior = idsConnectivityPrior
 				if (idsFeatureSelection === 'top20_split')
 				{
 					params.ids_rest_bits = idsRestBits
@@ -873,6 +875,7 @@
 							bind:idsFeatureRanking
 							bind:idsReceptiveFields
 							bind:idsRfCross
+							bind:idsConnectivityPrior
 							bind:idsMaxBitDelta
 							bind:idsNeuronSampleRate
 							bind:idsBalanceClasses

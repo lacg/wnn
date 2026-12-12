@@ -157,7 +157,7 @@ class ArchitectureGAStrategy(ArchitectureStrategyMixin, GenericGAStrategy['Clust
 			bits_bounds_per_cluster=cfg.bits_bounds_per_cluster,
 		)
 		tib = cfg.total_input_bits or 64
-		mutant = genome.mutate(self._phase_type, mutation_rate, mutation_config, tib, self._rng)
+		mutant = genome.mutate(self._phase_type, mutation_rate, mutation_config, tib, self._rng, cfg.connectivity_prior)
 		return self._project_rf(mutant)
 
 	def crossover_genomes(self, parent1: 'ClusterGenome', parent2: 'ClusterGenome') -> 'ClusterGenome':
@@ -238,7 +238,8 @@ class ArchitectureGAStrategy(ArchitectureStrategyMixin, GenericGAStrategy['Clust
 
 		connections = None
 		if cfg.total_input_bits is not None:
-			connections = generate_connections(bits_per_neuron, cfg.total_input_bits, self._rng.randint(0, 2**63))
+			connections = generate_connections(bits_per_neuron, cfg.total_input_bits, self._rng.randint(0, 2**63),
+			                                   cfg.connectivity_prior)
 		genome = ClusterGenome(bits_per_neuron=bits_per_neuron, neurons_per_cluster=neurons, connections=connections)
 		return self._project_rf(genome)
 
@@ -569,7 +570,8 @@ class ArchitectureGAStrategy(ArchitectureStrategyMixin, GenericGAStrategy['Clust
 			if initial_population:
 				for g in initial_population:
 					if not g.has_connections():
-						g.initialize_connections(self._cached_evaluator.total_input_bits)
+						g.initialize_connections(self._cached_evaluator.total_input_bits,
+						                         prior=self._arch_config.connectivity_prior)
 
 				# Expand population with mutations if needed (unless seed_only)
 				seed_count = len(initial_population)
@@ -599,6 +601,7 @@ class ArchitectureGAStrategy(ArchitectureStrategyMixin, GenericGAStrategy['Clust
 							mutation_config,
 							self._cached_evaluator.total_input_bits,
 							self._rng,
+							arch_cfg.connectivity_prior,
 						)
 						# Re-mutate if duplicate (up to 3 retries)
 						if hasattr(mutated, 'fingerprint'):
@@ -611,6 +614,7 @@ class ArchitectureGAStrategy(ArchitectureStrategyMixin, GenericGAStrategy['Clust
 									mutation_config,
 									self._cached_evaluator.total_input_bits,
 									self._rng,
+									arch_cfg.connectivity_prior,
 								)
 							known_fps.add(mutated.fingerprint())
 						expanded.append(mutated)

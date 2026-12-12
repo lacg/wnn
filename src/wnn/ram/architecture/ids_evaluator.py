@@ -172,6 +172,8 @@ class IDSEvaluator(BaseEvaluator):
 		self._total_input_bits = total_features
 		# ids_receptive_fields (ABI 27): set by IdsEvaluatorFactory; None = off.
 		self.receptive_fields = None
+		# ids_connectivity_prior (ABI 35): set by IdsEvaluatorFactory; None = uniform draws.
+		self.connectivity_prior = None
 		self._empty_value = empty_value
 		self._num_classes = num_classes
 		self._classification = classification
@@ -866,6 +868,17 @@ class IDSEvaluator(BaseEvaluator):
 	def _rf_kwargs(self) -> dict:
 		"""The Rust search kwargs: empty when off, so the call is the ABI-26 call."""
 		return self.receptive_fields.rust_args() if self.receptive_fields is not None else {}
+
+	def set_connectivity_prior(self, prior) -> None:
+		"""ids_connectivity_prior (ABI 35): every fresh input bit the GA / TS search
+		draws follows `prior` (a ConnectivityPrior over THIS evaluator's encoded bits)."""
+		if prior.total_input_bits != self._total_input_bits:
+			raise ValueError(f"connectivity prior covers {prior.total_input_bits} bits, the evaluator encodes {self._total_input_bits}")
+		self.connectivity_prior = prior
+
+	def _prior_kwargs(self) -> dict:
+		"""The Rust search kwargs: empty when off, so the call is the ABI-34 call."""
+		return self.connectivity_prior.rust_args() if self.connectivity_prior is not None else {}
 
 	def set_fitness_weights(self, w_ce: float, w_f1: float, w_fpr: float, w_acc: float):
 		"""Set fitness weights for threshold optimization.
@@ -1622,6 +1635,8 @@ class IDSEvaluator(BaseEvaluator):
 			max_bit_delta=getattr(self, "_max_bit_delta", 0),
 			# ABI 27: ids_receptive_fields (empty when off -> the ABI-26 call).
 			**self._rf_kwargs(),
+			# ABI 35: ids_connectivity_prior (empty when off -> the ABI-34 call).
+			**self._prior_kwargs(),
 			# max_neurons_per_cluster (empty when unset -> the pre-caps call).
 			**rust_search_args(max_neurons_per_cluster),
 		)
@@ -1742,6 +1757,8 @@ class IDSEvaluator(BaseEvaluator):
 			max_bit_delta=getattr(self, "_max_bit_delta", 0),
 			# ABI 27: ids_receptive_fields (empty when off -> the ABI-26 call).
 			**self._rf_kwargs(),
+			# ABI 35: ids_connectivity_prior (empty when off -> the ABI-34 call).
+			**self._prior_kwargs(),
 			# max_neurons_per_cluster (empty when unset -> the pre-caps call).
 			**rust_search_args(max_neurons_per_cluster),
 		)

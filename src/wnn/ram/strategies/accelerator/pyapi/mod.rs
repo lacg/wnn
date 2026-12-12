@@ -44,3 +44,5 @@ mod neuron_budget_api;
 pub(crate) use neuron_budget_api::*;
 mod receptive_fields_api;
 pub(crate) use receptive_fields_api::*;
+mod connection_prior_api;
+pub(crate) use connection_prior_api::*;

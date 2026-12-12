@@ -195,6 +195,18 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# ids_rf_cross (float in [0, 0.5), default 0.2): the out-of-family share;
 	# refused when set with receptive fields off.
 	"ids_receptive_fields", "ids_rf_cross",
+	# ids_connectivity_prior (11/12/2026, worker ABI 35, Plane IDS-97): "off" (default —
+	# every fresh input bit drawn uniformly, bit-identical) | "rf_importance_train":
+	# every fresh input bit (grid genomes, GA init + immigrants, every GA/TS mutation
+	# and crossover refill) is drawn with probability proportional to its Random-Forest
+	# impurity importance (RandomForestClassifier, 100 trees, random_state = the flow
+	# seed, binary labels) fitted on the 80 % TRAIN rows only (never val/test), plus a
+	# fixed 1e-7 floor; distinct bits within a neuron. Fixed, NOT tunable: no sharpness /
+	# mix / top-k knob. | "rf_importance_train_shuffled": the same importance values
+	# permuted over the bits (seed = flow seed ^ 0x53485546) — same sharpness, wrong bits,
+	# the control arm. Scope: train-wide (genomes are shared by all K folds, so a per-fold
+	# prior cannot exist); wnn/ids/connectivity_prior_fit.py. Pinned in the test-cache key ("cp=").
+	"ids_connectivity_prior",
 	# IDS-86 focused graft (30/11/2026, worker ABI 33; docs/ids_focused_graft_phase_design.md
 	# §5): a last phase "graft" grafts TTL-anchored, stratum-focused neurons into the GA
 	# winners, (W, q) per stratum searched on the 5-fold TRAIN CV (VAL-free), then reported

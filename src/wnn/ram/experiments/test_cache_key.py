@@ -21,7 +21,10 @@ INCLUDED (changes the trained memory or the reported score of a fixed genome):
                     ids_receptive_fields (family-map version + ids_rf_cross, only
                     when "family" — strictly it steers the search, which
                     genome_hash already pins; kept CONSERVATIVELY so a row is never
-                    shared across family-map versions)
+                    shared across family-map versions),
+                    ids_connectivity_prior (mode + fit version, only when not "off" —
+                    like rf=, it steers the search, which genome_hash already pins;
+                    kept CONSERVATIVELY so a prior flow never shares a default row)
   model/training    ids_classification, ids_single_cluster, memory_mode (resolved),
                     seed (QSR/PLN coin run_seed; hierarchical split seed),
                     ids_write_rule (only when "vote"; lattice keys unchanged),
@@ -64,6 +67,7 @@ from wnn.ram.experiments.ids_param_resolution import (
 	resolve_memory_mode,
 	resolve_receptive_fields,
 	resolve_rf_cross,
+	resolve_connectivity_prior,
 	resolve_vote_share,
 	resolve_write_rule,
 	VOTE_SHARE_MAJORITY,
@@ -108,7 +112,7 @@ def _dataset_parts(params: dict) -> list:
 		("inv", resolve_invalid_encoding(params)),
 		("strm", params.get("ids_streaming_chunk_size", 1_000_000) if streaming else None),
 	] + _encoder_version_parts(params) + _cut_method_parts(params) + _feature_ranking_parts(params) \
-		+ _receptive_field_parts(params)
+		+ _receptive_field_parts(params) + _connectivity_prior_parts(params)
 
 
 def _cut_method_parts(params: dict) -> list:
@@ -126,6 +130,16 @@ def _receptive_field_parts(params: dict) -> list:
 		return []
 	from wnn.ids.feature_families import FAMILY_MAP_VERSION
 	return [("rf", f"{FAMILY_MAP_VERSION}:{resolve_rf_cross(params)}")]
+
+
+def _connectivity_prior_parts(params: dict) -> list:
+	"""ids_connectivity_prior (ABI 35): emitted ONLY when not "off" (mode + the
+	importance-fit version), so every default key stays byte-identical."""
+	mode = resolve_connectivity_prior(params)
+	if mode == "off":
+		return []
+	from wnn.ids.connectivity_prior_fit import PRIOR_FIT_VERSION
+	return [("cp", f"{mode}:{PRIOR_FIT_VERSION}")]
 
 
 def _feature_ranking_parts(params: dict) -> list:

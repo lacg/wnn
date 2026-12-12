@@ -2949,9 +2949,10 @@ class Flow:
 			neurons_per_cluster=neurons_per_cluster,
 		)
 
-		# Initialize connections
+		# Initialize connections (ids_connectivity_prior: the IDS evaluator's prior; None = uniform)
 		if not genome.has_connections():
-			genome.initialize_connections(self.evaluator.total_input_bits)
+			genome.initialize_connections(self.evaluator.total_input_bits,
+			                              prior=getattr(self.evaluator, "connectivity_prior", None))
 
 		return genome
 

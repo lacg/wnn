@@ -57,7 +57,7 @@ fn inherit_is_identity_and_draws_nothing()
 	let (p1, p2) = (uniform(&[34, 34], &[30, 20], 0), uniform(&[32, 32], &[25, 25], 7));
 	let child = alternate(&p1, &p2);
 	let mut a = StdRng::seed_from_u64(1);
-	let out = apply(CrossoverBits::Inherit, child.clone(), &p1, &p2, TIB, &mut a);
+	let out = apply(CrossoverBits::Inherit, child.clone(), &p1, &p2, InputDraw::uniform(TIB), &mut a);
 	assert_eq!(out, child);
 	let mut b = StdRng::seed_from_u64(1);
 	assert_eq!(a.gen::<u64>(), b.gen::<u64>(), "Inherit must not consume RNG");
@@ -68,7 +68,7 @@ fn blend_neuron_widths_stay_between_parents_and_reach_the_middle()
 {
 	let (p1, p2) = (uniform(&[34, 34], &[300, 200], 0), uniform(&[32, 32], &[250, 250], 11));
 	let mut rng = StdRng::seed_from_u64(2);
-	let out = apply(CrossoverBits::BlendNeuron, alternate(&p1, &p2), &p1, &p2, TIB, &mut rng);
+	let out = apply(CrossoverBits::BlendNeuron, alternate(&p1, &p2), &p1, &p2, InputDraw::uniform(TIB), &mut rng);
 	consistent(&out);
 	assert!(out.0.iter().all(|&b| (32..=34).contains(&b)));
 	assert!(out.0.contains(&33), "BLX-0 should reach the in-between width");
@@ -83,7 +83,7 @@ fn blend_cluster_gives_one_width_per_cluster()
 	for seed in 0..50
 	{
 		let mut rng = StdRng::seed_from_u64(seed);
-		let out = apply(CrossoverBits::BlendCluster, alternate(&p1, &p2), &p1, &p2, TIB, &mut rng);
+		let out = apply(CrossoverBits::BlendCluster, alternate(&p1, &p2), &p1, &p2, InputDraw::uniform(TIB), &mut rng);
 		consistent(&out);
 		let (c0, c1) = (&out.0[..40], &out.0[40..]);
 		assert!(c0.iter().all(|&b| b == c0[0]) && (32..=34).contains(&c0[0]));
@@ -97,7 +97,7 @@ fn grown_neuron_keeps_own_connections_then_takes_partners()
 	let own = [1i64, 2, 3];
 	let partners: [&[i64]; 2] = [&[1, 2, 3], &[3, 9, 8, 7]];
 	let mut rng = StdRng::seed_from_u64(3);
-	assert_eq!(refit(&own, 5, &partners, TIB, &mut rng), vec![1, 2, 3, 9, 8]);
+	assert_eq!(refit(&own, 5, &partners, InputDraw::uniform(TIB), &mut rng), vec![1, 2, 3, 9, 8]);
 }
 
 #[test]
