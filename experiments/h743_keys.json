@@ -3287,6 +3287,17 @@
   "source": "logs/controller/ctrl48/C-S2-d_wposx2_a89_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s2_winner.yaml.gz",
   "true_keys": 261871
  },
+ "C-S2-d_wposx2_a89_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s3": {
+  "bits": 24,
+  "bytes_packed": 1058772,
+  "bytes_pef64": 606160,
+  "bytes_uint32": 1409584,
+  "counted": "2026-12-12T03:59:30Z",
+  "neurons": 264,
+  "populated": 350812,
+  "source": "logs/controller/ctrl48/C-S2-d_wposx2_a89_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s3_winner.yaml.gz",
+  "true_keys": 350812
+ },
  "CAB_afcal_mpcof_cf21_brushless_L4C_s31337002@headline": {
   "bits": 30,
   "bytes_packed": 633458,

@@ -1,6 +1,6 @@
 # CTRL-147 arm R2L — R2 with a staged long budget: pre-registration
 
-**Status: FROZEN 12/12/2026 ~14:40 EST (Luiz: "freeze"). Controller ABI 94 on branch ctrl147-r2long (renumbered to 95 at merge; it collides with MEDxyz 94 in deploy-1212-med3).** Nothing below has been run. Written 12/12/2026 after Luiz agreed
+**Status: FROZEN 12/12/2026 13:50 EST (Luiz: "freeze"). Controller ABI 94 on branch ctrl147-r2long (renumbered to 95 at merge; it collides with MEDxyz 94 in deploy-1212-med3).** Nothing below has been run. Written 12/12/2026 after Luiz agreed
 (~13:10 EST) to a longer-budget R2 ("and if it goes on, maybe a million or two"). Code: branch `ctrl147-r2long` from
 `origin/deploy-1212`, controller ABI 93 → 94.
 
