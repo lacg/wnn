@@ -95,11 +95,11 @@ def build_flow(seed: int) -> dict:
 def post(flow: dict, execute: bool) -> None:
 	if not execute:
 		return
-	r = requests.post(API, json=flow, verify=False, timeout=30)
+	r = requests.post(API, json=flow, verify=False, timeout=30)  # WNN-12 phase 2
 	r.raise_for_status()
-	fid = r.json().get("id")
+	fid = r.json().get("id")  # WNN-12 phase 2
 	# Flip pending → queued (POST /api/flows creates as pending by default).
-	rr = requests.post(f"{API}/{fid}/restart", json={}, verify=False, timeout=15)
+	rr = requests.post(f"{API}/{fid}/restart", json={}, verify=False, timeout=15)  # WNN-12 phase 2
 	rr.raise_for_status()
 	print(f"    queued flow {fid}: {flow['name']}")
 

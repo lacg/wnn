@@ -161,7 +161,7 @@ def post_flow(body: dict) -> int:
 		[
 			"curl", "-sk", "-X", "POST",
 			"-H", "Content-Type: application/json",
-			"-d", json.dumps(body),
+			"-d", json.dumps(body),  # WNN-12 phase 2
 			DASHBOARD_API,
 		],
 		capture_output=True, text=True, check=False,
@@ -169,8 +169,8 @@ def post_flow(body: dict) -> int:
 	if proc.returncode != 0:
 		raise RuntimeError(f"curl exited {proc.returncode}: {proc.stderr.strip()}")
 	try:
-		response = json.loads(proc.stdout)
-	except json.JSONDecodeError as e:
+		response = json.loads(proc.stdout)  # WNN-12 phase 2
+	except json.JSONDecodeError as e:  # WNN-12 phase 2
 		raise RuntimeError(f"Non-JSON response from API: {proc.stdout[:200]!r}") from e
 	# Accept either {"id": N, ...} or {"flow": {"id": N, ...}}.
 	flow_id: int

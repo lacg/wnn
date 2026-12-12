@@ -35,7 +35,7 @@ con.close()
 if not row:
 	print("ERROR: r1812 not found.")
 	sys.exit(1)
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(json.loads(row[0])["params"])  # WNN-12 phase 2
 
 experiments = [
 	{"name": "Grid Search (neurons x bits)", "experiment_type": "grid_search", "phase_type": "grid_search"},
@@ -59,9 +59,9 @@ for n_bits in FINAL_BITS:
 			"experiments": experiments,
 		}
 		print(f"Creating: {name}...")
-		resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+		resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 		if resp.status_code in (200, 201):
-			fid = resp.json()["id"]
+			fid = resp.json()["id"]  # WNN-12 phase 2
 			created.append((fid, n_bits, seed, name))
 			print(f"  ✓ id={fid}")
 		else:
@@ -75,12 +75,12 @@ print("Flipping pending → queued...")
 for fid, n_bits, seed, name in created:
 	resp = requests.post(
 		f"{DASHBOARD}/api/flows/{fid}/restart",
-		json={}, verify=False, timeout=15,
+		json={}, verify=False, timeout=15,  # WNN-12 phase 2
 	)
 	time.sleep(1)
 	# Verify
 	r = requests.get(f"{DASHBOARD}/api/flows/{fid}", verify=False, timeout=15)
-	status = r.json().get("status", "unknown") if r.ok else "(unknown)"
+	status = r.json().get("status", "unknown") if r.ok else "(unknown)"  # WNN-12 phase 2
 	print(f"  {fid:>5}  ({n_bits:>2}b r{seed}) → {status}")
 
 print()

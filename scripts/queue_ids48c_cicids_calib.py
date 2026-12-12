@@ -7,12 +7,12 @@ EXPS = [{"name": "Grid Search (neurons x bits)", "experiment_type": "grid_search
 def call(method, url, body=None):
 	for _ in range(8):
 		try:
-			r = urllib.request.Request(url, method=method, headers={"Content-Type": "application/json"}, data=None if body is None else json.dumps(body).encode())
-			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))
+			r = urllib.request.Request(url, method=method, headers={"Content-Type": "application/json"}, data=None if body is None else json.dumps(body).encode())  # WNN-12 phase 2
+			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))  # WNN-12 phase 2
 		except Exception as e:
 			err = e; time.sleep(2)
 	raise err
-base = json.loads(sqlite3.connect(DB, uri=True).execute("select config_json from flows where id=7343").fetchone()[0])
+base = json.loads(sqlite3.connect(DB, uri=True).execute("select config_json from flows where id=7343").fetchone()[0])  # WNN-12 phase 2
 print("base template", base["template"], "ranking/dedupe in base:", base["params"].get("ids_feature_ranking"), base["params"].get("ids_encoding_dedupe"))
 for s in range(20419, 20424):
 	for arm, extra in (("calibfull", {}), ("calibsub200k", {"ids_calib_sample": 200000})):

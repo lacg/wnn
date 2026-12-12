@@ -12,19 +12,19 @@ API = "https://localhost:3000"
 
 def fetch(p):
     with urllib.request.urlopen(f"{API}{p}", context=ctx) as r:
-        return json.loads(r.read())
+        return json.loads(r.read())  # WNN-12 phase 2
 
 def patch(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
+    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),  # WNN-12 phase 2
         method="PATCH", headers={"Content-Type":"application/json"})
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return json.loads(r.read())  # WNN-12 phase 2
 
 def post(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
+    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),  # WNN-12 phase 2
         method="POST", headers={"Content-Type":"application/json"})
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return json.loads(r.read())  # WNN-12 phase 2
 
 # Template: flow 1801 (PUB50-neto-sub-ciciot-random-r112, submitted methodology)
 template = fetch("/api/flows/1801")
@@ -66,7 +66,7 @@ print()
 
 created = []
 for seed in new_seeds:
-    cfg = json.loads(json.dumps(template["config"]))
+    cfg = json.loads(json.dumps(template["config"]))  # WNN-12 phase 2
     cfg["params"]["seed"] = seed
     cfg["params"]["wnn_order_independent_train"] = True  # OI bug fix
     # Do NOT set wnn_hybrid_speed_ratio — let worker predict

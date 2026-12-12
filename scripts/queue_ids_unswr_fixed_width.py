@@ -22,7 +22,7 @@ PREREG = {62: "docs/ids62_unswr_fixed80_prereg.md", 63: "docs/ids63_unswr_fixed9
 def control_params(db, seed: int, ctl: int) -> tuple[dict, str]:
 	"""Load control C for one seed and assert it is the unswr configuration C every fixed-width arm clones."""
 	name, cfg = db.execute("select name, config_json from flows where id=?", (ctl,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = json.loads(cfg)  # WNN-12 phase 2
 	base = cfg["params"]
 	assert name.startswith("IDS58-unswr-") and name.endswith(f"-nb02-b64-encoff-r{seed}") and base["seed"] == seed
 	assert base["ids_split"] == "random_3way" and base["ids_k_folds"] == 5 and base["ids_kfold_per_gen"] == 5
@@ -40,7 +40,7 @@ def plan(db, ids: int, width: int) -> list[tuple[str, str, dict, str]]:
 		assert sorted(d) == sorted(override), d
 		Q.check(f"IDS{ids}", new)
 		desc = (f"IDS{ids} (prereg {PREREG[ids]}): fixed {width}-bit width on unswr config C; clone of {ctl} (r{seed}) "
-			f"with only {json.dumps(d)}. Worker ABI {WORKER_ABI}.")
+			f"with only {json.dumps(d)}. Worker ABI {WORKER_ABI}.")  # WNN-12 phase 2
 		out.append((f"{PREFIX.format(ids=ids, width=width)}-r{seed}", template, new, desc))
 	return out
 

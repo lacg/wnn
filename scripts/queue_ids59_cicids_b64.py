@@ -29,7 +29,7 @@ PINNED = {"ids_dataset": "cicids2017", "ids_split": "random_3way", "ids_classifi
 
 
 def control_params(db, flow_id: int, seed: int) -> tuple[str, dict]:
-	cfg = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])
+	cfg = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])  # WNN-12 phase 2
 	p = cfg["params"]
 	bad = {k: (p.get(k), v) for k, v in PINNED.items() if p.get(k) != v}
 	if bad or int(p["seed"]) != seed:

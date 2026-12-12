@@ -119,7 +119,7 @@ def main() -> int:
 		row = con.execute("SELECT config_json FROM flows WHERE id=?", (tpl,)).fetchone()
 		if not row:
 			print(f"ERROR: template {tpl} for {tag} missing"); return 1
-		b = dict(json.loads(row[0])["params"])
+		b = dict(json.loads(row[0])["params"])  # WNN-12 phase 2
 		if b.get("patience") != 5 or b.get("ga_generations") != 250:
 			print(f"ERROR: {tag} template not at patience=5/gens=250"); return 1
 		bases[tag] = b
@@ -177,23 +177,23 @@ def main() -> int:
 					"config": {"template": "ids-binary-2-phase", "params": p},
 					"experiments": EXPERIMENTS,
 				}
-				r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+				r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 				if r.status_code not in (200, 201):
 					print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}"); return 2
-				created.append((r.json()["id"], name))
+				created.append((r.json()["id"], name))  # WNN-12 phase 2
 				time.sleep(0.2)
 		print(f"  seed {seed}: {len(created)} created so far")
 
 	print(f"\nflipping {len(created)} pending -> queued...")
 	for fid, _ in created:
-		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)  # WNN-12 phase 2
 		time.sleep(0.12)
 
 	con = ro(); bad = 0
 	for fid, name in created:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]  # WNN-12 phase 2
 		if not (ne == 2 and st in ("queued", "running") and q.get("patience") == 5
 		        and q.get("ga_generations") == 250 and q.get("fitness_aggregation") == "zscore"):
 			print(f"  x id={fid} {name} status={st} exps={ne}"); bad += 1

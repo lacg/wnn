@@ -20,8 +20,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from pathlib import Path
 import tempfile
-import json
 import gc
+from wnn.io import research_yaml as ry
 
 SOURCE_REPO = "bencorn/CIC-IoT-2023"
 TARGET_REPO = "lacg030175/CIC-IoT-2023-full"
@@ -214,8 +214,7 @@ def main():
 			"top20": top20,
 			"all_ranked": [(feat, float(imp)) for feat, imp in ranked],
 		}
-		with open(tmpdir / "feature_importance.json", "w") as f:
-			json.dump(importance_data, f, indent=2)
+		ry.dump(importance_data, tmpdir / "feature_importance.yaml")
 
 		# Create README
 		readme = f"""---

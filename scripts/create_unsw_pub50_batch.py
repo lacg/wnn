@@ -120,7 +120,7 @@ def build_flow_request(seed: int, thermometer_bits: int = 8,
 
 
 def post_flow(url: str, body: dict) -> dict:
-	data = json.dumps(body).encode("utf-8")
+	data = json.dumps(body).encode("utf-8")  # WNN-12 phase 2
 	req = urllib.request.Request(
 		url, data=data,
 		headers={"Content-Type": "application/json"}, method="POST",
@@ -130,7 +130,7 @@ def post_flow(url: str, body: dict) -> dict:
 	ctx.verify_mode = ssl.CERT_NONE
 	try:
 		with urllib.request.urlopen(req, context=ctx) as resp:
-			return json.loads(resp.read().decode("utf-8"))
+			return json.loads(resp.read().decode("utf-8"))  # WNN-12 phase 2
 	except urllib.error.HTTPError as e:
 		print(f"ERROR: HTTP {e.code} {e.reason}", file=sys.stderr)
 		print(e.read().decode("utf-8"), file=sys.stderr)

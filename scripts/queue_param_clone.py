@@ -51,8 +51,8 @@ def arg(flag: str, default=None):
 
 def parse_value(raw: str):
 	try:
-		return json.loads(raw)
-	except json.JSONDecodeError:
+		return json.loads(raw)  # WNN-12 exempt: CLI value literal keeps JSON scalar semantics (YAML 1.1 reads on/off/yes as bool)
+	except json.JSONDecodeError:  # WNN-12 exempt: CLI value literal keeps JSON scalar semantics (YAML 1.1 reads on/off/yes as bool)
 		return raw
 
 
@@ -70,7 +70,7 @@ def post_with_retry(url: str, body: dict):
 	last = None
 	for _ in range(FLIP_RETRIES):
 		try:
-			return requests.post(url, json=body, verify=False, timeout=POST_TIMEOUT)
+			return requests.post(url, json=body, verify=False, timeout=POST_TIMEOUT)  # WNN-12 phase 2
 		except requests.exceptions.RequestException as e:
 			last = e
 			time.sleep(5)
@@ -91,7 +91,7 @@ def select_sources(source: str, target: str, seeds: set[int] | None, only: str |
 		if name in seen:
 			continue
 		seen.add(name)
-		p = json.loads(cj)["params"]
+		p = json.loads(cj)["params"]  # WNN-12 phase 2
 		if seeds is not None and int(p.get("seed", -1)) not in seeds:
 			continue
 		if only and only not in name:
@@ -99,12 +99,12 @@ def select_sources(source: str, target: str, seeds: set[int] | None, only: str |
 		sources.append((name, cj))
 	# SEED-MAJOR: round 1 = one flow of every arm, then round 2 ... — the worker is
 	# FIFO min-id, so creation order IS run order (feedback_sweeps_always_interleave).
-	sources.sort(key=lambda r: (int(json.loads(r[1])["params"].get("seed", 0)), r[0]))
+	sources.sort(key=lambda r: (int(json.loads(r[1])["params"].get("seed", 0)), r[0]))  # WNN-12 phase 2
 	return sources, existing
 
 
 def clone_one(sname: str, cj: str, source: str, target: str, sets: dict):
-	cfg = json.loads(cj)
+	cfg = json.loads(cj)  # WNN-12 phase 2
 	p = dict(cfg["params"])
 	p.update(sets)
 	name = sname.replace(source, target, 1)
@@ -118,7 +118,7 @@ def clone_one(sname: str, cj: str, source: str, target: str, sets: dict):
 	r = post_with_retry(f"{DASHBOARD}/api/flows", body)
 	if r.status_code not in (200, 201):
 		raise SystemExit(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
-	return r.json()["id"], name
+	return r.json()["id"], name  # WNN-12 phase 2
 
 
 def verify(created: list, sets: dict) -> int:
@@ -127,7 +127,7 @@ def verify(created: list, sets: dict) -> int:
 	for fid, name in created:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]  # WNN-12 phase 2
 		ok = ne == 2 and st == "queued" and all(q.get(k) == v for k, v in sets.items())
 		if not ok:
 			print(f"  ! VERIFY FAILED {name}: status={st} exps={ne} " + " ".join(f"{k}={q.get(k)}" for k in sets))
@@ -154,7 +154,7 @@ def main() -> int:
 	print(f"{target} cohort: {len(sources)} flow(s) from {source}, overrides {sets}")
 	if "--dry-run" in sys.argv:
 		for sname, cj in sources:
-			p = json.loads(cj)["params"]
+			p = json.loads(cj)["params"]  # WNN-12 phase 2
 			print(f"  would clone {sname}: {p.get('ids_dataset')} {p.get('ids_split')} "
 			      f"{p.get('ids_n_bits')}b seed {p.get('seed')} mode {p.get('memory_mode', 'QUAD')}")
 		print("DRY RUN — nothing created.")

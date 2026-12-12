@@ -30,6 +30,7 @@ import sys
 
 import urllib3
 import requests
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -123,16 +124,16 @@ def build_flow(args) -> dict:
 def post(flow: dict, execute: bool) -> None:
 	if not execute:
 		return
-	r = requests.post(API, json=flow, verify=False, timeout=30)
+	r = requests.post(API, json=flow, verify=False, timeout=30)  # WNN-12 phase 2
 	r.raise_for_status()
-	fid = r.json().get("id")
+	fid = r.json().get("id")  # WNN-12 phase 2
 	# /api/flows creates flows as `pending` (held back); flip to `queued` so the
 	# scheduler can admit it (mirrors queue_cross_dataset.py).
-	rr = requests.post(f"{API}/{fid}/restart", json={}, verify=False, timeout=15)
+	rr = requests.post(f"{API}/{fid}/restart", json={}, verify=False, timeout=15)  # WNN-12 phase 2
 	rr.raise_for_status()
 	# Verify the experiments landed (Rule 2: a flow with 0 experiments does nothing).
 	try:
-		exps = requests.get(f"{API}/{fid}/experiments", verify=False, timeout=15).json()
+		exps = requests.get(f"{API}/{fid}/experiments", verify=False, timeout=15).json()  # WNN-12 phase 2
 		n_exp = len(exps)
 	except Exception:
 		n_exp = "?"
@@ -163,7 +164,7 @@ def main():
 	post(flow, args.execute)
 	if not args.execute:
 		print("\n  DRY-RUN — nothing queued. Re-run with --execute to POST. params:")
-		print("  " + json.dumps(flow["config"]["params"], indent=2).replace("\n", "\n  "))
+		print("  " + ry.dumps(flow["config"]["params"]).rstrip("\n").replace("\n", "\n  "))
 
 
 if __name__ == "__main__":

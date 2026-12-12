@@ -62,7 +62,7 @@ def sources(con) -> list[tuple[int, str, dict]]:
 		if name in seen:
 			continue
 		seen.add(name)
-		cfg = json.loads(cj)
+		cfg = json.loads(cj)  # WNN-12 phase 2
 		out.append((int(cfg["params"]["seed"]), name, cfg))
 	return sorted(out)
 
@@ -91,12 +91,12 @@ def create(name: str, sname: str, cfg: dict, sets: dict) -> int:
 	r = q.post_with_retry(f"{q.DASHBOARD}/api/flows", body)
 	if r.status_code not in (200, 201):
 		raise SystemExit(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
-	return r.json()["id"]
+	return r.json()["id"]  # WNN-12 phase 2
 
 
 def queue(fid: int) -> bool:
 	for _ in range(5):
-		r = requests.patch(f"{q.DASHBOARD}/api/flows/{fid}", json={"status": "queued"}, verify=False, timeout=30)
+		r = requests.patch(f"{q.DASHBOARD}/api/flows/{fid}", json={"status": "queued"}, verify=False, timeout=30)  # WNN-12 phase 2
 		if r.status_code == 200:
 			return True
 		time.sleep(1)
@@ -109,7 +109,7 @@ def verify(created: list[tuple[int, str, dict]]) -> int:
 	for fid, name, sets in created:
 		st, cj = con.execute("SELECT status, config_json FROM flows WHERE id=?", (fid,)).fetchone()
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		got = json.loads(cj)["params"].get("ids_calib_sample")
+		got = json.loads(cj)["params"].get("ids_calib_sample")  # WNN-12 phase 2
 		if ne != 2 or st not in ("queued", "running") or got != sets.get("ids_calib_sample"):  # worker may admit a flow before verify reads it
 			print(f"  ! VERIFY FAILED {fid} {name}: status={st} exps={ne} ids_calib_sample={got}")
 			bad += 1

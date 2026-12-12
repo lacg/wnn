@@ -8,19 +8,19 @@ API = "https://localhost:3000"
 
 def fetch(p):
     with urllib.request.urlopen(f"{API}{p}", context=ctx) as r:
-        return json.loads(r.read())
+        return json.loads(r.read())  # WNN-12 phase 2
 
 def patch(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
+    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),  # WNN-12 phase 2
         method="PATCH", headers={"Content-Type":"application/json"})
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return json.loads(r.read())  # WNN-12 phase 2
 
 def post(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
+    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),  # WNN-12 phase 2
         method="POST", headers={"Content-Type":"application/json"})
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return json.loads(r.read())  # WNN-12 phase 2
 
 # Pull template from 2671 (OI-OLD canonical OI flow)
 template = fetch("/api/flows/2671")
@@ -50,7 +50,7 @@ while len(new_seeds) < 2:
 
 created = []
 for seed in new_seeds:
-    cfg = json.loads(json.dumps(template["config"]))
+    cfg = json.loads(json.dumps(template["config"]))  # WNN-12 phase 2
     # Override architecture ceiling
     cfg["params"]["max_neurons"] = 500
     cfg["params"]["min_neurons"] = 5

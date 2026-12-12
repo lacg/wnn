@@ -68,7 +68,7 @@ def post_with_retry(url, body):
 	last = None
 	for _ in range(3):
 		try:
-			return requests.post(url, json=body, verify=False, timeout=60)
+			return requests.post(url, json=body, verify=False, timeout=60)  # WNN-12 phase 2
 		except requests.exceptions.RequestException as e:
 			last = e
 			time.sleep(5)
@@ -89,7 +89,7 @@ def main() -> int:
 	print(f"re-running {len(sources)} MCSD flows under the automatic per-task CE anchor")
 	if "--dry-run" in sys.argv:
 		for n, cj in sources:
-			p = json.loads(cj)["params"]
+			p = json.loads(cj)["params"]  # WNN-12 phase 2
 			a = p["ids_classification"]
 			print(f"  would re-run {n} -> {n}{SUFFIX}  (seed {p['seed']}, arm {a}, "
 			      f"{len(experiments_for(a))} phases, anchor AUTO)")
@@ -98,7 +98,7 @@ def main() -> int:
 
 	created = []
 	for sname, cj in sources:
-		cfg = json.loads(cj)
+		cfg = json.loads(cj)  # WNN-12 phase 2
 		p = dict(cfg["params"])
 		arm = p.get("ids_classification")
 		# The anchor is derived automatically now; carrying the retired param
@@ -122,8 +122,8 @@ def main() -> int:
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], name))
-		print(f"  + {r.json()['id']:>5}  {name}")
+		created.append((r.json()["id"], name))  # WNN-12 phase 2
+		print(f"  + {r.json()['id']:>5}  {name}")  # WNN-12 phase 2
 		time.sleep(0.2)
 
 	print(f"flipping {len(created)} pending -> queued...")
@@ -139,7 +139,7 @@ def main() -> int:
 	for fid, name in created:
 		st, = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()
 		ne, = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]  # WNN-12 phase 2
 		# `running` is a PASS: an idle worker admits the first flow the instant it
 		# is queued, and the -v2 attempt reported that as a verification failure.
 		expected = len(experiments_for(q.get("ids_classification")))

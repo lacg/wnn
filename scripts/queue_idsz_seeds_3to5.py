@@ -70,7 +70,7 @@ def arms(con) -> list[tuple[str, float, float, float, float]]:
 	for name, cfg in con.execute(
 		"SELECT name, config_json FROM flows WHERE name LIKE ?", (PREFIX + "%",)):
 		arm = name.replace(PREFIX, "").rsplit("-r", 1)[0]
-		p = json.loads(cfg).get("params", {})
+		p = json.loads(cfg).get("params", {})  # WNN-12 phase 2
 		out[arm] = (p["fitness_weight_ce"], p["fitness_weight_acc"],
 		            p["fitness_weight_f1"], p["fitness_weight_fpr"])
 	return sorted((a, *w) for a, w in out.items())
@@ -81,7 +81,7 @@ def main() -> int:
 	row = con.execute("SELECT config_json FROM flows WHERE id=?", (TEMPLATE_FLOW,)).fetchone()
 	if not row:
 		print(f"ERROR: template flow {TEMPLATE_FLOW} missing"); return 1
-	base = dict(json.loads(row[0])["params"])
+	base = dict(json.loads(row[0])["params"])  # WNN-12 phase 2
 	A = arms(con)
 	existing = {r[0] for r in con.execute(
 		"SELECT name FROM flows WHERE name LIKE ?", (PREFIX + "%",))}
@@ -125,23 +125,23 @@ def main() -> int:
 				"config": {"template": "ids-binary-2-phase", "params": params},
 				"experiments": EXPERIMENTS,
 			}
-			r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+			r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 			if r.status_code not in (200, 201):
 				print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}"); return 2
-			created.append((r.json()["id"], name))
+			created.append((r.json()["id"], name))  # WNN-12 phase 2
 			print(f"  + id={created[-1][0]}  {name}")
 			time.sleep(0.25)
 
 	print(f"\nflipping {len(created)} pending -> queued...")
 	for fid, _ in created:
-		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)  # WNN-12 phase 2
 		time.sleep(0.15)
 
 	con = ro(); bad = 0
 	for fid, name in created:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		cfg = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])
+		cfg = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])  # WNN-12 phase 2
 		pat = cfg["params"].get("patience")
 		mi = con.execute("SELECT max_iterations FROM experiments WHERE flow_id=? AND name LIKE 'GA%'",
 		                 (fid,)).fetchone()

@@ -26,7 +26,7 @@ row = con.execute(
 con.close()
 if not row:
 	print("ERROR: PUB50-ciciot-random-r001 not found"); sys.exit(1)
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(json.loads(row[0])["params"])  # WNN-12 phase 2
 
 # Override for neto-subsample
 base_params["ids_dataset"] = "ciciot2023_neto_subsample"
@@ -53,11 +53,11 @@ for seed in range(1, N_FLOWS + 1):
 		"config": {"template": "ids-binary-2-phase", "params": params},
 		"experiments": experiments,
 	}
-	resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+	resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 	if resp.status_code in (200, 201):
-		fid = resp.json().get("id")
+		fid = resp.json().get("id")  # WNN-12 phase 2
 		# Queue immediately
-		r2 = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=10)
+		r2 = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=10)  # WNN-12 phase 2
 		if r2.status_code == 200:
 			created_ids.append(fid)
 			if seed % 10 == 0 or seed == 1 or seed == N_FLOWS:

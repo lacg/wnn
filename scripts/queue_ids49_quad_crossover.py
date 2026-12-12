@@ -25,7 +25,7 @@ RULES = ("blend_cluster", "blend_neuron")
 
 def source(con, like: str, seed: int):
 	for name, cj in con.execute("SELECT name, config_json FROM flows WHERE name LIKE ? AND status != 'cancelled' ORDER BY id", (like,)):
-		cfg = json.loads(cj)
+		cfg = json.loads(cj)  # WNN-12 phase 2
 		if int(cfg["params"]["seed"]) == seed:
 			return name, cfg
 	raise SystemExit(f"no source for {like} seed {seed}")
@@ -52,9 +52,9 @@ def main(dry: bool) -> None:
 				r = q.post_with_retry(f"{q.DASHBOARD}/api/flows", body)
 				if r.status_code not in (200, 201):
 					raise SystemExit(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
-				fid = r.json()["id"]
+				fid = r.json()["id"]  # WNN-12 phase 2
 				for _ in range(5):
-					if requests.patch(f"{q.DASHBOARD}/api/flows/{fid}", json={"status": "queued"}, verify=False, timeout=30).status_code == 200:
+					if requests.patch(f"{q.DASHBOARD}/api/flows/{fid}", json={"status": "queued"}, verify=False, timeout=30).status_code == 200:  # WNN-12 phase 2
 						break
 					time.sleep(2)
 				made.append((fid, name)); print(f"  + {fid} {name}")
@@ -64,8 +64,8 @@ def main(dry: bool) -> None:
 		for fid, name in made:
 			st, cj = con.execute("SELECT status, config_json FROM flows WHERE id=?", (fid,)).fetchone()
 			ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-			rule = json.loads(cj)["params"].get("ga_crossover_bits")
-			ok = ne == 2 and st in ("queued", "running") and name.endswith(f"xo_{rule}-r{json.loads(cj)['params']['seed']}")
+			rule = json.loads(cj)["params"].get("ga_crossover_bits")  # WNN-12 phase 2
+			ok = ne == 2 and st in ("queued", "running") and name.endswith(f"xo_{rule}-r{json.loads(cj)['params']['seed']}")  # WNN-12 phase 2
 			print(f"  {'ok' if ok else '!! VERIFY FAILED'} {fid} {name} status={st} exps={ne} xo={rule}")
 
 

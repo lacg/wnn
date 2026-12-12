@@ -34,11 +34,11 @@ def _ctx():
 
 
 def post(body):
-	data = json.dumps(body).encode()
+	data = json.dumps(body).encode()  # WNN-12 phase 2
 	req = urllib.request.Request(API_URL, data=data,
 		headers={"Content-Type": "application/json"}, method="POST")
 	with urllib.request.urlopen(req, context=_ctx()) as r:
-		return json.loads(r.read().decode())
+		return json.loads(r.read().decode())  # WNN-12 phase 2
 
 
 def main():
@@ -58,7 +58,7 @@ def main():
 			(like, N_ABL)).fetchall()
 		if len(rows) != N_ABL:
 			raise SystemExit(f"{ds}: expected {N_ABL} bin flows, got {len(rows)}")
-		per_ds[ds] = [(name.rsplit("-r", 1)[1], json.loads(cfg), tag) for name, cfg in rows]
+		per_ds[ds] = [(name.rsplit("-r", 1)[1], json.loads(cfg), tag) for name, cfg in rows]  # WNN-12 phase 2
 	# Interleaved across datasets (sweep rule): round k = one seed of each ds.
 	plan = []
 	for k in range(N_ABL):
@@ -89,7 +89,7 @@ def main():
 			raise SystemExit(f"no id for {f['name']}: {resp}")
 		created.append(fid)
 		if args.queue:
-			data = json.dumps({"status": "queued"}).encode()
+			data = json.dumps({"status": "queued"}).encode()  # WNN-12 phase 2
 			req = urllib.request.Request(f"{API_URL}/{fid}", data=data,
 				headers={"Content-Type": "application/json"}, method="PATCH")
 			urllib.request.urlopen(req, context=_ctx()).read()

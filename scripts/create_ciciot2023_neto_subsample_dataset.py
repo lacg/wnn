@@ -10,7 +10,6 @@ Target: lacg030175/CIC-IoT-2023-neto-subsample
 Uses polars for memory-efficient processing (~3-5 GB peak).
 """
 
-import json
 import gc
 import tempfile
 import time
@@ -23,6 +22,7 @@ from sklearn.ensemble import RandomForestClassifier
 
 # Reuse loader functions from full build script
 import sys
+from wnn.io import research_yaml as ry
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from create_ciciot2023_neto_full_dataset import (
 	load_and_translate, coerce_numeric, report_stats,
@@ -107,8 +107,7 @@ def main():
 		df_train.write_parquet(r / "train-00000-of-00001.parquet")
 		df_rand_test.write_parquet(r / "test-00000-of-00001.parquet")
 
-		with open(tmpdir / "feature_importance.json", "w") as f:
-			json.dump({"top20": top20, "all_ranked": [(ft, float(i)) for ft, i in ranked]}, f, indent=2)
+		ry.dump({"top20": top20, "all_ranked": [(ft, float(i)) for ft, i in ranked]}, tmpdir / "feature_importance.yaml")
 
 		readme = f"""---
 language: [en]

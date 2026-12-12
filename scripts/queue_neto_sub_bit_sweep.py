@@ -45,7 +45,7 @@ if not row:
 	print("ERROR: r112 (id=1801) not found in DB — cannot clone params.")
 	sys.exit(1)
 
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(json.loads(row[0])["params"])  # WNN-12 phase 2
 
 experiments = [
 	{
@@ -83,10 +83,10 @@ for n_bits in BIT_SEQUENCE:
 		}
 		print(f"Creating: {name}...")
 		resp = requests.post(
-			f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30,
+			f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30,  # WNN-12 phase 2
 		)
 		if resp.status_code in (200, 201):
-			flow = resp.json()
+			flow = resp.json()  # WNN-12 phase 2
 			fid = flow.get("id") if isinstance(flow, dict) else None
 			created.append((fid, n_bits, seed, name))
 			print(f"  ✓ id={fid}")
@@ -102,7 +102,7 @@ print("Flipping to status='queued' so the worker picks them up...")
 for fid, n_bits, seed, name in created:
 	resp = requests.post(
 		f"{DASHBOARD}/api/flows/{fid}/restart",
-		json={}, verify=False, timeout=15,
+		json={}, verify=False, timeout=15,  # WNN-12 phase 2
 	)
 	if resp.status_code in (200, 201):
 		print(f"  ✓ id={fid} ({n_bits}b r{seed}) → queued")

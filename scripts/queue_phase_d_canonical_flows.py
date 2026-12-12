@@ -27,7 +27,7 @@ con.close()
 if not row:
 	print("ERROR: r98 (id=1156) not found in DB — cannot clone params.")
 	sys.exit(1)
-r98_config = json.loads(row[0])
+r98_config = json.loads(row[0])  # WNN-12 phase 2
 base_params = dict(r98_config["params"])
 
 # Overrides for canonical-neto:
@@ -64,9 +64,9 @@ for seed in SEEDS:
 		"experiments": experiments,
 	}
 	print(f"Creating flow: {name}...")
-	resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+	resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 	if resp.status_code in (200, 201):
-		flow = resp.json()
+		flow = resp.json()  # WNN-12 phase 2
 		fid = flow.get("id") if isinstance(flow, dict) else None
 		print(f"  ✓ Created flow id={fid}")
 		created_ids.append(fid)

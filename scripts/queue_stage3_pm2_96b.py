@@ -31,7 +31,7 @@ con.close()
 if not row:
 	print("ERROR: r1812 base config not found.")
 	sys.exit(1)
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(json.loads(row[0])["params"])  # WNN-12 phase 2
 
 experiments = [
 	{"name": "Grid Search (neurons x bits)", "experiment_type": "grid_search", "phase_type": "grid_search"},
@@ -62,9 +62,9 @@ for n_bits, seed in create_order:
 			"experiments": experiments,
 		}
 		print(f"Creating: {name}...")
-		resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+		resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 		if resp.status_code in (200, 201):
-			fid = resp.json()["id"]
+			fid = resp.json()["id"]  # WNN-12 phase 2
 			created.append((fid, n_bits, seed, name))
 			print(f"  ✓ id={fid}")
 			time.sleep(1)
@@ -75,7 +75,7 @@ for n_bits, seed in create_order:
 print()
 print("Flipping pending → queued...")
 for fid, n_bits, seed, name in created:
-	requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+	requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)  # WNN-12 phase 2
 	time.sleep(1)
 
 print()

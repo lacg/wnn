@@ -12,6 +12,7 @@ Seeds r20421-23 (n=3) — the seeds theta was NOT tuned on (experiment-design re
 Usage: python scripts/queue_ids56_unweighted_vote.py [--dry-run] [--seeds 20419,20420]"""
 import json, sqlite3, sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_ids56_vote_share_ab as Q  # noqa: E402
@@ -63,7 +64,7 @@ def main(dry_run: bool):
 		Q.require_worker_abi()
 	db = sqlite3.connect(Q.DB, uri=True)
 	have = {r[0] for r in db.execute("select name from flows")}
-	cfg = json.loads(db.execute("select config_json from flows where id=?", (BASE,)).fetchone()[0])
+	cfg = json.loads(db.execute("select config_json from flows where id=?", (BASE,)).fetchone()[0])  # WNN-12 phase 2
 	for name, base, extra, desc in plan():
 		if name in have:
 			print(f"[skip] {name} exists")
@@ -76,7 +77,7 @@ def main(dry_run: bool):
 				("seed", "ids_split", "memory_mode", "ids_write_rule", "ids_vote_share", "balance_classes",
 				 "ids_encoding_dedupe", "max_neurons", "max_bits", "ids_k_folds", "ids_kfold_per_gen",
 				 "fitness_aggregation", "ga_generations", "patience")))
-			print("      params=" + json.dumps(p, sort_keys=True))
+			print("      params=" + ry.dumps_line(p, sort_keys=True))
 			continue
 		f = Q.call("POST", Q.API, {"name": name, "description": desc,
 		                           "config": {"template": cfg["template"], "params": p}, "experiments": Q.EXPS})

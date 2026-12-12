@@ -52,7 +52,7 @@ def paused_qsr_ids() -> list[int]:
 
 
 def patch_queued(flow_id: int, ctx: ssl.SSLContext) -> bool:
-	body = json.dumps({"status": "queued"}).encode()
+	body = json.dumps({"status": "queued"}).encode()  # WNN-12 phase 2
 	req = urllib.request.Request(f"{API}/{flow_id}", data=body, method="PATCH", headers={"Content-Type": "application/json"})
 	for attempt in range(10):
 		try:

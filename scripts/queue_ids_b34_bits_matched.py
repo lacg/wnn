@@ -75,7 +75,7 @@ def load_base(con, tag: str, src_name: str) -> dict:
 	row = con.execute("SELECT config_json FROM flows WHERE name=?", (src_name,)).fetchone()
 	if not row:
 		raise SystemExit(f"ERROR: source flow {src_name} missing")
-	p = dict(json.loads(row[0])["params"])
+	p = dict(json.loads(row[0])["params"])  # WNN-12 phase 2
 	if p.get("max_bits") != PINNED_BITS:
 		raise SystemExit(f"ERROR: {tag} max_bits={p.get('max_bits')} != {PINNED_BITS}; "
 		                 "pinning min_bits there would not sit at the cap")
@@ -136,16 +136,16 @@ def main() -> int:
 			"config": {"template": "ids-binary-2-phase", "params": p},
 			"experiments": EXPERIMENTS,
 		}
-		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}"); return 2
-		created.append((r.json()["id"], name))
-		print(f"  + {r.json()['id']:>5}  {name}")
+		created.append((r.json()["id"], name))  # WNN-12 phase 2
+		print(f"  + {r.json()['id']:>5}  {name}")  # WNN-12 phase 2
 		time.sleep(0.2)
 
 	print(f"\nflipping {len(created)} pending -> queued (tail of the FIFO)...")
 	for fid, _ in created:
-		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)  # WNN-12 phase 2
 		time.sleep(0.12)
 
 	con = ro(); bad = 0
@@ -153,7 +153,7 @@ def main() -> int:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
 		at = {r[0] for r in con.execute("SELECT architecture_type FROM experiments WHERE flow_id=?", (fid,))}
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]  # WNN-12 phase 2
 		ok = (ne == 2 and st == "queued" and at == {"ids"} and q.get("min_bits") == PINNED_BITS
 		      and q.get("max_bits") == PINNED_BITS and q.get("patience") == 5
 		      and q.get("ga_generations") == 250 and q.get("ids_k_folds") == 5

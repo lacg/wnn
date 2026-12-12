@@ -42,7 +42,7 @@ def main() -> int:
 		return 4
 	if "--dry-run" in sys.argv:
 		for n, cj in sources:
-			p = json.loads(cj)["params"]
+			p = json.loads(cj)["params"]  # WNN-12 phase 2
 			print(f"  would create {n.replace('MCSD', 'MCST').replace('-auto', '-tiered')}"
 			      f"  (seed {p['seed']}, tier cap 250, 4 phases)")
 		print("DRY RUN — nothing created.")
@@ -50,7 +50,7 @@ def main() -> int:
 
 	created = []
 	for sname, cj in sources:
-		cfg = json.loads(cj)
+		cfg = json.loads(cj)  # WNN-12 phase 2
 		p = dict(cfg["params"])
 		p.pop("fitness_ce_anchor_normalized", None)
 		p["ids_tier_sizing"] = True
@@ -74,18 +74,18 @@ def main() -> int:
 			"config": {"template": cfg.get("template", "ids-binary-2-phase"), "params": p},
 			"experiments": HIER_EXPERIMENTS,
 		}
-		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=60)
+		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=60)  # WNN-12 phase 2
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], name))
-		print(f"  + {r.json()['id']:>5}  {name}")
+		created.append((r.json()["id"], name))  # WNN-12 phase 2
+		print(f"  + {r.json()['id']:>5}  {name}")  # WNN-12 phase 2
 		time.sleep(0.2)
 
 	# SMOKE ONE: queue only s20401; the rest stay pending until released.
 	for fid, name in created:
 		if name.endswith('s20401' + SUFFIX):
-			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=60)
+			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=60)  # WNN-12 phase 2
 			print(f"  → queued SMOKE {fid} {name}")
 		else:
 			print(f"  · left pending {fid} {name} (release after the smoke run passes)")
@@ -95,7 +95,7 @@ def main() -> int:
 	for fid, name in created:
 		st, = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()
 		ne, = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]  # WNN-12 phase 2
 		want = "queued" if name.endswith('s20401' + SUFFIX) else "pending"
 		ok = (ne == 4 and st in (want, "running") and q.get("ids_tier_sizing") is True
 		      and q.get("ids_tier_neuron_cap") == 150

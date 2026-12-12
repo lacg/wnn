@@ -64,7 +64,7 @@ def main() -> int:
 	if not row:
 		print("REFUSED: control flow MCSP-a0b0-...-s20401 not found")
 		return 4
-	cfg = json.loads(row[0])
+	cfg = json.loads(row[0])  # WNN-12 phase 2
 
 	created = []
 	for seed in SEEDS:
@@ -91,12 +91,12 @@ def main() -> int:
 			"config": {"template": cfg.get("template", "ids-binary-2-phase"), "params": p},
 			"experiments": HIER,
 		}
-		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=60)
+		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=60)  # WNN-12 phase 2
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], name, seed))
-		print(f"  + {r.json()['id']:>5}  {name}")
+		created.append((r.json()["id"], name, seed))  # WNN-12 phase 2
+		print(f"  + {r.json()['id']:>5}  {name}")  # WNN-12 phase 2
 		time.sleep(0.2)
 
 	if "--dry-run" in sys.argv:
@@ -105,7 +105,7 @@ def main() -> int:
 
 	for fid, name, seed in created:
 		if seed == SMOKE_SEED:
-			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=60)
+			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=60)  # WNN-12 phase 2
 			print(f"  -> queued SMOKE {fid} {name}")
 		else:
 			print(f"  . left pending {fid} {name}")
@@ -115,7 +115,7 @@ def main() -> int:
 	for fid, name, seed in created:
 		st, = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()
 		ne, = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]  # WNN-12 phase 2
 		want = "queued" if seed == SMOKE_SEED else "pending"
 		if not (ne == 4 and st in (want, "running") and q.get("ids_suppress_negatives") is True):
 			print(f"  ! VERIFY FAILED {name}: status={st} exps={ne} supp={q.get('ids_suppress_negatives')}")

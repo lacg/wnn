@@ -12,11 +12,12 @@ ORDER — the worker is FIFO min-id, so order the file seed-major
 (feedback_sweeps_always_interleave). Existing non-cancelled target names are
 skipped, so the script is idempotent. Sources are never modified.
 
-Usage: python scripts/queue_named_clones.py <spec.json> [--dry-run] [--expect N]
+Usage: python scripts/queue_named_clones.py <spec.yaml> [--dry-run] [--expect N]
 """
 import json
 import sqlite3
 import sys
+from wnn.io import research_yaml as ry
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from queue_param_clone import DASHBOARD, EXPERIMENTS, post_with_retry, ro, verify  # noqa: E402
@@ -30,7 +31,7 @@ def source_config(con, name: str) -> tuple[str, dict]:
 		ORDER BY id DESC LIMIT 1""", (name,)).fetchone()
 	if row is None:
 		raise SystemExit(f"REFUSED: source {name!r} not found")
-	cfg = json.loads(row[0])
+	cfg = json.loads(row[0])  # WNN-12 phase 2
 	return cfg.get("template", "ids-binary-2-phase"), dict(cfg["params"])
 
 
@@ -48,15 +49,15 @@ def create(row: dict, template: str, params: dict) -> tuple[int, str]:
 	r = post_with_retry(f"{DASHBOARD}/api/flows", body)
 	if r.status_code not in (200, 201):
 		raise SystemExit(f"  x FAILED {row['name']} ({r.status_code}) {r.text[:200]}")
-	fid = r.json()["id"]
-	q = requests.patch(f"{DASHBOARD}/api/flows/{fid}", json={"status": "queued"}, verify=False, timeout=60)
+	fid = r.json()["id"]  # WNN-12 phase 2
+	q = requests.patch(f"{DASHBOARD}/api/flows/{fid}", json={"status": "queued"}, verify=False, timeout=60)  # WNN-12 phase 2
 	if q.status_code != 200:
 		raise SystemExit(f"  x created {fid} but queue flip failed ({q.status_code})")
 	return fid, row["name"]
 
 
 def main() -> int:
-	spec = json.load(open(sys.argv[1]))
+	spec = ry.load(sys.argv[1])
 	dry = "--dry-run" in sys.argv
 	expect = sys.argv[sys.argv.index("--expect") + 1] if "--expect" in sys.argv else None
 	con = ro()

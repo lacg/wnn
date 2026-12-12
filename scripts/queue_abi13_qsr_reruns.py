@@ -95,7 +95,7 @@ def post_with_retry(url: str, body: dict):
 	last = None
 	for _ in range(FLIP_RETRIES):
 		try:
-			return requests.post(url, json=body, verify=False, timeout=POST_TIMEOUT)
+			return requests.post(url, json=body, verify=False, timeout=POST_TIMEOUT)  # WNN-12 phase 2
 		except requests.exceptions.RequestException as e:
 			last = e
 			time.sleep(5)
@@ -127,7 +127,7 @@ def verify(created: list) -> int:
 	for fid, name, src_params in created:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		got = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?",
+		got = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?",  # WNN-12 phase 2
 		                             (fid,)).fetchone()[0])["params"]
 		if ne != 2 or st != "queued" or got != src_params:
 			drift = {k: (src_params.get(k), got.get(k))
@@ -163,7 +163,7 @@ def main() -> int:
 	created = []
 	for _, (fid, name, cfg_json) in targets:
 		target_name = name + SUFFIX
-		cfg = json.loads(cfg_json)
+		cfg = json.loads(cfg_json)  # WNN-12 phase 2
 		params = dict(cfg["params"])                    # byte-identical: nothing changes
 		body = {
 			"name": target_name,
@@ -175,8 +175,8 @@ def main() -> int:
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {target_name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], target_name, params))
-		print(f"  + {r.json()['id']:>5}  {target_name}")
+		created.append((r.json()["id"], target_name, params))  # WNN-12 phase 2
+		print(f"  + {r.json()['id']:>5}  {target_name}")  # WNN-12 phase 2
 		time.sleep(0.2)
 
 	print(f"\nflipping {len(created)} pending -> queued...")
