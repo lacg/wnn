@@ -223,6 +223,8 @@ pub(crate) struct ScorerRef
 	pub(crate) w0: usize,
 	/// D7 lost-track threshold (m).
 	pub(crate) crash_m: f64,
+	/// CTRL-146 (ABI 90): the waypoint mission whose record every episode keeps (None = none).
+	mission: Option<Arc<crate::mission_record::MissionSteps>>,
 }
 
 impl ScorerRef
@@ -258,7 +260,43 @@ impl ScorerRef
 			));
 		}
 		let tables = flat.chunks_exact(per).map(|c| RefTable::from_flat_tail(c, steps, lead, tail).map(Arc::new)).collect::<Result<_, _>>()?;
-		Ok(ScorerRef { tables, per_episode, w0, crash_m })
+		Ok(ScorerRef { tables, per_episode, w0, crash_m, mission: None })
+	}
+
+	/// CTRL-146 (ABI 90): arm the waypoint-mission record (shape_wire.rs); the plan must fill the
+	/// episode exactly (`steps`).
+	pub(crate) fn with_mission(mut self, m: Arc<crate::mission_record::MissionSteps>, steps: usize) -> Result<ScorerRef, String>
+	{
+		if m.steps() != steps
+		{
+			return Err(format!("track mission: the plan spans {} steps at dt {}, the episode {steps}", m.steps(), m.dt));
+		}
+		self.mission = Some(m);
+		Ok(self)
+	}
+
+	/// CTRL-146: episode `ep`'s tracking record (the mission record riding along when armed).
+	pub(crate) fn record(&self, ep: usize) -> crate::track_record::TrackRecord
+	{
+		crate::track_record::TrackRecord::new(self.mission_record(ep))
+	}
+
+	/// CTRL-146: episode `ep`'s (empty) mission record; None without a mission.
+	pub(crate) fn mission_record(&self, ep: usize) -> Option<crate::mission_record::MissionRecord>
+	{
+		self.mission.as_ref().map(|m| crate::mission_record::MissionRecord::new(m.clone(), self.for_episode(ep)))
+	}
+
+	/// CTRL-146: true when a waypoint mission is armed.
+	pub(crate) fn has_mission(&self) -> bool
+	{
+		self.mission.is_some()
+	}
+
+	/// CTRL-146: floats per episode of the sink: the 7 tracking floats [+ the mission record].
+	pub(crate) fn sink_width(&self) -> usize
+	{
+		TRACK_SINK + self.mission.as_ref().map_or(0, |m| m.width())
 	}
 
 	pub(crate) fn for_episode(&self, ep: usize) -> Arc<RefTable>

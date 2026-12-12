@@ -5205,7 +5205,7 @@ pub(crate) fn score_classical_baseline_core(
 		let mut steps_done = 0_usize;
 		let mut diverged = false;
 		// CTRL-101: this episode's tracking record (None on the hold task).
-		let mut trk = s1.as_ref().and_then(|c| c.track.as_ref()).map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
+		let mut trk = s1.as_ref().and_then(|c| c.track.as_ref()).map(|t| (t.record(ep), t.w0, t.crash_m));
 		if let Some(f) = track_fail.as_deref_mut()
 		{
 			f.begin_episode();
