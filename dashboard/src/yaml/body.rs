@@ -3,10 +3,9 @@
 //! Responses are always `application/yaml; charset=utf-8` — the dashboard never emits JSON.
 //!
 //! Requests: `application/yaml` (also `application/x-yaml`, `text/yaml`, `text/x-yaml`) or no
-//! Content-Type are parsed as YAML. TRANSITION WINDOW: an `application/json` body is still accepted
-//! (JSON is a subset of YAML, so the same parser reads it) until `JSON_INPUT_DEADLINE`, with a WARN
-//! log line naming the route, so a client that was not migrated shows up in the dashboard log
-//! instead of failing a running flow. From the deadline on it is refused with 415.
+//! Content-Type are parsed as YAML. An `application/json` body is refused with 415 (YAML ONLY: the
+//! WNN-13 JSON-input transition window was removed at deploy-1212, every client speaks YAML), with a
+//! WARN log line naming the route so a client that was not migrated shows up in the dashboard log.
 
 use axum::{
 	async_trait,
@@ -17,9 +16,6 @@ use axum::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 
-/// Last day (UTC, inclusive) a JSON request body is accepted.
-pub const JSON_INPUT_DEADLINE: &str = "2026-12-31";
-
 pub const YAML_CONTENT_TYPE: &str = "application/yaml; charset=utf-8";
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -28,7 +24,7 @@ pub struct Yaml<T>(pub T);
 enum BodyKind
 {
 	Yaml,
-	LegacyJson,
+	Json,
 	Unsupported,
 }
 
@@ -43,14 +39,9 @@ fn body_kind(req: &Request) -> BodyKind
 	match mime.as_str()
 	{
 		"" | "application/yaml" | "application/x-yaml" | "text/yaml" | "text/x-yaml" => BodyKind::Yaml,
-		"application/json" => BodyKind::LegacyJson,
+		"application/json" => BodyKind::Json,
 		_ => BodyKind::Unsupported,
 	}
-}
-
-fn json_window_open() -> bool
-{
-	chrono::Utc::now().format("%Y-%m-%d").to_string().as_str() <= JSON_INPUT_DEADLINE
 }
 
 fn reject(status: StatusCode, message: String) -> Response
@@ -72,15 +63,12 @@ where
 		match body_kind(&req)
 		{
 			BodyKind::Yaml => {}
-			BodyKind::LegacyJson if json_window_open() =>
+			BodyKind::Json =>
 			{
-				tracing::warn!("[WNN-13 transition] JSON request body on {route}: accepted until {JSON_INPUT_DEADLINE}; migrate the client to application/yaml");
-			}
-			BodyKind::LegacyJson =>
-			{
+				tracing::warn!("[WNN-13] JSON request body refused on {route} (415): migrate the client to application/yaml");
 				return Err(reject(
 					StatusCode::UNSUPPORTED_MEDIA_TYPE,
-					format!("JSON request bodies were retired on {JSON_INPUT_DEADLINE}; send application/yaml"),
+					"JSON request bodies are not accepted (YAML only); send Content-Type: application/yaml".into(),
 				));
 			}
 			BodyKind::Unsupported =>
@@ -155,11 +143,14 @@ mod tests
 	}
 
 	#[tokio::test]
-	async fn legacy_json_is_accepted_only_inside_the_window()
+	async fn json_bodies_are_refused_with_415()
 	{
-		let got = extract(Some("application/json"), r#"{"name": "x", "n": 3}"#).await;
-		let want = if json_window_open() { Ok(probe()) } else { Err(StatusCode::UNSUPPORTED_MEDIA_TYPE) };
-		assert_eq!(got, want);
+		// YAML only, no transition window (deploy-1212): the application/json Content-Type is refused.
+		assert_eq!(extract(Some("application/json"), r#"{"name": "x", "n": 3}"#).await, Err(StatusCode::UNSUPPORTED_MEDIA_TYPE));
+		assert_eq!(
+			extract(Some("application/json; charset=utf-8"), r#"{"name": "x", "n": 3}"#).await,
+			Err(StatusCode::UNSUPPORTED_MEDIA_TYPE)
+		);
 	}
 
 	#[tokio::test]
