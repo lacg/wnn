@@ -1,6 +1,6 @@
-# CTRL-146 — path tasks beside the figure-8 (SimpleFlight shapes + waypoint mission) — PREREG **DRAFT**
+# CTRL-146 — path tasks beside the figure-8 (SimpleFlight shapes + waypoint mission) — PREREG **RATIFIED**
 
-Status: **DRAFT, not ratified.** No score has been computed. The open choices (§4) need sign-off before the scoring run.
+Status: **RATIFIED 11/12/2026 ~21:15 EST by Luiz ("ratify all"): every open choice A1-A5 and B1-B6 in §4 is accepted as drafted.** No score has been computed before ratification. A3 (polynomial junction draw) and A5 (smoothstep ramp instead of the code's straight leg) are OUR choices and get a paper footnote.
 Plane: CTRL-146. Code: branch `ctrl146-path-tasks` (controller ABI 90).
 
 ## 1. What is read (scoring only, no retraining)
@@ -27,7 +27,7 @@ PID (derived-outer diagnostic), LQI, MLP mlptrc5.
 The random shapes fly 100 per-episode paths from fixed TEST seeds (zigzag 146001, poly 146002): flown episode j flies
 draw j, the same path for every unit and every controller.
 
-## 3. Part B: waypoint mission (DRAFT rules)
+## 3. Part B: waypoint mission (ratified rules)
 
 Precedent: Eduardo & Caarls 2022 (reached = ≤ 0.15 m from the waypoint, plus attitude/rate RMSE < 0.15).
 
