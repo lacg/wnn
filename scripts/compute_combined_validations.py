@@ -19,20 +19,15 @@ Usage:
 """
 
 import argparse
-import gzip
-import json
 import sys
 from pathlib import Path
 
+from wnn.io import research_yaml as ry
+
 
 def load_checkpoint(path: Path) -> dict:
-	"""Load a checkpoint file (supports .json.gz)."""
-	if path.suffix == '.gz':
-		with gzip.open(path, 'rt', encoding='utf-8') as f:
-			return json.load(f)
-	else:
-		with open(path, 'r') as f:
-			return json.load(f)
+	"""Load a checkpoint file (.yaml.gz, or a legacy .json.gz)."""
+	return ry.load(path)
 
 
 def find_best_genomes(checkpoint_data: dict):
@@ -187,7 +182,7 @@ def main():
 		if flow_ckpts:
 			# Derive base dir from first checkpoint path
 			first_path = Path(flow_ckpts[0]['file_path'])
-			# Path is like: .../checkpoints/dirname/exp_XX/file.json.gz
+			# Path is like: .../checkpoints/dirname/exp_XX/file.yaml.gz
 			ckpt_base = first_path.parent.parent
 			print(f"  Checkpoint dir (auto-detected): {ckpt_base}")
 		else:
@@ -227,7 +222,7 @@ def main():
 		print(f"  Stage {stage}: last experiment = exp_{last_exp_idx:02d} ({last_exp.get('name', '?')})")
 
 		# Find checkpoint file in that directory
-		ckpt_files = list(exp_dir.glob("*.json.gz"))
+		ckpt_files = ry.glob(exp_dir, "*.yaml.gz")
 		if not ckpt_files:
 			print(f"Error: No checkpoint files in {exp_dir}")
 			sys.exit(1)
@@ -279,7 +274,7 @@ def main():
 
 			# Load checkpoint for this experiment
 			exp_dir = ckpt_base / f"exp_{best_exp_idx:02d}"
-			ckpt_files = list(exp_dir.glob("*.json.gz"))
+			ckpt_files = ry.glob(exp_dir, "*.yaml.gz")
 			if not ckpt_files:
 				print(f"  {overall_type}: No checkpoint for exp_{best_exp_idx:02d}, skipping")
 				all_found = False

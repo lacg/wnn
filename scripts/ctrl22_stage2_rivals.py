@@ -15,15 +15,16 @@ test seeds; per teacher mean +/- SD over seeds of stable % / err deg / steady de
 a position-holding controller must beat).
 
 	PYTHONPATH=src/wnn python scripts/ctrl22_stage2_rivals.py \\
-	    --run-args-file experiments/crn_noise_probe/ARGS_<anchor>.txt --out experiments/ctrl22/rivals.json
+	    --run-args-file experiments/crn_noise_probe/ARGS_<anchor>.txt --out experiments/ctrl22/rivals.yaml
 """
 import argparse
-import json
 import math
 import shlex
 import statistics
 import sys
 import time
+
+from wnn.io import research_yaml as ry
 
 
 def _parse():
@@ -114,9 +115,7 @@ def main():
 				print(f"  {name:22s} " + "  ".join(f"{m:8.3f}±{s:<6.3f}" for m, s in stats.values()))
 			out["cells"].append(cell)
 			sys.stdout.flush()
-	with open(a.out, "w") as f:
-		json.dump(out, f, indent=1)
-	print(f"\n# wrote {a.out}")
+	print(f"\n# wrote {ry.dump(out, a.out)}")
 
 
 if __name__ == "__main__":

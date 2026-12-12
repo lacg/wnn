@@ -19,13 +19,12 @@ We compute MI at several bit widths so we can compare 8b (Micro/Small) vs 96b
 (250n×100b cohort) feature rankings.
 
 Outputs:
-- data/top20_wnn_thermo_{nbits}b.json — per-bit-width canonical TOP20.
+- data/top20_wnn_thermo_{nbits}b.yaml — per-bit-width canonical TOP20.
 - Side-by-side comparison vs RF-importance TOP20.
 
 CPU-only — safe to run alongside the worker.
 """
 
-import json
 import sys
 import time
 from pathlib import Path
@@ -39,6 +38,7 @@ from sklearn.preprocessing import KBinsDiscretizer
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "wnn"))
 
 from wnn.ids.ciciot2023 import TOP20_RF_FEATURES as CANONICAL_TOP20
+from wnn.io import research_yaml as ry
 
 # Bit widths to evaluate (matches the WNN cohort thermometer choices)
 BIT_WIDTHS = [4, 8, 16, 32, 96]
@@ -177,20 +177,18 @@ def main():
 		print(f"  MI-{b}b adds: {new_in_b}")
 		print(f"  RF had (MI-{b}b dropped): {dropped_from_b}")
 
-	# Save JSON
+	# Save YAML
 	out_dir = Path("/Users/lacg/wnn/data")
 	out_dir.mkdir(parents=True, exist_ok=True)
 	for b, ranked in rankings.items():
-		path = out_dir / f"top20_wnn_thermo_{b}b.json"
-		with open(path, "w") as f:
-			json.dump({
-				"top20": [feat for feat, _ in ranked[:20]],
-				"all_ranked": [[feat, mi] for feat, mi in ranked],
-				"thermometer_bits": b,
-				"methodology": "mutual_info_classif on KBinsDiscretizer(n_bins=bits+1, strategy=quantile)",
-				"subsample_rows": MI_SUBSAMPLE_PER_WIDTH,
-				"seed": 42,
-			}, f, indent=2)
+		path = ry.dump({
+			"top20": [feat for feat, _ in ranked[:20]],
+			"all_ranked": [[feat, mi] for feat, mi in ranked],
+			"thermometer_bits": b,
+			"methodology": "mutual_info_classif on KBinsDiscretizer(n_bins=bits+1, strategy=quantile)",
+			"subsample_rows": MI_SUBSAMPLE_PER_WIDTH,
+			"seed": 42,
+		}, out_dir / f"top20_wnn_thermo_{b}b.yaml")
 		print(f"\nSaved: {path}")
 
 

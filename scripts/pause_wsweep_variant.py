@@ -54,7 +54,7 @@ print(f"Pausing {len(targets)} flows for variant {variant}:")
 for r in targets:
 	resp = requests.patch(
 		f"{DASHBOARD}/api/flows/{r['id']}",
-		json={"status": "pending"},
+		json={"status": "pending"},  # WNN-12 phase 2
 		verify=False,
 		timeout=15,
 	)

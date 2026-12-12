@@ -21,11 +21,12 @@ Usage:
 """
 
 import argparse
-import json
 import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 # `ps` prints e.g.
 #   neuron000 : i/o = 30/ 1  lat = 0  nd = 412  edge = 1980  cube = 903  lev = 9
@@ -83,7 +84,7 @@ def run_abc(abc: str, pla: Path) -> dict:
 def main():
 	args = parse_args()
 	d = Path(args.pla_dir)
-	meta = json.loads((d / "index.json").read_text())
+	meta = ry.load(d / "index.yaml")
 	onset = {e["neuron"]: e["onset"] for e in meta["files"]}
 	plas = sorted(d.glob("neuron*.pla"))
 	print(f"minimising {len(plas)} neurons ({meta['bits']} inputs, "
@@ -115,11 +116,11 @@ def main():
 		for r in bad:
 			print(f"  neuron {r['neuron']}: {r.get('sop_error') or r.get('lut_error') or ''}"
 			      f"{(r.get('sop_raw') or r.get('lut_raw') or '')[:200]}")
-	(d / "minimized.json").write_text(json.dumps(
+	written = ry.dump(
 		{"meta": meta, "rows": rows,
 		 "totals": {"onset": tot_on, "cubes": tot_cubes, "luts": tot_luts,
-		            "failed": len(bad)}}, indent=1) + "\n")
-	print(f"\nwrote {d/'minimized.json'}")
+		            "failed": len(bad)}}, d / "minimized.yaml")
+	print(f"\nwrote {written}")
 
 
 if __name__ == "__main__":

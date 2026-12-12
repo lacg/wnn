@@ -24,26 +24,45 @@ EXPERIMENT SOURCE (Luiz 28/11 evening: ONE experiment, ONE table) — THE standa
                                                          (wnn.control_bench.scoring.track caches), one table per T + literature
 The standard horizon is 10 s (Molchanov 2019, Crazyflie, 10 s hover; the literature spans 5-50 s: Zhang 2022 5 s,
 L1Quad 2023 5 s, RAPTOR 2025 50 s). Any other horizon prints as "all-in + <H> s".
-Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
+Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.yaml, written by
 wnn.control_bench.scoring.allin), NOT the runs.log TEST END lines; cells / min still come from runs.log. Rows: the MPCOF
 eq-info reference on top, the WNN arms (default l2bnmp (base), l2bnmi, l2bnmpi, l2bnm, l2bnmr, l2bnmri; legacy l2b only with --legacy-l2b; --arm
 overrides), then the rivals as single rows (est-fed MPCOF, PID, LQI) and the MLP slot. A finished run whose all-in
 score is not cached yet prints "p" (run python -m wnn.control_bench.scoring.allin after-end <tag>).
 
-TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = TRUE keys of the published winner (experiments/h743_keys.json, a
+TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = TRUE keys of the published winner (experiments/h743_keys.yaml, a
 missing finished winner is counted once via scripts/count_true_keys.py) and `min (tb)` = START→END wall minutes from
 runs.log. They help decide between arms that TIE on the main metrics; they never outvote stable/err/steady/pos/fails.
 """
 import argparse
-import json
 import math
+import os
 import re
 import statistics
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
-RUNS_LOG = Path("/Users/lacg/wnn/logs/controller/ctrl48/runs.log")
+VENV_PY = Path("/Users/lacg/wnn/wnn/bin/python")
+
+
+def _bootstrap() -> None:
+	"""WNN-12: the caches are YAML (wnn.io, libyaml). The tick runs this with the system python3, which has neither:
+	re-run under the wnn venv, with this checkout's src first on sys.path."""
+	sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+	try:
+		import yaml  # noqa: F401
+	except ImportError:
+		os.execv(str(VENV_PY), [str(VENV_PY), *sys.argv])
+
+
+_bootstrap()
+from wnn.io import research_yaml as ry  # noqa: E402
+
+# WNN_REPO_ROOT (WNN-12): point the table at a scratch copy of the repo + logs; unset = the live tree.
+REPO = Path(os.environ.get("WNN_REPO_ROOT", "/Users/lacg/wnn"))
+RUNS_LOG = REPO / "logs/controller/ctrl48/runs.log"
 UNITS_EPS = 3500
 END_RE = re.compile(r"END (\S+) rc=0 .*?stable=[\d.]+±.*?err=([\d.]+).*?steady=([\d.]+).*? pos=([\d.]+).*stable_fail=(\d+)")
 # CTRL-121: a headline re-picked from a flown run's checkpoints (phased_ga --recalc-headline --save-winner) ends with
@@ -53,9 +72,7 @@ RECALC_END_RE = re.compile(r"RECALC-END (\S+) rc=0: .*?report\(\d+ units\): stab
 	r".*? pos=([\d.]+).*?fails=(\d+)/")
 START_RE = re.compile(r"START (\S+) ")
 TS_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) ")
-REPO = Path("/Users/lacg/wnn")
-KEYS_CACHE = REPO / "experiments/h743_keys.json"
-VENV_PY = REPO / "wnn/bin/python"
+KEYS_CACHE = REPO / "experiments/h743_keys.yaml"
 METRICS = ("stable", "err", "steady", "pos", "fails")
 TIEBREAK = ("cells", "min")
 UNIT = {"stable": "%", "err": "°", "steady": "°", "pos": "m", "fails": f"/{UNITS_EPS}", "cells": "M (tb)", "min": "(tb)"}
@@ -109,7 +126,7 @@ LIT_NOTE = ("LITERATURE (SimpleFlight / Eschmann 2024 conventions): track-fail %
 	"every row; '?' = a cache scored before the column (CTRL-114 re-score).")
 # The CTRL-114 re-score writes the literature columns to a SEPARATE cache dir (allin.py ALLIN_DATA) and never touches the
 # standard caches; load_experiment overlays them only where every existing column matches exactly.
-LIT_DATA = Path(__import__("os").environ.get("CTRL114_LIT_DATA", "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data"))
+LIT_DATA = Path(os.environ.get("CTRL114_LIT_DATA", "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data"))
 LIT_FIELDS = ("track_fail", "n_succ", "tilt", "tilt_succ", "pos_succ", "err_roll", "err_pitch")
 CORE_FIELDS = ("stable", "err", "steady", "pos", "fails", "episodes")
 
@@ -152,8 +169,8 @@ DEFAULT_ARMS = (("l2bnmp (base)", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"), ("l2bnmi"
 	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"),
 	("l2bnmiz (DR)", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"), ("l2bnmpiz (DR+priv)", r"_a73_.*_gt_l2bnmpiz_full_s{s}$"))
 # CTRL-100 (docs/ctrl100_mocap_retrain_prereg.md): the MOCAP read (--pos-sensor mocap). Each candidate twice, paired by
-# seed: retrained AND scored under the lab-mocap sensor (cache <k>__all+pos-mocap-<hash>__<H>s.json), then the same
-# arm's perfect-sensing run from the standard all-in cache (<k>__all__<H>s.json). Rivals / row B: the mocap cache only.
+# seed: retrained AND scored under the lab-mocap sensor (cache <k>__all+pos-mocap-<hash>__<H>s.yaml), then the same
+# arm's perfect-sensing run from the standard all-in cache (<k>__all__<H>s.yaml). Rivals / row B: the mocap cache only.
 POS_ARMS = (("l2bnmp mocap", r"_a75_.*_gt_l2bnmp_mocap_full_s{s}$"), ("l2bnmp perfect", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"),
 	("l2bnmiz mocap", r"_a75_.*_gt_l2bnmiz_mocap_full_s{s}$"), ("l2bnmiz perfect", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"),
 	# CTRL-116 / CTRL-121: the tracking base TRPL2H5 (ABI 84) and its T=3.5-aware re-pick TRPL2H5V (ABI 85, RECALC-END),
@@ -241,7 +258,7 @@ def count_missing(tags, cache: dict) -> None:
 
 def load_cells(tags) -> dict:
 	"""{tag: TRUE keys} for the published winners of the given finished runs."""
-	read = lambda: json.loads(KEYS_CACHE.read_text()) if KEYS_CACHE.exists() else {}  # noqa: E731
+	read = lambda: ry.load_or(KEYS_CACHE, {})  # noqa: E731
 	cache = read()
 	if any(t not in cache for t in tags):
 		count_missing(tags, cache)
@@ -257,16 +274,16 @@ def experiment_label(name: str, horizon: float, pos: str = None) -> str:
 
 def load_experiment(name: str, horizon: float, pos: str = None):
 	"""({run tag: summary}, {controller id: summary}) of the cached experiment scores at this horizon. pos (CTRL-100) =
-	the 'all-in + pos sensor <pos>' caches (<k>__<cell>+pos-<pos>-<hash>__<H>s.json, stress_cells.pos_sensor_tag)."""
+	the 'all-in + pos sensor <pos>' caches (<k>__<cell>+pos-<pos>-<hash>__<H>s.yaml, stress_cells.pos_sensor_tag)."""
 	cell = EXPERIMENTS[name]["cell"]
 	by_tag, by_k = {}, {}
-	glob = "*__%s+pos-%s-*__%gs.json" % (cell, pos, horizon) if pos else "*__%s__%gs.json" % (cell, horizon)
-	paths = sorted(ALLIN_DATA.glob(glob))
+	glob = "*__%s+pos-%s-*__%gs.yaml" % (cell, pos, horizon) if pos else "*__%s__%gs.yaml" % (cell, horizon)
+	paths = ry.glob(ALLIN_DATA, glob)
 	hashes = {p.name.split("__")[1] for p in paths}
 	if len(hashes) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' sensor caches %s (an edited preset?) — keep one" % (len(hashes), pos, sorted(hashes)))
 	for p in paths:
-		d = lit_overlay(json.loads(p.read_text()), LIT_DATA / p.name)
+		d = lit_overlay(ry.load(p), LIT_DATA / p.name)
 		by_k[d["controller"]] = d
 		if d.get("tag"):
 			by_tag[d["tag"]] = d
@@ -276,9 +293,9 @@ def load_experiment(name: str, horizon: float, pos: str = None):
 def lit_overlay(d: dict, p: Path) -> dict:
 	"""CTRL-114: merge the literature columns of the re-scored cache p into d — only when every existing column of d is
 	reproduced exactly (the re-score's own identity gate, re-checked here); a mismatch is printed and ignored."""
-	if not p.exists() or all(d.get(k) is not None for k in ("n_succ", "tilt_succ", "pos_succ")):
+	if not ry.exists(p) or all(d.get(k) is not None for k in ("n_succ", "tilt_succ", "pos_succ")):
 		return d
-	r = json.loads(p.read_text())
+	r = ry.load(p)
 	bad = [k for k in CORE_FIELDS if k in d and r.get(k) != d[k]]
 	if bad:
 		print("!! ctrl_seed_table: %s does not reproduce %s (%s) — literature columns NOT merged" % (p, d["controller"], bad))
@@ -712,7 +729,7 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor);
 	# CTRL-117: a rival read on the unled G5 reference carries '+att-now' (same sensor).
 	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0].split("+att-")[0]
-	      for p in TRACK_DATA.glob(f"*__track_{cell}+pos-{pos}-*_fig8_T*.json")} if TRACK_DATA.exists() else set()
+	      for p in ry.glob(TRACK_DATA, f"*__track_{cell}+pos-{pos}-*_fig8_T*.yaml")} if TRACK_DATA.exists() else set()
 	if len(hs) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' track caches %s (an edited preset?) — keep one" % (len(hs), pos, sorted(hs)))
 	return hs.pop() if hs else f"{cell}+pos-{pos}-none"
@@ -721,13 +738,13 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 def _track_cache(k: str, sfx: str, t: float):
 	"""CTRL-114 §3.2: on the figure-8 read fails == track-fail exactly (a non-crashed episode always reaches the window),
 	so a pre-CTRL-110 cache displays track_fail_pct from fails — a display fallback, not a re-score."""
-	p = TRACK_DATA / f"{k}__track_{sfx}_fig8_T{t:g}.json"
-	return _track_load(p) if p.exists() else None
+	p = TRACK_DATA / f"{k}__track_{sfx}_fig8_T{t:g}.yaml"
+	return _track_load(p) if ry.exists(p) else None
 
 
 def _track_load(p: Path) -> dict:
 	"""One track cache, with the §3.2 track-fail display fallback (see _track_cache)."""
-	d = json.loads(p.read_text())
+	d = ry.load(p)
 	if d.get("track_fail_pct") is None and d.get("fails") is not None and d.get("episodes"):
 		d["track_fail_pct"] = 100.0 * d["fails"] / d["episodes"]
 	return d
@@ -827,7 +844,7 @@ def _track_all_seeds(sfx: str, rivals: set) -> list:
 	import re
 	seeds = set()
 	if TRACK_DATA.exists():
-		for p in TRACK_DATA.glob(f"*__track_{sfx}_fig8_T*.json"):
+		for p in ry.glob(TRACK_DATA, f"*__track_{sfx}_fig8_T*.yaml"):
 			k = p.name.split("__")[0]
 			m = re.match(r"^.*_s(\d+)$", k)
 			if k not in rivals and not _is_track_mlp(k) and m:
@@ -861,7 +878,7 @@ def _track_mlp_rows(a, sfx: str, t: float, seeds: list) -> list:
 
 def _track_wnn_arms(sfx: str, t: float, rivals: set) -> tuple[dict, list]:
 	"""label -> {seed: cache} for every WNN arm scored at this T, plus the labels in display order."""
-	wnn = sorted(p for p in list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
+	wnn = sorted(p for p in ry.glob(TRACK_DATA, f"*__track_{sfx}_fig8_T{t:g}.yaml") + ry.glob(TRACK_DATA, f"*__track_{sfx}_fig8_T{t:g}__clamp*.yaml")
 	             if p.name.split("__")[0] not in rivals and not _is_track_mlp(p.name.split("__")[0])) if TRACK_DATA.exists() else []
 	arms = {}
 	for p in wnn:

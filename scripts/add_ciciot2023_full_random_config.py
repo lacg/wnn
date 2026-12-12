@@ -20,7 +20,6 @@ Run from project root:
 """
 
 import gc
-import json
 import sys
 import tempfile
 from pathlib import Path
@@ -51,7 +50,7 @@ def main():
 	cache_dir = snapshot_download(
 		repo_id=REPO_ID,
 		repo_type="dataset",
-		allow_patterns=["random_3way/*.parquet", "feature_importance.json", "README.md"],
+		allow_patterns=["random_3way/*.parquet", "feature_importance.json", "README.md"],  # WNN-12 exempt: a file name inside the third-party HF dataset repo
 	)
 	cache_path = Path(cache_dir)
 	print(f"  Cached to: {cache_path}")

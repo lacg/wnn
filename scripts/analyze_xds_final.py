@@ -109,7 +109,7 @@ def main():
 		w, wt, seed = int(m.group(1)), m.group(2), int(m.group(3))
 		if r["phase"] != args.phase or r["gt"] != target_gt:
 			continue
-		tm = json.loads(r["tm"])
+		tm = json.loads(r["tm"])  # WNN-12 phase 2
 		md = tm.get(args.threshold)
 		if not isinstance(md, dict) or md.get("f1") is None:
 			continue

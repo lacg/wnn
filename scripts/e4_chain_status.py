@@ -6,9 +6,10 @@ and every finished result summary (decay rows / truth-serum pools / committee
 ENSEMBLE POOL lines).
 """
 
-import json
 import re
 from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 OUT = Path("logs/controller/E4Chain_20260706")
 LOG = Path("logs/controller/E4Chain_20260706.log")
@@ -25,7 +26,7 @@ def main() -> None:
 	print("=========== E4 chain status ===========")
 	for m in MARKERS:
 		p = Path(m)
-		state = json.loads(p.read_text()).get("ts", "?") if p.exists() else "—"
+		state = ry.load(p).get("ts", "?") if ry.exists(p) else "—"
 		print(f"marker {p.name:<28} {state}")
 	print("\n--- driver log (last 6) ---")
 	for ln in tail(LOG, 6):

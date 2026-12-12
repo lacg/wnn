@@ -28,12 +28,13 @@ Usage:
 
 import argparse
 import glob
-import json
 import os
 import re
 from dataclasses import dataclass
 
 from scipy.stats import beta, fisher_exact
+
+from wnn.io import research_yaml as ry
 
 DEFAULT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STAGE_FIELD = {"GRID": "held_grid_multiseed", "CONNECTIONS": "held_neurons_multiseed",
@@ -79,9 +80,9 @@ def parse_args():
 
 
 def load_marker(root: str, tag: str) -> dict:
-	for path in glob.glob(os.path.join(root, "experiments", "*_markers", "*.json")):
-		if os.path.basename(path) == tag + ".json":
-			return json.load(open(path))
+	for path in ry.glob(root, os.path.join("experiments", "*_markers", "*.yaml")):
+		if path.name in (tag + ".yaml", tag + ".json"):
+			return ry.load(path)
 	raise SystemExit(f"no marker for {tag}")
 
 

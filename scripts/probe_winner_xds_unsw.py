@@ -66,7 +66,7 @@ def load_probe_rows():
 		weight = m.group(2)            # 'a' or 'b'
 		seed = int(m.group(3))
 		try:
-			tm = json.loads(r["threshold_metadata"] or "{}")
+			tm = json.loads(r["threshold_metadata"] or "{}")  # WNN-12 phase 2
 		except Exception:
 			continue
 		if r["genome_type"] not in GENOMES:

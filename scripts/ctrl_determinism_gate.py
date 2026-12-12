@@ -1,7 +1,7 @@
 """Controller DETERMINISM GATE helper (Luiz 17/11/2026) — used by scripts/ctrl_determinism_gate.sh.
 
   argv  <base.out> <run_dir>          print the gate's phased_ga argv (shell-quoted, one line)
-  fp    <run_dir>                     write <run_dir>/fingerprints.json from the stage checkpoints
+  fp    <run_dir>                     write <run_dir>/fingerprints.yaml from the stage checkpoints
   compare <run_dir> <run_dir> [...]   compare runs; exit 1 on any mismatch
 
 The gate run is the base recipe's EXACT argv (the run's `[argv]` line) shrunk to a small
@@ -12,7 +12,7 @@ units are 99990101..99990400), so a gate never touches a TEST unit.
 What must be identical across runs (timing and memory-budget figures are stripped):
   * every GA gen line, GRID WINNER / expand line, stage-select HEADLINE and held-out line;
   * every `[gen-digest]` line (only runs that print them — ABI >= 56 Python);
-  * fingerprints.json: per stage, sha256 over (genome.fingerprint()) of the saved population.
+  * fingerprints.yaml: per stage, sha256 over (genome.fingerprint()) of the saved population.
     `arch_sha` hashes the same genomes with cells ignored. A difference in `sha` alone on a
     label listed in GATE_EXPECT_CELLS_ONLY (e.g. GRID) is reported, not failed: CTRL-56
     (17/11/2026) made the stage-0 checkpoint carry trained cells for its 42 arch-only entries,
@@ -21,11 +21,12 @@ What must be identical across runs (timing and memory-budget figures are strippe
 import copy
 import os
 import hashlib
-import json
 import re
 import shlex
 import sys
 from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 GATE_SEED = "31337901"
 GATE_TEST_SEEDS = ["77770001", "77770002"]
@@ -124,10 +125,10 @@ def norm_lines(run_dir: str) -> list:
 
 def compare(dirs: list) -> int:
 	ref = dirs[0]
-	ref_lines, ref_fp = norm_lines(ref), json.load(open(f"{ref}/fingerprints.json"))
+	ref_lines, ref_fp = norm_lines(ref), ry.load(f"{ref}/fingerprints.yaml")
 	bad = 0
 	for d in dirs[1:]:
-		lines, fp = norm_lines(d), json.load(open(f"{d}/fingerprints.json"))
+		lines, fp = norm_lines(d), ry.load(f"{d}/fingerprints.yaml")
 		has_dig = any("[gen-digest]" in l for l in lines) and any("[gen-digest]" in l for l in ref_lines)
 		a = [l for l in ref_lines if has_dig or "[gen-digest]" not in l]
 		b = [l for l in lines if has_dig or "[gen-digest]" not in l]
@@ -154,7 +155,7 @@ if __name__ == "__main__":
 	if cmd == "argv":
 		print(shlex.join(build_argv(sys.argv[2], sys.argv[3])))
 	elif cmd == "fp":
-		json.dump(fingerprints(sys.argv[2]), open(f"{sys.argv[2]}/fingerprints.json", "w"), indent=1)
+		ry.dump(fingerprints(sys.argv[2]), f"{sys.argv[2]}/fingerprints.yaml")
 	elif cmd == "compare":
 		sys.exit(compare(sys.argv[2:]))
 	else:

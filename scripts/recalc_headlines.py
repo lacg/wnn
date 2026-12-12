@@ -35,7 +35,6 @@ import contextlib
 import datetime as _dt
 import glob
 import io
-import json
 import os
 import re
 import sys
@@ -95,7 +94,7 @@ def targets(paths: list[str], stages: tuple[str, ...] = ARCH_ONLY,
 	out = []
 	for p in paths:
 		try:
-			m = json.load(open(p))
+			m = rs.ry.load(p)
 		except Exception:
 			continue
 		hs = re.search(r"stage=(\w+) genome=(\S+)", m.get("headline_stage") or "")
@@ -176,7 +175,7 @@ def _apply_fitness_identity(args, ckpt_dir: str, out_path: str) -> None:
 
 def recalc_one(path: str, dry_run: bool, log) -> str:
 	from wnn.control.phased_ga import _recalc_headline, episode_config_from_args
-	marker = json.load(open(path))
+	marker = rs.ry.load(path)
 	tag = marker.get("tag") or os.path.basename(path)[:-5]
 	ck, out = rs._find_ckpt_dir(tag), rs._find_out(tag)
 	facts = rs.parse_out(out)
@@ -283,10 +282,7 @@ def recalc_one(path: str, dry_run: bool, log) -> str:
 		marker["headline_holdout_recalc"] = holdout
 		marker["stage_select_candidates_recalc"] = cands
 		marker["headline_recalc"] = rec
-		tmp = path + ".tmp"
-		with open(tmp, "w") as fh:
-			json.dump(marker, fh)
-		os.replace(tmp, path)
+		rs.rewrite_marker(path, marker)
 		keep(text, "recalc.out")
 	return "changed" if rec["changed"] else "unchanged"
 
@@ -296,7 +292,7 @@ def main() -> None:
 	ap.add_argument("--only", nargs="*", default=None)
 	ap.add_argument("--dry-run", action="store_true")
 	ap.add_argument("--wait-pid", type=int, default=None)
-	ap.add_argument("--markers-glob", default=os.path.join(ROOT, "experiments", "*_markers", "*.json"))
+	ap.add_argument("--markers-glob", default=os.path.join(ROOT, "experiments", "*_markers", "*.yaml"))
 	ap.add_argument("--headline-stages", nargs="+", default=list(ARCH_ONLY),
 	                help="headline stages to re-select (default: the arch-only three)")
 	ap.add_argument("--any-genome", action="store_true",
@@ -310,7 +306,7 @@ def main() -> None:
 				break
 			time.sleep(60)
 	os.makedirs(os.path.join(ROOT, "logs", "controller", "recalc_headlines"), exist_ok=True)
-	paths = [p for p in sorted(glob.glob(pa.markers_glob)) if "void" not in p]
+	paths = [p for p in rs.marker_paths(pa.markers_glob) if "void" not in p]
 	if pa.only:
 		want = set(pa.only)
 		paths = [p for p in paths if os.path.basename(p)[:-5] in want]

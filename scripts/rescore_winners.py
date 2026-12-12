@@ -39,7 +39,7 @@ defaults to the same values — a plain replay — and is overridden per field w
 differ, e.g. the L4C anchor winners scored at L4A:
   rescore_winners.py --glob 'logs/controller/sweep_ladder/*_hd29_winner.yaml.gz' \\
       --airframe cf21_brushless --translation --trained-disturbance L4C \\
-      --disturbance L4A --out experiments/sweepladder_markers/across_L4A.json
+      --disturbance L4A --out experiments/sweepladder_markers/across_L4A.yaml
 Both regimes are assembled by phased_ga.episode_config_from_args from phased_ga's
 OWN argument parser, so every knob the held-out report reads is phased_ga's
 default rather than a hand copy that drifts. --dry-run prints both resolved
@@ -91,22 +91,23 @@ SAME-REGIME re-scoring on new test seeds needs no tool: phased_ga's own
 re-selects on the (unchanged) val seeds and scores the crown on the new test seeds.
   rescore_winners.py --run-out 'logs/controller/ctrl8_ab_pop50/arm_s*.out' \\
       --run-out logs/controller/ctrl8_drag_sweep_pop50/arm_kd078.out \\
-      --score-args "--disturbance L4A" --out experiments/ctrl22/across_L4A.json --dry-run
+      --score-args "--disturbance L4A" --out experiments/ctrl22/across_L4A.yaml --dry-run
 
 Usage:
   rescore_winners.py --glob 'logs/controller/dfa1l/*_winner.yaml.gz' \\
       --test-seeds 99990101 99990102 99990103 99990104 99990105 \\
-      --out experiments/dfa1l_markers/rescore.json
+      --out experiments/dfa1l_markers/rescore.yaml
 """
 import argparse
 import glob as globmod
-import json
 import math
 import os
 import re
 import statistics
 import sys
 from dataclasses import dataclass
+
+from wnn.io import research_yaml as ry
 
 _TAG = re.compile(r"^(?P<sub>[^_]+)_(?P<feat>[^_]+)_(?P<mode>[^_]+)_s(?P<seed>\d+)$")
 _SEED = re.compile(r"_s(?P<seed>\d{5,})")
@@ -350,10 +351,7 @@ def _flush(results, a, score, trained, complete):
 	"""Write after EVERY cell, atomically: a kill at cell 11 must not cost cells 1-10."""
 	doc = _payload(results, a, score, trained)
 	doc["meta"]["complete"] = complete
-	tmp = a.out + ".tmp"
-	with open(tmp, "w") as f:
-		json.dump(doc, f, indent=1)
-	os.replace(tmp, a.out)
+	ry.dump(doc, a.out)
 
 
 def _describe(regime, role):
@@ -528,10 +526,7 @@ def _flush_run_out(results, a, complete):
 	                "variance_note": "±SD over REPORT seeds for one frozen crowned genome "
 	                                 "(test-set variance), the rivals' axis."},
 	       "cells": results}
-	tmp = a.out + ".tmp"
-	with open(tmp, "w") as f:
-		json.dump(doc, f, indent=1)
-	os.replace(tmp, a.out)
+	ry.dump(doc, a.out)
 
 
 def _build_parser():
@@ -586,6 +581,7 @@ def _build_parser():
 
 def main():
 	a = _build_parser().parse_args()
+	a.out = str(ry.yaml_path(a.out))  # WNN-12: a legacy .json --out writes the .yaml twin
 	if a.run_out:
 		return _main_run_out(a)
 	score_cond, trained_cond = _conditions(a)

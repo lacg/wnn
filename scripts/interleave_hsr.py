@@ -18,13 +18,13 @@ API = "https://localhost:3000"
 
 def fetch(p):
     with urllib.request.urlopen(f"{API}{p}", context=ctx) as r:
-        return json.loads(r.read())
+        return json.loads(r.read())  # WNN-12 phase 2
 
 def patch(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
+    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),  # WNN-12 phase 2
         method="PATCH", headers={"Content-Type":"application/json"})
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return json.loads(r.read())  # WNN-12 phase 2
 
 HSR_VALUES = [1, 2, 3, 5, 7, 8, 10]
 
@@ -59,7 +59,7 @@ print()
 for f, hsr in to_update:
     seed = f["config"]["params"].get("seed")
     new_name = f"WSWEEP-T20-96b-C35-250n100b-OI-HSR{hsr}-r{seed}"
-    cfg = json.loads(json.dumps(f["config"]))
+    cfg = json.loads(json.dumps(f["config"]))  # WNN-12 phase 2
     cfg["params"]["wnn_hybrid_speed_ratio"] = hsr
     patch(f"/api/flows/{f['id']}", {
         "name": new_name,

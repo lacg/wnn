@@ -3,12 +3,13 @@
 Analyze sweep results and run a hybrid experiment with best tier configurations.
 """
 
-import json
 import subprocess
 import sys
 import time
 from pathlib import Path
 from datetime import datetime
+
+from wnn.io import research_yaml as ry
 
 WNN_DIR = Path("/Users/lacg/Library/Mobile Documents/com~apple~CloudDocs/Studies/research/wnn")
 SWEEP_OUTPUT = WNN_DIR / "nohup_sweep.out"
@@ -35,14 +36,14 @@ def wait_for_sweep_completion():
 
 
 def find_latest_results_file():
-    """Find the most recent sweep results JSON."""
-    json_files = list(RESULTS_DIR.glob("sweep_standard_*.json"))
-    if not json_files:
-        json_files = list(RESULTS_DIR.glob("sweep_*.json"))
-    if not json_files:
+    """Find the most recent sweep results YAML."""
+    result_files = ry.glob(RESULTS_DIR, "sweep_standard_*.yaml")
+    if not result_files:
+        result_files = ry.glob(RESULTS_DIR, "sweep_*.yaml")
+    if not result_files:
         print("ERROR: No sweep results found in experiments/")
         return None
-    return max(json_files, key=lambda f: f.stat().st_mtime)
+    return max(result_files, key=lambda f: f.stat().st_mtime)
 
 
 def parse_tier_config(config_str: str) -> list[dict]:
@@ -61,8 +62,7 @@ def parse_tier_config(config_str: str) -> list[dict]:
 
 def analyze_results(results_file: Path) -> dict:
     """Analyze sweep results and find best config per tier."""
-    with open(results_file) as f:
-        results = json.load(f)
+    results = ry.load(results_file)
 
     print(f"\nAnalyzing {len(results)} experiments from {results_file.name}")
     print("=" * 80)
@@ -186,7 +186,7 @@ def run_extended_sweep():
         print(f"Continuing from existing results: {output_file}")
     else:
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        output_file = f"sweep_extended_{timestamp}.json"
+        output_file = f"sweep_extended_{timestamp}.yaml"
         print(f"Starting fresh: {output_file}")
 
     cmd = [

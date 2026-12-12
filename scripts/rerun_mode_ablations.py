@@ -53,11 +53,11 @@ def _ctx():
 
 
 def _req(url, body, method):
-	data = json.dumps(body).encode()
+	data = json.dumps(body).encode()  # WNN-12 phase 2
 	req = urllib.request.Request(url, data=data,
 		headers={"Content-Type": "application/json"}, method=method)
 	with urllib.request.urlopen(req, context=_ctx()) as r:
-		return json.loads(r.read().decode() or "{}")
+		return json.loads(r.read().decode() or "{}")  # WNN-12 phase 2
 
 
 def load_clone_sources(con):
@@ -69,7 +69,7 @@ def load_clone_sources(con):
 			(like, N_SEEDS)).fetchall()
 		if len(rows) != N_SEEDS:
 			raise SystemExit(f"{ds}: expected {N_SEEDS} QUAD clone-source flows, got {len(rows)}")
-		src[ds] = [(name.rsplit("-r", 1)[1], json.loads(cfg)) for name, cfg in rows]
+		src[ds] = [(name.rsplit("-r", 1)[1], json.loads(cfg)) for name, cfg in rows]  # WNN-12 phase 2
 	return src
 
 

@@ -29,10 +29,9 @@ K=5, one _evaluate_core(write_back=True) pass — then scores on the test seed t
 way everything since 29/07 scores (fresh evaluator, fold-0 pool).
 
 Usage: data_budget_probe.py --winner logs/controller/dfa1l/dfa_9feat_BINARY_s31337002_winner.yaml.gz \
-           --scale 16 --out experiments/dfa1l_markers/data_budget_probe.json
+           --scale 16 --out experiments/dfa1l_markers/data_budget_probe.yaml
 """
 import argparse
-import json
 import math
 import statistics
 import sys
@@ -43,6 +42,7 @@ from wnn.control.evaluator import (ControllerEvaluator, EpisodeConfig,
                                    fit_thresholds_from_pid_rollouts, fold_pool_seed)
 from wnn.control.reward_gated import RewardGatedConfig
 from wnn.control.training import DisturbanceConfig
+from wnn.io import research_yaml as ry
 from wnn.seeds import resolve_seed_set
 
 # The study's per-genome DAgger budget (RewardGatedConfig defaults): 8 x 24.
@@ -193,15 +193,14 @@ def main():
 		print(f"# slope {e0}->{e1} eps: {slope:+.1f} pp/doubling  "
 		      f"(delta {s1-s0:+.1f} vs noise ±{noise:.1f} -> {verdict})")
 
-	with open(a.out, "w") as f:
-		json.dump({"meta": {k: v for k, v in vars(a).items()} |
+	a.out = str(ry.dump({"meta": {k: v for k, v in vars(a).items()} |
 		           {"base_seed": base, "train_seed": train_seed,
 		            "budget_note": "Nx scales episodes_per_round; rounds fixed so the "
 		                           "DAgger mixing schedule is unchanged. Each retrain "
 		                           "arm is ONE _evaluate_core pass; `saved` accumulated "
 		                           "over 5 folds x every GA generation, so compare "
 		                           "retrain-arms to EACH OTHER for the data slope."},
-		           "arms": arms}, f, indent=1)
+		           "arms": arms}, a.out))
 	print(f"# wrote {a.out}")
 	return 0
 

@@ -83,7 +83,7 @@ def flow_max_val_cal_f1(fid: int) -> float:
 	best = 0.0
 	for r in rows:
 		try:
-			tm = json.loads(r["threshold_metadata"])
+			tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
 			vc = tm.get("val_cal", {})
 			f1 = vc.get("f1")
 			if f1 is not None and f1 * 100 > best:
@@ -100,7 +100,7 @@ def queue_bits(n_bits: int) -> list[int]:
 	con.close()
 	if not row:
 		raise RuntimeError("r1812 not found — can't clone params")
-	base = json.loads(row[0])["params"]
+	base = json.loads(row[0])["params"]  # WNN-12 phase 2
 
 	experiments = [
 		{"name": "Grid Search (neurons x bits)", "experiment_type": "grid_search", "phase_type": "grid_search"},
@@ -121,14 +121,14 @@ def queue_bits(n_bits: int) -> list[int]:
 			"config": {"template": "ids-binary-2-phase", "params": params},
 			"experiments": experiments,
 		}
-		resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+		resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)  # WNN-12 phase 2
 		if resp.status_code not in (200, 201):
 			raise RuntimeError(f"flow create failed: {resp.status_code} {resp.text[:200]}")
-		fid = resp.json()["id"]
+		fid = resp.json()["id"]  # WNN-12 phase 2
 		# Flip to queued
 		resp2 = requests.post(
 			f"{DASHBOARD}/api/flows/{fid}/restart",
-			json={}, verify=False, timeout=15,
+			json={}, verify=False, timeout=15,  # WNN-12 phase 2
 		)
 		if resp2.status_code not in (200, 201):
 			raise RuntimeError(f"flow {fid} /restart failed: {resp2.status_code}")

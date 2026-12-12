@@ -1,4 +1,8 @@
-import re, sys, json
+import re, sys
+
+from wnn.io import research_yaml as ry
+
+
 def per_unit(path):
 	t = open(path, errors="replace").read()
 	g = re.search(r"\[stage-select\] HEADLINE stage=\S+ genome=(\S+)", t).group(1)
@@ -21,4 +25,4 @@ for name, path in [("control", "logs/controller/ctrl30/rescore35/control.out"),
 	g, d = per_unit(path)
 	res[name] = d
 	print(name, g, len(d), "units")
-json.dump({k: {str(s): v for s, v in d.items()} for k, d in res.items()}, open(sys.argv[1], "w"))
+ry.dump({k: {str(s): v for s, v in d.items()} for k, d in res.items()}, sys.argv[1])

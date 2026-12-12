@@ -59,12 +59,12 @@ def rescore(out_path):
 	finally:
 		FC.fitness = orig_fit
 	calc, ms, labels, tails = cap["calc"], cap["ms"], cap["labels"], cap["tails"]
-	import json
+	from wnn.io import research_yaml as ry
 	keep = ("stable_rate", "mean_attitude_error_deg", "mean_steady_error_deg", "reward", "mean_position_error_m",
 	        "mean_altitude_error_m", "mean_position_hold_m")
-	json.dump({"tag": tag, "logged": logged, "labels": labels, "tails": tails,
+	ry.dump({"tag": tag, "logged": logged, "labels": labels, "tails": tails,
 	           "metrics": [{k: getattr(x, k, None) for k in keep} for x in ms]},
-	          open(f"/tmp/ctrl_posfloor/cands_{tag}.json", "w"), indent=1)
+	        f"/tmp/ctrl_posfloor/cands_{tag}.yaml")
 	res = {}
 	for fl in (0.0, 0.0022, POS_SCALE_FLOOR_M):
 		calc.zrank_pos_floor = fl

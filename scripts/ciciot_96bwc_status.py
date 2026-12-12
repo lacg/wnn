@@ -50,7 +50,7 @@ def main():
 		WHERE f.name LIKE ? AND f.status='completed'""", (PREFIX + "%",)).fetchall()
 	for r in rows:
 		seed = re.search(r"-r(\d+)$", r["name"]).group(1)
-		try: tm = json.loads(r["threshold_metadata"])
+		try: tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
 		except Exception: continue
 		for mode, md in tm.items():
 			if not isinstance(md, dict) or md.get("f1") is None: continue

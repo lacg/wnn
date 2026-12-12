@@ -20,14 +20,14 @@ API = "https://localhost:3000"
 
 def fetch(p):
 	with urllib.request.urlopen(f"{API}{p}", context=ctx) as r:
-		return json.loads(r.read())
+		return json.loads(r.read())  # WNN-12 phase 2
 
 
 def patch(p, b):
-	req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
+	req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),  # WNN-12 phase 2
 		method="PATCH", headers={"Content-Type": "application/json"})
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.loads(r.read())
+		return json.loads(r.read())  # WNN-12 phase 2
 
 
 def main():
@@ -47,7 +47,7 @@ def main():
 		old_name = f["name"]
 		# Strip the -HSR{X} segment from the name
 		new_name = re.sub(r"-OI-HSR\d+-r", "-OI-r", old_name)
-		cfg = json.loads(json.dumps(f["config"]))
+		cfg = json.loads(json.dumps(f["config"]))  # WNN-12 phase 2
 		old_hsr = cfg["params"].pop("wnn_hybrid_speed_ratio", None)
 		old_desc = f.get("description", "")
 		new_desc = f"OI 250n×100b (post-HSR-experiment). HSR now picked by worker's predict_hsr() function. Seed={cfg['params'].get('seed')}."

@@ -21,17 +21,17 @@ per-cluster configs via Rust+Metal batch evaluation.
 Usage:
 	python run_bitwise_optimization.py --context 4 --rate 0.25
 	python run_bitwise_optimization.py --ga-gens 50 --population 30 --ts-iters 50
-	python run_bitwise_optimization.py --phase 3 --input experiments/bitwise_optimization_results.json
+	python run_bitwise_optimization.py --phase 3 --input experiments/bitwise_optimization_results.yaml
 """
 
 import argparse
-import json
 import math
 import sys
 import time
 from dataclasses import asdict
 from pathlib import Path
 
+from wnn.io import research_yaml as ry
 from wnn.logger import Logger
 
 
@@ -633,8 +633,8 @@ def main():
 	parser.add_argument("--rate", type=float, default=0.25, help="Neuron sample rate (default: 0.25)")
 	parser.add_argument("--phase", type=str, default="all",
 						help="Phase to run: 1-7 or 'all' (default: all)")
-	parser.add_argument("--output", type=str, default="experiments/bitwise_optimization_results.json",
-						help="Output JSON file")
+	parser.add_argument("--output", type=str, default="experiments/bitwise_optimization_results.yaml",
+						help="Output YAML file")
 	parser.add_argument("--input", type=str, default=None,
 						help="Load previous results from JSON (for resuming)")
 	# Phase 1
@@ -755,11 +755,10 @@ def main():
 	}
 
 	# Load previous results if available
-	input_path = args.input or (str(output_path) if output_path.exists() else None)
+	input_path = args.input or (str(output_path) if ry.exists(output_path) else None)
 	if input_path:
 		try:
-			with open(input_path) as f:
-				prev = json.load(f)
+			prev = ry.load(input_path)
 			for key in all_results:
 				if key != "config" and key in prev and prev[key] is not None:
 					all_results[key] = prev[key]
@@ -768,8 +767,7 @@ def main():
 			logger(f"Warning: Could not load {input_path}: {e}")
 
 	def save():
-		with open(args.output, "w") as f:
-			json.dump(all_results, f, indent=2)
+		ry.dump(all_results, args.output)
 
 	phase_result_keys = {
 		1: "phase1_grid",
@@ -1196,7 +1194,7 @@ def main():
 
 	# Save best genome separately
 	if best_genome is not None:
-		genome_path = output_path.with_suffix(".best_genome.json")
+		genome_path = output_path.with_suffix(".best_genome.yaml")
 		best_genome.save(str(genome_path), fitness=best_ce)
 		logger(f"\nBest genome saved to {genome_path}")
 

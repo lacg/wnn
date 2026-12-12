@@ -40,10 +40,11 @@ rules order the same rows differently", not "what would the GA have done". A zra
 relative, so every score here shifts if the archive membership changes. Read the
 DISAGREEMENTS, not the absolute fitness numbers.
 """
-import glob, json, math, os, re, sys
+import glob, math, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'src'))
+from wnn.io import research_yaml as ry  # noqa: E402
 
 K = math.log(0.5) / math.log(0.70)
 
@@ -100,10 +101,10 @@ def collect():
 	outs = {os.path.basename(p)[:-4]: p
 	        for p in glob.glob(os.path.join(ROOT, 'logs/controller/*/*.out'))}
 	rows = []
-	for mp in glob.glob(os.path.join(ROOT, 'experiments/*_markers/*.json')):
+	for mp in ry.glob(ROOT, 'experiments/*_markers/*.yaml'):
 		tag = os.path.basename(mp)[:-5]
 		try:
-			d = json.load(open(mp))
+			d = ry.load(mp)
 		except Exception:
 			continue
 		if 'headline_holdout' not in d:

@@ -37,7 +37,6 @@ Runs in a minute at nice 19 — it is a rollout, not a search.
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import os
 import time
@@ -45,6 +44,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+
+from wnn.io import research_yaml as ry
 
 TEACHER_ID = {"pid": 0, "lqr": 1, "mpc": 2, "lqi": 3, "mpcof": 4}
 
@@ -275,8 +276,7 @@ def main() -> int:
 		"wall_s": time.time() - t0,
 	}
 	Path(args.out).mkdir(parents=True, exist_ok=True)
-	path = Path(args.out) / f"{args.teacher}_s{args.seed}_e{args.episodes}.json"
-	path.write_text(json.dumps(out, indent=1))
+	path = ry.dump(out, Path(args.out) / f"{args.teacher}_s{args.seed}_e{args.episodes}.yaml")
 	print_report(out)
 	print(f"\n  diverged episodes: {out['diverged']}/{args.episodes} · {out['wall_s']:.0f} s · {path}")
 	return 0

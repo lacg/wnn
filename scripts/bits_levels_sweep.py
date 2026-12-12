@@ -41,13 +41,11 @@ the fold-0 pool like everything since 29/07. Multiple training seeds because the
 budget-probe smoke showed single-seed scatter swamping real effects.
 
 Usage: bits_levels_sweep.py --winner ...gz --obs 10 12 14 18 24 30 --levels 4 8 16 \
-           --train-seeds 31337002 31337003 --out experiments/dfa1l_markers/bits_sweep.json
+           --train-seeds 31337002 31337003 --out experiments/dfa1l_markers/bits_sweep.yaml
 """
 import argparse
 import copy
-import json
 import math
-import os
 import random
 import statistics
 import sys
@@ -58,6 +56,7 @@ from wnn.control.evaluator import (ControllerEvaluator, EpisodeConfig,
                                    fit_thresholds_from_pid_rollouts)
 from wnn.control.reward_gated import RewardGatedConfig
 from wnn.control.training import DisturbanceConfig
+from wnn.io import research_yaml as ry
 from wnn.seeds import resolve_seed_set
 
 
@@ -159,15 +158,12 @@ def _write_out(path: str, meta: dict, rows: list, skipped: list) -> None:
 
 	Called after every arm, so the file always reflects everything scored so far.
 	Atomic because a plain truncate-and-rewrite on each arm would leave a
-	half-written JSON if the process died mid-write — that would trade a rare
+	half-written file if the process died mid-write — that would trade a rare
 	total loss for a frequent partial one. os.replace is atomic within a
 	filesystem, so a reader always sees either the previous complete file or the
 	new complete one, never a torn write.
 	"""
-	tmp = f"{path}.tmp"
-	with open(tmp, "w") as f:
-		json.dump({"meta": meta, "rows": rows, "skipped": skipped}, f, indent=1)
-	os.replace(tmp, path)
+	ry.dump({"meta": meta, "rows": rows, "skipped": skipped}, path)
 
 
 def main():

@@ -28,12 +28,14 @@ Modes:
   rate   --who wnn|mpcof --tag T --seeds N               -> every single bit of the
          12 float32 firmware rate-PID gains (384 bits), flipped one at a time
   mpcof  --tag T [--seeds N]                             -> the k=0 MPCOF>rate(h10) row
-  report --inputs a.json ... --png P                     -> tables (markdown) + plot
+  report --inputs a.yaml ... --png P                     -> tables (markdown) + plot
 """
-import argparse, json, re, shlex, sys, time
+import argparse, re, shlex, sys, time
 from pathlib import Path
 
 import numpy as np
+
+from wnn.io import research_yaml as ry
 
 D = "/Users/lacg/wnn/logs/controller/ctrl48/"
 STAGE = {"GRID": "stage0_grid", "NEURONS": "stage1_neurons", "MEMORY": "stage4_memory"}
@@ -268,7 +270,7 @@ def mode_wnn(args):
 				res["draws"].append(row)
 				print(f"  k={k:>7} d={d} st={row['stable']:6.2f} err={row['err']:.2f} sty={row['steady']:.2f} "
 				      f"fails={row['fails']:>4} cells={ncell} flips={counts}", flush=True)
-		json.dump(res, open(out, "w"))
+		ry.dump(res, out)
 		print(f"[ctrl52] k={k} done in {time.time() - t0:.0f}s", flush=True)
 		ks = [r for r in res["draws"] if r["k"] == k]
 		if k and np.mean([r["stable"] for r in ks]) < args.stop_below:
@@ -307,7 +309,7 @@ def mode_rate(args):
 		res["flips"].append(row)
 		print(f"  gain={i:>2} bit={b:>2} val={row['value']} st={row['stable']:6.2f} err={row['err']:.2f} "
 		      f"({time.time() - t0:.1f}s)", flush=True)
-		json.dump(res, open(args.out, "w"))
+		ry.dump(res, args.out)
 
 
 def mode_mpcof(args):
@@ -316,7 +318,7 @@ def mode_mpcof(args):
 	t0 = time.time()
 	ps = score_mpcof(a, ec, seeds)
 	row = {"per_seed": ps, **summarise(ps, a.test_episodes), "seeds": seeds, "secs": time.time() - t0}
-	json.dump(row, open(args.out, "w"))
+	ry.dump(row, args.out)
 	print(f"[ctrl52-mpcof] {row['stable']:.2f} / {row['err']:.2f} / {row['steady']:.2f} fails={row['fails']} "
 	      f"({row['secs']:.0f}s)", flush=True)
 
@@ -335,7 +337,7 @@ def _first_below(ks, means, bar):
 
 def mode_report(args):
 	"""Markdown tables for the doc + the PNG. Measured numbers only; nothing inferred here."""
-	wnn = [json.load(open(f)) for f in args.wnn]
+	wnn = [ry.load(f) for f in args.wnn]
 	out = []
 	curves = []
 	for r in wnn:
@@ -360,7 +362,7 @@ def mode_report(args):
 		curves.append((r, ks))
 	rate = {}
 	for f in args.rate:
-		r = json.load(open(f))
+		r = ry.load(f)
 		rate[r["who"]] = r
 	if rate:
 		out.append("\n#### Firmware rate-PID gain table (12 float32 = 384 bits), every single bit flipped alone\n")

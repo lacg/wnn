@@ -15,7 +15,6 @@ that forces genomes to generalize across all data subsets.
 """
 
 import argparse
-import json
 import sys
 import time
 from datetime import datetime
@@ -25,8 +24,20 @@ from typing import Optional
 # Add src to path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
+from wnn.io import research_yaml as ry
 from wnn.logger import Logger
 from wnn.ram.experiments import PhasedSearchConfig, PhasedSearchRunner
+
+
+def plain_tree(obj):
+	"""The old json.dump(default=str): containers kept, plain scalars kept, anything else str()."""
+	if isinstance(obj, dict):
+		return {k: plain_tree(v) for k, v in obj.items()}
+	if isinstance(obj, (list, tuple)):
+		return [plain_tree(v) for v in obj]
+	if obj is None or isinstance(obj, (str, int, float, bool)):
+		return obj
+	return str(obj)
 
 
 # Global logger instance
@@ -182,8 +193,7 @@ def main():
 		output_path = Path(args.output)
 		output_path.parent.mkdir(parents=True, exist_ok=True)
 
-		with open(output_path, "w") as f:
-			json.dump(results, f, indent=2, default=str)
+		ry.dump(plain_tree(results), output_path)
 		log("")
 		log(f"Results saved to: {output_path}")
 

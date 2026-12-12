@@ -1,12 +1,13 @@
 """Re-score one finished ctrl48 run's HEADLINE genome on the fixed (ABI 47) scorer, as flown
-(the run's own [argv]), over its 35 test seeds. argv: tag. Writes <tag>.json next to this file."""
-import sys, shlex, json, re
+(the run's own [argv]), over its 35 test seeds. argv: tag. Writes <tag>.yaml next to this file."""
+import sys, shlex, re
 sys.path.insert(0, "/tmp/ctrl_fix_site")
 sys.path.insert(1, "/Users/lacg/wnn/.claude/worktrees/ctrl-scorer-fix/src")
 from pathlib import Path
 from wnn.control import phased_ga as P
 from wnn.control.evaluator import ControllerEvaluator
 from wnn.seeds import resolve_seed_set
+from wnn.io import research_yaml as ry
 import ram_controller
 assert ram_controller.ABI_VERSION == 47, ram_controller.ABI_VERSION
 D = "/Users/lacg/wnn/logs/controller/ctrl48/"
@@ -47,5 +48,5 @@ mean = lambda i: sum(r[i] for r in rows) / n
 fails = round(sum((1 - r[0]) * eps for r in rows))
 res = {"tag": tag, "genome": head, "seeds": n, "episodes": eps, "stable": mean(0) * 100, "err": mean(1),
        "steady": mean(2), "pos": mean(3), "fails": fails, "per_seed": rows}
-json.dump(res, open(OUT / f"{tag}.json", "w"))
+ry.dump(res, OUT / f"{tag}.yaml")
 print(f"{tag} {head} {res['stable']:.1f} / {res['err']:.2f} / {res['steady']:.2f} / {res['pos']:.3f} ({fails}/{n*eps})", flush=True)

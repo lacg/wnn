@@ -20,13 +20,13 @@ Examples:
 """
 
 import argparse
-import gzip
-import json
 import os
 import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
+
+from wnn.io import research_yaml as ry
 
 
 def parse_checkpoint_file(filepath: Path) -> Optional[dict]:
@@ -42,8 +42,7 @@ def parse_checkpoint_file(filepath: Path) -> Optional[dict]:
         - file_size_bytes: File size
     """
     try:
-        with gzip.open(filepath, 'rt', encoding='utf-8') as f:
-            data = json.load(f)
+        data = ry.load(filepath)
     except Exception as e:
         print(f"  Warning: Could not parse {filepath}: {e}")
         return None
@@ -99,8 +98,8 @@ def scan_checkpoint_directory(base_dir: Path) -> list[dict]:
     """
     checkpoints = []
 
-    # Find all .json.gz files
-    for filepath in base_dir.rglob('*.json.gz'):
+    # Find all .yaml.gz files (and legacy .json.gz not yet converted)
+    for filepath in ry.glob(base_dir, '**/*.yaml.gz'):
         result = parse_checkpoint_file(filepath)
         if result:
             # Add parent directory info for grouping

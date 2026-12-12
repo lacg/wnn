@@ -6,7 +6,7 @@ WHY A CACHE. The deployability rule (docs/chip_selection.md, "Recipe constraint"
 is NOT in the marker: `populated` counts FALSE cells too (up to ~10-18% of a
 winner), so the only honest number comes from loading the winner checkpoint —
 70-370 MB gzipped, minutes each. This script does that once per winner and
-appends the result to experiments/h743_keys.json; gate_distance_leaderboard.py
+appends the result to experiments/h743_keys.yaml; gate_distance_leaderboard.py
 reads the cache and prints `h743` exactly for cached runs, as a populated-based
 upper bound for the rest.
 
@@ -20,7 +20,6 @@ Usage:
 
 import argparse
 import glob
-import json
 import os
 import re
 import sys
@@ -29,9 +28,10 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from export_controller_c import true_onset, true_onset_genome  # noqa: E402
 from pef_encoder import PefEncoder  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_CACHE = os.path.join(ROOT, 'experiments', 'h743_keys.json')
+DEFAULT_CACHE = os.path.join(ROOT, 'experiments', 'h743_keys.yaml')
 WINNER_SUFFIX = '_winner.yaml.gz'
 
 
@@ -40,7 +40,7 @@ def parse_args():
 	ap.add_argument('--winner', action='append', default=[],
 	                help='winner checkpoint (<tag>_winner.yaml.gz); repeatable')
 	ap.add_argument('--headline', action='append', default=[],
-	                help='sweep-ladder marker json; counts the stage-select HEADLINE genome '
+	                help='sweep-ladder marker yaml; counts the stage-select HEADLINE genome '
 	                     '(STAGE#i = final_population[i] of that stage checkpoint), cached as <tag>@headline')
 	ap.add_argument('--retrain-args', default=None,
 	                help="the run's exact phased_ga argv file ('#' lines ignored). With --headline, an arch-only "
@@ -107,17 +107,11 @@ def entry_from_onset(m: dict, source: str) -> dict:
 
 
 def load_cache(path: str) -> dict:
-	if not os.path.exists(path):
-		return {}
-	with open(path) as f:
-		return json.load(f)
+	return ry.load_or(path, {})
 
 
 def save_cache(path: str, cache: dict) -> None:
-	os.makedirs(os.path.dirname(path), exist_ok=True)
-	with open(path, 'w') as f:
-		json.dump(dict(sorted(cache.items())), f, indent=1, sort_keys=True)
-		f.write('\n')
+	ry.dump(dict(sorted(cache.items())), path, sort_keys=True)
 
 
 HEADLINE_SUFFIX = '@headline'
@@ -134,8 +128,7 @@ def headline_label(marker: dict) -> "tuple[str, int]":
 
 def count_headline(marker_path: str, ckpt_root: str, retrain_args: "str | None") -> "tuple[str, dict]":
 	from wnn.control.checkpoint_io import load_controller_population_member
-	with open(marker_path) as f:
-		marker = json.load(f)
+	marker = ry.load(marker_path)
 	tag = marker['tag']
 	stage, idx = headline_label(marker)
 	hits = glob.glob(os.path.join(ckpt_root, tag, f'stage[0-9]_{stage}.yaml.gz'))

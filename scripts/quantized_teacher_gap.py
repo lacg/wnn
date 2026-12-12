@@ -25,16 +25,16 @@ If `both` collapses under L3D the way the winners did, the robustness failure is
 the SUBSTRATE's resolution, not the learner — and the lever is levels/bits, not
 more search.
 
-Usage: quantized_teacher_gap.py --disturbance L2D --out /path/gap_L2D.json
+Usage: quantized_teacher_gap.py --disturbance L2D --out /path/gap_L2D.yaml
 """
 import argparse
-import json
 import math
 import sys
 
 import numpy as np
 
 from wnn.control.dagger import eval_closed_loop_reset
+from wnn.io import research_yaml as ry
 from wnn.control.evaluator import fold_pool_seed
 from wnn.control.optimal import LQRController
 from wnn.control.pid import AttitudePID, AttitudePIDConfig
@@ -164,13 +164,11 @@ def main():
 
 	rep_cost = results["plain"]["stable"] - results["both"]["stable"]
 	print(f"# representational cost (plain - both): {rep_cost:+.1f} pp stable")
-	with open(a.out, "w") as f:
-		json.dump({"meta": vars(a) | {"pool_seed": pool,
+	meta = vars(a) | {"pool_seed": pool,
 		           "path_note": "Python rollout path (eval_closed_loop_reset) — "
 		                        "internally paired; NOT comparable to Rust-scored "
-		                        "study-table numbers across paths."},
-		           "results": results}, f, indent=1)
-	print(f"# wrote {a.out}")
+		                        "study-table numbers across paths."}
+	print(f"# wrote {ry.dump({'meta': meta, 'results': results}, a.out)}")
 	return 0
 
 

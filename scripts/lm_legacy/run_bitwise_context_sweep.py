@@ -10,19 +10,19 @@ into the final comparison table automatically.
 
 Usage:
 	python run_bitwise_context_sweep.py \
-		--input experiments/bitwise_overnight_v3.json \
+		--input experiments/bitwise_overnight_v3.yaml \
 		--top-k 3 \
 		--ga-gens 250 --ts-iters 250 --patience 5 \
-		--output experiments/bitwise_context_sweep.json
+		--output experiments/bitwise_context_sweep.yaml
 """
 
 import argparse
-import json
 import math
 import sys
 import time
 from pathlib import Path
 
+from wnn.io import research_yaml as ry
 from wnn.logger import Logger
 
 # Import shared helpers from the single-context optimization script
@@ -370,9 +370,9 @@ def main():
 		description="Bitwise Context Sweep: full 7-phase optimization across context sizes"
 	)
 	parser.add_argument("--input", type=str, required=True,
-						help="Input JSON from previous bitwise optimization (e.g., bitwise_overnight_v3.json)")
-	parser.add_argument("--output", type=str, default="experiments/bitwise_context_sweep.json",
-						help="Output JSON file (default: experiments/bitwise_context_sweep.json)")
+						help="Input YAML from previous bitwise optimization (e.g., bitwise_overnight_v3.yaml)")
+	parser.add_argument("--output", type=str, default="experiments/bitwise_context_sweep.yaml",
+						help="Output YAML file (default: experiments/bitwise_context_sweep.yaml)")
 	parser.add_argument("--top-k", type=int, default=3,
 						help="Number of top configs to sweep (default: 3)")
 	parser.add_argument("--contexts", type=str, default="2,3,5,6,7,8,16",
@@ -399,8 +399,7 @@ def main():
 	logger = Logger("context_sweep")
 
 	# ── Load baseline results and extract top-K configs ──────────────────
-	with open(args.input) as f:
-		baseline = json.load(f)
+	baseline = ry.load(args.input)
 
 	grid_results = baseline["phase1_grid"]["results"]  # already sorted by CE
 	top_configs = grid_results[:args.top_k]
@@ -420,9 +419,8 @@ def main():
 	num_clusters = bits_needed(vocab_size)
 
 	# ── Load or initialize sweep results ─────────────────────────────────
-	if output_path.exists():
-		with open(output_path) as f:
-			sweep_results = json.load(f)
+	if ry.exists(output_path):
+		sweep_results = ry.load(output_path)
 		logger(f"Resuming from {output_path} ({len(sweep_results.get('runs', []))} runs completed)")
 	else:
 		sweep_results = {
@@ -448,8 +446,7 @@ def main():
 	}
 
 	def save():
-		with open(output_path, "w") as f:
-			json.dump(sweep_results, f, indent=2)
+		ry.dump(sweep_results, output_path)
 
 	# ── Include baseline context=4 results from input ────────────────────
 	# Extract the final phase metrics from the baseline run for each top config

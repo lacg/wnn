@@ -29,10 +29,11 @@ Usage (HF cache; add HF_DATASETS_OFFLINE=1 to stay offline):
 """
 
 import argparse
-import json
 
 import numpy as np
 import pandas as pd
+
+from wnn.io import research_yaml as ry
 
 # dataset -> (current repo, current config, ranking repo, ranking config)
 SOURCES = {
@@ -98,7 +99,7 @@ def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("dataset", choices=sorted(SOURCES))
 	ap.add_argument("--batch", type=int, default=500_000)
-	print(json.dumps(measure(ap.parse_args().dataset, ap.parse_args().batch), indent=1))
+	print(ry.dumps(measure(ap.parse_args().dataset, ap.parse_args().batch)), end="")
 
 
 if __name__ == "__main__":
