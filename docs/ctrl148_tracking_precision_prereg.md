@@ -1,12 +1,15 @@
 # CTRL-148: closing the figure-8 precision gap on TRPL2H5OTB10TWTM — arms A1 "deadband" and A2 "xy-integral" — preregistration (12/12/2026)
 
-**Status: FROZEN (12/12/2026, on Luiz's 12/12/2026 "yes, please" to arms A1 + A2 as proposed in the diagnosis).**
+**Status: READY TO FREEZE (12/12/2026).** Luiz said "yes, please" on 12/12/2026 to arms A1 + A2 as proposed in the
+diagnosis. He still has to rule on A2 given the CTRL-131 prior (see the A2 section) before this is frozen. The
+driver refuses a live start until the status reads FROZEN.
 Plane CTRL-148 (6b47c804-d848-40d4-a664-fdf519be5cfc). Spec `experiments/controller/ctrl148.toml` ('C148Q' lines).
 Diagnosis: `docs/ctrl148_tracking_precision_gap.md` (flight-dynamics, 12/12).
 
 - Base: TRPL2H5OTB10TWTM (`l2bnmp_mocap_trpl2h5otb10twtm`, CTRL-145 2b, ADOPTED 12/12; flown on ABI 89).
-- Both arms are EXISTING flags. No code change: controller ABI 93 (deploy-1212, the live wheel after the deploy).
-  The lineage determinism gate (flag off: ABI 89 wheel + the TWTM tree vs the ABI 93 wheel + this tree, on TWTM s1)
+- Both arms are EXISTING flags. No code change: controller ABI 94 (deploy-1212-med3 fdd87115, the live wheel after the deploy;
+  MEDxyz as the tracking sink's 8th float).
+  The lineage determinism gate (flag off: ABI 89 wheel + the TWTM tree vs the ABI 94 wheel + this tree, on TWTM s1)
   must PASS before the first run (`logs/controller/ctrl148/lineage_gate.yaml`).
 - n=3, seeds s1..s3, seed-major (A1 s1, A2 s1, A1 s2, ...). Each arm is paired with TWTM sN. `--num-eval-folds 5`, no
   memory stage (as the base).
@@ -131,7 +134,7 @@ in z.
   `ctrl131_xtail_tests` (CPU == GPU, rows on).
 - **The integral is the student's:** it is computed inside the student's controller from the e it reads. No teacher
   or truth-shaped quantity is fed to it (the ABI 75-79 alt-integral trap, Rule 6b, does not arise).
-- **On ABI 93:** the posi rows + OT twins + b10 + T/W tail + mass jitter combination runs end-to-end. A plumbing smoke
+- **On ABI 93 (smoke) / 94 (gate):** the posi rows + OT twins + b10 + T/W tail + mass jitter combination runs end-to-end. A plumbing smoke
   at the gate budget is in "Gates" below. The `cargo test -p ram_controller --lib --no-default-features` suite
   (including `ctrl131_xtail_tests` and the CPU/GPU parity sweeps) passes on this tree: 762 passed, 0 failed, 35 ignored.
 
@@ -190,10 +193,12 @@ on the same base; a combination is a later story.
 ## Gates (before the first run)
 
 - **Lineage determinism gate, flag off:** ABI 89 wheel (`wnn7/site89_ctrl145`) + TWTM tree (`wnn7/src_twtm`, commit
-  0338b8f7, control tree 57097dd8), against the ABI 93 deploy-1212 wheel (`wnn7/site93_deploy1212`, .so
-  484949d565fcb781) + this branch's control tree (522da583, the same as deploy-1212). Base: TWTM s1. Result:
-  `logs/controller/ctrl148/lineage_gate.yaml`. **PASS** (12/12/2026 13:14 EST): legs old / new1 / new2 rc 0, gen lines,
+  0338b8f7, control tree 57097dd8), against the ABI 94 deploy-1212-med3 wheel (`wnn7/site94_med3`, .so
+  5bb34b439cb3939a) + this branch's control tree (e99731df, the same as deploy-1212-med3). Base: TWTM s1. Result:
+  `logs/controller/ctrl148/lineage_gate.yaml`. **PASS** (12/12/2026 13:26 EST): legs old / new1 / new2 rc 0, gen lines,
   stage-select / held-out lines, gen digests and checkpoint fingerprints identical.
+  - An earlier gate on the ABI 93 deploy-1212 wheel (.so 484949d565fcb781, tree 522da583) PASSED at 13:14 EST. It was
+    superseded when the deploy moved to deploy-1212-med3.
   - **Tooling bug found and fixed on the way:** the first attempt died in the OLD leg before it flew. Since WNN-12,
     `scripts/ctrl_determinism_gate.py` imported `wnn.io` at module load, and its `argv` / `fp` steps run under the
     leg's own src. The ABI-89 tree has no `wnn.io`. The helper now reads and writes its own fingerprints file with plain

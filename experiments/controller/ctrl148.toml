@@ -1,15 +1,15 @@
 # CTRL-148: the figure-8 tracking-precision gap on TRPL2H5OTB10TWTM — arms A1 "deadband" (pos / ar ladders re-spent in the
 # gap bands, same 37 rows / 370 bits) and A2 "xy-integral" (the CTRL-131 leaky xy position-error integral rows on the new
 # base). Prereg docs/ctrl148_tracking_precision_prereg.md; diagnosis docs/ctrl148_tracking_precision_gap.md.
-# Luiz 12/12/2026 "yes, please" (arms A1 + A2). Both are existing flags: NO code change, controller ABI 93 (deploy-1212).
+# Luiz 12/12/2026 "yes, please" (arms A1 + A2). Both are existing flags: NO code change, controller ABI 94 (deploy-1212-med3).
 # Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl148.toml [--dry-run|--gate]; 'C148Q' lines.
-# Queued by logs/controller/ctrl148/queue_after_deploy.sh (after 'DONE deploy-1212' + 'R2G gates done' + no phased_ga).
+# Queued by logs/controller/ctrl148/queue_after_deploy.sh (after 'DONE deploy-1212' (deploy-1212-med3) + 'R2G gates done' + no phased_ga).
 
 [experiment]
 story = "CTRL-148"
 log_tag = "C148Q"
 prereg = "docs/ctrl148_tracking_precision_prereg.md"
-abi = 93
+abi = 94
 seeds = [1, 2, 3]
 order = "seed-major"
 need_gb = 16
@@ -25,7 +25,7 @@ parent_abi = 89
 mode = "determinism"
 ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site89_ctrl145"
 ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_twtm/src"
-new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site93_deploy1212"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site94_med3"
 gate_seed = 1
 
 [[arm]]
