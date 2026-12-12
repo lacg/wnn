@@ -329,10 +329,16 @@ impl RwParams
 	}
 }
 
-/// Arm R, one iteration (module doc): the controller's checks, then `ram_core::learn`'s rule over
-/// the student flights (`StudentRewardEnv`, reading the frozen `c`) committing into `c`'s output
-/// layer (`OutputCellStore`).
+/// Arm R, one iteration (module doc): `ram_core::learn`'s rule over the student flights committing
+/// into `c`'s output layer (`OutputCellStore`).
 pub(crate) fn reward_write_iteration_core(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams) -> Result<RwStats, String>
+{
+	with_reward_env(c, cfg, p, |env| ram_core::learn::reward_write_iteration(env, &mut OutputCellStore { c }, &p.rule()))
+}
+
+/// The checked substrate of one reward-write iteration (arms R and R2): the controller's checks,
+/// then `f` over the student flights (`StudentRewardEnv`, reading the frozen `c`).
+pub(crate) fn with_reward_env<T>(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams, f: impl FnOnce(&StudentRewardEnv) -> Result<T, String>) -> Result<T, String>
 {
 	p.validate()?;
 	if c.state_neurons_pub() != 0
@@ -346,7 +352,7 @@ pub(crate) fn reward_write_iteration_core(c: &WnnController, cfg: &RewardGatedCo
 		flight: StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true },
 		num_out: c.num_motors() * c.levels_per_motor(),
 	};
-	ram_core::learn::reward_write_iteration(&env, &mut OutputCellStore { c }, &p.rule())
+	f(&env)
 }
 
 /// Greedy evaluation: `n` flights on seeds derived from `seed` (fixed ⇒ common random numbers

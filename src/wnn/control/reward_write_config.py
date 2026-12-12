@@ -10,15 +10,30 @@ integer vote weight w = clamp(round(4 |A|), 0, 8), hysteresis kappa, a write cap
 cells visited in an iteration change; largest |tally| first), SimpleFlight's code reward (D6), episodes of the
 PPO rival's length (5 s). The declared budget is 2000 iterations (D4), the VAL feasibility gate 300; the deployed
 memory is the FINAL one at the declared budget (no checkpoint picking, the CTRL-110 rule).
+
+Arm R2 (R2-Q / R2-B, docs/ctrl147_r2_prereg.md; controller ABI 93): the same flights, reward, twins and credit, but
+the evidence ACCUMULATES (ram_controller.reward_write_iteration_accumulate + one RewardEvidenceLedger per run): the
+centred eligibility sum S = sum +-w (fired - p) and Q = sum of squared per-episode evidence persist per cell across
+iterations (no decay; reset only when a commit changes the cell); commit when |S| / sqrt(Q) >= z_commit (3) after
+>= min_iters (100) visited iterations; D8 cap ranked by |z|; kappa is not read. The split-half diagnostic (select on
+one pair half at |z| >= diag_z, read the other) is logged every diag_every iterations. Declared budget 20,000
+iterations, which is also its VAL gate budget (the evidence needs it; there is no short R2 gate).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-ARMS = {"rq": "QUAD_WEIGHTED", "rb": "BINARY"}
+ARMS = {"rq": "QUAD_WEIGHTED", "rb": "BINARY", "r2q": "QUAD_WEIGHTED", "r2b": "BINARY"}
+ACCUMULATE_ARMS = ("r2q", "r2b")   # arm R2 (docs/ctrl147_r2_prereg.md)
 DECLARED_ITERATIONS = 2000      # ruling D4
 GATE_ITERATIONS = 300           # design §4 feasibility gate budget
+R2_DECLARED_ITERATIONS = 20000  # R2 prereg §3: the declared budget AND the VAL gate budget
+
+
+def gate_iterations(arm: str) -> int:
+	"""The VAL gate budget of an arm: R 300 (design §4), R2 its declared 20,000 (prereg §3)."""
+	return R2_DECLARED_ITERATIONS if arm in ACCUMULATE_ARMS else GATE_ITERATIONS
 
 
 @dataclass(frozen=True)
@@ -39,6 +54,12 @@ class RewardWriteConfig:
 	eval_every: int = 25
 	eval_episodes: int = 32
 	seed: int = 0
+	# arm R2 (prereg §2): evidence accumulation; off = arm R bit-identical
+	accumulate: bool = False
+	z_commit: float = 3.0
+	min_iters: int = 100
+	diag_z: float = 2.0
+	diag_every: int = 100
 
 	def __post_init__(self):
 		if self.arm not in ARMS:
@@ -50,11 +71,17 @@ class RewardWriteConfig:
 		for e in (self.eps_start, self.eps_end):
 			if not 0.0 <= float(e) <= 0.5:
 				raise ValueError(f"reward writes: eps {e} must be in [0, 0.5]")
+		if bool(self.accumulate) != (self.arm in ACCUMULATE_ARMS):
+			raise ValueError(f"reward writes: accumulate={self.accumulate} contradicts arm {self.arm!r} (R2 arms: {ACCUMULATE_ARMS})")
+		if float(self.z_commit) <= 0.0 or float(self.diag_z) <= 0.0 or int(self.min_iters) < 1 or int(self.diag_every) < 1:
+			raise ValueError("reward writes: z_commit, diag_z > 0 and min_iters, diag_every >= 1")
 
 	@classmethod
 	def for_arm(cls, arm: str, **over) -> "RewardWriteConfig":
-		"""The arm's defaults: R-Q a constant 0.05 floor, R-B the 0.25 -> 0.05 flip anneal."""
-		base = dict(arm=arm, eps_start=0.25, eps_end=0.05) if arm == "rb" else dict(arm=arm)
+		"""The arm's defaults: R-Q / R2-Q a constant 0.05 floor, R-B / R2-B the 0.25 -> 0.05 flip anneal; R2 accumulates."""
+		base = dict(arm=arm, eps_start=0.25, eps_end=0.05) if ARMS.get(arm) == "BINARY" else dict(arm=arm)
+		if arm in ACCUMULATE_ARMS:
+			base.update(accumulate=True, iterations=R2_DECLARED_ITERATIONS, eval_every=100)
 		return cls(**{**base, **over})
 
 	@property
@@ -71,4 +98,5 @@ class RewardWriteConfig:
 		return int(round(float(self.episode_s) / float(dt)))
 
 
-__all__ = ["RewardWriteConfig", "ARMS", "DECLARED_ITERATIONS", "GATE_ITERATIONS"]
+__all__ = ["RewardWriteConfig", "ARMS", "ACCUMULATE_ARMS", "DECLARED_ITERATIONS", "GATE_ITERATIONS", "R2_DECLARED_ITERATIONS",
+           "gate_iterations"]

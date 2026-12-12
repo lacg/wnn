@@ -1,7 +1,7 @@
 # CTRL-147 arm R2 — evidence-accumulating reward writes: pre-registration
 
 **Status: FROZEN 12/12/2026 11:05 EST (Luiz: "R2 is a go"), including the four §9 departures.** Nothing below has been run on VAL or TEST. Written 12/12/2026
-(training-algorithms specialist). Code: branch `ctrl147-r2` (from `wnn15-learn-plugs-a1` 5ba4afbd1), controller ABI 92.
+(training-algorithms specialist). Code: branch `ctrl147-r2` (from `wnn15-learn-plugs-a1` 5ba4afbd1), controller ABI 92 (renumbered to controller ABI 93 at the deploy-1212 merge: WNN-15 a2 holds 92).
 
 Sources: `docs/ctrl147_teacher_free_wnn_design.md` (rulings D1–D8, the R gate FAIL),
 `docs/ctrl147_r_failure_diagnosis.md` (per-cell SNR ≈ 0.024 per iteration; tally discarded every iteration; absolute

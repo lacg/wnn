@@ -21,7 +21,7 @@ from wnn.control_bench.scoring import track_shape_summary as S  # noqa: E402
 
 try:
 	from wnn.control import _accel as A
-	HAVE_90 = int(A.EXPECTED_ABI) == 90 and hasattr(A, "track_shape_wire")
+	HAVE_90 = int(A.EXPECTED_ABI) >= 90 and hasattr(A, "track_shape_wire")
 except Exception:   # a stale wheel: the accel-backed tests skip, the pure ones still run
 	HAVE_90 = False
 needs_wheel = pytest.mark.skipif(not HAVE_90, reason="needs the ABI-90 ram_controller wheel")

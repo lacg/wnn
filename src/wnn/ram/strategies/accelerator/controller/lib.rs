@@ -80,6 +80,8 @@ mod student_reward_env; // WNN-15 a1: the controller's ram_core::learn::RewardEn
 mod output_cell_store; // WNN-15 a1: the controller's output layer as a ram_core::learn::CellStore
 mod memory_ga_env; // WNN-15 a2: the controller's ram_core::learn::FitnessEnv (arm G: student-driven capture + CPU score twin)
 mod memory_ga_population; // WNN-15 a2 (ABI 92): arm G's population (ram_core::learn::MemoryGa) as a Python object
+mod reward_evidence; // CTRL-147 R2 (ABI 93): evidence-accumulating reward writes (ram_core::learn::evidence_write_iteration adapter)
+mod reward_evidence_ledger; // CTRL-147 R2 (ABI 93): the Python handle on one run's EvidenceLedger
 mod teacher_guard; // CTRL-147 (ABI 91): --teacher none — every teacher builder panics on TEACHER_NONE (never a silent PID)
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
@@ -253,6 +255,8 @@ mod wnn15_learn_pins; // WNN-15 a1: arm R bit-identity pins (R-Q, R-B; 1 and 4 t
 mod wnn15_g_tests; // WNN-15 a2: arm G on the controller — growth neutrality (CPU + GPU), population scorer CPU/GPU parity, 1 vs 4 threads
 #[cfg(test)]
 mod wnn15_g_v1_pins; // WNN-15 a2: GA-Memory v1 operator pins across the move into ram_core::learn
+#[cfg(test)]
+mod ctrl147_r2_tests; // CTRL-147 R2 (ABI 93): evidence writes on the student — thread invariance (both modes), ledger persistence
 #[cfg(test)]
 mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
 #[cfg(all(test, target_os = "macos"))]
@@ -1046,7 +1050,12 @@ mod metal_controller;
 ///   * the v1 operators behind memory_mutate_values / memory_crossover_values / memory_random_values /
 ///     memory_crossover_keyed now live in ram_core::learn (memory_ops.rs re-exports; pinned by
 ///     wnn15_g_v1_pins).
-pub const ABI_VERSION: u32 = 92;
+/// ABI 93 (12/12/2026, CTRL-147 arm R2, renumbered from the branch's 92 at the deploy-1212 merge — a2 holds 92;
+///   default = ABI 92 bit-identical, the WNN-15 a1 pins hold): additive
+///   reward_write_iteration_accumulate(controller, cfg, ledger, ...) + class RewardEvidenceLedger — the R2 rule
+///   (ram_core::learn::evidence_write_iteration: centred evidence persisted across iterations, |S|/sqrt(Q) >= z
+///   commit, D8 cap ranked by |z|, split-half diagnostic; docs/ctrl147_r2_prereg.md). Arm R's entry points unchanged.
+pub const ABI_VERSION: u32 = 93;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2107,6 +2116,9 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(reward_writes::reward_write_greedy_eval, m)?)?;
 	m.add_function(wrap_pyfunction!(reward_writes::sample_self_flown_features, m)?)?;
 	m.add_function(wrap_pyfunction!(reward_writes::record_student_addresses, m)?)?;
+	// CTRL-147 R2 (ABI 93): evidence-accumulating reward writes (reward_evidence.rs).
+	m.add_function(wrap_pyfunction!(reward_evidence::reward_write_iteration_accumulate, m)?)?;
+	m.add_class::<reward_evidence_ledger::RewardEvidenceLedger>()?;
 	m.add_class::<genome_cells::GenomeCells>()?;
 	m.add_class::<memory_ga_population::MemoryGaPopulation>()?; // WNN-15 a2 (ABI 92): arm G (GA-Memory v2)
 	m.add_class::<controller::AttitudePidRs>()?;

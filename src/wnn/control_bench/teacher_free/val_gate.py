@@ -1,11 +1,12 @@
 """CTRL-147: the VAL feasibility gate (design §5, ruling D4) for ONE arm / seed — prints PASS or FAIL.
 
-  python -m wnn.control_bench.teacher_free.val_gate --arm rq|rb|gq|gb --seed 1 [--iterations 300] [--generations G]
+  python -m wnn.control_bench.teacher_free.val_gate --arm rq|rb|r2q|r2b|gq|gb --seed 1 [--iterations N] [--generations G]
             [--artifact PATH] [--replicates 5] [--val-units U] [--val-episodes V] [--threads T] [--out-dir DIR]
             [--mga-population P] [--mga-eval-episodes E] [--mga-grow-every N]  (G only; SMOKE shrinks)
 
-Trains the arm at the GATE budget unless --artifact names a trained run — arm R (rq / rb): --iterations (default 300;
-rw_train.py); arm G (gq / gb, WNN-15 a2): --generations (default the design §3 gate budget 60; mga_train.py) — then
+Trains the arm at the GATE budget unless --artifact names a trained run — arm R / R2 (rq / rb / r2q / r2b):
+--iterations (default the arm's: R 300, R2 its declared 20,000 — prereg docs/ctrl147_r2_prereg.md §3; rw_train.py);
+arm G (gq / gb, WNN-15 a2): --generations (default the design §3 gate budget 60; mga_train.py) — then
 scores it on the run's VAL units (the paired base run's 20 stage-select units x its test_episodes, the CPU scorer, the
 self-flown ladder) and applies the three declared criteria — ALL must hold:
   (a) VAL mean SimpleFlight return per episode > the EMPTY controller's + 3 SD, the EMPTY controller (same connections,
@@ -107,9 +108,10 @@ def verdict(trained: dict, empties: list) -> dict:
 
 def parse():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument("--arm", choices=["rq", "rb", "gq", "gb"], required=True)
+	from wnn.control_bench.teacher_free.run_setup import ARMS
+	ap.add_argument("--arm", choices=sorted(ARMS), required=True)
 	ap.add_argument("--seed", type=int, default=1)
-	ap.add_argument("--iterations", type=int, default=300, help="the gate budget (design §4: 300)")
+	ap.add_argument("--iterations", type=int, default=None, help="arm R / R2 gate budget (default the arm's: R 300, R2 20000)")
 	ap.add_argument("--generations", type=int, default=None, help="arm G's gate budget (default: design §3, 60)")
 	ap.add_argument("--mga-population", type=int, default=None, help="arm G: SMOKE ONLY population")
 	ap.add_argument("--mga-eval-episodes", type=int, default=None, help="arm G: SMOKE ONLY episodes per CRN pool")
@@ -119,8 +121,8 @@ def parse():
 	ap.add_argument("--val-units", type=int, default=None, help="SMOKE ONLY: the first U VAL units")
 	ap.add_argument("--val-episodes", type=int, default=None, help="SMOKE ONLY: episodes per VAL unit")
 	ap.add_argument("--threads", type=int, default=2)
-	ap.add_argument("--n-ics", type=int, default=32)
-	ap.add_argument("--eval-every", type=int, default=25)
+	ap.add_argument("--n-ics", type=int, default=None, help="default: the arm's")
+	ap.add_argument("--eval-every", type=int, default=None, help="default: the arm's")
 	ap.add_argument("--out-dir", default=None)
 	return ap.parse_args()
 
@@ -151,8 +153,13 @@ def main():
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)
 	elif path is None:
-		targs = R.parse(["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(o.iterations), "--threads", str(o.threads),
-		                 "--n-ics", str(o.n_ics), "--eval-every", str(o.eval_every), "--out-dir", out_dir])
+		from wnn.control.reward_write_config import gate_iterations
+		iterations = o.iterations if o.iterations is not None else gate_iterations(o.arm)
+		argv = ["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(iterations), "--threads", str(o.threads), "--out-dir", out_dir]
+		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every)):
+			if v is not None:
+				argv += [flag, str(v)]
+		targs = R.parse(argv)
 		_, _, _, path = R.train(targs, log=log)
 	with TeacherFreeGuard() as guard:
 		run = S.setup(o.arm, o.seed, log=log)

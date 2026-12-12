@@ -44,6 +44,27 @@ impl ExploreRead
 		uniform(self.seed, row as u64, 0, self.channel, unit as u64, 0) as f32
 	}
 
+	/// P(fire) of a cell under this read — what [`Self::fired`] fires with (up to the coin's f32
+	/// resolution): QUAD clamp(weight, ε, 1 − ε); BINARY 1 − ε on a firing cell, else ε. R2's
+	/// centred eligibility (fired − P(fire)) subtracts it (centered_eligibility.rs).
+	#[inline]
+	pub fn fire_prob(&self, cell: u8, mode: u8) -> f32
+	{
+		let cm = CellMode::of(mode);
+		if cm.is_quad_family()
+		{
+			cell_to_weight(cell as i64, mode, PLN_U_EXPECTED).clamp(self.eps, 1.0 - self.eps)
+		}
+		else if cm.fire_bit(cell)
+		{
+			1.0 - self.eps
+		}
+		else
+		{
+			self.eps
+		}
+	}
+
 	/// Whether `unit` (cell value `cell`, memory mode `mode`) fires at coin row `row`.
 	#[inline]
 	pub fn fired(&self, cell: u8, mode: u8, row: u32, unit: usize) -> bool

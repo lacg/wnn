@@ -320,7 +320,10 @@ import os
 # ABI 92 (12/12/2026, WNN-15 a2; default = ABI 91 bit-identical): arm G (GA-Memory v2) — MemoryGaPopulation
 # (ram_core::learn::MemoryGa held in Rust: controllers / tell / breed / grow_round / score_cpu / export); the v1
 # memory_* operator cores moved into ram_core::learn (pinned identical).
-EXPECTED_ABI = 92
+# ABI 93 (12/12/2026, CTRL-147 arm R2, renumbered from the branch's 92 at the deploy-1212 merge — a2 holds 92;
+# default = ABI 92 bit-identical, the WNN-15 a1 pins hold): additive
+# reward_write_iteration_accumulate(controller, cfg, ledger, ...) + class RewardEvidenceLedger (docs/ctrl147_r2_prereg.md).
+EXPECTED_ABI = 93
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
