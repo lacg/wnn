@@ -5,7 +5,6 @@ Wraps a GA or TS optimization run as a self-contained experiment
 with checkpoint saving and dashboard integration.
 """
 
-import gzip
 import json
 import time
 from dataclasses import dataclass, field, asdict
@@ -23,6 +22,7 @@ from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 from wnn.ram.genome import mode_or_midpoint
 from wnn.ram.experiments.phased_search import PhaseResult
 from wnn.ram.experiments.test_cache_scope import TestCacheScope
+from wnn.io import research_yaml as ry
 
 
 
@@ -1213,7 +1213,7 @@ class Experiment:
 
 		# Generate filename
 		safe_name = result.experiment_name.lower().replace(" ", "_").replace(":", "")
-		filename = f"{safe_name}.json.gz"
+		filename = f"{safe_name}.yaml.gz"
 		filepath = self.checkpoint_dir / filename
 
 		# Convert to PhaseResult for serialization
@@ -1250,8 +1250,7 @@ class Experiment:
 			except Exception:
 				pass  # Non-critical, skip silently
 
-		with gzip.open(filepath, 'wt', encoding='utf-8') as f:
-			json.dump(data, f, separators=(',', ':'))
+		filepath = ry.dump(data, filepath)
 
 		self.log(f"  Checkpoint saved: {filepath}")
 
@@ -1440,7 +1439,7 @@ class Experiment:
 				and getattr(val_evaluator, "_y_test_multi", None) is not None)
 			if _needs_per_class and cached_threshold_metadata is not None:
 				try:
-					_cached_tm = cached_threshold_metadata if isinstance(cached_threshold_metadata, dict) else json.loads(cached_threshold_metadata)
+					_cached_tm = cached_threshold_metadata if isinstance(cached_threshold_metadata, dict) else json.loads(cached_threshold_metadata)  # WNN-12 phase 2
 					if "per_class" not in _cached_tm:
 						self.log(f"  {genome_type.value}: cached but missing per_class — re-validating")
 						cached = None
@@ -1454,7 +1453,7 @@ class Experiment:
 				_mc_cached_ok = False
 				if cached_threshold_metadata is not None:
 					try:
-						_cached_tm = cached_threshold_metadata if isinstance(cached_threshold_metadata, dict) else json.loads(cached_threshold_metadata)
+						_cached_tm = cached_threshold_metadata if isinstance(cached_threshold_metadata, dict) else json.loads(cached_threshold_metadata)  # WNN-12 phase 2
 						_mc_cached_ok = "argmax" in _cached_tm
 					except Exception:
 						pass
@@ -1813,7 +1812,7 @@ class Experiment:
 					flow_id=flow_id,
 					f1_macro=f1,
 					fpr=fpr_val,
-					threshold_metadata=json.dumps(threshold_metadata) if threshold_metadata else None,
+					threshold_metadata=json.dumps(threshold_metadata) if threshold_metadata else None,  # WNN-12 phase 2
 					scope=self.test_scope,
 					footprint=footprint,
 				)
@@ -1843,7 +1842,7 @@ class Experiment:
 				# Allows downstream tools to reconstruct the genome without gzipped
 				# checkpoints, and stores full per-neuron bits.
 				if hasattr(genome, "to_json_dict"):
-					_tiers_json = json.dumps(genome.to_json_dict())
+					_tiers_json = json.dumps(genome.to_json_dict())  # WNN-12 phase 2
 				else:
 					_tiers_json = str(genome)  # back-compat for non-ClusterGenome types
 				base_genome_data = {

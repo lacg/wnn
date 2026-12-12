@@ -23,8 +23,9 @@ import gzip
 import os
 import re
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional
 
+import numpy as np
 import yaml
 
 from wnn.io.research_dumper import ResearchDumper
@@ -85,9 +86,23 @@ def glob(directory, pattern: str) -> list[Path]:
 
 # ---- text --------------------------------------------------------------------------------------
 
-def dumps(obj, sort_keys: bool = False) -> str:
-	"""One YAML document as text (block mappings; flow lists of scalars)."""
-	return yaml.dump(obj, Dumper=ResearchDumper, sort_keys=sort_keys, allow_unicode=True,
+PLAIN = (str, int, float, bool, type(None), np.generic, np.ndarray)
+
+
+def coerce(obj, default: Optional[Callable] = None):
+	"""json's default= hook: every leaf that is not a plain / numpy value becomes default(leaf)."""
+	if default is None or isinstance(obj, PLAIN):
+		return obj
+	if isinstance(obj, dict):
+		return {k: coerce(v, default) for k, v in obj.items()}
+	if isinstance(obj, (list, tuple)):
+		return [coerce(v, default) for v in obj]
+	return default(obj)
+
+
+def dumps(obj, sort_keys: bool = False, default: Optional[Callable] = None) -> str:
+	"""One YAML document as text (block mappings; flow lists of scalars). default: as json's."""
+	return yaml.dump(coerce(obj, default), Dumper=ResearchDumper, sort_keys=sort_keys, allow_unicode=True,
 	                 default_flow_style=False, width=WIDTH)
 
 
@@ -126,13 +141,13 @@ def load_or(path, default):
 	return load(path) if exists(path) else default
 
 
-def dump(obj, path, sort_keys: bool = False) -> Path:
+def dump(obj, path, sort_keys: bool = False, default: Optional[Callable] = None) -> Path:
 	"""Write one document to path's YAML name atomically (tmp + rename); returns the path written."""
 	target = yaml_path(path)
 	target.parent.mkdir(parents=True, exist_ok=True)
 	tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
 	with open_text(tmp, "w", gz=target.suffix == ".gz") as f:
-		f.write(dumps(obj, sort_keys=sort_keys))
+		f.write(dumps(obj, sort_keys=sort_keys, default=default))
 	os.replace(tmp, target)
 	return target
 

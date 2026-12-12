@@ -10,13 +10,13 @@ experiment's ordinary test path over `typed_selection`.
 
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 from typing import Callable, Optional
 
 import numpy as np
 
+from wnn.io import research_yaml as ry
 from wnn.ram.genome_hash import genome_hash
 from wnn.ram.strategies.connectivity.framework import OptimizerResult, StopReason
 from wnn.ram.strategies.connectivity.focused_graft import FocusedGraft
@@ -298,14 +298,14 @@ class GraftStrategy:
 			self._log(f"  Warning: graft tracker error for source {h}: {e}")
 
 	def _partial_path(self, h: str) -> Optional[Path]:
-		return self._dir / f"graft_src_{h}.json" if self._dir else None
+		return self._dir / f"graft_src_{h}.yaml" if self._dir else None
 
 	def _load_partial(self, h: str) -> Optional[tuple]:
 		path = self._partial_path(h)
-		if path is None or not path.is_file():
+		if path is None or not ry.exists(path):
 			return None
-		data = json.loads(path.read_text())
-		if data.get("settings") != json.loads(json.dumps(self._s.to_dict())):
+		data = ry.load(path)
+		if data.get("settings") != ry.loads(ry.dumps(self._s.to_dict())):
 			return None
 		w = data["winner"]
 		return GraftCandidate(tuple(w["widths"]), tuple(w["qs"])), data["table"]
@@ -314,8 +314,7 @@ class GraftStrategy:
 		path = self._partial_path(h)
 		if path is None:
 			return
-		path.parent.mkdir(parents=True, exist_ok=True)
-		path.write_text(json.dumps({"settings": self._s.to_dict(), "winner": winner.to_dict(), "table": table}))
+		ry.dump({"settings": self._s.to_dict(), "winner": winner.to_dict(), "table": table}, path)
 
 
 def _sklearn_version() -> str:

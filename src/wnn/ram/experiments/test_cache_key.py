@@ -53,8 +53,7 @@ Bump TEST_CACHE_VERSION whenever Python-side test evaluation/calibration
 semantics change without an accelerator ABI bump — it invalidates every row.
 """
 
-import json
-
+from wnn.io.canonical_key import canonical_key_text
 from wnn.ram.experiments.ids_param_resolution import (
 	DEFAULT_WRITE_RULE,
 	resolve_cut_method,
@@ -84,14 +83,14 @@ def build_test_cache_key(params: dict, oi_enabled: bool) -> str:
 
 
 def canon_value(value) -> str:
-	"""Canonical text: None '-', bools 1/0, floats repr, else str / compact JSON."""
+	"""Canonical text: None '-', bools 1/0, floats repr, else str / canonical one-line YAML."""
 	if value is None:
 		return "-"
 	if isinstance(value, bool):
 		return "1" if value else "0"
 	if isinstance(value, (int, float, str)):
 		return repr(value) if isinstance(value, float) else str(value)
-	return json.dumps(value, sort_keys=True, separators=(",", ":"))
+	return canonical_key_text(value)
 
 
 def _dataset_parts(params: dict) -> list:

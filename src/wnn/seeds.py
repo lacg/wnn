@@ -137,7 +137,7 @@ def record_seed_set(s: SeedSet, *, script: str, db_path: Optional[str] = None,
                 "train_seed, test_seed, val_seed, extra_json) VALUES (?,?,?,?,?,?,?,?,?)",
                 (datetime.now(timezone.utc).isoformat(), script, s.source, s.base,
                  s.run_index, s.train, s.test, s.val,
-                 json.dumps(extra) if extra is not None else None),
+                 json.dumps(extra) if extra is not None else None),  # WNN-12 phase 2 (seed_runs.extra_json)
             )
             conn.commit()
             return int(cur.lastrowid)

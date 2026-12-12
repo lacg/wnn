@@ -1696,8 +1696,7 @@ class FlowWorker:
     def _execute_gating_job(self, gating_run: dict):
         """Execute gating analysis for a gating run."""
         from datetime import datetime
-        import gzip
-        import json
+        from wnn.io import research_yaml as ry
 
         gating_run_id = gating_run["id"]
         experiment_id = gating_run["experiment_id"]
@@ -1734,13 +1733,8 @@ class FlowWorker:
 
             self._log(f"  Using checkpoint: {checkpoint.get('name')} ({checkpoint_path})")
 
-            # Load checkpoint
-            if checkpoint_path.endswith(".gz"):
-                with gzip.open(checkpoint_path, "rt") as f:
-                    ckpt_data = json.load(f)
-            else:
-                with open(checkpoint_path, "r") as f:
-                    ckpt_data = json.load(f)
+            # Load checkpoint (.yaml[.gz], or the legacy .json[.gz] the DB row may still name)
+            ckpt_data = ry.load(checkpoint_path)
 
             # Extract best genomes from checkpoint
             best_genomes = self._extract_best_genomes(ckpt_data)

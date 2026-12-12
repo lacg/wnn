@@ -234,7 +234,7 @@ def main():
 	sel.meta["selected_on"] = "VAL: fewest fails, then err, then steady"
 	sel.save(os.path.join(o.out_dir, f"{cid}.npz"))
 	ry.dump(dict(cid=cid, paired=tag, val_units=units, val_episodes=v_eps, smoke=smoke, selected=best, rows=rows,
-	             grid=HP_GRID), os.path.join(o.out_dir, f"{cid}__val.yaml"))
+	             grid=HP_GRID), os.path.join(o.out_dir, f"{cid}__val.yaml"), default=float)
 	log(f"{cid}: selected hp{best} {HP_GRID[best]} on VAL -> {os.path.join(o.out_dir, cid + '.npz')}")
 
 

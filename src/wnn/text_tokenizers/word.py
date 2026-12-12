@@ -14,8 +14,8 @@ import re
 from collections import Counter
 from pathlib import Path
 from typing import Optional, Union
-import json
 
+from wnn.io import research_yaml as ry
 from wnn.text_tokenizers.base import Tokenizer
 
 
@@ -259,17 +259,14 @@ class WordTokenizer(Tokenizer):
 			"wikitext_style": self._wikitext_style,
 			"vocab_size": self.vocab_size,
 		}
-		with open(path / "config.json", "w") as f:
-			json.dump(config, f, indent=2)
+		ry.dump(config, path / "config.yaml")
 
 		# Save vocabulary
-		with open(path / "vocab.json", "w") as f:
-			json.dump(self._word_to_id, f, indent=2)
+		ry.dump(self._word_to_id, path / "vocab.yaml")
 
 		# Save word counts if available
 		if self._word_counts:
-			with open(path / "word_counts.json", "w") as f:
-				json.dump(dict(self._word_counts), f, indent=2)
+			ry.dump(dict(self._word_counts), path / "word_counts.yaml")
 
 	@classmethod
 	def load(cls, path: Union[str, Path]) -> "WordTokenizer":
@@ -285,8 +282,7 @@ class WordTokenizer(Tokenizer):
 		path = Path(path)
 
 		# Load config
-		with open(path / "config.json") as f:
-			config = json.load(f)
+		config = ry.load(path / "config.yaml")  # legacy *.json read too
 
 		# Create instance
 		tokenizer = cls(
@@ -297,15 +293,13 @@ class WordTokenizer(Tokenizer):
 		)
 
 		# Load vocabulary
-		with open(path / "vocab.json") as f:
-			tokenizer._word_to_id = json.load(f)
-			tokenizer._id_to_word = {int(v): k for k, v in tokenizer._word_to_id.items()}
+		tokenizer._word_to_id = ry.load(path / "vocab.yaml")
+		tokenizer._id_to_word = {int(v): k for k, v in tokenizer._word_to_id.items()}
 
 		# Load word counts if available
-		counts_path = path / "word_counts.json"
-		if counts_path.exists():
-			with open(counts_path) as f:
-				tokenizer._word_counts = Counter(json.load(f))
+		counts_path = path / "word_counts.yaml"
+		if ry.exists(counts_path):
+			tokenizer._word_counts = Counter(ry.load(counts_path))
 
 		tokenizer._is_trained = True
 		return tokenizer

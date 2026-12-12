@@ -16,7 +16,7 @@ MAX_GRAFT_WIDTH = 256
 SEARCHES = ("grid", "coarse_fine")
 SELECTS = ("one_se", "one_sd", "argmax")
 POOLS = ("focused", "anchored_random", "random")
-# The registered strata maps (src/wnn/ids/graft_strata/<map>/<dataset>.json): strata_v1 = IDS-86
+# The registered strata maps (src/wnn/ids/graft_strata/<map>/<dataset>.yaml): strata_v1 = IDS-86
 # (found on unswr VAL); strata_t1 = IDS-87b (re-derived on unswt TRAIN 5-fold CV only); strata_v2wide = IDS-88
 # (strata_v1's strata and anchors, one 7-feature set per stratum; docs/ids88_gwide_prereg.md).
 STRATA_MAPS = ("strata_v1", "strata_t1", "strata_v2wide", "strata_x1")  # strata_x1: IDS-95 cicids/ciciot (map files land as data)

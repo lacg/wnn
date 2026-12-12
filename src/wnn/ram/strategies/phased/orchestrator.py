@@ -81,7 +81,7 @@ class PhasedOrchestrator(ABC):
 		if self._checkpoint_dir is None:
 			return None
 		safe = spec.name.replace(" ", "_").replace(":", "")
-		return self._checkpoint_dir / f"phase_{spec.key}_{safe}.json"
+		return self._checkpoint_dir / f"phase_{spec.key}_{safe}.yaml"
 
 	def load_phase_checkpoint(self, spec: PhaseSpec) -> Optional[PhaseCheckpoint]:
 		p = self.checkpoint_path(spec)

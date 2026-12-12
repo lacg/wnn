@@ -126,7 +126,7 @@ class GenomeConfig:
             if t.end_cluster is not None:
                 entry["end_cluster"] = t.end_cluster
             result.append(entry)
-        return json.dumps(result)
+        return json.dumps(result)  # WNN-12 phase 2 (genomes.tiers_json)
 
     def compute_hash(self) -> str:
         """Compute deterministic hash for deduplication."""

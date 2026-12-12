@@ -297,7 +297,7 @@ def probe(cfg_key, dedupe, cache, M, crosses, seeds, out_path):
 			bacc=float(np.nanmean([x[2] for x in v])), sep=float(np.nanmean([x[3] for x in v])),
 			cov_att=float(np.nanmean([x[4] for x in v])), addr_med=float(np.median([x[5] for x in v]))) for k, v in fam_rows.items()}
 		res["schemes"][tag] = dict(per_seed=per_seed, per_family=fam_summary)
-	ry.dump(res, out_path)
+	ry.dump(res, out_path, default=float)
 
 
 def main():

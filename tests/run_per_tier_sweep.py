@@ -424,7 +424,7 @@ def main():
 		if result:
 			results.append(result)
 			# Save intermediate results
-			ry.dump([asdict(r) for r in results], args.output)
+			ry.dump([asdict(r) for r in results], args.output, default=str)
 
 	# Print summary
 	if results:
@@ -432,7 +432,7 @@ def main():
 
 		# Save final results
 		output_path = Path(args.output)
-		ry.dump([asdict(r) for r in results], output_path)
+		ry.dump([asdict(r) for r in results], output_path, default=str)
 		print(f"\nResults saved to: {output_path}")
 	else:
 		print("\nNo successful experiments!")

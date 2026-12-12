@@ -7,11 +7,11 @@ artifacts like genomes, populations, and checkpoints.
 
 from __future__ import annotations
 
-import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Generic, Optional, TypeVar
+
+from wnn.io import research_yaml as ry
 
 # Type variable for generic serializable types
 T = TypeVar('T', bound='Serializable')
@@ -22,7 +22,7 @@ class Serializable(ABC):
 	Protocol for objects that can be serialized to/from dictionaries and files.
 
 	Implementing classes must define serialize() and deserialize() methods.
-	The save() and load() methods provide default JSON file I/O.
+	The save() and load() methods provide default YAML file I/O.
 	"""
 
 	@abstractmethod
@@ -51,7 +51,7 @@ class Serializable(ABC):
 
 	def save(self, filepath: str, **metadata: Any) -> None:
 		"""
-		Save the object to a JSON file.
+		Save the object to a YAML file.
 
 		Args:
 			filepath: Output file path
@@ -61,16 +61,12 @@ class Serializable(ABC):
 		if metadata:
 			data["_metadata"] = metadata
 
-		path = Path(filepath)
-		path.parent.mkdir(parents=True, exist_ok=True)
-
-		with open(path, 'w') as f:
-			json.dump(data, f, indent=2, default=str)
+		ry.dump(data, filepath, default=str)
 
 	@classmethod
 	def load(cls: type[T], filepath: str) -> tuple[T, Optional[dict[str, Any]]]:
 		"""
-		Load an object from a JSON file.
+		Load an object from a YAML file.
 
 		Args:
 			filepath: Input file path
@@ -78,8 +74,7 @@ class Serializable(ABC):
 		Returns:
 			Tuple of (deserialized object, metadata dict or None)
 		"""
-		with open(filepath, 'r') as f:
-			data = json.load(f)
+		data = ry.load(filepath)
 
 		metadata = data.pop("_metadata", None)
 		return cls.deserialize(data), metadata
@@ -179,7 +174,7 @@ class Population(Generic[GenomeType], Serializable):
 		genome_class: type = None,
 	) -> tuple['Population', Optional[dict[str, Any]]]:
 		"""
-		Load a population from a JSON file.
+		Load a population from a YAML file.
 
 		Args:
 			filepath: Input file path
@@ -188,8 +183,7 @@ class Population(Generic[GenomeType], Serializable):
 		Returns:
 			Tuple of (population, metadata dict or None)
 		"""
-		with open(filepath, 'r') as f:
-			data = json.load(f)
+		data = ry.load(filepath)
 
 		metadata = data.pop("_metadata", None)
 		return cls.deserialize(data, genome_class=genome_class), metadata
@@ -277,7 +271,7 @@ class Checkpoint(Generic[GenomeType], Serializable):
 		genome_class: type = None,
 	) -> tuple['Checkpoint', Optional[dict[str, Any]]]:
 		"""
-		Load a checkpoint from a JSON file.
+		Load a checkpoint from a YAML file.
 
 		Args:
 			filepath: Input file path
@@ -286,8 +280,7 @@ class Checkpoint(Generic[GenomeType], Serializable):
 		Returns:
 			Tuple of (checkpoint, metadata dict or None)
 		"""
-		with open(filepath, 'r') as f:
-			data = json.load(f)
+		data = ry.load(filepath)
 
 		metadata = data.pop("_metadata", None)
 		return cls.deserialize(data, genome_class=genome_class), metadata

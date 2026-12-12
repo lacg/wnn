@@ -14,7 +14,6 @@ Usage:
     wnn-exp checkpoint delete CHECKPOINT_ID [--force]
 """
 
-import json
 import sys
 from datetime import datetime
 from pathlib import Path

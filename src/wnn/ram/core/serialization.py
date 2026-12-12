@@ -22,7 +22,6 @@ from torch import Tensor
 from pathlib import Path
 from typing import Any, TypeVar, Type
 from dataclasses import dataclass, asdict, field
-import json
 
 # Version for compatibility checking
 SERIALIZATION_VERSION = "1.0.0"

@@ -147,7 +147,7 @@ def run(o, cfg_ppo, arm, cid, out, tag, a, ec0, spec, seeds, units, v_eps, smoke
 	hist = tr.train(cfg_ppo.iterations, on_ckpt)
 	t_train = time.time() - t0
 	ry.dump(dict(cid=cid, paired=tag, cfg=dc.asdict(cfg_ppo), train_s=round(t_train, 1), history=hist),
-	        os.path.join(out, f"{cid}__ppo.yaml"))
+	        os.path.join(out, f"{cid}__ppo.yaml"), default=float)
 	from wnn.control.mlp_payload import MlpPayload
 	final_it, final_path = ckpts[-1]
 	if final_it != cfg_ppo.iterations:
@@ -160,7 +160,7 @@ def run(o, cfg_ppo, arm, cid, out, tag, a, ec0, spec, seeds, units, v_eps, smoke
 	ry.dump(dict(cid=cid, paired=tag, val_units=units, val_episodes=v_eps, smoke=smoke, selected=len(rows) - 1,
 	             selection="final checkpoint at the declared budget; rows = the late-collapse check (never selects)",
 	             declared_iterations=cfg_ppo.iterations, rows=rows, grid=[r["cfg"] for r in rows], train_s=round(t_train, 1)),
-	        os.path.join(out, f"{cid}__val.yaml"))
+	        os.path.join(out, f"{cid}__val.yaml"), default=float)
 	log(f"{cid}: trained {t_train / 3600:.2f} h; deployed the FINAL checkpoint it {final_it} -> {out}/{cid}.npz")
 
 

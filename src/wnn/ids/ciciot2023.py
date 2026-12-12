@@ -262,6 +262,18 @@ def _load_from_huggingface(config: str, dataset_size: str = "subsample", raw: bo
 	return df_train, df_test, common_features, df_val
 
 
+def _download_feature_importance() -> dict:
+	"""feature_importance.yaml from the HF dataset (WNN-12 builders), else the .json the
+	already-published dataset revisions carry; either parses through research_yaml."""
+	from huggingface_hub import hf_hub_download
+	from wnn.io import research_yaml as ry
+	try:
+		return ry.load(hf_hub_download(repo_id=HF_DATASET_ID, filename="feature_importance.yaml", repo_type="dataset"))
+	except Exception:
+		path = hf_hub_download(repo_id=HF_DATASET_ID, filename="feature_importance.json", repo_type="dataset")  # WNN-12 exempt: published HF dataset file
+		return ry.load(path)
+
+
 def _load_ranked_features() -> list[str]:
 	"""Load all RF-ranked features from the HuggingFace dataset."""
 	global TOP20_RF_FEATURES
@@ -269,11 +281,7 @@ def _load_ranked_features() -> list[str]:
 		return TOP20_RF_FEATURES
 
 	try:
-		from huggingface_hub import hf_hub_download
-		import json
-		path = hf_hub_download(repo_id=HF_DATASET_ID, filename="feature_importance.json", repo_type="dataset")
-		with open(path) as f:
-			data = json.load(f)
+		data = _download_feature_importance()
 		# Load ALL ranked features (not just top 20) for top15/top25 support
 		TOP20_RF_FEATURES = [feat for feat, _ in data["all_ranked"]]
 		return TOP20_RF_FEATURES

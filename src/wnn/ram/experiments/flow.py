@@ -8,7 +8,6 @@ This module provides:
 - Factory methods for common patterns (standard-6-phase)
 """
 
-import gzip
 import json
 import random
 import time
@@ -20,6 +19,7 @@ from wnn.ram.fitness import FitnessCalculatorType
 from wnn.ram.experiments.experiment import Experiment, ClusterType, ExperimentConfig, ExperimentResult, ExperimentType, StageMode
 from wnn.ram.experiments.dashboard_client import DashboardClient, FlowConfig as APIFlowConfig
 from wnn.ram.experiments.test_cache_scope import TestCacheScope
+from wnn.io import research_yaml as ry
 from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 from wnn.ram.strategies.phased.worker_abi_guard import completed_phase_refusal, installed_worker_abi
 
@@ -1469,7 +1469,7 @@ class Flow:
 				break
 			# Verify checkpoint file exists before committing to skip
 			exp_dir = self.checkpoint_dir / f"exp_{idx:02d}"
-			if not exp_dir.exists() or not list(exp_dir.glob("*.json.gz")):
+			if not exp_dir.exists() or not ry.glob(exp_dir, "*.yaml.gz"):
 				self.log(f"Warning: experiment {idx} ({cfg.experiments[idx].name}) completed in DB but no checkpoint file — cannot skip")
 				break
 			auto_resume_idx = idx + 1
@@ -2305,7 +2305,7 @@ class Flow:
 				flow_id=self._flow_id,
 				f1_macro=combined_result["f1_macro"],
 				fpr=combined_result["benign_fpr"],
-				threshold_metadata=json.dumps(metadata),
+				threshold_metadata=json.dumps(metadata),  # WNN-12 phase 2
 			)
 			self.log(f"  Cascade persisted: genome_type=hierarchical_cascade, "
 					 f"{combined_result['num_classes']}-class per-class + confusion")
@@ -2339,7 +2339,7 @@ class Flow:
 				flow_id=self._flow_id,
 				f1_macro=combined_result.get("s0_f1_macro") or 0.0,
 				fpr=combined_result.get("s0_fpr"),
-				threshold_metadata=json.dumps(gate_meta),
+				threshold_metadata=json.dumps(gate_meta),  # WNN-12 phase 2
 			)
 			self.log(f"  Frozen S0 gate persisted: genome_type=frozen_s0_gate"
 					 + (f", {sum(s0_genome.neurons_per_cluster)} neurons" if s0_genome is not None else ""))
@@ -2387,15 +2387,10 @@ class Flow:
 				raise ValueError(f"Checkpoint {ckpt_id} not found or has no file_path")
 
 			ckpt_path = Path(ckpt["file_path"])
-			if not ckpt_path.exists():
+			if not ry.exists(ckpt_path):
 				raise ValueError(f"Checkpoint file not found: {ckpt_path}")
 
-			if ckpt_path.suffix == '.gz':
-				with gzip.open(ckpt_path, 'rt', encoding='utf-8') as f:
-					data = json.load(f)
-			else:
-				with open(ckpt_path, 'r') as f:
-					data = json.load(f)
+			data = ry.load(ckpt_path)
 
 			# Extract genome by type
 			genome = self._extract_genome_from_checkpoint(data, exp_config.genome_type)
@@ -2601,14 +2596,7 @@ class Flow:
 	) -> tuple[Optional[ClusterGenome], Optional[list[ClusterGenome]], Optional[float]]:
 		"""Load seed data from checkpoint file."""
 		try:
-			path = Path(checkpoint_path)
-
-			if path.suffix == '.gz':
-				with gzip.open(path, 'rt', encoding='utf-8') as f:
-					data = json.load(f)
-			else:
-				with open(path, 'r') as f:
-					data = json.load(f)
+			data = ry.load(Path(checkpoint_path))
 
 			genome = None
 			population = None
@@ -2679,8 +2667,7 @@ class Flow:
 				connections = [int(c) for c in connections_str.split(",") if c.strip()]
 				# Parse tiers to get bits_per_neuron and neurons_per_cluster
 				# tiers_json from genome.__str__() or stored as JSON array
-				import json as _json
-				tiers = _json.loads(tiers_json) if tiers_json.startswith("[") else []
+				tiers = json.loads(tiers_json) if tiers_json.startswith("[") else []  # WNN-12 phase 2 (genomes.tiers_json)
 				if tiers and isinstance(tiers[0], dict):
 					bits_per_neuron = []
 					neurons_per_cluster = []
@@ -2762,7 +2749,7 @@ class Flow:
 
 		# Save checkpoint file
 		checkpoint_name = f"stopped_at_exp_{stopped_at_idx}"
-		checkpoint_path = self.checkpoint_dir / f"{checkpoint_name}.json.gz"
+		checkpoint_path = self.checkpoint_dir / f"{checkpoint_name}.yaml.gz"
 
 		data = {
 			"stopped_at_experiment": stopped_at_idx,
@@ -2775,8 +2762,7 @@ class Flow:
 			"flow_name": self.config.name,
 		}
 
-		with gzip.open(checkpoint_path, 'wt', encoding='utf-8') as f:
-			json.dump(data, f, separators=(',', ':'))
+		checkpoint_path = ry.dump(data, checkpoint_path)
 
 		self.log(f"Checkpoint file saved: {checkpoint_path}")
 
@@ -2810,7 +2796,7 @@ class Flow:
 			return None
 
 		# Find the checkpoint file
-		checkpoints = list(exp_dir.glob("*.json.gz"))
+		checkpoints = ry.glob(exp_dir, "*.yaml.gz")
 		if not checkpoints:
 			return None
 
@@ -2827,17 +2813,18 @@ class Flow:
 		if not self.checkpoint_dir:
 			return
 		exp_dir = self.checkpoint_dir / f"exp_{idx:02d}"
-		checkpoints = list(exp_dir.glob("*.json.gz"))
+		checkpoints = ry.glob(exp_dir, "*.yaml.gz")
 		if not checkpoints:
 			return
 		checkpoint_path = checkpoints[0]
 		try:
-			with gzip.open(checkpoint_path, 'rt', encoding='utf-8') as f:
-				data = json.load(f)
+			data = ry.load(checkpoint_path)
 			if result.population_metrics is not None:
 				data["population_metrics"] = result.population_metrics
-			with gzip.open(checkpoint_path, 'wt', encoding='utf-8') as f:
-				json.dump(data, f, separators=(',', ':'))
+			written = ry.dump(data, checkpoint_path)
+			if written != checkpoint_path:
+				checkpoint_path.unlink()  # the legacy .json.gz is superseded by its .yaml.gz
+			checkpoint_path = written
 			self.log(f"  Re-saved checkpoint with population_metrics: {checkpoint_path}")
 		except Exception as e:
 			self.log(f"  Warning: Failed to re-save checkpoint: {e}")
@@ -2957,10 +2944,9 @@ class Flow:
 
 
 def read_experiment_checkpoint(checkpoint_path: Path, fallback_name: str) -> ExperimentResult:
-	"""One experiment checkpoint file (`exp_NN/*.json.gz`) -> ExperimentResult. Shared by the
-	flow's own resume and the IDS-86 graft's read-only source-flow load."""
-	with gzip.open(checkpoint_path, 'rt', encoding='utf-8') as f:
-		data = json.load(f)
+	"""One experiment checkpoint file (`exp_NN/*.yaml.gz`, legacy `*.json.gz`) -> ExperimentResult.
+	Shared by the flow's own resume and the IDS-86 graft's read-only source-flow load."""
+	data = ry.load(checkpoint_path)
 
 	pr = data.get('phase_result', {})
 	metadata = data.get('_metadata', {})

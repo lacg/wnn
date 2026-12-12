@@ -223,7 +223,7 @@ def main():
 		"results": all_results,
 	}
 
-	ry.dump(output, output_path)
+	ry.dump(output, output_path, default=str)
 	print(f"\nResults saved to {output_path}")
 
 

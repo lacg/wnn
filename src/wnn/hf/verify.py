@@ -146,10 +146,10 @@ def main():
 
 	if "error" not in results:
 		# Print machine-readable output
-		import json
+		from wnn.io import research_yaml as ry
 		print()
-		print("JSON output:")
-		print(json.dumps(results, indent=2))
+		print("YAML output:")
+		print(ry.dumps(results), end="")
 
 
 if __name__ == "__main__":

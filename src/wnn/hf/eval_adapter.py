@@ -90,10 +90,8 @@ def run_lm_eval(
 	)
 
 	if output_path:
-		import json
-		Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-		with open(output_path, "w") as f:
-			json.dump(results["results"], f, indent=2)
+		from wnn.io import research_yaml as ry
+		ry.dump(results["results"], output_path)
 
 	return results["results"]
 

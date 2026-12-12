@@ -1,6 +1,6 @@
 """GraftStrataMap: the versioned per-dataset strata map of the IDS focused graft (IDS-86).
 
-A map file (`graft_strata/<version>/<dataset>.json`) names the anchor features and the
+A map file (`graft_strata/<version>/<dataset>.yaml`) names the anchor features and the
 strata. Each stratum has a raw-column rule (column -> allowed values, or since IDS-95 column ->
 {"ranges": [[lo, hi], ...]}: a union of half-open raw-value intervals [lo, hi), null = unbounded,
 for continuous anchors such as cut-E buckets), a positive attack
@@ -11,11 +11,12 @@ bits are fitted on. Strata are read on TRAIN only, from the raw columns the load
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+
+from wnn.io import research_yaml as ry
 
 STRATA_ROOT = Path(__file__).parent / "graft_strata"
 
@@ -84,10 +85,11 @@ class GraftStrataMap:
 	@classmethod
 	def load(cls, version: str, dataset_name: str, names: tuple[str, ...] | None = None) -> "GraftStrataMap":
 		"""The map file of (version, dataset), restricted to `names` (map order kept)."""
-		path = STRATA_ROOT / version / f"{dataset_name}.json"
-		if not path.is_file():
-			raise ValueError(f"ids_graft_strata_map={version!r}: no map for dataset {dataset_name!r} ({path})")
-		raw = json.loads(path.read_text())
+		path = ry.find(STRATA_ROOT / version / f"{dataset_name}.yaml")
+		if path is None or not path.is_file():
+			raise ValueError(f"ids_graft_strata_map={version!r}: no map for dataset {dataset_name!r} "
+			                 f"({STRATA_ROOT / version / f'{dataset_name}.yaml'})")
+		raw = ry.load(path)
 		strata = tuple(cls._stratum(s) for s in raw["strata"])
 		return cls(version, dataset_name, tuple(raw["anchor_features"]), cls._restrict(strata, names), path)
 

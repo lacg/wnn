@@ -15,13 +15,14 @@ Clustering strategies (GoF Strategy pattern):
   - SemanticBitwiseStrategy → PCA bisection, rust_stage_type = "bitwise"
 """
 
-import json
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from math import ceil, log2
 from pathlib import Path
 from typing import Optional
+
+from wnn.io import research_yaml as ry
 
 logger = logging.getLogger(__name__)
 
@@ -126,11 +127,10 @@ class TokenClustering:
 		# Check cache first
 		cache_path = None
 		if cache_dir is not None:
-			cache_path = Path(cache_dir) / f"semantic_clusters_k{k}.json"
-			if cache_path.exists():
+			cache_path = Path(cache_dir) / f"semantic_clusters_k{k}.yaml"
+			if ry.exists(cache_path):
 				logger.info(f"Loading cached semantic clustering from {cache_path}")
-				with open(cache_path) as f:
-					labels = json.load(f)
+				labels = ry.load(cache_path)
 				assert len(labels) == vocab_size, f"Cached labels size {len(labels)} != vocab_size {vocab_size}"
 				return cls._from_labels(vocab_size, k, labels)
 
@@ -177,9 +177,7 @@ class TokenClustering:
 
 		# Cache result
 		if cache_path is not None:
-			cache_path.parent.mkdir(parents=True, exist_ok=True)
-			with open(cache_path, 'w') as f:
-				json.dump(labels, f)
+			ry.dump(labels, cache_path)
 			logger.info(f"Cached semantic clustering to {cache_path}")
 
 		sizes = [cluster_counts[c] for c in range(k)]
@@ -323,11 +321,10 @@ class SemanticBitwiseStrategy(ClusteringStrategy):
 		# Check cache
 		cache_path = None
 		if cache_dir is not None:
-			cache_path = Path(cache_dir) / f"semantic_bitwise_clusters_k{k}.json"
-			if cache_path.exists():
+			cache_path = Path(cache_dir) / f"semantic_bitwise_clusters_k{k}.yaml"
+			if ry.exists(cache_path):
 				logger.info(f"Loading cached semantic-bitwise clustering from {cache_path}")
-				with open(cache_path) as f:
-					labels = json.load(f)
+				labels = ry.load(cache_path)
 				assert len(labels) == vocab_size, f"Cached labels size {len(labels)} != {vocab_size}"
 				return TokenClustering._from_labels(vocab_size, k, labels)
 
@@ -392,9 +389,7 @@ class SemanticBitwiseStrategy(ClusteringStrategy):
 
 		# Cache result
 		if cache_path is not None:
-			cache_path.parent.mkdir(parents=True, exist_ok=True)
-			with open(cache_path, 'w') as f:
-				json.dump(labels, f)
+			ry.dump(labels, cache_path)
 			logger.info(f"Cached semantic-bitwise clustering to {cache_path}")
 
 		# Log stats

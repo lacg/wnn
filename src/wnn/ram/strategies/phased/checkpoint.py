@@ -7,9 +7,10 @@ a strand-specific GenomeCodec (see codecs.py). Everything in the envelope is
 PLAIN DATA — no pickle, refactor-proof, `zcat file.yaml.gz` readable.
 
 Why YAML: project preference (less verbose to eyeball), and since JSON is a
-strict subset of YAML, yaml.safe_load transparently reads the legacy
-experiments json.gz checkpoints too. The C loader/dumper is used when
-available (pure-Python YAML is slow on big populations).
+strict subset of YAML, the loader transparently reads the legacy
+experiments json.gz checkpoints too — through wnn.io's ResearchLoader (WNN-12):
+plain YAML 1.1 would read JSON's '1e-07' / 'Infinity' / 'NaN' as STRINGS. The C
+loader/dumper is used (pure-Python YAML is slow on big populations).
 
 The loader also accepts both legacy formats:
 - legacy experiments json.gz: {"phase_result": {...}, "_metadata": {...}}
@@ -25,10 +26,9 @@ import time
 
 import yaml
 
-try:  # libyaml C bindings: ~10× faster parse on large checkpoint payloads
-	from yaml import CSafeLoader as _YamlLoader, CSafeDumper as _YamlDumper
-except ImportError:  # pragma: no cover
-	from yaml import SafeLoader as _YamlLoader, SafeDumper as _YamlDumper
+from yaml import CSafeDumper as _YamlDumper  # libyaml C bindings: ~10× faster on large payloads
+
+from wnn.io.research_loader import ResearchLoader as _YamlLoader  # CSafeLoader + legacy-JSON floats
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional

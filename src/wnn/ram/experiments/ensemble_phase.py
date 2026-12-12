@@ -90,7 +90,7 @@ class EnsemblePhase:
 		fp = marker["total_footprint"]
 		self._client.create_test_summary(experiment_id=experiment_id, test_point="final", genome_type=marker["genome_type"],
 			genome_hash=marker["genome_hash"], ce=head["ce"], accuracy=head["acc"], flow_id=flow_id, f1_macro=head["f1"],
-			fpr=head["benign_fpr"], threshold_metadata=json.dumps(metadata), scope=None,
+			fpr=head["benign_fpr"], threshold_metadata=json.dumps(metadata), scope=None,  # WNN-12 phase 2
 			footprint=Footprint.from_payload(fp))
 
 	def _complete(self, head: dict, experiment_id: Optional[int]) -> None:
