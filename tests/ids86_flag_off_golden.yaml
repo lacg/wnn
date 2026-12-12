@@ -1,0 +1,7 @@
+digest: a6b4b2b2ee8cb843b3e2872913e4901b634d1adeffb060d17cdb40efcc1bec2e
+client_calls: 51
+tracker_calls: 74
+captured_from: origin/ids-mixed-width-fix 8c03b72d + its ABI-32 worker wheel (pre-graft tree), tests/ids86_flag_off_digest.py,
+  30/11/2026
+digest_pre_wnn14_json_dumps: c7e6ef237b9ae39546985e512501d5cde8685f6bbc2cbf01acf528f40c3feff0
+rekeyed: 'WNN-14 11/12/2026: canonical YAML key, recomputed on the SAME payload (its json.dumps sha256 still equals digest_pre_wnn14_json_dumps)'

@@ -1,0 +1,31 @@
+version: strata_t1
+dataset: unsw-nb15
+source: 'docs/ids87b_unswt_strata.md (IDS-87b): anchor patterns + positives from unswt TRAIN 5-fold CV OOF errors of the E
+  winners 7600-7602; one 7-feature set per stratum by greedy forward selection (TRAIN 5-fold CV AUC, cut-E buckets). No unswt
+  VAL or TEST.'
+anchor_features: [sttl, ct_state_ttl, dttl]
+strata:
+- name: S
+  rule:
+    sttl: [254]
+    ct_state_ttl: [1]
+  positive: Fuzzers
+  negative: benign
+  feature_sets:
+  - [sbytes, smeansz, ct_srv_dst, ct_dst_sport_ltm, service, dmeansz, Sintpkt]
+- name: T
+  rule:
+    sttl: [254]
+    ct_state_ttl: [2]
+  positive: Fuzzers
+  negative: benign
+  feature_sets:
+  - [sbytes, ct_srv_dst, ct_src_dport_ltm, ct_dst_sport_ltm, Spkts, proto, Sjit]
+- name: U
+  rule:
+    sttl: [62]
+    ct_state_ttl: [1]
+  positive: Analysis
+  negative: benign
+  feature_sets:
+  - [ct_dst_sport_ltm, smeansz, dur, sbytes, tcprtt, Sjit, Sintpkt]

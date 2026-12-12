@@ -1,0 +1,95 @@
+tag: SL_C_b24n256_cf21_brushless_L4C_g10_s31337004_bd
+stage: C
+sweep: arm-b-delta-label
+arm: delta-label
+bits: 24
+neurons: 256
+levels_per_motor: 64
+delta_gamma: 1.0
+input_window_k: 1
+seed: 31337004
+dagger_label_delta: true
+obs_pwm: true
+flag_bundle: 2
+teacher_hover: derived
+control_tag: SL_C_b24n256_cf21_brushless_L4C_g10_s31337004_hd
+rc: 0
+dur_s: 18563
+peak_rss_bytes: 17489674240
+cells: cells[2110125-2359815 Σ127027k μ2228k]
+fpga: '[FPGA] mode=BINARY sn=0 sb=0 ob=24 on=? populated=2110125 (state 0/0, output 2110125/2110125) x 1b/cell = 2110125 bits
+  (263766 bytes) -> logs/controller/sweep_ladder/SL_C_b24n256_cf21_brushless_L4C_g10_s31337004_bd_winner.yaml.gz.fpga.json'
+held_neurons: ' RESULT — during-search winner (held-out): stable=99.0% err=1.45° steady=0.81° jerk=0.0369 mono_viol=44 alt=0.351m
+  pos=0.400m effort=1.819 reward=-2.39'
+held_memory: ' RESULT — during-search winner (held-out): stable=99.0% err=1.41° steady=0.78° jerk=0.0339 mono_viol=41 alt=0.380m
+  pos=0.431m effort=1.828 reward=-2.32'
+held_neurons_multiseed: ' [test-seeds] CONNECTIONS MULTI-SEED held-out (5 seeds [99990101, 99990102, 99990103, 99990104, 99990105]):
+  stable=98.0±1.7% err=1.55±0.17° steady=0.93±0.18° jerk=0.0349±0.0014 mono_viol=43±2 alt=0.406±0.144m pos=0.460±0.121m effort=1.902±0.086
+  stable_fail=10/500'
+held_memory_multiseed: ' [test-seeds] MEMORY MULTI-SEED held-out (5 seeds [99990101, 99990102, 99990103, 99990104, 99990105]):
+  stable=98.8±0.7% err=1.56±0.18° steady=0.94±0.17° jerk=0.0322±0.0012 mono_viol=40±2 alt=0.422±0.144m pos=0.476±0.121m effort=1.904±0.082
+  stable_fail=6/500'
+held_grid_multiseed: ' [test-seeds] GRID MULTI-SEED held-out (5 seeds [99990101, 99990102, 99990103, 99990104, 99990105]):
+  stable=98.0±2.5% err=1.94±0.86° steady=1.53±1.14° jerk=0.0342±0.0009 mono_viol=44±3 alt=0.351±0.113m pos=0.416±0.100m effort=1.949±0.103
+  stable_fail=10/500'
+headline_stage: ' [stage-select] HEADLINE stage=GRID genome=GRID#2 (union rank over 9 candidates = top-3 of every stage, on
+  5 val seeds; NEVER on the test seeds)'
+headline_holdout: ' [stage-select] HEADLINE held-out: stable=99.8% err=1.29° steady=0.97° jerk=0.0334 mono_viol=45 alt=0.346m
+  pos=0.382m effort=1.942'
+stage_select_candidates: GRID#0 val 99.6%/1.59°/1.13° rw -2.57 jrk 0.0340 mono 42.9 alt 0.212m pos 0.289m fit=-1.0381 ; GRID#1
+  val 86.6%/4.98°/10.40° rw -199.14 jrk 0.0297 mono 46.3 alt 0.453m pos 0.489m fit=3.0000 ; GRID#2 val 99.4%/1.51°/1.15° rw
+  -2.24 jrk 0.0342 mono 45.6 alt 0.365m pos 0.413m fit=-1.2238 <- HEADLINE ; CONNECTIONS#0 val 98.4%/1.63°/1.04° rw -2.79
+  jrk 0.0346 mono 42.6 alt 0.377m pos 0.434m fit=-0.4316 ; CONNECTIONS#1 val 99.8%/1.63°/1.21° rw -2.43 jrk 0.0354 mono 43.7
+  alt 0.330m pos 0.368m fit=-0.8907 ; CONNECTIONS#2 val 98.6%/1.63°/1.58° rw -2.86 jrk 0.0305 mono 44.2 alt 0.743m pos 0.769m
+  fit=1.1439 ; MEMORY#0 val 98.4%/1.66°/1.06° rw -2.93 jrk 0.0320 mono 39.9 alt 0.379m pos 0.439m fit=-0.2435 ; MEMORY#1 val
+  98.2%/1.76°/1.15° rw -3.43 jrk 0.0288 mono 36.4 alt 0.394m pos 0.460m fit=0.5974 ; MEMORY#2 val 98.4%/1.66°/1.51° rw -3.08
+  jrk 0.0287 mono 41.1 alt 0.727m pos 0.757m fit=1.2989
+fixed_thresholds: true
+provenance:
+  wheel: ram_controller-2026.212.37
+  abi: 29
+  wheel_sha256: 026e02aa7f2a5a23
+  git: 54addf2d
+  fitness_pools: CRN(all 5 pools/gen)
+done: '2026-09-14T21:57:56Z'
+held_grid_multiseed_aligned: ' [test-seeds] GRID MULTI-SEED held-out (5 seeds [99990101, 99990102, 99990103, 99990104, 99990105]):  stable=97.6±2.5%  err=1.62±0.39°  steady=1.10±0.36°  jerk=0.0343±0.0009  mono_viol=43±3  alt=0.306±0.030m  pos=0.382±0.044m  effort=1.943±0.108  stable_fail=12/500'
+holdout_alignment:
+  GRID:
+    seed: 99990101
+    status: rescored
+    logged:
+      stable: 99.0
+      err: 3.49
+      steady: 3.74
+      jerk: 0.035
+      mono_viol: 47.0
+      alt: 0.574
+      pos: 0.604
+      effort: 1.866
+      reward: -8.04
+    aligned:
+      stable: 97.0
+      err: 1.8727
+      steady: 1.6059
+      alt: 0.3504
+      pos: 0.4317
+      jerk: 0.0352
+      effort: 1.8361
+      mono_viol: 45.2
+    multiseed_aligned: ' [test-seeds] GRID MULTI-SEED held-out (5 seeds [99990101, 99990102, 99990103, 99990104, 99990105]):  stable=97.6±2.5%  err=1.62±0.39°  steady=1.10±0.36°  jerk=0.0343±0.0009  mono_viol=43±3  alt=0.306±0.030m  pos=0.382±0.044m  effort=1.943±0.108  stable_fail=12/500'
+    secs: 39.9
+  CONNECTIONS:
+    seed: 99990101
+    status: already_aligned
+    logged:
+      stable: 99.0
+      err: 1.45
+      steady: 0.81
+      jerk: 0.0369
+      mono_viol: 44.0
+      alt: 0.351
+      pos: 0.4
+      effort: 1.819
+      reward: -2.39
+    secs: 20.8
+  rescored_at: '2026-09-15T15:20:47+00:00'

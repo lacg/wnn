@@ -1,0 +1,21 @@
+tag: A4_L3D_s31337003
+arm: A4
+disturbance: L3D
+features: pidmix
+substrate: 1layer
+mode: BINARY
+seed: 31337003
+rc: 0
+dur_s: 1777
+peak_rss_bytes: 2459811840
+cells: cells[7674-269556 Σ10450k μ183k]
+fpga: '[FPGA] mode=BINARY sn=0 sb=0 ob=30 populated=260663 (state 0/0, output 260663/260663) x 1b/cell = 260663 bits (32583
+  bytes) -> logs/controller/l3dfeat/A4_L3D_s31337003_winner.yaml.gz.fpga.json'
+held_neurons: 'RESULT — during-search winner (held-out): stable=7.0% err=10.89° steady=11.61° mono_viol=4 effort=1.474 reward=-124.21'
+held_memory: 'RESULT — during-search winner (held-out): stable=5.0% err=10.94° steady=12.28° mono_viol=4 effort=1.485 reward=-114.09'
+fixed_thresholds: true
+done: '2026-08-02T01:07:23Z'
+held_neurons_multiseed: '[test-seeds] NEURONS MULTI-SEED held-out (5 seeds [99990101, 99990102, 99990103, 99990104, 99990105]):
+  stable=4.4±2.2% err=11.58±0.68° steady=12.98±1.10°'
+held_memory_multiseed: '[test-seeds] MEMORY MULTI-SEED held-out (5 seeds [99990101, 99990102, 99990103, 99990104, 99990105]):
+  stable=2.8±1.2% err=11.60±0.60° steady=13.42±1.25°'

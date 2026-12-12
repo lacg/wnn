@@ -105,7 +105,8 @@ def loads(text: str):
 
 # ---- documents ---------------------------------------------------------------------------------
 
-def _open_text(path: Path, mode: str, gz: Optional[bool] = None):
+def open_text(path: Path, mode: str, gz: Optional[bool] = None):
+	"""Open a research file as UTF-8 text, through gzip for a .gz name (or when gz=True)."""
 	if path.suffix == ".gz" if gz is None else gz:
 		return gzip.open(path, mode + "t", encoding="utf-8")
 	return open(path, mode, encoding="utf-8")
@@ -116,7 +117,7 @@ def load(path):
 	found = find(path)
 	if found is None:
 		raise FileNotFoundError(f"no {yaml_path(path)} (nor a legacy {', '.join(map(str, legacy_paths(path)))})")
-	with _open_text(found, "r") as f:
+	with open_text(found, "r") as f:
 		return yaml.load(f, Loader=ResearchLoader)
 
 
@@ -130,7 +131,7 @@ def dump(obj, path, sort_keys: bool = False) -> Path:
 	target = yaml_path(path)
 	target.parent.mkdir(parents=True, exist_ok=True)
 	tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-	with _open_text(tmp, "w", gz=target.suffix == ".gz") as f:
+	with open_text(tmp, "w", gz=target.suffix == ".gz") as f:
 		f.write(dumps(obj, sort_keys=sort_keys))
 	os.replace(tmp, target)
 	return target
@@ -148,7 +149,7 @@ def append_record(path, record, lock: bool = False, sort_keys: bool = False) -> 
 	target = yaml_path(path)
 	target.parent.mkdir(parents=True, exist_ok=True)
 	text = record_text(record, sort_keys=sort_keys)
-	with _open_text(target, "a") as f:
+	with open_text(target, "a") as f:
 		if lock:
 			fcntl.flock(f, fcntl.LOCK_EX)
 		f.write(text)
@@ -167,11 +168,12 @@ def load_records(path, skip_bad: bool = False, lock: bool = False) -> Iterator:
 	"""Every record of a stream (legacy .jsonl lines, then .yaml documents). skip_bad drops a torn
 	record (a writer killed mid-append) instead of raising; lock takes a shared flock per part."""
 	for part in stream_paths(path):
-		yield from _part_records(part, skip_bad, lock)
+		yield from part_records(part, skip_bad, lock)
 
 
-def _part_records(part: Path, skip_bad: bool, lock: bool) -> Iterator:
-	with _open_text(part, "r") as f:
+def part_records(part: Path, skip_bad: bool = False, lock: bool = False) -> Iterator:
+	"""The records of ONE stream file (a legacy .jsonl by lines, else '---' documents)."""
+	with open_text(part, "r") as f:
 		if lock:
 			fcntl.flock(f, fcntl.LOCK_SH)
 		chunks = _line_chunks(f) if _split_gz(part)[0].suffix == ".jsonl" else _doc_chunks(f)

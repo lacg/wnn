@@ -1,0 +1,21 @@
+tag: A6_L2D_s31337003
+arm: A6
+disturbance: L2D
+features: pidmix_pwm_tilt
+substrate: 1layer
+mode: BINARY
+seed: 31337003
+rc: 0
+dur_s: 1464
+peak_rss_bytes: 972472320
+cells: cells[34718-60319 Σ3028k μ53k]
+fpga: '[FPGA] mode=BINARY sn=0 sb=0 ob=24 populated=57485 (state 0/0, output 57485/57485) x 1b/cell = 57485 bits (7186 bytes)
+  -> logs/controller/l3dfeat/A6_L2D_s31337003_winner.yaml.gz.fpga.json'
+held_neurons: 'RESULT — during-search winner (held-out): stable=51.0% err=6.50° steady=8.82° mono_viol=0 effort=1.299 reward=-76.14'
+held_memory: 'RESULT — during-search winner (held-out): stable=51.0% err=6.50° steady=8.82° mono_viol=0 effort=1.299 reward=-76.14'
+fixed_thresholds: true
+done: '2026-08-02T01:59:09Z'
+held_neurons_multiseed: '[test-seeds] NEURONS MULTI-SEED held-out (5 seeds [99990101, 99990102, 99990103, 99990104, 99990105]):
+  stable=40.4±7.1% err=7.69±0.83° steady=11.24±1.80°'
+held_memory_multiseed: '[test-seeds] MEMORY MULTI-SEED held-out (5 seeds [99990101, 99990102, 99990103, 99990104, 99990105]):
+  stable=40.4±7.1% err=7.69±0.83° steady=11.24±1.80°'

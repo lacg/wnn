@@ -1,6 +1,0 @@
-{
-	"digest": "c7e6ef237b9ae39546985e512501d5cde8685f6bbc2cbf01acf528f40c3feff0",
-	"client_calls": 51,
-	"tracker_calls": 74,
-	"captured_from": "origin/ids-mixed-width-fix 8c03b72d + its ABI-32 worker wheel (pre-graft tree), tests/ids86_flag_off_digest.py, 30/11/2026"
-}
