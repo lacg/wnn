@@ -1,7 +1,7 @@
 """CTRL-101 fail probe (REPORT-ONLY, Luiz 02/12: "where are the gaps to attack to get closer to 0 fails").
 
 Re-runs track.py's OWN scorers (score_wnn / score_rival — never reimplemented) and keeps the per-episode
-7-float sinks that track.py collapses into the summary, so the fails can be located:
+tracking.SINK-float sinks that track.py collapses into the summary, so the fails can be located:
 
   * per unit (35 TEST units): which airframes carry the fails
   * WHEN: crash time -> ramp (t < ramp_s) / lap 1 / lap 2 / lap 3 / lap 4 (early vs late = compounding drift?)
@@ -19,11 +19,10 @@ reproduces the same-sensor production track cache (total fails equal) — the pr
 import argparse
 import os
 
+from wnn.control.tracking import SINK  # floats per episode (8 since controller ABI 94)
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.scoring import track as TK
 from wnn.io import research_yaml as ry
-
-SINK = 7
 
 
 def out_dir():

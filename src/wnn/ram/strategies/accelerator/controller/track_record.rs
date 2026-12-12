@@ -1,8 +1,8 @@
-//! CTRL-146 (ABI 90): one episode's tracking RECORD as every CPU host keeps it — the 7-float
-//! tracking sink (ref_table::TrackEpisode, unchanged) plus, ONLY when the scorer's reference carries
+//! CTRL-146 (ABI 90): one episode's tracking RECORD as every CPU host keeps it — the TRACK_SINK-float
+//! tracking sink (ref_table::TrackEpisode, unchanged; 8 floats since ABI 94's Σe3) plus, ONLY when the scorer's reference carries
 //! a waypoint mission, the mission record (mission_record.rs) fed the same post-step samples and
-//! stopped at the same D7 crash. Without a mission the record IS the TrackEpisode: `flat` is its 7
-//! floats, every host's sink byte-identical to ABI 89 (pinned by the flag-off tests).
+//! stopped at the same D7 crash. Without a mission the record IS the TrackEpisode: `flat` is its
+//! TRACK_SINK floats, every host's sink byte-identical to ABI 89 (pinned by the flag-off tests).
 //!
 //! Field reads (`crashed`, `crash_step`, ...) go to the TrackEpisode through Deref; the mutating
 //! calls (`sample`, `crash`) are this type's own so the mission can never be skipped.
@@ -55,7 +55,7 @@ impl TrackRecord
 		self.te.crash(step);
 	}
 
-	/// The episode's sink floats: the 7 tracking floats, then the mission record when armed.
+	/// The episode's sink floats: the TRACK_SINK tracking floats, then the mission record when armed.
 	pub(crate) fn flat(&self) -> Vec<f64>
 	{
 		let mut v = self.te.flat().to_vec();

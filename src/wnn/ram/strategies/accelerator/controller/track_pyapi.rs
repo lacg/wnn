@@ -215,7 +215,7 @@ pub fn track_shape_tag(shape_name: &str) -> PyResult<String>
 	Ok(shape(shape_name)?.tag())
 }
 
-/// CTRL-146: the mission record's layout — (floats per episode after the 7 tracking floats, number of
+/// CTRL-146: the mission record's layout — (floats per episode after the TRACK_SINK tracking floats, number of
 /// waypoints, radii); (0, 0, []) when the shape is not a mission.
 #[pyfunction]
 pub fn track_mission_layout(shape_name: &str) -> PyResult<(usize, usize, Vec<f64>)>
@@ -248,7 +248,7 @@ mod tests
 		let (wire, per) = track_shape_wire("waypoints", 0.01, 0.15, 1.0, 0.0).unwrap();
 		let kw = Some(crate::track_arg::TrackArg { table: vec![], lead: 15, per_episode: per, w0, crash_m: 1.0, shape: Some(wire.clone()) });
 		let r = crate::stage1::scorer_track(&kw, 2, steps, "t").unwrap().unwrap();
-		assert_eq!(r.record(1).flat().len(), 7 + track_mission_layout("waypoints").unwrap().0);
+		assert_eq!(r.record(1).flat().len(), crate::ref_table::TRACK_SINK + track_mission_layout("waypoints").unwrap().0);
 		let (m, _) = track_shape_tables("waypoints", 2, steps, 0.01, 0.15, 1.0, 0.0).unwrap();
 		assert_eq!(r.flat(), m, "the host-built table is the builder's");
 		assert!(crate::stage1::scorer_track(&kw, 2, steps - 1, "t").is_err());

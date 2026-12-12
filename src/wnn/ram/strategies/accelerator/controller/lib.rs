@@ -1057,7 +1057,13 @@ mod metal_controller;
 ///   reward_write_iteration_accumulate(controller, cfg, ledger, ...) + class RewardEvidenceLedger — the R2 rule
 ///   (ram_core::learn::evidence_write_iteration: centred evidence persisted across iterations, |S|/sqrt(Q) >= z
 ///   commit, D8 cap ranked by |z|, split-half diagnostic; docs/ctrl147_r2_prereg.md). Arm R's entry points unchanged.
-pub const ABI_VERSION: u32 = 93;
+/// ABI 94 (12/12/2026, MEDxyz; every row and the first 7 sink floats = ABI 93 bit-identical, med3_pins on CPU + Metal):
+///   the per-episode tracking sink (track_out, every scorer: score_controllers_cpu / _metal, score_classical_baseline,
+///   score_position_teacher) widens 7 -> 8 floats — Σ‖e‖ (3-D distance to the reference over the window) appended, so
+///   MEDxyz = Σ‖e‖ / n_W rides beside MEDxy (success-conditioned, wnn/control/tracking.py summarize_sink). The waypoint
+///   mission record moves one float right with it (it follows the sink); the module exports TRACK_SINK (= 8) so the
+///   Python readers size the sink from the wheel (wnn.control._accel asserts tracking.SINK == TRACK_SINK).
+pub const ABI_VERSION: u32 = 94;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2056,6 +2062,7 @@ fn desirability_fitness_combine(
 fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 {
 	m.add("ABI_VERSION", ABI_VERSION)?;
+	m.add("TRACK_SINK", crate::ref_table::TRACK_SINK)?; // ABI 94: floats per episode of track_out (before any mission record)
 	m.add("TRACK_TRACE_ROW", crate::track_trace::TRACE_ROW)?; // ABI 79 (37 since ABI 82)
 	m.add("ATT_EST_PRECISION", ATT_EST_PRECISION)?;
 	m.add("RECORDER_INPUTS", RECORDER_INPUTS)?;

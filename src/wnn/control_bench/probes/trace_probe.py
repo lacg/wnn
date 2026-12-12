@@ -19,6 +19,7 @@ import sys
 
 import numpy as np
 
+from wnn.control.tracking import SINK
 from wnn.control_bench.probes import fail_probe as FP
 from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.scoring import track as TK
@@ -87,7 +88,7 @@ def gate(k, cell, t, unit, eps, sink):
 
 def mismatches(dump_eps, unit, eps, sink):
 	want = {e["ep"]: e["crashed"] for e in dump_eps if e["unit"] == unit}
-	return [ep for ep in eps if want.get(ep) != bool(sink[ep * 7 + 4])]
+	return [ep for ep in eps if want.get(ep) != bool(sink[ep * SINK + 4])]
 
 
 def main():

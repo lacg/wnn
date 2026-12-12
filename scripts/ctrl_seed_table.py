@@ -102,7 +102,9 @@ TRACK_RIVALS = (("mpcofA", "row A: MPCOF est-fed"), ("pid", "PID (derived-outer 
 # Luiz 11/12/2026 (bar frozen ~16:20 EST, CTRL-114): + OURS trk-stbl % per T = 100 − the episodes that diverged OR whose
 # whole-episode mean err° > bar(T) = 5° + the perfect tracker's led-reference cost (track.py TRK_BAR_DEG), floored; ADDED
 # before err °; '?' = a cache scored before it (track.py backfill). Never mixed with the hold's 5° stable %.
-TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "trk-stbl %", "err °", "steady °", "fails", "track-fail %")
+# Luiz 12/12/2026 (ABI 94): + MEDxyz m (mean 3-D distance, success-conditioned like MEDxy) BESIDE MEDxy; '?' = a cache
+# scored before the sink carried Σe3 (never back-filled from other floats).
+TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "MEDxyz m", "max m", "trk-stbl %", "err °", "steady °", "fails", "track-fail %")
 TRK_STBL_NOTE = ("trk-stbl % = not diverged and mean err ≤ 5° + perfect-tracker cost: 5.25 / 8.63 / 17.14° at T = 15 / 5.5 / "
 	"3.5 s (frozen 11/12, CTRL-114); the all-in hold stable % uses 5°")
 TRACK_FAILS_I = TRACK_COLS.index("fails")
@@ -810,8 +812,16 @@ def _track_cells(s, md: int = 3) -> list:
 	f = lambda v, d: "–" if v is None or v != v else f"{v:.{d}f}"   # Luiz 09/12: no "nan" — a success-conditioned mean with 0 succ eps is "–"
 	tfp = s.get("track_fail_pct")
 	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
-	        f(s.get("max3"), md), _track_trk_stable(s), f(s.get("err"), 3), f(s.get("steady"), 3),
+	        _med3_cell(s, md), f(s.get("max3"), md), _track_trk_stable(s), f(s.get("err"), 3), f(s.get("steady"), 3),
 	        f"{s.get('fails', '–')}/{s.get('episodes', '–')}", "?" if tfp is None else f(tfp, 2)]
+
+
+def _med3_cell(s, md: int = 3) -> str:
+	"""MEDxyz m (ABI 94): '?' = a cache without the key (scored before Σe3 existed), '–' = no successful episode."""
+	if "med3" not in s:
+		return "?"
+	v = s["med3"]
+	return "–" if v is None or v != v else f"{v:.{md}f}"
 
 
 def _track_trk_stable(s) -> str:
@@ -870,7 +880,7 @@ def _track_arm(name: str):
 	return base, seed
 
 
-TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "trk_fail", "err", "steady", "fails", "track_fail_pct")
+TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "med3", "max3", "trk_fail", "err", "steady", "fails", "track_fail_pct")
 
 
 def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
@@ -887,6 +897,8 @@ def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
 	for k in ("track_fail_pct", "trk_fail"):
 		if any(d.get(k) is None for d in have):
 			mean[k] = None   # one seed cache without the column: the mean is unknown, not partial
+	if any("med3" not in d for d in have):
+		del mean["med3"]   # one seed cache from before Σe3: '?' (unknown), never a partial mean
 	cells = _track_cells(mean)
 	cells[TRACK_FAILS_I] = "–" if mean["fails"] is None else f"{mean['fails']:.0f}"
 	return [f"{label} μn={len(have)}"] + cells
@@ -987,6 +999,7 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 # Luiz 04/12: succ % (the original column, MPCOF ~100) is back, first; track-fail % = 100 - succ % sits beside it.
 TRACK_MERGED_COLS = tuple((lab, TRACK_COLS.index(col)) for lab, col in (("LIT succ %", "succ %"),
 	("LIT track-fail %", "track-fail %"), ("LIT RMSExy m", "RMSExy m"), ("LIT RMSExyz m", "RMSE3 m"), ("LIT MEDxy m", "MEDxy m"),
+	("LIT MEDxyz m", "MEDxyz m"),
 	("OURS trk-stbl %", "trk-stbl %"), ("OURS err °", "err °"), ("OURS steady °", "steady °")))
 
 
@@ -1030,7 +1043,8 @@ def main_track(a):
 	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or sim diverged, "
 	      "out of 3500 episodes per seed; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if a.track_seeds
 	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)")
-	      + ("" if split else "; metres for RMSExy / RMSExyz / MEDxy (RMSExyz = the 3-D RMSE, RMSE3 of --track-split); "
+	      + ("" if split else "; metres for RMSExy / RMSExyz / MEDxy / MEDxyz (RMSExyz = the 3-D RMSE, RMSE3 of --track-split; MEDxyz = "
+	        "the mean 3-D distance, '?' = a cache scored before it); "
 	        "--track-split for one table per T with all columns (RMSE3, max, err, steady)"))
 	per_t = [_track_rows(a, sfx, t, rivals) for t in periods]
 	if split:
@@ -1052,7 +1066,7 @@ def main_track(a):
 		"(lower = better). They always add up to 100.")
 	print("LIT (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the track (> 1 m from the reference at any "
 		"step, D7) or sim diverged — on this read it equals the old fails count (a pre-CTRL-110 cache shows fails); RMSExy / "
-		"MEDxy over the episodes that did NOT track-fail (– = no successful episode at that T, e.g. succ 0.0 %)")
+		"MEDxy / MEDxyz over the episodes that did NOT track-fail (– = no successful episode at that T, e.g. succ 0.0 %)")
 	print("OURS (strict): err° / steady° = geodesic attitude error incl. heading vs the teacher's tracking law, EVERY episode "
 		"(whole episode / hold window). No paper we compare with reports this.")
 	print(TRK_STBL_NOTE + "; ? = cached before the column (track.py backfill)")
@@ -1085,7 +1099,7 @@ def _shape_cells(d: dict, mission: bool) -> list:
 	f = lambda v, fmt: "–" if v is None or v != v else fmt % v  # noqa: E731
 	sa = d.get("succ_at_m", {})
 	cells = [f(d.get("success_pct"), "%.1f")] + [f(sa.get(t), "%.1f") for t in SHAPE_THRESH]
-	cells += [f(d.get("rmse_xy"), "%.3f"), f(d.get("med_xy"), "%.3f"), f(d.get("err"), "%.2f")]
+	cells += [f(d.get("rmse_xy"), "%.3f"), f(d.get("med_xy"), "%.3f"), _med3_cell(d), f(d.get("err"), "%.2f")]
 	if mission:
 		m = d.get("mission", {}).get("per_radius", {})
 		cells += [f(m.get(t, {}).get("mission_success_pct"), "%.1f") for t in SHAPE_THRESH]
@@ -1101,6 +1115,8 @@ def _shape_mean(per_seed: list) -> dict:
 		v = [x for x in (get(d) for d in per_seed) if x is not None and x == x]
 		return sum(v) / len(v) if v else None
 	out = {k: mean(lambda d, k=k: d.get(k)) for k in ("success_pct", "rmse_xy", "med_xy", "err")}
+	if all("med3" in d for d in per_seed):   # ABI 94: one seed cache from before Σe3 -> '?'
+		out["med3"] = mean(lambda d: d.get("med3"))
 	out["succ_at_m"] = {t: mean(lambda d, t=t: d.get("succ_at_m", {}).get(t)) for t in SHAPE_THRESH}
 	pr = {}
 	for t in SHAPE_THRESH:
@@ -1118,12 +1134,12 @@ def main_track_shapes(a):
 	sfx = _track_sfx(cell, a.pos_sensor)
 	caches = _shape_caches(sfx)
 	want = [x.strip() for x in a.track_shapes.split(",") if x.strip()]
-	print(f"\nPATH TASKS (CTRL-146, {sfx}) — every column a SUCCESS % (higher = better) except RMSExy / MEDxy m (succ eps), "
+	print(f"\nPATH TASKS (CTRL-146, {sfx}) — every column a SUCCESS % (higher = better) except RMSExy / MEDxy / MEDxyz m (succ eps), "
 	      "err ° (every episode) and settle s; WNN rows = MEAN over the arm's scored seeds (μn=N)")
 	for shape in want:
 		by_k = caches.get(shape, {})
 		mission = shape.startswith("waypoints")
-		h = ["controller", "succ %"] + [f"succ@{t}m %" for t in SHAPE_THRESH] + ["RMSExy m", "MEDxy m", "err °"]
+		h = ["controller", "succ %"] + [f"succ@{t}m %" for t in SHAPE_THRESH] + ["RMSExy m", "MEDxy m", "MEDxyz m", "err °"]
 		h += [f"mission@{t}m %" for t in SHAPE_THRESH] + ["settle@0.15 s"] if mission else []
 		rows = []
 		if "mpcofB" in by_k:

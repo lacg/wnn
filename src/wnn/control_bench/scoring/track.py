@@ -4,7 +4,7 @@ A sibling of scoring/allin.py: the same 35 TEST units (99990101-135) × 100 epis
 `all`, scoring/stress_cells.py — the all-in perturbations combine with tracking unchanged, §1.4), the same scorers
 (never reimplemented). The only differences: the episodes fly the TEST reference (phase 0, d = +1, no
 rotation, 1 s smoothstep ramp, then `laps` periods — steps = ramp + laps·T, track_test_steps) and every
-scorer call carries `track` + `track_out` (the 7-float per-episode sink), aggregated by §6.1
+scorer call carries `track` + `track_out` (the tracking.SINK-float per-episode sink), aggregated by §6.1
 (wnn.control.tracking.summarize_sink: success-conditioned means + the pooled RMSE).
 
   python -m wnn.control_bench.scoring.track score <controller> --T 5.5 [--cell all] [--laps 4]   score one controller (skips a cached result)
@@ -120,8 +120,9 @@ def mission_layout(t):
 
 
 def sink_width(t) -> int:
-	"""Floats per episode of the read's track_out sink: 7, + the mission record for the waypoint mission."""
-	return 7 + int(mission_layout(t)[0])
+	"""Floats per episode of the read's track_out sink: tracking.SINK, + the mission record for the waypoint mission."""
+	from wnn.control.tracking import SINK
+	return SINK + int(mission_layout(t)[0])
 
 
 def smoke_units():
@@ -218,7 +219,7 @@ def trk_fails_from_errs(ep_errs, bar):
 
 def trk_fails_from_rate(stable_rate, sink, bar):
 	"""One rival unit: its scorer's own verdict at stable_deg = bar (diverged OR mean err > bar), as rate × the unit's
-	episode count (the 7-float tracking sink); None without a bar."""
+	episode count (the tracking.SINK-float sink); None without a bar."""
 	from wnn.control.tracking import SINK
 	if bar is None:
 		return None
@@ -311,6 +312,9 @@ def probe_rows(stdout, bar=None) -> dict:
 	for m in re.finditer(r"\[track\] row (\w+): .*? trk_fail (\d+)", stdout):   # OURS trk-stbl % (11/12)
 		if m.group(1) in rows:
 			rows[m.group(1)].update(trk_fields(int(m.group(2)), rows[m.group(1)]["episodes"], bar))
+	for m in re.finditer(r"\[track\] row (\w+): .*? MEDxyz ([\d.na]+)", stdout):   # ABI 94: only when the probe prints it
+		if m.group(1) in rows:
+			rows[m.group(1)]["med3"] = float(m.group(2))
 	return rows
 
 

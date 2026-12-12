@@ -5,7 +5,7 @@ Re-scores a published WNN through scoring/track.py's own scorer path (score_pc =
 35 TEST units with the ABI-79 per-step trace on the first --eps episodes of every unit (capture.TraceCall), and reduces
 each traced episode to the figure fundamental of the achieved motion vs the reference (probes/gain_phase_tracer.py:
 world x at ω, y at 2ω; position and acceleration; lap-1 and last-period windows). Episodes are split by the scorer's
-own crash flag (the 7-float sink of the same call). Gate: the 35-unit summary of the traced call == the cached
+own crash flag (the tracking.SINK-float sink of the same call). Gate: the 35-unit summary of the traced call == the cached
 track.py result for the same (controller, cell, T, sensor) — the trace is measurement-only. CTRL-127: the sensor is
 the production read's (probes/scoring_sensor.resolve: --pos-sensor, else ALLIN_POS_SENSOR, else the sensor of the
 controller's own track cache); before, a by-hand run scored the truth and looked for a truth cache that never existed

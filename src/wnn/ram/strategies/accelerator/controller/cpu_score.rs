@@ -1182,7 +1182,7 @@ pub(crate) fn rollout_one_sf(
 	// CTRL-101 (ABI 78), translation + horizontal only: the REFERENCE the episodes track —
 	// (flat f32 table [p, v, a] × rows, lead steps, per_episode, window start w0, crash m)
 	// (ref_table.rs; tables from track_reference_table). None ⇒ position hold, ABI 76.
-	// track_out (opt-in, needs track): per controller, per episode, the 7-float tracking sink
+	// track_out (opt-in, needs track): per controller, per episode, the TRACK_SINK-float tracking sink (8 since ABI 94)
 	// [Σ‖e‖², Σ‖e_xy‖², Σ‖e_xy‖, max‖e‖, crashed, crash step (−1 none), n_W] appended.
 	track = None, track_out = None,
 	// CTRL-117 (ABI 85): "led" (default, ABI 84) | "now" — the G5 TRACKING attitude-error reference's

@@ -323,7 +323,10 @@ import os
 # ABI 93 (12/12/2026, CTRL-147 arm R2, renumbered from the branch's 92 at the deploy-1212 merge — a2 holds 92;
 # default = ABI 92 bit-identical, the WNN-15 a1 pins hold): additive
 # reward_write_iteration_accumulate(controller, cfg, ledger, ...) + class RewardEvidenceLedger (docs/ctrl147_r2_prereg.md).
-EXPECTED_ABI = 93
+# ABI 94 (12/12/2026, MEDxyz; rows and the first 7 sink floats = ABI 93 bit-identical, med3_pins CPU + Metal): the
+# per-episode track_out sink widens 7 -> 8 floats (Σ‖e‖ over the window appended; tracking.summarize_sink -> med3), the
+# mission record follows it; the module exports TRACK_SINK, asserted == wnn.control.tracking.SINK below.
+EXPECTED_ABI = 94
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
@@ -360,6 +363,14 @@ if _ctl is not None:
 		_import_error = RuntimeError(
 			f"ram_controller ABI mismatch: installed={_abi}, expected={EXPECTED_ABI}. "
 			f"The installed extension is stale. {BUILD_HINT}"
+		)
+		_ctl = None
+
+if _ctl is not None:
+	from wnn.control.tracking import SINK as _SINK
+	if int(getattr(_ctl, "TRACK_SINK", -1)) != _SINK:
+		_import_error = RuntimeError(
+			f"ram_controller TRACK_SINK={getattr(_ctl, 'TRACK_SINK', None)} != wnn.control.tracking.SINK={_SINK}. {BUILD_HINT}"
 		)
 		_ctl = None
 

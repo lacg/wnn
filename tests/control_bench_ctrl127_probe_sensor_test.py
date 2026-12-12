@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from wnn.io import research_yaml as ry  # noqa: E402
+from wnn.control.tracking import SINK  # noqa: E402
 from wnn.control_bench.probes import fail_probe as FP  # noqa: E402
 from wnn.control_bench.probes import gain_phase as GP  # noqa: E402
 from wnn.control_bench.probes import scoring_sensor as SS  # noqa: E402
@@ -146,9 +147,9 @@ def test_failprobe_tagged_dump_by_recorded_sensor():
 
 def test_trace_gate_mismatches():
 	dump = dump_body([True, False, True, True])["episodes"]
-	sink = [0.0] * 28
+	sink = [0.0] * (4 * SINK)
 	for ep, crashed in ((0, 1.0), (1, 1.0), (2, 1.0)):
-		sink[ep * 7 + 4] = crashed
+		sink[ep * SINK + 4] = crashed
 	assert TP.mismatches(dump, 99990101, [0, 1, 2, 3], sink) == [1, 3]
 	assert TP.mismatches(dump, 99990101, [0, 2], sink) == []
 

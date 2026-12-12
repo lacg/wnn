@@ -140,11 +140,15 @@ constant bool PSENS = is_function_constant_defined(FC_POS_SENSOR) ? FC_POS_SENSO
 // [p_x, p_y, v_x, v_y, a_x, a_y] per physical step) rides in buffer 30 AFTER the per-episode
 // records (trk_off); the student's e_x/e_y read p_ref − p, its tracking rows [ev_x, ev_y] /
 // [ar_x, ar_y = a_ref(t + lead)] are the layout's VERY tail (trk_n slots), the G5 reference and
-// the position metrics read the reference, and a 7-float per-episode tracking sink rides
+// the position metrics read the reference, and a TRK_SINK-float per-episode tracking sink rides
 // after the 8-slot effort block. Set ONLY for a dispatch that tracks; every other pipeline
 // leaves it undefined ⇒ false ⇒ every TRK expression folds to its ABI-76 text.
 constant bool FC_TRACK [[function_constant(12)]];
 constant bool TRK = is_function_constant_defined(FC_TRACK) ? FC_TRACK : false;
+// Floats per episode of the tracking sink — ref_table.rs TRACK_SINK is its twin (the host sizes and
+// reads buffer 30 with it): [Σe3², Σexy², Σexy, max e3, crashed, crash step (−1), n_W, Σe3]; ABI 94
+// (MEDxyz) appended Σe3, the first 7 are the ABI-93 floats bit for bit (med3_pins).
+constant uint TRK_SINK = 8u;
 
 // CTRL-131/132 (ABI 86): the extra tail rows AFTER the tracking rows (tail_extra.rs) — the
 // leaky position-error integral [e_x_i, e_y_i] and the outer twins. Their count is inside
@@ -173,7 +177,7 @@ constant uint MIS_END_BITS = 0x7FC00000u;
 // RULE: one reward per decision at the post-step state that ends its interval (the next step is a
 // decision, the episode's last step, or a loss: d > SF_RESET_THRES_M / non-finite / the sim's own
 // instability predicate, after which nothing more is paid). [return, decisions paid] land in a
-// region of out_effort AFTER the effort block (8), the tracking sinks (7, FC_TRACK) and the mission
+// region of out_effort AFTER the effort block (8), the tracking sinks (TRK_SINK, FC_TRACK) and the mission
 // trace (FC_MISSION) — the buffer table is full. MEASUREMENT ONLY: nothing reads it back in the
 // rollout. Set ONLY for a dispatch that asked for sf_out (translation + CTBR); undefined ⇒ false ⇒
 // every SF expression folds away (the pre-CTRL-147 text).
@@ -2387,15 +2391,15 @@ kernel void controller_rollout(
 	// CTRL-101 (ABI 78): the tracking rows, and this episode's reference table in buffer 30
 	// (one shared table, or one per GLOBAL episode) + its per-episode sink accumulators.
 	uint trk_base = 0u;
-	float trk_s[7] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f};
+	float trk_s[TRK_SINK] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f};
 	bool trk_alive = true;
 	// CTRL-146: this (genome, episode)'s mission trace — 3 floats per step after the effort
-	// block (8) and the tracking sinks (7) of every thread; read only under MIS.
-	uint mis_base = MIS ? (P.num_genomes * P.num_episodes * 15u + (g * P.num_episodes + e) * P.steps * 3u) : 0u;
+	// block (8) and the tracking sinks (TRK_SINK) of every thread; read only under MIS.
+	uint mis_base = MIS ? (P.num_genomes * P.num_episodes * (8u + TRK_SINK) + (g * P.num_episodes + e) * P.steps * 3u) : 0u;
 	// CTRL-147: this (genome, episode)'s SimpleFlight return slots, after the effort block, the
 	// tracking sinks and the mission traces of every thread; read only under SF.
 	uint sf_n_all = P.num_genomes * P.num_episodes;
-	uint sf_base = SF ? (sf_n_all * 8u + (TRK ? sf_n_all * 7u : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
+	uint sf_base = SF ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
 	                     + (g * P.num_episodes + e) * 2u)
 	                  : 0u;
 	float sf_ret = 0.0f;
@@ -3375,6 +3379,7 @@ kernel void controller_rollout(
 						trk_s[2] += sqrt(dxy2);
 						trk_s[3] = max(trk_s[3], e3);
 						trk_s[6] += 1.0f;
+						trk_s[7] += e3; // ABI 94 (MEDxyz): Σe3
 					}
 				}
 			}
@@ -3455,11 +3460,11 @@ kernel void controller_rollout(
 	// (cpu_score::mid_episode_mean twin).
 	out_effort[idx * 8u + 7u] = (tail_cnt > 0u && mid_cnt > 0u) ? (mid_sum_err / (float)mid_cnt)
 																															: (steps > 0u ? sum_err / (float)steps : 0.0f);
-	// CTRL-101: the 7-float tracking sink after the whole 8-slot effort block (the buffer
-	// table is full) — [Σe3², Σexy², Σexy, max e3, crashed, crash step (−1), n_W].
+	// CTRL-101: the TRK_SINK-float tracking sink after the whole 8-slot effort block (the buffer
+	// table is full) — [Σe3², Σexy², Σexy, max e3, crashed, crash step (−1), n_W, Σe3 (ABI 94)].
 	if (TRK)
-		for (uint j = 0u; j < 7u; j++)
-			out_effort[P.num_genomes * P.num_episodes * 8u + idx * 7u + j] = trk_s[j];
+		for (uint j = 0u; j < TRK_SINK; j++)
+			out_effort[P.num_genomes * P.num_episodes * 8u + idx * TRK_SINK + j] = trk_s[j];
 	out_mono[idx] = mono_last;
 	// Diverged before reaching the tail window → no settled samples; fall back to
 	// the whole-episode mean (already a failing episode, just keep it finite).

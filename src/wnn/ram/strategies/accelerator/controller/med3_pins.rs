@@ -235,3 +235,67 @@ fn med3_abi93_tracking_floats_rows_and_records_are_pinned()
 	}
 	assert_eq!(hr, PIN_RIVAL, "rival: the ABI-93 row / 7 tracking floats / mission record moved");
 }
+
+/// The shader's TRK_SINK is ref_table::TRACK_SINK (the host sizes buffer 30 and reads the sink with it).
+#[test]
+fn med3_shader_trk_sink_is_track_sink()
+{
+	let src = include_str!("shaders/controller_rollout.metal");
+	assert!(src.contains(&format!("constant uint TRK_SINK = {TRACK_SINK}u;")), "shader TRK_SINK != TRACK_SINK {TRACK_SINK}");
+}
+
+/// Σe3 against the other floats of the same episode: Σexy <= Σe3 (|e_xy| <= |e|), and the mean <= the RMS
+/// (Σe3 / n <= sqrt(Σe3² / n)) and <= the max, up to `slack` (f32 sums on Metal). Returns 1 for an episode
+/// with a window.
+fn assert_sum_e3_bounds(e: &[f64], slack: f64, what: &str) -> usize
+{
+	let n = e[6];
+	if n == 0.0
+	{
+		assert_eq!(e[7], 0.0, "{what}: Σe3 without a window");
+		return 0;
+	}
+	assert!(e[2] <= e[7] * (1.0 + slack) + 1e-9, "{what}: Σexy {} > Σe3 {}", e[2], e[7]);
+	assert!(e[7] / n <= (e[0] / n).sqrt() * (1.0 + slack) + 1e-9, "{what}: MEDxyz {} > RMSE3 {}", e[7] / n, (e[0] / n).sqrt());
+	assert!(e[7] / n <= e[3] * (1.0 + slack) + 1e-9, "{what}: MEDxyz {} > max e3 {}", e[7] / n, e[3]);
+	1
+}
+
+/// CPU/GPU parity of the new float on every case (figure-8, pentagram, per-episode zigzag, mission), the
+/// whole pool: where the two flights agree on the crash flag and the window count (the ctrl101 parity
+/// policy), Σe3 agrees to the f32 flight tolerance; the CPU and Metal Σe3 each satisfy the bounds.
+#[test]
+fn cpu_fallback_matches_gpu_med3()
+{
+	if !gpu_ok()
+	{
+		return;
+	}
+	let pool = pool();
+	let (mut compared, mut windows) = (0usize, 0usize);
+	for case in cases()
+	{
+		let (steps, tail) = (case.steps(), case.tail());
+		for (pi, (c, crash_m, seed)) in pool.iter().enumerate()
+		{
+			let s1 = case.stage1(*crash_m);
+			let (_, cs) = cpu(c, &s1, steps, *seed);
+			let (_, ge) = gpu(c, &s1, steps, *seed);
+			for (ep, (ce, gr)) in cs.chunks(TRACK_SINK + tail).zip(&ge).enumerate()
+			{
+				let g = &gr[gr.len() - TRACK_SINK - tail..gr.len() - tail];
+				let what = format!("{} pool {pi} ep {ep}", case.name());
+				windows += assert_sum_e3_bounds(&ce[..TRACK_SINK], 0.0, &format!("{what} cpu"));
+				assert_sum_e3_bounds(g, 1e-4, &format!("{what} gpu"));
+				if (ce[4], ce[6]) == (g[4], g[6]) && ce[6] > 0.0
+				{
+					let tol = 1e-4f64.max(ce[7].abs() * 5e-2);
+					assert!((g[7] - ce[7]).abs() <= tol, "{what}: Σe3 gpu {} cpu {} tol {tol}", g[7], ce[7]);
+					compared += 1;
+				}
+			}
+		}
+	}
+	eprintln!("[med3-parity] Σe3 compared on {compared} episodes ({windows} CPU episodes with a window)");
+	assert!(compared >= 16, "vacuous: only {compared} episodes compared");
+}

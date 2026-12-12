@@ -28,7 +28,7 @@ needs_wheel = pytest.mark.skipif(not HAVE_90, reason="needs the ABI-90 ram_contr
 
 
 def ep(crashed=False, max3=0.1, n_w=10, rec=()):
-	return [1.0, 1.0, 1.0, max3, 1.0 if crashed else 0.0, 5.0 if crashed else -1.0, float(n_w)] + list(rec)
+	return [1.0, 1.0, 1.0, max3, 1.0 if crashed else 0.0, 5.0 if crashed else -1.0, float(n_w), 0.5 * max3 * n_w] + list(rec)
 
 
 def test_figure_reads_keep_their_names():
@@ -41,6 +41,7 @@ def test_threshold_successes_are_success_pct():
 	s = S.summarize_shape([x for e in eps for x in e], (0, 0, []))
 	assert s["succ_at_m"] == {"0.15": 25.0, "0.3": 25.0, "0.5": 50.0, "1": 75.0}
 	assert s["ep_max3"] == [0.1, 0.4, 0.9, None] and s["success_pct"] == 75.0
+	assert s["med3"] == pytest.approx(0.5 * (0.1 + 0.4 + 0.9) / 3), "MEDxyz over the successes only (ABI 94)"
 	assert "mission" not in s
 
 

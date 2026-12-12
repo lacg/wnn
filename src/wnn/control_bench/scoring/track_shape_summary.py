@@ -1,5 +1,5 @@
 """CTRL-146: the SHAPE reads' aggregation (scoring/track.py --shape) — the per-episode sinks the Rust scorers write
-(7 tracking floats, controller/ref_table.rs TrackEpisode, then for the waypoint mission the mission record,
+(the SINK tracking floats (8 since controller ABI 94), controller/ref_table.rs TrackEpisode, then for the waypoint mission the mission record,
 controller/mission_record.rs) reduced to the cache fields. Aggregation only: every number is a Rust per-episode value.
 
 Reporting rule (Luiz 11/12/2026): every new field is a SUCCESS % (higher = better), never a fail %.
@@ -18,7 +18,7 @@ THRESHOLDS_M = (0.15, 0.3, 0.5, 1.0)
 
 
 def width_of(layout) -> int:
-	"""Floats per episode: the 7 tracking floats + the mission record (layout = track_mission_layout(shape))."""
+	"""Floats per episode: the SINK tracking floats + the mission record (layout = track_mission_layout(shape))."""
 	return SINK + int(layout[0])
 
 
@@ -45,7 +45,7 @@ def _mean(xs):
 
 
 def mission_fields(eps, n_wp, radii) -> dict:
-	"""The waypoint-mission keys (see the module doc); eps carry the mission record after the 7 floats."""
+	"""The waypoint-mission keys (see the module doc); eps carry the mission record after the SINK floats."""
 	nr, n = len(radii), len(eps)
 	blk = nr + 2
 	rec = [e[SINK:] for e in eps]
@@ -66,7 +66,7 @@ def mission_fields(eps, n_wp, radii) -> dict:
 
 
 def summarize_shape(pooled, layout) -> dict:
-	"""The cache fields of one shape read: the fig8 summary keys over the 7 tracking floats (summarize_sink), the
+	"""The cache fields of one shape read: the fig8 summary keys over the SINK tracking floats (summarize_sink), the
 	threshold successes and per-episode maxima, and the mission keys when the shape is a mission."""
 	width = width_of(layout)
 	eps = split(pooled, width)

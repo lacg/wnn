@@ -175,7 +175,7 @@ def test_track_fail_aggregation():
 	from wnn.control.tracking import summarize_sink
 	sys.path.insert(0, "scripts")
 	from ctrl_seed_table import track_fail_pct
-	ok, crashed, no_window = [1.0, 1.0, 1.0, 0.5, 0.0, -1.0, 4.0], [0.0, 0.0, 0.0, 0.0, 1.0, 37.0, 0.0], [0.0] * 7
+	ok, crashed, no_window = [1.0, 1.0, 1.0, 0.5, 0.0, -1.0, 4.0, 1.2], [0.0, 0.0, 0.0, 0.0, 1.0, 37.0, 0.0, 0.0], [0.0] * 8
 	s = summarize_sink(ok + crashed + crashed + no_window)
 	assert (s["episodes"], s["fails"], s["track_fail"]) == (4, 3, 2) and s["track_fail_pct"] == 50.0, s
 	assert track_fail_pct(None, 3500) == "?" and track_fail_pct(7, 3500) == "0.20"

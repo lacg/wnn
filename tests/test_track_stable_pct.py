@@ -178,3 +178,6 @@ def test_probe_rows_old_and_new_build():
 	new = TK.probe_rows(OLD_PROBE + " trk_fail 12", 17.14)["B88"]
 	assert {k: v for k, v in new.items() if k not in ("trk_fail", "trk_stable_pct", "bar_deg")} == old   # flag-free identical
 	assert (new["trk_fail"], new["trk_stable_pct"], new["bar_deg"]) == (12, TK.floor_pct(12, 3500), 17.14)
+	assert "med3" not in new, "a pre-ABI-94 probe build has no MEDxyz: never fabricated"
+	m3 = TK.probe_rows(OLD_PROBE + " trk_fail 12 MEDxyz 0.1234", 17.14)["B88"]
+	assert m3["med3"] == 0.1234 and {k: v for k, v in m3.items() if k != "med3"} == new

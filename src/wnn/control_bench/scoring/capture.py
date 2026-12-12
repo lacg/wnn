@@ -85,7 +85,7 @@ WNN_SCORER = "score_controllers_cpu"
 
 
 class SinkCall:
-	"""Capture plus the per-episode tracking sink of the ONE scorer call (the 7-float per-episode track_out). On the WNN
+	"""Capture plus the per-episode tracking sink of the ONE scorer call (the tracking.SINK-float per-episode track_out). On the WNN
 	scorer the flown call also carries the ABI-59 per-episode err export (episode_errs, a diverged episode = SENT;
 	measurement only, pinned in Rust — the 20 metrics are unchanged): self.ep_errs = per controller, each episode's
 	whole-episode mean attitude err (deg), the quantity the track's OURS trk-stbl % compares with bar(T) (11/12). The

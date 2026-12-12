@@ -293,7 +293,7 @@ impl ScorerRef
 		self.mission.is_some()
 	}
 
-	/// CTRL-146: floats per episode of the sink: the 7 tracking floats [+ the mission record].
+	/// CTRL-146: floats per episode of the sink: the TRACK_SINK tracking floats [+ the mission record].
 	pub(crate) fn sink_width(&self) -> usize
 	{
 		TRACK_SINK + self.mission.as_ref().map_or(0, |m| m.width())
@@ -326,10 +326,11 @@ impl ScorerRef
 	}
 }
 
-/// §6.3 per-episode tracking sink: [Σ‖e‖², Σ‖e_xy‖², Σ‖e_xy‖, max‖e‖, crashed, crash step, n_W]
+/// §6.3 per-episode tracking sink: [Σ‖e‖², Σ‖e_xy‖², Σ‖e_xy‖, max‖e‖, crashed, crash step, n_W, Σ‖e‖]
 /// over the window W (TRUE position after each plant step), crash = D7 (non-finite or 3-D
 /// error > crash_m at ANY step, ramp included) or the sim's own instability. After a crash
 /// nothing more is accumulated (success-conditioned metrics read successful episodes only).
+/// ABI 94 (MEDxyz) appended Σ‖e‖ (MEDxyz = Σ‖e‖ / n_W); the first 7 floats are the ABI-93 ones bit for bit.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct TrackEpisode
 {
@@ -340,10 +341,12 @@ pub(crate) struct TrackEpisode
 	pub(crate) sum_exy: f64,
 	pub(crate) max_e3: f64,
 	pub(crate) n_w: usize,
+	/// ABI 94 (MEDxyz): Σ‖e‖ over the window.
+	pub(crate) sum_e3: f64,
 }
 
 /// Floats per episode in the flat sink (`TrackEpisode::flat`).
-pub(crate) const TRACK_SINK: usize = 7;
+pub(crate) const TRACK_SINK: usize = 8;
 
 impl TrackEpisode
 {
@@ -351,6 +354,12 @@ impl TrackEpisode
 	pub(crate) fn rmse3(&self) -> f64
 	{
 		(self.sum_e3_sq / self.n_w.max(1) as f64).sqrt()
+	}
+
+	#[cfg(test)]
+	pub(crate) fn med3(&self) -> f64
+	{
+		self.sum_e3 / self.n_w.max(1) as f64
 	}
 
 	#[cfg(test)]
@@ -390,6 +399,7 @@ impl TrackEpisode
 			self.sum_exy += dxy2.sqrt();
 			self.max_e3 = self.max_e3.max(e3);
 			self.n_w += 1;
+			self.sum_e3 += e3;
 		}
 		true
 	}
@@ -398,7 +408,7 @@ impl TrackEpisode
 	pub(crate) fn flat(&self) -> [f64; TRACK_SINK]
 	{
 		let cs = self.crash_step.map_or(-1.0, |s| s as f64);
-		[self.sum_e3_sq, self.sum_exy_sq, self.sum_exy, self.max_e3, self.crashed as u8 as f64, cs, self.n_w as f64]
+		[self.sum_e3_sq, self.sum_exy_sq, self.sum_exy, self.max_e3, self.crashed as u8 as f64, cs, self.n_w as f64, self.sum_e3]
 	}
 }
 
@@ -519,6 +529,25 @@ mod tests
 		assert!(!s.sample(3, [1.0, 0.1, 0.0], true, 1.0));
 		assert!(!s.sample(4, [0.0, 0.0, 0.0], true, 1.0), "nothing after a crash");
 		assert_eq!((s.crashed, s.crash_step, s.n_w), (true, Some(3), 1));
-		assert_eq!(s.flat()[4..], [1.0, 3.0, 1.0]);
+		assert_eq!(s.flat()[4..7], [1.0, 3.0, 1.0]);
+		assert_eq!(s.flat()[7], 0.5, "Σe3 holds the one window sample, nothing at / after the crash");
+	}
+
+	/// ABI 94 (MEDxyz): the 8th float is Σ‖e‖ (3-D) over the window, the SAME e3 the other floats read;
+	/// the ramp, the crash sample and anything after it add nothing.
+	#[test]
+	fn sum_e3_is_the_window_sum_of_the_3d_distance()
+	{
+		let mut s = TrackEpisode::default();
+		assert!(s.sample(1, [9.0, 0.0, 0.0], false, 10.0), "ramp sample");
+		assert!(s.sample(2, [0.3, 0.4, 1.2], true, 10.0));
+		assert!(s.sample(3, [0.0, 0.0, -0.5], true, 10.0));
+		assert_eq!(s.sum_e3, 1.3 + 0.5);
+		assert_eq!(s.med3(), (1.3 + 0.5) / 2.0);
+		assert_eq!(s.flat()[7].to_bits(), s.sum_e3.to_bits());
+		assert!(s.med3() >= (s.sum_exy / s.n_w as f64), "MEDxyz >= MEDxy");
+		assert!(!s.sample(4, [20.0, 0.0, 0.0], true, 10.0));
+		assert!(!s.sample(5, [0.1, 0.0, 0.0], true, 10.0));
+		assert_eq!((s.sum_e3, s.n_w), (1.8, 2));
 	}
 }

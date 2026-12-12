@@ -63,7 +63,7 @@ fn run(c: &WnnController, s1: &Stage1Cfg, trace_eps: Option<&[usize]>) -> (Vec<f
 /// The sink row recomputed from one episode's trace rows, in the sink's own op order.
 pub(crate) fn recompute(rows: &[&[f64]], steps: usize) -> [f64; TRACK_SINK]
 {
-	let (mut s3, mut sxy2, mut sxy, mut mx, mut n) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0usize);
+	let (mut s3, mut sxy2, mut sxy, mut mx, mut n, mut se3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0usize, 0.0f64);
 	let mut crash: Option<usize> = None;
 	for r in rows
 	{
@@ -81,6 +81,7 @@ pub(crate) fn recompute(rows: &[&[f64]], steps: usize) -> [f64; TRACK_SINK]
 			sxy += dxy2.sqrt();
 			mx = mx.max(e3);
 			n += 1;
+			se3 += e3;
 		}
 	}
 	// A sim-instability crash ends the rows short with crashed = 0: crash step = the last k.
@@ -88,7 +89,7 @@ pub(crate) fn recompute(rows: &[&[f64]], steps: usize) -> [f64; TRACK_SINK]
 	{
 		crash = rows.last().map(|r| r[2] as usize);
 	}
-	[s3, sxy2, sxy, mx, crash.is_some() as u8 as f64, crash.map_or(-1.0, |s| s as f64), n as f64]
+	[s3, sxy2, sxy, mx, crash.is_some() as u8 as f64, crash.map_or(-1.0, |s| s as f64), n as f64, se3]
 }
 
 fn check_recompute(rows: &[f64], sink: &[f64], eps: &[usize], what: &str) -> usize

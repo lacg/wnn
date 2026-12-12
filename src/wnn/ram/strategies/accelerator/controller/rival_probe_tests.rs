@@ -946,13 +946,13 @@ fn test_units_rival_rows_track()
 		let eps: Vec<crate::ref_table::TrackEpisode> = sinks.iter().flat_map(|s| s.chunks(width).map(|c| track_episode_of(&c[..crate::ref_table::TRACK_SINK]))).collect();
 		let c = crate::ctrl101_track_probe::CellSummary::of(&eps);
 		println!(
-			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6} trk_fail {}",
-			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes, err, steady, trk_fail
+			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6} trk_fail {} MEDxyz {:.4}",
+			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes, err, steady, trk_fail, c.med3
 		);
 	}
 }
 
-/// A flat 7-float sink row back into the record CellSummary aggregates.
+/// A flat TRACK_SINK-float sink row back into the record CellSummary aggregates.
 fn track_episode_of(s: &[f64]) -> crate::ref_table::TrackEpisode
 {
 	crate::ref_table::TrackEpisode {
@@ -963,6 +963,7 @@ fn track_episode_of(s: &[f64]) -> crate::ref_table::TrackEpisode
 		sum_exy: s[2],
 		max_e3: s[3],
 		n_w: s[6] as usize,
+		sum_e3: s[7],
 	}
 }
 

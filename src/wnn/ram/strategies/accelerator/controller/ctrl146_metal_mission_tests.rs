@@ -209,7 +209,7 @@ fn assert_trace_is_the_sink(eps: &[Vec<f64>], traces: &[Vec<f32>], w0: usize, wh
 		{
 			assert_eq!(n, STEPS, "{what} ep {e}: an uncrashed episode traces every step");
 		}
-		let (mut s3, mut sxy2, mut sxy, mut mx) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+		let (mut s3, mut sxy2, mut sxy, mut mx, mut se3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
 		for s in samples.iter().skip(w0)
 		{
 			let (hx, hy, ae) = (s[0] as f64, s[1] as f64, s[2] as f64);
@@ -218,8 +218,9 @@ fn assert_trace_is_the_sink(eps: &[Vec<f64>], traces: &[Vec<f32>], w0: usize, wh
 			sxy2 += dxy2;
 			sxy += dxy2.sqrt();
 			mx = mx.max((dxy2 + ae * ae).sqrt());
+			se3 += (dxy2 + ae * ae).sqrt();
 		}
-		for (j, want) in [(0, s3), (1, sxy2), (2, sxy), (3, mx)]
+		for (j, want) in [(0, s3), (1, sxy2), (2, sxy), (3, mx), (7, se3)]
 		{
 			let tol = 1e-4f64.max(want.abs() * 2e-4); // f32 running sums over <= STEPS samples
 			assert!((s7[j] - want).abs() <= tol, "{what} ep {e} sink[{j}]: gpu {} vs the trace's {want}", s7[j]);

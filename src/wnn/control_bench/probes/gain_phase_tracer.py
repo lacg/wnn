@@ -12,11 +12,11 @@ import math
 
 import numpy as np
 
+from wnn.control.tracking import SINK  # floats per episode (8 since controller ABI 94)
 from wnn.control_bench.probes import harmonic as H
 from wnn.control_bench.probes import trace_probe as TP
 
 C_XREF, C_YREF = 10, 11
-SINK = 7
 
 
 class GainPhaseTracer:

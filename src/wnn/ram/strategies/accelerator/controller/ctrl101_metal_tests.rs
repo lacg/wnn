@@ -167,7 +167,7 @@ pub(crate) fn assert_track_parity(c: &WnnController, s1: &Stage1Cfg, steps: usiz
 	for (e, (c7, g7)) in cs.chunks(TRACK_SINK).zip(gs.chunks(TRACK_SINK)).enumerate()
 	{
 		assert_eq!((c7[4], c7[6]), (g7[4], g7[6]), "{what} ep {e}: crash flag / window count differ: cpu {c7:?} gpu {g7:?}");
-		for (j, name) in [(0, "Σe3²"), (1, "Σexy²"), (2, "Σexy"), (3, "max e3")]
+		for (j, name) in [(0, "Σe3²"), (1, "Σexy²"), (2, "Σexy"), (3, "max e3"), (7, "Σe3")]
 		{
 			close(g7[j], c7[j], 5e-2, 1e-4, &format!("{what} ep {e} {name}"));
 		}
