@@ -7,7 +7,7 @@ plus (Luiz 11/12/2026 ~19:05 EST "queue C-P100 too") the cicids hosts 7747 / 774
 	CP100 ids_connectivity_prior = rf_importance_train + max_neurons 50 (per cluster, <= 100 total)  -- size claim
 Validated like scripts/ids97_queue_arms.py (KNOWN_PARAMS, graft-phase check on ABI 35, host phases, params == host
 except EXACTLY the declared keys), then POST /api/flows + PATCH queued + the read-only DB checks.
-Refuses to post unless the live worker stack reports ABI 35 (ram_accelerator.ABI_VERSION and wnn.accel.EXPECTED_ABI):
+Refuses to post unless the live worker stack reports ABI >= 35, wheel == facade (ram_accelerator.ABI_VERSION, wnn.accel.EXPECTED_ABI):
 on ABI 34 the key is unknown and the flow would silently run the uniform draw.
 
 	PYTHONPATH=src wnn/bin/python scripts/ids97_queue_prior.py            # dry run
@@ -77,10 +77,13 @@ def validate(b: dict, host: int, keys: dict) -> str:
 
 
 def require_abi35() -> str:
+	"""The live stack must carry the prior: wheel ABI == the facade's EXPECTED_ABI, at or after 35 (deploy-1212 lands
+	worker ABI 36 = 35 + the flag-off WNN-15 b reward refine; on ABI 34 the key is unknown -> silently uniform)."""
 	import ram_accelerator as a
 	import wnn.accel as f
-	if (a.ABI_VERSION, f.EXPECTED_ABI) != (WORKER_ABI, WORKER_ABI):
-		raise SystemExit(f"!! refusing to post: ram_accelerator ABI {a.ABI_VERSION}, wnn.accel EXPECTED_ABI {f.EXPECTED_ABI}")
+	if int(a.ABI_VERSION) != int(f.EXPECTED_ABI) or int(a.ABI_VERSION) < WORKER_ABI:
+		raise SystemExit(f"!! refusing to post: ram_accelerator ABI {a.ABI_VERSION}, wnn.accel EXPECTED_ABI {f.EXPECTED_ABI} "
+		                 f"(need equal and >= {WORKER_ABI})")
 	return f"ABI {a.ABI_VERSION}/{f.EXPECTED_ABI}"
 
 
