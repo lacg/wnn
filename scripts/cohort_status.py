@@ -7,12 +7,12 @@ Usage:
   python3 cohort_status.py --list
 """
 import argparse
-import json
 import sqlite3
 import statistics
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = Path("/Users/lacg/wnn/db/wnn.db")
 HSR_VALUES = [1, 2, 3, 5, 7, 8, 10]
@@ -158,8 +158,7 @@ def main():
     next_hsr_preview = None
     if next_row:
         try:
-            import json
-            params = json.loads(next_row[0])["params"]
+            params = ry.loads(next_row[0])["params"]
             explicit = params.get("wnn_hybrid_speed_ratio")
             if explicit is not None:
                 next_hsr_preview = f"HSR={explicit} (explicit override from config)"

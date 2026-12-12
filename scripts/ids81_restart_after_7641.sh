@@ -27,8 +27,8 @@ for d in ids56c-cicids-ce20-zs-binary-2m-max250-xo_blend_neuron-rate0.25-lattice
 	[ -d checkpoints/$d ] && mv checkpoints/$d $A/ && log "archived checkpoints/$d -> $A/"
 done
 for f in 6433 6438 7535 7549; do
-	r1=$(curl -sk -X POST $API/$f/restart -H 'Content-Type: application/json' -d '{"from_beginning":true}' -w ' http=%{http_code}')
-	r2=$(curl -sk -X PATCH $API/$f -H 'Content-Type: application/json' -d '{"status":"queued"}' -w ' http=%{http_code}')
+	r1=$(curl -sk -X POST $API/$f/restart -H 'Content-Type: application/yaml' -d '{"from_beginning":true}' -w ' http=%{http_code}')
+	r2=$(curl -sk -X PATCH $API/$f -H 'Content-Type: application/yaml' -d '{"status":"queued"}' -w ' http=%{http_code}')
 	log "flow $f restart: ${r1: -8} | queued: ${r2: -8} | status now $(st $f)"
 done
 log "done: 6433 6438 7535 7549 restarted from zero, queued behind 7641"

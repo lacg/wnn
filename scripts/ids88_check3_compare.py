@@ -13,6 +13,7 @@ import json
 import sqlite3
 import sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 OUT = Path("/Users/lacg/wnn/logs/ids/ids88")
@@ -25,7 +26,7 @@ def stored(flow: int) -> dict:
 	rows = con.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'", (flow,)).fetchall()
 	if len(rows) != 1:
 		raise SystemExit(f"flow {flow}: {len(rows)} graft experiments")
-	return json.loads(rows[0][0])["graft"]
+	return ry.loads(rows[0][0])["graft"]
 
 
 def winner(entry: dict) -> dict:

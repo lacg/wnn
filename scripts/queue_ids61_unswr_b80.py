@@ -3,12 +3,13 @@ VAL widening gate passed; docs/ids61_unswr_b80_prereg.md). Per seed r20421-23: c
 override exactly `max_bits` 64 -> 80. Asserts the diff is that one key, every key is in KNOWN_PARAMS, worker ABI 29.
 Created pending -> experiments verified -> PATCH queued (behind IDS60 7577-7581 under FIFO).
 Usage: python scripts/queue_ids61_unswr_b80.py [--dry-run]"""
-import json, sqlite3, sys
+import sqlite3, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_ids56_vote_share_ab as Q  # noqa: E402
 from queue_ids60_unswt_ce20 import diff  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 CONTROLS = {20421: 7567, 20422: 7568, 20423: 7569}
 OVERRIDE = {"max_bits": 80}
@@ -20,7 +21,7 @@ def plan(db):
 	out = []
 	for seed, ctl in CONTROLS.items():
 		name, cfg = db.execute("select name, config_json from flows where id=?", (ctl,)).fetchone()
-		cfg = json.loads(cfg)
+		cfg = ry.loads(cfg)
 		base = cfg["params"]
 		assert name.startswith("IDS58-unswr-") and name.endswith(f"-nb02-b64-encoff-r{seed}") and base["seed"] == seed
 		assert base["ids_split"] == "random_3way" and base["ids_k_folds"] == 5 and base["ids_kfold_per_gen"] == 5
@@ -30,7 +31,7 @@ def plan(db):
 		assert sorted(d) == ["max_bits"], d
 		Q.check(name, new)
 		desc = (f"IDS61 (prereg docs/ids61_unswr_b80_prereg.md): max_bits 80 on unswr config C; clone of {ctl} (r{seed}) "
-			f"with only {json.dumps(d)}. Worker ABI {WORKER_ABI}.")
+			f"with only {ry.dumps_line(d)}. Worker ABI {WORKER_ABI}.")
 		out.append((f"{PREFIX}-r{seed}", cfg["template"], new, desc))
 	return out
 

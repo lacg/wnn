@@ -27,13 +27,15 @@ Usage:
     python scripts/queue_abi13_qsr_reruns.py --arms IDSXD-unswr-qsr,SP100-unswr-qsr,\
 SP-unswt-ablqsr,SP-unswr-ablqsr,SP-cicids-ablqsr,SP-ciciot-ablqsr --expect 94 [--dry-run]
 """
-import json
 import sqlite3
 import sys
 import time
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.yaml_sql import YamlSql
 
 urllib3.disable_warnings()
 
@@ -50,7 +52,7 @@ FLIP_RETRIES = 3
 
 
 def ro():
-	return sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+	return YamlSql.register(sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True))
 
 
 def arg(flag: str, default=None):
@@ -65,7 +67,7 @@ def qsr_sources(con, arm: str) -> list:
 	rows = con.execute(
 		"""SELECT id, name, config_json FROM flows
 		   WHERE name LIKE ? AND status = 'completed'
-		     AND json_extract(config_json, '$.params.memory_mode') = 'QSR'
+		     AND yaml_extract(config_json, '$.params.memory_mode') = 'QSR'
 		   ORDER BY id""", (f"{arm}%",)).fetchall()
 	return [(fid, name, cfg) for fid, name, cfg in rows]
 
@@ -95,7 +97,7 @@ def post_with_retry(url: str, body: dict):
 	last = None
 	for _ in range(FLIP_RETRIES):
 		try:
-			return requests.post(url, json=body, verify=False, timeout=POST_TIMEOUT)
+			return requests.post(url, data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=POST_TIMEOUT)
 		except requests.exceptions.RequestException as e:
 			last = e
 			time.sleep(5)
@@ -127,7 +129,7 @@ def verify(created: list) -> int:
 	for fid, name, src_params in created:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		got = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?",
+		got = ry.loads(con.execute("SELECT config_json FROM flows WHERE id=?",
 		                             (fid,)).fetchone()[0])["params"]
 		if ne != 2 or st != "queued" or got != src_params:
 			drift = {k: (src_params.get(k), got.get(k))
@@ -163,7 +165,7 @@ def main() -> int:
 	created = []
 	for _, (fid, name, cfg_json) in targets:
 		target_name = name + SUFFIX
-		cfg = json.loads(cfg_json)
+		cfg = ry.loads(cfg_json)
 		params = dict(cfg["params"])                    # byte-identical: nothing changes
 		body = {
 			"name": target_name,
@@ -175,8 +177,8 @@ def main() -> int:
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {target_name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], target_name, params))
-		print(f"  + {r.json()['id']:>5}  {target_name}")
+		created.append((DashboardYaml.decode(r.content)["id"], target_name, params))
+		print(f"  + {DashboardYaml.decode(r.content)['id']:>5}  {target_name}")
 		time.sleep(0.2)
 
 	print(f"\nflipping {len(created)} pending -> queued...")

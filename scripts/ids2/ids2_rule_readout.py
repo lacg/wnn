@@ -10,6 +10,7 @@ Usage: python3 ids2_rule_readout.py [--label "EARLY LOOK 91/94 - not the decisio
 import argparse, json, math, re, sqlite3, statistics as st
 from collections import defaultdict
 from datetime import datetime
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 RULE = "/Users/lacg/wnn/experiments/ids2_unswr_rule.json"
@@ -77,7 +78,7 @@ def flow_cells(c, fid, excl=(set(), set())):
 	for vid, ph, gt, tm in c.execute(q, (fid,)):
 		if ph not in PHASE_ABBR or gt not in GTYPES or not tm or vid in drop_all:
 			continue
-		d = json.loads(tm)
+		d = ry.loads(tm)
 		for m in MODES:
 			if m == "empirical_cumulative" and vid in drop_ec:
 				continue
@@ -327,7 +328,7 @@ def main():
 				tm = c.execute("""select v.threshold_metadata from test_summaries v join experiments e on e.id=v.experiment_id
 					where v.flow_id=? and v.test_point='final' and e.phase_type='ga_neurons' and v.genome_type=?""", (r["fid"], g)).fetchone()
 				if tm and tm[0]:
-					x = json.loads(tm[0]).get("val_cal") or {}
+					x = ry.loads(tm[0]).get("val_cal") or {}
 					for k2 in ("f1", "fpr", "acc"):
 						if x.get(k2) is not None:
 							acc[g][k2].append(100 * x[k2])

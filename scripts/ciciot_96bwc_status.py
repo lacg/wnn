@@ -4,9 +4,10 @@
 Fill-rate + running best F1/FPR (across ALL genomes × ALL 7 thresholds) vs the
 paper's CICIOT Pareto targets. Read-only DB (live file). No args.
 """
-import sqlite3, re, json
+import sqlite3, re
 from datetime import datetime, timezone
 from collections import Counter
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 PREFIX = "XDS-ciciot-subsample-96b-Wc-C35-250n100b-OI-r"
@@ -50,7 +51,7 @@ def main():
 		WHERE f.name LIKE ? AND f.status='completed'""", (PREFIX + "%",)).fetchall()
 	for r in rows:
 		seed = re.search(r"-r(\d+)$", r["name"]).group(1)
-		try: tm = json.loads(r["threshold_metadata"])
+		try: tm = ry.loads(r["threshold_metadata"])
 		except Exception: continue
 		for mode, md in tm.items():
 			if not isinstance(md, dict) or md.get("f1") is None: continue

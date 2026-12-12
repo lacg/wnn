@@ -8,6 +8,7 @@
 
 set -e
 DB="/Users/lacg/wnn/db/wnn.db"
+YSQL="python3 -m wnn.dashboard_api.yaml_sql"  # WNN-13: config_json etc. are YAML; sqlite3 json_extract/json_set cannot read them
 LOG="/Users/lacg/wnn/logs/watcher_fitthresh.log"
 WNN_DIR="/Users/lacg/wnn"
 
@@ -18,7 +19,7 @@ log "Sleeping 4 hours..."
 sleep 14400
 
 while true; do
-	remaining=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'FITTHRESH%' AND status IN ('queued', 'running')")
+	remaining=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'FITTHRESH%' AND status IN ('queued', 'running')")
 	log "FITTHRESH remaining: $remaining"
 
 	if [ "$remaining" -eq 0 ]; then
@@ -27,7 +28,7 @@ while true; do
 	elif [ "$remaining" -le 2 ]; then
 		log "Last $remaining flow(s) — switching to 3min polling"
 		while true; do
-			last=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'FITTHRESH%' AND status IN ('queued', 'running')")
+			last=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'FITTHRESH%' AND status IN ('queued', 'running')")
 			if [ "$last" -eq 0 ]; then
 				log "All done!"
 				break 2
@@ -41,7 +42,7 @@ done
 # === Analyze results ===
 log "=== Analyzing FITTHRESH results ==="
 
-sqlite3 -header "$DB" "
+$YSQL -header "$DB" "
 SELECT
   CASE
     WHEN f.name LIKE '%baseline%' THEN 'baseline'
@@ -49,10 +50,10 @@ SELECT
     WHEN f.name LIKE '%balanced%' THEN 'balanced'
     WHEN f.name LIKE '%f1heavy%' THEN 'f1heavy'
   END as config,
-  json_extract(f.config_json, '\$.params.fitness_weight_ce') as w_ce,
-  json_extract(f.config_json, '\$.params.fitness_weight_f1') as w_f1,
-  json_extract(f.config_json, '\$.params.fitness_weight_fpr') as w_fpr,
-  json_extract(f.config_json, '\$.params.fitness_weight_acc') as w_acc,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_ce') as w_ce,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_f1') as w_f1,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_fpr') as w_fpr,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_acc') as w_acc,
   COUNT(DISTINCT f.id) as runs,
   ROUND(AVG(vs.f1_macro) * 100, 2) as avg_f1,
   ROUND(AVG(vs.fpr) * 100, 2) as avg_fpr,
@@ -69,12 +70,12 @@ ORDER BY avg_f1 DESC
 " | tee -a "$LOG"
 
 # Pick winner: best avg F1 with FPR < 15%
-winner_row=$(sqlite3 "$DB" "
+winner_row=$($YSQL "$DB" "
 SELECT
-  json_extract(f.config_json, '\$.params.fitness_weight_ce') as w_ce,
-  json_extract(f.config_json, '\$.params.fitness_weight_f1') as w_f1,
-  json_extract(f.config_json, '\$.params.fitness_weight_fpr') as w_fpr,
-  json_extract(f.config_json, '\$.params.fitness_weight_acc') as w_acc,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_ce') as w_ce,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_f1') as w_f1,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_fpr') as w_fpr,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_acc') as w_acc,
   ROUND(AVG(vs.f1_macro) * 100, 2) as avg_f1,
   ROUND(AVG(vs.fpr) * 100, 2) as avg_fpr
 FROM test_summaries vs
@@ -102,8 +103,8 @@ log "Winner: CE=$win_ce F1=$win_f1 FPR=$win_fpr Acc=$win_acc (avg F1=$avg_f1% FP
 # === Update PUB50 flows ===
 log "=== Updating PUB50 flows ==="
 
-sqlite3 "$DB" "
-UPDATE flows SET config_json = json_set(config_json,
+$YSQL "$DB" "
+UPDATE flows SET config_json = yaml_set(config_json,
   '\$.params.fitness_weight_ce', CAST($win_ce AS REAL),
   '\$.params.fitness_weight_f1', CAST($win_f1 AS REAL),
   '\$.params.fitness_weight_fpr', CAST($win_fpr AS REAL),
@@ -111,7 +112,7 @@ UPDATE flows SET config_json = json_set(config_json,
 )
 WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending';
 "
-updated=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending'")
+updated=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending'")
 log "Updated $updated PUB50 flows with winning weights"
 
 # === Restart worker ===
@@ -120,7 +121,7 @@ kill -9 \$(pgrep -f "wnn.ram.experiments.worker") 2>/dev/null || true
 sleep 2
 
 # Reset any orphaned flows
-sqlite3 "$DB" "
+$YSQL "$DB" "
 UPDATE experiments SET status = 'pending', current_iteration = 0, started_at = NULL, ended_at = NULL, pid = NULL
 WHERE flow_id IN (SELECT id FROM flows WHERE status = 'running') AND status = 'running';
 UPDATE flows SET status = 'queued', pid = NULL, last_heartbeat = NULL, status_message = NULL, started_at = NULL
@@ -134,8 +135,8 @@ PYTHONUNBUFFERED=1 nohup python -u -B -m wnn.ram.experiments.worker --no-ssl-ver
 log "Worker restarted (PID: \$!)"
 
 # Queue PUB50
-sqlite3 "$DB" "UPDATE flows SET status = 'queued' WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending';"
-queued=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'queued'")
+$YSQL "$DB" "UPDATE flows SET status = 'queued' WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending';"
+queued=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'queued'")
 log "Queued $queued PUB50 flows"
 
 log "=== FITTHRESH Watcher complete ==="

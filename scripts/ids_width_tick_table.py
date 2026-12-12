@@ -5,10 +5,10 @@ Cell = the flow's LAST GA phase (ga_neurons, or ga_connections for IDS-78), best
 Classical rows on top = Luiz's target rows (same random_3way TEST): untuned RF/XGB defaults, VAL-calibrated threshold,
 mean±SD over 5 seeds r20419-23, from docs/baselines/unsw_3way/bl_random_3way_{thermo64,raw}.jsonl. Classical source story = Plane IDS-10 (rs=42 single fit + this 5-seed update, 18/11).
 """
-import json
 import sqlite3
 import sys
 from datetime import datetime, timezone
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 SEEDS = (20421, 20422, 20423, 20424, 20425, 20426, 20427, 20428, 20429, 20430)
@@ -59,10 +59,10 @@ def result(db, flow_id: int, arm: str = "") -> dict | None:
 		(flow_id, *phases)).fetchone()
 	if not row:
 		return None
-	m = json.loads(row[0])["margin_val_cal"]
+	m = ry.loads(row[0])["margin_val_cal"]
 	tiers = db.execute("select g.tiers_json from genomes g join experiments e on e.id=g.experiment_id "
 		"where e.flow_id=? and g.genome_hash=?", (flow_id, row[2])).fetchone()
-	bits = json.loads(tiers[0])["bits_per_neuron"] if tiers else []
+	bits = ry.loads(tiers[0])["bits_per_neuron"] if tiers else []
 	# 29/11: a winner whose /api/best-genomes upload failed (HTTP 413, E500) has no genome row: neurons fall back to
 	# test_summaries.logical_neurons; bits stay unknown ("?") rather than a fake 0.
 	return {"f1": m["macro_f1"] * 100, "fpr": m["fpr"] * 100, "acc": m["acc"] * 100, "cells": row[1],

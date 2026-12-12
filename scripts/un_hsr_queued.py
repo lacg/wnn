@@ -10,7 +10,9 @@ Usage:
     python3 scripts/un_hsr_queued.py            # preview
     python3 scripts/un_hsr_queued.py apply      # apply
 """
-import json, re, sys, urllib.request, ssl
+import re, sys, urllib.request, ssl
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 ctx = ssl.create_default_context()
 ctx.check_hostname = False
@@ -20,14 +22,14 @@ API = "https://localhost:3000"
 
 def fetch(p):
 	with urllib.request.urlopen(f"{API}{p}", context=ctx) as r:
-		return json.loads(r.read())
+		return ry.loads(r.read())
 
 
 def patch(p, b):
-	req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
-		method="PATCH", headers={"Content-Type": "application/json"})
+	req = urllib.request.Request(f"{API}{p}", data=DashboardYaml.encode(b),
+		method="PATCH", headers=DashboardYaml.HEADERS)
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.loads(r.read())
+		return ry.loads(r.read())
 
 
 def main():
@@ -47,7 +49,7 @@ def main():
 		old_name = f["name"]
 		# Strip the -HSR{X} segment from the name
 		new_name = re.sub(r"-OI-HSR\d+-r", "-OI-r", old_name)
-		cfg = json.loads(json.dumps(f["config"]))
+		cfg = ry.loads(ry.dumps(f["config"]))
 		old_hsr = cfg["params"].pop("wnn_hybrid_speed_ratio", None)
 		old_desc = f.get("description", "")
 		new_desc = f"OI 250n×100b (post-HSR-experiment). HSR now picked by worker's predict_hsr() function. Seed={cfg['params'].get('seed')}."

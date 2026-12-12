@@ -74,18 +74,20 @@ source wnn/bin/activate 2>/dev/null
 
 python3 - <<'PYEOF' > "$REPORT"
 import sqlite3
-import json
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.yaml_sql import YamlSql
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 import re
 import statistics
 from collections import defaultdict
 
-conn = sqlite3.connect("db/wnn.db")
+conn = YamlSql.register(sqlite3.connect("db/wnn.db"))
 cur = conn.cursor()
 
 # Pull thermometer sweep results
 cur.execute("""
     SELECT vs.flow_id, f.name, vs.threshold_metadata,
-           json_extract(f.config_json, '$.params.ids_n_bits') as thermo_bits,
+           yaml_extract(f.config_json, '$.params.ids_n_bits') as thermo_bits,
            g.total_neurons, g.tiers_json
     FROM test_summaries vs
     JOIN experiments e ON vs.experiment_id = e.id
@@ -101,7 +103,7 @@ thermo_rows = cur.fetchall()
 # Also pull yesterday's 8-bit baselines for the same architectures (flows 1185, 1188)
 cur.execute("""
     SELECT vs.flow_id, f.name, vs.threshold_metadata,
-           json_extract(f.config_json, '$.params.ids_n_bits') as thermo_bits,
+           yaml_extract(f.config_json, '$.params.ids_n_bits') as thermo_bits,
            g.total_neurons, g.tiers_json
     FROM test_summaries vs
     JOIN experiments e ON vs.experiment_id = e.id
@@ -116,9 +118,9 @@ baseline_rows = cur.fetchall()
 def parse_bits(tiers):
     if not tiers:
         return None
-    if tiers.startswith("["):
+    if DashboardYaml.decode_list(tiers):
         try:
-            return json.loads(tiers)[0].get("bits")
+            return DashboardYaml.decode_list(tiers)[0].get("bits")
         except Exception:
             return None
     m = re.search(r"bits=\[(\d+)-(\d+)\]", tiers)
@@ -131,7 +133,7 @@ def add_row(row):
     fid, fname, meta_str, thermo_bits, n, tiers = row
     if not meta_str:
         return
-    meta = json.loads(meta_str)
+    meta = ry.loads(meta_str)
     bits = parse_bits(tiers)
     if bits is None or thermo_bits is None:
         return

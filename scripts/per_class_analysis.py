@@ -32,6 +32,7 @@ from pathlib import Path
 from collections import Counter
 
 import numpy as np
+from wnn.io import research_yaml as ry
 
 DB_PATH = Path(__file__).resolve().parents[1] / "db" / "wnn.db"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "wnn"))
@@ -48,7 +49,7 @@ def get_flow_config(flow_id: int) -> dict:
 	if not row:
 		raise ValueError(f"Flow {flow_id} not found in DB")
 	name, cfg_json = row
-	cfg = json.loads(cfg_json)
+	cfg = ry.loads(cfg_json)
 	return {"name": name, **cfg["params"]}
 
 

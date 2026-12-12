@@ -17,13 +17,14 @@ budget is equal, and any read of this cohort must say so.
 
 Old flows are LEFT IN PLACE, never deleted.
 """
-import json
 import sqlite3
 import sys
 import time
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings()
 
@@ -68,7 +69,7 @@ def post_with_retry(url, body):
 	last = None
 	for _ in range(3):
 		try:
-			return requests.post(url, json=body, verify=False, timeout=60)
+			return requests.post(url, data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=60)
 		except requests.exceptions.RequestException as e:
 			last = e
 			time.sleep(5)
@@ -89,7 +90,7 @@ def main() -> int:
 	print(f"re-running {len(sources)} MCSD flows under the automatic per-task CE anchor")
 	if "--dry-run" in sys.argv:
 		for n, cj in sources:
-			p = json.loads(cj)["params"]
+			p = ry.loads(cj)["params"]
 			a = p["ids_classification"]
 			print(f"  would re-run {n} -> {n}{SUFFIX}  (seed {p['seed']}, arm {a}, "
 			      f"{len(experiments_for(a))} phases, anchor AUTO)")
@@ -98,7 +99,7 @@ def main() -> int:
 
 	created = []
 	for sname, cj in sources:
-		cfg = json.loads(cj)
+		cfg = ry.loads(cj)
 		p = dict(cfg["params"])
 		arm = p.get("ids_classification")
 		# The anchor is derived automatically now; carrying the retired param
@@ -122,8 +123,8 @@ def main() -> int:
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], name))
-		print(f"  + {r.json()['id']:>5}  {name}")
+		created.append((DashboardYaml.decode(r.content)["id"], name))
+		print(f"  + {DashboardYaml.decode(r.content)['id']:>5}  {name}")
 		time.sleep(0.2)
 
 	print(f"flipping {len(created)} pending -> queued...")
@@ -139,7 +140,7 @@ def main() -> int:
 	for fid, name in created:
 		st, = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()
 		ne, = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = ry.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
 		# `running` is a PASS: an idle worker admits the first flow the instant it
 		# is queued, and the -v2 attempt reported that as a verification failure.
 		expected = len(experiments_for(q.get("ids_classification")))

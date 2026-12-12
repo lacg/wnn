@@ -10,6 +10,7 @@ import json
 import sqlite3
 import statistics as st
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 BL = Path(__file__).resolve().parent.parent / "logs" / "ids" / "ids95_baselines"
@@ -57,7 +58,7 @@ def host_cells(db, pattern: str, experiment: str = "GA Neurons") -> tuple:
 		(fid, experiment)).fetchone()
 	if not meta:
 		return f"{fid} {status}", {}, None
-	d = json.loads(meta[0])
+	d = ry.loads(meta[0])
 	size = (meta[1], meta[2]) if meta[1] is not None else None
 	return f"{fid} done", {m: (d[m]["f1"] * 100, d[m]["fpr"] * 100) for m in MODES if m in d}, size
 

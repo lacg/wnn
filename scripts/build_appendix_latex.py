@@ -36,12 +36,12 @@ Then in main.tex, replace the 5 hand-written tables with:
 from __future__ import annotations
 
 import argparse
-import json
 import sqlite3
 import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = Path("/Users/lacg/wnn/db/wnn.db")
 
@@ -148,7 +148,7 @@ def main():
 			continue
 		phase = "GS" if r["phase_type"] == "grid_search" else "GA"
 		seen_flows[gt][phase].add(r["flow_id"])
-		tm = json.loads(r["threshold_metadata"])
+		tm = ry.loads(r["threshold_metadata"])
 		for key, _label in MODES:
 			md = tm.get(key, {})
 			if not isinstance(md, dict) or md.get("f1") is None:
@@ -182,7 +182,7 @@ def main():
 		phase = "GS" if r["phase_type"] == "grid_search" else "GA"
 		arch[gt][phase]["n"].append(r["total_neurons"])
 		try:
-			tiers = json.loads(r["tiers_json"])
+			tiers = ry.loads(r["tiers_json"])
 			bpn = tiers.get("bits_per_neuron", [])
 			if bpn:
 				arch[gt][phase]["b"].append(statistics.mean(bpn))

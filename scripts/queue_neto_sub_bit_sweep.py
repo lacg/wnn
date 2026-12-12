@@ -20,13 +20,14 @@ finishes naturally; right after, the worker pulls 64b r1 (highest id).
 Per CLAUDE.md Rule 2: dashboard POST /api/flows (never direct SQL).
 """
 
-import json
 import sqlite3
 import sys
 from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -45,7 +46,7 @@ if not row:
 	print("ERROR: r112 (id=1801) not found in DB — cannot clone params.")
 	sys.exit(1)
 
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(ry.loads(row[0])["params"])
 
 experiments = [
 	{
@@ -83,10 +84,10 @@ for n_bits in BIT_SEQUENCE:
 		}
 		print(f"Creating: {name}...")
 		resp = requests.post(
-			f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30,
+			f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30,
 		)
 		if resp.status_code in (200, 201):
-			flow = resp.json()
+			flow = DashboardYaml.decode(resp.content)
 			fid = flow.get("id") if isinstance(flow, dict) else None
 			created.append((fid, n_bits, seed, name))
 			print(f"  ✓ id={fid}")
@@ -102,7 +103,7 @@ print("Flipping to status='queued' so the worker picks them up...")
 for fid, n_bits, seed, name in created:
 	resp = requests.post(
 		f"{DASHBOARD}/api/flows/{fid}/restart",
-		json={}, verify=False, timeout=15,
+		data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15,
 	)
 	if resp.status_code in (200, 201):
 		print(f"  ✓ id={fid} ({n_bits}b r{seed}) → queued")

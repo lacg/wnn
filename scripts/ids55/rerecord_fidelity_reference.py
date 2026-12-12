@@ -24,6 +24,7 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "ids2"))
@@ -55,7 +56,7 @@ def recorded_row() -> dict:
 		FROM test_summaries vs JOIN experiments e ON e.id = vs.experiment_id AND e.phase_type = ?
 		WHERE vs.flow_id = ? AND vs.test_point = 'final' AND vs.genome_type = ?
 		ORDER BY vs.id DESC LIMIT 1""", (PHASE, FLOW, GENOME_TYPE)).fetchone()
-	return dict(experiment_id=row[0], genome_hash=row[1], worker_abi=row[2], threshold_metadata=json.loads(row[3]))
+	return dict(experiment_id=row[0], genome_hash=row[1], worker_abi=row[2], threshold_metadata=ry.loads(row[3]))
 
 
 def rescore(old: dict, url: str) -> dict:
@@ -96,7 +97,7 @@ def main() -> int:
 		why=("rate 0.25: worker ABI 25 (IDS-50) keys the training-sample mask on neuron identity, not "
 		     "flat position, so the ABI-16 DB row is not reproducible by design; the DB row is untouched"),
 		ce=row["ce"], accuracy=row["accuracy"], f1_macro=row["f1_macro"], fpr=row["fpr"],
-		threshold_metadata=json.loads(row["threshold_metadata"]),
+		threshold_metadata=ry.loads(row["threshold_metadata"]),
 	)
 	Path(a.out).write_text(json.dumps(fixture, indent="\t") + "\n")
 	print(f"wrote {a.out} (worker_abi {fixture['worker_abi']}, {len(fixture['threshold_metadata'])} modes)")

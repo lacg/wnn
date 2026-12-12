@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_graft_dry_run import CHECKPOINTS, DB_URI, ReadOnlyDashboard, production_env, report, train_only  # noqa: E402
 from ids87_graft_dry_run import calculator_config  # noqa: E402
 from ids89_queue_t_graft_flows import ARMS, PAIRS, arm_body, flow_row  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 
 def params_for(seed: int, arm: str) -> dict:
@@ -35,7 +36,7 @@ def params_for(seed: int, arm: str) -> dict:
 def compare(provenance: dict, pair: int) -> bool:
 	"""Picks, whole candidate tables (float equality) and refit pool hashes vs the stored GW flow."""
 	with sqlite3.connect(DB_URI, uri=True) as c:
-		stored = json.loads(c.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'",
+		stored = ry.loads(c.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'",
 			(pair,)).fetchone()[0])["graft"]
 	ok = True
 	for t, src in stored["sources"].items():

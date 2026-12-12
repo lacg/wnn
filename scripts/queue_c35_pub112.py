@@ -17,7 +17,6 @@ Master RNG state pinned to master_seed=20260508 (today's date YYYYMMDD).
 Per CLAUDE.md Rule 2: dashboard POST /api/flows.
 """
 
-import json
 import random
 import sqlite3
 import sys
@@ -26,6 +25,8 @@ from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -58,14 +59,14 @@ def main():
 	if not row:
 		print("ERROR: r1812 base config not found.")
 		sys.exit(1)
-	base_params = dict(json.loads(row[0])["params"])
+	base_params = dict(ry.loads(row[0])["params"])
 
 	# Step 1: pause CE10 r209/r210/r211
 	print("=" * 60)
 	print("STEP 1: Pause CE10 r209/r210/r211 (free worker for C35)")
 	print("=" * 60)
 	for fid in [2033, 2035, 2037]:
-		r = requests.patch(f"{DASHBOARD}/api/flows/{fid}", json={"status": "pending"}, verify=False, timeout=15)
+		r = requests.patch(f"{DASHBOARD}/api/flows/{fid}", data=DashboardYaml.encode({"status": "pending"}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 		row = con.execute("SELECT name FROM flows WHERE id = ?", (fid,)).fetchone()
 		print(f"  PATCH {fid} ({row[0] if row else '?'}) → {r.status_code}")
 		time.sleep(0.4)
@@ -76,7 +77,7 @@ def main():
 	print("STEP 2: Resume C35 r213/r214 (paused → queued)")
 	print("=" * 60)
 	for fid in [2040, 2041]:
-		r = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		r = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 		print(f"  POST {fid}/restart → {r.status_code}")
 		time.sleep(0.4)
 
@@ -106,9 +107,9 @@ def main():
 			"experiments": experiments,
 		}
 		try:
-			resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+			resp = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 			if resp.status_code in (200, 201):
-				fid = resp.json()["id"]
+				fid = DashboardYaml.decode(resp.content)["id"]
 				created.append((fid, seed, name))
 				if (i + 1) % 10 == 0:
 					print(f"  ...{i+1}/{N_NEW_FLOWS} created (latest id={fid}, seed={seed})")
@@ -124,7 +125,7 @@ def main():
 	print()
 	print(f"Flipping {len(created)} pending → queued...")
 	for j, (fid, seed, name) in enumerate(created):
-		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 		time.sleep(0.2)
 		if (j + 1) % 20 == 0:
 			print(f"  ...{j+1}/{len(created)} queued")

@@ -11,10 +11,10 @@ singled out: every subset of a size counts equally (SD = sample SD over the subs
 
 from __future__ import annotations
 
-import json
 import sqlite3
 import statistics
 import sys
+from wnn.io import research_yaml as ry
 
 DB = "file:/Users/lacg/wnn/db/wnn.db?mode=ro"
 METRICS = (("F1", "macro_f1"), ("FPR", "benign_fpr"), ("acc", "acc"))
@@ -25,7 +25,7 @@ def subset_rows(db, flow_id: int) -> list[dict]:
 		"and test_point='final' and genome_type like 'ens\\_m%' escape '\\'", (flow_id,)).fetchall()
 	out = []
 	for meta_json, cells in rows:
-		meta = json.loads(meta_json)
+		meta = ry.loads(meta_json)
 		out.append({"m": meta["ensemble"]["size_m"], "cells": cells, "test": meta["margin_val_cal"],
 			"val": meta["val_partition"]["margin_val_cal"]})
 	return out

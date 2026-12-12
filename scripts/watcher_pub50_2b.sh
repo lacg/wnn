@@ -19,6 +19,7 @@ set -e
 
 cd "$(dirname "$0")/.."
 DB="db/wnn.db"
+YSQL="python3 -m wnn.dashboard_api.yaml_sql"  # WNN-13: config_json etc. are YAML; sqlite3 json_extract/json_set cannot read them
 REPORT="logs/pub50_2b_verdict.md"
 LOG="/tmp/watcher_pub50_2b.log"
 BATCH_TAG="PUB50-2b-ciciot-random"
@@ -55,8 +56,8 @@ sleep "${INITIAL_SLEEP}"
 log "Waking up — checking if we're on the last flow yet..."
 
 while true; do
-	done=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE '%${BATCH_TAG}%' AND status IN ('completed','failed','cancelled');")
-	last_flow_status=$(sqlite3 "$DB" "SELECT status FROM flows WHERE id=${LAST_FLOW_ID};")
+	done=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE '%${BATCH_TAG}%' AND status IN ('completed','failed','cancelled');")
+	last_flow_status=$($YSQL "$DB" "SELECT status FROM flows WHERE id=${LAST_FLOW_ID};")
 
 	log "  ${done}/${EXPECTED} terminal, last flow (${LAST_FLOW_ID}) status: ${last_flow_status}"
 
@@ -77,9 +78,9 @@ done
 # Phase 3: 60s polling until all terminal
 last_done=-1
 while true; do
-	done=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE '%${BATCH_TAG}%' AND status IN ('completed','failed','cancelled');")
+	done=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE '%${BATCH_TAG}%' AND status IN ('completed','failed','cancelled');")
 	if [ "$done" != "$last_done" ]; then
-		running=$(sqlite3 "$DB" "SELECT name FROM flows WHERE name LIKE '%${BATCH_TAG}%' AND status='running' LIMIT 1;" || true)
+		running=$($YSQL "$DB" "SELECT name FROM flows WHERE name LIKE '%${BATCH_TAG}%' AND status='running' LIMIT 1;" || true)
 		if [ -n "$running" ]; then
 			log "  Progress: ${done}/${EXPECTED} done, running: ${running}"
 		else
@@ -102,20 +103,22 @@ source wnn/bin/activate 2>/dev/null
 
 python3 - <<'PYEOF' > "$REPORT"
 import sqlite3
-import json
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.yaml_sql import YamlSql
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 import re
 import statistics
 from collections import defaultdict
 
-conn = sqlite3.connect("db/wnn.db")
+conn = YamlSql.register(sqlite3.connect("db/wnn.db"))
 cur = conn.cursor()
 
 BATCH_TAG = "PUB50-2b-ciciot-random"
 
 def parse_bits(tiers):
     if not tiers: return None
-    if tiers.startswith("["):
-        try: return json.loads(tiers)[0].get("bits")
+    if DashboardYaml.decode_list(tiers):
+        try: return DashboardYaml.decode_list(tiers)[0].get("bits")
         except Exception: return None
     m = re.search(r"bits=\[(\d+)-(\d+)\]", tiers)
     return int(m.group(2)) if m else None
@@ -134,7 +137,7 @@ def pull_phase(phase_name):
     out = []
     for meta_str, n, tiers, fname in cur.fetchall():
         if not meta_str: continue
-        meta = json.loads(meta_str)
+        meta = ry.loads(meta_str)
         tc = meta.get("train_cal", {})
         f05 = meta.get("fixed_05", {})
         if not tc: continue
@@ -164,7 +167,7 @@ cur.execute("""
 baseline_8b = []
 for meta_str, n in cur.fetchall():
     if not meta_str: continue
-    meta = json.loads(meta_str)
+    meta = ry.loads(meta_str)
     tc = meta.get("train_cal", {})
     if tc:
         baseline_8b.append({
@@ -312,7 +315,7 @@ if grep -q "2-BIT LIFT CONFIRMED" "$REPORT"; then
 		--count 102 \
 		--start-seed 11 \
 		--queue 2>&1 | tee -a "$LOG"; then
-		created=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE '%${BATCH_TAG}%' AND json_extract(config_json, '\$.params.seed') BETWEEN 11 AND 112;")
+		created=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE '%${BATCH_TAG}%' AND yaml_extract(config_json, '\$.params.seed') BETWEEN 11 AND 112;")
 		log "Auto-ratchet complete: ${created} additional flows queued (seeds 11-112)."
 		log "The full 112-run PUB50-2b batch is now in flight."
 
@@ -322,15 +325,15 @@ if grep -q "2-BIT LIFT CONFIRMED" "$REPORT"; then
 		# Using 'paused' status so they can be unpaused later if desired
 		# — this is reversible, unlike cancellation.
 		log "Suspending remaining 8b PUB50 flows (queued only — completed runs preserved)..."
-		before=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot-random-%' AND status IN ('queued','running');")
-		sqlite3 "$DB" "
+		before=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot-random-%' AND status IN ('queued','running');")
+		$YSQL "$DB" "
 			UPDATE flows
 			SET status='paused',
 			    status_message='Paused: PUB50-2b 10-run validation CONFIRMED the 2-bit lift on 2026-04-08. 102 follow-up 2b flows queued as higher priority. Completed 8b runs preserved for tab:ciot-phase. To resume, UPDATE status back to queued.'
 			WHERE name LIKE 'PUB50-ciciot-random-%'
 			  AND status IN ('queued','running');
 		"
-		after=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot-random-%' AND status IN ('queued','running');")
+		after=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot-random-%' AND status IN ('queued','running');")
 		suspended=$((before - after))
 		log "Suspended ${suspended} remaining 8b PUB50 flows (freed ~$((suspended * 78 / 60)) hours; reversible via UPDATE status='queued')."
 

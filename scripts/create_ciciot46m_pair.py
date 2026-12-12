@@ -26,12 +26,14 @@ Flows are created via POST /api/flows and then PATCHed to `queued` — POST leav
 them `pending`, which the worker never polls (worker.py list_flows(status=
 "queued")), so a created-but-unqueued cohort looks perfect and does nothing.
 """
-import json
 import sqlite3
 import sys
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.yaml_sql import YamlSql
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -48,8 +50,8 @@ EXPERIMENTS = [
 
 
 def main():
-	db = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
-	cfg = json.loads(db.execute("select config_json from flows where id=?",
+	db = YamlSql.register(sqlite3.connect(f"file:{DB}?mode=ro", uri=True))
+	cfg = ry.loads(db.execute("select config_json from flows where id=?",
 	                            (REFERENCE_FLOW,)).fetchone()[0])
 	assert cfg["params"]["ids_dataset"] == "ciciot2023_neto_subsample", "reference moved"
 
@@ -73,22 +75,22 @@ def main():
 			"config": {**cfg, "params": params},
 			"experiments": EXPERIMENTS,
 		}
-		r = requests.post(API, json=body, verify=False, timeout=30)
+		r = requests.post(API, data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 		if r.status_code not in (200, 201):
 			sys.exit(f"FAILED {name}: {r.status_code} {r.text[:200]}")
-		fid = (r.json() or {}).get("id")
+		fid = (DashboardYaml.decode(r.content) or {}).get("id")
 		if fid is None:
 			sys.exit(f"{name}: created but no id returned — cannot queue")
-		q = requests.patch(f"{API}/{fid}", json={"status": "queued"}, verify=False, timeout=30)
+		q = requests.patch(f"{API}/{fid}", data=DashboardYaml.encode({"status": "queued"}), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 		if q.status_code != 200:
 			sys.exit(f"{name}: created but QUEUE failed {q.status_code}")
 		created += 1
 		print(f"  created + queued {name} (id {fid})")
 
-	db2 = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+	db2 = YamlSql.register(sqlite3.connect(f"file:{DB}?mode=ro", uri=True))
 	rows = db2.execute(
-		"select id, name, status, json_extract(config_json,'$.params.ids_dataset'), "
-		"json_extract(config_json,'$.params.ids_encoded_storage'), "
+		"select id, name, status, yaml_extract(config_json,'$.params.ids_dataset'), "
+		"yaml_extract(config_json,'$.params.ids_encoded_storage'), "
 		"(select count(*) from experiments e where e.flow_id=f.id) "
 		"from flows f where f.name like 'SP100-ciciot46m-%' order by id").fetchall()
 	print(f"\ncreated {created}; verify:")

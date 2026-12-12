@@ -25,13 +25,15 @@ Usage:
   create_sp100_cohorts.py               # create + verify (idempotent by name)
 """
 import argparse
-import json
 import random
 import sqlite3
 import sys
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.yaml_sql import YamlSql
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -62,7 +64,7 @@ def registry_seeds(db, ref_id):
 	prefix = db.execute("select name from flows where id=?", (ref_id,)).fetchone()[0]
 	prefix = prefix.rsplit("-r", 1)[0]            # SP-unswt-bin-16bWb-n30
 	rows = db.execute(
-		"select json_extract(config_json,'$.params.seed') from flows "
+		"select yaml_extract(config_json,'$.params.seed') from flows "
 		"where id between 4404 and 4452 and name like ? || '-r%' order by 1",
 		(prefix,)).fetchall()
 	seeds = [int(r[0]) for r in rows]
@@ -89,7 +91,7 @@ def build_flows(db):
 	"""[(name, body)] in round-robin cohort order (the interleave rule)."""
 	plans = {}
 	for tag, (ref_id, mode, enc) in COHORTS.items():
-		cfg = json.loads(db.execute(
+		cfg = ry.loads(db.execute(
 			"select config_json from flows where id=?", (ref_id,)).fetchone()[0])
 		if mode is None:
 			cfg["params"].pop("memory_mode", None)   # absent = QUAD_WEIGHTED default
@@ -117,7 +119,7 @@ def main():
 	ap.add_argument("--dry-run", action="store_true")
 	args = ap.parse_args()
 
-	db = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+	db = YamlSql.register(sqlite3.connect(f"file:{DB}?mode=ro", uri=True))
 	flows = build_flows(db)
 	existing = {r[0] for r in db.execute(
 		"select name from flows where name like 'SP100-%'").fetchall()}
@@ -136,7 +138,7 @@ def main():
 	for name, body in flows:
 		if name in existing:
 			continue
-		r = requests.post(API, json=body, verify=False, timeout=30)
+		r = requests.post(API, data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 		if r.status_code in (200, 201):
 			created += 1
 			# POST creates flows as "pending"; the worker polls status="queued"
@@ -144,12 +146,12 @@ def main():
 			# cohort sits forever looking healthy — 500 rows, all with their
 			# experiments, and zero work done. Found 10/08/2026 after the first
 			# 500-flow batch idled for 35 min with a live worker.
-			fid = (r.json() or {}).get("id")
+			fid = (DashboardYaml.decode(r.content) or {}).get("id")
 			if fid is None:
 				failed += 1
 				print(f"  {name}: created but no id returned — cannot queue")
 			else:
-				q = requests.patch(f"{API}/{fid}", json={"status": "queued"},
+				q = requests.patch(f"{API}/{fid}", data=DashboardYaml.encode({"status": "queued"}), headers=DashboardYaml.HEADERS,
 				                   verify=False, timeout=30)
 				if q.status_code != 200:
 					failed += 1
@@ -162,7 +164,7 @@ def main():
 	print(f"created {created}, skipped {len(existing)}, failed {failed}")
 
 	# Rule 2 #5: verify every created flow actually carries its experiments.
-	db2 = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+	db2 = YamlSql.register(sqlite3.connect(f"file:{DB}?mode=ro", uri=True))
 	n, bad, unq = db2.execute(
 		"select count(*), sum(case when (select count(*) from experiments e "
 		"where e.flow_id=f.id)=0 then 1 else 0 end), "

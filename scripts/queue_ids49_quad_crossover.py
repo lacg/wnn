@@ -9,7 +9,6 @@ READ: per dataset, each rule vs inherit at its own best genome/threshold mode (L
   at the mode it shines), n=3, F1/FPR/Acc mean±SD.
 Usage: python scripts/queue_ids49_quad_crossover.py [--dry-run]. Idempotent (skips existing names).
 """
-import json
 import sys
 import time
 
@@ -17,6 +16,8 @@ import requests
 
 sys.path.insert(0, "/Users/lacg/wnn/scripts")
 import queue_param_clone as q  # noqa: E402
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 DATASETS = {"cicids": "IDS47-cicids-CE20-zs-QUAD-1m-r%", "ciciot": "IDS47-ciciot-B15AC-desir-QUAD-1m-r%"}
 SEEDS = (20419, 20420, 20421)
@@ -25,7 +26,7 @@ RULES = ("blend_cluster", "blend_neuron")
 
 def source(con, like: str, seed: int):
 	for name, cj in con.execute("SELECT name, config_json FROM flows WHERE name LIKE ? AND status != 'cancelled' ORDER BY id", (like,)):
-		cfg = json.loads(cj)
+		cfg = ry.loads(cj)
 		if int(cfg["params"]["seed"]) == seed:
 			return name, cfg
 	raise SystemExit(f"no source for {like} seed {seed}")
@@ -52,9 +53,9 @@ def main(dry: bool) -> None:
 				r = q.post_with_retry(f"{q.DASHBOARD}/api/flows", body)
 				if r.status_code not in (200, 201):
 					raise SystemExit(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
-				fid = r.json()["id"]
+				fid = DashboardYaml.decode(r.content)["id"]
 				for _ in range(5):
-					if requests.patch(f"{q.DASHBOARD}/api/flows/{fid}", json={"status": "queued"}, verify=False, timeout=30).status_code == 200:
+					if requests.patch(f"{q.DASHBOARD}/api/flows/{fid}", data=DashboardYaml.encode({"status": "queued"}), headers=DashboardYaml.HEADERS, verify=False, timeout=30).status_code == 200:
 						break
 					time.sleep(2)
 				made.append((fid, name)); print(f"  + {fid} {name}")
@@ -64,8 +65,8 @@ def main(dry: bool) -> None:
 		for fid, name in made:
 			st, cj = con.execute("SELECT status, config_json FROM flows WHERE id=?", (fid,)).fetchone()
 			ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-			rule = json.loads(cj)["params"].get("ga_crossover_bits")
-			ok = ne == 2 and st in ("queued", "running") and name.endswith(f"xo_{rule}-r{json.loads(cj)['params']['seed']}")
+			rule = ry.loads(cj)["params"].get("ga_crossover_bits")
+			ok = ne == 2 and st in ("queued", "running") and name.endswith(f"xo_{rule}-r{ry.loads(cj)['params']['seed']}")
 			print(f"  {'ok' if ok else '!! VERIFY FAILED'} {fid} {name} status={st} exps={ne} xo={rule}")
 
 

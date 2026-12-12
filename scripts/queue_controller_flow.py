@@ -30,6 +30,7 @@ import sys
 
 import urllib3
 import requests
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -123,16 +124,16 @@ def build_flow(args) -> dict:
 def post(flow: dict, execute: bool) -> None:
 	if not execute:
 		return
-	r = requests.post(API, json=flow, verify=False, timeout=30)
+	r = requests.post(API, data=DashboardYaml.encode(flow), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 	r.raise_for_status()
-	fid = r.json().get("id")
+	fid = DashboardYaml.decode(r.content).get("id")
 	# /api/flows creates flows as `pending` (held back); flip to `queued` so the
 	# scheduler can admit it (mirrors queue_cross_dataset.py).
-	rr = requests.post(f"{API}/{fid}/restart", json={}, verify=False, timeout=15)
+	rr = requests.post(f"{API}/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 	rr.raise_for_status()
 	# Verify the experiments landed (Rule 2: a flow with 0 experiments does nothing).
 	try:
-		exps = requests.get(f"{API}/{fid}/experiments", verify=False, timeout=15).json()
+		exps = DashboardYaml.decode(requests.get(f"{API}/{fid}/experiments", verify=False, timeout=15).content)
 		n_exp = len(exps)
 	except Exception:
 		n_exp = "?"

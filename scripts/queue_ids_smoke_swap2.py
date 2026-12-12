@@ -15,10 +15,10 @@ Smoke numbers are never results: tiny budget, report-only.
   --queue     POST both (cacheoff first), verify (Rule 2), PATCH queued; requires the installed worker wheel at ABI 31
   --compare   after both finished: the bit-identity + timing table"""
 import argparse
-import json
 import sqlite3
 import sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -35,7 +35,7 @@ WORKER_ABI = 31
 
 def source(db) -> tuple[dict, str]:
 	name, cfg, status = db.execute("select name, config_json, status from flows where id=?", (SOURCE,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = ry.loads(cfg)
 	p = cfg["params"]
 	assert name.startswith("IDS79-unswr") and status == "completed" and p["seed"] == 20421, name
 	assert p["min_bits"] == p["max_bits"] == 80 and p["bits_grid"] == [80] and p["memory_mode"] == "BINARY"

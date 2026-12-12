@@ -3,7 +3,9 @@ WITH bug fixes (OI training, empirical_cumulative). Compares apples-to-apples
 against the submission's CIC-IoT-2023 numbers to quantify how much of the
 +11pp F1 gain in the current cohort comes from the bug fixes alone vs the
 encoding/architecture changes."""
-import json, urllib.request, ssl, random
+import urllib.request, ssl, random
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 ctx = ssl.create_default_context()
 ctx.check_hostname = False
@@ -12,19 +14,19 @@ API = "https://localhost:3000"
 
 def fetch(p):
     with urllib.request.urlopen(f"{API}{p}", context=ctx) as r:
-        return json.loads(r.read())
+        return ry.loads(r.read())
 
 def patch(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
-        method="PATCH", headers={"Content-Type":"application/json"})
+    req = urllib.request.Request(f"{API}{p}", data=DashboardYaml.encode(b),
+        method="PATCH", headers=DashboardYaml.HEADERS)
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return ry.loads(r.read())
 
 def post(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
-        method="POST", headers={"Content-Type":"application/json"})
+    req = urllib.request.Request(f"{API}{p}", data=DashboardYaml.encode(b),
+        method="POST", headers=DashboardYaml.HEADERS)
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return ry.loads(r.read())
 
 # Template: flow 1801 (PUB50-neto-sub-ciciot-random-r112, submitted methodology)
 template = fetch("/api/flows/1801")
@@ -66,7 +68,7 @@ print()
 
 created = []
 for seed in new_seeds:
-    cfg = json.loads(json.dumps(template["config"]))
+    cfg = ry.loads(ry.dumps(template["config"]))
     cfg["params"]["seed"] = seed
     cfg["params"]["wnn_order_independent_train"] = True  # OI bug fix
     # Do NOT set wnn_hybrid_speed_ratio — let worker predict

@@ -15,10 +15,10 @@ report the TRAIN 5-fold CV table only.
 
 import argparse
 import dataclasses
-import json
 import os
 import sqlite3
 import time
+from wnn.io import research_yaml as ry
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 CHECKPOINTS = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/checkpoints"
@@ -35,7 +35,7 @@ class ReadOnlyDashboard:
 
 	def get_flow(self, flow_id):
 		name, status, cfg = self._db.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
-		return {"id": flow_id, "name": name, "status": status, "config": json.loads(cfg)}
+		return {"id": flow_id, "name": name, "status": status, "config": ry.loads(cfg)}
 
 	def list_flow_experiments(self, flow_id):
 		rows = self._db.execute("select id, phase_type, status, sequence_order from experiments where flow_id=?", (flow_id,))

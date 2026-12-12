@@ -37,7 +37,7 @@ status_of() { sqlite3 "file:${DB}?mode=ro" "select status from flows where id=$1
 patch_status() {   # id status  — retry: the dashboard drops connections under load
 	local id="$1" st="$2" code=""
 	for _ in 1 2 3 4 5 6 7 8 9 10; do
-		code=$(curl -sk -o /dev/null -w "%{http_code}" -X PATCH -H "Content-Type: application/json" \
+		code=$(curl -sk -o /dev/null -w "%{http_code}" -X PATCH -H "Content-Type: application/yaml" \
 			-d "{\"status\":\"$st\"}" "$API/api/flows/$id")
 		[ "$code" = "200" ] && { log "flow $id -> $st"; return 0; }
 		sleep 3
@@ -82,7 +82,7 @@ log "worker relaunched pid=$WPID rayon=$RAYON"
 # is a flow the OLD worker had admitted after $WATCHED ended and was killed mid-gen:
 # restart it FROM THE BEGINNING via the API: its checkpoint was scored on the pre-fix wheel.
 for fid in $(python3 -c "import json;print(' '.join(str(i) for i in json.load(open('$SWAP_MARKER')).get('interrupted',[])))"); do
-	code=$(curl -sk -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -d '{"from_beginning":true}' "$API/api/flows/$fid/restart")
+	code=$(curl -sk -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/yaml" -d '{"from_beginning":true}' "$API/api/flows/$fid/restart")
 	log "interrupted flow $fid requeued from checkpoint -> http $code (status now: $(status_of "$fid"))"
 done
 
@@ -99,12 +99,23 @@ while :; do
 	sleep 60
 done
 # what did the smoke's winner look like (bits)? informational
-sqlite3 "file:${DB}?mode=ro" "select f.name, max(j.value) from genomes g join best_genomes bg on bg.genome_id=g.id join flows f on f.id=bg.flow_id, json_each(json_extract(g.tiers_json,'\$.bits_per_neuron')) j where json_valid(g.tiers_json) and f.id=$SMOKE_FLOW;" >> "$LOG" 2>&1
+# WNN-13: genomes.tiers_json is YAML (sqlite3 json_each/json_extract cannot read it) -> max bits in Python
+python3 - "$DB" "$SMOKE_FLOW" >> "$LOG" 2>&1 <<'PY'
+import sys
+from wnn.dashboard_api.yaml_sql import YamlSql
+from wnn.io import research_yaml as ry
+con = YamlSql.connect(sys.argv[1])
+for name, tiers in con.execute("select f.name, g.tiers_json from genomes g join best_genomes bg on bg.genome_id=g.id "
+		"join flows f on f.id=bg.flow_id where f.id=?", (int(sys.argv[2]),)):
+	t = ry.loads(tiers) if tiers else None
+	bits = t.get("bits_per_neuron") if isinstance(t, dict) else None
+	print(f"{name}|{max(bits) if bits else ''}")
+PY
 
 # ---- 6. release
 for id in $REST_FLOWS; do patch_status "$id" queued; sleep 1; done
 for id in $RERUN_FLOWS; do
-	code=$(curl -sk -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -d '{"from_beginning":true}' "$API/api/flows/$id/restart")
+	code=$(curl -sk -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/yaml" -d '{"from_beginning":true}' "$API/api/flows/$id/restart")
 	log "rerun flow $id restart -> http $code (status now: $(status_of "$id"))"
 	sleep 1
 done

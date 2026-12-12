@@ -28,8 +28,10 @@ Worker order (ORDER BY id DESC):
 Per CLAUDE.md Rule 2: ALWAYS create flows via dashboard POST /api/flows.
 """
 
-import requests, urllib3, json, sys, sqlite3, time
+import requests, urllib3, sys, sqlite3, time
 from pathlib import Path
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -54,7 +56,7 @@ def get_base_config(flow_name_or_id) -> dict:
 	con.close()
 	if not row:
 		raise ValueError(f"Base flow {flow_name_or_id!r} not found")
-	return json.loads(row[0])
+	return ry.loads(row[0])
 
 
 def create_pending(name: str, description: str, params: dict) -> int | None:
@@ -65,16 +67,16 @@ def create_pending(name: str, description: str, params: dict) -> int | None:
 		"config": {"template": "ids-binary-2-phase", "params": params},
 		"experiments": EXPERIMENTS,
 	}
-	r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+	r = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 	if r.status_code in (200, 201):
-		return r.json().get("id")
+		return DashboardYaml.decode(r.content).get("id")
 	print(f"  ✗ create failed for {name}: {r.status_code} {r.text[:200]}")
 	return None
 
 
 def queue_flow(fid: int) -> bool:
 	"""POST /api/flows/{id}/restart — transitions pending → queued."""
-	r = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=10)
+	r = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=10)
 	return r.status_code == 200
 
 

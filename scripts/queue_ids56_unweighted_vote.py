@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_ids56_vote_share_ab as Q  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 THETA = 0.02
 BASE = 7501
@@ -63,7 +64,7 @@ def main(dry_run: bool):
 		Q.require_worker_abi()
 	db = sqlite3.connect(Q.DB, uri=True)
 	have = {r[0] for r in db.execute("select name from flows")}
-	cfg = json.loads(db.execute("select config_json from flows where id=?", (BASE,)).fetchone()[0])
+	cfg = ry.loads(db.execute("select config_json from flows where id=?", (BASE,)).fetchone()[0])
 	for name, base, extra, desc in plan():
 		if name in have:
 			print(f"[skip] {name} exists")

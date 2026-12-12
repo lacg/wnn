@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_graft_dry_run import CHECKPOINTS, DB_URI, ReadOnlyDashboard, production_env, report, train_only  # noqa: E402
 from ids87_graft_dry_run import calculator_config  # noqa: E402
 from ids94_queue_flows import FLOWN_G, arm_body, flow_row  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 PINS = {"S": "1efdca4ec066a2ec", "T": "8d8b8faba01c8438", "U": "8f03f3d029351484"}
 
@@ -31,7 +32,7 @@ def stored_g(source: int) -> dict:
 	import sqlite3
 	with sqlite3.connect(DB_URI, uri=True) as c:
 		raw = c.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'", (FLOWN_G[source],)).fetchone()[0]
-	return json.loads(raw)["graft"]
+	return ry.loads(raw)["graft"]
 
 
 def check_pools(prov: dict) -> bool:

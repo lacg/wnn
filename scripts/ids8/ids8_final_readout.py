@@ -15,8 +15,9 @@ Subcommands:
   rule7 <arm>            CLAUDE.md Rule-7 5-tables (Grid vs GA, 7 modes, mean±SD %)
   refs                   reference cohorts (SP100-unswt-quad-16bWb, IDSZ-unswt-quad-16b) GA val_cal
 """
-import json, re, sqlite3, statistics as st, sys
+import re, sqlite3, statistics as st, sys
 from collections import defaultdict
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 MODES = ["train_cal", "fixed_05", "platt", "beta", "empirical", "empirical_cumulative", "val_cal"]
@@ -38,7 +39,7 @@ def f(x):
 
 
 def vals_of(tm_json):
-	tm = json.loads(tm_json)
+	tm = ry.loads(tm_json)
 	return {k: (tm[k]["f1"] * 100, tm[k]["fpr"] * 100, tm[k]["acc"] * 100)
 		for k in MODES if isinstance(tm.get(k), dict) and tm[k].get("f1") is not None}
 
@@ -65,7 +66,7 @@ D = load(f"f.id BETWEEN {FLOW_LO} AND {FLOW_HI}", NAME_RE)
 def bits_of(tiers_json):
 	"""Per-neuron bits from either genome format: dict {bits_per_neuron} (validated winners) or a
 	list of tier rows [{neurons, bits}] (tracked genomes; post-17/09 exact per tier)."""
-	t = json.loads(tiers_json)
+	t = ry.loads(tiers_json)
 	if isinstance(t, dict):
 		return t.get("bits_per_neuron") or []
 	return [row["bits"] for row in t for _ in range(row["neurons"])]
@@ -104,7 +105,7 @@ def audit():
 	print("fid  | arm       | seed  | status    | n_exp | started (UTC)        | dur_min | era                | GA gens | bits band | genome bits census (all tracked genomes)")
 	tot = 0.0
 	for r in rows:
-		p = json.loads(r["config_json"])["params"]
+		p = ry.loads(r["config_json"])["params"]
 		m = NAME_RE.match(r["name"]); lo, hi = p["min_bits"], p["max_bits"]
 		from datetime import datetime
 		dur = (datetime.fromisoformat(r["completed_at"]) - datetime.fromisoformat(r["started_at"])).total_seconds() / 60; tot += dur

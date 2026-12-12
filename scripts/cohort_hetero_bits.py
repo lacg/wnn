@@ -24,6 +24,7 @@ import sqlite3
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = Path("/Users/lacg/wnn/db/wnn.db")
 FEATURES_FILE = Path("/Users/lacg/wnn/data/top20_canonical_neto_full.json")
@@ -58,8 +59,8 @@ def collect_genomes(con, cohort_prefix, phase):
 	).fetchall()
 	for row in rows:
 		try:
-			tiers = json.loads(row["tiers_json"])
-		except (TypeError, json.JSONDecodeError):
+			tiers = ry.loads(row["tiers_json"])
+		except (TypeError, ry.YAMLError):
 			continue
 		if not isinstance(tiers, dict) or "bits_per_neuron" not in tiers:
 			continue

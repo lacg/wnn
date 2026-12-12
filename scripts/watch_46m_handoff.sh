@@ -74,7 +74,7 @@ if [ $? -eq 0 ]; then log "  maturin rebuild OK (axonogenesis getters now live)"
 if dashboard_up; then
 	log "requeuing flow $FLOW_ID from the beginning"
 	resp="$(curl -sk -X POST "$URL/api/flows/$FLOW_ID/restart" \
-		-H 'Content-Type: application/json' \
+		-H 'Content-Type: application/yaml' \
 		-d '{"from_beginning": true, "start_from_experiment": null}' 2>&1)"
 	log "  /restart response: $resp"
 else

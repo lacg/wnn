@@ -20,12 +20,12 @@ stored params == the body (read-only DB). Skips a name already posted (any statu
 """
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids91_queue_e500_graft_flows import flow_row, post_and_queue  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 API_BASE = "https://localhost:3000"
 CHECKPOINTS = Path("/Users/lacg/wnn/checkpoints")
@@ -72,7 +72,7 @@ def main() -> None:
 	results = [validate(b) for b in bodies]  # every body validated before anything is posted
 	for b, v in zip(bodies, results):
 		if not a.quiet:
-			print(json.dumps(b, indent=1))
+			print(ry.dumps(b))
 		print(v)
 		if a.post:
 			post_and_queue(b)

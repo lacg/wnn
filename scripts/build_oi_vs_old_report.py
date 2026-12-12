@@ -17,10 +17,11 @@ Usage:
   python3 build_oi_vs_old_report.py --target 112               # override NEW cohort target
   python3 build_oi_vs_old_report.py --out docs/ids_results.md  # write to file
 """
-import argparse, json, os, sqlite3, statistics, subprocess, sys
+import argparse, os, sqlite3, statistics, subprocess, sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = Path("/Users/lacg/wnn/db/wnn.db")
 
@@ -137,7 +138,7 @@ def parse_arch_from_tiers(tiers_json):
     - List: [{neurons:N, bits:B, ...}]                          (older format)
     Returns (None, None) if unparseable."""
     try:
-        tj = json.loads(tiers_json) if isinstance(tiers_json, str) else tiers_json
+        tj = ry.loads(tiers_json) if isinstance(tiers_json, str) else tiers_json
     except Exception:
         return None, None
     if isinstance(tj, dict):
@@ -201,7 +202,7 @@ def pull_cohort(cur, pattern, exclude=None):
         if gt not in GENOMES or phase not in ("grid_search", "ga_neurons"):
             continue
         try:
-            tm = json.loads(r["threshold_metadata"])
+            tm = ry.loads(r["threshold_metadata"])
         except Exception:
             continue
         # Architecture

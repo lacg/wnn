@@ -20,7 +20,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sqlite3
 import statistics
@@ -28,6 +27,7 @@ import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 
@@ -113,7 +113,7 @@ def load(cur, like, exclude):
 			continue
 		phase = phase_of(r["phase_type"])
 		seeds[(fam, phase, gt)].add(seed)
-		tm = json.loads(r["threshold_metadata"])
+		tm = ry.loads(r["threshold_metadata"])
 		for mode in modes_of(tm):
 			md = tm.get(mode, {})
 			if not isinstance(md, dict):
@@ -145,7 +145,7 @@ def load(cur, like, exclude):
 		phase = phase_of(r["phase_type"])
 		arch[fam][phase][gt]["n"].append(r["total_neurons"])
 		try:
-			bpn = json.loads(r["tiers_json"]).get("bits_per_neuron", [])
+			bpn = ry.loads(r["tiers_json"]).get("bits_per_neuron", [])
 			if bpn:
 				arch[fam][phase][gt]["b"].append(statistics.mean(bpn))
 		except Exception:
@@ -254,7 +254,7 @@ def main():
 		fam, _ = fam_of(f["name"])
 		fam_status[fam][f["status"]] += 1
 		if fam not in fam_params:
-			fam_params[fam] = json.loads(f["config_json"]).get("params", {})
+			fam_params[fam] = ry.loads(f["config_json"]).get("params", {})
 
 	for fam in sorted(data.keys()):
 		cfg_pts = pts[fam]

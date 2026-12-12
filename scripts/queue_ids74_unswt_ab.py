@@ -12,6 +12,8 @@ import sqlite3
 import sys
 import urllib.request
 from pathlib import Path
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -31,7 +33,7 @@ BODIES = ROOT / "docs" / "ids74_flows.json"
 def control(db, seed: int, flow_id: int) -> tuple[dict, str]:
 	"""The production unswt control for one seed, asserted to be the recipe IDS74 clones."""
 	name, cfg = db.execute("select name, config_json from flows where id=?", (flow_id,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = ry.loads(cfg)
 	p = cfg["params"]
 	assert name == f"{CONTROL_PREFIX}-r{seed}" and p["seed"] == seed, name
 	assert p["ids_split"] == "temporal_3way" and p["ids_k_folds"] == 5 and p["ids_kfold_per_gen"] == 5
@@ -46,7 +48,7 @@ def body(db, arm: str, change: dict, seed: int) -> dict:
 	params = {**base, **change}
 	assert sorted(diff(base, params)) == sorted(change), diff(base, params)
 	Q.check(f"IDS74-{arm}", params)
-	desc = (f"IDS74 arm {arm} (prereg {PREREG}, Plane IDS-74): {json.dumps(change)} on the production unswt recipe; "
+	desc = (f"IDS74 arm {arm} (prereg {PREREG}, Plane IDS-74): {ry.dumps_line(change)} on the production unswt recipe; "
 		f"clone of {CONTROLS[seed]} (r{seed}) with only those keys changed. Worker ABI {WORKER_ABI}.")
 	return {"name": f"{PREFIX.format(arm=arm)}-r{seed}", "description": desc,
 		"config": {"template": template, "params": params}, "experiments": Q.EXPS}
@@ -58,9 +60,9 @@ def bodies(db) -> list[dict]:
 
 def post_once(b: dict) -> dict:
 	"""POST without retry: a retried POST whose first attempt landed would create a duplicate flow."""
-	req = urllib.request.Request(Q.API, method="POST", headers={"Content-Type": "application/json"},
-		data=json.dumps(b).encode())
-	return json.load(urllib.request.urlopen(req, context=Q.CTX, timeout=120))
+	req = urllib.request.Request(Q.API, method="POST", headers=DashboardYaml.HEADERS,
+		data=DashboardYaml.encode(b))
+	return ry.loads(urllib.request.urlopen(req, context=Q.CTX, timeout=120))
 
 
 def verify(db, flow_id: int, b: dict) -> None:
@@ -68,7 +70,7 @@ def verify(db, flow_id: int, b: dict) -> None:
 	n = db.execute("select count(*) from experiments where flow_id=?", (flow_id,)).fetchone()[0]
 	if n != len(b["experiments"]):
 		raise SystemExit(f"flow {flow_id}: {n} experiments, expected {len(b['experiments'])}; left pending")
-	stored = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
+	stored = ry.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
 	sent = b["config"]["params"]
 	wrong = {k: [v, stored.get(k)] for k, v in sent.items() if stored.get(k) != v}
 	if wrong:

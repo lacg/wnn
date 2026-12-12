@@ -4,7 +4,6 @@ worker ABI 29. Created pending -> experiments verified -> PATCH queued.
 Users: IDS62 (W=80, docs/ids62_unswr_fixed80_prereg.md), IDS63 (W=96, docs/ids63_unswr_fixed96_prereg.md).
 Usage: python scripts/queue_ids_unswr_fixed_width.py --ids 63 --width 96 [--dry-run]"""
 import argparse
-import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -12,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_ids56_vote_share_ab as Q  # noqa: E402
 from queue_ids60_unswt_ce20 import diff  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 CONTROLS = {20421: 7567, 20422: 7568, 20423: 7569}
 WORKER_ABI = 29
@@ -22,7 +22,7 @@ PREREG = {62: "docs/ids62_unswr_fixed80_prereg.md", 63: "docs/ids63_unswr_fixed9
 def control_params(db, seed: int, ctl: int) -> tuple[dict, str]:
 	"""Load control C for one seed and assert it is the unswr configuration C every fixed-width arm clones."""
 	name, cfg = db.execute("select name, config_json from flows where id=?", (ctl,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = ry.loads(cfg)
 	base = cfg["params"]
 	assert name.startswith("IDS58-unswr-") and name.endswith(f"-nb02-b64-encoff-r{seed}") and base["seed"] == seed
 	assert base["ids_split"] == "random_3way" and base["ids_k_folds"] == 5 and base["ids_kfold_per_gen"] == 5
@@ -40,7 +40,7 @@ def plan(db, ids: int, width: int) -> list[tuple[str, str, dict, str]]:
 		assert sorted(d) == sorted(override), d
 		Q.check(f"IDS{ids}", new)
 		desc = (f"IDS{ids} (prereg {PREREG[ids]}): fixed {width}-bit width on unswr config C; clone of {ctl} (r{seed}) "
-			f"with only {json.dumps(d)}. Worker ABI {WORKER_ABI}.")
+			f"with only {ry.dumps_line(d)}. Worker ABI {WORKER_ABI}.")
 		out.append((f"{PREFIX.format(ids=ids, width=width)}-r{seed}", template, new, desc))
 	return out
 

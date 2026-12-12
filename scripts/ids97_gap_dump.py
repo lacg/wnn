@@ -15,13 +15,13 @@ No RAM lookup is done in Python.
 """
 
 import gzip
-import json
 import sqlite3
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -42,7 +42,7 @@ def host(flow_id: int):
 		(flow_id,)).fetchone()
 	ghash, tm = db.execute("select genome_hash, threshold_metadata from test_summaries where experiment_id=? and "
 		"test_point='final' and genome_type='best_f1'", (exp_id,)).fetchone()
-	return name, json.loads(cfg)["params"], seq, ghash, json.loads(tm)
+	return name, ry.loads(cfg)["params"], seq, ghash, ry.loads(tm)
 
 
 def genome_from_checkpoint(name: str, seq: int, wanted: str):

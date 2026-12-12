@@ -13,13 +13,14 @@ flip them. Flip happens when r1839 (100b r202) transitions queued→running
 Per CLAUDE.md Rule 2: dashboard POST /api/flows.
 """
 
-import json
 import sqlite3
 import sys
 from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -35,7 +36,7 @@ con.close()
 if not row:
 	print("ERROR: r1812 not found.")
 	sys.exit(1)
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(ry.loads(row[0])["params"])
 
 experiments = [
 	{"name": "Grid Search (neurons x bits)", "experiment_type": "grid_search", "phase_type": "grid_search"},
@@ -60,9 +61,9 @@ for n_bits in LOCKED_BITS:
 			"experiments": experiments,
 		}
 		print(f"Creating: {name}...")
-		resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+		resp = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 		if resp.status_code in (200, 201):
-			fid = resp.json()["id"]
+			fid = DashboardYaml.decode(resp.content)["id"]
 			created.append((fid, n_bits, seed, name))
 			print(f"  ✓ id={fid}")
 		else:

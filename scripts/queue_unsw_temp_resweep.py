@@ -44,6 +44,7 @@ import requests
 
 sys.path.insert(0, "scripts")
 from queue_cross_dataset import BASE_PARAMS, EXPERIMENTS, DATASETS, DATASET_ARCH, API
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -118,11 +119,11 @@ def main():
 	sess = requests.Session()
 	sess.verify = False
 	for f in flows:
-		r = sess.post(API, json=f, timeout=30)
+		r = sess.post(API, data=DashboardYaml.encode(f), headers=DashboardYaml.HEADERS, timeout=30)
 		if r.status_code not in (200, 201):
 			print(f"  ERROR queueing {f['name']}: {r.status_code} {r.text[:200]}")
 			continue
-		body = r.json()
+		body = DashboardYaml.decode(r.content)
 		fid = body.get("id") or body.get("flow", {}).get("id")
 		print(f"  queued flow {fid}: {f['name']}")
 

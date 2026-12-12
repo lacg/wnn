@@ -16,11 +16,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sqlite3
 import statistics
 from collections import defaultdict
+from wnn.io import research_yaml as ry
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 GENOMES = ["best_f1", "best_fpr", "best_acc", "best_ce", "best_fitness"]
@@ -70,7 +70,7 @@ def main():
 		meta = {}
 		for r in cur.fetchall():
 			fam, seed = fam_of(r["name"])
-			p = json.loads(r["config_json"]).get("params", {})
+			p = ry.loads(r["config_json"]).get("params", {})
 			fam_ds.setdefault(fam, (p.get("ids_dataset"), p.get("ids_split"),
 			                        p.get("ids_n_bits"), p.get("memory_mode") or "QUAD",
 			                        p.get("max_neurons"), p.get("max_bits"),
@@ -91,7 +91,7 @@ def main():
 			if gt not in GENOMES or not r["threshold_metadata"]:
 				continue
 			phase = "GS" if r["phase_type"] == "grid_search" else "GA"
-			tm = json.loads(r["threshold_metadata"])
+			tm = ry.loads(r["threshold_metadata"])
 			for mode in MODES:
 				md = tm.get(mode, {})
 				if not isinstance(md, dict):

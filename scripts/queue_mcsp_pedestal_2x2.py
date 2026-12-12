@@ -43,13 +43,14 @@ SMOKE PROTOCOL: all three arms are new code paths (the logratio param, the
 coverage flag, and the 4-14 band), so ONE seed of EACH arm is queued and the
 other 12 are left pending.
 """
-import json
 import sqlite3
 import sys
 import time
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings()
 
@@ -104,7 +105,7 @@ def main() -> int:
 	if not row:
 		print(f"REFUSED: source flow {SOURCE} not found")
 		return 4
-	cfg = json.loads(row[0])
+	cfg = ry.loads(row[0])
 
 	plan = []
 	for arm, overrides in ARMS.items():
@@ -137,17 +138,17 @@ def main() -> int:
 			"config": {"template": cfg.get("template", "ids-binary-2-phase"), "params": p},
 			"experiments": HIER_EXPERIMENTS,
 		}
-		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=60)
+		r = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=60)
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], arm, seed, name))
-		print(f"  + {r.json()['id']:>5}  {name}")
+		created.append((DashboardYaml.decode(r.content)["id"], arm, seed, name))
+		print(f"  + {DashboardYaml.decode(r.content)['id']:>5}  {name}")
 		time.sleep(0.2)
 
 	for fid, arm, seed, name in created:
 		if seed == SMOKE_SEED:
-			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=60)
+			requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=60)
 			print(f"  -> queued SMOKE {fid} {name}  ({arm})")
 		else:
 			print(f"  . left pending {fid} {name}")
@@ -157,7 +158,7 @@ def main() -> int:
 	for fid, arm, seed, name in created:
 		st, = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()
 		ne, = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = ry.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
 		want = "queued" if seed == SMOKE_SEED else "pending"
 		ok = ne == 4 and st in (want, "running") and all(q.get(k) == v for k, v in ARMS[arm].items())
 		if not ok:

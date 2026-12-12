@@ -12,8 +12,10 @@ Per CLAUDE.md Rule 2: ALWAYS create flows via dashboard POST /api/flows
 (never direct SQL inserts) so defaults + experiment plumbing get applied.
 """
 
-import requests, urllib3, json, sys, sqlite3, os
+import requests, urllib3, sys, sqlite3, os
 from pathlib import Path
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -27,7 +29,7 @@ con.close()
 if not row:
 	print("ERROR: r98 (id=1156) not found in DB — cannot clone params.")
 	sys.exit(1)
-r98_config = json.loads(row[0])
+r98_config = ry.loads(row[0])
 base_params = dict(r98_config["params"])
 
 # Overrides for canonical-neto:
@@ -64,9 +66,9 @@ for seed in SEEDS:
 		"experiments": experiments,
 	}
 	print(f"Creating flow: {name}...")
-	resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+	resp = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 	if resp.status_code in (200, 201):
-		flow = resp.json()
+		flow = DashboardYaml.decode(resp.content)
 		fid = flow.get("id") if isinstance(flow, dict) else None
 		print(f"  ✓ Created flow id={fid}")
 		created_ids.append(fid)

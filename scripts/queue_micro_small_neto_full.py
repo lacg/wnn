@@ -37,7 +37,6 @@ Per CLAUDE.md Rule 2: dashboard POST /api/flows.
 """
 
 import argparse
-import json
 import sqlite3
 import sys
 import time
@@ -45,6 +44,8 @@ from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -96,7 +97,7 @@ def main():
 	if not row:
 		print(f"ERROR: source flow {SOURCE_FLOW} not found.")
 		sys.exit(1)
-	base_cfg = json.loads(row[0])
+	base_cfg = ry.loads(row[0])
 	base_params = dict(base_cfg["params"])
 
 	# Patch base_params for chosen dataset + feature selection + thermometer width
@@ -142,10 +143,10 @@ def main():
 		}
 		try:
 			resp = requests.post(
-				f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30,
+				f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30,
 			)
 			if resp.status_code in (200, 201):
-				fid = resp.json()["id"]
+				fid = DashboardYaml.decode(resp.content)["id"]
 				created.append((fid, name))
 				print(f"  [{i+1:2d}/{len(pairs)}] created id={fid:<5} {name}")
 				time.sleep(0.3)
@@ -160,7 +161,7 @@ def main():
 	print()
 	print(f"Flipping {len(created)} pending → queued...")
 	for j, (fid, name) in enumerate(created):
-		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 		time.sleep(0.2)
 		if (j + 1) % 5 == 0:
 			print(f"  ...{j+1}/{len(created)} queued")

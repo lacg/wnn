@@ -45,6 +45,7 @@ import sys
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 os.environ.setdefault("RAYON_NUM_THREADS", "3")
 import numpy as np  # noqa: E402
@@ -101,7 +102,7 @@ def flow_row(flow: int) -> tuple:
 	row = db().execute("select name, status, config_json from flows where id=?", (flow,)).fetchone()
 	if row is None:
 		fail(f"flow {flow} not found")
-	return row[0], row[1], json.loads(row[2])["params"]
+	return row[0], row[1], ry.loads(row[2])["params"]
 
 
 def best_f1_genome(flow: int):

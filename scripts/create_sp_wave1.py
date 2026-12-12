@@ -20,13 +20,15 @@ Usage:
 
 import argparse
 import copy
-import json
 import random
 import sqlite3
 import ssl
 import sys
 import urllib.error
 import urllib.request
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.yaml_sql import YamlSql
 
 DB_PATH = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db"
 API_URL = "https://127.0.0.1:3000/api/flows"
@@ -52,12 +54,12 @@ def fetch_template(con: sqlite3.Connection, flow_id: int) -> dict:
 	row = con.execute("SELECT config_json FROM flows WHERE id = ?", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"template flow {flow_id} not found")
-	return json.loads(row[0])
+	return ry.loads(row[0])
 
 
 def used_seeds(con: sqlite3.Connection) -> set:
 	rows = con.execute(
-		"SELECT DISTINCT json_extract(config_json, '$.params.seed') FROM flows"
+		"SELECT DISTINCT yaml_extract(config_json, '$.params.seed') FROM flows"
 	).fetchall()
 	return {int(r[0]) for r in rows if r[0] is not None}
 
@@ -97,23 +99,23 @@ def build_flow(template: dict, ds: str, tag: str, seed: int, task: str, wave: in
 
 
 def post_flow(body: dict) -> dict:
-	data = json.dumps(body).encode("utf-8")
+	data = DashboardYaml.encode(body)
 	req = urllib.request.Request(
 		API_URL, data=data,
-		headers={"Content-Type": "application/json"}, method="POST",
+		headers=DashboardYaml.HEADERS, method="POST",
 	)
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as resp:
-		return json.loads(resp.read().decode("utf-8"))
+		return ry.loads(resp.read().decode("utf-8"))
 
 
 def patch_queued(flow_id: int) -> None:
-	data = json.dumps({"status": "queued"}).encode("utf-8")
+	data = DashboardYaml.encode({"status": "queued"})
 	req = urllib.request.Request(
 		f"{API_URL}/{flow_id}", data=data,
-		headers={"Content-Type": "application/json"}, method="PATCH",
+		headers=DashboardYaml.HEADERS, method="PATCH",
 	)
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
@@ -127,7 +129,7 @@ def main() -> None:
 	ap.add_argument("--queue", action="store_true", help="queue flows after creation")
 	args = ap.parse_args()
 
-	con = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+	con = YamlSql.register(sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True))
 	templates = {ds: fetch_template(con, fid) for ds, (fid, _) in TEMPLATES.items()}
 	taken = used_seeds(con)
 	con.close()
@@ -166,7 +168,7 @@ def main() -> None:
 	print(f"Created {len(created)} flows: ids {created[0][0]}..{created[-1][0]}")
 
 	# Verify experiments landed (Rule 2: a flow without experiments does nothing)
-	con = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+	con = YamlSql.register(sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True))
 	bad = [fid for fid, _ in created if con.execute(
 		"SELECT COUNT(*) FROM experiments WHERE flow_id = ?", (fid,)).fetchone()[0] != len(EXPERIMENTS)]
 	con.close()

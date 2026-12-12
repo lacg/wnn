@@ -22,7 +22,6 @@ Polls every 5 min. Sends a brief one-liner to stdout on every state change
 (queue, finish, decision) — tail the log to follow progress.
 """
 
-import json
 import os
 import sqlite3
 import sys
@@ -32,6 +31,8 @@ from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -83,7 +84,7 @@ def flow_max_val_cal_f1(fid: int) -> float:
 	best = 0.0
 	for r in rows:
 		try:
-			tm = json.loads(r["threshold_metadata"])
+			tm = ry.loads(r["threshold_metadata"])
 			vc = tm.get("val_cal", {})
 			f1 = vc.get("f1")
 			if f1 is not None and f1 * 100 > best:
@@ -100,7 +101,7 @@ def queue_bits(n_bits: int) -> list[int]:
 	con.close()
 	if not row:
 		raise RuntimeError("r1812 not found — can't clone params")
-	base = json.loads(row[0])["params"]
+	base = ry.loads(row[0])["params"]
 
 	experiments = [
 		{"name": "Grid Search (neurons x bits)", "experiment_type": "grid_search", "phase_type": "grid_search"},
@@ -121,14 +122,14 @@ def queue_bits(n_bits: int) -> list[int]:
 			"config": {"template": "ids-binary-2-phase", "params": params},
 			"experiments": experiments,
 		}
-		resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+		resp = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 		if resp.status_code not in (200, 201):
 			raise RuntimeError(f"flow create failed: {resp.status_code} {resp.text[:200]}")
-		fid = resp.json()["id"]
+		fid = DashboardYaml.decode(resp.content)["id"]
 		# Flip to queued
 		resp2 = requests.post(
 			f"{DASHBOARD}/api/flows/{fid}/restart",
-			json={}, verify=False, timeout=15,
+			data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15,
 		)
 		if resp2.status_code not in (200, 201):
 			raise RuntimeError(f"flow {fid} /restart failed: {resp2.status_code}")

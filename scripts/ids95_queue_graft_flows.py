@@ -39,6 +39,7 @@ from ids86_graft_dry_run import CHECKPOINTS, ReadOnlyDashboard  # noqa: E402
 from ids86_queue_graft_flows import GRAFT_EXP  # noqa: E402
 from ids94_queue_flows import API, DB_URI, call, db_one, flow_row  # noqa: E402
 from ids95_derive_strata import MAP_VERSION, OUT_ROOT, b1a_keys, reachable_widths  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 WORKER_ABI = 34
 TEMPLATE = 7593                                   # the IDS-70 E recipe the IDS-95 hosts port verbatim
@@ -176,7 +177,7 @@ def post_and_queue(b: dict) -> tuple[int, str]:
 	call("PATCH", f"{API}/{fid}", {"status": "queued"})
 	n = db_one("select count(*) from experiments where flow_id = ?", (fid,))[0]
 	st, cfg = db_one("select status, config_json from flows where id = ?", (fid,))
-	same = json.loads(cfg)["params"] == b["config"]["params"]
+	same = ry.loads(cfg)["params"] == b["config"]["params"]
 	print(f"posted {fid} {b['name']} status={st} experiments={n} stored-params==body: {same}")
 	if n != 1 or st != "queued" or not same:
 		fail(f"flow {fid}: experiments={n} status={st} params-equal={same} - STOP")
@@ -227,7 +228,7 @@ def run(a) -> None:
 	checks = [validate(b, a.dataset, h, arm, gw, x1, d) for b, h, arm in out]  # all validated before any post
 	for (b, _, _), v in zip(out, checks):
 		if not a.quiet:
-			print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+			print(ry.dumps_line(b) if a.post else ry.dumps(b))
 		print(v)
 	print(f"\n{len(out)} bodies, {len(checks)} validated ({'PROVISIONAL map ' + str(root) if a.strata_root else 'map ' + str(root)})")
 	if not a.post:

@@ -28,13 +28,14 @@ Usage:
     python scripts/queue_w64fix_reruns.py --arms SP-ciciot-ablpln,SP-ciciot-ablqsr,\
 SP-ciciot-abl3s,SP-ciciot-bin --expect 18 [--dry-run] [--only <substr>]
 """
-import json
 import sqlite3
 import sys
 import time
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings()
 
@@ -65,7 +66,7 @@ def widest_neuron(tiers_json: str) -> int:
 	"""Widest bits_per_neuron in a banked genome. Handles both shapes the column has
 	carried: a dict with a bits_per_neuron list, and the older list-of-tiers."""
 	try:
-		t = json.loads(tiers_json)
+		t = ry.loads(tiers_json)
 	except (TypeError, ValueError):
 		return 0
 	if isinstance(t, dict):
@@ -115,7 +116,7 @@ def post_with_retry(url: str, body: dict):
 	last = None
 	for _ in range(FLIP_RETRIES):
 		try:
-			return requests.post(url, json=body, verify=False, timeout=POST_TIMEOUT)
+			return requests.post(url, data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=POST_TIMEOUT)
 		except requests.exceptions.RequestException as e:
 			last = e
 			time.sleep(5)
@@ -149,7 +150,7 @@ def verify(created: list) -> int:
 	for fid, name, src_params in created:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		got = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?",
+		got = ry.loads(con.execute("SELECT config_json FROM flows WHERE id=?",
 		                             (fid,)).fetchone()[0])["params"]
 		if ne != 2 or st != "queued" or got != src_params:
 			drift = {k: (src_params.get(k), got.get(k))
@@ -191,7 +192,7 @@ def main() -> int:
 		if target_name in existing:
 			print(f"  = exists {target_name}")
 			continue
-		cfg = json.loads(cfg_json)
+		cfg = ry.loads(cfg_json)
 		params = dict(cfg["params"])                    # byte-identical: nothing changes
 		body = {
 			"name": target_name,
@@ -203,8 +204,8 @@ def main() -> int:
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {target_name} ({r.status_code}) {r.text[:200]}")
 			return 2
-		created.append((r.json()["id"], target_name, params))
-		print(f"  + {r.json()['id']:>5}  {target_name}")
+		created.append((DashboardYaml.decode(r.content)["id"], target_name, params))
+		print(f"  + {DashboardYaml.decode(r.content)['id']:>5}  {target_name}")
 		time.sleep(0.2)
 
 	print(f"\nflipping {len(created)} pending -> queued...")

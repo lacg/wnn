@@ -17,7 +17,6 @@ Validated before anything is posted:
 """
 
 import argparse
-import json
 import sqlite3
 import ssl
 import sys
@@ -26,6 +25,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_queue_graft_flows import GRAFT_EXP, HOST_EXPS, base_name  # noqa: E402
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 API = "https://localhost:3000/api/flows"  # dashboard serves TLS (self-signed, local only)
@@ -38,7 +39,7 @@ def template_flow() -> tuple:
 	with sqlite3.connect(DB_URI, uri=True) as c:
 		name, cfg = c.execute("select name, config_json from flows where id=?", (TEMPLATE_FLOW,)).fetchone()
 		phases = [r[0] for r in c.execute("select phase_type from experiments where flow_id=? order by sequence_order", (TEMPLATE_FLOW,))]
-	cfg = json.loads(cfg)
+	cfg = ry.loads(cfg)
 	return name, cfg["template"], cfg["params"], phases
 
 
@@ -75,9 +76,9 @@ def _ctx() -> ssl.SSLContext:
 
 
 def call(method: str, url: str, body: dict) -> dict:
-	req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"}, method=method)
+	req = urllib.request.Request(url, DashboardYaml.encode(body), DashboardYaml.HEADERS, method=method)
 	with urllib.request.urlopen(req, context=_ctx()) as r:
-		return json.load(r)
+		return ry.loads(r)
 
 
 def db_one(sql: str, args: tuple):
@@ -94,7 +95,7 @@ def post_and_queue(b: dict) -> None:
 	call("PATCH", f"{API}/{fid}", {"status": "queued"})
 	n = db_one("select count(*) from experiments where flow_id = ?", (fid,))[0]
 	st, cfg = db_one("select status, config_json from flows where id = ?", (fid,))
-	stored = json.loads(cfg)["params"]
+	stored = ry.loads(cfg)["params"]
 	same = stored == b["config"]["params"]
 	print(f"POSTED {fid} {b['name']} status={st} experiments={n} stored-params==body: {same}")
 	if n != 3 or st != "queued" or not same:
@@ -109,7 +110,7 @@ def main() -> None:
 	out = [(host_body(s), s) for s in a.seed]
 	checks = [validate(b, p, ph, s) for (b, p, ph), s in out]
 	for ((b, _, _), _), v in zip(out, checks):
-		print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+		print(ry.dumps_line(b) if a.post else ry.dumps(b))
 		print(v)
 		if a.post:
 			post_and_queue(b)

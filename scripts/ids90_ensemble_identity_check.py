@@ -24,6 +24,7 @@ import hashlib
 import json
 import sqlite3
 import sys
+from wnn.io import research_yaml as ry
 
 DB = "file:/Users/lacg/wnn/db/wnn.db?mode=ro"
 # GW / AB / host / E / G flows of the live unswr cohort + the running host (default set).
@@ -31,13 +32,13 @@ DEFAULT_FLOWS = (7591, 7592, 7593, 7654, 7655, 7669, 7670, 7671, 7672, 7673, 767
 
 
 def flow_rows(db, flow_id: int) -> tuple[dict, list[dict]]:
-	params = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
+	params = ry.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
 	cols = ("name", "phase_type", "params_json", "population_size", "max_iterations", "sequence_order")
 	rows = db.execute(f"select {','.join(cols)} from experiments where flow_id=? order by sequence_order", (flow_id,)).fetchall()
 	exps = []
 	for row in rows:
 		e = dict(zip(cols, row))
-		e["params"] = json.loads(e.pop("params_json") or "{}")
+		e["params"] = ry.loads(e.pop("params_json") or "{}")
 		exps.append(e)
 	return params, exps
 

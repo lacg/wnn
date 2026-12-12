@@ -22,6 +22,8 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from queue_param_clone import DASHBOARD, EXPERIMENTS, post_with_retry, ro, verify  # noqa: E402
 
 import requests  # noqa: E402
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 
 def source_config(con, name: str) -> tuple[str, dict]:
@@ -30,7 +32,7 @@ def source_config(con, name: str) -> tuple[str, dict]:
 		ORDER BY id DESC LIMIT 1""", (name,)).fetchone()
 	if row is None:
 		raise SystemExit(f"REFUSED: source {name!r} not found")
-	cfg = json.loads(row[0])
+	cfg = ry.loads(row[0])
 	return cfg.get("template", "ids-binary-2-phase"), dict(cfg["params"])
 
 
@@ -48,8 +50,8 @@ def create(row: dict, template: str, params: dict) -> tuple[int, str]:
 	r = post_with_retry(f"{DASHBOARD}/api/flows", body)
 	if r.status_code not in (200, 201):
 		raise SystemExit(f"  x FAILED {row['name']} ({r.status_code}) {r.text[:200]}")
-	fid = r.json()["id"]
-	q = requests.patch(f"{DASHBOARD}/api/flows/{fid}", json={"status": "queued"}, verify=False, timeout=60)
+	fid = DashboardYaml.decode(r.content)["id"]
+	q = requests.patch(f"{DASHBOARD}/api/flows/{fid}", data=DashboardYaml.encode({"status": "queued"}), headers=DashboardYaml.HEADERS, verify=False, timeout=60)
 	if q.status_code != 200:
 		raise SystemExit(f"  x created {fid} but queue flip failed ({q.status_code})")
 	return fid, row["name"]

@@ -21,7 +21,6 @@ frozen procedure); IDS-86's script is not changed. Validation needs the B1-a/B2-
 """
 
 import argparse
-import json
 import sqlite3
 import ssl
 import sys
@@ -30,6 +29,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_queue_graft_flows import ARMS, GRAFT_COMMON, GRAFT_EXP  # noqa: E402  (the frozen IDS-86 procedure)
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 # IDS-87b (Luiz 01/12, option 2): strata_t1 = strata re-derived on unswt TRAIN 5-fold CV only
 # (docs/ids87b_unswt_strata.md), replacing the unswr-found strata_v1. Three strata (S, T, U), map order.
@@ -82,7 +83,7 @@ WORKER_ABI = 34  # deployed worker wheel (01/12); the ABI-32 guard needs >= 32
 def host_flow(flow_id: int) -> tuple:
 	con = sqlite3.connect(DB_URI, uri=True)
 	name, status, cfg = con.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = ry.loads(cfg)
 	return name, status, cfg["template"], cfg["params"]
 
 
@@ -130,12 +131,12 @@ def validate(b: dict) -> str:
 
 
 def post(b: dict) -> dict:
-	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})
+	req = urllib.request.Request(API, DashboardYaml.encode(b), DashboardYaml.HEADERS)
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.load(r)
+		return ry.loads(r)
 
 
 def main() -> None:
@@ -148,7 +149,7 @@ def main() -> None:
 	results = [validate(b) for b in out]  # every body validated before anything is posted
 	for b, v in zip(out, results):
 		if not a.quiet:
-			print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+			print(ry.dumps_line(b) if a.post else ry.dumps(b))
 		print(v)
 		if a.post:
 			r = post(b)

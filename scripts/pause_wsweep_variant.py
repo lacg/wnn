@@ -18,6 +18,7 @@ from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -54,7 +55,7 @@ print(f"Pausing {len(targets)} flows for variant {variant}:")
 for r in targets:
 	resp = requests.patch(
 		f"{DASHBOARD}/api/flows/{r['id']}",
-		json={"status": "pending"},
+		data=DashboardYaml.encode({"status": "pending"}), headers=DashboardYaml.HEADERS,
 		verify=False,
 		timeout=15,
 	)

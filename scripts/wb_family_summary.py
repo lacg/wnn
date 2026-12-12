@@ -10,7 +10,8 @@ FPGA model (docs/paper_pareto_classes.md): Z-7020 = 762 KB total internal memory
 Deployability here = sparse-footprint proxy from winner neuron count × bit-width;
 the 211×64b headline genome is the documented non-fit reference.
 """
-import json, sqlite3, re, statistics as st
+import sqlite3, re, statistics as st
+from wnn.io import research_yaml as ry
 
 DB = "file:db/wnn.db?mode=ro"
 FPR_TARGET = 0.01
@@ -23,7 +24,7 @@ def winner_nb(tiers_json):
 	if not tiers_json:
 		return None
 	try:
-		t = json.loads(tiers_json)
+		t = ry.loads(tiers_json)
 		n = (t.get("neurons_per_cluster") or [t.get("neurons")])[0]
 		b = t.get("bits_per_neuron")
 		if n is None or not b:
@@ -42,7 +43,7 @@ def main():
 
 	by_width = {}  # thermo -> list of dict(seed, mins, n, blo, bhi, iso_f1)
 	for fid, name, cfg, started, completed in flows:
-		p = json.loads(cfg).get("params", {})
+		p = ry.loads(cfg).get("params", {})
 		thermo = p.get("ids_n_bits")
 		seed = p.get("seed")
 		mins = db.execute(

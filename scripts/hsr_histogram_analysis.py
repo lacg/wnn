@@ -13,11 +13,12 @@ Usage:
 """
 import argparse
 import csv
-import json
 import sqlite3
 import statistics
 import sys
 from collections import defaultdict
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.yaml_sql import YamlSql
 
 DB_PATH = "/Users/lacg/wnn/db/wnn.db"
 HSR_VALUES = [1, 2, 3, 5, 7, 8, 10]
@@ -25,7 +26,7 @@ HSR_VALUES = [1, 2, 3, 5, 7, 8, 10]
 
 def discover_hsr_cohorts(db_path: str) -> list[tuple[str, int]]:
 	"""Return list of (prefix, hsr_flow_count) tuples for cohorts that have OI-HSR runs."""
-	conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+	conn = YamlSql.register(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True))
 	cur = conn.cursor()
 	cur.execute(
 		"""SELECT
@@ -39,7 +40,7 @@ def discover_hsr_cohorts(db_path: str) -> list[tuple[str, int]]:
 
 def fetch_rows(db_path: str, cohort_prefix: str) -> list[dict]:
 	"""Pull every genome_evaluation with eval_time_ms set across all HSR cohort flows."""
-	conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+	conn = YamlSql.register(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True))
 	conn.row_factory = sqlite3.Row
 	cur = conn.cursor()
 	cur.execute(
@@ -47,8 +48,8 @@ def fetch_rows(db_path: str, cohort_prefix: str) -> list[dict]:
 		SELECT
 		    f.id                                      AS flow_id,
 		    f.name                                    AS flow_name,
-		    json_extract(f.config_json, '$.params.wnn_hybrid_speed_ratio') AS hsr,
-		    json_extract(f.config_json, '$.params.seed')                   AS seed,
+		    yaml_extract(f.config_json, '$.params.wnn_hybrid_speed_ratio') AS hsr,
+		    yaml_extract(f.config_json, '$.params.seed')                   AS seed,
 		    e.id                                      AS experiment_id,
 		    e.phase_type                              AS phase,
 		    ge.eval_time_ms                           AS time_ms,
@@ -72,7 +73,7 @@ def fetch_rows(db_path: str, cohort_prefix: str) -> list[dict]:
 	rows = []
 	for r in cur.fetchall():
 		try:
-			tiers = json.loads(r["tiers_json"])
+			tiers = ry.loads(r["tiers_json"])
 			bits = tiers[0]["bits"] if tiers else None
 		except Exception:
 			bits = None

@@ -14,12 +14,14 @@ Report: test_summaries best_f1 margin_val_cal, paired by seed; adopt theta=0.1 o
 FPR loss (expect per-dataset). ciciot is NOT in this batch (doc lists it; task scoped it out).
 
 Usage: python scripts/queue_ids56_vote_share_ab.py [--dry-run]"""
-import json, sqlite3, ssl, sys, time, urllib.request
+import sqlite3, ssl, sys, time, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from wnn.ram.experiments.ids_param_resolution import resolve_vote_share, resolve_write_rule  # noqa: E402
 from wnn.ram.experiments.params import KNOWN_PARAMS  # noqa: E402
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 API = "https://127.0.0.1:3000/api/flows"
@@ -40,9 +42,9 @@ def call(method, url, body=None):
 	err = None
 	for _ in range(8):
 		try:
-			r = urllib.request.Request(url, method=method, headers={"Content-Type": "application/json"},
-			                           data=None if body is None else json.dumps(body).encode())
-			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))
+			r = urllib.request.Request(url, method=method, headers=DashboardYaml.HEADERS,
+			                           data=None if body is None else DashboardYaml.encode(body))
+			return ry.loads(urllib.request.urlopen(r, context=CTX, timeout=60))
 		except Exception as e:
 			err = e
 			time.sleep(2)
@@ -90,7 +92,7 @@ def main(dry_run: bool):
 	for name, base, extra, desc in plan():
 		if name in have:
 			continue
-		cfg = json.loads(db.execute("select config_json from flows where id=?", (base,)).fetchone()[0])
+		cfg = ry.loads(db.execute("select config_json from flows where id=?", (base,)).fetchone()[0])
 		p = {**cfg["params"], **extra, "seed": int(name.rsplit("-r", 1)[1])}
 		check(name, p)
 		if dry_run:

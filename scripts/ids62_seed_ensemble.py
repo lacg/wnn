@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -49,7 +50,7 @@ def stored_cell(db, flow_id: int) -> tuple[dict, str, int]:
 		"and t.test_point='final' and t.genome_type='best_f1'", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"flow {flow_id}: no final GA best_f1 row")
-	return json.loads(row[0])["margin_val_cal"], row[1], row[2]
+	return ry.loads(row[0])["margin_val_cal"], row[1], row[2]
 
 
 def decode(accel, test, train, val, labels, k: int, normal: int) -> dict:

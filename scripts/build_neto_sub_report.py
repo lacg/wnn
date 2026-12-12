@@ -2,11 +2,11 @@
 docs/ids_results.md following the format from CLAUDE.md Rule 7 — five tables,
 Grid Search vs GA Neurons side-by-side, mean±std per threshold mode.
 """
-import json
 import re
 import sqlite3
 import statistics
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 # Legacy tiers_json string format: "ClusterGenome(clusters=1, neurons=300, bits=[34-34], memory=...)"
 # Modern format: '[{"tier":0,"clusters":1,"neurons":300,"bits":34}]'
@@ -29,7 +29,7 @@ def parse_tiers(tiers_str):
     # Format 1 — single dict with bits_per_neuron + neurons_per_cluster
     if s.startswith("{"):
         try:
-            data = json.loads(s)
+            data = ry.loads(s)
             bpn = data.get("bits_per_neuron", [])
             npc = data.get("neurons_per_cluster", [])
             if bpn and npc:
@@ -41,7 +41,7 @@ def parse_tiers(tiers_str):
     # Format 2 — list of tier dicts
     if s.startswith("["):
         try:
-            data = json.loads(s)
+            data = ry.loads(s)
             if data and isinstance(data, list):
                 t = data[0]
                 return t.get("neurons"), t.get("bits")
@@ -139,7 +139,7 @@ def load():
     # Parse threshold_metadata JSON + tiers
     for r in rows:
         try:
-            r["tm"] = json.loads(r["tm"]) if r["tm"] else {}
+            r["tm"] = ry.loads(r["tm"]) if r["tm"] else {}
         except Exception:
             r["tm"] = {}
         n, b = parse_tiers(r.get("tiers_json"))

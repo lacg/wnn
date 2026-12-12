@@ -37,7 +37,6 @@ Usage:
 Idempotent: existing non-cancelled IDS48 names are skipped. Needs the ABI-24
 worker wheel deployed (the waiter logs/ids/queue_ids48_after_ids47_n3.sh checks).
 """
-import json
 import sys
 import time
 
@@ -45,6 +44,8 @@ import requests
 
 sys.path.insert(0, "/Users/lacg/wnn/scripts")
 import queue_param_clone as q  # noqa: E402  (ro(), DASHBOARD, EXPERIMENTS, post_with_retry)
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 SOURCE_LIKE = "IDS41-all-unswt-QUAD-%"
 EXPECT_SOURCES = 10
@@ -62,7 +63,7 @@ def sources(con) -> list[tuple[int, str, dict]]:
 		if name in seen:
 			continue
 		seen.add(name)
-		cfg = json.loads(cj)
+		cfg = ry.loads(cj)
 		out.append((int(cfg["params"]["seed"]), name, cfg))
 	return sorted(out)
 
@@ -91,12 +92,12 @@ def create(name: str, sname: str, cfg: dict, sets: dict) -> int:
 	r = q.post_with_retry(f"{q.DASHBOARD}/api/flows", body)
 	if r.status_code not in (200, 201):
 		raise SystemExit(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}")
-	return r.json()["id"]
+	return DashboardYaml.decode(r.content)["id"]
 
 
 def queue(fid: int) -> bool:
 	for _ in range(5):
-		r = requests.patch(f"{q.DASHBOARD}/api/flows/{fid}", json={"status": "queued"}, verify=False, timeout=30)
+		r = requests.patch(f"{q.DASHBOARD}/api/flows/{fid}", data=DashboardYaml.encode({"status": "queued"}), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 		if r.status_code == 200:
 			return True
 		time.sleep(1)
@@ -109,7 +110,7 @@ def verify(created: list[tuple[int, str, dict]]) -> int:
 	for fid, name, sets in created:
 		st, cj = con.execute("SELECT status, config_json FROM flows WHERE id=?", (fid,)).fetchone()
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		got = json.loads(cj)["params"].get("ids_calib_sample")
+		got = ry.loads(cj)["params"].get("ids_calib_sample")
 		if ne != 2 or st not in ("queued", "running") or got != sets.get("ids_calib_sample"):  # worker may admit a flow before verify reads it
 			print(f"  ! VERIFY FAILED {fid} {name}: status={st} exps={ne} ids_calib_sample={got}")
 			bad += 1

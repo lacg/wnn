@@ -3,11 +3,11 @@
 Column = (arm, mode, phase, genome_type, thr_mode); aggregated mean±SD over completed seeds
 on HELD-OUT threshold_metadata (test_point='final').
 """
-import json
 import re
 import sqlite3
 import statistics
 from collections import defaultdict
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 MODES = ["train_cal", "fixed_05", "platt", "beta", "empirical", "empirical_cumulative", "val_cal"]
@@ -45,7 +45,7 @@ for r in rows:
 	if gt not in GENOMES:
 		continue
 	era[ds][arm][seed] = "pre" if (r["started_at"] or "") < FIX_UTC else "post"
-	tm = json.loads(r["threshold_metadata"])
+	tm = ry.loads(r["threshold_metadata"])
 	for thr in MODES:
 		md = tm.get(thr, {})
 		if not isinstance(md, dict) or md.get("f1") is None:
@@ -175,7 +175,7 @@ for r in con.execute(SQL_IND):
 	ds, mode, bits, arm, seed = m.group(1), m.group(2), int(m.group(3)), m.group(4), int(m.group(5))
 	phase = "GS" if r["phase_type"] == "grid_search" else "GA"
 	er = "pre" if (r["started_at"] or "") < FIX_UTC else "post"
-	tm = json.loads(r["threshold_metadata"])
+	tm = ry.loads(r["threshold_metadata"])
 	genome_rows[ds] += 1
 	vc = tm.get("val_cal", {})
 	vc_triple = (vc["f1"] * 100, vc["fpr"] * 100, vc["acc"] * 100) if isinstance(vc, dict) and vc.get("f1") is not None else None

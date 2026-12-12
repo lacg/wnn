@@ -9,7 +9,9 @@ ratios once, giving the earliest possible cross-ratio signal as data lands.
 Renames flows and updates wnn_hybrid_speed_ratio in config in-place; flows
 that already match the target HSR are skipped.
 """
-import json, urllib.request, ssl
+import urllib.request, ssl
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 ctx = ssl.create_default_context()
 ctx.check_hostname = False
@@ -18,13 +20,13 @@ API = "https://localhost:3000"
 
 def fetch(p):
     with urllib.request.urlopen(f"{API}{p}", context=ctx) as r:
-        return json.loads(r.read())
+        return ry.loads(r.read())
 
 def patch(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
-        method="PATCH", headers={"Content-Type":"application/json"})
+    req = urllib.request.Request(f"{API}{p}", data=DashboardYaml.encode(b),
+        method="PATCH", headers=DashboardYaml.HEADERS)
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return ry.loads(r.read())
 
 HSR_VALUES = [1, 2, 3, 5, 7, 8, 10]
 
@@ -59,7 +61,7 @@ print()
 for f, hsr in to_update:
     seed = f["config"]["params"].get("seed")
     new_name = f"WSWEEP-T20-96b-C35-250n100b-OI-HSR{hsr}-r{seed}"
-    cfg = json.loads(json.dumps(f["config"]))
+    cfg = ry.loads(ry.dumps(f["config"]))
     cfg["params"]["wnn_hybrid_speed_ratio"] = hsr
     patch(f"/api/flows/{f['id']}", {
         "name": new_name,

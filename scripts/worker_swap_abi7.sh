@@ -71,12 +71,13 @@ sleep 20
 # 4. Requeue whatever the stop interrupted (stage-1 marker), via the API.
 "$VP" - <<'PY' >> "$LOG" 2>&1
 import json, ssl, urllib.request
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 m = json.load(open("/tmp/wnn_swap_abi7_stage1.json"))
 ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
 for fid in m.get("interrupted", []):
 	req = urllib.request.Request(f"https://localhost:3000/api/flows/{fid}/restart",
-		data=json.dumps({"from_beginning": False}).encode(),
-		headers={"Content-Type": "application/json"}, method="POST")
+		data=DashboardYaml.encode({"from_beginning": False}),
+		headers=DashboardYaml.HEADERS, method="POST")
 	try:
 		urllib.request.urlopen(req, context=ctx, timeout=30)
 		print(f"[swap-abi7] requeued flow {fid}")

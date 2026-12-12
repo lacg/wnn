@@ -24,7 +24,9 @@ Usage: rerun_mode_ablations.py [--dry-run] [--execute] [--queue]
   --execute   perform the renames + POST the new flows
   --queue     (with --execute) PATCH each created flow to status=queued
 """
-import argparse, copy, json, re, sqlite3, ssl, urllib.request
+import argparse, copy, re, sqlite3, ssl, urllib.request
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 DB_PATH = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db"
 API_URL = "https://127.0.0.1:3000/api/flows"
@@ -53,11 +55,11 @@ def _ctx():
 
 
 def _req(url, body, method):
-	data = json.dumps(body).encode()
+	data = DashboardYaml.encode(body)
 	req = urllib.request.Request(url, data=data,
-		headers={"Content-Type": "application/json"}, method=method)
+		headers=DashboardYaml.HEADERS, method=method)
 	with urllib.request.urlopen(req, context=_ctx()) as r:
-		return json.loads(r.read().decode() or "{}")
+		return ry.loads(r.read().decode() or "{}")
 
 
 def load_clone_sources(con):
@@ -69,7 +71,7 @@ def load_clone_sources(con):
 			(like, N_SEEDS)).fetchall()
 		if len(rows) != N_SEEDS:
 			raise SystemExit(f"{ds}: expected {N_SEEDS} QUAD clone-source flows, got {len(rows)}")
-		src[ds] = [(name.rsplit("-r", 1)[1], json.loads(cfg)) for name, cfg in rows]
+		src[ds] = [(name.rsplit("-r", 1)[1], ry.loads(cfg)) for name, cfg in rows]
 	return src
 
 

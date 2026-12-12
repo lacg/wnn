@@ -12,12 +12,12 @@ Launch detached:
     python3 scripts/queue_qsr_abi13_after_idsagg.py
 Log: /private/tmp/queue_qsr_abi13.log
 """
-import json
 import sqlite3
 import ssl
 import time
 import urllib.request
 from datetime import datetime, timezone
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 API = "https://127.0.0.1:3000/api/flows"
@@ -52,8 +52,8 @@ def paused_qsr_ids() -> list[int]:
 
 
 def patch_queued(flow_id: int, ctx: ssl.SSLContext) -> bool:
-	body = json.dumps({"status": "queued"}).encode()
-	req = urllib.request.Request(f"{API}/{flow_id}", data=body, method="PATCH", headers={"Content-Type": "application/json"})
+	body = DashboardYaml.encode({"status": "queued"})
+	req = urllib.request.Request(f"{API}/{flow_id}", data=body, method="PATCH", headers=DashboardYaml.HEADERS)
 	for attempt in range(10):
 		try:
 			with urllib.request.urlopen(req, context=ctx, timeout=30) as r:

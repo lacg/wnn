@@ -31,6 +31,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 GRID_CKPT = "grid_search_(neurons_x_bits).json.gz"
@@ -57,7 +58,7 @@ class CaptureClient:
 	def create_test_summary(self, experiment_id, test_point, genome_type, genome_hash, ce, accuracy,
 			flow_id, f1_macro, fpr, threshold_metadata, scope):
 		self.rows.append(dict(genome_hash=genome_hash, ce=ce, acc=accuracy, f1=f1_macro, fpr=fpr,
-			tm=json.loads(threshold_metadata) if threshold_metadata else None))
+			tm=ry.loads(threshold_metadata) if threshold_metadata else None))
 
 	def __getattr__(self, name):
 		raise RuntimeError(f"CaptureClient: refused dashboard call '{name}'")

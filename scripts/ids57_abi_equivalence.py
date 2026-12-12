@@ -58,6 +58,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 REPO = Path(__file__).resolve().parents[1]
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
@@ -156,7 +157,7 @@ def flow_params(db: sqlite3.Connection, flow_id: int) -> dict:
 	row = db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"flow {flow_id} not found")
-	return json.loads(row[0])["params"]
+	return ry.loads(row[0])["params"]
 
 
 def settings_for(params: dict):
@@ -539,14 +540,14 @@ def stored_final(db: sqlite3.Connection, flow_id: int, genome_type: str = DEFAUL
 	if len(rows) != 1:
 		raise SystemExit(f"flow {flow_id}: expected one GA {genome_type} final row in test_summaries, found {len(rows)}")
 	row = rows[0]
-	return row[0], json.loads(row[1]), int(row[2])
+	return row[0], ry.loads(row[1]), int(row[2])
 
 
 def stored_genome(db: sqlite3.Connection, genome_hash: str):
 	from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 	tiers_json, connections_json = db.execute("""select tiers_json, connections_json from genomes
 		where genome_hash=? and connections_json is not null limit 1""", (genome_hash,)).fetchone()
-	tiers = json.loads(tiers_json)
+	tiers = ry.loads(tiers_json)
 	return ClusterGenome(bits_per_neuron=tiers["bits_per_neuron"], neurons_per_cluster=tiers["neurons_per_cluster"],
 		connections=[int(c) for c in connections_json.split(",")])
 
