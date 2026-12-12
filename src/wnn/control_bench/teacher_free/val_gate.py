@@ -1,9 +1,11 @@
 """CTRL-147: the VAL feasibility gate (design §5, ruling D4) for ONE arm / seed — prints PASS or FAIL.
 
-  python -m wnn.control_bench.teacher_free.val_gate --arm rq|rb --seed 1 [--iterations 300] [--artifact PATH]
-            [--replicates 5] [--val-units U] [--val-episodes V] [--threads T] [--out-dir DIR]
+  python -m wnn.control_bench.teacher_free.val_gate --arm rq|rb|gq|gb --seed 1 [--iterations 300] [--generations G]
+            [--artifact PATH] [--replicates 5] [--val-units U] [--val-episodes V] [--threads T] [--out-dir DIR]
+            [--mga-population P] [--mga-eval-episodes E] [--mga-grow-every N]  (G only; SMOKE shrinks)
 
-Trains the arm at the GATE budget (--iterations, default 300; rw_train.py) unless --artifact names a trained run, then
+Trains the arm at the GATE budget unless --artifact names a trained run — arm R (rq / rb): --iterations (default 300;
+rw_train.py); arm G (gq / gb, WNN-15 a2): --generations (default the design §3 gate budget 60; mga_train.py) — then
 scores it on the run's VAL units (the paired base run's 20 stage-select units x its test_episodes, the CPU scorer, the
 self-flown ladder) and applies the three declared criteria — ALL must hold:
   (a) VAL mean SimpleFlight return per episode > the EMPTY controller's + 3 SD, the EMPTY controller (same connections,
@@ -105,9 +107,13 @@ def verdict(trained: dict, empties: list) -> dict:
 
 def parse():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument("--arm", choices=["rq", "rb"], required=True)
+	ap.add_argument("--arm", choices=["rq", "rb", "gq", "gb"], required=True)
 	ap.add_argument("--seed", type=int, default=1)
 	ap.add_argument("--iterations", type=int, default=300, help="the gate budget (design §4: 300)")
+	ap.add_argument("--generations", type=int, default=None, help="arm G's gate budget (default: design §3, 60)")
+	ap.add_argument("--mga-population", type=int, default=None, help="arm G: SMOKE ONLY population")
+	ap.add_argument("--mga-eval-episodes", type=int, default=None, help="arm G: SMOKE ONLY episodes per CRN pool")
+	ap.add_argument("--mga-grow-every", type=int, default=None, help="arm G: SMOKE ONLY growth period")
 	ap.add_argument("--artifact", default=None, help="score this trained run instead of training one")
 	ap.add_argument("--replicates", type=int, default=5)
 	ap.add_argument("--val-units", type=int, default=None, help="SMOKE ONLY: the first U VAL units")
@@ -119,6 +125,19 @@ def parse():
 	return ap.parse_args()
 
 
+def train_g(o, out_dir: str) -> str:
+	"""Arm G at the gate budget (mga_train.py); the SMOKE knobs shrink it (the verdict is then SMOKE)."""
+	from wnn.control.memory_ga_config import GATE_GENERATIONS
+	from wnn.control_bench.teacher_free import mga_train as G
+	argv = ["--arm", o.arm, "--seed", str(o.seed), "--generations", str(o.generations or GATE_GENERATIONS),
+	        "--threads", str(o.threads), "--out-dir", out_dir]
+	for flag, v in (("--population", o.mga_population), ("--eval-episodes", o.mga_eval_episodes), ("--grow-every", o.mga_grow_every)):
+		if v is not None:
+			argv += [flag, str(v)]
+	_, _, _, path = G.train(G.parse(argv), log=log)
+	return path
+
+
 def main():
 	o = parse()
 	from wnn.control.teacher_free_guard import TeacherFreeGuard
@@ -127,8 +146,11 @@ def main():
 	from wnn.control_bench.teacher_free import run_setup as S
 	out_dir = o.out_dir or R.DATA
 	smoke = o.val_units is not None or o.val_episodes is not None
+	smoke = smoke or any(v is not None for v in (o.mga_population, o.mga_eval_episodes, o.mga_grow_every))
 	path = o.artifact
-	if path is None:
+	if path is None and o.arm.startswith("g"):
+		path = train_g(o, out_dir)
+	elif path is None:
 		targs = R.parse(["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(o.iterations), "--threads", str(o.threads),
 		                 "--n-ics", str(o.n_ics), "--eval-every", str(o.eval_every), "--out-dir", out_dir])
 		_, _, _, path = R.train(targs, log=log)
@@ -139,7 +161,8 @@ def main():
 		eps = int(o.val_episodes or run.a.test_episodes)
 		t0 = time.time()
 		trained = score_units(run, genome, units, eps)
-		log(f"trained ({meta['config']['iterations']} it): VAL sf_return {trained['sf_return']:.2f} | track-fail "
+		budget = f"{meta['config']['iterations']} it" if "iterations" in meta["config"] else f"{meta['config']['generations']} gens"
+		log(f"trained ({budget}): VAL sf_return {trained['sf_return']:.2f} | track-fail "
 		    f"{100 * trained['track_fail']:.1f}% | stable {100 * trained['stable']:.1f}% (teacher-referenced) | "
 		    f"err {trained['err']:.2f} | pos {trained['pos']:.3f} m | {time.time() - t0:.0f} s")
 		empty = run.genome.clone()

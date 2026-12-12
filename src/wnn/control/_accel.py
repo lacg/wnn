@@ -317,7 +317,10 @@ import os
 # ABI 91 (11/12/2026, CTRL-147; default = ABI 90 bit-identical): opt-in `sf_out=` (SimpleFlight return) on
 # score_controllers_cpu / score_controllers_metal; TEACHER_NONE (255) panics at every teacher builder; the teacher-free
 # entry points reward_write_iteration / reward_write_greedy_eval / sample_self_flown_features / record_student_addresses.
-EXPECTED_ABI = 91
+# ABI 92 (12/12/2026, WNN-15 a2; default = ABI 91 bit-identical): arm G (GA-Memory v2) — MemoryGaPopulation
+# (ram_core::learn::MemoryGa held in Rust: controllers / tell / breed / grow_round / score_cpu / export); the v1
+# memory_* operator cores moved into ram_core::learn (pinned identical).
+EXPECTED_ABI = 92
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

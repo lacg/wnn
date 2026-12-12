@@ -78,6 +78,8 @@ mod sf_reward; // CTRL-147 (ABI 91): SimpleFlight's code reward + THE RETURN RUL
 mod reward_writes; // CTRL-147 (ABI 91): teacher-free paths — arm R reward-modulated writes, greedy eval, self-flown calibration, student-driven universe
 mod student_reward_env; // WNN-15 a1: the controller's ram_core::learn::RewardEnv (one explored StudentFlight per episode)
 mod output_cell_store; // WNN-15 a1: the controller's output layer as a ram_core::learn::CellStore
+mod memory_ga_env; // WNN-15 a2: the controller's ram_core::learn::FitnessEnv (arm G: student-driven capture + CPU score twin)
+mod memory_ga_population; // WNN-15 a2 (ABI 92): arm G's population (ram_core::learn::MemoryGa) as a Python object
 mod teacher_guard; // CTRL-147 (ABI 91): --teacher none — every teacher builder panics on TEACHER_NONE (never a silent PID)
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
@@ -247,6 +249,10 @@ mod ctrl146_metal_mission_tests; // CTRL-146 (ABI 90): FC_MISSION — replay = C
 mod ctrl147_tests; // CTRL-147 (ABI 91): arm R write rule (both modes), zero advantage, toy bandit, thread invariance, explore decode, teacher guard
 #[cfg(test)]
 mod wnn15_learn_pins; // WNN-15 a1: arm R bit-identity pins (R-Q, R-B; 1 and 4 threads) across the ram_core::learn extraction
+#[cfg(test)]
+mod wnn15_g_tests; // WNN-15 a2: arm G on the controller — growth neutrality (CPU + GPU), population scorer CPU/GPU parity, 1 vs 4 threads
+#[cfg(test)]
+mod wnn15_g_v1_pins; // WNN-15 a2: GA-Memory v1 operator pins across the move into ram_core::learn
 #[cfg(test)]
 mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
 #[cfg(all(test, target_os = "macos"))]
@@ -1032,7 +1038,15 @@ mod metal_controller;
 ///     record_student_addresses (reward_writes.rs): arm R's reward-modulated writes (QUAD nudge / BINARY
 ///     overwrite, twin baseline), its greedy learning curve, calibration regime `self` (D2) and the
 ///     student-driven address universe (arm G's groundwork).
-pub const ABI_VERSION: u32 = 91;
+/// ABI 92 (12/12/2026, WNN-15 a2; default = ABI 91 bit-identical): arm G (GA-Memory v2) as a plug —
+///   * `MemoryGaPopulation` (memory_ga_population.rs): ram_core::learn::MemoryGa (memory genomes over
+///     an address universe grown from the elites' OWN student-driven visits, per-CellMode visit-
+///     weighted mutation / uniform crossover, the 1/5 rule, counter-RNG keyed) held in Rust; Python
+///     scores its `controllers` on the evaluator's Rust scorer (sf_out) and `tell`s / `breed`s;
+///   * the v1 operators behind memory_mutate_values / memory_crossover_values / memory_random_values /
+///     memory_crossover_keyed now live in ram_core::learn (memory_ops.rs re-exports; pinned by
+///     wnn15_g_v1_pins).
+pub const ABI_VERSION: u32 = 92;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2094,6 +2108,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(reward_writes::sample_self_flown_features, m)?)?;
 	m.add_function(wrap_pyfunction!(reward_writes::record_student_addresses, m)?)?;
 	m.add_class::<genome_cells::GenomeCells>()?;
+	m.add_class::<memory_ga_population::MemoryGaPopulation>()?; // WNN-15 a2 (ABI 92): arm G (GA-Memory v2)
 	m.add_class::<controller::AttitudePidRs>()?;
 	// L1: plant control-effectiveness b, the d̂ observer's one plant constant.
 	m.add_function(wrap_pyfunction!(controller::calibrate_control_gains, m)?)?;

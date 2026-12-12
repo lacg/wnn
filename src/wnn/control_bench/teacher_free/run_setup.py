@@ -21,7 +21,10 @@ from __future__ import annotations
 import shlex
 from dataclasses import dataclass
 
-from wnn.control.reward_write_config import ARMS
+from wnn.control.memory_ga_config import ARMS as G_ARMS
+from wnn.control.reward_write_config import ARMS as R_ARMS
+
+ARMS = {**R_ARMS, **G_ARMS}   # rq / rb (arm R) and gq / gb (arm G, WNN-15 a2): arm -> memory mode
 
 BASE_ARM = "l2bnmp_mocap_trpl2h5otb10"   # TRPL2H5OTB10, the tracking base (design §1)
 
@@ -92,7 +95,7 @@ def grid_point(a) -> tuple:
 	sns, bits, ons = list(a.grid_state_neurons), list(a.grid_bits), grid_output_neuron_axis(a)
 	if len(sns) != 1 or len(bits) != 1 or len(ons) != 1 or int(sns[0]) != 0:
 		raise SystemExit(f"CTRL-147: the base run must be ONE grid point with sn 0 (got sn {sns}, bits {bits}, "
-		                 f"output neurons {ons}) — arm R trains the output layer only (design §4)")
+		                 f"output neurons {ons}) — arms R and G train the output layer only (design §3, §4)")
 	return 0, int(bits[0]), int(ons[0])
 
 

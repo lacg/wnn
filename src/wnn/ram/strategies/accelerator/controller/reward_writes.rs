@@ -60,7 +60,7 @@ use rustc_hash::FxHashMap;
 pub(crate) const DIST_CH_RW_EXPLORE: u64 = 13;
 /// counter_rng layer of the trainer's episode draws (the rule's per-(iteration, pair) layer; the
 /// greedy evaluation, the self-flown sampler and the recorder use index 1, 2, 3 on it).
-const LAYER_IC: u64 = RewardWriteParams::LAYER_EPISODE;
+pub(crate) const LAYER_IC: u64 = RewardWriteParams::LAYER_EPISODE;
 /// The trainer's attitude target (level, yaw 0: the tracking reference is planar) — ppo_env's.
 const TARGET: [f32; 3] = [0.0; 3];
 
