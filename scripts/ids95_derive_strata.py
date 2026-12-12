@@ -826,7 +826,8 @@ class Combine:
 	def write_outputs(self, doc: dict, pins: dict, per_fold: dict, keys: dict, strata: list[dict], pick: dict) -> None:
 		path = ry.dump(doc, self.map_root / MAP_VERSION / f"{self.dataset}.yaml")
 		derive = {"dataset": self.dataset, "hosts": [h.flow for h in self.hosts], "map_path": str(path),
-			"map_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),  # the map FILE's bytes (checked by ids95_queue_graft_flows) "anchors": pick["set"], "anchor_score": pick["score"],
+			# map_sha256 = the map FILE's bytes (checked by ids95_queue_graft_flows)
+			"map_sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "anchors": pick["set"], "anchor_score": pick["score"],
 			"strata": [{k: s[k] for k in ("name", "positive", "buckets", "feature_sets", "path", "contrast", "cell")} for s in strata],
 			"pins": pins, "per_fold_sources": per_fold, "graft_keys": {k: v for k, v in keys.items() if k != "ratios"},
 			"ratios": keys["ratios"], "provisional": len(self.hosts) != 3, "anchor_rule": self.anchor_rule,
