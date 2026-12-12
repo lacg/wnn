@@ -1,9 +1,10 @@
 /**
  * Small fetch helpers shared by pages.
  */
+import { readYaml } from '$lib/yamlApi'
 
 /**
- * GET a JSON endpoint. Throws on !ok, using the server's JSON `error`
+ * GET a YAML endpoint. Throws on !ok, using the server's YAML `error`
  * message when available.
  */
 export async function apiGet<T>(url: string): Promise<T>
@@ -14,16 +15,16 @@ export async function apiGet<T>(url: string): Promise<T>
 		let message = `Request failed (${res.status})`
 		try
 		{
-			const data = await res.json()
+			const data = await readYaml(res)
 			if (data && typeof data.error === 'string') message = data.error
 		}
 		catch
 		{
-			// Non-JSON error body — keep the status-based message
+			// Non-YAML error body — keep the status-based message
 		}
 		throw new Error(message)
 	}
-	return res.json() as Promise<T>
+	return readYaml(res) as Promise<T>
 }
 
 export interface LatestGuard

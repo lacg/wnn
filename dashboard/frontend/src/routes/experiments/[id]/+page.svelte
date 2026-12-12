@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { parseYaml, readYaml } from '$lib/yamlApi'
 	import { onDestroy } from 'svelte'
 	import { page } from '$app/stores'
 	import type { Experiment, Iteration, GenomeEvaluation, GenomeTier, Flow, TestSummary, Checkpoint } from '$lib/types'
@@ -119,11 +120,11 @@
 
 			if (!expRes.ok) throw new Error('Experiment not found')
 
-			const newExperiment = await expRes.json()
-			let newIterations = itersRes.ok ? await itersRes.json() : []
-			let newSummaries = summariesRes.ok ? await summariesRes.json() : []
-			let newCheckpoints = checkpointsRes.ok ? await checkpointsRes.json() : []
-			let newGatingRuns = gatingRes.ok ? await gatingRes.json() : []
+			const newExperiment = await readYaml(expRes)
+			let newIterations = itersRes.ok ? await readYaml(itersRes) : []
+			let newSummaries = summariesRes.ok ? await readYaml(summariesRes) : []
+			let newCheckpoints = checkpointsRes.ok ? await readYaml(checkpointsRes) : []
+			let newGatingRuns = gatingRes.ok ? await readYaml(gatingRes) : []
 
 			// Ensure arrays
 			if (!Array.isArray(newIterations)) newIterations = []
@@ -148,9 +149,9 @@
 					fetch(`/api/flows/${experiment.flow_id}/experiments`),
 					fetch(`/api/flows/${experiment.flow_id}/test-summaries`)
 				])
-				const newFlow = flowRes.ok ? await flowRes.json() : null
-				const exps = flowExpsRes.ok ? await flowExpsRes.json() : []
-				const tests = flowTestsRes.ok ? await flowTestsRes.json() : []
+				const newFlow = flowRes.ok ? await readYaml(flowRes) : null
+				const exps = flowExpsRes.ok ? await readYaml(flowExpsRes) : []
+				const tests = flowTestsRes.ok ? await readYaml(flowTestsRes) : []
 				if (!requestGuard.isCurrent(token)) return
 				if (newFlow) flow = newFlow
 				flowExperiments = Array.isArray(exps) ? exps : []
@@ -191,7 +192,7 @@
 
 			if (expRes.ok)
 			{
-				const newExp = await expRes.json()
+				const newExp = await readYaml(expRes)
 				if (isStale()) return
 				// Update fields that change during execution
 				experiment.status = newExp.status
@@ -227,7 +228,7 @@
 
 			if (itersRes.ok)
 			{
-				const newIters = await itersRes.json()
+				const newIters = await readYaml(itersRes)
 				if (isStale()) return
 				if (Array.isArray(newIters))
 				{
@@ -239,7 +240,7 @@
 			try
 			{
 				const liveRes = await fetch(`/api/experiments/${idAtStart}/live-progress`)
-				const newLiveProgress = liveRes.ok ? await liveRes.json() : null
+				const newLiveProgress = liveRes.ok ? await readYaml(liveRes) : null
 				if (isStale()) return
 				liveProgress = newLiveProgress
 			}
@@ -255,7 +256,7 @@
 				const flowRes = await fetch(`/api/flows/${flow.id}`)
 				if (flowRes.ok)
 				{
-					const newFlow = await flowRes.json()
+					const newFlow = await readYaml(flowRes)
 					if (isStale()) return
 					flow.started_at = newFlow.started_at
 					flow.completed_at = newFlow.completed_at
@@ -303,7 +304,7 @@
 			const res = await fetch(`/api/flows/${experiment.flow_id}/experiments`)
 			if (res.ok)
 			{
-				const exps = await res.json()
+				const exps = await readYaml(res)
 				if (Array.isArray(exps))
 				{
 					flowExperiments = exps
@@ -364,7 +365,7 @@
 			const res = await fetch(`/api/iterations/${iter.id}/genomes`)
 			if (res.ok)
 			{
-				genomeEvaluations = await res.json()
+				genomeEvaluations = await readYaml(res)
 			}
 		}
 		catch (e)
@@ -397,7 +398,7 @@
 
 			if (res.ok)
 			{
-				const newRun: GatingRun = await res.json()
+				const newRun: GatingRun = await readYaml(res)
 				// Add the new run to the list
 				gatingRuns = [newRun, ...gatingRuns]
 				// Update experiment status for display
@@ -406,7 +407,7 @@
 			}
 			else
 			{
-				const data = await res.json()
+				const data = await readYaml(res)
 				alert(data.error || 'Failed to start gating analysis')
 			}
 		}
@@ -529,7 +530,7 @@
 
 			// Fetch genome evaluations for each per-config iteration
 			const fetches = perConfigIters.map(iter =>
-				fetch(`/api/iterations/${iter.id}/genomes`).then(r => r.ok ? r.json() : [])
+				fetch(`/api/iterations/${iter.id}/genomes`).then(r => r.ok ? readYaml(r) : [])
 			)
 			const allEvals = await Promise.all(fetches)
 
@@ -544,7 +545,7 @@
 				{
 					try
 					{
-						const tiers: GenomeTier[] = JSON.parse(ev.tiers_json)
+						const tiers: GenomeTier[] = parseYaml(ev.tiers_json)
 						if (tiers.length > 0)
 						{
 							neurons = tiers[0].neurons; bits = tiers[0].bits
@@ -583,7 +584,7 @@
 				// Check if this is the final summary (has multiple genome evaluations)
   			// vs a seed iteration (has exactly 1). Fetch it to check.
 				const maxRes = await fetch(`/api/iterations/${maxIter.id}/genomes`)
-				const maxEvals: GenomeEvaluation[] = maxRes.ok ? await maxRes.json() : []
+				const maxEvals: GenomeEvaluation[] = maxRes.ok ? await readYaml(maxRes) : []
 
 				if (maxEvals.length > 1)
 				{
@@ -596,7 +597,7 @@
 						{
 							try
 							{
-								const tiers: GenomeTier[] = JSON.parse(ev.tiers_json)
+								const tiers: GenomeTier[] = parseYaml(ev.tiers_json)
 								if (tiers.length > 0)
 								{
 									neurons = tiers[0].neurons; bits = tiers[0].bits
@@ -619,7 +620,7 @@
 					// Seed evaluation still in progress — gather individual seed genomes
 					const seedIters = afterConfigIters.sort((a, b) => a.iteration_num - b.iteration_num)
 					const seedFetches = seedIters.map(si =>
-						fetch(`/api/iterations/${si.id}/genomes`).then(r => r.ok ? r.json() : [])
+						fetch(`/api/iterations/${si.id}/genomes`).then(r => r.ok ? readYaml(r) : [])
 					)
 					const seedEvals = await Promise.all(seedFetches)
 					const expanded: typeof expandedPopulation = []
@@ -633,7 +634,7 @@
 						{
 							try
 							{
-								const tiers: GenomeTier[] = JSON.parse(ev.tiers_json)
+								const tiers: GenomeTier[] = parseYaml(ev.tiers_json)
 								if (tiers.length > 0)
 								{
 									neurons = tiers[0].neurons; bits = tiers[0].bits

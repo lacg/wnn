@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { readYaml } from '$lib/yamlApi'
 	import { onMount } from 'svelte'
 	import { flows } from '$lib/stores'
 	import type { Flow } from '$lib/types'
@@ -49,7 +50,7 @@
 		{
 			const response = await fetch('/api/flows?limit=5000')
 			if (!response.ok) throw new Error('Failed to fetch flows')
-			const data = await response.json()
+			const data = await readYaml(response)
 			flows.set(data)
 		}
 		catch (e)

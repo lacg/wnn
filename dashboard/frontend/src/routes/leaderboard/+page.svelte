@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { readYaml } from '$lib/yamlApi'
 	import { onMount } from 'svelte'
 	import type { BestGenome } from '$lib/types'
 	import { formatDate } from '$lib/dateFormat'
@@ -117,7 +118,7 @@
 
 			const response = await fetch(`/api/best-genomes?${params}`)
 			if (!response.ok) throw new Error('Failed to fetch leaderboard')
-			const data = await response.json()
+			const data = await readYaml(response)
 			if (!requestGuard.isCurrent(token)) return
 			rawGenomes = data
 		}

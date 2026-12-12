@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dumpYaml, readYaml, YAML_HEADERS } from '$lib/yamlApi'
 	import { goto } from '$app/navigation'
 	import TierConfigEditor from '$lib/components/TierConfigEditor.svelte'
 	import FlowBasicsRow from '$lib/components/flowNew/FlowBasicsRow.svelte'
@@ -736,8 +737,8 @@
 
 			const response = await fetch('/api/flows', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				headers: YAML_HEADERS,
+				body: dumpYaml({
 					name,
 					description: description || null,
 					config: {
@@ -751,11 +752,11 @@
 
 			if (!response.ok)
 			{
-				const errorData = await response.json().catch(() => ({}))
+				const errorData = await readYaml(response).catch(() => ({}))
 				throw new Error(errorData.error || `Failed to create flow (${response.status})`)
 			}
 
-			const flow = await response.json()
+			const flow = await readYaml(response)
 			goto(`/flows/${flow.id}`)
 		}
 		catch (e)
