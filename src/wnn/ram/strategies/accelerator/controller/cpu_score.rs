@@ -224,6 +224,125 @@ pub(crate) fn rollout_one_core(
 	// D1 diagnostic (06/08/2026): per-step attitude-error sink. Some(buf) ⇒ push one
 	// Vec<f64> per episode (radians, one entry per executed step — diverged episodes
 	// are shorter). None on every scoring path — tracing must never perturb scoring.
+	trace: Option<&mut Vec<Vec<f64>>>,
+	// SCOPE C STAGE 1 (13/08/2026): the vertical channel, as ONE config object
+	// (house rule — this list is already 30+ params). None ⇒ the attitude-only
+	// rollout, bit-identical to every pre-13/08 result. Caller has validated it
+	// against num_eps before the rayon fan-out.
+	stage1: Option<&crate::stage1::Stage1Cfg>,
+	// ABI 56: OPT-IN per-axis split of this rollout's err / steady (axis_split.rs,
+	// HoldPolicy::FallbackWhole = this scorer's steady accounting). Measurement only —
+	// None on every scoring path that did not ask (score_controllers_cpu(axis_out=None)).
+	axes: Option<&mut crate::axis_split::AxisAcc>,
+	// ABI 59 (CTRL-58): OPT-IN per-episode tail sink — each episode's mean err (deg, diverged
+	// → the gate's err limit). Measurement only; None on every call that did not ask.
+	ep_errs: Option<&mut crate::episode_tail::EpisodeErrSink>,
+	track_sink: Option<&mut Vec<f64>>,
+	// CTRL-101 (ABI 79): OPT-IN per-physical-step trace of the selected tracking episodes
+	// (track_trace.rs). Measurement only; None on every call that did not ask.
+	track_trace: Option<&mut crate::track_trace::TrackTrace>,
+	// CTRL-110 (ABI 84): OPT-IN per-episode track-fail verdict (track_fail.rs). Measurement only;
+	// None on every call that did not ask.
+	track_fail: Option<&mut crate::track_fail::TrackFailAcc>,
+) -> [f64; ROW_METRICS]
+{
+	rollout_one_sf(
+		c,
+		q0,
+		omega0,
+		num_eps,
+		steps,
+		dt,
+		arm,
+		k_thrust,
+		k_drag,
+		inertia,
+		gravity,
+		motor_lag_s,
+		target,
+		dist_enabled,
+		dist_tau_bias,
+		dist_gust_sigma,
+		dist_gust_tau_c,
+		dist_motor_asym,
+		dist_gyro_sigma,
+		dist_gyro_bias_walk,
+		dist_accel_sigma,
+		dist_seed,
+		dist_dropout_prob,
+		dist_dropout_len_steps,
+		dist_obs_delay_steps,
+		dist_torque_scale_jitter,
+		levels_per_motor,
+		num_motors,
+		geometry,
+		rotor_asym,
+		alloc,
+		residual_scale,
+		residual_clamp,
+		trace,
+		stage1,
+		axes,
+		ep_errs,
+		track_sink,
+		track_trace,
+		track_fail,
+		None,
+	)
+}
+
+/// CTRL-147 (ABI 91): rollout_one_core + the opt-in SimpleFlight return sink (sf_reward.rs SfSum,
+/// THE RETURN RULE). Measurement only: None on every call that did not ask; Some never moves a
+/// row value, a tracking sink or a trace (pinned: ctrl147_sf_scorer_tests).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rollout_one_sf(
+	c: &mut WnnController,
+	q0: &[f32],
+	omega0: &[f32],
+	num_eps: usize,
+	steps: usize,
+	dt: f32,
+	arm: f32,
+	k_thrust: f32,
+	k_drag: f32,
+	inertia: [f32; 3],
+	gravity: f32,
+	// AXIS F (19/09/2026): Molchanov eq. (7) motor lag as the 2% SETTLING time
+	// T (s), the same quantity score_controllers_metal's motor_lag_s carries.
+	// 0.0 = OFF = the anchor plant (set_motor_lag is not even called).
+	motor_lag_s: f32,
+	target: [f32; 3],
+	dist_enabled: bool,
+	dist_tau_bias: [f32; 3],
+	dist_gust_sigma: f32,
+	dist_gust_tau_c: f32,
+	dist_motor_asym: [f32; 4],
+	dist_gyro_sigma: f32,
+	dist_gyro_bias_walk: f32,
+	dist_accel_sigma: f32,
+	dist_seed: u64,
+	// W2.4 D5/D6/D7 — 0-defaults = exactly-off (bit-identical legacy rollout).
+	dist_dropout_prob: f32,
+	dist_dropout_len_steps: u32,
+	dist_obs_delay_steps: u32,
+	dist_torque_scale_jitter: f32,
+	levels_per_motor: usize,
+	num_motors: usize,
+	// Overactuated Phase 1: None = the legacy quad sim (bit-identical
+	// pre-geometry path via step()). Some(rows) ⇒ step_n on the N-rotor
+	// geometry (rows already validated + rotor_asym applied by the caller).
+	geometry: Option<&[[f32; 9]]>,
+	rotor_asym: Option<&[f32]>,
+	// Overactuated Phase 2: allocator-LQR residual baseline (twin of the
+	// kernel's alloc_step path). When set, the WNN output is a signed
+	// residual: pwm = clamp(base + clamp((wnn−0.5)·scale, ±rclamp), 0..1).
+	// Caller guarantees num_rotors == num_motors and action_repeat == 1.
+	alloc: Option<&crate::optimal::AllocBaseline>,
+	residual_scale: f32,
+	residual_clamp: f32,
+	// D1 diagnostic (06/08/2026): per-step attitude-error sink. Some(buf) ⇒ push one
+	// Vec<f64> per episode (radians, one entry per executed step — diverged episodes
+	// are shorter). None on every scoring path — tracing must never perturb scoring.
 	mut trace: Option<&mut Vec<Vec<f64>>>,
 	// SCOPE C STAGE 1 (13/08/2026): the vertical channel, as ONE config object
 	// (house rule — this list is already 30+ params). None ⇒ the attitude-only
@@ -244,6 +363,8 @@ pub(crate) fn rollout_one_core(
 	// CTRL-110 (ABI 84): OPT-IN per-episode track-fail verdict (track_fail.rs). Measurement only;
 	// None on every call that did not ask.
 	mut track_fail: Option<&mut crate::track_fail::TrackFailAcc>,
+	// CTRL-147 (ABI 91): OPT-IN SimpleFlight return (sf_reward.rs). Measurement only.
+	mut sf: Option<&mut crate::sf_reward::SfSum>,
 ) -> [f64; ROW_METRICS]
 {
 	let mut sim = AttitudeSim::new(dt, arm, k_thrust, k_drag, inertia, gravity);
@@ -460,6 +581,10 @@ pub(crate) fn rollout_one_core(
 		{
 			f.begin_episode();
 		}
+		if let Some(s) = sf.as_deref_mut()
+		{
+			s.begin_episode();
+		}
 		// CTRL-101 (ABI 79): trace THIS episode? (false whenever no trace was asked for.)
 		// ABI 81: tracking OR hold — only the translation plant (stage1) has a position.
 		let trace_ep = stage1.is_some() && track_trace.as_ref().is_some_and(|tr| tr.wants(ep));
@@ -478,6 +603,10 @@ pub(crate) fn rollout_one_core(
 				if let Some(f) = track_fail.as_deref_mut()
 				{
 					f.diverged();
+				}
+				if let Some(s) = sf.as_deref_mut()
+				{
+					s.episode().end_unpaid();
 				}
 				break;
 			}
@@ -510,6 +639,14 @@ pub(crate) fn rollout_one_core(
 			// ABI 56 (measurement only): the true heading at the IMU sample this step reads.
 			let yaw_true_feed = axes.as_ref().map(|_| crate::controller::quat_to_euler_f64(sim.quaternion()).2);
 			let mut pwm = c.step(gyro, accel, target);
+			// CTRL-147: a DECISION registers its normalised setpoint (the smoothness operand).
+			if let Some(s) = sf.as_deref_mut()
+			{
+				if c.diag_last_step_was_decision()
+				{
+					s.episode().decision(c.ctbr_setpoint_norm().expect("sf_out validated: CTBR controllers"));
+				}
+			}
 			if let (Some(a), Some(yt)) = (axes.as_deref_mut(), yaw_true_feed)
 			{
 				// The student's anchored heading drift (heading it steered on − truth); NaN
@@ -701,6 +838,19 @@ pub(crate) fn rollout_one_core(
 						tr.push(ep, _t + 1, dt, &sim, crate::track_trace::TraceCtrl::of_student(c), s1.target_altitude, d, &pwm, trace_pre, _t >= tail_start, false, err);
 					}
 				}
+				// CTRL-147: the SimpleFlight return's post-step sample (the PPO env's f32 distance).
+				if let Some(s) = sf.as_deref_mut()
+				{
+					let az = s1.target_altitude - sim.altitude_rs();
+					let ar = c.action_repeat_n();
+					s.episode().post_step(crate::sf_reward::SfSample {
+						d: (hx * hx + hy * hy + az * az).sqrt(),
+						up_z: crate::sf_reward::up_z(sim.quaternion()),
+						yaw_rate: sim.omega_rs()[2],
+						unstable: sim.is_unstable(),
+						boundary: ar <= 1 || (_t + 1) % ar == 0 || _t + 1 == steps,
+					});
+				}
 				let pos3d = ((hx * hx + hy * hy) as f64 + ae * ae).sqrt();
 				ep_sum_poserr += pos3d;
 				// CTRL-114: pos (succ) reads the SAME per-step value.
@@ -877,6 +1027,10 @@ pub(crate) fn rollout_one_core(
 		{
 			f.end_episode();
 		}
+		if let Some(s) = sf.as_deref_mut()
+		{
+			s.end_episode();
+		}
 	}
 
 	let n = num_eps.max(1) as f64;
@@ -1052,6 +1206,10 @@ pub(crate) fn rollout_one_core(
 	// per-episode means; tilt = the roll/pitch-only thrust-axis error on err's steps, succ = the
 	// episodes NOT track-failed at fail_m (track_fail.rs). Measurement only.
 	lit_out = None,
+	// CTRL-147 (ABI 91), OPT-IN: a Python list => per controller, sf_reward::SF_FLOATS values appended in
+	// controller order: [Σ episode SimpleFlight return, Σ decisions paid, episodes] — THE RETURN RULE of
+	// sf_reward.rs (crash at d > 1 m ends an episode's return). Needs translation + CTBR. Measurement only.
+	sf_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_cpu(
@@ -1135,6 +1293,7 @@ pub fn score_controllers_cpu(
 	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	fail_m: f64,
 	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	sf_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	if controllers.is_empty()
@@ -1343,6 +1502,12 @@ pub fn score_controllers_cpu(
 	let want_lit = lit_out.is_some();
 	let mut fail_rows: Vec<f64> = Vec::new();
 	let mut lit_rows: Vec<f64> = Vec::new();
+	let want_sf = sf_out.is_some();
+	if want_sf
+	{
+		crate::sf_reward::require_sf(translation, controllers.iter().all(|c| c.ctbr_ref().is_some()), "score_controllers_cpu").map_err(verr)?;
+	}
+	let mut sf_rows: Vec<f64> = Vec::new();
 	crate::track_trace::TrackTrace::require_pair(translation, track_trace_out.is_some(), track_trace_eps.is_some(), "score_controllers_cpu").map_err(verr)?;
 	if let Some(eps) = track_trace_eps.as_deref()
 	{
@@ -1354,7 +1519,8 @@ pub fn score_controllers_cpu(
 		// Clone THIS chunk under the GIL, roll it out GIL-free, drop the clones before
 		// the next chunk → peak clone memory = chunk × per-genome, not N × per-genome.
 		let mut owned: Vec<WnnController> = chunk_ctrls.iter().map(|c| (**c).clone()).collect();
-		let chunk_rows: Vec<(Vec<f64>, [f64; 14], Vec<f64>, Vec<f64>, [f64; 2], [f64; crate::track_fail::LIT_FLOATS])> = py.allow_threads(|| {
+		type ChunkRow = (Vec<f64>, [f64; 14], Vec<f64>, Vec<f64>, [f64; 2], [f64; crate::track_fail::LIT_FLOATS], [f64; crate::sf_reward::SF_FLOATS]);
+		let chunk_rows: Vec<ChunkRow> = py.allow_threads(|| {
 			owned
 				.par_iter_mut()
 				.enumerate()
@@ -1363,7 +1529,7 @@ pub fn score_controllers_cpu(
 					// whole rollout (13-wide zero row, discarded on the unwinding resume).
 					if ram_core::cancel::check_cancel()
 					{
-						return (vec![0.0f64; 14], [f64::NAN; 14], Vec::new(), Vec::new(), [f64::NAN; 2], [f64::NAN; crate::track_fail::LIT_FLOATS]);
+						return (vec![0.0f64; 14], [f64::NAN; 14], Vec::new(), Vec::new(), [f64::NAN; 2], [f64::NAN; crate::track_fail::LIT_FLOATS], [f64::NAN; crate::sf_reward::SF_FLOATS]);
 					}
 
 					let mut acc = want_axes.then(crate::axis_split::AxisAcc::default);
@@ -1371,7 +1537,8 @@ pub fn score_controllers_cpu(
 					let mut tsink = want_track.then(Vec::new);
 					let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(chunk_idx * chunk + i, eps));
 					let mut tfail = (want_fail || want_lit).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
-					let row = rollout_one_core(
+					let mut sfs = want_sf.then(|| crate::sf_reward::SfSum::new(crate::sf_reward::SF_RESET_THRES_M));
+					let row = rollout_one_sf(
 						c,
 						&q0,
 						&omega0,
@@ -1412,6 +1579,7 @@ pub fn score_controllers_cpu(
 						tsink.as_mut(),
 						ttrace.as_mut(),
 						tfail.as_mut(),
+						sfs.as_mut(),
 					)
 					.to_vec();
 					let row = match tail
@@ -1422,12 +1590,17 @@ pub fn score_controllers_cpu(
 					let flat = acc.map_or([f64::NAN; 14], |a| a.split(crate::axis_split::HoldPolicy::FallbackWhole).flat());
 					let fl = tfail.map_or([f64::NAN; 2], |f| f.flat());
 					let lit = tfail.map_or([f64::NAN; crate::track_fail::LIT_FLOATS], |f| f.lit_flat());
-					(row, flat, tsink.unwrap_or_default(), ttrace.map(|t| t.into_rows()).unwrap_or_default(), fl, lit)
+					let sfl = sfs.map_or([f64::NAN; crate::sf_reward::SF_FLOATS], |s| s.flat());
+					(row, flat, tsink.unwrap_or_default(), ttrace.map(|t| t.into_rows()).unwrap_or_default(), fl, lit, sfl)
 				})
 				.collect()
 		});
-		for (row, flat, trk, trc, fl, lit) in chunk_rows
+		for (row, flat, trk, trc, fl, lit, sfl) in chunk_rows
 		{
+			if want_sf
+			{
+				sf_rows.extend(sfl);
+			}
 			trace_rows.extend(trc);
 			if want_fail
 			{
@@ -1469,6 +1642,13 @@ pub fn score_controllers_cpu(
 	if let Some(list) = lit_out
 	{
 		for v in &lit_rows
+		{
+			list.append(*v)?;
+		}
+	}
+	if let Some(list) = sf_out
+	{
+		for v in &sf_rows
 		{
 			list.append(*v)?;
 		}

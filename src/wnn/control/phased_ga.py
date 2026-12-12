@@ -1080,8 +1080,8 @@ def _refuse_rf_combos(args) -> None:
 def _refuse_calib_combos(args, ec) -> None:
 	"""CTRL-48: calibration settings that cannot do what they say on this run."""
 	cal = calibration_from_args(args)   # validates episodes / regime / ladder
-	if cal.regime == "train_mix" and not (ec.translation and ec.airframe is not None):
-		raise SystemExit("--calib-regime train_mix pools curriculum-tilt episodes from the training-cascade "
+	if cal.regime in ("train_mix", "self") and not (ec.translation and ec.airframe is not None):
+		raise SystemExit(f"--calib-regime {cal.regime} samples from the training-cascade "
 		                 "sampler, which needs --translation with an --airframe.")
 	if cal.ladder == "centred" and float(getattr(args, "threshold_gamma", 1.0)) != 1.0:
 		raise SystemExit("--calib-ladder centred places its own near-zero density; it refuses "
@@ -3727,7 +3727,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	ap.add_argument("--calib-regime", choices=list(CALIB_REGIMES), default="flown",
 	                help="CTRL-48: flown = the run's own episode config (legacy); train_mix = the flown "
 	                     "episodes POOLED with as many again spread over the DAgger curriculum tilts "
-	                     "(--rg-easy-tilt-deg .. --rg-full-tilt-deg). Needs the training-cascade sampler "
+	                     "(--rg-easy-tilt-deg .. --rg-full-tilt-deg); self (CTRL-147, teacher-free) = the "
+	                     "UNTRAINED student flies the training draws itself. Needs the training-cascade sampler "
 	                     "(--translation with an --airframe).")
 	ap.add_argument("--calib-ladder", choices=list(CALIB_LADDERS), default="quantile",
 	                help="CTRL-48: quantile (legacy) or centred = symmetric +-Q_|x|(p) thresholds, p on a "

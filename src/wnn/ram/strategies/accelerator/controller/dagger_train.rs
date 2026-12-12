@@ -1573,6 +1573,8 @@ impl AirframeRs
 
 	pub(crate) fn teacher(&self, id: u8) -> Teacher
 	{
+		// CTRL-147 (ABI 91): a teacher-free run never builds a teacher (teacher_guard.rs).
+		crate::teacher_guard::on_build(id, "AirframeRs::teacher");
 		let mut t = self.teacher_build(id);
 		self.arm_teacher_actuator(&mut t);
 		t
@@ -1980,6 +1982,11 @@ impl TeacherBank
 	}
 	pub(crate) fn get_mut(&mut self, id: u8) -> &mut Teacher
 	{
+		// CTRL-147 (ABI 91): the teacher-free id is NEVER clamped to PID — it panics loudly.
+		if id == crate::teacher_guard::TEACHER_NONE
+		{
+			crate::teacher_guard::on_build(id, "TeacherBank::get_mut");
+		}
 		// Only ids Teacher::from_id cannot build collapse to PID — that is its
 		// `_` arm, and the bound MUST track TEACHER_IDS. Getting this wrong does
 		// not fail loudly: it trains the wrong teacher and reports success.

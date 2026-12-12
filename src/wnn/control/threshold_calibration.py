@@ -15,6 +15,10 @@ today's fit); any non-default value is a lineage break and needs a paired A/B.
             "train_mix" — the flown episodes POOLED with an equal number spread
                           uniformly over the trainer's curriculum tilts, easy -> full
                           (--rg-easy-tilt-deg .. --rg-full-tilt-deg, 8 -> 30 deg)
+            "self"      — CTRL-147 (ruling D2, teacher-free): the UNTRAINED student flies the
+                          run's own training draws itself (no teacher anywhere; Rust
+                          sample_self_flown_features), then the ladder is frozen. The fixed
+                          ladders (dense / outer-range / track-range) apply as for "flown"
   ladder    "quantile"  — uniform quantiles of each feature (legacy)
             "centred"   — for ZERO-REFERENCED features (feature_layout.ZERO_REFERENCED)
                           symmetric thresholds at +-Q_|x|(p_j), p_j = (j/h)^1.5 * p_max,
@@ -39,7 +43,7 @@ from dataclasses import dataclass, field
 from wnn.control.input_outer_range import InputOuterRange
 from wnn.control.track_input_range import TrackInputRange
 
-CALIB_REGIMES = ("flown", "train_mix")
+CALIB_REGIMES = ("flown", "train_mix", "self")
 CALIB_LADDERS = ("quantile", "centred")
 
 
