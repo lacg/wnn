@@ -278,14 +278,25 @@ impl ScorerRef
 	/// CTRL-146: episode `ep`'s tracking record (the mission record riding along when armed).
 	pub(crate) fn record(&self, ep: usize) -> crate::track_record::TrackRecord
 	{
-		let m = self.mission.as_ref().map(|m| crate::mission_record::MissionRecord::new(m.clone(), self.for_episode(ep)));
-		crate::track_record::TrackRecord::new(m)
+		crate::track_record::TrackRecord::new(self.mission_record(ep))
 	}
 
-	/// CTRL-146: true when a waypoint mission is armed (the Metal scorer refuses it).
+	/// CTRL-146: episode `ep`'s (empty) mission record; None without a mission.
+	pub(crate) fn mission_record(&self, ep: usize) -> Option<crate::mission_record::MissionRecord>
+	{
+		self.mission.as_ref().map(|m| crate::mission_record::MissionRecord::new(m.clone(), self.for_episode(ep)))
+	}
+
+	/// CTRL-146: true when a waypoint mission is armed.
 	pub(crate) fn has_mission(&self) -> bool
 	{
 		self.mission.is_some()
+	}
+
+	/// CTRL-146: floats per episode of the sink: the 7 tracking floats [+ the mission record].
+	pub(crate) fn sink_width(&self) -> usize
+	{
+		TRACK_SINK + self.mission.as_ref().map_or(0, |m| m.width())
 	}
 
 	pub(crate) fn for_episode(&self, ep: usize) -> Arc<RefTable>

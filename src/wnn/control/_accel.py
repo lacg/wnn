@@ -313,7 +313,7 @@ import os
 # ABI 90 (11/12/2026, Luiz, CTRL-146; default = ABI 89 bit-identical): the SHAPE reference kind — SimpleFlight's
 # pentagram / zigzag / polynomial and the waypoint mission (track_shape_tables / track_shape_steps / track_shape_floats /
 # track_shape_tag / track_mission_layout; TrackConfig.eval_shape); the scorers' `track` kwarg also takes a 6-tuple whose
-# last element is the mission wire, appending the per-episode mission record to track_out (CPU scorers; Metal refuses).
+# last element is the mission wire, appending the per-episode mission record to track_out (CPU and Metal scorers).
 EXPECTED_ABI = 90
 
 BUILD_HINT = (

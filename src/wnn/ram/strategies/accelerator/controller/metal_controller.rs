@@ -654,12 +654,18 @@ pub struct ControllerRolloutEvaluator
 	// ABI 75: keyed (.., pos_sensor) — FC_POS_SENSOR(11) composes (and alone selects this map).
 	// ABI 78: keyed (.., track) — FC_TRACK(12) composes (and alone selects this map).
 	// ABI 86: keyed (.., xt) — FC_XTAIL(13) composes (it needs FC_TRACK).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool), ComputePipelineState>>,
+	// ABI 90: keyed (.., mis) — FC_MISSION(14) composes (it needs FC_TRACK).
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 13], ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
 	#[cfg(test)]
 	pub(crate) test_ctbr_outer_pid: std::cell::Cell<Option<[f32; 12]>>,
+	/// TEST-ONLY (CTRL-146): Some ⇒ every mission dispatch also hands back each episode's raw
+	/// kernel trace, in the per-episode rows' order, so the parity
+	/// tests can pin the trace against the kernel's own 7-float sink.
+	#[cfg(test)]
+	pub(crate) test_mission_traces: std::cell::RefCell<Option<Vec<Vec<f32>>>>,
 }
 
 /// CTRL-84 (ABI 71): the population's MLP heads as the score kernel needs them.
@@ -773,6 +779,8 @@ impl ControllerRolloutEvaluator
 			cascade_obs_pipeline: std::cell::RefCell::new(std::collections::HashMap::new()),
 			#[cfg(test)]
 			test_ctbr_outer_pid: std::cell::Cell::new(None),
+			#[cfg(test)]
+			test_mission_traces: std::cell::RefCell::new(None),
 		})
 	}
 
@@ -830,9 +838,10 @@ impl ControllerRolloutEvaluator
 		psens: bool,
 		trk: bool,
 		xt: bool,
+		mis: bool,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = (cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt);
+		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis];
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -896,6 +905,11 @@ impl ControllerRolloutEvaluator
 		if xt
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 13);
+		}
+		// CTRL-146 (ABI 90): the mission trace (set ONLY when on, so every ABI-89 key is the ABI-89 pipeline).
+		if mis
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 14);
 		}
 		let func = self
 			.library
@@ -1302,6 +1316,16 @@ impl ControllerRolloutEvaluator
 			return Err("score_controllers_metal: the controllers read tracking rows (obs_vel_err_xy / obs_acc_ref_xy) but no `track` reference was given".into());
 		}
 		let trk_on = trk.is_some();
+		// CTRL-146 (ABI 90): a waypoint mission's record rides the per-episode rows — the kernel traces
+		// the flight (FC_MISSION) only when those rows are wanted; `score` (aggregate only) never pays.
+		let mis = trk.filter(|t| t.has_mission() && per_episode.is_some());
+		let mis_on = mis.is_some();
+		if mis_on && (steps * crate::mission_record::MIS_TRACE).checked_add(EFFORT_SLOTS + crate::ref_table::TRACK_SINK).is_none_or(|w| {
+			w.checked_mul(controllers.len() * episodes_per_chunk().min(num_episodes)).is_none_or(|n| n > u32::MAX as usize)
+		})
+		{
+			return Err(format!("score_controllers_metal: the mission trace ({steps} steps) exceeds the kernel's u32 indexing — lower WNN_CONTROLLER_CHUNK"));
+		}
 		// CTRL-131/132 (ABI 86): the extra tail rows ride the tracking tail (FC_TRACK).
 		let xt = controllers[0].tail_extra().gpu();
 		if controllers.iter().any(|c| !c.tail_extra().same_rows(controllers[0].tail_extra()))
@@ -1340,6 +1364,7 @@ impl ControllerRolloutEvaluator
 					psens,
 					trk_on,
 					xt_on,
+					mis_on,
 				)?)
 			}
 			None => None,
@@ -1708,7 +1733,9 @@ impl ControllerRolloutEvaluator
 			// ABI 60: 8 — + [mid-window mean err].
 			// ABI 78: + the 7-float tracking sink per idx AFTER the whole effort block (FC_TRACK).
 			let trk_slots = if trk_on { crate::ref_table::TRACK_SINK } else { 0 };
-			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots) * mem::size_of::<f32>());
+			// CTRL-146: + the mission trace (steps × [hx, hy, ae]) per idx after the tracking sinks.
+			let mis_slots = if mis_on { steps * crate::mission_record::MIS_TRACE } else { 0 };
+			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots) * mem::size_of::<f32>());
 
 			let cmd = self.queue.new_command_buffer();
 			let enc = cmd.new_compute_command_encoder();
@@ -1802,12 +1829,36 @@ impl ControllerRolloutEvaluator
 			let iaev = unsafe { std::slice::from_raw_parts(b_iae.contents() as *const f32, n_out_chunk) };
 			let isev = unsafe { std::slice::from_raw_parts(b_ise.contents() as *const f32, n_out_chunk) };
 			let effortv = unsafe {
-				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots))
+				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots))
 			};
 			let trk_sink = |idx: usize| -> &[f32] {
 				let b = n_out_chunk * EFFORT_SLOTS + idx * trk_slots;
 				&effortv[b..b + trk_slots]
 			};
+			// CTRL-146: each episode's mission record, replayed from its trace through the CPU's record
+			// (mission_record.rs replay_trace) — rayon over the chunk's (genome, episode) pairs.
+			let mis_rows: Vec<Vec<f64>> = match mis
+			{
+				Some(t) =>
+				{
+					use rayon::prelude::*;
+					let base = n_out_chunk * (EFFORT_SLOTS + trk_slots);
+					(0..n_out_chunk)
+						.into_par_iter()
+						.map(|idx| {
+							let rec = t.mission_record(chunk_start + idx % chunk_ep_count).expect("mission armed");
+							rec.replay_trace(&effortv[base + idx * mis_slots..base + (idx + 1) * mis_slots])
+						})
+						.collect()
+				}
+				None => Vec::new(),
+			};
+			#[cfg(test)]
+			if let (true, Some(v)) = (mis_on, self.test_mission_traces.borrow_mut().as_mut())
+			{
+				let base = n_out_chunk * (EFFORT_SLOTS + trk_slots);
+				v.extend((0..n_out_chunk).map(|idx| effortv[base + idx * mis_slots..base + (idx + 1) * mis_slots].to_vec()));
+			}
 			for gi in 0..g
 			{
 				for ce in 0..chunk_ep_count
@@ -1873,6 +1924,11 @@ impl ControllerRolloutEvaluator
 						if let Some(row) = sink.last_mut()
 						{
 							row.extend(trk_sink(idx).iter().map(|&v| v as f64));
+							// CTRL-146: + the mission record after the 7 floats (the CPU sink's layout).
+							if let Some(m) = mis_rows.get(idx)
+							{
+								row.extend_from_slice(m);
+							}
 						}
 					}
 				}
@@ -2265,13 +2321,6 @@ pub fn score_controllers_metal(
 			pos_sensor,
 			track: crate::stage1::scorer_track(&track, num_episodes, steps, "score_controllers_metal").map_err(verr)?,
 		};
-		// CTRL-146 (ABI 90): the waypoint-mission record is CPU-only for now (the kernel's sink is the
-		// fixed 7 floats). RAISED on CTRL-146 (Rule 6b): port it to controller_rollout.metal before a GPU
-		// scorer flies a mission; until then a mission on Metal is refused loudly, never dropped.
-		if cfg.track.as_ref().is_some_and(|t| t.has_mission())
-		{
-			return Err(verr("score_controllers_metal: a waypoint-mission track (CTRL-146) is CPU-only — score it with score_controllers_cpu".to_string()));
-		}
 		// CTRL-83 D2: rebase the draws ONCE, host-side, so the kernel's in-shader hover
 		// reads the same anchor the CPU scorer does (validated first: the rebase divides
 		// by each mass draw).
@@ -2447,9 +2496,11 @@ pub fn score_controllers_metal(
 		{
 			let mut rows: Vec<&Vec<f64>> = episodes.iter().collect();
 			rows.sort_by_key(|r| (r[0] as usize, r[1] as usize));
+			// CTRL-146: an episode's sink is the 7 tracking floats [+ the mission record].
+			let width = stage1_cfg.as_ref().and_then(|s| s.track.as_ref()).map_or(crate::ref_table::TRACK_SINK, |t| t.sink_width());
 			for r in rows
 			{
-				for v in &r[r.len() - crate::ref_table::TRACK_SINK..]
+				for v in &r[r.len() - width..]
 				{
 					list.append(*v)?;
 				}

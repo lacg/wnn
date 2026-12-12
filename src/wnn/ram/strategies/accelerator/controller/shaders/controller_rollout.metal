@@ -154,6 +154,21 @@ constant bool TRK = is_function_constant_defined(FC_TRACK) ? FC_TRACK : false;
 constant bool FC_XTAIL [[function_constant(13)]];
 constant bool XT = is_function_constant_defined(FC_XTAIL) ? FC_XTAIL : false;
 
+// CTRL-146 (ABI 90): the waypoint-mission TRACE. Under a mission the kernel writes, per flown
+// post-step sample the tracking sink accepted, the f32 operands the sink itself read —
+// [hx, hy, ae] = [x − p_ref_x, y − p_ref_y, z_target − z] — into a per-(genome, episode) region
+// of out_effort AFTER the tracking sinks (the buffer table is full), and a NaN at the sample
+// that ended the episode (D7 crash or the sim's own instability). The host replays them
+// through the CPU's own mission record (mission_record.rs MissionRecord::replay_trace), so the
+// record is ONE implementation on both scorers. Set ONLY for a mission dispatch that wants the
+// per-episode rows (it needs FC_TRACK); every other pipeline leaves it undefined ⇒ false ⇒
+// every MIS expression folds away (the pre-mission text).
+constant bool FC_MISSION [[function_constant(14)]];
+constant bool MIS = TRK && (is_function_constant_defined(FC_MISSION) ? FC_MISSION : false);
+// The end-of-record marker: a quiet NaN stored by BIT PATTERN (fast-math may assume no NaN
+// arithmetic, never a reinterpreted store); mission_record.rs MIS_END_BITS is its twin.
+constant uint MIS_END_BITS = 0x7FC00000u;
+
 // One rotor of the geometry buffer — 48 B, all-float, mirrors the Rust-side
 // RotorGpu upload. k_thrust is the EFFECTIVE coefficient (nominal x per-rotor
 // asym baked at upload; tilt/position error arrive as a perturbed table), so
@@ -2345,6 +2360,9 @@ kernel void controller_rollout(
 	uint trk_base = 0u;
 	float trk_s[7] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f};
 	bool trk_alive = true;
+	// CTRL-146: this (genome, episode)'s mission trace — 3 floats per step after the effort
+	// block (8) and the tracking sinks (7) of every thread; read only under MIS.
+	uint mis_base = MIS ? (P.num_genomes * P.num_episodes * 15u + (g * P.num_episodes + e) * P.steps * 3u) : 0u;
 	if (TRK)
 	{
 		F.trk_n = P.trk_n;
@@ -2399,6 +2417,8 @@ kernel void controller_rollout(
 				trk_alive = false;
 				trk_s[4] = 1.0f;
 				trk_s[5] = (float)t;
+				if (MIS) // CTRL-146: the sample of step t + 1 was never flown
+					out_effort[mis_base + t * 3u] = as_type<float>(MIS_END_BITS);
 			}
 			break;
 		}
@@ -3259,14 +3279,25 @@ kernel void controller_rollout(
 					trk_alive = false;
 					trk_s[4] = 1.0f;
 					trk_s[5] = (float)(t + 1u);
+					if (MIS) // CTRL-146: the D7 sample ends the mission record (no sample)
+						out_effort[mis_base + t * 3u] = as_type<float>(MIS_END_BITS);
 				}
-				else if (t + 1u > P.trk_w0)
+				else
 				{
-					trk_s[0] += e3 * e3;
-					trk_s[1] += dxy2;
-					trk_s[2] += sqrt(dxy2);
-					trk_s[3] = max(trk_s[3], e3);
-					trk_s[6] += 1.0f;
+					if (MIS) // CTRL-146: an accepted sample — the sink's own operands
+					{
+						out_effort[mis_base + t * 3u] = hx_;
+						out_effort[mis_base + t * 3u + 1u] = hy_;
+						out_effort[mis_base + t * 3u + 2u] = ae_;
+					}
+					if (t + 1u > P.trk_w0)
+					{
+						trk_s[0] += e3 * e3;
+						trk_s[1] += dxy2;
+						trk_s[2] += sqrt(dxy2);
+						trk_s[3] = max(trk_s[3], e3);
+						trk_s[6] += 1.0f;
+					}
 				}
 			}
 			sum_poserr += pos3d_;

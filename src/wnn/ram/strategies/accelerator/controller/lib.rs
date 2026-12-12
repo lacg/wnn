@@ -236,6 +236,8 @@ mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollo
 mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
 #[cfg(test)]
 mod ctrl110_track_fail_tests; // CTRL-110 (ABI 84): TEST track-fail sink — flag-off, = D7 crash flags, hold
+#[cfg(all(test, target_os = "macos"))]
+mod ctrl146_metal_mission_tests; // CTRL-146 (ABI 90): FC_MISSION — replay = CPU record, trace = sink, measurement only, CPU/GPU mission parity
 #[cfg(test)]
 mod ctrl146_flag_off_pins; // CTRL-146 (ABI 90): shape kinds + mission record additive — warp pin, record = TrackEpisode, measurement only
 #[cfg(test)]
@@ -1005,7 +1007,9 @@ mod metal_controller;
 ///   scorers' `track` kwarg also takes a 6-tuple ([], lead, per_episode, w0, crash_m, shape wire) — the host
 ///   builds the shape's tables for its own episodes (shape_wire.rs) and, for the mission, appends the per-episode
 ///   mission record (mission_record.rs) after the 7 tracking floats of track_out on score_controllers_cpu,
-///   score_classical_baseline and score_position_teacher. Metal refuses a mission (CPU-only, raised on CTRL-146).
+///   score_classical_baseline, score_position_teacher and score_controllers_metal (the kernel traces the flight's
+///   sink operands under FC_MISSION(14) and the host replays them through the same MissionRecord —
+///   MissionRecord::replay_trace — so the record is one implementation; ctrl146_metal_mission_tests).
 pub const ABI_VERSION: u32 = 90;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel

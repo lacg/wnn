@@ -74,3 +74,8 @@ Precedent: Eduardo & Caarls 2022 (reached = ≤ 0.15 m from the waypoint, plus a
 
 Retraining on the shapes (CTRL-113), the Metal path for the mission record (CPU-only; Metal refuses a mission loudly),
 and the event-driven mission.
+
+*Addendum (11/12/2026, implementation only, no rule change):* the Metal path for the mission record has since landed —
+the kernel traces the tracking sink's own operands under FC_MISSION(14) and the host replays them through the same
+MissionRecord (`replay_trace`), so `score_controllers_metal` no longer refuses a mission
+(controller/ctrl146_metal_mission_tests.rs).

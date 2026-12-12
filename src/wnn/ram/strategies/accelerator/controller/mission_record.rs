@@ -70,6 +70,13 @@ pub(crate) struct MissionRecord
 	path_n: Vec<usize>,
 }
 
+/// CTRL-146: the Metal mission trace's end-of-record marker (controller_rollout.metal
+/// MIS_END_BITS, a quiet NaN stored by bit pattern): the sample that ended the episode.
+pub(crate) const MIS_END_BITS: u32 = 0x7FC0_0000;
+
+/// Floats per step of the Metal mission trace: [hx, hy, ae] (f32, the sink's own operands).
+pub(crate) const MIS_TRACE: usize = 3;
+
 /// The xy distance from p to the segment a → b.
 pub(crate) fn segment_distance(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64
 {
@@ -139,6 +146,24 @@ impl MissionRecord
 			self.path_max[slot] = self.path_max[slot].max(e);
 			self.path_n[slot] += 1;
 		}
+	}
+
+	/// CTRL-146: the Metal scorer's record — the kernel's per-step trace ([hx, hy, ae] f32 per
+	/// step: x − p_ref_x, y − p_ref_y, z_target − z, the operands its tracking sink read) replayed
+	/// through THIS record with the CPU scorer's own d (cpu_score.rs: [−hx, −hy, ae] as f64),
+	/// stopping at the end marker (the D7 crash / instability sample). One implementation on both
+	/// scorers: the GPU record is bit-identical to the CPU record of the same f32 flight.
+	pub(crate) fn replay_trace(mut self, trace: &[f32]) -> Vec<f64>
+	{
+		for (k, s) in trace.chunks_exact(MIS_TRACE).enumerate()
+		{
+			if s[0].to_bits() == MIS_END_BITS
+			{
+				break;
+			}
+			self.sample(k + 1, [-(s[0] as f64), -(s[1] as f64), s[2] as f64]);
+		}
+		self.flat()
 	}
 
 	pub(crate) fn flat(&self) -> Vec<f64>
