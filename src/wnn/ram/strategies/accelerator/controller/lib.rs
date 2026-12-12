@@ -76,6 +76,8 @@ mod track_fail; // CTRL-110 (ABI 84): the uniform TEST track-fail verdict (opt-i
 mod ppo_env; // CTRL-110 Step 2 (ABI 84): the vectorised PPO environment (PpoEnvBatch) around the Rust rollout
 mod sf_reward; // CTRL-147 (ABI 91): SimpleFlight's code reward + THE RETURN RULE, shared (PPO env, scorers' sf_out, Metal twin, reward writes)
 mod reward_writes; // CTRL-147 (ABI 91): teacher-free paths — arm R reward-modulated writes, greedy eval, self-flown calibration, student-driven universe
+mod student_reward_env; // WNN-15 a1: the controller's ram_core::learn::RewardEnv (one explored StudentFlight per episode)
+mod output_cell_store; // WNN-15 a1: the controller's output layer as a ram_core::learn::CellStore
 mod teacher_guard; // CTRL-147 (ABI 91): --teacher none — every teacher builder panics on TEACHER_NONE (never a silent PID)
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
@@ -243,6 +245,8 @@ mod ctrl110_track_fail_tests; // CTRL-110 (ABI 84): TEST track-fail sink — fla
 mod ctrl146_metal_mission_tests; // CTRL-146 (ABI 90): FC_MISSION — replay = CPU record, trace = sink, measurement only, CPU/GPU mission parity
 #[cfg(test)]
 mod ctrl147_tests; // CTRL-147 (ABI 91): arm R write rule (both modes), zero advantage, toy bandit, thread invariance, explore decode, teacher guard
+#[cfg(test)]
+mod wnn15_learn_pins; // WNN-15 a1: arm R bit-identity pins (R-Q, R-B; 1 and 4 threads) across the ram_core::learn extraction
 #[cfg(test)]
 mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
 #[cfg(all(test, target_os = "macos"))]

@@ -195,6 +195,20 @@ impl CellMode
 	{
 		cell_to_weight(cell as i64, self.as_u8(), empty_value)
 	}
+
+	/// The commit of a SIGNED tally `net` (the reward-write rule, `learn::reward_commit`): None
+	/// below the hysteresis `kappa` (unchanged); else the 4-state family steps ONE lattice step
+	/// toward sign(net) (`quad_step`) and every other mode is overwritten with the mode-native
+	/// TRUE / FALSE cell (the 1-bit overwrite).
+	#[inline]
+	pub fn signed_commit(self, cell: u8, net: i64, kappa: i64) -> Option<u8>
+	{
+		if net.abs() < kappa
+		{
+			return None;
+		}
+		Some(if self.is_quad_family() { quad_step(cell, net > 0) } else if net > 0 { self.true_cell() } else { self.false_cell() })
+	}
 }
 
 #[cfg(test)]

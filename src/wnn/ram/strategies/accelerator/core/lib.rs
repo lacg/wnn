@@ -66,6 +66,10 @@ pub mod counter_rng;
 // quanta + correlation-driven specialist/generalist sampling + the idempotent quanta projection.
 // Host-side GA operator, domain-blind; unreachable when the flag is off.
 pub mod feature_specialisation;
+// WNN-15 learning rules as substrate-neutral plugs (docs/wnn15_learning_rule_plugs_design.md):
+// slice a1 = arm R's reward-modulated writes (explore read, credit, order-free tally, κ / D8-cap
+// commit) behind CellStore / RewardEnv. The controller is the first adapter (reward_writes.rs).
+pub mod learn;
 
 // Metal sparse forward: real on macOS, stub elsewhere (mirrors the worker's
 // per-platform Metal gating so the crate still type-checks on non-macOS).
