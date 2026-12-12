@@ -26,7 +26,24 @@ import shlex
 import sys
 from pathlib import Path
 
-from wnn.io import research_yaml as ry
+import yaml
+
+# The helper's OWN file (fingerprints.yaml, a dict of {label: {n, sha, arch_sha}}) is read and written with plain
+# libyaml, NOT wnn.io.research_yaml: `argv` and `fp` run under the LEG's src tree (the old leg = the parent's tree, which
+# may predate WNN-12 and have no wnn.io — CTRL-148 12/12/2026: the ABI-89 leg died on `import wnn.io` before flying).
+# The leg's tree is only needed for what must be the leg's: its phased_ga and its checkpoint loader (_entries).
+_DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
+_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def dump_fp(fp: dict, path: str) -> None:
+	with open(path, "w") as f:
+		yaml.dump(fp, f, Dumper=_DUMPER, sort_keys=True)
+
+
+def load_fp(path: str) -> dict:
+	with open(path) as f:
+		return yaml.load(f, Loader=_LOADER)
 
 GATE_SEED = "31337901"
 GATE_TEST_SEEDS = ["77770001", "77770002"]
@@ -125,10 +142,10 @@ def norm_lines(run_dir: str) -> list:
 
 def compare(dirs: list) -> int:
 	ref = dirs[0]
-	ref_lines, ref_fp = norm_lines(ref), ry.load(f"{ref}/fingerprints.yaml")
+	ref_lines, ref_fp = norm_lines(ref), load_fp(f"{ref}/fingerprints.yaml")
 	bad = 0
 	for d in dirs[1:]:
-		lines, fp = norm_lines(d), ry.load(f"{d}/fingerprints.yaml")
+		lines, fp = norm_lines(d), load_fp(f"{d}/fingerprints.yaml")
 		has_dig = any("[gen-digest]" in l for l in lines) and any("[gen-digest]" in l for l in ref_lines)
 		a = [l for l in ref_lines if has_dig or "[gen-digest]" not in l]
 		b = [l for l in lines if has_dig or "[gen-digest]" not in l]
@@ -155,7 +172,7 @@ if __name__ == "__main__":
 	if cmd == "argv":
 		print(shlex.join(build_argv(sys.argv[2], sys.argv[3])))
 	elif cmd == "fp":
-		ry.dump(fingerprints(sys.argv[2]), f"{sys.argv[2]}/fingerprints.yaml")
+		dump_fp(fingerprints(sys.argv[2]), f"{sys.argv[2]}/fingerprints.yaml")
 	elif cmd == "compare":
 		sys.exit(compare(sys.argv[2:]))
 	else:
