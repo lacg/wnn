@@ -14,7 +14,7 @@ import subprocess
 
 FACADE = "import ram_controller as c, wnn.control._accel as f; print(c.ABI_VERSION, f.EXPECTED_ABI)"
 # The maturin wheel is a PACKAGE: ram_controller.__file__ is its 139-byte __init__.py, so hashing it never saw a rebuilt
-# .so (found 05/12/2026 at the WNN-10 rebuild: the gate json kept the old sha). Hash the extension module itself;
+# .so (found 05/12/2026 at the WNN-10 rebuild: the gate verdict file kept the old sha). Hash the extension module itself;
 # a flat module (the combined-wheel fallback) has no submodule and hashes its own file.
 SO_SHA = ("import ram_controller as c, hashlib, sys; m = sys.modules.get('ram_controller.ram_controller', c); "
 	"print(hashlib.sha256(open(m.__file__, 'rb').read()).hexdigest()[:16])")

@@ -25,7 +25,6 @@ Gates (exit 2): WNN G1 (the evaluator's metrics == the one call's row) every uni
 unit 1; G5 floor (both sides accept the same count) on unit 1; steps reached both calls.
 """
 import dataclasses as dc
-import json
 import math
 import os
 import sys
@@ -42,6 +41,7 @@ from wnn.control_bench.scoring.gates import bound, die, plant_identity  # noqa: 
 from wnn.control_bench.scoring.lit import lit_summary, lit_unit  # noqa: E402
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, unit_evaluator  # noqa: E402
 from wnn.control_bench.scoring.rival_rows import rival_call  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 RIVAL = {r[0]: r for r in ids.RIVALS}
 COLUMNS = ["unit", "stable", "err", "steady", "fails", "diverged", "episodes_hold", "err_yaw", "pos", "track_fail",
@@ -145,7 +145,7 @@ def main():
 	            wall_s=round(time.time() - t0, 1), err_yaw_units="deg", err_roll_pitch_units="deg", columns=COLUMNS,
 	            mlp_payload=M.payload_path(controller) if M.is_mlp(controller) else None)
 	tmp = out + ".tmp.npz"
-	np.savez(tmp, units=U, meta=json.dumps(meta))
+	np.savez(tmp, units=U, meta=ry.dumps_line(meta))
 	os.replace(tmp, out)
 	m = U.mean(0)
 	lt = lit_summary(U, 9)

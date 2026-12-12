@@ -4,19 +4,20 @@ A unit is one measured scalar: a feature_layout row merged with its outer twin (
 §5.1). Each output bank (T, p, q, r) has its own U x U table in [0, 1] (symmetric, diagonal unused), because the
 same pair couples differently per bank (ar_x/ar_y: thrust magnitude in T, tilt feed-forward in p/q).
 
-Sources (versioned JSON under src/wnn/control/fsn_tables/):
-  * physics_v<N>.json — the flight-dynamics table (pairs with H/M/LM/L strength per bank, per-bank quanta, level
+Sources (versioned YAML under src/wnn/control/fsn_tables/; WNN-12, a legacy .json name still resolves):
+  * physics_v<N>.yaml — the flight-dynamics table (pairs with H/M/LM/L strength per bank, per-bank quanta, level
     masks, co-occur groups, sign-symmetric flags). `from_physics` turns the pairs into matrices.
-  * trace_<run>_v<N>.json — measured synergy tables (probes/fsn_dependence.py), `from_json`.
-  * p1b_v<N>.json — the combined table the sampler loads (fsn_combine.py).
+  * trace_<run>_v<N>.yaml — measured synergy tables (probes/fsn_dependence.py), `from_json`.
+  * p1b_v<N>.yaml — the combined table the sampler loads (fsn_combine.py).
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+
+from wnn.io import research_yaml as ry
 
 TABLES_DIR = Path(__file__).resolve().parent / "fsn_tables"
 BANKS = ("T", "p", "q", "r")
@@ -48,7 +49,7 @@ class CouplingTable:
 
 	@classmethod
 	def from_json(cls, table: dict) -> "CouplingTable":
-		"""A table written by `to_json` (trace_*.json, p1b_*.json)."""
+		"""A table written by `to_json` (trace_*.yaml, p1b_*.yaml; the dict form, names kept for callers)."""
 		tables = {bank: np.asarray(table["tables"][bank], dtype=float) for bank in table["banks"]}
 		return cls(units=table["units"], tables=tables, version=table["version"])
 
@@ -67,12 +68,11 @@ def _pair_matrix(names: list[str], pairs: list[dict], strength: dict[str, float]
 
 
 def load_json(name_or_path: str) -> dict:
-	"""A table file by bare name ('physics_v1') or by path."""
+	"""A table file by bare name ('physics_v1') or by path (its .yaml, else a legacy .json)."""
 	p = Path(name_or_path)
 	if not p.suffix:
-		p = TABLES_DIR / f"{name_or_path}.json"
-	with open(p) as fh:
-		return json.load(fh)
+		p = TABLES_DIR / f"{name_or_path}.yaml"
+	return ry.load(p)
 
 
 def strong_pairs(physics: dict, bank: str, levels: tuple[str, ...] = ("H",)) -> list[tuple[str, str, str]]:

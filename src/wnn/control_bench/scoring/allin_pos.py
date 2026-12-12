@@ -1,5 +1,5 @@
 """all-in: pos over the NON-FAILED episodes (Luiz 29/11: failed episodes drift metres away and inflate the all-episodes
-mean). REPORT-ONLY. Adds `pos_ok` (+ `episodes_ok`) to data/<k>__all__<H>s.json; the all-episodes `pos` is unchanged.
+mean). REPORT-ONLY. Adds `pos_ok` (+ `episodes_ok`) to data/<k>__all__<H>s.yaml; the all-episodes `pos` is unchanged.
 
   python -m wnn.control_bench.scoring.allin_pos <controller> [--horizon 10] [--part i/N]   (rivals: N parts, then --merge)
   python -m wnn.control_bench.scoring.allin_pos <controller> --merge [--horizon 10]
@@ -20,7 +20,6 @@ A controller with 0 fails needs nothing: pos_ok == pos exactly (written as such)
 """
 import argparse
 import inspect
-import json
 import math
 import os
 import sys
@@ -36,6 +35,7 @@ from wnn.control_bench.scoring.capture import N_MET, SENT, OneCall
 from wnn.control_bench.scoring.gates import die
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, unit_evaluator
 from wnn.control_bench.scoring.rival_rows import rival_call
+from wnn.io import research_yaml as ry
 
 
 def base(k, h):
@@ -142,21 +142,21 @@ def score_rival(k, h, units):
 
 
 def merge(k, h):
-	js = base(k, h) + ".json"
-	d = json.load(open(js))
+	js = base(k, h) + ".yaml"
+	d = ry.load(js)
 	if d["fails"] == 0:
 		d["pos_ok"], d["episodes_ok"], d["pos_ok_method"] = d["pos"], d["episodes"], "0 fails: pos_ok == pos"
 	else:
-		import glob
-		rows = [r for p in sorted(glob.glob(base(k, h) + ".posok.part*.json")) for r in json.load(open(p))]
+		stem = base(k, h)
+		parts = ry.glob(os.path.dirname(stem), os.path.basename(stem) + ".posok.part*.yaml")
+		rows = [r for p in parts for r in ry.load(p)]
 		if sorted(int(r[0]) for r in rows) != UNITS:
 			sys.exit(f"allin_pos: {k} parts cover {len(rows)} of 35 units")
 		s, n = sum(r[1] for r in rows), sum(r[2] for r in rows)
 		if n != d["episodes"] - d["fails"]:
 			die(f"{k}: {n} non-failed episodes != {d['episodes']} - {d['fails']}")
 		d["pos_ok"], d["episodes_ok"], d["pos_ok_method"] = s / n, n, "prefix differencing (allin_pos.py)"
-	json.dump(d, open(js + ".tmp", "w"), indent=1)
-	os.replace(js + ".tmp", js)
+	ry.dump(d, js)
 	print(f"[allin-pos] {k:10s} {h:g}s pos(all) {d['pos']:.3f} pos(non-failed) {d['pos_ok']:.3f} over {d['episodes_ok']}/{d['episodes']}")
 
 
@@ -168,7 +168,7 @@ def main():
 	ap.add_argument("--merge", action="store_true")
 	o = ap.parse_args()
 	k, h = o.controller, o.horizon
-	d = json.load(open(base(k, h) + ".json"))
+	d = ry.load(base(k, h) + ".yaml")
 	if o.merge or d["fails"] == 0 or k == "mpcofB":
 		if k == "mpcofB" and d["fails"] != 0:
 			sys.exit("allin_pos: row B with fails needs a per-episode probe output (Rust) — not available")
@@ -177,7 +177,7 @@ def main():
 	units = UNITS[i::N]
 	t0 = time.time()
 	rows = score_wnn(k, h, units) if ids.is_wnn(k) else score_rival(k, h, units)
-	json.dump(rows, open(base(k, h) + f".posok.part{i}of{N}.json", "w"))
+	ry.dump(rows, base(k, h) + f".posok.part{i}of{N}.yaml")
 	print(f"[allin-pos] {k} part {i}/{N}: {len(rows)} units in {time.time() - t0:.0f}s", flush=True)
 	if N == 1:
 		merge(k, h)

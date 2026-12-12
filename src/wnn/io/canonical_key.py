@@ -1,32 +1,32 @@
-"""Canonical key text for hashes and cache keys (WNN-12).
+"""Canonical key text for hashes and cache keys (WNN-12 / WNN-14).
 
-Several cache keys and content hashes were built by hashing a json.dumps(...) string: the test
-cache key's canon_value, the controller pos-sensor cache-name tag ('+pos-mocap-087307d6'), the
-ids95 strata fingerprints, the IDS-86 flag-off digest, the ids57 ABI-equivalence payload sha, ...
-Those strings are in-memory canonical serializations, not files, and every cache row and every
-determinism gate is keyed on their exact bytes. This module is the ONE place that produces them,
-byte-identical to the old json.dumps call (tests/test_wnn12_canonical_key.py pins the goldens).
-It is not a file format: never write its output to disk as a research file (use research_yaml).
+Every cache key / content hash that serializes a value goes through THIS module: one-line flow YAML
+from ResearchDumper with sorted keys, repr floats (bit-exact, .inf/.nan), json-style stringified keys,
+no aliases and an unbounded width — deterministic for a given value. It replaced json.dumps at every
+such site on purpose (Luiz 11/12/2026): the keys CHANGED, and WNN-14 re-scores the caches under the
+new keys (scripts/wnn14_key_map.py maps an existing cache's old key to its new one).
+tests/test_wnn12_canonical_key.py pins the NEW goldens.
 """
 import hashlib
-import json
+
+from wnn.io.research_yaml import dumps_line
 
 
-def canonical_key_text(value, sort_keys: bool = False, separators=None) -> str:
-	"""Exactly json.dumps(value, sort_keys=sort_keys, separators=separators)."""
-	return json.dumps(value, sort_keys=sort_keys, separators=separators)
+def canonical_key_text(value) -> str:
+	"""The canonical one-line YAML of value (sorted keys)."""
+	return dumps_line(value, sort_keys=True)
 
 
-def canonical_key_bytes(value, sort_keys: bool = False, separators=None) -> bytes:
-	"""canonical_key_text(...).encode() — the bytes the old hashes consumed."""
-	return canonical_key_text(value, sort_keys=sort_keys, separators=separators).encode()
+def canonical_key_bytes(value) -> bytes:
+	"""canonical_key_text(value) as UTF-8 bytes — what the hashes consume."""
+	return canonical_key_text(value).encode()
 
 
-def canonical_sha256(value, sort_keys: bool = False, separators=None) -> str:
+def canonical_sha256(value) -> str:
 	"""sha256 hex of canonical_key_bytes (callers slice the prefix they always used)."""
-	return hashlib.sha256(canonical_key_bytes(value, sort_keys=sort_keys, separators=separators)).hexdigest()
+	return hashlib.sha256(canonical_key_bytes(value)).hexdigest()
 
 
-def canonical_sha1(value, sort_keys: bool = False, separators=None) -> str:
+def canonical_sha1(value) -> str:
 	"""sha1 hex of canonical_key_bytes."""
-	return hashlib.sha1(canonical_key_bytes(value, sort_keys=sort_keys, separators=separators)).hexdigest()
+	return hashlib.sha1(canonical_key_bytes(value)).hexdigest()

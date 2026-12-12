@@ -18,7 +18,6 @@ CTRL-127: scored on the production read's position sensor (probes/scoring_sensor
   -> data/traceprobe/<k>[-<row>]__<cell><pos>_T<T>_u<unit>.npz (+ the per-episode summary on stdout)
 """
 import argparse
-import json
 import os
 import sys
 
@@ -28,6 +27,7 @@ from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.probes.trace_probe import C_CRASH, C_EP, C_T, summarize
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.capture import SinkCall
+from wnn.io import research_yaml as ry
 
 
 def traced_row_a(k, cell, t, laps, unit, eps, att="led"):
@@ -75,7 +75,7 @@ def save(k, cell, t, unit, tr, eps):
 	np.savez_compressed(path, trace=tr.astype(np.float32), eps=np.array(eps))
 	dt = float(tr[1, C_T] - tr[0, C_T]) if len(tr) > 1 else 0.001
 	for ep in eps:
-		print(f"[trace] {k}", json.dumps({kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in summarize(tr, ep, dt).items()}))
+		print(f"[trace] {k}", ry.dumps_line({kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in summarize(tr, ep, dt).items()}))
 	print(f"[trace] -> {path}")
 
 

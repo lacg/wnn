@@ -25,15 +25,16 @@ LIGHT, LOW PRIORITY (Luiz 04/12): run it under `nice -n 19`; the env uses --thre
 CPU — no GPU reservation, never a block on the IDS worker.
 
 Writes (out-dir, default mlp_ids.PAIRS['trsf']['data']): mlptrsf<arm>_s<N>__ckpt<it>.npz, mlptrsf<arm>_s<N>.npz (the
-FINAL checkpoint), mlptrsf<arm>_s<N>__val.json (the late-collapse check rows; `selected` = the final checkpoint's row)
-and mlptrsf<arm>_s<N>__ppo.json (the per-iteration training log).
+FINAL checkpoint), mlptrsf<arm>_s<N>__val.yaml (the late-collapse check rows; `selected` = the final checkpoint's row)
+and mlptrsf<arm>_s<N>__ppo.yaml (the per-iteration training log).
 """
-import argparse, dataclasses as dc, json, os, sys, time
+import argparse, dataclasses as dc, os, sys, time
 
 os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")  # CPU scorer for VAL (the GPU belongs to the IDS worker)
 from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.registry import run_log as T
 from wnn.control_bench.rivals import mlp_trainer as B
+from wnn.io import research_yaml as ry
 
 PAIR = "trsf"
 
@@ -145,8 +146,8 @@ def run(o, cfg_ppo, arm, cid, out, tag, a, ec0, spec, seeds, units, v_eps, smoke
 	t0 = time.time()
 	hist = tr.train(cfg_ppo.iterations, on_ckpt)
 	t_train = time.time() - t0
-	json.dump(dict(cid=cid, paired=tag, cfg=dc.asdict(cfg_ppo), train_s=round(t_train, 1), history=hist),
-	          open(os.path.join(out, f"{cid}__ppo.json"), "w"), indent=1, default=float)
+	ry.dump(dict(cid=cid, paired=tag, cfg=dc.asdict(cfg_ppo), train_s=round(t_train, 1), history=hist),
+	        os.path.join(out, f"{cid}__ppo.yaml"))
 	from wnn.control.mlp_payload import MlpPayload
 	final_it, final_path = ckpts[-1]
 	if final_it != cfg_ppo.iterations:
@@ -156,10 +157,10 @@ def run(o, cfg_ppo, arm, cid, out, tag, a, ec0, spec, seeds, units, v_eps, smoke
 	sel.save(os.path.join(out, f"{cid}.npz"))
 	checked = ckpts[-int(o.check_last):]
 	rows = late_collapse_check(a, ec0, spec, thr, checked, units, v_eps)
-	json.dump(dict(cid=cid, paired=tag, val_units=units, val_episodes=v_eps, smoke=smoke, selected=len(rows) - 1,
-	               selection="final checkpoint at the declared budget; rows = the late-collapse check (never selects)",
-	               declared_iterations=cfg_ppo.iterations, rows=rows, grid=[r["cfg"] for r in rows], train_s=round(t_train, 1)),
-	          open(os.path.join(out, f"{cid}__val.json"), "w"), indent=1, default=float)
+	ry.dump(dict(cid=cid, paired=tag, val_units=units, val_episodes=v_eps, smoke=smoke, selected=len(rows) - 1,
+	             selection="final checkpoint at the declared budget; rows = the late-collapse check (never selects)",
+	             declared_iterations=cfg_ppo.iterations, rows=rows, grid=[r["cfg"] for r in rows], train_s=round(t_train, 1)),
+	        os.path.join(out, f"{cid}__val.yaml"))
 	log(f"{cid}: trained {t_train / 3600:.2f} h; deployed the FINAL checkpoint it {final_it} -> {out}/{cid}.npz")
 
 

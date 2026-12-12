@@ -64,12 +64,12 @@ class BenchPaths:
 
 	@property
 	def registry(self) -> Path:
-		"""The run registry (append-only JSONL); WNN_CTRL_REGISTRY overrides (tests, scratch gates)."""
-		return Path(os.environ.get("WNN_CTRL_REGISTRY") or self.logs / "registry" / "runs.jsonl")
+		"""The run registry (append-only YAML stream); WNN_CTRL_REGISTRY overrides (tests, scratch gates)."""
+		return Path(os.environ.get("WNN_CTRL_REGISTRY") or self.logs / "registry" / "runs.yaml")
 
 	@property
 	def registry_seed(self) -> Path:
-		return self.repo / "experiments" / "controller" / "registry_seed.jsonl"
+		return self.repo / "experiments" / "controller" / "registry_seed.yaml"
 
 	@property
 	def scoring_lock(self) -> Path:

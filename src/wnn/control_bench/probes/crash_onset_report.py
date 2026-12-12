@@ -8,7 +8,6 @@ episodes. Ported unchanged from the 09/12 /tmp/wnn11_onset/agg.py (base output: 
   python -m wnn.control_bench.probes.crash_onset_report --keys l2bnmp_mocap_trpl2h5otb10_s1 ...
 """
 import argparse
-import json
 import os
 import re
 
@@ -19,6 +18,7 @@ from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.probes.crash_onset import default_out_dir, out_path
 from wnn.control_bench.probes.fixture_plant import FixturePlant
 from wnn.control_bench.scoring import track as TK
+from wnn.io import research_yaml as ry
 
 SURPLUS_BINS = [-1, -0.3, -0.15, 0.0, 0.15, 0.3, 0.45, 9]
 TW_BINS = [0, 1.6, 1.9, 2.2, 2.5, 2.8, 9]
@@ -119,7 +119,7 @@ def _plant_lines(E, F, S, plant):
 
 
 def key_report(key, out_dir, plant):
-	d = json.load(open(out_path(out_dir, key)))
+	d = ry.load(out_path(out_dir, key))
 	E = d["episodes"]
 	F = [e for e in E if e["crashed"]]
 	S = [e for e in E if not e["crashed"]]
@@ -140,7 +140,7 @@ def _bin_row(x, cr, bins, fmt):
 def population(key, cell, t, plant):
 	"""Fail rate vs fixture anchor surplus and T/W over ALL the key's fail-probe episodes."""
 	SS.resolve(TK.data_dir(), key, cell, t, None)
-	eps = json.load(open(FP.existing(key, cell, t)))["episodes"]
+	eps = ry.load(FP.existing(key, cell, t))["episodes"]
 	X = [(plant.episode(e["unit"], e["ep"]), e["crashed"]) for e in eps]
 	sur = np.array([x["surplus"] for x, _ in X]); cr = np.array([c for _, c in X])
 	tw = np.array([x["tw"] for x, _ in X])
@@ -153,7 +153,7 @@ def report(keys, cell, t, out_dir):
 	plant = FixturePlant(TK.rowb_fixture_dir(cell, t))
 	out = []
 	for k in keys:
-		if not os.path.exists(out_path(out_dir, k)):
+		if not ry.exists(out_path(out_dir, k)):
 			continue
 		out += key_report(k, out_dir, plant) + list(population(k, cell, t, plant)) + [""]
 	return "\n".join(out)

@@ -14,7 +14,7 @@ observations (CTRL-116 #0 labels them so):
 
 CTRL-116 #0 (b), --student-obs N: the STUDENT's OWN observed value of EVERY input row (probes/student_obs.py: the
 ABI-49 Rust student sampler, the run's training plant, the figure pinned to each --student-T), per row: the fraction
-past the outermost cut and the occupancy of every thermometer bin; written to <logs>/ctrl116/diag/satobs_<k>.json.
+past the outermost cut and the occupancy of every thermometer bin; written to <logs>/ctrl116/diag/satobs_<k>.yaml.
 
   python -m wnn.control_bench.probes.sat_probe <k> [--T 3.5] [--cell all] [--unit 99990101] [--eps 0-31]
           [--student-obs 32 --student-T 3.5,5.5 --seed 116]
@@ -22,7 +22,6 @@ past the outermost cut and the occupancy of every thermometer bin; written to <l
      (+ with --student-obs: '[satprobe] <k> obs <row> cut a..b | T=3.5 past P% outer Q% | T=5.5 ..' per input row)
 """
 import argparse
-import json
 import os
 
 import numpy as np
@@ -33,6 +32,7 @@ from wnn.control_bench.probes import student_obs as SO
 from wnn.control_bench.probes import trace_probe as TP
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.published import load_published
+from wnn.io import research_yaml as ry
 
 ROWS = ("ar_x", "ar_y", "ev_x", "ev_y")
 LABEL = {"ar_x": "ar_x(ref)", "ar_y": "ar_y(ref)", "ev_x": "ev_x(truev)", "ev_y": "ev_y(truev)"}
@@ -114,9 +114,9 @@ def student_main(k, o):
 	res = student_rows(pc, parse_periods(o.student_T), o.laps, o.student_obs, o.seed)
 	d = os.path.join(str(BenchPaths.from_env().logs), "ctrl116", "diag")
 	os.makedirs(d, exist_ok=True)
-	path = os.path.join(d, f"satobs_{k}.json")
-	json.dump(dict(controller=k, tag=pc.tag, eps=o.student_obs, seed=o.seed, laps=o.laps,
-	               cuts={n: c.tolist() for n, c in all_cuts(pc).items()}, periods={period_label(t).removeprefix("T="): r for t, r in res.items()}), open(path, "w"))
+	path = os.path.join(d, f"satobs_{k}.yaml")
+	ry.dump(dict(controller=k, tag=pc.tag, eps=o.student_obs, seed=o.seed, laps=o.laps,
+	             cuts={n: c.tolist() for n, c in all_cuts(pc).items()}, periods={period_label(t).removeprefix("T="): r for t, r in res.items()}), path)
 	print("\n".join(student_lines(k, all_cuts(pc), res) + quantile_lines(k, res)) + f"\n[satprobe] {k} obs -> {path} (student sampler, training plant, "
 	      f"T pinned, ramp starts, no rotation, {o.student_obs} eps, seed {o.seed}; outer-bins = the bins next to the outermost cuts)")
 

@@ -12,7 +12,6 @@ Gate: Σ col-34 verdicts over the unit's 100 episodes == the cached all-in fails
 """
 import argparse
 import glob
-import json
 import os
 import sys
 
@@ -24,6 +23,7 @@ from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring import long_score as LS
 from wnn.control_bench.scoring.capture import OneCall
 from wnn.control_bench.scoring.published import UNITS
+from wnn.io import research_yaml as ry
 
 
 
@@ -130,9 +130,9 @@ def main():
 	fails = [e for e in eps if verdict[e]]
 	ok = [e for e in eps if not verdict[e]]
 	for e in fails:
-		print("[holdtrace] FAIL", json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in summarize(tr, e).items()}))
+		print("[holdtrace] FAIL", ry.dumps_line({k: (round(v, 3) if isinstance(v, float) else v) for k, v in summarize(tr, e).items()}))
 	for e in [int(x) for x in o.show.split(",") if x]:
-		print("[holdtrace] SHOW", json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in summarize(tr, e).items()}))
+		print("[holdtrace] SHOW", ry.dumps_line({k: (round(v, 3) if isinstance(v, float) else v) for k, v in summarize(tr, e).items()}))
 	srv = [summarize(tr, e) for e in ok]
 	keys = ("mean_att", "max_att", "att_first_1s", "att_last_2s", "max_abs_ez", "max_tilt", "T_sp_min", "T_sp_max", "alt_err_fed_absmax")
 	print("[holdtrace] STABLE (n=%d) mean/p90: " % len(srv) + " ".join(

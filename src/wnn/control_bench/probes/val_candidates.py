@@ -9,10 +9,9 @@ candidate's own spec (published.load_candidate). The published winner is scored 
 candidate's rows == the published winner's (the checkpoint genome IS the published one).
 
   python -m wnn.control_bench.probes.val_candidates <k> [--T 3.5,5.5] [--cell all,nom]
-  -> <logs>/ctrl116/diag/valcand/<k>__<key>__<cell>_T<T>.json (resumable) + a '[valcand]' table
+  -> <logs>/ctrl116/diag/valcand/<k>__<key>__<cell>_T<T>.yaml (resumable) + a '[valcand]' table
 """
 import argparse
-import json
 import os
 import sys
 
@@ -21,6 +20,7 @@ from wnn.control_bench.probes import stage_table as ST
 from wnn.control_bench.registry.run_log import val_units
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.published import load_candidate, load_published, load_run
+from wnn.io import research_yaml as ry
 
 PUBLISHED = "PUBLISHED"
 
@@ -46,14 +46,13 @@ def candidates(k):
 
 def scored(k, key, pc, cell, t, laps, units):
 	"""One candidate's VAL-unit track summary, cached."""
-	p = os.path.join(cache_dir(), f"{k}__{key.replace('#', '')}__{cell}{TK.C.pos_sensor_tag()}_T{t:g}.json")
-	if os.path.exists(p):
-		return json.load(open(p))
+	p = os.path.join(cache_dir(), f"{k}__{key.replace('#', '')}__{cell}{TK.C.pos_sensor_tag()}_T{t:g}.yaml")
+	if ry.exists(p):
+		return ry.load(p)
 	u, m, _ = TK.score_pc(pc, cell, t, laps, units)
 	s = TK.summary(k, pc.tag, cell, t, u, m, laps)
 	s.update(candidate=key, units_kind="VAL", unit_seeds=list(units))
-	json.dump(s, open(p + ".tmp", "w"))
-	os.replace(p + ".tmp", p)
+	ry.dump(s, p)
 	return s
 
 

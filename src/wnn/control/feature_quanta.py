@@ -7,7 +7,7 @@ lists one table per output bank, in bank order (CTBR [T, p, q, r]). Outer twins 
 their source into ONE unit by listing the rows in threshold order (review 5.1), e.g. vz* =
 [vz_o negative half, vz, vz_o positive half].
 
-QUANTA FILE (JSON, version 1):
+QUANTA FILE (YAML — a legacy .json reads too; version 1; shown in flow form):
   {"version": 1, "default_quantum": 2,
    "banks": [{"name": "T", "default_quantum": 2, "only_listed": false, "exclude": ["tgt_r"],
               "units": [{"name": "vz*", "rows": [["vz_o", [0, 1, 2, 3, 4]], ["vz", "all"],
@@ -32,11 +32,11 @@ Excluded features (rf feature mask 0: --drop-features / constant features) never
 
 from __future__ import annotations
 
-import json
 import math
 from dataclasses import dataclass, field
 
 from wnn.control.fsn_correlation import bank_correlations
+from wnn.io import research_yaml as ry
 
 QUANTA_VERSION = 1
 
@@ -70,8 +70,8 @@ class Geometry:
 
 
 def load_json(path: str) -> dict:
-	with open(path) as f:
-		return json.load(f)
+	"""The quanta file (its .yaml, else the legacy .json the argv may still name). Name kept: callers / tests."""
+	return ry.load(path)
 
 
 def _rows_bits(rows: list, geo: Geometry, frame: int) -> list[int]:

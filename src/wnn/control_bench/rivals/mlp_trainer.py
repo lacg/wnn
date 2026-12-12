@@ -25,14 +25,14 @@ mean err, then lowest steady. The TEST units are never touched here — run_mlp.
 head once on all-in (scoring/allin.py, PRIMARY) and once on nom (scoring/cell_score.py, reference).
 
 Writes (out-dir, default mlp_ids.DATA): mlp<arm>_s<N>__hp<i>.npz per config, mlp<arm>_s<N>.npz = the
-selected head, mlp<arm>_s<N>__val.json = the VAL table + selection + timings.
+selected head, mlp<arm>_s<N>__val.yaml = the VAL table + selection + timings.
 
 CTRL-110 (controller ABI 84) --pair trsf: the SimpleFlight rival. Its arms (mlp_ids.arm_spec) carry the head KIND
 (elu+ln), the observation (sf / sf28 / sfpure, controller/mlp_obs.rs) and the action-change weight (0.4); the
 same driver, folds, HP grid and VAL rule. The heads are CPU-scored (the Metal kernel refuses them) and their VAL /
 TEST tables carry the preview tail (mlp_payload.with_preview_tail).
 """
-import argparse, itertools, json, math, os, time
+import argparse, itertools, math, os, time
 
 os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")  # CPU scorer (the GPU belongs to the IDS worker)
 import numpy as np
@@ -41,6 +41,7 @@ from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.registry import run_log as T
+from wnn.io import research_yaml as ry
 
 # Pre-declared HP grid (docs/ctrl84_mlp_baseline_prereg.md §HP grid). Index = config id.
 GRID_LR = (1e-3, 3e-4)
@@ -232,8 +233,8 @@ def main():
 	sel = MlpPayload.load(os.path.join(o.out_dir, f"{cid}__hp{best}.npz"))
 	sel.meta["selected_on"] = "VAL: fewest fails, then err, then steady"
 	sel.save(os.path.join(o.out_dir, f"{cid}.npz"))
-	json.dump(dict(cid=cid, paired=tag, val_units=units, val_episodes=v_eps, smoke=smoke, selected=best, rows=rows,
-	               grid=HP_GRID), open(os.path.join(o.out_dir, f"{cid}__val.json"), "w"), indent=1, default=float)
+	ry.dump(dict(cid=cid, paired=tag, val_units=units, val_episodes=v_eps, smoke=smoke, selected=best, rows=rows,
+	             grid=HP_GRID), os.path.join(o.out_dir, f"{cid}__val.yaml"))
 	log(f"{cid}: selected hp{best} {HP_GRID[best]} on VAL -> {os.path.join(o.out_dir, cid + '.npz')}")
 
 

@@ -2,7 +2,7 @@
 
 WNN-11 P1b/P2 merge. The FSN sampler takes a U x U table per bank (feature_quanta._corr). The flag accepts
 every table format the project writes:
-  * a PHYSICS table (has "pairs": fsn_tables/physics_v1.json) -> fsn_combine.combine(physics, None, 1.0),
+  * a PHYSICS table (has "pairs": fsn_tables/physics_v1.yaml) -> fsn_combine.combine(physics, None, 1.0),
     i.e. the H/M/LM/L strengths with the co-occur pairs forced to 1 (identical to p1b_physics_v1);
   * a COMBINED / TRACE table (has "tables": p1b_physics_v1, p1b_v1, p1b_nmi_v1, trace_*) -> its per-bank tables;
   * the legacy flat form {"units": [names], "C": [[...]]} -> the same table for every bank.

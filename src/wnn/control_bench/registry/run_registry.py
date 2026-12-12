@@ -2,10 +2,11 @@
 
 Replaces ctrl83/cells.py's WNN_TAG / EXTRA_WNN / EXTRA_WNN_SEED. That module was imported by every scorer, so adding
 an arm meant editing a file a running job had imported: C109Q's scoring had to wait for the unrelated CTRL-108 jobs to
-EXIT before its two ids could be added. Here an arm is a line appended to a JSONL file under an flock; readers see a
-whole line or nothing, and no running job is disturbed.
+EXIT before its two ids could be added. Here an arm is a record appended to a YAML stream under an flock; readers see a
+whole record or nothing, and no running job is disturbed. (WNN-12: runs.jsonl -> runs.yaml; a legacy runs.jsonl still on
+disk is read first, its records older than every .yaml record.)
 
-Records (one JSON object per line):
+Records (one '---' YAML document each):
   {"kind": "arm",  "arm": A, "tag": "<pattern with {s}>", "seeds": [..], "source": .., "utc": ..}
       declares arm A: its controller ids are A_s<N> for N in seeds, tag = pattern.format(s=N)
   {"kind": "seed", "arm": A, "seed": N, "tag": "<full tag>", "source": .., "utc": ..}
@@ -16,13 +17,11 @@ Resolution: a seed record beats the arm default; among records of the same kind 
   python -m wnn.control_bench.registry.run_registry tag <id>  print the run tag of a controller id
   python -m wnn.control_bench.registry.run_registry list      every controller id -> tag
 """
-import fcntl
-import json
-import os
-import shutil
 import sys
 import time
 from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 KINDS = ("arm", "seed")
 
@@ -32,30 +31,22 @@ class RunRegistry:
 		self.path = Path(path)
 
 	def records(self) -> list:
-		if not self.path.exists():
-			raise SystemExit(f"run registry {self.path} does not exist: initialise it "
+		if not ry.exists(self.path):
+			raise SystemExit(f"run registry {ry.yaml_path(self.path)} does not exist: initialise it "
 			                 f"(python -m wnn.control_bench.registry.run_registry init)")
-		with open(self.path) as f:
-			fcntl.flock(f, fcntl.LOCK_SH)
-			lines = f.read().splitlines()
-		return [self._parse(i, line) for i, line in enumerate(lines, 1) if line.strip()]
+		recs = ry.load_records(self.path, lock=True)
+		return [self._check(i, r) for i, r in enumerate(recs, 1)]
 
-	def _parse(self, n: int, line: str) -> dict:
-		r = json.loads(line)
-		if r.get("kind") not in KINDS or not r.get("arm") or not r.get("tag"):
-			raise SystemExit(f"{self.path}:{n}: malformed registry record {line[:200]!r}")
+	def _check(self, n: int, r) -> dict:
+		if not isinstance(r, dict) or r.get("kind") not in KINDS or not r.get("arm") or not r.get("tag"):
+			raise SystemExit(f"{self.path}:{n}: malformed registry record {str(r)[:200]!r}")
 		return r
 
 	def append(self, record: dict) -> None:
-		"""One record, atomically w.r.t. every other reader and writer (exclusive flock, one line, fsync)."""
-		self._parse(0, json.dumps(record))
-		line = json.dumps({**record, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, sort_keys=True)
-		self.path.parent.mkdir(parents=True, exist_ok=True)
-		with open(self.path, "a") as f:
-			fcntl.flock(f, fcntl.LOCK_EX)
-			f.write(line + "\n")
-			f.flush()
-			os.fsync(f.fileno())
+		"""One record, atomically w.r.t. every other reader and writer (exclusive flock, one document, fsync)."""
+		self._check(0, dict(record))
+		stamped = {**record, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+		ry.append_record(self.path, stamped, lock=True, sort_keys=True)
 
 	def arms(self) -> dict:
 		"""{arm: {"tag": pattern, "seeds": [..], "seed_tags": {N: tag}}} in first-declared order."""
@@ -95,10 +86,10 @@ class RunRegistry:
 
 
 def init(path: Path, seed: Path) -> None:
-	if path.exists():
-		raise SystemExit(f"{path} exists: the registry is initialised once (append, never overwrite)")
-	path.parent.mkdir(parents=True, exist_ok=True)
-	shutil.copyfile(seed, path)
+	if ry.exists(path):
+		raise SystemExit(f"{ry.find(path)} exists: the registry is initialised once (append, never overwrite)")
+	for record in ry.load_records(seed):
+		ry.append_record(path, record, lock=True, sort_keys=True)
 	print(f"[registry] initialised {path} from {seed} ({len(RunRegistry(path).records())} records)")
 
 

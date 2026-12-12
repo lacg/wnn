@@ -23,7 +23,7 @@ the EXACT thrust-vector map). A WNN's own tilt-reference law keeps its genome's 
 --track-tilt-clamp-deg D overrides it at test time (wnn.control.tracking.tilt_clamp_override): the T0 control (a
 hold genome, 30°) is read with --track-tilt-clamp-deg 40 so every tracking row shares 40° except the firmware PID
 (as-is, ±20°, Phase B). The override is recorded in the cache (student_tilt_clamp) and in its file name (__clampD).
-Cache: data/<k>__track_<cell>[+pos-<spec>-<hash>][+ai-<mode>]_fig8_T<T>[__clampD].json (the sensor = ALLIN_POS_SENSOR). Gate: row A of the cargo probe == this script's mpcofA
+Cache: data/<k>__track_<cell>[+pos-<spec>-<hash>][+ai-<mode>]_fig8_T<T>[__clampD].yaml (the sensor = ALLIN_POS_SENSOR). Gate: row A of the cargo probe == this script's mpcofA
 (RMSE3 to 1e-4 m, fails equal) when that cache exists.
 
 CTRL-103 (docs/ctrl103_tr_alt_integral_prereg.md): --alt-integral {pi,pole3} re-scores a RIVAL row (mpcofA / pid /
@@ -42,7 +42,6 @@ led). Row B (mpcofB) reads led (CTRL-140, 08/12: the probe now reports err / ste
 """
 import argparse
 import dataclasses as dc
-import json
 import os
 import re
 import subprocess
@@ -55,6 +54,7 @@ from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring.capture import SinkCall, TraceCall
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, pool_episodes, unit_evaluator
+from wnn.io import research_yaml as ry
 
 RAMP_S, LEAD_S, CRASH_M, TILT_DEG = 1.0, 0.15, 1.0, 40.0
 RIVAL_IDS = ("mpcofB", "mpcofA", "pid", "lqi")
@@ -226,9 +226,9 @@ def score(k, cell, t, laps, clamp=None, ai="off", att=None):
 	if ai != "off" and student:
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
 	att, own = _att_for(k, student, att)
-	out = base(k, cell, t, clamp, ai, att, own) + ".json"
-	if os.path.exists(out):
-		_print_row(k, ai, cell, t, json.load(open(out)), " (cached)")
+	out = base(k, cell, t, clamp, ai, att, own) + ".yaml"
+	if ry.exists(out):
+		_print_row(k, ai, cell, t, ry.load(out), " (cached)")
 		return
 	t0 = time.time()
 	if k == "mpcofB":
@@ -254,8 +254,7 @@ def score(k, cell, t, laps, clamp=None, ai="off", att=None):
 	if att != own:
 		s["track_att_ref"], s["run_track_att_ref"] = att, own   # CTRL-123: a yardstick override of a student row
 	s["wall_s"] = round(time.time() - t0, 1)
-	json.dump(s, open(out + ".tmp", "w"), indent=1)
-	os.replace(out + ".tmp", out)
+	ry.dump(s, out)
 	_print_row(k, ai, cell, t, s, "")
 
 
@@ -277,10 +276,10 @@ def _print_row(k, ai, cell, t, s, note):
 
 
 def _gate_row_a(cell, t, a_row, ai="off"):
-	p = base("mpcofA", cell, t, None, ai) + ".json"
-	if not os.path.exists(p):
+	p = base("mpcofA", cell, t, None, ai) + ".yaml"
+	if not ry.exists(p):
 		return "row-A gate n/a (no mpcofA cache yet)"
-	r = json.load(open(p))
+	r = ry.load(p)
 	if int(r.get("units", 0)) != 35:
 		return f"row-A gate n/a (mpcofA cache has {r.get('units')} units — a smoke cache)"
 	if abs(r["rmse3"] - a_row["rmse3"]) > 1e-4 or r["fails"] != a_row["fails"]:

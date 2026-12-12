@@ -8,7 +8,7 @@ Re-runs track.py's OWN scorers (score_wnn / score_rival — never reimplemented)
   * WHERE on the figure: phase = ((t - ramp) / T) mod 1 at the crash, in 8 bins
   * PAIRED vs a rival on the SAME episodes (same unit seed + episode index): both fail / only k fails / only rival
 
-  python -m wnn.control_bench.probes.fail_probe dump <k> --T 15 --cell all [--clamp 40]    -> data/failprobe/<k>__<cell><pos>_T<T>.json (cached)
+  python -m wnn.control_bench.probes.fail_probe dump <k> --T 15 --cell all [--clamp 40]    -> data/failprobe/<k>__<cell><pos>_T<T>.yaml (cached)
   python -m wnn.control_bench.probes.fail_probe report <k> --T 15 --cell all [--vs mpcofA]
 
 CTRL-127: a dump carries the scoring sensor in its name (<pos> = stress_cells.pos_sensor_tag, '' = the truth, as in
@@ -17,11 +17,11 @@ compares a read against another sensor's dump. A legacy dump (pre-CTRL-127, no s
 reproduces the same-sensor production track cache (total fails equal) — the provenance check its name cannot give.
 """
 import argparse
-import json
 import os
 
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.scoring import track as TK
+from wnn.io import research_yaml as ry
 
 SINK = 7
 
@@ -31,17 +31,17 @@ def out_dir():
 
 
 def path(k, cell, t):
-	return os.path.join(out_dir(), f"{k}__{cell}{TK.C.pos_sensor_tag()}_T{t:g}.json")
+	return os.path.join(out_dir(), f"{k}__{cell}{TK.C.pos_sensor_tag()}_T{t:g}.yaml")
 
 
 def legacy_path(k, cell, t):
-	return os.path.join(out_dir(), f"{k}__{cell}_T{t:g}.json")
+	return os.path.join(out_dir(), f"{k}__{cell}_T{t:g}.yaml")
 
 
 def existing(k, cell, t):
 	"""The dump of (k, cell, T) on the CURRENT scoring sensor, or None (the tagged file, else a legacy untagged one)."""
 	for p in dict.fromkeys((path(k, cell, t), legacy_path(k, cell, t))):
-		if os.path.exists(p) and on_this_sensor(json.load(open(p)), TK.base(k, cell, t) + ".json"):
+		if ry.exists(p) and on_this_sensor(ry.load(p), TK.base(k, cell, t) + ".yaml"):
 			return p
 	return None
 
@@ -51,7 +51,7 @@ def on_this_sensor(d, cache):
 	same-sensor production track cache `cache` (same total fails)."""
 	if "pos_sensor" in d:
 		return d["pos_sensor"] == TK.C.pos_sensor_tag()
-	return os.path.exists(cache) and sum(e["crashed"] for e in d["episodes"]) == json.load(open(cache))["fails"]
+	return ry.exists(cache) and sum(e["crashed"] for e in d["episodes"]) == ry.load(cache)["fails"]
 
 
 def dump(k, cell, t, laps, clamp):
@@ -60,7 +60,7 @@ def dump(k, cell, t, laps, clamp):
 		print(f"[failprobe] cached {p}")
 		return
 	p = path(k, cell, t)
-	if os.path.exists(p):   # a legacy dump on another sensor holds this name (the truth's): never overwritten
+	if ry.exists(p):   # a legacy dump on another sensor holds this name (the truth's): never overwritten
 		raise SystemExit(f"[failprobe] {p} exists but is not a '{TK.C.pos_sensor_tag()}' read: move it aside first")
 	os.makedirs(out_dir(), exist_ok=True)
 	if ids.is_wnn(k):
@@ -73,8 +73,8 @@ def dump(k, cell, t, laps, clamp):
 	            rmse_z=((max(u[j] - u[j + 1], 0.0) / u[j + 6]) ** 0.5 if u[j + 6] > 0 else None),
 	            sum_e3_sq=u[j], sum_exy_sq=u[j + 1], sum_exy=u[j + 2])
 	       for i, u in enumerate(units) for j in range(0, len(u), SINK)]
-	json.dump(dict(controller=k, cell=cell, period_s=t, laps=laps, ramp_s=TK.RAMP_S, dt=0.001,
-	               pos_sensor=TK.C.pos_sensor_tag(), episodes=eps), open(p, "w"))
+	ry.dump(dict(controller=k, cell=cell, period_s=t, laps=laps, ramp_s=TK.RAMP_S, dt=0.001,
+	             pos_sensor=TK.C.pos_sensor_tag(), episodes=eps), p)
 	print(f"[failprobe] {k} {cell} T={t:g}: {sum(e['crashed'] for e in eps)}/{len(eps)} fails -> {p}")
 
 
@@ -89,7 +89,7 @@ def report(k, cell, t, vs):
 	p = existing(k, cell, t)
 	if p is None:
 		raise SystemExit(f"[failprobe] no {k} {cell} T={t:g} dump on this scoring sensor ('{TK.C.pos_sensor_tag()}'): dump it first")
-	d = json.load(open(p))
+	d = ry.load(p)
 	eps, ramp, T, dt, laps = d["episodes"], d["ramp_s"], d["period_s"], d["dt"], d["laps"]
 	fails = [e for e in eps if e["crashed"]]
 	print(f"== {k} {cell} T={t:g}: {len(fails)}/{len(eps)} fails")
@@ -121,7 +121,7 @@ def report(k, cell, t, vs):
 		_asym_report(eps)
 	pv = existing(vs, cell, t) if vs else None
 	if pv is not None:
-		r = {(e["unit"], e["ep"]): e["crashed"] for e in json.load(open(pv))["episodes"]}
+		r = {(e["unit"], e["ep"]): e["crashed"] for e in ry.load(pv)["episodes"]}
 		both = sum(1 for e in eps if e["crashed"] and r.get((e["unit"], e["ep"])))
 		only_k = sum(1 for e in eps if e["crashed"] and not r.get((e["unit"], e["ep"])))
 		only_v = sum(1 for e in eps if not e["crashed"] and r.get((e["unit"], e["ep"])))

@@ -2,8 +2,8 @@
 CTRL-132 result existed): did a lever "move in the expected direction" at n=3, paired by seed vs its parent?
 
 Reads the standard caches only (TEST, mocap, 35 CF2.1 units x 100 eps), never a gen-line:
-  track all-in   <TRACK_DATA>/<k>_s<N>__track_all<pos>_fig8_T<T>.json   (success_pct, rmse_xy)
-  hold all-in    <ALLIN_DATA>/<k>_s<N>__all<pos>__10s.json              (err, fails)
+  track all-in   <TRACK_DATA>/<k>_s<N>__track_all<pos>_fig8_T<T>.yaml   (success_pct, rmse_xy)
+  hold all-in    <ALLIN_DATA>/<k>_s<N>__all<pos>__10s.yaml              (err, fails)
 
 The conditions (docs/ctrl133_*_prereg.md, docs/ctrl134_*_prereg.md), Δ = arm − parent on the same seed:
   C1  T=3.5 succ: mean Δ > 0
@@ -18,11 +18,11 @@ PASS = every condition holds and every cache is present; a missing cache is a FA
   -> one line per condition + 'VERDICT <arm>: PASS|FAIL'; exit 0 PASS, 1 FAIL.
 """
 import argparse
-import json
 import sys
 from pathlib import Path
 
 from wnn.control_bench.paths import BenchPaths
+from wnn.io import research_yaml as ry
 
 POS = "+pos-mocap-087307d6"
 SUCC_TOL_PP = 1.0
@@ -31,17 +31,15 @@ HOLD_FAILS_TOL = 5
 
 
 def _load(path: Path) -> dict:
-	if not path.exists():
-		raise FileNotFoundError(str(path))
-	return json.loads(path.read_text())
+	return ry.load(path)
 
 
 def track(paths, k: str, s: int, T: float, pos: str) -> dict:
-	return _load(paths.track_data / f"{k}_s{s}__track_all{pos}_fig8_T{T:g}.json")
+	return _load(paths.track_data / f"{k}_s{s}__track_all{pos}_fig8_T{T:g}.yaml")
 
 
 def hold(paths, k: str, s: int, pos: str) -> dict:
-	return _load(paths.allin_data / f"{k}_s{s}__all{pos}__10s.json")
+	return _load(paths.allin_data / f"{k}_s{s}__all{pos}__10s.yaml")
 
 
 def deltas(paths, arm: str, parent: str, seeds: list, pos: str) -> dict:

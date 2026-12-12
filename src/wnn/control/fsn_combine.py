@@ -19,7 +19,7 @@ coll_cmd is EXCLUDED from every NMI rank: it is a per-episode constant, so with 
 episode identifier and conditioning on it is rewarded by a finite-sample information estimate (P1b validation §Tables,
 caveat). Its physics entries (T2 acc_z-coll_cmd H, T4 coll_cmd-alt_err M, R3 coll_cmd-gyro_z LM) still enter via P_b.
 The synergy table p1b_v1 keeps its original rule (no exclusion) so it stays reproducible bit for bit.
-Output: fsn_tables/trace_nmi_otb10_v1.json (N) and fsn_tables/p1b_nmi_v1.json (the mix).
+Output: fsn_tables/trace_nmi_otb10_v1.yaml (N) and fsn_tables/p1b_nmi_v1.yaml (the mix).
 
 EXTENSION (CTRL-144, 09/12/2026): a physics table with units the measured trace never saw (physics_v2 adds fz_err,
 the arm-B row; no run has flown it, so there is no data for it) extends a combined table with `extend`: every
