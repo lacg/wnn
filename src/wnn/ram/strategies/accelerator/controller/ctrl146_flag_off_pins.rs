@@ -52,7 +52,7 @@ fn mission_arg(armed: bool) -> TrackArg
 	(table, LEAD, per_episode, w0, 1.0).into()
 }
 
-fn stage1(armed: bool) -> Stage1Cfg
+pub(crate) fn stage1(armed: bool) -> Stage1Cfg
 {
 	let kw = Some(mission_arg(armed));
 	episodes(crate::stage1::scorer_track(&kw, EPS, STEPS, "ctrl146 pin").unwrap())
@@ -120,7 +120,7 @@ fn wnn(c: &WnnController, s1: &Stage1Cfg) -> (Vec<f64>, Vec<f64>)
 }
 
 /// score_classical_baseline_core (MPCOF-est, teacher 4): (row, sink).
-fn rival(s1: &Stage1Cfg, armed: bool) -> (Vec<f64>, Vec<f64>)
+pub(crate) fn rival(s1: &Stage1Cfg, armed: bool) -> (Vec<f64>, Vec<f64>)
 {
 	let (q0, w0) = ics();
 	let kw = Some(mission_arg(armed));
