@@ -49,5 +49,22 @@ all K folds, so fold k's held-out labels were seen by the RF (documented, stabil
 
 ## What will not be claimed
 n=3 per arm, one cohort, one dataset. A TEST number is only reported from test_summaries, never the k-fold search
-metric. VAL probe numbers (AUC 0.9922-0.9950) were tuning evidence and are never reported. cicids C-P100 (prior + 50
-neurons) is NOT part of this prereg. `ids_receptive_fields=family` + prior is not flown (open decision).
+metric. VAL probe numbers (AUC 0.9922-0.9950) were tuning evidence and are never reported. `ids_receptive_fields=family` + prior is not flown (open decision).
+
+## Amendment 1 (11/12/2026 19:10 EST, before any flow posted): cicids CP100
+
+Luiz 11/12/2026 ~19:05 EST: "queue C-P100 too". Same waiter, same ABI-35 gate; the 3 flows are posted after the 9
+ciciot flows (12 in total), FIFO behind them.
+
+| arm   | changed keys vs host                                             | hosts (seed)                                |
+|-------|------------------------------------------------------------------|---------------------------------------------|
+| CP100 | ids_connectivity_prior = rf_importance_train, max_neurons 250 -> 50 | 7747 (r20421), 7749 (r20422), 7751 (r20423) |
+
+- **H-CP100 (size claim):** with the prior on, a <= 100-neuron cicids genome matches the host. VAL probe (tuning only):
+  RF-weighted 100 n x 80 b, 0.33 M cells, matched the host.
+- **Primary, vs the same-seed host:** the CS100 "same result" rule verbatim (docs/ids97_vs15_cs100_prereg.md): mean
+  dF1 >= -0.02 pp; mean dFPR <= +0.01 pp; no seed dF1 < -0.05 pp; no seed dFPR > +0.025 pp; Acc not below the host
+  min minus 0.02 pp. Sizes (logical_neurons / logical_cells) beside it.
+- **Secondary, vs CS100 same seed (7768 / 7769 / 7770; the prior's effect at the small size):** "prior helps at 100 n"
+  = all 3 seeds dF1 > 0 AND dFPR <= 0; otherwise reported as no effect. If CS100 already passes the size rule, CP100
+  is read only through this secondary comparison and its size.

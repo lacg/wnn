@@ -3,6 +3,8 @@ IDS-95 ciciot E hosts 7741 / 7748 / 7750 (r20421-23) with the connectivity prior
 	P     ids_connectivity_prior = rf_importance_train
 	P48   P + 48 bits per neuron (bits_grid [48], min_bits 48, max_bits 48)   -- a COMPRESSION claim
 	Pshuf ids_connectivity_prior = rf_importance_train_shuffled               -- the control
+plus (Luiz 11/12/2026 ~19:05 EST "queue C-P100 too") the cicids hosts 7747 / 7749 / 7751 (r20421-23):
+	CP100 ids_connectivity_prior = rf_importance_train + max_neurons 50 (per cluster, <= 100 total)  -- size claim
 Validated like scripts/ids97_queue_arms.py (KNOWN_PARAMS, graft-phase check on ABI 35, host phases, params == host
 except EXACTLY the declared keys), then POST /api/flows + PATCH queued + the read-only DB checks.
 Refuses to post unless the live worker stack reports ABI 35 (ram_accelerator.ABI_VERSION and wnn.accel.EXPECTED_ABI):
@@ -23,6 +25,7 @@ from ids97_queue_arms import clone_body, param_diff  # noqa: E402
 
 WORKER_ABI = 35
 HOSTS = (7741, 7748, 7750)
+CICIDS_HOSTS = (7747, 7749, 7751)
 PRIOR = "ids_connectivity_prior"
 BITS48 = {"bits_grid": [48], "min_bits": 48, "max_bits": 48}
 # arm -> (changed keys, name tokens host -> arm)
@@ -31,12 +34,15 @@ ARMS = {
 	"P48": ({PRIOR: "rf_importance_train", **BITS48}, (("-fixb80-", "-fixb48-"),)),
 	"Pshuf": ({PRIOR: "rf_importance_train_shuffled"}, ()),
 }
+CICIDS_ARMS = {
+	"CP100": ({PRIOR: "rf_importance_train", "max_neurons": 50}, (("-max250-", "-max50-"),)),
+}
 
 
 def arm_name(host: int, arm: str, tokens: tuple) -> str:
 	name = flow_row(host)[0]
-	if not name.startswith("IDS95-E-ciciot-"):
-		raise ValueError(f"host {host} name {name!r} is not an IDS95-E ciciot host")
+	if not name.startswith(("IDS95-E-ciciot-", "IDS95-E-cicids-")):
+		raise ValueError(f"host {host} name {name!r} is not an IDS95-E ciciot / cicids host")
 	name = name.replace("IDS95-E-", f"IDS97-{arm}-")
 	for old, new in tokens:
 		if name.count(old) != 1:
@@ -92,11 +98,12 @@ def verify_stored(b: dict, host: int, keys: dict) -> str:
 
 
 def bodies() -> list:
-	"""Seed-major: s1 P, P48, Pshuf; then s2; then s3."""
+	"""Seed-major: s1 P, P48, Pshuf; then s2; then s3; then cicids CP100 s1..s3."""
 	out = []
-	for h in HOSTS:
-		for arm, (keys, tokens) in ARMS.items():
-			out.append((multi_body(h, keys, arm_name(h, arm, tokens)), h, keys))
+	for hosts, arms in ((HOSTS, ARMS), (CICIDS_HOSTS, CICIDS_ARMS)):
+		for h in hosts:
+			for arm, (keys, tokens) in arms.items():
+				out.append((multi_body(h, keys, arm_name(h, arm, tokens)), h, keys))
 	return out
 
 
