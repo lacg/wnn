@@ -45,6 +45,24 @@ def overrides(arm: str) -> list:
 	return ["--memory-mode", ARMS[arm], "--output-decode", "antagonist", "--calib-regime", "self"]
 
 
+# The DAgger walk's write rule (CTRL-46 vote) is a TEACHER-trainer flag: arm R writes by its own rule
+# (reward_writes.rs), so the base run's --write-rule / --vote-share are dropped for both arms.
+DAGGER_WRITE_FLAGS = ("--write-rule", "--vote-share")
+
+
+def strip_flags(argv: list, flags: tuple) -> list:
+	"""argv without each `flag VALUE` pair in `flags`."""
+	out, skip = [], False
+	for tok in argv:
+		if skip:
+			skip = False
+		elif tok in flags:
+			skip = True
+		else:
+			out.append(tok)
+	return out
+
+
 def base_argv(tag: str) -> list:
 	from wnn.control_bench.paths import BenchPaths
 	txt = open(BenchPaths.from_env().run_out(tag), errors="replace").read()
@@ -58,7 +76,7 @@ def parse_run(arm: str, seed: int):
 	from wnn.control_bench.registry import controller_ids as ids
 	from wnn.seeds import resolve_seed_set
 	tag = ids.wnn_tag(f"{BASE_ARM}_s{seed}")
-	argv = base_argv(tag) + overrides(arm)
+	argv = strip_flags(base_argv(tag), DAGGER_WRITE_FLAGS) + overrides(arm)
 	a = P.build_arg_parser().parse_args(argv)
 	a.cli_argv = list(argv)
 	ec0 = P.episode_config_from_args(a)
