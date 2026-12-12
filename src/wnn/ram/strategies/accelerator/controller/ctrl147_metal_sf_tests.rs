@@ -27,12 +27,12 @@ fn bits(v: &[f64]) -> Vec<u64>
 	v.iter().map(|x| x.to_bits()).collect()
 }
 
-fn gpu_ok() -> bool
+pub(crate) fn gpu_ok() -> bool
 {
 	std::env::var("WNN_SKIP_GPU_TESTS").is_err() && ram_core::mtl::Device::system_default().is_some()
 }
 
-fn fig8(crash_m: f64) -> Stage1Cfg
+pub(crate) fn fig8(crash_m: f64) -> Stage1Cfg
 {
 	let flat = RefTable::build(&RefTraj::Fig8(Fig8::test(5.5, 0.4).unwrap()), STEPS, DT as f64, LEAD).flat();
 	episodes(Some(ScorerRef::from_kwargs(&flat, false, EPS, STEPS, LEAD, 400, crash_m).unwrap()))
@@ -72,7 +72,7 @@ fn stages(c: &WnnController) -> Vec<Stage1Cfg>
 }
 
 #[allow(clippy::type_complexity)]
-fn gpu(c: &[&WnnController], s1: &Stage1Cfg, seed: u64, sf: bool) -> (Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<[f64; 3]>, Vec<[f64; 4]>)
+pub(crate) fn gpu(c: &[&WnnController], s1: &Stage1Cfg, seed: u64, sf: bool) -> (Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<[f64; 3]>, Vec<[f64; 4]>)
 {
 	let ev = crate::metal_controller::ControllerRolloutEvaluator::new().expect("evaluator");
 	let (q0, w0) = ics();
@@ -85,7 +85,7 @@ fn gpu(c: &[&WnnController], s1: &Stage1Cfg, seed: u64, sf: bool) -> (Vec<Vec<f6
 	(rows, eps, Vec::new(), Vec::new())
 }
 
-fn cpu_sf(c: &WnnController, s1: &Stage1Cfg, seed: u64) -> [f64; 3]
+pub(crate) fn cpu_sf(c: &WnnController, s1: &Stage1Cfg, seed: u64) -> [f64; 3]
 {
 	let (q0, w0) = ics();
 	let mut cc = c.clone();
