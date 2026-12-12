@@ -99,7 +99,7 @@ def tiers_to_arch(tiers_json: str) -> tuple[list[int], list[int]]:
 	where a heterogeneous cluster run yields several entries over the SAME
 	(start_cluster, end_cluster) range, one per (bits, neuron-count) group —
 	those are folded back into one cluster with the concatenated bits."""
-	tiers = json.loads(tiers_json)
+	tiers = json.loads(tiers_json)  # WNN-12 phase 2
 	groups: dict[tuple, list[dict]] = {}
 	for i, t in enumerate(tiers):
 		rng = (t.get("start_cluster"), t.get("end_cluster"))
@@ -199,7 +199,7 @@ def main() -> int:
 	if seed is None:
 		cfg = con.execute("SELECT config_json FROM flows WHERE id=?", (flow_id,)).fetchone()
 		try:
-			seed = json.loads(cfg["config_json"]).get("params", {}).get("seed")
+			seed = json.loads(cfg["config_json"]).get("params", {}).get("seed")  # WNN-12 phase 2
 		except Exception:
 			seed = None
 

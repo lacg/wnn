@@ -12,8 +12,7 @@ Encodings (`enc`):
 	                  (legacy | train_only), _dd = encoding dedupe on
 
 Usage: ids95_seed_baselines.py <dataset> <split> <enc> <models rf,xgb> <seeds 20419,...> <out_dir>
-One JSON line per (seed, model) appended to <out_dir>/bl_<dataset>_<split>_<enc>.jsonl."""
-import json
+One YAML record per (seed, model) appended to the stream <out_dir>/bl_<dataset>_<split>_<enc>.yaml."""
 import pickle
 import sys
 import time
@@ -26,6 +25,7 @@ from xgboost import XGBClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import verify_ids_baselines as V  # noqa: E402
+from wnn.io import research_yaml as ry
 
 # verify_ids_baselines short keys -> load_ids_dataset names
 DATASETS = {"unsw": "unsw-nb15", "cicids": "cicids2017", "ciciot": "ciciot2023_neto_subsample"}
@@ -118,7 +118,7 @@ def fit_and_score(key: str, seed: int, p: Partitions) -> dict:
 
 def run(dataset: str, split: str, enc: str, models: list, seeds: list, out_dir: Path) -> None:
 	out_dir.mkdir(parents=True, exist_ok=True)
-	out = open(out_dir / f"bl_{dataset}_{split}_{enc}.jsonl", "a")
+	out = out_dir / f"bl_{dataset}_{split}_{enc}.yaml"
 	raw = None
 	if enc.startswith("raw_"):
 		raw = load_raw(dataset, split, enc[len("raw_"):])
@@ -128,10 +128,8 @@ def run(dataset: str, split: str, enc: str, models: list, seeds: list, out_dir: 
 		print(f"[{dataset} {split} {enc} s{seed}] shapes {p.X_train.shape} {p.X_test.shape} {p.X_val.shape}", flush=True)
 		for key in models:
 			rec = dict(dataset=dataset, split=split, enc=enc, **fit_and_score(key, seed, p))
-			print(json.dumps(rec), flush=True)
-			out.write(json.dumps(rec) + "\n")
-			out.flush()
-	out.close()
+			print(ry.dumps_line(rec), flush=True)
+			ry.append_record(out, rec)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ def ts(s):
 def shape(gh, eid):
 	r = con.execute("SELECT tiers_json FROM genomes WHERE experiment_id=? AND (genome_hash=? OR config_hash=?) LIMIT 1", (eid, gh, gh)).fetchone()
 	if not r: return None
-	t = json.loads(r[0])
+	t = json.loads(r[0])  # WNN-12 phase 2
 	if isinstance(t, dict):
 		b = t.get("bits_per_neuron") or []
 		return (len(b), round(st.mean(b),1) if b else 0, max(b) if b else 0)
@@ -29,8 +29,8 @@ def shape(gh, eid):
 	return None
 rows = []
 for r in con.execute(SQL):
-	p = json.loads(r["cj"]).get("params", {})
-	try: tm = json.loads(r["tm"]) if r["tm"] else {}
+	p = json.loads(r["cj"]).get("params", {})  # WNN-12 phase 2
+	try: tm = json.loads(r["tm"]) if r["tm"] else {}  # WNN-12 phase 2
 	except Exception: tm = {}
 	dur = (ts(r["completed_at"]) - ts(r["started_at"])).total_seconds()/3600 if r["started_at"] and r["completed_at"] else None
 	for md in MODES:

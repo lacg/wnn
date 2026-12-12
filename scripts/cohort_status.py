@@ -159,7 +159,7 @@ def main():
     if next_row:
         try:
             import json
-            params = json.loads(next_row[0])["params"]
+            params = json.loads(next_row[0])["params"]  # WNN-12 phase 2
             explicit = params.get("wnn_hybrid_speed_ratio")
             if explicit is not None:
                 next_hsr_preview = f"HSR={explicit} (explicit override from config)"

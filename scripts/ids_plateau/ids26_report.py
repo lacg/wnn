@@ -1,9 +1,10 @@
 """IDS-26: render the per-dataset diversity tables from ids26_population_diversity.py output.
 
-Usage: python scripts/ids_plateau/ids26_report.py results.json
+Usage: python scripts/ids_plateau/ids26_report.py results.yaml
 """
-import sys, json, collections
+import sys, collections
 import numpy as np
+from wnn.io import research_yaml as ry
 
 ORDER = [("SP100", "unswr", "quad"), ("SWEEP", "unswr", "quad"), ("SWEEP-QSR", "unswr", "qsr"),
 	("SP100", "unswt", "quad"), ("SWEEP", "unswt", "quad"),
@@ -70,7 +71,7 @@ def cross(xr):
 
 
 def main():
-	d = json.load(open(sys.argv[1]))
+	d = ry.load(sys.argv[1])
 	per_dataset(d["runs"])
 	cross(d["cross"])
 

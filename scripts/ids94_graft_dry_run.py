@@ -23,6 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_graft_dry_run import CHECKPOINTS, DB_URI, ReadOnlyDashboard, production_env, report, train_only  # noqa: E402
 from ids87_graft_dry_run import calculator_config  # noqa: E402
 from ids94_queue_flows import FLOWN_G, arm_body, flow_row  # noqa: E402
+from wnn.io import research_yaml as ry
+from wnn.io.canonical_key import canonical_key_text
 
 PINS = {"S": "1efdca4ec066a2ec", "T": "8d8b8faba01c8438", "U": "8f03f3d029351484"}
 
@@ -31,7 +33,7 @@ def stored_g(source: int) -> dict:
 	import sqlite3
 	with sqlite3.connect(DB_URI, uri=True) as c:
 		raw = c.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'", (FLOWN_G[source],)).fetchone()[0]
-	return json.loads(raw)["graft"]
+	return json.loads(raw)["graft"]  # WNN-12 phase 2
 
 
 def check_pools(prov: dict) -> bool:
@@ -57,9 +59,9 @@ def subset_identity(prov: dict, stored: dict, arm: str) -> bool:
 	"""The arm's fold-CV rows for G's candidates equal G's (At: all G rows the arm visited; ABt: q_T = 0)."""
 	ok = True
 	for t, src in stored["sources"].items():
-		mine = {json.dumps(r["candidate"], sort_keys=True): r for r in prov["sources"][t]["table"]}
+		mine = {canonical_key_text(r["candidate"]): r for r in prov["sources"][t]["table"]}  # WNN-14: was json.dumps(r["candidate"], sort_keys=True)
 		rows = [r for r in src["table"] if arm == "At" or r["candidate"]["qs"][1] == 0]
-		hit = [(r, mine.get(json.dumps(r["candidate"], sort_keys=True))) for r in rows]
+		hit = [(r, mine.get(canonical_key_text(r["candidate"]))) for r in rows]  # WNN-14: was json.dumps(r["candidate"], sort_keys=True)
 		same = sum(1 for r, m in hit if m is not None and m["metrics"] == r["metrics"] and m["per_fold"] == r["per_fold"])
 		seen = sum(1 for _, m in hit if m is not None)
 		g_pick = next((m for r, m in hit if r["winner"]), None)
@@ -102,16 +104,14 @@ def main() -> None:
 	t0 = time.time()
 	params = arm_body(a.arm, a.flow)["config"]["params"]
 	result, s = run(params, a.flow)
-	prov = json.loads(json.dumps(result.provenance))
+	prov = ry.loads(ry.dumps(result.provenance))  # the stored form (lists, string keys)
 	print(f"\n=== IDS-94 dry run: source {a.flow} arm {a.arm}, settings {s.graft.to_dict()} ===")
 	report(result, time.time() - t0)
-	out = Path(a.out_dir) / f"dry_{a.arm}_{a.flow}.json"
-	out.parent.mkdir(parents=True, exist_ok=True)
-	out.write_text(json.dumps(prov))
+	out = ry.dump(prov, Path(a.out_dir) / f"dry_{a.arm}_{a.flow}.yaml")
 	print(f"provenance -> {out}")
 	quota = {k: v for k, v in prov.items() if "quota" in k}
 	if quota:
-		print(f"quota availability: {json.dumps(quota)[:600]}")
+		print(f"quota availability: {ry.dumps_line(quota)[:600]}")
 	stored = stored_g(a.flow)
 	print(f"\n--- checks vs stored G flow {FLOWN_G[a.flow]} ---")
 	ok = check_pools(prov)

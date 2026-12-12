@@ -32,7 +32,7 @@ def arch_bits(tiers_json):
 	if not tiers_json:
 		return "—"
 	try:
-		t = json.loads(tiers_json)
+		t = json.loads(tiers_json)  # WNN-12 phase 2
 		n = (t.get("neurons_per_cluster") or [t.get("neurons", "?")])[0]
 		b = t.get("bits_per_neuron")
 		if b:
@@ -56,7 +56,7 @@ def main():
 
 	rows = []
 	for fid, name, cfg, started, completed in flows:
-		p = json.loads(cfg).get("params", {})
+		p = json.loads(cfg).get("params", {})  # WNN-12 phase 2
 		scheme = "Wa" if "-Wa-" in name else "Wb" if "-Wb-" in name else "Wc" if "-Wc-" in name else "?"
 		thermo = p.get("ids_n_bits")
 		arch = f"{p.get('max_neurons')}n{p.get('max_bits')}b"

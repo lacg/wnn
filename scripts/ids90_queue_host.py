@@ -38,7 +38,7 @@ def template_flow() -> tuple:
 	with sqlite3.connect(DB_URI, uri=True) as c:
 		name, cfg = c.execute("select name, config_json from flows where id=?", (TEMPLATE_FLOW,)).fetchone()
 		phases = [r[0] for r in c.execute("select phase_type from experiments where flow_id=? order by sequence_order", (TEMPLATE_FLOW,))]
-	cfg = json.loads(cfg)
+	cfg = json.loads(cfg)  # WNN-12 phase 2
 	return name, cfg["template"], cfg["params"], phases
 
 
@@ -75,9 +75,9 @@ def _ctx() -> ssl.SSLContext:
 
 
 def call(method: str, url: str, body: dict) -> dict:
-	req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"}, method=method)
+	req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"}, method=method)  # WNN-12 phase 2
 	with urllib.request.urlopen(req, context=_ctx()) as r:
-		return json.load(r)
+		return json.load(r)  # WNN-12 phase 2
 
 
 def db_one(sql: str, args: tuple):
@@ -94,7 +94,7 @@ def post_and_queue(b: dict) -> None:
 	call("PATCH", f"{API}/{fid}", {"status": "queued"})
 	n = db_one("select count(*) from experiments where flow_id = ?", (fid,))[0]
 	st, cfg = db_one("select status, config_json from flows where id = ?", (fid,))
-	stored = json.loads(cfg)["params"]
+	stored = json.loads(cfg)["params"]  # WNN-12 phase 2
 	same = stored == b["config"]["params"]
 	print(f"POSTED {fid} {b['name']} status={st} experiments={n} stored-params==body: {same}")
 	if n != 3 or st != "queued" or not same:
@@ -109,7 +109,7 @@ def main() -> None:
 	out = [(host_body(s), s) for s in a.seed]
 	checks = [validate(b, p, ph, s) for (b, p, ph), s in out]
 	for ((b, _, _), _), v in zip(out, checks):
-		print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+		print(json.dumps(b) if a.post else json.dumps(b, indent=1))  # WNN-12 phase 2
 		print(v)
 		if a.post:
 			post_and_queue(b)

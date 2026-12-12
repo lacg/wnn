@@ -5,13 +5,13 @@ Columns: ctrl = IDS-56 ms01-encon (production unswt, 7492/7496/7500) | D | BC | 
 A/Bs | Eon = Plane IDS-73 cut E, dedupe on (7600-7602, re-queued by Luiz) | Eoff = IDS-73 cut E, dedupe off (IDS73b).
 Cell = GA ga_neurons, best_f1, test_point final, margin_val_cal, TEST.
 Classical rows = untuned RF/XGB, VAL-calibrated threshold, mean±SD over seeds r20419-23 on temporal_3way TEST,
-from docs/baselines/unsw_3way/bl_temporal_3way_{thermo16,raw}.jsonl.
+from docs/baselines/unsw_3way/bl_temporal_3way_{thermo16,raw}.yaml.
 """
-import json
 import sqlite3
 import statistics
 import sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -24,7 +24,7 @@ ARM_NAME = {
 	"V02": "IDS74-unswt-%-ms01-encon-V02-r{seed}", "Eon": "IDS73-unswt-%-ms01-encon-cutE-r{seed}",
 	"Eoff": "IDS73b-unswt-%-ms01-cutEoff-r{seed}",  # 7615-7617 (Eon repeats) cancelled 21/11
 }
-BASELINES = HERE.parent / "docs" / "baselines" / "unsw_3way"  # tracked copy of logs/ids/unsw_headroom_1611/bl_*_3way_*.jsonl (03/12)
+BASELINES = HERE.parent / "docs" / "baselines" / "unsw_3way"  # tracked copy of logs/ids/unsw_headroom_1611/bl_*_3way_*.yaml (03/12)
 
 
 # Lever screens (Luiz 22/11): paired vs the ADOPTED IDS-73 E + dedupe-on flows 7600-7602.
@@ -75,7 +75,7 @@ def flow_for(db, arm: str, seed: int):
 def classical_rows() -> list[tuple]:
 	rows = []
 	for enc, label in (("thermo16", "16b"), ("raw", "raw top-20")):
-		recs = [json.loads(l) for l in (BASELINES / f"bl_temporal_3way_{enc}.jsonl").read_text().splitlines() if l.strip()]
+		recs = list(ry.load_records(BASELINES / f"bl_temporal_3way_{enc}.yaml"))
 		for model in ("xgb", "rf"):
 			rs = [r for r in recs if r["model"] == model]
 			ms = lambda k: "%.2f±%.2f" % (statistics.mean(r[k] for r in rs), statistics.pstdev(r[k] for r in rs))  # noqa: E731

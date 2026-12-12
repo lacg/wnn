@@ -20,7 +20,7 @@ def main():
 	from scipy.stats import spearmanr
 	from wnn.ram.strategies.connectivity.graft_candidate import GraftCandidate
 	from wnn.ram.strategies.connectivity.graft_fold_genomes import GraftFoldGenomes
-	log = C.log_jsonl("draws")
+	log = C.log_records("draws")
 	fac = C.factory()
 	dataset = C.load_dataset(fac)
 	vd = H.val_as_report(dataset)

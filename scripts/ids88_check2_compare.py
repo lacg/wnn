@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids88_check3_compare import OUT, same_table, stored, winner  # noqa: E402
 
-import json  # noqa: E402
+from wnn.io import research_yaml as ry
 
 
 def main() -> None:
@@ -22,7 +22,7 @@ def main() -> None:
 	ap.add_argument("--flow", type=int, required=True, choices=[7654, 7655])
 	a = ap.parse_args()
 	db = stored(a.flow)
-	dry = json.loads((OUT / f"check3_G_{a.flow}.json").read_text())
+	dry = ry.load(OUT / f"check3_G_{a.flow}.yaml")
 	fails = []
 	pools_db = {n: v["hash_with_anchors"] for n, v in db["pools_all"].items()}
 	pools_dry = {n: v["hash_with_anchors"] for n, v in dry["pools_all"].items()}

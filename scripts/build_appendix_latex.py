@@ -148,7 +148,7 @@ def main():
 			continue
 		phase = "GS" if r["phase_type"] == "grid_search" else "GA"
 		seen_flows[gt][phase].add(r["flow_id"])
-		tm = json.loads(r["threshold_metadata"])
+		tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
 		for key, _label in MODES:
 			md = tm.get(key, {})
 			if not isinstance(md, dict) or md.get("f1") is None:
@@ -182,7 +182,7 @@ def main():
 		phase = "GS" if r["phase_type"] == "grid_search" else "GA"
 		arch[gt][phase]["n"].append(r["total_neurons"])
 		try:
-			tiers = json.loads(r["tiers_json"])
+			tiers = json.loads(r["tiers_json"])  # WNN-12 phase 2
 			bpn = tiers.get("bits_per_neuron", [])
 			if bpn:
 				arch[gt][phase]["b"].append(statistics.mean(bpn))

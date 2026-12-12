@@ -72,7 +72,7 @@ def main() -> None:
 	results = [validate(b) for b in bodies]  # every body validated before anything is posted
 	for b, v in zip(bodies, results):
 		if not a.quiet:
-			print(json.dumps(b, indent=1))
+			print(json.dumps(b, indent=1))  # WNN-12 phase 2
 		print(v)
 		if a.post:
 			post_and_queue(b)

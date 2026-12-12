@@ -12,11 +12,10 @@ compute, so the cost of a cell is visible next to what that cost bought.
 Usage:  build_dfa_1layer_table.py [--markdir experiments/dfa1l_markers]
 """
 import argparse
-import glob
-import json
 import os
 import re
 import statistics
+from wnn.io import research_yaml as ry
 
 _TRIPLE = re.compile(r"stable=([\d.]+)%\s+err=([\d.]+)°(?:\s+steady=([\d.]+)°)?")
 
@@ -48,14 +47,14 @@ def main():
 	durs = {}          # cell -> list of wall-clock hours, one per completed seed
 	seeds_seen = {}    # cell -> set of seeds with a MEMORY-stage triple
 	fallback_seen = {} # cell -> set of seeds that ONLY have a NEURONS-stage triple
-	for f in glob.glob(os.path.join(a.markdir, "*.json")):
-		if os.path.basename(f) == "baselines.json":
+	for f in ry.glob(a.markdir, "*.yaml"):
+		if f.stem == "baselines":
 			continue
 		try:
-			d = json.load(open(f))
+			d = ry.load(f)
 		except Exception:
 			continue
-		# The markdir also holds non-marker study artifacts (baselines_L3D.json,
+		# The markdir also holds non-marker study artifacts (baselines_L3D.yaml,
 		# gap decompositions, stress re-scores). Only per-cell markers carry a
 		# substrate — anything else would KeyError two lines down.
 		if "substrate" not in d:
@@ -78,8 +77,7 @@ def main():
 		dur_s = d.get("dur_s")
 		durs.setdefault(key, []).append(dur_s / 3600.0 if dur_s else None)
 
-	bl_path = os.path.join(a.markdir, "baselines.json")
-	bl_doc = json.load(open(bl_path)) if os.path.exists(bl_path) else {}
+	bl_doc = ry.load_or(os.path.join(a.markdir, "baselines.yaml"), {})
 	baselines = bl_doc.get("baselines", {})
 	# The seed whose 100 held-out episodes EVERY row in this table was scored on.
 	paired_seed = str(bl_doc.get("meta", {}).get("test_seed", ""))

@@ -12,11 +12,11 @@ VAL and TEST never loaded (train_only).
 	cd /Users/lacg/wnn && PYTHONPATH=.claude/worktrees/ids87-graft/src:.claude/worktrees/ids87-graft/scripts/analysis \
 		nice -n 10 wnn/bin/python .claude/worktrees/ids87-graft/scripts/analysis/ids87b_features.py
 """
-import json
 
 import numpy as np
 
 import ids87b_common as C
+from wnn.io import research_yaml as ry
 
 STRATA = {"S": ({"sttl": 254, "ct_state_ttl": 1}, "Fuzzers"), "T": ({"sttl": 254, "ct_state_ttl": 2}, "Fuzzers"),
 	"U": ({"sttl": 62, "ct_state_ttl": 1}, "Analysis")}
@@ -72,7 +72,7 @@ def main():
 			chosen.append(best[0]); path.append({"k": step + 1, "add": best[0], "cv_auc": best[1], "se": best[2]})
 			print(f"  k={step + 1}: + {best[0]:<18} TRAIN 5-fold CV AUC {best[1] * 100:.2f} (SE {best[2] * 100:.2f})", flush=True)
 		out[name] = {"rule": rule, "positive": pos, "features": chosen, "path": path}
-	json.dump(out, open(f"{C.OUT}/features_t1.json", "w"), indent=1)
+	ry.dump(out, f"{C.OUT}/features_t1.yaml")
 
 
 if __name__ == "__main__":

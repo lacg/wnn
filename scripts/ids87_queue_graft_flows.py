@@ -82,7 +82,7 @@ WORKER_ABI = 34  # deployed worker wheel (01/12); the ABI-32 guard needs >= 32
 def host_flow(flow_id: int) -> tuple:
 	con = sqlite3.connect(DB_URI, uri=True)
 	name, status, cfg = con.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = json.loads(cfg)  # WNN-12 phase 2
 	return name, status, cfg["template"], cfg["params"]
 
 
@@ -130,12 +130,12 @@ def validate(b: dict) -> str:
 
 
 def post(b: dict) -> dict:
-	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})
+	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})  # WNN-12 phase 2
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.load(r)
+		return json.load(r)  # WNN-12 phase 2
 
 
 def main() -> None:
@@ -148,7 +148,7 @@ def main() -> None:
 	results = [validate(b) for b in out]  # every body validated before anything is posted
 	for b, v in zip(out, results):
 		if not a.quiet:
-			print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+			print(json.dumps(b) if a.post else json.dumps(b, indent=1))  # WNN-12 phase 2
 		print(v)
 		if a.post:
 			r = post(b)

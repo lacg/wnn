@@ -10,7 +10,7 @@ Part A — 86b's recorded numbers through the PRODUCTION in-cluster mixed-width 
 	For each genome and each 86b draw d (victim order seed 7100000+100*flow+d, lastcopy_v1; S rows of
 	s_draw(d) at W112, T rows of t_draw(d) at W80 — exactly 86b's neurons), build ONE mixed-width genome
 	(E-kept 80b + 32 S 112b + 32 T 80b per cluster) and score it with the report evaluator's
-	evaluate_multiclass_at_thresholds (margin_val_cal). Must equal the phase2.jsonl separate-group record
+	evaluate_multiclass_at_thresholds (margin_val_cal). Must equal the phase2.yaml separate-group record
 	(rule lastcopy_v1, var a, W112 q32, arm focused+T80).
 
 Part B — the PRODUCTION graft (FocusedGraft victims + draws, full-TRAIN rfgain80 pools) vs the 86b
@@ -21,10 +21,10 @@ Part B — the PRODUCTION graft (FocusedGraft victims + draws, full-TRAIN rfgain
 	PYTHONPATH=src nice -n 10 python scripts/ids86_graft_parity_val.py | tee logs/ids/ids86/graft_parity_val_abi34.txt
 """
 import hashlib
-import json
 import os
 import sys
 import time
+from wnn.io import research_yaml as ry
 
 os.environ.setdefault("RAYON_NUM_THREADS", "4")
 ROOT = "/Users/lacg/wnn"
@@ -45,7 +45,7 @@ POOL_PIN = {"S": "1180d782c0bca6f9", "T": "a6f74fe963453ab5"}
 E_VAL_F1 = {7591: 95.761, 7592: 95.552, 7593: 95.729}          # check 1 (prereg §4)
 DRY_RUN = {7591: ("9eb675edb1324084", "d316332cdd3d61be"),        # graft_dry_run_abi33_759x.txt (source, refit)
 	7592: ("22a2b5e2590bd608", "e28405efd0d3fdc5"), 7593: ("2cd380f5a4adf25b", "06b6e227fa5d3398")}
-PHASE2 = f"{ROOT}/logs/ids/ids_focused_fine/phase2.jsonl"
+PHASE2 = f"{ROOT}/logs/ids/ids_focused_fine/phase2.yaml"
 DRAWS = range(5)
 TOL_F1 = 1e-9   # percentage points
 TOL_SCORE = 1e-6
@@ -61,8 +61,7 @@ def sha(a) -> str:
 
 def reference_rows() -> dict:
 	out = {}
-	for line in open(PHASE2):
-		r = json.loads(line)
+	for r in ry.load_records(PHASE2):
 		if (r.get("step") == "point" and r["rule"] == "lastcopy_v1" and r["var"] == "a" and r["W"] == 112
 				and r["q"] == 32 and r["arm"] == "focused+T80"):
 			out[(r["flow"], r["d"])] = r

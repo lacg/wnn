@@ -10,13 +10,13 @@ Two stages, so a waiter can run the per-host work as soon as each host completes
 		E's TRAIN-CV OOF margins (the host's GA best_f1 final genome, Rust, the host's own train_fold_rows),
 		RF raw top-20 OOF probabilities (100 trees, depth None, seed 20421, the same folds), each model's OOF
 		F1-optimal threshold, the cut-E bucket of every TRAIN row, and the per-cell RF-substitution tables of every
-		anchor candidate (20 single features + 190 pairs) -> logs/ids/ids95/strata/<dataset>/host_<flow>.{json,npz}
+		anchor candidate (20 single features + 190 pairs) -> logs/ids/ids95/strata/<dataset>/host_<flow>.{yaml,npz}
 		and host_<flow>_cells.npz. Idempotent: skipped when cached with the same inputs.
 	combine <dataset> <flow> <flow> <flow> [--map-root DIR] [--anchor-rule amended_a1a3|frozen]
 		Step 2 default = IDS-95 Amendment 1 (Luiz 08/12/2026 ~19:05 EST): A1 a cell is eligible only with <= 20 % of
 		TRAIN rows; A2 step 3 unchanged; A3 features without cut-E cuts are no anchor candidate. `frozen` = the 06/12 rule.
 		check S (cuts, buckets and labels identical on the 3 hosts), steps 2-7, the B1-a widths / q ladders and
-		check P. Writes src/wnn/ids/graft_strata/strata_x1/<dataset>.json, logs/.../derive.json and
+		check P. Writes src/wnn/ids/graft_strata/strata_x1/<dataset>.yaml, logs/.../derive.yaml and
 		logs/.../derive_report.txt. --map-root (a scratch dir, never the package) allows 1-2 hosts: a PROVISIONAL
 		map for dry runs only.
 
@@ -45,6 +45,8 @@ import sys
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
+from wnn.io import research_yaml as ry
+from wnn.io.canonical_key import canonical_key_text, canonical_sha256
 
 os.environ.setdefault("RAYON_NUM_THREADS", "3")
 import numpy as np  # noqa: E402
@@ -101,7 +103,7 @@ def flow_row(flow: int) -> tuple:
 	row = db().execute("select name, status, config_json from flows where id=?", (flow,)).fetchone()
 	if row is None:
 		fail(f"flow {flow} not found")
-	return row[0], row[1], json.loads(row[2])["params"]
+	return row[0], row[1], json.loads(row[2])["params"]  # WNN-12 phase 2
 
 
 def best_f1_genome(flow: int):
@@ -167,7 +169,7 @@ def encoder_record(ds) -> dict:
 	rec = {"features": feats, "types": {f: enc.feature_types_.get(f) for f in feats},
 		"bit_ranges": {f: list(enc.feature_bit_ranges()[f]) for f in feats}, "thresholds": thr,
 		"total_bits": int(ds.X_train.total_bits)}
-	rec["fingerprint"] = hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest()[:16]
+	rec["fingerprint"] = canonical_sha256(rec)[:16]  # WNN-14: was sha256(json.dumps(rec, sort_keys=True))[:16]
 	return rec
 
 
@@ -299,7 +301,7 @@ class HostPaths:
 	@classmethod
 	def of(cls, dataset: str, flow: int) -> "HostPaths":
 		d = OUT_ROOT / dataset
-		return cls(d / f"host_{flow}.json", d / f"host_{flow}.npz", d / f"host_{flow}_cells.npz")
+		return cls(d / f"host_{flow}.yaml", d / f"host_{flow}.npz", d / f"host_{flow}_cells.npz")
 
 
 def host_inputs(flow: int) -> dict:
@@ -309,15 +311,15 @@ def host_inputs(flow: int) -> dict:
 	if params.get("ids_dataset") not in DATASETS or not str(params.get("ids_split", "")).endswith("_3way"):
 		fail(f"host {flow}: dataset {params.get('ids_dataset')} / split {params.get('ids_split')} not an IDS-95 _3way host")
 	gh, _ = best_f1_genome(flow)
-	psha = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:16]
+	psha = canonical_sha256(params)[:16]  # WNN-14: was sha256(json.dumps(params, sort_keys=True))[:16]
 	return {"flow": flow, "name": name, "dataset": params["ids_dataset"], "seed": params.get("seed"), "genome_hash": gh,
 		"params_sha": psha, "host_version": HOST_VERSION}
 
 
 def cached(paths: HostPaths, inputs: dict) -> bool:
-	if not (paths.meta.is_file() and paths.rows.is_file() and paths.cells.is_file()):
+	if not (ry.exists(paths.meta) and paths.rows.is_file() and paths.cells.is_file()):
 		return False
-	return json.loads(paths.meta.read_text()).get("inputs") == inputs
+	return ry.load(paths.meta).get("inputs") == inputs
 
 
 def host_oof(ds, s, genome, parts: list[np.ndarray], X: np.ndarray, timing: dict) -> tuple[np.ndarray, np.ndarray]:
@@ -399,7 +401,7 @@ def run_host(flow: int, force: bool) -> None:
 	timing["total_s"] = round(time.time() - t_start, 1)
 	meta = {"inputs": inputs, "encoder": enc, "category_names": list(ds.category_names), "oof": {"E": rec_e, "RF": rec_r},
 		"anchor_scores": scores, "timing": timing, "peak_rss_gb": round(peak_rss_gb(), 2), "n_train": int(len(yb))}
-	paths.meta.write_text(json.dumps(meta, indent=1))
+	ry.dump(meta, paths.meta)
 	top = sorted(scores, key=lambda r: -r["score"])[:5]
 	log("  top anchor candidates (this host, FROZEN rule, information only): " + "; ".join(
 		f"{'+'.join(r['set'])} {r['score']:+.3f} ({r['cells']} cells)" for r in top))
@@ -418,9 +420,9 @@ class Host:
 	@classmethod
 	def load(cls, dataset: str, flow: int) -> "Host":
 		p = HostPaths.of(dataset, flow)
-		if not (p.meta.is_file() and p.rows.is_file() and p.cells.is_file()):
+		if not (ry.exists(p.meta) and p.rows.is_file() and p.cells.is_file()):
 			fail(f"host {flow}: no cached host stage under {p.meta.parent} (run `host {flow}` first)")
-		meta = json.loads(p.meta.read_text())
+		meta = ry.load(p.meta)
 		if meta["inputs"] != host_inputs(flow):
 			fail(f"host {flow}: the cache is stale (inputs changed); re-run `host {flow}`")
 		return cls(flow, meta, dict(np.load(p.rows)), dict(np.load(p.cells)))
@@ -791,16 +793,17 @@ class Combine:
 	def features(self, aset: list, buckets: list, pos: str, B: np.ndarray, feats: list, cand: list, idx: np.ndarray,
 			y: np.ndarray):
 		"""Step 5, cached in out_dir by (hosts, cell, positive, contrast rows): a re-run of combine does not refit it."""
-		path = self.out_dir / "step5_cache.json"
-		key = json.dumps([COMBINE_VERSION, self.anchor_rule, sorted(h.flow for h in self.hosts), aset, buckets, pos, cand, hashlib.sha256(idx.tobytes()).hexdigest()])
-		cache = json.loads(path.read_text()) if path.is_file() else {}
+		path = self.out_dir / "step5_cache.yaml"
+		# WNN-14: the key was json.dumps([...]) (no sort_keys); a pre-WNN-12 cache keyed that way simply misses (refit)
+		key = canonical_key_text([COMBINE_VERSION, self.anchor_rule, sorted(h.flow for h in self.hosts), aset, buckets, pos, cand, hashlib.sha256(idx.tobytes()).hexdigest()])
+		cache = ry.load_or(path, {})
 		if key in cache:
 			self.say(f"    step 5 cached: {cache[key][0]}")
 			return cache[key]
 		chosen, steps = step5_features(B, feats, cand, idx, y)
 		cache[key] = [chosen, steps]
 		self.out_dir.mkdir(parents=True, exist_ok=True)
-		path.write_text(json.dumps(cache, indent=1))
+		ry.dump(cache, path)
 		return chosen, steps
 
 	def say_pins(self, pins: dict, keys: dict) -> None:
@@ -809,7 +812,7 @@ class Combine:
 				f"{p['hash_with_anchors']}); smallest per-fold source {p['min_fold_source']}")
 		self.say(f"\nB1-a (ratio = source / {GW_SOURCE}): ratios {[round(r, 4) for r in keys['ratios']]}")
 		for k in ("ids_graft_widths", "ids_graft_coarse_widths", "ids_graft_qs", "ids_graft_refine", "ids_graft_fine_step_w"):
-			self.say(f"  {k} = {json.dumps(keys[k])}")
+			self.say(f"  {k} = {ry.dumps_line(keys[k])}")
 
 	def source_text(self) -> str:
 		hs = ", ".join(f"{h.flow} (r{h.meta['inputs']['seed']})" for h in self.hosts)
@@ -821,19 +824,16 @@ class Combine:
 			"No VAL or TEST. scripts/ids95_derive_strata.py")
 
 	def write_outputs(self, doc: dict, pins: dict, per_fold: dict, keys: dict, strata: list[dict], pick: dict) -> None:
-		path = self.map_root / MAP_VERSION / f"{self.dataset}.json"
-		path.parent.mkdir(parents=True, exist_ok=True)
-		text = json.dumps(doc, indent="\t") + "\n"
-		path.write_text(text)
+		path = ry.dump(doc, self.map_root / MAP_VERSION / f"{self.dataset}.yaml")
 		derive = {"dataset": self.dataset, "hosts": [h.flow for h in self.hosts], "map_path": str(path),
-			"map_sha256": hashlib.sha256(text.encode()).hexdigest(), "anchors": pick["set"], "anchor_score": pick["score"],
+			"map_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),  # the map FILE's bytes (checked by ids95_queue_graft_flows) "anchors": pick["set"], "anchor_score": pick["score"],
 			"strata": [{k: s[k] for k in ("name", "positive", "buckets", "feature_sets", "path", "contrast", "cell")} for s in strata],
 			"pins": pins, "per_fold_sources": per_fold, "graft_keys": {k: v for k, v in keys.items() if k != "ratios"},
 			"ratios": keys["ratios"], "provisional": len(self.hosts) != 3, "anchor_rule": self.anchor_rule,
 			"combine_version": COMBINE_VERSION}
 		self.out_dir.mkdir(parents=True, exist_ok=True)
-		(self.out_dir / "derive.json").write_text(json.dumps(derive, indent=1))
-		self.say(f"\nmap -> {path}\nderive -> {self.out_dir / 'derive.json'}")
+		derive_path = ry.dump(derive, self.out_dir / "derive.yaml")
+		self.say(f"\nmap -> {path}\nderive -> {derive_path}")
 		self.write_report()
 		log(f"STRATA OK {self.dataset} {','.join(s['name'] for s in strata)}")
 

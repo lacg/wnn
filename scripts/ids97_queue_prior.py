@@ -89,7 +89,7 @@ def verify_stored(b: dict, host: int, keys: dict) -> str:
 		fid, st, pr, cfg = con.execute("select id, status, pause_requested, config_json from flows where name=? "
 			"and status != 'cancelled' order by id desc limit 1", (b["name"],)).fetchone()
 		n = con.execute("select count(*) from experiments where flow_id=?", (fid,)).fetchone()[0]
-	diff = param_diff(flow_row(host)[3], json.loads(cfg)["params"])
+	diff = param_diff(flow_row(host)[3], json.loads(cfg)["params"])  # WNN-12 phase 2
 	ok = n >= 1 and st == "queued" and not pr and len(cfg) > 1000 and diff == sorted(keys)
 	line = f"{fid} {b['name']}: exps={n} status={st} pause_requested={pr} diff-vs-{host}={diff}"
 	if not ok:

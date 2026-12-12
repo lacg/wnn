@@ -3,7 +3,7 @@
 
 Cell = the flow's LAST GA phase (ga_neurons, or ga_connections for IDS-78), best_f1, test_point final, margin_val_cal, TEST (test_summaries.threshold_metadata).
 Classical rows on top = Luiz's target rows (same random_3way TEST): untuned RF/XGB defaults, VAL-calibrated threshold,
-mean±SD over 5 seeds r20419-23, from docs/baselines/unsw_3way/bl_random_3way_{thermo64,raw}.jsonl. Classical source story = Plane IDS-10 (rs=42 single fit + this 5-seed update, 18/11).
+mean±SD over 5 seeds r20419-23, from docs/baselines/unsw_3way/bl_random_3way_{thermo64,raw}.yaml. Classical source story = Plane IDS-10 (rs=42 single fit + this 5-seed update, 18/11).
 """
 import json
 import sqlite3
@@ -59,10 +59,10 @@ def result(db, flow_id: int, arm: str = "") -> dict | None:
 		(flow_id, *phases)).fetchone()
 	if not row:
 		return None
-	m = json.loads(row[0])["margin_val_cal"]
+	m = json.loads(row[0])["margin_val_cal"]  # WNN-12 phase 2
 	tiers = db.execute("select g.tiers_json from genomes g join experiments e on e.id=g.experiment_id "
 		"where e.flow_id=? and g.genome_hash=?", (flow_id, row[2])).fetchone()
-	bits = json.loads(tiers[0])["bits_per_neuron"] if tiers else []
+	bits = json.loads(tiers[0])["bits_per_neuron"] if tiers else []  # WNN-12 phase 2
 	# 29/11: a winner whose /api/best-genomes upload failed (HTTP 413, E500) has no genome row: neurons fall back to
 	# test_summaries.logical_neurons; bits stay unknown ("?") rather than a fake 0.
 	return {"f1": m["macro_f1"] * 100, "fpr": m["fpr"] * 100, "acc": m["acc"] * 100, "cells": row[1],

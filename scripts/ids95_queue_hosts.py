@@ -17,7 +17,6 @@ Order (prereg §4): ciciot r20421-23, then cicids r20421-23.
 """
 
 import argparse
-import json
 import sys
 from pathlib import Path
 

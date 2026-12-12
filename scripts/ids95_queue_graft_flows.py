@@ -7,7 +7,7 @@ Per dataset and per completed E host (r20421-23): two graft-only flows, seed-maj
 	RA   the same body with ids_graft_pool = anchored_random (focus control).
 RW is dropped (D7). The source is each host's own GA checkpoint (GraftSourceLoader, as the worker reads it).
 
-The §2.3 keys come from scripts/ids95_derive_strata.py's derive.json; they are recomputed here from its pins with the
+The §2.3 keys come from scripts/ids95_derive_strata.py's derive.yaml; they are recomputed here from its pins with the
 same B1-a function and must agree. The map file must be the one that derivation wrote (sha256).
 
 Validation of every body before anything is posted (any failure -> exit 1, nothing posted):
@@ -15,7 +15,7 @@ Validation of every body before anything is posted (any failure -> exit 1, nothi
 	- exactly 1 experiment (graft); host params verbatim (= the source loader's refusal) and the host = the 7593
 	  E recipe except ids_dataset / ids_feature_ranking / seed; the host's GA checkpoint loads (read-only shim);
 	- graft keys vs GW differ only by the §2.3 keys (+ the source, + ids_graft_pool for RA);
-	- check P: every reachable width of each stratum <= its smallest per-fold source (derive.json).
+	- check P: every reachable width of each stratum <= its smallest per-fold source (derive.yaml).
 --post: refuses a PROVISIONAL derivation / a scratch --strata-root; POST /api/flows (experiments in the body), PATCH
 status=queued, then from the read-only DB: COUNT(experiments) == 1, status queued, stored params == body. A name already
 posted (any status but cancelled) is skipped. Prints `POSTED <ids>`.
@@ -39,6 +39,7 @@ from ids86_graft_dry_run import CHECKPOINTS, ReadOnlyDashboard  # noqa: E402
 from ids86_queue_graft_flows import GRAFT_EXP  # noqa: E402
 from ids94_queue_flows import API, DB_URI, call, db_one, flow_row  # noqa: E402
 from ids95_derive_strata import MAP_VERSION, OUT_ROOT, b1a_keys, reachable_widths  # noqa: E402
+from wnn.io import research_yaml as ry
 
 WORKER_ABI = 34
 TEMPLATE = 7593                                   # the IDS-70 E recipe the IDS-95 hosts port verbatim
@@ -69,14 +70,14 @@ def gw_keys() -> dict:
 
 
 def load_derive(dataset: str, derive_path: Path, strata_root: Path) -> dict:
-	if not derive_path.is_file():
+	if not ry.exists(derive_path):
 		fail(f"no derivation {derive_path} (run ids95_derive_strata.py combine first)")
-	d = json.loads(derive_path.read_text())
+	d = ry.load(derive_path)
 	if d["dataset"] != dataset:
 		fail(f"{derive_path} is for {d['dataset']}, not {dataset}")
-	map_file = strata_root / MAP_VERSION / f"{dataset}.json"
-	if not map_file.is_file():
-		fail(f"no map {map_file}")
+	map_file = ry.find(strata_root / MAP_VERSION / f"{dataset}.yaml")
+	if map_file is None:
+		fail(f"no map {strata_root / MAP_VERSION / f'{dataset}.yaml'}")
 	if hashlib.sha256(map_file.read_bytes()).hexdigest() != d["map_sha256"]:
 		fail(f"{map_file} is not the map the derivation wrote (sha256 differs)")
 	return d
@@ -89,7 +90,7 @@ def x1_keys(d: dict) -> dict:
 	keys = {"ids_graft_strata_map": MAP_VERSION, "ids_graft_strata": names,
 		**{k: again[k] for k in X1_KEYS if k in again}}
 	if {k: v for k, v in keys.items() if k in d["graft_keys"]} != d["graft_keys"]:
-		fail(f"B1-a recomputed {keys} != derive.json {d['graft_keys']}")
+		fail(f"B1-a recomputed {keys} != derive.yaml {d['graft_keys']}")
 	return keys
 
 
@@ -176,7 +177,7 @@ def post_and_queue(b: dict) -> tuple[int, str]:
 	call("PATCH", f"{API}/{fid}", {"status": "queued"})
 	n = db_one("select count(*) from experiments where flow_id = ?", (fid,))[0]
 	st, cfg = db_one("select status, config_json from flows where id = ?", (fid,))
-	same = json.loads(cfg)["params"] == b["config"]["params"]
+	same = json.loads(cfg)["params"] == b["config"]["params"]  # WNN-12 phase 2
 	print(f"posted {fid} {b['name']} status={st} experiments={n} stored-params==body: {same}")
 	if n != 1 or st != "queued" or not same:
 		fail(f"flow {fid}: experiments={n} status={st} params-equal={same} - STOP")
@@ -184,7 +185,7 @@ def post_and_queue(b: dict) -> tuple[int, str]:
 
 
 def use_strata_root(root: Path) -> None:
-	"""A scratch map root for a dry run: GraftStrataMap.load reads <root>/<version>/<dataset>.json (in this process only)."""
+	"""A scratch map root for a dry run: GraftStrataMap.load reads <root>/<version>/<dataset>.yaml (in this process only)."""
 	import wnn.ids.graft_strata_map as M
 	M.STRATA_ROOT = root
 
@@ -193,7 +194,7 @@ def main() -> None:
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("dataset", choices=sorted(TAGS))
 	ap.add_argument("--hosts", type=int, nargs="+", help="completed E hosts (default: the 3 IDS-95 hosts)")
-	ap.add_argument("--derive", type=Path, help="derive.json (default: logs/ids/ids95/strata/<dataset>/derive.json)")
+	ap.add_argument("--derive", type=Path, help="derive.yaml (default: logs/ids/ids95/strata/<dataset>/derive.yaml)")
 	ap.add_argument("--strata-root", type=Path, help="DRY RUN ONLY: a scratch map root (a provisional map)")
 	mode = ap.add_mutually_exclusive_group(required=True)
 	mode.add_argument("--dry-run", action="store_true")
@@ -216,7 +217,7 @@ def run(a) -> None:
 			fail("--strata-root is for --dry-run only (a provisional map is never posted)")
 		use_strata_root(a.strata_root)
 	root = a.strata_root or STRATA_ROOT
-	derive = a.derive or ((a.strata_root / "derive" / a.dataset / "derive.json") if a.strata_root else OUT_ROOT / a.dataset / "derive.json")
+	derive = a.derive or ((a.strata_root / "derive" / a.dataset / "derive.yaml") if a.strata_root else OUT_ROOT / a.dataset / "derive.yaml")
 	d = load_derive(a.dataset, derive, root)
 	if a.post and (d["provisional"] or sorted(d["hosts"]) != sorted(hosts) or len(hosts) != 3):
 		fail(f"--post needs the final 3-host derivation of these hosts (derive hosts {d['hosts']}, provisional {d['provisional']})")
@@ -227,7 +228,7 @@ def run(a) -> None:
 	checks = [validate(b, a.dataset, h, arm, gw, x1, d) for b, h, arm in out]  # all validated before any post
 	for (b, _, _), v in zip(out, checks):
 		if not a.quiet:
-			print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+			print(json.dumps(b) if a.post else json.dumps(b, indent=1))  # WNN-12 phase 2
 		print(v)
 	print(f"\n{len(out)} bodies, {len(checks)} validated ({'PROVISIONAL map ' + str(root) if a.strata_root else 'map ' + str(root)})")
 	if not a.post:

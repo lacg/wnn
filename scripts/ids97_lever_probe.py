@@ -10,7 +10,6 @@ optimistic by the same amount for every arm). Everything computed in Rust except
 	RAYON_NUM_THREADS=4 nice -n 15 python scripts/ids97_lever_probe.py 7741 [arm ...]
 """
 
-import json
 import sys
 import time
 from dataclasses import dataclass
@@ -18,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 from sklearn.metrics import roc_auc_score
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -159,8 +159,7 @@ def main():
 		print(f"{arm:<8} | {r['neurons']:>7} | {r['bits']:>4} | {r['cells']:>9} | {r['cv_f1']:.3f} +- {r['cv_f1_se']:.3f} | "
 			f"{r['cv_fpr']:.3f} +- {r['cv_fpr_se']:.3f} | {r['val_auc']:.5f} | {r['val_f1']:.3f} / {r['val_fpr']:.3f}"
 			f"   ({time.time() - t0:.0f}s)", flush=True)
-		with open(f"/tmp/ids97/probe_{flow_id}.jsonl", "a") as f:
-			f.write(json.dumps({"arm": arm, **r}) + "\n")
+		ry.append_record(f"/tmp/ids97/probe_{flow_id}.yaml", {"arm": arm, **r})
 
 
 if __name__ == "__main__":

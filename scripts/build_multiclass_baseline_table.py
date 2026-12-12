@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Regenerate docs/multiclass_baselines/README.md from the measured *.json legs.
+"""Regenerate docs/multiclass_baselines/README.md from the measured *.yaml legs.
 
 The JSONs are the truth (written by run_multiclass_baselines.py); this only
 renders them. Re-run after any leg lands or is re-measured — never hand-edit
 the README, it is overwritten.
 """
 
-import json
 import pathlib
+from wnn.io import research_yaml as ry
 
 BASE = pathlib.Path(__file__).resolve().parent.parent / "docs" / "multiclass_baselines"
 
@@ -52,9 +52,9 @@ def load_legs() -> list[dict]:
 	"""Load every leg named in ORDER that actually exists on disk."""
 	legs = []
 	for name in ORDER:
-		path = BASE / f"{name}.json"
-		if path.exists():
-			legs.append(json.load(path.open()))
+		path = BASE / f"{name}.yaml"
+		if ry.exists(path):
+			legs.append(ry.load(path))
 	return legs
 
 
@@ -119,7 +119,7 @@ def build(legs: list[dict]) -> str:
 		"# RF / XGBoost multiclass baselines — the bar for the MCS arms",
 		"",
 		"**Generated** by `scripts/build_multiclass_baseline_table.py` from the",
-		"`*.json` legs in this directory. Do NOT hand-edit — re-run the script.",
+		"`*.yaml` legs in this directory. Do NOT hand-edit — re-run the script.",
 		"Measurements produced by `scripts/run_multiclass_baselines.py` on the same",
 		"3-way splits and `top20` feature selection the WNN screening arms use.",
 		"",

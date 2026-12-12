@@ -23,7 +23,7 @@ def load():
 		if ds=="ciciot" and era=="pre": continue
 		meta[(ds,arm,seed)]=(fid,name,era)
 		p="GS" if ph=="grid_search" else "GA"
-		t=json.loads(tm)
+		t=json.loads(tm)  # WNN-12 phase 2
 		for md in MODES:
 			v=t.get(md)
 			if isinstance(v,dict) and v.get("f1") is not None:

@@ -7,7 +7,6 @@ scoring (IdsEvaluatorFactory -> IDSCacheWrapper.export_neuron_outputs); Python o
 Genomes: E = GA best_f1 final of 7591-7593 (tuning genomes), G = graft best_f1 final of 7645 / 7648 / 7651.
 """
 import dataclasses
-import json
 import os
 import sqlite3
 import sys
@@ -17,6 +16,7 @@ ROOT = "/Users/lacg/wnn"
 sys.path.insert(0, f"{ROOT}/scripts")
 import numpy as np
 import ids57_abi_equivalence as H
+from wnn.io import research_yaml as ry
 
 OUT = f"{ROOT}/logs/ids/ids_graft_gap"
 I77 = f"{ROOT}/logs/ids/ids77"
@@ -103,10 +103,12 @@ def rf_threshold(yb, p) -> float:
 	return V._val_threshold(yb, p)
 
 
-def log_jsonl(name: str):
-	f = open(f"{OUT}/{name}.jsonl", "a")
+def log_records(name: str):
+	"""A record logger: prints each record as one YAML line and appends it to <OUT>/<name>.yaml (a YAML stream)."""
+	path = f"{OUT}/{name}.yaml"
 
 	def w(**kw):
-		s = json.dumps({k: (round(v, 5) if isinstance(v, float) else v) for k, v in kw.items()})
-		print(s, flush=True); f.write(s + "\n"); f.flush()
+		rec = {k: (round(v, 5) if isinstance(v, float) else v) for k, v in kw.items()}
+		print(ry.dumps_line(rec), flush=True)
+		ry.append_record(path, rec)
 	return w

@@ -113,7 +113,7 @@ def load(cur, like, exclude):
 			continue
 		phase = phase_of(r["phase_type"])
 		seeds[(fam, phase, gt)].add(seed)
-		tm = json.loads(r["threshold_metadata"])
+		tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
 		for mode in modes_of(tm):
 			md = tm.get(mode, {})
 			if not isinstance(md, dict):
@@ -145,7 +145,7 @@ def load(cur, like, exclude):
 		phase = phase_of(r["phase_type"])
 		arch[fam][phase][gt]["n"].append(r["total_neurons"])
 		try:
-			bpn = json.loads(r["tiers_json"]).get("bits_per_neuron", [])
+			bpn = json.loads(r["tiers_json"]).get("bits_per_neuron", [])  # WNN-12 phase 2
 			if bpn:
 				arch[fam][phase][gt]["b"].append(statistics.mean(bpn))
 		except Exception:
@@ -254,7 +254,7 @@ def main():
 		fam, _ = fam_of(f["name"])
 		fam_status[fam][f["status"]] += 1
 		if fam not in fam_params:
-			fam_params[fam] = json.loads(f["config_json"]).get("params", {})
+			fam_params[fam] = json.loads(f["config_json"]).get("params", {})  # WNN-12 phase 2
 
 	for fam in sorted(data.keys()):
 		cfg_pts = pts[fam]

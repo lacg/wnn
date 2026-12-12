@@ -10,14 +10,14 @@ F1; dF1_R is R's share of the B-A gap.
 
 	cd /Users/lacg/wnn && PYTHONPATH=src:scripts/analysis nice -n 10 wnn/bin/python scripts/analysis/ids_graft_gap_decomp.py
 """
-import json
 
 import numpy as np
 import pandas as pd
 
 import ids_graft_gap_common as C
+from wnn.io import research_yaml as ry
 
-NAMES = json.load(open(f"{C.I77}/meta.json"))["names"]
+NAMES = ry.load(f"{C.I77}/meta.yaml")["names"]
 
 
 def val_frame():
@@ -37,8 +37,9 @@ def regions(va):
 
 def preds():
 	z = np.load(f"{C.OUT}/val_margins.npz")
-	rthr = {json.loads(l)["seed"]: json.loads(l)["thr"] for l in open(f"{C.I77}/rf_val_cat.jsonl") if '"rf_raw"' in l}
-	ethr = [json.loads(l)["thr"] for l in open(f"{C.I77}/rf_val_cat.jsonl") if '"rf_E"' in l][0]
+	cat = list(ry.load_records(f"{C.I77}/rf_val_cat.yaml"))
+	rthr = {r["seed"]: r["thr"] for r in cat if r.get("model") == "rf_raw"}
+	ethr = [r["thr"] for r in cat if r.get("model") == "rf_E"][0]
 	P = {}
 	for ef, gf, seed in C.PAIRS:
 		P[("E", ef)] = z[f"E_{ef}"] >= z[f"tau_E_{ef}"]

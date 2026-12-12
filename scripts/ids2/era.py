@@ -14,20 +14,20 @@ def ts(s): return datetime.fromisoformat(s.replace("Z","+00:00"))
 def shape(gh,eid):
 	r=con.execute("SELECT tiers_json FROM genomes WHERE experiment_id=? AND (genome_hash=? OR config_hash=?) LIMIT 1",(eid,gh,gh)).fetchone()
 	if not r: return "n/a"
-	t=json.loads(r[0]); b=t.get("bits_per_neuron") or [] if isinstance(t,dict) else []
+	t=json.loads(r[0]); b=t.get("bits_per_neuron") or [] if isinstance(t,dict) else []  # WNN-12 phase 2
 	return f"{len(b)}n x {st.mean(b):.1f}b(max {max(b)})" if b else str(t)[:40]
 R=[]; flows={}
 for r in con.execute(SQL):
-	p=json.loads(r["cj"])["params"]
+	p=json.loads(r["cj"])["params"]  # WNN-12 phase 2
 	flows[r["fid"]]=(r["name"],p["ids_dataset"],r["started_at"])
-	tm=json.loads(r["tm"]); v=tm.get("val_cal")
+	tm=json.loads(r["tm"]); v=tm.get("val_cal")  # WNN-12 phase 2
 	if not isinstance(v,dict): continue
 	R.append(dict(fid=r["fid"],name=r["name"],start=r["started_at"],dur=(ts(r["completed_at"])-ts(r["started_at"])).total_seconds()/3600,
 		ds=p["ids_dataset"],p=p,ph="GS" if r["ph"]=="grid_search" else "GA",gt=r["gt"],gh=r["gh"],eid=r["eid"],f1=v["f1"]*100,fpr=v["fpr"]*100,acc=v["acc"]*100))
 cnt=collections.Counter((d, n.split("-")[0], ("QSR" if "-qsr-" in n else "")+("abi13" if "abi13" in n else "")+("w64fix" if "w64fix" in n else "")) for n,d,s in flows.values())
 for k,v in sorted(cnt.items()): print(k,v)
 print("B34:", [ (n,s) for n,d,s in flows.values() if "B34" in n])
-print("QSR pre:", [ (n,s) for n,d,s in flows.values() if json.loads(con.execute("select config_json from flows where name=?",(n,)).fetchone()[0])["params"].get("memory_mode")=="QSR" and s<"2026-09-19T15:40"])
+print("QSR pre:", [ (n,s) for n,d,s in flows.values() if json.loads(con.execute("select config_json from flows where name=?",(n,)).fetchone()[0])["params"].get("memory_mode")=="QSR" and s<"2026-09-19T15:40"])  # WNN-12 phase 2
 def cfg(p): return f"{p.get('fitness_aggregation','whm')} f1/fpr/ce/acc={p['fitness_weight_f1']}/{p['fitness_weight_fpr']}/{p['fitness_weight_ce']}/{p['fitness_weight_acc']} {p.get('memory_mode','QUAD')} nb={p['ids_n_bits']} bits={p['min_bits']}-{p['max_bits']} n={p['min_neurons']}-{p['max_neurons']} seed={p['seed']} feat={p['ids_feature_selection']} pop={p['population_size']} gens={p['ga_generations']} pat={p['patience']} nsr={p['neuron_sample_rate']} OI={p.get('wnn_order_independent_train')}"
 for ds in ("cicids2017","ciciot2023_neto_subsample"):
 	X=sorted([r for r in R if r["ds"]==ds], key=lambda r:(-r["f1"],r["fpr"]))

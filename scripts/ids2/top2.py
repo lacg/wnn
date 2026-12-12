@@ -3,7 +3,7 @@ con = sqlite3.connect("file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?m
 def shape(gh, eid):
 	r = con.execute("SELECT tiers_json, total_neurons FROM genomes WHERE experiment_id=? AND (genome_hash=? OR config_hash=?) LIMIT 1", (eid, gh, gh)).fetchone()
 	if not r: return "n/a"
-	try: t = json.loads(r[0])
+	try: t = json.loads(r[0])  # WNN-12 phase 2
 	except Exception: return f"{r[1]}n ?b"
 	if isinstance(t, dict):
 		b = t.get("bits_per_neuron") or []

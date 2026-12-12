@@ -24,11 +24,11 @@ Usage:  build_ceiling_report.py [--phase S|B|A|C|all] [--compact] [--raw]
 """
 import argparse
 import glob
-import json
 import os
 import re
 import statistics
 from datetime import datetime, timedelta, timezone
+from wnn.io import research_yaml as ry
 
 # The pipeline's own constants, mirrored. If run_ceiling_pipeline.sh changes its
 # grid, these change with it or the progress fractions silently lie.
@@ -87,11 +87,10 @@ def _read(path: str) -> str:
 		return ""
 
 
-def _load_json(path: str) -> dict:
+def _load_doc(path: str) -> dict:
 	try:
-		with open(path, "r") as f:
-			return json.load(f)
-	except (OSError, ValueError):
+		return ry.load_or(path, {})
+	except (OSError, ValueError, ry.YAMLError):
 		return {}
 
 
@@ -265,15 +264,15 @@ def parse_sweep_text(text: str) -> list:
 
 
 def steady_index(paths: list) -> dict:
-	"""(ob, sn, suf, cells) -> held-out steady° mean, from the sweep JSONs.
+	"""(ob, sn, suf, cells) -> held-out steady° mean, from the sweep YAMLs.
 
-	The stdout table drops steady° for width; the JSON keeps it, but is only written
+	The stdout table drops steady° for width; the YAML keeps it, but is only written
 	when a sweep invocation FINISHES. So this enriches completed invocations and
 	leaves the in-flight one blank, which is exactly the honest state.
 	"""
 	index = {}
 	for path in paths:
-		for row in _load_json(path).get("rows", []):
+		for row in _load_doc(path).get("rows", []):
 			key = (row.get("ob"), row.get("sn"), row.get("suffix"), row.get("cells"))
 			steady = row.get("steady_deg")
 			if steady:
@@ -286,9 +285,9 @@ def collect_phase_s(outdir: str, markdir: str) -> tuple:
 	arms = []
 	for name in ("phaseS_control.out", "phaseS_sweep.out"):
 		arms.extend(parse_sweep_text(_read(os.path.join(outdir, name))))
-	jsons = [os.path.join(markdir, n)
-	         for n in ("split_control.json", "split_sweep.json")]
-	return arms, steady_index(jsons)
+	docs = [os.path.join(markdir, n)
+	         for n in ("split_control.yaml", "split_sweep.yaml")]
+	return arms, steady_index(docs)
 
 
 def group_by_split(arms: list, steady: dict) -> list:
@@ -424,7 +423,7 @@ def print_phase_b(outdir: str, markdir: str) -> None:
 	print("  accumulated over 5 folds x every GA generation.")
 	print("=" * 88)
 	text = _read(os.path.join(outdir, "phaseB_probe.out"))
-	doc = _load_json(os.path.join(markdir, "data_budget_probe.json"))
+	doc = _load_doc(os.path.join(markdir, "data_budget_probe.yaml"))
 	arms = doc.get("arms", {})
 	if not arms and not text:
 		print("  (not started)")
@@ -496,7 +495,7 @@ def print_memga_phase(phase: str, path: str, title: str, note: str) -> None:
 
 def print_baselines(path: str, title: str) -> None:
 	"""Classical controllers on the SAME held-out seed the WNN rows were scored on."""
-	doc = _load_json(path)
+	doc = _load_doc(path)
 	baselines = doc.get("baselines", {})
 	if not baselines:
 		return
@@ -515,7 +514,7 @@ def print_baselines(path: str, title: str) -> None:
 
 
 def fault_baseline_paths(markdir: str) -> list:
-	return sorted(glob.glob(os.path.join(markdir, "baselines_fault_*.json")))
+	return [str(p) for p in ry.glob(markdir, "baselines_fault_*.yaml")]
 
 
 # ------------------------------------------------------------------- compact --
@@ -560,7 +559,7 @@ def print_full(phase: str, states: dict, outdir: str, markdir: str,
 	if phase in ("A", "all"):
 		print_memga_phase("A", os.path.join(outdir, "phaseA_nominal_memga.out"),
 		                  "nominal long memory-GA (800 gens, patience 20)", "")
-		print_baselines(os.path.join(markdir, "baselines.json"),
+		print_baselines(os.path.join(markdir, "baselines.yaml"),
 		                "CLASSICAL BASELINES — nominal plant, L2D")
 	if phase in ("C", "all"):
 		bar_name, bar = FAULT_BAR

@@ -10,7 +10,7 @@ Five metrics together: stable %, err deg, steady deg, alt m, pos3d m (the .out's
 `pos=` is the 3-D position error, cpu_score.rs). Sign convention as paired_power:
 NEGATIVE delta = the ARM is better on every metric.
 
-Verdict = the CTRL-8 rule_v2 template (experiments/ctrl8_ab_rule.json), margins
+Verdict = the CTRL-8 rule_v2 template (experiments/ctrl8_ab_rule.yaml), margins
 from that file unless overridden (multi-axis: the axis MEI):
   per metric, 95% t CI of d:  BETTER (CI < -margin) | WORSE (CI > +margin)
                               | SIMILAR (CI inside +-margin) | UNRESOLVED
@@ -30,7 +30,6 @@ Usage:
 
 import argparse
 import glob
-import json
 import math
 import os
 import re
@@ -38,9 +37,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paired_power as pp  # noqa: E402
+from wnn.io import research_yaml as ry
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RULE = os.path.join(ROOT, 'experiments', 'ctrl8_ab_rule.json')
+RULE = os.path.join(ROOT, 'experiments', 'ctrl8_ab_rule.yaml')
 METRICS = ('stable', 'err', 'steady', 'alt', 'pos3d')
 ATTITUDE = ('stable', 'err', 'steady')
 LOWER_BETTER = {'stable': False, 'err': True, 'steady': True, 'alt': True, 'pos3d': True}
@@ -56,7 +56,7 @@ def parse_args():
 	ap.add_argument('--mode', choices=('paired', 'welch'), default='paired')
 	ap.add_argument('--margin', action='append', default=[],
 	                help='metric=value override, e.g. err=0.6 (default: rule_v2 margins; alt 0.0)')
-	ap.add_argument('--json', default=None, help='also write the result here')
+	ap.add_argument('--json', default=None, help='also write the result here (YAML; a .json name is written as .yaml)')
 	return ap.parse_args()
 
 
@@ -92,7 +92,7 @@ def load_group(globs):
 def margins(overrides):
 	m = {'stable': 0.5, 'err': 0.1, 'steady': 0.1, 'alt': 0.0, 'pos3d': 0.0}
 	try:
-		rule = json.load(open(RULE))['rule_v2']['margins']
+		rule = ry.load(RULE)['rule_v2']['margins']
 		m.update({'stable': rule['stable_pp'], 'err': rule['err_deg'],
 		          'steady': rule['steady_deg'], 'pos3d': rule['pos3d_m']})
 	except Exception as e:
@@ -218,9 +218,8 @@ def main():
 	print('  interim-stop condition (all three attitude CIs clear their margins, same direction): %s'
 	      % ('MET' if stop else 'not met'))
 	if a.json:
-		with open(a.json, 'w') as f:
-			json.dump({'mode': a.mode, 'seeds': seeds, 'margins': mg, 'rows': rows, 'class': cls,
-			           'verdict': v, 'verdict_reading_b': loose, 'interim_stop': stop}, f, indent=1)
+		ry.dump({'mode': a.mode, 'seeds': seeds, 'margins': mg, 'rows': rows, 'class': cls,
+		         'verdict': v, 'verdict_reading_b': loose, 'interim_stop': stop}, a.json)
 
 
 if __name__ == '__main__':

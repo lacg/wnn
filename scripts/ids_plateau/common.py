@@ -37,7 +37,7 @@ def select_flows(con):
 			m = rx.match(name)
 			if not m:
 				continue
-			p = json.loads(cfg).get("params", {})
+			p = json.loads(cfg).get("params", {})  # WNN-12 phase 2
 			assert p.get("ids_split", "").endswith("_3way"), name
 			assert p.get("memory_mode") in (None, "QUAD_WEIGHTED"), name
 			out[fid] = dict(name=name, fam=fam, ds=m.group(1), seed=int(m.group(m.lastindex)), params=p)
@@ -60,7 +60,7 @@ def load_cells(con, flows):
 		p = {"grid_search": "GS", "ga_neurons": "GA"}.get(ph)
 		if p is None or not tm:
 			continue
-		t = json.loads(tm)
+		t = json.loads(tm)  # WNN-12 phase 2
 		cells = {}
 		for md in MODES:
 			v = t.get(md)
@@ -75,7 +75,7 @@ def genome_size(con, eid, gh):
 	r = con.execute("SELECT tiers_json FROM genomes WHERE experiment_id=? AND (genome_hash=? OR config_hash=?) LIMIT 1", (eid, gh, gh)).fetchone()
 	if not r:
 		return None
-	t = json.loads(r[0])
+	t = json.loads(r[0])  # WNN-12 phase 2
 	b = t.get("bits_per_neuron") if isinstance(t, dict) else None
 	if not b:
 		return None

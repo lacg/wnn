@@ -25,7 +25,7 @@ def subset_rows(db, flow_id: int) -> list[dict]:
 		"and test_point='final' and genome_type like 'ens\\_m%' escape '\\'", (flow_id,)).fetchall()
 	out = []
 	for meta_json, cells in rows:
-		meta = json.loads(meta_json)
+		meta = json.loads(meta_json)  # WNN-12 phase 2
 		out.append({"m": meta["ensemble"]["size_m"], "cells": cells, "test": meta["margin_val_cal"],
 			"val": meta["val_partition"]["margin_val_cal"]})
 	return out

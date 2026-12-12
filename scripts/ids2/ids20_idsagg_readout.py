@@ -1,6 +1,6 @@
 """IDS-20 (IDSAGG) readout — zscore vs desirability aggregation, paired by seed.
 
-Applies experiments/ids_aggregation_ab_rule.json (primary F1 / secondary FPR, Holm over
+Applies experiments/ids_aggregation_ab_rule.yaml (primary F1 / secondary FPR, Holm over
 CICIDS + CIC-IoT, restricted to the IDSAGG- prefix) and prints the descriptive per-arm table,
 the IDSAGGX- B05-AC extension (descriptive only), Pareto mining and the Rule-7 breakdown.
 Read-only on the DB. Metric: held-out TEST val_cal, test_summaries final rows.
@@ -24,7 +24,7 @@ flows = {}
 for fid, name, st, en, status, cfg in con.execute("SELECT id,name,started_at,completed_at,status,config_json FROM flows WHERE name LIKE 'IDSAGG%' ORDER BY id"):
 	m = RE.match(name)
 	pre, ds, arm, agg, seed = m.group(1), m.group(2), m.group(3), m.group(4), int(m.group(5))
-	flows[fid] = dict(pre=pre, ds=ds, arm=arm, agg=agg, seed=seed, st=st, en=en, status=status, cfg=json.loads(cfg)["params"], name=name)
+	flows[fid] = dict(pre=pre, ds=ds, arm=arm, agg=agg, seed=seed, st=st, en=en, status=status, cfg=json.loads(cfg)["params"], name=name)  # WNN-12 phase 2
 # --- config diff zs vs desir per (pre,ds,arm,seed)
 pairs = defaultdict(dict)
 for fid, f in flows.items(): pairs[(f["pre"], f["ds"], f["arm"], f["seed"])][f["agg"]] = fid
@@ -40,7 +40,7 @@ for fid, eid, ph, gt, gh, tm in con.execute("""SELECT vs.flow_id,e.id,e.phase_ty
 	FROM test_summaries vs JOIN experiments e ON e.id=vs.experiment_id JOIN flows f ON f.id=vs.flow_id
 	WHERE f.name LIKE 'IDSAGG%' AND f.status='completed' AND vs.test_point='final'"""):
 	p = "GS" if ph == "grid_search" else "GA"
-	t = json.loads(tm)
+	t = json.loads(tm)  # WNN-12 phase 2
 	GH[(fid, p, gt)] = (eid, gh)
 	for md in MODES:
 		v = t.get(md)
@@ -49,7 +49,7 @@ for fid, eid, ph, gt, gh, tm in con.execute("""SELECT vs.flow_id,e.id,e.phase_ty
 def size(fid, p, gt):
 	eid, gh = GH[(fid, p, gt)]
 	r = con.execute("SELECT tiers_json,total_neurons FROM genomes WHERE experiment_id=? AND (genome_hash=? OR config_hash=?) LIMIT 1", (eid, gh, gh)).fetchone()
-	t = json.loads(r[0]); b = t["bits_per_neuron"]
+	t = json.loads(r[0]); b = t["bits_per_neuron"]  # WNN-12 phase 2
 	return len(b), float(np.mean(b))
 gens = {}
 for fid, c in con.execute("""SELECT e.flow_id, COUNT(i.id) FROM experiments e JOIN flows f ON f.id=e.flow_id LEFT JOIN iterations i ON i.experiment_id=e.id

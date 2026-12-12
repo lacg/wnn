@@ -27,7 +27,7 @@ def load(ds: str) -> list[dict]:
 		m = NAME_RE.match(name)
 		if not m or m.group(2) != ds or (ds == "ciciot" and start < OR_FOLD_FIX):
 			continue
-		t = json.loads(tm)
+		t = json.loads(tm)  # WNN-12 phase 2
 		for md in MODES:
 			v = t.get(md)
 			if isinstance(v, dict) and v.get("f1") is not None:

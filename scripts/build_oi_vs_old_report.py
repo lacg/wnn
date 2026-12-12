@@ -137,7 +137,7 @@ def parse_arch_from_tiers(tiers_json):
     - List: [{neurons:N, bits:B, ...}]                          (older format)
     Returns (None, None) if unparseable."""
     try:
-        tj = json.loads(tiers_json) if isinstance(tiers_json, str) else tiers_json
+        tj = json.loads(tiers_json) if isinstance(tiers_json, str) else tiers_json  # WNN-12 phase 2
     except Exception:
         return None, None
     if isinstance(tj, dict):
@@ -201,7 +201,7 @@ def pull_cohort(cur, pattern, exclude=None):
         if gt not in GENOMES or phase not in ("grid_search", "ga_neurons"):
             continue
         try:
-            tm = json.loads(r["threshold_metadata"])
+            tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
         except Exception:
             continue
         # Architecture

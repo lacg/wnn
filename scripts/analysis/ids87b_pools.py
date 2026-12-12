@@ -1,22 +1,22 @@
-"""IDS-87b step 2b (TRAIN only): write strata_t1/unsw-nb15.json from the step-2a feature sets, then pin the full-TRAIN
+"""IDS-87b step 2b (TRAIN only): write strata_t1/unsw-nb15.yaml from the step-2a feature sets, then pin the full-TRAIN
 rfgain80_v1 pools (production SeparatingBitSelector) per host: sizes, |pool ∪ anchors| and the pool hash.
 
 	cd /Users/lacg/wnn && PYTHONPATH=.claude/worktrees/ids87-graft/src:.claude/worktrees/ids87-graft/scripts/analysis \
 		nice -n 10 wnn/bin/python .claude/worktrees/ids87-graft/scripts/analysis/ids87b_pools.py [--write-map]
 """
-import json
 import sys
 
 import numpy as np
 
 import ids87b_common as C
+from wnn.io import research_yaml as ry
 
-MAP = f"{C.WT}/src/wnn/ids/graft_strata/strata_t1/unsw-nb15.json"
+MAP = f"{C.WT}/src/wnn/ids/graft_strata/strata_t1/unsw-nb15.yaml"
 
 
 def write_map():
 	import os
-	f = json.load(open(f"{C.OUT}/features_t1.json"))
+	f = ry.load(f"{C.OUT}/features_t1.yaml")
 	strata = [{"name": n, "rule": {k: [v] for k, v in s["rule"].items()}, "positive": s["positive"], "negative": "benign",
 		"feature_sets": [s["features"]]} for n, s in f.items()]
 	os.makedirs(os.path.dirname(MAP), exist_ok=True)
@@ -25,7 +25,7 @@ def write_map():
 			"the E winners 7600-7602; one 7-feature set per stratum by greedy forward selection (TRAIN 5-fold CV AUC, cut-E buckets). "
 			"No unswt VAL or TEST.",
 		"anchor_features": ["sttl", "ct_state_ttl", "dttl"], "strata": strata}
-	open(MAP, "w").write(json.dumps(doc, indent="\t") + "\n")
+	ry.dump(doc, MAP)
 	print("wrote", MAP)
 
 

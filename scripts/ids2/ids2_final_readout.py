@@ -30,7 +30,7 @@ def shape(gh, eid):
 	r = con.execute("SELECT tiers_json FROM genomes WHERE experiment_id=? AND genome_hash=? LIMIT 1", (eid, gh)).fetchone()
 	if not r:
 		return None
-	t = json.loads(r[0]); b = t.get("bits_per_neuron") or []
+	t = json.loads(r[0]); b = t.get("bits_per_neuron") or []  # WNN-12 phase 2
 	return (len(b), st.mean(b) if b else 0, max(b) if b else 0)
 
 
@@ -44,7 +44,7 @@ for r in con.execute(SQL):
 	if r["gt"] not in GTS:
 		continue
 	ph = "GS" if r["phase_type"] == "grid_search" else "GA"
-	tm = json.loads(r["tm"])
+	tm = json.loads(r["tm"])  # WNN-12 phase 2
 	vals = {k: (tm[k]["f1"] * 100, tm[k]["fpr"] * 100, tm[k]["acc"] * 100) for k in MODES if isinstance(tm.get(k), dict) and tm[k].get("f1") is not None}
 	rec = dict(vals=vals, fid=r["fid"], start=r["started_at"], gh_full=r["gh"], eid=r["eid"], gh=r["gh"][:10])
 	if suf:

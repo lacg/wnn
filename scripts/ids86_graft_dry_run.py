@@ -35,7 +35,7 @@ class ReadOnlyDashboard:
 
 	def get_flow(self, flow_id):
 		name, status, cfg = self._db.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
-		return {"id": flow_id, "name": name, "status": status, "config": json.loads(cfg)}
+		return {"id": flow_id, "name": name, "status": status, "config": json.loads(cfg)}  # WNN-12 phase 2
 
 	def list_flow_experiments(self, flow_id):
 		rows = self._db.execute("select id, phase_type, status, sequence_order from experiments where flow_id=?", (flow_id,))

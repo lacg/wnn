@@ -26,13 +26,12 @@ RAM semantics (faithful, offline numpy — a measurement harness, not a substrat
 """
 
 import argparse
-import json
 import os
 import sys
 import time
-from pathlib import Path
 
 import numpy as np
+from wnn.io import research_yaml as ry
 
 CFGS = {
 	"unswr": dict(ds="unsw-nb15", split="random_3way", n_bits=64, ranking="legacy", width=34),
@@ -102,7 +101,7 @@ def prep(cfg_key, dedupe, out):
 	Xva = _rows_bool(d.X_val, iva)
 	ranges = d.encoder.feature_bit_ranges()
 	np.savez(out, Xtr=Xtr, ytr=ytr[itr].astype(np.int8), Xva=Xva, yva=yva[iva].astype(np.int8),
-		meta=json.dumps(dict(ranges=ranges, n_train_full=int(len(ytr)), n_val_full=int(len(yva)),
+		meta=ry.dumps_line(dict(ranges=ranges, n_train_full=int(len(ytr)), n_val_full=int(len(yva)),
 			dropped=list(getattr(d.encoder, "dropped_features_", [])))))
 	print(f"[prep] {cfg_key} dedupe={dedupe} bits={Xtr.shape[0]} train={Xtr.shape[1]}/{len(ytr)} "
 		f"val={Xva.shape[1]}/{len(yva)} attack_tr={ytr.mean():.3f} attack_va={yva.mean():.3f} {time.time()-t0:.0f}s", flush=True)
@@ -255,11 +254,11 @@ def ensembles(pool, yva, n_quad, n_bin, n_rep, rng):
 	return np.array(out)
 
 
-def probe(cfg_key, dedupe, cache, M, crosses, seeds, out_json):
+def probe(cfg_key, dedupe, cache, M, crosses, seeds, out_path):
 	c = CFGS[cfg_key]
 	z = np.load(cache)
 	Xtr, ytr, Xva, yva = z["Xtr"], z["ytr"].astype(np.int64), z["Xva"], z["yva"].astype(np.int64)
-	meta = json.loads(str(z["meta"]))
+	meta = ry.loads(str(z["meta"]))  # YAML; caches built before WNN-12 hold JSON, which YAML also reads
 	ranges = {k: tuple(v) for k, v in meta["ranges"].items()}
 	fam_key = "unsw" if cfg_key.startswith("unsw") else cfg_key
 	fams, rest = family_bits(ranges, fam_key)
@@ -298,7 +297,7 @@ def probe(cfg_key, dedupe, cache, M, crosses, seeds, out_json):
 			bacc=float(np.nanmean([x[2] for x in v])), sep=float(np.nanmean([x[3] for x in v])),
 			cov_att=float(np.nanmean([x[4] for x in v])), addr_med=float(np.median([x[5] for x in v]))) for k, v in fam_rows.items()}
 		res["schemes"][tag] = dict(per_seed=per_seed, per_family=fam_summary)
-	Path(out_json).write_text(json.dumps(res, indent=1, default=float))
+	ry.dump(res, out_path)
 
 
 def main():
@@ -318,7 +317,7 @@ def main():
 	else:
 		if a.width:
 			CFGS[a.cfg]["width"] = a.width
-		out = os.path.join(a.dir, f"rf_{a.cfg}_d{a.dedupe}_w{CFGS[a.cfg]['width']}.json")
+		out = os.path.join(a.dir, f"rf_{a.cfg}_d{a.dedupe}_w{CFGS[a.cfg]['width']}.yaml")
 		probe(a.cfg, a.dedupe, cache, a.neurons, [float(x) for x in a.crosses.split(",")],
 			[int(s) for s in a.seeds.split(",")], out)
 

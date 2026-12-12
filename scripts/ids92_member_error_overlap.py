@@ -14,7 +14,7 @@ exactly. The all-member ensemble (mean_score, Rust decode) must reproduce flow 7
 Overlap statistics (error indicators, pairwise counts, Yule's Q / phi) are plain counting over those
 Rust-made predictions. TEST is the read; VAL is printed for consistency only. No subset is selected.
 
-	RAYON_NUM_THREADS=4 nice -n 15 python scripts/ids92_member_error_overlap.py --out /tmp/ids92_overlap.json
+	RAYON_NUM_THREADS=4 nice -n 15 python scripts/ids92_member_error_overlap.py --out /tmp/ids92_overlap.yaml
 """
 
 import argparse
@@ -26,6 +26,7 @@ from itertools import combinations
 from pathlib import Path
 
 import numpy as np
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -47,12 +48,12 @@ def log(msg: str) -> None:
 
 def ensemble_flow(db, flow_id: int) -> tuple[dict, dict]:
 	"""(the ensemble flow's stored params, its stored all-member row's threshold_metadata)."""
-	params = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]
+	params = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])["params"]  # WNN-12 phase 2
 	row = db.execute("select threshold_metadata from test_summaries where flow_id=? and genome_type like 'ens_m5_%'",
 		(flow_id,)).fetchall()
 	if len(row) != 1:
 		raise SystemExit(f"flow {flow_id}: {len(row)} ens_m5 rows (expected 1)")
-	return params, json.loads(row[0][0])
+	return params, json.loads(row[0][0])  # WNN-12 phase 2
 
 
 def entry(t) -> dict:
@@ -388,10 +389,10 @@ def main() -> None:
 	ap = argparse.ArgumentParser()
 	ap.add_argument("--out", required=True)
 	ap.add_argument("--no-mixed", action="store_true")
-	ap.add_argument("--render", action="store_true", help="print the doc tables from an existing --out JSON")
+	ap.add_argument("--render", action="store_true", help="print the doc tables from an existing --out YAML")
 	a = ap.parse_args()
 	if a.render:
-		print(render(json.loads(Path(a.out).read_text())))
+		print(render(ry.load(a.out)))
 		return
 	from wnn.accel import require_accel
 	accel = require_accel()
@@ -406,8 +407,8 @@ def main() -> None:
 	if not a.no_mixed:
 		report["mixed"] = mixed(accel, evaluator, sets["E1"], sets["GW1"])
 	del evaluator
-	Path(a.out).write_text(json.dumps(report, indent=1))
-	log(f"[done] wrote {a.out}")
+	out = ry.dump(report, a.out)
+	log(f"[done] wrote {out}")
 
 
 if __name__ == "__main__":

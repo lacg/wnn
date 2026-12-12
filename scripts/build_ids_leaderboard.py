@@ -70,7 +70,7 @@ def main():
 		meta = {}
 		for r in cur.fetchall():
 			fam, seed = fam_of(r["name"])
-			p = json.loads(r["config_json"]).get("params", {})
+			p = json.loads(r["config_json"]).get("params", {})  # WNN-12 phase 2
 			fam_ds.setdefault(fam, (p.get("ids_dataset"), p.get("ids_split"),
 			                        p.get("ids_n_bits"), p.get("memory_mode") or "QUAD",
 			                        p.get("max_neurons"), p.get("max_bits"),
@@ -91,7 +91,7 @@ def main():
 			if gt not in GENOMES or not r["threshold_metadata"]:
 				continue
 			phase = "GS" if r["phase_type"] == "grid_search" else "GA"
-			tm = json.loads(r["threshold_metadata"])
+			tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
 			for mode in MODES:
 				md = tm.get(mode, {})
 				if not isinstance(md, dict):

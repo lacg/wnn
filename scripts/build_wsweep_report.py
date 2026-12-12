@@ -49,7 +49,7 @@ def stats_pattern(cur, pat, mode="train_cal"):
 	)
 	F, P, A = [], [], []
 	for r in cur:
-		md = json.loads(r["threshold_metadata"]).get(mode, {})
+		md = json.loads(r["threshold_metadata"]).get(mode, {})  # WNN-12 phase 2
 		if isinstance(md, dict) and md.get("f1") is not None:
 			F.append(md["f1"] * 100)
 			P.append(md["fpr"] * 100)
@@ -68,7 +68,7 @@ def deployable_counts(cur, pat):
 	min_fpr = 999.0
 	best5 = best_dep = None
 	for r in cur:
-		tm = json.loads(r["threshold_metadata"])
+		tm = json.loads(r["threshold_metadata"])  # WNN-12 phase 2
 		for mode in ["train_cal", "fixed_05", "val_cal", "platt", "beta", "empirical", "empirical_cumulative"]:
 			md = tm.get(mode, {})
 			if isinstance(md, dict) and md.get("f1") is not None and md["f1"] * 100 >= 88:

@@ -21,11 +21,12 @@ Per run (Grid Search final_population = the GA's seed population; GA Neurons fin
 Cross-run: best genome (phase_result.best_genome) of each phase compared pairwise within a dataset, split into
   same-arm/different-seed, same-seed/different-arm, different-both.
 
-Usage: python scripts/ids_plateau/ids26_population_diversity.py [--out results.json]
+Usage: python scripts/ids_plateau/ids26_population_diversity.py [--out results.yaml]
 """
-import sys, os, re, gzip, json, argparse, itertools, collections
+import sys, os, re, argparse, itertools, collections
 import sqlite3
 import numpy as np
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 
@@ -72,8 +73,8 @@ def _ckpt_paths(con, fid):
 	out = {}
 	for ph, fp in con.execute(q, (fid,)):
 		key = {"grid_search": "GS", "ga_neurons": "GA"}.get(ph)
-		if key and os.path.exists(os.path.join(ROOT, fp)):
-			out[key] = os.path.join(ROOT, fp)
+		if key and ry.exists(os.path.join(ROOT, fp)):
+			out[key] = str(ry.find(os.path.join(ROOT, fp)))
 	return out
 
 
@@ -189,8 +190,7 @@ def analyze_run(run):
 	best = {}
 	grid_views = None
 	for ph in ("GS", "GA"):
-		with gzip.open(run[ph], "rt") as fh:
-			d = json.load(fh)
+		d = ry.load(run[ph])
 		pr = d["phase_result"]
 		views = [GenomeView(g) for g in pr["final_population"]]
 		out[ph] = pop_stats(views)
@@ -228,7 +228,7 @@ def cross_run(results, bests):
 
 def main():
 	ap = argparse.ArgumentParser()
-	ap.add_argument("--out", default="ids26_results.json")
+	ap.add_argument("--out", default="ids26_results.yaml")
 	args = ap.parse_args()
 	con = connect()
 	runs = select_runs(con)
@@ -240,8 +240,7 @@ def main():
 		bests.append(best)
 		print(f"[{k + 1}/{len(runs)}] {run['name']}  GA J_neu={res['GA']['j_neu']:.3f} basins={res['GA']['basins']}", flush=True)
 	xr = cross_run(results, bests)
-	with open(args.out, "w") as fh:
-		json.dump(dict(runs=results, cross=xr), fh, indent=1)
+	ry.dump(dict(runs=results, cross=xr), args.out)
 	print("wrote", args.out)
 
 

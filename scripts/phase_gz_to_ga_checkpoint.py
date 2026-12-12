@@ -27,8 +27,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import gzip
-import json
 import sys
 from pathlib import Path
 
@@ -38,6 +36,7 @@ from wnn.ram.strategies.connectivity.architecture_strategies import (
 	CheckpointConfig,
 	CheckpointManager,
 )
+from wnn.io import research_yaml as ry
 from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 
 
@@ -60,7 +59,7 @@ def _genome_from_gz(gd: dict) -> ClusterGenome:
 
 def main() -> int:
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument("--gz", required=True, help="Path to the experiment-end PhaseResult .json.gz")
+	ap.add_argument("--gz", required=True, help="Path to the experiment-end PhaseResult .yaml.gz (or a legacy .json.gz)")
 	grp = ap.add_mutually_exclusive_group(required=True)
 	grp.add_argument("--checkpoint-dir", help="Exp checkpoint dir; writes ga_checkpoint_ga.json there")
 	grp.add_argument("--out", help="Explicit checkpoint file path")
@@ -75,8 +74,7 @@ def main() -> int:
 	ap.add_argument("--dry-run", action="store_true")
 	args = ap.parse_args()
 
-	with gzip.open(args.gz) as f:
-		data = json.load(f)
+	data = ry.load(args.gz)  # .yaml.gz, or a legacy .json.gz
 	pr = data["phase_result"]
 	pop_src = pr.get("final_population") or []
 	if not pop_src:

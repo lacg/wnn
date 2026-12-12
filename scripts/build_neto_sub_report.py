@@ -29,7 +29,7 @@ def parse_tiers(tiers_str):
     # Format 1 — single dict with bits_per_neuron + neurons_per_cluster
     if s.startswith("{"):
         try:
-            data = json.loads(s)
+            data = json.loads(s)  # WNN-12 phase 2
             bpn = data.get("bits_per_neuron", [])
             npc = data.get("neurons_per_cluster", [])
             if bpn and npc:
@@ -41,7 +41,7 @@ def parse_tiers(tiers_str):
     # Format 2 — list of tier dicts
     if s.startswith("["):
         try:
-            data = json.loads(s)
+            data = json.loads(s)  # WNN-12 phase 2
             if data and isinstance(data, list):
                 t = data[0]
                 return t.get("neurons"), t.get("bits")
@@ -139,7 +139,7 @@ def load():
     # Parse threshold_metadata JSON + tiers
     for r in rows:
         try:
-            r["tm"] = json.loads(r["tm"]) if r["tm"] else {}
+            r["tm"] = json.loads(r["tm"]) if r["tm"] else {}  # WNN-12 phase 2
         except Exception:
             r["tm"] = {}
         n, b = parse_tiers(r.get("tiers_json"))

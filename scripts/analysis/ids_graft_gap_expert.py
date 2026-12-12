@@ -13,7 +13,6 @@ encoded bits (`all`). Nothing is searched; 3 draws per configuration.
 	cd /Users/lacg/wnn && PYTHONPATH=src:scripts/analysis:scripts nice -n 10 wnn/bin/python scripts/analysis/ids_graft_gap_expert.py
 """
 import dataclasses
-import json
 
 import numpy as np
 
@@ -50,7 +49,7 @@ def genome(source, n, w, seed):
 
 
 def main():
-	log = C.log_jsonl("expert")
+	log = C.log_records("expert")
 	fac = C.factory()
 	dataset = C.load_dataset(fac)
 	va, yb, _ = val_frame()

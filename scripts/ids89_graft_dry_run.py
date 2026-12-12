@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_graft_dry_run import CHECKPOINTS, DB_URI, ReadOnlyDashboard, production_env, report, train_only  # noqa: E402
 from ids87_graft_dry_run import calculator_config  # noqa: E402
 from ids89_queue_t_graft_flows import ARMS, PAIRS, arm_body, flow_row  # noqa: E402
+from wnn.io import research_yaml as ry
 
 
 def params_for(seed: int, arm: str) -> dict:
@@ -35,7 +36,7 @@ def params_for(seed: int, arm: str) -> dict:
 def compare(provenance: dict, pair: int) -> bool:
 	"""Picks, whole candidate tables (float equality) and refit pool hashes vs the stored GW flow."""
 	with sqlite3.connect(DB_URI, uri=True) as c:
-		stored = json.loads(c.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'",
+		stored = json.loads(c.execute("select extra_metrics_json from experiments where flow_id=? and phase_type='graft'",  # WNN-12 phase 2
 			(pair,)).fetchone()[0])["graft"]
 	ok = True
 	for t, src in stored["sources"].items():
@@ -81,12 +82,12 @@ def main() -> None:
 	result = GraftStrategy(opt, calc, s.graft, print, lambda p, e: [], None, None).graft_sources(sources)
 	print(f"\n=== IDS-89 dry run: seed {a.seed} source {source_flow} arm {a.arm}, settings {s.graft.to_dict()} ===")
 	report(result, time.time() - t0)
-	out = Path(a.out_dir) / f"dry_{a.arm}_{a.seed}.json"
+	out = Path(a.out_dir) / f"dry_{a.arm}_{a.seed}.yaml"
 	out.parent.mkdir(parents=True, exist_ok=True)
-	out.write_text(json.dumps(result.provenance))
+	ry.dump(result.provenance, out)
 	print(f"provenance -> {out}")
 	if a.compare:
-		ok = compare(json.loads(json.dumps(result.provenance)), PAIRS[a.seed][1])
+		ok = compare(ry.loads(ry.dumps(result.provenance)), PAIRS[a.seed][1])
 		print(f"\nCHECK 3 (GW identity vs flow {PAIRS[a.seed][1]}): {'PASS' if ok else 'FAIL'}")
 
 

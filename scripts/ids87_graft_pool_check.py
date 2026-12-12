@@ -19,7 +19,6 @@ fold partition and are not computed here (they are subsets of TRAIN: same order 
 """
 
 import argparse
-import json
 import sqlite3
 import sys
 from pathlib import Path

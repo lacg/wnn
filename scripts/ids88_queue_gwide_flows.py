@@ -54,7 +54,7 @@ def flow_row(flow_id: int) -> tuple:
 	row = con.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"flow {flow_id} not found")
-	cfg = json.loads(row[2])
+	cfg = json.loads(row[2])  # WNN-12 phase 2
 	return row[0], row[1], cfg["template"], cfg["params"]
 
 
@@ -118,12 +118,12 @@ def validate(b: dict, pair: int) -> str:
 
 
 def post(b: dict) -> dict:
-	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})
+	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})  # WNN-12 phase 2
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.load(r)
+		return json.load(r)  # WNN-12 phase 2
 
 
 _DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
@@ -154,7 +154,7 @@ def main() -> None:
 	results = [validate(b, pair) for b, pair in out]  # every body validated before anything is posted
 	for (b, _), v in zip(out, results):
 		if not a.quiet:
-			print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+			print(json.dumps(b) if a.post else json.dumps(b, indent=1))  # WNN-12 phase 2
 		print(v)
 		if a.post:
 			if _existing_flow(b["name"]) is not None:

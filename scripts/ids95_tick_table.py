@@ -10,6 +10,7 @@ import json
 import sqlite3
 import statistics as st
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 BL = Path(__file__).resolve().parent.parent / "logs" / "ids" / "ids95_baselines"
@@ -30,8 +31,7 @@ SEED_ARMS = {"ciciot": (("VS15", "IDS97-VS15-ciciot-%-r{seed}"),), "cicids": (("
 def classical_rows(ds: str) -> list:
 	rows = []
 	for enc, label in CLASSICAL:
-		f = BL / f"bl_{ds}_random_3way_{enc}.jsonl"
-		recs = [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
+		recs = list(ry.load_records(BL / f"bl_{ds}_random_3way_{enc}.yaml"))
 		for model in ("rf", "xgb"):
 			v = [r for r in recs if r["model"] == model]
 			if v:
@@ -57,7 +57,7 @@ def host_cells(db, pattern: str, experiment: str = "GA Neurons") -> tuple:
 		(fid, experiment)).fetchone()
 	if not meta:
 		return f"{fid} {status}", {}, None
-	d = json.loads(meta[0])
+	d = json.loads(meta[0])  # WNN-12 phase 2
 	size = (meta[1], meta[2]) if meta[1] is not None else None
 	return f"{fid} done", {m: (d[m]["f1"] * 100, d[m]["fpr"] * 100) for m in MODES if m in d}, size
 
