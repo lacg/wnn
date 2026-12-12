@@ -3,7 +3,7 @@
 Every /api/* request body is ONE YAML document sent as `Content-Type: application/yaml`, every
 response is YAML. The text goes through wnn.io.research_yaml (libyaml; floats round-trip
 bit-exactly; timestamps stay strings; legacy JSON still parses, being a YAML subset). The
-dashboard tolerates JSON request bodies only through 31/12/2026 and logs each one: never send it.
+dashboard refuses a JSON request body with 415 (YAML only since deploy-1212): never send it.
 """
 from __future__ import annotations
 

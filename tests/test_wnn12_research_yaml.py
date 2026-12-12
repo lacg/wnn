@@ -128,3 +128,25 @@ def test_glob_prefers_yaml_and_keeps_unconverted_legacy(tmp_path):
 	assert names == ["a.yaml", "b.json", "c.jsonl"]
 	deep = [p.relative_to(tmp_path).as_posix() for p in ry.glob(tmp_path, "**/*.yaml")]
 	assert deep == ["a.yaml", "b.json", "c.jsonl", "sub/d.json"]
+
+
+def test_str_and_int_enums_dump_their_values_like_json():
+	"""deploy-1212: a str-Enum (tracker GenomeRole / TrackerStatus) dumped as 'GenomeRole.INIT' (str(enum)) — the
+	dashboard API body and every canonical key took the enum's name instead of its value ('init', as json.dumps)."""
+	import enum
+
+	from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+	from wnn.io.canonical_key import canonical_key_text
+
+	class Role(str, enum.Enum):
+		INIT = "init"
+
+	class Level(enum.IntEnum):
+		HIGH = 3
+
+	doc = {"role": Role.INIT, Role.INIT: [Role.INIT], "level": Level.HIGH}
+	want = {"role": "init", "init": ["init"], "level": 3}
+	assert json.loads(json.dumps(doc)) == want
+	assert ry.loads(ry.dumps(doc)) == want
+	assert DashboardYaml.decode(DashboardYaml.encode(doc)) == want
+	assert canonical_key_text(doc) == canonical_key_text(want)

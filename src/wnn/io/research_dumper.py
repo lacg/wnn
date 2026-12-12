@@ -21,7 +21,7 @@ SCALARS = (str, int, float, bool, type(None), np.generic)
 def json_key(key) -> str:
 	"""The key text json.dumps would have written."""
 	if isinstance(key, str):
-		return str(key)
+		return str.__str__(key)   # a str-Enum key -> its value, as json.dumps (str(key) would give 'Cls.NAME')
 	if isinstance(key, (bool, np.bool_)):
 		return "true" if key else "false"
 	if key is None:
@@ -61,7 +61,7 @@ class ResearchDumper(yaml.CSafeDumper):
 
 	def represent_text(self, data) -> yaml.Node:
 		"""A multi-line string: a literal block in a block dump, double-quoted in a one-line (flow) dump."""
-		text = str(data)
+		text = str.__str__(data)   # a str subclass (str-Enum: GenomeRole.INIT) dumps its VALUE ('init'), as json.dumps did
 		style = None
 		if "\n" in text or "\r" in text:
 			style = '"' if self.default_flow_style is True else "|"
