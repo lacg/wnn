@@ -205,7 +205,7 @@ def _build(params: dict) -> list:
 @pytest.mark.parametrize("caps", [[500, 250], [250, 500]])
 def test_flow_params_round_trip_into_every_experiment_config(caps):
 	import json
-	params = json.loads(json.dumps({"max_neurons_per_cluster": caps, "max_neurons_total": 600}))
+	params = json.loads(json.dumps({"max_neurons_per_cluster": caps, "max_neurons_total": 600}))  # WNN-12 phase 2: flows.config_json round trip
 	grid, ga = _build(params)
 	assert grid.max_neurons_per_cluster == caps and ga.max_neurons_per_cluster == caps
 	assert grid.neurons_grid == DERIVED_GRID

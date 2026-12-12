@@ -1,14 +1,14 @@
-"""IDS-81 step 2: a COMPLETED phase result (exp_NN/*.json.gz, e.g. the grid
+"""IDS-81 step 2: a COMPLETED phase result (exp_NN/*.yaml.gz, e.g. the grid
 search) records the worker ABI, and a resume never reuses one written under
 another ABI (or none): Flow re-runs that phase — and every later one — fresh.
 
 Run: PYTHONPATH=src/wnn python -m pytest tests/test_ids_completed_phase_worker_abi.py -q
 """
-import gzip
-import json
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+
+from wnn.io import research_yaml as ry
 
 import wnn.ram.experiments.flow as flow_mod
 import wnn.ram.strategies.phased.worker_abi_guard as guard
@@ -22,13 +22,12 @@ ABI_N = 30
 NAMES = ["Grid Search (neurons x bits)", "GA Neurons", "GA Bits"]
 
 
-def _write_result(exp_dir: Path, abi=None, name="grid.json.gz"):
+def _write_result(exp_dir: Path, abi=None, name="grid.yaml.gz"):
 	exp_dir.mkdir(parents=True, exist_ok=True)
 	meta = {"elapsed_seconds": 1.0}
 	if abi is not None:
 		meta[WORKER_ABI_KEY] = abi
-	with gzip.open(exp_dir / name, "wt", encoding="utf-8") as f:
-		json.dump({"phase_result": {"phase_name": "x"}, "_metadata": meta}, f)
+	ry.dump({"phase_result": {"phase_name": "x"}, "_metadata": meta}, exp_dir / name)
 
 
 def _flow(ckpt_dir: Path, lines: list) -> Flow:
@@ -68,8 +67,7 @@ def test_refusal_on_missing_untagged_and_other_abi():
 def test_non_result_gz_files_are_ignored():
 	d = Path(tempfile.mkdtemp()) / "exp_00"
 	_write_result(d, ABI_N)
-	with gzip.open(d / "other.json.gz", "wt", encoding="utf-8") as f:
-		json.dump({"population": []}, f)
+	ry.dump({"population": []}, d / "other.yaml.gz")
 	assert completed_phase_refusal(d, ABI_N) is None
 
 

@@ -95,7 +95,7 @@ def test_legacy_ids_json_resume():
 	}
 	# OLD path scheme: {prefix}_{optimizer}.json
 	p = d / "ga_checkpoint_ga.json"
-	p.write_text(json.dumps(legacy, indent=2))
+	p.write_text(json.dumps(legacy, indent=2))  # WNN-12 exempt: a LEGACY IDS *.json checkpoint on purpose (legacy-resume test)
 	mgr = PhasedCheckpointManager(p, ClusterGenomeCodec(), SaveCadence(None, 10))
 	assert mgr.has_checkpoint()
 	out = mgr.load()

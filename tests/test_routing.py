@@ -13,11 +13,10 @@ Routes are assigned based on OBSERVABLE input features, not targets.
 Usage:
 	python tests/test_routing.py
 	python tests/test_routing.py --strategies LAST_TOKEN DISTRIBUTIONAL
-	python tests/test_routing.py --output experiments/ws1_routing_v2.json
+	python tests/test_routing.py --output experiments/ws1_routing_v2.yaml
 """
 
 import argparse
-import json
 import sys
 import time
 from collections import Counter
@@ -27,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src" / "wnn"))
 
 from torch import tensor, long
 
+from wnn.io import research_yaml as ry
 from wnn.ram.core.models import RAMLM
 from wnn.ram.core.routing import RoutedRAMClusterLayer, RoutingStrategy
 from wnn.ram.core.RAMClusterLayer import bits_needed
@@ -190,7 +190,7 @@ def run_strategy(
 
 def main():
 	parser = argparse.ArgumentParser(description="WS1: Routing experiment v2")
-	parser.add_argument("--output", type=str, default="experiments/ws1_routing_v2.json")
+	parser.add_argument("--output", type=str, default="experiments/ws1_routing_v2.yaml")
 	parser.add_argument("--num-routes", type=int, default=8)
 	parser.add_argument("--top-k", type=int, default=2)
 	parser.add_argument("--neurons-per-route", type=int, default=3)
@@ -366,8 +366,7 @@ def main():
 		"strategies": strategy_results,
 	}
 
-	with open(output_path, "w") as f:
-		json.dump(output, f, indent=2)
+	ry.dump(output, output_path)
 	print(f"\nResults saved to {output_path}")
 
 

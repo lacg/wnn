@@ -31,7 +31,7 @@ EXPECTED = {"S": (205, "c9e43b01e197ed34", "1180d782c0bca6f9"), "T": (195, "95ed
 
 def source_params() -> dict:
 	row = sqlite3.connect(DB_URI, uri=True).execute("select config_json from flows where id=?", (SOURCE_FLOW,)).fetchone()
-	return json.loads(row[0])["params"]
+	return json.loads(row[0])["params"]  # WNN-12 phase 2
 
 
 @pytest.fixture(scope="module")

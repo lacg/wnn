@@ -19,7 +19,7 @@ Run: PYTHONPATH=<abi78 site>:src python tests/controller_ctrl101_tracking.py
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # noqa: E402  tests/: the child->parent dump line (WNN-12)
 import os
 import shlex
 import subprocess
@@ -222,7 +222,7 @@ def test_flag_off_equals_base():
 	if not base_pp:
 		print("· flag-off vs base skipped (set CTRL101_BASE_PYTHONPATH to an ABI-76 site:src)")
 		return
-	run = lambda pp: json.loads(subprocess.run([sys.executable, os.path.abspath(__file__), "--dump"], env=dict(os.environ, PYTHONPATH=pp),
+	run = lambda pp: P.decode(subprocess.run([sys.executable, os.path.abspath(__file__), "--dump"], env=dict(os.environ, PYTHONPATH=pp),
 	                                           capture_output=True, text=True, cwd="/tmp", check=True).stdout.strip().splitlines()[-1])
 	old, new = run(base_pp), run(os.environ["PYTHONPATH"])
 	assert (old["_abi"], new["_abi"]) == (76, 78), (old["_abi"], new["_abi"])
@@ -239,7 +239,7 @@ def test_flag_off_equals_base():
 
 if __name__ == "__main__":
 	if "--dump" in sys.argv:
-		print(json.dumps(_dump()))
+		print(P.encode(_dump()))
 		sys.exit(0)
 	test_cli_and_refusals()
 	test_training_hosts()

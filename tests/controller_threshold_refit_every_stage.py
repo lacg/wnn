@@ -29,7 +29,7 @@ Run (ABI-49 wheel first on the path):
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # tests/: the child->parent dump line (WNN-12)
 import os
 import shlex
 import subprocess
@@ -114,7 +114,7 @@ def _run_dump(pythonpath: str) -> dict:
 	r = subprocess.run([PY, __file__, "--dump-off"], env=env, capture_output=True, text=True, cwd=HERE)
 	if r.returncode != 0:
 		raise RuntimeError(f"dump @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def test_a_refit_off_is_unchanged():
@@ -263,7 +263,7 @@ if __name__ == "__main__":
 		sys.path.insert(0, HERE)
 		with contextlib.redirect_stdout(io.StringIO()):
 			d = dump_off()
-		print(json.dumps(d))
+		print(P.encode(d))
 	else:
 		sys.path.insert(0, HERE)
 		test_c_failures_stop_the_run()

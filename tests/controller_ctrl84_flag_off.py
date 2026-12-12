@@ -18,7 +18,7 @@ Run: CTRL84_BASE_PYTHONPATH=/tmp/ctrl84_base70/src \\
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # tests/: the child->parent dump line (WNN-12)
 import os
 import re
 import subprocess
@@ -51,7 +51,7 @@ def _dump_in(pythonpath: str, cpu: bool = False) -> dict:
 	                   capture_output=True, text=True, cwd="/tmp")
 	if r.returncode != 0:
 		raise RuntimeError(f"off @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def test_flag_off_is_installed_abi(cpu: bool) -> None:

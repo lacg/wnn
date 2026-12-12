@@ -112,7 +112,7 @@ def test_dry_run_prints_both_regimes_and_writes_nothing():
 	with tempfile.TemporaryDirectory() as td:
 		for tag in ("SL_C_b24n256_cf21_brushless_L4C_g10_s31337002_hd29", "dfa_9feat_QUAD_s31337003", "junk"):
 			open(os.path.join(td, tag + "_winner.yaml.gz"), "wb").write(b"not a checkpoint")
-		out = os.path.join(td, "out.json")
+		out = os.path.join(td, "out.yaml")
 		r = _cli(["--glob", os.path.join(td, "*_winner.yaml.gz"), "--airframe", "cf21_brushless",
 		          "--translation", "--disturbance", "L4A", "--trained-disturbance", "L4C",
 		          "--dry-run", "--out", out], td)
@@ -129,12 +129,12 @@ def test_dry_run_prints_both_regimes_and_writes_nothing():
 
 def test_parser_rejects_unknown_airframe_and_needs_out():
 	with tempfile.TemporaryDirectory() as td:
-		r = _cli(["--airframe", "cf9_imaginary", "--dry-run", "--out", "x.json"], td)
+		r = _cli(["--airframe", "cf9_imaginary", "--dry-run", "--out", "x.yaml"], td)
 		check("unknown airframe -> argparse error (2)", r.returncode, 2)
 		check("error names the choices", "cf21_brushless" in r.stderr, True)
 		r = _cli(["--dry-run"], td)
 		check("--out still required", r.returncode, 2)
-		r = _cli(["--translation", "--dry-run", "--out", "x.json"], td)
+		r = _cli(["--translation", "--dry-run", "--out", "x.yaml"], td)
 		check("--translation without --airframe refused", r.returncode, 1)
 		check("refusal names the rule", "requires --airframe" in (r.stderr + r.stdout), True)
 

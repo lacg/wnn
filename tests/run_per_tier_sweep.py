@@ -6,11 +6,10 @@ This script runs experiments varying bits, neurons, and context to understand
 how each configuration affects per-tier PPL and accuracy.
 
 Usage:
-    python tests/run_per_tier_sweep.py [--full-data] [--output results.json]
+    python tests/run_per_tier_sweep.py [--full-data] [--output results.yaml]
 """
 
 import argparse
-import json
 import subprocess
 import sys
 import time
@@ -18,6 +17,8 @@ from dataclasses import dataclass, asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
+
+from wnn.io import research_yaml as ry
 
 
 @dataclass
@@ -389,7 +390,7 @@ def main():
 	parser = argparse.ArgumentParser(description="Per-Tier Metrics Sweep")
 	parser.add_argument("--full-data", action="store_true",
 		help="Use full dataset (slower but more accurate)")
-	parser.add_argument("--output", type=str, default="per_tier_sweep_results.json",
+	parser.add_argument("--output", type=str, default="per_tier_sweep_results.yaml",
 		help="Output JSON file for results")
 	parser.add_argument("--experiments", type=str, default=None,
 		help="Comma-separated list of experiment names to run (default: all)")
@@ -423,8 +424,7 @@ def main():
 		if result:
 			results.append(result)
 			# Save intermediate results
-			with open(args.output, 'w') as f:
-				json.dump([asdict(r) for r in results], f, indent=2, default=str)
+			ry.dump([asdict(r) for r in results], args.output)
 
 	# Print summary
 	if results:
@@ -432,8 +432,7 @@ def main():
 
 		# Save final results
 		output_path = Path(args.output)
-		with open(output_path, 'w') as f:
-			json.dump([asdict(r) for r in results], f, indent=2, default=str)
+		ry.dump([asdict(r) for r in results], output_path)
 		print(f"\nResults saved to: {output_path}")
 	else:
 		print("\nNo successful experiments!")

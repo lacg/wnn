@@ -5,7 +5,6 @@ The legacy top-20 lists were ranked on partitions that hold 76% (cicids) / 84%
 re-derived on the flow's own train split (versioned package data); legacy must
 stay the exact constant the worker always used.
 """
-import json
 import sys
 from pathlib import Path
 
@@ -14,12 +13,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from wnn.io import research_yaml as ry
 from wnn.ids.feature_ranking import TRAIN_ONLY_VERSION, ranking_file, train_only_features
 from wnn.ids.loaders import LoadSpec, get_loader
 
 
 def _file_top20(key: str, split: str) -> list:
-	return json.loads(ranking_file(key, split).read_text())["top20"]
+	return ry.load(ranking_file(key, split))["top20"]
 
 
 @pytest.mark.parametrize("dataset,key", [

@@ -4,7 +4,6 @@ Run: PYTHONPATH=src python tests/controller_stable_failure_ci.py
 """
 
 import importlib.util
-import json
 import os
 import sys
 import tempfile
@@ -12,6 +11,8 @@ from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
+
+from wnn.io import research_yaml as ry  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("sfc", os.path.join(ROOT, "scripts", "stable_failure_ci.py"))
 sfc = importlib.util.module_from_spec(_spec)
@@ -54,7 +55,7 @@ def with_tree(out_text: str, marker: dict):
 	td = tempfile.mkdtemp()
 	os.makedirs(os.path.join(td, "experiments", "x_markers"))
 	os.makedirs(os.path.join(td, "logs", "controller", "x"))
-	json.dump(marker, open(os.path.join(td, "experiments", "x_markers", "T.json"), "w"))
+	ry.dump(marker, os.path.join(td, "experiments", "x_markers", "T.yaml"))
 	open(os.path.join(td, "logs", "controller", "x", "T.out"), "w").write(out_text)
 	return td
 

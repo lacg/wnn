@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import contextlib
 import io
-import json
+import _dump_protocol as P  # tests/: the child->parent dump line (WNN-12)
 import os
 import shlex
 import subprocess
@@ -118,7 +118,7 @@ def _dump_in(pythonpath: str, mode: str) -> dict:
 	r = subprocess.run([sys.executable, os.path.abspath(__file__), mode], env=env, capture_output=True, text=True, cwd="/tmp")
 	if r.returncode != 0:
 		raise RuntimeError(f"{mode} @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def _here() -> str:
@@ -287,7 +287,7 @@ if __name__ == "__main__":
 	if len(sys.argv) >= 2 and sys.argv[1].startswith("--dump"):
 		with contextlib.redirect_stdout(io.StringIO()):
 			d = dump_score() if sys.argv[1] == "--dump-score" else dump_resolve(sys.argv[1] == "--dump-on")
-		print(json.dumps(d))
+		print(P.encode(d))
 		sys.exit(0)
 	test_accz_cuts_match_spec()
 	test_accz_check_source()

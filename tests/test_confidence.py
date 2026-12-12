@@ -13,11 +13,10 @@ Outputs:
 Usage:
 	python tests/test_confidence.py
 	python tests/test_confidence.py --model-path checkpoints/ramlm.pt
-	python tests/test_confidence.py --output experiments/confidence_results.json
+	python tests/test_confidence.py --output experiments/confidence_results.yaml
 """
 
 import argparse
-import json
 import sys
 import time
 from pathlib import Path
@@ -25,6 +24,7 @@ from pathlib import Path
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src" / "wnn"))
 
+from wnn.io import research_yaml as ry
 from wnn.ram.core import AccelerationMode
 from wnn.ram.core.models import RAMLM
 from wnn.ram.strategies.confidence import ConfidenceAnalyzer
@@ -74,7 +74,7 @@ def create_default_model(train_tokens: list[int]) -> RAMLM:
 def main():
 	parser = argparse.ArgumentParser(description="WS0: Confidence analysis for RAM LM")
 	parser.add_argument("--model-path", type=str, help="Path to saved RAMLM model")
-	parser.add_argument("--output", type=str, default="experiments/confidence_results.json",
+	parser.add_argument("--output", type=str, default="experiments/confidence_results.yaml",
 						help="Output JSON path")
 	parser.add_argument("--batch-size", type=int, default=5000)
 	args = parser.parse_args()
@@ -227,8 +227,7 @@ def main():
 
 	output = make_serializable(output)
 
-	with open(output_path, "w") as f:
-		json.dump(output, f, indent=2)
+	ry.dump(output, output_path)
 	print(f"\nResults saved to {output_path}")
 
 	print("\n" + "=" * 60)

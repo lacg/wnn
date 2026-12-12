@@ -1,7 +1,7 @@
 """IDS-70 (20/11/2026): ids_cut_method — supervised thermometer cut points fitted on TRAIN only.
 
 quantile (default) must stay byte-identical; info_gain_mc / xgb_splits must reproduce the IDS-63
-pre-check (logs/ids/encoding_B/cuts_E.json, cuts_B.json) and never read val/test rows.
+pre-check (logs/ids/encoding_B/cuts_E.yaml, cuts_B.yaml) and never read val/test rows.
 The real-data tests (UNSW random_3way, flow 7585's params) run with WNN_IDS70_REAL=1; their expected
 sha256 values were produced by the main-line encoder (origin 7fd1a425) and by the pre-check's
 /tmp/encB/{T64,E,B}.npz, which matched each other byte-for-byte.
@@ -20,6 +20,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from wnn.io import research_yaml as ry  # noqa: E402
 from wnn.ids.dataset import encode_features  # noqa: E402
 from wnn.representations.category_rank_map import CategoryRankMap  # noqa: E402
 from wnn.representations.thermometer import ThermometerEncoder  # noqa: E402
@@ -287,14 +288,14 @@ EXPECTED = {
 		"val": "142deb0dcffb51fd3d271b81147e80ccd0c6d88b659623401ec8ecba8ae1738d",
 		"test": "366daadbeb41954d82574b88b0dd6520503638b25433ede3839d73a5f03ae26e"}),
 }
-PRECHECK_CUTS = {"info_gain_mc": "cuts_E.json", "xgb_splits": "cuts_B.json"}
-MDL_PRECHECK = Path("/Users/lacg/wnn/logs/ids/encoding_mdl/cuts_MDL.json")
+PRECHECK_CUTS = {"info_gain_mc": "cuts_E.yaml", "xgb_splits": "cuts_B.yaml"}
+MDL_PRECHECK = Path("/Users/lacg/wnn/logs/ids/encoding_mdl/cuts_MDL.yaml")
 
 
 def _flow_7585_dataset(method: str):
 	from wnn.ram.experiments.IdsEvaluatorFactory import IdsEvaluatorFactory
 	from wnn.ram.experiments.IdsEvaluatorSettings import IdsEvaluatorSettings
-	params = json.loads(sqlite3.connect(DB, uri=True).execute(
+	params = json.loads(sqlite3.connect(DB, uri=True).execute(  # WNN-12 phase 2
 		"select config_json from flows where id=7585").fetchone()[0])["params"]
 	return IdsEvaluatorFactory(log=print).load(IdsEvaluatorSettings.from_params(dict(params, ids_cut_method=method)))
 
@@ -309,7 +310,7 @@ def test_real_unsw_random_3way_matches_mainline_and_precheck(method):
 		packed = np.ascontiguousarray(getattr(ds, f"X_{part}").as_packed_uint8())
 		assert hashlib.sha256(packed.tobytes()).hexdigest() == digest, f"{method} {part}"
 	if method in PRECHECK_CUTS:
-		ref = json.loads((PRECHECK / PRECHECK_CUTS[method]).read_text())
+		ref = ry.load(PRECHECK / PRECHECK_CUTS[method])
 		for feature, cuts in ref.items():
 			assert np.array_equal(ds.encoder.thresholds_[feature], np.array(cuts)), feature
 
@@ -318,7 +319,7 @@ def test_real_unsw_random_3way_matches_mainline_and_precheck(method):
 def test_real_unsw_random_3way_mdl_reproduces_the_ids72_precheck():
 	"""IDS-72: the fitter reproduces the offline pre-check's MDL cuts (1170 bits) on flow 7585's data."""
 	ds = _flow_7585_dataset("info_gain_mdl")
-	ref = json.loads(MDL_PRECHECK.read_text())
+	ref = ry.load(MDL_PRECHECK)
 	assert sum(len(v) for v in ref.values()) == 1170
 	for feature, cuts in ref.items():
 		assert np.allclose(ds.encoder.thresholds_[feature], np.array(cuts)), feature

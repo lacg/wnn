@@ -24,7 +24,7 @@ Run (ABI-48 wheel first on the path; base = the pre-change tree + the ABI-47 whe
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # noqa: E402  tests/: the child->parent dump line (WNN-12)
 import math
 import os
 import subprocess
@@ -126,11 +126,11 @@ def dump_pin(extra: list) -> dict:
 
 def _run(mode: str, extra: list, pythonpath: str) -> dict:
 	env = dict(os.environ, PYTHONPATH=pythonpath)
-	r = subprocess.run([PY, os.path.abspath(__file__), "--dump", mode, json.dumps(extra)], env=env,
+	r = subprocess.run([PY, os.path.abspath(__file__), "--dump", mode, P.encode(extra)], env=env,
 	                   capture_output=True, text=True, cwd=HERE)
 	if r.returncode != 0:
 		raise RuntimeError(f"{mode} {extra} @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def test_flags_off_pin():
@@ -270,10 +270,10 @@ def _select(pg, mode: str):
 if __name__ == "__main__":
 	if len(sys.argv) >= 3 and sys.argv[1] == "--dump":
 		import contextlib, io
-		fn = {"pin": lambda: dump_pin(json.loads(sys.argv[3])), "scope": dump_scope, "sink": dump_sink}
+		fn = {"pin": lambda: dump_pin(P.decode(sys.argv[3])), "scope": dump_scope, "sink": dump_sink}
 		with contextlib.redirect_stdout(io.StringIO()):
 			d = fn[sys.argv[2]]()
-		print(json.dumps(d))
+		print(P.encode(d))
 	else:
 		test_average_ranks_and_rank_sum()
 		test_tail_count_rows()

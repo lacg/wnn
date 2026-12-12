@@ -11,11 +11,10 @@ Usage:
 	python tests/test_hybrid_lm.py
 	python tests/test_hybrid_lm.py --transformer tiny --epochs 3
 	python tests/test_hybrid_lm.py --transformer distilgpt2
-	python tests/test_hybrid_lm.py --output experiments/hybrid_results.json
+	python tests/test_hybrid_lm.py --output experiments/hybrid_results.yaml
 """
 
 import argparse
-import json
 import sys
 import time
 from collections import Counter
@@ -23,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src" / "wnn"))
 
+from wnn.io import research_yaml as ry
 from wnn.ram.core import AccelerationMode
 from wnn.ram.core.models import RAMLM
 from wnn.ram.strategies.confidence import ConfidenceAnalyzer
@@ -93,7 +93,7 @@ def main():
 	parser = argparse.ArgumentParser(description="WS2: Hybrid experiment")
 	parser.add_argument("--transformer", choices=["distilgpt2", "tiny"], default="tiny")
 	parser.add_argument("--epochs", type=int, default=3, help="TinyTransformer training epochs")
-	parser.add_argument("--output", type=str, default="experiments/hybrid_results.json")
+	parser.add_argument("--output", type=str, default="experiments/hybrid_results.yaml")
 	parser.add_argument("--batch-size", type=int, default=50)
 	parser.add_argument("--model-path", type=str, help="Path to saved RAMLM")
 	args = parser.parse_args()
@@ -223,8 +223,7 @@ def main():
 		"results": all_results,
 	}
 
-	with open(output_path, "w") as f:
-		json.dump(output, f, indent=2, default=str)
+	ry.dump(output, output_path)
 	print(f"\nResults saved to {output_path}")
 
 

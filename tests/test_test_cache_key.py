@@ -7,13 +7,13 @@ flow 5929). These tests pin the new key's contents; the shared fixture
 tests/fixtures/test_cache_keys.json is ALSO replayed by the dashboard's
 Rust tests (dashboard/src/db/test_summaries.rs), so both sides agree byte-for-byte.
 """
-import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from wnn.io import research_yaml as ry
 from wnn.ram.experiments.dashboard_client import DashboardClient
 from wnn.ram.experiments.experiment import Experiment, ExperimentConfig, ExperimentType
 from wnn.ram.experiments.ids_param_resolution import oi_env_enabled, resolve_memory_mode
@@ -21,7 +21,7 @@ from wnn.ram.experiments.params import KNOWN_PARAMS
 from wnn.ram.experiments.test_cache_key import build_test_cache_key
 from wnn.ram.experiments.test_cache_scope import TestCacheScope
 
-FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "test_cache_keys.json").read_text())
+FIXTURE = ry.load(ROOT / "tests" / "fixtures" / "test_cache_keys.json")  # WNN-12 phase 2: dashboard include_str! keeps this fixture JSON
 CASES = {c["name"]: c for c in FIXTURE["cases"]}
 BASE = dict(CASES["quad_default"]["params"])
 

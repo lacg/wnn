@@ -43,7 +43,8 @@ def _bare_worker(current_flow_id=None):
 
 # ---------------------------------------------------------------- IDS: nothing changed
 IDS_PROBE = textwrap.dedent("""
-	import json, signal, sys
+	import signal, sys
+	from wnn.io.research_yaml import dumps_line
 	from wnn.ram.experiments.worker import FlowWorker
 	import ram_accelerator
 	w = FlowWorker.__new__(FlowWorker)
@@ -51,7 +52,7 @@ IDS_PROBE = textwrap.dedent("""
 	w.logs = []; w._log = w.logs.append
 	ram_accelerator.reset_cancel_flag()
 	w._handle_signal(signal.SIGTERM, None)
-	print(json.dumps(dict(
+	print(dumps_line(dict(
 		controller_loaded=any(m in sys.modules for m in
 		                      ("wnn.control._accel", "ram_controller", "wnn.control.cancel_state")),
 		worker_flag=bool(ram_accelerator.is_cancelled()),
@@ -65,12 +66,12 @@ def test_ids_process_handler_is_unchanged_and_never_loads_the_controller(cur, wa
 	"""A FRESH interpreter, like an IDS flow subprocess / the scheduler: the handler
 	sets the worker flag and the same stop flags as before, and the controller
 	wheel is never imported into it."""
-	import json
+	from wnn.io import research_yaml as ry
 	env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
 	r = subprocess.run([sys.executable, "-c", IDS_PROBE.format(cur=cur)],
 	                   capture_output=True, text=True, env=env, timeout=120)
 	assert r.returncode == 0, r.stderr[-2000:]
-	got = json.loads(r.stdout.strip().splitlines()[-1])
+	got = ry.loads(r.stdout.strip().splitlines()[-1])
 	assert got["controller_loaded"] is False, "the signal handler pulled the controller into an IDS process"
 	assert got["worker_flag"] is True
 	assert (got["running"], got["stop_current"]) == (want_running, want_stop)

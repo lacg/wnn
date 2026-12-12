@@ -17,7 +17,7 @@ Run: PYTHONPATH=/tmp/ctrl48_site:src python tests/controller_ctrl48_abi44_pin.py
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # tests/: the child->parent dump line (WNN-12)
 import os
 import subprocess
 import sys
@@ -86,7 +86,7 @@ def _run(variant: str, pythonpath: str) -> dict:
 	                   cwd=os.path.dirname(os.path.abspath(__file__)))
 	if r.returncode != 0:
 		raise RuntimeError(f"{variant} @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def test_flags_off_is_abi44():
@@ -106,7 +106,7 @@ if __name__ == "__main__":
 		import contextlib, io
 		with contextlib.redirect_stdout(io.StringIO()):
 			d = dump(sys.argv[2])
-		print(json.dumps(d))
+		print(P.encode(d))
 	else:
 		test_flags_off_is_abi44()
 		print("\nABI-45 flags-off pin vs ABI 44 passed.")

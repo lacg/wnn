@@ -11,7 +11,6 @@ Key question: Does masking change which bit configuration is best?
 """
 
 import argparse
-import json
 import sys
 import time
 from collections import Counter
@@ -23,6 +22,7 @@ import torch
 from torch.nn.functional import softmax
 
 import ram_accelerator
+from wnn.io import research_yaml as ry
 from wnn.ram.core.models import RAMLM
 
 
@@ -142,16 +142,15 @@ def evaluate_all_modes(
 
 def main():
 	parser = argparse.ArgumentParser(description="Masked vs Unmasked evaluation")
-	parser.add_argument("--input", type=str, default="experiments/tier_bits_grid_fast.json")
-	parser.add_argument("--output", type=str, default="experiments/masked_eval_results.json")
+	parser.add_argument("--input", type=str, default="experiments/tier_bits_grid_fast.yaml")
+	parser.add_argument("--output", type=str, default="experiments/masked_eval_results.yaml")
 	parser.add_argument("--top-n", type=int, default=15)
 	parser.add_argument("--train-fraction", type=float, default=0.25)
 	parser.add_argument("--top-k", type=int, default=200)
 	parser.add_argument("--val-tokens", type=int, default=50000)
 	args = parser.parse_args()
 
-	with open(args.input) as f:
-		sweep_data = json.load(f)
+	sweep_data = ry.load(args.input)
 
 	results = sweep_data["results"]
 	by_ce = sorted(results, key=lambda x: x["avg_ce"])
@@ -223,13 +222,12 @@ def main():
 
 		output_path = Path(args.output)
 		output_path.parent.mkdir(parents=True, exist_ok=True)
-		with open(output_path, "w") as f:
-			json.dump({
-				"experiment": "masked_vs_unmasked_eval",
-				"configs_completed": len(all_results),
-				"configs_total": len(configs),
-				"results": all_results,
-			}, f, indent=2)
+		ry.dump({
+			"experiment": "masked_vs_unmasked_eval",
+			"configs_completed": len(all_results),
+			"configs_total": len(configs),
+			"results": all_results,
+		}, output_path)
 
 	# Final summaries
 	print(f"\n{'='*80}")

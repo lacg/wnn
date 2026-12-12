@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import contextlib
 import io
-import json
+import _dump_protocol as P  # tests/: the child->parent dump line (WNN-12)
 import os
 import shlex
 import subprocess
@@ -127,7 +127,7 @@ def _dump_in(pythonpath: str, *mode: str) -> dict:
 	r = subprocess.run([sys.executable, os.path.abspath(__file__), *mode], env=env, capture_output=True, text=True, cwd="/tmp")
 	if r.returncode != 0:
 		raise RuntimeError(f"{mode} @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def _src() -> str:
@@ -237,7 +237,7 @@ def _geometry(layout: str):
 
 def _tables(quanta: str, corr: str, geo):
 	from wnn.control.feature_quanta import build_tables
-	return build_tables(f"{os.path.dirname(_src())}/experiments/controller/wnn11/{quanta}.json", corr, geo, set(), None, 4)
+	return build_tables(f"{os.path.dirname(_src())}/experiments/controller/wnn11/{quanta}.yaml", corr, geo, set(), None, 4)
 
 
 def test_fsn_tables_v2():
@@ -405,7 +405,7 @@ if __name__ == "__main__":
 	if len(sys.argv) >= 3 and sys.argv[1].startswith("--dump"):
 		with contextlib.redirect_stdout(io.StringIO()):
 			d = dump_score(sys.argv[2]) if sys.argv[1] == "--dump-score" else dump_resolve(sys.argv[2])
-		print(json.dumps(d))
+		print(P.encode(d))
 		sys.exit(0)
 	test_thrust_err_ladder()
 	test_layout_family_zero_ref()

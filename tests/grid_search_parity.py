@@ -10,7 +10,7 @@ population, best genome, and OptimizerResult scalars.
 How it works (golden-capture): a deterministic fake batch-evaluator + a fixed seed
 make `GridSearchStrategy.optimize()` fully reproducible (see the two determinism
 notes below). The first run writes a fingerprint golden to
-`tests/fixtures/grid_parity_golden.json`; every later run re-fingerprints and
+`tests/fixtures/grid_parity_golden.yaml`; every later run re-fingerprints and
 asserts equality. Capture the golden on the PRE-refactor code, commit it, then the
 post-refactor run must match.
 
@@ -23,12 +23,11 @@ Determinism requirements (both encoded here):
 
 Run:  WNN_GRID_SEARCH_PARALLEL=1 python tests/grid_search_parity.py
 Recapture (only when the grid algorithm INTENTIONALLY changes):
-      rm tests/fixtures/grid_parity_golden.json && python tests/grid_search_parity.py
+      rm tests/fixtures/grid_parity_golden.yaml && python tests/grid_search_parity.py
 """
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 import zlib
@@ -39,11 +38,12 @@ os.environ.setdefault("WNN_GRID_SEARCH_PARALLEL", "1")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src" / "wnn"))
 
+from wnn.io import research_yaml as ry
 from wnn.ram.fitness import FitnessCalculatorType
 from wnn.ram.metrics import IDSMetrics, Metrics
 from wnn.ram.strategies.connectivity.grid_search import GridSearchConfig, GridSearchStrategy
 
-_GOLDEN = Path(__file__).resolve().parent / "fixtures" / "grid_parity_golden.json"
+_GOLDEN = Path(__file__).resolve().parent / "fixtures" / "grid_parity_golden.yaml"
 
 
 class _FakeBatchEvaluator:
@@ -131,15 +131,15 @@ def _run_grid() -> dict:
 
 def main() -> int:
 	fp = _run_grid()
-	if not _GOLDEN.exists():
+	if not ry.exists(_GOLDEN):
 		_GOLDEN.parent.mkdir(parents=True, exist_ok=True)
-		_GOLDEN.write_text(json.dumps(fp, indent=2, sort_keys=True))
+		ry.dump(fp, _GOLDEN, sort_keys=True)
 		print(f"[grid-parity] GOLDEN CAPTURED → {_GOLDEN}")
 		print(f"[grid-parity]   seed pop = {fp['scalars']['pop_size']} genomes, "
 		      f"final_fitness={fp['scalars']['final_fitness']}")
 		print("[grid-parity]   (re-run after the refactor to check parity)")
 		return 0
-	golden = json.loads(_GOLDEN.read_text())
+	golden = ry.load(_GOLDEN)
 	if fp == golden:
 		print(f"[grid-parity] ✅ PARITY OK — {fp['scalars']['pop_size']} seed genomes "
 		      f"+ metrics + best + scalars byte-identical to golden.")

@@ -14,12 +14,11 @@ Configs ordered from center (12,10,8) outward so best results come first.
 
 Usage:
 	python tests/test_tier_bits_grid.py
-	python tests/test_tier_bits_grid.py --output experiments/tier_bits_grid.json
+	python tests/test_tier_bits_grid.py --output experiments/tier_bits_grid.yaml
 	python tests/test_tier_bits_grid.py --runs 3  # fewer runs for faster sweep
 """
 
 import argparse
-import json
 import statistics
 import sys
 import time
@@ -28,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src" / "wnn"))
 
+from wnn.io import research_yaml as ry
 from wnn.ram.core.models import RAMLM
 
 
@@ -105,9 +105,8 @@ def run_single(
 
 def load_existing_results(output_path: Path) -> dict:
 	"""Load previously completed results for resume support."""
-	if output_path.exists():
-		with open(output_path) as f:
-			data = json.load(f)
+	if ry.exists(output_path):
+		data = ry.load(output_path)
 		completed = {r["name"]: r for r in data.get("results", [])}
 		print(f"Resuming: {len(completed)} configs already completed")
 		return completed
@@ -116,7 +115,7 @@ def load_existing_results(output_path: Path) -> dict:
 
 def main():
 	parser = argparse.ArgumentParser(description="Full tier bits grid sweep")
-	parser.add_argument("--output", type=str, default="experiments/tier_bits_grid.json")
+	parser.add_argument("--output", type=str, default="experiments/tier_bits_grid.yaml")
 	parser.add_argument("--runs", type=int, default=5, help="Runs per config for averaging")
 	parser.add_argument("--fast", action="store_true",
 		help="Fast mode: 25%% train data, 200 negatives, 50K val tokens (~5x faster)")
@@ -244,15 +243,14 @@ def main():
 		print(f"  AVG: CE={avg_ce:.4f} +/-{std_ce:.4f}  Acc={avg_acc:.2%} +/-{std_acc:.2%}")
 
 		# Save after each config (resume-safe)
-		with open(output_path, "w") as f:
-			json.dump({
-				"experiment": "tier_bits_grid",
-				"bit_values": bit_values,
-				"num_runs_per_config": args.runs,
-				"configs_completed": len(all_results),
-				"configs_total": total_configs,
-				"results": all_results,
-			}, f, indent=2)
+		ry.dump({
+			"experiment": "tier_bits_grid",
+			"bit_values": bit_values,
+			"num_runs_per_config": args.runs,
+			"configs_completed": len(all_results),
+			"configs_total": total_configs,
+			"results": all_results,
+		}, output_path)
 
 	# Final summary
 	total_time = time.time() - sweep_start

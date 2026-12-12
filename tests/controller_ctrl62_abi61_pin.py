@@ -14,7 +14,7 @@ Run: CTRL62_BASE_PYTHONPATH=/tmp/ctrl61_site:/tmp/ctrl61_wt/src \\
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # tests/: the child->parent dump line (WNN-12)
 import os
 import subprocess
 import sys
@@ -32,7 +32,7 @@ def _run(variant: str, pythonpath: str) -> dict:
 	                   capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(__file__)))
 	if r.returncode != 0:
 		raise RuntimeError(f"{variant} @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def test_flags_off_is_abi61():
@@ -56,7 +56,7 @@ if __name__ == "__main__":
 		pin.VARIANTS.update(VARIANTS)
 		with contextlib.redirect_stdout(io.StringIO()):
 			d = pin.dump(sys.argv[2])
-		print(json.dumps(d))
+		print(P.encode(d))
 		sys.exit(0)
 	test_flags_off_is_abi61()
 	print("\nABI-62 flags-off pin vs ABI 61 passed.")

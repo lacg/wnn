@@ -11,11 +11,11 @@
 Run: PYTHONPATH=src python -m pytest tests/test_ids_graft_e2e.py -q
 """
 
-import gzip
 import json
 
 import numpy as np
 import pytest
+from wnn.io import research_yaml as ry
 
 ram_accelerator = pytest.importorskip("ram_accelerator")
 if getattr(ram_accelerator, "ABI_VERSION", 0) < 33:
@@ -125,7 +125,7 @@ def test_search_is_deterministic_and_label_preserving(ds, evs, tmp_path):
 	assert set(a.provenance["pools_all"]) == {"S", "T"}
 	# resume: a finished source loads its partial file, same winner, no re-search
 	c = _strategy(opt, s, tmp_path).graft_sources(_sources(ds, opt))
-	files = sorted(p.name for p in tmp_path.glob("graft_src_*.json"))
+	files = [p.name for p in ry.glob(tmp_path, "graft_src_*.yaml")]
 	assert len(files) == 2
 	d = _strategy(opt, s, tmp_path).graft_sources(_sources(ds, opt))
 	assert c.provenance["sources"] == d.provenance["sources"] == a.provenance["sources"]
@@ -314,9 +314,8 @@ def _source_checkpoint(tmp_path, name, pop, metrics):
 		final_threshold=None, elapsed_seconds=1.0)
 	d = tmp_path / flow_dir_name(name) / "exp_01"
 	d.mkdir(parents=True)
-	with gzip.open(d / "ga_neurons.json.gz", "wt", encoding="utf-8") as f:
-		json.dump({"phase_result": res.to_phase_result().serialize(), "_metadata": {},
-			"population_metrics": [m.to_dict() for m in metrics]}, f)
+	ry.dump({"phase_result": res.to_phase_result().serialize(), "_metadata": {},
+		"population_metrics": [m.to_dict() for m in metrics]}, d / "ga_neurons.yaml.gz")
 
 
 def _source_flow(ds, opt, tmp_path, params):
@@ -386,7 +385,7 @@ def test_graft_experiment_from_a_completed_source(ds, evs, tmp_path):
 	assert {(p, t) for p in ("init", "final") for t in types} <= set(rows)
 	for t in types:
 		assert rows[("init", t)]["genome_hash"] == src.paired_hashes[t], "init = the source's GA rows"
-		modes = json.loads(rows[("final", t)]["threshold_metadata"])
+		modes = json.loads(rows[("final", t)]["threshold_metadata"])  # WNN-12 phase 2
 		assert len(modes.get("modes", modes)) >= 7
 		chosen = res.graft_provenance["sources"][t]
 		if chosen["label"] == "base":
@@ -394,7 +393,7 @@ def test_graft_experiment_from_a_completed_source(ds, evs, tmp_path):
 		else:
 			assert rows[("final", t)]["genome_hash"] == chosen["refit_hash"]
 	assert res.strategy_type == "GRAFT" and res.final_population
-	assert (tmp_path / "exp_00").glob("*.json.gz")
+	assert (tmp_path / "exp_00").glob("*.yaml.gz")
 
 
 def test_a_pairing_mismatch_refuses_before_any_test_row(ds, evs, tmp_path):

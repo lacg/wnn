@@ -8,7 +8,6 @@ worker receptive_fields_genesis_tests.rs) cover the GA/TS/genesis operators;
 these cover the family maps, the encoded-bit map (dedupe on/off), the param
 plumbing and the Python creators.
 """
-import json
 import random
 import sys
 from pathlib import Path
@@ -24,6 +23,7 @@ ram_accelerator = pytest.importorskip("ram_accelerator")
 if getattr(ram_accelerator, "ABI_VERSION", 0) < 27:
 	pytest.skip("worker wheel predates ids_receptive_fields (ABI < 27)", allow_module_level=True)
 
+from wnn.io import research_yaml as ry  # noqa: E402
 from wnn.ids.feature_families import FAMILY_MAP_VERSION, bit_families, family_file, load_family_map  # noqa: E402
 from wnn.ram.strategies.connectivity.receptive_fields import ReceptiveFields, project_if_on  # noqa: E402
 from wnn.representations.thermometer import ThermometerEncoder  # noqa: E402
@@ -41,7 +41,7 @@ def _every_list(dataset: str) -> list:
 		"cicids2017": ["cicids2017_random_3way"], "ciciot2023": ["ciciot2023_neto_subsample_random_3way"]}[dataset]
 	legacy = {"unsw-nb15": [unsw], "cicids2017": [cicids2017.TOP20_RF_FEATURES],
 		"ciciot2023": [ciciot2023.TOP20_RF_FEATURES, ciciot2023.TOP20_MI_8B_FEATURES, ciciot2023.TOP20_MI_96B_FEATURES]}[dataset]
-	ranked = [[r["feature"] for r in json.loads((RANKINGS / f"{f}.json").read_text())["ranking"]] for f in files]
+	ranked = [[r["feature"] for r in ry.load(RANKINGS / f"{f}.yaml")["ranking"]] for f in files]
 	return [f for lst in legacy + ranked for f in lst]
 
 
@@ -51,7 +51,7 @@ def test_every_listed_feature_maps_to_exactly_one_family(dataset):
 	missing = sorted(set(_every_list(dataset)) - set(owner))
 	assert not missing, f"{dataset}: no family for {missing}"
 	assert len(families) >= 5
-	raw = json.loads(family_file(dataset).read_text())
+	raw = ry.load(family_file(dataset))
 	assert raw["version"] == "v2" and FAMILY_MAP_VERSION == "families_v2"
 	assert all(spec["why"] for spec in raw["families"].values()), "every family documents its mechanism"
 
@@ -59,7 +59,7 @@ def test_every_listed_feature_maps_to_exactly_one_family(dataset):
 def test_a_feature_in_two_families_is_refused(tmp_path, monkeypatch):
 	import wnn.ids.feature_families as ff
 	bad = {"families": {"a": {"why": "x", "features": ["f"]}, "b": {"why": "y", "features": ["f"]}}}
-	(tmp_path / "unsw-nb15.json").write_text(json.dumps(bad))
+	ry.dump(bad, tmp_path / "unsw-nb15.yaml")
 	monkeypatch.setattr(ff, "_DIR", tmp_path)
 	with pytest.raises(ValueError, match="in both"):
 		ff.load_family_map("unsw-nb15")
@@ -218,7 +218,7 @@ def test_factory_builds_rf_from_the_dataset_and_logs_provenance():
 	on = IdsEvaluatorSettings.from_params({"ids_dataset": "unsw-nb15", "ids_receptive_fields": "family", "ids_rf_cross": 0.25})
 	rf = factory.receptive_fields(_Dataset(enc, enc.total_bits), on)
 	assert rf.cross == 0.25 and rf.total_input_bits == enc.total_bits
-	assert logs and "[RF]" in logs[0] and FAMILY_MAP_VERSION in logs[0] and "unsw-nb15.json" in logs[0]
+	assert logs and "[RF]" in logs[0] and FAMILY_MAP_VERSION in logs[0] and "unsw-nb15.yaml" in logs[0]
 
 
 # ---------------------------------------------------------------- creators
@@ -351,7 +351,7 @@ def test_merge_declarations_are_validated(tmp_path, monkeypatch):
 	import wnn.ids.feature_families as ff
 	monkeypatch.setattr(ff, "_DIR", tmp_path)
 	def write(families):
-		(tmp_path / "unsw-nb15.json").write_text(json.dumps({"families": families}))
+		ry.dump({"families": families}, tmp_path / "unsw-nb15.yaml")
 	write({"a": {"why": "x", "merge_into": "nope", "features": ["f"]}})
 	with pytest.raises(ValueError, match="not another family"):
 		ff.merge_targets("unsw-nb15")

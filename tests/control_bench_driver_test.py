@@ -8,7 +8,6 @@
   5. the lineage verdict: missing / failed / moved / passing.
 Run: python tests/control_bench_driver_test.py   (or pytest)
 """
-import json
 import sys
 import tempfile
 from pathlib import Path
@@ -16,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from wnn.io import research_yaml as ry  # noqa: E402
 from wnn.control_bench.experiment import arm_argv as AA  # noqa: E402
 from wnn.control_bench.experiment import lineage_gate as LG  # noqa: E402
 from wnn.control_bench.experiment import scoring_plan as SP  # noqa: E402
@@ -150,9 +150,9 @@ def test_lineage_verdict():
 			assert "no lineage gate verdict" in LG.verdict(P, s, "sha1")
 			g = LG.gate_path(P, s)
 			g.parent.mkdir(parents=True)
-			g.write_text(json.dumps(dict(passed=False)))
+			ry.dump(dict(passed=False), g)
 			assert "FAILED" in LG.verdict(P, s, "sha1")
-			g.write_text(json.dumps(dict(passed=True, so_sha="sha1", tree="tree1")))
+			ry.dump(dict(passed=True, so_sha="sha1", tree="tree1"), g)
 			assert LG.verdict(P, s, "sha1") == "" and "moved" in LG.verdict(P, s, "sha2")
 			LG.H.control_tree = lambda repo: ("tree1", False)
 			assert "uncommitted" in LG.verdict(P, s, "sha1")
@@ -173,7 +173,7 @@ def test_train_env_keeps_the_gpu_scorer():
 	import os
 	from wnn.control_bench.experiment.driver import ExperimentDriver
 	with tempfile.TemporaryDirectory() as td:
-		os.environ["WNN_CTRL_REGISTRY"] = str(Path(td) / "runs.jsonl")
+		os.environ["WNN_CTRL_REGISTRY"] = str(Path(td) / "runs.yaml")
 		os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"   # even an inherited CPU setting must not reach training
 		try:
 			d = ExperimentDriver(load(str(ROOT / "experiments" / "controller" / "ctrl109.toml")), dry=True)
