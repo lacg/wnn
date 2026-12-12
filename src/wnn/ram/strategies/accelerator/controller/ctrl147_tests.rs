@@ -1,9 +1,7 @@
 //! CTRL-147 (ABI 91): the teacher-free groundwork and arm R (reward_writes.rs), pure Rust.
 //!
-//!   (a) WRITE RULE, both modes: the tally's sign (A > 0 → toward the fired bit, A < 0 → toward its
-//!       negation), the integer weight, the hysteresis κ, QUAD's one-step nudge vs BINARY's overwrite;
+//!   (a) WRITE RULE and (c) TOY BANDIT: moved with the rule to ram_core::learn::tests (WNN-15 a1);
 //!   (b) ZERO ADVANTAGE ⇒ UNCHANGED MEMORY: BINARY at ε = 0 flies identical twins (A ≡ 0);
-//!   (c) TOY BANDIT (1 neuron, 1 address, reward iff it fires) converges to TRUE in QUAD and BINARY;
 //!   (d) ORDER / THREAD INVARIANCE: one iteration at 1 and 4 threads commits identical cells and
 //!       identical statistics (the tally is an integer sum);
 //!   (e) EXPLORATION DECODE: BINARY at ε = 0 is the greedy read bit for bit (same flight); QUAD's coin
@@ -21,7 +19,6 @@ use crate::reward_writes::*;
 use ram_core::neuron_memory::{BINARY, QUAD_WEIGHTED};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
-use rustc_hash::FxHashMap;
 
 const STEPS: usize = 600;
 
@@ -68,45 +65,6 @@ fn cells(c: &WnnController) -> Vec<(usize, u64, u8)>
 	v
 }
 
-/// (a) The write rule, both modes.
-#[test]
-fn ctrl147_write_rule_both_modes()
-{
-	// hysteresis: |net| < κ commits nothing
-	assert_eq!(committed_cell(2, 7, 8, QUAD_WEIGHTED), None);
-	assert_eq!(committed_cell(0, -7, 8, BINARY), None);
-	// QUAD: ONE lattice step toward sign(net), saturating
-	assert_eq!(committed_cell(2, 8, 8, QUAD_WEIGHTED), Some(3));
-	assert_eq!(committed_cell(3, 100, 8, QUAD_WEIGHTED), Some(3));
-	assert_eq!(committed_cell(2, -8, 8, QUAD_WEIGHTED), Some(1));
-	assert_eq!(committed_cell(1, -9, 8, QUAD_WEIGHTED), Some(0));
-	assert_eq!(committed_cell(0, -9, 8, QUAD_WEIGHTED), Some(0));
-	// BINARY: the 1-bit OVERWRITE to sign(net)
-	assert_eq!(committed_cell(0, 8, 8, BINARY), Some(ram_core::neuron_memory::TRUE_U8));
-	assert_eq!(committed_cell(ram_core::neuron_memory::TRUE_U8, -8, 8, BINARY), Some(ram_core::neuron_memory::FALSE_U8));
-	// weights: round(w_scale·|A|), clamped to w_max
-	assert_eq!(vote_weight(0.1, 4.0, 8), 0);
-	assert_eq!(vote_weight(-1.0, 4.0, 8), 4);
-	assert_eq!(vote_weight(9.0, 4.0, 8), 8);
-	// the tally's sign: A > 0 reinforces the fired bit, A < 0 its negation
-	let p = params(0, 0.25, 1);
-	let tr = Trace { addrs: vec![7, 9, 7, 9], fired: vec![true, false, true, false], rewards: vec![0.0, 0.0] };
-	let mut t: FxHashMap<(u32, u64), i64> = FxHashMap::default();
-	tally_trace(&mut t, &tr, &[1.0, -1.0], 1.0, &p, 2);
-	// decision 0 (A = +1): n0@7 fired → +4, n1@9 not fired → −4; decision 1 (A = −1): n0@7 fired → −4,
-	// n1@9 not fired → +4. Net 0 on both: opposite evidence cancels exactly.
-	assert_eq!(t[&(0, 7)], 0);
-	assert_eq!(t[&(1, 9)], 0);
-	let mut t2: FxHashMap<(u32, u64), i64> = FxHashMap::default();
-	tally_trace(&mut t2, &tr, &[2.0, 2.0], 1.0, &p, 2);
-	assert_eq!((t2[&(0, 7)], t2[&(1, 9)]), (16, -16), "A > 0 twice: toward fired (+8 +8) / not fired (−8 −8)");
-	// returns and twin advantages
-	let g = discounted_returns(&[1.0, 1.0, 1.0], 0.5);
-	assert_eq!(g, vec![1.75, 1.5, 1.0]);
-	let (a, b) = twin_advantages(&[3.0, 2.0, 1.0], &[1.0]);
-	assert_eq!((a, b), (vec![2.0, 2.0, 1.0], vec![-2.0]));
-}
-
 /// (b) ε = 0 on BINARY: the twins fly identically, every advantage is 0, the memory is unchanged.
 #[test]
 fn ctrl147_zero_advantage_leaves_memory_unchanged()
@@ -118,45 +76,6 @@ fn ctrl147_zero_advantage_leaves_memory_unchanged()
 	assert_eq!((st.keys, st.committed, st.changed), (0, 0, 0));
 	assert_eq!(cells(&c), before, "a zero advantage changed the memory");
 	assert!(st.mean_decisions > 0.0, "vacuous: no decision flown");
-}
-
-/// (c) The toy bandit: 1 neuron, 1 address, reward 1 iff it fires. Twins, the batch-SD
-/// normalisation, the tally and the commit rule of the trainer; both modes converge to TRUE.
-#[test]
-fn ctrl147_toy_bandit_converges_to_true()
-{
-	for (mode, start, want) in [(QUAD_WEIGHTED, ram_core::neuron_memory::EMPTY_U8, 3u8), (BINARY, ram_core::neuron_memory::FALSE_U8, ram_core::neuron_memory::TRUE_U8)]
-	{
-		let p = RwParams { kappa: 8, ..params(0, 0.25, 1) };
-		let mut cell = start;
-		let mut hit = None;
-		for it in 0..200u32
-		{
-			let fire = |k: u64| ExploreDecode { eps: 0.25, seed: 0xB4D17 ^ k }.fired(cell, mode, it, 0);
-			let (fa, fb) = (fire(1), fire(2));
-			let (ra, rb) = (fa as u8 as f32, fb as u8 as f32);
-			let (aa, ab) = twin_advantages(&discounted_returns(&[ra], 0.99), &discounted_returns(&[rb], 0.99));
-			let all = [aa[0], ab[0]];
-			let sd = ((all[0] * all[0] + all[1] * all[1]) / 2.0 - ((all[0] + all[1]) / 2.0).powi(2)).sqrt();
-			if !(sd > 0.0)
-			{
-				continue;
-			}
-			let mut t: FxHashMap<(u32, u64), i64> = FxHashMap::default();
-			tally_trace(&mut t, &Trace { addrs: vec![0], fired: vec![fa], rewards: vec![ra] }, &aa, sd, &p, 1);
-			tally_trace(&mut t, &Trace { addrs: vec![0], fired: vec![fb], rewards: vec![rb] }, &ab, sd, &p, 1);
-			if let Some(v) = committed_cell(cell, t[&(0, 0)], p.kappa, mode)
-			{
-				cell = v;
-			}
-			if cell == want && hit.is_none()
-			{
-				hit = Some(it);
-			}
-		}
-		assert_eq!(cell, want, "mode {mode}: the bandit did not converge to TRUE (cell {cell})");
-		assert!(hit.is_some_and(|h| h < 100), "mode {mode}: converged too late ({hit:?})");
-	}
 }
 
 /// (d) One iteration at 1 and at 4 threads: identical committed cells and statistics.
@@ -187,7 +106,7 @@ fn ctrl147_explore_decode_matches_greedy()
 	let cfg = crate::reward_writes::teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
 	let flight = StudentFlight { cfg: &cfg, tilt_rad: 0.1, steps: STEPS, stop_at_loss: false };
 	let (mut g, mut x) = (c.clone(), c.clone());
-	x.set_explore(Some(ExploreDecode { eps: 0.0, seed: 99 })).unwrap();
+	x.set_explore(Some(ExploreDecode::new(0.0, 99))).unwrap();
 	let og = flight.fly(&mut g, 5, FlightSink::None);
 	let ox = flight.fly(&mut x, 5, FlightSink::None);
 	assert_eq!((og.ret.to_bits(), og.decisions, og.lost), (ox.ret.to_bits(), ox.decisions, ox.lost));
@@ -197,12 +116,12 @@ fn ctrl147_explore_decode_matches_greedy()
 	let cells: Vec<u8> = (0..8).map(|_| rng.gen_range(0..4u8)).collect();
 	let greedy = crate::cell_mode::decode_motor_cells(&cells, QUAD_WEIGHTED, crate::cell_mode::DECODE_ANTAGONIST);
 	let n = 40_000u32;
-	let x = ExploreDecode { eps: 0.0, seed: 7 };
+	let x = ExploreDecode::new(0.0, 7);
 	let mean = (0..n).map(|s| x.bank_decode(&cells, 0, s, QUAD_WEIGHTED) as f64).sum::<f64>() / n as f64;
 	assert!((mean - greedy as f64).abs() < 0.01, "coin decode mean {mean} vs greedy {greedy}");
-	assert!(ExploreDecode { eps: 0.6, seed: 0 }.validate(QUAD_WEIGHTED, crate::cell_mode::DECODE_ANTAGONIST).is_err());
-	assert!(ExploreDecode { eps: 0.1, seed: 0 }.validate(QUAD_WEIGHTED, crate::cell_mode::DECODE_CUMULATIVE).is_err());
-	assert!(ExploreDecode { eps: 0.1, seed: 0 }.validate(ram_core::neuron_memory::TERNARY, crate::cell_mode::DECODE_ANTAGONIST).is_err());
+	assert!(ExploreDecode::new(0.6, 0).validate(QUAD_WEIGHTED, crate::cell_mode::DECODE_ANTAGONIST).is_err());
+	assert!(ExploreDecode::new(0.1, 0).validate(QUAD_WEIGHTED, crate::cell_mode::DECODE_CUMULATIVE).is_err());
+	assert!(ExploreDecode::new(0.1, 0).validate(ram_core::neuron_memory::TERNARY, crate::cell_mode::DECODE_ANTAGONIST).is_err());
 }
 
 /// (f) The teacher guard end to end: every teacher-free entry point, on THIS thread, builds zero
@@ -271,43 +190,11 @@ fn ctrl147_iterations_write_and_stay_finite()
 	assert!(reward_write_iteration_core(&crate::abi38_tests::ctbr_student(2, 10, 1), &rw_cfg(), &params(0, 0.25, 1)).is_err());
 }
 
-/// D8: the write cap — binds / does not bind, deterministic ranking, both modes; and 1 vs 4 threads
-/// under a binding cap commit identical cells.
+/// D8 on the controller: 1 vs 4 threads under a binding cap commit identical cells (the cap's
+/// ranking itself is pinned in ram_core::learn::tests).
 #[test]
 fn ctrl147_write_cap_binds_deterministically_both_modes()
 {
-	for (mode, cur) in [(QUAD_WEIGHTED, ram_core::neuron_memory::EMPTY_U8), (BINARY, ram_core::neuron_memory::FALSE_U8)]
-	{
-		let mut t: FxHashMap<(u32, u64), i64> = FxHashMap::default();
-		// 6 cells over κ = 8 (nets 20, -20, 30, 9, 9, 8 — every one a change from `cur` except BINARY's negatives),
-		// 194 visited below κ: 200 visited ⇒ the 1 % cap is 2.
-		for (k, net) in [((3, 1), 20i64), ((1, 2), -20), ((2, 5), 30), ((0, 9), 9), ((0, 4), 9), ((5, 5), 8)]
-		{
-			t.insert(k, net);
-		}
-		for i in 0..194u64
-		{
-			t.insert((7, 1000 + i), (i % 7) as i64 - 3);
-		}
-		assert_eq!(write_cap_cells(t.len(), 0.01), 2);
-		let read = |_: u32, _: u64| cur;
-		let (all, committed, withheld0) = commit_plan(&t, read, 8, mode, usize::MAX);
-		assert_eq!(committed, 6);
-		assert_eq!(withheld0, 0, "an unbinding cap withheld a change");
-		let (plan, _, withheld) = commit_plan(&t, read, 8, mode, 2);
-		assert_eq!(plan.len(), 2);
-		assert_eq!(withheld, all.len() - 2);
-		// largest |net| first, ties by (neuron, address): 30 @ (2,5), then 20 @ (1,2) before 20 @ (3,1)
-		let keys: Vec<(u32, u64)> = plan.iter().map(|p| (p.0, p.1)).collect();
-		let want = if mode == BINARY { vec![(2, 5), (3, 1)] } else { vec![(2, 5), (1, 2)] }; // BINARY: −20 on FALSE is no change
-		assert_eq!(keys, want, "mode {mode}");
-		// insertion order cannot move the plan
-		let mut t2: FxHashMap<(u32, u64), i64> = FxHashMap::default();
-		let mut items: Vec<_> = t.iter().map(|(k, v)| (*k, *v)).collect();
-		items.reverse();
-		t2.extend(items);
-		assert_eq!(commit_plan(&t2, read, 8, mode, 2).0, plan);
-	}
 	for mode in [QUAD_WEIGHTED, BINARY]
 	{
 		let (a, b) = (rw_student(mode, 0x14d8), rw_student(mode, 0x14d8));

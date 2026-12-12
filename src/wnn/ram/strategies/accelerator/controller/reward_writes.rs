@@ -8,7 +8,11 @@
 //! plant step, and SimpleFlight's return under THE RETURN RULE (sf_reward.rs SfEpisode). Its users:
 //!
 //!   * `reward_write_iteration` — ARM R (A_R-P, Barto & Anandan 1985, on the RAM output cells as
-//!     stochastic binary units). Fly `n_ics` initial conditions as antithetic TWINS (same IC,
+//!     stochastic binary units). WNN-15 a1: the RULE (explore read, credit, tally, κ/cap commit)
+//!     lives in `ram_core::learn` (substrate-neutral, written once); this file is its controller
+//!     ADAPTER — `StudentRewardEnv` (student_reward_env.rs: one explored StudentFlight per
+//!     episode) and `OutputCellStore` (output_cell_store.rs: the output layer as the CellStore).
+//!     What the rule does, on this substrate: fly `n_ics` initial conditions as antithetic TWINS (same IC,
 //!     reference, weather and plant draw; different exploration coins) with the exploration decode
 //!     (ExploreDecode); per decision record the output layer's addresses and fired bits and the
 //!     paid reward; returns G_t = Σ γ^k r_{t+k} (a loss of track ends the sum; truncation is not
@@ -42,74 +46,62 @@
 use crate::controller::{AttitudeSim, StepBegin, WnnController};
 use crate::dagger_train::{sim_default, validate_train_regime, RewardGatedConfigPacked};
 use crate::episode_regime::{feed_live_obs, start_student_episode, AltitudeSensing};
+use crate::output_cell_store::OutputCellStore;
 use crate::sf_reward::{SfEpisode, SfSample, SF_RESET_THRES_M};
+use crate::student_reward_env::StudentRewardEnv;
 use pyo3::prelude::*;
-use ram_core::cell_mode::CellMode;
-use ram_core::counter_rng::{draw_u64, uniform};
-use ram_core::neuron_memory::{BINARY, QUAD_WEIGHTED};
-use ram_core::vote_share::VoteShare;
+use ram_core::counter_rng::draw_u64;
+use ram_core::learn::{map_indexed, EpisodeOutcome, ExploreRead, RewardTrace, RewardWriteParams, RewardWriteStats};
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
-use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
 /// counter_rng layer of the exploration coin (the controller.rs DIST_CH_* table: 13).
 pub(crate) const DIST_CH_RW_EXPLORE: u64 = 13;
-/// counter_rng layers of the trainer's per-(iteration, pair) seeds (host-side only; any value
-/// distinct from the coin's).
-const LAYER_IC: u64 = 0x4943;
-const LAYER_COIN: u64 = 0x434e;
+/// counter_rng layer of the trainer's episode draws (the rule's per-(iteration, pair) layer; the
+/// greedy evaluation, the self-flown sampler and the recorder use index 1, 2, 3 on it).
+const LAYER_IC: u64 = RewardWriteParams::LAYER_EPISODE;
 /// The trainer's attitude target (level, yaw 0: the tracking reference is planar) — ppo_env's.
 const TARGET: [f32; 3] = [0.0; 3];
 
-/// The reward-write trainer's exploration decode (module doc).
+/// One flight's outcome (the rule's substrate-neutral episode outcome).
+pub(crate) type FlightOut = EpisodeOutcome;
+/// One iteration's statistics (the rule's).
+pub(crate) type RwStats = RewardWriteStats;
+
+/// The reward-write trainer's exploration decode (module doc): the rule's stochastic read on the
+/// controller's coin layer, plus the antagonist bank decode of the fired bits.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ExploreDecode
 {
-	pub(crate) eps: f32,
-	pub(crate) seed: u64,
+	pub(crate) read: ExploreRead,
 }
 
 impl ExploreDecode
 {
-	/// The decode's substrate: QUAD_WEIGHTED or BINARY, the antagonist topology, ε ∈ [0, 0.5].
+	/// The decode at exploration ε with coin seed `seed` (coin layer DIST_CH_RW_EXPLORE).
+	pub(crate) fn new(eps: f32, seed: u64) -> ExploreDecode
+	{
+		ExploreDecode { read: ExploreRead { eps, seed, channel: DIST_CH_RW_EXPLORE } }
+	}
+
+	/// The decode's substrate: QUAD_WEIGHTED or BINARY and ε ∈ [0, 0.5] (the rule's read), the
+	/// antagonist topology (the controller's decode).
 	pub(crate) fn validate(&self, mode: u8, decode: u8) -> Result<(), String>
 	{
-		if mode != QUAD_WEIGHTED && mode != BINARY
-		{
-			return Err(format!("explore decode: memory_mode {mode} — CTRL-147 arm R is QUAD_WEIGHTED (2) or BINARY (3)"));
-		}
+		self.read.validate(mode)?;
 		if decode != crate::cell_mode::DECODE_ANTAGONIST
 		{
 			return Err("explore decode: needs the antagonist output decode (--output-decode antagonist; BINARY forces it)".into());
 		}
-		if !(self.eps.is_finite() && (0.0..=0.5).contains(&self.eps))
-		{
-			return Err(format!("explore decode: eps {} must be in [0, 0.5]", self.eps));
-		}
 		Ok(())
-	}
-
-	#[inline]
-	fn coin(&self, step: u32, neuron: usize) -> f32
-	{
-		uniform(self.seed, step as u64, 0, DIST_CH_RW_EXPLORE, neuron as u64, 0) as f32
 	}
 
 	/// Whether output neuron `neuron` (cell value `cell`) fires at decision coin index `step`.
 	#[inline]
 	pub(crate) fn fired(&self, cell: u8, mode: u8, step: u32, neuron: usize) -> bool
 	{
-		let u = self.coin(step, neuron);
-		let cm = CellMode::of(mode);
-		if cm.is_quad_family()
-		{
-			u < crate::cell_mode::cell_weight(cell, mode).clamp(self.eps, 1.0 - self.eps)
-		}
-		else
-		{
-			cm.fire_bit(cell) ^ (u < self.eps)
-		}
+		self.read.fired(cell, mode, step, neuron)
 	}
 
 	/// One bank's raw decode from its cells (`first_neuron` = the bank's first output neuron).
@@ -134,41 +126,13 @@ pub(crate) enum FlightSink<'a>
 {
 	/// Nothing beyond the return (greedy evaluation).
 	None,
-	/// Per decision: the output addresses + fired bits (arm R's trace).
-	Trace(&'a mut Trace),
+	/// Per decision: the output addresses + fired bits and the paid reward (arm R's trace; a row =
+	/// one decision, units = the output neurons).
+	Trace(&'a mut RewardTrace),
 	/// Every physical step's feature vector (calibration regime `self`).
 	Features(&'a mut Vec<Vec<f32>>),
 	/// Visited (neuron, address) → visits (the student-driven universe).
 	Visits(&'a mut FxHashMap<(u32, u64), u32>),
-}
-
-/// One explored flight's per-decision record.
-#[derive(Default)]
-pub(crate) struct Trace
-{
-	/// decisions × num_out addresses.
-	pub(crate) addrs: Vec<u64>,
-	/// decisions × num_out fired bits.
-	pub(crate) fired: Vec<bool>,
-	/// The reward paid to each decision (a decision left unpaid by the loop's end pays 0).
-	pub(crate) rewards: Vec<f32>,
-}
-
-impl Trace
-{
-	fn decisions(&self, num_out: usize) -> usize
-	{
-		self.addrs.len() / num_out.max(1)
-	}
-}
-
-/// One flight's outcome.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct FlightOut
-{
-	pub(crate) ret: f64,
-	pub(crate) decisions: u32,
-	pub(crate) lost: bool,
 }
 
 /// One student-driven training episode (module doc). `stop_at_loss` ends the flight when the
@@ -256,8 +220,8 @@ impl StudentFlight<'_>
 		}
 		if let FlightSink::Trace(tr) = &mut sink
 		{
-			let n = tr.decisions(num_out);
-			tr.rewards.resize(n, 0.0);
+			debug_assert_eq!(tr.visits.units, num_out, "the trace's units are the output neurons");
+			tr.settle();
 		}
 		let (ret, paid) = sf.result();
 		out.ret = ret;
@@ -276,8 +240,8 @@ fn record_decision(c: &WnnController, sink: &mut FlightSink<'_>, num_out: usize)
 			let x = c.explore_ref().expect("an explored flight arms the exploration decode");
 			let mode = c.memory_mode_u8();
 			let (cells, step) = c.last_decision_cells();
-			tr.addrs.extend(c.diag_output_addresses());
-			tr.fired.extend((0..num_out).map(|n| x.fired(cells[n], mode, step, n)));
+			tr.visits.addrs.extend(c.diag_output_addresses());
+			tr.visits.fired.extend((0..num_out).map(|n| x.fired(cells[n], mode, step, n)));
 		}
 		FlightSink::Visits(v) =>
 		{
@@ -315,19 +279,8 @@ pub(crate) fn teacher_free_regime(c: &WnnController, cfg: &RewardGatedConfigPack
 	Ok(free)
 }
 
-/// Run `f(i)` for i in 0..n: sequentially on THIS thread when `threads == 1` (the teacher-call
-/// counter is per thread), else on a private pool of `threads` workers. Results in index order.
-fn map_indexed<T: Send>(threads: usize, n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Result<Vec<T>, String>
-{
-	if threads <= 1
-	{
-		return Ok((0..n).map(f).collect());
-	}
-	let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| format!("CTRL-147 thread pool: {e}"))?;
-	Ok(pool.install(|| (0..n).into_par_iter().map(f).collect()))
-}
-
-/// Arm R's parameters (one iteration).
+/// Arm R's parameters (one iteration): the rule's (`RewardWriteParams`, `n_ics` = its twin pairs)
+/// plus the flight's (episode steps, initial tilt).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RwParams
 {
@@ -348,175 +301,37 @@ pub(crate) struct RwParams
 
 impl RwParams
 {
+	/// The substrate-neutral rule parameters.
+	pub(crate) fn rule(&self) -> RewardWriteParams
+	{
+		RewardWriteParams {
+			iteration: self.iteration,
+			seed: self.seed,
+			n_pairs: self.n_ics,
+			eps: self.eps,
+			gamma: self.gamma,
+			kappa: self.kappa,
+			w_scale: self.w_scale,
+			w_max: self.w_max,
+			write_cap: self.write_cap,
+			threads: self.threads,
+		}
+	}
+
 	fn validate(&self) -> Result<(), String>
 	{
-		if self.n_ics == 0 || self.n_ics > 65_536 || self.threads == 0 || self.threads > 64
-		{
-			return Err(format!("reward writes: n_ics {} (1..=65536), threads {} (1..=64)", self.n_ics, self.threads));
-		}
-		if !(self.gamma.is_finite() && (0.0..=1.0).contains(&self.gamma))
-		{
-			return Err(format!("reward writes: gamma {} must be in [0, 1]", self.gamma));
-		}
-		if self.kappa < 1 || self.w_max == 0 || !(self.w_scale.is_finite() && self.w_scale > 0.0)
-		{
-			return Err(format!("reward writes: kappa {} >= 1, w_max {} >= 1, w_scale {} > 0", self.kappa, self.w_max, self.w_scale));
-		}
-		if !(self.write_cap.is_finite() && self.write_cap > 0.0 && self.write_cap <= 1.0)
-		{
-			return Err(format!("reward writes: write_cap {} must be in (0, 1]", self.write_cap));
-		}
+		self.rule().validate()?;
 		if !(self.tilt_rad.is_finite() && self.tilt_rad >= 0.0)
 		{
 			return Err("reward writes: tilt must be finite and >= 0".into());
 		}
 		Ok(())
 	}
-
-	/// The episode draw seed of pair `i` (both twins).
-	fn ic_seed(&self, i: usize) -> u64
-	{
-		draw_u64(self.seed, self.iteration, i as u64, LAYER_IC, 0, 0)
-	}
-
-	/// The exploration coin seed of pair `i`, twin `k`.
-	fn coin_seed(&self, i: usize, k: usize) -> u64
-	{
-		draw_u64(self.seed, self.iteration, i as u64, LAYER_COIN, k as u64, 0)
-	}
 }
 
-/// One iteration's statistics.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct RwStats
-{
-	pub(crate) mean_return: f64,
-	pub(crate) mean_decisions: f64,
-	pub(crate) lost_frac: f64,
-	pub(crate) adv_sd: f64,
-	pub(crate) keys: usize,
-	pub(crate) committed: usize,
-	pub(crate) changed: usize,
-	/// D8: changes the cap allowed / changes it withheld.
-	pub(crate) cap: usize,
-	pub(crate) capped: usize,
-}
-
-/// Discounted returns of one reward sequence (a loss already ended it).
-pub(crate) fn discounted_returns(r: &[f32], gamma: f64) -> Vec<f64>
-{
-	let mut g = vec![0.0f64; r.len()];
-	let mut acc = 0.0f64;
-	for t in (0..r.len()).rev()
-	{
-		acc = r[t] as f64 + gamma * acc;
-		g[t] = acc;
-	}
-	g
-}
-
-/// The twin advantages of one pair: A_a[t] = G_a[t] − G_b[t] (0 past the twin's end), and back.
-pub(crate) fn twin_advantages(ga: &[f64], gb: &[f64]) -> (Vec<f64>, Vec<f64>)
-{
-	let at = |g: &[f64], t: usize| g.get(t).copied().unwrap_or(0.0);
-	(
-		(0..ga.len()).map(|t| ga[t] - at(gb, t)).collect(),
-		(0..gb.len()).map(|t| gb[t] - at(ga, t)).collect(),
-	)
-}
-
-/// The integer vote weight of a normalised advantage.
-#[inline]
-pub(crate) fn vote_weight(a_norm: f64, w_scale: f64, w_max: u32) -> u32
-{
-	(w_scale * a_norm.abs()).round().clamp(0.0, w_max as f64) as u32
-}
-
-/// Tally one trace into `tally` (signed integer sums — order-independent).
-pub(crate) fn tally_trace(tally: &mut FxHashMap<(u32, u64), i64>, tr: &Trace, adv: &[f64], sd: f64, p: &RwParams, num_out: usize)
-{
-	for (t, &a) in adv.iter().enumerate()
-	{
-		let w = vote_weight(a / sd, p.w_scale, p.w_max);
-		let row = t * num_out;
-		for n in 0..num_out
-		{
-			// D8: every VISITED cell is a key (a zero-weight visit adds 0), so tally.len() = cells visited.
-			let e = tally.entry((n as u32, tr.addrs[row + n])).or_insert(0);
-			if w > 0
-			{
-				let toward = tr.fired[row + n] ^ (a < 0.0);
-				*e += VoteShare::MAJORITY.delta(toward, w) as i64;
-			}
-		}
-	}
-}
-
-/// The commit of one tallied cell (None = below the hysteresis κ, unchanged).
-#[inline]
-pub(crate) fn committed_cell(cell: u8, net: i64, kappa: i64, mode: u8) -> Option<u8>
-{
-	if net.abs() < kappa
-	{
-		return None;
-	}
-	let cm = CellMode::of(mode);
-	Some(if cm.is_quad_family() { ram_core::cell_write::quad_step(cell, net > 0) } else if net > 0 { cm.true_cell() } else { cm.false_cell() })
-}
-
-/// D8: the write cap of an iteration that visited `visited` cells — floor(cap · visited) changes.
-#[inline]
-pub(crate) fn write_cap_cells(visited: usize, cap: f64) -> usize
-{
-	(cap * visited as f64).floor() as usize
-}
-
-/// The commit plan of a tally against the current cells `read(n, addr)`: the changes to make, the
-/// cells at/above κ, and how many changes the D8 cap withheld. When the cap binds the kept changes
-/// are the largest |tally| first, ties by (neuron, address) ascending — a pure function of the
-/// tally (an integer sum), so the thread count and the pair order cannot move it.
-pub(crate) fn commit_plan(
-	tally: &FxHashMap<(u32, u64), i64>,
-	read: impl Fn(u32, u64) -> u8,
-	kappa: i64,
-	mode: u8,
-	cap: usize,
-) -> (Vec<(u32, u64, u8)>, usize, usize)
-{
-	let mut committed = 0usize;
-	let mut changes: Vec<(i64, u32, u64, u8)> = Vec::new();
-	for (&(n, addr), &net) in tally
-	{
-		let cur = read(n, addr);
-		if let Some(v) = committed_cell(cur, net, kappa, mode)
-		{
-			committed += 1;
-			if v != cur
-			{
-				changes.push((net.abs(), n, addr, v));
-			}
-		}
-	}
-	changes.sort_unstable_by(|a, b| b.0.cmp(&a.0).then((a.1, a.2).cmp(&(b.1, b.2))));
-	let withheld = changes.len().saturating_sub(cap);
-	changes.truncate(cap);
-	(changes.into_iter().map(|(_, n, a, v)| (n, a, v)).collect(), committed, withheld)
-}
-
-/// Commit the tally into `c`'s output layer under κ and the D8 cap (`write_cap` of the visited
-/// cells): (cells committed, cells changed, the cap, changes withheld).
-pub(crate) fn commit_tally(c: &WnnController, tally: &FxHashMap<(u32, u64), i64>, kappa: i64, write_cap: f64) -> (usize, usize, usize, usize)
-{
-	let cap = write_cap_cells(tally.len(), write_cap);
-	let (plan, committed, withheld) = commit_plan(tally, |n, a| c.output_cell_or_default(n as usize, a), kappa, c.memory_mode_u8(), cap);
-	for &(n, addr, v) in &plan
-	{
-		c.write_output_cell_internal(n as usize, addr, v);
-	}
-	(committed, plan.len(), cap, withheld)
-}
-
-/// Arm R, one iteration (module doc). `c` is read by the rollout clones and written at the commit.
+/// Arm R, one iteration (module doc): the controller's checks, then `ram_core::learn`'s rule over
+/// the student flights (`StudentRewardEnv`, reading the frozen `c`) committing into `c`'s output
+/// layer (`OutputCellStore`).
 pub(crate) fn reward_write_iteration_core(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams) -> Result<RwStats, String>
 {
 	p.validate()?;
@@ -524,65 +339,14 @@ pub(crate) fn reward_write_iteration_core(c: &WnnController, cfg: &RewardGatedCo
 	{
 		return Err("reward writes: v1 trains the OUTPUT layer only (sn = 0); state cells would need their own coin (design §4)".into());
 	}
-	ExploreDecode { eps: p.eps, seed: 0 }.validate(c.memory_mode_u8(), c.output_decode_u8())?;
+	ExploreDecode::new(p.eps, 0).validate(c.memory_mode_u8(), c.output_decode_u8())?;
 	let free = teacher_free_regime(c, cfg, p.steps)?;
-	let flight = StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true };
-	let num_out = c.num_motors() * c.levels_per_motor();
-	// 1. Fly the twins (each a fresh clone of the frozen memory).
-	let flights = map_indexed(p.threads, p.n_ics * 2, |j| {
-		let (i, k) = (j / 2, j % 2);
-		let mut cc = c.clone();
-		cc.set_explore(Some(ExploreDecode { eps: p.eps, seed: p.coin_seed(i, k) })).expect("validated above");
-		let mut tr = Trace::default();
-		let out = flight.fly(&mut cc, p.ic_seed(i), FlightSink::Trace(&mut tr));
-		(out, tr)
-	})?;
-	// 2. Returns and twin advantages; the batch SD.
-	let returns: Vec<Vec<f64>> = flights.iter().map(|(_, tr)| discounted_returns(&tr.rewards, p.gamma)).collect();
-	let mut advs: Vec<Vec<f64>> = vec![Vec::new(); flights.len()];
-	for i in 0..p.n_ics
-	{
-		let (a, b) = twin_advantages(&returns[2 * i], &returns[2 * i + 1]);
-		advs[2 * i] = a;
-		advs[2 * i + 1] = b;
-	}
-	let all: Vec<f64> = advs.iter().flatten().copied().collect();
-	let n = all.len().max(1) as f64;
-	let mean = all.iter().sum::<f64>() / n;
-	let sd = (all.iter().map(|a| (a - mean) * (a - mean)).sum::<f64>() / n).sqrt();
-	let mut stats = RwStats {
-		mean_return: flights.iter().map(|(o, _)| o.ret).sum::<f64>() / flights.len() as f64,
-		mean_decisions: flights.iter().map(|(o, _)| o.decisions as f64).sum::<f64>() / flights.len() as f64,
-		lost_frac: flights.iter().filter(|(o, _)| o.lost).count() as f64 / flights.len() as f64,
-		adv_sd: sd,
-		..RwStats::default()
+	let env = StudentRewardEnv {
+		c,
+		flight: StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true },
+		num_out: c.num_motors() * c.levels_per_motor(),
 	};
-	if !(sd > 1e-12)
-	{
-		return Ok(stats); // zero advantage everywhere: nothing to learn, the memory is unchanged
-	}
-	// 3. Tally (per-flight maps, merged by integer addition — order-independent).
-	let parts = map_indexed(p.threads, flights.len(), |j| {
-		let mut m = FxHashMap::default();
-		tally_trace(&mut m, &flights[j].1, &advs[j], sd, p, num_out);
-		m
-	})?;
-	let mut tally: FxHashMap<(u32, u64), i64> = FxHashMap::default();
-	for m in parts
-	{
-		for (k, v) in m
-		{
-			*tally.entry(k).or_insert(0) += v;
-		}
-	}
-	stats.keys = tally.len();
-	// 4. Commit once, under the hysteresis κ and the D8 write cap.
-	let (committed, changed, cap, capped) = commit_tally(c, &tally, p.kappa, p.write_cap);
-	stats.committed = committed;
-	stats.changed = changed;
-	stats.cap = cap;
-	stats.capped = capped;
-	Ok(stats)
+	ram_core::learn::reward_write_iteration(&env, &mut OutputCellStore { c }, &p.rule())
 }
 
 /// Greedy evaluation: `n` flights on seeds derived from `seed` (fixed ⇒ common random numbers
