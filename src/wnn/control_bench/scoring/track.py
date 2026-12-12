@@ -54,6 +54,16 @@ cache written before has none (the table prints '?'); `backfill` re-scores a cac
 equal (wall_s / abi / gate excepted) and appends trk_fail / trk_stable_pct / bar_deg / trk_fail_abi.
 
   python -m wnn.control_bench.scoring.track backfill <controller> [--T ...] [--cell all]   add trk_fail to cached rows
+
+CTRL-146 (controller ABI 90; docs/ctrl146_path_tasks_prereg.md): SHAPE reads beside the figure — --shape replaces --T
+with SimpleFlight's other references (Chen et al. 2025 §V-A.1: pentagram:0.5 / pentagram:1 = Slow / Fast, zigzag, poly)
+and the waypoint mission (waypoints, DRAFT rules), every one built in Rust (controller/ref_shape_spec.rs, ref_mission.rs;
+TrackConfig.eval_shape). Same units, episodes, cells, scorers, law, clamp and D7 rule; the random shapes fly 100 fixed
+per-episode draws (the same for every unit and controller). The cache stem ends in the shape tag instead of fig8_T<T>
+(e.g. ..._pentagram-v1-l2.json, ..._waypoints.json) and adds succ_at_m / ep_max3 (+ the mission keys), all SUCCESS %
+(scoring/track_shape_summary.py). A float read (the figure) is byte-identical to before. No trk keys (no frozen bar).
+
+  python -m wnn.control_bench.scoring.track run --shape pentagram:0.5,pentagram:1,zigzag,poly,waypoints --controllers k1,k2
 """
 import argparse
 import dataclasses as dc
@@ -79,8 +89,39 @@ TRK_BAR_DEG = {15.0: 5.25, 5.5: 8.63, 3.5: 17.14}
 
 
 def trk_bar_deg(t):
-	"""bar(T) in degrees, or None for a period without a frozen bar (no trk keys are then written)."""
-	return TRK_BAR_DEG.get(float(t))
+	"""bar(T) in degrees, or None for a period without a frozen bar (no trk keys are then written) or a shape read."""
+	return None if is_shape(t) else TRK_BAR_DEG.get(float(t))
+
+
+def is_shape(t) -> bool:
+	"""CTRL-146: a read is a figure period (float) or a shape name (str)."""
+	return isinstance(t, str)
+
+
+def read_tag(t) -> str:
+	"""The cache-stem / fixture suffix: fig8_T<T> (unchanged) or the shape's Rust tag (pentagram-v1-l2, waypoints, ...)."""
+	if not is_shape(t):
+		return f"fig8_T{t:g}"
+	from wnn.control._accel import track_shape_tag
+	return str(track_shape_tag(t))
+
+
+def read_label(t) -> str:
+	"""The experiment label / '[track]' line field: 'T=<T>' (unchanged) or 'shape=<name>'."""
+	return f"shape={t}" if is_shape(t) else f"T={t:g}"
+
+
+def mission_layout(t):
+	"""(mission floats per episode, waypoints, radii) of a shape read; (0, 0, []) for the figure."""
+	if not is_shape(t):
+		return (0, 0, [])
+	from wnn.control._accel import track_mission_layout
+	return track_mission_layout(t)
+
+
+def sink_width(t) -> int:
+	"""Floats per episode of the read's track_out sink: 7, + the mission record for the waypoint mission."""
+	return 7 + int(mission_layout(t)[0])
 
 
 def smoke_units():
@@ -104,7 +145,7 @@ def base(k, cell, t, clamp=None, ai="off", att="led", own="led"):
 	'+att-<att>' — a rival on now, a WNN under the CTRL-123 yardstick override."""
 	aitag = "" if ai == "off" else f"+ai-{ai}"
 	atttag = "" if att == own else f"+att-{att}"
-	return os.path.join(data_dir(), f"{k}__track_{cell}{C.pos_sensor_tag()}{aitag}{atttag}_fig8_T{t:g}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
+	return os.path.join(data_dir(), f"{k}__track_{cell}{C.pos_sensor_tag()}{aitag}{atttag}_{read_tag(t)}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
 
 
 def run_att_ref(ec0) -> str:
@@ -119,6 +160,11 @@ def track_ec(ec0, cell, t, laps, att="led"):
 	from wnn.control_bench.scoring import long_score as L
 	from wnn.control._accel import track_test_steps
 	from wnn.control.track_config import TrackConfig
+	if is_shape(t):   # CTRL-146: the shape's TEST length (Rust), laps unused
+		tr = TrackConfig(lead_s=LEAD_S, ramp_s=RAMP_S, crash_m=CRASH_M, max_tilt_deg=TILT_DEG, eval_shape=t, att_ref=att)
+		steps, _ = tr.shape_steps(float(ec0.dt))
+		ec, _ = L.long_ec(ec0, cell, steps * float(ec0.dt))
+		return dc.replace(ec, steps_per_episode=steps, track=tr, pos_max_tilt_rad=tr.max_tilt_rad()), steps
 	steps, _ = track_test_steps(float(t), float(laps), RAMP_S, float(ec0.dt))
 	ec, _ = L.long_ec(ec0, cell, steps * float(ec0.dt))
 	tr = TrackConfig(lead_s=LEAD_S, ramp_s=RAMP_S, crash_m=CRASH_M, max_tilt_deg=TILT_DEG, eval_period_s=float(t), att_ref=att)
@@ -153,7 +199,7 @@ def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, a
 			m = ev.score_genomes([pc.genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
 		finally:
 			call.restore()
-		units.append(_unit_sink(call, unit, pc.a.test_episodes, steps))
+		units.append(_unit_sink(call, unit, pc.a.test_episodes, steps, sink_width(t)))
 		metrics.append((m.mean_attitude_error_deg, m.mean_steady_error_deg, trk_fails_from_errs(call.ep_errs, trk_bar_deg(t))))
 		if tracer is not None:
 			tracer.take(unit, call.rows, units[-1])
@@ -186,11 +232,12 @@ def trk_fields(trk_fail, episodes, bar) -> dict:
 	return dict(trk_fail=int(trk_fail), trk_stable_pct=floor_pct(int(trk_fail), int(episodes)), bar_deg=float(bar))
 
 
-def _unit_sink(call, unit, episodes, steps):
+def _unit_sink(call, unit, episodes, steps, width=7):
+	"""width (CTRL-146): floats per episode — 7, or 7 + the mission record on the waypoint mission."""
 	if len(call.cap.calls) != 1:
 		sys.exit(f"CTRL101 GATE FAIL: u{unit}: {len(call.cap.calls)} scorer calls, expected 1")
-	if len(call.sink) != 7 * int(episodes):
-		sys.exit(f"CTRL101 GATE FAIL: u{unit}: sink has {len(call.sink) // 7} episodes, expected {episodes}")
+	if len(call.sink) != width * int(episodes):
+		sys.exit(f"CTRL101 GATE FAIL: u{unit}: sink has {len(call.sink) // width} episodes, expected {episodes}")
 	return list(call.sink)
 
 
@@ -211,7 +258,7 @@ def score_rival(k, cell, t, laps, ai="off", att="led"):
 			r = CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label)
 		finally:
 			call.restore()
-		units.append(_unit_sink(call, unit, a.test_episodes, steps))
+		units.append(_unit_sink(call, unit, a.test_episodes, steps, sink_width(t)))
 		metrics.append((r["mean_attitude_error_deg"], r["mean_steady_error_deg"], trk_fails_from_rate(r["stable_rate"], units[-1], trk_bar_deg(t))))
 	return None, units, metrics, None   # prov: rivals fly their own law (no clamp override)
 
@@ -225,7 +272,29 @@ def _rival_stable_deg(t) -> float:
 
 
 def rowb_fixture_dir(cell, t, ai="off"):
-	return os.path.join(data_dir(), "fixtures", f"{cell}_fig8_T{t:g}" + ("" if ai == "off" else f"_ai-{ai}"))
+	return os.path.join(data_dir(), "fixtures", f"{cell}_{read_tag(t)}" + ("" if ai == "off" else f"_ai-{ai}"))
+
+
+def rowb_reference_lines(t):
+	"""The fixture's reference lines: track_fig8 (unchanged) or, CTRL-146, the shape wire + its ramp / lead / crash."""
+	from wnn.control_bench.scoring import indi_fixture as F
+	if not is_shape(t):
+		return [F.line("track_fig8", [t, RAMP_S, LEAD_S, CRASH_M])]
+	from wnn.control._accel import track_shape_floats
+	return [F.line("track_shape", list(track_shape_floats(t))), F.line("track_shape_ctl", [RAMP_S, LEAD_S, CRASH_M])]
+
+
+def rowb_shape_fields(fix, t, rows):
+	"""CTRL-146: each probe row's per-episode sinks (the probe writes sink_row<R>.f64 beside the fixture) -> the shape
+	keys (succ_at_m, ep_max3, the mission), added to the row's printed fields."""
+	import numpy as np
+	from wnn.control_bench.scoring.track_shape_summary import summarize_shape
+	for r, d in rows.items():
+		pooled = np.fromfile(os.path.join(fix, f"sink_row{r}.f64"), dtype="<f8").tolist()
+		sh = summarize_shape(pooled, mission_layout(t))
+		if sh["episodes"] != d["episodes"] or sh["fails"] != d["fails"]:
+			sys.exit(f"CTRL146 GATE FAIL: row {r} sink file ({sh['episodes']} eps, {sh['fails']} fails) != the probe's line {d}")
+		d.update({kk: v for kk, v in sh.items() if kk not in d})
 
 
 def probe_rows(stdout, bar=None) -> dict:
@@ -261,9 +330,12 @@ def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
 	fl = C.floor_of(cell)
 	for unit in (int(u) for u in a.test_seeds):
 		f = {**unit_fields(a, ec, unit, fl), "stable_deg": _rival_stable_deg(t)}   # trk-stbl: the probe's verdict at bar(T)
-		lines = [F.line("unit_seed", unit)] + [F.line(kk, v) for kk, v in f.items()] + [F.line("track_fig8", [t, RAMP_S, LEAD_S, CRASH_M])]
+		lines = [F.line("unit_seed", unit)] + [F.line(kk, v) for kk, v in f.items()] + rowb_reference_lines(t)
 		lines += trace_lines(unit, trace_eps, trace_units)
 		open(os.path.join(fix, f"unit_{unit}.txt"), "w").write("\n".join(lines) + "\n")
+	for r in ("A", "B", "B88"):   # CTRL-146: never read a previous run's sink file
+		if os.path.exists(os.path.join(fix, f"sink_row{r}.f64")):
+			os.remove(os.path.join(fix, f"sink_row{r}.f64"))
 	P = BenchPaths.from_env()
 	env = {**os.environ, "PYO3_PYTHON": P.python, "WNN_RIVAL_TRACK_FIXTURE": fix, "RAYON_NUM_THREADS": os.environ.get("RAYON_NUM_THREADS", "3")}
 	cmd = ["nice", "-n", "15", "cargo", "test", "--release", "-p", "ram_controller", "--lib", "--no-default-features",
@@ -274,6 +346,8 @@ def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
 		sys.exit(f"CTRL101 GATE FAIL: row-B tracking probe failed (rc {p.returncode}):\n{(p.stdout + p.stderr)[-3000:]}")
 	for r in rows.values():   # CTRL-110: the probe's `fails` IS the crashed count (CellSummary::crashes) = track-fail
 		r["track_fail"], r["track_fail_pct"] = r["fails"], 100.0 * r["fails"] / max(r["episodes"], 1)
+	if is_shape(t):
+		rowb_shape_fields(fix, t, rows)
 	return rows
 
 
@@ -281,8 +355,13 @@ def summary(k, tag, cell, t, units, metrics, laps):
 	import numpy as np
 	from wnn.control.tracking import summarize_sink
 	pooled = [x for u in units for x in u]
-	s = summarize_sink(pooled)
 	errs, steadys, trk = zip(*metrics)
+	if is_shape(t):   # CTRL-146: the shape keys (scoring/track_shape_summary.py); laps / period_s do not apply
+		from wnn.control_bench.scoring.track_shape_summary import summarize_shape
+		s = summarize_shape(pooled, mission_layout(t))
+		return dict(controller=k, tag=tag, experiment=f"track {read_label(t)}", cell=cell, shape=t, units=len(units), **s,
+		            err=float(np.mean(errs)), steady=float(np.mean(steadys)), abi=int(__import__("ram_controller").ABI_VERSION))
+	s = summarize_sink(pooled)
 	return dict(controller=k, tag=tag, experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps, units=len(units),
 	            **s, err=float(np.mean(errs)), steady=float(np.mean(steadys)), abi=int(__import__("ram_controller").ABI_VERSION),
 	            **trk_fields(None if None in trk else sum(trk), s["episodes"], trk_bar_deg(t)))
@@ -315,7 +394,9 @@ def compute(k, cell, t, laps, clamp, ai, att, own) -> dict:
 	"""One row's summary (no wall_s): the scorer call(s) + the provenance keys."""
 	if k == "mpcofB":
 		rows = score_rowb(cell, t, laps, ai)
-		s = dict(controller=k, tag=None, experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps, units=35,
+		where = dict(experiment=f"track {read_label(t)}", cell=cell, shape=t) if is_shape(t) else \
+			dict(experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps)
+		s = dict(controller=k, tag=None, **where, units=35,
 		         **rows["B88"], rows=rows, gate=_gate_row_a(cell, t, rows["A"], ai), abi=int(__import__("ram_controller").ABI_VERSION))
 		if ai != "off":
 			s["alt_integral"] = ai
@@ -403,7 +484,7 @@ def _att_for(k, student, att):
 
 def _print_row(k, ai, cell, t, s, note):
 	"""The one '[track]' line the driver copies into runs.log; a cache hit prints it too (else the log row is empty)."""
-	print(f"[track] {k + ('' if ai == 'off' else '+ai-' + ai):10s} {cell} T={t:g} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
+	print(f"[track] {k + ('' if ai == 'off' else '+ai-' + ai):10s} {cell} {read_label(t)} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
 	      f"max {s.get('max3', float('nan')):.4f} fails {s['fails']}/{s['episodes']} track-fail {s.get('track_fail', '?')}/{s['episodes']} "
 	      f"| {s.get('wall_s', '?')}s{note}", flush=True)
 
@@ -444,9 +525,14 @@ def main():
 	                help="CTRL-117: the G5 tracking attitude-error reference of the RIVAL rows (default led; '+att-now' cache). "
 	                     "WNN / MLP rows default to their run's own; CTRL-123: another value is a yardstick override "
 	                     "('+att-<ref>' cache; the flight is unchanged, only err / steady move).")
+	ap.add_argument("--shape", default=None, metavar="S1,S2,..",
+	                help="CTRL-146: SHAPE reads instead of the figure periods — pentagram:<v>[:<laps>] | zigzag[:<seed>] | "
+	                     "poly[:<seed>] | waypoints (TEST set: pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
 	o = ap.parse_args()
 	os.makedirs(data_dir(), exist_ok=True)
-	periods = [float(x) for x in o.T.split(",")]
+	periods = [x.strip() for x in o.shape.split(",") if x.strip()] if o.shape else [float(x) for x in o.T.split(",")]
+	if o.shape and o.cmd == "backfill":
+		sys.exit("backfill adds the frozen-bar trk keys to FIGURE caches; a --shape read has no bar")
 	ks = o.what if o.cmd in ("score", "backfill") else o.controllers.split(",")
 	act = backfill if o.cmd == "backfill" else score
 	for k in ks:

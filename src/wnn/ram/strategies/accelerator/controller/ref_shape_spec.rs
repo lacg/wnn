@@ -117,8 +117,6 @@ impl ShapeSpec
 		}
 	}
 
-	/// (Read by the row-B probe's fixture, a test-side host.)
-	#[cfg_attr(not(test), allow(dead_code))]
 	pub(crate) fn from_floats(f: &[f64]) -> Result<Self, String>
 	{
 		let seed = |x: f64| (x >= 0.0 && x.fract() == 0.0 && x < 9.0e15).then_some(x as u64).ok_or_else(|| format!("shape: bad seed {x}"));

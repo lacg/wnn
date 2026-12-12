@@ -335,9 +335,9 @@ def hold_reference(ec):
 	flies the ZERO reference table (hold: ev = -v, ar = 0) instead. scoring/track.py replaces the reference after
 	this for the tracking read. Without --track (every pre-CTRL-101 run) ec is returned unchanged."""
 	tr = getattr(ec, "track", None)
-	if tr is None or tr.eval_period_s is None:
+	if tr is None or (tr.eval_period_s is None and getattr(tr, "eval_shape", None) is None):
 		return ec
-	return dc.replace(ec, track=dc.replace(tr, eval_period_s=None))
+	return dc.replace(ec, track=dc.replace(tr, eval_period_s=None, eval_shape=None))   # CTRL-146: a shape too
 
 
 def pos_sensor_spec():

@@ -68,7 +68,8 @@ mod ref_shape_spec; // CTRL-146 (ABI 90): which shape and how an episode's path 
 mod ref_mission; // CTRL-146 Part B (ABI 90): the waypoint-mission plan (DRAFT rules)
 mod mission_record; // CTRL-146 Part B (ABI 90): the per-episode waypoint-mission record
 mod track_record; // CTRL-146 (ABI 90): TrackEpisode + the optional mission record, as the CPU hosts keep it
-mod track_arg; // CTRL-146 (ABI 90): the scorers' `track` kwarg (5-tuple, or 6 with a mission wire)
+mod track_arg; // CTRL-146 (ABI 90): the scorers' `track` kwarg (5-tuple, or 6 with a shape wire)
+mod shape_wire; // CTRL-146 (ABI 90): the shape wire — the host builds the shape's tables + the mission record
 mod ref_preview; // CTRL-110 (ABI 84): the shared reference-PREVIEW block (N future offsets, SimpleFlight / WNN lever 3)
 mod mlp_obs; // CTRL-110 (ABI 84): the MLP head's observation spec (feat | preview | vel | rot | uprev | anchor)
 mod track_fail; // CTRL-110 (ABI 84): the uniform TEST track-fail verdict (opt-in fail_out)
@@ -1000,8 +1001,9 @@ mod metal_controller;
 /// - 90 (11/12/2026, Luiz, CTRL-146; default = ABI 89 bit-identical, ctrl146_flag_off_pins): the SHAPE reference
 ///   kind (RefTraj::Shape; ref_shape*.rs, ref_polyline.rs, ref_quintic_chain.rs) — SimpleFlight's pentagram /
 ///   zigzag / polynomial and the waypoint mission (ref_mission.rs), built by track_shape_tables /
-///   track_shape_steps / track_shape_floats / track_shape_tag / track_mission_layout; the scorers' `track`
-///   kwarg also takes a 6-tuple whose last element is a mission wire (track_arg.rs), arming the per-episode
+///   track_shape_steps / track_shape_wire / track_shape_floats / track_shape_tag / track_mission_layout; the
+///   scorers' `track` kwarg also takes a 6-tuple ([], lead, per_episode, w0, crash_m, shape wire) — the host
+///   builds the shape's tables for its own episodes (shape_wire.rs) and, for the mission, appends the per-episode
 ///   mission record (mission_record.rs) after the 7 tracking floats of track_out on score_controllers_cpu,
 ///   score_classical_baseline and score_position_teacher. Metal refuses a mission (CPU-only, raised on CTRL-146).
 pub const ABI_VERSION: u32 = 90;
@@ -2093,6 +2095,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(track_pyapi::track_reference_table, m)?)?;
 	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_steps, m)?)?; // CTRL-146 (ABI 90)
 	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_tables, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_wire, m)?)?; // CTRL-146 (ABI 90)
 	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_floats, m)?)?; // CTRL-146 (ABI 90)
 	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_tag, m)?)?; // CTRL-146 (ABI 90)
 	m.add_function(wrap_pyfunction!(track_pyapi::track_mission_layout, m)?)?; // CTRL-146 (ABI 90)

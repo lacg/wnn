@@ -83,7 +83,7 @@ pub struct Stage1Cfg
 /// CTRL-101 (ABI 78): the scorers' `track` kwarg — (flat table, lead steps, per_episode,
 /// window start step w0, crash threshold m) — validated into a ScorerRef. None ⇒ hold.
 /// CTRL-146 (ABI 90): a TrackArg (track_arg.rs) — the same 5-tuple, or a 6-tuple carrying a
-/// waypoint mission wire.
+/// shape wire (shape_wire.rs: the host builds the shape's tables for its own episodes).
 pub type TrackKwarg = Option<crate::track_arg::TrackArg>;
 
 /// CTRL-101: a `track_out` sink without a reference would silently fill nothing.
@@ -104,14 +104,13 @@ pub fn scorer_track(kw: &TrackKwarg, episodes: usize, steps: usize, site: &str) 
 	{
 		return Ok(None);
 	};
-	crate::ref_table::ScorerRef::from_kwargs(&a.table, a.per_episode, episodes, steps, a.lead, a.w0, a.crash_m)
-		.and_then(|r| match a.mission.as_deref()
-		{
-			Some(wire) => r.with_mission(wire, steps),
-			None => Ok(r),
-		})
-		.map(Some)
-		.map_err(|e| format!("{site}: {e}"))
+	let r = match a.shape.as_deref()
+	{
+		None => crate::ref_table::ScorerRef::from_kwargs(&a.table, a.per_episode, episodes, steps, a.lead, a.w0, a.crash_m),
+		Some(_) if !a.table.is_empty() => Err("track: a shape wire carries no table (the host builds it)".to_string()),
+		Some(w) => crate::shape_wire::ShapeWire::from_floats(w).and_then(|w| w.scorer_ref(episodes, steps, a.lead, a.w0, a.crash_m)),
+	};
+	r.map(Some).map_err(|e| format!("{site}: {e}"))
 }
 
 /// ABI 32: the scorer kwargs (imu_specific_force, rotor_drag, att_err_tilt_ref +

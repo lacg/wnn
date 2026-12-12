@@ -4,8 +4,9 @@
 //!   (b) a record with no mission IS the TrackEpisode (the 7 floats, the crash), so every existing
 //!       host's track_out is byte-identical;
 //!   (c) MEASUREMENT ONLY, through the REAL scorers (the WNN's rollout_one_core and the rival's
-//!       score_classical_baseline_core): arming the mission on the SAME mission table moves neither the
-//!       score row nor the 7 tracking floats of any episode — it only appends the mission record;
+//!       score_classical_baseline_core): the shape wire (host-built table + the mission record) against the
+//!       SAME table passed as the ABI-89 5-tuple moves neither the score row nor the 7 tracking floats of any
+//!       episode — it only appends the mission record;
 //!   (d) the mission record is non-vacuous on a flown episode (WP0 settled by a tracking controller).
 
 use crate::abi38_pins::{ics, ARM, ASYM, DT, EPS, G, INERTIA, KD, KT};
@@ -34,14 +35,21 @@ fn bits(v: &[f64]) -> Vec<u64>
 	v.iter().map(|x| x.to_bits()).collect()
 }
 
-/// The mission table (shared) and its wire, at the fixture's dt.
+/// The mission reference: armed = the shape wire (the host builds the table, arms the record); off = the
+/// SAME table handed in as the ABI-89 5-tuple (no record).
 fn mission_arg(armed: bool) -> TrackArg
 {
 	let spec = ShapeSpec::Waypoints(plan());
 	let (steps, w0) = crate::track_pyapi::shape_steps(&spec, 1.0, DT as f64).unwrap();
 	assert_eq!((steps, w0), (STEPS, 0));
-	let (table, per_episode, wire) = crate::track_pyapi::shape_tables(&spec, EPS, STEPS, DT as f64, LEAD, 1.0, 0).unwrap();
-	TrackArg { table, lead: LEAD, per_episode, w0, crash_m: 1.0, mission: armed.then_some(wire) }
+	if armed
+	{
+		let lead_s = LEAD as f64 * DT as f64;
+		let wire = crate::shape_wire::ShapeWire { dt: DT as f64, ramp_s: 1.0, lead_s, tail_s: 0.0, spec }.to_floats();
+		return TrackArg { table: Vec::new(), lead: LEAD, per_episode: false, w0, crash_m: 1.0, shape: Some(wire) };
+	}
+	let (table, per_episode) = crate::track_pyapi::shape_tables(&spec, EPS, STEPS, DT as f64, LEAD, 1.0, 0).unwrap();
+	(table, LEAD, per_episode, w0, 1.0).into()
 }
 
 fn stage1(armed: bool) -> Stage1Cfg

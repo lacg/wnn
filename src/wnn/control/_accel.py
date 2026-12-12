@@ -310,7 +310,11 @@ import os
 # ABI 89 (10/12/2026, Luiz, "T/W-tail training"; default = ABI 88 bit-identical): RewardGatedConfigPacked gains
 # `train_tw_tail=None` (+ getter) — (p_lo, lo, p_hi, hi), the TRAINING-only thrust-to-weight tail mix
 # (controller/tw_tail.rs; EpisodeConfig.tw_tail_kwargs via _train_asym_kwargs). CPU only, no Metal / Params change.
-EXPECTED_ABI = 89
+# ABI 90 (11/12/2026, Luiz, CTRL-146; default = ABI 89 bit-identical): the SHAPE reference kind — SimpleFlight's
+# pentagram / zigzag / polynomial and the waypoint mission (track_shape_tables / track_shape_steps / track_shape_floats /
+# track_shape_tag / track_mission_layout; TrackConfig.eval_shape); the scorers' `track` kwarg also takes a 6-tuple whose
+# last element is the mission wire, appending the per-episode mission record to track_out (CPU scorers; Metal refuses).
+EXPECTED_ABI = 90
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

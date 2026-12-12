@@ -993,6 +993,95 @@ def main_track(a):
 		print(f"  {lab}: {v}")
 
 
+# CTRL-146 (docs/ctrl146_path_tasks_prereg.md): the PATH-TASK block — an OPTIONAL block after the figure tables
+# (--track-shapes), never a change to them. One table per shape read (track.py --shape caches, grouped by their own
+# 'shape' key: no tag is re-derived here). Every column is a SUCCESS % (higher = better; Luiz 11/12/2026): succ % (no D7
+# loss), succ @d = no D7 loss AND max 3-D error over the scored window <= d m; the waypoint mission adds mission succ @r
+# (every waypoint settled within r for the dwell) and the mean time-to-settle at the primary radius.
+SHAPE_THRESH = ("0.15", "0.3", "0.5", "1")
+
+
+def _shape_caches(sfx: str) -> dict:
+	"""shape name -> {controller id: cache} of every track.py --shape cache of this cell / sensor."""
+	out = {}
+	for q in (TRACK_DATA.glob(f"*__track_{sfx}_*.json") if TRACK_DATA.exists() else []):
+		if "_fig8_T" in q.name or "+att-" in q.name or "+ai-" in q.name:
+			continue
+		d = json.loads(q.read_text())
+		if d.get("shape"):
+			out.setdefault(d["shape"], {})[q.name.split("__")[0]] = d
+	return out
+
+
+def _shape_cells(d: dict, mission: bool) -> list:
+	f = lambda v, fmt: "–" if v is None or v != v else fmt % v  # noqa: E731
+	sa = d.get("succ_at_m", {})
+	cells = [f(d.get("success_pct"), "%.1f")] + [f(sa.get(t), "%.1f") for t in SHAPE_THRESH]
+	cells += [f(d.get("rmse_xy"), "%.3f"), f(d.get("med_xy"), "%.3f"), f(d.get("err"), "%.2f")]
+	if mission:
+		m = d.get("mission", {}).get("per_radius", {})
+		cells += [f(m.get(t, {}).get("mission_success_pct"), "%.1f") for t in SHAPE_THRESH]
+		ts = m.get(SHAPE_THRESH[0], {}).get("t_settle_s", [])
+		ok = [x for x in ts if x == x]
+		cells.append(f(sum(ok) / len(ok) if ok else None, "%.2f"))
+	return cells
+
+
+def _shape_mean(per_seed: list) -> dict:
+	"""The arm's mean over its scored seeds (each metric over the seeds that have it)."""
+	def mean(get):
+		v = [x for x in (get(d) for d in per_seed) if x is not None and x == x]
+		return sum(v) / len(v) if v else None
+	out = {k: mean(lambda d, k=k: d.get(k)) for k in ("success_pct", "rmse_xy", "med_xy", "err")}
+	out["succ_at_m"] = {t: mean(lambda d, t=t: d.get("succ_at_m", {}).get(t)) for t in SHAPE_THRESH}
+	pr = {}
+	for t in SHAPE_THRESH:
+		ms = mean(lambda d, t=t: d.get("mission", {}).get("per_radius", {}).get(t, {}).get("mission_success_pct"))
+		st = mean(lambda d, t=t: (lambda v: sum(v) / len(v) if v else None)(
+			[x for x in d.get("mission", {}).get("per_radius", {}).get(t, {}).get("t_settle_s", []) if x == x]))
+		pr[t] = {"mission_success_pct": ms, "t_settle_s": [st] if st is not None else []}
+	out["mission"] = {"per_radius": pr}
+	return out
+
+
+def main_track_shapes(a):
+	"""CTRL-146: the path-task block (see SHAPE_THRESH's comment)."""
+	cell = a.cell or EXPERIMENTS["track"]["cell"]
+	sfx = _track_sfx(cell, a.pos_sensor)
+	caches = _shape_caches(sfx)
+	want = [x.strip() for x in a.track_shapes.split(",") if x.strip()]
+	print(f"\nPATH TASKS (CTRL-146, {sfx}) — every column a SUCCESS % (higher = better) except RMSExy / MEDxy m (succ eps), "
+	      "err ° (every episode) and settle s; WNN rows = MEAN over the arm's scored seeds (μn=N)")
+	for shape in want:
+		by_k = caches.get(shape, {})
+		mission = shape.startswith("waypoints")
+		h = ["controller", "succ %"] + [f"succ@{t}m %" for t in SHAPE_THRESH] + ["RMSExy m", "MEDxy m", "err °"]
+		h += [f"mission@{t}m %" for t in SHAPE_THRESH] + ["settle@0.15 s"] if mission else []
+		rows = []
+		if "mpcofB" in by_k:
+			rows.append([TRACK_SHORT["mpcofB"]] + _shape_cells(by_k["mpcofB"], mission))
+		arms = {}
+		for k, d in by_k.items():
+			if k in ("mpcofB",) or k in dict(TRACK_RIVALS) or _is_track_mlp(k):
+				continue
+			lab, _ = _track_arm(k)
+			arms.setdefault(lab, []).append(d)
+		rank = {lab: i for i, lab in enumerate(TRACK_ARM_ORDER)}
+		for lab in sorted(arms, key=lambda x: (rank.get(x, 99), x)):
+			rows.append([f"{lab} μn={len(arms[lab])}"] + _shape_cells(_shape_mean(arms[lab]), mission))
+		rows += [[TRACK_SHORT.get(k, lab)] + _shape_cells(by_k[k], mission) for k, lab in TRACK_RIVALS if k in by_k]
+		for pre, lab in TRACK_MLP_ARMS:
+			ds = [d for k, d in by_k.items() if k.startswith(pre + "_s")]
+			if ds:
+				rows.append([f"{lab} μn={len(ds)}"] + _shape_cells(_shape_mean(ds), mission))
+		print(f"\nshape {shape}" + ("" if rows else " — not scored yet"))
+		if rows:
+			print(render_box(h, rows, []))
+	print("succ % = no D7 loss (> 1 m off the reference) and no divergence; succ@d = succ AND the episode's max 3-D error over "
+	      "the scored window <= d (the per-episode max is in the cache: ep_max3). mission@r = no D7 loss AND every waypoint "
+	      "settled (within r m for the dwell, inside its slot); settle = mean time from the slot start (settled waypoints).")
+
+
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("--arm", action="append", help="LABEL=regex-on-tag with {s} (required without --experiment)")
@@ -1013,9 +1102,14 @@ def main():
 	ap.add_argument("--track-T", help="with --experiment track: comma list of periods (default 15,5.5,3.5)")
 	ap.add_argument("--track-split", action="store_true", help="with --experiment track: one table per T with all eight columns (default: ONE table, periods side by side; Luiz 03/12)")
 	ap.add_argument("--track-seeds", action="store_true", help="with --experiment track: per-seed cells (s1 | s2 | ...) instead of the mean (Luiz 03/12: mean by default)")
+	ap.add_argument("--track-shapes", metavar="S1,S2,..", help="with --experiment track (CTRL-146): ADD the path-task block "
+		"after the figure tables, one table per shape read (e.g. pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
 	a = ap.parse_args()
 	if a.experiment == "track":
-		return main_track(a)
+		main_track(a)
+		if a.track_shapes:
+			main_track_shapes(a)
+		return
 	if a.experiment:
 		return main_experiment(a)
 	if not a.arm or not a.seeds:

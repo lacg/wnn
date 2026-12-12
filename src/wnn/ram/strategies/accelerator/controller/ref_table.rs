@@ -263,17 +263,15 @@ impl ScorerRef
 		Ok(ScorerRef { tables, per_episode, w0, crash_m, mission: None })
 	}
 
-	/// CTRL-146 (ABI 90): arm the waypoint-mission record from its wire [dt, plan floats...]
-	/// (ref_mission.rs); the plan must fill the episode exactly (`steps`).
-	pub(crate) fn with_mission(mut self, wire: &[f64], steps: usize) -> Result<ScorerRef, String>
+	/// CTRL-146 (ABI 90): arm the waypoint-mission record (shape_wire.rs); the plan must fill the
+	/// episode exactly (`steps`).
+	pub(crate) fn with_mission(mut self, m: Arc<crate::mission_record::MissionSteps>, steps: usize) -> Result<ScorerRef, String>
 	{
-		let (&dt, plan) = wire.split_first().ok_or("track mission: empty wire")?;
-		let m = crate::mission_record::MissionSteps::new(crate::ref_mission::MissionPlan::from_floats(plan)?, dt)?;
 		if m.steps() != steps
 		{
-			return Err(format!("track mission: the plan spans {} steps at dt {dt}, the episode {steps}", m.steps()));
+			return Err(format!("track mission: the plan spans {} steps at dt {}, the episode {steps}", m.steps(), m.dt));
 		}
-		self.mission = Some(Arc::new(m));
+		self.mission = Some(m);
 		Ok(self)
 	}
 

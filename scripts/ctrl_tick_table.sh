@@ -84,6 +84,12 @@ skip { next }
 /│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
 /\+pole3|\+pi / { next }
 { print }'
+		# CTRL-146 (optional, never changes the tables above): TICK_TRACK_SHAPES=pentagram:0.5,pentagram:1,zigzag,poly,waypoints
+		# appends the PATH TASKS block (success % only) after the figure tables; unset = no block (the tick as before).
+		if [ -n "${TICK_TRACK_SHAPES:-}" ]; then
+			echo
+			python3 scripts/ctrl_seed_table.py --experiment track "$@" --track-shapes "$TICK_TRACK_SHAPES" | sed -n '/^PATH TASKS/,$p'
+		fi
 		exit ;;
 esac
 TICK_ARMS="${TICK_ARMS:-l2bnmp (base)|l2bnmi|l2bnmiz (DR)}"

@@ -12,8 +12,10 @@
 //! zigzag / polynomial and the waypoint mission, named "pentagram:<v>[:<laps>]" | "zigzag[:<seed>]"
 //! | "poly[:<seed>]" | "waypoints":
 //!   track_shape_steps   — (steps, w0) of a shape's TEST episode (ramp + its scored length);
-//!   track_shape_tables  — the scorers' table(s) (ONE shared, or one per episode for the random
-//!                         shapes) + the mission wire ([dt, plan...], empty when not a mission);
+//!   track_shape_wire    — the scorers' 6th `track` element (shape_wire.rs): the host builds the
+//!                         tables for its own episodes and arms the mission record;
+//!   track_shape_tables  — the table(s) themselves (ONE shared, or one per episode for the random
+//!                         shapes) — for a caller that needs the rows (a training host, the PPO env);
 //!   track_shape_floats / track_shape_tag / track_mission_layout — the wire, the cache tag and the
 //!                         mission record's layout (0 floats when not a mission).
 
@@ -126,8 +128,8 @@ pub(crate) fn shape_steps(spec: &ShapeSpec, ramp_s: f64, dt: f64) -> Result<(usi
 	Ok((RefTable::step_count(ramp + spec.duration_s(), dt)?, RefTable::step_count(ramp, dt)?))
 }
 
-/// CTRL-146: the scorers' table(s) of `spec` for `episodes` × `steps` and the mission wire
-/// ([dt, plan floats], empty when not a mission). Shared by the PyO3 builder and the row-B probe.
+/// CTRL-146: the table(s) of `spec` for `episodes` × `steps` (episode e flies draw e) and whether
+/// they are per episode. Shared by the PyO3 builder and the scorers' shape wire.
 pub(crate) fn shape_tables(
 	spec: &ShapeSpec,
 	episodes: usize,
@@ -136,7 +138,7 @@ pub(crate) fn shape_tables(
 	lead: usize,
 	ramp_s: f64,
 	tail: usize,
-) -> Result<(Vec<f32>, bool, Vec<f64>), String>
+) -> Result<(Vec<f32>, bool), String>
 {
 	let rows = RefTable::checked_rows(steps, lead + tail)?;
 	let per = spec.per_episode();
@@ -151,8 +153,7 @@ pub(crate) fn shape_tables(
 		let traj = RefTraj::Shape(Arc::new(spec.traj(e as u64, ramp_s)?));
 		out.extend(RefTable::build_tail(&traj, steps, dt, lead, tail).flat());
 	}
-	let wire = spec.mission().map_or(Vec::new(), |m| [vec![dt], m.to_floats()].concat());
-	Ok((out, per, wire))
+	Ok((out, per))
 }
 
 fn shape(name: &str) -> PyResult<ShapeSpec>
@@ -168,7 +169,7 @@ pub fn track_shape_steps(shape_name: &str, ramp_s: f64, dt: f64) -> PyResult<(us
 	shape_steps(&shape(shape_name)?, ramp_s, dt).map_err(verr)
 }
 
-/// CTRL-146: the scorers' (table, per_episode, mission wire) for a shape (see shape_tables).
+/// CTRL-146: a shape's (table, per_episode) (see shape_tables).
 #[pyfunction]
 #[pyo3(signature = (shape_name, episodes, steps, dt = 0.001, lead_s = 0.15, ramp_s = 1.0, tail_s = 0.0))]
 pub fn track_shape_tables(
@@ -179,11 +180,25 @@ pub fn track_shape_tables(
 	lead_s: f64,
 	ramp_s: f64,
 	tail_s: f64,
-) -> PyResult<(Vec<f32>, bool, Vec<f64>)>
+) -> PyResult<(Vec<f32>, bool)>
 {
 	let lead = RefTable::lead_steps(lead_s, dt).map_err(verr)?;
 	let tail = RefTable::tail_steps(tail_s, dt).map_err(verr)?;
 	shape_tables(&shape(shape_name)?, episodes, steps, dt, lead, ramp_s, tail).map_err(verr)
+}
+
+/// CTRL-146: the scorers' 6th `track` element for a shape (shape_wire.rs) — the tuple is then
+/// ([], lead_steps, per_episode, w0, crash_m, wire) and the host builds the tables itself.
+#[pyfunction]
+#[pyo3(signature = (shape_name, dt = 0.001, lead_s = 0.15, ramp_s = 1.0, tail_s = 0.0))]
+pub fn track_shape_wire(shape_name: &str, dt: f64, lead_s: f64, ramp_s: f64, tail_s: f64) -> PyResult<(Vec<f64>, bool)>
+{
+	let spec = shape(shape_name)?;
+	let per = spec.per_episode();
+	let w = crate::shape_wire::ShapeWire { dt, ramp_s, lead_s, tail_s, spec };
+	RefTable::lead_steps(lead_s, dt).map_err(verr)?;
+	RefTable::tail_steps(tail_s, dt).map_err(verr)?;
+	Ok((w.to_floats(), per))
 }
 
 /// CTRL-146: the shape's wire floats (the row-B fixture's `track_shape` line).
@@ -215,25 +230,30 @@ mod tests
 	use super::*;
 
 	/// CTRL-146: a shared shape table is the shape's RefTable; a random shape draws per episode; the
-	/// mission wire arms a ScorerRef whose records carry the mission floats.
+	/// shape wire arms a ScorerRef whose records carry the mission floats.
 	#[test]
-	fn shape_tables_and_the_mission_wire()
+	fn shape_tables_and_the_shape_wire()
 	{
 		let (st, w0) = track_shape_steps("pentagram:1", 1.0, 0.001).unwrap();
 		let want = RefTable::step_count(1.0 + 2.0 * 5.0 * crate::ref_shape_spec::pentagram_chord(0.7), 0.001).unwrap();
 		assert_eq!((st, w0), (want, 1000));
-		let (t, per, wire) = track_shape_tables("pentagram:1", 7, 500, 0.001, 0.15, 1.0, 0.0).unwrap();
-		assert!(!per && wire.is_empty() && t.len() == 651 * 6);
-		let (z, per, _) = track_shape_tables("zigzag", 3, 500, 0.001, 0.15, 1.0, 0.0).unwrap();
+		let (t, per) = track_shape_tables("pentagram:1", 7, 500, 0.001, 0.15, 1.0, 0.0).unwrap();
+		assert!(!per && t.len() == 651 * 6);
+		let (z, per) = track_shape_tables("zigzag", 3, 500, 0.001, 0.15, 1.0, 0.0).unwrap();
 		assert!(per && z.len() == 3 * 651 * 6 && z[..651 * 6] != z[651 * 6..2 * 651 * 6]);
 		let (z2, ..) = track_shape_tables("zigzag", 2, 500, 0.001, 0.15, 1.0, 0.0).unwrap();
 		assert_eq!(&z[..z2.len()], &z2[..], "episode e's path does not depend on the fold size");
 		let (steps, w0) = track_shape_steps("waypoints", 1.0, 0.01).unwrap();
 		assert_eq!((steps, w0), (3000, 0), "the mission flies no ramp");
-		let (m, _, wire) = track_shape_tables("waypoints", 2, steps, 0.01, 0.15, 1.0, 0.0).unwrap();
-		let r = crate::ref_table::ScorerRef::from_kwargs(&m, false, 2, steps, 15, 0, 1.0).unwrap().with_mission(&wire, steps).unwrap();
+		let (wire, per) = track_shape_wire("waypoints", 0.01, 0.15, 1.0, 0.0).unwrap();
+		let kw = Some(crate::track_arg::TrackArg { table: vec![], lead: 15, per_episode: per, w0, crash_m: 1.0, shape: Some(wire.clone()) });
+		let r = crate::stage1::scorer_track(&kw, 2, steps, "t").unwrap().unwrap();
 		assert_eq!(r.record(1).flat().len(), 7 + track_mission_layout("waypoints").unwrap().0);
-		assert!(crate::ref_table::ScorerRef::from_kwargs(&m, false, 2, steps, 15, 0, 1.0).unwrap().with_mission(&wire, steps - 1).is_err());
+		let (m, _) = track_shape_tables("waypoints", 2, steps, 0.01, 0.15, 1.0, 0.0).unwrap();
+		assert_eq!(r.flat(), m, "the host-built table is the builder's");
+		assert!(crate::stage1::scorer_track(&kw, 2, steps - 1, "t").is_err());
+		let bad = Some(crate::track_arg::TrackArg { table: m, lead: 15, per_episode: per, w0, crash_m: 1.0, shape: Some(wire) });
+		assert!(crate::stage1::scorer_track(&bad, 2, steps, "t").is_err(), "a wire with a table is refused");
 		assert_eq!(track_shape_tag("waypoints").unwrap(), "waypoints");
 	}
 

@@ -646,7 +646,7 @@ class EpisodeConfig:
 			return {}
 		self.validate_track()
 		t = (self.track.fold(seed, episodes, steps, float(self.dt)) if search
-		     else self.track.fixed(self.track.eval_period_s, steps, float(self.dt)))
+		     else self.track.report(steps, float(self.dt), episodes))   # CTRL-146: = fixed(eval_period_s) unless a shape
 		return {"track": t, "pos_max_tilt_rad": float(self.pos_max_tilt_rad),
 		        **self.track.track_att_ref_kwargs()}   # CTRL-117 (ABI 85): absent under the default "led"
 
