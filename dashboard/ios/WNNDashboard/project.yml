@@ -2,8 +2,8 @@ name: WNNDashboard
 options:
   bundleIdPrefix: com.lacg.wnn
   deploymentTarget:
-    iOS: "17.0"
-    macOS: "14.0"
+    iOS: "26.0"
+    macOS: "26.0"
   xcodeVersion: "16.0"
 
 packages:
