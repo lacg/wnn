@@ -682,8 +682,10 @@ def run_retrain(db: sqlite3.Connection, flow_ids: list[int], genome_types: list[
 # ------------------------------------------------------------------ compare two outputs
 
 def payload_of(document: dict) -> dict:
-	"""Everything that must be bit-identical across wheels (meta is provenance)."""
-	return {key: value for key, value in document.items() if key != "meta"}
+	"""Everything that must be bit-identical across wheels (meta is provenance). payload_sha256 is a digest OF these
+	fields and its key scheme moved at WNN-14 (json.dumps -> canonical YAML), so a pre-WNN-14 reference and a new run
+	differ there by construction: the fields themselves are compared, the digest is not."""
+	return {key: value for key, value in document.items() if key not in ("meta", "payload_sha256")}
 
 
 def flatten(node, prefix: str = "") -> dict:
