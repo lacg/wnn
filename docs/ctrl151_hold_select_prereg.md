@@ -1,6 +1,6 @@
 # CTRL-151 A3: the hold attitude limit cycle — HOLD term in stage-select (`--select-hold wobble`) — preregistration (13/12/2026)
 
-**Status: READY TO FREEZE 13/12/2026 (not frozen).** Luiz 13/12/2026 ~02:15 EST: "A3 go, with the 1-10 Hz wobble".
+**Status: FROZEN 13/12/2026 07:36 EST — Luiz: "CTRL-151 A3: freeze, and live A/B".** Luiz 13/12/2026 ~02:15 EST: "A3 go, with the 1-10 Hz wobble".
 The driver refuses a live start until this line reads FROZEN.
 Plane CTRL-151 (7150eb88-c085-46f6-a3a1-9cb47ff67733). Branch `ctrl151-hold-select` (off `ctrl149-inner-cuts`).
 Specs `experiments/controller/ctrl151.toml` (parent TWTM) and `experiments/controller/ctrl151_twtmc.toml` (parent TWTMC),
