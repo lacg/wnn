@@ -1166,7 +1166,7 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
                              yaw_trim_dense: bool = False, gyro_z_dense: bool = False,
                              gyro_xy_ladder: str | None = None, yaw_err_outer_deg: float | None = None,
                              yaw_integral_dense: bool = False, track_range=None,
-                             outer_range=None) -> list[float]:
+                             outer_range=None, inner_cuts=None) -> list[float]:
 	"""Per-feature thermometer thresholds from the sampled operating distribution
 	(base 9 + enabled H2 extras) — shared by the Python reference-rollout fitter and
 	the Rust training-cascade sampler (CTRL-17 G1). ladder="centred" (CTRL-48) swaps
@@ -1175,7 +1175,8 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 	a TrackInputRange) gives the tracking rows it names their fixed physical-range
 	ladder and touches no other row; None = byte-identical. outer_range (CTRL-128, an
 	InputOuterRange) then moves the OUTER cuts of the rows it names out to their physical
-	range, keeping each row's K innermost cut pairs; None = byte-identical."""
+	range, keeping each row's K innermost cut pairs; None = byte-identical. inner_cuts (CTRL-149, a
+	DenseInnerCuts) re-values the fixed inner cuts of the dense ladders it names (same count); None = byte-identical."""
 	nf = spec.num_features()
 	bpf = spec.bits_per_feature
 	track_cuts = _track_range_cuts(spec, track_range)
@@ -1191,6 +1192,8 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 	dense_inner = [_dense_inner_for(d.name, spec, yaw_dense and yaw_centred, tilt_dense, yaw_trim_dense, gyro_z_dense,
 	                                gyro_xy_ladder, yaw_integral_dense=yaw_integral_dense)
 	               for d in feature_layout(spec)] if any_dense else [None] * nf
+	if inner_cuts is not None:  # CTRL-149
+		dense_inner = [inner_cuts.override(d.name, dense_inner[f]) for f, d in enumerate(feature_layout(spec))]
 	fixed_outer = [_yaw_outer_for(d.name, yaw_dense and yaw_centred, yaw_trim_dense, yaw_err_outer_deg)
 	               for d in feature_layout(spec)]
 	thresholds = []
@@ -1303,7 +1306,7 @@ def fit_calibration(
 	                                      yaw_trim_dense=cal.yaw_trim_dense, gyro_z_dense=cal.gyro_z_dense,
 	                                      gyro_xy_ladder=cal.gyro_xy_ladder, yaw_err_outer_deg=cal.yaw_err_outer_deg,
 	                                      yaw_integral_dense=cal.yaw_integral_dense, track_range=cal.track_range,
-	                                      outer_range=cal.outer_range)
+	                                      outer_range=cal.outer_range, inner_cuts=cal.inner_cuts)
 	constant = _zero_spread_features(samples, extra)
 	# CTRL-101 §2.1 item 8: a tracking row that calibrated constant is refused (whatever the
 	# drop flag) — the run would train blind to the reference.

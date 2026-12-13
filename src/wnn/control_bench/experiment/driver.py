@@ -101,7 +101,7 @@ class ExperimentDriver:
 		ptag, tag = self.parent_tag(s), self.tag(arm_id, s)
 		if not (self.P.runs / f"{ptag}.done").exists():
 			self.abort(f"{arm_id} s{s}: the parent {ptag} has not ended rc=0")
-		toks = AA.build(str(self.P.run_out(ptag)), ptag, tag, self.arm_ops(arm_id, s))
+		toks = AA.build(str(self.P.run_out(ptag)), ptag, tag, self.arm_ops(arm_id, s), str(self.P.logs))
 		self.check_invariants(arm_id, s, toks)
 		return toks
 

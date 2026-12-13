@@ -3864,6 +3864,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "~0.94° hover floor + the high-tilt degradation). The encoding-resolution lever.")
 	from wnn.control.input_outer_range import add_input_outer_range_arg
 	add_input_outer_range_arg(ap)  # CTRL-128
+	from wnn.control.dense_inner_cuts import add_dense_inner_cuts_arg
+	add_dense_inner_cuts_arg(ap)  # CTRL-149
 	ap.add_argument("--difficulty-adaptive", action=argparse.BooleanOptionalAction, default=False,
 	                help="Mastery-gated difficulty curriculum with BACKTRACKING (vs the fixed-phase ramp): "
 	                     "advance d+=step when the level is mastered (stable ≥ --mastery-threshold), regress "
@@ -5030,6 +5032,8 @@ def episode_config_from_args(args) -> EpisodeConfig:
 	resolve_track_args(args)  # CTRL-101 (ABI 78)
 	from wnn.control.input_outer_range import resolve_input_outer_range
 	resolve_input_outer_range(args)  # CTRL-128
+	from wnn.control.dense_inner_cuts import resolve_dense_inner_cuts
+	resolve_dense_inner_cuts(args)  # CTRL-149
 	_track = track_from_args(args)
 	dist = DisturbanceConfig.preset(args.disturbance, seed=911)
 	if getattr(args, "motor_fault", None):
