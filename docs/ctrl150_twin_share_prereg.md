@@ -1,6 +1,6 @@
 # CTRL-150 A2: the hold attitude limit cycle on TWTM — arm "twin share" — preregistration (13/12/2026)
 
-**Status: READY TO FREEZE (13/12/2026 02:30 EST) — Luiz freezes.** Luiz approved A2 = variant 1 of
+**Status: FROZEN 13/12/2026 07:00 EST — Luiz: freeze; R=0.5,P=0.5; the conditional parent rule (STACK / COMBINE / ALONE) approved.** Luiz approved A2 = variant 1 of
 `docs/ctrl149_a2_a3_drafts.md` on 13/12/2026 ~02:15 EST ("only a fraction F of the neurons in each axis bank may sample the
 outer-twin rows"). The driver refuses a live start until the status line reads FROZEN.
 Plane CTRL-150 (ba16adbb-3df7-4f1a-bb43-fe62d81db514). Branch `ctrl150-twin-share` (off `origin/ctrl149-inner-cuts`).
