@@ -1,6 +1,6 @@
 # CTRL-149 A1: the hold attitude limit cycle on TRPL2H5OTB10TWTM — arm "inner cuts" — preregistration (13/12/2026)
 
-**Status: READY TO FREEZE (13/12/2026 02:30 EST) — Luiz freezes.** Luiz said "yes, let's do a1, then a2 and maybe a3" on
+**Status: FROZEN 13/12/2026 02:16 EST — Luiz: "Freeze CTRL-149 A1 — yes".** (was READY TO FREEZE 13/12/2026 02:30 EST) Luiz said "yes, let's do a1, then a2 and maybe a3" on
 12/12/2026 ~21:10 EST. The driver refuses a live start until the status line reads FROZEN.
 Plane CTRL-149 (393d9669-d533-4a20-b01f-b81667ec7e44). Spec `experiments/controller/ctrl149.toml` ('C149Q' lines).
 Diagnosis: `docs/ctrl_hold_attitude_gap_twtm.md` (flight-dynamics, 12/12, commit 1684f32d4).
