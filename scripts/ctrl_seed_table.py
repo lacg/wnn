@@ -900,7 +900,9 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (base)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"),
 	# 13/12 (Luiz): CTRL-148 A1 / A2 (ABI 94) and CTRL-149 TWTMC in the standard tables.
 	("l2bnmp_mocap_trpl2h5otb10twtmd", "TWTMD (CTRL-148 A1 deadband)"), ("l2bnmp_mocap_trpl2h5otb10twtmi", "TWTMI (CTRL-148 A2 xy-I)"),
-	("l2bnmp_mocap_trpl2h5otb10twtmc", "TWTMC (CTRL-149 A1 inner cuts)"))
+	("l2bnmp_mocap_trpl2h5otb10twtmc", "TWTMC (CTRL-149 A1 inner cuts)"),
+	# 13/12 (Luiz): CTRL-151 A3 TWTMH (hold wobble in stage-select, ABI 98) under its short name.
+	("l2bnmp_mocap_trpl2h5otb10twtmh", "TWTMH (CTRL-151 A3 hold select)"))
 # CTRL-148 (Luiz 13/12 07:00): every classical track row is the pi re-score ('+ai-pi' cache) under its plain label;
 # a read without one shows the no-integral cache + NO_ALTI (see classical).
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
@@ -969,7 +971,8 @@ TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP
 	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)", "TRPL2H5OTB28 (OT+gb28)")
 # 12/12 (CTRL-145 ruling): the base first, the previous base next, then the history above, then the rest.
 TRACK_ARM_ORDER = ("OTB10TWTM (base)", "TRPL2H5OTB10 (prev base)", "OTB10TWT (2a, T/W tail)",
-	"TWTMD (CTRL-148 A1 deadband)", "TWTMI (CTRL-148 A2 xy-I)", "TWTMC (CTRL-149 A1 inner cuts)") + TRACK_ARM_ORDER
+	"TWTMD (CTRL-148 A1 deadband)", "TWTMI (CTRL-148 A2 xy-I)", "TWTMC (CTRL-149 A1 inner cuts)",
+	"TWTMH (CTRL-151 A3 hold select)") + TRACK_ARM_ORDER
 
 
 def _is_track_mlp(k: str) -> bool:
