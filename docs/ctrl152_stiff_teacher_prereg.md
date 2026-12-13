@@ -1,6 +1,6 @@
 # CTRL-152 "stiff teacher": the teacher's position loop 1 → 2 rad/s on TRPL2H5OTB10TWTM — preregistration (13/12/2026)
 
-**Status: READY TO FREEZE (13/12/2026, not frozen).** Luiz asked for it on 13/12/2026 at about 02:15 EST: "prereg the
+**Status: FROZEN 13/12/2026 07:36 EST — Luiz: "ok, let's freeze" (D1 = B, D2 = W 2).** Luiz asked for it on 13/12/2026 at about 02:15 EST: "prereg the
 STIFFER-TEACHER lever NOW (no need to wait for A1/A2 results)". The driver refuses a live start until this line reads
 FROZEN. **D1 and D2 were decided by Luiz on 13/12/2026 at about 07:00 EST (§8): D1 = option B, D2 = one arm at
 W = 2.** Option B is built (§2), and the dry-run passes with it.
