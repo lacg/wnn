@@ -427,8 +427,10 @@ def _write(out, s):
 	ry.dump(s, out)   # atomic (tmp + rename)
 
 
-# backfill: the keys a re-score may legitimately differ on (timing, the wheel it ran on, the row-A gate's status text).
-BACKFILL_FREE = ("wall_s", "abi", "gate")
+# backfill: the keys a re-score may legitimately differ on (timing, the wheel it ran on, the row-A gate's status text),
+# plus the provenance stamps an earlier backfill appended (compute() never emits them, so a twice-backfilled cache
+# would otherwise fail its own gate: trk_fail_abi from the 11/12 trk-stbl backfill, med3_abi from 13/12).
+BACKFILL_FREE = ("wall_s", "abi", "gate", "trk_fail_abi", "med3_abi")
 
 
 def backfill(k, cell, t, laps, clamp=None, ai="off", att=None):
