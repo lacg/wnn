@@ -72,7 +72,8 @@ case " $* " in
 		# (it repeats the summary), no history rows (MPCOF untuned, closed levers TR/TRI/TRP/TRL/TRPL/T0, the +pole3/+pi
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		# CTRL-148 (Luiz 12/12 21:10): the TUNED MPCOF re-flown with the altitude integrator (pi, the TWTM teacher's law) IS
-		# shown, beside the TUNED row: 'MPCOF eq-info TUNED + alt-I (pi)' (hold) / 'B88 MPCOF tuned + alt-I (pi)' (track).
+		# shown, beside the TUNED row. Luiz 13/12 02:15: it IS the reference now — 'MPCOF eq-info TUNED + alt-I (pi) (ref)' /
+		# 'B88 MPCOF tuned + alt-I (pi) (ref)' on top, the no-integral row beneath as '(old ref)'; no filter here keys on them.
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
 				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a)'
