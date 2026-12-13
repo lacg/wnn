@@ -183,6 +183,19 @@ constant uint MIS_END_BITS = 0x7FC00000u;
 // every SF expression folds away (the pre-CTRL-147 text).
 constant bool FC_SF_REWARD [[function_constant(15)]];
 constant bool SF = is_function_constant_defined(FC_SF_REWARD) ? FC_SF_REWARD : false;
+// CTRL-151 (ABI 98): the HOLD tilt WOBBLE trace (tilt_wobble.rs). Per steady-window step
+// (t >= tail_start) the kernel writes [roll − roll_ref, pitch − pitch_ref] (TRUE xyz Tait-Bryan
+// angles minus the G5 hold reference tilt_ref_rp on the TRUE post-step state; level when
+// att_ref_on == 0) into a per-(genome, episode) region of out_effort AFTER the effort block, the
+// tracking sinks, the mission traces and the SimpleFlight slots. The host replays each region
+// through tilt_wobble::band_rms (ONE band implementation on both scorers). HOLD only: no reference,
+// or the ZERO table of a tracking-trained run's hold read (host-enforced, tilt_wobble::require_hold),
+// so the hold law on the TRUE state IS the reference the episode holds to. Set
+// ONLY for a dispatch that asked for tilt_wobble_out; undefined ⇒ false ⇒ every WOB expression folds
+// away (the pre-CTRL-151 text). MEASUREMENT ONLY: nothing reads it back in the rollout.
+constant bool FC_TILT_WOBBLE [[function_constant(16)]];
+constant bool WOB = is_function_constant_defined(FC_TILT_WOBBLE) ? FC_TILT_WOBBLE : false;
+
 // sf_reward.rs twins (SimpleFlight track.py / Track.yaml; ppo_env.rs module doc cites each).
 constant float SF_DISTANCE_SCALE = 5.0f;
 constant float SF_UP_WEIGHT = 1.0f;
@@ -2402,6 +2415,12 @@ kernel void controller_rollout(
 	uint sf_base = SF ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
 	                     + (g * P.num_episodes + e) * 2u)
 	                  : 0u;
+	// CTRL-151: this (genome, episode)'s wobble region — WOB_FLOATS (2) per steady-window step, after
+	// every thread's effort block, tracking sinks, mission traces and SimpleFlight slots.
+	uint wob_len = P.steps - tail_start;
+	uint wob_base = WOB ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
+	                       + (SF ? sf_n_all * 2u : 0u) + (g * P.num_episodes + e) * wob_len * 2u)
+	                    : 0u;
 	float sf_ret = 0.0f;
 	uint sf_paid = 0u;
 	bool sf_alive = true, sf_pending = false, sf_first = false;
@@ -3305,6 +3324,19 @@ kernel void controller_rollout(
 		float dot = q.x * tgt.x + q.y * tgt.y + q.z * tgt.z + q.w * tgt.w;
 		float dot_abs = min(fabs(dot), 1.0f);
 		float err = 2.0f * acos(dot_abs);
+		// CTRL-151: the hold wobble's window sample — controller::quat_to_euler_f64 (q = (w, x, y, z)
+		// in .xyzw) minus the G5 hold reference (tilt_ref_rp, the one the err reference is built from).
+		if (WOB && t >= tail_start)
+		{
+			float2 rp_ref = (P.att_ref_on != 0u)
+			                  ? tilt_ref_rp(-xpos, vxh, -ypos, vyh, P.att_ref_bxy, P.att_ref_omega, P.att_ref_zeta, P.att_ref_max_tilt)
+			                  : float2(0.0f, 0.0f);
+			float roll_t = atan2(2.0f * (q.x * q.y + q.z * q.w), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
+			float pitch_t = asin(clamp(2.0f * (q.x * q.z - q.w * q.y), -1.0f, 1.0f));
+			uint wi = wob_base + (t - tail_start) * 2u;
+			out_effort[wi] = roll_t - rp_ref.x;
+			out_effort[wi + 1u] = pitch_t - rp_ref.y;
+		}
 		cum_reward += -(err * err);
 		// SCOPE C STAGE 1 reward term — twin of compute_reward_stage1. Guarded so
 		// lambda_alt == 0 adds nothing at all (bit-identical attitude-only reward).

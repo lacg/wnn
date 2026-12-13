@@ -2255,6 +2255,11 @@ class ControllerEvaluator:
 		# carry no mean_mid_error_deg (None), so every flag-off run — its gen lines, digests
 		# and reports — is unchanged. Armed by phased_ga when --refine-w-mid > 0.
 		self.score_mid_window = False
+		# CTRL-151 (ABI 98): the stage-select HOLD wobble sink (wnn.control.hold_select). None (default)
+		# = off, every scorer call byte-for-byte the old one; a list ⇒ every scoring call also asks the
+		# scorer (CPU or GPU) for `tilt_wobble_out` and appends genome 0's per-episode wobble (rad, NaN =
+		# diverged). Armed only on the stage-select VAL hold read.
+		self.tilt_wobble_sink = None
 		self.episode_config = episode_config or EpisodeConfig(
 			dt=0.001, steps_per_episode=2000,
 			max_initial_tilt_rad=math.radians(30.0),
@@ -3079,6 +3084,11 @@ class ControllerEvaluator:
 		tail_cap = self.episode_tail_cap_deg
 		if tail_cap is not None:
 			stage1_kwargs = dict(stage1_kwargs, episode_errs=True, tail_diverged_err_deg=float(tail_cap))
+		# CTRL-151 (ABI 98): the hold wobble export (both scorers), only when armed.
+		wob_sink = self.tilt_wobble_sink
+		wob_out = [] if wob_sink is not None else None
+		if wob_out is not None:
+			stage1_kwargs = dict(stage1_kwargs, tilt_wobble_out=wob_out)
 		try:
 			if dist is None:
 				agg = scorer(
@@ -3119,6 +3129,9 @@ class ControllerEvaluator:
 			# held-out die in the Python loop with the real cause lost (10/11/2026).
 			self._rust_score_error = e
 			return None
+		if wob_sink is not None:
+			# genome-major per (genome, episode): genome 0 = the stage-select candidate.
+			wob_sink.extend(float(v) for v in wob_out[:self.num_eval])
 		if sink is not None and scorer is _metal:
 			n_g = len(controllers)
 			sink.append(dict(

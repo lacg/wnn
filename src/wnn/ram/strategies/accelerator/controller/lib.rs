@@ -263,6 +263,9 @@ mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), 
 mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only, kernel half exact, CPU/GPU return parity
 #[cfg(all(test, target_os = "macos"))]
 mod med3_pins; // MEDxyz (ABI 94): the ABI-93 rows / 7 tracking floats / mission records pinned on CPU + Metal (Σe3 is the 8th float)
+mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stage-select hold term), both scorers
+#[cfg(test)]
+mod ctrl151_wobble_tests; // CTRL-151 (ABI 98): tilt_wobble_out measurement only (CPU + Metal), CPU/GPU parity, refusals
 #[cfg(test)]
 mod ctrl146_flag_off_pins; // CTRL-146 (ABI 90): shape kinds + mission record additive — warp pin, record = TrackEpisode, measurement only
 #[cfg(test)]
@@ -1063,7 +1066,13 @@ mod metal_controller;
 ///   MEDxyz = Σ‖e‖ / n_W rides beside MEDxy (success-conditioned, wnn/control/tracking.py summarize_sink). The waypoint
 ///   mission record moves one float right with it (it follows the sink); the module exports TRACK_SINK (= 8) so the
 ///   Python readers size the sink from the wheel (wnn.control._accel asserts tracking.SINK == TRACK_SINK).
-pub const ABI_VERSION: u32 = 94;
+/// ABI 98 (13/12/2026, CTRL-151 A3 hold-in-stage-select; 95-97 are held by CTRL-147 / CTRL-150 / CTRL-152 branches;
+///   default = ABI 94 bit-identical — every row, sink and pipeline unchanged unless asked): OPT-IN `tilt_wobble_out`
+///   on score_controllers_cpu / score_controllers_metal — per (genome, episode) the HOLD 1-10 Hz steady tilt wobble
+///   (tilt_wobble.rs: centred 0.1 s minus 1 s boxcar band of (roll, pitch)_TRUE − G5 hold reference over the steady
+///   window, rms; NaN = diverged; the diagnosis' `dtilt_mid_win`). Metal: FC_TILT_WOBBLE(16) traces the window,
+///   the host replays it through the CPU's band. Hold only (refuses track). + tilt_wobble_band_rms (validation export).
+pub const ABI_VERSION: u32 = 98;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2071,6 +2080,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(fitness_combine, m)?)?;
 	m.add_function(wrap_pyfunction!(gated_fitness_combine, m)?)?;
 	m.add_function(wrap_pyfunction!(crate::episode_tail::episode_tail_p99_deg, m)?)?; // ABI 59
+	m.add_function(wrap_pyfunction!(crate::tilt_wobble::tilt_wobble_band_rms, m)?)?; // ABI 98 (CTRL-151)
 	m.add_function(wrap_pyfunction!(desirability_fitness_combine, m)?)?;
 	m.add_function(wrap_pyfunction!(counter_rng_draw_u64, m)?)?;
 	m.add_function(wrap_pyfunction!(counter_rng_uniform, m)?)?;

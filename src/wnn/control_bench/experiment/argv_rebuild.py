@@ -34,7 +34,8 @@ SAVE_FLAGS = ("--save-stage-checkpoints", "--save-winner")
 # so for those this is a no-op (verified 13/11: 30/30 argv lines have neither flag).
 # --stage-select-dedupe (CTRL-118, 05/12/2026) is a stage-select flag too: no flown run carries it.
 # --track-val-T (CTRL-121, 05/12/2026) sets the periods the stage-select VAL units fly: a selection flag too.
-SELECT_FLAGS = ("--val-units", "--select-tail", "--stage-select-dedupe", "--track-val-T")
+# --select-hold (CTRL-151, 13/12/2026) adds the VAL hold term to the stage-select rank: a selection flag too.
+SELECT_FLAGS = ("--val-units", "--select-tail", "--stage-select-dedupe", "--track-val-T", "--select-hold")
 
 
 def argv_tokens(path):

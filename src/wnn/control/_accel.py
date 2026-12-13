@@ -326,7 +326,11 @@ import os
 # ABI 94 (12/12/2026, MEDxyz; rows and the first 7 sink floats = ABI 93 bit-identical, med3_pins CPU + Metal): the
 # per-episode track_out sink widens 7 -> 8 floats (Σ‖e‖ over the window appended; tracking.summarize_sink -> med3), the
 # mission record follows it; the module exports TRACK_SINK, asserted == wnn.control.tracking.SINK below.
-EXPECTED_ABI = 94
+# ABI 98 (13/12/2026, CTRL-151 A3; 95-97 held by the CTRL-147 / CTRL-150 / CTRL-152 branches; default = ABI 94
+# bit-identical): opt-in `tilt_wobble_out=` on score_controllers_cpu / score_controllers_metal — per (genome, episode)
+# the HOLD 1-10 Hz steady tilt wobble in rad (controller/tilt_wobble.rs; NaN = diverged; hold only) — the stage-select
+# hold term (wnn/control/hold_select.py); + tilt_wobble_band_rms(d_roll, d_pitch, dt) (validation export).
+EXPECTED_ABI = 98
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
