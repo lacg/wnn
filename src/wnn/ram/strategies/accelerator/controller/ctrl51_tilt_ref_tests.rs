@@ -29,6 +29,13 @@ const BASE_NF: usize = 20;
 /// Half the output bits sit on the four inputs L1 changes, so it steers the policy.
 fn tre_student(seed: u64, sn: usize, on: bool, cells: usize, mode: u8) -> WnnController
 {
+	tre_student_law(seed, sn, on.then_some(LAW), cells, mode)
+}
+
+/// `tre_student` with the tilt-reference law given explicitly (None = option off) — CTRL-152
+/// (ABI 97) builds the student of a stiffer teacher (ω_n ≠ 1) from the same fixture.
+pub(crate) fn tre_student_law(seed: u64, sn: usize, law: Option<(f32, f32, f32, f32)>, cells: usize, mode: u8) -> WnnController
+{
 	use rand::{Rng, SeedableRng};
 	let (levels, bpf, window, obpn, sbpn) = (4usize, 3usize, 2usize, 8usize, 6usize);
 	let nf = BASE_NF + 2;
@@ -60,9 +67,9 @@ fn tre_student(seed: u64, sn: usize, on: bool, cells: usize, mode: u8) -> WnnCon
 	let thr: Vec<f32> = (0..2 * bpf).map(|i| [-0.004f32, 0.0, 0.004][i % 3]).collect();
 	c.enable_att_bias_pred(thr).expect("abp on");
 	assert_eq!(c.num_features(), nf);
-	if on
+	if let Some(l) = law
 	{
-		c.enable_tilt_ref_err(LAW.0, LAW.1, LAW.2, LAW.3).expect("tilt-ref error on");
+		c.enable_tilt_ref_err(l.0, l.1, l.2, l.3).expect("tilt-ref error on");
 		assert_eq!(c.num_features(), nf, "L1 must not change the layout");
 	}
 	for n in 0..num_out
@@ -78,7 +85,7 @@ fn tre_student(seed: u64, sn: usize, on: bool, cells: usize, mode: u8) -> WnnCon
 
 /// The stage-2 cf21 trainer config with the realistic IMU (the bias the predictor
 /// models exists only under the specific-force accelerometer).
-fn tre_cfg() -> crate::dagger_train::RewardGatedConfigPacked
+pub(crate) fn tre_cfg() -> crate::dagger_train::RewardGatedConfigPacked
 {
 	let mut cfg = crate::ctrl17_pins::pin_translation_cfg(0.5);
 	cfg.imu_specific_force = true;

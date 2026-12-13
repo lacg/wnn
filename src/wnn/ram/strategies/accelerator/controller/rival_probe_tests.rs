@@ -485,6 +485,7 @@ impl Unit
 			tw.pos_omega_n.unwrap_or(self.s("pos_omega_n")),
 			self.s("pos_zeta"),
 			self.s("pos_max_tilt_rad"),
+			self.f.get("teacher_pos_omega").map_or(0.0, |v| v[0]),   // CTRL-152 (ABI 97): the fixture's flown ω, absent ⇒ 0 (ABI 96)
 			self.s("motor_lag_s") as f32,
 			self.b("imu_specific_force"),
 			self.s("rotor_drag") as f32,

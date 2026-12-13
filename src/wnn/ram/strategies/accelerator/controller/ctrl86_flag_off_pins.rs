@@ -246,6 +246,7 @@ pub(crate) fn rival_kw_lag(
 		lag, true, ROTOR_DRAG, true, if teacher == 3 { 0 } else { 10 }, 0, None, s1.plant.motor_lag_down_s, s1.plant.pwm_min,
 		kw.model_motor_lag_s, kw.payload_step_s, kw.payload_mass_scale, range, 0.0, None, false, None, None,
 		None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
+		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
 	)
 	.map(crate::dagger_train::rival_first8)
 }

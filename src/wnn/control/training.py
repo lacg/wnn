@@ -592,6 +592,13 @@ class EpisodeConfig:
 	# wear). TEST / VAL / every scorer, GA-search pools included, never read it. None = off
 	# (byte-identical: tw_tail_kwargs() is empty and the trainer takes no extra draw).
 	train_tw_tail: tuple | None = None
+	# --- CTRL-152 (ABI 97, "stiff teacher"): the position-loop omega_n (rad/s) the TEACHER flies in
+	# every training host (DAgger label cascade + tracking law, calibration sampler, MEMORY
+	# recorder) and that the student's --obs-tilt-ref-err law carries (tilt_ref_shape). The G5
+	# attitude-error REFERENCE every scorer reports against keeps the 1 rad/s law (pos_omega):
+	# the err / steady columns stay comparable across rows. None = off (byte-identical:
+	# teacher_pos_omega_kwargs() is empty, the trainer flies pos_omega).
+	teacher_pos_omega: float | None = None
 	# --- CTRL-92 (ABI 72): the PRIVILEGED DAgger teacher ("learning by cheating"). The mpcof
 	# cascade teacher reads each TRAINING episode's true plant (per-motor wear, mass, lag,
 	# inertia) and governs saturation by priority allocation (roll/pitch, collective, yaw);
@@ -740,6 +747,22 @@ class EpisodeConfig:
 		when off, so every existing call stays byte-identical."""
 		r = self.train_motor_lag_range
 		return {} if r is None else {"train_motor_lag_range": (float(r[0]), float(r[1]))}
+
+	def teacher_pos_omega_kwargs(self) -> dict:
+		"""CTRL-152 (ABI 97): `teacher_pos_omega=` for RewardGatedConfigPacked, only when on."""
+		w = self.teacher_pos_omega
+		if w is None:
+			return {}
+		if not (math.isfinite(float(w)) and float(w) > 0.0):
+			raise ValueError(f"teacher_pos_omega must be a finite omega_n > 0 rad/s, got {w}")
+		if not self.translation or float(self.max_initial_xy_offset_m) <= 0.0:
+			raise ValueError("teacher_pos_omega needs translation and the horizontal channel (max_initial_xy_offset_m > 0)")
+		return {"teacher_pos_omega": float(w)}
+
+	def teacher_omega(self) -> float:
+		"""CTRL-152: the position-loop omega_n the teacher flies (and the student's tilt law carries)."""
+		w = self.teacher_pos_omega
+		return float(getattr(self, "pos_omega_n", 1.0)) if w is None else float(w)
 
 	def tw_tail_kwargs(self) -> dict:
 		"""ABI 89: `train_tw_tail=` (p_lo, lo, p_hi, hi) for RewardGatedConfigPacked, only when on."""
@@ -925,10 +948,12 @@ class EpisodeConfig:
 
 	def tilt_ref_shape(self) -> tuple:
 		"""Block 10 L1: the position loop's shape (gravity, omega_n, zeta, max tilt rad) the
-		student's tilt-reference error is built with — the SAME values the trainer config
-		and the scorers' tilt reference use (Rust refuses a mismatch)."""
+		student's tilt-reference error is built with — the SAME values the trainer config's
+		TEACHER loop uses (Rust refuses a mismatch). CTRL-152: omega_n is the teacher's
+		(teacher_omega(): --teacher-pos-omega, else pos_omega_n); the scorers' G5 reference
+		keeps pos_omega_n."""
 		g = float(self.airframe.gravity) if self.airframe is not None else 9.81
-		return (g, float(getattr(self, "pos_omega_n", 1.0)), float(getattr(self, "pos_zeta", 1.0)),
+		return (g, self.teacher_omega(), float(getattr(self, "pos_zeta", 1.0)),
 		        float(getattr(self, "pos_max_tilt_rad", 0.5236)))
 
 	# --- ABI 32 (31/10/2026, Luiz option A): the real-life plant. Both act on the

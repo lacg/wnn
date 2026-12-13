@@ -326,7 +326,12 @@ import os
 # ABI 94 (12/12/2026, MEDxyz; rows and the first 7 sink floats = ABI 93 bit-identical, med3_pins CPU + Metal): the
 # per-episode track_out sink widens 7 -> 8 floats (Σ‖e‖ over the window appended; tracking.summarize_sink -> med3), the
 # mission record follows it; the module exports TRACK_SINK, asserted == wnn.control.tracking.SINK below.
-EXPECTED_ABI = 94
+# ABI 97 (13/12/2026, CTRL-152 "stiff teacher"; 95 / 96 / 98 reserved for CTRL-147 / CTRL-150 A2 / CTRL-151 A3; default =
+# ABI 94 bit-identical, controller/ctrl152_teacher_omega_tests.rs): RewardGatedConfigPacked(teacher_pos_omega=0.0)
+# (+ getter) — the position-loop omega_n the TEACHER flies (pos_loop_for) and the student's obs_tilt_ref_err law carries,
+# split from pos_omega (the G5 reference); score_classical_baseline(teacher_pos_omega=0.0) — the rival's flown loop,
+# pos_omega_n staying its reference. EpisodeConfig.teacher_pos_omega / --teacher-pos-omega; track.py --rival-teacher-omega.
+EXPECTED_ABI = 97
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

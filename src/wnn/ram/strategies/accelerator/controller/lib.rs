@@ -264,6 +264,8 @@ mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only,
 #[cfg(all(test, target_os = "macos"))]
 mod med3_pins; // MEDxyz (ABI 94): the ABI-93 rows / 7 tracking floats / mission records pinned on CPU + Metal (Σe3 is the 8th float)
 #[cfg(test)]
+mod ctrl152_teacher_omega_tests; // CTRL-152 (ABI 97): teacher_pos_omega — off = single-ω bit-identical, teacher moves / reference stays, CPU/GPU walk + score parity
+#[cfg(test)]
 mod ctrl146_flag_off_pins; // CTRL-146 (ABI 90): shape kinds + mission record additive — warp pin, record = TrackEpisode, measurement only
 #[cfg(test)]
 mod ctrl114_lit_tests; // CTRL-114 (ABI 84): literature block sums (tilt err; pos / tilt over successes) through both scorers
@@ -1063,7 +1065,18 @@ mod metal_controller;
 ///   MEDxyz = Σ‖e‖ / n_W rides beside MEDxy (success-conditioned, wnn/control/tracking.py summarize_sink). The waypoint
 ///   mission record moves one float right with it (it follows the sink); the module exports TRACK_SINK (= 8) so the
 ///   Python readers size the sink from the wheel (wnn.control._accel asserts tracking.SINK == TRACK_SINK).
-pub const ABI_VERSION: u32 = 94;
+/// ABI 97 (13/12/2026, CTRL-152 "stiff teacher"; 95 / 96 / 98 are reserved for CTRL-147 / CTRL-150 A2 / CTRL-151 A3;
+///   default = ABI 94 bit-identical, ctrl152_teacher_omega_tests): the TEACHER's position-loop ω_n splits from the
+///   G5 attitude-error reference's —
+///   * RewardGatedConfigPacked(teacher_pos_omega=0.0) (+ getter): > 0 ⇒ pos_loop_for (label cascade, tracking law,
+///     calibration sampler, MEMORY recorder) flies it and the student's obs_tilt_ref_err law must carry it
+///     (validate_train_regime); pos_omega keeps the G5 reference (gate, checkpoint, L4 priority). Needs translation
+///     with xy_offset > 0 (refused otherwise, never inert);
+///   * score_classical_baseline(teacher_pos_omega=0.0): the rival's position loop / tracking law flies it while
+///     pos_omega_n stays its G5 reference (the fairness row: MPCOF at the student's teacher ω, scored on the
+///     unchanged reference); the row-B probe fixture key `teacher_pos_omega` (absent ⇒ 0) carries it.
+///   WNN scorers are untouched: their pos_omega is the reference only.
+pub const ABI_VERSION: u32 = 97;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

@@ -3632,6 +3632,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "the training wear), T/W = 4 k min(wear) / (m g). TEST / VAL / every scorer (GA-search "
 	                     "pools included) are unchanged. A tail the prior cannot reach is refused. Needs "
 	                     "--translation and a --disturbance. Unset = off (byte-identical).")
+	ap.add_argument("--teacher-pos-omega", type=float, default=None, metavar="W",
+	                help="CTRL-152 (ABI 97, 'stiff teacher'): the position-loop omega_n (rad/s) the TEACHER "
+	                     "flies in every training host (DAgger label cascade + tracking law, calibration "
+	                     "sampler, MEMORY recorder); the student's --obs-tilt-ref-err law carries the same "
+	                     "omega_n. The G5 attitude-error reference every scorer reports against (GA search, "
+	                     "VAL, TEST) keeps 1 rad/s, so err / steady stay comparable across rows. Needs "
+	                     "--translation with the horizontal channel. Unset = the 1 rad/s teacher (byte-identical).")
 	ap.add_argument("--target-altitude", type=float, default=0.0,
 	                help="Stage 1: the altitude every episode holds (m).")
 	ap.add_argument("--reward-lambda-alt", type=float, default=None,
@@ -5105,6 +5112,9 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		                        else tuple(float(x) for x in args.train_motor_asym_range)),
 		# ABI 89: the T/W-tail training mix (None = off, byte-identical).
 		train_tw_tail=getattr(args, "train_tw_tail_mix", None),
+		# CTRL-152 (ABI 97): the teacher's position-loop omega_n (None = off, byte-identical).
+		teacher_pos_omega=(None if getattr(args, "teacher_pos_omega", None) is None
+		                   else float(args.teacher_pos_omega)),
 		# CTRL-92 (ABI 72): the privileged teacher (False = off, byte-identical).
 		teacher_privileged=bool(getattr(args, "teacher_privileged", False)),
 		teacher_drop_infeasible=bool(getattr(args, "teacher_drop_infeasible", False)),
@@ -5122,6 +5132,10 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		ec.pos_sensor_kwargs()
 	except ValueError as e:
 		raise SystemExit(f"--pos-sensor-* / --alt-sensor-*: {e}")
+	try:
+		ec.teacher_pos_omega_kwargs()
+	except ValueError as e:
+		raise SystemExit(f"--teacher-pos-omega: {e}")
 	try:
 		ec.validate_teacher_privileged()
 	except ValueError as e:
@@ -5546,6 +5560,10 @@ def main():
 		_plo, _lo, _phi, _hi = ec.train_tw_tail
 		print(f"[TW-TAIL] training hosts only: per episode P={_plo:g} -> plant redrawn from the prior with T/W < {_lo:g}, "
 		      f"P={_phi:g} -> T/W > {_hi:g}, else the ordinary draw | TEST / VAL / GA-search pools: unchanged", flush=True)
+	if ec.teacher_pos_omega is not None:
+		print(f"[TEACHER-OMEGA] training hosts only: the teacher's position loop flies omega_n = {ec.teacher_pos_omega:g} rad/s "
+		      f"(student tilt law {ec.tilt_ref_shape()}) | G5 err reference, TEST / VAL / GA-search scorers: "
+		      f"omega_n = {float(getattr(ec, 'pos_omega_n', 1.0)):g} (unchanged)", flush=True)
 	if ec.teacher_privileged:
 		print(f"[TEACHER-PRIV] DAgger teacher = PRIVILEGED mpcof ({teacher_priv_token(ec)}): true per-episode plant "
 		      "(wear, mass, lag, inertia) + priority allocation roll/pitch > collective > yaw, training hosts only; "
