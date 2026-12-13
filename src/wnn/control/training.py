@@ -599,6 +599,13 @@ class EpisodeConfig:
 	# the err / steady columns stay comparable across rows. None = off (byte-identical:
 	# teacher_pos_omega_kwargs() is empty, the trainer flies pos_omega).
 	teacher_pos_omega: float | None = None
+	# CTRL-152 D1 option B (ABI 97): the G5 attitude-error reference of the run's OWN training and selection —
+	# the DAgger gate + per-round checkpoint (trainer `pos_omega`), the GA-search, VAL stage-select and in-run
+	# scorers (`pos_omega`), the in-run classical rivals (`pos_omega_n`). "fixed" = the 1 rad/s law (every
+	# call byte-identical); "teacher" = the teacher's law (teacher_omega(); needs --teacher-pos-omega). Rust
+	# computes the reference attitude from that omega (att_err_ref.rs / position_loop.rs, CPU and Metal);
+	# Python only passes the number. The READ (control_bench, stress_cells.apply) resets it to "fixed".
+	train_err_ref: str = "fixed"
 	# --- CTRL-92 (ABI 72): the PRIVILEGED DAgger teacher ("learning by cheating"). The mpcof
 	# cascade teacher reads each TRAINING episode's true plant (per-motor wear, mass, lag,
 	# inertia) and governs saturation by priority allocation (roll/pitch, collective, yaw);
@@ -758,6 +765,18 @@ class EpisodeConfig:
 		if not self.translation or float(self.max_initial_xy_offset_m) <= 0.0:
 			raise ValueError("teacher_pos_omega needs translation and the horizontal channel (max_initial_xy_offset_m > 0)")
 		return {"teacher_pos_omega": float(w)}
+
+	def err_ref_omega(self) -> float | None:
+		"""CTRL-152 (option B): the omega_n of the run's G5 reference when it is not the fixed 1 rad/s law, else None."""
+		mode = str(self.train_err_ref)
+		if mode not in ("fixed", "teacher"):
+			raise ValueError(f"EpisodeConfig.train_err_ref must be 'fixed' or 'teacher', got {mode!r}")
+		if mode == "fixed":
+			return None
+		if self.teacher_pos_omega is None:
+			raise ValueError("train_err_ref='teacher' needs teacher_pos_omega (--teacher-pos-omega): "
+			                 "with the 1 rad/s teacher it would be inert")
+		return self.teacher_omega()
 
 	def teacher_omega(self) -> float:
 		"""CTRL-152: the position-loop omega_n the teacher flies (and the student's tilt law carries)."""
@@ -1026,11 +1045,14 @@ class EpisodeConfig:
 		if ref not in ("level", "tilt"):
 			raise ValueError(f"EpisodeConfig.att_err_ref must be 'level' or 'tilt', got {ref!r}")
 		if ref == "level":
+			if self.err_ref_omega() is not None:
+				raise ValueError("train_err_ref='teacher' needs att_err_ref='tilt' (LEVEL has no position-loop reference)")
 			return {}
 		if not self.translation or float(self.max_initial_xy_offset_m) <= 0.0:
 			raise ValueError("att_err_ref='tilt' needs translation with max_initial_xy_offset_m > 0 "
 			                 "(the stage-2 horizontal channel)")
-		return {"att_err_tilt_ref": True}
+		w = self.err_ref_omega()   # CTRL-152 option B: absent when fixed (byte-identical)
+		return {"att_err_tilt_ref": True} if w is None else {"att_err_tilt_ref": True, "pos_omega": w}
 
 	def airframe_kwargs(self) -> dict:
 		"""The af_* kwargs the Rust scorers/trainer take. Empty when no airframe

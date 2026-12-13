@@ -379,6 +379,7 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	"controller_train_noise_scale",      # ABI 70: training + search sensor-noise multiplier (phased_ga-only, refused here)
 	"controller_train_motor_asym_range", # ABI 70: training + search per-motor wear factor U(lo, hi) (phased_ga-only, refused here)
 	"controller_train_tw_tail_mix",      # ABI 89 (T/W-tail training): TRAINING-only T/W tail mix PLO:LO:PHI:HI (phased_ga-only, refused here)
+	"controller_train_err_ref",          # CTRL-152 option B (ABI 97): the run's own G5 reference fixed | teacher (phased_ga-only, refused here)
 	"controller_teacher_pos_omega",      # CTRL-152 (ABI 97, stiff teacher): the TEACHER's position-loop omega_n (phased_ga-only, refused here)
 	"controller_teacher_privileged",     # ABI 72 (CTRL-92): privileged DAgger teacher (phased_ga-only, refused here)
 	"controller_teacher_drop_infeasible",  # ABI 72 (CTRL-92): skip training on yaw-sacrifice T/W < 1 episodes (phased_ga-only, refused here)

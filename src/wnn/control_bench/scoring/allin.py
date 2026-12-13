@@ -51,7 +51,7 @@ def experiment():
 
 def base(k, h):
 	# CTRL-100: a pos-sensor variant ("all-in + pos sensor") caches beside, never over, the standard one.
-	return os.path.join(str(BenchPaths.from_env().allin_data), f"{k}__{CELL}{C.pos_sensor_tag()}__{h:g}s")
+	return os.path.join(str(BenchPaths.from_env().allin_data), f"{k}__{CELL}{C.pos_sensor_tag()}{C.err_ref_tag()}__{h:g}s")
 
 
 def done(k, h):
@@ -89,7 +89,7 @@ def lit_block(U):
 def gate_vs_probe(k, h, s):
 	"""The CTRL-93 probe cache at the same (controller, horizon) must be reproduced (prefix-identical scorer calls)."""
 	import numpy as np
-	p = os.path.join(str(BenchPaths.from_env().long_data), f"{k}__{CELL}{C.pos_sensor_tag()}__{h:g}.npz")
+	p = os.path.join(str(BenchPaths.from_env().long_data), f"{k}__{CELL}{C.pos_sensor_tag()}{C.err_ref_tag()}__{h:g}.npz")
 	if not os.path.exists(p):
 		return "probe gate n/a"
 	U = np.load(p)["units"]
@@ -105,6 +105,8 @@ def child_env():
 
 
 def write_summary(path, s):
+	if C.err_ref_mode():
+		s = {**s, "err_ref": "own teacher law"}   # CTRL-152: the added column, not THE read
 	ry.dump(s, path)
 
 
@@ -236,6 +238,10 @@ def parser():
 	                     "docs/position_sensor_params_sources.md) or 11 comma-separated values "
 	                     "sigma_pos,sigma_vel,sigma_alt,sigma_vz,delay_ms,rate_xy_hz,rate_z_hz,mode(0 white|1 integrated),"
 	                     "vel_scale_err,alt_offset_m,drop_prob. Cached as <k>__all+pos-<SPEC>__<H>s. Unset = the standard all-in.")
+	ap.add_argument("--err-ref", choices=("fixed", "own"), default="fixed",
+	                help="CTRL-152: 'own' = the added column — err° / steady° against the row's own teacher law (a --teacher-pos-omega "
+	                     "run, or --rival-teacher-omega); '+ref-own' cache beside THE read, never replacing it. Default = the "
+	                     "fixed 1 rad/s law.")
 	return ap
 
 
@@ -243,6 +249,8 @@ def main():
 	o = parser().parse_args()
 	if o.pos_sensor:
 		os.environ["ALLIN_POS_SENSOR"] = o.pos_sensor  # inherited by every lane / scorer subprocess
+	if o.err_ref == "own":
+		os.environ["ALLIN_ERR_REF"] = "own"  # CTRL-152: inherited like the sensor
 	os.makedirs(str(BenchPaths.from_env().allin_data), exist_ok=True)
 	if o.cmd == "tag":
 		print(ids.controller_id(o.what[0]))

@@ -876,7 +876,7 @@ fn test_units_rival_rows_rescore_f32_lineage()
 	// CTRL-139 (Luiz 08/12/2026): row B88 = row B with the CTRL-88 TUNED knobs (T_d design lag on every unit, q_att /
 	// q_rate, observer gain l; ctrl88_test_once's tuned path) — the all-in TUNED comparator, now with the CTRL-110 /
 	// CTRL-114 columns. OLD = the CTRL-88 TEST row (logs/controller/ctrl88/test_once.log); rowb.py gates on it.
-	let (td, qa, qr, l) = crate::ctrl101_track_probe::CTRL88_TUNED;
+	let (td, qa, qr, l) = tuned_knobs(&units);   // CTRL-152: a fixture's tuned_knobs (F2), else CTRL-88's
 	let tuned_units = ctrl88_units_at(&units, td);
 	let tuned = move || ctrl88_probe('B', qa, qr, l, true);
 	let (per_unit, lost, lit) = fly_track_fail(&tuned_units, "B88", true, &tuned);
@@ -904,7 +904,7 @@ fn test_units_rival_rows_track()
 	let units = units_from("WNN_RIVAL_TRACK_FIXTURE", true);
 	assert_eq!(units.iter().map(|u| u.seed).collect::<Vec<u64>>(), (99990101..=99990135).collect::<Vec<u64>>());
 	assert!(units.iter().all(|u| u.track().is_some()), "every unit must carry track_fig8 or track_shape");
-	let (_, qa, qr, l) = crate::ctrl101_track_probe::CTRL88_TUNED;
+	let (td_tuned, qa, qr, l) = tuned_knobs(&units);   // CTRL-152: a fixture's tuned_knobs (F2), else CTRL-88's
 	let tuned = || RivalProbe::measure_only().with_mpc_weights(qa, qr, 1.0).with_observer_gain(l).with_bias_comp();
 	let b = || RivalProbe::measure_only().with_bias_comp();
 	let rows: [(&str, &(dyn Fn() -> RivalProbe + Sync), bool); 3] = [("A", &RivalProbe::measure_only, false), ("B", &b, false), ("B88", &tuned, true)];
@@ -925,7 +925,7 @@ fn test_units_rival_rows_track()
 					let mut tw = Tweak::default();
 					if ctrl88
 					{
-						tw.stress = Some(crate::stress_opts::StressKwargs { model_motor_lag_s: Some(crate::ctrl101_track_probe::CTRL88_TUNED.0 as f32), ..u.stress_kw() });
+						tw.stress = Some(crate::stress_opts::StressKwargs { model_motor_lag_s: Some(td_tuned as f32), ..u.stress_kw() });
 					}
 					let mut tr = u.new_trace();
 					let r = u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s), None, tr.as_mut());
@@ -950,6 +950,24 @@ fn test_units_rival_rows_track()
 			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6} trk_fail {} MEDxyz {:.4}",
 			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes, err, steady, trk_fail, c.med3
 		);
+	}
+}
+
+/// CTRL-152 (F2): the B88 row's knobs (T_d, q_att, q_rate, l) — the fixture's `tuned_knobs` line when every unit
+/// carries the same one (a retune written by Python), else the CTRL-88 TUNED constants (every older fixture,
+/// bit-identical).
+fn tuned_knobs(units: &[Unit]) -> (f64, f64, f64, f64)
+{
+	let k = units[0].f.get("tuned_knobs").cloned();
+	assert!(units.iter().all(|u| u.f.get("tuned_knobs").cloned() == k), "tuned_knobs must be the same on every unit");
+	match k
+	{
+		None => crate::ctrl101_track_probe::CTRL88_TUNED,
+		Some(v) =>
+		{
+			assert_eq!(v.len(), 4, "tuned_knobs: expected td q_att q_rate l");
+			(v[0], v[1], v[2], v[3])
+		}
 	}
 }
 
@@ -1248,16 +1266,39 @@ fn ctrl88_gate_shipped(units: &[Unit])
 fn ctrl88_val_grid()
 {
 	let units = units_from("WNN_CTRL88_VAL_FIXTURE", false);
+	val_grid(&units, "ctrl88-val");
+}
+
+/// CTRL-152 F2 (docs/ctrl152_stiff_teacher_prereg.md §6): the CTRL-88 grid, unchanged, on a fixture of the SAME 20 VAL
+/// units whose rival flies the stiff teacher's position loop (teacher_pos_omega = 2), is selected on its own law
+/// (pos_omega_n = 2: the G5 reference the arm's option B selects on) and carries the altitude integral pi
+/// (alt_integral = 1: the comparator's law). `[ctrl152-val]` lines; experiments/controller/ctrl152/grid152.py selects.
+#[test]
+#[ignore = "CTRL-152 F2 VAL grid: needs WNN_CTRL152_VAL_FIXTURE (grid152.py only); hours of CPU"]
+fn ctrl152_val_grid()
+{
+	let units = units_from("WNN_CTRL152_VAL_FIXTURE", false);
+	for u in &units
+	{
+		assert_eq!((u.s("teacher_pos_omega"), u.s("pos_omega_n"), u.s("alt_integral")), (2.0, 2.0, 1.0), "unit {}: not the F2 fixture", u.seed);
+	}
+	val_grid(&units, "ctrl152-val");
+}
+
+/// The CTRL-88 160-configuration grid on the pre-registered 20 VAL units: the shipped-design and override-identity
+/// gates, then rows B / C / A per configuration, one `[<tag>]` JSON-shaped line each.
+fn val_grid(units: &[Unit], tag: &str)
+{
 	let seeds: Vec<u64> = units.iter().map(|u| u.seed).collect();
 	assert_eq!(seeds, (1761778187..=1761778206).collect::<Vec<u64>>(), "exactly the 20 pre-registered CTRL-88 VAL units");
 	assert!(units.iter().all(|u| u.episodes() == 100), "100 episodes per unit");
-	self_check(&units);
-	ctrl88_assert_shipped_design(&units);
-	ctrl88_gate_shipped(&units);
+	self_check(units);
+	ctrl88_assert_shipped_design(units);
+	ctrl88_gate_shipped(units);
 	let mut n = 0;
 	for td in CTRL88_TD
 	{
-		let ut = ctrl88_units_at(&units, td);
+		let ut = ctrl88_units_at(units, td);
 		for qa in CTRL88_QATT
 		{
 			for qr in CTRL88_QRATE
@@ -1267,7 +1308,7 @@ fn ctrl88_val_grid()
 					for row in ['B', 'C', 'A']
 					{
 						let per = ctrl88_fly(&ut, row, qa, qr, l, true);
-						println!("{}", ctrl88_json("ctrl88-val", row, (td, qa, qr, l), &ut, &per));
+						println!("{}", ctrl88_json(tag, row, (td, qa, qr, l), &ut, &per));
 					}
 					n += 1;
 				}
@@ -1275,7 +1316,7 @@ fn ctrl88_val_grid()
 		}
 	}
 	assert_eq!(n, 160);
-	println!("[ctrl88-val] DONE {n} configurations x rows B/C/A on {} VAL units", units.len());
+	println!("[{tag}] DONE {n} configurations x rows B/C/A on {} VAL units", units.len());
 }
 
 /// CTRL-88 PART 1, TEST (prereg §1.5), ONCE per cell: untuned and tuned rows A / B / C on

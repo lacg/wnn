@@ -326,7 +326,31 @@ def jitter_levels(cell_id):
 def apply(cell_id, ec):
 	# CTRL-100: the scoring position sensor comes ONLY from ALLIN_POS_SENSOR, never from the run's
 	# training argv (a sensor-trained arm is scored like every other controller of the cell).
-	return with_pos_sensor(hold_reference(CELL[cell_id][4](ec)))
+	return read_err_ref(with_pos_sensor(hold_reference(CELL[cell_id][4](ec))))
+
+
+def err_ref_mode():
+	"""CTRL-152: the G5 reference a READ scores err° / steady° against. ALLIN_ERR_REF unset / '' = the fixed 1 rad/s
+	law (THE read, every row); 'own' = the row's own teacher law (EpisodeConfig.teacher_omega(): the added column
+	beside err°, never replacing it). Rust computes the reference either way; this only picks the omega passed."""
+	mode = os.environ.get("ALLIN_ERR_REF", "").strip()
+	if mode not in ("", "own"):
+		raise SystemExit(f"ALLIN_ERR_REF={mode!r}: '' (the fixed law) or 'own'")
+	return mode
+
+
+def read_err_ref(ec):
+	"""The READ's G5 reference on a scored config: a run's own --train-err-ref (CTRL-152 option B) never leaks into
+	the read; under ALLIN_ERR_REF=own a row with a --teacher-pos-omega teacher reads its own law."""
+	own = err_ref_mode() == "own" and getattr(ec, "teacher_pos_omega", None) is not None
+	if not hasattr(ec, "train_err_ref"):
+		return ec
+	return dc.replace(ec, train_err_ref="teacher" if own else "fixed")
+
+
+def err_ref_tag():
+	"""Cache-name suffix of the own-law read ('' for THE read)."""
+	return "+ref-own" if err_ref_mode() == "own" else ""
 
 
 def hold_reference(ec):

@@ -3639,6 +3639,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "omega_n. The G5 attitude-error reference every scorer reports against (GA search, "
 	                     "VAL, TEST) keeps 1 rad/s, so err / steady stay comparable across rows. Needs "
 	                     "--translation with the horizontal channel. Unset = the 1 rad/s teacher (byte-identical).")
+	ap.add_argument("--train-err-ref", choices=("fixed", "teacher"), default="fixed",
+	                help="CTRL-152 D1 option B (ABI 97): the G5 attitude-error reference of THIS run's training and "
+	                     "selection — DAgger gate + checkpoint, GA-search, VAL stage-select and in-run scorers. "
+	                     "'fixed' = the 1 rad/s law (default, byte-identical); 'teacher' = the teacher's law "
+	                     "(--teacher-pos-omega), computed in Rust from that omega. The control_bench READ always "
+	                     "reports on the fixed law (+ an own-law column under ALLIN_ERR_REF=own).")
 	ap.add_argument("--target-altitude", type=float, default=0.0,
 	                help="Stage 1: the altitude every episode holds (m).")
 	ap.add_argument("--reward-lambda-alt", type=float, default=None,
@@ -5115,6 +5121,7 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		# CTRL-152 (ABI 97): the teacher's position-loop omega_n (None = off, byte-identical).
 		teacher_pos_omega=(None if getattr(args, "teacher_pos_omega", None) is None
 		                   else float(args.teacher_pos_omega)),
+		train_err_ref=str(getattr(args, "train_err_ref", "fixed")),
 		# CTRL-92 (ABI 72): the privileged teacher (False = off, byte-identical).
 		teacher_privileged=bool(getattr(args, "teacher_privileged", False)),
 		teacher_drop_infeasible=bool(getattr(args, "teacher_drop_infeasible", False)),
@@ -5134,8 +5141,9 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		raise SystemExit(f"--pos-sensor-* / --alt-sensor-*: {e}")
 	try:
 		ec.teacher_pos_omega_kwargs()
+		ec.err_ref_omega()
 	except ValueError as e:
-		raise SystemExit(f"--teacher-pos-omega: {e}")
+		raise SystemExit(f"--teacher-pos-omega / --train-err-ref: {e}")
 	try:
 		ec.validate_teacher_privileged()
 	except ValueError as e:
@@ -5563,7 +5571,7 @@ def main():
 	if ec.teacher_pos_omega is not None:
 		print(f"[TEACHER-OMEGA] training hosts only: the teacher's position loop flies omega_n = {ec.teacher_pos_omega:g} rad/s "
 		      f"(student tilt law {ec.tilt_ref_shape()}) | G5 err reference, TEST / VAL / GA-search scorers: "
-		      f"omega_n = {float(getattr(ec, 'pos_omega_n', 1.0)):g} (unchanged)", flush=True)
+		      f"omega_n = {ec.err_ref_omega() or 1.0:g} (--train-err-ref {ec.train_err_ref}); the READ: 1", flush=True)
 	if ec.teacher_privileged:
 		print(f"[TEACHER-PRIV] DAgger teacher = PRIVILEGED mpcof ({teacher_priv_token(ec)}): true per-episode plant "
 		      "(wear, mass, lag, inertia) + priority allocation roll/pitch > collective > yaw, training hosts only; "

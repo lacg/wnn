@@ -185,7 +185,10 @@ def _abi32_fields(ec) -> dict:
 	"""ABI 32: the rival flies the WNN's real-life plant (specific-force IMU,
 	rotor drag) and is scored against the SAME attitude reference (G5). Empty
 	when all are off — the byte-identical ABI-31 call."""
-	return {**ec.imu_kwargs(), **ec.att_ref_kwargs()}
+	ref = dict(ec.att_ref_kwargs())
+	if "pos_omega" in ref:   # CTRL-152 option B: the rival scorer spells the reference omega pos_omega_n
+		ref["pos_omega_n"] = ref.pop("pos_omega")
+	return {**ec.imu_kwargs(), **ref}
 
 
 def score_all(ec, draw: HoldoutDraw, feed: TeacherFeed = TeacherFeed()) -> dict:

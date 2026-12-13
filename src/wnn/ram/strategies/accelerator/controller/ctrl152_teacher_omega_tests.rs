@@ -191,3 +191,51 @@ fn tpo_student_score_cpu_matches_gpu()
 	}
 	assert_parity_steps(&tre_student_law(23, 0, Some(law(&stiff)), 6, BINARY), &s1, 400, "law ω W 400");
 }
+
+/// D1 option B (`--train-err-ref teacher`): the run's own G5 reference is the teacher's law — Rust builds it from
+/// the scorer's `pos_omega` (AttErrRef::tilt → PositionLoop, CPU; gpu_shape uniforms, Metal). CPU == Metal at
+/// ω = W, and the reference reaches both sides (err differs from the ω = 1 reference on the same flight).
+#[cfg(target_os = "macos")]
+#[test]
+fn tpo_err_reference_at_w_cpu_matches_gpu()
+{
+	use crate::abi32_tests::{assert_parity_steps, cfg, differs, gpu, tilt_ref};
+	let plant = crate::plant_opts::PlantOpts::new(true, 0.78).unwrap();
+	let stiff = with_tpo(tre_cfg(), W);
+	let ref_w = crate::att_err_ref::AttErrRef::tilt(crate::abi32_tests::G as f64, W as f64, 1.0, 0.5236).unwrap();
+	let student = tre_student_law(19, 0, Some(law(&stiff)), 256, BINARY);
+	let at1 = assert_parity_steps(&student, &cfg(plant, tilt_ref()), 60, "ref ω 1");
+	let atw = assert_parity_steps(&student, &cfg(plant, ref_w), 60, "ref ω W");
+	differs(&at1, &atw, &[1], "G5 reference ω");
+	assert_eq!(at1[13].to_bits(), atw[13].to_bits(), "the reference moved the flight (pos)");
+	if let (Some(g1), Some(gw)) = (gpu(&student, &cfg(plant, tilt_ref()), 60), gpu(&student, &cfg(plant, ref_w), 60))
+	{
+		assert!((g1[1] - gw[1]).abs() > 1e-9, "Metal kernel ignored the reference ω");
+	}
+	assert_parity_steps(&tre_student_law(23, 0, Some(law(&stiff)), 6, BINARY), &cfg(plant, ref_w), 400, "ref ω W 400");
+}
+
+/// D1 option B in the trainer: pos_omega = teacher_pos_omega = W (gate + checkpoint on the teacher's law). GPU walk
+/// == CPU walk, and the gate reference reaches the trainer (differs from the reference-1 stiff run).
+#[cfg(target_os = "macos")]
+#[test]
+fn tpo_trainer_gate_at_w_cpu_matches_gpu_walk()
+{
+	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok() || ram_core::mtl::Device::system_default().is_none()
+	{
+		return;
+	}
+	let mut base = tre_cfg();
+	base.att_err_tilt_ref = true;
+	let stiff = with_tpo(base.clone(), W);
+	let mut b = stiff.clone();
+	b.pos_omega = W;
+	assert_eq!(crate::episode_regime::att_err_ref_for(&b).gpu_shape().unwrap()[1], W);
+	assert_eq!(crate::episode_regime::pos_loop_for(&b).unwrap().shape(), crate::episode_regime::pos_loop_for(&stiff).unwrap().shape());
+	for mode in [QUAD_WEIGHTED, BINARY]
+	{
+		let gpu = train(&b, Some(law(&b)), mode, true);
+		assert_eq!(train(&b, Some(law(&b)), mode, false), gpu, "GPU walk diverged (gate reference ω = W, mode {mode})");
+		assert_ne!(train(&stiff, Some(law(&stiff)), mode, false), gpu, "the gate reference never reached the trainer");
+	}
+}

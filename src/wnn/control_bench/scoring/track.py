@@ -146,7 +146,7 @@ def base(k, cell, t, clamp=None, ai="off", att="led", own="led", tpo=None):
 	'+att-<att>' — a rival on now, a WNN under the CTRL-123 yardstick override."""
 	aitag = "" if ai == "off" else f"+ai-{ai}"
 	atttag = "" if att == own else f"+att-{att}"
-	return os.path.join(data_dir(), f"{k}__track_{cell}{C.pos_sensor_tag()}{aitag}{tpo_tag(tpo)}{atttag}_{read_tag(t)}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
+	return os.path.join(data_dir(), f"{k}__track_{cell}{C.pos_sensor_tag()}{C.err_ref_tag()}{aitag}{tpo_tag(tpo)}{atttag}_{read_tag(t)}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
 
 
 def tpo_tag(tpo) -> str:
@@ -156,7 +156,7 @@ def tpo_tag(tpo) -> str:
 
 def with_tpo(ec, tpo):
 	"""CTRL-152 (ABI 97): the rival flies omega_n = tpo (its G5 reference keeps pos_omega_n); None = unchanged."""
-	return ec if tpo is None else dc.replace(ec, teacher_pos_omega=float(tpo))
+	return ec if tpo is None else C.read_err_ref(dc.replace(ec, teacher_pos_omega=float(tpo)))   # own-law read follows
 
 
 def run_att_ref(ec0) -> str:
@@ -405,6 +405,8 @@ def score(k, cell, t, laps, clamp=None, ai="off", att=None, tpo=None):
 	t0 = time.time()
 	s = compute(k, cell, t, laps, clamp, ai, att, own, tpo)
 	s["wall_s"] = round(time.time() - t0, 1)
+	if C.err_ref_mode():
+		s["err_ref"] = "own teacher law"   # CTRL-152: the added column, not THE read
 	_write(out, s)
 	_print_row(k, ai, cell, t, s, "")
 
@@ -547,6 +549,10 @@ def main():
 	                help="CTRL-152: re-score a RIVAL row (mpcofB rows A/B/B88, mpcofA, pid, lqi) with its position loop at "
 	                     "omega_n = W, the G5 err reference unchanged (report-only; '+tpo-<W>' cache) — the fairness row "
 	                     "beside a --teacher-pos-omega W student. Needs a controller wheel with ABI >= 97.")
+	ap.add_argument("--err-ref", choices=("fixed", "own"), default="fixed",
+	                help="CTRL-152: 'own' = the added column — err° / steady° against the row's own teacher law (a --teacher-pos-omega "
+	                     "run, or --rival-teacher-omega); '+ref-own' cache beside THE read, never replacing it. Default = the "
+	                     "fixed 1 rad/s law.")
 	ap.add_argument("--track-att-ref", choices=("led", "now"), default=None,
 	                help="CTRL-117: the G5 tracking attitude-error reference of the RIVAL rows (default led; '+att-now' cache). "
 	                     "WNN / MLP rows default to their run's own; CTRL-123: another value is a yardstick override "
@@ -555,6 +561,8 @@ def main():
 	                help="CTRL-146: SHAPE reads instead of the figure periods — pentagram:<v>[:<laps>] | zigzag[:<seed>] | "
 	                     "poly[:<seed>] | waypoints (TEST set: pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
 	o = ap.parse_args()
+	if o.err_ref == "own":
+		os.environ["ALLIN_ERR_REF"] = "own"   # CTRL-152: read by stress_cells.read_err_ref / err_ref_tag
 	os.makedirs(data_dir(), exist_ok=True)
 	periods = [x.strip() for x in o.shape.split(",") if x.strip()] if o.shape else [float(x) for x in o.T.split(",")]
 	if o.shape and o.cmd == "backfill":
