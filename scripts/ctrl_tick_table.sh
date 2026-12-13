@@ -68,7 +68,7 @@ CURRENT_ARMS=(
 	# 13/12 07:00 (Luiz): the CTRL-148 arms (A1 / A2) and CTRL-149 TWTMC in the standard tables, ABI 94.
 	--arm 'TWTMD (CTRL-148 A1 deadband)=_a94_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmd_full_s{s}$'
 	--arm 'TWTMI (CTRL-148 A2 xy-I)=_a94_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmi_full_s{s}$'
-	--arm 'TWTMC (CTRL-149)=_a94_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmc_full_s{s}$'
+	--arm 'TWTMC (CTRL-149 A1 inner cuts)=_a94_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmc_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -79,7 +79,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMD (CTRL-148 A1 deadband),TWTMI (CTRL-148 A2 xy-I),TWTMC (CTRL-149)'
+				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMD (CTRL-148 A1 deadband),TWTMI (CTRL-148 A2 xy-I),TWTMC (CTRL-149 A1 inner cuts)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '

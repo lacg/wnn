@@ -313,7 +313,9 @@ def load_experiment(name: str, horizon: float, pos: str = None):
 	cell = EXPERIMENTS[name]["cell"]
 	by_tag, by_k = {}, {}
 	glob = "*__%s+pos-%s-*__%gs.yaml" % (cell, pos, horizon) if pos else "*__%s__%gs.yaml" % (cell, horizon)
-	paths = ry.glob(ALLIN_DATA, glob)
+	# CTRL-152 F-check (13/12): '+ref-<mode>' = a rival flown on ANOTHER reference (e.g. its own omega-2 position loop),
+	# a different experiment from the standard read: never mixed in, and not a second sensor hash.
+	paths = [p for p in ry.glob(ALLIN_DATA, glob) if "+ref-" not in p.name.split("__")[1]]
 	hashes = {p.name.split("__")[1] for p in paths}
 	if len(hashes) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' sensor caches %s (an edited preset?) — keep one" % (len(hashes), pos, sorted(hashes)))
@@ -811,8 +813,9 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 	if not pos:
 		return cell
 	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor);
-	# CTRL-117: a rival read on the unled G5 reference carries '+att-now' (same sensor).
-	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0].split("+att-")[0]
+	# CTRL-117: a rival read on the unled G5 reference carries '+att-now' (same sensor); CTRL-152: '+ref-<mode>' (a rival on
+	# another reference; same sensor; its caches never match '<sfx>_fig8_' so the standard read skips them).
+	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0].split("+att-")[0].split("+ref-")[0]
 	      for p in ry.glob(TRACK_DATA, f"*__track_{cell}+pos-{pos}-*_fig8_T*.yaml")} if TRACK_DATA.exists() else set()
 	if len(hs) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' track caches %s (an edited preset?) — keep one" % (len(hs), pos, sorted(hs)))
@@ -897,7 +900,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (base)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"),
 	# 13/12 (Luiz): CTRL-148 A1 / A2 (ABI 94) and CTRL-149 TWTMC in the standard tables.
 	("l2bnmp_mocap_trpl2h5otb10twtmd", "TWTMD (CTRL-148 A1 deadband)"), ("l2bnmp_mocap_trpl2h5otb10twtmi", "TWTMI (CTRL-148 A2 xy-I)"),
-	("l2bnmp_mocap_trpl2h5otb10twtmc", "TWTMC (CTRL-149)"))
+	("l2bnmp_mocap_trpl2h5otb10twtmc", "TWTMC (CTRL-149 A1 inner cuts)"))
 # CTRL-148 (Luiz 13/12 07:00): every classical track row is the pi re-score ('+ai-pi' cache) under its plain label;
 # a read without one shows the no-integral cache + NO_ALTI (see classical).
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
@@ -966,7 +969,7 @@ TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP
 	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)", "TRPL2H5OTB28 (OT+gb28)")
 # 12/12 (CTRL-145 ruling): the base first, the previous base next, then the history above, then the rest.
 TRACK_ARM_ORDER = ("OTB10TWTM (base)", "TRPL2H5OTB10 (prev base)", "OTB10TWT (2a, T/W tail)",
-	"TWTMD (CTRL-148 A1 deadband)", "TWTMI (CTRL-148 A2 xy-I)", "TWTMC (CTRL-149)") + TRACK_ARM_ORDER
+	"TWTMD (CTRL-148 A1 deadband)", "TWTMI (CTRL-148 A2 xy-I)", "TWTMC (CTRL-149 A1 inner cuts)") + TRACK_ARM_ORDER
 
 
 def _is_track_mlp(k: str) -> bool:
