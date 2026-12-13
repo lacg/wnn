@@ -190,25 +190,41 @@ REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 # cache mpcofBt__...); the untuned row stays as a history row. Perfect-sensing tables keep the untuned row (no tuned score).
 TUNED_REF_ROW = ("mpcofBt", "MPCOF eq-info TUNED (ref)")
 UNTUNED_HISTORY = "MPCOF untuned (history)"
-# CTRL-148 (Luiz 12/12): the TUNED row re-flown with the L3 altitude integrator (pi = the law the TWTM teacher flies,
-# altitude_integrator.rs; nothing tuned), cache mpcofBt+ai-pi__... (allin.py --alt-integral).
-# Luiz 13/12 02:15 EST: "use the mpcof + pi as the new mpcof base from now on" — wherever it is scored it IS the
-# reference (top row); the no-integral TUNED row stays directly beneath as the old ref (never deleted). Where the pi
-# twin is not scored (another horizon / sensor) the TUNED row keeps the reference label.
-TUNED_ALTI_ROW = ("mpcofBt+ai-pi", "MPCOF eq-info TUNED + alt-I (pi) (ref)")
-TUNED_OLD_REF = "MPCOF eq-info TUNED, no alt-I (old ref)"
+# CTRL-148 (Luiz 12/12): the classical rows re-flown with the L3 altitude integrator (pi = the law the TWTM teacher
+# flies, altitude_integrator.rs; nothing tuned): caches <k>+ai-pi__... (allin.py --alt-integral pi).
+# Luiz 13/12 07:00 EST: "we just need one, the new one" — wherever the pi score exists it is THE row, under the plain
+# label (no '(ref)' / '+ alt-I'); the no-integral rows (TUNED, untuned history) leave the table. A read with no pi score
+# yet keeps the no-integral cache under the SAME label + NO_ALTI, never silently.
+ALTI = "+ai-pi"
+NO_ALTI = " (no alt-I)"
+TUNED_LABEL = "MPCOF eq-info TUNED"
+ALTI_LEGEND = ("MPCOF / est-fed / PID / LQI rows fly the L3 altitude integral (pi: k_i = ω³/4 over the unchanged altitude PD, "
+               "the TWTM teacher's --alt-integral pi law; CTRL-148, Luiz 13/12); '(no alt-I)' = a read not yet re-scored with it")
+
+
+def classical(by_k, k):
+	"""(cache, label suffix) of a classical row: the pi re-score when it exists, else the no-integral cache + NO_ALTI."""
+	if by_k.get(k + ALTI) is not None:
+		return by_k[k + ALTI], ""
+	return by_k.get(k), ("" if by_k.get(k) is None else NO_ALTI)
 
 
 def ref_summaries(by_k):
-	"""Reference rows on top: [the alt-I (pi) twin = THE ref, then] the tuned row B, then the untuned history row when
-	the tuned one exists; else the untuned ref."""
-	if by_k.get(TUNED_REF_ROW[0]) is not None:
-		tail = [single_summary(UNTUNED_HISTORY, by_k.get(REF_ROW[0]))]
-		if by_k.get(TUNED_ALTI_ROW[0]) is not None:
-			return [single_summary(TUNED_ALTI_ROW[1], by_k[TUNED_ALTI_ROW[0]]),
-			        single_summary(TUNED_OLD_REF, by_k[TUNED_REF_ROW[0]])] + tail
-		return [single_summary(TUNED_REF_ROW[1], by_k[TUNED_REF_ROW[0]])] + tail
-	return [single_summary(REF_ROW[1], by_k.get(REF_ROW[0]))]
+	"""The ONE MPCOF reference row on top: the tuned row B88 (pi when scored), else the untuned row (perfect sensing)."""
+	if by_k.get(TUNED_REF_ROW[0]) is not None or by_k.get(TUNED_REF_ROW[0] + ALTI) is not None:
+		d, sfx = classical(by_k, TUNED_REF_ROW[0])
+		return [single_summary(TUNED_LABEL + sfx, d)]
+	d, sfx = classical(by_k, REF_ROW[0])
+	return [single_summary(REF_ROW[1].replace(" (ref)", "") + sfx, d)]
+
+
+def rival_summaries(by_k):
+	"""est-fed / PID / LQI, one row each (pi when scored, see classical)."""
+	out = []
+	for k, lab in RIVAL_ROWS:
+		d, sfx = classical(by_k, k)
+		out.append(single_summary(lab + sfx, d))
+	return out
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
 # CTRL-84 MLP baseline (wnn.control_bench.registry.mlp_ids ARMS): controller ids mlp<arm>_s<N>, seed N paired with
 # l2bnm sN; scored on all-in by scoring/allin.py score mlp<arm>_sN (summary tag None, so it never shadows a WNN row).
@@ -728,7 +744,7 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 	rows = ref_summaries(by_k)
 	nref = len(rows)
 	rows += [[lab] + summary_cells(per_arm[i]) for i, (lab, _) in enumerate(arms)]
-	rows += [single_summary(lab, by_k.get(k)) for k, lab in RIVAL_ROWS]
+	rows += rival_summaries(by_k)
 	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if a.pos_sensor else MLP_ARMS
@@ -747,6 +763,7 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 		"MLP params x 4 B (fp32); params = MLP parameter count; min = wall training minutes")
 	print(OURS_NOTE)
 	print(LIT_NOTE)
+	print(ALTI_LEGEND)
 	h2, rows2, group = with_blocks(h, rows, SUMMARY_KEYS, SUMMARY_BLOCKS)
 	print(group)
 	print(render_plain(h2, rows2, seps=(nref, nref + len(arms))))
@@ -877,12 +894,13 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10fsdf", "OTB10FSDF (FSN deepen)"), ("l2bnmp_mocap_trpl2h5otb10fs", "OTB10FS (FSN spill)"),
 	# 11/12 (Luiz): CTRL-145 2a OTB10TWT = OTB10 + --train-tw-tail-mix 0:1.7:0.3:2.5; 2b OTB10TWTM = 2a + --train-mass-jitter 0.38.
 	# 12/12 (CTRL-145 ruling): OTB10TWTM ADOPTED = THE base; TRPL2H5OTB10 = the previous base.
-	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (base)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"))
-# CTRL-148: the row-B88 flight with the L3 altitude integrator (pi). Luiz 13/12: THE track reference wherever scored;
-# the no-integral B88 row stays directly beneath it as the old ref.
-TRACK_ALTI_LABEL = "B88 MPCOF tuned + alt-I (pi) (ref)"
-TRACK_OLD_REF = "B88 MPCOF tuned, no alt-I (old ref)"
-TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
+	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (base)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"),
+	# 13/12 (Luiz): CTRL-148 A1 / A2 (ABI 94) and CTRL-149 TWTMC in the standard tables.
+	("l2bnmp_mocap_trpl2h5otb10twtmd", "TWTMD (CTRL-148 A1 deadband)"), ("l2bnmp_mocap_trpl2h5otb10twtmi", "TWTMI (CTRL-148 A2 xy-I)"),
+	("l2bnmp_mocap_trpl2h5otb10twtmc", "TWTMC (CTRL-149)"))
+# CTRL-148 (Luiz 13/12 07:00): every classical track row is the pi re-score ('+ai-pi' cache) under its plain label;
+# a read without one shows the no-integral cache + NO_ALTI (see classical).
+TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 
 
 def _track_arm(name: str):
@@ -947,7 +965,8 @@ TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP
 	"TRPL2H5V (H5+T3.5 sel)", "TRPL2H5O (H5+outer)", "TRPL2H5B10 (H5+b10)", "TRPL2H5OF (O+fastmix)",
 	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)", "TRPL2H5OTB28 (OT+gb28)")
 # 12/12 (CTRL-145 ruling): the base first, the previous base next, then the history above, then the rest.
-TRACK_ARM_ORDER = ("OTB10TWTM (base)", "TRPL2H5OTB10 (prev base)", "OTB10TWT (2a, T/W tail)") + TRACK_ARM_ORDER
+TRACK_ARM_ORDER = ("OTB10TWTM (base)", "TRPL2H5OTB10 (prev base)", "OTB10TWT (2a, T/W tail)",
+	"TWTMD (CTRL-148 A1 deadband)", "TWTMI (CTRL-148 A2 xy-I)", "TWTMC (CTRL-149)") + TRACK_ARM_ORDER
 
 
 def _is_track_mlp(k: str) -> bool:
@@ -984,18 +1003,13 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 	seeds = sorted({s for d in arms.values() for s in d}) or [1]
 	one = lambda k, sx, lab: [lab] + [_track_cells(_track_cache(k, sx, t))[i] if i != TRACK_FAILS_I
 	                                  else _track_cells(_track_cache(k, sx, t))[i].split("/")[0] for i in range(len(TRACK_COLS))]
-	# CTRL-148 (Luiz 13/12): the pi twin (the TWTM teacher's altitude law) is THE reference where scored, the no-integral
-	# B88 row directly beneath (old ref); pole3 stays a context row (the tick drops '+pole3').
-	pi = _track_cache("mpcofB", f"{sfx}+ai-pi", t) is not None
-	rows = [one("mpcofB", f"{sfx}+ai-pi", TRACK_ALTI_LABEL)] if pi else []
-	rows += [one("mpcofB", sfx, TRACK_OLD_REF if pi else TRACK_SHORT["mpcofB"])]
-	rows += [one("mpcofB", f"{sfx}+ai-pole3", "B88 MPCOF tuned +pole3") for _ in [0]
-	         if _track_cache("mpcofB", f"{sfx}+ai-pole3", t) is not None]
+	# CTRL-148 (Luiz 13/12 07:00): ONE row per classical controller, the pi re-score (the TWTM teacher's altitude law);
+	# the no-integral and +pole3 variants left the standard table.
+	classical_row = lambda k, lab: one(k, f"{sfx}{ALTI}", lab) if _track_cache(k, f"{sfx}{ALTI}", t) is not None \
+		else one(k, sfx, lab + NO_ALTI)  # noqa: E731
+	rows = [classical_row("mpcofB", TRACK_SHORT["mpcofB"])]
 	rows += [(_track_seed_row if a.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
-	rows += [one(k, sfx, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
-	for ai in ("pole3", "pi"):
-		rows += [one(k, f"{sfx}+ai-{ai}", f"{TRACK_SHORT.get(k, lab)} +{ai}") for k, lab in TRACK_RIVALS
-		         if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
+	rows += [classical_row(k, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
 	# CTRL-117: the rivals read on the unled G5 reference (track.py --track-att-ref now) — the err / steady a `now`
 	# arm is compared against (its position columns equal the led row's: only the metric reference moves).
 	rows += [one(k, f"{sfx}+att-now", f"{TRACK_SHORT.get(k, lab)} att-now") for k, lab in TRACK_RIVALS
@@ -1081,6 +1095,7 @@ def main_track(a):
 		print(render_box(["controller"] + [c[4:] for c, _ in TRACK_MERGED_COLS[:nlit]], [r[:1 + nlit] for r in merged], []))
 		print("OURS (strict) block")
 		print(render_box(["controller"] + [c[5:] for c, _ in TRACK_MERGED_COLS[nlit:]], [r[:1] + r[1 + nlit:] for r in merged], []))
+	print(ALTI_LEGEND)
 	print("succ % = the share of episodes that flew the whole figure-8 without ever drifting more than 1 m off the line "
 		"(higher = better, MPCOF ~100). track-fail % = the rest, the episodes that did drift > 1 m or crashed "
 		"(lower = better). They always add up to 100.")
@@ -1107,11 +1122,11 @@ def _shape_caches(sfx: str) -> dict:
 	"""shape name -> {controller id: cache} of every track.py --shape cache of this cell / sensor."""
 	out = {}
 	for q in (ry.glob(TRACK_DATA, f"*__track_{sfx}_*.yaml") if TRACK_DATA.exists() else []):
-		if "_fig8_T" in q.name or "+att-" in q.name or "+ai-" in q.name:
+		if "_fig8_T" in q.name or "+att-" in q.name or ("+ai-" in q.name and f"{sfx}{ALTI}_" not in q.name):
 			continue
 		d = ry.load(q)
-		if d.get("shape"):
-			out.setdefault(d["shape"], {})[q.name.split("__")[0]] = d
+		if d.get("shape"):   # CTRL-148: a pi re-score keys as '<k>+ai-pi' (classical() prefers it)
+			out.setdefault(d["shape"], {})[q.name.split("__")[0] + (ALTI if f"{sfx}{ALTI}_" in q.name else "")] = d
 	return out
 
 
@@ -1162,19 +1177,22 @@ def main_track_shapes(a):
 		h = ["controller", "succ %"] + [f"succ@{t}m %" for t in SHAPE_THRESH] + ["RMSExy m", "MEDxy m", "MEDxyz m", "err °"]
 		h += [f"mission@{t}m %" for t in SHAPE_THRESH] + ["settle@0.15 s"] if mission else []
 		rows = []
-		if "mpcofB" in by_k:
-			# CTRL-148: the shape reads have no alt-I (pi) score yet, so the no-integral B88 is labelled as what it is
-			rows.append([TRACK_OLD_REF] + _shape_cells(by_k["mpcofB"], mission))
+		if "mpcofB" in by_k or "mpcofB" + ALTI in by_k:
+			d, nsfx = classical(by_k, "mpcofB")
+			rows.append([TRACK_SHORT["mpcofB"] + nsfx] + _shape_cells(d, mission))
 		arms = {}
 		for k, d in by_k.items():
-			if k in ("mpcofB",) or k in dict(TRACK_RIVALS) or _is_track_mlp(k):
+			if k.endswith(ALTI) or k in ("mpcofB",) or k in dict(TRACK_RIVALS) or _is_track_mlp(k):
 				continue
 			lab, _ = _track_arm(k)
 			arms.setdefault(lab, []).append(d)
 		rank = {lab: i for i, lab in enumerate(TRACK_ARM_ORDER)}
 		for lab in sorted(arms, key=lambda x: (rank.get(x, 99), x)):
 			rows.append([f"{lab} μn={len(arms[lab])}"] + _shape_cells(_shape_mean(arms[lab]), mission))
-		rows += [[TRACK_SHORT.get(k, lab)] + _shape_cells(by_k[k], mission) for k, lab in TRACK_RIVALS if k in by_k]
+		for k, lab in TRACK_RIVALS:
+			d, nsfx = classical(by_k, k)
+			if d is not None:
+				rows.append([TRACK_SHORT.get(k, lab) + nsfx] + _shape_cells(d, mission))
 		for pre, lab in TRACK_MLP_ARMS:
 			ds = [d for k, d in by_k.items() if k.startswith(pre + "_s")]
 			if ds:

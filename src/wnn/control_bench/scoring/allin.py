@@ -8,7 +8,7 @@ per episode: loss-only wear U(0.64, 1.00), mass ±38 %, plant lag T_e ~ U(0.16, 
 
   python -m wnn.control_bench.scoring.allin score <controller> [--horizon 10] [--pos-sensor SPEC]
   python -m wnn.control_bench.scoring.allin score mpcofBt --pos-sensor mocap --alt-integral pi
-      CTRL-148 (Luiz 12/12): row B / B88 re-flown with the L3 altitude integrator (altitude_integrator.rs, the law the
+      CTRL-148 (Luiz 12/12; 13/12: + the rivals mpcofA / pid / lqi via long_score): re-flown with the L3 altitude integrator (altitude_integrator.rs, the law the
       TWTM teacher flies, nothing tuned); cache <k>+ai-<mode>__all[+pos-..]__<H>s (controller id '<k>+ai-<mode>': a
       table that does not know the row skips it, and the one-sensor-hash glob of ctrl_seed_table stays one hash)
   python -m wnn.control_bench.scoring.allin run [--horizon 10] [--controllers k1,k2] [--streams 3]
@@ -157,20 +157,21 @@ def score_row_b(k, h, ai="off"):
 
 
 def score(k, h, ai="off"):
-	if ai != "off" and k not in ROW_B_OF:
-		# Raised, not fenced (Rule 6b): long_score has no alt-integral plumbing for mpcofA / pid / lqi yet (track.py has);
-		# a WNN carries its own run's --alt-integral. Only the row-B probe re-score exists (CTRL-148).
-		sys.exit(f"allin --alt-integral: only the row-B probe rows {sorted(ROW_B_OF)} (got {k})")
+	if ai != "off" and (ids.is_wnn(k) or M.is_mlp(k)):
+		# a WNN / MLP carries its own run's --alt-integral (argv); the option re-scores a classical RIVAL row only
+		sys.exit(f"allin --alt-integral: a rival or row-B id (got {k}: it flies its run's own --alt-integral)")
 	if done(k, h, ai):
 		_print_row(k, h, ry.load(base(k, h, ai) + ".yaml"), " (cached)")
 		return
 	if k in ROW_B_OF:
 		return score_row_b(k, h, ai)
-	npz = base(k, h) + ".npz"
-	run_child("wnn.control_bench.scoring.long_score", [k, CELL, str(h), npz])
+	npz = base(k, h, ai) + ".npz"
+	run_child("wnn.control_bench.scoring.long_score", [k, CELL, str(h), npz] + ([] if ai == "off" else ["--alt-integral", ai]))
 	s = summary_npz(k, h, npz)
-	s["gate"] = gate_vs_probe(k, h, s)
-	write_summary(base(k, h) + ".yaml", s)
+	if ai != "off":   # CTRL-148 (Luiz 13/12): the rival's altitude law carries the L3 integrator — its own controller id
+		s.update(controller=k + ai_tag(ai), alt_integral=ai)
+	s["gate"] = gate_vs_probe(k, h, s) if ai == "off" else "probe gate n/a (alt-integral re-score)"
+	write_summary(base(k, h, ai) + ".yaml", s)
 	_print_row(k, h, s, "")
 
 
@@ -250,8 +251,8 @@ def parser():
 	                     "sigma_pos,sigma_vel,sigma_alt,sigma_vz,delay_ms,rate_xy_hz,rate_z_hz,mode(0 white|1 integrated),"
 	                     "vel_scale_err,alt_offset_m,drop_prob. Cached as <k>__all+pos-<SPEC>__<H>s. Unset = the standard all-in.")
 	ap.add_argument("--alt-integral", choices=("off", "pi", "pole3"), default="off",
-	                help="CTRL-148: score row B / B88 (mpcofB / mpcofBt) with the L3 altitude integrator in its altitude "
-	                     "law (report-only; '+ai-<mode>' cache beside the row of before)")
+	                help="CTRL-148: score a classical rival (mpcofB / mpcofBt / mpcofA / pid / lqi) with the L3 altitude "
+	                     "integrator in its altitude law (report-only; '<k>+ai-<mode>' cache beside the row of before)")
 	return ap
 
 

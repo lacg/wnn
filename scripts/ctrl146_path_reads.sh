@@ -68,6 +68,11 @@ say "figure gate OK (mpcofA + TRPL2H5OTB10 s1 at T=5.5 re-score bit-identical un
 run() { nice -n 15 "$V" -m wnn.control_bench.scoring.track run --shape "$SHAPES" --controllers "$1" >> "$L" 2>&1 \
 	&& say "shapes $1 OK" || say "!! shapes $1 rc=$? (see $L)"; }
 for k in mpcofA pid lqi mpcofB; do run "$k"; done
+# CTRL-148 (Luiz 13/12 07:00): the classical rows of the standard tables are their pi altitude-integral re-scores
+# ('+ai-pi' caches; ctrl_seed_table prefers them) — fly them too, rivals first (mpcofB's row-A gate reads mpcofA's).
+runai() { nice -n 15 "$V" -m wnn.control_bench.scoring.track run --shape "$SHAPES" --controllers "$1" --alt-integral pi >> "$L" 2>&1 \
+	&& say "shapes $1 +ai-pi OK" || say "!! shapes $1 +ai-pi rc=$? (see $L)"; }
+for k in mpcofA pid lqi mpcofB; do runai "$k"; done
 for k in l2bnmp_mocap_trpl2h5otb10twtm_s1 l2bnmp_mocap_trpl2h5otb10twtm_s2 l2bnmp_mocap_trpl2h5otb10twtm_s3 \
 	l2bnmp_mocap_trpl2h5otb10_s1 l2bnmp_mocap_trpl2h5otb10_s2 l2bnmp_mocap_trpl2h5otb10_s3 \
 	l2bnmp_mocap_trpl2h5otb10twt_s1 l2bnmp_mocap_trpl2h5otb10twt_s2 l2bnmp_mocap_trpl2h5otb10twt_s3; do run "$k"; done
