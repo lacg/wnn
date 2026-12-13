@@ -92,3 +92,21 @@ vector: the hold all-in + mocap table and the track table, all + nom, T=15/5.5/3
   - It refuses any other relative save path. Training is unaffected, because paths are not inputs to it.
   - Tested in `tests/control_bench_driver_test.py`.
   - The ctrl148-run symlink workaround (`logs/controller/ctrl48 -> /Users/lacg/wnn/logs/controller/ctrl48`) is no longer needed for runs built by this driver. It is harmless to keep it as a belt.
+
+## Amendment 1 — n=5 (Luiz 13/12/2026 ~16:05 EST, after the n=3 read; before any s4/s5 data)
+
+The n=3 read is ambiguous, so the standing rule "n=3 first, n=5 if ambiguous" applies:
+- T=3.5 RMSExy is lower on 3/3 seeds (0.259 / 0.235 / 0.270 vs TWTM 0.286 / 0.263 / 0.288), and RMSE3 on 2/3 (s3 tied).
+- T=3.5 success is 99.2 / 99.5 / 98.6 vs 99.1 / 99.6 / 99.3. The loss is s3 (49 vs 24 fails).
+- Hold err is lower on 2/3 seeds. Hold steady is lower on 1/3. s1 is the outlier: steady 2.23 vs 0.74 deg.
+- Mechanism (prediction 1): the 1-10 Hz term is halved on 0/3 seeds. It drops on s3 only (-24 %). It rises ×3.3 on s1 and +23 % on s2.
+  The data is in wnn7/data/ctrl149/wobble_1to10hz_1312.yaml.
+
+**Extension:** TWTM has no s4/s5, so BOTH arms fly s4 and s5, seed-major: TWTM s4, TWTMC s4, TWTM s5, TWTMC s5.
+- Each run is built from its parent's flown s1 recipe with `--base-seed 31337000+s` (`[parent] seed = 1`).
+- TWTM is the flown a89 recipe with no flag delta, on ABI 94. Flag-off determinism vs ABI 89 PASSED on this tree.
+- Spec `experiments/controller/ctrl149_n5.toml`. The run lines are tagged 'C149X'.
+- Queue: after C151Q, before C152Q (Luiz).
+
+**Unchanged:** the read and the adopt rule are the same as above, now on n=5. They cover the whole vector: hold all-in + mocap, and
+track all + nom at T=15/5.5/3.5. Prediction 1 stays report-only. A T=3.5 loss still decides against adopting.
