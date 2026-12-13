@@ -60,6 +60,8 @@ def _bootstrap() -> None:
 _bootstrap()
 from wnn.io import research_yaml as ry  # noqa: E402
 
+REF_OWN = "+ref-own"  # CTRL-152 own-law read: beside THE read, never part of it
+
 # WNN_REPO_ROOT (WNN-12): point the table at a scratch copy of the repo + logs; unset = the live tree.
 REPO = Path(os.environ.get("WNN_REPO_ROOT", "/Users/lacg/wnn"))
 RUNS_LOG = REPO / "logs/controller/ctrl48/runs.log"
@@ -297,7 +299,8 @@ def load_experiment(name: str, horizon: float, pos: str = None):
 	cell = EXPERIMENTS[name]["cell"]
 	by_tag, by_k = {}, {}
 	glob = "*__%s+pos-%s-*__%gs.yaml" % (cell, pos, horizon) if pos else "*__%s__%gs.yaml" % (cell, horizon)
-	paths = ry.glob(ALLIN_DATA, glob)
+	# CTRL-152: a '+ref-own' cache (the row's own teacher law) sits BESIDE the read, never in it (stress_cells.err_ref_tag).
+	paths = [p for p in ry.glob(ALLIN_DATA, glob) if REF_OWN not in p.name]
 	hashes = {p.name.split("__")[1] for p in paths}
 	if len(hashes) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' sensor caches %s (an edited preset?) — keep one" % (len(hashes), pos, sorted(hashes)))
@@ -796,7 +799,7 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor);
 	# CTRL-117: a rival read on the unled G5 reference carries '+att-now' (same sensor).
 	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0].split("+att-")[0]
-	      for p in ry.glob(TRACK_DATA, f"*__track_{cell}+pos-{pos}-*_fig8_T*.yaml")} if TRACK_DATA.exists() else set()
+	      for p in ry.glob(TRACK_DATA, f"*__track_{cell}+pos-{pos}-*_fig8_T*.yaml") if REF_OWN not in p.name} if TRACK_DATA.exists() else set()
 	if len(hs) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' track caches %s (an edited preset?) — keep one" % (len(hs), pos, sorted(hs)))
 	return hs.pop() if hs else f"{cell}+pos-{pos}-none"
