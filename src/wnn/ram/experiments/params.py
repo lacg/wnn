@@ -361,6 +361,7 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	"controller_track_input_range",   # CTRL-107: fixed physical-range ladder on the ev/ar tracking rows (phased_ga-only, refused here)
 	"controller_input_outer_range",   # CTRL-128: outer cuts of abp/pos/vel/ev/ar rows reach the physical range (phased_ga-only, refused here)
 	"controller_dense_inner_cuts",    # CTRL-149: new values for the fixed inner cuts of the gyro_xy / tilt dense ladders (phased_ga-only, refused here)
+	"controller_rf_twin_share",       # CTRL-150 (ABI 96): outer-twin rows open to a share F of each axis bank's output neurons (phased_ga-only, refused here)
 	"controller_track_T_dist",        # CTRL-107 lever 2 (ABI 83): TRAIN period distribution loguniform|freq|fastmix:P:LO:HI (phased_ga-only, refused here)
 	"controller_track_att_ref",       # CTRL-117 (ABI 85): G5 tracking attitude-error reference led|now (phased_ga-only, refused here)
 	"controller_track_val_T",         # CTRL-121: stage-select VAL figure periods "3.5,5.5" (selection only; phased_ga-only, refused here)

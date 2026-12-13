@@ -37,6 +37,7 @@ from wnn.control.feature_layout import feature_names
 from wnn.control.pos_floor import fit_pos_metric_from_args, zrank_pos_floor_from_args
 from wnn.control.threshold_calibration import calibration_from_args
 from wnn.control.recurrent_genome import RecurrentArchGenome
+from wnn.control.rf_twin_share import rf_twin_share_tuple
 from wnn.control.arch_strategy import default_controller_arch_config, rf_summary
 from wnn.control.ga_strategy import default_controller_ga_config, gate_args, search_aggregation
 
@@ -354,6 +355,7 @@ def grid_point_spec(args, ec, sn: int, b: int, ob: int, on: "int | None" = None)
 		conn_mutation_scope=getattr(args, "conn_mutation_scope", "free"),
 		receptive_fields=getattr(args, "receptive_fields", "off"),
 		rf_cross=float(getattr(args, "rf_cross", 0.2)),
+		rf_twin_share=rf_twin_share_tuple(args),  # CTRL-150 (ABI 96): () = off
 		drop_features=resolved_drop_features(args),
 		output_full_window=getattr(args, "output_full_window", False),
 		frame_stride=int(getattr(args, "frame_stride", 1)),

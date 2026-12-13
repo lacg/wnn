@@ -620,7 +620,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
                feature_balance_ratio: float = 0.0,
                conn_policy: str = "spread", conn_policy_min: int = 2,
                conn_mutation_scope: str = "free",
-               receptive_fields: str = "off", rf_cross: float = 0.2,
+               receptive_fields: str = "off", rf_cross: float = 0.2, rf_twin_share: tuple = (),
                drop_features: tuple = (),
                feature_specialisation: "object | None" = None,
                output_full_window: bool = False, frame_stride: int = 1,
@@ -689,7 +689,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
 		feature_balance_ratio=feature_balance_ratio,
 		conn_policy=conn_policy, conn_policy_min=conn_policy_min,
 		conn_mutation_scope=conn_mutation_scope,
-		receptive_fields=receptive_fields, rf_cross=rf_cross,
+		receptive_fields=receptive_fields, rf_cross=rf_cross, rf_twin_share=tuple(rf_twin_share),  # CTRL-150 (ABI 96)
 		drop_features=tuple(drop_features),
 		feature_specialisation=feature_specialisation,
 		output_full_window=output_full_window, frame_stride=frame_stride,
@@ -1067,6 +1067,7 @@ def _refuse_rf_combos(args) -> None:
 	silently break, refused at arg-parse instead of flying a meaningless arm."""
 	_refuse_projection_combos(args)
 	_refuse_fsn_combos(args)
+	_refuse_twin_share_combos(args)
 	if getattr(args, "receptive_fields", "off") == "off":
 		return
 	if not 0.0 <= float(args.rf_cross) <= 1.0:
@@ -1088,10 +1089,36 @@ def _refuse_calib_combos(args, ec) -> None:
 		                 "--threshold-gamma != 1 (two warps of the same ladder).")
 
 
+def _refuse_twin_share_combos(args) -> None:
+	"""CTRL-150: --rf-twin-share acts through the axis projection on the twin rows, so it needs both. With
+	--feature-specialisation on the FSN projection replaces the RF one and does not carry the share yet: refused
+	(OPEN ITEM, Rule 6b, CTRL-150: FsnRuntime.project would need the per-neuron twin exclusion)."""
+	from wnn.control.rf_twin_share import rf_twin_share_from_args
+	try:
+		share = rf_twin_share_from_args(args)
+	except ValueError as e:
+		raise SystemExit(str(e))
+	if share is None:
+		return
+	if getattr(args, "receptive_fields", "off") == "off":
+		raise SystemExit("--rf-twin-share needs --receptive-fields axis: the share is carried by the axis projection "
+		                 "(output banks), which does not run with receptive fields off.")
+	if not (getattr(args, "obs_outer_twins", None) or getattr(args, "obs_accz_twin", None)):
+		raise SystemExit("--rf-twin-share needs outer-twin rows (--obs-outer-twins / --obs-accz-twin): "
+		                 "with no twin row there is nothing to share.")
+	if getattr(args, "feature_specialisation", "off") == "on":
+		raise SystemExit("--rf-twin-share refuses --feature-specialisation on: the FSN projection replaces the RF "
+		                 "one and does not carry the twin share yet (open item, CTRL-150).")
+
+
 def rf_token(args) -> str:
-	"""Provenance rf= value: 'off' or 'axis:cross=<c>'."""
+	"""Provenance rf= value: 'off' or 'axis:cross=<c>' (+ ':twin=T1R0.5P0.5Y1' under --rf-twin-share)."""
 	mode = getattr(args, "receptive_fields", "off")
-	return "off" if mode == "off" else f"{mode}:cross={float(args.rf_cross):g}"
+	if mode == "off":
+		return "off"
+	from wnn.control.rf_twin_share import rf_twin_share_from_args
+	share = rf_twin_share_from_args(args)
+	return f"{mode}:cross={float(args.rf_cross):g}" + (f":twin={share.token()}" if share is not None else "")
 
 
 def _parse_teacher_list(spec: str, flag: str) -> list[str]:
@@ -3717,6 +3744,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                help="CTRL-45: fraction of an output neuron's connections allowed OUTSIDE its "
 	                     "bank's axis family (a COUNT budget, floor(c x width); 24 bits at 0.2 -> 4). "
 	                     "In [0, 1]; 1 = no constraint, 0 = pure family.")
+	ap.add_argument("--rf-twin-share", default=None, metavar="F|BANK=F,..",
+	                help="CTRL-150 (ABI 96): only the first ceil(F x n_bank) output neurons of each axis bank may "
+	                     "wire the outer-twin rows (--obs-outer-twins / --obs-accz-twin); for the rest the twins are "
+	                     "excluded (base rows only). 'F' = every bank, 'R=0.5,P=0.5' = per bank over T/R/P/Y (an "
+	                     "unnamed bank keeps 1). Needs --receptive-fields axis. Unset or all 1 = bit-identical "
+	                     "(wnn/control/rf_twin_share.py).")
 	# CTRL-48 (ABI 45): thermometer calibration (docs/ctrl44b_thermometer_encoding_audit.md)
 	# and excluded features. Every default reproduces ABI 44 bit-identically.
 	ap.add_argument("--calib-episodes", type=int, default=10,

@@ -400,6 +400,9 @@ class ControllerSpec:
 	# stored in the genome: default_controller_arch_config builds the masks from here.
 	receptive_fields: str = "off"
 	rf_cross: float = 0.2
+	# CTRL-150 (ABI 96, --rf-twin-share): per bank (T, R, P, Y) the share F_b of its output neurons (the first
+	# ceil(F_b x n_bank) by rank) that may wire the outer-twin rows; () = off (bit-identical, every neuron may).
+	rf_twin_share: tuple = ()
 	# CTRL-48 (--drop-features / --drop-constant-features): layout NAMES no connection
 	# may land on (the explicit list plus the features MEASURED constant at the grid's
 	# calibration). Connection-space only: the frame layout, thresholds and kernels are
