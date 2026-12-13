@@ -71,6 +71,8 @@ case " $* " in
 		# Luiz 04/12 15:10 EST: only the WNN arms that matter (the base TRL2 + the arms flying now), no PER SEED block
 		# (it repeats the summary), no history rows (MPCOF untuned, closed levers TR/TRI/TRP/TRL/TRPL/T0, the +pole3/+pi
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
+		# CTRL-148 (Luiz 12/12 21:10): the TUNED MPCOF re-flown with the altitude integrator (pi, the TWTM teacher's law) IS
+		# shown, beside the TUNED row: 'MPCOF eq-info TUNED + alt-I (pi)' (hold) / 'B88 MPCOF tuned + alt-I (pi)' (track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
 				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a)'

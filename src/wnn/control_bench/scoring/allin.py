@@ -7,6 +7,10 @@ per episode: loss-only wear U(0.64, 1.00), mass ±38 %, plant lag T_e ~ U(0.16, 
 35 TEST units x 100 episodes = 3500 episodes per controller. A variant is "all-in + <what differs>".
 
   python -m wnn.control_bench.scoring.allin score <controller> [--horizon 10] [--pos-sensor SPEC]
+  python -m wnn.control_bench.scoring.allin score mpcofBt --pos-sensor mocap --alt-integral pi
+      CTRL-148 (Luiz 12/12): row B / B88 re-flown with the L3 altitude integrator (altitude_integrator.rs, the law the
+      TWTM teacher flies, nothing tuned); cache <k>+ai-<mode>__all[+pos-..]__<H>s (controller id '<k>+ai-<mode>': a
+      table that does not know the row skips it, and the one-sensor-hash glob of ctrl_seed_table stays one hash)
   python -m wnn.control_bench.scoring.allin run [--horizon 10] [--controllers k1,k2] [--streams 3]
   python -m wnn.control_bench.scoring.allin tag <run tag | controller id>
   python -m wnn.control_bench.scoring.allin after-end <run tag | controller id>   score + pos_ok + the standard table
@@ -34,6 +38,7 @@ from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import stress_cells as C
+from wnn.control_bench.scoring.rowb import ai_tag
 from wnn.io import research_yaml as ry
 
 CELL = "all"           # internal id of the all-in cell (stress_cells, Amendment 5)
@@ -49,13 +54,15 @@ def experiment():
 	return EXPERIMENT + (f" + pos sensor {spec}" if spec else "")
 
 
-def base(k, h):
+def base(k, h, ai="off"):
 	# CTRL-100: a pos-sensor variant ("all-in + pos sensor") caches beside, never over, the standard one.
-	return os.path.join(str(BenchPaths.from_env().allin_data), f"{k}__{CELL}{C.pos_sensor_tag()}__{h:g}s")
+	# CTRL-148: so does an altitude-integrator re-score of row B, as its own controller id '<k>+ai-<mode>' (off = the
+	# name of before).
+	return os.path.join(str(BenchPaths.from_env().allin_data), f"{k}{ai_tag(ai)}__{CELL}{C.pos_sensor_tag()}__{h:g}s")
 
 
-def done(k, h):
-	return ry.exists(base(k, h) + ".yaml")
+def done(k, h, ai="off"):
+	return ry.exists(base(k, h, ai) + ".yaml")
 
 
 def floor_pct(fails, n):
@@ -121,9 +128,10 @@ ROW_B_OF = {"mpcofB": "B", "mpcofBt": "B88"}
 CTRL88_TEST_ROW = dict(err=0.432, steady=0.313, pos=0.349, fails=0)
 
 
-def _gate_tuned(k, b):
-	"""mpcofBt only: the probe's B88 must equal the CTRL-88 TEST row at the log's 3 decimals (exit 2 otherwise)."""
-	if k != "mpcofBt" or CELL != "all":
+def _gate_tuned(k, b, ai="off"):
+	"""mpcofBt only: the probe's B88 must equal the CTRL-88 TEST row at the log's 3 decimals (exit 2 otherwise). The
+	CTRL-88 row flew without the altitude integrator, so an ai != off re-score has no such row (gate n/a)."""
+	if k != "mpcofBt" or CELL != "all" or ai != "off":
 		return None
 	got = dict(err=round(b["err"], 3), steady=round(b["steady"], 3), pos=round(b["pos"], 3), fails=b["fails"])
 	if got != CTRL88_TEST_ROW:
@@ -131,28 +139,33 @@ def _gate_tuned(k, b):
 	return "CTRL-88 TEST row reproduced (CTRL-139)"
 
 
-def score_row_b(k, h):
-	out, tmp = base(k, h) + ".yaml", base(k, h) + ".probe.yaml"
-	run_child("wnn.control_bench.scoring.rowb", ["long", CELL, str(h), tmp])
+def score_row_b(k, h, ai="off"):
+	out, tmp = base(k, h, ai) + ".yaml", base(k, h, ai) + ".probe.yaml"
+	run_child("wnn.control_bench.scoring.rowb", ["long", CELL, str(h), tmp] + ([] if ai == "off" else ["--alt-integral", ai]))
 	r = ry.load(tmp)
 	b = r["rows"][ROW_B_OF[k]]
-	tuned_gate = _gate_tuned(k, b)
-	s = dict(controller=k, tag=None, experiment=experiment(), cell=CELL, horizon_s=h, units=35, episodes=b["episodes"],
+	tuned_gate = _gate_tuned(k, b, ai)
+	s = dict(controller=k + ai_tag(ai), tag=None, experiment=experiment(), cell=CELL, horizon_s=h, units=35, episodes=b["episodes"],
 	         stable=floor_pct(b["fails"], b["episodes"]), err=b["err"], steady=b["steady"], pos=b["pos"],
 	         fails=b["fails"], track_fail=b.get("track_fail"),
 	         **{k2: b[k2] for k2 in ("n_succ", "tilt", "tilt_succ", "pos_succ") if k2 in b},   # CTRL-114 (probe)
-	         abi=r["abi_wheel"], gate=r["gate"] if tuned_gate is None else f'{r["gate"]}; {tuned_gate}')
+	         abi=r["abi_wheel"], gate=r["gate"] if tuned_gate is None else f'{r["gate"]}; {tuned_gate}',
+	         **({} if ai == "off" else {"alt_integral": ai}))
 	write_summary(out, s)
 	os.remove(ry.find(tmp))
 	_print_row(k, h, s, "")
 
 
-def score(k, h):
-	if done(k, h):
-		_print_row(k, h, ry.load(base(k, h) + ".yaml"), " (cached)")
+def score(k, h, ai="off"):
+	if ai != "off" and k not in ROW_B_OF:
+		# Raised, not fenced (Rule 6b): long_score has no alt-integral plumbing for mpcofA / pid / lqi yet (track.py has);
+		# a WNN carries its own run's --alt-integral. Only the row-B probe re-score exists (CTRL-148).
+		sys.exit(f"allin --alt-integral: only the row-B probe rows {sorted(ROW_B_OF)} (got {k})")
+	if done(k, h, ai):
+		_print_row(k, h, ry.load(base(k, h, ai) + ".yaml"), " (cached)")
 		return
 	if k in ROW_B_OF:
-		return score_row_b(k, h)
+		return score_row_b(k, h, ai)
 	npz = base(k, h) + ".npz"
 	run_child("wnn.control_bench.scoring.long_score", [k, CELL, str(h), npz])
 	s = summary_npz(k, h, npz)
@@ -236,6 +249,9 @@ def parser():
 	                     "docs/position_sensor_params_sources.md) or 11 comma-separated values "
 	                     "sigma_pos,sigma_vel,sigma_alt,sigma_vz,delay_ms,rate_xy_hz,rate_z_hz,mode(0 white|1 integrated),"
 	                     "vel_scale_err,alt_offset_m,drop_prob. Cached as <k>__all+pos-<SPEC>__<H>s. Unset = the standard all-in.")
+	ap.add_argument("--alt-integral", choices=("off", "pi", "pole3"), default="off",
+	                help="CTRL-148: score row B / B88 (mpcofB / mpcofBt) with the L3 altitude integrator in its altitude "
+	                     "law (report-only; '+ai-<mode>' cache beside the row of before)")
 	return ap
 
 
@@ -247,7 +263,7 @@ def main():
 	if o.cmd == "tag":
 		print(ids.controller_id(o.what[0]))
 	elif o.cmd == "score":
-		score(o.what[0] if o.what[0] in ROW_B_OF else ids.controller_id(o.what[0]), o.horizon)
+		score(o.what[0] if o.what[0] in ROW_B_OF else ids.controller_id(o.what[0]), o.horizon, o.alt_integral)
 	elif o.cmd == "lane":
 		sys.exit(lane(float(o.what[0]), o.what[1].split(",")))
 	elif o.cmd == "after-end":

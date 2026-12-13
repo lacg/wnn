@@ -190,12 +190,18 @@ REF_ROW = ("mpcofB", "MPCOF eq-info (ref)")
 # cache mpcofBt__...); the untuned row stays as a history row. Perfect-sensing tables keep the untuned row (no tuned score).
 TUNED_REF_ROW = ("mpcofBt", "MPCOF eq-info TUNED (ref)")
 UNTUNED_HISTORY = "MPCOF untuned (history)"
+# CTRL-148 (Luiz 12/12): the TUNED row re-flown with the L3 altitude integrator (pi = the law the TWTM teacher flies,
+# altitude_integrator.rs; nothing tuned), cache mpcofBt+ai-pi__... (allin.py --alt-integral). ADDED beside the TUNED
+# row, never replacing it; shown only once scored.
+TUNED_ALTI_ROW = ("mpcofBt+ai-pi", "MPCOF eq-info TUNED + alt-I (pi)")
 
 
 def ref_summaries(by_k):
-	"""Reference rows on top: the tuned row B + the untuned history row when the tuned one exists, else the untuned ref."""
+	"""Reference rows on top: the tuned row B [+ its alt-integral twin] + the untuned history row when the tuned one
+	exists, else the untuned ref."""
 	if by_k.get(TUNED_REF_ROW[0]) is not None:
-		return [single_summary(TUNED_REF_ROW[1], by_k[TUNED_REF_ROW[0]]), single_summary(UNTUNED_HISTORY, by_k.get(REF_ROW[0]))]
+		alti = [single_summary(TUNED_ALTI_ROW[1], by_k[TUNED_ALTI_ROW[0]])] if by_k.get(TUNED_ALTI_ROW[0]) is not None else []
+		return [single_summary(TUNED_REF_ROW[1], by_k[TUNED_REF_ROW[0]])] + alti + [single_summary(UNTUNED_HISTORY, by_k.get(REF_ROW[0]))]
 	return [single_summary(REF_ROW[1], by_k.get(REF_ROW[0]))]
 RIVAL_ROWS = (("mpcofA", "est-fed"), ("pid", "PID"), ("lqi", "LQI"))
 # CTRL-84 MLP baseline (wnn.control_bench.registry.mlp_ids ARMS): controller ids mlp<arm>_s<N>, seed N paired with
@@ -866,6 +872,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	# 11/12 (Luiz): CTRL-145 2a OTB10TWT = OTB10 + --train-tw-tail-mix 0:1.7:0.3:2.5; 2b OTB10TWTM = 2a + --train-mass-jitter 0.38.
 	# 12/12 (CTRL-145 ruling): OTB10TWTM ADOPTED = THE base; TRPL2H5OTB10 = the previous base.
 	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (base)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"))
+TRACK_ALTI_LABEL = "B88 MPCOF tuned + alt-I (pi)"   # CTRL-148: the row-B88 flight with the L3 altitude integrator (pi)
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 
 
@@ -969,7 +976,9 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 	one = lambda k, sx, lab: [lab] + [_track_cells(_track_cache(k, sx, t))[i] if i != TRACK_FAILS_I
 	                                  else _track_cells(_track_cache(k, sx, t))[i].split("/")[0] for i in range(len(TRACK_COLS))]
 	rows = [one("mpcofB", sfx, TRACK_SHORT["mpcofB"])]
-	rows += [one("mpcofB", f"{sfx}+ai-{ai}", f"B88 MPCOF tuned +{ai}") for ai in ("pole3", "pi")
+	# CTRL-148 (Luiz 12/12): the pi twin (the TWTM teacher's altitude law) is THE alt-integral comparator row, right under
+	# the reference and kept by the tick; pole3 stays a context row (the tick drops '+pole3').
+	rows += [one("mpcofB", f"{sfx}+ai-{ai}", lab) for ai, lab in (("pi", TRACK_ALTI_LABEL), ("pole3", "B88 MPCOF tuned +pole3"))
 	         if _track_cache("mpcofB", f"{sfx}+ai-{ai}", t) is not None]
 	rows += [(_track_seed_row if a.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
 	rows += [one(k, sfx, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
