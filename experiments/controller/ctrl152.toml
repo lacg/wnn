@@ -1,6 +1,7 @@
 # CTRL-152 "stiff teacher": the TEACHER's position-loop omega_n 1 -> 2 rad/s on TRPL2H5OTB10TWTM — arm TWTMW2
 # (--teacher-pos-omega 2: the DAgger label cascade + tracking law, the calibration sampler and the MEMORY recorder fly
-# omega_n = 2; the student's --obs-tilt-ref-err law carries omega_n = 2; the G5 err reference of EVERY scorer keeps 1).
+# omega_n = 2; the student's --obs-tilt-ref-err law carries omega_n = 2) + --train-err-ref teacher (D1 option B: the
+# run's own gate / GA-search / VAL / in-run scorers measure err on the omega-2 law; THE read keeps 1 rad/s).
 # Prereg docs/ctrl152_stiff_teacher_prereg.md; diagnosis docs/ctrl_xyz_precision_gap_sfppo.md (commit 87ffb6f48).
 # Luiz 13/12/2026 ~02:15 EST "prereg the STIFFER-TEACHER lever NOW". NEW TRAINING LINEAGE (the teacher's labels change).
 # Rust + Python: controller ABI 97 (branch ctrl152-stiff-teacher; 95/96/98 reserved for CTRL-147 / CTRL-150 A2 /
@@ -39,9 +40,9 @@ gate_seed = 1
 [[arm]]
 id = "trpl2h5otb10twtmw2"
 registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmw2"
-what = "CTRL-152 TWTMW2 (stiff teacher) = TWTM + --teacher-pos-omega 2 (the teacher's position loop omega_n 1 -> 2 rad/s, zeta 1, 40 deg clamp kept; the student's tilt-reference law follows; G5 err reference unchanged at 1): does the WNN inherit the teacher's 1 rad/s loop (hold pos 0.17 -> <= 0.10 m, settle <= 3 s, track xy bias down ~1/omega^2, T=3.5 succ held)"
-add = [["--teacher-pos-omega", "2"]]
-allow_ec = ["teacher_pos_omega"]   # the one EpisodeConfig field the flag sets
+what = "CTRL-152 TWTMW2 (stiff teacher) = TWTM + --teacher-pos-omega 2 (the teacher's position loop omega_n 1 -> 2 rad/s, zeta 1, 40 deg clamp kept; the student's tilt-reference law follows; THE read stays on the 1 rad/s G5 reference) + --train-err-ref teacher (D1 option B, Luiz 13/12 ~07:00: the run's gate / GA-search / VAL selection score err on the teacher's omega-2 law; THE read stays on 1 rad/s, + an own-law column): does the WNN inherit the teacher's 1 rad/s loop (hold pos 0.17 -> <= 0.10 m, settle <= 3 s, track xy bias down ~1/omega^2, T=3.5 succ held)"
+add = [["--teacher-pos-omega", "2"], ["--train-err-ref", "teacher"]]
+allow_ec = ["teacher_pos_omega", "train_err_ref"]   # the two EpisodeConfig fields the flags set
 
 [invariants]
 require = [
@@ -62,6 +63,6 @@ forbid = ["--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-va
 [scoring]
 pos_sensor = "mocap"
 threads = 2
-stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+stages = ["track:all", "track:nom", "allin", "allin_pos", "track:all+own", "track:nom+own", "allin+own", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
 periods = [15, 5.5, 3.5]
 probe_periods = [15, 5.5, 3.5]

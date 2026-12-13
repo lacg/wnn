@@ -150,13 +150,14 @@ def base(k, cell, t, clamp=None, ai="off", att="led", own="led", tpo=None):
 
 
 def tpo_tag(tpo) -> str:
-	"""CTRL-152: '+tpo-<w>' on a RIVAL row flown at the stiff teacher's position-loop omega_n ('' = its own 1 rad/s)."""
-	return "" if tpo is None else f"+tpo-{float(tpo):g}"
+	"""CTRL-152: a RIVAL row's stiff-teacher variant suffix (RivalVariant.tag: '+tpo-<w>' [+k-..]); '' = the published law.
+	`tpo` here is a RivalVariant (ai stays its own argument) or None."""
+	return "" if tpo is None else tpo.tag()
 
 
 def with_tpo(ec, tpo):
-	"""CTRL-152 (ABI 97): the rival flies omega_n = tpo (its G5 reference keeps pos_omega_n); None = unchanged."""
-	return ec if tpo is None else C.read_err_ref(dc.replace(ec, teacher_pos_omega=float(tpo)))   # own-law read follows
+	"""CTRL-152 (ABI 97): the rival flies the variant's omega_n (its G5 reference stays the read's); None = unchanged."""
+	return ec if tpo is None else tpo.edit(ec)
 
 
 def run_att_ref(ec0) -> str:
@@ -285,7 +286,7 @@ def _rival_stable_deg(t) -> float:
 
 def rowb_fixture_dir(cell, t, ai="off", tpo=None):
 	return os.path.join(data_dir(), "fixtures", f"{cell}_{read_tag(t)}" + ("" if ai == "off" else f"_ai-{ai}")
-	                    + ("" if tpo is None else f"_tpo-{float(tpo):g}"))
+	                    + tpo_tag(tpo).replace("+", "_"))
 
 
 def rowb_reference_lines(t):
@@ -348,7 +349,7 @@ def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None, tpo=No
 	for unit in (int(u) for u in a.test_seeds):
 		f = {**unit_fields(a, ec, unit, fl), "stable_deg": _rival_stable_deg(t)}   # trk-stbl: the probe's verdict at bar(T)
 		lines = [F.line("unit_seed", unit)] + [F.line(kk, v) for kk, v in f.items()] + rowb_reference_lines(t)
-		lines += trace_lines(unit, trace_eps, trace_units)
+		lines += trace_lines(unit, trace_eps, trace_units) + ([] if tpo is None else tpo.fixture_lines())   # CTRL-152 F2 knobs
 		open(os.path.join(fix, f"unit_{unit}.txt"), "w").write("\n".join(lines) + "\n")
 	for r in ("A", "B", "B88"):   # CTRL-146: never read a previous run's sink file
 		if os.path.exists(os.path.join(fix, f"sink_row{r}.f64")):
@@ -422,7 +423,7 @@ def compute(k, cell, t, laps, clamp, ai, att, own, tpo=None) -> dict:
 		if ai != "off":
 			s["alt_integral"] = ai
 		if tpo is not None:
-			s["teacher_pos_omega"] = float(tpo)
+			s["variant"] = tpo.tag()
 	elif M.is_mlp(k):
 		from wnn.control.mlp_payload import MlpPayload
 		tag, units, metrics, prov = score_wnn(M.base_id(k), cell, t, laps, clamp, mlp=MlpPayload.load(M.payload_path(k)), att=att)
@@ -436,7 +437,7 @@ def compute(k, cell, t, laps, clamp, ai, att, own, tpo=None) -> dict:
 		if ai != "off":
 			s["alt_integral"] = ai
 		if tpo is not None:
-			s["teacher_pos_omega"] = float(tpo)
+			s["variant"] = tpo.tag()
 	if att != "led" and k != "mpcofB":
 		s["track_att_ref"] = att   # CTRL-117: absent = led (every ABI <= 84 cache)
 	if att != own:
@@ -508,7 +509,7 @@ def _att_for(k, student, att):
 
 def _print_row(k, ai, cell, t, s, note):
 	"""The one '[track]' line the driver copies into runs.log; a cache hit prints it too (else the log row is empty)."""
-	print(f"[track] {k + ('' if ai == 'off' else '+ai-' + ai) + tpo_tag(s.get('teacher_pos_omega')):10s} {cell} {read_label(t)} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
+	print(f"[track] {k + ('' if ai == 'off' else '+ai-' + ai) + s.get('variant', ''):10s} {cell} {read_label(t)} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
 	      f"max {s.get('max3', float('nan')):.4f} fails {s['fails']}/{s['episodes']} track-fail {s.get('track_fail', '?')}/{s['episodes']} "
 	      f"| {s.get('wall_s', '?')}s{note}", flush=True)
 
@@ -549,6 +550,9 @@ def main():
 	                help="CTRL-152: re-score a RIVAL row (mpcofB rows A/B/B88, mpcofA, pid, lqi) with its position loop at "
 	                     "omega_n = W, the G5 err reference unchanged (report-only; '+tpo-<W>' cache) — the fairness row "
 	                     "beside a --teacher-pos-omega W student. Needs a controller wheel with ABI >= 97.")
+	ap.add_argument("--rival-knobs", default=None, metavar="TD:QA:QR:L",
+	                help="CTRL-152 F2: row B88 of the mpcofB probe flies these knobs (a VAL retune) instead of the CTRL-88 "
+	                     "TUNED ones ('+k-..' cache; controller ABI >= 97)")
 	ap.add_argument("--err-ref", choices=("fixed", "own"), default="fixed",
 	                help="CTRL-152: 'own' = the added column — err° / steady° against the row's own teacher law (a --teacher-pos-omega "
 	                     "run, or --rival-teacher-omega); '+ref-own' cache beside THE read, never replacing it. Default = the "
@@ -561,6 +565,13 @@ def main():
 	                help="CTRL-146: SHAPE reads instead of the figure periods — pentagram:<v>[:<laps>] | zigzag[:<seed>] | "
 	                     "poly[:<seed>] | waypoints (TEST set: pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
 	o = ap.parse_args()
+	rv = None   # CTRL-152: the rival's stiff-teacher variant (flown omega, F2 knobs); ai stays --alt-integral
+	if o.rival_teacher_omega is not None or o.rival_knobs is not None:
+		from wnn.control_bench.scoring.rival_variant import RivalVariant
+		k4 = None if o.rival_knobs is None else tuple(float(x) for x in o.rival_knobs.split(":"))
+		if k4 is not None and len(k4) != 4:
+			sys.exit(f"--rival-knobs {o.rival_knobs!r}: expected TD:QA:QR:L")
+		rv = RivalVariant(tpo=o.rival_teacher_omega, knobs=k4)
 	if o.err_ref == "own":
 		os.environ["ALLIN_ERR_REF"] = "own"   # CTRL-152: read by stress_cells.read_err_ref / err_ref_tag
 	os.makedirs(data_dir(), exist_ok=True)
@@ -571,7 +582,7 @@ def main():
 	act = backfill if o.cmd == "backfill" else score
 	for k in ks:
 		for t in periods:
-			act(k, o.cell, t, o.laps, o.track_tilt_clamp_deg, o.alt_integral, o.track_att_ref, o.rival_teacher_omega)
+			act(k, o.cell, t, o.laps, o.track_tilt_clamp_deg, o.alt_integral, o.track_att_ref, rv)
 
 
 if __name__ == "__main__":

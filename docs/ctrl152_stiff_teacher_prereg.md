@@ -2,9 +2,10 @@
 
 **Status: READY TO FREEZE (13/12/2026, not frozen).** Luiz asked for it on 13/12/2026 at about 02:15 EST: "prereg the
 STIFFER-TEACHER lever NOW (no need to wait for A1/A2 results)". The driver refuses a live start until this line reads
-FROZEN. Two decisions are open at freeze (D1, D2 in §8).
+FROZEN. **D1 and D2 were decided by Luiz on 13/12/2026 at about 07:00 EST (§8): D1 = option B, D2 = one arm at
+W = 2.** Option B is built (§2), and the dry-run passes with it.
 
-- Plane: CTRL-152. Spec: `experiments/controller/ctrl152.toml` ('C152Q' lines).
+- Plane: CTRL-152 (792afa71-55ab-45ec-80a7-2e53b6d80bf6). Spec: `experiments/controller/ctrl152.toml` ('C152Q' lines).
 - Branch: `ctrl152-stiff-teacher`, taken off `origin/ctrl149-inner-cuts`.
 - Diagnosis: `docs/ctrl_xyz_precision_gap_sfppo.md` (flight-dynamics, commit 87ffb6f48), lever 1 of §8.
 - Base: TRPL2H5OTB10TWTM (`l2bnmp_mocap_trpl2h5otb10twtm`, CTRL-145 2b, ADOPTED 12/12, flown on ABI 89).
@@ -50,10 +51,26 @@ The flag is named by its meaning: `--teacher-pos-omega W` (`EpisodeConfig.teache
 |---|---|---|
 | teacher loop + tracking law (DAgger labels, calibration sampler, MEMORY recorder): `pos_loop_for` → `cfg.teacher_omega()` | 1 | **2** |
 | student `--obs-tilt-ref-err` law (`EpisodeConfig.tilt_ref_shape()`, enforced in Rust by `validate_train_regime`) | 1 | **2** |
-| trainer G5 reference (gate, checkpoint, L4 priority): `att_err_ref_for` → `cfg.pos_omega` | 1 | 1 |
-| every WNN scorer's G5 reference (GA search, VAL stage-select, in-run TEST, track.py / allin read) | 1 | 1 (see D1) |
-| classical rivals flown in-run (classical_baseline.py: "the rival rides the same cascade the WNN's teacher does") | 1 | 2 flown, reference 1 |
+| trainer G5 reference (gate, checkpoint, L4 priority): `att_err_ref_for` → `cfg.pos_omega` | 1 | 1; **2 with `--train-err-ref teacher` (option B)** |
+| the run's own WNN scorers' G5 reference (GA search, VAL stage-select, in-run TEST) | 1 | 1; **2 with option B** |
+| THE READ (control_bench track.py / allin / allin_pos / every probe, through `stress_cells.apply`) | 1 | **1, always** (the read resets `train_err_ref` to fixed) |
+| the added own-law column (`ALLIN_ERR_REF=own`, stages `track:*+own`, `allin+own`, cache `+ref-own`) | (= err°) | 2 |
+| classical rivals flown in-run (classical_baseline.py: "the rival rides the same cascade the WNN's teacher does") | 1 | 2 flown; reference 1 (A) or 2 (B) |
 | the standard MPCOF reference row (B88 + pi, built from `l2bnm_s1`) | 1 | 1, unchanged |
+
+**Option B (`--train-err-ref teacher`, `EpisodeConfig.train_err_ref`, dashboard key `controller_train_err_ref`).** It is
+refused without `--teacher-pos-omega`, where it would be inert, and with `--att-err-ref level`. Nothing in it is
+computed in Python:
+- the reference attitude, the tilt-reference law and every err / steady / stable / fitness term are computed in Rust:
+  `att_err_ref.rs` builds `AttErrRef::tilt` → `position_loop.rs` from the ω it is given, on the CPU scorer and the
+  trainer, and the Metal kernel reads the same law through `gpu_shape()` uniforms;
+- Python passes one scalar: `pos_omega` to `RewardGatedConfigPacked` and to `score_controllers_cpu` / `_metal`, and
+  `pos_omega_n` to `score_classical_baseline`. These kwargs existed in Rust since ABI 32 / 51 and defaulted to 1.0;
+- pinned in Rust: `tpo_err_reference_at_w_cpu_matches_gpu` (CPU scorer == Metal at reference ω = 2, the reference
+  reaches both sides, and the flight is bit-unchanged) and `tpo_trainer_gate_at_w_cpu_matches_gpu_walk` (GPU walk ==
+  CPU walk with the gate at ω = 2, QUAD_WEIGHTED and BINARY, and the gate reference reaches the trainer);
+- tested in Python (`test_option_b_selection_reference`): the run passes 2, THE read passes nothing (= 1), and the
+  own-law read passes 2.
 
 **Rust** (`controller/`):
 - `RewardGatedConfigPacked(teacher_pos_omega=0.0)` plus a getter. `teacher_omega()` and `validate_teacher_pos_omega()`
@@ -79,8 +96,8 @@ The flag is named by its meaning: `--teacher-pos-omega W` (`EpisodeConfig.teache
   - the refusals;
   - **GPU walk == CPU walk** under ω = 2 (QUAD_WEIGHTED and BINARY);
   - **CPU scorer == Metal kernel** for an ω = 2-law student on the ω = 1 reference, with the law reaching both sides.
-- Full `cargo test -p ram_controller --lib --no-default-features`: **773 passed, 0 failed** (35 ignored), every
-  earlier flag-off pin included.
+- Full `cargo test -p ram_controller --lib --no-default-features`: **775 passed, 0 failed** (36 ignored), every
+  earlier flag-off pin included. 9 of the passes are the ctrl152 tests: the 7 above plus the 2 option-B parity tests.
 - `tests/controller_ctrl152_teacher_omega.py`:
   - flag off adds no kwarg;
   - flag on changes exactly one EpisodeConfig field (teacher 2 / reference 1 / student law ω 2, rival fields 2 / 1);
@@ -163,7 +180,9 @@ A teacher twice as stiff should teach a student roughly twice as stiff.
 4. **T = 3.5 success: the risk.** TWTM is 99.3 % (μ). Required: no worse than −0.5 pp on the mean, and no seed below
    98.5 %. The lowest-T/W quartile of units [1.44, 1.61] is read separately with the fail probe: the SF-PPO failure
    mode would show there first.
-5. **err° and steady° will rise. This is a declared cost of the reference choice.** Both are measured against the
+5. **err° and steady° (THE read, 1 rad/s) will rise. This is a declared cost of the reference choice.** The own-law
+   column (err° against ω = 2, read beside it) is expected to be flat or lower than TWTM's err°, because the student
+   tracks the law it learned. Both are measured against the
    1 rad/s tilt reference, and a controller that returns faster than that law asks is charged for it (block 9 §C.3).
    - Ideal-law estimate on the hold: +0.26° of mean err from the reference difference alone, plus attitude-loop lag
      on a manoeuvre four times larger. **Predicted hold err +0.2 to +0.6°** (TWTM 1.053 / 1.468 / 1.509).
@@ -204,13 +223,25 @@ New rows go BESIDE the reference row and never replace it. Every row is scored o
   - Selection rule §1.3 unchanged: lowest VAL err with C1 fails / C2 steady +0.010° / C3 pos +0.005 m. The constraints
     compare against **F1's knobs at ω = 2** on the same VAL fixture (the "shipped" point of this grid).
   - It flies + pi (the comparator's law) and is reported ONCE on the 35 TEST units, beside F0 / F1.
-  - **Tooling still to build before F2 (not in this commit):**
-    - a `rival_probe_tests::ctrl152_val_grid` twin of `ctrl88_val_grid`. Its CTRL-88 shipped-point gate cannot hold
-      at ω = 2, so it becomes a `teacher_pos_omega = 0` fixture self-check, followed by the grid at the fixture's
-      ω = 2;
-    - `rowb.write_fixture` / `allin.py` gain the `+tpo-W` variant for the hold row (track.py has it already);
-    - a ctrl152 copy of grid88's selection writing to `logs/controller/ctrl152/`.
-  - Cost: about 1 h of work; the grid takes about 1-2 h CPU at nice 15 with 3 threads.
+    - **Selected on its own law, symmetric with option B.** The VAL fixture flies + pi and ω = 2, and its G5 reference is
+    ω = 2 (`pos_omega_n 2`). The WNN arm selects on its ω = 2 law and is read on 1; F2 is tuned on ω = 2 and read on 1.
+  - **Tooling (built):**
+    - `rival_probe_tests::ctrl152_val_grid`: the CTRL-88 grid code factored into `val_grid()`, unchanged. Both
+      CTRL-88 gates still apply: the shipped design lag, and the override identity at the shipped point (an identity
+      of the override mechanism, independent of ω). The test asserts that the fixture is the F2 one (teacher_pos_omega 2,
+      pos_omega_n 2, alt_integral pi);
+    - the fixture key `tuned_knobs` (absent ⇒ CTRL-88 TUNED, bit-identical) makes row B88 of both report probes (track
+      and hold) fly the F2 knobs;
+    - `control_bench/scoring/rival_variant.py` (RivalVariant: ai / flown ω / knobs) is threaded through rowb / allin /
+      track (`--rival-teacher-omega`, `--rival-knobs`, caches `+tpo-2`, `+k-…`);
+    - `experiments/controller/ctrl152/f2.py`: `fixture` (fix88's VAL-unit derivation and checks), `run` (cargo),
+      `select` (grid88's own `select`, imported, with the comparison point = the B88 knobs carried). It writes YAML to
+      `logs/controller/ctrl152/`;
+    - CTRL-148's alt-integral re-score of the hold row (origin/ctrl148-mpcof-alti) is merged into this branch, so the
+      F0 / F1 / F2 hold rows share one tool.
+  - **The F2 TEST report, once, after `select`:** `track.py score mpcofB --alt-integral pi --rival-teacher-omega 2
+    --rival-knobs <frozen.yaml knobs>` (all + nom) and `allin.py score mpcofBt --pos-sensor mocap --alt-integral pi
+    --rival-teacher-omega 2 --rival-knobs <knobs>`, each with and without `--err-ref own`.
 - **Paper wording if adopted:** "the teacher's position law was stiffened to 2 rad/s; the comparator MPCOF is shown
   both at its published 1 rad/s law and at 2 rad/s (knobs carried, and retuned on VAL)".
 
@@ -224,11 +255,11 @@ If CTRL-149 A1 (TWTMC), CTRL-150 A2 or CTRL-151 A3 is ADOPTED before CTRL-152 fl
 
 This happens never after a CTRL-152 number exists. If none is adopted, the parent stays TWTM.
 
-## 8. Decisions open at freeze (Luiz)
+## 8. Decisions (Luiz, 13/12/2026 ~07:00 EST: D1 = option B, D2 = one arm at W = 2)
 
-**D1: the reference used for SEARCH and SELECTION (GA fitness, VAL stage-select). As built, it is 1 rad/s (option A).**
+**D1: the reference used for SEARCH and SELECTION (GA fitness, VAL stage-select). DECIDED: option B** (built, §2).
 
-The REPORT reference stays 1 rad/s for every row in both options. **I recommend option B**, and flag it loudly:
+The REPORT reference stays 1 rad/s for every row in both options. The reasoning as it was put to Luiz:
 - **The problem with A.** The run's fitness puts 0.62 of its weight on err² + steady (`--fit-weight-err-sq 0.2557
   --fit-weight-steady 0.3580`), both measured against the 1 rad/s law. The GA would then select AGAINST students that
   learned the stiffer law: on the track, every 0.1 m of error costs about 1.7° of "err" for a student that flies ω = 2.
@@ -239,16 +270,16 @@ The REPORT reference stays 1 rad/s for every row in both options. **I recommend 
   stays at 1.
 - **The price of B.** The arm then changes two things (teacher and selection reference). Both are the "task law during
   training", so they form one lever, but the attribution is to that pair.
-- **Cost of B.** Python only: the WNN scorers already take `pos_omega`. About 1 h, flag-off identical, with a test
-  that the report path still passes 1.
-- **Proposed add-on column (either option).** "err° vs the run's own teacher law" (`+att-w2`): a yardstick override
-  of the WNN row, as CTRL-123 did. It is added beside err°, never replacing it.
+- **"Python only" was wrong wording.** It meant "no new Rust entry point". Every per-step quantity is computed in
+  Rust (§2, option B); Python passes the ω.
+- **Own-law column (built).** "err° / steady° vs the run's own teacher law" is computed by the same Rust scorers with
+  ω = 2 (`ALLIN_ERR_REF=own`, cache `+ref-own`). It sits beside err° and never replaces it.
 
-**D2: the arm.** One arm at W = 2 (§3, recommended), or a ladder 1.5 / 2. I do not recommend 3.
+**D2: the arm. DECIDED: one arm at W = 2** (§3).
 
 ## 9. Launch notes (for whoever launches; NOT launched by the author)
 
-- The order is `--dry-run` (passes) → D1 / D2 decided → FROZEN → `--gate` (flag-off determinism, ABI 89 TWTM tree vs
+- The order is `--dry-run` (passes with option B) → FROZEN → `--gate` (flag-off determinism, ABI 89 TWTM tree vs
   ABI 97 + this tree, TWTM s1) → live.
 - One controller run at a time. Never next to a second heavy runner. IDS 7752 is never stopped or paused.
 - Do not install site97 into the shared venv while DEPLOY-1212 is armed. The driver flies `new_site` through

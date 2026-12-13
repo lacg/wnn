@@ -59,6 +59,36 @@ def test_on_moves_the_teacher_only():
 	assert (f["pos_omega_n"], f["teacher_pos_omega"]) == (1.0, W), "the rival flies W, scored on the 1 rad/s reference"
 
 
+def test_option_b_selection_reference():
+	"""D1 option B: --train-err-ref teacher moves the run's own G5 reference (trainer gate, GA-search / VAL / in-run
+	scorers, in-run rivals) to the teacher's law; the control_bench READ resets it to the fixed law, and the own-law
+	column (ALLIN_ERR_REF=own) reads it back. Python passes the omega only; Rust builds the reference."""
+	import os
+	from wnn.control_bench.scoring import stress_cells as C
+	from wnn.control_bench.scoring import indi_fixture as F
+	_, e0 = _ec(["--teacher-pos-omega", str(W)])
+	a1, e1 = _ec(["--teacher-pos-omega", str(W), "--train-err-ref", "teacher"])
+	assert "pos_omega" not in e0.att_ref_kwargs(), "option A: the fixed reference, byte-identical call"
+	assert e1.att_ref_kwargs() == {"att_err_tilt_ref": True, "pos_omega": W}
+	a1.test_episodes = 4
+	f = F.fields(a1, e1, 99990101)
+	assert (f["pos_omega_n"], f["teacher_pos_omega"]) == (W, W), "in-run rival: flies W, scored on W"
+	os.environ.pop("ALLIN_ERR_REF", None)
+	assert "pos_omega" not in C.read_err_ref(e1).att_ref_kwargs(), "THE read is on the fixed law"
+	os.environ["ALLIN_ERR_REF"] = "own"
+	try:
+		assert C.read_err_ref(e1).att_ref_kwargs()["pos_omega"] == W and C.err_ref_tag() == "+ref-own"
+		assert "pos_omega" not in C.read_err_ref(_ec([])[1]).att_ref_kwargs(), "own law of a 1 rad/s run = the fixed law"
+	finally:
+		os.environ.pop("ALLIN_ERR_REF", None)
+	try:
+		_ec(["--train-err-ref", "teacher"])
+	except SystemExit:
+		pass
+	else:
+		raise AssertionError("--train-err-ref teacher without --teacher-pos-omega must be refused (inert)")
+
+
 def test_refusals_and_registry():
 	from wnn.ram.experiments.params import KNOWN_PARAMS
 	for bad in ("0", "-1", "nan"):
@@ -74,7 +104,7 @@ def test_refusals_and_registry():
 		pass
 	else:
 		raise AssertionError("no horizontal channel must be refused")
-	assert "controller_teacher_pos_omega" in KNOWN_PARAMS
+	assert "controller_teacher_pos_omega" in KNOWN_PARAMS and "controller_train_err_ref" in KNOWN_PARAMS
 
 
 if __name__ == "__main__":
