@@ -358,10 +358,8 @@ def hold_reference(ec):
 	--track fig8 [--track-eval-T T]; rebuilt as is, its report pools would fly the VAL figure at period T. Here it
 	flies the ZERO reference table (hold: ev = -v, ar = 0) instead. scoring/track.py replaces the reference after
 	this for the tracking read. Without --track (every pre-CTRL-101 run) ec is returned unchanged."""
-	tr = getattr(ec, "track", None)
-	if tr is None or (tr.eval_period_s is None and getattr(tr, "eval_shape", None) is None):
-		return ec
-	return dc.replace(ec, track=dc.replace(tr, eval_period_s=None, eval_shape=None))   # CTRL-146: a shape too
+	from wnn.control.hold_select import hold_episode_config   # CTRL-151: the one definition (CTRL-146: a shape too)
+	return hold_episode_config(ec)
 
 
 def pos_sensor_spec():

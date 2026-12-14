@@ -288,6 +288,7 @@ pub(crate) fn rollout_one_core(
 		track_trace,
 		track_fail,
 		None,
+		None,
 	)
 }
 
@@ -365,6 +366,9 @@ pub(crate) fn rollout_one_sf(
 	mut track_fail: Option<&mut crate::track_fail::TrackFailAcc>,
 	// CTRL-147 (ABI 91): OPT-IN SimpleFlight return (sf_reward.rs). Measurement only.
 	mut sf: Option<&mut crate::sf_reward::SfSum>,
+	// CTRL-151 (ABI 98): OPT-IN hold tilt wobble (tilt_wobble.rs), one value per episode. Measurement
+	// only; None on every call that did not ask. The caller has refused a tracking dispatch.
+	mut wob: Option<&mut crate::tilt_wobble::WobbleSink>,
 ) -> [f64; ROW_METRICS]
 {
 	let mut sim = AttitudeSim::new(dt, arm, k_thrust, k_drag, inertia, gravity);
@@ -772,6 +776,16 @@ pub(crate) fn rollout_one_sf(
 				sim.step([pwm[0], pwm[1], pwm[2], pwm[3]]);
 			}
 			let err = att_ref.error(&sim);
+			// CTRL-151: the hold tilt wobble's window sample (TRUE minus reference roll/pitch). Measurement only.
+			if _t >= tail_start
+			{
+				if let Some(w) = wob.as_deref_mut()
+				{
+					let (roll, pitch, _) = crate::controller::quat_to_euler_f64(sim.quaternion());
+					let (rr, rp) = att_ref.ref_tilt_hold(&sim);
+					w.record(roll - rr, pitch - rp);
+				}
+			}
 			// CTRL-114: the tilt-only error on exactly err's steps (same reference). Measurement only.
 			if let Some(f) = track_fail.as_deref_mut()
 			{
@@ -1031,6 +1045,10 @@ pub(crate) fn rollout_one_sf(
 		{
 			s.end_episode();
 		}
+		if let Some(w) = wob.as_deref_mut()
+		{
+			w.end_episode(diverged, dt_f);
+		}
 	}
 
 	let n = num_eps.max(1) as f64;
@@ -1210,6 +1228,10 @@ pub(crate) fn rollout_one_sf(
 	// controller order: [Σ episode SimpleFlight return, Σ decisions paid, episodes] — THE RETURN RULE of
 	// sf_reward.rs (crash at d > 1 m ends an episode's return). Needs translation + CTBR. Measurement only.
 	sf_out = None,
+	// CTRL-151 (ABI 98), OPT-IN, HOLD only (track=None): a Python list => per controller, per episode
+	// (controller-major, episode order), the 1-10 Hz steady tilt wobble in rad (tilt_wobble.rs; NaN =
+	// diverged). Measurement only: the rows are unchanged (ctrl151_wobble_tests). None builds nothing.
+	tilt_wobble_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_cpu(
@@ -1294,6 +1316,7 @@ pub fn score_controllers_cpu(
 	fail_m: f64,
 	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	sf_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	tilt_wobble_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	if controllers.is_empty()
@@ -1508,18 +1531,25 @@ pub fn score_controllers_cpu(
 		crate::sf_reward::require_sf(translation, controllers.iter().all(|c| c.ctbr_ref().is_some()), "score_controllers_cpu").map_err(verr)?;
 	}
 	let mut sf_rows: Vec<f64> = Vec::new();
+	let want_wob = tilt_wobble_out.is_some();
+	let mut wob_rows: Vec<f64> = Vec::new();
 	crate::track_trace::TrackTrace::require_pair(translation, track_trace_out.is_some(), track_trace_eps.is_some(), "score_controllers_cpu").map_err(verr)?;
 	if let Some(eps) = track_trace_eps.as_deref()
 	{
 		crate::track_trace::TrackTrace::validate_eps(eps, num_episodes, "score_controllers_cpu").map_err(verr)?;
 	}
 	let mut trace_rows: Vec<f64> = Vec::new();
+	if want_wob
+	{
+		// CTRL-151: the HOLD wobble — no reference or the zero (hold) table, never a figure.
+		crate::tilt_wobble::require_hold(stage1_cfg.as_ref().and_then(|s| s.track.as_ref()), "score_controllers_cpu").map_err(verr)?;
+	}
 	for (chunk_idx, chunk_ctrls) in controllers.chunks(chunk).enumerate()
 	{
 		// Clone THIS chunk under the GIL, roll it out GIL-free, drop the clones before
 		// the next chunk → peak clone memory = chunk × per-genome, not N × per-genome.
 		let mut owned: Vec<WnnController> = chunk_ctrls.iter().map(|c| (**c).clone()).collect();
-		type ChunkRow = (Vec<f64>, [f64; 14], Vec<f64>, Vec<f64>, [f64; 2], [f64; crate::track_fail::LIT_FLOATS], [f64; crate::sf_reward::SF_FLOATS]);
+		type ChunkRow = (Vec<f64>, [f64; 14], Vec<f64>, Vec<f64>, [f64; 2], [f64; crate::track_fail::LIT_FLOATS], [f64; crate::sf_reward::SF_FLOATS], Vec<f64>);
 		let chunk_rows: Vec<ChunkRow> = py.allow_threads(|| {
 			owned
 				.par_iter_mut()
@@ -1529,7 +1559,7 @@ pub fn score_controllers_cpu(
 					// whole rollout (13-wide zero row, discarded on the unwinding resume).
 					if ram_core::cancel::check_cancel()
 					{
-						return (vec![0.0f64; 14], [f64::NAN; 14], Vec::new(), Vec::new(), [f64::NAN; 2], [f64::NAN; crate::track_fail::LIT_FLOATS], [f64::NAN; crate::sf_reward::SF_FLOATS]);
+						return (vec![0.0f64; 14], [f64::NAN; 14], Vec::new(), Vec::new(), [f64::NAN; 2], [f64::NAN; crate::track_fail::LIT_FLOATS], [f64::NAN; crate::sf_reward::SF_FLOATS], Vec::new());
 					}
 
 					let mut acc = want_axes.then(crate::axis_split::AxisAcc::default);
@@ -1538,6 +1568,7 @@ pub fn score_controllers_cpu(
 					let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(chunk_idx * chunk + i, eps));
 					let mut tfail = (want_fail || want_lit).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
 					let mut sfs = want_sf.then(|| crate::sf_reward::SfSum::new(crate::sf_reward::SF_RESET_THRES_M));
+					let mut wobs = want_wob.then(crate::tilt_wobble::WobbleSink::default);
 					let row = rollout_one_sf(
 						c,
 						&q0,
@@ -1580,6 +1611,7 @@ pub fn score_controllers_cpu(
 						ttrace.as_mut(),
 						tfail.as_mut(),
 						sfs.as_mut(),
+						wobs.as_mut(),
 					)
 					.to_vec();
 					let row = match tail
@@ -1591,12 +1623,14 @@ pub fn score_controllers_cpu(
 					let fl = tfail.map_or([f64::NAN; 2], |f| f.flat());
 					let lit = tfail.map_or([f64::NAN; crate::track_fail::LIT_FLOATS], |f| f.lit_flat());
 					let sfl = sfs.map_or([f64::NAN; crate::sf_reward::SF_FLOATS], |s| s.flat());
-					(row, flat, tsink.unwrap_or_default(), ttrace.map(|t| t.into_rows()).unwrap_or_default(), fl, lit, sfl)
+					let wv = wobs.map(|w| w.into_values()).unwrap_or_default();
+					(row, flat, tsink.unwrap_or_default(), ttrace.map(|t| t.into_rows()).unwrap_or_default(), fl, lit, sfl, wv)
 				})
 				.collect()
 		});
-		for (row, flat, trk, trc, fl, lit, sfl) in chunk_rows
+		for (row, flat, trk, trc, fl, lit, sfl, wv) in chunk_rows
 		{
+			wob_rows.extend(wv);
 			if want_sf
 			{
 				sf_rows.extend(sfl);
@@ -1649,6 +1683,13 @@ pub fn score_controllers_cpu(
 	if let Some(list) = sf_out
 	{
 		for v in &sf_rows
+		{
+			list.append(*v)?;
+		}
+	}
+	if let Some(list) = tilt_wobble_out
+	{
+		for v in &wob_rows
 		{
 			list.append(*v)?;
 		}

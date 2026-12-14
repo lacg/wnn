@@ -356,6 +356,9 @@ from wnn.control.stage_select_dedupe import (STAGE_SELECT_DEDUPE_MODES, dedupe_f
                                              validate_stage_select_dedupe)
 from wnn.control.val_track_periods import (track_val_footer, track_val_token, val_episode_configs,
                                            validate_track_val_T)
+from wnn.control.hold_select import (SELECT_HOLD_MODES, hold_armed, hold_cell, hold_footer, hold_rank_winner,
+                                     hold_token, hold_value, new_wobble_sink, val_hold_episode_config,
+                                     validate_select_hold)
 from wnn.control.val_units import (DEFAULT_VAL_UNITS, checked_val_unit_seeds, val_units_count,
                                    val_units_line, validate_val_units)
 from wnn.control.train_ics import (train_ic_header, train_ic_overrides, train_ic_token,
@@ -2404,7 +2407,8 @@ def _recalc_summary(args, headline) -> None:
 	"""ONE greppable line per recalc: the pick under this rule and its report-unit row
 	(the pre-registered comparison, docs/ctrl_select_tail_prereg.md, reads it straight)."""
 	rule = (f"val_units={val_units_count(args)} select={select_tail_token(args).split(',')[0]}"
-	        f"{dedupe_token(args).replace(',', ' ')}{track_val_token(args).replace(',', ' ')}")
+	        f"{dedupe_token(args).replace(',', ' ')}{track_val_token(args).replace(',', ' ')}"
+	        f"{hold_token(args).replace(',', ' ')}")
 	if headline is None or getattr(headline, "report", None) is None:
 		print(f"[recalc] PICK {args.recalc_headline} {rule} headline=NONE (nothing scored)")
 		return
@@ -2523,6 +2527,7 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	scored: dict = {}
 	cand_meta: dict = {}
 	tails: dict = {}         # --select-tail: key -> tail term over ALL its pooled val episodes
+	holds: dict = {}         # --select-hold: key -> (diverged, mean wobble) over ALL its val HOLD episodes
 	# CTRL-121 --track-val-T: every val unit flies each listed figure period (pooled below);
 	# unset = [("", ec)], the unchanged one call per unit (wnn.control.val_track_periods).
 	val_ecs = val_episode_configs(args, ec)
@@ -2552,6 +2557,10 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 			# Pooled over every val unit: near_fail's count is the per-unit sum it always
 			# was; p99 needs the pool (a percentile of percentiles is not one).
 			tails[key] = tail_value(args, tail_rows)
+		if hold_armed(args):
+			# CTRL-151: the HOLD read of the SAME val units, after the tracking read(s) (an arch-only
+			# candidate carries its train-seed cells by then: score-only), pooled over every unit.
+			holds[key] = _val_hold_term(args, ec, spec, genome, VAL_SEEDS, seeds.train, key)
 		if per_seed:
 			scored[key] = _mean_metric(per_seed)
 			cand_meta[key] = (label, spec, genome)
@@ -2576,7 +2585,10 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		vals = calc.fitness([scored[l] for l in labels])
 		whms = dict(zip(labels, vals))
 		winner = min(whms, key=lambda l: whms[l])
-		if tails:
+		if holds:
+			# --select-hold wobble: rank(fit) [+ rank(tail)] + rank(hold), see wnn.control.hold_select.
+			winner, combined = hold_rank_winner(labels, whms, tails, holds)
+		elif tails:
 			# --select-tail near_fail|p99: rank(fit) + rank(tail), see wnn.control.select_tail.
 			winner, combined = tail_rank_winner(labels, whms, tails)
 
@@ -2624,7 +2636,8 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 			# headlines (arm 9: MEMORY#0 under WHM, CONNECTIONS#0 under arithmetic).
 			fit_s = ("fit=%.4f" % whms[key]) if key in whms else "fit=n/a"
 			if key in combined:
-				fit_s += " %s R=%.1f" % (tail_cell(args, tails[key]), combined[key])
+				fit_s += (" %s" % tail_cell(args, tails[key]) if key in tails else "")
+				fit_s += (" %s" % hold_cell(holds[key]) if key in holds else "") + " R=%.1f" % combined[key]
 			mark = "  <- HEADLINE" if key == winner else ""
 			print(f"    {key:<14} {val_s:<26} {aux:<44} {fit_s}{mark}")
 		for row in twin_rows(twin_of, label):
@@ -2643,8 +2656,10 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	      f"disjoint val seeds {VAL_SEEDS[0]}..{VAL_SEEDS[-1]}; fit = {calc.name if scored else 'n/a'}, "
 	      f"ONE {combine} weighted-rank over ALL {len(scored)} candidates — top-{_TOP_K} of every stage together)"
 	      f"{dedupe_footer(twin_of)}")
-	if combined:
+	if combined and tails:
 		print(tail_footer(args))
+	if holds:
+		print(hold_footer(args, len(VAL_SEEDS)))
 	if track_val_footer(args):
 		print(track_val_footer(args))
 	if winner is None:
@@ -2685,6 +2700,32 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		      f"err={wh.mean_attitude_error_deg:.2f}°{_heldout_row_str(wh)}")
 	headline.report = wh     # the published row of the PICKED genome (--recalc-headline reads it)
 	return headline
+
+
+def _val_hold_term(args, ec: EpisodeConfig, spec, genome, val_seeds, train_seed: int, key: str) -> tuple:
+	"""CTRL-151 --select-hold wobble: the candidate's HOLD term over the VAL units (never a test unit):
+	each unit flies the hold read (hold_select.val_hold_episode_config = the zero reference table, 10 s) and
+	the Rust scorer hands back every episode's 1-10 Hz steady tilt wobble; pooled over all units.
+	Returns hold_select.hold_value: (n_diverged, mean wobble deg). Fails fast like the tracking read."""
+	if getattr(genome, "cells", None) is None and getattr(ec, "geometry", None) is None:
+		# The tracking read before it stamped the train-seed cells on an arch-only candidate; training here
+		# would train on the 10 s HOLD read instead of the run's episodes. Never silently.
+		raise HoldoutScoringError(f"stage-select {key}: the val hold read needs the candidate's train-seed cells "
+		                          "(the val tracking read stamps an arch-only candidate first)")
+	hec = val_hold_episode_config(ec)
+	pool: list = []
+	for vs in val_seeds:
+		sink = new_wobble_sink(args)
+		try:
+			_holdout_report(args, hec, spec, genome, None, vs, train_seed,
+			                stage_label=f"{key}-VALHOLD{vs}", wobble_sink=sink, threshold_ec=ec)
+		except HoldoutScoringError:
+			raise
+		except Exception as e:
+			print(f"  [stage-select] {key}: val hold seed {vs} failed ({e})")
+			raise HoldoutScoringError(f"stage-select {key}: val hold seed {vs} failed: {e}") from e
+		pool.extend(sink)
+	return hold_value(pool, key)
 
 
 def _stage_select_calculator(args):
@@ -2796,7 +2837,8 @@ def _materialize_arch_only_cells(args, ec: EpisodeConfig, spec, population: list
 
 def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population,
                     test_seed: int, train_seed: int, stage_label: str = "final",
-                    episode_sink: list | None = None):
+                    episode_sink: list | None = None, wobble_sink: list | None = None,
+                    threshold_ec: EpisodeConfig | None = None):
 	"""TRUE held-out — REPORT ONLY. Re-eval the whole final population on a FRESH
 	test_seed for DESCRIPTIVE statistics. The held-out is NEVER used to select a
 	genome or feed any phase — selecting on it would leak val into the population
@@ -2808,7 +2850,11 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	this fresh-seed measurement of the chosen winner is the honest paper number.
 
 	`episode_sink` (--select-tail, stage-select VAL draws only): armed on the SCORING
-	evaluator, it collects the GPU scorer's per-episode rows; None = the unchanged call."""
+	evaluator, it collects the GPU scorer's per-episode rows; None = the unchanged call.
+	`wobble_sink` (--select-hold, the stage-select VAL HOLD read only): armed on the SCORING evaluator,
+	it collects genome 0's per-episode 1-10 Hz tilt wobble (rad); None = the unchanged call.
+	`threshold_ec` (the same hold read): the episode config the address thresholds are fit on — the RUN's,
+	so a read flown at another horizon reads the memory at the addresses it was written to. None = `ec`."""
 	import statistics
 	if test_seed == train_seed:
 		print(f"  [test-seed] WARNING: test_seed == train_seed ({train_seed}) — NOT a held-out.")
@@ -2827,7 +2873,8 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	# other four. The K=1 undertraining fix (0ab05a35) introduced it by replacing
 	# evaluate_batch — which trains and scores under ONE threshold set — with a
 	# train-then-score pair that used two.
-	thresholds = _test_thresholds(args, ec, spec, test_seed, train_seed, use_score=True)
+	thresholds = _test_thresholds(args, ec if threshold_ec is None else threshold_ec, spec, test_seed, train_seed,
+	                              use_score=True)
 	# Held-out episode count decoupled from the GA's --eval-episodes (10/06/2026):
 	# the search eval runs every generation (cost ∝ episodes), but the held-out is
 	# scored ONCE per stage — so it can afford many more episodes to de-quantize
@@ -2839,6 +2886,7 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	                         max_train_workers=args.train_workers,
 	                         num_eval_folds=getattr(args, "num_eval_folds", 5))  # K=1 is NEVER an option
 	ev.per_episode_sink = episode_sink
+	ev.tilt_wobble_sink = wobble_sink                # CTRL-151: the VAL hold read only
 	ev.score_mid_window = mid_armed_from_args(args)  # ABI 60: the mid column on the report row
 	pop = list(final_population) if final_population else [best_genome]
 	# A (13/06): the held-out RESULT is pop[0] (the during-search winner); the
@@ -4376,6 +4424,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	ap.add_argument("--select-tail-deg", type=float, default=4.0,
 	                help="near_fail bound (deg), in (0, 5): below the 5° stable bound so the "
 	                     "count sees near-misses, not only fails. Default 4.0.")
+	# CTRL-151 A3 (13/12/2026, wnn.control.hold_select, controller ABI 98): selection only, VAL only.
+	ap.add_argument("--select-hold", choices=SELECT_HOLD_MODES, default="off",
+	                help="Stage-select HOLD term (docs/ctrl151_hold_select_prereg.md). wobble: every val unit "
+	                     "also flies the HOLD read (zero reference table, same unit seed), the Rust scorer "
+	                     "returns each episode's 1-10 Hz steady tilt wobble (tilt_wobble_out), and the "
+	                     "headline is picked by rank(fit) [+ rank(tail)] + rank(hold), hold = (diverged, "
+	                     "mean wobble). Never the GA fitness, never the test seeds. off (default) = unchanged.")
 	# CTRL-118 (05/12/2026, wnn.control.stage_select_dedupe): selection only.
 	ap.add_argument("--stage-select-dedupe", choices=STAGE_SELECT_DEDUPE_MODES, default="off",
 	                help="Stage-select candidate pool: on = a genome listed by more than one "
@@ -5445,6 +5500,7 @@ def main():
 	validate_select_tail(args)
 	validate_stage_select_dedupe(args)
 	validate_track_val_T(args)   # CTRL-121: selection only, needs --track fig8
+	validate_select_hold(args)   # CTRL-151: selection only, needs --translation
 	validate_ga_dedupe_population(args)
 	validate_refine_args(args)   # CTRL-58 (after select-tail: --refine-select needs p99)
 	validate_val_units(args)
@@ -5586,7 +5642,7 @@ def main():
 	                         arch=arch_token(getattr(args, "_ctbr", None), args.teacher,
 	                                         args.action_repeat, ec.dt),
 	                         rf=rf_token(args), calib=calibration_from_args(args).token(),
-	                         drop=drop_token(args), select=select_tail_token(args) + dedupe_token(args) + track_val_token(args),
+	                         drop=drop_token(args), select=select_tail_token(args) + dedupe_token(args) + track_val_token(args) + hold_token(args),
 	                         train_ic=train_ic_token(args), **ctrl46_tokens(args),
 	                         **block10_tokens(args), refine=refine_token(args),
 	                         actuator=actuator_token(args),

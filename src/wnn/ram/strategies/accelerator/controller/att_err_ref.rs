@@ -150,6 +150,21 @@ impl AttErrRef
 		Some(rp_to_quat(roll, pitch))
 	}
 
+	/// CTRL-151 (ABI 98): the HOLD reference as (roll, pitch) rad — the angles `ref_quat` builds its
+	/// quaternion from on the hold task; (0, 0) for LEVEL. The tilt wobble (tilt_wobble.rs) reads it;
+	/// the caller has refused a tracking dispatch (tilt_wobble::require_hold).
+	pub fn ref_tilt_hold(&self, sim: &AttitudeSim) -> (f64, f64)
+	{
+		let Some(pl) = self.pos.as_ref()
+		else
+		{
+			return (0.0, 0.0);
+		};
+		let [x, y] = sim.position_xy_rs();
+		let [vx, vy] = sim.velocity_xy_rs();
+		pl.tilt_ref(-(x as f64), vx as f64, -(y as f64), vy as f64)
+	}
+
 	/// The TRACKING reference quaternion at row k of `tab` against the TRUE state
 	/// s = [x, y, vx, vy], k_d = the plant's rotor drag (the f32 the Metal kernel builds).
 	#[inline]

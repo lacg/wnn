@@ -656,7 +656,8 @@ pub struct ControllerRolloutEvaluator
 	// ABI 86: keyed (.., xt) — FC_XTAIL(13) composes (it needs FC_TRACK).
 	// ABI 90: keyed (.., mis) — FC_MISSION(14) composes (it needs FC_TRACK).
 	// ABI 91: keyed (.., sf) — FC_SF_REWARD(15) composes (CTRL-147, the SimpleFlight return).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 14], ComputePipelineState>>,
+	// ABI 98: keyed (.., wob) — FC_TILT_WOBBLE(16) composes (CTRL-151, the hold tilt wobble trace).
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 15], ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -841,9 +842,10 @@ impl ControllerRolloutEvaluator
 		xt: bool,
 		mis: bool,
 		sf: bool,
+		wob: bool,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf];
+		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob];
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -918,6 +920,11 @@ impl ControllerRolloutEvaluator
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 15);
 		}
+		// CTRL-151 (ABI 98): the hold tilt wobble trace (set ONLY when on, so every ABI-97 key is the ABI-97 pipeline).
+		if wob
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 16);
+		}
 		let func = self
 			.library
 			.get_function("controller_rollout", Some(fcv))
@@ -990,7 +997,7 @@ impl ControllerRolloutEvaluator
 	{
 		self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, None, None,
+			residual, geometry, alloc_baseline, stage1, None, None, None,
 		)
 	}
 
@@ -1026,9 +1033,41 @@ impl ControllerRolloutEvaluator
 		let mut episodes: Vec<Vec<f64>> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None,
+			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, None,
 		)?;
 		Ok((agg, episodes))
+	}
+
+	/// CTRL-151 (ABI 98): `score_with_episodes` + the HOLD tilt wobble (tilt_wobble.rs) of every
+	/// (genome, episode), as [genome, episode, wobble rad (NaN = diverged)] in the episode rows' order.
+	/// Measurement only: the aggregate and episode rows are those of the same call without it (pinned:
+	/// ctrl151_wobble_tests). Refuses a tracking dispatch (the wobble is the hold metric).
+	#[allow(clippy::too_many_arguments)]
+	pub fn score_with_wobble(
+		&self,
+		controllers: &[&WnnController],
+		q0: &[f32],
+		omega0: &[f32],
+		num_episodes: usize,
+		steps: usize,
+		sim: (f32, f32, f32, [f32; 3], f32),
+		k_drag: f32,
+		motor_lag_s: f32,
+		target: [f32; 3],
+		dist: Option<crate::controller::Disturbance>,
+		residual: Option<ResidualCfg>,
+		geometry: Option<&[RotorGpu]>,
+		alloc_baseline: Option<&crate::optimal::AllocBaseline>,
+		stage1: Option<&crate::stage1::Stage1Cfg>,
+	) -> Result<(Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<[f64; 3]>), String>
+	{
+		let mut episodes: Vec<Vec<f64>> = Vec::with_capacity(controllers.len() * num_episodes);
+		let mut wob: Vec<[f64; 3]> = Vec::with_capacity(controllers.len() * num_episodes);
+		let agg = self.score_impl(
+			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
+			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, Some(&mut wob),
+		)?;
+		Ok((agg, episodes, wob))
 	}
 
 	/// CTRL-147 (ABI 91): `score_with_episodes` + the SimpleFlight return under FC_SF_REWARD
@@ -1057,7 +1096,7 @@ impl ControllerRolloutEvaluator
 		let mut sf_rows: Vec<[f64; 4]> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			None, None, None, stage1, Some(&mut episodes), Some(&mut sf_rows),
+			None, None, None, stage1, Some(&mut episodes), Some(&mut sf_rows), None,
 		)?;
 		let mut sums = vec![crate::sf_reward::SfSum::new(crate::sf_reward::SF_RESET_THRES_M); controllers.len()];
 		for r in &sf_rows
@@ -1111,6 +1150,9 @@ impl ControllerRolloutEvaluator
 		// CTRL-147 (ABI 91): per-episode SimpleFlight returns [genome, episode, return, decisions paid]
 		// (score_with_sf). None = FC_SF_REWARD undefined (the ABI-90 pipeline); Some never moves a row.
 		mut sf_sink: Option<&mut Vec<[f64; 4]>>,
+		// CTRL-151 (ABI 98): per-episode hold tilt wobble [genome, episode, rad] (score_with_wobble).
+		// None = FC_TILT_WOBBLE undefined (the ABI-97 pipeline); Some never moves a row.
+		mut wob_sink: Option<&mut Vec<[f64; 3]>>,
 	) -> Result<Vec<Vec<f64>>, String>
 	{
 		let g = controllers.len();
@@ -1398,10 +1440,28 @@ impl ControllerRolloutEvaluator
 		{
 			return Err("score_controllers_metal: sf_out needs the quad translation pipeline (no geometry, translation on)".into());
 		}
+		// CTRL-151 (ABI 98): the hold tilt wobble trace rides the quad pipeline on the hold task only (no
+		// reference, or the zero table a tracking-trained run's hold read flies).
+		let wob_on = wob_sink.is_some();
+		if wob_on
+		{
+			crate::tilt_wobble::require_hold(trk, "score_controllers_metal")?;
+			if geometry.is_some()
+			{
+				return Err("score_controllers_metal: tilt_wobble_out is not carried by the N-rotor geometry pipeline".into());
+			}
+			let w = crate::tilt_wobble::kernel_window_len(steps) * crate::tilt_wobble::WOB_FLOATS;
+			if (EFFORT_SLOTS + crate::sf_reward::SF_KERNEL_SLOTS + w)
+				.checked_mul(controllers.len() * episodes_per_chunk().min(num_episodes))
+				.is_none_or(|n| n > u32::MAX as usize)
+			{
+				return Err(format!("score_controllers_metal: the tilt wobble trace ({steps} steps) exceeds the kernel's u32 indexing — lower WNN_CONTROLLER_CHUNK"));
+			}
+		}
 		let geom_pipeline = match geometry
 		{
 			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on)?),
-			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on =>
+			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on || wob_on =>
 			{
 				Some(self.cascade_obs_pipeline(
 					cas_on,
@@ -1418,6 +1478,7 @@ impl ControllerRolloutEvaluator
 					xt_on,
 					mis_on,
 					sf_on,
+					wob_on,
 				)?)
 			}
 			None => None,
@@ -1790,7 +1851,9 @@ impl ControllerRolloutEvaluator
 			let mis_slots = if mis_on { steps * crate::mission_record::MIS_TRACE } else { 0 };
 			// CTRL-147: + the SimpleFlight return [return, decisions paid] per idx after the mission traces.
 			let sf_slots = if sf_on { crate::sf_reward::SF_KERNEL_SLOTS } else { 0 };
-			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots) * mem::size_of::<f32>());
+			// CTRL-151: + the hold tilt wobble trace (window steps × [d_roll, d_pitch]) per idx after the SF slots.
+			let wob_slots = if wob_on { crate::tilt_wobble::kernel_window_len(steps) * crate::tilt_wobble::WOB_FLOATS } else { 0 };
+			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots) * mem::size_of::<f32>());
 
 			let cmd = self.queue.new_command_buffer();
 			let enc = cmd.new_compute_command_encoder();
@@ -1884,8 +1947,20 @@ impl ControllerRolloutEvaluator
 			let iaev = unsafe { std::slice::from_raw_parts(b_iae.contents() as *const f32, n_out_chunk) };
 			let isev = unsafe { std::slice::from_raw_parts(b_ise.contents() as *const f32, n_out_chunk) };
 			let effortv = unsafe {
-				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots))
+				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots))
 			};
+			// CTRL-151: each episode's wobble, replayed from its window trace through the CPU's band
+			// (tilt_wobble::replay), in the episode rows' (genome, episode) order.
+			if let Some(sink) = wob_sink.as_deref_mut()
+			{
+				let base = n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots);
+				for idx in 0..n_out_chunk
+				{
+					let v = &effortv[base + idx * wob_slots..base + (idx + 1) * wob_slots];
+					let w = crate::tilt_wobble::replay(v, divv[idx] != 0, dt as f64);
+					sink.push([(idx / chunk_ep_count) as f64, (chunk_start + idx % chunk_ep_count) as f64, w]);
+				}
+			}
 			// CTRL-147: each episode's [return, decisions paid], in the episode rows' (genome, episode) order.
 			if let Some(sink) = sf_sink.as_deref_mut()
 			{
@@ -2191,6 +2266,11 @@ impl ControllerRolloutEvaluator
 	// Σ decisions paid, episodes] (FC_SF_REWARD(15), f32 per episode). Needs translation + CTBR, no
 	// residual / geometry. Measurement only. None ⇒ the ABI-90 pipeline.
 	sf_out = None,
+	// CTRL-151 (ABI 98), OPT-IN, HOLD only (track=None), quad pipeline: a Python list => per genome,
+	// per episode (genome-major, episode order — score_controllers_cpu's layout), the 1-10 Hz steady
+	// tilt wobble in rad (tilt_wobble.rs, replayed host-side from the kernel's FC_TILT_WOBBLE trace;
+	// NaN = diverged). Measurement only. None ⇒ the ABI-97 pipeline.
+	tilt_wobble_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_metal(
@@ -2281,6 +2361,7 @@ pub fn score_controllers_metal(
 	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_att_ref: &str,
 	sf_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	tilt_wobble_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	let verr = pyo3::exceptions::PyValueError::new_err;
@@ -2537,8 +2618,16 @@ pub fn score_controllers_metal(
 	}
 	crate::stage1::require_track_for_out(stage1_cfg.as_ref().is_some_and(|s| s.track.is_some()), track_out.is_some(), "score_controllers_metal")
 		.map_err(pyo3::exceptions::PyValueError::new_err)?;
-	if per_episode || episode_errs || track_out.is_some() || sf_out.is_some()
+	if tilt_wobble_out.is_some() && sf_out.is_some()
 	{
+		// Not combined (no use case: the SimpleFlight return scores the tracking-free PPO rival, the
+		// wobble the stage-select hold read). Raised in docs/ctrl151_hold_select_prereg.md §Raised.
+		return Err(pyo3::exceptions::PyValueError::new_err(
+			"score_controllers_metal: tilt_wobble_out and sf_out are not combined in one call (CTRL-151 §Raised) — score them separately"));
+	}
+	if per_episode || episode_errs || track_out.is_some() || sf_out.is_some() || tilt_wobble_out.is_some()
+	{
+		let mut wob_rows: Vec<[f64; 3]> = Vec::new();
 		let (mut agg, episodes) = match sf_out
 		{
 			// CTRL-147: the same dispatch with FC_SF_REWARD — rows identical, + the return per genome.
@@ -2565,6 +2654,30 @@ pub fn score_controllers_metal(
 				}
 				(agg, eps)
 			}
+			// CTRL-151: the same dispatch with FC_TILT_WOBBLE — rows identical, + the wobble per episode.
+			None if tilt_wobble_out.is_some() =>
+			{
+				let (agg, eps, wob) = evaluator
+					.score_with_wobble(
+						&refs,
+						&q0,
+						&omega0,
+						num_episodes,
+						steps,
+						(dt, arm_length, k_thrust, inertia, gravity),
+						k_drag,
+						motor_lag_s,
+						target,
+						dist,
+						residual,
+						rotor_table.as_deref(),
+						alloc.as_ref(),
+						stage1_cfg.as_ref(),
+					)
+					.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?;
+				wob_rows = wob;
+				(agg, eps)
+			}
 			None => evaluator
 				.score_with_episodes(
 					&refs,
@@ -2584,6 +2697,15 @@ pub fn score_controllers_metal(
 				)
 				.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?,
 		};
+		if let Some(list) = tilt_wobble_out
+		{
+			// genome-major, episode order (the chunks interleave genomes): the CPU scorer's layout.
+			wob_rows.sort_by(|a, b| (a[0] as usize, a[1] as usize).cmp(&(b[0] as usize, b[1] as usize)));
+			for r in &wob_rows
+			{
+				list.append(r[2])?;
+			}
+		}
 		if episode_errs
 		{
 			let per_g = crate::episode_tail::per_genome_from_episode_rows(&episodes, agg.len(), tail_diverged_err_deg);

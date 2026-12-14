@@ -42,6 +42,9 @@ This recovers the O-level damping without the N384/N512 capacity cost.
 
 ## A3 "hold in stage-select" (design note for discussion; CTRL-127 lever 4, never flown)
 
+**→ Luiz 13/12 ~02:15 EST "A3 go, with the 1-10 Hz wobble": now CTRL-151, prereg `docs/ctrl151_hold_select_prereg.md`
+(metric = the 1-10 Hz steady tilt wobble in Rust, ABI 98; combination = equal-weight rank sum).**
+
 **What it changes.** Stage-select picks each stage's winner from the candidates (`--val-units 20`, `--select-tail p99`) on
 the VAL figure-8 tracking read only. A3 adds a hold term computed on VAL hold episodes, for example the hold steady, or
 the 1-10 Hz tilt rms. A genome that tracks well but limit-cycles in hover then stops winning the selection.

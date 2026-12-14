@@ -263,6 +263,9 @@ mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), 
 mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only, kernel half exact, CPU/GPU return parity
 #[cfg(all(test, target_os = "macos"))]
 mod med3_pins; // MEDxyz (ABI 94): the ABI-93 rows / 7 tracking floats / mission records pinned on CPU + Metal (Σe3 is the 8th float)
+mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stage-select hold term), both scorers
+#[cfg(test)]
+mod ctrl151_wobble_tests; // CTRL-151 (ABI 98): tilt_wobble_out measurement only (CPU + Metal), CPU/GPU parity, refusals
 #[cfg(test)]
 mod ctrl152_teacher_omega_tests; // CTRL-152 (ABI 97): teacher_pos_omega — off = single-ω bit-identical, teacher moves / reference stays, CPU/GPU walk + score parity
 #[cfg(test)]
@@ -1081,6 +1084,12 @@ mod metal_controller;
 ///     pos_omega_n stays its G5 reference (the fairness row: MPCOF at the student's teacher ω, scored on the
 ///     unchanged reference); the row-B probe fixture key `teacher_pos_omega` (absent ⇒ 0) carries it.
 ///   WNN scorers are untouched: their pos_omega is the reference only.
+/// ABI 98 (13/12/2026, CTRL-151 A3 hold-in-stage-select; 95-97 are held by CTRL-147 / CTRL-150 / CTRL-152 branches;
+///   default = ABI 94 bit-identical — every row, sink and pipeline unchanged unless asked): OPT-IN `tilt_wobble_out`
+///   on score_controllers_cpu / score_controllers_metal — per (genome, episode) the HOLD 1-10 Hz steady tilt wobble
+///   (tilt_wobble.rs: centred 0.1 s minus 1 s boxcar band of (roll, pitch)_TRUE − G5 hold reference over the steady
+///   window, rms; NaN = diverged; the diagnosis' `dtilt_mid_win`). Metal: FC_TILT_WOBBLE(16) traces the window,
+///   the host replays it through the CPU's band. Hold only (refuses track). + tilt_wobble_band_rms (validation export).
 /// ABI 99 (13/12/2026, WNN-18 merge — THE single controller ABI on main; default = ABI 94 bit-identical, every cargo
 ///   parity sweep): 96 (CTRL-150 twin share) + 97 (CTRL-152 teacher_pos_omega) + 98 (CTRL-151 select-hold
 ///   tilt_wobble_out), each a branch-only number before this merge, all additive and default-off. 95 was CTRL-147
@@ -2101,6 +2110,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(fitness_combine, m)?)?;
 	m.add_function(wrap_pyfunction!(gated_fitness_combine, m)?)?;
 	m.add_function(wrap_pyfunction!(crate::episode_tail::episode_tail_p99_deg, m)?)?; // ABI 59
+	m.add_function(wrap_pyfunction!(crate::tilt_wobble::tilt_wobble_band_rms, m)?)?; // ABI 98 (CTRL-151)
 	m.add_function(wrap_pyfunction!(desirability_fitness_combine, m)?)?;
 	m.add_function(wrap_pyfunction!(counter_rng_draw_u64, m)?)?;
 	m.add_function(wrap_pyfunction!(counter_rng_uniform, m)?)?;

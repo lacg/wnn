@@ -334,6 +334,10 @@ import os
 # (+ getter) — the position-loop omega_n the TEACHER flies (pos_loop_for) and the student's obs_tilt_ref_err law carries,
 # split from pos_omega (the G5 reference); score_classical_baseline(teacher_pos_omega=0.0) — the rival's flown loop,
 # pos_omega_n staying its reference. EpisodeConfig.teacher_pos_omega / --teacher-pos-omega; track.py --rival-teacher-omega.
+# ABI 98 (13/12/2026, CTRL-151 A3; 95-97 held by the CTRL-147 / CTRL-150 / CTRL-152 branches; default = ABI 94
+# bit-identical): opt-in `tilt_wobble_out=` on score_controllers_cpu / score_controllers_metal — per (genome, episode)
+# the HOLD 1-10 Hz steady tilt wobble in rad (controller/tilt_wobble.rs; NaN = diverged; hold only) — the stage-select
+# hold term (wnn/control/hold_select.py); + tilt_wobble_band_rms(d_roll, d_pitch, dt) (validation export).
 # ABI 99 (13/12/2026, WNN-18 merge — THE single controller ABI on main; default = ABI 94 bit-identical): 96 (CTRL-150
 # twin share) + 97 (CTRL-152 teacher_pos_omega) + 98 (CTRL-151 select-hold tilt_wobble_out), each branch-only before
 # this merge, all additive and default-off. 95 was CTRL-147 r2long's — never merged, never on main.
