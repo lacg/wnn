@@ -79,14 +79,17 @@ def running_flow_ids(db: Path) -> list[int]:
 
 
 def find_worker_pid() -> int | None:
-	"""PID of the Python worker interpreter (not the zsh launcher)."""
-	out = subprocess.run(["pgrep", "-af", "wnn.ram.experiments.worker"],
-	                     capture_output=True, text=True).stdout
-	rows = [ln.split(None, 1) for ln in out.splitlines() if ln.strip()]
-	for pid_s, cmd in [(r[0], r[1] if len(r) > 1 else "") for r in rows]:
-		if "Python.framework" in cmd or cmd.lstrip().startswith("/opt") or cmd.lstrip().startswith("/Volumes"):
+	"""PID of the Python worker interpreter (not the zsh launcher, not a shell that merely quotes the module name).
+	macOS pgrep: -l -f prints the full command line; -a would mean "include ANCESTORS" there (not "print args" as on
+	Linux), so with -a and no -l the old code saw no command text and returned the lowest matching PID (WNN-17,
+	13/12/2026: it stopped an unrelated process instead of the worker)."""
+	out = subprocess.run(["pgrep", "-lf", "-m wnn.ram.experiments.worke[r]"], capture_output=True, text=True).stdout
+	for line in out.splitlines():
+		pid_s, _, cmd = line.strip().partition(" ")
+		exe = cmd.split(" ", 1)[0]
+		if pid_s.isdigit() and int(pid_s) != os.getpid() and ("Python" in exe or exe.endswith("python") or "python3" in exe):
 			return int(pid_s)
-	return int(rows[0][0]) if rows else None
+	return None
 
 
 def flow_runner_pids() -> list[int]:
