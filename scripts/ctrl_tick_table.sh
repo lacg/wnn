@@ -69,6 +69,8 @@ CURRENT_ARMS=(
 	# 13/12 22:10 (Luiz): CTRL-148 TWTMD/TWTMI and CTRL-151 TWTMH NOT ADOPTED -> out of the tick.
 	# 14/12 07:10 (Luiz): CTRL-149 TWTMC NOT ADOPTED at n=5 -> out of the tick.
 	--arm 'TWTMW2 (CTRL-152 stiff teacher)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s{s}$'
+	# 14/12 14:10 (Luiz): CTRL-150 A2 TWTMS (twin share, C150Q) flying; CTRL-152 n=5 (C152X) after it.
+	--arm 'TWTMS (CTRL-150 A2 twin share)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -79,7 +81,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher)'
+				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher),TWTMS (CTRL-150 A2 twin share)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '

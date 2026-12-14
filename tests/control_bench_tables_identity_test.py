@@ -54,13 +54,26 @@ TICKS = (("--pos-sensor", "mocap"), ())
 POST_PROMOTION = {("--experiment", "all-in", "--wide")}
 
 
+BASE_LABEL_END = b'("l2bnmp_mocap_trpl2h5otb10twtmh", "TWTMH (CTRL-151 A3 hold select)"))\n'
+
+
+def _with_head_labels(blob: bytes) -> bytes:
+	"""Arm short names are policy too (14/12/2026: TWTMW2 / TWTMS arrived after BASE): give the BASE script the package's
+	labels for the arms BASE does not know, right after its TRACK_ARM_LABEL, so only the table implementation is compared."""
+	from wnn.control_bench.tables.constants import TRACK_ARM_LABEL
+	assert blob.count(BASE_LABEL_END) == 1, "BASE TRACK_ARM_LABEL anchor moved"
+	known = {k for k, _ in TRACK_ARM_LABEL[:TRACK_ARM_LABEL.index(("l2bnmp_mocap_trpl2h5otb10twtmh", "TWTMH (CTRL-151 A3 hold select)")) + 1]}
+	extra = tuple(p for p in TRACK_ARM_LABEL if p[0] not in known)
+	return blob.replace(BASE_LABEL_END, BASE_LABEL_END + f"TRACK_ARM_LABEL = TRACK_ARM_LABEL + {extra!r}\n".encode())
+
+
 def _old_tree(td: Path) -> Path:
 	"""The BASE table script in a scratch tree (the tick cd's to its own parent and runs scripts/ctrl_seed_table.py).
 	The tick WRAPPER is HEAD's on both sides: which arms the tick shows is policy that follows Luiz's rulings (13/12 22:10:
 	TWTMD/TWTMI/TWTMH out); this test pins the TABLE implementation (BASE script vs the package), not the arm list."""
 	(td / "scripts").mkdir()
 	blob = subprocess.run(["git", "-C", str(ROOT), "show", f"{BASE}:scripts/ctrl_seed_table.py"], capture_output=True, check=True).stdout
-	(td / "scripts" / "ctrl_seed_table.py").write_bytes(blob)
+	(td / "scripts" / "ctrl_seed_table.py").write_bytes(_with_head_labels(blob))
 	(td / "scripts" / "ctrl_tick_table.sh").write_bytes((ROOT / "scripts" / "ctrl_tick_table.sh").read_bytes())
 	return td
 
