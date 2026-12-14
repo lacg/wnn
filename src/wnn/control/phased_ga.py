@@ -356,6 +356,9 @@ from wnn.control.stage_select_dedupe import (STAGE_SELECT_DEDUPE_MODES, dedupe_f
                                              validate_stage_select_dedupe)
 from wnn.control.val_track_periods import (track_val_footer, track_val_token, val_episode_configs,
                                            validate_track_val_T)
+from wnn.control.hold_select import (SELECT_HOLD_MODES, hold_armed, hold_cell, hold_footer, hold_rank_winner,
+                                     hold_token, hold_value, new_wobble_sink, val_hold_episode_config,
+                                     validate_select_hold)
 from wnn.control.val_units import (DEFAULT_VAL_UNITS, checked_val_unit_seeds, val_units_count,
                                    val_units_line, validate_val_units)
 from wnn.control.train_ics import (train_ic_header, train_ic_overrides, train_ic_token,
@@ -620,7 +623,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
                feature_balance_ratio: float = 0.0,
                conn_policy: str = "spread", conn_policy_min: int = 2,
                conn_mutation_scope: str = "free",
-               receptive_fields: str = "off", rf_cross: float = 0.2,
+               receptive_fields: str = "off", rf_cross: float = 0.2, rf_twin_share: tuple = (),
                drop_features: tuple = (),
                feature_specialisation: "object | None" = None,
                output_full_window: bool = False, frame_stride: int = 1,
@@ -689,7 +692,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
 		feature_balance_ratio=feature_balance_ratio,
 		conn_policy=conn_policy, conn_policy_min=conn_policy_min,
 		conn_mutation_scope=conn_mutation_scope,
-		receptive_fields=receptive_fields, rf_cross=rf_cross,
+		receptive_fields=receptive_fields, rf_cross=rf_cross, rf_twin_share=tuple(rf_twin_share),  # CTRL-150 (ABI 96)
 		drop_features=tuple(drop_features),
 		feature_specialisation=feature_specialisation,
 		output_full_window=output_full_window, frame_stride=frame_stride,
@@ -1067,6 +1070,7 @@ def _refuse_rf_combos(args) -> None:
 	silently break, refused at arg-parse instead of flying a meaningless arm."""
 	_refuse_projection_combos(args)
 	_refuse_fsn_combos(args)
+	_refuse_twin_share_combos(args)
 	if getattr(args, "receptive_fields", "off") == "off":
 		return
 	if not 0.0 <= float(args.rf_cross) <= 1.0:
@@ -1088,10 +1092,36 @@ def _refuse_calib_combos(args, ec) -> None:
 		                 "--threshold-gamma != 1 (two warps of the same ladder).")
 
 
+def _refuse_twin_share_combos(args) -> None:
+	"""CTRL-150: --rf-twin-share acts through the axis projection on the twin rows, so it needs both. With
+	--feature-specialisation on the FSN projection replaces the RF one and does not carry the share yet: refused
+	(OPEN ITEM, Rule 6b, CTRL-150: FsnRuntime.project would need the per-neuron twin exclusion)."""
+	from wnn.control.rf_twin_share import rf_twin_share_from_args
+	try:
+		share = rf_twin_share_from_args(args)
+	except ValueError as e:
+		raise SystemExit(str(e))
+	if share is None:
+		return
+	if getattr(args, "receptive_fields", "off") == "off":
+		raise SystemExit("--rf-twin-share needs --receptive-fields axis: the share is carried by the axis projection "
+		                 "(output banks), which does not run with receptive fields off.")
+	if not (getattr(args, "obs_outer_twins", None) or getattr(args, "obs_accz_twin", None)):
+		raise SystemExit("--rf-twin-share needs outer-twin rows (--obs-outer-twins / --obs-accz-twin): "
+		                 "with no twin row there is nothing to share.")
+	if getattr(args, "feature_specialisation", "off") == "on":
+		raise SystemExit("--rf-twin-share refuses --feature-specialisation on: the FSN projection replaces the RF "
+		                 "one and does not carry the twin share yet (open item, CTRL-150).")
+
+
 def rf_token(args) -> str:
-	"""Provenance rf= value: 'off' or 'axis:cross=<c>'."""
+	"""Provenance rf= value: 'off' or 'axis:cross=<c>' (+ ':twin=T1R0.5P0.5Y1' under --rf-twin-share)."""
 	mode = getattr(args, "receptive_fields", "off")
-	return "off" if mode == "off" else f"{mode}:cross={float(args.rf_cross):g}"
+	if mode == "off":
+		return "off"
+	from wnn.control.rf_twin_share import rf_twin_share_from_args
+	share = rf_twin_share_from_args(args)
+	return f"{mode}:cross={float(args.rf_cross):g}" + (f":twin={share.token()}" if share is not None else "")
 
 
 def _parse_teacher_list(spec: str, flag: str) -> list[str]:
@@ -2377,7 +2407,8 @@ def _recalc_summary(args, headline) -> None:
 	"""ONE greppable line per recalc: the pick under this rule and its report-unit row
 	(the pre-registered comparison, docs/ctrl_select_tail_prereg.md, reads it straight)."""
 	rule = (f"val_units={val_units_count(args)} select={select_tail_token(args).split(',')[0]}"
-	        f"{dedupe_token(args).replace(',', ' ')}{track_val_token(args).replace(',', ' ')}")
+	        f"{dedupe_token(args).replace(',', ' ')}{track_val_token(args).replace(',', ' ')}"
+	        f"{hold_token(args).replace(',', ' ')}")
 	if headline is None or getattr(headline, "report", None) is None:
 		print(f"[recalc] PICK {args.recalc_headline} {rule} headline=NONE (nothing scored)")
 		return
@@ -2496,6 +2527,7 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	scored: dict = {}
 	cand_meta: dict = {}
 	tails: dict = {}         # --select-tail: key -> tail term over ALL its pooled val episodes
+	holds: dict = {}         # --select-hold: key -> (diverged, mean wobble) over ALL its val HOLD episodes
 	# CTRL-121 --track-val-T: every val unit flies each listed figure period (pooled below);
 	# unset = [("", ec)], the unchanged one call per unit (wnn.control.val_track_periods).
 	val_ecs = val_episode_configs(args, ec)
@@ -2525,6 +2557,10 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 			# Pooled over every val unit: near_fail's count is the per-unit sum it always
 			# was; p99 needs the pool (a percentile of percentiles is not one).
 			tails[key] = tail_value(args, tail_rows)
+		if hold_armed(args):
+			# CTRL-151: the HOLD read of the SAME val units, after the tracking read(s) (an arch-only
+			# candidate carries its train-seed cells by then: score-only), pooled over every unit.
+			holds[key] = _val_hold_term(args, ec, spec, genome, VAL_SEEDS, seeds.train, key)
 		if per_seed:
 			scored[key] = _mean_metric(per_seed)
 			cand_meta[key] = (label, spec, genome)
@@ -2549,7 +2585,10 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		vals = calc.fitness([scored[l] for l in labels])
 		whms = dict(zip(labels, vals))
 		winner = min(whms, key=lambda l: whms[l])
-		if tails:
+		if holds:
+			# --select-hold wobble: rank(fit) [+ rank(tail)] + rank(hold), see wnn.control.hold_select.
+			winner, combined = hold_rank_winner(labels, whms, tails, holds)
+		elif tails:
 			# --select-tail near_fail|p99: rank(fit) + rank(tail), see wnn.control.select_tail.
 			winner, combined = tail_rank_winner(labels, whms, tails)
 
@@ -2597,7 +2636,8 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 			# headlines (arm 9: MEMORY#0 under WHM, CONNECTIONS#0 under arithmetic).
 			fit_s = ("fit=%.4f" % whms[key]) if key in whms else "fit=n/a"
 			if key in combined:
-				fit_s += " %s R=%.1f" % (tail_cell(args, tails[key]), combined[key])
+				fit_s += (" %s" % tail_cell(args, tails[key]) if key in tails else "")
+				fit_s += (" %s" % hold_cell(holds[key]) if key in holds else "") + " R=%.1f" % combined[key]
 			mark = "  <- HEADLINE" if key == winner else ""
 			print(f"    {key:<14} {val_s:<26} {aux:<44} {fit_s}{mark}")
 		for row in twin_rows(twin_of, label):
@@ -2616,8 +2656,10 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	      f"disjoint val seeds {VAL_SEEDS[0]}..{VAL_SEEDS[-1]}; fit = {calc.name if scored else 'n/a'}, "
 	      f"ONE {combine} weighted-rank over ALL {len(scored)} candidates — top-{_TOP_K} of every stage together)"
 	      f"{dedupe_footer(twin_of)}")
-	if combined:
+	if combined and tails:
 		print(tail_footer(args))
+	if holds:
+		print(hold_footer(args, len(VAL_SEEDS)))
 	if track_val_footer(args):
 		print(track_val_footer(args))
 	if winner is None:
@@ -2658,6 +2700,32 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		      f"err={wh.mean_attitude_error_deg:.2f}°{_heldout_row_str(wh)}")
 	headline.report = wh     # the published row of the PICKED genome (--recalc-headline reads it)
 	return headline
+
+
+def _val_hold_term(args, ec: EpisodeConfig, spec, genome, val_seeds, train_seed: int, key: str) -> tuple:
+	"""CTRL-151 --select-hold wobble: the candidate's HOLD term over the VAL units (never a test unit):
+	each unit flies the hold read (hold_select.val_hold_episode_config = the zero reference table, 10 s) and
+	the Rust scorer hands back every episode's 1-10 Hz steady tilt wobble; pooled over all units.
+	Returns hold_select.hold_value: (n_diverged, mean wobble deg). Fails fast like the tracking read."""
+	if getattr(genome, "cells", None) is None and getattr(ec, "geometry", None) is None:
+		# The tracking read before it stamped the train-seed cells on an arch-only candidate; training here
+		# would train on the 10 s HOLD read instead of the run's episodes. Never silently.
+		raise HoldoutScoringError(f"stage-select {key}: the val hold read needs the candidate's train-seed cells "
+		                          "(the val tracking read stamps an arch-only candidate first)")
+	hec = val_hold_episode_config(ec)
+	pool: list = []
+	for vs in val_seeds:
+		sink = new_wobble_sink(args)
+		try:
+			_holdout_report(args, hec, spec, genome, None, vs, train_seed,
+			                stage_label=f"{key}-VALHOLD{vs}", wobble_sink=sink, threshold_ec=ec)
+		except HoldoutScoringError:
+			raise
+		except Exception as e:
+			print(f"  [stage-select] {key}: val hold seed {vs} failed ({e})")
+			raise HoldoutScoringError(f"stage-select {key}: val hold seed {vs} failed: {e}") from e
+		pool.extend(sink)
+	return hold_value(pool, key)
 
 
 def _stage_select_calculator(args):
@@ -2769,7 +2837,8 @@ def _materialize_arch_only_cells(args, ec: EpisodeConfig, spec, population: list
 
 def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population,
                     test_seed: int, train_seed: int, stage_label: str = "final",
-                    episode_sink: list | None = None):
+                    episode_sink: list | None = None, wobble_sink: list | None = None,
+                    threshold_ec: EpisodeConfig | None = None):
 	"""TRUE held-out — REPORT ONLY. Re-eval the whole final population on a FRESH
 	test_seed for DESCRIPTIVE statistics. The held-out is NEVER used to select a
 	genome or feed any phase — selecting on it would leak val into the population
@@ -2781,7 +2850,11 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	this fresh-seed measurement of the chosen winner is the honest paper number.
 
 	`episode_sink` (--select-tail, stage-select VAL draws only): armed on the SCORING
-	evaluator, it collects the GPU scorer's per-episode rows; None = the unchanged call."""
+	evaluator, it collects the GPU scorer's per-episode rows; None = the unchanged call.
+	`wobble_sink` (--select-hold, the stage-select VAL HOLD read only): armed on the SCORING evaluator,
+	it collects genome 0's per-episode 1-10 Hz tilt wobble (rad); None = the unchanged call.
+	`threshold_ec` (the same hold read): the episode config the address thresholds are fit on — the RUN's,
+	so a read flown at another horizon reads the memory at the addresses it was written to. None = `ec`."""
 	import statistics
 	if test_seed == train_seed:
 		print(f"  [test-seed] WARNING: test_seed == train_seed ({train_seed}) — NOT a held-out.")
@@ -2800,7 +2873,8 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	# other four. The K=1 undertraining fix (0ab05a35) introduced it by replacing
 	# evaluate_batch — which trains and scores under ONE threshold set — with a
 	# train-then-score pair that used two.
-	thresholds = _test_thresholds(args, ec, spec, test_seed, train_seed, use_score=True)
+	thresholds = _test_thresholds(args, ec if threshold_ec is None else threshold_ec, spec, test_seed, train_seed,
+	                              use_score=True)
 	# Held-out episode count decoupled from the GA's --eval-episodes (10/06/2026):
 	# the search eval runs every generation (cost ∝ episodes), but the held-out is
 	# scored ONCE per stage — so it can afford many more episodes to de-quantize
@@ -2812,6 +2886,7 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	                         max_train_workers=args.train_workers,
 	                         num_eval_folds=getattr(args, "num_eval_folds", 5))  # K=1 is NEVER an option
 	ev.per_episode_sink = episode_sink
+	ev.tilt_wobble_sink = wobble_sink                # CTRL-151: the VAL hold read only
 	ev.score_mid_window = mid_armed_from_args(args)  # ABI 60: the mid column on the report row
 	pop = list(final_population) if final_population else [best_genome]
 	# A (13/06): the held-out RESULT is pop[0] (the during-search winner); the
@@ -3632,6 +3707,19 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "the training wear), T/W = 4 k min(wear) / (m g). TEST / VAL / every scorer (GA-search "
 	                     "pools included) are unchanged. A tail the prior cannot reach is refused. Needs "
 	                     "--translation and a --disturbance. Unset = off (byte-identical).")
+	ap.add_argument("--teacher-pos-omega", type=float, default=None, metavar="W",
+	                help="CTRL-152 (ABI 97, 'stiff teacher'): the position-loop omega_n (rad/s) the TEACHER "
+	                     "flies in every training host (DAgger label cascade + tracking law, calibration "
+	                     "sampler, MEMORY recorder); the student's --obs-tilt-ref-err law carries the same "
+	                     "omega_n. The G5 attitude-error reference every scorer reports against (GA search, "
+	                     "VAL, TEST) keeps 1 rad/s, so err / steady stay comparable across rows. Needs "
+	                     "--translation with the horizontal channel. Unset = the 1 rad/s teacher (byte-identical).")
+	ap.add_argument("--train-err-ref", choices=("fixed", "teacher"), default="fixed",
+	                help="CTRL-152 D1 option B (ABI 97): the G5 attitude-error reference of THIS run's training and "
+	                     "selection — DAgger gate + checkpoint, GA-search, VAL stage-select and in-run scorers. "
+	                     "'fixed' = the 1 rad/s law (default, byte-identical); 'teacher' = the teacher's law "
+	                     "(--teacher-pos-omega), computed in Rust from that omega. The control_bench READ always "
+	                     "reports on the fixed law (+ an own-law column under ALLIN_ERR_REF=own).")
 	ap.add_argument("--target-altitude", type=float, default=0.0,
 	                help="Stage 1: the altitude every episode holds (m).")
 	ap.add_argument("--reward-lambda-alt", type=float, default=None,
@@ -3717,6 +3805,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                help="CTRL-45: fraction of an output neuron's connections allowed OUTSIDE its "
 	                     "bank's axis family (a COUNT budget, floor(c x width); 24 bits at 0.2 -> 4). "
 	                     "In [0, 1]; 1 = no constraint, 0 = pure family.")
+	ap.add_argument("--rf-twin-share", default=None, metavar="F|BANK=F,..",
+	                help="CTRL-150 (ABI 96): only the first ceil(F x n_bank) output neurons of each axis bank may "
+	                     "wire the outer-twin rows (--obs-outer-twins / --obs-accz-twin); for the rest the twins are "
+	                     "excluded (base rows only). 'F' = every bank, 'R=0.5,P=0.5' = per bank over T/R/P/Y (an "
+	                     "unnamed bank keeps 1). Needs --receptive-fields axis. Unset or all 1 = bit-identical "
+	                     "(wnn/control/rf_twin_share.py).")
 	# CTRL-48 (ABI 45): thermometer calibration (docs/ctrl44b_thermometer_encoding_audit.md)
 	# and excluded features. Every default reproduces ABI 44 bit-identically.
 	ap.add_argument("--calib-episodes", type=int, default=10,
@@ -3864,6 +3958,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "~0.94° hover floor + the high-tilt degradation). The encoding-resolution lever.")
 	from wnn.control.input_outer_range import add_input_outer_range_arg
 	add_input_outer_range_arg(ap)  # CTRL-128
+	from wnn.control.dense_inner_cuts import add_dense_inner_cuts_arg
+	add_dense_inner_cuts_arg(ap)  # CTRL-149
 	ap.add_argument("--difficulty-adaptive", action=argparse.BooleanOptionalAction, default=False,
 	                help="Mastery-gated difficulty curriculum with BACKTRACKING (vs the fixed-phase ramp): "
 	                     "advance d+=step when the level is mastered (stable ≥ --mastery-threshold), regress "
@@ -4328,6 +4424,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	ap.add_argument("--select-tail-deg", type=float, default=4.0,
 	                help="near_fail bound (deg), in (0, 5): below the 5° stable bound so the "
 	                     "count sees near-misses, not only fails. Default 4.0.")
+	# CTRL-151 A3 (13/12/2026, wnn.control.hold_select, controller ABI 98): selection only, VAL only.
+	ap.add_argument("--select-hold", choices=SELECT_HOLD_MODES, default="off",
+	                help="Stage-select HOLD term (docs/ctrl151_hold_select_prereg.md). wobble: every val unit "
+	                     "also flies the HOLD read (zero reference table, same unit seed), the Rust scorer "
+	                     "returns each episode's 1-10 Hz steady tilt wobble (tilt_wobble_out), and the "
+	                     "headline is picked by rank(fit) [+ rank(tail)] + rank(hold), hold = (diverged, "
+	                     "mean wobble). Never the GA fitness, never the test seeds. off (default) = unchanged.")
 	# CTRL-118 (05/12/2026, wnn.control.stage_select_dedupe): selection only.
 	ap.add_argument("--stage-select-dedupe", choices=STAGE_SELECT_DEDUPE_MODES, default="off",
 	                help="Stage-select candidate pool: on = a genome listed by more than one "
@@ -5030,6 +5133,8 @@ def episode_config_from_args(args) -> EpisodeConfig:
 	resolve_track_args(args)  # CTRL-101 (ABI 78)
 	from wnn.control.input_outer_range import resolve_input_outer_range
 	resolve_input_outer_range(args)  # CTRL-128
+	from wnn.control.dense_inner_cuts import resolve_dense_inner_cuts
+	resolve_dense_inner_cuts(args)  # CTRL-149
 	_track = track_from_args(args)
 	dist = DisturbanceConfig.preset(args.disturbance, seed=911)
 	if getattr(args, "motor_fault", None):
@@ -5101,6 +5206,10 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		                        else tuple(float(x) for x in args.train_motor_asym_range)),
 		# ABI 89: the T/W-tail training mix (None = off, byte-identical).
 		train_tw_tail=getattr(args, "train_tw_tail_mix", None),
+		# CTRL-152 (ABI 97): the teacher's position-loop omega_n (None = off, byte-identical).
+		teacher_pos_omega=(None if getattr(args, "teacher_pos_omega", None) is None
+		                   else float(args.teacher_pos_omega)),
+		train_err_ref=str(getattr(args, "train_err_ref", "fixed")),
 		# CTRL-92 (ABI 72): the privileged teacher (False = off, byte-identical).
 		teacher_privileged=bool(getattr(args, "teacher_privileged", False)),
 		teacher_drop_infeasible=bool(getattr(args, "teacher_drop_infeasible", False)),
@@ -5118,6 +5227,11 @@ def episode_config_from_args(args) -> EpisodeConfig:
 		ec.pos_sensor_kwargs()
 	except ValueError as e:
 		raise SystemExit(f"--pos-sensor-* / --alt-sensor-*: {e}")
+	try:
+		ec.teacher_pos_omega_kwargs()
+		ec.err_ref_omega()
+	except ValueError as e:
+		raise SystemExit(f"--teacher-pos-omega / --train-err-ref: {e}")
 	try:
 		ec.validate_teacher_privileged()
 	except ValueError as e:
@@ -5386,6 +5500,7 @@ def main():
 	validate_select_tail(args)
 	validate_stage_select_dedupe(args)
 	validate_track_val_T(args)   # CTRL-121: selection only, needs --track fig8
+	validate_select_hold(args)   # CTRL-151: selection only, needs --translation
 	validate_ga_dedupe_population(args)
 	validate_refine_args(args)   # CTRL-58 (after select-tail: --refine-select needs p99)
 	validate_val_units(args)
@@ -5527,7 +5642,7 @@ def main():
 	                         arch=arch_token(getattr(args, "_ctbr", None), args.teacher,
 	                                         args.action_repeat, ec.dt),
 	                         rf=rf_token(args), calib=calibration_from_args(args).token(),
-	                         drop=drop_token(args), select=select_tail_token(args) + dedupe_token(args) + track_val_token(args),
+	                         drop=drop_token(args), select=select_tail_token(args) + dedupe_token(args) + track_val_token(args) + hold_token(args),
 	                         train_ic=train_ic_token(args), **ctrl46_tokens(args),
 	                         **block10_tokens(args), refine=refine_token(args),
 	                         actuator=actuator_token(args),
@@ -5542,6 +5657,10 @@ def main():
 		_plo, _lo, _phi, _hi = ec.train_tw_tail
 		print(f"[TW-TAIL] training hosts only: per episode P={_plo:g} -> plant redrawn from the prior with T/W < {_lo:g}, "
 		      f"P={_phi:g} -> T/W > {_hi:g}, else the ordinary draw | TEST / VAL / GA-search pools: unchanged", flush=True)
+	if ec.teacher_pos_omega is not None:
+		print(f"[TEACHER-OMEGA] training hosts only: the teacher's position loop flies omega_n = {ec.teacher_pos_omega:g} rad/s "
+		      f"(student tilt law {ec.tilt_ref_shape()}) | G5 err reference, TEST / VAL / GA-search scorers: "
+		      f"omega_n = {ec.err_ref_omega() or 1.0:g} (--train-err-ref {ec.train_err_ref}); the READ: 1", flush=True)
 	if ec.teacher_privileged:
 		print(f"[TEACHER-PRIV] DAgger teacher = PRIVILEGED mpcof ({teacher_priv_token(ec)}): true per-episode plant "
 		      "(wear, mass, lag, inertia) + priority allocation roll/pitch > collective > yaw, training hosts only; "

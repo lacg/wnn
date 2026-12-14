@@ -38,6 +38,8 @@ pub(crate) fn jitter_sym(rng: &mut SmallRng, mag: f32) -> f32
 
 /// The teacher's outer position loop. None unless the config arms the horizontal
 /// channel (translation && xy_offset > 0), keeping every stage-1 teacher identical.
+/// CTRL-152 (ABI 97): its ω_n is the TEACHER's (cfg.teacher_omega(): teacher_pos_omega, else
+/// pos_omega); the G5 reference (att_err_ref_for) keeps pos_omega.
 pub(crate) fn pos_loop_for(cfg: &RewardGatedConfigPacked) -> Option<PositionLoop>
 {
 	if !cfg.translation || cfg.xy_offset <= 0.0
@@ -47,7 +49,7 @@ pub(crate) fn pos_loop_for(cfg: &RewardGatedConfigPacked) -> Option<PositionLoop
 	Some(
 		PositionLoop::from_plant(
 			cfg.af_gravity as f64,
-			cfg.pos_omega as f64,
+			cfg.teacher_omega() as f64,
 			cfg.pos_zeta as f64,
 			cfg.pos_max_tilt_rad as f64,
 		)
@@ -670,7 +672,8 @@ pub(crate) fn validate_privileged_regime(controller: &WnnController, cfg: &Rewar
 }
 
 /// G5 (ABI 32): the attitude-error reference a config scores against — the
-/// position loop's tilt reference (the teacher's own loop, pos_loop_for) when
+/// position loop's tilt reference at cfg.pos_omega (= the teacher's own loop, pos_loop_for,
+/// unless CTRL-152's teacher_pos_omega moves the TEACHER only; the reference stays) when
 /// cfg.att_err_tilt_ref, else LEVEL. validate_abi32 guarantees the horizontal
 /// channel is armed whenever the flag is on. CTRL-117 (ABI 85): under tracking its
 /// feed-forward row is cfg.track_att_ref's (validate_track: Now only with the tilt reference).

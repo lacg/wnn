@@ -40,6 +40,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from wnn.control.dense_inner_cuts import DenseInnerCuts
 from wnn.control.input_outer_range import InputOuterRange
 from wnn.control.track_input_range import TrackInputRange
 
@@ -87,6 +88,9 @@ class ThresholdCalibration:
 	# CTRL-128 (--input-outer-range): the named rows keep their K innermost fitted cut pairs and their
 	# outer cuts reach the measured physical range (input_outer_range.py). None = byte-identical.
 	outer_range: InputOuterRange | None = None
+	# CTRL-149 A1 (--dense-inner-cuts): the fixed inner cuts of the named dense ladders (gyro_xy, tilt) take new
+	# VALUES, same count (dense_inner_cuts.py). None = byte-identical.
+	inner_cuts: DenseInnerCuts | None = None
 	student_samples: tuple | None = field(default=None, repr=False)
 
 	def __post_init__(self):
@@ -103,8 +107,18 @@ class ThresholdCalibration:
 			raise ValueError(f"calibration gyro_xy_ladder {self.gyro_xy_ladder!r} — one of None, 'dense', 'dense_hold'")
 		if self.outer_quantile is not None and not 0.0 < float(self.outer_quantile) < 0.5:
 			raise ValueError(f"calibration outer_quantile must be in (0, 0.5) (got {self.outer_quantile})")
+		self._check_inner_cuts()
 		if self.student_samples is not None and not self.student_sample_count():
 			raise ValueError("calibration student_samples is set but empty — a refit with no samples is not a refit")
+
+	def _check_inner_cuts(self) -> None:
+		"""CTRL-149: --dense-inner-cuts re-values a dense ladder the calibration flies, never creates one."""
+		if self.inner_cuts is None:
+			return
+		on = {"gyro_xy": self.gyro_xy_ladder is not None, "tilt": self.tilt_dense}
+		off = [g for g in self.inner_cuts.names() if not on[g]]
+		if off:
+			raise ValueError(f"calibration inner_cuts names {off} whose dense ladder is off")
 
 	def _check_yaw_err_outer(self) -> None:
 		"""CTRL-76: the yaw outer cut is an option of the dense yaw ladder only."""
@@ -153,6 +167,8 @@ class ThresholdCalibration:
 			base = f"{base},track:{self.track_range.token()}"
 		if self.outer_range is not None:
 			base = f"{base},outer:{self.outer_range.token()}"
+		if self.inner_cuts is not None:
+			base = f"{base},inner:{self.inner_cuts.token()}"
 		return base if self.student_samples is None else f"{base},student:{self.student_sample_count()}"
 
 
@@ -185,6 +201,7 @@ def calibration_from_args(args) -> ThresholdCalibration:
 		yaw_integral_dense=getattr(args, "yaw_integral_ladder", "quantile") == "dense",
 		track_range=track_range_from_args(args),
 		outer_range=outer_range_from_args(args),
+		inner_cuts=inner_cuts_from_args(args),
 		# Set by phased_ga's refit (_refit_thresholds_from_student) once the grid winner
 		# has been rolled out; every later fit site reads it from here.
 		student_samples=getattr(args, "_threshold_refit_samples", None),
@@ -203,5 +220,11 @@ def outer_range_from_args(args) -> "InputOuterRange | None":
 	return None if spec is None else InputOuterRange.parse(spec)
 
 
+def inner_cuts_from_args(args) -> "DenseInnerCuts | None":
+	"""CTRL-149: --dense-inner-cuts parsed (None when unset)."""
+	spec = getattr(args, "dense_inner_cuts", None)
+	return None if spec is None else DenseInnerCuts.parse(spec)
+
+
 __all__ = ["ThresholdCalibration", "CalibrationFit", "CALIB_REGIMES", "CALIB_LADDERS",
-           "calibration_from_args", "track_range_from_args", "outer_range_from_args"]
+           "calibration_from_args", "track_range_from_args", "outer_range_from_args", "inner_cuts_from_args"]

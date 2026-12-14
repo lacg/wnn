@@ -183,6 +183,11 @@ class RecurrentArchConfig:
 	rf_cross: float = 0.2
 	rf_bank_masks: tuple = ()
 	rf_feature_masks: tuple = ()
+	# CTRL-150 (ABI 96, --rf-twin-share): per bank, the share F_b of its OUTPUT neurons (the first
+	# ceil(F_b x n_bank) by rank) that may wire a row flagged in rf_twin_features (the outer twins); for
+	# the rest those rows are excluded. () = off: the projection call carries neither (bit-identical).
+	rf_twin_share: tuple = ()
+	rf_twin_features: tuple = ()
 	# Memory mode (ABI 12 granularity ablation): "QUAD_WEIGHTED" (±1 lattice
 	# cell mutation, values 0..3) / "TERNARY"/"BINARY" (flip FALSE↔TRUE, values
 	# {0,1}). Threaded from ControllerSpec.memory_mode like feature_balance_ratio.
@@ -429,10 +434,18 @@ def _project_receptive_fields(sampled: list[list[int]], space: int,
 		flat, offsets, int(space), int(frame_bits), int(config.bits_per_feature),
 		len(sampled) // len(banks), [int(m) for m in banks],
 		[int(m) for m in config.rf_feature_masks], int(budget),
-		int(rng.integers(0, 1 << 63)), 0, 0, 0)
+		int(rng.integers(0, 1 << 63)), 0, 0, 0, *_twin_share_args(config, state_layer))
 	for ni in changed:
 		sampled[ni][:] = [int(b) for b in out[offsets[ni]:offsets[ni + 1]]]
 	return [int(n) for n in changed]
+
+
+def _twin_share_args(config: "RecurrentArchConfig", state_layer: bool) -> tuple:
+	"""CTRL-150: (twin_features, twin_share) for the OUTPUT layer under --rf-twin-share, else () — the
+	pre-ABI-96 call, argument for argument. The state layer never takes the share."""
+	if state_layer or not config.rf_twin_share:
+		return ()
+	return [bool(t) for t in config.rf_twin_features], [float(f) for f in config.rf_twin_share]
 
 
 def _project_output_layer(sampled: list[list[int]], space: int,
@@ -440,6 +453,8 @@ def _project_output_layer(sampled: list[list[int]], space: int,
 	"""The OUTPUT layer's one projection site: WNN-11 FSN when on (quanta + RF family and
 	budget in one pass), else the CTRL-45 receptive fields (no-op, no draw, when off)."""
 	if config is not None and config.fsn is not None:
+		if config.rf_twin_share:
+			raise ValueError("rf_twin_share with FSN: the FSN projection does not carry the twin share (open item, CTRL-150)")
 		return config.fsn.project(sampled, rng)
 	return _project_receptive_fields(sampled, space, config, rng)
 

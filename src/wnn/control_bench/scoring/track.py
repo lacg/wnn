@@ -139,14 +139,25 @@ def scored_units():
 	return UNITS[:n] if n else UNITS
 
 
-def base(k, cell, t, clamp=None, ai="off", att="led", own="led"):
+def base(k, cell, t, clamp=None, ai="off", att="led", own="led", tpo=None):
 	"""Cache stem. The scoring position sensor (ALLIN_POS_SENSOR, cells.pos_sensor_tag: '+pos-mocap-<hash>', '' for
 	the truth) is part of the name, as in scoring/allin.py: a mocap read and a truth read never share a cache.
 	CTRL-117: a row read on a reference other than its own (`own`: led for a rival, the run's for a WNN) carries
 	'+att-<att>' — a rival on now, a WNN under the CTRL-123 yardstick override."""
 	aitag = "" if ai == "off" else f"+ai-{ai}"
 	atttag = "" if att == own else f"+att-{att}"
-	return os.path.join(data_dir(), f"{k}__track_{cell}{C.pos_sensor_tag()}{aitag}{atttag}_{read_tag(t)}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
+	return os.path.join(data_dir(), f"{k}__track_{cell}{C.pos_sensor_tag()}{C.err_ref_tag()}{aitag}{tpo_tag(tpo)}{atttag}_{read_tag(t)}" + (f"__clamp{clamp:g}" if clamp is not None else ""))
+
+
+def tpo_tag(tpo) -> str:
+	"""CTRL-152: a RIVAL row's stiff-teacher variant suffix (RivalVariant.tag: '+tpo-<w>' [+k-..]); '' = the published law.
+	`tpo` here is a RivalVariant (ai stays its own argument) or None."""
+	return "" if tpo is None else tpo.tag()
+
+
+def with_tpo(ec, tpo):
+	"""CTRL-152 (ABI 97): the rival flies the variant's omega_n (its G5 reference stays the read's); None = unchanged."""
+	return ec if tpo is None else tpo.edit(ec)
 
 
 def run_att_ref(ec0) -> str:
@@ -242,12 +253,13 @@ def _unit_sink(call, unit, episodes, steps, width=7):
 	return list(call.sink)
 
 
-def score_rival(k, cell, t, laps, ai="off", att="led"):
+def score_rival(k, cell, t, laps, ai="off", att="led", tpo=None):
 	from wnn.control import classical_baseline as CB
 	tag, _, a, ec0 = load_run("l2bnm_s1")
 	ec, steps = track_ec(ec0, cell, t, laps, att)
 	if ai != "off":
 		ec = dc.replace(ec, alt_integral=ai)   # CTRL-103: the rival's altitude law carries the L3 integrator
+	ec = with_tpo(ec, tpo)
 	_, tid, hold, est, label = ids.rival(k)
 	hold = int(a.action_repeat) if hold is None else hold
 	units, metrics = [], []
@@ -272,8 +284,9 @@ def _rival_stable_deg(t) -> float:
 	return CB.HoldoutDraw.stable_deg if bar is None else bar
 
 
-def rowb_fixture_dir(cell, t, ai="off"):
-	return os.path.join(data_dir(), "fixtures", f"{cell}_{read_tag(t)}" + ("" if ai == "off" else f"_ai-{ai}"))
+def rowb_fixture_dir(cell, t, ai="off", tpo=None):
+	return os.path.join(data_dir(), "fixtures", f"{cell}_{read_tag(t)}" + ("" if ai == "off" else f"_ai-{ai}")
+	                    + tpo_tag(tpo).replace("+", "_"))
 
 
 def rowb_reference_lines(t):
@@ -318,7 +331,7 @@ def probe_rows(stdout, bar=None) -> dict:
 	return rows
 
 
-def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
+def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None, tpo=None):
 	"""Row B (and A / B88) through the cargo probe on a fixture of THIS cell at period t. trace_eps / trace_units
 	(CTRL-119): the probe also writes the per-step trace of those episodes beside the fixture (rowb.read_traces)."""
 	from wnn.control_bench.scoring import indi_fixture as F
@@ -328,14 +341,15 @@ def score_rowb(cell, t, laps, ai="off", trace_eps=None, trace_units=None):
 	ec = dc.replace(ec, track=None)  # the fixture carries the reference as ONE line, built in Rust
 	if ai != "off":
 		ec = dc.replace(ec, alt_integral=ai)   # CTRL-103 Amendment 1: the fixture (ABI 80) carries the L3 mode
-	fix = rowb_fixture_dir(cell, t, ai)
+	ec = with_tpo(ec, tpo)   # CTRL-152: the fixture's teacher_pos_omega line (the probe's rows fly it)
+	fix = rowb_fixture_dir(cell, t, ai, tpo)
 	os.makedirs(fix, exist_ok=True)
 	clear_traces(fix)
 	fl = C.floor_of(cell)
 	for unit in (int(u) for u in a.test_seeds):
 		f = {**unit_fields(a, ec, unit, fl), "stable_deg": _rival_stable_deg(t)}   # trk-stbl: the probe's verdict at bar(T)
 		lines = [F.line("unit_seed", unit)] + [F.line(kk, v) for kk, v in f.items()] + rowb_reference_lines(t)
-		lines += trace_lines(unit, trace_eps, trace_units)
+		lines += trace_lines(unit, trace_eps, trace_units) + ([] if tpo is None else tpo.fixture_lines())   # CTRL-152 F2 knobs
 		open(os.path.join(fix, f"unit_{unit}.txt"), "w").write("\n".join(lines) + "\n")
 	for r in ("A", "B", "B88"):   # CTRL-146: never read a previous run's sink file
 		if os.path.exists(os.path.join(fix, f"sink_row{r}.f64")):
@@ -371,39 +385,43 @@ def summary(k, tag, cell, t, units, metrics, laps):
 	            **trk_fields(None if None in trk else sum(trk), s["episodes"], trk_bar_deg(t)))
 
 
-def _resolve(k, cell, t, clamp, ai, att):
+def _resolve(k, cell, t, clamp, ai, att, tpo=None):
 	"""(the read's G5 reference, the row's own, the cache path) after the flag checks score / backfill share."""
 	student = ids.is_wnn(k) or M.is_mlp(k)   # flies the paired spec's own tilt-reference law (WNN, or an MLP head on it)
 	if clamp is not None and not student:
 		sys.exit(f"--track-tilt-clamp-deg is a WNN (student tilt law) override; {k} already flies the {TILT_DEG:g}° clamp")
 	if ai != "off" and student:
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
+	if tpo is not None and student:
+		sys.exit(f"--rival-teacher-omega is a RIVAL re-score; the WNN {k} carries its run's own --teacher-pos-omega (argv)")
 	att, own = _att_for(k, student, att)
-	return att, own, base(k, cell, t, clamp, ai, att, own) + ".yaml"
+	return att, own, base(k, cell, t, clamp, ai, att, own, tpo) + ".yaml"
 
 
-def score(k, cell, t, laps, clamp=None, ai="off", att=None):
-	att, own, out = _resolve(k, cell, t, clamp, ai, att)
+def score(k, cell, t, laps, clamp=None, ai="off", att=None, tpo=None):
+	att, own, out = _resolve(k, cell, t, clamp, ai, att, tpo)
 	if ry.exists(out):
 		_print_row(k, ai, cell, t, ry.load(out), " (cached)")
 		return
 	t0 = time.time()
-	s = compute(k, cell, t, laps, clamp, ai, att, own)
+	s = compute(k, cell, t, laps, clamp, ai, att, own, tpo)
 	s["wall_s"] = round(time.time() - t0, 1)
 	_write(out, s)
 	_print_row(k, ai, cell, t, s, "")
 
 
-def compute(k, cell, t, laps, clamp, ai, att, own) -> dict:
+def compute(k, cell, t, laps, clamp, ai, att, own, tpo=None) -> dict:
 	"""One row's summary (no wall_s): the scorer call(s) + the provenance keys."""
 	if k == "mpcofB":
-		rows = score_rowb(cell, t, laps, ai)
+		rows = score_rowb(cell, t, laps, ai, tpo=tpo)
 		where = dict(experiment=f"track {read_label(t)}", cell=cell, shape=t) if is_shape(t) else \
 			dict(experiment=f"track fig8 T={t:g}", cell=cell, period_s=t, laps=laps)
 		s = dict(controller=k, tag=None, **where, units=35,
-		         **rows["B88"], rows=rows, gate=_gate_row_a(cell, t, rows["A"], ai), abi=int(__import__("ram_controller").ABI_VERSION))
+		         **rows["B88"], rows=rows, gate=_gate_row_a(cell, t, rows["A"], ai, tpo), abi=int(__import__("ram_controller").ABI_VERSION))
 		if ai != "off":
 			s["alt_integral"] = ai
+		if tpo is not None:
+			s["variant"] = tpo.tag()
 	elif M.is_mlp(k):
 		from wnn.control.mlp_payload import MlpPayload
 		tag, units, metrics, prov = score_wnn(M.base_id(k), cell, t, laps, clamp, mlp=MlpPayload.load(M.payload_path(k)), att=att)
@@ -411,15 +429,19 @@ def compute(k, cell, t, laps, clamp, ai, att, own) -> dict:
 		s["paired"], s["mlp_payload"] = tag, M.payload_path(k)
 		s["student_tilt_clamp"] = prov or "paired genome's own (the MLP head flies the paired spec's tilt-reference law)"
 	else:
-		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp, att=att) if ids.is_wnn(k) else score_rival(k, cell, t, laps, ai, att)
+		tag, units, metrics, prov = score_wnn(k, cell, t, laps, clamp, att=att) if ids.is_wnn(k) else score_rival(k, cell, t, laps, ai, att, tpo)
 		s = summary(k, tag, cell, t, units, metrics, laps)
 		s["student_tilt_clamp"] = prov or ("genome's own" if ids.is_wnn(k) else f"{TILT_DEG:g}deg (rival law)")
 		if ai != "off":
 			s["alt_integral"] = ai
+		if tpo is not None:
+			s["variant"] = tpo.tag()
 	if att != "led" and k != "mpcofB":
 		s["track_att_ref"] = att   # CTRL-117: absent = led (every ABI <= 84 cache)
 	if att != own:
 		s["track_att_ref"], s["run_track_att_ref"] = att, own   # CTRL-123: a yardstick override of a student row
+	if C.err_ref_mode():
+		s["err_ref"] = "own teacher law"   # CTRL-152: the added column, not THE read (in compute: a backfill reproduces it)
 	return s
 
 
@@ -433,13 +455,13 @@ def _write(out, s):
 BACKFILL_FREE = ("wall_s", "abi", "gate", "trk_fail_abi", "med3_abi")
 
 
-def backfill(k, cell, t, laps, clamp=None, ai="off", att=None):
+def backfill(k, cell, t, laps, clamp=None, ai="off", att=None, tpo=None):
 	"""Add the columns a cached row predates: OURS trk-stbl % (trk_fail / trk_stable_pct / bar_deg / trk_fail_abi, 11/12)
 	and MEDxyz (med3 / med3_abi, ABI 94, Luiz 13/12). Re-score, require every existing field to reproduce exactly
 	(BACKFILL_FREE excepted; exit 2 otherwise, nothing written), then append only the missing keys. The cache's existing
 	keys and values stay byte-identical (ry.dump of the same dict, new keys at the end). Prints no value (freeze
 	discipline: values first appear in the table)."""
-	att, own, out = _resolve(k, cell, t, clamp, ai, att)
+	att, own, out = _resolve(k, cell, t, clamp, ai, att, tpo)
 	if not ry.exists(out):
 		print(f"[track] backfill {k} T={t:g}: no cache {os.path.basename(out)} (score it instead)", flush=True)
 		return
@@ -447,7 +469,7 @@ def backfill(k, cell, t, laps, clamp=None, ai="off", att=None):
 	if "trk_fail" in old and "med3" in old:
 		print(f"[track] backfill {k} T={t:g}: already has trk_fail and med3", flush=True)
 		return
-	new = ry.loads(ry.dumps(compute(k, cell, t, laps, clamp, ai, att, own)))   # the cache's own float round-trip
+	new = ry.loads(ry.dumps(compute(k, cell, t, laps, clamp, ai, att, own, tpo)))   # the cache's own float round-trip
 	diff = reproduce_diff(old, new)
 	if diff:
 		print(f"TRACK BACKFILL GATE FAIL: {k} T={t:g} does not reproduce {os.path.basename(out)}: {diff}", file=sys.stderr)
@@ -503,13 +525,13 @@ def _att_for(k, student, att):
 
 def _print_row(k, ai, cell, t, s, note):
 	"""The one '[track]' line the driver copies into runs.log; a cache hit prints it too (else the log row is empty)."""
-	print(f"[track] {k + ('' if ai == 'off' else '+ai-' + ai):10s} {cell} {read_label(t)} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
+	print(f"[track] {k + ('' if ai == 'off' else '+ai-' + ai) + s.get('variant', ''):10s} {cell} {read_label(t)} succ {s['success_pct']:.1f} RMSE3 {s['rmse3']:.4f} RMSExy {s['rmse_xy']:.4f} "
 	      f"max {s.get('max3', float('nan')):.4f} fails {s['fails']}/{s['episodes']} track-fail {s.get('track_fail', '?')}/{s['episodes']} "
 	      f"| {s.get('wall_s', '?')}s{note}", flush=True)
 
 
-def _gate_row_a(cell, t, a_row, ai="off"):
-	p = base("mpcofA", cell, t, None, ai) + ".yaml"
+def _gate_row_a(cell, t, a_row, ai="off", tpo=None):
+	p = base("mpcofA", cell, t, None, ai, tpo=tpo) + ".yaml"
 	if not ry.exists(p):
 		return "row-A gate n/a (no mpcofA cache yet)"
 	r = ry.load(p)
@@ -540,6 +562,17 @@ def main():
 	                     "is read with 40 so every tracking row shares the 40° clamp (Amendment 2)")
 	ap.add_argument("--alt-integral", choices=("off", "pi", "pole3"), default="off",
 	                help="CTRL-103: re-score a RIVAL row with the L3 altitude integrator (report-only; '+ai-<mode>' cache)")
+	ap.add_argument("--rival-teacher-omega", type=float, default=None, metavar="W",
+	                help="CTRL-152: re-score a RIVAL row (mpcofB rows A/B/B88, mpcofA, pid, lqi) with its position loop at "
+	                     "omega_n = W, the G5 err reference unchanged (report-only; '+tpo-<W>' cache) — the fairness row "
+	                     "beside a --teacher-pos-omega W student. Needs a controller wheel with ABI >= 97.")
+	ap.add_argument("--rival-knobs", default=None, metavar="TD:QA:QR:L",
+	                help="CTRL-152 F2: row B88 of the mpcofB probe flies these knobs (a VAL retune) instead of the CTRL-88 "
+	                     "TUNED ones ('+k-..' cache; controller ABI >= 97)")
+	ap.add_argument("--err-ref", choices=("fixed", "own"), default="fixed",
+	                help="CTRL-152: 'own' = the added column — err° / steady° against the row's own teacher law (a --teacher-pos-omega "
+	                     "run, or --rival-teacher-omega); '+ref-own' cache beside THE read, never replacing it. Default = the "
+	                     "fixed 1 rad/s law.")
 	ap.add_argument("--track-att-ref", choices=("led", "now"), default=None,
 	                help="CTRL-117: the G5 tracking attitude-error reference of the RIVAL rows (default led; '+att-now' cache). "
 	                     "WNN / MLP rows default to their run's own; CTRL-123: another value is a yardstick override "
@@ -548,6 +581,15 @@ def main():
 	                help="CTRL-146: SHAPE reads instead of the figure periods — pentagram:<v>[:<laps>] | zigzag[:<seed>] | "
 	                     "poly[:<seed>] | waypoints (TEST set: pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
 	o = ap.parse_args()
+	rv = None   # CTRL-152: the rival's stiff-teacher variant (flown omega, F2 knobs); ai stays --alt-integral
+	if o.rival_teacher_omega is not None or o.rival_knobs is not None:
+		from wnn.control_bench.scoring.rival_variant import RivalVariant
+		k4 = None if o.rival_knobs is None else tuple(float(x) for x in o.rival_knobs.split(":"))
+		if k4 is not None and len(k4) != 4:
+			sys.exit(f"--rival-knobs {o.rival_knobs!r}: expected TD:QA:QR:L")
+		rv = RivalVariant(tpo=o.rival_teacher_omega, knobs=k4)
+	if o.err_ref == "own":
+		os.environ["ALLIN_ERR_REF"] = "own"   # CTRL-152: read by stress_cells.read_err_ref / err_ref_tag
 	os.makedirs(data_dir(), exist_ok=True)
 	periods = [x.strip() for x in o.shape.split(",") if x.strip()] if o.shape else [float(x) for x in o.T.split(",")]
 	if o.shape and o.cmd == "backfill":
@@ -556,7 +598,7 @@ def main():
 	act = backfill if o.cmd == "backfill" else score
 	for k in ks:
 		for t in periods:
-			act(k, o.cell, t, o.laps, o.track_tilt_clamp_deg, o.alt_integral, o.track_att_ref)
+			act(k, o.cell, t, o.laps, o.track_tilt_clamp_deg, o.alt_integral, o.track_att_ref, rv)
 
 
 if __name__ == "__main__":

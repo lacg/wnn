@@ -9,10 +9,13 @@ Stage syntax (ExperimentSpec.scoring.stages / ScoreEntry.stages):
   sat | sat_pair                   probes/sat_probe.py <k | pair> --T <sat_T> --cell all
   satobs                           probes/sat_probe.py <k> --student-obs 32 --student-T 3.5,5.5,hold (CTRL-127: every
                                    input row's own observed values vs its cuts, quantiles; JSON in ctrl116/diag)
+  <track | allin stage>+own        CTRL-152: the same command + --err-ref own — the err° / steady° column against the
+                                   row's own teacher law ('+ref-own' cache), beside THE read (never replacing it)
   hold_trace                       probes/hold_trace.py <k> --unit <u> for the run's worst hold-fail units (runtime)
 Every step's env is exactly what the old drivers passed (the gate compares them): the sensor env where the scorer
 needs it, RAYON_NUM_THREADS = the stage threads, nice 15; the fail-probe report reads caches only (no env, no nice).
 """
+import dataclasses as dc
 from dataclasses import dataclass
 
 
@@ -73,6 +76,13 @@ def steps(k: str, pair: str, stages: tuple, sc, threads: int) -> list:
 	env = (("ALLIN_POS_SENSOR", sc.pos_sensor), ("RAYON_NUM_THREADS", str(threads)))
 	out = []
 	for stage in stages:
+		if stage.endswith("+own"):   # CTRL-152: the own-law column of a track / allin stage
+			own = [dc.replace(st, args=st.args + ("--err-ref", "own"), note=st.note + " [own teacher law]")
+			       for st in steps(k, pair, (stage[:-len("+own")],), sc, threads)]
+			if not all(st.module in (TRACK, ALLIN) for st in own):
+				raise ValueError(f"stage {stage!r}: +own applies to track / allin stages only")
+			out += own
+			continue
 		kind = stage.split(":")[0]
 		if kind == "track":
 			out += _track(k, stage, sc, threads)

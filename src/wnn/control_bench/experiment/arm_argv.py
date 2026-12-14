@@ -3,10 +3,13 @@ build() functions that counted diff tokens).
 
 The parent argv is the flown .out `[argv]` line, deduped (argv_rebuild: last occurrence wins, as argparse does). The
 arm's save paths are the parent's with the parent tag replaced by the arm tag (each save flag must carry the parent tag
-exactly once, and nothing else may). Then, structurally, per flag segment: `replace` swaps the values of a flag the
+exactly once, and nothing else may), ANCHORED at the shared controller logs root: a relative 'logs/controller/<rest>'
+save path becomes '<logs root>/<rest>' (12/12/2026: phased_ga runs with cwd = the checkout the driver runs from, so a
+relative save from a run worktree landed in THAT worktree's logs/, where no scorer looks). Then, structurally, per flag segment: `replace` swaps the values of a flag the
 parent carries exactly once (in place), `remove` drops one, `add` appends a flag the parent does not carry. The result
 is checked: every segment not named by the arm is byte-identical to the parent's, in the same order.
 """
+import os
 import re
 
 from wnn.control_bench.experiment import argv_rebuild as R
@@ -30,13 +33,26 @@ def flown_argv(out_path: str) -> list:
 	return toks
 
 
-def _rename_saves(segs, parent_tag, tag):
+SHARED_REL = "logs/controller/"
+
+
+def anchor_save(path: str, logs_root: str) -> str:
+	"""A save path made independent of the training cwd: 'logs/controller/<rest>' -> '<logs_root>/<rest>'; an absolute
+	path is kept; any other relative path is refused (it would land under whatever checkout phased_ga runs in)."""
+	if os.path.isabs(path):
+		return path
+	if not path.startswith(SHARED_REL):
+		raise SystemExit(f"save path {path!r} is relative but not under {SHARED_REL} (cannot anchor it at the logs root)")
+	return os.path.join(str(logs_root), path[len(SHARED_REL):])
+
+
+def _rename_saves(segs, parent_tag, tag, logs_root):
 	out, hits = [], 0
 	for f, v in segs:
 		if f in SAVE_FLAGS:
 			if len(v) != 1 or v[0].count(parent_tag) != 1:
 				raise SystemExit(f"{f} {v} does not carry the parent tag {parent_tag} exactly once")
-			v, hits = [v[0].replace(parent_tag, tag)], hits + 1
+			v, hits = [anchor_save(v[0].replace(parent_tag, tag), logs_root)], hits + 1
 		elif any(parent_tag in x for x in v):
 			raise SystemExit(f"{f} {v} carries the parent tag outside a save path")
 		out.append((f, list(v)))
@@ -73,10 +89,10 @@ def check_untouched(parent_segs, segs, arm):
 		raise SystemExit("the arm argv differs from its parent beyond the arm's own flags")
 
 
-def build(parent_out: str, parent_tag: str, tag: str, arm) -> list:
-	"""The arm's argv tokens (raises SystemExit naming the violated rule)."""
+def build(parent_out: str, parent_tag: str, tag: str, arm, logs_root: str) -> list:
+	"""The arm's argv tokens (raises SystemExit naming the violated rule); save paths anchored at `logs_root`."""
 	parent = R.segments(flown_argv(parent_out))
-	renamed = _rename_saves(parent, parent_tag, tag)
+	renamed = _rename_saves(parent, parent_tag, tag, logs_root)
 	segs = apply_delta(renamed, arm)
 	check_untouched(renamed, segs, arm)
 	toks = [t for f, v in segs for t in [f] + v]

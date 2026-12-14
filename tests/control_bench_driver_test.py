@@ -24,8 +24,22 @@ from wnn.control_bench.experiment.spec import ArmSpec, load  # noqa: E402
 from wnn.control_bench.paths import BenchPaths  # noqa: E402
 
 PTAG = "C-S2-d_wposx2_a83_rf_c200_gt_l2bnmp_mocap_trl2_full_s3"
-ARGV = (f"--pop 50 --track-input-range ar=0.1:7,ev=0.01:2 --test-seeds 1 2 3 --save-stage-checkpoints logs/ckpt_{PTAG} "
-        f"--max-cells 10 --save-winner logs/{PTAG}_winner.yaml.gz --track fig8 --max-cells 20")
+ARGV = (f"--pop 50 --track-input-range ar=0.1:7,ev=0.01:2 --test-seeds 1 2 3 --save-stage-checkpoints logs/controller/ctrl48/ckpt_{PTAG} "
+        f"--max-cells 10 --save-winner logs/controller/ctrl48/{PTAG}_winner.yaml.gz --track fig8 --max-cells 20")
+
+
+LOGS = "/shared/logs/controller"
+
+
+def test_anchor_save():
+	"""Save paths are anchored at the shared logs root whatever checkout phased_ga runs in (12/12/2026 cwd bug)."""
+	assert AA.anchor_save("logs/controller/ctrl48/x.yaml.gz", LOGS) == f"{LOGS}/ctrl48/x.yaml.gz"
+	assert AA.anchor_save("/abs/x", LOGS) == "/abs/x"
+	try:
+		AA.anchor_save("elsewhere/x", LOGS)
+	except SystemExit:
+		return
+	raise AssertionError("accepted a relative save path outside logs/controller/")
 
 
 def _out(td, argv=ARGV) -> str:
@@ -56,8 +70,8 @@ def test_parent_seed_build():
 	assert ops.replace == (("--base-seed", ("31337005",)),)
 	tag = AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trl2", 88, 5)
 	with tempfile.TemporaryDirectory() as td:
-		r = AA.build(_out(td, argv), PTAG, tag, ops)
-		assert r[r.index("--base-seed") + 1] == "31337005" and f"logs/ckpt_{tag}" in r and not any(PTAG in x for x in r)
+		r = AA.build(_out(td, argv), PTAG, tag, ops, LOGS)
+		assert r[r.index("--base-seed") + 1] == "31337005" and f"{LOGS}/ctrl48/ckpt_{tag}" in r and not any(PTAG in x for x in r)
 	sp0 = ExperimentSpec(**{**sp.__dict__, "parent_seed": 0})
 	d.spec = sp0
 	assert d.arm_ops("x", 5) is arm   # unpinned: the arm's own ops, unchanged
@@ -67,13 +81,13 @@ def test_build_replace_add_remove():
 	tag = AA.arm_tag(PTAG, "l2bnmp_mocap_trl2", "l2bnmp_mocap_trpl2", 84, 3)
 	with tempfile.TemporaryDirectory() as td:
 		out = _out(td)
-		r = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", replace=(("--track-input-range", ("ar=0.1:17,ev=0.01:2",)),)))
+		r = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", replace=(("--track-input-range", ("ar=0.1:17,ev=0.01:2",)),)), LOGS)
 		assert r[r.index("--track-input-range") + 1] == "ar=0.1:17,ev=0.01:2"
 		assert r.count("--max-cells") == 1 and r[r.index("--max-cells") + 1] == "20"   # deduped: last wins
-		assert f"logs/ckpt_{tag}" in r and f"logs/{tag}_winner.yaml.gz" in r and not any(PTAG in x for x in r)
-		a = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", add=(("--alt-integral", ("pi",)),)))
+		assert f"{LOGS}/ctrl48/ckpt_{tag}" in r and f"{LOGS}/ctrl48/{tag}_winner.yaml.gz" in r and not any(PTAG in x for x in r)
+		a = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", add=(("--alt-integral", ("pi",)),)), LOGS)
 		assert a[-2:] == ["--alt-integral", "pi"]
-		d = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", remove=("--track",)))
+		d = AA.build(out, PTAG, tag, ArmSpec("x", "a", "", remove=("--track",)), LOGS)
 		assert "--track" not in d and "fig8" not in d
 
 
@@ -83,13 +97,13 @@ def test_build_refusals():
 		for arm in (ArmSpec("x", "a", "", replace=(("--alt-integral", ("pi",)),)),   # not in the parent
 		            ArmSpec("x", "a", "", add=(("--pop", ("8",)),))):                  # already in the parent
 			try:
-				AA.build(out, PTAG, "T", arm)
+				AA.build(out, PTAG, "T", arm, LOGS)
 			except SystemExit:
 				continue
 			raise AssertionError(f"accepted {arm}")
 		bad = _out(td, ARGV + f" --note {PTAG}")
 		try:
-			AA.build(bad, PTAG, "T", ArmSpec("x", "a", ""))
+			AA.build(bad, PTAG, "T", ArmSpec("x", "a", ""), LOGS)
 		except SystemExit:
 			return
 		raise AssertionError("accepted the parent tag outside a save path")

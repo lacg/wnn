@@ -120,7 +120,8 @@ def _prereg(raw):
 
 def _stages(raw) -> tuple:
 	for s in raw:
-		if s.split(":")[0] not in STAGE_KINDS:
+		base = s[:-len("+own")] if s.endswith("+own") else s   # CTRL-152: the own-law column of track / allin
+		if base.split(":")[0] not in STAGE_KINDS or (base != s and base.split(":")[0] not in ("track", "allin")):
 			raise SystemExit(f"scoring stage {s!r}: kind not in {STAGE_KINDS}")
 	return tuple(raw)
 

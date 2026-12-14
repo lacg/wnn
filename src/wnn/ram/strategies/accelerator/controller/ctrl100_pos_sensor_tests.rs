@@ -77,6 +77,7 @@ fn rival(teacher: u8, kw: Option<&Kw>) -> Row8
 		None, None, 1.0, None,
 		0.0, None, false, None, kw.map(|k| k.to_vec()),
 		None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
+		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")

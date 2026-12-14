@@ -78,7 +78,7 @@ fn rival(s1: &Stage1Cfg, table: Option<Vec<f32>>, fail_m: Option<f64>) -> (Vec<f
 		true, 2.0, 0.1,
 		true, 0.0, vec![0.0; EPS], vec![0.0; EPS], s1.mass.clone(), vec![0.0; EPS],
 		2.0, 1.0, 0.25,
-		vec![0.0; EPS], vec![0.0; EPS], 1.0, 1.0, 40f64.to_radians(),
+		vec![0.0; EPS], vec![0.0; EPS], 1.0, 1.0, 40f64.to_radians(), 0.0,
 		LAG, true, ROTOR_DRAG, true, 10,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), None,
 		None, false, None, &kw, crate::track_att_ref::TrackAttRef::Led, want_sink.then_some(&mut sink), tf.as_mut(), None,

@@ -41,7 +41,7 @@ from wnn.io import research_yaml as ry
 
 def base(k, h):
 	# CTRL-100: a pos-sensor variant (ALLIN_POS_SENSOR set) reads/extends its own cache, beside the standard one.
-	return os.path.join(str(BenchPaths.from_env().allin_data), f"{k}__all{C.pos_sensor_tag()}__{h:g}s")
+	return os.path.join(str(BenchPaths.from_env().allin_data), f"{k}__all{C.pos_sensor_tag()}{C.err_ref_tag()}__{h:g}s")
 
 
 def passed(real, aa, kk):

@@ -80,6 +80,7 @@ fn regime(xy: f32, steps: usize, expert_drives: bool) -> RewardGatedConfigPacked
 		track: None,
 		track_att_ref: crate::track_att_ref::TrackAttRef::Led,
 		train_tw_tail: None,
+		teacher_pos_omega: 0.0,
 	}
 }
 

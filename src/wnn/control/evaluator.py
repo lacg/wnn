@@ -106,7 +106,9 @@ def _train_asym_kwargs(ec, priv: bool = True) -> dict:
 	trk = ec.track_train_kwargs() if hasattr(ec, "track_train_kwargs") else {}
 	# ABI 89: the T/W-tail training mix (a TRAINING-host sampler; no scorer reads it), absent when off.
 	twt = ec.tw_tail_kwargs() if hasattr(ec, "tw_tail_kwargs") else {}
-	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk, **ps, **trk, **twt}
+	# CTRL-152 (ABI 97): the TEACHER's position-loop omega_n (every training host flies it; no scorer reads it).
+	tpo = ec.teacher_pos_omega_kwargs() if hasattr(ec, "teacher_pos_omega_kwargs") else {}
+	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk, **ps, **trk, **twt, **tpo}
 
 
 def train_asym_token(ec) -> str:
@@ -140,6 +142,12 @@ def train_plant_token(ec) -> str:
 	parts = (([f"mass:{float(m):g}"] if m is not None else []) + ([f"noise:x{float(k):g}"] if k is not None else [])
 	         + ([f"asym:{float(r[0]):g},{float(r[1]):g}"] if r is not None else []) + _tw_tail_part(ec))
 	return "+".join(parts)
+
+
+def teacher_omega_token(ec) -> str:
+	"""CTRL-152 provenance: 'teacher_pos_omega:<w>' under --teacher-pos-omega, else '' (not printed)."""
+	w = getattr(ec, "teacher_pos_omega", None)
+	return "" if w is None else f"teacher_pos_omega:{float(w):g}"
 
 
 def _tw_tail_part(ec) -> list:
@@ -400,6 +408,9 @@ class ControllerSpec:
 	# stored in the genome: default_controller_arch_config builds the masks from here.
 	receptive_fields: str = "off"
 	rf_cross: float = 0.2
+	# CTRL-150 (ABI 96, --rf-twin-share): per bank (T, R, P, Y) the share F_b of its output neurons (the first
+	# ceil(F_b x n_bank) by rank) that may wire the outer-twin rows; () = off (bit-identical, every neuron may).
+	rf_twin_share: tuple = ()
 	# CTRL-48 (--drop-features / --drop-constant-features): layout NAMES no connection
 	# may land on (the explicit list plus the features MEASURED constant at the grid's
 	# calibration). Connection-space only: the frame layout, thresholds and kernels are
@@ -1166,7 +1177,7 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
                              yaw_trim_dense: bool = False, gyro_z_dense: bool = False,
                              gyro_xy_ladder: str | None = None, yaw_err_outer_deg: float | None = None,
                              yaw_integral_dense: bool = False, track_range=None,
-                             outer_range=None) -> list[float]:
+                             outer_range=None, inner_cuts=None) -> list[float]:
 	"""Per-feature thermometer thresholds from the sampled operating distribution
 	(base 9 + enabled H2 extras) — shared by the Python reference-rollout fitter and
 	the Rust training-cascade sampler (CTRL-17 G1). ladder="centred" (CTRL-48) swaps
@@ -1175,7 +1186,8 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 	a TrackInputRange) gives the tracking rows it names their fixed physical-range
 	ladder and touches no other row; None = byte-identical. outer_range (CTRL-128, an
 	InputOuterRange) then moves the OUTER cuts of the rows it names out to their physical
-	range, keeping each row's K innermost cut pairs; None = byte-identical."""
+	range, keeping each row's K innermost cut pairs; None = byte-identical. inner_cuts (CTRL-149, a
+	DenseInnerCuts) re-values the fixed inner cuts of the dense ladders it names (same count); None = byte-identical."""
 	nf = spec.num_features()
 	bpf = spec.bits_per_feature
 	track_cuts = _track_range_cuts(spec, track_range)
@@ -1191,6 +1203,8 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 	dense_inner = [_dense_inner_for(d.name, spec, yaw_dense and yaw_centred, tilt_dense, yaw_trim_dense, gyro_z_dense,
 	                                gyro_xy_ladder, yaw_integral_dense=yaw_integral_dense)
 	               for d in feature_layout(spec)] if any_dense else [None] * nf
+	if inner_cuts is not None:  # CTRL-149
+		dense_inner = [inner_cuts.override(d.name, dense_inner[f]) for f, d in enumerate(feature_layout(spec))]
 	fixed_outer = [_yaw_outer_for(d.name, yaw_dense and yaw_centred, yaw_trim_dense, yaw_err_outer_deg)
 	               for d in feature_layout(spec)]
 	thresholds = []
@@ -1303,7 +1317,7 @@ def fit_calibration(
 	                                      yaw_trim_dense=cal.yaw_trim_dense, gyro_z_dense=cal.gyro_z_dense,
 	                                      gyro_xy_ladder=cal.gyro_xy_ladder, yaw_err_outer_deg=cal.yaw_err_outer_deg,
 	                                      yaw_integral_dense=cal.yaw_integral_dense, track_range=cal.track_range,
-	                                      outer_range=cal.outer_range)
+	                                      outer_range=cal.outer_range, inner_cuts=cal.inner_cuts)
 	constant = _zero_spread_features(samples, extra)
 	# CTRL-101 §2.1 item 8: a tracking row that calibrated constant is refused (whatever the
 	# drop flag) — the run would train blind to the reference.
@@ -2252,6 +2266,11 @@ class ControllerEvaluator:
 		# carry no mean_mid_error_deg (None), so every flag-off run — its gen lines, digests
 		# and reports — is unchanged. Armed by phased_ga when --refine-w-mid > 0.
 		self.score_mid_window = False
+		# CTRL-151 (ABI 98): the stage-select HOLD wobble sink (wnn.control.hold_select). None (default)
+		# = off, every scorer call byte-for-byte the old one; a list ⇒ every scoring call also asks the
+		# scorer (CPU or GPU) for `tilt_wobble_out` and appends genome 0's per-episode wobble (rad, NaN =
+		# diverged). Armed only on the stage-select VAL hold read.
+		self.tilt_wobble_sink = None
 		self.episode_config = episode_config or EpisodeConfig(
 			dt=0.001, steps_per_episode=2000,
 			max_initial_tilt_rad=math.radians(30.0),
@@ -3076,6 +3095,11 @@ class ControllerEvaluator:
 		tail_cap = self.episode_tail_cap_deg
 		if tail_cap is not None:
 			stage1_kwargs = dict(stage1_kwargs, episode_errs=True, tail_diverged_err_deg=float(tail_cap))
+		# CTRL-151 (ABI 98): the hold wobble export (both scorers), only when armed.
+		wob_sink = self.tilt_wobble_sink
+		wob_out = [] if wob_sink is not None else None
+		if wob_out is not None:
+			stage1_kwargs = dict(stage1_kwargs, tilt_wobble_out=wob_out)
 		try:
 			if dist is None:
 				agg = scorer(
@@ -3116,6 +3140,9 @@ class ControllerEvaluator:
 			# held-out die in the Python loop with the real cause lost (10/11/2026).
 			self._rust_score_error = e
 			return None
+		if wob_sink is not None:
+			# genome-major per (genome, episode): genome 0 = the stage-select candidate.
+			wob_sink.extend(float(v) for v in wob_out[:self.num_eval])
 		if sink is not None and scorer is _metal:
 			n_g = len(controllers)
 			sink.append(dict(

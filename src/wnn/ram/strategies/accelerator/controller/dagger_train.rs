@@ -486,6 +486,13 @@ pub struct RewardGatedConfigPacked
 	/// thrust-to-weight tail. Scorers never read it. Needs translation and the weather. None ⇒
 	/// the ABI-88 trainer, byte-identical (no extra loop-rng draw).
 	pub(crate) train_tw_tail: Option<crate::tw_tail::TwTailMix>,
+	/// CTRL-152 (ABI 97, OPT-IN, `--teacher-pos-omega`): the position-loop ω_n (rad/s) the TEACHER
+	/// flies (pos_loop_for: the label cascade, its tracking law, the calibration sampler and the
+	/// MEMORY recorder) and that the student's obs_tilt_ref_err law must carry. `pos_omega` keeps
+	/// its other job — the G5 attitude-error REFERENCE (att_err_ref_for: gate, checkpoint, L4
+	/// priority), the scorers' reference. 0.0 ⇒ follows pos_omega: the ABI-96 trainer, bit-identical.
+	#[pyo3(get)]
+	pub teacher_pos_omega: f32,
 }
 
 #[pymethods]
@@ -542,6 +549,7 @@ impl RewardGatedConfigPacked
 		track = None,
 		track_att_ref = "led",
 		train_tw_tail = None,
+		teacher_pos_omega = 0.0,
 ))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn new(
@@ -646,6 +654,7 @@ impl RewardGatedConfigPacked
 		track: Option<Vec<f32>>,
 		track_att_ref: &str,
 		train_tw_tail: Option<(f32, f32, f32, f32)>,
+		teacher_pos_omega: f32,
 	) -> PyResult<Self>
 	{
 		let train_tw_tail = crate::tw_tail::TwTailMix::from_kwarg(train_tw_tail).map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -756,7 +765,9 @@ impl RewardGatedConfigPacked
 			track,
 			track_att_ref,
 			train_tw_tail,
+			teacher_pos_omega,
 		};
+		cfg.validate_teacher_pos_omega().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_tw_tail().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_pos_sensor().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_track().map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -806,6 +817,35 @@ impl RewardGatedConfigPacked
 
 impl RewardGatedConfigPacked
 {
+	/// CTRL-152 (ABI 97): the position-loop ω_n the teacher flies — teacher_pos_omega when set,
+	/// else pos_omega (the ABI-96 single-ω config).
+	pub(crate) fn teacher_omega(&self) -> f32
+	{
+		if self.teacher_pos_omega > 0.0 { self.teacher_pos_omega } else { self.pos_omega }
+	}
+
+	/// CTRL-152 (ABI 97): teacher_pos_omega is 0 (off) or a finite ω > 0, and only where a
+	/// teacher position loop exists (translation with the horizontal channel) — never inert.
+	pub(crate) fn validate_teacher_pos_omega(&self) -> Result<(), String>
+	{
+		let w = self.teacher_pos_omega;
+		if w == 0.0
+		{
+			return Ok(());
+		}
+		if !(w.is_finite() && w > 0.0)
+		{
+			return Err(format!("teacher_pos_omega = {w} must be 0 (off: follow pos_omega) or a finite omega_n > 0 rad/s"));
+		}
+		if !self.translation || self.xy_offset <= 0.0
+		{
+			return Err("teacher_pos_omega needs translation with xy_offset > 0: without the horizontal channel \
+			            the teacher flies no position loop, so the flag would be inert"
+				.into());
+		}
+		Ok(())
+	}
+
 	/// ABI 89: the TRAINING plant prior the T/W-tail mix rejection-samples — the trainer's own
 	/// mass draw (af_mass, mass_jitter) and per-episode wear draw (dist_motor_asym, _mag).
 	pub(crate) fn tw_plant_prior(&self) -> crate::tw_tail::PlantPrior
@@ -3227,11 +3267,11 @@ pub(crate) fn validate_train_regime(
 	// check above: the option needs obs_pos_err_xy.)
 	if let Some(shape) = controller.tilt_ref_err_shape()
 	{
-		let want = [cfg.af_gravity, cfg.pos_omega, cfg.pos_zeta, cfg.pos_max_tilt_rad];
+		let want = [cfg.af_gravity, cfg.teacher_omega(), cfg.pos_zeta, cfg.pos_max_tilt_rad];   // CTRL-152: the TEACHER's ω
 		if shape != want
 		{
 			return Err(format!(
-				"obs_tilt_ref_err: the student's tilt-reference law {shape:?} [b_xy, omega_n, zeta, max_tilt] is 				 not the training config's position loop {want:?} [af_gravity, pos_omega, pos_zeta, 				 pos_max_tilt_rad] — build it from the same values"
+				"obs_tilt_ref_err: the student's tilt-reference law {shape:?} [b_xy, omega_n, zeta, max_tilt] is 				 not the training config's position loop {want:?} [af_gravity, teacher ω (teacher_pos_omega or pos_omega), pos_zeta, 				 pos_max_tilt_rad] — build it from the same values"
 			));
 		}
 	}
@@ -4390,6 +4430,10 @@ pub fn eval_ensemble_closed_loop(
 	// the cascade rival's held CTBR label / NaN motor-level, col 30 = its hover anchor). Measurement
 	// only: rows bit-identical with it on or off. None / None (default) builds nothing.
 	track_trace_out = None, track_trace_eps = None,
+	// CTRL-152 (ABI 97), translation + horizontal only: the position-loop ω_n the rival FLIES
+	// (its own loop / tracking law); pos_omega_n keeps the G5 attitude-error REFERENCE. 0.0
+	// (default) ⇒ the rival flies pos_omega_n, the ABI-96 row bit-identical.
+	teacher_pos_omega = 0.0,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4466,6 +4510,7 @@ pub fn score_classical_baseline(
 	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_trace_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_trace_eps: Option<Vec<usize>>,
+	teacher_pos_omega: f64,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -4525,6 +4570,7 @@ pub fn score_classical_baseline(
 		pos_omega_n,
 		pos_zeta,
 		pos_max_tilt_rad,
+		teacher_pos_omega,
 		motor_lag_s,
 		imu_specific_force,
 		rotor_drag,
@@ -4724,6 +4770,7 @@ pub(crate) fn score_classical_baseline_probed(
 		pos_omega_n,
 		pos_zeta,
 		pos_max_tilt_rad,
+		0.0,   // CTRL-152: the rival flies pos_omega_n (the probed scorer's ABI-96 row)
 		motor_lag_s,
 		imu_specific_force,
 		rotor_drag,
@@ -4744,6 +4791,28 @@ pub(crate) fn score_classical_baseline_probed(
 		track_fail,
 		None,
 	)
+}
+
+/// CTRL-152 (ABI 97): the ω_n a classical rival's position loop flies — `teacher_pos_omega`
+/// when > 0 (refused unless the horizontal channel is armed: never an inert flag), else
+/// `pos_omega_n` (the ABI-96 row). The G5 reference always keeps `pos_omega_n`.
+pub(crate) fn rival_flown_omega(pos_omega_n: f64, teacher_pos_omega: f64, horizontal: bool) -> Result<f64, String>
+{
+	if teacher_pos_omega == 0.0
+	{
+		return Ok(pos_omega_n);
+	}
+	if !(teacher_pos_omega.is_finite() && teacher_pos_omega > 0.0)
+	{
+		return Err(format!("score_classical_baseline: teacher_pos_omega = {teacher_pos_omega} must be 0 (off) or a finite omega_n > 0"));
+	}
+	if !horizontal
+	{
+		return Err("score_classical_baseline: teacher_pos_omega needs the horizontal draws (s2_init_x / s2_init_y): \
+		            without them the rival flies no position loop"
+			.into());
+	}
+	Ok(teacher_pos_omega)
 }
 
 /// CTRL-92 (ABI 72): `score_classical_baseline_probed` + the privileged teacher and the
@@ -4797,6 +4866,9 @@ pub(crate) fn score_classical_baseline_core(
 	pos_omega_n: f64,
 	pos_zeta: f64,
 	pos_max_tilt_rad: f64,
+	// CTRL-152 (ABI 97): the ω_n the rival's position loop FLIES; 0.0 ⇒ pos_omega_n (ABI 96).
+	// pos_omega_n stays the G5 attitude-error reference either way.
+	teacher_pos_omega: f64,
 	motor_lag_s: f32,
 	imu_specific_force: bool,
 	rotor_drag: f32,
@@ -4979,12 +5051,14 @@ pub(crate) fn score_classical_baseline_core(
 	// Mirrors pos_loop_for() — the gains DERIVE from the plant's own gravity
 	// rather than being guessed, so the rival rides the same cascade the WNN's
 	// teacher does. Stage-1 callers pass no draws and never build this.
+	let flown_omega = rival_flown_omega(pos_omega_n, teacher_pos_omega, s1.as_ref().is_some_and(|c| !c.init_x.is_empty()))
+		.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let pos_loop = if s1.as_ref().is_some_and(|c| !c.init_x.is_empty())
 	{
 		Some(
 			crate::position_loop::PositionLoop::from_plant(
 				af_gravity as f64,
-				pos_omega_n,
+				flown_omega,
 				pos_zeta,
 				pos_max_tilt_rad,
 			)
@@ -5855,7 +5929,7 @@ mod rival_plant_tests
 			None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
+			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6074,6 +6148,7 @@ mod d0_hover_anchor_tests
 			track: None,
 			track_att_ref: crate::track_att_ref::TrackAttRef::Led,
 			train_tw_tail: None,
+			teacher_pos_omega: 0.0,
 		}
 	}
 
@@ -6617,6 +6692,7 @@ mod motor_lag_axis_f_tests
 			track: None,
 			track_att_ref: crate::track_att_ref::TrackAttRef::Led,
 			train_tw_tail: None,
+			teacher_pos_omega: 0.0,
 		}
 	}
 
@@ -6702,7 +6778,7 @@ mod motor_lag_axis_f_tests
 			motor_lag_s, false, 0.0, false, 0, 0, None, 0.0, 0.0, None, None, 1.0, None, // CTRL-83: stress off; no per-episode lag
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
-			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
+			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

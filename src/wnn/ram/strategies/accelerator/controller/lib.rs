@@ -263,6 +263,11 @@ mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), 
 mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only, kernel half exact, CPU/GPU return parity
 #[cfg(all(test, target_os = "macos"))]
 mod med3_pins; // MEDxyz (ABI 94): the ABI-93 rows / 7 tracking floats / mission records pinned on CPU + Metal (Σe3 is the 8th float)
+mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stage-select hold term), both scorers
+#[cfg(test)]
+mod ctrl151_wobble_tests; // CTRL-151 (ABI 98): tilt_wobble_out measurement only (CPU + Metal), CPU/GPU parity, refusals
+#[cfg(test)]
+mod ctrl152_teacher_omega_tests; // CTRL-152 (ABI 97): teacher_pos_omega — off = single-ω bit-identical, teacher moves / reference stays, CPU/GPU walk + score parity
 #[cfg(test)]
 mod ctrl146_flag_off_pins; // CTRL-146 (ABI 90): shape kinds + mission record additive — warp pin, record = TrackEpisode, measurement only
 #[cfg(test)]
@@ -1063,7 +1068,33 @@ mod metal_controller;
 ///   MEDxyz = Σ‖e‖ / n_W rides beside MEDxy (success-conditioned, wnn/control/tracking.py summarize_sink). The waypoint
 ///   mission record moves one float right with it (it follows the sink); the module exports TRACK_SINK (= 8) so the
 ///   Python readers size the sink from the wheel (wnn.control._accel asserts tracking.SINK == TRACK_SINK).
-pub const ABI_VERSION: u32 = 94;
+/// ABI 96 (13/12/2026, CTRL-150 A2 "twin share"; 95 is reserved for CTRL-147 r2long, 97 for the stiffer-teacher arm;
+///   default = ABI 94 bit-identical, receptive_fields.rs tests + every cargo parity sweep): arch_project_receptive_fields
+///   takes twin_features= (per feature, true = an outer-twin row) and twin_share= (per bank F_b) — the twin rows are open
+///   to the first ceil(F_b x levels) output neurons of bank b only (`--rf-twin-share`, docs/ctrl150_twin_share_prereg.md). Host-side GA
+///   operator: no kernel, scorer or trainer change.
+/// ABI 97 (13/12/2026, CTRL-152 "stiff teacher"; 95 / 96 / 98 are reserved for CTRL-147 / CTRL-150 A2 / CTRL-151 A3;
+///   default = ABI 94 bit-identical, ctrl152_teacher_omega_tests): the TEACHER's position-loop ω_n splits from the
+///   G5 attitude-error reference's —
+///   * RewardGatedConfigPacked(teacher_pos_omega=0.0) (+ getter): > 0 ⇒ pos_loop_for (label cascade, tracking law,
+///     calibration sampler, MEMORY recorder) flies it and the student's obs_tilt_ref_err law must carry it
+///     (validate_train_regime); pos_omega keeps the G5 reference (gate, checkpoint, L4 priority). Needs translation
+///     with xy_offset > 0 (refused otherwise, never inert);
+///   * score_classical_baseline(teacher_pos_omega=0.0): the rival's position loop / tracking law flies it while
+///     pos_omega_n stays its G5 reference (the fairness row: MPCOF at the student's teacher ω, scored on the
+///     unchanged reference); the row-B probe fixture key `teacher_pos_omega` (absent ⇒ 0) carries it.
+///   WNN scorers are untouched: their pos_omega is the reference only.
+/// ABI 98 (13/12/2026, CTRL-151 A3 hold-in-stage-select; 95-97 are held by CTRL-147 / CTRL-150 / CTRL-152 branches;
+///   default = ABI 94 bit-identical — every row, sink and pipeline unchanged unless asked): OPT-IN `tilt_wobble_out`
+///   on score_controllers_cpu / score_controllers_metal — per (genome, episode) the HOLD 1-10 Hz steady tilt wobble
+///   (tilt_wobble.rs: centred 0.1 s minus 1 s boxcar band of (roll, pitch)_TRUE − G5 hold reference over the steady
+///   window, rms; NaN = diverged; the diagnosis' `dtilt_mid_win`). Metal: FC_TILT_WOBBLE(16) traces the window,
+///   the host replays it through the CPU's band. Hold only (refuses track). + tilt_wobble_band_rms (validation export).
+/// ABI 99 (13/12/2026, WNN-18 merge — THE single controller ABI on main; default = ABI 94 bit-identical, every cargo
+///   parity sweep): 96 (CTRL-150 twin share) + 97 (CTRL-152 teacher_pos_omega) + 98 (CTRL-151 select-hold
+///   tilt_wobble_out), each a branch-only number before this merge, all additive and default-off. 95 was CTRL-147
+///   r2long's — never merged, never on main.
+pub const ABI_VERSION: u32 = 99;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1474,8 +1505,13 @@ fn arch_output_segment_map(old_n: usize, new_n: usize, segments: usize) -> PyRes
 
 /// CTRL-45 axis receptive fields over a flat output-suffix list (`offsets`, len =
 /// neurons + 1): returns (projected flat suffixes, changed neuron indices). Neuron n
-/// belongs to bank n / levels; see receptive_fields.rs.
+/// belongs to bank n / levels; see receptive_fields.rs. CTRL-150 (ABI 96): `twin_features`
+/// (per feature, true = an outer-twin row) + `twin_share` (per bank, F_b) open the twin rows
+/// to the first ceil(F_b x levels) neurons of bank b only; the defaults (both empty) are the
+/// ABI-94 projection draw for draw.
 #[pyfunction]
+#[pyo3(signature = (sampled, offsets, space, frame_bits, bpf, levels, bank_family, feature_family, max_cross,
+	seed, generation, genome, layer, twin_features=Vec::new(), twin_share=Vec::new()))]
 #[allow(clippy::too_many_arguments)]
 fn arch_project_receptive_fields(
 	sampled: Vec<i64>,
@@ -1491,6 +1527,8 @@ fn arch_project_receptive_fields(
 	generation: u64,
 	genome: u64,
 	layer: u64,
+	twin_features: Vec<bool>,
+	twin_share: Vec<f64>,
 ) -> PyResult<(Vec<i64>, Vec<u32>)>
 {
 	let mut s = sampled;
@@ -1502,6 +1540,7 @@ fn arch_project_receptive_fields(
 		bank_family: &bank_family,
 		feature_family: &feature_family,
 		max_cross,
+		twin: receptive_fields::TwinShare { feature: &twin_features, share: &twin_share },
 	};
 	let draw = receptive_fields::RfDraw { seed, generation, genome, layer };
 	let changed = receptive_fields::project_receptive_fields(&mut s, &offsets, &layout, draw)
@@ -2071,6 +2110,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(fitness_combine, m)?)?;
 	m.add_function(wrap_pyfunction!(gated_fitness_combine, m)?)?;
 	m.add_function(wrap_pyfunction!(crate::episode_tail::episode_tail_p99_deg, m)?)?; // ABI 59
+	m.add_function(wrap_pyfunction!(crate::tilt_wobble::tilt_wobble_band_rms, m)?)?; // ABI 98 (CTRL-151)
 	m.add_function(wrap_pyfunction!(desirability_fitness_combine, m)?)?;
 	m.add_function(wrap_pyfunction!(counter_rng_draw_u64, m)?)?;
 	m.add_function(wrap_pyfunction!(counter_rng_uniform, m)?)?;

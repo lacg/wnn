@@ -48,7 +48,7 @@ fn cpu(c: &WnnController, s1: &Stage1Cfg, sf: bool) -> (Vec<f64>, Vec<f64>, Opti
 		&mut cc, &q0, &w0, EPS, STEPS, DT, ARM, KT, KD, INERTIA, G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, ASYM, 0.0107, 0.0, 0.0, 777,
 		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None,
-		want_sink.then_some(&mut sink), None, None, acc.as_mut(),
+		want_sink.then_some(&mut sink), None, None, acc.as_mut(), None,
 	);
 	(row.to_vec(), sink, acc.map(|a| a.flat()))
 }

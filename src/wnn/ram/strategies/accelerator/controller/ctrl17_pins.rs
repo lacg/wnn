@@ -115,6 +115,7 @@ pub(crate) fn pin_translation_cfg(xy: f32) -> RewardGatedConfigPacked
 		false, false, None, None, // CTRL-92: privileged teacher off, drop-infeasible off; CTRL-100: no position sensor; CTRL-101: no tracking
 		"led", // CTRL-117: the ABI-84 G5 tracking reference
 		None, // ABI 89: the T/W-tail training mix off
+		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
 	)
 	.expect("pin config must validate");
 	c.teacher = 0;

@@ -25,13 +25,21 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 		return cell
 	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor);
 	# CTRL-117: a rival read on the unled G5 reference carries '+att-now' (same sensor); CTRL-152: '+ref-<mode>' (a rival on
-	# another reference; same sensor; its caches never match '<sfx>_fig8_' so the standard read skips them).
+	# another reference; same sensor; its caches never match '<sfx>_fig8_' so the standard read skips them); CTRL-152 /
+	# WNN-18: '+tpo-<w>' / '+k-..' (RivalVariant.tag, a rival flown at another omega / knobs; same sensor) likewise.
 	data = track_data()
-	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0].split("+att-")[0].split(REF_TAG)[0]
+	hs = {_cut(p.name.split("__track_")[1].split("_fig8_")[0], ("+ai-", "+att-", REF_TAG, "+tpo-", "+k-"))
 	      for p in ry.glob(data, f"*__track_{cell}+pos-{pos}-*_fig8_T*.yaml")} if data.exists() else set()
 	if len(hs) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' track caches %s (an edited preset?) — keep one" % (len(hs), pos, sorted(hs)))
 	return hs.pop() if hs else f"{cell}+pos-{pos}-none"
+
+
+def _cut(name: str, tags: tuple) -> str:
+	"""name up to the first of the variant tags (the sensor part of a track cache suffix)."""
+	for t in tags:
+		name = name.split(t)[0]
+	return name
 
 
 def _track_cache(k: str, sfx: str, t: float):
