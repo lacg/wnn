@@ -1,11 +1,10 @@
 """CTRL-124 acceptance: the promoted tables (wnn.control_bench.tables) print BYTE-IDENTICAL text to the pre-promotion
 scripts/ctrl_seed_table.py (git BASE) over today's caches, for the all-in (standard + mocap), track and tick reads and the
-runs.log per-seed tables; and the JSON document carries the same cells as the text (one compute path, two renderers).
+runs.log per-seed tables; and the YAML document carries the same cells as the text (one compute path, two renderers).
 
 Reads the live caches / runs.log read-only (the TRUE-keys counter may append a missing winner to the keys cache, exactly
 as the tick does). Run: python tests/control_bench_tables_identity_test.py   (or pytest)
 """
-import json
 import os
 import subprocess
 import sys
@@ -18,7 +17,9 @@ sys.path.insert(0, str(ROOT / "src"))
 # monolithic scripts/ctrl_seed_table.py + ctrl_tick_table.sh while main runs this package; every table change is made
 # in both, so the package must print the SAME bytes as the live scripts. Retire this test when the live tree adopts the
 # package. (Was b925af98, main before the promotion, which every later table edit drifted from.)
-BASE = "controller-grid-orchestrator-unification"
+# WNN-17 (13/12/2026): re-baselined to the ctrl148-mpcof-alti branch scripts (the live tables + CTRL-148 alt-I rows), the
+# last monolithic script; the old script re-execs under the wnn venv and needs PYTHONPATH=<live src> for wnn.io.
+BASE = "ctrl148-mpcof-alti"
 LIT2 = "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data2"
 ARMS = ("--arm", "TRPL2H5 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$", "--arm",
 	"TRPL2H5V=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5v_full_s{s}$", "--arm", "TRPL2 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$")
@@ -34,6 +35,7 @@ CASES = (
 	("--experiment", "track", "--pos-sensor", "mocap", "--track-split"),
 	("--experiment", "track", "--pos-sensor", "mocap", "--track-seeds"),
 	("--experiment", "track", "--pos-sensor", "mocap", "--cell", "nom", "--track-T", "15,3.5"),
+	("--experiment", "track", "--pos-sensor", "mocap", "--track-shapes", "pentagram:0.5,zigzag,waypoints"),
 	("--arm", "M=_a7[34]_.*_gt_l2bnmp_full_s{s}$", "--arm", "I=_a7[034]_.*_gt_l2bnmi_full_s{s}$", "--seeds", "1-10"),
 	("--arm", "M=_a7[34]_.*_gt_l2bnmp_full_s{s}$", "--arm", "I=_a7[034]_.*_gt_l2bnmi_full_s{s}$", "--seeds", "1-10",
 	 "--style", "pair", "--ref", "MPCOF eq-info=100.00,0.691,0.165,0.357,0"),
@@ -46,7 +48,9 @@ TICKS = (("--pos-sensor", "mocap"), ())
 # Deliberate changes after the promotion (CTRL-121, 05/12/2026): POS_ARMS gained the TRPL2H5 / TRPL2H5V mocap rows and
 # runs.log RECALC-END lines count as ENDs, so the mocap all-in reads (CASES 0-1) and the mocap tick now print MORE rows
 # than BASE. They are excluded from byte identity here and covered by test_recalc_end_counts_as_end instead.
-POST_PROMOTION = set()   # none: the live scripts and the package must agree on every read
+# WNN-17: --wide only — the monolithic script put the summary's new stable % into the wide reference / rival rows, which
+# shifted them one column right of the EXP_COLUMNS header (att-fail %); the package keeps them aligned.
+POST_PROMOTION = {("--experiment", "all-in", "--wide")}
 
 
 def _old_tree(td: Path) -> Path:
@@ -105,7 +109,7 @@ def test_recalc_end_counts_as_end():
 
 
 def _text_rows_match(doc: dict, text: str) -> int:
-	"""Every JSON table cell appears, in order, on the text line of its row: the same numbers in both renderers."""
+	"""Every YAML table cell appears, in order, on the text line of its row: the same numbers in both renderers."""
 	lines, checked, at = text.splitlines(), 0, 0
 	for b in doc["blocks"]:
 		if b["type"] == "text":
@@ -130,21 +134,23 @@ def _in_order(cells, line) -> bool:
 	return True
 
 
-def test_json_same_numbers():
+def test_yaml_same_numbers():
 	from wnn.control_bench.tables.cli import build_report, parser
-	from wnn.control_bench.tables.json_renderer import render_json
 	from wnn.control_bench.tables.table_options import TableOptions
 	from wnn.control_bench.tables.text_renderer import render_text
+	from wnn.control_bench.tables.yaml_renderer import render_yaml, report_doc
+	from wnn.io import research_yaml as ry
 	n = 0
 	for args in CASES:
 		report = build_report(TableOptions.from_args(parser().parse_args(list(args))))
-		doc = json.loads(json.dumps(render_json(report), ensure_ascii=False))
+		doc = ry.loads(render_yaml(report))
+		assert doc == report_doc(report), args   # the encoding round-trips the document exactly
 		n += _text_rows_match(doc, render_text(report))
 	assert n > 100, n
-	print("json vs text: %d table rows, every cell in the text row in order" % n)
+	print("yaml vs text: %d table rows, every cell in the text row in order" % n)
 
 
 if __name__ == "__main__":
 	test_recalc_end_counts_as_end()
 	test_text_identity()
-	test_json_same_numbers()
+	test_yaml_same_numbers()

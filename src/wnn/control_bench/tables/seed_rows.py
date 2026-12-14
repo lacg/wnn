@@ -3,10 +3,12 @@ SUMMARY / PER SEED rows and the single-score reference / rival rows (moved verba
 CTRL-124). `log` = (ends, starts, minutes, cells, exp) as before."""
 import statistics
 
-from wnn.control_bench.tables.constants import (COLUMNS, EXP_COLUMNS, MLP_ARMS, RAW_I, REF_ROW, SEED_KEYS, SUMMARY_KEYS,
-	TIEBREAK, TUNED_REF_ROW, UNIT, UNITS_EPS, UNTUNED_HISTORY)
+from wnn.control_bench.tables.classical import classical
+from wnn.control_bench.tables.constants import (ALTI, COLUMNS, EXP_COLUMNS, MLP_ARMS, RAW_I, REF_ROW, RIVAL_ROWS, SEED_KEYS,
+	SIZE_COLS, SUMMARY_KEYS, TIEBREAK, TUNED_LABEL, TUNED_REF_ROW, UNIT, UNITS_EPS)
 from wnn.control_bench.tables.formatting import (att_fail_pct, fmt_cell, fmt_tb, mean_or_dash, mean_tb, opt, pooled_succ,
 	raw_of, stable_pct, track_fail_pct)
+from wnn.control_bench.tables.mlp_size import kb_of_cells
 from wnn.control_bench.tables.run_index import lookup
 
 
@@ -168,17 +170,21 @@ def header(labels, style, pairs=()):
 
 
 def single_vals(d) -> list:
-	"""One single-score row (reference / rival) in SUMMARY_KEYS order: OURS block, LITERATURE block, then 2 blank tb."""
-	return ["%.2f" % att_fail_pct(d["fails"], d["episodes"]), "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
+	"""One single-score row (reference / rival) in SUMMARY_KEYS order: OURS block (stable % beside att-fail %, Luiz 11/12),
+	LITERATURE block, then the blank size / cost block (cells, KB, params, min)."""
+	return ["%.2f" % stable_pct(d["fails"], d["episodes"], 2), "%.2f" % att_fail_pct(d["fails"], d["episodes"]),
+		"%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
 		"%d/%d" % (d["fails"], d["episodes"]), track_fail_pct(d.get("track_fail"), d["episodes"]),
-		opt(d.get("pos_succ"), "%.3f"), opt(d.get("tilt_succ"), "%.3f"), "", ""]
+		opt(d.get("pos_succ"), "%.3f"), opt(d.get("tilt_succ"), "%.3f")] + [""] * SIZE_COLS
 
 
 def single_row(label, d, ncols):
-	"""One controller scored once on the experiment (reference / rival): plain values, fails with its denominator."""
+	"""One controller scored once on the experiment (reference / rival) in the --wide EXP_COLUMNS layout: plain values
+	(att-fail .. tilt; the summary's stable % is not a wide column), fails with its denominator."""
 	if d is None:
 		return [label, "pending"] + ["–"] * (ncols - 2)
-	return [label] + single_vals(d)[:-2] + [""] * (ncols - 1 - len(single_vals(d)[:-2]))
+	vals = single_vals(d)[1:-SIZE_COLS]
+	return [label] + vals + [""] * (ncols - 1 - len(vals))
 
 
 def single_summary(label, d):
@@ -188,10 +194,22 @@ def single_summary(label, d):
 
 
 def ref_summaries(by_k):
-	"""Reference rows on top: the tuned row B + the untuned history row when the tuned one exists, else the untuned ref."""
-	if by_k.get(TUNED_REF_ROW[0]) is not None:
-		return [single_summary(TUNED_REF_ROW[1], by_k[TUNED_REF_ROW[0]]), single_summary(UNTUNED_HISTORY, by_k.get(REF_ROW[0]))]
-	return [single_summary(REF_ROW[1], by_k.get(REF_ROW[0]))]
+	"""The ONE MPCOF reference row on top (CTRL-148): the tuned row B88 (pi when scored), else the untuned row (perfect
+	sensing)."""
+	if by_k.get(TUNED_REF_ROW[0]) is not None or by_k.get(TUNED_REF_ROW[0] + ALTI) is not None:
+		d, sfx = classical(by_k, TUNED_REF_ROW[0])
+		return [single_summary(TUNED_LABEL + sfx, d)]
+	d, sfx = classical(by_k, REF_ROW[0])
+	return [single_summary(REF_ROW[1].replace(" (ref)", "") + sfx, d)]
+
+
+def rival_summaries(by_k):
+	"""est-fed / PID / LQI, one row each (pi when scored, see classical)."""
+	out = []
+	for k, lab in RIVAL_ROWS:
+		d, sfx = classical(by_k, k)
+		out.append(single_summary(lab + sfx, d))
+	return out
 
 
 def summary_cells(cells):
@@ -206,17 +224,18 @@ def summary_cells(cells):
 	tb = lambda j: [c["tb"][j] for c in done if c.get("tb") and c["tb"][j] is not None]  # noqa: E731
 	tf = raw(5)
 	eps = UNITS_EPS * len(done)
-	return [n, "%.2f" % att_fail_pct(fails, eps), mean_or_dash(raw(0), "%.3f"), mean_or_dash(raw(1), "%.3f"),
-		mean_or_dash(raw(2), "%.3f"), "%d/%d" % (fails, eps),
+	return [n, "%.2f" % stable_pct(fails, eps, 2), "%.2f" % att_fail_pct(fails, eps), mean_or_dash(raw(0), "%.3f"),
+		mean_or_dash(raw(1), "%.3f"), mean_or_dash(raw(2), "%.3f"), "%d/%d" % (fails, eps),
 		track_fail_pct(None if None in tf else sum(tf), eps), opt(pooled_succ([c["raw"] for c in done], 8), "%.3f"),
 		opt(pooled_succ([c["raw"] for c in done], 7), "%.3f"),
-		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash(tb(1), "%.0f")]
+		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash([kb_of_cells(x) for x in tb(0)], "%.0f"), "–",
+		mean_or_dash(tb(1), "%.0f")]
 
 
 def focus_arms(arms, per_arm, focus):
 	"""Arms in the current read: --focus labels, else the base + every arm flying or with the most finished seeds."""
 	if focus:
-		return [i for i, (lab, _) in enumerate(arms) if lab.split(" (")[0] in focus]
+		return [i for i, (lab, _) in enumerate(arms) if lab in focus or lab.split(" (")[0] in focus]   # full or short label
 	done = [sum(1 for c in cells if "raw" in c) for cells in per_arm]
 	top = max(done) if done else 0
 	pick = {i for i, cells in enumerate(per_arm) if done[i] == top or any(c.get("state") == "f" for c in cells)}

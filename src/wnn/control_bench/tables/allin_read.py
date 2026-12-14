@@ -2,20 +2,35 @@
 box (moved from scripts/ctrl_seed_table.py main_experiment, CTRL-124)."""
 from pathlib import Path
 
-from wnn.control_bench.tables.constants import (DEFAULT_ARMS, EXP_COLUMNS, EXP_HEAD, EXPERIMENTS, LEGACY_ARM, LIT_NOTE,
-	MLP_ARMS, OURS_NOTE, POS_ARMS, POS_MLP_ARMS, REF_ROW, RIVAL_ROWS, SEED_KEYS, SUMMARY_BLOCKS, SUMMARY_HEAD, SUMMARY_KEYS, UNIT)
+from wnn.control_bench.tables.constants import (ALTI_LEGEND, DEFAULT_ARMS, EXP_COLUMNS, EXP_HEAD, EXPERIMENTS, LEGACY_ARM, LIT_NOTE,
+	MLP_ARMS, OURS_NOTE, POS_ARMS, POS_MLP_ARMS, REF_ROW, RIVAL_ROWS, SEED_KEYS, SIZE_COLS, SUMMARY_BLOCKS, SUMMARY_HEAD, SUMMARY_KEYS, UNIT)
 from wnn.control_bench.tables.experiment_cache import experiment_header, experiment_label, load_experiment
 from wnn.control_bench.tables.formatting import parse_seeds
+from wnn.control_bench.tables.mlp_size import mlp_size_cells, mlp_train_minutes
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.run_index import load_cells, lookup, parse_log
 from wnn.control_bench.tables.seed_rows import (build_rows_arms, focus_arms, mlp_cell, mlp_rows, per_seed_rows,
-	ref_summaries, seed_values, single_row, single_summary, summary_cells)
+	ref_summaries, rival_summaries, seed_values, single_row, summary_cells)
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.table_options import TableOptions
 
 SUMMARY_TITLE = ("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; LITERATURE succ "
-	"means pooled over the seeds' successful episodes; cells, min = tie-breakers")
+	"means pooled over the seeds' successful episodes; cells, min = tie-breakers; KB = WNN TRUE cells x 2 bits, "
+	"MLP params x 4 B (fp32); params = MLP parameter count; min = wall training minutes")
 PER_SEED_TITLE = "PER SEED — arms in the current read (--focus to change); f = flying, p = score pending, – = not flown"
+
+
+def mlp_summaries(mlp_arms, seeds, by_k, minutes: dict) -> list:
+	"""One summary row per MLP arm with a scored seed (CTRL-141, Luiz 08/12: an unscored rival MLP row is hidden until it
+	is scored); its size / cost block is the MLP's own (params, KB, training minutes; CTRL-145 ruling 12/12)."""
+	rows = []
+	for arm, lab in mlp_arms:
+		ids = ["mlp%s_s%d" % (arm, s) for s in seeds]
+		scored = [k for k in ids if by_k.get(k) is not None]
+		if scored:
+			r = [lab] + summary_cells([mlp_cell(by_k.get(k)) for k in ids])
+			rows.append(r[:-SIZE_COLS] + mlp_size_cells(scored, minutes))
+	return rows
 
 
 def summary_table(o: TableOptions, arms, seeds, per_arm, by_k) -> TableBlock:
@@ -23,15 +38,13 @@ def summary_table(o: TableOptions, arms, seeds, per_arm, by_k) -> TableBlock:
 	rows = ref_summaries(by_k)
 	nref = len(rows)
 	rows += [[lab] + summary_cells(per_arm[i]) for i, (lab, _) in enumerate(arms)]
-	rows += [single_summary(lab, by_k.get(k)) for k, lab in RIVAL_ROWS]
+	rows += rival_summaries(by_k)
 	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if o.pos_sensor else MLP_ARMS
-	# CTRL-141 (Luiz 08/12): a rival MLP row with no scored cache yet is hidden (it reappears once scored)
-	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in mlp_arms
-		if any(by_k.get("mlp%s_s%d" % (arm, s)) is not None for s in seeds)]
+	rows += mlp_summaries(mlp_arms, seeds, by_k, mlp_train_minutes(o.log))
 	groups = tuple((b[0], SUMMARY_KEYS.index(b[1])) for b in SUMMARY_BLOCKS)
-	return TableBlock(style="plain", header=tuple(h), rows=tuple(rows), title=SUMMARY_TITLE, caption=(OURS_NOTE, LIT_NOTE),
+	return TableBlock(style="plain", header=tuple(h), rows=tuple(rows), title=SUMMARY_TITLE, caption=(OURS_NOTE, LIT_NOTE, ALTI_LEGEND),
 		seps=(nref, nref + len(arms)), groups=groups, lead=2)
 
 

@@ -1,10 +1,10 @@
 """The cached experiment scores the tables read (all-in caches + the CTRL-114 literature overlay) and the experiment
 header line (moved verbatim from scripts/ctrl_seed_table.py, CTRL-124)."""
-import json
 from pathlib import Path
 
 from wnn.control_bench.paths import BenchPaths
-from wnn.control_bench.tables.constants import CORE_FIELDS, ENDURANCE_H, EXPERIMENTS, LIT_FIELDS
+from wnn.control_bench.tables.constants import CORE_FIELDS, ENDURANCE_H, EXPERIMENTS, LIT_FIELDS, REF_TAG
+from wnn.io import research_yaml as ry
 from wnn.control_bench.tables.report import Report
 
 
@@ -27,17 +27,18 @@ def experiment_header(name, horizon, pos=None):
 
 def load_experiment(name: str, horizon: float, pos: str, report: Report):
 	"""({run tag: summary}, {controller id: summary}) of the cached experiment scores at this horizon. pos (CTRL-100) =
-	the 'all-in + pos sensor <pos>' caches (<k>__<cell>+pos-<pos>-<hash>__<H>s.json, stress_cells.pos_sensor_tag)."""
+	the 'all-in + pos sensor <pos>' caches (<k>__<cell>+pos-<pos>-<hash>__<H>s.yaml, stress_cells.pos_sensor_tag)."""
 	cell = EXPERIMENTS[name]["cell"]
 	paths = BenchPaths.from_env()
 	by_tag, by_k = {}, {}
-	glob = "*__%s+pos-%s-*__%gs.json" % (cell, pos, horizon) if pos else "*__%s__%gs.json" % (cell, horizon)
-	files = sorted(paths.allin_data.glob(glob))
+	glob = "*__%s+pos-%s-*__%gs.yaml" % (cell, pos, horizon) if pos else "*__%s__%gs.yaml" % (cell, horizon)
+	# CTRL-152 F-check (13/12): a '+ref-<mode>' cache is another experiment, never mixed in (constants.REF_TAG).
+	files = [p for p in ry.glob(paths.allin_data, glob) if REF_TAG not in p.name.split("__")[1]]
 	hashes = {p.name.split("__")[1] for p in files}
 	if len(hashes) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' sensor caches %s (an edited preset?) — keep one" % (len(hashes), pos, sorted(hashes)))
 	for p in files:
-		d = lit_overlay(json.loads(p.read_text()), paths.lit_data / p.name, report)
+		d = lit_overlay(ry.load(p), paths.lit_data / p.name, report)
 		by_k[d["controller"]] = d
 		if d.get("tag"):
 			by_tag[d["tag"]] = d
@@ -47,9 +48,9 @@ def load_experiment(name: str, horizon: float, pos: str, report: Report):
 def lit_overlay(d: dict, p: Path, report: Report) -> dict:
 	"""CTRL-114: merge the literature columns of the re-scored cache p into d — only when every existing column of d is
 	reproduced exactly (the re-score's own identity gate, re-checked here); a mismatch is printed and ignored."""
-	if not p.exists() or all(d.get(k) is not None for k in ("n_succ", "tilt_succ", "pos_succ")):
+	if not ry.exists(p) or all(d.get(k) is not None for k in ("n_succ", "tilt_succ", "pos_succ")):
 		return d
-	r = json.loads(p.read_text())
+	r = ry.load(p)
 	bad = [k for k in CORE_FIELDS if k in d and r.get(k) != d[k]]
 	if bad:
 		report.text("!! ctrl_seed_table: %s does not reproduce %s (%s) — literature columns NOT merged" % (p, d["controller"], bad))

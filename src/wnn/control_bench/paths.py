@@ -12,14 +12,19 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-SHARED_LOGS = "/Users/lacg/wnn/logs/controller"
+SHARED_LOGS = "logs/controller"   # under the live checkout (live_root())
 VENV_PYTHON = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python"
 REPO_ROOT = Path(__file__).resolve().parents[3]
-# The LIVE checkout: the tables' TRUE-keys cache (experiments/h743_keys.json, appended by scripts/count_true_keys.py) and
+# The LIVE checkout: the tables' TRUE-keys cache (experiments/h743_keys.yaml, appended by scripts/count_true_keys.py) and
 # its counter live there, not in whichever worktree prints a table (scripts/ctrl_seed_table.py always read them there).
+# WNN_REPO_ROOT (WNN-12) points the tables at a scratch copy of the repo + logs instead (unset = the live tree).
 LIVE_REPO = "/Users/lacg/wnn"
 # CTRL-114: the literature-column re-score overlay (CTRL114_LIT_DATA overrides; the tick points it at data2).
 LIT_DATA = "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data"
+
+
+def live_root() -> Path:
+	return Path(os.environ.get("WNN_REPO_ROOT", LIVE_REPO))
 
 
 @dataclass(frozen=True)
@@ -30,7 +35,7 @@ class BenchPaths:
 
 	@classmethod
 	def from_env(cls) -> "BenchPaths":
-		return cls(logs=Path(os.environ.get("WNN_CTRL_LOGS", SHARED_LOGS)), repo=REPO_ROOT,
+		return cls(logs=Path(os.environ.get("WNN_CTRL_LOGS") or live_root() / SHARED_LOGS), repo=REPO_ROOT,
 		           python=os.environ.get("WNN_CTRL_PYTHON", VENV_PYTHON))
 
 	@property
@@ -70,12 +75,12 @@ class BenchPaths:
 
 	@property
 	def live_repo(self) -> Path:
-		return Path(LIVE_REPO)
+		return live_root()
 
 	@property
 	def keys_cache(self) -> Path:
 		"""TRUE keys of the published winners (the tables' cells tie-breaker), in the live checkout."""
-		return self.live_repo / "experiments" / "h743_keys.json"
+		return self.live_repo / "experiments" / "h743_keys.yaml"
 
 	@property
 	def hold_trace_data(self) -> Path:

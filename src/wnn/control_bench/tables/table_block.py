@@ -1,5 +1,5 @@
 """TableBlock: one table of a controller report as data (CTRL-124). The text renderer prints it exactly as
-scripts/ctrl_seed_table.py printed it; the JSON renderer gives the dashboard {title, caption, groups, header, rows, notes}."""
+scripts/ctrl_seed_table.py printed it; the YAML renderer gives the dashboard {title, caption, groups, header, rows, notes}."""
 from dataclasses import dataclass
 
 

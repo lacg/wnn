@@ -1,5 +1,5 @@
 """Report: a controller table read as an ordered list of blocks (text lines and TableBlocks), CTRL-124. ONE compute
-path builds it; text_renderer prints it byte-identically to the old script, json_renderer serves the dashboard."""
+path builds it; text_renderer prints it byte-identically to the old script, yaml_renderer serves the dashboard."""
 from wnn.control_bench.tables.table_block import TableBlock
 
 

@@ -1,14 +1,17 @@
-"""The JSON renderer of a controller Report (CTRL-124): the document the dashboard stores in flow_reports and its
-generic report-table component draws. Same TableBlocks as the text renderer, so the same numbers by construction:
+"""The YAML renderer of a controller Report (CTRL-124; YAML since WNN-17, NO JSON): the document the dashboard stores in
+flow_reports and its generic report-table component draws. Same TableBlocks as the text renderer, so the same numbers by
+construction. report_doc() builds the document (plain dicts / lists / strings), render_yaml() encodes it (wnn.io
+research YAML):
 
-  {"kind", "blocks": [{"type": "text", "text"} | {"type": "table", "style", "title", "caption", "groups":
-   [{"name", "start", "span"}], "header", "rows", "row_kinds", "rules", "notes"}]}
+  {kind, blocks: [{type: text, text} | {type: table, style, title, caption, groups:
+   [{name, start, span}], header, rows, row_kinds, rules, notes}]}
 
 rows are in printed order; row_kinds tags each row ref / body / foot / tail; rules = row indexes preceded by a rule.
 """
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.text_renderer import box_order
+from wnn.io import research_yaml as ry
 
 
 def _groups(t: TableBlock) -> list:
@@ -43,6 +46,12 @@ def table_doc(t: TableBlock) -> dict:
 		"header": [str(h) for h in t.header], "rows": rows, "row_kinds": kinds, "rules": rules, "notes": list(t.notes)}
 
 
-def render_json(report: Report) -> dict:
+def report_doc(report: Report) -> dict:
+	"""The report as the dashboard document (plain data; the encoding is render_yaml's)."""
 	blocks = [table_doc(b) if isinstance(b, TableBlock) else {"type": "text", "text": b} for b in report.blocks]
 	return {"kind": report.kind, "blocks": blocks}
+
+
+def render_yaml(report: Report) -> str:
+	"""The dashboard document as one YAML document (text, newline-terminated)."""
+	return ry.dumps(report_doc(report))

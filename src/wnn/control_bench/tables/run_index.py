@@ -1,12 +1,12 @@
 """What the tables read from runs.log (END / START lines, wall minutes, run state) and the TRUE-keys cache (moved
 verbatim from scripts/ctrl_seed_table.py, CTRL-124)."""
-import json
 import re
 import subprocess
 from datetime import datetime
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.constants import END_RE, RECALC_END_RE, START_RE, TS_RE
+from wnn.io import research_yaml as ry
 
 
 def stamp(line: str):
@@ -62,7 +62,7 @@ def count_missing(tags, cache: dict) -> None:
 def load_cells(tags) -> dict:
 	"""{tag: TRUE keys} for the published winners of the given finished runs."""
 	keys = BenchPaths.from_env().keys_cache
-	read = lambda: json.loads(keys.read_text()) if keys.exists() else {}  # noqa: E731
+	read = lambda: ry.load_or(keys, {})  # noqa: E731
 	cache = read()
 	if any(t not in cache for t in tags):
 		count_missing(tags, cache)

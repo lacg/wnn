@@ -65,15 +65,23 @@ CURRENT_ARMS=(
 	--arm 'OTB10TWTM (base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s{s}$'
 	--arm 'TRPL2H5OTB10 (prev base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
 	--arm 'OTB10TWT (2a)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twt_full_s{s}$'
+	# 13/12 07:00 (Luiz): the CTRL-148 arms (A1 / A2) and CTRL-149 TWTMC in the standard tables, ABI 94.
+	--arm 'TWTMD (CTRL-148 A1 deadband)=_a94_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmd_full_s{s}$'
+	--arm 'TWTMI (CTRL-148 A2 xy-I)=_a94_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmi_full_s{s}$'
+	--arm 'TWTMC (CTRL-149 A1 inner cuts)=_a94_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmc_full_s{s}$'
+	# 13/12 17:10 (Luiz): CTRL-151 A3 TWTMH (ABI 98).
+	--arm 'TWTMH (CTRL-151 A3 hold select)=_a98_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmh_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
 		# Luiz 04/12 15:10 EST: only the WNN arms that matter (the base TRL2 + the arms flying now), no PER SEED block
 		# (it repeats the summary), no history rows (MPCOF untuned, closed levers TR/TRI/TRP/TRL/TRPL/T0, the +pole3/+pi
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
+		# CTRL-148 (Luiz 13/12 07:00): every classical row (MPCOF TUNED / B88, est-fed, PID, LQI) is its pi altitude-integral
+		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a)'
+				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMD (CTRL-148 A1 deadband),TWTMI (CTRL-148 A2 xy-I),TWTMC (CTRL-149 A1 inner cuts),TWTMH (CTRL-151 A3 hold select)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '

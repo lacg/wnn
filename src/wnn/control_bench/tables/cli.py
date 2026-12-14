@@ -23,29 +23,29 @@ EXPERIMENT SOURCE (Luiz 28/11 evening: ONE experiment, ONE table) — THE standa
                                                          (wnn.control_bench.scoring.track caches), one table per T + literature
 The standard horizon is 10 s (Molchanov 2019, Crazyflie, 10 s hover; the literature spans 5-50 s: Zhang 2022 5 s,
 L1Quad 2023 5 s, RAPTOR 2025 50 s). Any other horizon prints as "all-in + <H> s".
-Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
+Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.yaml, written by
 wnn.control_bench.scoring.allin), NOT the runs.log TEST END lines; cells / min still come from runs.log. Rows: the MPCOF
 eq-info reference on top, the WNN arms (default l2bnmp (base), l2bnmi, l2bnmpi, l2bnm, l2bnmr, l2bnmri; legacy l2b only with --legacy-l2b; --arm
 overrides), then the rivals as single rows (est-fed MPCOF, PID, LQI) and the MLP slot. A finished run whose all-in
 score is not cached yet prints "p" (run python -m wnn.control_bench.scoring.allin after-end <tag>).
 
-TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = TRUE keys of the published winner (experiments/h743_keys.json, a
+TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = TRUE keys of the published winner (experiments/h743_keys.yaml, a
 missing finished winner is counted once via scripts/count_true_keys.py) and `min (tb)` = START→END wall minutes from
 runs.log. They help decide between arms that TIE on the main metrics; they never outvote stable/err/steady/pos/fails.
 """
 import argparse
-import json
 import sys
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.allin_read import build_allin
 from wnn.control_bench.tables.constants import EXPERIMENTS
-from wnn.control_bench.tables.json_renderer import render_json
 from wnn.control_bench.tables.legacy_read import build_seeds
 from wnn.control_bench.tables.report import Report
+from wnn.control_bench.tables.shape_read import build_shapes
 from wnn.control_bench.tables.table_options import TableOptions
 from wnn.control_bench.tables.text_renderer import render_text
 from wnn.control_bench.tables.track_read import build_track
+from wnn.control_bench.tables.yaml_renderer import render_yaml
 
 
 def parser() -> argparse.ArgumentParser:
@@ -68,14 +68,17 @@ def parser() -> argparse.ArgumentParser:
 	ap.add_argument("--track-T", help="with --experiment track: comma list of periods (default 15,5.5,3.5)")
 	ap.add_argument("--track-split", action="store_true", help="with --experiment track: one table per T with all eight columns (default: ONE table, periods side by side; Luiz 03/12)")
 	ap.add_argument("--track-seeds", action="store_true", help="with --experiment track: per-seed cells (s1 | s2 | ...) instead of the mean (Luiz 03/12: mean by default)")
-	ap.add_argument("--json", action="store_true", help="CTRL-124: print the report as the dashboard JSON document instead of text")
+	ap.add_argument("--track-shapes", metavar="S1,S2,..", help="with --experiment track (CTRL-146): ADD the path-task block "
+		"after the figure tables, one table per shape read (e.g. pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
+	ap.add_argument("--yaml", action="store_true", help="CTRL-124 / WNN-17: print the report as the dashboard YAML document instead of text")
 	return ap
 
 
 def build_report(o: TableOptions) -> Report:
-	"""THE one compute path of every controller table (text and JSON render the same Report)."""
+	"""THE one compute path of every controller table (text and YAML render the same Report)."""
 	if o.experiment == "track":
-		return build_track(o)
+		report = build_track(o)
+		return build_shapes(o, report) if o.track_shapes else report
 	if o.experiment:
 		return build_allin(o)
 	return build_seeds(o)
@@ -89,7 +92,7 @@ def main(argv=None) -> None:
 	if a.delta and a.style == "arms":
 		ap.error("--delta does not apply to --style arms (the old script printed the legend, then crashed on the header)")
 	report = build_report(TableOptions.from_args(a))
-	sys.stdout.write(json.dumps(render_json(report), ensure_ascii=False) + "\n" if a.json else render_text(report))
+	sys.stdout.write(render_yaml(report) if a.yaml else render_text(report))
 
 
 if __name__ == "__main__":

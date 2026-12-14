@@ -1,14 +1,15 @@
 """The figure-8 TRACKING read (CTRL-101): the MPCOF row-B reference, one row per WNN arm, the rivals, the
 [alt-integral] rival rows, the MLP slot, then the LITERATURE context (moved from scripts/ctrl_seed_table.py main_track,
 CTRL-124)."""
-import json
 import re
 from pathlib import Path
 
 from wnn.control_bench.paths import BenchPaths
-from wnn.control_bench.tables.constants import (EXPERIMENTS, TRACK_ARM_LABEL, TRACK_ARM_ORDER, TRACK_COLS, TRACK_FAILS_I,
-	TRACK_LIT_NOTE, TRACK_LITERATURE, TRACK_MEAN_KEYS, TRACK_MERGED_COLS, TRACK_MLP_ARMS, TRACK_OURS_NOTE, TRACK_RIVALS,
-	TRACK_SHORT, TRACK_SUCC_NOTE)
+from wnn.control_bench.tables.constants import (ALTI, ALTI_LEGEND, EXPERIMENTS, NO_ALTI, REF_TAG, TRACK_ARM_LABEL, TRACK_ARM_ORDER, TRACK_COLS,
+	TRACK_FAILS_I, TRACK_LIT_NOTE, TRACK_LITERATURE, TRACK_MEAN_KEYS, TRACK_MERGED_COLS, TRACK_MLP_ARMS, TRACK_OURS_NOTE,
+	TRACK_RIVALS, TRACK_SHORT, TRACK_SUCC_NOTE, TRK_STBL_NOTE)
+from wnn.control_bench.tables.formatting import stable_pct
+from wnn.io import research_yaml as ry
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.table_options import TableOptions
@@ -23,10 +24,11 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 	if not pos:
 		return cell
 	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor);
-	# CTRL-117: a rival read on the unled G5 reference carries '+att-now' (same sensor).
+	# CTRL-117: a rival read on the unled G5 reference carries '+att-now' (same sensor); CTRL-152: '+ref-<mode>' (a rival on
+	# another reference; same sensor; its caches never match '<sfx>_fig8_' so the standard read skips them).
 	data = track_data()
-	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0].split("+att-")[0]
-	      for p in data.glob(f"*__track_{cell}+pos-{pos}-*_fig8_T*.json")} if data.exists() else set()
+	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0].split("+att-")[0].split(REF_TAG)[0]
+	      for p in ry.glob(data, f"*__track_{cell}+pos-{pos}-*_fig8_T*.yaml")} if data.exists() else set()
 	if len(hs) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' track caches %s (an edited preset?) — keep one" % (len(hs), pos, sorted(hs)))
 	return hs.pop() if hs else f"{cell}+pos-{pos}-none"
@@ -35,13 +37,13 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 def _track_cache(k: str, sfx: str, t: float):
 	"""CTRL-114 §3.2: on the figure-8 read fails == track-fail exactly (a non-crashed episode always reaches the window),
 	so a pre-CTRL-110 cache displays track_fail_pct from fails — a display fallback, not a re-score."""
-	p = track_data() / f"{k}__track_{sfx}_fig8_T{t:g}.json"
-	return _track_load(p) if p.exists() else None
+	p = track_data() / f"{k}__track_{sfx}_fig8_T{t:g}.yaml"
+	return _track_load(p) if ry.exists(p) else None
 
 
 def _track_load(p: Path) -> dict:
 	"""One track cache, with the §3.2 track-fail display fallback (see _track_cache)."""
-	d = json.loads(p.read_text())
+	d = ry.load(p)
 	if d.get("track_fail_pct") is None and d.get("fails") is not None and d.get("episodes"):
 		d["track_fail_pct"] = 100.0 * d["fails"] / d["episodes"]
 	return d
@@ -54,8 +56,23 @@ def _track_cells(s, md: int = 3) -> list:
 	f = lambda v, d: "–" if v is None or v != v else f"{v:.{d}f}"   # Luiz 09/12: no "nan" — a success-conditioned mean with 0 succ eps is "–"  # noqa: E731
 	tfp = s.get("track_fail_pct")
 	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
-	        f(s.get("max3"), md), f(s.get("err"), 3), f(s.get("steady"), 3), f"{s.get('fails', '–')}/{s.get('episodes', '–')}",
-	        "?" if tfp is None else f(tfp, 2)]
+	        med3_cell(s, md), f(s.get("max3"), md), _track_trk_stable(s), f(s.get("err"), 3), f(s.get("steady"), 3),
+	        f"{s.get('fails', '–')}/{s.get('episodes', '–')}", "?" if tfp is None else f(tfp, 2)]
+
+
+def med3_cell(s, md: int = 3) -> str:
+	"""MEDxyz m (ABI 94): '?' = a cache without the key (scored before Σe3 existed), '–' = no successful episode."""
+	if "med3" not in s:
+		return "?"
+	v = s["med3"]
+	return "–" if v is None or v != v else f"{v:.{md}f}"
+
+
+def _track_trk_stable(s) -> str:
+	"""OURS trk-stbl % from the trk_fail count (floored: one fail never prints 100.00); '?' = a pre-column cache. A mean
+	row's trk_fail is the per-seed mean, so this is the seeds' pooled rate."""
+	af, n = s.get("trk_fail"), s.get("episodes")
+	return "?" if af is None or not isinstance(n, int) else "%.2f" % stable_pct(af, n, 2)
 
 
 def _track_arm(name: str):
@@ -79,9 +96,11 @@ def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
 		v = [d.get(k) for d in have if d.get(k) is not None and d.get(k) == d.get(k)]
 		mean[k] = sum(v) / len(v) if v else None
 	mean["episodes"] = have[0].get("episodes", "–")
-	for k in ("track_fail_pct",):
+	for k in ("track_fail_pct", "trk_fail"):
 		if any(d.get(k) is None for d in have):
 			mean[k] = None   # one seed cache without the column: the mean is unknown, not partial
+	if any("med3" not in d for d in have):
+		del mean["med3"]   # one seed cache from before Σe3: '?' (unknown), never a partial mean
 	cells = _track_cells(mean)
 	cells[TRACK_FAILS_I] = "–" if mean["fails"] is None else f"{mean['fails']:.0f}"
 	return [f"{label} μn={len(have)}"] + cells
@@ -105,7 +124,7 @@ def _track_all_seeds(sfx: str, rivals: set) -> list:
 	seeds = set()
 	data = track_data()
 	if data.exists():
-		for p in data.glob(f"*__track_{sfx}_fig8_T*.json"):
+		for p in ry.glob(data, f"*__track_{sfx}_fig8_T*.yaml"):
 			k = p.name.split("__")[0]
 			m = re.match(r"^.*_s(\d+)$", k)
 			if k not in rivals and not _is_track_mlp(k) and m:
@@ -127,7 +146,7 @@ def _track_mlp_rows(o: TableOptions, sfx: str, t: float, seeds: list) -> list:
 def _track_wnn_arms(sfx: str, t: float, rivals: set) -> tuple:
 	"""label -> {seed: cache} for every WNN arm scored at this T, plus the labels in display order."""
 	data = track_data()
-	wnn = sorted(p for p in list(data.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(data.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
+	wnn = sorted(p for p in ry.glob(data, f"*__track_{sfx}_fig8_T{t:g}.yaml") + ry.glob(data, f"*__track_{sfx}_fig8_T{t:g}__clamp*.yaml")
 	             if p.name.split("__")[0] not in rivals and not _is_track_mlp(p.name.split("__")[0])) if data.exists() else []
 	arms = {}
 	for p in wnn:
@@ -142,18 +161,22 @@ def _one_row(k: str, sx: str, lab: str, t: float) -> list:
 	return [lab] + [cells[i] if i != TRACK_FAILS_I else cells[i].split("/")[0] for i in range(len(TRACK_COLS))]
 
 
+def _classical_row(k: str, sfx: str, lab: str, t: float) -> list:
+	"""CTRL-148: the pi re-score ('+ai-pi') under the plain label, else the no-integral cache + NO_ALTI."""
+	if _track_cache(k, f"{sfx}{ALTI}", t) is not None:
+		return _one_row(k, f"{sfx}{ALTI}", lab, t)
+	return _one_row(k, sfx, lab + NO_ALTI, t)
+
+
 def _track_rows(o: TableOptions, sfx: str, t: float, rivals: set) -> tuple:
 	"""The rows of one T (reference, WNN arms, rivals, [alt-integral] rival rows, MLP slot) and the seeds pooled."""
 	arms, order = _track_wnn_arms(sfx, t, rivals)
 	seeds = sorted({s for d in arms.values() for s in d}) or [1]
-	rows = [_one_row("mpcofB", sfx, TRACK_SHORT["mpcofB"], t)]
-	rows += [_one_row("mpcofB", f"{sfx}+ai-{ai}", f"B88 MPCOF tuned +{ai}", t) for ai in ("pole3", "pi")
-	         if _track_cache("mpcofB", f"{sfx}+ai-{ai}", t) is not None]
+	# CTRL-148 (Luiz 13/12 07:00): ONE row per classical controller, the pi re-score (the TWTM teacher's altitude law);
+	# the no-integral and +pole3 variants left the standard table.
+	rows = [_classical_row("mpcofB", sfx, TRACK_SHORT["mpcofB"], t)]
 	rows += [(_track_seed_row if o.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
-	rows += [_one_row(k, sfx, TRACK_SHORT.get(k, lab), t) for k, lab in TRACK_RIVALS]
-	for ai in ("pole3", "pi"):
-		rows += [_one_row(k, f"{sfx}+ai-{ai}", f"{TRACK_SHORT.get(k, lab)} +{ai}", t) for k, lab in TRACK_RIVALS
-		         if _track_cache(k, f"{sfx}+ai-{ai}", t) is not None]
+	rows += [_classical_row(k, sfx, TRACK_SHORT.get(k, lab), t) for k, lab in TRACK_RIVALS]
 	# CTRL-117: the rivals read on the unled G5 reference (track.py --track-att-ref now) — the err / steady a `now`
 	# arm is compared against (its position columns equal the led row's: only the metric reference moves).
 	rows += [_one_row(k, f"{sfx}+att-now", f"{TRACK_SHORT.get(k, lab)} att-now", t) for k, lab in TRACK_RIVALS
@@ -200,7 +223,9 @@ def _track_head(o: TableOptions, sfx: str, rivals: set, split: bool) -> str:
 	return (f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or sim diverged, "
 	      "out of 3500 episodes per seed; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if o.track_seeds
 	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)")
-	      + ("" if split else "; metres for RMSExy / MEDxy; --track-split for one table per T with all columns (RMSE3, max, err, steady)"))
+	      + ("" if split else "; metres for RMSExy / RMSExyz / MEDxy / MEDxyz (RMSExyz = the 3-D RMSE, RMSE3 of --track-split; MEDxyz = "
+	        "the mean 3-D distance, '?' = a cache scored before it); "
+	        "--track-split for one table per T with all columns (RMSE3, max, err, steady)"))
 
 
 def _split_tables(periods, per_t, sfx, report: Report) -> None:
@@ -236,7 +261,7 @@ def build_track(o: TableOptions) -> Report:
 	report.text(_track_head(o, sfx, rivals, split))
 	per_t = [_track_rows(o, sfx, t, rivals) for t in periods]
 	(_split_tables if split else _merged_tables)(periods, per_t, sfx, report)
-	for line in (TRACK_SUCC_NOTE, TRACK_LIT_NOTE, TRACK_OURS_NOTE, "",
+	for line in (ALTI_LEGEND, TRACK_SUCC_NOTE, TRACK_LIT_NOTE, TRACK_OURS_NOTE, TRK_STBL_NOTE + "; ? = cached before the column (track.py backfill)", "",
 		"LITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):"):
 		report.text(line)
 	for lab, v in TRACK_LITERATURE:
