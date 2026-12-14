@@ -172,8 +172,10 @@ def rf_summary(spec: ControllerSpec, widths: list[int]) -> str:
 	layout = feature_layout(spec)
 	sizes = "/".join(str(sum(1 for d in layout if d.family & f)) for f in BANK_FAMILIES)
 	budget = ", ".join(f"{int(math.floor(spec.rf_cross * w + 1e-9))}/{w}" for w in widths)
+	share = tuple(getattr(spec, "rf_twin_share", ()) or ())
+	twin = f", twin share T/R/P/Y = {'/'.join(f'{f:g}' for f in share)}" if share else ""   # CTRL-150
 	return (f"[rf] {spec.receptive_fields}: bank families T/R/P/Y = {sizes} features "
-	        f"(of {len(layout)}), cross budget {budget}")
+	        f"(of {len(layout)}), cross budget {budget}{twin}")
 
 
 def _rf_fields(spec: ControllerSpec) -> dict:
@@ -193,7 +195,24 @@ def _rf_fields(spec: ControllerSpec) -> dict:
 	else:
 		banks, fam, cross = _axis_banks(spec, mode), [int(d.family) for d in layout], float(spec.rf_cross)
 	masks = tuple(0 if d.name in drops else m for d, m in zip(layout, fam))
-	return dict(receptive_fields=mode, rf_cross=cross, rf_bank_masks=banks, rf_feature_masks=masks)
+	return dict(receptive_fields=mode, rf_cross=cross, rf_bank_masks=banks, rf_feature_masks=masks,
+	            **_twin_share_fields(spec, mode, layout))
+
+
+def _twin_share_fields(spec: ControllerSpec, mode: str, layout) -> dict:
+	"""CTRL-150 (--rf-twin-share): the per-bank share and which layout rows are outer twins; {} when off (the
+	RecurrentArchConfig defaults, so the projection call is the pre-ABI-96 one)."""
+	share = tuple(getattr(spec, "rf_twin_share", ()) or ())
+	if not share:
+		return {}
+	from .feature_layout import BANK_FAMILIES, TWIN_SOURCES
+	from .outer_twins import twin_name
+	twins = frozenset(twin_name(f) for f in TWIN_SOURCES)
+	flags = tuple(d.name in twins for d in layout)
+	if mode == "off" or not any(flags) or len(share) != len(BANK_FAMILIES):
+		raise ValueError(f"rf_twin_share={share} needs receptive_fields=axis, outer-twin rows in the layout and one "
+		                 f"share per axis bank (receptive_fields={mode}, {sum(flags)} twin rows)")
+	return dict(rf_twin_share=tuple(float(f) for f in share), rf_twin_features=flags)
 
 
 def _axis_banks(spec: ControllerSpec, mode: str) -> tuple:

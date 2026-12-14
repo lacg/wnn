@@ -1063,7 +1063,12 @@ mod metal_controller;
 ///   MEDxyz = Σ‖e‖ / n_W rides beside MEDxy (success-conditioned, wnn/control/tracking.py summarize_sink). The waypoint
 ///   mission record moves one float right with it (it follows the sink); the module exports TRACK_SINK (= 8) so the
 ///   Python readers size the sink from the wheel (wnn.control._accel asserts tracking.SINK == TRACK_SINK).
-pub const ABI_VERSION: u32 = 94;
+/// ABI 96 (13/12/2026, CTRL-150 A2 "twin share"; 95 is reserved for CTRL-147 r2long, 97 for the stiffer-teacher arm;
+///   default = ABI 94 bit-identical, receptive_fields.rs tests + every cargo parity sweep): arch_project_receptive_fields
+///   takes twin_features= (per feature, true = an outer-twin row) and twin_share= (per bank F_b) — the twin rows are open
+///   to the first ceil(F_b x levels) output neurons of bank b only (`--rf-twin-share`, docs/ctrl150_twin_share_prereg.md). Host-side GA
+///   operator: no kernel, scorer or trainer change.
+pub const ABI_VERSION: u32 = 96;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1474,8 +1479,13 @@ fn arch_output_segment_map(old_n: usize, new_n: usize, segments: usize) -> PyRes
 
 /// CTRL-45 axis receptive fields over a flat output-suffix list (`offsets`, len =
 /// neurons + 1): returns (projected flat suffixes, changed neuron indices). Neuron n
-/// belongs to bank n / levels; see receptive_fields.rs.
+/// belongs to bank n / levels; see receptive_fields.rs. CTRL-150 (ABI 96): `twin_features`
+/// (per feature, true = an outer-twin row) + `twin_share` (per bank, F_b) open the twin rows
+/// to the first ceil(F_b x levels) neurons of bank b only; the defaults (both empty) are the
+/// ABI-94 projection draw for draw.
 #[pyfunction]
+#[pyo3(signature = (sampled, offsets, space, frame_bits, bpf, levels, bank_family, feature_family, max_cross,
+	seed, generation, genome, layer, twin_features=Vec::new(), twin_share=Vec::new()))]
 #[allow(clippy::too_many_arguments)]
 fn arch_project_receptive_fields(
 	sampled: Vec<i64>,
@@ -1491,6 +1501,8 @@ fn arch_project_receptive_fields(
 	generation: u64,
 	genome: u64,
 	layer: u64,
+	twin_features: Vec<bool>,
+	twin_share: Vec<f64>,
 ) -> PyResult<(Vec<i64>, Vec<u32>)>
 {
 	let mut s = sampled;
@@ -1502,6 +1514,7 @@ fn arch_project_receptive_fields(
 		bank_family: &bank_family,
 		feature_family: &feature_family,
 		max_cross,
+		twin: receptive_fields::TwinShare { feature: &twin_features, share: &twin_share },
 	};
 	let draw = receptive_fields::RfDraw { seed, generation, genome, layer };
 	let changed = receptive_fields::project_receptive_fields(&mut s, &offsets, &layout, draw)

@@ -562,6 +562,7 @@ fn draw_maps(n: usize, nfb: usize, width: usize, rf: Option<(&Layout, usize, usi
 			bank_family: &[8, 1, 2, 4],
 			feature_family: &l.fam,
 			max_cross: (0.2 * width as f64 + 1e-9).floor() as usize,
+			twin: crate::receptive_fields::TwinShare::OFF,
 		};
 		let draw = crate::receptive_fields::RfDraw { seed: seed ^ 0x4F, generation: 0, genome: 0, layer: 0 };
 		crate::receptive_fields::project_receptive_fields(&mut flat, &offsets, &layout, draw).expect("rf projection");

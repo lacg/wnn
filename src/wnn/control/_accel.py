@@ -326,7 +326,10 @@ import os
 # ABI 94 (12/12/2026, MEDxyz; rows and the first 7 sink floats = ABI 93 bit-identical, med3_pins CPU + Metal): the
 # per-episode track_out sink widens 7 -> 8 floats (Σ‖e‖ over the window appended; tracking.summarize_sink -> med3), the
 # mission record follows it; the module exports TRACK_SINK, asserted == wnn.control.tracking.SINK below.
-EXPECTED_ABI = 94
+# ABI 96 (13/12/2026, CTRL-150 A2 "twin share"; default = ABI 94 bit-identical — 95 is CTRL-147 r2long's, 97 the
+# stiffer-teacher arm's): arch_project_receptive_fields(twin_features=, twin_share=) — the outer-twin rows open to the
+# first ceil(F_b x n_bank) output neurons of bank b only (--rf-twin-share; recurrent_genome passes them only when on).
+EXPECTED_ABI = 96
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
