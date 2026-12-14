@@ -6,10 +6,25 @@ r20419-23 from logs/ids/ids95_baselines (scripts/ids95_seed_baselines.py, VAL-ca
 raw rows (= the IDS-95 hosts' feature list, decision D10) and the same-input 64b cut-E thermometer rows.
 Usage: python3 scripts/ids95_tick_table.py
 """
-import json
 import sqlite3
 import statistics as st
+import os
+import sys
 from pathlib import Path
+
+
+def _bootstrap() -> None:
+	"""WNN-12: wnn.io needs libyaml + the wnn package; the tick runs this with the system python3 -> re-run under the wnn
+	venv, with this checkout's src first on sys.path (same as scripts/ctrl_seed_table.py)."""
+	sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+	try:
+		import yaml  # noqa: F401
+	except ImportError:
+		venv = "/Users/lacg/wnn/wnn/bin/python"
+		os.execv(venv, [venv, *sys.argv])
+
+
+_bootstrap()
 from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
