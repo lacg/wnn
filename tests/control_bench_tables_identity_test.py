@@ -55,11 +55,13 @@ POST_PROMOTION = {("--experiment", "all-in", "--wide")}
 
 
 def _old_tree(td: Path) -> Path:
-	"""The BASE scripts in a scratch tree (the tick cd's to its own parent and runs scripts/ctrl_seed_table.py)."""
+	"""The BASE table script in a scratch tree (the tick cd's to its own parent and runs scripts/ctrl_seed_table.py).
+	The tick WRAPPER is HEAD's on both sides: which arms the tick shows is policy that follows Luiz's rulings (13/12 22:10:
+	TWTMD/TWTMI/TWTMH out); this test pins the TABLE implementation (BASE script vs the package), not the arm list."""
 	(td / "scripts").mkdir()
-	for name in ("ctrl_seed_table.py", "ctrl_tick_table.sh"):
-		blob = subprocess.run(["git", "-C", str(ROOT), "show", f"{BASE}:scripts/{name}"], capture_output=True, check=True).stdout
-		(td / "scripts" / name).write_bytes(blob)
+	blob = subprocess.run(["git", "-C", str(ROOT), "show", f"{BASE}:scripts/ctrl_seed_table.py"], capture_output=True, check=True).stdout
+	(td / "scripts" / "ctrl_seed_table.py").write_bytes(blob)
+	(td / "scripts" / "ctrl_tick_table.sh").write_bytes((ROOT / "scripts" / "ctrl_tick_table.sh").read_bytes())
 	return td
 
 
