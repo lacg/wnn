@@ -1353,9 +1353,12 @@ def _training_cascade_samples(spec, episode_config, cal: "ThresholdCalibration",
 	"""Per-feature samples from the Rust training-cascade sampler, pooled over the
 	calibration segments (one segment = the ABI-44 call exactly)."""
 	from wnn.control import _accel as ra
+	# CTRL-147 (ruling D2): regime "self" — the untrained student flies the same training draws itself
+	# (teacher-free: the Rust sampler runs under TEACHER_NONE). Every other regime: the teacher cascade.
+	sampler = ra.sample_self_flown_features if cal.regime == "self" else ra.sample_calibration_features
 	pooled = None
 	for ec_s, n, seed_s in _calibration_segments(episode_config, cal, seed):
-		part = ra.sample_calibration_features(
+		part = sampler(
 			_feature_controller(spec), reference_packed_config(ec_s), int(n), int(seed_s))
 		pooled = [list(c) for c in part] if pooled is None else [p + list(c) for p, c in zip(pooled, part)]
 	return pooled

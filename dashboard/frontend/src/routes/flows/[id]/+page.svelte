@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dumpYaml, readYaml, YAML_HEADERS } from '$lib/yamlApi'
 	import { onDestroy } from 'svelte'
 	import { page } from '$app/stores'
 	import type { Flow, Experiment, Checkpoint, TestSummary, CombinedTestSummary } from '$lib/types'
@@ -69,9 +70,9 @@
 				fetch(`/api/flows/${idAtStart}/experiments`),
 				fetch(`/api/flows/${idAtStart}/test-summaries`)
 			])
-			const flowData = flowRes.ok ? await flowRes.json() : null
-			const expsData = expsRes.ok ? await expsRes.json() : null
-			const testsData = testsRes.ok ? await testsRes.json() : null
+			const flowData = flowRes.ok ? await readYaml(flowRes) : null
+			const expsData = expsRes.ok ? await readYaml(expsRes) : null
+			const testsData = testsRes.ok ? await readYaml(testsRes) : null
 			if (isStale()) return
 			if (flowData) flow = flowData
 			if (expsRes.ok) experiments = Array.isArray(expsData) ? expsData : []
@@ -221,12 +222,12 @@
 
 			if (!flowRes.ok) throw new Error('Flow not found')
 
-			const flowData = await flowRes.json()
+			const flowData = await readYaml(flowRes)
 			// Ensure experiments is always an array (defensive against API returning {})
-			const expsData = await expsRes.json()
-			const checkpointsData = checkpointsRes.ok ? await checkpointsRes.json() : []
-			const testsData = testsRes.ok ? await testsRes.json() : []
-			const combinedData = combinedRes.ok ? await combinedRes.json() : []
+			const expsData = await readYaml(expsRes)
+			const checkpointsData = checkpointsRes.ok ? await readYaml(checkpointsRes) : []
+			const testsData = testsRes.ok ? await readYaml(testsRes) : []
+			const combinedData = combinedRes.ok ? await readYaml(combinedRes) : []
 
 			// A newer load/refresh superseded this one — drop the stale response
 			if (isStale()) return
@@ -349,8 +350,8 @@
 
 			const res = await fetch(`/api/flows/${flowId}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ config: updatedConfig })
+				headers: YAML_HEADERS,
+				body: dumpYaml({ config: updatedConfig })
 			})
 
 			if (!res.ok) throw new Error('Failed to save')
@@ -407,7 +408,7 @@
 			const res = await fetch(`/api/experiments/${exp.id}`, { method: 'DELETE' })
 			if (!res.ok)
 			{
-				const data = await res.json()
+				const data = await readYaml(res)
 				throw new Error(data.error || 'Failed to delete experiment')
 			}
 			await loadFlow()
@@ -438,18 +439,18 @@
 		{
 			const res = await fetch(`/api/flows/${flowId}/experiments/reorder`, {
 				method: 'PUT',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ experiment_ids: experimentIds })
+				headers: YAML_HEADERS,
+				body: dumpYaml({ experiment_ids: experimentIds })
 			})
 
 			if (!res.ok)
 			{
-				const data = await res.json()
+				const data = await readYaml(res)
 				throw new Error(data.error || 'Failed to reorder')
 			}
 
 			// Update from response
-			const updated = await res.json()
+			const updated = await readYaml(res)
 			experiments = Array.isArray(updated) ? updated : []
 		}
 		catch (e)
@@ -484,8 +485,8 @@
 			// Call the new dedicated endpoint to add experiment to the experiments table
 			const res = await fetch(`/api/flows/${flowId}/experiments`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				headers: YAML_HEADERS,
+				body: dumpYaml({
 					experiment: {
 						name: newPhase.name || `Experiment ${experiments.length + 1}`,
 						// Lamarckian → send the chosen genesis_mode string; the worker maps
@@ -502,7 +503,7 @@
 
 			if (!res.ok)
 			{
-				const data = await res.json()
+				const data = await readYaml(res)
 				throw new Error(data.error || 'Failed to add experiment')
 			}
 
@@ -540,8 +541,8 @@
 		{
 			const response = await fetch(`/api/experiments/${expId}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ max_iterations: iterations })
+				headers: YAML_HEADERS,
+				body: dumpYaml({ max_iterations: iterations })
 			})
 
 			if (!response.ok) throw new Error('Failed to update iterations')
@@ -565,8 +566,8 @@
 		{
 			const response = await fetch(`/api/flows/${flow.id}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ name: editedName.trim() })
+				headers: YAML_HEADERS,
+				body: dumpYaml({ name: editedName.trim() })
 			})
 
 			if (!response.ok) throw new Error('Failed to rename flow')
@@ -637,8 +638,8 @@
 			const newName = `${currentFlow.name} (copy)`
 			const response = await fetch('/api/flows', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				headers: YAML_HEADERS,
+				body: dumpYaml({
 					name: newName,
 					description: currentFlow.description,
 					config: currentFlow.config,  // Just params, no experiments
@@ -648,7 +649,7 @@
 
 			if (!response.ok) throw new Error('Failed to duplicate flow')
 
-			const newFlow = await response.json()
+			const newFlow = await readYaml(response)
 			// Navigate to the new flow
 			window.location.href = `/flows/${newFlow.id}`
 		}
@@ -679,7 +680,7 @@
 
 			if (!response.ok)
 			{
-				const data = await response.json()
+				const data = await readYaml(response)
 				throw new Error(data.error || 'Failed to delete flow')
 			}
 
@@ -713,8 +714,8 @@
 
 			const response = await fetch(`/api/flows/${flow.id}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ config: updatedConfig })
+				headers: YAML_HEADERS,
+				body: dumpYaml({ config: updatedConfig })
 			})
 
 			if (!response.ok) throw new Error('Failed to update fitness calculator')
@@ -747,8 +748,8 @@
 
 			const response = await fetch(`/api/flows/${flow.id}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ config: updatedConfig })
+				headers: YAML_HEADERS,
+				body: dumpYaml({ config: updatedConfig })
 			})
 
 			if (!response.ok) throw new Error('Failed to update weight')
@@ -772,8 +773,8 @@
 		{
 			const response = await fetch(`/api/flows/${flow.id}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ status: 'queued' })
+				headers: YAML_HEADERS,
+				body: dumpYaml({ status: 'queued' })
 			})
 			if (response.ok)
 			{
@@ -811,7 +812,7 @@
 			}
 			else
 			{
-				const data = await response.json()
+				const data = await readYaml(response)
 				actionError = data.error || 'Failed to stop flow'
 			}
 		}
@@ -838,7 +839,7 @@
 		{
 			const response = await fetch(`/api/flows/${flow.id}/pause`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				headers: YAML_HEADERS,
 				body: '{}'
 			})
 			if (response.ok)
@@ -847,7 +848,7 @@
 			}
 			else
 			{
-				const data = await response.json()
+				const data = await readYaml(response)
 				actionError = data.error || 'Failed to pause flow'
 			}
 		}
@@ -871,7 +872,7 @@
 		{
 			const response = await fetch(`/api/flows/${flow.id}/resume`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				headers: YAML_HEADERS,
 				body: '{}'
 			})
 			if (response.ok)
@@ -880,7 +881,7 @@
 			}
 			else
 			{
-				const data = await response.json()
+				const data = await readYaml(response)
 				actionError = data.error || 'Failed to resume flow'
 			}
 		}
@@ -907,8 +908,8 @@
 		{
 			const response = await fetch(`/api/flows/${flow.id}/restart`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ from_beginning: fromBeginning })
+				headers: YAML_HEADERS,
+				body: dumpYaml({ from_beginning: fromBeginning })
 			})
 			if (response.ok)
 			{
@@ -916,7 +917,7 @@
 			}
 			else
 			{
-				const data = await response.json()
+				const data = await readYaml(response)
 				actionError = data.error || 'Failed to restart flow'
 			}
 		}
@@ -944,8 +945,8 @@
 		{
 			const response = await fetch(`/api/flows/${flow.id}/restart`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ from_beginning: true, start_from_experiment: index })
+				headers: YAML_HEADERS,
+				body: dumpYaml({ from_beginning: true, start_from_experiment: index })
 			})
 			if (response.ok)
 			{
@@ -953,7 +954,7 @@
 			}
 			else
 			{
-				const data = await response.json()
+				const data = await readYaml(response)
 				actionError = data.error || 'Failed to restart flow'
 			}
 		}

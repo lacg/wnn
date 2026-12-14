@@ -28,7 +28,6 @@ fitness weights, and `fitness_aggregation` differ.
 Per CLAUDE.md Rule 2: dashboard POST /api/flows with experiments, never SQL.
 """
 
-import json
 import sqlite3
 import sys
 import time
@@ -36,6 +35,8 @@ from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -82,7 +83,7 @@ def main() -> int:
 		row = con.execute("SELECT config_json FROM flows WHERE id=?", (tpl,)).fetchone()
 		if not row:
 			print(f"ERROR: template flow {tpl} for {tag} not found"); return 1
-		base = dict(json.loads(row[0])["params"])
+		base = dict(ry.loads(row[0])["params"])
 		if base.get("patience") != 5 or base.get("ga_generations") != 250:
 			print(f"ERROR: {tag} template has patience={base.get('patience')} "
 			      f"gens={base.get('ga_generations')}, expected 5/250"); return 1
@@ -133,23 +134,23 @@ def main() -> int:
 					"config": {"template": "ids-binary-2-phase", "params": p},
 					"experiments": EXPERIMENTS,
 				}
-				r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+				r = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 				if r.status_code not in (200, 201):
 					print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}"); return 2
-				created.append((r.json()["id"], name))
+				created.append((DashboardYaml.decode(r.content)["id"], name))
 				print(f"  + id={created[-1][0]}  {name}")
 				time.sleep(0.25)
 
 	print(f"\nflipping {len(created)} pending -> queued...")
 	for fid, _ in created:
-		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 		time.sleep(0.15)
 
 	con = ro(); bad = 0
 	for fid, name in created:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		cfg = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])
+		cfg = ry.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])
 		q = cfg["params"]
 		ok = (ne == 2 and st in ("queued", "running") and q.get("patience") == 5
 		      and q.get("ga_generations") == 250 and q.get("fitness_aggregation") == "zscore")

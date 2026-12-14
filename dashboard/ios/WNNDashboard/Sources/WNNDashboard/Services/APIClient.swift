@@ -5,8 +5,6 @@ import Foundation
 @MainActor
 public final class APIClient {
     private let connectionManager: ConnectionManager
-    private let decoder = JSONDecoder()
-    private let encoder = JSONEncoder()
 
     public init(connectionManager: ConnectionManager) {
         self.connectionManager = connectionManager
@@ -18,29 +16,35 @@ public final class APIClient {
         guard let base = baseURL else { throw APIError.notConnected }
         var request = URLRequest(url: base.appendingPathComponent(path))
         request.httpMethod = method
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let body = body { request.httpBody = try encoder.encode(body) }
+        request.setValue(YAMLCodec.contentType, forHTTPHeaderField: "Accept")
+        if let body = body {
+            request.setValue(YAMLCodec.contentType, forHTTPHeaderField: "Content-Type")
+            request.httpBody = try YAMLCodec.encode(body)
+        }
 
         let (data, response) = try await TrustingURLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         guard (200...299).contains(http.statusCode) else {
-            if let err = try? decoder.decode(ErrorResponse.self, from: data) { throw APIError.serverError(http.statusCode, err.error) }
+            if let err = try? YAMLCodec.decode(ErrorResponse.self, from: data) { throw APIError.serverError(http.statusCode, err.error) }
             throw APIError.httpError(http.statusCode)
         }
-        return try decoder.decode(T.self, from: data)
+        return try YAMLCodec.decode(T.self, from: data)
     }
 
     private func requestVoid(path: String, method: String = "POST", body: (any Encodable)? = nil) async throws {
         guard let base = baseURL else { throw APIError.notConnected }
         var request = URLRequest(url: base.appendingPathComponent(path))
         request.httpMethod = method
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let body = body { request.httpBody = try encoder.encode(body) }
+        request.setValue(YAMLCodec.contentType, forHTTPHeaderField: "Accept")
+        if let body = body {
+            request.setValue(YAMLCodec.contentType, forHTTPHeaderField: "Content-Type")
+            request.httpBody = try YAMLCodec.encode(body)
+        }
 
         let (data, response) = try await TrustingURLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         guard (200...299).contains(http.statusCode) else {
-            if let err = try? decoder.decode(ErrorResponse.self, from: data) { throw APIError.serverError(http.statusCode, err.error) }
+            if let err = try? YAMLCodec.decode(ErrorResponse.self, from: data) { throw APIError.serverError(http.statusCode, err.error) }
             throw APIError.httpError(http.statusCode)
         }
     }

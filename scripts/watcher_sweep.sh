@@ -8,6 +8,7 @@
 
 set -e
 DB="/Users/lacg/wnn/db/wnn.db"
+YSQL="python3 -m wnn.dashboard_api.yaml_sql"  # WNN-13: config_json etc. are YAML; sqlite3 json_extract/json_set cannot read them
 LOG="/Users/lacg/wnn/logs/watcher_sweep.log"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') | $1" | tee -a "$LOG"; }
@@ -17,7 +18,7 @@ log "Sleeping 4 hours..."
 sleep 14400
 
 while true; do
-	remaining=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'SWEEP-ciciot%' AND status IN ('queued', 'running')")
+	remaining=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'SWEEP-ciciot%' AND status IN ('queued', 'running')")
 	log "SWEEP remaining: $remaining"
 
 	if [ "$remaining" -eq 0 ]; then
@@ -26,7 +27,7 @@ while true; do
 	elif [ "$remaining" -le 2 ]; then
 		log "Last $remaining flow(s) running — switching to 3min polling"
 		while true; do
-			last=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'SWEEP-ciciot%' AND status IN ('queued', 'running')")
+			last=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'SWEEP-ciciot%' AND status IN ('queued', 'running')")
 			if [ "$last" -eq 0 ]; then
 				log "All done!"
 				break 2
@@ -40,9 +41,9 @@ done
 # === Analyze results ===
 log "=== Analyzing thermometer SWEEP results ==="
 
-sqlite3 -header "$DB" "
+$YSQL -header "$DB" "
 SELECT
-  json_extract(f.config_json, '\$.params.ids_n_bits') as therm_bits,
+  yaml_extract(f.config_json, '\$.params.ids_n_bits') as therm_bits,
   COUNT(DISTINCT f.id) as runs,
   ROUND(AVG(vs.f1_macro) * 100, 2) as avg_f1,
   ROUND(AVG(vs.fpr) * 100, 2) as avg_fpr,
@@ -60,8 +61,8 @@ ORDER BY avg_fpr ASC
 " | tee -a "$LOG"
 
 # Pick winner: best avg FPR with F1 > 80%
-win_bits=$(sqlite3 "$DB" "
-SELECT json_extract(f.config_json, '\$.params.ids_n_bits') as therm_bits
+win_bits=$($YSQL "$DB" "
+SELECT yaml_extract(f.config_json, '\$.params.ids_n_bits') as therm_bits
 FROM test_summaries vs
 JOIN experiments e ON vs.experiment_id = e.id
 JOIN flows f ON e.flow_id = f.id
@@ -80,34 +81,34 @@ log "Winner: thermometer bits = $win_bits"
 # === Update PUB50 flows ===
 log "=== Updating PUB50 flows ==="
 
-sqlite3 "$DB" "
-UPDATE flows SET config_json = json_set(config_json,
+$YSQL "$DB" "
+UPDATE flows SET config_json = yaml_set(config_json,
   '\$.params.ids_n_bits', CAST($win_bits AS INTEGER)
 )
 WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending';
 "
-updated=$(sqlite3 "$DB" "SELECT changes()")
+updated=$($YSQL "$DB" "SELECT changes()")
 log "Updated $updated PUB50 flows to ids_n_bits=$win_bits"
 
 # Verify full config
-sqlite3 "$DB" "
+$YSQL "$DB" "
 SELECT
-  json_extract(config_json, '\$.params.ids_n_bits') as therm,
-  json_extract(config_json, '\$.params.max_bits') as max_bits,
-  json_extract(config_json, '\$.params.ids_split') as split,
-  json_extract(config_json, '\$.params.ids_feature_selection') as features,
-  json_extract(config_json, '\$.params.fitness_weight_ce') || '/' ||
-  json_extract(config_json, '\$.params.fitness_weight_f1') || '/' ||
-  json_extract(config_json, '\$.params.fitness_weight_fpr') || '/' ||
-  json_extract(config_json, '\$.params.fitness_weight_acc') as weights,
+  yaml_extract(config_json, '\$.params.ids_n_bits') as therm,
+  yaml_extract(config_json, '\$.params.max_bits') as max_bits,
+  yaml_extract(config_json, '\$.params.ids_split') as split,
+  yaml_extract(config_json, '\$.params.ids_feature_selection') as features,
+  yaml_extract(config_json, '\$.params.fitness_weight_ce') || '/' ||
+  yaml_extract(config_json, '\$.params.fitness_weight_f1') || '/' ||
+  yaml_extract(config_json, '\$.params.fitness_weight_fpr') || '/' ||
+  yaml_extract(config_json, '\$.params.fitness_weight_acc') as weights,
   COUNT(*) as cnt
 FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending'
 GROUP BY therm, max_bits, split, features, weights
 " | tee -a "$LOG"
 
 # Queue PUB50
-sqlite3 "$DB" "UPDATE flows SET status = 'queued' WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending';"
-queued=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'queued'")
+$YSQL "$DB" "UPDATE flows SET status = 'queued' WHERE name LIKE 'PUB50-ciciot%' AND status = 'pending';"
+queued=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'PUB50-ciciot%' AND status = 'queued'")
 log "Queued $queued PUB50 flows"
 
 log "=== Thermometer SWEEP Watcher complete ==="

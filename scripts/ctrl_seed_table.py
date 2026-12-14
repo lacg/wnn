@@ -24,26 +24,45 @@ EXPERIMENT SOURCE (Luiz 28/11 evening: ONE experiment, ONE table) — THE standa
                                                          (wnn.control_bench.scoring.track caches), one table per T + literature
 The standard horizon is 10 s (Molchanov 2019, Crazyflie, 10 s hover; the literature spans 5-50 s: Zhang 2022 5 s,
 L1Quad 2023 5 s, RAPTOR 2025 50 s). Any other horizon prints as "all-in + <H> s".
-Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.json, written by
+Per-seed WNN rows then come from the all-in scores (logs/controller/ctrl83/data/<k>__all__<H>s.yaml, written by
 wnn.control_bench.scoring.allin), NOT the runs.log TEST END lines; cells / min still come from runs.log. Rows: the MPCOF
 eq-info reference on top, the WNN arms (default l2bnmp (base), l2bnmi, l2bnmpi, l2bnm, l2bnmr, l2bnmri; legacy l2b only with --legacy-l2b; --arm
 overrides), then the rivals as single rows (est-fed MPCOF, PID, LQI) and the MLP slot. A finished run whose all-in
 score is not cached yet prints "p" (run python -m wnn.control_bench.scoring.allin after-end <tag>).
 
-TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = TRUE keys of the published winner (experiments/h743_keys.json, a
+TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = TRUE keys of the published winner (experiments/h743_keys.yaml, a
 missing finished winner is counted once via scripts/count_true_keys.py) and `min (tb)` = START→END wall minutes from
 runs.log. They help decide between arms that TIE on the main metrics; they never outvote stable/err/steady/pos/fails.
 """
 import argparse
-import json
 import math
+import os
 import re
 import statistics
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
-RUNS_LOG = Path("/Users/lacg/wnn/logs/controller/ctrl48/runs.log")
+VENV_PY = Path("/Users/lacg/wnn/wnn/bin/python")
+
+
+def _bootstrap() -> None:
+	"""WNN-12: the caches are YAML (wnn.io, libyaml). The tick runs this with the system python3, which has neither:
+	re-run under the wnn venv, with this checkout's src first on sys.path."""
+	sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+	try:
+		import yaml  # noqa: F401
+	except ImportError:
+		os.execv(str(VENV_PY), [str(VENV_PY), *sys.argv])
+
+
+_bootstrap()
+from wnn.io import research_yaml as ry  # noqa: E402
+
+# WNN_REPO_ROOT (WNN-12): point the table at a scratch copy of the repo + logs; unset = the live tree.
+REPO = Path(os.environ.get("WNN_REPO_ROOT", "/Users/lacg/wnn"))
+RUNS_LOG = REPO / "logs/controller/ctrl48/runs.log"
 UNITS_EPS = 3500
 END_RE = re.compile(r"END (\S+) rc=0 .*?stable=[\d.]+±.*?err=([\d.]+).*?steady=([\d.]+).*? pos=([\d.]+).*stable_fail=(\d+)")
 # CTRL-121: a headline re-picked from a flown run's checkpoints (phased_ga --recalc-headline --save-winner) ends with
@@ -53,9 +72,7 @@ RECALC_END_RE = re.compile(r"RECALC-END (\S+) rc=0: .*?report\(\d+ units\): stab
 	r".*? pos=([\d.]+).*?fails=(\d+)/")
 START_RE = re.compile(r"START (\S+) ")
 TS_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) ")
-REPO = Path("/Users/lacg/wnn")
-KEYS_CACHE = REPO / "experiments/h743_keys.json"
-VENV_PY = REPO / "wnn/bin/python"
+KEYS_CACHE = REPO / "experiments/h743_keys.yaml"
 METRICS = ("stable", "err", "steady", "pos", "fails")
 TIEBREAK = ("cells", "min")
 UNIT = {"stable": "%", "err": "°", "steady": "°", "pos": "m", "fails": f"/{UNITS_EPS}", "cells": "M (tb)", "min": "(tb)"}
@@ -85,7 +102,9 @@ TRACK_RIVALS = (("mpcofA", "row A: MPCOF est-fed"), ("pid", "PID (derived-outer 
 # Luiz 11/12/2026 (bar frozen ~16:20 EST, CTRL-114): + OURS trk-stbl % per T = 100 − the episodes that diverged OR whose
 # whole-episode mean err° > bar(T) = 5° + the perfect tracker's led-reference cost (track.py TRK_BAR_DEG), floored; ADDED
 # before err °; '?' = a cache scored before it (track.py backfill). Never mixed with the hold's 5° stable %.
-TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "max m", "trk-stbl %", "err °", "steady °", "fails", "track-fail %")
+# Luiz 12/12/2026 (ABI 94): + MEDxyz m (mean 3-D distance, success-conditioned like MEDxy) BESIDE MEDxy; '?' = a cache
+# scored before the sink carried Σe3 (never back-filled from other floats).
+TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "MEDxyz m", "max m", "trk-stbl %", "err °", "steady °", "fails", "track-fail %")
 TRK_STBL_NOTE = ("trk-stbl % = not diverged and mean err ≤ 5° + perfect-tracker cost: 5.25 / 8.63 / 17.14° at T = 15 / 5.5 / "
 	"3.5 s (frozen 11/12, CTRL-114); the all-in hold stable % uses 5°")
 TRACK_FAILS_I = TRACK_COLS.index("fails")
@@ -114,7 +133,7 @@ LIT_NOTE = ("LITERATURE (SimpleFlight / Eschmann 2024 conventions): track-fail %
 	"every row; '?' = a cache scored before the column (CTRL-114 re-score).")
 # The CTRL-114 re-score writes the literature columns to a SEPARATE cache dir (allin.py ALLIN_DATA) and never touches the
 # standard caches; load_experiment overlays them only where every existing column matches exactly.
-LIT_DATA = Path(__import__("os").environ.get("CTRL114_LIT_DATA", "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data"))
+LIT_DATA = Path(os.environ.get("CTRL114_LIT_DATA", "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data"))
 LIT_FIELDS = ("track_fail", "n_succ", "tilt", "tilt_succ", "pos_succ", "err_roll", "err_pitch")
 CORE_FIELDS = ("stable", "err", "steady", "pos", "fails", "episodes")
 
@@ -157,8 +176,8 @@ DEFAULT_ARMS = (("l2bnmp (base)", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"), ("l2bnmi"
 	("l2bnmr", r"_a7[03]_.*_gt_l2bnmr_full_s{s}$"), ("l2bnmri", r"_a73_.*_gt_l2bnmri_full_s{s}$"),
 	("l2bnmiz (DR)", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"), ("l2bnmpiz (DR+priv)", r"_a73_.*_gt_l2bnmpiz_full_s{s}$"))
 # CTRL-100 (docs/ctrl100_mocap_retrain_prereg.md): the MOCAP read (--pos-sensor mocap). Each candidate twice, paired by
-# seed: retrained AND scored under the lab-mocap sensor (cache <k>__all+pos-mocap-<hash>__<H>s.json), then the same
-# arm's perfect-sensing run from the standard all-in cache (<k>__all__<H>s.json). Rivals / row B: the mocap cache only.
+# seed: retrained AND scored under the lab-mocap sensor (cache <k>__all+pos-mocap-<hash>__<H>s.yaml), then the same
+# arm's perfect-sensing run from the standard all-in cache (<k>__all__<H>s.yaml). Rivals / row B: the mocap cache only.
 POS_ARMS = (("l2bnmp mocap", r"_a75_.*_gt_l2bnmp_mocap_full_s{s}$"), ("l2bnmp perfect", r"_a7[34]_.*_gt_l2bnmp_full_s{s}$"),
 	("l2bnmiz mocap", r"_a75_.*_gt_l2bnmiz_mocap_full_s{s}$"), ("l2bnmiz perfect", r"_a7[34]_.*_gt_l2bnmiz_full_s{s}$"),
 	# CTRL-116 / CTRL-121: the tracking base TRPL2H5 (ABI 84) and its T=3.5-aware re-pick TRPL2H5V (ABI 85, RECALC-END),
@@ -246,7 +265,7 @@ def count_missing(tags, cache: dict) -> None:
 
 def load_cells(tags) -> dict:
 	"""{tag: TRUE keys} for the published winners of the given finished runs."""
-	read = lambda: json.loads(KEYS_CACHE.read_text()) if KEYS_CACHE.exists() else {}  # noqa: E731
+	read = lambda: ry.load_or(KEYS_CACHE, {})  # noqa: E731
 	cache = read()
 	if any(t not in cache for t in tags):
 		count_missing(tags, cache)
@@ -262,16 +281,16 @@ def experiment_label(name: str, horizon: float, pos: str = None) -> str:
 
 def load_experiment(name: str, horizon: float, pos: str = None):
 	"""({run tag: summary}, {controller id: summary}) of the cached experiment scores at this horizon. pos (CTRL-100) =
-	the 'all-in + pos sensor <pos>' caches (<k>__<cell>+pos-<pos>-<hash>__<H>s.json, stress_cells.pos_sensor_tag)."""
+	the 'all-in + pos sensor <pos>' caches (<k>__<cell>+pos-<pos>-<hash>__<H>s.yaml, stress_cells.pos_sensor_tag)."""
 	cell = EXPERIMENTS[name]["cell"]
 	by_tag, by_k = {}, {}
-	glob = "*__%s+pos-%s-*__%gs.json" % (cell, pos, horizon) if pos else "*__%s__%gs.json" % (cell, horizon)
-	paths = sorted(ALLIN_DATA.glob(glob))
+	glob = "*__%s+pos-%s-*__%gs.yaml" % (cell, pos, horizon) if pos else "*__%s__%gs.yaml" % (cell, horizon)
+	paths = ry.glob(ALLIN_DATA, glob)
 	hashes = {p.name.split("__")[1] for p in paths}
 	if len(hashes) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' sensor caches %s (an edited preset?) — keep one" % (len(hashes), pos, sorted(hashes)))
 	for p in paths:
-		d = lit_overlay(json.loads(p.read_text()), LIT_DATA / p.name)
+		d = lit_overlay(ry.load(p), LIT_DATA / p.name)
 		by_k[d["controller"]] = d
 		if d.get("tag"):
 			by_tag[d["tag"]] = d
@@ -281,9 +300,9 @@ def load_experiment(name: str, horizon: float, pos: str = None):
 def lit_overlay(d: dict, p: Path) -> dict:
 	"""CTRL-114: merge the literature columns of the re-scored cache p into d — only when every existing column of d is
 	reproduced exactly (the re-score's own identity gate, re-checked here); a mismatch is printed and ignored."""
-	if not p.exists() or all(d.get(k) is not None for k in ("n_succ", "tilt_succ", "pos_succ")):
+	if not ry.exists(p) or all(d.get(k) is not None for k in ("n_succ", "tilt_succ", "pos_succ")):
 		return d
-	r = json.loads(p.read_text())
+	r = ry.load(p)
 	bad = [k for k in CORE_FIELDS if k in d and r.get(k) != d[k]]
 	if bad:
 		print("!! ctrl_seed_table: %s does not reproduce %s (%s) — literature columns NOT merged" % (p, d["controller"], bad))
@@ -526,15 +545,15 @@ def single_row(label, d, ncols):
 	"""One controller scored once on the experiment (reference / rival): plain values, fails with its denominator."""
 	if d is None:
 		return [label, "pending"] + ["–"] * (ncols - 2)
-	return [label] + single_vals(d)[:-2] + [""] * (ncols - 1 - len(single_vals(d)[:-2]))
+	return [label] + single_vals(d)[:-4] + [""] * (ncols - 1 - len(single_vals(d)[:-4]))
 
 
 def single_vals(d) -> list:
 	"""One single-score row (reference / rival) in SUMMARY_KEYS order: OURS block (stable % beside att-fail %, Luiz 11/12),
-	LITERATURE block, then 2 blank tb."""
+	LITERATURE block, then the blank size / cost block (cells, KB, params, min)."""
 	return ["%.2f" % stable_pct(d["fails"], d["episodes"], 2), "%.2f" % att_fail_pct(d["fails"], d["episodes"]), "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
 		"%d/%d" % (d["fails"], d["episodes"]), track_fail_pct(d.get("track_fail"), d["episodes"]),
-		opt(d.get("pos_succ"), "%.3f"), opt(d.get("tilt_succ"), "%.3f"), "", ""]
+		opt(d.get("pos_succ"), "%.3f"), opt(d.get("tilt_succ"), "%.3f"), "", "", "", ""]
 
 
 def experiment_header(name, horizon, pos=None):
@@ -553,11 +572,51 @@ def experiment_header(name, horizon, pos=None):
 #   2. PER SEED — only for the arms in the current read (--focus, default: the arms flying or with the most seeds),
 #      one row per arm x metric (err, steady, pos, fails), columns = seeds. The wide table stays under --wide.
 # CTRL-114: two blocks side by side (OURS | LITERATURE), then the tie-breakers; "│" columns separate the blocks.
-SUMMARY_KEYS = ("stable", "att_fail", "err", "steady", "pos", "fails", "track_fail", "pos_succ", "tilt", "cells", "min")
+SUMMARY_KEYS = ("stable", "att_fail", "err", "steady", "pos", "fails", "track_fail", "pos_succ", "tilt", "cells", "kb", "params", "min")
 SUMMARY_HEAD = {"stable": "stable %", "att_fail": "att-fail %", "err": "err °", "steady": "steady °", "pos": "pos m", "fails": "fails",
-	"track_fail": "track-fail %", "pos_succ": "pos m", "tilt": "tilt °", "cells": "cells M", "min": "min"}
+	"track_fail": "track-fail %", "pos_succ": "pos m", "tilt": "tilt °", "cells": "cells M", "kb": "KB", "params": "params",
+	"min": "min"}
 SUMMARY_BLOCKS = (("OURS (strict) — every episode", "stable", "fails"), ("LITERATURE — succ eps", "track_fail", "tilt"),
-	("tie-break", "cells", "min"))
+	("size / cost (tie-break)", "cells", "min"))
+# 12/12 (CTRL-145 ruling, Luiz): sizes side by side. WNN KB = TRUE cells x 2 bits (the QUAD cell) / 8 / 1024; MLP KB =
+# params x 4 B (fp32) / 1024, params = the payload's parameter count; min = wall training minutes (WNN: runs.log
+# START..END; MLP: the trainer's 'TRAIN done (N min)' / 'train <id> END rc=0 (N min)' line) — '–' where unknown.
+CELL_BITS = 2
+MLP_MIN_RE = re.compile(r"(?:MLP (mlp\S+) TRAIN done|train (mlp\S+) END rc=0) \((\d+) min\)")
+
+
+def kb_of_cells(cells) -> float:
+	return cells * CELL_BITS / 8 / 1024
+
+
+def mlp_train_minutes(log_path) -> dict:
+	"""{MLP controller id: wall training minutes} from the runs.log trainer lines (the last line of an id wins)."""
+	out = {}
+	try:
+		text = Path(log_path).read_text(errors="replace")
+	except OSError:
+		return out
+	for m in MLP_MIN_RE.finditer(text):
+		out[m.group(1) or m.group(2)] = float(m.group(3))
+	return out
+
+
+def mlp_params(k: str):
+	"""The parameter count of an MLP's deployed payload (registry mlp_ids.payload_path), None when it is not on disk."""
+	from wnn.control_bench.registry import mlp_ids as M
+	try:
+		import numpy as np
+		with np.load(M.payload_path(k), allow_pickle=False) as z:
+			return int(z["params"].size)
+	except (OSError, KeyError, ValueError, StopIteration):
+		return None
+
+
+def mlp_size_cells(ids, minutes: dict) -> list:
+	"""The size / cost block of one MLP row (cells M, KB, params, min): cells n/a, the seeds' mean params / KB / minutes."""
+	ps = [p for p in (mlp_params(k) for k in ids) if p is not None]
+	mins = [minutes[k] for k in ids if k in minutes]
+	return ["–", mean_or_dash([p * 4 / 1024 for p in ps], "%.0f"), mean_or_dash(ps, "%.0f"), mean_or_dash(mins, "%.0f")]
 SEED_KEYS = (("fails", "OURS att-fails", "%d"), ("err", "OURS err °", "%.2f"), ("steady", "OURS steady °", "%.2f"),
 	("pos", "OURS pos m (all)", "%.3f"), ("track_fail", "LIT track-fails", "%d"), ("pos_succ", "LIT pos m (succ)", "%.3f"),
 	("tilt", "LIT tilt ° (succ)", "%.2f"))
@@ -585,7 +644,8 @@ def summary_cells(cells):
 		mean_or_dash(raw(2), "%.3f"), "%d/%d" % (fails, eps),
 		track_fail_pct(None if None in tf else sum(tf), eps), opt(pooled_succ([c["raw"] for c in done], 8), "%.3f"),
 		opt(pooled_succ([c["raw"] for c in done], 7), "%.3f"),
-		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash(tb(1), "%.0f")]
+		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash([kb_of_cells(x) for x in tb(0)], "%.0f"), "–",
+		mean_or_dash(tb(1), "%.0f")]
 
 
 def single_summary(label, d):
@@ -597,7 +657,7 @@ def single_summary(label, d):
 def focus_arms(arms, per_arm, focus):
 	"""Arms in the current read: --focus labels, else the base + every arm flying or with the most finished seeds."""
 	if focus:
-		return [i for i, (lab, _) in enumerate(arms) if lab.split(" (")[0] in focus]
+		return [i for i, (lab, _) in enumerate(arms) if lab in focus or lab.split(" (")[0] in focus]   # full or short label
 	done = [sum(1 for c in cells if "raw" in c) for cells in per_arm]
 	top = max(done) if done else 0
 	pick = {i for i, cells in enumerate(per_arm) if done[i] == top or any(c.get("state") == "f" for c in cells)}
@@ -661,11 +721,18 @@ def main_experiment_compact(a, arms, seeds, log, by_k, horizon):
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if a.pos_sensor else MLP_ARMS
 	# CTRL-141 (Luiz 08/12): a rival MLP row with no scored cache yet is hidden (it reappears once scored)
-	rows += [[lab] + summary_cells([mlp_cell(by_k.get("mlp%s_s%d" % (arm, s))) for s in seeds]) for arm, lab in mlp_arms
-	         if any(by_k.get("mlp%s_s%d" % (arm, s)) is not None for s in seeds)]
+	mins = mlp_train_minutes(a.log)
+	for arm, lab in mlp_arms:
+		ids = ["mlp%s_s%d" % (arm, s) for s in seeds]
+		if any(by_k.get(k) is not None for k in ids):
+			r = [lab] + summary_cells([mlp_cell(by_k.get(k)) for k in ids])
+			scored = [k for k in ids if by_k.get(k) is not None]
+			r[-4:] = mlp_size_cells(scored, mins)
+			rows.append(r)
 	print(experiment_header(a.experiment, horizon, a.pos_sensor))
 	print("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; LITERATURE succ "
-		"means pooled over the seeds' successful episodes; cells, min = tie-breakers")
+		"means pooled over the seeds' successful episodes; cells, min = tie-breakers; KB = WNN TRUE cells x 2 bits, "
+		"MLP params x 4 B (fp32); params = MLP parameter count; min = wall training minutes")
 	print(OURS_NOTE)
 	print(LIT_NOTE)
 	h2, rows2, group = with_blocks(h, rows, SUMMARY_KEYS, SUMMARY_BLOCKS)
@@ -717,7 +784,7 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 	# CTRL-103: a rival re-scored with the altitude integrator carries '+ai-<mode>' after the sensor tag (same sensor);
 	# CTRL-117: a rival read on the unled G5 reference carries '+att-now' (same sensor).
 	hs = {p.name.split("__track_")[1].split("_fig8_")[0].split("+ai-")[0].split("+att-")[0]
-	      for p in TRACK_DATA.glob(f"*__track_{cell}+pos-{pos}-*_fig8_T*.json")} if TRACK_DATA.exists() else set()
+	      for p in ry.glob(TRACK_DATA, f"*__track_{cell}+pos-{pos}-*_fig8_T*.yaml")} if TRACK_DATA.exists() else set()
 	if len(hs) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' track caches %s (an edited preset?) — keep one" % (len(hs), pos, sorted(hs)))
 	return hs.pop() if hs else f"{cell}+pos-{pos}-none"
@@ -726,13 +793,13 @@ def _track_sfx(cell: str, pos: str = None) -> str:
 def _track_cache(k: str, sfx: str, t: float):
 	"""CTRL-114 §3.2: on the figure-8 read fails == track-fail exactly (a non-crashed episode always reaches the window),
 	so a pre-CTRL-110 cache displays track_fail_pct from fails — a display fallback, not a re-score."""
-	p = TRACK_DATA / f"{k}__track_{sfx}_fig8_T{t:g}.json"
-	return _track_load(p) if p.exists() else None
+	p = TRACK_DATA / f"{k}__track_{sfx}_fig8_T{t:g}.yaml"
+	return _track_load(p) if ry.exists(p) else None
 
 
 def _track_load(p: Path) -> dict:
 	"""One track cache, with the §3.2 track-fail display fallback (see _track_cache)."""
-	d = json.loads(p.read_text())
+	d = ry.load(p)
 	if d.get("track_fail_pct") is None and d.get("fails") is not None and d.get("episodes"):
 		d["track_fail_pct"] = 100.0 * d["fails"] / d["episodes"]
 	return d
@@ -745,8 +812,16 @@ def _track_cells(s, md: int = 3) -> list:
 	f = lambda v, d: "–" if v is None or v != v else f"{v:.{d}f}"   # Luiz 09/12: no "nan" — a success-conditioned mean with 0 succ eps is "–"
 	tfp = s.get("track_fail_pct")
 	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
-	        f(s.get("max3"), md), _track_trk_stable(s), f(s.get("err"), 3), f(s.get("steady"), 3),
+	        _med3_cell(s, md), f(s.get("max3"), md), _track_trk_stable(s), f(s.get("err"), 3), f(s.get("steady"), 3),
 	        f"{s.get('fails', '–')}/{s.get('episodes', '–')}", "?" if tfp is None else f(tfp, 2)]
+
+
+def _med3_cell(s, md: int = 3) -> str:
+	"""MEDxyz m (ABI 94): '?' = a cache without the key (scored before Σe3 existed), '–' = no successful episode."""
+	if "med3" not in s:
+		return "?"
+	v = s["med3"]
+	return "–" if v is None or v != v else f"{v:.{md}f}"
 
 
 def _track_trk_stable(s) -> str:
@@ -777,7 +852,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5of", "TRPL2H5OF (O+fastmix)"), ("l2bnmp_mocap_trpl2h5oi", "TRPL2H5OI (O+xy-i)"),
 	("l2bnmp_mocap_trpl2h5ot", "TRPL2H5OT (O+twins)"),
 	# CTRL-135 OTB28 = OT + --grid-bits 28; CTRL-136 OTB10 = OT + --bits-per-feature 10 (Luiz 07/12 21:20).
-	("l2bnmp_mocap_trpl2h5otb28", "TRPL2H5OTB28 (OT+gb28)"), ("l2bnmp_mocap_trpl2h5otb10", "TRPL2H5OTB10 (OT+b10)"),
+	("l2bnmp_mocap_trpl2h5otb28", "TRPL2H5OTB28 (OT+gb28)"), ("l2bnmp_mocap_trpl2h5otb10", "TRPL2H5OTB10 (prev base)"),
 	# 08/12 (Luiz): OTB10 ADOPTED (tracking base). CTRL-137 N384 = OTB10 + --grid-output-neurons 384; CTRL-138 B26 = OTB10 + --grid-bits 26.
 	("l2bnmp_mocap_trpl2h5otb10n384", "OTB10N384 (b10+384n)"), ("l2bnmp_mocap_trpl2h5otb10b26", "OTB10B26 (b10+gb26)"),
 	# 08/12 17:10 (Luiz): CTRL-142 N512 = OTB10 + 512 neurons; CTRL-143 N384B26 = OTB10 + 384 neurons + grid-bits 26 (C142Q).
@@ -789,7 +864,8 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10azf", "OTB10AZF (A+thrust err)"), ("l2bnmp_mocap_trpl2h5otb10fsm12", "OTB10FSM12 (FSN floor 12)"),
 	("l2bnmp_mocap_trpl2h5otb10fsdf", "OTB10FSDF (FSN deepen)"), ("l2bnmp_mocap_trpl2h5otb10fs", "OTB10FS (FSN spill)"),
 	# 11/12 (Luiz): CTRL-145 2a OTB10TWT = OTB10 + --train-tw-tail-mix 0:1.7:0.3:2.5; 2b OTB10TWTM = 2a + --train-mass-jitter 0.38.
-	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (2b, train mass ±38%)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"))
+	# 12/12 (CTRL-145 ruling): OTB10TWTM ADOPTED = THE base; TRPL2H5OTB10 = the previous base.
+	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (base)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"))
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned (ref)", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 
 
@@ -804,7 +880,7 @@ def _track_arm(name: str):
 	return base, seed
 
 
-TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "max3", "trk_fail", "err", "steady", "fails", "track_fail_pct")
+TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "med3", "max3", "trk_fail", "err", "steady", "fails", "track_fail_pct")
 
 
 def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
@@ -821,6 +897,8 @@ def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
 	for k in ("track_fail_pct", "trk_fail"):
 		if any(d.get(k) is None for d in have):
 			mean[k] = None   # one seed cache without the column: the mean is unknown, not partial
+	if any("med3" not in d for d in have):
+		del mean["med3"]   # one seed cache from before Σe3: '?' (unknown), never a partial mean
 	cells = _track_cells(mean)
 	cells[TRACK_FAILS_I] = "–" if mean["fails"] is None else f"{mean['fails']:.0f}"
 	return [f"{label} μn={len(have)}"] + cells
@@ -839,7 +917,7 @@ def _track_all_seeds(sfx: str, rivals: set) -> list:
 	import re
 	seeds = set()
 	if TRACK_DATA.exists():
-		for p in TRACK_DATA.glob(f"*__track_{sfx}_fig8_T*.json"):
+		for p in ry.glob(TRACK_DATA, f"*__track_{sfx}_fig8_T*.yaml"):
 			k = p.name.split("__")[0]
 			m = re.match(r"^.*_s(\d+)$", k)
 			if k not in rivals and not _is_track_mlp(k) and m:
@@ -851,8 +929,9 @@ def _track_all_seeds(sfx: str, rivals: set) -> list:
 TRACK_ARM_ORDER = ("T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",
 	"TRPL2H5V (H5+T3.5 sel)", "TRPL2H5O (H5+outer)", "TRPL2H5B10 (H5+b10)", "TRPL2H5OF (O+fastmix)",
-	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)", "TRPL2H5OTB28 (OT+gb28)", "TRPL2H5OTB10 (OT+b10)",
-	"OTB10TWT (2a, T/W tail)", "OTB10TWTM (2b, train mass ±38%)")
+	"TRPL2H5OI (O+xy-i)", "TRPL2H5OT (O+twins)", "TRPL2H5OTB28 (OT+gb28)")
+# 12/12 (CTRL-145 ruling): the base first, the previous base next, then the history above, then the rest.
+TRACK_ARM_ORDER = ("OTB10TWTM (base)", "TRPL2H5OTB10 (prev base)", "OTB10TWT (2a, T/W tail)") + TRACK_ARM_ORDER
 
 
 def _is_track_mlp(k: str) -> bool:
@@ -873,7 +952,7 @@ def _track_mlp_rows(a, sfx: str, t: float, seeds: list) -> list:
 
 def _track_wnn_arms(sfx: str, t: float, rivals: set) -> tuple[dict, list]:
 	"""label -> {seed: cache} for every WNN arm scored at this T, plus the labels in display order."""
-	wnn = sorted(p for p in list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}.json")) + list(TRACK_DATA.glob(f"*__track_{sfx}_fig8_T{t:g}__clamp*.json"))
+	wnn = sorted(p for p in ry.glob(TRACK_DATA, f"*__track_{sfx}_fig8_T{t:g}.yaml") + ry.glob(TRACK_DATA, f"*__track_{sfx}_fig8_T{t:g}__clamp*.yaml")
 	             if p.name.split("__")[0] not in rivals and not _is_track_mlp(p.name.split("__")[0])) if TRACK_DATA.exists() else []
 	arms = {}
 	for p in wnn:
@@ -919,7 +998,8 @@ def _track_rows(a, sfx: str, t: float, rivals: set) -> tuple[list, list]:
 # count were the same number as track-fail % (§1d); --track-split keeps every column.
 # Luiz 04/12: succ % (the original column, MPCOF ~100) is back, first; track-fail % = 100 - succ % sits beside it.
 TRACK_MERGED_COLS = tuple((lab, TRACK_COLS.index(col)) for lab, col in (("LIT succ %", "succ %"),
-	("LIT track-fail %", "track-fail %"), ("LIT RMSExy m", "RMSExy m"), ("LIT MEDxy m", "MEDxy m"),
+	("LIT track-fail %", "track-fail %"), ("LIT RMSExy m", "RMSExy m"), ("LIT RMSExyz m", "RMSE3 m"), ("LIT MEDxy m", "MEDxy m"),
+	("LIT MEDxyz m", "MEDxyz m"),
 	("OURS trk-stbl %", "trk-stbl %"), ("OURS err °", "err °"), ("OURS steady °", "steady °")))
 
 
@@ -963,7 +1043,9 @@ def main_track(a):
 	print(f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or sim diverged, "
 	      "out of 3500 episodes per seed; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if a.track_seeds
 	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)")
-	      + ("" if split else "; metres for RMSExy / MEDxy; --track-split for one table per T with all columns (RMSE3, max, err, steady)"))
+	      + ("" if split else "; metres for RMSExy / RMSExyz / MEDxy / MEDxyz (RMSExyz = the 3-D RMSE, RMSE3 of --track-split; MEDxyz = "
+	        "the mean 3-D distance, '?' = a cache scored before it); "
+	        "--track-split for one table per T with all columns (RMSE3, max, err, steady)"))
 	per_t = [_track_rows(a, sfx, t, rivals) for t in periods]
 	if split:
 		for t, (rows, seeds) in zip(periods, per_t):
@@ -984,13 +1066,104 @@ def main_track(a):
 		"(lower = better). They always add up to 100.")
 	print("LIT (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the track (> 1 m from the reference at any "
 		"step, D7) or sim diverged — on this read it equals the old fails count (a pre-CTRL-110 cache shows fails); RMSExy / "
-		"MEDxy over the episodes that did NOT track-fail (– = no successful episode at that T, e.g. succ 0.0 %)")
+		"MEDxy / MEDxyz over the episodes that did NOT track-fail (– = no successful episode at that T, e.g. succ 0.0 %)")
 	print("OURS (strict): err° / steady° = geodesic attitude error incl. heading vs the teacher's tracking law, EVERY episode "
 		"(whole episode / hold window). No paper we compare with reports this.")
 	print(TRK_STBL_NOTE + "; ? = cached before the column (track.py backfill)")
 	print("\nLITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):")
 	for lab, v in TRACK_LITERATURE:
 		print(f"  {lab}: {v}")
+
+
+# CTRL-146 (docs/ctrl146_path_tasks_prereg.md): the PATH-TASK block — an OPTIONAL block after the figure tables
+# (--track-shapes), never a change to them. One table per shape read (track.py --shape caches, grouped by their own
+# 'shape' key: no tag is re-derived here). Every column is a SUCCESS % (higher = better; Luiz 11/12/2026): succ % (no D7
+# loss), succ @d = no D7 loss AND max 3-D error over the scored window <= d m; the waypoint mission adds mission succ @r
+# (every waypoint settled within r for the dwell) and the mean time-to-settle at the primary radius.
+SHAPE_THRESH = ("0.15", "0.3", "0.5", "1")
+
+
+def _shape_caches(sfx: str) -> dict:
+	"""shape name -> {controller id: cache} of every track.py --shape cache of this cell / sensor."""
+	out = {}
+	for q in (ry.glob(TRACK_DATA, f"*__track_{sfx}_*.yaml") if TRACK_DATA.exists() else []):
+		if "_fig8_T" in q.name or "+att-" in q.name or "+ai-" in q.name:
+			continue
+		d = ry.load(q)
+		if d.get("shape"):
+			out.setdefault(d["shape"], {})[q.name.split("__")[0]] = d
+	return out
+
+
+def _shape_cells(d: dict, mission: bool) -> list:
+	f = lambda v, fmt: "–" if v is None or v != v else fmt % v  # noqa: E731
+	sa = d.get("succ_at_m", {})
+	cells = [f(d.get("success_pct"), "%.1f")] + [f(sa.get(t), "%.1f") for t in SHAPE_THRESH]
+	cells += [f(d.get("rmse_xy"), "%.3f"), f(d.get("med_xy"), "%.3f"), _med3_cell(d), f(d.get("err"), "%.2f")]
+	if mission:
+		m = d.get("mission", {}).get("per_radius", {})
+		cells += [f(m.get(t, {}).get("mission_success_pct"), "%.1f") for t in SHAPE_THRESH]
+		ts = m.get(SHAPE_THRESH[0], {}).get("t_settle_s", [])
+		ok = [x for x in ts if x == x]
+		cells.append(f(sum(ok) / len(ok) if ok else None, "%.2f"))
+	return cells
+
+
+def _shape_mean(per_seed: list) -> dict:
+	"""The arm's mean over its scored seeds (each metric over the seeds that have it)."""
+	def mean(get):
+		v = [x for x in (get(d) for d in per_seed) if x is not None and x == x]
+		return sum(v) / len(v) if v else None
+	out = {k: mean(lambda d, k=k: d.get(k)) for k in ("success_pct", "rmse_xy", "med_xy", "err")}
+	if all("med3" in d for d in per_seed):   # ABI 94: one seed cache from before Σe3 -> '?'
+		out["med3"] = mean(lambda d: d.get("med3"))
+	out["succ_at_m"] = {t: mean(lambda d, t=t: d.get("succ_at_m", {}).get(t)) for t in SHAPE_THRESH}
+	pr = {}
+	for t in SHAPE_THRESH:
+		ms = mean(lambda d, t=t: d.get("mission", {}).get("per_radius", {}).get(t, {}).get("mission_success_pct"))
+		st = mean(lambda d, t=t: (lambda v: sum(v) / len(v) if v else None)(
+			[x for x in d.get("mission", {}).get("per_radius", {}).get(t, {}).get("t_settle_s", []) if x == x]))
+		pr[t] = {"mission_success_pct": ms, "t_settle_s": [st] if st is not None else []}
+	out["mission"] = {"per_radius": pr}
+	return out
+
+
+def main_track_shapes(a):
+	"""CTRL-146: the path-task block (see SHAPE_THRESH's comment)."""
+	cell = a.cell or EXPERIMENTS["track"]["cell"]
+	sfx = _track_sfx(cell, a.pos_sensor)
+	caches = _shape_caches(sfx)
+	want = [x.strip() for x in a.track_shapes.split(",") if x.strip()]
+	print(f"\nPATH TASKS (CTRL-146, {sfx}) — every column a SUCCESS % (higher = better) except RMSExy / MEDxy / MEDxyz m (succ eps), "
+	      "err ° (every episode) and settle s; WNN rows = MEAN over the arm's scored seeds (μn=N)")
+	for shape in want:
+		by_k = caches.get(shape, {})
+		mission = shape.startswith("waypoints")
+		h = ["controller", "succ %"] + [f"succ@{t}m %" for t in SHAPE_THRESH] + ["RMSExy m", "MEDxy m", "MEDxyz m", "err °"]
+		h += [f"mission@{t}m %" for t in SHAPE_THRESH] + ["settle@0.15 s"] if mission else []
+		rows = []
+		if "mpcofB" in by_k:
+			rows.append([TRACK_SHORT["mpcofB"]] + _shape_cells(by_k["mpcofB"], mission))
+		arms = {}
+		for k, d in by_k.items():
+			if k in ("mpcofB",) or k in dict(TRACK_RIVALS) or _is_track_mlp(k):
+				continue
+			lab, _ = _track_arm(k)
+			arms.setdefault(lab, []).append(d)
+		rank = {lab: i for i, lab in enumerate(TRACK_ARM_ORDER)}
+		for lab in sorted(arms, key=lambda x: (rank.get(x, 99), x)):
+			rows.append([f"{lab} μn={len(arms[lab])}"] + _shape_cells(_shape_mean(arms[lab]), mission))
+		rows += [[TRACK_SHORT.get(k, lab)] + _shape_cells(by_k[k], mission) for k, lab in TRACK_RIVALS if k in by_k]
+		for pre, lab in TRACK_MLP_ARMS:
+			ds = [d for k, d in by_k.items() if k.startswith(pre + "_s")]
+			if ds:
+				rows.append([f"{lab} μn={len(ds)}"] + _shape_cells(_shape_mean(ds), mission))
+		print(f"\nshape {shape}" + ("" if rows else " — not scored yet"))
+		if rows:
+			print(render_box(h, rows, []))
+	print("succ % = no D7 loss (> 1 m off the reference) and no divergence; succ@d = succ AND the episode's max 3-D error over "
+	      "the scored window <= d (the per-episode max is in the cache: ep_max3). mission@r = no D7 loss AND every waypoint "
+	      "settled (within r m for the dwell, inside its slot); settle = mean time from the slot start (settled waypoints).")
 
 
 def main():
@@ -1013,9 +1186,14 @@ def main():
 	ap.add_argument("--track-T", help="with --experiment track: comma list of periods (default 15,5.5,3.5)")
 	ap.add_argument("--track-split", action="store_true", help="with --experiment track: one table per T with all eight columns (default: ONE table, periods side by side; Luiz 03/12)")
 	ap.add_argument("--track-seeds", action="store_true", help="with --experiment track: per-seed cells (s1 | s2 | ...) instead of the mean (Luiz 03/12: mean by default)")
+	ap.add_argument("--track-shapes", metavar="S1,S2,..", help="with --experiment track (CTRL-146): ADD the path-task block "
+		"after the figure tables, one table per shape read (e.g. pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
 	a = ap.parse_args()
 	if a.experiment == "track":
-		return main_track(a)
+		main_track(a)
+		if a.track_shapes:
+			main_track_shapes(a)
+		return
 	if a.experiment:
 		return main_experiment(a)
 	if not a.arm or not a.seeds:

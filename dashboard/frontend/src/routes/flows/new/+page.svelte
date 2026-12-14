@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dumpYaml, readYaml, YAML_HEADERS } from '$lib/yamlApi'
 	import { goto } from '$app/navigation'
 	import TierConfigEditor from '$lib/components/TierConfigEditor.svelte'
 	import FlowBasicsRow from '$lib/components/flowNew/FlowBasicsRow.svelte'
@@ -46,6 +47,9 @@
 	let idsFeatureRanking = 'legacy'
 	let idsReceptiveFields = 'off'
 	let idsRfCross = 0.2
+	let idsConnectivityPrior = 'off'
+	let idsCellTrainer = 'supervised'
+	let idsRwCost = ''
 	let idsMaxBitDelta = 0
 	let idsNeuronSampleRate = 0.25
 	let idsBalanceClasses = true
@@ -678,6 +682,12 @@
 					params.ids_receptive_fields = 'family'
 					params.ids_rf_cross = idsRfCross
 				}
+				if (idsConnectivityPrior !== 'off') params.ids_connectivity_prior = idsConnectivityPrior
+				if (idsCellTrainer === 'reward_refine')
+				{
+					params.ids_cell_trainer = 'reward_refine'
+					if (idsRwCost.trim() !== '') params.ids_rw_cost = idsRwCost.split(',').map((c) => Number(c.trim()))
+				}
 				if (idsFeatureSelection === 'top20_split')
 				{
 					params.ids_rest_bits = idsRestBits
@@ -736,8 +746,8 @@
 
 			const response = await fetch('/api/flows', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				headers: YAML_HEADERS,
+				body: dumpYaml({
 					name,
 					description: description || null,
 					config: {
@@ -751,11 +761,11 @@
 
 			if (!response.ok)
 			{
-				const errorData = await response.json().catch(() => ({}))
+				const errorData = await readYaml(response).catch(() => ({}))
 				throw new Error(errorData.error || `Failed to create flow (${response.status})`)
 			}
 
-			const flow = await response.json()
+			const flow = await readYaml(response)
 			goto(`/flows/${flow.id}`)
 		}
 		catch (e)
@@ -873,6 +883,9 @@
 							bind:idsFeatureRanking
 							bind:idsReceptiveFields
 							bind:idsRfCross
+							bind:idsConnectivityPrior
+							bind:idsCellTrainer
+							bind:idsRwCost
 							bind:idsMaxBitDelta
 							bind:idsNeuronSampleRate
 							bind:idsBalanceClasses

@@ -20,12 +20,13 @@ use super::genome_export_physical::{cluster_starts, group_slots};
 use super::*;
 use ram_core::packed_bits::PackedBits;
 
-/// One logical neuron's read site in the export.
-struct NeuronSite
+/// One logical neuron's read site in the export (also the IDS reward-write
+/// adapter's address site, ids_learn/).
+pub(crate) struct NeuronSite
 {
-	group: usize,
-	slot: usize,
-	conn_start: usize,
+	pub(crate) group: usize,
+	pub(crate) slot: usize,
+	pub(crate) conn_start: usize,
 }
 
 pub struct NeuronOutputs
@@ -115,7 +116,7 @@ impl GenomeExport
 {
 	/// Where each logical neuron (genome order) reads: its group, slot and
 	/// connection start. Errors unless every neuron has exactly one site.
-	fn neuron_sites(&self, neurons_per_cluster: &[usize]) -> Result<Vec<NeuronSite>, String>
+	pub(crate) fn neuron_sites(&self, neurons_per_cluster: &[usize]) -> Result<Vec<NeuronSite>, String>
 	{
 		let total: usize = neurons_per_cluster.iter().sum();
 		let starts = cluster_starts(neurons_per_cluster);
@@ -144,13 +145,26 @@ impl GenomeExport
 	#[inline]
 	fn effective_cell(&self, site: &NeuronSite, row: &[u8], miss_cell: u8, coverage_aware: bool) -> u8
 	{
-		let group = &self.groups[site.group];
-		let (is_sparse, sub, _) = &self.group_info[site.group];
-		let address = ram_core::neuron_memory::compute_address_packed_bytes(
+		self.effective_cell_at(site, self.site_address(site, row), miss_cell, coverage_aware)
+	}
+
+	/// The address `site` reads for one packed input row.
+	#[inline]
+	pub(crate) fn site_address(&self, site: &NeuronSite, row: &[u8]) -> usize
+	{
+		ram_core::neuron_memory::compute_address_packed_bytes(
 			row,
 			&self.connections[site.conn_start..],
-			group.bits,
-		);
+			self.groups[site.group].bits,
+		)
+	}
+
+	/// The effective cell `site` reads at `address` (see `effective_cell`).
+	#[inline]
+	pub(crate) fn effective_cell_at(&self, site: &NeuronSite, address: usize, miss_cell: u8, coverage_aware: bool) -> u8
+	{
+		let group = &self.groups[site.group];
+		let (is_sparse, sub, _) = &self.group_info[site.group];
 		if *is_sparse
 		{
 			return self.sparse_exports[*sub].lookup(site.slot, address as u64, miss_cell);

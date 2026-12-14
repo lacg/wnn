@@ -2,18 +2,20 @@
 populations x frame pairs of the robust 1.4826*MAD across genomes of D_g = X_g(F1) - X_g(F2)), for
 mean_position_error_m and, when the probe carried it, mean_position_hold_m.
 
-  ctrl48_pos_floor_from_probes.py "/tmp/ctrl_poshold/PROBE_*.json"
+  ctrl48_pos_floor_from_probes.py "/tmp/ctrl_poshold/PROBE_*.yaml"
 """
-import glob
-import json
+import os
 import sys
 
 import numpy as np
 
+from wnn.io import research_yaml as ry
+
 for key in ("mean_position_error_m", "mean_position_hold_m"):
 	est = []
-	for f in sorted(glob.glob(sys.argv[1] if len(sys.argv) > 1 else "/tmp/ctrl_poshold/PROBE_*.json")):
-		pg = json.load(open(f))["per_genome"]
+	pattern = sys.argv[1] if len(sys.argv) > 1 else "/tmp/ctrl_poshold/PROBE_*.yaml"
+	for f in ry.glob(os.path.dirname(pattern) or ".", os.path.basename(pattern)):
+		pg = ry.load(f)["per_genome"]
 		if key not in pg["A"][0]:
 			continue
 		tag = f.rsplit("_both_", 1)[-1][:-5]

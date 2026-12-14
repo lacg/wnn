@@ -1,11 +1,11 @@
-"""IDS-76 flag-off pin: the IDS search results of whichever tree + wheel is on sys.path, as JSON.
+"""IDS-76 flag-off pin: the IDS search results of whichever tree + wheel is on sys.path, as YAML.
 
 Run it twice and compare the two files byte for byte:
 
   old (ABI 29 = installed wheel + live tree):
-    PYTHONPATH=/Users/lacg/wnn/src:/Users/lacg/wnn/src/wnn python scripts/ids76_flag_off_pin.py /tmp/pin_old.json
+    PYTHONPATH=/Users/lacg/wnn/src:/Users/lacg/wnn/src/wnn python scripts/ids76_flag_off_pin.py /tmp/pin_old.yaml
   new (ABI 30 wheel + this tree, flag off):
-    PYTHONPATH=<wheel dir>:<tree>/src:<tree>/src/wnn python scripts/ids76_flag_off_pin.py /tmp/pin_new.json
+    PYTHONPATH=<wheel dir>:<tree>/src:<tree>/src/wnn python scripts/ids76_flag_off_pin.py /tmp/pin_new.yaml
 
 It never passes ids_fold_rotation, so it runs on both. Covered: the K-fold CV mean
 (evaluate_batch), the Rust offspring search, immigrant scoring, and a multi-generation
@@ -14,12 +14,12 @@ on the control's training recipe (BINARY + vote 0.02, two clusters, rate 0.25,
 blend_cluster crossover, desirability fitness, magnitude-aware patience) and on the
 QUAD single-cluster default. Floats are written as float.hex (exact).
 """
-import json
 import os
 import sys
 
 import numpy as np
 import pandas as pd
+from wnn.io import research_yaml as ry
 
 os.environ["WNN_ORDER_INDEPENDENT_TRAIN"] = "1"
 SEED = 20421
@@ -133,8 +133,7 @@ def main(out):
 		report[recipe] = {"kfold": kfold_block(ev, clusters), "search": offspring_block(ev, clusters),
 			"ga": ga_block(ev, clusters)}
 	body = {k: v for k, v in report.items() if k != "abi"}
-	with open(out, "w") as f:
-		json.dump({"abi": report["abi"], "results": body}, f, indent=0, sort_keys=True)
+	out = ry.dump({"abi": report["abi"], "results": body}, out, sort_keys=True)
 	print(out, "abi", report["abi"], "ga gens", [len(body[r]["ga"]["history"]) for r in body])
 
 

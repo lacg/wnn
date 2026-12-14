@@ -7,7 +7,9 @@ Queues, after the IDS-48c cicids calib pairs (7380-7389, whose calibfull flows a
        unswr BINARY bc max250 (base 7248): off then on, legacy ranking        (16 flows)
 Both new params are set explicitly on every flow. Idempotent by name.
 """
-import json, sqlite3, ssl, sys, time, urllib.request
+import sqlite3, ssl, sys, time, urllib.request
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 API = "https://127.0.0.1:3000/api/flows"
@@ -21,9 +23,9 @@ def call(method, url, body=None):
 	err = None
 	for _ in range(8):
 		try:
-			r = urllib.request.Request(url, method=method, headers={"Content-Type": "application/json"},
-			                           data=None if body is None else json.dumps(body).encode())
-			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))
+			r = urllib.request.Request(url, method=method, headers=DashboardYaml.HEADERS,
+			                           data=None if body is None else DashboardYaml.encode(body))
+			return ry.loads(urllib.request.urlopen(r, context=CTX, timeout=60))
 		except Exception as e:
 			err = e
 			time.sleep(2)
@@ -31,7 +33,7 @@ def call(method, url, body=None):
 
 
 def base_cfg(db, fid):
-	return json.loads(db.execute("select config_json from flows where id=?", (fid,)).fetchone()[0])
+	return ry.loads(db.execute("select config_json from flows where id=?", (fid,)).fetchone()[0])
 
 
 def plan():

@@ -58,7 +58,8 @@ from typing import Callable, Protocol, Any
 from collections import defaultdict
 from random import shuffle, sample
 from pathlib import Path
-import json
+
+from wnn.io import research_yaml as ry
 
 
 # =============================================================================
@@ -1315,7 +1316,7 @@ class RAMTrainer:
 		Save training checkpoint to disk.
 
 		Creates two files:
-		- {path}.json: Training state (epoch, accuracy, history, etc.)
+		- {path}.checkpoint.yaml: Training state (epoch, accuracy, history, etc.)
 		- {path}.model.pt: Model weights
 
 		Args:
@@ -1325,11 +1326,11 @@ class RAMTrainer:
 			phase: Current training phase (for curriculum learning)
 
 		Returns:
-			Path to the saved checkpoint JSON file
+			Path to the saved checkpoint YAML file
 		"""
 		path = Path(path)
 		model_path = str(path.with_suffix('.model.pt'))
-		checkpoint_path = str(path.with_suffix('.checkpoint.json'))
+		checkpoint_path = str(path.with_suffix('.checkpoint.yaml'))
 
 		# Save model weights
 		self.model.save(model_path)
@@ -1364,9 +1365,8 @@ class RAMTrainer:
 			model_path=model_path,
 		)
 
-		# Save checkpoint JSON
-		with open(checkpoint_path, 'w') as f:
-			json.dump(checkpoint.to_dict(), f, indent=2)
+		# Save checkpoint YAML
+		ry.dump(checkpoint.to_dict(), checkpoint_path)
 
 		if self.verbose:
 			print(f"Saved checkpoint to {checkpoint_path}")
@@ -1378,17 +1378,16 @@ class RAMTrainer:
 		Load training checkpoint from disk.
 
 		Args:
-			path: Path to checkpoint JSON file
+			path: Path to checkpoint YAML file (a legacy .json is read too)
 
 		Returns:
 			Loaded Checkpoint object
 		"""
 		path = Path(path)
 		if not path.suffix:
-			path = path.with_suffix('.checkpoint.json')
+			path = path.with_suffix('.checkpoint.yaml')
 
-		with open(path, 'r') as f:
-			data = json.load(f)
+		data = ry.load(path)
 
 		checkpoint = Checkpoint.from_dict(data)
 

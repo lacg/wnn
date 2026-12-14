@@ -7,7 +7,6 @@ re-exports everything, so existing imports keep working.
 
 from __future__ import annotations
 
-import json
 import random
 import threading
 from dataclasses import dataclass, field, asdict
@@ -81,7 +80,7 @@ class ArchitectureSAStrategy(ArchitectureStrategyMixin, GenericSAStrategy['Clust
 			bits_bounds_per_cluster=cfg.bits_bounds_per_cluster,
 		)
 		tib = cfg.total_input_bits or 64
-		mutant = genome.mutate(self._phase_type, mutation_rate, mutation_config, tib, self._rng)
+		mutant = genome.mutate(self._phase_type, mutation_rate, mutation_config, tib, self._rng, cfg.connectivity_prior)
 		# ids_receptive_fields (ABI 27): the Python neighbour path projects like Rust's.
 		from wnn.ram.strategies.connectivity.receptive_fields import project_if_on
 		return project_if_on(cfg.receptive_fields, mutant, self._rng), None

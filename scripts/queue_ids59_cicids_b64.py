@@ -7,13 +7,13 @@ control in anything else. Controls are NOT re-flown. Flows are created QUEUED (L
 Usage: python scripts/queue_ids59_cicids_b64.py [--dry-run]"""
 from __future__ import annotations
 
-import json
 import sqlite3
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_ids56_vote_share_ab as Q  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 MAX_BITS = 64
 CONTROLS = {20419: 7531, 20420: 7533, 20421: 7535}
@@ -29,7 +29,7 @@ PINNED = {"ids_dataset": "cicids2017", "ids_split": "random_3way", "ids_classifi
 
 
 def control_params(db, flow_id: int, seed: int) -> tuple[str, dict]:
-	cfg = json.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])
+	cfg = ry.loads(db.execute("select config_json from flows where id=?", (flow_id,)).fetchone()[0])
 	p = cfg["params"]
 	bad = {k: (p.get(k), v) for k, v in PINNED.items() if p.get(k) != v}
 	if bad or int(p["seed"]) != seed:

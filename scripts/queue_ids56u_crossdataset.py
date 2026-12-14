@@ -17,9 +17,11 @@ script refuses to run otherwise. Release later, one seed-quad at a time, with PO
 Usage: python scripts/queue_ids56u_crossdataset.py [--dry-run]"""
 import json, sqlite3, sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_ids56_vote_share_ab as Q  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 MIN_WORKER_ABI = 29
 THETA = 0.02
@@ -60,7 +62,7 @@ def check_base(db, ds: str, seed: int, base: int) -> tuple[str, dict, str]:
 	"""The base must be the never-run carry-over control of this dataset+seed, with the pre-registered recipe."""
 	name, status, started, cfg = db.execute(
 		"select name, status, started_at, config_json from flows where id=?", (base,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = ry.loads(cfg)
 	params = cfg["params"]
 	if status != "paused" or started is not None:
 		raise SystemExit(f"base {base} is {status} (started {started}): C_on must be paused and never run")
@@ -132,7 +134,7 @@ def main(dry_run: bool):
 		params = {**base_params, **extra}
 		Q.check(name, params)
 		if dry_run:
-			print(f"[dry] {name}  base {base}  diff-vs-base {json.dumps(diff(base_params, params))}  "
+			print(f"[dry] {name}  base {base}  diff-vs-base {ry.dumps_line(diff(base_params, params))}  "
 			      f"(inherited {len(params) - len(extra)} keys verbatim)")
 			continue
 		print(create_paused(name, describe(ds, tag, base), template, params), name, "paused")

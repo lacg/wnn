@@ -460,6 +460,57 @@ impl IDSCacheWrapper
 		})
 	}
 
+	/// Cost-aware reward-write refinement (WNN-15 b, worker ABI 36; flow params `ids_rw_*`).
+	/// ON (`cost` = the K x K row-major cost matrix, row = true class, column = predicted; K = 2
+	/// on a single-cluster cache): every genome this cache trains (K-fold fitness, train
+	/// subsets, full train -> test / val scoring, exports) gets `iterations` rounds of the
+	/// ram_core::learn reward-write rule over its OWN train rows after the supervised write
+	/// (reward = -cost[true][decision]; `n_pairs` twin episodes of `rows_per_episode` rows each,
+	/// exploration `eps`, commit hysteresis `kappa`, vote weight `w_scale`/`w_max`, D8
+	/// `write_cap`, counter-RNG `seed`). OFF (`cost=None`, the default never calls this) is
+	/// today's path, bit for bit. QUAD_WEIGHTED / BINARY only; refused with the neuron vote
+	/// cache; call it after set_memory_mode. Invalid configurations raise ValueError.
+	#[allow(clippy::too_many_arguments)]
+	#[pyo3(signature = (cost, iterations, n_pairs, rows_per_episode, eps, kappa, w_scale, w_max, write_cap, seed))]
+	fn set_reward_refine(
+		&mut self,
+		cost: Option<Vec<f64>>,
+		iterations: u32,
+		n_pairs: usize,
+		rows_per_episode: usize,
+		eps: f32,
+		kappa: i64,
+		w_scale: f64,
+		w_max: u32,
+		write_cap: f64,
+		seed: u64,
+	) -> PyResult<()>
+	{
+		let refine = cost.map(|cost| crate::ids_learn::IdsRewardRefine {
+			cost,
+			iterations,
+			n_pairs,
+			rows_per_episode,
+			eps,
+			kappa,
+			w_scale,
+			w_max,
+			write_cap,
+			seed,
+		});
+		self.inner.set_reward_refine(refine).map_err(pyo3::exceptions::PyValueError::new_err)
+	}
+
+	/// The refinement this cache runs, None when off: (cost, iterations, n_pairs,
+	/// rows_per_episode, eps, kappa, w_scale, w_max, write_cap, seed).
+	#[allow(clippy::type_complexity)]
+	fn reward_refine(&self) -> Option<(Vec<f64>, u32, usize, usize, f32, i64, f64, u32, f64, u64)>
+	{
+		self.inner.reward_refine().map(|r| {
+			(r.cost.clone(), r.iterations, r.n_pairs, r.rows_per_episode, r.eps, r.kappa, r.w_scale, r.w_max, r.write_cap, r.seed)
+		})
+	}
+
 	/// Evaluate genomes using hybrid CPU+GPU with a specific train subset.
 	#[allow(clippy::too_many_arguments)]
 	fn evaluate_genomes_hybrid(
@@ -756,6 +807,15 @@ impl IDSCacheWrapper
 		)>,
 	>
 	{
+		// WNN-15 b: the genesis trainer (adaptive_eval.rs) is not plumbed with the reward-write
+		// refinement yet — refused loudly rather than scored unrefined (raised on Plane WNN-15).
+		if self.inner.reward_refine().is_some()
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err(
+				"ids_rw reward-write refinement is not plumbed into the genesis (adaptive) evaluation yet; \
+				 a flow with ids_rw_cost cannot run a synaptogenesis / neurogenesis / axonogenesis phase",
+			));
+		}
 		validate_flat_genomes_py(
 			&genomes_bits_flat,
 			&genomes_neurons_flat,
@@ -1180,7 +1240,8 @@ impl IDSCacheWrapper
         max_neurons_per_cluster = None,
         max_bit_delta = 0,
         rf_bit_family = None,
-        rf_cross = 0.2
+        rf_cross = 0.2,
+        connection_prior = None
     ))]
 	fn search_neighbors(
 		&self,
@@ -1221,6 +1282,8 @@ impl IDSCacheWrapper
 		// ABI 27 (flow param `ids_receptive_fields`): bit -> family map; None = off.
 		rf_bit_family: Option<Vec<u8>>,
 		rf_cross: f64,
+		// ABI 35 (flow param `ids_connectivity_prior`): per-bit draw weights; None = uniform.
+		connection_prior: Option<PyRef<'_, PyConnectionPrior>>,
 	) -> PyResult<Vec<(Vec<usize>, Vec<usize>, Vec<i64>, f64, f64, f64, f64)>>
 	{
 		if let Some(folds) = &train_folds
@@ -1254,6 +1317,7 @@ impl IDSCacheWrapper
 			max_neurons_per_cluster: per_cluster_caps_arg(max_neurons_per_cluster, num_clusters, min_neurons)?,
 			max_bit_delta,
 			receptive_fields: receptive_fields_arg(rf_bit_family, rf_cross, total_input_bits)?,
+			connection_prior: connection_prior_arg(connection_prior, total_input_bits)?,
 		};
 
 		let lp_arc = self.inner.live_progress.clone();
@@ -1403,7 +1467,8 @@ impl IDSCacheWrapper
         max_neurons_per_cluster = None,
         max_bit_delta = 0,
         rf_bit_family = None,
-        rf_cross = 0.2
+        rf_cross = 0.2,
+        connection_prior = None
     ))]
 	fn search_offspring(
 		&self,
@@ -1465,6 +1530,8 @@ impl IDSCacheWrapper
 		// ABI 27 (flow param `ids_receptive_fields`): bit -> family map; None = off.
 		rf_bit_family: Option<Vec<u8>>,
 		rf_cross: f64,
+		// ABI 35 (flow param `ids_connectivity_prior`): per-bit draw weights; None = uniform.
+		connection_prior: Option<PyRef<'_, PyConnectionPrior>>,
 	) -> PyResult<(
 		Vec<(Vec<usize>, Vec<usize>, Vec<i64>, f64, f64, f64, f64)>,
 		usize,
@@ -1518,6 +1585,7 @@ impl IDSCacheWrapper
 			max_neurons_per_cluster: per_cluster_caps_arg(max_neurons_per_cluster, num_clusters, min_neurons)?,
 			max_bit_delta,
 			receptive_fields: receptive_fields_arg(rf_bit_family, rf_cross, total_input_bits)?,
+			connection_prior: connection_prior_arg(connection_prior, total_input_bits)?,
 		};
 
 		let lp_arc = self.inner.live_progress.clone();

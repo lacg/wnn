@@ -11,6 +11,7 @@
  * - Padding: 01/05/2026 vs 1/5/2026
  * - Time: 24h vs 12h
  */
+import { dumpYaml, parseYaml } from '$lib/yamlApi'
 
 import { browser } from '$app/environment'
 
@@ -64,7 +65,7 @@ export function detectDateFormat(): DateFormatPrefs
 		{
 			try
 			{
-				const parsed = JSON.parse(stored) as DateFormatPrefs
+				const parsed = parseYaml(stored) as DateFormatPrefs
 				if (parsed.order && parsed.separator)
 				{
 					cachedPrefs = parsed
@@ -302,7 +303,7 @@ export function savePreferences(prefs: DateFormatPrefs): void
 {
 	if (browser)
 	{
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs))
+		localStorage.setItem(STORAGE_KEY, dumpYaml(prefs))
 	}
 	cachedPrefs = prefs
 }

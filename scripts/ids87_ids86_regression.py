@@ -1,7 +1,7 @@
 """IDS-87 B1-a/B2-a code: regression that IDS-86 behaviour is unchanged (READ-ONLY, TRAIN only).
 
 static  — for every completed IDS-86 graft flow: (a) its GraftSettings.to_dict() under the NEW code
-          equals the 'settings' stored in each of its graft_src_*.json partials (so resume, which
+          equals the 'settings' stored in each of its graft_src_*.yaml partials (so resume, which
           compares them, and the frozen procedure are untouched); (b) every source genome's smallest
           cluster is larger than the largest Σq (so the B2-a filter is a no-op for it).
 full    — re-runs the frozen IDS-86 procedure of one completed graft flow (its own params, coarse_fine,
@@ -13,13 +13,13 @@ full    — re-runs the frozen IDS-86 procedure of one completed graft flow (its
 """
 
 import argparse
-import json
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_graft_dry_run import CHECKPOINTS, DB_URI, ReadOnlyDashboard, calculator_config, production_env, train_only  # noqa: E402
+from wnn.io import research_yaml as ry
 
 IDS86_GRAFT_FLOWS = range(7645, 7656)
 
@@ -35,8 +35,8 @@ def completed_graft_flows(dash) -> list:
 
 def partials(flow_name: str) -> dict:
 	from wnn.ram.experiments.flow_dir_name import flow_dir_name
-	files = sorted((Path(CHECKPOINTS) / flow_dir_name(flow_name)).glob("exp_*/graft_src_*.json"))
-	return {p.stem.removeprefix("graft_src_"): json.loads(p.read_text()) for p in files}
+	files = ry.glob(Path(CHECKPOINTS) / flow_dir_name(flow_name), "exp_*/graft_src_*.yaml")
+	return {p.stem.removeprefix("graft_src_"): ry.load(p) for p in files}
 
 
 def static() -> bool:
@@ -47,7 +47,7 @@ def static() -> bool:
 	for fid, f in completed_graft_flows(dash):
 		params = f["config"]["params"]
 		g = GraftSettings.from_params(params)
-		mine = json.loads(json.dumps(g.to_dict()))
+		mine = ry.loads(ry.dumps(g.to_dict()))  # the stored form (lists, string keys)
 		parts = partials(f["name"])
 		same = [h for h, p in parts.items() if p["settings"] == mine]
 		max_q = sum(max(q) for q in g.qs) + g.fine_step * g.fine_radius * sum(g.refine)

@@ -30,7 +30,6 @@ The script exits as soon as it has queued the 46M flows
 (success) or if it detects the trigger window was missed
 (2452 already completed/cancelled/failed).
 """
-import json
 import secrets
 import sqlite3
 import subprocess
@@ -38,6 +37,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = Path("/Users/lacg/wnn/db/wnn.db")
 DASHBOARD_API = "https://localhost:3000/api/flows"
@@ -160,8 +160,8 @@ def post_flow(body: dict) -> int:
 	proc = subprocess.run(
 		[
 			"curl", "-sk", "-X", "POST",
-			"-H", "Content-Type: application/json",
-			"-d", json.dumps(body),
+			"-H", "Content-Type: application/yaml",
+			"--data-binary", ry.dumps(body),
 			DASHBOARD_API,
 		],
 		capture_output=True, text=True, check=False,
@@ -169,9 +169,9 @@ def post_flow(body: dict) -> int:
 	if proc.returncode != 0:
 		raise RuntimeError(f"curl exited {proc.returncode}: {proc.stderr.strip()}")
 	try:
-		response = json.loads(proc.stdout)
-	except json.JSONDecodeError as e:
-		raise RuntimeError(f"Non-JSON response from API: {proc.stdout[:200]!r}") from e
+		response = ry.loads(proc.stdout)
+	except ry.YAMLError as e:
+		raise RuntimeError(f"Non-YAML response from API: {proc.stdout[:200]!r}") from e
 	# Accept either {"id": N, ...} or {"flow": {"id": N, ...}}.
 	flow_id: int
 	if isinstance(response, dict):
@@ -188,7 +188,7 @@ def post_flow(body: dict) -> int:
 	restart = subprocess.run(
 		[
 			"curl", "-sk", "-X", "POST",
-			"-H", "Content-Type: application/json",
+			"-H", "Content-Type: application/yaml",
 			"-d", "{}",
 			f"{DASHBOARD_API}/{flow_id}/restart",
 		],
@@ -197,7 +197,7 @@ def post_flow(body: dict) -> int:
 	if restart.returncode != 0:
 		log(f"  WARNING: /restart for flow {flow_id} failed: {restart.stderr.strip()}")
 		log(f"  Flow will sit in pending. Manually fix with:")
-		log(f"    curl -sk -X POST -H 'Content-Type: application/json' -d '{{}}' "
+		log(f"    curl -sk -X POST -H 'Content-Type: application/yaml' -d '{{}}' "
 			f"{DASHBOARD_API}/{flow_id}/restart")
 
 	return flow_id

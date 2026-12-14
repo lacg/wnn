@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -176,8 +177,7 @@ def test_experiment_validates_binary_two_cluster_through_decode_modes():
 	results = {}
 	exp._validate_one_genome(_genome(2), GenomeType.BEST_F1, "final", None, results,
 		use_cache=False, submit_leaderboard=False)
-	import json
-	tm = json.loads(captured["threshold_metadata"])
+	tm = ry.loads(captured["threshold_metadata"])
 	assert "argmax" in tm and "margin_val_f1" in tm and "margin_val_cal" in tm
 	r = results[GenomeType.BEST_F1.value]
 	assert r["f1"] == pytest.approx(tm["argmax"]["f1"])        # headline = argmax, macro F1

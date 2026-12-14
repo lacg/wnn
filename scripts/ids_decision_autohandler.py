@@ -18,10 +18,12 @@ so all 30 share the pattern (no rename needed). 500n34b arch via arch_override.
 Self-contained + idempotent: writes a DONE marker so a restart won't double-queue;
 recounts live flows before queuing so it never overshoots 30. Runs detached.
 """
-import json, sqlite3, secrets, time, sys
+import sqlite3, secrets, time, sys
 from pathlib import Path
 import requests
 from queue_cross_dataset import build_flow  # same dir on PYTHONPATH
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.dashboard_api.yaml_sql import YamlSql
 
 ROOT = Path("/Users/lacg/wnn")
 DB = f"file:{ROOT}/db/wnn.db?mode=ro"
@@ -45,7 +47,7 @@ def log(msg):
 
 
 def q(sql, args=()):
-	db = sqlite3.connect(DB, uri=True)
+	db = YamlSql.register(sqlite3.connect(DB, uri=True))
 	try:
 		return db.execute(sql, args).fetchall()
 	finally:
@@ -75,7 +77,7 @@ def live_count(thermo):
 
 
 def existing_seeds():
-	rows = q("SELECT DISTINCT json_extract(config_json,'$.params.seed') "
+	rows = q("SELECT DISTINCT yaml_extract(config_json,'$.params.seed') "
 	         "FROM flows WHERE name LIKE 'XDS-unsw-random%'")
 	return {int(x[0]) for x in rows if x[0] is not None}
 
@@ -90,16 +92,16 @@ def fresh_seeds(n, used):
 
 
 def cancel(fid):
-	r = requests.post(f"{API}/{fid}/stop", json={}, verify=False, timeout=20)
+	r = requests.post(f"{API}/{fid}/stop", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=20)
 	log(f"cancel {fid}: HTTP {r.status_code}")
 
 
 def queue_flow(thermo, seed):
 	body = build_flow(DS, thermo, WEIGHT, seed, arch_override=ARCH)
-	r = requests.post(API, json=body, verify=False, timeout=30)
+	r = requests.post(API, data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 	r.raise_for_status()
-	fid = r.json().get("id")
-	rr = requests.post(f"{API}/{fid}/restart", json={}, verify=False, timeout=15)
+	fid = DashboardYaml.decode(r.content).get("id")
+	rr = requests.post(f"{API}/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 	rr.raise_for_status()
 	log(f"queued flow {fid}: {body['name']}")
 	return fid

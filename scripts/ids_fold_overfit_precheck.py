@@ -15,10 +15,10 @@ Investigation tool; touches no flow and no DB row.
   PYTHONPATH=<repo>/src python scripts/ids_fold_overfit_precheck.py 7492 7579 ...
 """
 import dataclasses
-import json
 import sqlite3
 import sys
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -60,7 +60,7 @@ def main(flow_ids: list[int]) -> None:
 		e_fresh = sum((f[1] - f[0]) for f in r["fresh"]) / len(r["fresh"]) * 100
 		e_test = (r["test"][1] - r["test"][0]) * 100
 		print(f"{fid}  GA-grid k-fold F1: original folds {e_orig:+.3f} | fresh folds {e_fresh:+.3f} | TEST {e_test:+.3f}", flush=True)
-		print("JSON", json.dumps(r), flush=True)
+		print("YAML", ry.dumps_line(r), flush=True)
 
 
 if __name__ == "__main__":

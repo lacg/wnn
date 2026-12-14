@@ -8,7 +8,7 @@
     calibrated CONSTANT would have --drop-constant-features drop the feed-forward silently;
     refused at the fit, whatever the drop flag.
   * parse_track_test / summarize_sink — the TEST read: per period, §6.1's aggregation of the
-    scorers' 7-float per-episode sink (success-conditioned means + the pooled RMSE).
+    scorers' SINK-float per-episode sink (success-conditioned means + the pooled RMSE).
 """
 
 from __future__ import annotations
@@ -18,7 +18,9 @@ import math
 
 from wnn.control.track_config import ATT_REFS, TrackConfig
 
-SINK = 7  # ref_table.rs TRACK_SINK: [Σe3², Σexy², Σexy, max e3, crashed, crash step, n_W]
+# ref_table.rs TRACK_SINK (ram_controller.TRACK_SINK; wnn.control._accel asserts the two agree):
+# [Σe3², Σexy², Σexy, max e3, crashed, crash step, n_W, Σe3] — Σe3 appended at controller ABI 94 (MEDxyz).
+SINK = 8
 
 
 def add_track_args(ap) -> None:
@@ -294,10 +296,10 @@ def parse_track_test(spec: str) -> list[float]:
 
 
 def summarize_sink(sink: list) -> dict:
-	"""§6.1 aggregation of one controller's per-episode sink (7 floats per episode):
+	"""§6.1 aggregation of one controller's per-episode sink (SINK floats per episode):
 	success % (floored — one fail never prints 100), and over SUCCESSFUL episodes the mean
-	per-episode RMSE 3-D / xy, mean xy distance (MED), mean / worst max error, and the
-	pooled RMSE xy (the literature table's number).
+	per-episode RMSE 3-D / xy, mean xy distance (MED), mean 3-D distance (med3 = MEDxyz, ABI 94),
+	mean / worst max error, and the pooled RMSE xy (the literature table's number).
 	CTRL-110: track_fail = the episodes whose sink crash flag is set (the D7 rule: > crash_m from the
 	reference at any step, or the sim diverged) — the uniform TEST verdict (controller/track_fail.rs);
 	`fails` additionally counts a non-crashed episode that never reached the metric window."""
@@ -313,7 +315,7 @@ def summarize_sink(sink: list) -> dict:
 	return dict(episodes=n, successes=len(ok), success_pct=succ, fails=n - len(ok), track_fail=track_fail,
 	            track_fail_pct=100.0 * track_fail / max(n, 1),
 	            rmse3=mean([math.sqrt(e[0] / e[6]) for e in ok]), rmse_xy=mean([math.sqrt(e[1] / e[6]) for e in ok]),
-	            med_xy=mean([e[2] / e[6] for e in ok]), max3=mean([e[3] for e in ok]),
+	            med_xy=mean([e[2] / e[6] for e in ok]), med3=mean([e[7] / e[6] for e in ok]), max3=mean([e[3] for e in ok]),
 	            max3_worst=max((e[3] for e in ok), default=float("nan")), rmse_xy_pooled=pooled)
 
 

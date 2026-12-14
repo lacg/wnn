@@ -139,6 +139,7 @@ fn search_neighbors_satisfies_the_budget()
 			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: Some(rfs.clone()),
+			connection_prior: None,
 		};
 		let res = search_neighbors_best_n(&start[0].0, &start[0].1, &start[0].2, 20, 40, 0.0, &mcfg, &fake_eval, 5, None, None, None, None);
 		res.iter().for_each(|c| assert_satisfied(&rfs, &c.bits_per_neuron, &c.connections, "TS neighbour"));
@@ -156,8 +157,8 @@ fn projection_repairs_every_operator_and_is_idempotent()
 	let start = projected(&pop, &rfs);
 	let mut rng = StdRng::seed_from_u64(77);
 	let mut children: Vec<Child> = Vec::new();
-	for xo in [NeuronXo { dedupe: false, total_input_bits: 200, fill: true, min_neurons: 0 },
-		NeuronXo { dedupe: true, total_input_bits: 200, fill: true, min_neurons: 2 }]
+	for xo in [NeuronXo { dedupe: false, total_input_bits: 200, fill: true, min_neurons: 0, prior: None },
+		NeuronXo { dedupe: true, total_input_bits: 200, fill: true, min_neurons: 2, prior: None }]
 	{
 		for phase in [PhaseType::Neurons, PhaseType::Bits, PhaseType::Connections, PhaseType::Cluster]
 		{

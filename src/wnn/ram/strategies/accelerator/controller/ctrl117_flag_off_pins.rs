@@ -68,7 +68,12 @@ pub(crate) fn cpu_digest(c: &WnnController, s1: &Stage1Cfg) -> u64
 	);
 	let mut h = Fnv::new();
 	h.f64s(&row);
-	h.f64s(&sink);
+	// ABI 94 appended Σe3 as the sink's 8th float: the pin hashes the ABI-84 7 floats of every episode
+	// (byte-identical to hashing the 7-float sink whole — Fnv::f64s carries no length).
+	for e in sink.chunks(crate::ref_table::TRACK_SINK)
+	{
+		h.f64s(&e[..7]);
+	}
 	h.0
 }
 

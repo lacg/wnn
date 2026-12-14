@@ -15,7 +15,7 @@ The rule (unchanged from CheckpointManager's original ``should_save_now``):
   * If ``target_loss_seconds`` is None, save every generation (legacy behaviour).
 
 This object owns ONLY the timing decision — it never touches disk. The caller
-does the actual write (IDS json, controller yaml.gz) and then calls
+does the actual write (IDS and controller yaml.gz) and then calls
 ``mark_saved`` so the next decision measures from the right baseline.
 
 ``monotonic`` is injected so it stays unit-testable without real sleeps and so

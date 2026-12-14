@@ -17,12 +17,11 @@ Honesty notes baked into the output meta:
 Usage:
   python scripts/viz_pose_export.py \
       --winner logs/controller/l1refly/L1R_..._winner.yaml.gz \
-      --airframe cf21_brushless --out /tmp/poses.json
+      --airframe cf21_brushless --out /tmp/poses.yaml
 """
 from __future__ import annotations
 
 import argparse
-import json
 import math
 from pathlib import Path
 
@@ -37,6 +36,7 @@ from wnn.control.airframe import Airframe
 from wnn.control.checkpoint_io import load_controller_checkpoint
 from wnn.control.evaluator import build_controller
 from wnn.control.pid_firmware import AttitudePidFirmware
+from wnn.io import research_yaml as ry
 
 STEPS = 2000          # 2 s @ 1 kHz — the training episode length
 SAMPLE_EVERY = 10     # record at 100 Hz
@@ -318,8 +318,8 @@ def main() -> int:
 		}
 		print(f"[viz] {name:6s} stable={out['policies'][name]['triple']['stable_pct']:5.1f}% "
 		      f"err={mean_err:.2f}° steady={steady if steady is not None else float('nan'):.2f}°")
-	Path(args.out).write_text(json.dumps(out))
-	print(f"[viz] wrote {args.out} ({Path(args.out).stat().st_size / 1024:.0f} KiB)")
+	written = ry.dump(out, args.out)
+	print(f"[viz] wrote {written} ({written.stat().st_size / 1024:.0f} KiB)")
 	return 0
 
 

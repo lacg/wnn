@@ -164,7 +164,7 @@ pub struct FlowConfig
 	pub template: Option<String>,
 	/// Additional parameters (tier_config, generations, patience, etc)
 	#[serde(default)]
-	pub params: HashMap<String, serde_json::Value>,
+	pub params: HashMap<String, crate::yaml::Value>,
 }
 
 impl Default for FlowConfig
@@ -193,7 +193,7 @@ pub struct ExperimentSpec
 	#[serde(default)]
 	pub optimize_connections: bool,
 	#[serde(default)]
-	pub params: HashMap<String, serde_json::Value>,
+	pub params: HashMap<String, crate::yaml::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -257,10 +257,10 @@ pub struct Experiment
 	pub gating_results: Option<GatingResults>,
 	/// Per-experiment params (lambda_sweep etc.)
 	#[serde(skip_serializing_if = "Option::is_none")]
-	pub params: Option<std::collections::HashMap<String, serde_json::Value>>,
+	pub params: Option<std::collections::HashMap<String, crate::yaml::Value>>,
 	/// Extra metrics (IDS: F1, FPR, confusion matrix; stored as JSON)
 	#[serde(skip_serializing_if = "Option::is_none")]
-	pub extra_metrics: Option<serde_json::Value>,
+	pub extra_metrics: Option<crate::yaml::Value>,
 }
 
 /// Status of gating analysis for an experiment
@@ -497,7 +497,7 @@ pub struct TestSummary
 	pub accuracy: f64,
 	pub f1_macro: Option<f64>,
 	pub fpr: Option<f64>,
-	pub threshold_metadata: Option<serde_json::Value>,
+	pub threshold_metadata: Option<crate::yaml::Value>,
 	/// Logical + physical size of the tested genome (IDS-37); None for rows
 	/// written before worker ABI 17 or by non-IDS test evaluations.
 	#[serde(default)]
@@ -626,7 +626,7 @@ pub struct Checkpoint
 	pub best_ce: Option<f64>,
 	pub best_accuracy: Option<f64>,
 	/// Genome statistics including per-tier stats
-	pub genome_stats: Option<serde_json::Value>,
+	pub genome_stats: Option<crate::yaml::Value>,
 	pub created_at: DateTime<Utc>,
 	/// Flow info (from joined experiment)
 	#[serde(skip_serializing_if = "Option::is_none")]

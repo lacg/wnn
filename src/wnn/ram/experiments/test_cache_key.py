@@ -21,7 +21,10 @@ INCLUDED (changes the trained memory or the reported score of a fixed genome):
                     ids_receptive_fields (family-map version + ids_rf_cross, only
                     when "family" — strictly it steers the search, which
                     genome_hash already pins; kept CONSERVATIVELY so a row is never
-                    shared across family-map versions)
+                    shared across family-map versions),
+                    ids_connectivity_prior (mode + fit version, only when not "off" —
+                    like rf=, it steers the search, which genome_hash already pins;
+                    kept CONSERVATIVELY so a prior flow never shares a default row)
   model/training    ids_classification, ids_single_cluster, memory_mode (resolved),
                     seed (QSR/PLN coin run_seed; hierarchical split seed),
                     ids_write_rule (only when "vote"; lattice keys unchanged),
@@ -30,7 +33,9 @@ INCLUDED (changes the trained memory or the reported score of a fixed genome):
                     neuron_sample_rate, ids_coverage_aware, ids_suppress_negatives,
                     balance_classes, undersample_majority, flip_labels,
                     class_weight_multiplier, ids_val_fraction (hierarchical only),
-                    effective WNN_ORDER_INDEPENDENT_TRAIN
+                    effective WNN_ORDER_INDEPENDENT_TRAIN,
+                    ids_cell_trainer="reward_refine" + its resolved ids_rw_* config (WNN-15 b:
+                    the reward-write pass rewrites the trained cells; emitted only when on)
   scoring           single-cluster threshold-fitness weights set on the test
                     evaluator (fitness_weight_*, default 0); the experiment's own
                     fitness weights are appended by the Experiment (empirical_cumulative)
@@ -53,8 +58,7 @@ Bump TEST_CACHE_VERSION whenever Python-side test evaluation/calibration
 semantics change without an accelerator ABI bump — it invalidates every row.
 """
 
-import json
-
+from wnn.io.canonical_key import canonical_key_text
 from wnn.ram.experiments.ids_param_resolution import (
 	DEFAULT_WRITE_RULE,
 	resolve_cut_method,
@@ -63,7 +67,9 @@ from wnn.ram.experiments.ids_param_resolution import (
 	resolve_invalid_encoding,
 	resolve_memory_mode,
 	resolve_receptive_fields,
+	resolve_reward_refine,
 	resolve_rf_cross,
+	resolve_connectivity_prior,
 	resolve_vote_share,
 	resolve_write_rule,
 	VOTE_SHARE_MAJORITY,
@@ -84,14 +90,14 @@ def build_test_cache_key(params: dict, oi_enabled: bool) -> str:
 
 
 def canon_value(value) -> str:
-	"""Canonical text: None '-', bools 1/0, floats repr, else str / compact JSON."""
+	"""Canonical text: None '-', bools 1/0, floats repr, else str / canonical one-line YAML."""
 	if value is None:
 		return "-"
 	if isinstance(value, bool):
 		return "1" if value else "0"
 	if isinstance(value, (int, float, str)):
 		return repr(value) if isinstance(value, float) else str(value)
-	return json.dumps(value, sort_keys=True, separators=(",", ":"))
+	return canonical_key_text(value)
 
 
 def _dataset_parts(params: dict) -> list:
@@ -108,7 +114,7 @@ def _dataset_parts(params: dict) -> list:
 		("inv", resolve_invalid_encoding(params)),
 		("strm", params.get("ids_streaming_chunk_size", 1_000_000) if streaming else None),
 	] + _encoder_version_parts(params) + _cut_method_parts(params) + _feature_ranking_parts(params) \
-		+ _receptive_field_parts(params)
+		+ _receptive_field_parts(params) + _connectivity_prior_parts(params)
 
 
 def _cut_method_parts(params: dict) -> list:
@@ -126,6 +132,16 @@ def _receptive_field_parts(params: dict) -> list:
 		return []
 	from wnn.ids.feature_families import FAMILY_MAP_VERSION
 	return [("rf", f"{FAMILY_MAP_VERSION}:{resolve_rf_cross(params)}")]
+
+
+def _connectivity_prior_parts(params: dict) -> list:
+	"""ids_connectivity_prior (ABI 35): emitted ONLY when not "off" (mode + the
+	importance-fit version), so every default key stays byte-identical."""
+	mode = resolve_connectivity_prior(params)
+	if mode == "off":
+		return []
+	from wnn.ids.connectivity_prior_fit import PRIOR_FIT_VERSION
+	return [("cp", f"{mode}:{PRIOR_FIT_VERSION}")]
 
 
 def _feature_ranking_parts(params: dict) -> list:
@@ -153,7 +169,7 @@ def _model_parts(params: dict) -> list:
 		("nsr", float(params.get("neuron_sample_rate", 0.25))),
 		("cov", bool(params.get("ids_coverage_aware", False))),
 		("negs", bool(params.get("ids_suppress_negatives", False))),
-	] + _write_rule_parts(params) + _sampling_parts(params) + [
+	] + _write_rule_parts(params) + _sampling_parts(params) + _reward_refine_parts(params) + [
 		("hvf", float(params.get("ids_val_fraction", 0.25)) if hierarchical else None),
 	]
 
@@ -166,6 +182,14 @@ def _write_rule_parts(params: dict) -> list:
 	if rule == DEFAULT_WRITE_RULE:
 		return []
 	return [("wr", rule)] + share
+
+
+def _reward_refine_parts(params: dict) -> list:
+	"""ids_cell_trainer="reward_refine" (WNN-15 b) rewrites the trained cells. Emitted ONLY when
+	on (the resolved config, symmetric cost as "symmetric"), so every supervised key stays
+	byte-identical."""
+	refine = resolve_reward_refine(params)
+	return [] if refine is None else [("rw", refine.key())]
 
 
 def _vote_share_parts(params: dict) -> list:

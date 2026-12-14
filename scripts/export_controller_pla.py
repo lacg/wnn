@@ -25,9 +25,10 @@ Usage:
 """
 
 import argparse
-import json
 from collections import defaultdict
 from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 
 def parse_args():
@@ -86,7 +87,7 @@ def main():
 	meta = {"winner": args.winner, "bits": bits, "neurons": len(index),
 	        "offset_semantics": args.offset,
 	        "total_onset": sum(e["onset"] for e in index), "files": index}
-	(out / "index.json").write_text(json.dumps(meta, indent=1) + "\n")
+	ry.dump(meta, out / "index.yaml")
 	print(f"wrote {len(index)} PLAs to {out}  ({bits} inputs, "
 	      f"{meta['total_onset']} total ON minterms, unlisted={args.offset})")
 

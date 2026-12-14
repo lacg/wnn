@@ -310,7 +310,23 @@ import os
 # ABI 89 (10/12/2026, Luiz, "T/W-tail training"; default = ABI 88 bit-identical): RewardGatedConfigPacked gains
 # `train_tw_tail=None` (+ getter) — (p_lo, lo, p_hi, hi), the TRAINING-only thrust-to-weight tail mix
 # (controller/tw_tail.rs; EpisodeConfig.tw_tail_kwargs via _train_asym_kwargs). CPU only, no Metal / Params change.
-EXPECTED_ABI = 89
+# ABI 90 (11/12/2026, Luiz, CTRL-146; default = ABI 89 bit-identical): the SHAPE reference kind — SimpleFlight's
+# pentagram / zigzag / polynomial and the waypoint mission (track_shape_tables / track_shape_steps / track_shape_floats /
+# track_shape_tag / track_mission_layout; TrackConfig.eval_shape); the scorers' `track` kwarg also takes a 6-tuple whose
+# last element is the mission wire, appending the per-episode mission record to track_out (CPU and Metal scorers).
+# ABI 91 (11/12/2026, CTRL-147; default = ABI 90 bit-identical): opt-in `sf_out=` (SimpleFlight return) on
+# score_controllers_cpu / score_controllers_metal; TEACHER_NONE (255) panics at every teacher builder; the teacher-free
+# entry points reward_write_iteration / reward_write_greedy_eval / sample_self_flown_features / record_student_addresses.
+# ABI 92 (12/12/2026, WNN-15 a2; default = ABI 91 bit-identical): arm G (GA-Memory v2) — MemoryGaPopulation
+# (ram_core::learn::MemoryGa held in Rust: controllers / tell / breed / grow_round / score_cpu / export); the v1
+# memory_* operator cores moved into ram_core::learn (pinned identical).
+# ABI 93 (12/12/2026, CTRL-147 arm R2, renumbered from the branch's 92 at the deploy-1212 merge — a2 holds 92;
+# default = ABI 92 bit-identical, the WNN-15 a1 pins hold): additive
+# reward_write_iteration_accumulate(controller, cfg, ledger, ...) + class RewardEvidenceLedger (docs/ctrl147_r2_prereg.md).
+# ABI 94 (12/12/2026, MEDxyz; rows and the first 7 sink floats = ABI 93 bit-identical, med3_pins CPU + Metal): the
+# per-episode track_out sink widens 7 -> 8 floats (Σ‖e‖ over the window appended; tracking.summarize_sink -> med3), the
+# mission record follows it; the module exports TRACK_SINK, asserted == wnn.control.tracking.SINK below.
+EXPECTED_ABI = 94
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
@@ -347,6 +363,14 @@ if _ctl is not None:
 		_import_error = RuntimeError(
 			f"ram_controller ABI mismatch: installed={_abi}, expected={EXPECTED_ABI}. "
 			f"The installed extension is stale. {BUILD_HINT}"
+		)
+		_ctl = None
+
+if _ctl is not None:
+	from wnn.control.tracking import SINK as _SINK
+	if int(getattr(_ctl, "TRACK_SINK", -1)) != _SINK:
+		_import_error = RuntimeError(
+			f"ram_controller TRACK_SINK={getattr(_ctl, 'TRACK_SINK', None)} != wnn.control.tracking.SINK={_SINK}. {BUILD_HINT}"
 		)
 		_ctl = None
 

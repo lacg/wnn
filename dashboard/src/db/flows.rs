@@ -95,11 +95,11 @@ pub async fn create_flow(
 				.to_string()
 				.parse::<i64>()
 				.unwrap_or(0);
-			cfg.params.insert("seed".to_string(), serde_json::json!(s));
+			cfg.params.insert("seed".to_string(), crate::yaml!(s));
 			(s, "timestamp")
 		}
 	};
-	let config_json = serde_json::to_string(&cfg)?;
+	let config_json = crate::yaml::to_text(&cfg)?;
 
 	// One transaction for flow + seed registry + ALL experiments: a crash
 	// mid-way used to leave a flow with 0/partial experiments — exactly
@@ -147,7 +147,7 @@ pub async fn create_flow(
     .bind(format!("flow:{}:{}", flow_id, arch))
     .bind(seed_source)
     .bind(seed).bind(seed).bind(seed).bind(seed)
-    .bind(serde_json::json!({"flow_id": flow_id, "name": name}).to_string())
+    .bind(crate::yaml::to_text(&crate::yaml!({"flow_id": flow_id, "name": name})).unwrap_or_default())
     .execute(&mut *tx).await;
 
 	// Create pending experiments for each experiment spec
@@ -316,7 +316,7 @@ pub async fn update_flow(
 	name: Option<&str>,
 	description: Option<&str>,
 	status: Option<&str>,
-	config: Option<&serde_json::Value>,
+	config: Option<&crate::yaml::Value>,
 	seed_checkpoint_id: Option<Option<i64>>,
 	status_message: Option<&str>,
 ) -> Result<bool>
@@ -415,7 +415,7 @@ pub async fn update_flow(
 	};
 
 	let now = Utc::now().to_rfc3339();
-	let config_json = config.map(|c| serde_json::to_string(c).unwrap_or_default());
+	let config_json = config.map(|c| crate::yaml::to_text(c).unwrap_or_default());
 	let seed_id = seed_checkpoint_id.flatten();
 
 	let result = sqlx::query(&query)
@@ -434,7 +434,7 @@ pub async fn update_flow(
 	// When flow config changes, recompute max_iterations for pending experiments
 	if let Some(config_val) = config
 	{
-		if let Ok(flow_config) = serde_json::from_value::<crate::models::FlowConfig>(config_val.clone())
+		if let Ok(flow_config) = serde_norway::from_value::<crate::models::FlowConfig>(config_val.clone())
 		{
 			let pending_experiments: Vec<(i64, Option<String>)> = sqlx::query_as(
 				"SELECT id, phase_type FROM experiments WHERE flow_id = ? AND status = 'pending'",
@@ -504,7 +504,7 @@ pub(crate) fn row_to_flow(row: &sqlx::sqlite::SqliteRow) -> Result<Flow>
 		id: row.get("id"),
 		name: row.get("name"),
 		description: row.get("description"),
-		config: serde_json::from_str(&config_json)?,
+		config: crate::yaml::from_text(&config_json)?,
 		created_at: parse_datetime(row.get("created_at"))?,
 		started_at: row
 			.get::<Option<String>, _>("started_at")

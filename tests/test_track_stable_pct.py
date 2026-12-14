@@ -8,7 +8,6 @@ Recount tests (WNN_TRACK_RECOUNT=1, one TEST unit, nice it): WNN — the per-epi
 scorer's OWN 5° verdict (row stable_rate), and trk_fail equals the recount against bar(T); rival — trk_fail equals the
 scorer's per-episode verdict (episode_out) at stable_deg = bar(T). Freeze discipline: no test prints a trk value.
 """
-import json
 import os
 import sys
 from pathlib import Path
@@ -23,6 +22,7 @@ from wnn.control_bench.scoring import track as TK  # noqa: E402
 from wnn.control_bench.scoring.capture import SENT, SinkCall  # noqa: E402
 from wnn.control.tracking import SINK  # noqa: E402
 import ctrl_seed_table as T  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 RECOUNT = os.environ.get("WNN_TRACK_RECOUNT") == "1"
 CACHED_WNN = "l2bnmp_mocap_trpl2h5otb10_s1"   # a tick row with a mocap track cache at every T
@@ -82,27 +82,27 @@ def test_reproduce_diff():
 
 
 def test_backfill_keeps_existing_bytes(tmp_path, monkeypatch):
-	out = tmp_path / "k.json"
+	out = tmp_path / "k.yaml"
 	old = dict(controller="k", episodes=3500, fails=12, err=1.25, wall_s=3.0, abi=86)
-	out.write_text(json.dumps(old, indent=1))
+	ry.dump(old, out)
 	before = out.read_text()
 	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
 	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, wall_s=None, abi=89, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14))
 	TK.backfill("k", "all", 3.5, 4.0)
 	after = out.read_text()
-	assert after.startswith(before[:-2])   # every existing key / value byte-identical, new keys appended
-	d = json.loads(after)
+	assert after.startswith(before)   # every existing key / value byte-identical, new keys appended
+	d = ry.loads(after)
 	assert (d["trk_fail"], d["trk_stable_pct"], d["bar_deg"], d["trk_fail_abi"], d["abi"]) == (7, 99.8, 17.14, 89, 86)
 
 
 def test_backfill_refuses_a_non_reproduction(tmp_path, monkeypatch):
-	out = tmp_path / "k.json"
-	out.write_text(json.dumps(dict(episodes=3500, err=1.25)))
+	out = tmp_path / "k.yaml"
+	ry.dump(dict(episodes=3500, err=1.25), out)
 	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
 	monkeypatch.setattr(TK, "compute", lambda *a: dict(episodes=3500, err=1.26, abi=89, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14))
 	with pytest.raises(SystemExit):
 		TK.backfill("k", "all", 3.5, 4.0)
-	assert "trk_fail" not in json.loads(out.read_text())
+	assert "trk_fail" not in ry.load(out)
 
 
 def test_table_column_old_and_new_cache():
@@ -178,3 +178,6 @@ def test_probe_rows_old_and_new_build():
 	new = TK.probe_rows(OLD_PROBE + " trk_fail 12", 17.14)["B88"]
 	assert {k: v for k, v in new.items() if k not in ("trk_fail", "trk_stable_pct", "bar_deg")} == old   # flag-free identical
 	assert (new["trk_fail"], new["trk_stable_pct"], new["bar_deg"]) == (12, TK.floor_pct(12, 3500), 17.14)
+	assert "med3" not in new, "a pre-ABI-94 probe build has no MEDxyz: never fabricated"
+	m3 = TK.probe_rows(OLD_PROBE + " trk_fail 12 MEDxyz 0.1234", 17.14)["B88"]
+	assert m3["med3"] == 0.1234 and {k: v for k, v in m3.items() if k != "med3"} == new

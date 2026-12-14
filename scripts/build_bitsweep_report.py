@@ -10,12 +10,12 @@ For each bit-width (16, 32, 64, 72, auto128, ...), produces:
 
 Mirrors scripts/build_neto_sub_report.py per CLAUDE.md Rule 7.
 """
-import json
 import re
 import sqlite3
 import statistics
 from collections import defaultdict
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = "/Users/lacg/wnn/db/wnn.db"
 NAME_PREFIX = "BITSWEEP-neto-sub-"
@@ -40,7 +40,7 @@ def parse_tiers(s):
     s = s.strip()
     if s.startswith("{"):
         try:
-            d = json.loads(s)
+            d = ry.loads(s)
             bpn = d.get("bits_per_neuron", [])
             npc = d.get("neurons_per_cluster", [])
             if bpn and npc:
@@ -49,7 +49,7 @@ def parse_tiers(s):
             pass
     if s.startswith("["):
         try:
-            d = json.loads(s)
+            d = ry.loads(s)
             if d and isinstance(d, list):
                 t = d[0]
                 return t.get("neurons"), t.get("bits")
@@ -124,7 +124,7 @@ def load_per_bit():
 
     for r in rows:
         try:
-            r["tm"] = json.loads(r["tm"]) if r["tm"] else {}
+            r["tm"] = ry.loads(r["tm"]) if r["tm"] else {}
         except Exception:
             r["tm"] = {}
         n, b = parse_tiers(r.get("tiers_json"))

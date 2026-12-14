@@ -58,12 +58,14 @@ source wnn/bin/activate 2>/dev/null
 
 python3 - <<'PYEOF' > "$REPORT"
 import sqlite3
-import json
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.yaml_sql import YamlSql
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 import re
 import statistics
 from collections import defaultdict
 
-conn = sqlite3.connect("db/wnn.db")
+conn = YamlSql.register(sqlite3.connect("db/wnn.db"))
 cur = conn.cursor()
 
 # Pull results from three sources:
@@ -74,9 +76,9 @@ cur = conn.cursor()
 def parse_bits(tiers):
     if not tiers:
         return None
-    if tiers.startswith("["):
+    if DashboardYaml.decode_list(tiers):
         try:
-            return json.loads(tiers)[0].get("bits")
+            return DashboardYaml.decode_list(tiers)[0].get("bits")
         except Exception:
             return None
     m = re.search(r"bits=\[(\d+)-(\d+)\]", tiers)
@@ -88,7 +90,7 @@ results = defaultdict(lambda: defaultdict(list))
 # Pull all relevant flows
 cur.execute("""
     SELECT f.id, f.name, vs.threshold_metadata, g.total_neurons, g.tiers_json,
-           json_extract(f.config_json, '$.params.ids_n_bits') as thermo_bits
+           yaml_extract(f.config_json, '$.params.ids_n_bits') as thermo_bits
     FROM flows f
     JOIN experiments e ON e.flow_id = f.id
     JOIN test_summaries vs ON vs.experiment_id = e.id
@@ -102,7 +104,7 @@ for fid, fname, meta_str, n, tiers, thermo in cur.fetchall():
     if not meta_str or thermo is None: continue
     bits = parse_bits(tiers)
     if bits is None: continue
-    meta = json.loads(meta_str)
+    meta = ry.loads(meta_str)
     tc = meta.get("train_cal", {})
     if not tc: continue
     f1 = tc.get("f1", 0) * 100

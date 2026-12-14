@@ -19,7 +19,7 @@ Run: PYTHONPATH=<abi78 site>:src python tests/controller_ctrl101_tracking.py
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # noqa: E402  tests/: the child->parent dump line (WNN-12)
 import os
 import shlex
 import subprocess
@@ -166,10 +166,11 @@ def test_test_read_and_summary():
 	assert parse_track_test("fig8:15,5.5,3.5") == [15.0, 5.5, 3.5]
 	steps, w0 = ra.track_test_steps(5.5, 1.0, 1.0)
 	assert (steps, w0) == (6500, 1000)
-	sink = [0.04, 0.03, 1.5, 0.1, 0.0, -1.0, 100.0, 9.0, 9.0, 9.0, 1.2, 1.0, 50.0, 30.0]
+	sink = [0.04, 0.03, 1.5, 0.1, 0.0, -1.0, 100.0, 1.8, 9.0, 9.0, 9.0, 1.2, 1.0, 50.0, 30.0, 40.0]
 	s = summarize_sink(sink)
 	assert (s["episodes"], s["successes"], s["fails"]) == (2, 1, 1) and s["success_pct"] == 50.0
 	assert abs(s["rmse3"] - 0.02) < 1e-12 and abs(s["med_xy"] - 0.015) < 1e-12 and s["max3"] == 0.1
+	assert abs(s["med3"] - 0.018) < 1e-12, "MEDxyz = Σe3 / n_W over the successes (ABI 94)"
 	print("✓ TEST read: track_test_steps (ramp + laps), summarize_sink (success-conditioned + pooled)")
 
 
@@ -222,7 +223,7 @@ def test_flag_off_equals_base():
 	if not base_pp:
 		print("· flag-off vs base skipped (set CTRL101_BASE_PYTHONPATH to an ABI-76 site:src)")
 		return
-	run = lambda pp: json.loads(subprocess.run([sys.executable, os.path.abspath(__file__), "--dump"], env=dict(os.environ, PYTHONPATH=pp),
+	run = lambda pp: P.decode(subprocess.run([sys.executable, os.path.abspath(__file__), "--dump"], env=dict(os.environ, PYTHONPATH=pp),
 	                                           capture_output=True, text=True, cwd="/tmp", check=True).stdout.strip().splitlines()[-1])
 	old, new = run(base_pp), run(os.environ["PYTHONPATH"])
 	assert (old["_abi"], new["_abi"]) == (76, 78), (old["_abi"], new["_abi"])
@@ -239,7 +240,7 @@ def test_flag_off_equals_base():
 
 if __name__ == "__main__":
 	if "--dump" in sys.argv:
-		print(json.dumps(_dump()))
+		print(P.encode(_dump()))
 		sys.exit(0)
 	test_cli_and_refusals()
 	test_training_hosts()

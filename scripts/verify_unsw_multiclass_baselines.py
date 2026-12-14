@@ -19,7 +19,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import pickle
 import time
 
@@ -31,6 +30,7 @@ from sklearn.metrics import (
 	f1_score,
 	precision_recall_fscore_support,
 )
+from wnn.io import research_yaml as ry
 from xgboost import XGBClassifier
 
 from wnn.ids.dataset import load_unsw_nb15
@@ -108,8 +108,8 @@ def main():
 		formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("--n-bits", type=int, default=16,
 	                help="Thermometer bits per feature (default 16, matching the multiclass WNN runs).")
-	ap.add_argument("--json-out", default=None,
-	                help="Optional path to dump results as JSON (for tables).")
+	ap.add_argument("--yaml-out", "--json-out", dest="yaml_out", default=None,
+	                help="Optional path to dump results as YAML (for tables; a .json name is written as .yaml).")
 	args = ap.parse_args()
 
 	print("=" * 78)
@@ -153,12 +153,11 @@ def main():
 			print(f"  {short:<16} {p['partition']:<20} {100 * p['macro_f1']:>7.2f}% "
 			      f"{100 * p['weighted_f1']:>7.2f}% {100 * p['acc']:>7.2f}% {100 * p['benign_fpr']:>7.2f}%")
 
-	if args.json_out:
+	if args.yaml_out:
 		from pathlib import Path
-		Path(args.json_out).parent.mkdir(parents=True, exist_ok=True)
-		with open(args.json_out, "w") as fh:
-			json.dump({"n_bits": args.n_bits, "class_names": class_names, "results": results}, fh, indent=1)
-		print(f"\n  JSON written to {args.json_out}")
+		Path(args.yaml_out).parent.mkdir(parents=True, exist_ok=True)
+		out = ry.dump({"n_bits": args.n_bits, "class_names": class_names, "results": results}, args.yaml_out)
+		print(f"\n  YAML written to {out}")
 
 
 if __name__ == "__main__":

@@ -285,6 +285,7 @@ checkpoints
 !dashboard/frontend/src/routes/checkpoints/
 !dashboard/ios/WNNDashboard/Sources/WNNDashboard/Views/Checkpoints/
 results_*.json
+results_*.yaml
 
 # Experiment results (transient, regenerated per run) — root-level only
 # NOTE: `/experiments/*` (contents), not `/experiments/` (the dir) — git cannot
@@ -296,9 +297,9 @@ results_*.json
 # /tmp and were being deleted mid-campaign by the macOS 5-day cleaner. Small JSONs,
 # one per completed cell — version them so the sweep survives more than a reap.
 !/experiments/dfa1l_markers/
-# ...and the H743 TRUE-key cache: one JSON, minutes per entry to regenerate (each winner
+# ...and the H743 TRUE-key cache: one YAML (WNN-12; was .json), minutes per entry to regenerate (each winner
 # checkpoint is 70-370 MB), and the leaderboard's deployability column reads it.
-!/experiments/h743_keys.json
+!/experiments/h743_keys.yaml
 # ...and the rescore output, which is the PAPER'S SOURCE OF TRUTH. Every cell run
 # before 03/08/2026 logged its held-out triple through a refit address function
 # (docs/threshold_misalignment_finding.md), so the marker triples are the BROKEN
@@ -322,7 +323,7 @@ results_*.json
 # this directory means re-flying 29 runs to recover the table in docs/controller_results.md.
 !/experiments/gatedwsweep_markers/
 # WNN-11 P1b dependence tables (09/12/2026): the per-seed source of docs/wnn11_p1b_dependence_validation.md
-# and of src/wnn/control/fsn_tables/trace_otb10_v1.json; re-measuring needs the winners under logs/.
+# and of src/wnn/control/fsn_tables/trace_otb10_v1.yaml; re-measuring needs the winners under logs/.
 !/experiments/wnn11/
 # Sweep-ladder markers — same reasoning, and they are also RESUME STATE: the chain skips
 # any point whose marker exists, so this directory is what lets the ladder survive a stop.

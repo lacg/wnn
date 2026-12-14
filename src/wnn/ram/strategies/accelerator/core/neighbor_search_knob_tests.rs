@@ -42,7 +42,7 @@ fn dedupe_crossover_children_are_distinct_with_full_counts()
 	for (pop, tib) in [(population_multi(), 96usize), (population_ids(), 200usize)]
 	{
 		assert!(has_duplicates(&pop), "fixture must carry duplicate neurons");
-		let xo = NeuronXo { dedupe: true, total_input_bits: tib, fill: true, min_neurons: 0 };
+		let xo = NeuronXo { dedupe: true, total_input_bits: tib, fill: true, min_neurons: 0, prior: None };
 		let mut rng = StdRng::seed_from_u64(99);
 		for k in 0..pop.len() - 1
 		{
@@ -65,7 +65,7 @@ fn dedupe_fills_shortfall_at_mode_bits()
 	// Both parents: 6 copies of ONE neuron. Pool set = 1 neuron; 5 must be fresh.
 	let neuron: Vec<i64> = (0..10).collect();
 	let p: Genome = (vec![10; 6], vec![6], neuron.repeat(6), 1.0);
-	let xo = NeuronXo { dedupe: true, total_input_bits: 200, fill: true, min_neurons: 0 };
+	let xo = NeuronXo { dedupe: true, total_input_bits: 200, fill: true, min_neurons: 0, prior: None };
 	let mut rng = StdRng::seed_from_u64(3);
 	let (a, _) = crossover_ps_neurons(&p, &p.clone(), 1, xo, &mut rng);
 	assert_consistent_distinct(&a);
@@ -80,7 +80,7 @@ fn dedupe_fills_shortfall_at_mode_bits()
 #[test]
 fn pool_shuffle_child2_counts_match_its_neurons()
 {
-	let xo = NeuronXo { dedupe: false, total_input_bits: 200, fill: true, min_neurons: 0 };
+	let xo = NeuronXo { dedupe: false, total_input_bits: 200, fill: true, min_neurons: 0, prior: None };
 	let p1: Genome = (vec![10; 9], vec![6, 3], (0..90).collect(), 1.0);
 	let p2: Genome = (vec![12; 3], vec![2, 1], (0..36).collect(), 1.0);
 	let mut short = 0;
@@ -102,7 +102,7 @@ fn dedupe_off_still_duplicates()
 {
 	let neuron: Vec<i64> = (0..10).collect();
 	let p: Genome = (vec![10; 6], vec![6], neuron.repeat(6), 1.0);
-	let xo = NeuronXo { dedupe: false, total_input_bits: 200, fill: true, min_neurons: 0 };
+	let xo = NeuronXo { dedupe: false, total_input_bits: 200, fill: true, min_neurons: 0, prior: None };
 	let (a, _) = crossover_ps_neurons(&p, &p.clone(), 1, xo, &mut StdRng::seed_from_u64(3));
 	assert_eq!(cluster_keys(&a)[0].iter().collect::<HashSet<_>>().len(), 1);
 }
@@ -130,7 +130,7 @@ fn dedupe_search_offspring_all_distinct()
 fn joint_crossover_matches_neurons_crossover()
 {
 	let pop = population_multi();
-	let xo = NeuronXo { dedupe: false, total_input_bits: 96, fill: true, min_neurons: 0 };
+	let xo = NeuronXo { dedupe: false, total_input_bits: 96, fill: true, min_neurons: 0, prior: None };
 	for k in 0..pop.len() - 1
 	{
 		let run = |phase| {
@@ -266,9 +266,9 @@ fn mode_bits_tie_is_stable_across_fresh_hashmaps()
 
 // ---- ga_dedupe_fill = false (no refill; child may shrink) ---------------------
 
-fn xo_nofill(min_neurons: usize) -> NeuronXo
+fn xo_nofill(min_neurons: usize) -> NeuronXo<'static>
 {
-	NeuronXo { dedupe: true, total_input_bits: 200, fill: false, min_neurons }
+	NeuronXo { dedupe: true, total_input_bits: 200, fill: false, min_neurons, prior: None }
 }
 
 /// Both parents: 6 copies of ONE neuron → only 1 distinct survives.

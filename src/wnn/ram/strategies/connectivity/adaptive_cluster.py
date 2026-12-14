@@ -16,7 +16,6 @@ Let the data decide rather than hand-tuning tier boundaries.
 from __future__ import annotations
 
 import gzip
-import json
 import math
 import random
 

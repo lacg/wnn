@@ -22,10 +22,11 @@ table on stderr so the chain log carries the reasoning, not just the verdict.
 Exit 0 always when the markers parse — "no winner" is a result, not an error.
 """
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 # " [stage-select] HEADLINE held-out: stable=99.6% err=1.23° steady=0.69°"
 _TRIPLE = re.compile(r"stable=([\d.]+)%\s+err=([\d.]+)\S*\s+steady=([\d.]+)")
@@ -46,10 +47,10 @@ def _headline(marker: dict) -> tuple[float, float, float] | None:
 def _load(markdir: Path, field: str) -> dict[tuple[str, int], tuple[float, float, float]]:
 	"""Map (config-value, seed) -> headline triple for every complete marker."""
 	out: dict[tuple[str, int], tuple[float, float, float]] = {}
-	for path in sorted(markdir.glob("*.json")):
+	for path in ry.glob(markdir, "*.yaml"):
 		try:
-			d = json.loads(path.read_text())
-		except (json.JSONDecodeError, OSError) as e:
+			d = ry.load(path)
+		except (ry.YAMLError, OSError) as e:
 			print(f"  SKIP {path.name}: unreadable ({e})", file=sys.stderr)
 			continue
 		if d.get("rc") != 0:

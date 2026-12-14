@@ -17,7 +17,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from pathlib import Path
 import tempfile
-import json
+from wnn.io import research_yaml as ry
 
 SOURCE_REPO = "bencorn/CIC-IoT-2023"
 TARGET_REPO = "lacg030175/CIC-IoT-2023-raw"
@@ -176,8 +176,7 @@ def main():
 		df_val_3w.to_parquet(tmpdir / "random_3way" / "validation-00000-of-00001.parquet", index=False)
 
 		importance_data = {"top20": top20, "all_ranked": [(f, float(i)) for f, i in ranked]}
-		with open(tmpdir / "feature_importance.json", "w") as f:
-			json.dump(importance_data, f, indent=2)
+		ry.dump(importance_data, tmpdir / "feature_importance.yaml")
 
 		readme = f"""---
 language:

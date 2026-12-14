@@ -11,17 +11,17 @@ Sweep: {PID, PD} × {OFF, L1, L2, L3} × steps {500, 2000, 5000}, FRESH seeds
 automatically: run_episode arms sim.set_disturbance per episode.
 
 Usage: PYTHONPATH=src/wnn /Users/lacg/wnn-venv/bin/python scripts/w2_calibrate.py
-Output: per-cell table + verdict per level; JSON to
-logs/controller/W2Calibrate_20260706/results.json
+Output: per-cell table + verdict per level; YAML to
+logs/controller/W2Calibrate_20260706/results.yaml
 """
 
-import json
 import math
 import statistics
 from dataclasses import replace
 from pathlib import Path
 
 from wnn.control.pid import AttitudePID, AttitudePIDConfig, PIDGains
+from wnn.io import research_yaml as ry
 from wnn.control.sim import AttitudeSim
 from wnn.control.training import (
 	DisturbanceConfig, EpisodeConfig, fitness_function, make_pid_action_fn,
@@ -126,12 +126,11 @@ def main() -> None:
 				      f"err {r['err']:5.2f}°  steady {r['steady']:5.2f}°  "
 				      f"(per-seed: {'  '.join(f'{s:.0f}' for s in r['per_seed'])})", flush=True)
 		print()
-	OUT.joinpath("results.json").write_text(json.dumps(
-		{a: {l: {str(s): results[a][l][s] for s in STEPS} for l in LEVELS} for a in ARMS}, indent=1))
+	ry.dump({a: {l: {str(s): results[a][l][s] for s in STEPS} for l in LEVELS} for a in ARMS}, OUT / "results.yaml")
 	print("================= LADDER VERDICT (@2000-step cells) =================")
 	for ln in verdict(results):
 		print(ln)
-	print(f"\nJSON: {OUT}/results.json")
+	print(f"\nYAML: {OUT}/results.yaml")
 
 
 if __name__ == "__main__":

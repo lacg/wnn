@@ -52,7 +52,7 @@ Native iOS app for monitoring and controlling WNN experiments.
 
 ```
 WNNDashboard/
-├── Package.swift              # iOS 16+ only
+├── Package.swift              # iOS 26 / macOS 26 (swift-tools 6.2)
 └── Sources/WNNDashboard/
     ├── WNNDashboardApp.swift  # App entry with centralized state
     ├── ContentView.swift      # Tab navigation (Iterations, Flows, Checkpoints, Settings)
@@ -103,7 +103,7 @@ Note: `xcodebuild` may fail on some Xcode versions due to simulator plugin issue
 ## Architecture
 
 - **Swift Package Manager**: Avoids fragile `.xcodeproj` files
-- **iOS 16+**: Required for Swift Charts
+- **iOS 26 / iPadOS 26 / macOS 26**: deployment target (house rule; Liquid Glass)
 - **No external dependencies**: Pure SwiftUI + Foundation
 - **MVVM architecture**: ViewModels with `@Published` properties
 - **Environment objects**: Centralized state management

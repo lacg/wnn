@@ -61,10 +61,28 @@ mod position_loop; // scope C stage 2: outermost position loop handing a TILT RE
 mod position_score; // scope C stage 2: score the full-state cascade in METRES
 mod ref_traj; // CTRL-101 §1.1: THE reference definition (figure-8 / hold), f64
 mod ref_table; // CTRL-101 Phase A §1.2 (ABI 78): the host-built f32 reference table + the per-episode tracking sink
+mod ref_polyline; // CTRL-146 (ABI 90): piecewise-linear per-axis path (pentagram / zigzag)
+mod ref_quintic_chain; // CTRL-146 (ABI 90): C² chain of quintic Hermite segments (polynomial / mission transfers)
+mod ref_shape; // CTRL-146 (ABI 90): the SHAPE reference kind (RefTraj::Shape): path + the shared warp + P(0) shift
+mod ref_shape_spec; // CTRL-146 (ABI 90): which shape and how an episode's path is drawn (SimpleFlight + mission)
+mod ref_mission; // CTRL-146 Part B (ABI 90): the waypoint-mission plan (DRAFT rules)
+mod mission_record; // CTRL-146 Part B (ABI 90): the per-episode waypoint-mission record
+mod track_record; // CTRL-146 (ABI 90): TrackEpisode + the optional mission record, as the CPU hosts keep it
+mod track_arg; // CTRL-146 (ABI 90): the scorers' `track` kwarg (5-tuple, or 6 with a shape wire)
+mod shape_wire; // CTRL-146 (ABI 90): the shape wire — the host builds the shape's tables + the mission record
 mod ref_preview; // CTRL-110 (ABI 84): the shared reference-PREVIEW block (N future offsets, SimpleFlight / WNN lever 3)
 mod mlp_obs; // CTRL-110 (ABI 84): the MLP head's observation spec (feat | preview | vel | rot | uprev | anchor)
 mod track_fail; // CTRL-110 (ABI 84): the uniform TEST track-fail verdict (opt-in fail_out)
 mod ppo_env; // CTRL-110 Step 2 (ABI 84): the vectorised PPO environment (PpoEnvBatch) around the Rust rollout
+mod sf_reward; // CTRL-147 (ABI 91): SimpleFlight's code reward + THE RETURN RULE, shared (PPO env, scorers' sf_out, Metal twin, reward writes)
+mod reward_writes; // CTRL-147 (ABI 91): teacher-free paths — arm R reward-modulated writes, greedy eval, self-flown calibration, student-driven universe
+mod student_reward_env; // WNN-15 a1: the controller's ram_core::learn::RewardEnv (one explored StudentFlight per episode)
+mod output_cell_store; // WNN-15 a1: the controller's output layer as a ram_core::learn::CellStore
+mod memory_ga_env; // WNN-15 a2: the controller's ram_core::learn::FitnessEnv (arm G: student-driven capture + CPU score twin)
+mod memory_ga_population; // WNN-15 a2 (ABI 92): arm G's population (ram_core::learn::MemoryGa) as a Python object
+mod reward_evidence; // CTRL-147 R2 (ABI 93): evidence-accumulating reward writes (ram_core::learn::evidence_write_iteration adapter)
+mod reward_evidence_ledger; // CTRL-147 R2 (ABI 93): the Python handle on one run's EvidenceLedger
+mod teacher_guard; // CTRL-147 (ABI 91): --teacher none — every teacher builder panics on TEACHER_NONE (never a silent PID)
 mod track_spec; // CTRL-101 Phase A §1.3 (ABI 78): the per-episode TRAIN reference draw (--track fig8)
 mod track_law; // CTRL-101 Phase A §3 + Amendment 1 (ABI 78): THE tracking outer law of the teacher / rivals / G5
 mod track_obs; // CTRL-101 Phase A §2 (ABI 78): the student's tracking-reference rows (ev, ar)
@@ -227,6 +245,26 @@ mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollo
 mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
 #[cfg(test)]
 mod ctrl110_track_fail_tests; // CTRL-110 (ABI 84): TEST track-fail sink — flag-off, = D7 crash flags, hold
+#[cfg(all(test, target_os = "macos"))]
+mod ctrl146_metal_mission_tests; // CTRL-146 (ABI 90): FC_MISSION — replay = CPU record, trace = sink, measurement only, CPU/GPU mission parity
+#[cfg(test)]
+mod ctrl147_tests; // CTRL-147 (ABI 91): arm R write rule (both modes), zero advantage, toy bandit, thread invariance, explore decode, teacher guard
+#[cfg(test)]
+mod wnn15_learn_pins; // WNN-15 a1: arm R bit-identity pins (R-Q, R-B; 1 and 4 threads) across the ram_core::learn extraction
+#[cfg(test)]
+mod wnn15_g_tests; // WNN-15 a2: arm G on the controller — growth neutrality (CPU + GPU), population scorer CPU/GPU parity, 1 vs 4 threads
+#[cfg(test)]
+mod wnn15_g_v1_pins; // WNN-15 a2: GA-Memory v1 operator pins across the move into ram_core::learn
+#[cfg(test)]
+mod ctrl147_r2_tests; // CTRL-147 R2 (ABI 93): evidence writes on the student — thread invariance (both modes), ledger persistence
+#[cfg(test)]
+mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
+#[cfg(all(test, target_os = "macos"))]
+mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only, kernel half exact, CPU/GPU return parity
+#[cfg(all(test, target_os = "macos"))]
+mod med3_pins; // MEDxyz (ABI 94): the ABI-93 rows / 7 tracking floats / mission records pinned on CPU + Metal (Σe3 is the 8th float)
+#[cfg(test)]
+mod ctrl146_flag_off_pins; // CTRL-146 (ABI 90): shape kinds + mission record additive — warp pin, record = TrackEpisode, measurement only
 #[cfg(test)]
 mod ctrl114_lit_tests; // CTRL-114 (ABI 84): literature block sums (tilt err; pos / tilt over successes) through both scorers
 mod stage1; // scope C stage 1 vertical-channel config (scorer parameter object) // Phase-0 N-rotor allocation substrate (not wired; docs/OVERACTUATED_RESIDUAL_DESIGN.md)
@@ -987,7 +1025,45 @@ mod metal_controller;
 ///   own training prior on a per-episode tail seed (tw_tail.rs; one extra loop-rng u64 per episode, ONLY when
 ///   on). Scorers never read it. Needs translation and the weather; an unreachable tail is refused. CPU only (the
 ///   training plant draws are host-side): no Metal / Params change.
-pub const ABI_VERSION: u32 = 89;
+/// - 90 (11/12/2026, Luiz, CTRL-146; default = ABI 89 bit-identical, ctrl146_flag_off_pins): the SHAPE reference
+///   kind (RefTraj::Shape; ref_shape*.rs, ref_polyline.rs, ref_quintic_chain.rs) — SimpleFlight's pentagram /
+///   zigzag / polynomial and the waypoint mission (ref_mission.rs), built by track_shape_tables /
+///   track_shape_steps / track_shape_wire / track_shape_floats / track_shape_tag / track_mission_layout; the
+///   scorers' `track` kwarg also takes a 6-tuple ([], lead, per_episode, w0, crash_m, shape wire) — the host
+///   builds the shape's tables for its own episodes (shape_wire.rs) and, for the mission, appends the per-episode
+///   mission record (mission_record.rs) after the 7 tracking floats of track_out on score_controllers_cpu,
+///   score_classical_baseline, score_position_teacher and score_controllers_metal (the kernel traces the flight's
+///   sink operands under FC_MISSION(14) and the host replays them through the same MissionRecord —
+///   MissionRecord::replay_trace — so the record is one implementation; ctrl146_metal_mission_tests).
+/// ABI 91 (11/12/2026, CTRL-147; default = ABI 90 bit-identical): the teacher-free groundwork + arm R.
+///   * opt-in `sf_out=` on score_controllers_cpu / score_controllers_metal (FC_SF_REWARD(15)): per controller
+///     [Σ SimpleFlight episode return, Σ decisions paid, episodes] under sf_reward.rs THE RETURN RULE —
+///     measurement only (ctrl147_sf_scorer_tests: rows bit-identical with/without, CPU/GPU parity);
+///   * TEACHER_NONE (255): every teacher builder panics on it (teacher_guard.rs) — never the old silent PID;
+///   * reward_write_iteration / reward_write_greedy_eval / sample_self_flown_features /
+///     record_student_addresses (reward_writes.rs): arm R's reward-modulated writes (QUAD nudge / BINARY
+///     overwrite, twin baseline), its greedy learning curve, calibration regime `self` (D2) and the
+///     student-driven address universe (arm G's groundwork).
+/// ABI 92 (12/12/2026, WNN-15 a2; default = ABI 91 bit-identical): arm G (GA-Memory v2) as a plug —
+///   * `MemoryGaPopulation` (memory_ga_population.rs): ram_core::learn::MemoryGa (memory genomes over
+///     an address universe grown from the elites' OWN student-driven visits, per-CellMode visit-
+///     weighted mutation / uniform crossover, the 1/5 rule, counter-RNG keyed) held in Rust; Python
+///     scores its `controllers` on the evaluator's Rust scorer (sf_out) and `tell`s / `breed`s;
+///   * the v1 operators behind memory_mutate_values / memory_crossover_values / memory_random_values /
+///     memory_crossover_keyed now live in ram_core::learn (memory_ops.rs re-exports; pinned by
+///     wnn15_g_v1_pins).
+/// ABI 93 (12/12/2026, CTRL-147 arm R2, renumbered from the branch's 92 at the deploy-1212 merge — a2 holds 92;
+///   default = ABI 92 bit-identical, the WNN-15 a1 pins hold): additive
+///   reward_write_iteration_accumulate(controller, cfg, ledger, ...) + class RewardEvidenceLedger — the R2 rule
+///   (ram_core::learn::evidence_write_iteration: centred evidence persisted across iterations, |S|/sqrt(Q) >= z
+///   commit, D8 cap ranked by |z|, split-half diagnostic; docs/ctrl147_r2_prereg.md). Arm R's entry points unchanged.
+/// ABI 94 (12/12/2026, MEDxyz; every row and the first 7 sink floats = ABI 93 bit-identical, med3_pins on CPU + Metal):
+///   the per-episode tracking sink (track_out, every scorer: score_controllers_cpu / _metal, score_classical_baseline,
+///   score_position_teacher) widens 7 -> 8 floats — Σ‖e‖ (3-D distance to the reference over the window) appended, so
+///   MEDxyz = Σ‖e‖ / n_W rides beside MEDxy (success-conditioned, wnn/control/tracking.py summarize_sink). The waypoint
+///   mission record moves one float right with it (it follows the sink); the module exports TRACK_SINK (= 8) so the
+///   Python readers size the sink from the wheel (wnn.control._accel asserts tracking.SINK == TRACK_SINK).
+pub const ABI_VERSION: u32 = 94;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1986,6 +2062,7 @@ fn desirability_fitness_combine(
 fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 {
 	m.add("ABI_VERSION", ABI_VERSION)?;
+	m.add("TRACK_SINK", crate::ref_table::TRACK_SINK)?; // ABI 94: floats per episode of track_out (before any mission record)
 	m.add("TRACK_TRACE_ROW", crate::track_trace::TRACE_ROW)?; // ABI 79 (37 since ABI 82)
 	m.add("ATT_EST_PRECISION", ATT_EST_PRECISION)?;
 	m.add("RECORDER_INPUTS", RECORDER_INPUTS)?;
@@ -2043,7 +2120,16 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_class::<controller::WnnController>()?;
 	m.add_class::<ctbr::CtbrSpec>()?; // ABI 38: the cascade contract
 	m.add_class::<ppo_env::PpoEnvBatch>()?; // CTRL-110 Step 2 (ABI 84): the vectorised PPO env
+	// CTRL-147 (ABI 91): the teacher-free paths (reward_writes.rs).
+	m.add_function(wrap_pyfunction!(reward_writes::reward_write_iteration, m)?)?;
+	m.add_function(wrap_pyfunction!(reward_writes::reward_write_greedy_eval, m)?)?;
+	m.add_function(wrap_pyfunction!(reward_writes::sample_self_flown_features, m)?)?;
+	m.add_function(wrap_pyfunction!(reward_writes::record_student_addresses, m)?)?;
+	// CTRL-147 R2 (ABI 93): evidence-accumulating reward writes (reward_evidence.rs).
+	m.add_function(wrap_pyfunction!(reward_evidence::reward_write_iteration_accumulate, m)?)?;
+	m.add_class::<reward_evidence_ledger::RewardEvidenceLedger>()?;
 	m.add_class::<genome_cells::GenomeCells>()?;
+	m.add_class::<memory_ga_population::MemoryGaPopulation>()?; // WNN-15 a2 (ABI 92): arm G (GA-Memory v2)
 	m.add_class::<controller::AttitudePidRs>()?;
 	// L1: plant control-effectiveness b, the d̂ observer's one plant constant.
 	m.add_function(wrap_pyfunction!(controller::calibrate_control_gains, m)?)?;
@@ -2074,6 +2160,12 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(position_score::score_position_teacher, m)?)?;
 	// CTRL-101 Phase A (ABI 78): the reference-table builders (the scorers' `track` kwarg).
 	m.add_function(wrap_pyfunction!(track_pyapi::track_reference_table, m)?)?;
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_steps, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_tables, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_wire, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_floats, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_shape_tag, m)?)?; // CTRL-146 (ABI 90)
+	m.add_function(wrap_pyfunction!(track_pyapi::track_mission_layout, m)?)?; // CTRL-146 (ABI 90)
 	m.add_function(wrap_pyfunction!(track_pyapi::track_fold_tables, m)?)?;
 	m.add_function(wrap_pyfunction!(track_pyapi::track_test_steps, m)?)?;
 	m.add_function(wrap_pyfunction!(track_pyapi::track_lead_steps, m)?)?;

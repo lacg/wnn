@@ -23,7 +23,6 @@ stored params == the body (read-only DB). Skips a name already posted (any statu
 """
 
 import argparse
-import json
 import sqlite3
 import ssl
 import sys
@@ -32,6 +31,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_queue_graft_flows import GRAFT_EXP  # noqa: E402
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 API = "https://localhost:3000/api/flows"  # dashboard serves TLS (self-signed, local only)
@@ -55,7 +56,7 @@ def flow_row(flow_id: int) -> tuple:
 		row = con.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"flow {flow_id} not found")
-	cfg = json.loads(row[2])
+	cfg = ry.loads(row[2])
 	return row[0], row[1], cfg["template"], cfg["params"]
 
 
@@ -127,9 +128,9 @@ def _ctx() -> ssl.SSLContext:
 
 
 def call(method: str, url: str, body: dict) -> dict:
-	req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"}, method=method)
+	req = urllib.request.Request(url, DashboardYaml.encode(body), DashboardYaml.HEADERS, method=method)
 	with urllib.request.urlopen(req, context=_ctx()) as r:
-		return json.load(r)
+		return ry.loads(r)
 
 
 def db_one(sql: str, args: tuple):
@@ -146,7 +147,7 @@ def post_and_queue(b: dict) -> None:
 	call("PATCH", f"{API}/{fid}", {"status": "queued"})
 	n = db_one("select count(*) from experiments where flow_id = ?", (fid,))[0]
 	st, cfg = db_one("select status, config_json from flows where id = ?", (fid,))
-	same = json.loads(cfg)["params"] == b["config"]["params"]
+	same = ry.loads(cfg)["params"] == b["config"]["params"]
 	print(f"POSTED {fid} {b['name']} status={st} experiments={n} stored-params==body: {same}")
 	if n != 1 or st != "queued" or not same:
 		raise SystemExit(f"flow {fid}: experiments={n} status={st} params-equal={same} - STOP")
@@ -163,7 +164,7 @@ def main() -> None:
 		raise SystemExit("duplicate body names")
 	for (b, _, _), v in zip(out, results):
 		if not a.quiet:
-			print(json.dumps(b, indent=1))
+			print(ry.dumps(b))
 		print(v)
 		if a.post:
 			post_and_queue(b)

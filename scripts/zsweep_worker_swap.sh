@@ -66,7 +66,7 @@ log "zscore verified on the StrategyConfig path"
 OK=0; FAIL=0
 while read -r i; do
   [ -z "$i" ] && continue
-  C=$(curl -sk -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" \
+  C=$(curl -sk -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/yaml" \
       -d '{"from_beginning":true}' "https://localhost:3000/api/flows/$i/restart")
   if [ "$C" = "200" ]; then OK=$((OK+1)); else FAIL=$((FAIL+1)); log "queue FAIL $i -> $C"; fi
 done < "$IDS_FILE"

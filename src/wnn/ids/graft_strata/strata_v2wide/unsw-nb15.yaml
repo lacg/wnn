@@ -1,0 +1,23 @@
+version: strata_v2wide
+dataset: unsw-nb15
+source: 'IDS-88 (docs/ids88_gwide_prereg.md): strata_v1''s strata, anchors and rules; ONE 7-feature set per stratum (the ''wide7''
+  pool of docs/ids_graft_gap_to_rf_raw.md §2a, VAL-informed on the tuning genomes 7591-7593). Full-TRAIN rfgain80_v1 pools
+  (+ anchors) pinned S f28c719bf1e21277, T efd86e1d1f59903b'
+anchor_features: [sttl, ct_state_ttl, dttl]
+strata:
+- name: S
+  rule:
+    sttl: [254]
+    ct_state_ttl: [1]
+  positive: Fuzzers
+  negative: benign
+  feature_sets:
+  - [sbytes, Spkts, ct_srv_dst, smeansz, dmeansz, ct_src_dport_ltm, dur]
+- name: T
+  rule:
+    sttl: [254]
+    ct_state_ttl: [2]
+  positive: Fuzzers
+  negative: benign
+  feature_sets:
+  - [sbytes, smeansz, ct_srv_dst, ct_src_dport_ltm, proto, Spkts, dur]

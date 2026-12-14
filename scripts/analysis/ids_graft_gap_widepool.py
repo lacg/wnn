@@ -39,7 +39,7 @@ def capped(m, yb, bound):
 
 def main():
 	from wnn.ram.strategies.connectivity.graft_candidate import GraftCandidate
-	log = C.log_jsonl("widepool")
+	log = C.log_records("widepool")
 	fac = C.factory()
 	dataset = C.load_dataset(fac)
 	vd = H.val_as_report(dataset)

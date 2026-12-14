@@ -8,6 +8,7 @@
 
 set -e
 DB="/Users/lacg/wnn/db/wnn.db"
+YSQL="python3 -m wnn.dashboard_api.yaml_sql"  # WNN-13: config_json etc. are YAML; sqlite3 json_extract/json_set cannot read them
 LOG="/Users/lacg/wnn/logs/watcher_val3w.log"
 WNN_DIR="/Users/lacg/wnn"
 
@@ -18,7 +19,7 @@ log "Sleeping 3 hours..."
 sleep 10800
 
 while true; do
-	remaining=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'VAL3W%' AND status IN ('queued', 'running')")
+	remaining=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'VAL3W%' AND status IN ('queued', 'running')")
 	log "VAL3W remaining: $remaining"
 
 	if [ "$remaining" -eq 0 ]; then
@@ -27,7 +28,7 @@ while true; do
 	elif [ "$remaining" -eq 1 ]; then
 		log "Last flow running — switching to 3min polling"
 		while true; do
-			last=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'VAL3W%' AND status IN ('queued', 'running')")
+			last=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'VAL3W%' AND status IN ('queued', 'running')")
 			if [ "$last" -eq 0 ]; then
 				log "Last VAL3W flow complete!"
 				break 2
@@ -42,17 +43,17 @@ done
 log "=== Analyzing VAL3W results ==="
 
 # Get the best config by averaging FPR across seeds, requiring F1 > 80%
-winner=$(sqlite3 "$DB" "
+winner=$($YSQL "$DB" "
 SELECT
   CASE
     WHEN f.name LIKE '%f1only%' THEN 'f1only'
     WHEN f.name LIKE '%f1dom%' THEN 'f1dom'
     WHEN f.name LIKE '%baseline%' THEN 'baseline'
   END as config,
-  json_extract(f.config_json, '\$.params.fitness_weight_ce') as w_ce,
-  json_extract(f.config_json, '\$.params.fitness_weight_f1') as w_f1,
-  json_extract(f.config_json, '\$.params.fitness_weight_fpr') as w_fpr,
-  json_extract(f.config_json, '\$.params.fitness_weight_acc') as w_acc,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_ce') as w_ce,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_f1') as w_f1,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_fpr') as w_fpr,
+  yaml_extract(f.config_json, '\$.params.fitness_weight_acc') as w_acc,
   ROUND(AVG(vs.f1_macro) * 100, 2) as avg_f1,
   ROUND(AVG(vs.fpr) * 100, 2) as avg_fpr,
   ROUND(AVG(vs.accuracy) * 100, 2) as avg_acc
@@ -85,7 +86,7 @@ kill -9 $(pgrep -f "wnn.ram.experiments.worker") 2>/dev/null || true
 sleep 2
 
 # Reset any orphaned running flow
-sqlite3 "$DB" "
+$YSQL "$DB" "
 UPDATE experiments SET status = 'pending', current_iteration = 0, started_at = NULL, ended_at = NULL, pid = NULL
 WHERE flow_id IN (SELECT id FROM flows WHERE status = 'running') AND status = 'running';
 UPDATE flows SET status = 'queued', pid = NULL, last_heartbeat = NULL, status_message = NULL, started_at = NULL
@@ -118,7 +119,7 @@ for fs in "${feature_selections[@]}"; do
 		name="FEAT-ciciot-8b-${config_name}-${fs}-r${seed}"
 
 		result=$(curl -sk -X POST https://localhost:3000/api/flows \
-			-H "Content-Type: application/json" \
+			-H "Content-Type: application/yaml" \
 			-d "{
 				\"name\": \"$name\",
 				\"description\": \"Feature selection sweep: $fs with $config_name fitness (CE=$w_ce F1=$w_f1 FPR=$w_fpr Acc=$w_acc), seed $seed, 80/10/10\",
@@ -170,13 +171,13 @@ for fs in "${feature_selections[@]}"; do
 				\"status\": \"pending\"
 			}" 2>/dev/null)
 
-		flow_id=$(echo "$result" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])" 2>/dev/null)
+		flow_id=$(echo "$result" | python3 -c "import sys; from wnn.io import research_yaml as ry; print(ry.loads(sys.stdin.read())['id'])" 2>/dev/null)
 		log "Created $name (flow $flow_id)"
 	done
 done
 
 # Queue all FEAT flows
-sqlite3 "$DB" "UPDATE flows SET status = 'queued' WHERE name LIKE 'FEAT-ciciot%' AND status = 'pending';"
-queued=$(sqlite3 "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'FEAT-ciciot%' AND status = 'queued'")
+$YSQL "$DB" "UPDATE flows SET status = 'queued' WHERE name LIKE 'FEAT-ciciot%' AND status = 'pending';"
+queued=$($YSQL "$DB" "SELECT COUNT(*) FROM flows WHERE name LIKE 'FEAT-ciciot%' AND status = 'queued'")
 log "Queued $queued FEAT flows"
 log "=== VAL3W Watcher complete ==="

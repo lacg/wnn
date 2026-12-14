@@ -213,5 +213,10 @@ One controller run at a time. IDS keeps priority.
 - **D5** twin-flight baseline; a RAM value critic is a separate future design story.
 - **D6** SimpleFlight's code reward (teacher-free; identical to the SF-PPO rival, CTRL-110).
 - **D7** fly G (GA-Memory v2) even if R-B passes.
+- **D8 (pre-approved overnight 12/12, Luiz may overrule): write cap 1 % of visited cells per iteration.** Arm R's
+  commit changes at most floor(0.01 × cells visited in the iteration) cells (QUAD: one-step nudges counted; BINARY:
+  overwrites counted); kappa stays 8. When the cap binds, the largest |tally| win, ties by (neuron, address) ascending
+  (a pure function of the integer tally: thread count and pair order cannot move it). Flag `--write-cap`, default
+  0.01. Why: at kappa = 8 one iteration changed ~19k cells of a winner-grade memory.
 
 Order: shared groundwork (built after the CTRL-146 GPU mission path lands, since both touch the GPU scorer) -> R-Q / R-B VAL gates -> n=3 for each passing arm -> G-B, G-Q. Behind C145Q and CTRL-146; IDS keeps priority.

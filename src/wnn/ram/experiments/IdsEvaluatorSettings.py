@@ -24,10 +24,12 @@ from wnn.ram.experiments.ids_param_resolution import (
 	resolve_kfold_per_gen,
 	resolve_memory_mode,
 	resolve_neuron_cache,
+	resolve_reward_refine,
 	resolve_neuron_cache_gb,
 	IDS_DEFAULT_MAX_BITS,
 	resolve_offspring_folds,
 	resolve_receptive_fields,
+	resolve_connectivity_prior,
 	resolve_rf_cross,
 	resolve_two_cluster_fitness_f1,
 	resolve_vote_share,
@@ -83,10 +85,12 @@ class IdsEvaluatorSettings:
 	feature_ranking: str
 	receptive_fields: str
 	rf_cross: float
+	connectivity_prior: str
 	max_bits: int
 	fitness_weights: tuple[float, float, float, float]
 	order_independent_train: bool
 	graft: Optional["GraftSettings"] = None  # IDS-86 focused graft; None = off (bit-identical)
+	reward_refine: Optional["RewardRefineConfig"] = None  # WNN-15 b ids_cell_trainer; None = off (bit-identical)
 
 	@classmethod
 	def from_params(cls, params: dict) -> IdsEvaluatorSettings:
@@ -135,6 +139,7 @@ class IdsEvaluatorSettings:
 			feature_ranking=resolve_feature_ranking(params),
 			receptive_fields=resolve_receptive_fields(params),
 			rf_cross=resolve_rf_cross(params),
+			connectivity_prior=resolve_connectivity_prior(params),
 			# The run's widest neuron: receptive-field family hosting (merge_into).
 			max_bits=int(params.get("max_bits", IDS_DEFAULT_MAX_BITS)),
 			fitness_weights=(
@@ -143,6 +148,7 @@ class IdsEvaluatorSettings:
 			),
 			order_independent_train=cls.oi_requested(params),
 			graft=resolve_graft(params),
+			reward_refine=resolve_reward_refine(params),
 		)
 
 	@staticmethod

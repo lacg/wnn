@@ -18,13 +18,14 @@ Run: PYTHONPATH=src/wnn:scripts python tests/controller_wnn11_fsn.py
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import pickle
 import subprocess
 import sys
 import tempfile
 from dataclasses import replace
+
+from wnn.io import research_yaml as ry
 
 import numpy as np
 
@@ -122,10 +123,7 @@ def _quanta_file(spec: ControllerSpec) -> str:
 		{"name": "gyro_z", "rows": [["gyro_z", "all"]], "quantum": 5},
 		{"name": "acc_xy", "rows": [["acc_x", "all"], ["acc_y", "all"]], "quantum": 4, "mirror_centre": 10}]}
 	banks = [t] + [{"name": n, "exclude": ["tgt_y"]} for n in ("p", "q", "r")]
-	path = os.path.join(tempfile.mkdtemp(), "quanta.json")
-	with open(path, "w") as f:
-		json.dump({"version": 1, "default_quantum": 2, "banks": banks}, f)
-	return path
+	return str(ry.dump({"version": 1, "default_quantum": 2, "banks": banks}, os.path.join(tempfile.mkdtemp(), "quanta.yaml")))
 
 
 def _fsn_spec(rf: str = "off", min_bits: int = 16) -> ControllerSpec:
@@ -203,7 +201,7 @@ def test_fsn_serialisation_and_back_compat():
 	g, cfg = _fresh(spec, 7)
 	d = g.serialize()
 	assert d["output_suffix_stride"] == 28
-	back = new_rg.RecurrentArchGenome.deserialize(json.loads(json.dumps(d)))
+	back = new_rg.RecurrentArchGenome.deserialize(ry.loads(ry.dumps(d)))
 	assert back.fingerprint() == g.fingerprint() and back.to_connections() == g.to_connections()
 	old = dict(d)
 	old.pop("output_suffix_stride")

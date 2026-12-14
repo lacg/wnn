@@ -6,9 +6,10 @@ training writes on the 80% TRAIN (the footprint); no val/test metric is read or 
 
   PYTHONPATH=<tree>/src python scripts/ids65_cells_per_neuron_precheck.py 7600 34,24,20,16
 """
-import json, sqlite3, sys, time
+import sqlite3, sys, time
 from pathlib import Path
 import numpy as np
+from wnn.io import research_yaml as ry
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from ids57_abi_equivalence import apply_production_env  # noqa: E402
@@ -20,7 +21,7 @@ from wnn.ram.strategies.connectivity.adaptive_cluster import ClusterGenome
 db = sqlite3.connect("file:/Users/lacg/wnn/db/wnn.db?mode=ro", uri=True)
 fid = int(sys.argv[1])
 widths = [int(x) for x in sys.argv[2].split(",")]
-params = json.loads(db.execute("select config_json from flows where id=?", (fid,)).fetchone()[0])["params"]
+params = ry.loads(db.execute("select config_json from flows where id=?", (fid,)).fetchone()[0])["params"]
 apply_production_env(params)
 s = IdsEvaluatorSettings.from_params(params)
 fac = IdsEvaluatorFactory(lambda m: None)

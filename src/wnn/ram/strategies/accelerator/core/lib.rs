@@ -57,6 +57,9 @@ pub mod neuron_budget;
 // feature-family connectivity constraint, enforced in neighbor_search::mutate_genome
 // (every GA child / TS neighbour) and exported for the Python creators + genesis.
 pub mod receptive_fields;
+// Connectivity prior (flow param ids_connectivity_prior, worker ABI 35; IDS-97): per-bit
+// sampling weights for every fresh input draw a genome operator makes (off = uniform, same stream).
+pub mod connection_prior;
 // Counter-based RNG shared by both substrates AND both languages (Python
 // mirror: src/wnn/ram/counter_rng.py). Order-independent by construction,
 // so genome operators can move to Rust and run under rayon without the
@@ -66,6 +69,10 @@ pub mod counter_rng;
 // quanta + correlation-driven specialist/generalist sampling + the idempotent quanta projection.
 // Host-side GA operator, domain-blind; unreachable when the flag is off.
 pub mod feature_specialisation;
+// WNN-15 learning rules as substrate-neutral plugs (docs/wnn15_learning_rule_plugs_design.md):
+// slice a1 = arm R's reward-modulated writes (explore read, credit, order-free tally, κ / D8-cap
+// commit) behind CellStore / RewardEnv. The controller is the first adapter (reward_writes.rs).
+pub mod learn;
 
 // Metal sparse forward: real on macOS, stub elsewhere (mirrors the worker's
 // per-platform Metal gating so the crate still type-checks on non-macOS).

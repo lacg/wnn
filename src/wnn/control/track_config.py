@@ -19,6 +19,11 @@ TRACKING attitude-error reference — "led" (a(t + lead), every ABI <= 84 result
 It rides the TRAINING hosts (track_train_kwargs: the gate / checkpoint / L4 priority) and every
 scorer (track_scorer_kwargs: err / steady / stable, select-tail, the fail / lit tilt columns);
 never the student's observation nor the teacher's labels (both keep the lead).
+
+CTRL-146 (controller ABI 90): eval_shape names a SHAPE reference for a REPORT pool instead of the
+figure — SimpleFlight's "pentagram:<v>[:<laps>]" / "zigzag" / "poly" or the waypoint mission
+"waypoints" (controller/ref_shape_spec.rs, ref_mission.rs). Every table and the mission wire come from
+Rust (track_shape_tables); unset (None) every call is the ABI-89 call, byte for byte.
 """
 
 from __future__ import annotations
@@ -56,6 +61,8 @@ class TrackConfig:
 	# CTRL-117 (ABI 85, --track-att-ref): the G5 tracking attitude-error reference's feed-forward
 	# row — "led" = a(t + lead) (today), "now" = a(t) (controller/track_att_ref.rs).
 	att_ref: str = "led"
+	# CTRL-146 (ABI 90): the SHAPE a REPORT pool flies instead of the figure (None = the figure / zero table).
+	eval_shape: str | None = None
 
 	def validate(self) -> None:
 		if self.kind != "fig8":
@@ -75,6 +82,8 @@ class TrackConfig:
 			raise ValueError(f"track preview tail must be in [0, 2] s (ref_preview.rs), got {self.preview_tail_s}")
 		if self.att_ref not in ATT_REFS:
 			raise ValueError(f"track att_ref {self.att_ref!r}: need one of {ATT_REFS}")
+		if self.eval_shape is not None and self.eval_period_s is not None:
+			raise ValueError(f"track: eval_shape {self.eval_shape!r} and eval_period_s {self.eval_period_s} are exclusive")
 		self.t_dist_floats()
 
 	def track_att_ref_kwargs(self) -> dict:
@@ -144,6 +153,26 @@ class TrackConfig:
 		w = min(self.step_count(self.ramp_s, dt), int(steps) - 1) if w0 is None else int(w0)
 		return (table, lead, False, w, float(self.crash_m))
 
+	def report(self, steps: int, dt: float, episodes: int) -> tuple:
+		"""The scorers' `track` kwarg for a REPORT pool: the shape (CTRL-146) when eval_shape is set, else
+		fixed(eval_period_s) — the ABI-89 call. A shape is the 6-tuple ([], lead, per_episode, w0, crash_m,
+		wire): the Rust host builds the table(s) itself for the episodes it actually flies (one shared, or
+		one per flown episode for the random shapes — a floored cell's pool selection never touches them)
+		and arms the mission record for the waypoint mission (controller/shape_wire.rs). `episodes` is
+		unused for a shape (kept: the figure / zero-table signature)."""
+		if self.eval_shape is None:
+			return self.fixed(self.eval_period_s, steps, dt)
+		from wnn.control._accel import track_shape_wire
+		_, w0 = self.shape_steps(dt)
+		wire, per_episode = track_shape_wire(str(self.eval_shape), float(dt), float(self.lead_s), float(self.ramp_s),
+		                                     float(self.preview_tail_s))
+		return ([], self.lead_steps(dt), bool(per_episode), min(int(w0), int(steps) - 1), float(self.crash_m), list(wire))
+
+	def shape_steps(self, dt: float) -> tuple:
+		"""CTRL-146: (steps, window start) of the eval shape's TEST episode (Rust track_shape_steps)."""
+		from wnn.control._accel import track_shape_steps
+		return tuple(int(x) for x in track_shape_steps(str(self.eval_shape), float(self.ramp_s), float(dt)))
+
 	def _tail_kw(self) -> dict:
 		"""The table builders' tail kwarg, only when set (every ABI-83 call stays byte-identical)."""
 		return {"tail_s": float(self.preview_tail_s)} if self.preview_tail_s > 0.0 else {}
@@ -160,5 +189,6 @@ class TrackConfig:
 		td = f",Tdist={self.t_dist}" if self.t_dist != "loguniform" else ""
 		pv = f",preview_tail={self.preview_tail_s:g}s" if self.preview_tail_s > 0.0 else ""
 		ar = f",att_ref={self.att_ref}" if self.att_ref != "led" else ""
+		ar += f",shape={self.eval_shape}" if self.eval_shape is not None else ""
 		return (f"track:{self.kind}:T[{self.t_lo:g},{self.t_hi:g}]{td},hold={self.hold_frac:g},ramp={self.ramp_frac:g}"
 		        f"/{self.ramp_s:g}s,{rot},lead={self.lead_s:g}s,tilt={self.max_tilt_deg:g},crash={self.crash_m:g}m{ev}{pv}{ar}")

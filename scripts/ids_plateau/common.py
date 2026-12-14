@@ -8,7 +8,8 @@ Excluded: zINVALID*, QSR, SP-*-bin (same seeds/config as SP100 -> would double c
 validation rows listed as inherited in the 10/10 audit pickle (inh4.pkl) unless since
 re-validated (cache_key NOT NULL = re-scored on the fixed cache = own).
 """
-import sqlite3, json, re, pickle
+import sqlite3, re, pickle
+from wnn.io import research_yaml as ry
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 INH = "/private/tmp/claude-501/-Users-lacg-wnn/ca7e9679-f517-4eb2-ba35-ad1a4d41366b/scratchpad/inh4.pkl"
 MODES = ["train_cal", "fixed_05", "platt", "beta", "empirical", "empirical_cumulative", "val_cal"]
@@ -37,7 +38,7 @@ def select_flows(con):
 			m = rx.match(name)
 			if not m:
 				continue
-			p = json.loads(cfg).get("params", {})
+			p = ry.loads(cfg).get("params", {})
 			assert p.get("ids_split", "").endswith("_3way"), name
 			assert p.get("memory_mode") in (None, "QUAD_WEIGHTED"), name
 			out[fid] = dict(name=name, fam=fam, ds=m.group(1), seed=int(m.group(m.lastindex)), params=p)
@@ -60,7 +61,7 @@ def load_cells(con, flows):
 		p = {"grid_search": "GS", "ga_neurons": "GA"}.get(ph)
 		if p is None or not tm:
 			continue
-		t = json.loads(tm)
+		t = ry.loads(tm)
 		cells = {}
 		for md in MODES:
 			v = t.get(md)
@@ -75,7 +76,7 @@ def genome_size(con, eid, gh):
 	r = con.execute("SELECT tiers_json FROM genomes WHERE experiment_id=? AND (genome_hash=? OR config_hash=?) LIMIT 1", (eid, gh, gh)).fetchone()
 	if not r:
 		return None
-	t = json.loads(r[0])
+	t = ry.loads(r[0])
 	b = t.get("bits_per_neuron") if isinstance(t, dict) else None
 	if not b:
 		return None

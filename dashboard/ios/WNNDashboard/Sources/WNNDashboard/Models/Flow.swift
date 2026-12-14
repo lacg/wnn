@@ -35,7 +35,7 @@ public struct FlowConfig: Codable {
     }
 
     // Backend FlowConfig only has template + params; experiments are stored separately.
-    // Default experiments to [] when missing from JSON.
+    // Default experiments to [] when missing from the YAML.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         experiments = (try? container.decode([ExperimentSpec].self, forKey: .experiments)) ?? []

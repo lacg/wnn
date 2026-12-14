@@ -7,11 +7,10 @@ to isolate the effect of bit allocation on performance.
 
 Usage:
 	python tests/test_tier_bits_sweep.py
-	python tests/test_tier_bits_sweep.py --output experiments/tier_bits_sweep.json
+	python tests/test_tier_bits_sweep.py --output experiments/tier_bits_sweep.yaml
 """
 
 import argparse
-import json
 import sys
 import time
 from collections import Counter
@@ -19,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src" / "wnn"))
 
+from wnn.io import research_yaml as ry
 from wnn.ram.core.models import RAMLM
 
 
@@ -90,7 +90,7 @@ def run_config(name: str, tiers: list, train_tokens: list[int], val_tokens: list
 
 def main():
 	parser = argparse.ArgumentParser(description="Tier bits sweep")
-	parser.add_argument("--output", type=str, default="experiments/tier_bits_sweep.json")
+	parser.add_argument("--output", type=str, default="experiments/tier_bits_sweep.yaml")
 	args = parser.parse_args()
 
 	print("=" * 60)
@@ -129,8 +129,7 @@ def main():
 	# Save
 	output_path = Path(args.output)
 	output_path.parent.mkdir(parents=True, exist_ok=True)
-	with open(output_path, "w") as f:
-		json.dump({"experiment": "tier_bits_sweep", "results": results}, f, indent=2)
+	ry.dump({"experiment": "tier_bits_sweep", "results": results}, output_path)
 	print(f"\nResults saved to {output_path}")
 
 

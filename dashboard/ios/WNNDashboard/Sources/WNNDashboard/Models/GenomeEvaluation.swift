@@ -15,8 +15,7 @@ public struct Genome: Codable, Identifiable {
     public var createdDate: Date? { ISO8601DateFormatter().date(from: created_at) }
 
     public var tiers: [TierConfig]? {
-        guard let data = tiers_json.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode([TierConfig].self, from: data)
+        try? YAMLCodec.decode([TierConfig].self, from: tiers_json)
     }
 
     public var formattedMemorySize: String {

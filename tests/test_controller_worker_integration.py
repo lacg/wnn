@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 from wnn.ram.experiments.experiment import Experiment, ExperimentConfig, ExperimentType
 from wnn.control.flow_adapter import build_controller_evaluator
@@ -43,8 +44,8 @@ def _run(phase_type, exp_type):
 	with tempfile.TemporaryDirectory() as td:
 		exp = Experiment(_cfg(phase_type, exp_type), ev, lambda _m: None, checkpoint_dir=Path(td))
 		result = exp.run()
-		# checkpoint dir should hold a .json.gz (proves stats()/serialize() ran clean)
-		ckpts = list(Path(td).glob("*.json.gz"))
+		# checkpoint dir should hold a .yaml.gz (proves stats()/serialize() ran clean; legacy .json.gz also counted)
+		ckpts = ry.glob(td, "*.yaml.gz")
 	return result, ckpts
 
 

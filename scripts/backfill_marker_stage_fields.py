@@ -25,10 +25,10 @@ Usage:
   python3 scripts/backfill_marker_stage_fields.py --apply    # rewrite in place
 """
 import argparse
-import json
 import pathlib
 import re
 import sys
+from wnn.io import research_yaml as ry
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # marker dir -> log dir
@@ -73,9 +73,9 @@ def main():
 		md, ld = ROOT / mdir, ROOT / ldir
 		if not md.is_dir():
 			continue
-		for mp in sorted(md.glob("*.json")):
+		for mp in ry.glob(md, "*.yaml"):
 			try:
-				d = json.loads(mp.read_text())
+				d = ry.load(mp)
 			except Exception as e:
 				print(f"  SKIP {mp.name}: unreadable ({e})")
 				continue
@@ -109,7 +109,9 @@ def main():
 				print(f"      + multiseed    : {new['held_memory_multiseed'][-58:]}")
 			if args.apply:
 				d.update(new)
-				mp.write_text(json.dumps(d) + "\n")
+				ry.dump(d, mp)
+				if mp != ry.yaml_path(mp):
+					mp.unlink()  # the legacy .json marker, now rewritten as .yaml
 
 	print(f"\n{'APPLIED' if args.apply else 'DRY RUN'}: {fixed} marker(s) to fix, "
 	      f"{same} already correct, {no_log} without a log.")

@@ -58,17 +58,19 @@ rotation, where an elite kept the score of the pool it was born on).
 ONLY held-out lines ARE READ — the test seeds. Never the val seeds (that is what
 selection ran on) and never the during-search gen lines (anti-predictive, repeatedly).
 """
-import glob, json, math, os, re, sys
+import glob, math, os, re, sys
+
+from wnn.io import research_yaml as ry
 
 K = math.log(0.5) / math.log(0.70)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Deployability (docs/chip_selection.md, 'Recipe constraint', 06/09/2026): a published
 # winner must fit the STM32H743's internal flash as TRUE-only uint32 keys + uint8
-# connectivity, no external memory. Exact counts live in experiments/h743_keys.json
+# connectivity, no external memory. Exact counts live in experiments/h743_keys.yaml
 # (scripts/count_true_keys.py); without one, the marker's `populated` is an UPPER bound
 # on the keys (it counts FALSE cells too), so it can prove a fit but never a miss.
 H743_FLASH_BYTES = 2 * 1024 * 1024
-KEYS_CACHE = os.path.join(ROOT, 'experiments', 'h743_keys.json')
+KEYS_CACHE = os.path.join(ROOT, 'experiments', 'h743_keys.yaml')
 
 
 # Altitude term (21/10/2026, Luiz): hd was blind to altitude, so n384 s6 "won" its pair
@@ -154,7 +156,7 @@ def alt_of(ma):
 
 def parse_marker(path, outs):
 	try:
-		d = json.load(open(path))
+		d = ry.load(path)
 	except Exception:
 		return None
 	# 14/09/2026: arch-only stage rows had their FIRST test seed scored under
@@ -229,7 +231,7 @@ def parse_marker(path, outs):
 
 def load_keys_cache():
 	try:
-		return json.load(open(KEYS_CACHE))
+		return ry.load(KEYS_CACHE)
 	except Exception:
 		return {}
 
@@ -386,7 +388,7 @@ def seed_spread(rows):
 def main():
 	outs = out_files()
 	rows = [r for r in (parse_marker(p, outs)
-	                    for p in glob.glob(os.path.join(ROOT, 'experiments/*_markers/*.json')))
+	                    for p in ry.glob(ROOT, 'experiments/*_markers/*.yaml'))
 	        if r]
 	cache = load_keys_cache()
 	for r in rows:
@@ -418,7 +420,7 @@ def main():
 	print('  altitude regimen (alt= present) : %d' % len(alt))
 	print('  attitude-only                   : %d' % len(att))
 	print('  state-neuron count unreadable   : %d  (no .out on disk)' % unknown)
-	print('  h743 keys counted exactly       : %d  (experiments/h743_keys.json)' % sum(r['tag'] in cache for r in rows))
+	print('  h743 keys counted exactly       : %d  (experiments/h743_keys.yaml)' % sum(r['tag'] in cache for r in rows))
 	print('  h743 fits, exact / bound        : %d / %d' % (sum(r['h743'] == 'fits' for r in rows), sum(r['h743'] == 'fits*' for r in rows)))
 	print('  h743 off-chip (16 MB QSPI) tier : %d / %d' % (sum(r['h743'] == 'qspi' for r in rows), sum(r['h743'] == 'qspi?' for r in rows)))
 	print('  first-seed alignment (14/09)    : headline re-scored %d, arch-only headline NOT re-scorable %d  (rows marked in the tag column: [unfixed])'

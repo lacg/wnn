@@ -17,8 +17,8 @@ CLI (phased_ga / controller_grid_search / the experiment driver's arm flags, sha
   --fs-spill spill|deepen_first    a specialist with no correlated unit left: spill = take the
                                    best available unit (the P1 rule, bit-identical); deepen_first =
                                    first add levels to its held units, spill only at their ladder
-  --fs-quanta <json>               per-bank units / quanta / level rules (feature_quanta.py)
-  --fs-correlation <name|json>     the per-bank unit correlation prior (fsn_correlation.py): a
+  --fs-quanta <yaml>               per-bank units / quanta / level rules (feature_quanta.py)
+  --fs-correlation <name|yaml>     the per-bank unit correlation prior (fsn_correlation.py): a
                                    src/wnn/control/fsn_tables name (physics_v1, p1b_physics_v1,
                                    p1b_v1, p1b_nmi_v1) or a path; absent = all zero (weight prior)
 
@@ -61,7 +61,7 @@ class FsnSettings:
 		if self.spill not in SPILL_POLICIES:
 			raise ValueError(f"feature specialisation: spill {self.spill!r} not in {SPILL_POLICIES}")
 		if not self.quanta_file:
-			raise ValueError("feature specialisation: --fs-quanta <json> is required (the per-bank unit table)")
+			raise ValueError("feature specialisation: --fs-quanta <yaml> is required (the per-bank unit table)")
 
 	def summary(self) -> str:
 		"""The one greppable startup line naming what an FSN run flies."""
@@ -90,10 +90,10 @@ def add_fsn_args(ap: argparse.ArgumentParser) -> None:
 	                help="WNN-11: a specialist with no correlated unit left. spill = the best available "
 	                     "unit (P1 rule); deepen_first = more levels on its held units first.")
 	ap.add_argument("--fs-quanta", default="",
-	                help="WNN-11: per-bank unit/quanta JSON (wnn/control/feature_quanta.py format).")
+	                help="WNN-11: per-bank unit/quanta YAML (wnn/control/feature_quanta.py format; a legacy .json reads too).")
 	ap.add_argument("--fs-correlation", default="",
 	                help="WNN-11: per-bank unit correlation prior — a fsn_tables name (physics_v1, "
-	                     "p1b_physics_v1, p1b_v1, p1b_nmi_v1) or a JSON path (absent = zeros).")
+	                     "p1b_physics_v1, p1b_v1, p1b_nmi_v1) or a YAML path (absent = zeros).")
 
 
 def _any_fsn_flag(args: argparse.Namespace) -> bool:

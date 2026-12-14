@@ -1,5 +1,7 @@
-import json, re, sqlite3, statistics as st, sys, pickle
+import re, sqlite3, statistics as st, sys, pickle
 from datetime import datetime
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.yaml_sql import YamlSql
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 MODES = ["train_cal","fixed_05","platt","beta","empirical","empirical_cumulative","val_cal"]
 SQL = """
@@ -9,17 +11,17 @@ FROM test_summaries vs
 JOIN flows f ON f.id = vs.flow_id
 JOIN experiments e ON e.id = vs.experiment_id
 WHERE f.status = 'completed' AND vs.test_point = 'final'
-  AND json_extract(f.config_json,'$.params.ids_dataset') IN
+  AND yaml_extract(f.config_json,'$.params.ids_dataset') IN
       ('cicids2017','ciciot2023','ciciot2023_canonical','ciciot2023_full','ciciot2023_neto_full','ciciot2023_neto_subsample')
 """
-con = sqlite3.connect(DB, uri=True); con.row_factory = sqlite3.Row
+con = YamlSql.register(sqlite3.connect(DB, uri=True)); con.row_factory = sqlite3.Row
 def ts(s):
 	s = s.replace("Z","+00:00")
 	return datetime.fromisoformat(s)
 def shape(gh, eid):
 	r = con.execute("SELECT tiers_json FROM genomes WHERE experiment_id=? AND (genome_hash=? OR config_hash=?) LIMIT 1", (eid, gh, gh)).fetchone()
 	if not r: return None
-	t = json.loads(r[0])
+	t = ry.loads(r[0])
 	if isinstance(t, dict):
 		b = t.get("bits_per_neuron") or []
 		return (len(b), round(st.mean(b),1) if b else 0, max(b) if b else 0)
@@ -29,8 +31,8 @@ def shape(gh, eid):
 	return None
 rows = []
 for r in con.execute(SQL):
-	p = json.loads(r["cj"]).get("params", {})
-	try: tm = json.loads(r["tm"]) if r["tm"] else {}
+	p = ry.loads(r["cj"]).get("params", {})
+	try: tm = ry.loads(r["tm"]) if r["tm"] else {}
 	except Exception: tm = {}
 	dur = (ts(r["completed_at"]) - ts(r["started_at"])).total_seconds()/3600 if r["started_at"] and r["completed_at"] else None
 	for md in MODES:

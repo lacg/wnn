@@ -8,18 +8,18 @@ split reinterprets the SAME `levels` output cells — storage genuinely halves);
 TERNARY/QUAD_WEIGHTED/QSR/PLN = 2 (QSR is QUAD's lattice with a stochastic read;
 PLN shares TERNARY's cells — cell_mode.rs).
 
-Prints a summary line + writes <winner>.fpga.json with counts, histogram and
+Prints a summary line + writes <winner>.fpga.yaml with counts, histogram and
 total memory bits. Emits the raw value histogram so the EMPTY convention is
 auditable from the artifact itself.
 
 Usage: gran_fpga_count.py <winner.yaml.gz>
 """
 import argparse
-import json
 import sys
 from collections import Counter
 
 from wnn.control.phased_ga import _ctl_load
+from wnn.io import research_yaml as ry
 
 EMPTY_U8 = 2  # uniform EMPTY sentinel (recurrent_genome.py:210; neuron_memory.rs:28)
 
@@ -87,9 +87,7 @@ def main():
 		"total_memory_bits": total_bits,
 		"total_memory_bytes": (total_bits + 7) // 8,
 	}
-	jpath = w.path + ".fpga.json"
-	with open(jpath, "w") as f:
-		json.dump(out, f, indent=1)
+	jpath = ry.dump(out, w.path + ".fpga.yaml")
 
 	print(f"[FPGA] mode={mode} sn={sn} sb={sb} ob={ob} on={on}  "
 	      f"populated={populated} (state {st['populated']}/{st['universe']}, "

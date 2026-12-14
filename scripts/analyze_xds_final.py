@@ -24,13 +24,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import re
 import sqlite3
 import statistics
 from collections import defaultdict
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = Path("/Users/lacg/wnn/db/wnn.db")
 
@@ -109,7 +109,7 @@ def main():
 		w, wt, seed = int(m.group(1)), m.group(2), int(m.group(3))
 		if r["phase"] != args.phase or r["gt"] != target_gt:
 			continue
-		tm = json.loads(r["tm"])
+		tm = ry.loads(r["tm"])
 		md = tm.get(args.threshold)
 		if not isinstance(md, dict) or md.get("f1") is None:
 			continue

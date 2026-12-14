@@ -7,7 +7,7 @@ currently doing — only run this against a fresh test worker.
 Locked design (see commit message):
   - Pause granularity = flow level (pauses current GA experiment)
   - Pause check point = end of each GA generation (via existing shutdown_check)
-  - Checkpoint = per-gen overwrite of <prefix>_ga.json with current_gen + complete:false
+  - Checkpoint = per-gen overwrite of <prefix>_ga.yaml with current_gen + complete:false
   - Trigger = flows.pause_requested INTEGER column (polled by worker between gens)
   - API = POST /api/flows/<id>/pause + POST /api/flows/<id>/resume
   - After pause = worker proceeds to next queued flow (does NOT park)
@@ -31,7 +31,7 @@ Manual test:
      "[ArchitectureGA] Gen 003/020: best=..."
 
 4) Pause from the UI (click the ⏸ Pause button) OR via curl:
-   curl -k -X POST -H 'Content-Type: application/json' -d '{}' \
+   curl -k -X POST -H 'Content-Type: application/yaml' -d '{}' \
        https://localhost:3000/api/flows/9999/pause
 
 5) Watch the worker log. Within ~10s (the dashboard poll interval used by
@@ -47,10 +47,10 @@ Manual test:
 
 7) Verify the per-gen checkpoint exists:
    ls checkpoints/<safe_flow_name>/exp_NN/
-     → should contain *_ga.json with current_iteration=<paused gen>, complete=false
+     → should contain *_ga.yaml with current_iteration=<paused gen>, complete=false
 
 8) Resume from the UI (click the ▶ Resume button) OR via curl:
-   curl -k -X POST -H 'Content-Type: application/json' -d '{}' \
+   curl -k -X POST -H 'Content-Type: application/yaml' -d '{}' \
        https://localhost:3000/api/flows/9999/resume
 
 9) Worker picks the flow back up (id-DESC ordering — no front-jump). In the

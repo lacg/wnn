@@ -18,16 +18,17 @@ CTRL-127: scored on the production read's position sensor (probes/scoring_sensor
   -> data/traceprobe/<k>[-<row>]__<cell><pos>_T<T>_u<unit>.npz (+ the per-episode summary on stdout)
 """
 import argparse
-import json
 import os
 import sys
 
 import numpy as np
 
+from wnn.control.tracking import SINK
 from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.probes.trace_probe import C_CRASH, C_EP, C_T, summarize
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.capture import SinkCall
+from wnn.io import research_yaml as ry
 
 
 def traced_row_a(k, cell, t, laps, unit, eps, att="led"):
@@ -53,7 +54,7 @@ def traced_row_a(k, cell, t, laps, unit, eps, att="led"):
 def gate_crashed(tr, sink, eps, who):
 	"""The trace's D7 crash flag (col 34 on its last row) == the tracking sink's crashed flag, per traced episode."""
 	got = {ep: bool(tr[tr[:, C_EP] == ep][-1, C_CRASH]) for ep in eps}
-	want = {ep: bool(sink[ep * 7 + 4]) for ep in eps}
+	want = {ep: bool(sink[ep * SINK + 4]) for ep in eps}
 	if got != want:
 		sys.exit(f"CTRL119 GATE FAIL ({who}): trace crashed flags {got} != sink {want}")
 
@@ -75,7 +76,7 @@ def save(k, cell, t, unit, tr, eps):
 	np.savez_compressed(path, trace=tr.astype(np.float32), eps=np.array(eps))
 	dt = float(tr[1, C_T] - tr[0, C_T]) if len(tr) > 1 else 0.001
 	for ep in eps:
-		print(f"[trace] {k}", json.dumps({kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in summarize(tr, ep, dt).items()}))
+		print(f"[trace] {k}", ry.dumps_line({kk: (round(v, 4) if isinstance(v, float) else v) for kk, v in summarize(tr, ep, dt).items()}))
 	print(f"[trace] -> {path}")
 
 

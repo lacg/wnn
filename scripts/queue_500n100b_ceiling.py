@@ -1,5 +1,7 @@
 """Queue 2 ceiling-test flows: 500n × 100b OI cohort, HSR=10."""
-import json, urllib.request, ssl, random
+import urllib.request, ssl, random
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 ctx = ssl.create_default_context()
 ctx.check_hostname = False
@@ -8,19 +10,19 @@ API = "https://localhost:3000"
 
 def fetch(p):
     with urllib.request.urlopen(f"{API}{p}", context=ctx) as r:
-        return json.loads(r.read())
+        return ry.loads(r.read())
 
 def patch(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
-        method="PATCH", headers={"Content-Type":"application/json"})
+    req = urllib.request.Request(f"{API}{p}", data=DashboardYaml.encode(b),
+        method="PATCH", headers=DashboardYaml.HEADERS)
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return ry.loads(r.read())
 
 def post(p, b):
-    req = urllib.request.Request(f"{API}{p}", data=json.dumps(b).encode(),
-        method="POST", headers={"Content-Type":"application/json"})
+    req = urllib.request.Request(f"{API}{p}", data=DashboardYaml.encode(b),
+        method="POST", headers=DashboardYaml.HEADERS)
     with urllib.request.urlopen(req, context=ctx) as r:
-        return json.loads(r.read())
+        return ry.loads(r.read())
 
 # Pull template from 2671 (OI-OLD canonical OI flow)
 template = fetch("/api/flows/2671")
@@ -50,7 +52,7 @@ while len(new_seeds) < 2:
 
 created = []
 for seed in new_seeds:
-    cfg = json.loads(json.dumps(template["config"]))
+    cfg = ry.loads(ry.dumps(template["config"]))
     # Override architecture ceiling
     cfg["params"]["max_neurons"] = 500
     cfg["params"]["min_neurons"] = 5

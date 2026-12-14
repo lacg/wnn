@@ -18,11 +18,14 @@ Usage:
 """
 
 import argparse
-import gzip
 import hashlib
 import json
 import sys
 from pathlib import Path
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
+
+from wnn.io import research_yaml as ry
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -124,11 +127,9 @@ def _read_checkpoint(file_path: str) -> dict:
 	path = Path(file_path)
 	if not path.is_absolute():
 		path = PROJECT_ROOT / path
-	if not path.exists() or not path.name.endswith(".json.gz") and path.suffix != ".json":
+	if not ry.exists(path) or not path.name.endswith((".json.gz", ".yaml.gz", ".json", ".yaml")):
 		return {}
-	opener = gzip.open if path.suffix == ".gz" else open
-	with opener(path, "rt", encoding="utf-8") as f:
-		return json.load(f)
+	return ry.load(path)
 
 
 def _candidate_genomes(data: dict):
@@ -168,7 +169,7 @@ def _build_submissions(summary: dict, genome: dict, exp_id: int, stage: str) -> 
 	}
 	meta = summary.get("threshold_metadata") or {}
 	if isinstance(meta, str):
-		meta = json.loads(meta)
+		meta = ry.loads(meta)
 	modes = {k: v for k, v in meta.items() if isinstance(v, dict) and "f1" in v}
 	if not modes:
 		modes = {"train_cal": {"acc": summary.get("accuracy"), "f1": summary.get("f1_macro"), "fpr": summary.get("fpr")}}
@@ -183,7 +184,7 @@ def _build_submissions(summary: dict, genome: dict, exp_id: int, stage: str) -> 
 def _base_genome_data(ghash: str, genome: dict, task_type: str) -> dict:
 	data = {
 		"config_hash": ghash[:16],
-		"tiers_json": json.dumps({
+		"tiers_json": ry.dumps({
 			"bits_per_neuron": list(genome["bits_per_neuron"]),
 			"neurons_per_cluster": list(genome["neurons_per_cluster"]),
 			"threshold": float(genome.get("threshold", 0.5)),
@@ -211,7 +212,7 @@ def _submit(client, exp_id, summary, payloads, dry_run, counts, categories_seen)
 		print(f"  {tag}: no mode passes the IDS quality gate — nothing to submit")
 		counts["skipped"] += 1
 		return
-	size_mib = len(json.dumps({"genomes": payloads})) / 2**20
+	size_mib = len(DashboardYaml.encode({"genomes": payloads})) / 2**20
 	categories_seen.add((payloads[0]["task_type"], payloads[0]["stage"], payloads[0]["metric"]))
 	if dry_run:
 		print(f"  {tag}: would submit {len(payloads)} modes ({size_mib:.2f} MiB)")

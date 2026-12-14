@@ -7,7 +7,7 @@ plus (Luiz 11/12/2026 ~19:05 EST "queue C-P100 too") the cicids hosts 7747 / 774
 	CP100 ids_connectivity_prior = rf_importance_train + max_neurons 50 (per cluster, <= 100 total)  -- size claim
 Validated like scripts/ids97_queue_arms.py (KNOWN_PARAMS, graft-phase check on ABI 35, host phases, params == host
 except EXACTLY the declared keys), then POST /api/flows + PATCH queued + the read-only DB checks.
-Refuses to post unless the live worker stack reports ABI 35 (ram_accelerator.ABI_VERSION and wnn.accel.EXPECTED_ABI):
+Refuses to post unless the live worker stack reports ABI >= 35, wheel == facade (ram_accelerator.ABI_VERSION, wnn.accel.EXPECTED_ABI):
 on ABI 34 the key is unknown and the flow would silently run the uniform draw.
 
 	PYTHONPATH=src wnn/bin/python scripts/ids97_queue_prior.py            # dry run
@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids94_queue_flows import DB_URI, flow_row, phases, post_and_queue  # noqa: E402
 from ids97_queue_arms import clone_body, param_diff  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 WORKER_ABI = 35
 HOSTS = (7741, 7748, 7750)
@@ -76,20 +77,22 @@ def validate(b: dict, host: int, keys: dict) -> str:
 
 
 def require_abi35() -> str:
+	"""The live stack must carry the prior: wheel ABI == the facade's EXPECTED_ABI, at or after 35 (deploy-1212 lands
+	worker ABI 36 = 35 + the flag-off WNN-15 b reward refine; on ABI 34 the key is unknown -> silently uniform)."""
 	import ram_accelerator as a
 	import wnn.accel as f
-	if (a.ABI_VERSION, f.EXPECTED_ABI) != (WORKER_ABI, WORKER_ABI):
-		raise SystemExit(f"!! refusing to post: ram_accelerator ABI {a.ABI_VERSION}, wnn.accel EXPECTED_ABI {f.EXPECTED_ABI}")
+	if int(a.ABI_VERSION) != int(f.EXPECTED_ABI) or int(a.ABI_VERSION) < WORKER_ABI:
+		raise SystemExit(f"!! refusing to post: ram_accelerator ABI {a.ABI_VERSION}, wnn.accel EXPECTED_ABI {f.EXPECTED_ABI} "
+		                 f"(need equal and >= {WORKER_ABI})")
 	return f"ABI {a.ABI_VERSION}/{f.EXPECTED_ABI}"
 
 
 def verify_stored(b: dict, host: int, keys: dict) -> str:
-	import json
 	with sqlite3.connect(DB_URI, uri=True) as con:
 		fid, st, pr, cfg = con.execute("select id, status, pause_requested, config_json from flows where name=? "
 			"and status != 'cancelled' order by id desc limit 1", (b["name"],)).fetchone()
 		n = con.execute("select count(*) from experiments where flow_id=?", (fid,)).fetchone()[0]
-	diff = param_diff(flow_row(host)[3], json.loads(cfg)["params"])
+	diff = param_diff(flow_row(host)[3], ry.loads(cfg)["params"])
 	ok = n >= 1 and st == "queued" and not pr and len(cfg) > 1000 and diff == sorted(keys)
 	line = f"{fid} {b['name']}: exps={n} status={st} pause_requested={pr} diff-vs-{host}={diff}"
 	if not ok:

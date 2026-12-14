@@ -10,7 +10,7 @@ test seed was hit: the write-back left the genome carrying cells, so seeds 2..5
 took the aligned score-only path. Fixed at the source on 14/09/2026; this script
 repairs the banked rows so the archive is on one rule.
 
-WHAT THIS DOES, per marker (read-only on the run; writes ONLY to the marker json):
+WHAT THIS DOES, per marker (read-only on the run; writes ONLY to the marker yaml):
   1. rebuild the run's flags from its .out header + tag (steps/tilt/levels, seeds,
      disturbance, airframe, translation) — never a hand-copied EpisodeConfig;
   2. load the stage winner (pop[0]) from `ckpt/<tag>/stageN_<name>.yaml.gz`, the
@@ -37,18 +37,34 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import glob
-import json
 import math
 import os
 import re
 import statistics
 import sys
 import time
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+from wnn.io import research_yaml as ry  # noqa: E402
 STAGE_FILES = {"GRID": "stage0_grid", "NEURONS": "stage1_neurons", "BITS": "stage2_bits",
                "CONNECTIONS": "stage3_connections", "MEMORY": "stage4_memory"}
 TOL_STABLE, TOL_ERR = 0.051, 0.0051   # the .out prints stable to 0.1 pp and err to 0.01°
+
+
+# ---------------------------------------------------------------- markers (WNN-12: YAML)
+def marker_paths(pattern: str) -> list[str]:
+	"""The markers matching a '*.yaml' glob (absolute or relative), plus legacy .json ones not yet converted."""
+	base = os.sep if os.path.isabs(pattern) else "."
+	return [str(p) for p in ry.glob(base, pattern.lstrip(os.sep))]
+
+
+def rewrite_marker(path: str, marker: dict) -> None:
+	"""Write the marker back as YAML (atomic); a legacy .json it was read from is removed (migrated)."""
+	written = ry.dump(marker, path)
+	if Path(path) != written and os.path.exists(path):
+		os.remove(path)
 
 
 # ---------------------------------------------------------------- .out parsing
@@ -213,7 +229,7 @@ def headline_row_from_multiseed(rows: list[dict]) -> dict:
 # ---------------------------------------------------------------- per marker
 def process_marker(path: str, stages: list[str], dry_run: bool, log) -> str:
 	from wnn.control.phased_ga import episode_config_from_args
-	marker = json.load(open(path))
+	marker = ry.load(path)
 	tag = marker.get("tag") or os.path.basename(path)[:-5]
 	out = _find_out(tag)
 	ck = _find_ckpt_dir(tag)
@@ -312,10 +328,7 @@ def process_marker(path: str, stages: list[str], dry_run: bool, log) -> str:
 		align["rescored_at"] = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
 		marker["holdout_alignment"] = align
 		if not dry_run:
-			tmp = path + ".tmp"
-			with open(tmp, "w") as fh:
-				json.dump(marker, fh)
-			os.replace(tmp, path)
+			rewrite_marker(path, marker)
 	return "updated" if changed else "no change"
 
 
@@ -328,17 +341,17 @@ def main() -> None:
 	ap.add_argument("--limit", type=int, default=None)
 	ap.add_argument("--headline-first", action="store_true",
 	                help="process markers whose HEADLINE is an arch-only stage before the rest")
-	ap.add_argument("--markers-glob", default=os.path.join(ROOT, "experiments", "*_markers", "*.json"))
+	ap.add_argument("--markers-glob", default=os.path.join(ROOT, "experiments", "*_markers", "*.yaml"))
 	pa = ap.parse_args()
 	stages = [s.strip().upper() for s in pa.stages.split(",") if s.strip()]
-	paths = [p for p in sorted(glob.glob(pa.markers_glob)) if "void" not in p]
+	paths = [p for p in marker_paths(pa.markers_glob) if "void" not in p]
 	if pa.only:
 		want = set(pa.only)
 		paths = [p for p in paths if os.path.basename(p)[:-5] in want]
 	if pa.headline_first:
 		def _key(p):
 			try:
-				hs = json.load(open(p)).get("headline_stage") or ""
+				hs = ry.load(p).get("headline_stage") or ""
 			except Exception:
 				return 1
 			return 0 if re.search(r"stage=(GRID|NEURONS|BITS|CONNECTIONS)", hs) else 1

@@ -16,7 +16,6 @@ Variants (all sum to 1.00):
 Per CLAUDE.md Rule 2: dashboard POST /api/flows.
 """
 
-import json
 import sqlite3
 import sys
 import time
@@ -24,6 +23,8 @@ from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -50,7 +51,7 @@ con.close()
 if not row:
 	print("ERROR: r1812 base config not found.")
 	sys.exit(1)
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(ry.loads(row[0])["params"])
 
 experiments = [
 	{"name": "Grid Search (neurons x bits)", "experiment_type": "grid_search", "phase_type": "grid_search"},
@@ -80,9 +81,9 @@ for label, ce, acc, f1, fpr in VARIANTS_REVERSED:
 		"experiments": experiments,
 	}
 	print(f"Creating: {name}...")
-	resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+	resp = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 	if resp.status_code in (200, 201):
-		fid = resp.json()["id"]
+		fid = DashboardYaml.decode(resp.content)["id"]
 		created.append((fid, label, name))
 		print(f"  ✓ id={fid}")
 		time.sleep(1)
@@ -93,7 +94,7 @@ for label, ce, acc, f1, fpr in VARIANTS_REVERSED:
 print()
 print("Flipping pending → queued...")
 for fid, label, name in created:
-	requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+	requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 	time.sleep(0.8)
 
 print()

@@ -64,6 +64,7 @@ fn mutation_config(caps: Option<Vec<usize>>, total: Option<usize>) -> MutationCo
 		max_neurons_per_cluster: caps,
 		max_bit_delta: 0,
 		receptive_fields: None,
+		connection_prior: None,
 	}
 }
 

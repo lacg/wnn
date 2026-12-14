@@ -13,6 +13,7 @@ from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -45,7 +46,7 @@ if not targets:
 
 print(f"Resuming {len(targets)} flows for variant {variant}:")
 for r in targets:
-	resp = requests.post(f"{DASHBOARD}/api/flows/{r['id']}/restart", json={}, verify=False, timeout=15)
+	resp = requests.post(f"{DASHBOARD}/api/flows/{r['id']}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 	flag = "✓" if resp.ok else "✗"
 	print(f"  {flag} id={r['id']}  {r['name']}  → queued")
 	time.sleep(0.5)

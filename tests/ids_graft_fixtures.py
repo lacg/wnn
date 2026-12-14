@@ -46,7 +46,7 @@ def strata_map():
 	from wnn.ids.graft_strata_map import GraftStrataMap, GraftStratum
 	s = GraftStratum("S", (("ttl1", (254,)), ("ttl2", (1,))), "Fuzzers", "benign", (("f1", "f2"),))
 	t = GraftStratum("T", (("ttl1", (254,)), ("ttl2", (2,))), "Fuzzers", "benign", (("f2", "f3"),))
-	return GraftStrataMap("fixture_v1", "fixture", ("ttl1", "ttl2", "dttl"), (s, t), Path("fixture.json"))
+	return GraftStrataMap("fixture_v1", "fixture", ("ttl1", "ttl2", "dttl"), (s, t), Path("fixture.yaml"))
 
 
 def settings(search: str = "grid", select: str = "one_se", pool: str = "focused", widths=((10, 12), (8,)),

@@ -4,11 +4,12 @@ Per seed: clone the IDS-56 ms01-encon control VERBATIM and override exactly the 
 those four keys, every key is in KNOWN_PARAMS, and that the worker ABI is 29. Created pending -> experiments
 verified -> PATCH queued (runs next under FIFO; the paused flows stay paused).
 Usage: python scripts/queue_ids60_unswt_ce20.py [--dry-run]"""
-import json, sqlite3, sys
+import sqlite3, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_ids56_vote_share_ab as Q  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 CONTROLS = {20419: 7484, 20420: 7488, 20421: 7492, 20422: 7496, 20423: 7500}
 CE20 = {"fitness_weight_ce": 0.20, "fitness_weight_acc": 0.10, "fitness_weight_f1": 0.30, "fitness_weight_fpr": 0.40}
@@ -24,7 +25,7 @@ def plan(db) -> list[tuple[str, str, dict, str]]:
 	out = []
 	for seed, ctl in CONTROLS.items():
 		name, cfg = db.execute("select name, config_json from flows where id=?", (ctl,)).fetchone()
-		cfg = json.loads(cfg)
+		cfg = ry.loads(cfg)
 		base = cfg["params"]
 		assert name.endswith(f"-ms01-encon-r{seed}") and base["seed"] == seed, (ctl, name)
 		assert base["ids_split"] == "temporal_3way" and base["ids_k_folds"] == 5 and base["ids_kfold_per_gen"] == 5
@@ -34,7 +35,7 @@ def plan(db) -> list[tuple[str, str, dict, str]]:
 		assert sorted(d) == sorted(CE20), d
 		Q.check(name, new)
 		desc = (f"IDS60 (prereg docs/ids60_unswt_ce20_prereg.md): CE20 fitness weights on the unswt ms01-encon recipe; "
-			f"clone of control {ctl} (r{seed}) with only the 4 fitness weights changed {json.dumps(d)}. Worker ABI {WORKER_ABI}.")
+			f"clone of control {ctl} (r{seed}) with only the 4 fitness weights changed {ry.dumps_line(d)}. Worker ABI {WORKER_ABI}.")
 		out.append((f"{PREFIX}-r{seed}", cfg["template"], new, desc))
 	return out
 

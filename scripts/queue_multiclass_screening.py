@@ -17,13 +17,14 @@ benign-FPR on the val-calibrated held-out modes; the per-class recall table is
 mandatory in the readout. Comparators: XGB multiclass macro-F1 0.523 /
 benign-FPR 23.1% on the identical protocol (docs/multiclass_baselines/).
 """
-import json
 import sqlite3
 import sys
 import time
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings()
 
@@ -115,16 +116,16 @@ def main() -> int:
 			"config": {"template": "ids-binary-2-phase", "params": p},
 			"experiments": EXPERIMENTS,
 		}
-		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+		r = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}"); return 2
-		created.append((r.json()["id"], name))
-		print(f"  + {r.json()['id']:>5}  {name}")
+		created.append((DashboardYaml.decode(r.content)["id"], name))
+		print(f"  + {DashboardYaml.decode(r.content)['id']:>5}  {name}")
 		time.sleep(0.2)
 
 	print(f"flipping {len(created)} pending -> queued (FIFO tail)...")
 	for fid, _ in created:
-		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 		time.sleep(0.12)
 
 	con = ro(); bad = 0
@@ -132,7 +133,7 @@ def main() -> int:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
 		at = {r[0] for r in con.execute("SELECT architecture_type FROM experiments WHERE flow_id=?", (fid,))}
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = ry.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
 		ok = (ne == 2 and st == "queued" and at == {"ids"}
 		      and q.get("patience") == 5 and q.get("ga_generations") == 250
 		      and q.get("fitness_aggregation") == "zscore"

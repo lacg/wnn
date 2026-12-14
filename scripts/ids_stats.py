@@ -26,12 +26,12 @@ Usage:
 """
 
 import argparse
-import json
 import sqlite3
 from collections import defaultdict
 
 import numpy as np
 from scipy import stats
+from wnn.io import research_yaml as ry
 
 DB_PATH = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db"
 METRICS = ("f1", "fpr", "acc", "weighted_f1")
@@ -66,8 +66,8 @@ def fetch(db_path: str, like: str, phase_prefix: str) -> dict:
 	out: dict = defaultdict(dict)
 	for r in rows:
 		try:
-			tm = json.loads(r["threshold_metadata"])
-		except (TypeError, json.JSONDecodeError):
+			tm = ry.loads(r["threshold_metadata"])
+		except (TypeError, ry.YAMLError):
 			continue
 		for mode, vals in tm.items():
 			if not isinstance(vals, dict):

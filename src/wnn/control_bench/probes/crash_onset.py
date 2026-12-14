@@ -7,7 +7,7 @@ TRUTH kinematics:
   dAz = a_z - a_ref,z = (f/m - f_ref/m) cos th + f_ref/m (cos th - cos th_ref) + resid
   f_ref/m = sqrt(a_ref,xy^2 + (g + a_ref,z)^2), cos th_ref = (g + a_ref,z) / (f_ref/m)
 and, at the onset (first |e_z| > 0.3 m), the 0.5 s window's thrust / tilt / residual share of the divergence and how
-much of each input row sat past its outermost cut. Writes a compact per-episode JSON <out-dir>/onset_<key>.json;
+much of each input row sat past its outermost cut. Writes a compact per-episode YAML <out-dir>/onset_<key>.yaml;
 crash_onset_report.py aggregates them. Method: docs/wnn11_crash_onset_decomposition.md (ported unchanged from the
 09/12 /tmp/wnn11_onset/onset.py; the 09/12 base outputs are in logs/controller/ctrl144/onset/base/).
 
@@ -16,7 +16,6 @@ crash_onset_report.py aggregates them. Method: docs/wnn11_crash_onset_decomposit
   python -m wnn.control_bench.probes.crash_onset --key l2bnmp_mocap_trpl2h5otb10_s2
 """
 import argparse
-import json
 import os
 import sys
 import time
@@ -30,6 +29,7 @@ from wnn.control_bench.probes import scoring_sensor as SS
 from wnn.control_bench.probes import trace_probe as TP
 from wnn.control_bench.scoring import track as TK
 from wnn.control_bench.scoring.published import load_published
+from wnn.io import research_yaml as ry
 
 G = 9.81
 ONSET_M = 0.3
@@ -43,7 +43,7 @@ def default_out_dir() -> str:
 
 
 def out_path(out_dir: str, key: str) -> str:
-	return os.path.join(out_dir, f"onset_{key}.json")
+	return os.path.join(out_dir, f"onset_{key}.yaml")
 
 
 # ---- kinematics helpers ---------------------------------------------------------------------------------------
@@ -218,7 +218,7 @@ def _failures(k, cell, t):
 	fp = FP.existing(k, cell, t)
 	if fp is None:
 		sys.exit(f"[onset] no fail-probe dump of {k} {cell} T={t:g} on this sensor: run the 'probe' scoring stage first")
-	dump = json.load(open(fp))["episodes"]
+	dump = ry.load(fp)["episodes"]
 	fails = {}
 	for e in dump:
 		if e["crashed"]:
@@ -271,7 +271,7 @@ def run(k, cell, t, laps, only_units, out_dir):
 def _write(out_dir, k, pc, law, lead, res):
 	os.makedirs(out_dir, exist_ok=True)
 	out = out_path(out_dir, k)
-	json.dump(dict(controller=k, tag=pc.tag, wn=law[0], zeta=law[1], mt=law[2], lead=lead, episodes=res), open(out, "w"))
+	ry.dump(dict(controller=k, tag=pc.tag, wn=law[0], zeta=law[1], mt=law[2], lead=lead, episodes=res), out)
 	print(f"[onset] -> {out}")
 	return out
 
