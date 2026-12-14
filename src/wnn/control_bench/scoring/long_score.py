@@ -2,8 +2,12 @@
 REPORT-ONLY. WNN-7: moved from logs/controller/ctrl93/long_score.py.
 
   python -m wnn.control_bench.scoring.long_score <controller> <cell> <seconds> <out.npz> [--alt-integral off|pi|pole3]
+                                                 [--rival-teacher-omega W]
     --alt-integral (CTRL-148, Luiz 13/12): a RIVAL flies the L3 altitude integrator in its (Rust) altitude law —
                    EpisodeConfig.alt_integral, the kwarg classical_baseline.teacher_metrics already passes; off = as before
+    --rival-teacher-omega (CTRL-152 / CTRL-153): a RIVAL flies its position loop at omega_n = W (EpisodeConfig.
+                   teacher_pos_omega -> score_classical_baseline, ABI >= 97); its G5 reference stays the read's.
+                   --rival-knobs (row B88's MPC retune) has no binding in the classical scorer: refused.
     controller: a registry WNN id | mpcofA | pid | lqi      (row B = scoring/rowb.py, the cargo probe)
                 | an MLP id (registry/mlp_ids.py: the VAL-selected head flown on its paired WNN run's plant / episodes /
                   spec via ControllerEvaluator.score_mlp — the SAME Rust call + gates)
@@ -43,6 +47,7 @@ from wnn.control_bench.scoring.gates import bound, die, plant_identity  # noqa: 
 from wnn.control_bench.scoring.lit import lit_summary, lit_unit  # noqa: E402
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, unit_evaluator  # noqa: E402
 from wnn.control_bench.scoring.rival_rows import rival_call  # noqa: E402
+from wnn.control_bench.scoring.rival_variant import RivalVariant  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
 
 RIVAL = {r[0]: r for r in ids.RIVALS}
@@ -111,11 +116,11 @@ def _wnn_row(pc, ec, cell, unit, steps, cap, m, real):
 	        + lit[1:] + [math.degrees(axes_get(ax, "err_roll")), math.degrees(axes_get(ax, "err_pitch"))])
 
 
-def score_rival(controller, cell, seconds, ai="off"):
+def score_rival(controller, cell, seconds, variant=RivalVariant()):
+	variant.require_classical(controller)
 	tag, txt, a, ec0 = load_run("l2bnm_s1")
 	ec, steps = long_ec(ec0, cell, seconds)
-	if ai != "off":
-		ec = dc.replace(ec, alt_integral=ai)   # CTRL-148: the rival's altitude law carries the L3 integrator
+	ec = variant.edit(ec)   # CTRL-148 L3 altitude integral, CTRL-152/153 flown omega (the published row: unchanged)
 	U = []
 	for unit in UNITS:
 		r, _, _, _ = rival_call(a, ec, unit, RIVAL[controller], cell, axes=True)
@@ -129,39 +134,42 @@ def score_rival(controller, cell, seconds, ai="off"):
 	return tag, a, steps, np.array(U)
 
 
-def score(controller, cell, seconds, ai="off"):
-	if ai != "off" and (M.is_mlp(controller) or ids.is_wnn(controller)):
-		sys.exit(f"long_score --alt-integral: rivals only ({controller} flies its run's own --alt-integral)")
+def score(controller, cell, seconds, variant=RivalVariant()):
+	if not variant.is_published() and (M.is_mlp(controller) or ids.is_wnn(controller)):
+		sys.exit(f"long_score --alt-integral / --rival-*: rivals only ({controller} flies its run's own flags)")
 	if M.is_mlp(controller):
 		from wnn.control.mlp_payload import MlpPayload
 		return score_wnn(M.base_id(controller), cell, seconds, mlp=MlpPayload.load(M.payload_path(controller)))
 	if ids.is_wnn(controller):
 		return score_wnn(controller, cell, seconds)
-	return score_rival(controller, cell, seconds, ai)
+	return score_rival(controller, cell, seconds, variant)
 
 
-def alt_integral_arg(rest):
-	"""[] -> 'off'; ['--alt-integral', MODE] -> MODE (exit on anything else)."""
-	if not rest:
-		return "off"
-	if len(rest) != 2 or rest[0] != "--alt-integral" or rest[1] not in ("off", "pi", "pole3"):
-		sys.exit(f"long_score: trailing args {rest} (only --alt-integral off|pi|pole3)")
-	return rest[1]
+def variant_arg(rest) -> RivalVariant:
+	"""The trailing options (RivalVariant.add_options) -> the variant; [] = the published row (exit on anything else)."""
+	import argparse
+	ap = argparse.ArgumentParser(prog="long_score", add_help=False)
+	RivalVariant.add_options(ap)
+	return RivalVariant.from_options(ap.parse_args(rest))
+
+
+def variant_meta(variant) -> dict:
+	"""The npz meta keys a variant adds (the published row: none, the meta of before, byte-identical)."""
+	out = {} if variant.ai == "off" else {"alt_integral": variant.ai}   # CTRL-148
+	return out if variant.tpo is None else {**out, "teacher_pos_omega": float(variant.tpo)}   # CTRL-153
 
 
 def main():
 	controller, cell, seconds, out = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4]
-	ai = alt_integral_arg(sys.argv[5:])
+	variant = variant_arg(sys.argv[5:])
 	if cell not in ("nom", "all"):
 		sys.exit("cell must be nom | all")
 	t0 = time.time()
-	tag, a, steps, U = score(controller, cell, seconds, ai)
+	tag, a, steps, U = score(controller, cell, seconds, variant)
 	meta = dict(controller=controller, cell=cell, seconds=seconds, steps=steps, tag=tag, units=len(U),
 	            episodes=int(a.test_episodes), abi=int(__import__("ram_controller").ABI_VERSION),
 	            wall_s=round(time.time() - t0, 1), err_yaw_units="deg", err_roll_pitch_units="deg", columns=COLUMNS,
-	            mlp_payload=M.payload_path(controller) if M.is_mlp(controller) else None)
-	if ai != "off":
-		meta["alt_integral"] = ai   # CTRL-148 (off: the meta of before, byte-identical)
+	            mlp_payload=M.payload_path(controller) if M.is_mlp(controller) else None, **variant_meta(variant))
 	tmp = out + ".tmp.npz"
 	np.savez(tmp, units=U, meta=ry.dumps_line(meta))
 	os.replace(tmp, out)
