@@ -51,7 +51,7 @@ ctrl117_perfect_tracker_structural_penalty): TRK_BAR_DEG = 5.25 / 8.63 / 17.14°
   row B      the cargo probe on a fixture whose stable_deg = bar(T), its per-unit count printed as trk_fail
 trk_stable_pct = floored (allin.floor_pct: one fail never prints 100.00). A T without a frozen bar gets no trk keys. A
 cache written before has none (the table prints '?'); `backfill` re-scores a cached row, gates every existing field
-equal (wall_s / abi / gate excepted) and appends trk_fail / trk_stable_pct / bar_deg / trk_fail_abi.
+equal (wall_s / abi / gate excepted) and appends the missing trk_fail / trk_stable_pct / bar_deg / trk_fail_abi and med3 / med3_abi.
 
   python -m wnn.control_bench.scoring.track backfill <controller> [--T ...] [--cell all]   add trk_fail to cached rows
 
@@ -427,32 +427,48 @@ def _write(out, s):
 	ry.dump(s, out)   # atomic (tmp + rename)
 
 
-# backfill: the keys a re-score may legitimately differ on (timing, the wheel it ran on, the row-A gate's status text).
-BACKFILL_FREE = ("wall_s", "abi", "gate")
+# backfill: the keys a re-score may legitimately differ on (timing, the wheel it ran on, the row-A gate's status text),
+# plus the provenance stamps an earlier backfill appended (compute() never emits them, so a twice-backfilled cache
+# would otherwise fail its own gate: trk_fail_abi from the 11/12 trk-stbl backfill, med3_abi from 13/12).
+BACKFILL_FREE = ("wall_s", "abi", "gate", "trk_fail_abi", "med3_abi")
 
 
 def backfill(k, cell, t, laps, clamp=None, ai="off", att=None):
-	"""OURS trk-stbl % on a row cached before it existed: re-score, require every existing field to reproduce exactly
-	(BACKFILL_FREE excepted; exit 2 otherwise, nothing written), then append trk_fail / trk_stable_pct / bar_deg /
-	trk_fail_abi. The cache's existing keys and values stay byte-identical (ry.dump of the same dict, new keys at the
-	end). Prints no trk value (freeze discipline: values first appear in the table)."""
+	"""Add the columns a cached row predates: OURS trk-stbl % (trk_fail / trk_stable_pct / bar_deg / trk_fail_abi, 11/12)
+	and MEDxyz (med3 / med3_abi, ABI 94, Luiz 13/12). Re-score, require every existing field to reproduce exactly
+	(BACKFILL_FREE excepted; exit 2 otherwise, nothing written), then append only the missing keys. The cache's existing
+	keys and values stay byte-identical (ry.dump of the same dict, new keys at the end). Prints no value (freeze
+	discipline: values first appear in the table)."""
 	att, own, out = _resolve(k, cell, t, clamp, ai, att)
 	if not ry.exists(out):
 		print(f"[track] backfill {k} T={t:g}: no cache {os.path.basename(out)} (score it instead)", flush=True)
 		return
 	old = ry.load(out)
-	if "trk_fail" in old:
-		print(f"[track] backfill {k} T={t:g}: already has trk_fail", flush=True)
+	if "trk_fail" in old and "med3" in old:
+		print(f"[track] backfill {k} T={t:g}: already has trk_fail and med3", flush=True)
 		return
 	new = ry.loads(ry.dumps(compute(k, cell, t, laps, clamp, ai, att, own)))   # the cache's own float round-trip
 	diff = reproduce_diff(old, new)
 	if diff:
 		print(f"TRACK BACKFILL GATE FAIL: {k} T={t:g} does not reproduce {os.path.basename(out)}: {diff}", file=sys.stderr)
 		sys.exit(2)
-	if "trk_fail" not in new:
-		sys.exit(f"[track] backfill {k} T={t:g}: no trk_fail (no frozen bar at this T, or row B's probe build predates it)")
-	_write(out, {**old, **trk_fields(new["trk_fail"], old["episodes"], new["bar_deg"]), "trk_fail_abi": new["abi"]})
-	print(f"[track] backfill {k} T={t:g}: trk fields added (existing fields reproduced)", flush=True)
+	add = _backfill_fields(k, t, old, new)
+	_write(out, {**old, **add})
+	print(f"[track] backfill {k} T={t:g}: added {', '.join(add)} (existing fields reproduced)", flush=True)
+
+
+def _backfill_fields(k, t, old, new) -> dict:
+	"""The keys backfill appends: the trk-stbl block and / or med3, each only when the cache lacks it."""
+	add = {}
+	if "trk_fail" not in old:
+		if "trk_fail" not in new:
+			sys.exit(f"[track] backfill {k} T={t:g}: no trk_fail (no frozen bar at this T, or row B's probe build predates it)")
+		add.update(trk_fields(new["trk_fail"], old["episodes"], new["bar_deg"]), trk_fail_abi=new["abi"])
+	if "med3" not in old:
+		if "med3" not in new:
+			sys.exit(f"[track] backfill {k} T={t:g}: no med3 (the controller wheel predates ABI 94)")
+		add.update(med3=new["med3"], med3_abi=new["abi"])
+	return add
 
 
 def reproduce_diff(old, new, path="") -> list:

@@ -16,12 +16,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))   # THIS checkout's wnn package (never the live tree)
-sys.path.insert(0, str(ROOT / "scripts"))
 
 from wnn.control_bench.scoring import track as TK  # noqa: E402
 from wnn.control_bench.scoring.capture import SENT, SinkCall  # noqa: E402
 from wnn.control.tracking import SINK  # noqa: E402
-import ctrl_seed_table as T  # noqa: E402
+from wnn.control_bench.tables import constants as C  # noqa: E402
+from wnn.control_bench.tables import track_read as TR  # noqa: E402
+from wnn.control_bench.tables.formatting import stable_pct  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
 
 RECOUNT = os.environ.get("WNN_TRACK_RECOUNT") == "1"
@@ -87,12 +88,40 @@ def test_backfill_keeps_existing_bytes(tmp_path, monkeypatch):
 	ry.dump(old, out)
 	before = out.read_text()
 	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
-	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, wall_s=None, abi=89, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14))
+	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, wall_s=None, abi=94, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14,
+	                                                   med3=0.25))
 	TK.backfill("k", "all", 3.5, 4.0)
 	after = out.read_text()
 	assert after.startswith(before)   # every existing key / value byte-identical, new keys appended
 	d = ry.loads(after)
-	assert (d["trk_fail"], d["trk_stable_pct"], d["bar_deg"], d["trk_fail_abi"], d["abi"]) == (7, 99.8, 17.14, 89, 86)
+	assert (d["trk_fail"], d["trk_stable_pct"], d["bar_deg"], d["trk_fail_abi"], d["abi"]) == (7, 99.8, 17.14, 94, 86)
+	assert (d["med3"], d["med3_abi"]) == (0.25, 94)
+
+
+def test_backfill_adds_med3_to_a_row_with_trk(tmp_path, monkeypatch):
+	"""MEDxyz (ABI 94, Luiz 13/12): a cache that already has the trk block gets only med3 / med3_abi."""
+	out = tmp_path / "k.yaml"
+	old = dict(controller="k", episodes=3500, fails=12, err=1.25, abi=89, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14)
+	ry.dump(old, out)
+	before = out.read_text()
+	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
+	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, abi=94, med3=0.31))
+	TK.backfill("k", "all", 3.5, 4.0)
+	after = out.read_text()
+	assert after.startswith(before)
+	d = ry.loads(after)
+	assert (d["med3"], d["med3_abi"], d["trk_fail"]) == (0.31, 94, 7) and "trk_fail_abi" not in d
+
+
+def test_backfill_refuses_a_pre_abi94_wheel(tmp_path, monkeypatch):
+	out = tmp_path / "k.yaml"
+	old = dict(episodes=3500, err=1.25, trk_fail=7)
+	ry.dump(old, out)
+	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
+	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, abi=89))
+	with pytest.raises(SystemExit):
+		TK.backfill("k", "all", 3.5, 4.0)
+	assert "med3" not in ry.load(out)
 
 
 def test_backfill_refuses_a_non_reproduction(tmp_path, monkeypatch):
@@ -106,21 +135,21 @@ def test_backfill_refuses_a_non_reproduction(tmp_path, monkeypatch):
 
 
 def test_table_column_old_and_new_cache():
-	i = T.TRACK_COLS.index("trk-stbl %")
-	assert T.TRACK_COLS[i + 1] == "err °"   # added beside err, never replacing it
-	assert T._track_cells(dict(episodes=3500, err=1.0))[i] == "?"
-	assert T._track_cells(dict(episodes=3500, att_fail=1))[i] == "?"   # a hold-style 5° key is never read as trk
-	assert T._track_cells(dict(episodes=3500, trk_fail=1))[i] == "99.97"
-	assert T._track_cells(dict(episodes=3500, trk_fail=0))[i] == "100.00"
-	assert "5.25 / 8.63 / 17.14°" in T.TRK_STBL_NOTE and "hold stable % uses 5°" in T.TRK_STBL_NOTE
+	i = C.TRACK_COLS.index("trk-stbl %")
+	assert C.TRACK_COLS[i + 1] == "err °"   # added beside err, never replacing it
+	assert TR._track_cells(dict(episodes=3500, err=1.0))[i] == "?"
+	assert TR._track_cells(dict(episodes=3500, att_fail=1))[i] == "?"   # a hold-style 5° key is never read as trk
+	assert TR._track_cells(dict(episodes=3500, trk_fail=1))[i] == "99.97"
+	assert TR._track_cells(dict(episodes=3500, trk_fail=0))[i] == "100.00"
+	assert "5.25 / 8.63 / 17.14°" in C.TRK_STBL_NOTE and "hold stable % uses 5°" in C.TRK_STBL_NOTE
 
 
 def test_table_mean_row_pools_and_unknown():
-	i = 1 + T.TRACK_COLS.index("trk-stbl %")
+	i = 1 + C.TRACK_COLS.index("trk-stbl %")
 	both = {1: dict(episodes=3500, trk_fail=10), 2: dict(episodes=3500, trk_fail=20)}
-	assert T._track_mean_row("x", both, [1, 2])[i] == "%.2f" % T.stable_pct(15, 3500, 2)
+	assert TR._track_mean_row("x", both, [1, 2])[i] == "%.2f" % stable_pct(15, 3500, 2)
 	part = {1: dict(episodes=3500, trk_fail=10), 2: dict(episodes=3500)}
-	assert T._track_mean_row("x", part, [1, 2])[i] == "?"   # one seed without the column: unknown, never partial
+	assert TR._track_mean_row("x", part, [1, 2])[i] == "?"   # one seed without the column: unknown, never partial
 
 
 class RecountCall(SinkCall):
