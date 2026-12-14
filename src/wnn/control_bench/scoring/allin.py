@@ -8,6 +8,10 @@ per episode: loss-only wear U(0.64, 1.00), mass ±38 %, plant lag T_e ~ U(0.16, 
 
   python -m wnn.control_bench.scoring.allin score <controller> [--horizon 10] [--pos-sensor SPEC]
   python -m wnn.control_bench.scoring.allin score mpcofBt --pos-sensor mocap --alt-integral pi
+  python -m wnn.control_bench.scoring.allin score mpcofA --pos-sensor mocap --rival-teacher-omega 2
+      CTRL-153: the CTRL-152 flown omega for mpcofA / pid / lqi too (long_score -> score_classical_baseline
+      teacher_pos_omega); cache <k>[+ai-<mode>]+tpo-<w>__..., controller id '<k><tag>' (the standard read skips it).
+      --rival-knobs binds only mpcofBt (row B88's MPC knobs); every other id refuses it.
       CTRL-148 (Luiz 12/12; 13/12: + the rivals mpcofA / pid / lqi via long_score): re-flown with the L3 altitude integrator (altitude_integrator.rs, the law the
       TWTM teacher flies, nothing tuned); cache <k>+ai-<mode>__all[+pos-..]__<H>s (controller id '<k>+ai-<mode>': a
       table that does not know the row skips it, and the one-sensor-hash glob of ctrl_seed_table stays one hash)
@@ -154,9 +158,7 @@ def score_row_b(k, h, variant):
 	         fails=b["fails"], track_fail=b.get("track_fail"),
 	         **{k2: b[k2] for k2 in ("n_succ", "tilt", "tilt_succ", "pos_succ") if k2 in b},   # CTRL-114 (probe)
 	         abi=r["abi_wheel"], gate=r["gate"] if tuned_gate is None else f'{r["gate"]}; {tuned_gate}',
-	         **({} if variant.ai == "off" else {"alt_integral": variant.ai}),
-	         **({} if variant.tpo is None else {"teacher_pos_omega": float(variant.tpo)}),
-	         **({} if variant.knobs is None else {"tuned_knobs": [float(x) for x in variant.knobs]}))
+	         **variant_keys(variant))
 	write_summary(out, s)
 	os.remove(ry.find(tmp))
 	_print_row(k, h, s, "")
@@ -164,27 +166,48 @@ def score_row_b(k, h, variant):
 
 def score(k, h, variant=None):
 	variant = RivalVariant() if variant is None else variant
-	if not variant.is_published() and (ids.is_wnn(k) or M.is_mlp(k)):
-		# a WNN / MLP carries its own run's --alt-integral / --teacher-pos-omega (argv); the options re-score a RIVAL only
-		sys.exit(f"allin --alt-integral / --rival-*: a rival or row-B id (got {k}: it flies its run's own flags)")
-	if not variant.ai_only() and k not in ROW_B_OF:
-		# Raised, not fenced (Rule 6b): long_score flies the CTRL-148 altitude integral for every rival (mpcofA / pid /
-		# lqi) but has no CTRL-152 --rival-teacher-omega / --rival-knobs plumbing yet (track.py has the omega). Only the
-		# row-B probe re-scores those.
-		sys.exit(f"allin --rival-teacher-omega / --rival-knobs: only the row-B probe rows {sorted(ROW_B_OF)} (got {k})")
+	refuse_variant(k, variant)
 	if done(k, h, variant):
 		_print_row(k, h, ry.load(base(k, h, variant) + ".yaml"), " (cached)")
 		return
 	if k in ROW_B_OF:
 		return score_row_b(k, h, variant)
+	score_long(k, h, variant)
+
+
+# The ids whose flown row binds --rival-knobs: row B88 of the probe (mpcofB reads row B, which flies the CTRL-152 omega
+# but never the knobs; mpcofA / pid / lqi go through the classical scorer, which has no knob binding).
+KNOB_ROWS = ("mpcofBt",)
+
+
+def refuse_variant(k, variant):
+	"""Exit on a variant k cannot fly (never silently ignored, Rule 6b)."""
+	if not variant.is_published() and (ids.is_wnn(k) or M.is_mlp(k)):
+		# a WNN / MLP carries its own run's --alt-integral / --teacher-pos-omega (argv); the options re-score a RIVAL only
+		sys.exit(f"allin --alt-integral / --rival-*: a rival or row-B id (got {k}: it flies its run's own flags)")
+	if variant.knobs is not None and k not in KNOB_ROWS:
+		sys.exit(f"allin --rival-knobs: row B88's MPC retune binds only {list(KNOB_ROWS)} (got {k}: no knob binding)")
+
+
+def score_long(k, h, variant):
+	"""A rival (mpcofA / pid / lqi) or a WNN / MLP through long_score; a rival variant (CTRL-148 altitude integral,
+	CTRL-152/153 flown omega) is its own controller id '<k><tag>' (the published row = the name of before)."""
 	npz = base(k, h, variant) + ".npz"
 	run_child("wnn.control_bench.scoring.long_score", [k, CELL, str(h), npz] + variant.long_score_argv())
 	s = summary_npz(k, h, npz)
-	if variant.ai != "off":   # CTRL-148 (Luiz 13/12): the rival's altitude law carries the L3 integrator — its own controller id
-		s.update(controller=k + variant.tag(), alt_integral=variant.ai)
-	s["gate"] = gate_vs_probe(k, h, s) if variant.is_published() else "probe gate n/a (alt-integral re-score)"
+	if not variant.is_published():
+		s.update(controller=k + variant.tag(), **variant_keys(variant))
+	s["gate"] = gate_vs_probe(k, h, s) if variant.is_published() else \
+		f"probe gate n/a ({'alt-integral' if variant.tpo is None else 'rival variant'} re-score)"
 	write_summary(base(k, h, variant) + ".yaml", s)
 	_print_row(k, h, s, "")
+
+
+def variant_keys(variant) -> dict:
+	"""The summary keys a variant adds (the row-B summary carries the same ones)."""
+	out = {} if variant.ai == "off" else {"alt_integral": variant.ai}
+	out.update({} if variant.tpo is None else {"teacher_pos_omega": float(variant.tpo)})
+	return out if variant.knobs is None else {**out, "tuned_knobs": [float(x) for x in variant.knobs]}
 
 
 def _print_row(k, h, s, note):
@@ -266,7 +289,7 @@ def parser():
 	                help="CTRL-152: 'own' = the added column — err° / steady° against the row's own teacher law (a --teacher-pos-omega "
 	                     "run, or --rival-teacher-omega); '+ref-own' cache beside THE read, never replacing it. Default = the "
 	                     "fixed 1 rad/s law.")
-	RivalVariant.add_options(ap)   # CTRL-148 --alt-integral, CTRL-152 --rival-teacher-omega / --rival-knobs (row B only; --alt-integral every rival)
+	RivalVariant.add_options(ap)   # CTRL-148 --alt-integral, CTRL-152/153 --rival-teacher-omega (every rival) / --rival-knobs (mpcofBt only)
 	return ap
 
 

@@ -394,6 +394,8 @@ def _resolve(k, cell, t, clamp, ai, att, tpo=None):
 		sys.exit(f"--alt-integral is a RIVAL re-score; the WNN {k} carries its run's own --alt-integral (argv)")
 	if tpo is not None and student:
 		sys.exit(f"--rival-teacher-omega is a RIVAL re-score; the WNN {k} carries its run's own --teacher-pos-omega (argv)")
+	if tpo is not None and k != "mpcofB":
+		tpo.require_classical(k)   # CTRL-153: --rival-knobs binds row B88 only; the classical scorer would drop them
 	att, own = _att_for(k, student, att)
 	return att, own, base(k, cell, t, clamp, ai, att, own, tpo) + ".yaml"
 
