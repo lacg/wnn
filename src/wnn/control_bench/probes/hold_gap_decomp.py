@@ -100,26 +100,30 @@ def ref_check(r, omega):
 	return math.degrees(float(np.abs(geodesic(rp_quat(rt[:, 0], rt[:, 1]), r[:, C_Q]) - r[:, C_ERR]).max()))
 
 
-def fh(x, w, dt):
-	"""First-harmonic phasor of x at angular frequency w."""
-	return complex((x * np.exp(-1j * w * np.arange(len(x)) * dt)).sum())
+LOOP_BAND_HZ = (1.5, 3.5)   # the students' limit-cycle band (P2): the transfer estimates are taken HERE for every row
+
+
+def band_transfer(y, x, sel):
+	"""Least-squares transfer y / x over the selected FFT bins (sum Y X* / sum |X|^2)."""
+	return complex((y[sel] * np.conj(x[sel])).sum() / (np.abs(x[sel]) ** 2).sum())
 
 
 def roll_loop(r, omega, dt):
-	"""In-flight roll loop at the dominant 1-6 Hz line of t >= 2 s: the roll-deviation amplitude, and the phasors
-	command / deviation (lag behind an ideal restoring law, -K) and roll rate / command (the rate loop + plant)."""
+	"""In-flight roll loop over t >= 2 s: the dominant 1-6 Hz line of the roll deviation (frequency, amplitude), and
+	in the fixed LOOP_BAND_HZ the transfers command / deviation (gain, lag behind an ideal restoring law -K) and roll
+	rate / command (the rate loop + motors + plant), so a teacher with no limit cycle is read in the same band."""
 	m = r[:, C_T] >= 2.0
 	dev = r[m, C_ROLL] - ref_tilt(r[m], omega)[:, 0]
-	dev = dev - dev.mean()
-	u = r[m, C_SPP] - np.nanmean(r[m, C_SPP])
-	rate = np.gradient(r[m, C_ROLL], dt)
-	f = np.fft.rfftfreq(len(dev), dt)
-	band = (f >= 1.0) & (f <= 6.0)
-	fs = float(f[band][np.argmax(np.abs(np.fft.rfft(dev))[band])])
-	w = 2 * math.pi * fs
-	D, U, R = fh(dev, w, dt), fh(u, w, dt), fh(rate, w, dt)
-	return dict(lc_hz=fs, lc_amp_deg=math.degrees(2 * abs(D) / len(dev)), k_ctrl=abs(U / D),
-	            lag_ctrl_deg=-math.degrees(np.angle(-U / D)), k_plant=abs(R / U), lag_plant_deg=-math.degrees(np.angle(R / U)))
+	D = np.fft.rfft(dev - dev.mean())
+	U = np.fft.rfft(r[m, C_SPP] - np.nanmean(r[m, C_SPP]))
+	R = np.fft.rfft(np.gradient(r[m, C_ROLL], dt))
+	f = np.fft.rfftfreq(int(m.sum()), dt)
+	peak = (f >= 1.0) & (f <= 6.0)
+	i = int(np.argmax(np.abs(D) * peak))
+	sel = (f >= LOOP_BAND_HZ[0]) & (f <= LOOP_BAND_HZ[1])
+	hc, hp = band_transfer(U, D, sel), band_transfer(R, U, sel)
+	return dict(lc_hz=float(f[i]), lc_amp_deg=math.degrees(2 * abs(D[i]) / int(m.sum())), k_ctrl=abs(hc),
+	            lag_ctrl_deg=-math.degrees(np.angle(-hc)), k_plant=abs(hp), lag_plant_deg=-math.degrees(np.angle(hp)))
 
 
 def episode(r, omegas, dt, steps):
