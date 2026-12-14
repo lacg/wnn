@@ -66,7 +66,7 @@ CURRENT_ARMS=(
 	--arm 'TRPL2H5OTB10 (prev base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
 	--arm 'OTB10TWT (2a)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twt_full_s{s}$'
 	# 13/12 07:00 (Luiz): the CTRL-148 arms (A1 / A2) and CTRL-149 TWTMC in the standard tables, ABI 94.
-	--arm 'TWTMC (CTRL-149 A1 inner cuts)=_a94_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmc_full_s{s}$'
+	--arm 'TWTMC (CTRL-149 A1 inner cuts)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmc_full_s{s}$'
 	# 13/12 22:10 (Luiz): CTRL-148 TWTMD/TWTMI and CTRL-151 TWTMH NOT ADOPTED -> out of the tick.
 )
 case " $* " in
