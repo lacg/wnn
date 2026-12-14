@@ -4,11 +4,13 @@
 # with --base-seed 31337000+s ([parent] seed = 1). TWTM = the flown a89 recipe (no flag delta) on ABI 94 (flag-off
 # determinism vs ABI 89 PASSED for this tree, gate_abi94). Queue: after C151Q, before C152Q (Luiz ~16:05 EST).
 # Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl149_n5.toml [--dry-run|--gate]; 'C149X' lines.
+# WNN-18 (13/12/2026): merged into main at the single controller ABI 99 (96 / 97 / 98 were branch-only numbers); private
+# site /Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site99. The lineage parent / ref_site are unchanged.
 [experiment]
 story = "CTRL-149"
 log_tag = "C149X"
 prereg = "docs/ctrl149_inner_cuts_prereg.md"
-abi = 94
+abi = 99
 seeds = [4, 5]
 order = "seed-major"
 need_gb = 16
@@ -25,7 +27,7 @@ parent_abi = 89
 mode = "determinism"
 ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site89_ctrl145"
 ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_twtm/src"
-new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site94_med3"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site99"
 gate_seed = 1
 
 [[arm]]

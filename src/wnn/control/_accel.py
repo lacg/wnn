@@ -329,7 +329,15 @@ import os
 # ABI 96 (13/12/2026, CTRL-150 A2 "twin share"; default = ABI 94 bit-identical — 95 is CTRL-147 r2long's, 97 the
 # stiffer-teacher arm's): arch_project_receptive_fields(twin_features=, twin_share=) — the outer-twin rows open to the
 # first ceil(F_b x n_bank) output neurons of bank b only (--rf-twin-share; recurrent_genome passes them only when on).
-EXPECTED_ABI = 96
+# ABI 97 (13/12/2026, CTRL-152 "stiff teacher"; 95 / 96 / 98 reserved for CTRL-147 / CTRL-150 A2 / CTRL-151 A3; default =
+# ABI 94 bit-identical, controller/ctrl152_teacher_omega_tests.rs): RewardGatedConfigPacked(teacher_pos_omega=0.0)
+# (+ getter) — the position-loop omega_n the TEACHER flies (pos_loop_for) and the student's obs_tilt_ref_err law carries,
+# split from pos_omega (the G5 reference); score_classical_baseline(teacher_pos_omega=0.0) — the rival's flown loop,
+# pos_omega_n staying its reference. EpisodeConfig.teacher_pos_omega / --teacher-pos-omega; track.py --rival-teacher-omega.
+# ABI 99 (13/12/2026, WNN-18 merge — THE single controller ABI on main; default = ABI 94 bit-identical): 96 (CTRL-150
+# twin share) + 97 (CTRL-152 teacher_pos_omega) + 98 (CTRL-151 select-hold tilt_wobble_out), each branch-only before
+# this merge, all additive and default-off. 95 was CTRL-147 r2long's — never merged, never on main.
+EXPECTED_ABI = 99
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

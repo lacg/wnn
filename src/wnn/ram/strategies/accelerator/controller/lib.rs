@@ -264,6 +264,8 @@ mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only,
 #[cfg(all(test, target_os = "macos"))]
 mod med3_pins; // MEDxyz (ABI 94): the ABI-93 rows / 7 tracking floats / mission records pinned on CPU + Metal (Σe3 is the 8th float)
 #[cfg(test)]
+mod ctrl152_teacher_omega_tests; // CTRL-152 (ABI 97): teacher_pos_omega — off = single-ω bit-identical, teacher moves / reference stays, CPU/GPU walk + score parity
+#[cfg(test)]
 mod ctrl146_flag_off_pins; // CTRL-146 (ABI 90): shape kinds + mission record additive — warp pin, record = TrackEpisode, measurement only
 #[cfg(test)]
 mod ctrl114_lit_tests; // CTRL-114 (ABI 84): literature block sums (tilt err; pos / tilt over successes) through both scorers
@@ -1068,7 +1070,22 @@ mod metal_controller;
 ///   takes twin_features= (per feature, true = an outer-twin row) and twin_share= (per bank F_b) — the twin rows are open
 ///   to the first ceil(F_b x levels) output neurons of bank b only (`--rf-twin-share`, docs/ctrl150_twin_share_prereg.md). Host-side GA
 ///   operator: no kernel, scorer or trainer change.
-pub const ABI_VERSION: u32 = 96;
+/// ABI 97 (13/12/2026, CTRL-152 "stiff teacher"; 95 / 96 / 98 are reserved for CTRL-147 / CTRL-150 A2 / CTRL-151 A3;
+///   default = ABI 94 bit-identical, ctrl152_teacher_omega_tests): the TEACHER's position-loop ω_n splits from the
+///   G5 attitude-error reference's —
+///   * RewardGatedConfigPacked(teacher_pos_omega=0.0) (+ getter): > 0 ⇒ pos_loop_for (label cascade, tracking law,
+///     calibration sampler, MEMORY recorder) flies it and the student's obs_tilt_ref_err law must carry it
+///     (validate_train_regime); pos_omega keeps the G5 reference (gate, checkpoint, L4 priority). Needs translation
+///     with xy_offset > 0 (refused otherwise, never inert);
+///   * score_classical_baseline(teacher_pos_omega=0.0): the rival's position loop / tracking law flies it while
+///     pos_omega_n stays its G5 reference (the fairness row: MPCOF at the student's teacher ω, scored on the
+///     unchanged reference); the row-B probe fixture key `teacher_pos_omega` (absent ⇒ 0) carries it.
+///   WNN scorers are untouched: their pos_omega is the reference only.
+/// ABI 99 (13/12/2026, WNN-18 merge — THE single controller ABI on main; default = ABI 94 bit-identical, every cargo
+///   parity sweep): 96 (CTRL-150 twin share) + 97 (CTRL-152 teacher_pos_omega) + 98 (CTRL-151 select-hold
+///   tilt_wobble_out), each a branch-only number before this merge, all additive and default-off. 95 was CTRL-147
+///   r2long's — never merged, never on main.
+pub const ABI_VERSION: u32 = 99;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

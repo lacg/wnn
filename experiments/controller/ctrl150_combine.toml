@@ -4,17 +4,19 @@
 # Prereg docs/ctrl150_twin_share_prereg.md; diagnosis docs/ctrl_hold_attitude_gap_twtm.md (cause 2); drafts docs/ctrl149_a2_a3_drafts.md.
 # Luiz 13/12/2026 ~02:15 EST approved A2 = variant 1 (per-neuron twin share). New flag --rf-twin-share (controller ABI 96,
 # receptive_fields.rs TwinShare; flag-off = ABI 94 bit-identical). The wheel is a PRIVATE site (never the shared venv):
-# run with WNN_CTRL_SITE=/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site96_ctrl150. Order: --dry-run -> --gate -> freeze -> live.
+# run with WNN_CTRL_SITE=/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site99. Order: --dry-run -> --gate -> freeze -> live.
 # WHICH of ctrl150.toml / ctrl150_combine.toml / ctrl150_stack.toml flies is DECLARED (prereg §Parent rule), evaluated by
 #   python -m wnn.control_bench.scoring.conditional_parent l2bnmp_mocap_trpl2h5otb10twtmc --base l2bnmp_mocap_trpl2h5otb10twtm --ruling <Luiz's CTRL-149 ruling>
 # after CTRL-149 (A1) is ruled. Exactly one of the three is launched.
 # Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl150_combine.toml [--dry-run|--gate]; 'C150Q' lines.
 
+# WNN-18 (13/12/2026): merged into main at the single controller ABI 99 (96 / 97 / 98 were branch-only numbers); private
+# site /Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site99. The lineage parent / ref_site are unchanged.
 [experiment]
 story = "CTRL-150"
 log_tag = "C150Q"
 prereg = "docs/ctrl150_twin_share_prereg.md"
-abi = 96
+abi = 99
 seeds = [1, 2, 3]
 order = "seed-major"
 need_gb = 16
@@ -30,7 +32,7 @@ parent_abi = 89
 mode = "determinism"
 ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site89_ctrl145"
 ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_twtm/src"
-new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site96_ctrl150"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site99"
 gate_seed = 1
 
 [[arm]]

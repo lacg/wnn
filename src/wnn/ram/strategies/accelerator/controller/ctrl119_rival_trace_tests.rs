@@ -64,7 +64,7 @@ fn rival(who: (u8, usize), kw: &crate::stage1::TrackKwarg, translation: bool, tr
 		true, 2.0, 0.1,
 		translation, 0.0, vec![0.0; EPS], vec![0.0; EPS], mass, vec![0.0; EPS],
 		2.0, 1.0, 0.25,
-		vec![0.3, -0.2, 0.1, -0.4], vec![-0.1, 0.25, -0.3, 0.2], 1.0, 1.0, 40f64.to_radians(),
+		vec![0.3, -0.2, 0.1, -0.4], vec![-0.1, 0.25, -0.3, 0.2], 1.0, 1.0, 40f64.to_radians(), 0.0,
 		LAG, translation, ROTOR_DRAG, translation, who.1,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), None,
 		None, false, Some(&mut per_ep), kw, crate::track_att_ref::TrackAttRef::Led,

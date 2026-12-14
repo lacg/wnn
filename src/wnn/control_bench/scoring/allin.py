@@ -38,7 +38,7 @@ from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import stress_cells as C
-from wnn.control_bench.scoring.rowb import ai_tag
+from wnn.control_bench.scoring.rival_variant import RivalVariant
 from wnn.io import research_yaml as ry
 
 CELL = "all"           # internal id of the all-in cell (stress_cells, Amendment 5)
@@ -54,15 +54,16 @@ def experiment():
 	return EXPERIMENT + (f" + pos sensor {spec}" if spec else "")
 
 
-def base(k, h, ai="off"):
+def base(k, h, variant=None):
 	# CTRL-100: a pos-sensor variant ("all-in + pos sensor") caches beside, never over, the standard one.
-	# CTRL-148: so does an altitude-integrator re-score of row B, as its own controller id '<k>+ai-<mode>' (off = the
-	# name of before).
-	return os.path.join(str(BenchPaths.from_env().allin_data), f"{k}{ai_tag(ai)}__{CELL}{C.pos_sensor_tag()}__{h:g}s")
+	# CTRL-148 / CTRL-152: so does a row-B re-score variant (RivalVariant.tag: '+ai-<mode>' '+tpo-<w>' '+k-..'), as its
+	# own controller id '<k><tag>' (the published row = the name of before), and the own-law read ('+ref-own').
+	tag = "" if variant is None else variant.tag()
+	return os.path.join(str(BenchPaths.from_env().allin_data), f"{k}{tag}__{CELL}{C.pos_sensor_tag()}{C.err_ref_tag()}__{h:g}s")
 
 
-def done(k, h, ai="off"):
-	return ry.exists(base(k, h, ai) + ".yaml")
+def done(k, h, variant=None):
+	return ry.exists(base(k, h, variant) + ".yaml")
 
 
 def floor_pct(fails, n):
@@ -96,7 +97,7 @@ def lit_block(U):
 def gate_vs_probe(k, h, s):
 	"""The CTRL-93 probe cache at the same (controller, horizon) must be reproduced (prefix-identical scorer calls)."""
 	import numpy as np
-	p = os.path.join(str(BenchPaths.from_env().long_data), f"{k}__{CELL}{C.pos_sensor_tag()}__{h:g}.npz")
+	p = os.path.join(str(BenchPaths.from_env().long_data), f"{k}__{CELL}{C.pos_sensor_tag()}{C.err_ref_tag()}__{h:g}.npz")
 	if not os.path.exists(p):
 		return "probe gate n/a"
 	U = np.load(p)["units"]
@@ -112,6 +113,8 @@ def child_env():
 
 
 def write_summary(path, s):
+	if C.err_ref_mode():
+		s = {**s, "err_ref": "own teacher law"}   # CTRL-152: the added column, not THE read
 	ry.dump(s, path)
 
 
@@ -128,10 +131,11 @@ ROW_B_OF = {"mpcofB": "B", "mpcofBt": "B88"}
 CTRL88_TEST_ROW = dict(err=0.432, steady=0.313, pos=0.349, fails=0)
 
 
-def _gate_tuned(k, b, ai="off"):
+def _gate_tuned(k, b, variant):
 	"""mpcofBt only: the probe's B88 must equal the CTRL-88 TEST row at the log's 3 decimals (exit 2 otherwise). The
-	CTRL-88 row flew without the altitude integrator, so an ai != off re-score has no such row (gate n/a)."""
-	if k != "mpcofBt" or CELL != "all" or ai != "off":
+	CTRL-88 row flew the published variant only (no integrator, omega 1, its own knobs) on THE read: any other variant
+	or the own-law read has no such row (gate n/a)."""
+	if k != "mpcofBt" or CELL != "all" or not variant.is_published() or C.err_ref_mode():
 		return None
 	got = dict(err=round(b["err"], 3), steady=round(b["steady"], 3), pos=round(b["pos"], 3), fails=b["fails"])
 	if got != CTRL88_TEST_ROW:
@@ -139,39 +143,47 @@ def _gate_tuned(k, b, ai="off"):
 	return "CTRL-88 TEST row reproduced (CTRL-139)"
 
 
-def score_row_b(k, h, ai="off"):
-	out, tmp = base(k, h, ai) + ".yaml", base(k, h, ai) + ".probe.yaml"
-	run_child("wnn.control_bench.scoring.rowb", ["long", CELL, str(h), tmp] + ([] if ai == "off" else ["--alt-integral", ai]))
+def score_row_b(k, h, variant):
+	out, tmp = base(k, h, variant) + ".yaml", base(k, h, variant) + ".probe.yaml"
+	run_child("wnn.control_bench.scoring.rowb", ["long", CELL, str(h), tmp] + variant.argv())
 	r = ry.load(tmp)
 	b = r["rows"][ROW_B_OF[k]]
-	tuned_gate = _gate_tuned(k, b, ai)
-	s = dict(controller=k + ai_tag(ai), tag=None, experiment=experiment(), cell=CELL, horizon_s=h, units=35, episodes=b["episodes"],
+	tuned_gate = _gate_tuned(k, b, variant)
+	s = dict(controller=k + variant.tag(), tag=None, experiment=experiment(), cell=CELL, horizon_s=h, units=35, episodes=b["episodes"],
 	         stable=floor_pct(b["fails"], b["episodes"]), err=b["err"], steady=b["steady"], pos=b["pos"],
 	         fails=b["fails"], track_fail=b.get("track_fail"),
 	         **{k2: b[k2] for k2 in ("n_succ", "tilt", "tilt_succ", "pos_succ") if k2 in b},   # CTRL-114 (probe)
 	         abi=r["abi_wheel"], gate=r["gate"] if tuned_gate is None else f'{r["gate"]}; {tuned_gate}',
-	         **({} if ai == "off" else {"alt_integral": ai}))
+	         **({} if variant.ai == "off" else {"alt_integral": variant.ai}),
+	         **({} if variant.tpo is None else {"teacher_pos_omega": float(variant.tpo)}),
+	         **({} if variant.knobs is None else {"tuned_knobs": [float(x) for x in variant.knobs]}))
 	write_summary(out, s)
 	os.remove(ry.find(tmp))
 	_print_row(k, h, s, "")
 
 
-def score(k, h, ai="off"):
-	if ai != "off" and (ids.is_wnn(k) or M.is_mlp(k)):
-		# a WNN / MLP carries its own run's --alt-integral (argv); the option re-scores a classical RIVAL row only
-		sys.exit(f"allin --alt-integral: a rival or row-B id (got {k}: it flies its run's own --alt-integral)")
-	if done(k, h, ai):
-		_print_row(k, h, ry.load(base(k, h, ai) + ".yaml"), " (cached)")
+def score(k, h, variant=None):
+	variant = RivalVariant() if variant is None else variant
+	if not variant.is_published() and (ids.is_wnn(k) or M.is_mlp(k)):
+		# a WNN / MLP carries its own run's --alt-integral / --teacher-pos-omega (argv); the options re-score a RIVAL only
+		sys.exit(f"allin --alt-integral / --rival-*: a rival or row-B id (got {k}: it flies its run's own flags)")
+	if not variant.ai_only() and k not in ROW_B_OF:
+		# Raised, not fenced (Rule 6b): long_score flies the CTRL-148 altitude integral for every rival (mpcofA / pid /
+		# lqi) but has no CTRL-152 --rival-teacher-omega / --rival-knobs plumbing yet (track.py has the omega). Only the
+		# row-B probe re-scores those.
+		sys.exit(f"allin --rival-teacher-omega / --rival-knobs: only the row-B probe rows {sorted(ROW_B_OF)} (got {k})")
+	if done(k, h, variant):
+		_print_row(k, h, ry.load(base(k, h, variant) + ".yaml"), " (cached)")
 		return
 	if k in ROW_B_OF:
-		return score_row_b(k, h, ai)
-	npz = base(k, h, ai) + ".npz"
-	run_child("wnn.control_bench.scoring.long_score", [k, CELL, str(h), npz] + ([] if ai == "off" else ["--alt-integral", ai]))
+		return score_row_b(k, h, variant)
+	npz = base(k, h, variant) + ".npz"
+	run_child("wnn.control_bench.scoring.long_score", [k, CELL, str(h), npz] + variant.long_score_argv())
 	s = summary_npz(k, h, npz)
-	if ai != "off":   # CTRL-148 (Luiz 13/12): the rival's altitude law carries the L3 integrator — its own controller id
-		s.update(controller=k + ai_tag(ai), alt_integral=ai)
-	s["gate"] = gate_vs_probe(k, h, s) if ai == "off" else "probe gate n/a (alt-integral re-score)"
-	write_summary(base(k, h, ai) + ".yaml", s)
+	if variant.ai != "off":   # CTRL-148 (Luiz 13/12): the rival's altitude law carries the L3 integrator — its own controller id
+		s.update(controller=k + variant.tag(), alt_integral=variant.ai)
+	s["gate"] = gate_vs_probe(k, h, s) if variant.is_published() else "probe gate n/a (alt-integral re-score)"
+	write_summary(base(k, h, variant) + ".yaml", s)
 	_print_row(k, h, s, "")
 
 
@@ -250,9 +262,11 @@ def parser():
 	                     "docs/position_sensor_params_sources.md) or 11 comma-separated values "
 	                     "sigma_pos,sigma_vel,sigma_alt,sigma_vz,delay_ms,rate_xy_hz,rate_z_hz,mode(0 white|1 integrated),"
 	                     "vel_scale_err,alt_offset_m,drop_prob. Cached as <k>__all+pos-<SPEC>__<H>s. Unset = the standard all-in.")
-	ap.add_argument("--alt-integral", choices=("off", "pi", "pole3"), default="off",
-	                help="CTRL-148: score a classical rival (mpcofB / mpcofBt / mpcofA / pid / lqi) with the L3 altitude "
-	                     "integrator in its altitude law (report-only; '<k>+ai-<mode>' cache beside the row of before)")
+	ap.add_argument("--err-ref", choices=("fixed", "own"), default="fixed",
+	                help="CTRL-152: 'own' = the added column — err° / steady° against the row's own teacher law (a --teacher-pos-omega "
+	                     "run, or --rival-teacher-omega); '+ref-own' cache beside THE read, never replacing it. Default = the "
+	                     "fixed 1 rad/s law.")
+	RivalVariant.add_options(ap)   # CTRL-148 --alt-integral, CTRL-152 --rival-teacher-omega / --rival-knobs (row B only; --alt-integral every rival)
 	return ap
 
 
@@ -260,11 +274,13 @@ def main():
 	o = parser().parse_args()
 	if o.pos_sensor:
 		os.environ["ALLIN_POS_SENSOR"] = o.pos_sensor  # inherited by every lane / scorer subprocess
+	if o.err_ref == "own":
+		os.environ["ALLIN_ERR_REF"] = "own"  # CTRL-152: inherited like the sensor
 	os.makedirs(str(BenchPaths.from_env().allin_data), exist_ok=True)
 	if o.cmd == "tag":
 		print(ids.controller_id(o.what[0]))
 	elif o.cmd == "score":
-		score(o.what[0] if o.what[0] in ROW_B_OF else ids.controller_id(o.what[0]), o.horizon, o.alt_integral)
+		score(o.what[0] if o.what[0] in ROW_B_OF else ids.controller_id(o.what[0]), o.horizon, RivalVariant.from_options(o))
 	elif o.cmd == "lane":
 		sys.exit(lane(float(o.what[0]), o.what[1].split(",")))
 	elif o.cmd == "after-end":

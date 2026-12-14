@@ -171,6 +171,9 @@ def _stage1_fields(ec, draw: HoldoutDraw) -> dict:
 			pos_zeta=float(getattr(ec, "pos_zeta", 1.0)),
 			pos_max_tilt_rad=float(getattr(ec, "pos_max_tilt_rad", 0.5236)),
 		)
+		# CTRL-152 (ABI 97): the rival rides the SAME position loop the WNN's teacher flies
+		# (--teacher-pos-omega); pos_omega_n above stays its G5 reference. Absent when off.
+		fields.update(ec.teacher_pos_omega_kwargs() if hasattr(ec, "teacher_pos_omega_kwargs") else {})
 	# CTRL-101 (ABI 78): the rivals fly the SAME report reference the WNN does (the fixed eval
 	# figure, or the zero table) through the Amendment-1 law. Absent when off.
 	if getattr(ec, "track", None) is not None:
@@ -182,7 +185,10 @@ def _abi32_fields(ec) -> dict:
 	"""ABI 32: the rival flies the WNN's real-life plant (specific-force IMU,
 	rotor drag) and is scored against the SAME attitude reference (G5). Empty
 	when all are off — the byte-identical ABI-31 call."""
-	return {**ec.imu_kwargs(), **ec.att_ref_kwargs()}
+	ref = dict(ec.att_ref_kwargs())
+	if "pos_omega" in ref:   # CTRL-152 option B: the rival scorer spells the reference omega pos_omega_n
+		ref["pos_omega_n"] = ref.pop("pos_omega")
+	return {**ec.imu_kwargs(), **ref}
 
 
 def score_all(ec, draw: HoldoutDraw, feed: TeacherFeed = TeacherFeed()) -> dict:

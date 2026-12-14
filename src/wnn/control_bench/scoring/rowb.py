@@ -85,16 +85,17 @@ def unit_fields(a, ec, unit, fl):
 	return C.floor_args(f, "rival", fl, n)[0]
 
 
-def write_fixture(cell, out_dir, ref, seconds=None, units=None, trace_eps=None, trace_units=None, ai="off"):
+def write_fixture(cell, out_dir, ref, seconds=None, units=None, trace_eps=None, trace_units=None, variant=None):
 	"""ref = the run whose argv builds the plant; seconds=None keeps the run's horizon; units=None = its 35 TEST units
 	(CTRL-88 passes its VAL units: same builder, only the list differs). trace_eps / trace_units: CTRL-119 (trace_lines).
-	ai: CTRL-148 — the L3 altitude-integrator mode every row flies (the fixture's `alt_integral` key, ABI 80); off
-	writes no key (the fixture of before)."""
+	variant: a RivalVariant (CTRL-148 altitude integral, CTRL-152 flown omega / retuned knobs); None = the published
+	row (the fixture of before)."""
+	from wnn.control_bench.scoring.rival_variant import RivalVariant
+	variant = RivalVariant() if variant is None else variant
 	from wnn.control._accel import score_classical_baseline
 	_, _, a, ec0 = load_run(ref)
 	ec = C.apply(cell, ec0)   # with_pos_sensor included: the sensor comes ONLY from ALLIN_POS_SENSOR
-	if ai != "off":
-		ec = dc.replace(ec, alt_integral=ai)
+	ec = variant.edit(ec)
 	if seconds is not None:
 		ec = dc.replace(ec, steps_per_episode=int(round(seconds / float(ec.dt))))
 	fl = C.floor_of(cell)
@@ -104,7 +105,8 @@ def write_fixture(cell, out_dir, ref, seconds=None, units=None, trace_eps=None, 
 		f = unit_fields(a, ec, unit, fl)
 		if int(f["steps"]) != ec.steps_per_episode:
 			sys.exit(f"CTRL93 GATE FAIL: fixture steps {f['steps']} != {ec.steps_per_episode}")
-		lines = [F.line("unit_seed", unit)] + [F.line(k, v) for k, v in f.items()] + trace_lines(unit, trace_eps, trace_units)
+		lines = [F.line("unit_seed", unit)] + [F.line(k, v) for k, v in f.items()] + variant.fixture_lines()
+		lines += trace_lines(unit, trace_eps, trace_units)
 		if i == 0:
 			call = {k: v for k, v in f.items() if k not in ("init_qs", "init_omegas", "steps", "stable_deg")}
 			r = score_classical_baseline(MPCOF, f["init_qs"], f["init_omegas"], f["steps"], f["stable_deg"], **call)
@@ -171,21 +173,19 @@ def add_long_columns(rows, log):
 			                        pos_succ=num(m.group(5)))
 
 
-def ai_tag(ai):
-	"""CTRL-148: the cache / fixture suffix of an altitude-integrator re-score ('' when off — names of before)."""
-	return "" if ai == "off" else f"+ai-{ai}"
-
-
-def long(cell, seconds, out, trace_eps=None, trace_units=None, ai="off"):
+def long(cell, seconds, out, trace_eps=None, trace_units=None, variant=None):
+	from wnn.control_bench.scoring.rival_variant import RivalVariant
+	variant = RivalVariant() if variant is None else variant
 	data = BenchPaths.from_env().long_data
-	fix = str(data / "fixtures" / f"{cell}{C.pos_sensor_tag()}{ai_tag(ai)}_{seconds:g}s")
-	write_fixture(cell, fix, LONG_REF, seconds=seconds, trace_eps=trace_eps, trace_units=trace_units, ai=ai)
+	tag = variant.tag() + C.err_ref_tag()
+	fix = str(data / "fixtures" / f"{cell}{C.pos_sensor_tag()}{tag}_{seconds:g}s")
+	write_fixture(cell, fix, LONG_REF, seconds=seconds, trace_eps=trace_eps, trace_units=trace_units, variant=variant)
 	rows, log = run_probe(fix, out, "3", "CTRL93")
 	save_traces(fix, out, trace_eps)
 	add_long_columns(rows, log)
 	# the row-A gate reads the Python scorer's mpcofA at the SAME integrator mode (absent for ai != off: gate n/a)
-	gate = gate_row_a(str(data / f"mpcofA__{cell}{C.pos_sensor_tag()}{ai_tag(ai)}__{seconds:g}.npz"), rows["A"], 4, "CTRL93")
-	ry.dump(dict(cell=cell, seconds=seconds, rows=rows, gate=gate, alt_integral=ai,
+	gate = gate_row_a(str(data / f"mpcofA__{cell}{C.pos_sensor_tag()}{tag}__{seconds:g}.npz"), rows["A"], 4, "CTRL93")
+	ry.dump(dict(cell=cell, seconds=seconds, rows=rows, gate=gate, alt_integral=variant.ai, variant=variant.tag(),
 	             abi_wheel=int(__import__("ram_controller").ABI_VERSION)), out)
 	b = rows["B"]
 	print(f"[ctrl93] mpcofB    {cell:4s} {seconds:6.1f}s stable {b['stable']:.2f} err {b['err']:.3f} steady {b['steady']:.3f} "
@@ -205,15 +205,16 @@ def save_traces(fix, out, trace_eps):
 
 
 def _long_opts(rest):
-	"""--trace-eps a,b [--trace-units u,v] [--alt-integral MODE] -> (eps, units, ai); empty -> (None, None, 'off')."""
+	"""--trace-eps a,b [--trace-units u,v] + the RivalVariant options -> (eps, units, variant)."""
 	import argparse
+	from wnn.control_bench.scoring.rival_variant import RivalVariant
 	ap = argparse.ArgumentParser(prog="rowb long ... ")
 	ap.add_argument("--trace-eps", default=None)
 	ap.add_argument("--trace-units", default=None)
-	ap.add_argument("--alt-integral", choices=("off", "pi", "pole3"), default="off")
+	RivalVariant.add_options(ap)
 	o = ap.parse_args(rest)
 	ints = lambda s: [int(x) for x in s.split(",")] if s else None  # noqa: E731
-	return ints(o.trace_eps), ints(o.trace_units), o.alt_integral
+	return ints(o.trace_eps), ints(o.trace_units), RivalVariant.from_options(o)
 
 
 def main(argv):

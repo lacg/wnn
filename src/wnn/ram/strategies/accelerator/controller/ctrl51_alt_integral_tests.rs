@@ -221,6 +221,7 @@ fn rival_of(
 		0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
+		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
 	)
 }
 
@@ -276,6 +277,7 @@ fn rival_droop_is_removed_on_the_translating_plant()
 		0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
+		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
 	)
 	.is_err(), "alt_integral without translation must be refused");
 }

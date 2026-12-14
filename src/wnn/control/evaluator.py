@@ -106,7 +106,9 @@ def _train_asym_kwargs(ec, priv: bool = True) -> dict:
 	trk = ec.track_train_kwargs() if hasattr(ec, "track_train_kwargs") else {}
 	# ABI 89: the T/W-tail training mix (a TRAINING-host sampler; no scorer reads it), absent when off.
 	twt = ec.tw_tail_kwargs() if hasattr(ec, "tw_tail_kwargs") else {}
-	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk, **ps, **trk, **twt}
+	# CTRL-152 (ABI 97): the TEACHER's position-loop omega_n (every training host flies it; no scorer reads it).
+	tpo = ec.teacher_pos_omega_kwargs() if hasattr(ec, "teacher_pos_omega_kwargs") else {}
+	return {"dist_motor_asym_mag": float(mag), **lag, **jit, **pk, **ps, **trk, **twt, **tpo}
 
 
 def train_asym_token(ec) -> str:
@@ -140,6 +142,12 @@ def train_plant_token(ec) -> str:
 	parts = (([f"mass:{float(m):g}"] if m is not None else []) + ([f"noise:x{float(k):g}"] if k is not None else [])
 	         + ([f"asym:{float(r[0]):g},{float(r[1]):g}"] if r is not None else []) + _tw_tail_part(ec))
 	return "+".join(parts)
+
+
+def teacher_omega_token(ec) -> str:
+	"""CTRL-152 provenance: 'teacher_pos_omega:<w>' under --teacher-pos-omega, else '' (not printed)."""
+	w = getattr(ec, "teacher_pos_omega", None)
+	return "" if w is None else f"teacher_pos_omega:{float(w):g}"
 
 
 def _tw_tail_part(ec) -> list:
