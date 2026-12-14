@@ -1,0 +1,19 @@
+version: strata_x1
+dataset: cicids2017
+source: 'IDS-95 (docs/ids_cicids_ciciot_gw_transfer_prereg.md §2.2, anchor rule amended_a1a3 = Amendment 1, Luiz 08/12: A1
+  step-2 cells <= 20 % of TRAIN rows, A2 step 3 unchanged, A3 no cut-less anchor): anchors by the TRAIN-only anchor rule and
+  strata by the IDS-87b rule from the TRAIN 5-fold CV OOF errors of the E hosts 7747 (r20421), 7749 (r20422), 7751 (r20423);
+  one 7-feature set per stratum by greedy forward selection (TRAIN 5-fold CV AUC, cut-E buckets); range rules = cut-E bucket
+  intervals. No VAL or TEST. scripts/ids95_derive_strata.py'
+anchor_features: [Packet Length Mean]
+strata:
+- name: X1
+  rule:
+    Packet Length Mean:
+      ranges:
+      - [null, 0.845238095]
+  positive: Web Attack - Brute Force
+  negative: benign
+  feature_sets:
+  - [Init_Win_bytes_backward, Init_Win_bytes_forward, Flow IAT Max, Destination Port, Flow IAT Std, Bwd Header Length, Fwd
+      Header Length]

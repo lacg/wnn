@@ -1,0 +1,27 @@
+version: strata_x1
+dataset: ciciot2023_neto_subsample
+source: 'IDS-95 (docs/ids_cicids_ciciot_gw_transfer_prereg.md §2.2, anchor rule amended_a1a3 = Amendment 1, Luiz 08/12: A1
+  step-2 cells <= 20 % of TRAIN rows, A2 step 3 unchanged, A3 no cut-less anchor): anchors by the TRAIN-only anchor rule and
+  strata by the IDS-87b rule from the TRAIN 5-fold CV OOF errors of the E hosts 7741 (r20421), 7748 (r20422), 7750 (r20423);
+  one 7-feature set per stratum by greedy forward selection (TRAIN 5-fold CV AUC, cut-E buckets); range rules = cut-E bucket
+  intervals. No VAL or TEST. scripts/ids95_derive_strata.py'
+anchor_features: [Weight]
+strata:
+- name: X1
+  rule:
+    Weight:
+      ranges:
+      - [35.083333015441895, 42.25]
+  positive: Recon
+  negative: benign
+  feature_sets:
+  - [Header_Length, flow_duration, syn_count, urg_count, Srate, Duration, Tot size]
+- name: X2
+  rule:
+    Weight:
+      ranges:
+      - [143.10833740234375, null]
+  positive: Recon
+  negative: benign
+  feature_sets:
+  - [IAT, Header_Length, rst_count, urg_count, flow_duration, Number, Srate]
