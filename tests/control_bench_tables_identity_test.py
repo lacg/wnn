@@ -19,7 +19,8 @@ sys.path.insert(0, str(ROOT / "src"))
 # package. (Was b925af98, main before the promotion, which every later table edit drifted from.)
 # WNN-17 (13/12/2026): re-baselined to the ctrl148-mpcof-alti branch scripts (the live tables + CTRL-148 alt-I rows), the
 # last monolithic script; the old script re-execs under the wnn venv and needs PYTHONPATH=<live src> for wnn.io.
-BASE = "ctrl148-mpcof-alti"
+# WNN-18 (13/12/2026): the branch was deleted at its merge (WNN-5), so BASE is its tip commit (60cfbcab7^2).
+BASE = "98eabfc6c68d54da5c3e8b642e2817ea9610d839"   # ctrl148-mpcof-alti
 LIT2 = "/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data2"
 ARMS = ("--arm", "TRPL2H5 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5_full_s{s}$", "--arm",
 	"TRPL2H5V=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5v_full_s{s}$", "--arm", "TRPL2 (prev base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2_full_s{s}$")

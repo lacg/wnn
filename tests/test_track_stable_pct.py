@@ -87,7 +87,7 @@ def test_backfill_keeps_existing_bytes(tmp_path, monkeypatch):
 	old = dict(controller="k", episodes=3500, fails=12, err=1.25, wall_s=3.0, abi=86)
 	ry.dump(old, out)
 	before = out.read_text()
-	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
+	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att, tpo=None: ("led", "led", str(out)))
 	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, wall_s=None, abi=94, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14,
 	                                                   med3=0.25))
 	TK.backfill("k", "all", 3.5, 4.0)
@@ -104,7 +104,7 @@ def test_backfill_adds_med3_to_a_row_with_trk(tmp_path, monkeypatch):
 	old = dict(controller="k", episodes=3500, fails=12, err=1.25, abi=89, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14)
 	ry.dump(old, out)
 	before = out.read_text()
-	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
+	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att, tpo=None: ("led", "led", str(out)))
 	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, abi=94, med3=0.31))
 	TK.backfill("k", "all", 3.5, 4.0)
 	after = out.read_text()
@@ -117,7 +117,7 @@ def test_backfill_refuses_a_pre_abi94_wheel(tmp_path, monkeypatch):
 	out = tmp_path / "k.yaml"
 	old = dict(episodes=3500, err=1.25, trk_fail=7)
 	ry.dump(old, out)
-	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
+	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att, tpo=None: ("led", "led", str(out)))
 	monkeypatch.setattr(TK, "compute", lambda *a: dict(old, abi=89))
 	with pytest.raises(SystemExit):
 		TK.backfill("k", "all", 3.5, 4.0)
@@ -127,7 +127,7 @@ def test_backfill_refuses_a_pre_abi94_wheel(tmp_path, monkeypatch):
 def test_backfill_refuses_a_non_reproduction(tmp_path, monkeypatch):
 	out = tmp_path / "k.yaml"
 	ry.dump(dict(episodes=3500, err=1.25), out)
-	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att: ("led", "led", str(out)))
+	monkeypatch.setattr(TK, "_resolve", lambda k, cell, t, clamp, ai, att, tpo=None: ("led", "led", str(out)))
 	monkeypatch.setattr(TK, "compute", lambda *a: dict(episodes=3500, err=1.26, abi=89, trk_fail=7, trk_stable_pct=99.8, bar_deg=17.14))
 	with pytest.raises(SystemExit):
 		TK.backfill("k", "all", 3.5, 4.0)

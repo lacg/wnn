@@ -27,7 +27,9 @@ import numpy as np
 from controller_ctrl149_dense_inner_cuts import TWTM_ARGV
 
 FLAG = ["--rf-twin-share", "R=0.5,P=0.5"]
-NEW_KEYS = ("rf_twin_share",)
+# WNN-18 (13/12/2026): the merged main also carries the other default-off arms' keys (CTRL-151 select_hold, CTRL-152
+# teacher_pos_omega / train_err_ref); flag-off compares everything else.
+NEW_KEYS = ("rf_twin_share", "select_hold", "teacher_pos_omega", "train_err_ref")
 INNER = {1: ("gyro_x", "roll_err"), 2: ("gyro_y", "pitch_err")}
 
 

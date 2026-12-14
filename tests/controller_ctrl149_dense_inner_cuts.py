@@ -30,7 +30,9 @@ SPEC = "gyro_xy=0.026:0.08:0.25:0.8,tilt=0.2:0.45:1.2"
 FLAG = ["--dense-inner-cuts", SPEC]
 GYRO = (0.026, 0.08, 0.25, 0.80)
 TILT_DEG = (0.20, 0.45, 1.2)
-NEW_KEYS = ("dense_inner_cuts",)
+# WNN-18 (13/12/2026): on the merged main the base tree may predate the other default-off arms' keys too (CTRL-150
+# rf_twin_share, CTRL-151 select_hold, CTRL-152 teacher_pos_omega / train_err_ref); flag-off compares the rest.
+NEW_KEYS = ("dense_inner_cuts", "rf_twin_share", "select_hold", "teacher_pos_omega", "train_err_ref")
 
 
 def _probe(extra: list[str]):
@@ -63,8 +65,9 @@ def dump(extra: list[str]) -> dict:
 	        "ctbr": repr(sorted(args._ctbr.items())), "args": public}
 
 
-def _dump_in(pythonpath: str, extra: list[str]) -> dict:
-	site = os.environ.get("CTRL149_SITE", "")
+def _dump_in(pythonpath: str, extra: list[str], site_env: str = "CTRL149_SITE") -> dict:
+	# WNN-18: CTRL149_BASE_SITE (default = CTRL149_SITE) lets the base tree run on its own ABI's wheel.
+	site = os.environ.get(site_env) or os.environ.get("CTRL149_SITE", "")
 	env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (site, pythonpath) if p))
 	r = subprocess.run([sys.executable, os.path.abspath(__file__), "--dump", *extra], env=env,
 	                   capture_output=True, text=True, cwd="/tmp")
@@ -149,7 +152,7 @@ def test_flag_off_is_twtm():
 	base_pp = os.environ.get("CTRL149_BASE_PYTHONPATH")
 	if not base_pp:
 		raise SystemExit("set CTRL149_BASE_PYTHONPATH to the CTRL-148 (origin/ctrl148-precision) src tree")
-	old, new = _dump_in(base_pp, []), _dump_in(_here(), [])
+	old, new = _dump_in(base_pp, [], "CTRL149_BASE_SITE"), _dump_in(_here(), [])
 	assert set(old) == set(new)
 	for key in old:
 		assert old[key] == new[key], f"flag OFF: {key} moved between the CTRL-148 tree and this tree"
