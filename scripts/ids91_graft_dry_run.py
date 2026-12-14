@@ -17,7 +17,6 @@ ids_graft_source_flow -> the E500 source. Checks, in order:
 """
 
 import argparse
-import json
 import sys
 import time
 from pathlib import Path
@@ -26,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_graft_dry_run import CHECKPOINTS, DB_URI, ReadOnlyDashboard, production_env, report, train_only  # noqa: E402
 from ids87_graft_dry_run import calculator_config  # noqa: E402
 from ids89_queue_t_graft_flows import flow_row  # noqa: E402
+from wnn.io import research_yaml as ry
 
 WORKER_ABI = 34
 GRAFT_PREFIX = "ids_graft_"
@@ -118,9 +118,8 @@ def main() -> None:
 		provenance = prov
 	print(f"\n=== IDS-91 dry run: seed {a.seed} E500 source {HOSTS[a.seed][0]} arm {a.arm} {'FULL' if a.full else 'KNEE'} ===")
 	report(_R, time.time() - t0)
-	out = Path(a.out_dir) / f"dry_{a.arm}_{a.seed}_{'full' if a.full else 'knee'}.json"
-	out.parent.mkdir(parents=True, exist_ok=True)
-	out.write_text(json.dumps(prov))
+	out = Path(a.out_dir) / f"dry_{a.arm}_{a.seed}_{'full' if a.full else 'knee'}.yaml"
+	ry.dump(prov, out)
 	print(f"[3] OK graft search + refit on the E500 host ({len(prov['sources'])} sources); provenance -> {out}")
 
 

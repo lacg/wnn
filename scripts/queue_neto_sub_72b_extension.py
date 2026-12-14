@@ -12,13 +12,14 @@ in-flight 32b r201 and ahead of 16b/24b/48b/4b in the existing queue
 Per CLAUDE.md Rule 2: dashboard POST /api/flows.
 """
 
-import json
 import sqlite3
 import sys
 from pathlib import Path
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -36,7 +37,7 @@ if not row:
 	print("ERROR: r1812 (64b r201) not found.")
 	sys.exit(1)
 
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(ry.loads(row[0])["params"])
 
 experiments = [
 	{"name": "Grid Search (neurons x bits)", "experiment_type": "grid_search", "phase_type": "grid_search"},
@@ -63,9 +64,9 @@ for seed in SEEDS:
 		"experiments": experiments,
 	}
 	print(f"Creating: {name}...")
-	resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+	resp = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 	if resp.status_code in (200, 201):
-		fid = resp.json().get("id")
+		fid = DashboardYaml.decode(resp.content).get("id")
 		created.append((fid, seed, name))
 		print(f"  ✓ id={fid}")
 	else:
@@ -78,7 +79,7 @@ print("Flipping to status='queued'...")
 for fid, seed, name in created:
 	resp = requests.post(
 		f"{DASHBOARD}/api/flows/{fid}/restart",
-		json={}, verify=False, timeout=15,
+		data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15,
 	)
 	if resp.status_code in (200, 201):
 		print(f"  ✓ id={fid} ({N_BITS}b r{seed}) → queued")

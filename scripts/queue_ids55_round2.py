@@ -12,7 +12,9 @@ Seeds 20419-20423, worker ABI 27, receptive fields on families_v2. Two A/Bs, eve
      isolates the protocol-starvation cause; harness predicts the gap shrinks to ~-0.45 pp. Cross 0.4 deferred.
 
 Usage: python scripts/queue_ids55_round2.py [--dry-run]"""
-import json, sqlite3, ssl, sys, time, urllib.request
+import sqlite3, ssl, sys, time, urllib.request
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 API = "https://127.0.0.1:3000/api/flows"
@@ -28,9 +30,9 @@ def call(method, url, body=None):
 	err = None
 	for _ in range(8):
 		try:
-			r = urllib.request.Request(url, method=method, headers={"Content-Type": "application/json"},
-			                           data=None if body is None else json.dumps(body).encode())
-			return json.load(urllib.request.urlopen(r, context=CTX, timeout=60))
+			r = urllib.request.Request(url, method=method, headers=DashboardYaml.HEADERS,
+			                           data=None if body is None else DashboardYaml.encode(body))
+			return ry.loads(urllib.request.urlopen(r, context=CTX, timeout=60))
 		except Exception as e:
 			err = e
 			time.sleep(2)
@@ -60,7 +62,7 @@ def main(dry_run: bool):
 	for name, base, extra, desc in plan(db):
 		if name in have:
 			continue
-		cfg = json.loads(db.execute("select config_json from flows where id=?", (base,)).fetchone()[0])
+		cfg = ry.loads(db.execute("select config_json from flows where id=?", (base,)).fetchone()[0])
 		p = {**cfg["params"], **extra, "seed": int(name.rsplit("-r", 1)[1])}
 		if dry_run:
 			print(f"[dry] {name}  base {base}  " + " ".join(f"{k}={p.get(k)}" for k in

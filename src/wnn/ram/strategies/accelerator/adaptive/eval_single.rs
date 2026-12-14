@@ -613,6 +613,7 @@ pub fn train_and_predict_single(
 	neuron_sample_rate: f32,
 	rng_seed: u64,
 	class_weights: Option<&[u32]>,
+	refine: Option<&crate::ids_learn::IdsRewardRefine>,
 ) -> Vec<i64>
 {
 	let empty_value = settings.empty_value;
@@ -640,7 +641,7 @@ pub fn train_and_predict_single(
 	// parity verified at b∈{16,32,48,64,96} × n∈{50,100,200,250} in
 	// tests/path2_parity.py. Falls back to the dense path on error so we
 	// keep a safety net during migration.
-	let export = match train_single_via_marker(
+	let mut export = match train_single_via_marker(
 		genomes_bits_flat,
 		genomes_neurons_flat,
 		genomes_connections_flat,
@@ -720,6 +721,8 @@ pub fn train_and_predict_single(
 		}
 	};
 
+	crate::ids_learn::refine_or_panic(&mut export, refine, genomes_neurons_flat, train_input_bits, train_targets, total_input_bits, settings);
+
 	// Get Metal evaluators for GPU prediction
 	let metal = get_metal_evaluator();
 	let sparse_metal = get_sparse_metal_evaluator();
@@ -789,6 +792,7 @@ pub fn train_and_score_single(
 	neuron_sample_rate: f32,
 	rng_seed: u64,
 	class_weights: Option<&[u32]>,
+	refine: Option<&crate::ids_learn::IdsRewardRefine>,
 ) -> Vec<f64>
 {
 	let empty_value = settings.empty_value;
@@ -805,7 +809,7 @@ pub fn train_and_score_single(
 	let original_connections = genomes_connections_flat.to_vec();
 
 	// Path 2 migration — same pattern as train_and_predict_single above.
-	let export = match train_single_via_marker(
+	let mut export = match train_single_via_marker(
 		genomes_bits_flat,
 		genomes_neurons_flat,
 		genomes_connections_flat,
@@ -885,6 +889,8 @@ pub fn train_and_score_single(
 		}
 	};
 
+	crate::ids_learn::refine_or_panic(&mut export, refine, genomes_neurons_flat, train_input_bits, train_targets, total_input_bits, settings);
+
 	let metal = get_metal_evaluator();
 	let sparse_metal = get_sparse_metal_evaluator();
 
@@ -932,6 +938,7 @@ pub fn train_genome_export(
 	neuron_sample_rate: f32,
 	rng_seed: u64,
 	class_weights: Option<&[u32]>,
+	refine: Option<&crate::ids_learn::IdsRewardRefine>,
 ) -> GenomeExport
 {
 	let empty_value = settings.empty_value;
@@ -953,7 +960,7 @@ pub fn train_genome_export(
 		ram_core::neuron_memory::pack_packed_to_u64(train_input_bits);
 
 	// Path 2 migration — same pattern as train_and_predict_single.
-	match train_single_via_marker(
+	let mut export = match train_single_via_marker(
 		genomes_bits_flat,
 		genomes_neurons_flat,
 		genomes_connections_flat,
@@ -1029,7 +1036,9 @@ pub fn train_genome_export(
 			);
 			export_genome_for_gpu(&memories, &groups, &gpu_connections)
 		}
-	}
+	};
+	crate::ids_learn::refine_or_panic(&mut export, refine, genomes_neurons_flat, train_input_bits, train_targets, total_input_bits, settings);
+	export
 }
 
 /// Single-cluster (binary IDS) score of every example: cluster 0's mean cell
@@ -1095,6 +1104,7 @@ pub fn train_and_score_eval_and_train(
 	neuron_sample_rate: f32,
 	rng_seed: u64,
 	class_weights: Option<&[u32]>,
+	refine: Option<&crate::ids_learn::IdsRewardRefine>,
 ) -> ScoredSets
 {
 	let export = train_genome_export(
@@ -1112,6 +1122,7 @@ pub fn train_and_score_eval_and_train(
 		neuron_sample_rate,
 		rng_seed,
 		class_weights,
+		refine,
 	);
 	let score = |bits: &ram_core::packed_bits::PackedBits, n: usize| score_examples_binary(&export, bits, n, num_clusters, total_input_bits, settings);
 	let eval_scores = score(eval_input_bits, num_eval);
@@ -1149,6 +1160,7 @@ pub fn train_and_score_sets_flat(
 	neuron_sample_rate: f32,
 	rng_seed: u64,
 	class_weights: Option<&[u32]>,
+	refine: Option<&crate::ids_learn::IdsRewardRefine>,
 ) -> ScoredSets
 {
 	let empty_value = settings.empty_value;
@@ -1169,7 +1181,7 @@ pub fn train_and_score_sets_flat(
 		ram_core::neuron_memory::pack_packed_to_u64(train_input_bits);
 
 	// Path 2 migration — same pattern as train_and_score_eval_and_train.
-	let export = match train_single_via_marker(
+	let mut export = match train_single_via_marker(
 		genomes_bits_flat,
 		genomes_neurons_flat,
 		genomes_connections_flat,
@@ -1246,6 +1258,8 @@ pub fn train_and_score_sets_flat(
 			export_genome_for_gpu(&memories, &groups, &gpu_connections)
 		}
 	};
+
+	crate::ids_learn::refine_or_panic(&mut export, refine, genomes_neurons_flat, train_input_bits, train_targets, total_input_bits, settings);
 
 	let metal = get_metal_evaluator();
 	let sparse_metal = get_sparse_metal_evaluator();

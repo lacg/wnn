@@ -1,0 +1,11 @@
+digest: 9f4988a6595aab5a8ff06dcb6772b56675333689d79b10fd76635a2e1920b160
+client_calls: 51
+tracker_calls: 74
+captured_from: origin/ids-mixed-width-fix 8c03b72d + its ABI-32 worker wheel (pre-graft tree), tests/ids86_flag_off_digest.py,
+  30/11/2026
+digest_pre_wnn14_json_dumps: c7e6ef237b9ae39546985e512501d5cde8685f6bbc2cbf01acf528f40c3feff0
+digest_wnn13_doc_text_json_dumps: ddd9d26394db3379a0f351a6c1222318873653388d4f2a20a1129213e74342cf
+rekeyed: 'deploy-1212 12/12/2026: WNN-13 digests threshold_metadata / tiers_json as DATA (DOC_TEXT; its json.dumps digest
+  ddd9d263 was re-captured on the pre-WNN-13 tree, which reproduced c7e6ef23 under the old digest) and WNN-14 hashes the
+  canonical YAML key. Recomputed on the merged tree (worker ABI 36): its payload is field-for-field EQUAL to the WNN-13
+  tree payload (sha256(json.dumps(payload, sort_keys=True)) == ddd9d263), only the key moved'

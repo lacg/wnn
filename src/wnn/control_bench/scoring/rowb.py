@@ -1,7 +1,7 @@
 """Row B (eq-info MPCOF = THE comparator, docs/ctrl_rival_row_ruling.md §1) through the cargo probe. REPORT-ONLY.
 
-  python -m wnn.control_bench.scoring.rowb cell <cell> <out.json>              the 2 s CTRL-83 panel row
-  python -m wnn.control_bench.scoring.rowb long <cell> <seconds> <out.json>    the all-in row at a horizon (allin.py)
+  python -m wnn.control_bench.scoring.rowb cell <cell> <out.yaml>              the 2 s CTRL-83 panel row
+  python -m wnn.control_bench.scoring.rowb long <cell> <seconds> <out.yaml>    the all-in row at a horizon (allin.py)
   ... [--trace-eps 0,5 [--trace-units 99990101,...]]   CTRL-119: also the per-step trace of those episodes (all units
                                                         when --trace-units is absent), rows A / B / C, one file per
                                                         (row, unit) beside the fixture (read_traces)
@@ -18,7 +18,6 @@ named: the 2 s panel builds its fixture from the l2b reference run (wnn_s1), the
 built from THIS checkout's sources (a branch's harness never scores row B with another checkout's Rust).
 """
 import dataclasses as dc
-import json
 import os
 import re
 import subprocess
@@ -30,6 +29,7 @@ from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.scoring import indi_fixture as F
 from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring.published import load_run
+from wnn.io import research_yaml as ry
 
 TEST = "rival_probe_tests::test_units_rival_rows_rescore_f32_lineage"
 MPCOF = 4
@@ -143,7 +143,7 @@ def panel(cell, out):
 	write_fixture(cell, fix, PANEL_REF)
 	rows, _ = run_probe(fix, out, "6", "CTRL83")
 	gate_row_a(str(data / f"mpcofA__{cell}.npz"), rows["A"], 7, "CTRL83")
-	json.dump(dict(cell=cell, rows=rows, abi_wheel=int(__import__("ram_controller").ABI_VERSION)), open(out, "w"), indent=1)
+	ry.dump(dict(cell=cell, rows=rows, abi_wheel=int(__import__("ram_controller").ABI_VERSION)), out)
 	b = rows["B"]
 	print(f"[ctrl83] mpcofB   {cell:7s} stable {b['stable']:.2f} err {b['err']:.3f} steady {b['steady']:.3f} pos {b['pos']:.4f} "
 	      f"fails {b['fails']}/{b['episodes']} (cargo probe; self-check ok)", flush=True)
@@ -172,8 +172,8 @@ def long(cell, seconds, out, trace_eps=None, trace_units=None):
 	save_traces(fix, out, trace_eps)
 	add_long_columns(rows, log)
 	gate = gate_row_a(str(data / f"mpcofA__{cell}{C.pos_sensor_tag()}__{seconds:g}.npz"), rows["A"], 4, "CTRL93")
-	json.dump(dict(cell=cell, seconds=seconds, rows=rows, gate=gate,
-	               abi_wheel=int(__import__("ram_controller").ABI_VERSION)), open(out, "w"), indent=1)
+	ry.dump(dict(cell=cell, seconds=seconds, rows=rows, gate=gate,
+	             abi_wheel=int(__import__("ram_controller").ABI_VERSION)), out)
 	b = rows["B"]
 	print(f"[ctrl93] mpcofB    {cell:4s} {seconds:6.1f}s stable {b['stable']:.2f} err {b['err']:.3f} steady {b['steady']:.3f} "
 	      f"fails {b['fails']}/{b['episodes']} track-fail {b['track_fail']}/{b['episodes']} | self-check ok | {gate}", flush=True)

@@ -21,6 +21,12 @@
 	export let idsReceptiveFields = 'off'
 	// Out-of-family share per neuron, [0, 0.5) (ids_rf_cross)
 	export let idsRfCross = 0.2
+	// Worker ABI 35 (IDS-97): per-bit draw weights for fresh connections (ids_connectivity_prior)
+	export let idsConnectivityPrior = 'off'
+	// WNN-15 b (worker ABI 36): "reward_refine" = supervised writes, then the reward-write
+	// refinement pass (ids_cell_trainer); its cost matrix, K x K comma-separated (ids_rw_cost)
+	export let idsCellTrainer = 'supervised'
+	export let idsRwCost = ''
 	export let idsMaxBitDelta = 0
 	export let idsNeuronSampleRate = 0.25
 	export let idsBalanceClasses = true
@@ -234,6 +240,41 @@
 				<label for="idsRfCross">Cross-Family Share</label>
 				<input type="number" id="idsRfCross" bind:value={idsRfCross} min="0" max="0.49" step="0.05" />
 				<span class="field-hint">Out-of-family connections per neuron = floor(share x bits); 0.2 = the controller's value</span>
+			</div>
+		{/if}
+	</div>
+	<div class="form-row">
+		<div class="form-group">
+			<label for="idsConnectivityPrior">Connectivity Prior</label>
+			<select id="idsConnectivityPrior" bind:value={idsConnectivityPrior}>
+				<option value="off">Off (uniform draws)</option>
+				<option value="rf_importance_train">RF importance (train only)</option>
+				<option value="rf_importance_train_shuffled">RF importance, shuffled over bits (control)</option>
+			</select>
+			<span class="field-hint">
+				{#if idsConnectivityPrior === 'rf_importance_train'}Every fresh connection (grid, GA init, mutation, crossover refill) picks a bit with probability proportional to its Random-Forest importance on the train partition (100 trees, flow seed, fixed: no sharpness knob)
+				{:else if idsConnectivityPrior === 'rf_importance_train_shuffled'}Same importance values permuted over the bits with a fixed seed: same sharpness, wrong bits (the control arm)
+				{:else}Connections drawn uniformly over every encoded bit
+				{/if}
+			</span>
+		</div>
+		<div class="form-group">
+			<label for="idsCellTrainer">Cell Trainer</label>
+			<select id="idsCellTrainer" bind:value={idsCellTrainer}>
+				<option value="supervised">Supervised (label writes)</option>
+				<option value="reward_refine">Supervised + reward refinement</option>
+			</select>
+			<span class="field-hint">
+				{#if idsCellTrainer === 'reward_refine'}After the supervised write, the reward-write rule explores the same train rows and commits by cost (QUAD / BINARY, in-memory cache)
+				{:else}Today's trainer
+				{/if}
+			</span>
+		</div>
+		{#if idsCellTrainer === 'reward_refine'}
+			<div class="form-group">
+				<label for="idsRwCost">Cost Matrix</label>
+				<input type="text" id="idsRwCost" bind:value={idsRwCost} placeholder="symmetric (e.g. 0,1,5,0)" />
+				<span class="field-hint">K x K, row = true class, column = predicted (binary: 0,FA,miss,0); empty = symmetric</span>
 			</div>
 		{/if}
 	</div>

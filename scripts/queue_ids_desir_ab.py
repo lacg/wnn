@@ -20,13 +20,14 @@ first in absolutes then deltas; full Rule-7 five tables via the ids-security
 agent; winner = paired majority across 5 seeds, read ONCE. NEVER report
 during-search k-fold numbers.
 """
-import json
 import sqlite3
 import sys
 import time
 
 import requests
 import urllib3
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings()
 
@@ -69,13 +70,13 @@ def main() -> int:
 	print(f"IDSD desir arm: {len(controls)} flows cloned from completed IDSZ Wb-CTRL configs")
 	if "--dry-run" in sys.argv:
 		for cname, cj in controls:
-			seed = json.loads(cj)["params"]["seed"]
+			seed = ry.loads(cj)["params"]["seed"]
 			print(f"  would clone {cname} (seed {seed}) -> IDSD-unswt-quad-16b-desir-r{seed}")
 		print("DRY RUN — nothing created."); return 0
 
 	created = []
 	for cname, cj in controls:
-		cfg = json.loads(cj)
+		cfg = ry.loads(cj)
 		p = dict(cfg["params"])
 		assert p.get("fitness_aggregation") == "zscore", f"{cname}: control is not zscore?"
 		p["fitness_aggregation"] = "desirability"
@@ -91,23 +92,23 @@ def main() -> int:
 			"config": {"template": cfg.get("template", "ids-binary-2-phase"), "params": p},
 			"experiments": EXPERIMENTS,
 		}
-		r = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+		r = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 		if r.status_code not in (200, 201):
 			print(f"  x FAILED {name} ({r.status_code}) {r.text[:200]}"); return 2
-		created.append((r.json()["id"], name))
-		print(f"  + {r.json()['id']:>5}  {name}  (control: {cname})")
+		created.append((DashboardYaml.decode(r.content)["id"], name))
+		print(f"  + {DashboardYaml.decode(r.content)['id']:>5}  {name}  (control: {cname})")
 		time.sleep(0.2)
 
 	print(f"flipping {len(created)} pending -> queued...")
 	for fid, _ in created:
-		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=15)
+		requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 		time.sleep(0.12)
 
 	con = ro(); bad = 0
 	for fid, name in created:
 		st = con.execute("SELECT status FROM flows WHERE id=?", (fid,)).fetchone()[0]
 		ne = con.execute("SELECT COUNT(*) FROM experiments WHERE flow_id=?", (fid,)).fetchone()[0]
-		q = json.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
+		q = ry.loads(con.execute("SELECT config_json FROM flows WHERE id=?", (fid,)).fetchone()[0])["params"]
 		ok = (ne == 2 and st == "queued" and q.get("fitness_aggregation") == "desirability"
 		      and q.get("patience") == 5 and q.get("ga_generations") == 250)
 		if not ok:

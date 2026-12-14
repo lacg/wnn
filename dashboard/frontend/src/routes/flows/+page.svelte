@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { readYaml } from '$lib/yamlApi'
 	import { onMount } from 'svelte'
 	import { flows } from '$lib/stores'
 	import type { Flow } from '$lib/types'
@@ -77,7 +78,7 @@
 		{
 			const response = await fetch(`/api/flows?limit=5000${arch}`)
 			if (!response.ok) throw new Error('Failed to fetch flows')
-			const data = await response.json()
+			const data = await readYaml(response)
 			if (!loadGuard.isCurrent(token)) return  // a newer filter's load superseded this one
 			flows.set(data)
 		}

@@ -11,8 +11,6 @@ Run: PYTHONPATH=src:. python -m pytest tests/test_ids89_t_graft.py -q
 """
 
 import dataclasses
-import hashlib
-import json
 
 import numpy as np
 import pytest
@@ -22,6 +20,7 @@ if getattr(ram_accelerator, "ABI_VERSION", 0) < 33:
 	pytest.skip("worker wheel predates the graft surface (ABI < 33)", allow_module_level=True)
 
 from tests import ids_graft_fixtures as F  # noqa: E402
+from wnn.io.canonical_key import canonical_sha256  # noqa: E402
 from wnn.ids.separating_bit_selector import SeparatingBitSelector  # noqa: E402
 from wnn.ram.strategies.connectivity.focused_graft import FocusedGraft, GraftPool, GraftReplaceRule  # noqa: E402
 from wnn.ram.strategies.connectivity.graft_candidate import GraftCandidate as C  # noqa: E402
@@ -67,7 +66,7 @@ def _graft(ds, pool="focused", quota=()):
 
 
 def _digest(genome) -> str:
-	return hashlib.sha256(json.dumps([genome.bits_per_neuron, genome.neurons_per_cluster, genome.connections]).encode()).hexdigest()[:16]
+	return canonical_sha256([genome.bits_per_neuron, genome.neurons_per_cluster, genome.connections])[:16]
 
 
 def _rows(genome):

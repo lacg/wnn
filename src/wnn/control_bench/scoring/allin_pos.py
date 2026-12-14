@@ -1,5 +1,5 @@
 """all-in: pos over the NON-FAILED episodes (Luiz 29/11: failed episodes drift metres away and inflate the all-episodes
-mean). REPORT-ONLY. Adds `pos_ok` (+ `episodes_ok`) to data/<k>__all__<H>s.json; the all-episodes `pos` is unchanged.
+mean). REPORT-ONLY. Adds `pos_ok` (+ `episodes_ok`) to data/<k>__all__<H>s.yaml; the all-episodes `pos` is unchanged.
 
   python -m wnn.control_bench.scoring.allin_pos <controller> [--horizon 10] [--part i/N]   (rivals: N parts, then --merge)
   python -m wnn.control_bench.scoring.allin_pos <controller> --merge [--horizon 10]
@@ -20,7 +20,6 @@ A controller with 0 fails needs nothing: pos_ok == pos exactly (written as such)
 """
 import argparse
 import inspect
-import json
 import math
 import os
 import sys
@@ -30,12 +29,14 @@ import numpy as np
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry import controller_ids as ids
+from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import long_score as L
 from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring.capture import N_MET, SENT, OneCall
 from wnn.control_bench.scoring.gates import die
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, unit_evaluator
 from wnn.control_bench.scoring.rival_rows import rival_call
+from wnn.io import research_yaml as ry
 
 
 def base(k, h):
@@ -60,13 +61,33 @@ def prefix(named, k):
 	return out
 
 
-def wnn_unit(k, unit, Urow, pc, ec):
+def published_for(k):
+	"""(published run, MLP payload or None). An MLP id (registry mlp_ids) flies its VAL-selected head on its PAIRED WNN
+	run's plant / episodes / spec — long_score.score_wnn's own path (ev.score_mlp: the same Rust score_controllers_cpu
+	call and per-episode err sink as a WNN), so it takes the WNN prefix-differencing branch, never the rival one."""
+	if M.is_mlp(k):
+		from wnn.control.mlp_payload import MlpPayload
+		return load_published(M.base_id(k)), MlpPayload.load(M.payload_path(k))
+	return load_published(k), None
+
+
+def fly(ev, pc, mlp):
+	"""The one scored call of a unit evaluator: the winner genome, or the MLP head (CTRL-84 score_mlp)."""
+	return ev.score_genomes([pc.genome]) if mlp is None else ev.score_mlp([mlp])
+
+
+def uses_wnn_path(k) -> bool:
+	"""WNN winners and MLP heads (scored through score_controllers_cpu with the per-episode err sink); else a rival."""
+	return ids.is_wnn(k) or M.is_mlp(k)
+
+
+def wnn_unit(k, unit, Urow, pc, ec, mlp=None):
 	"""(sum of pos over non-failed episodes, n non-failed) on one unit."""
 	import wnn.control._accel as A
 	real = A.score_controllers_cpu
 	cap = OneCall("score_controllers_cpu", "all", "wnn")
 	try:
-		unit_evaluator(pc, pc.spec, ec, unit, "all").score_genomes([pc.genome])
+		fly(unit_evaluator(pc, pc.spec, ec, unit, "all"), pc, mlp)
 	finally:
 		A.score_controllers_cpu = real
 	named = passed(real, *cap.calls[0])
@@ -96,8 +117,11 @@ def prefix_pos(k, unit, real, named, failed, ep):
 
 def score_wnn(k, h, units):
 	U = np.load(base(k, h) + ".npz")["units"]
-	pc = load_published(k)
+	pc, mlp = published_for(k)
 	ec, _ = L.long_ec(pc.ec0, "all", h)
+	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail (as long_score.score_wnn)
+		from wnn.control.mlp_payload import with_preview_tail
+		ec = with_preview_tail(ec, mlp)
 	out = []
 	for Urow in U:
 		unit = int(Urow[0])
@@ -106,7 +130,7 @@ def score_wnn(k, h, units):
 		if int(Urow[4]) == 0:
 			out.append([unit, 100 * Urow[8], 100])
 		else:
-			out.append([unit, *wnn_unit(k, unit, Urow, pc, ec)])
+			out.append([unit, *wnn_unit(k, unit, Urow, pc, ec, mlp)])
 	return out
 
 
@@ -142,21 +166,21 @@ def score_rival(k, h, units):
 
 
 def merge(k, h):
-	js = base(k, h) + ".json"
-	d = json.load(open(js))
+	js = base(k, h) + ".yaml"
+	d = ry.load(js)
 	if d["fails"] == 0:
 		d["pos_ok"], d["episodes_ok"], d["pos_ok_method"] = d["pos"], d["episodes"], "0 fails: pos_ok == pos"
 	else:
-		import glob
-		rows = [r for p in sorted(glob.glob(base(k, h) + ".posok.part*.json")) for r in json.load(open(p))]
+		stem = base(k, h)
+		parts = ry.glob(os.path.dirname(stem), os.path.basename(stem) + ".posok.part*.yaml")
+		rows = [r for p in parts for r in ry.load(p)]
 		if sorted(int(r[0]) for r in rows) != UNITS:
 			sys.exit(f"allin_pos: {k} parts cover {len(rows)} of 35 units")
 		s, n = sum(r[1] for r in rows), sum(r[2] for r in rows)
 		if n != d["episodes"] - d["fails"]:
 			die(f"{k}: {n} non-failed episodes != {d['episodes']} - {d['fails']}")
 		d["pos_ok"], d["episodes_ok"], d["pos_ok_method"] = s / n, n, "prefix differencing (allin_pos.py)"
-	json.dump(d, open(js + ".tmp", "w"), indent=1)
-	os.replace(js + ".tmp", js)
+	ry.dump(d, js)
 	print(f"[allin-pos] {k:10s} {h:g}s pos(all) {d['pos']:.3f} pos(non-failed) {d['pos_ok']:.3f} over {d['episodes_ok']}/{d['episodes']}")
 
 
@@ -168,7 +192,7 @@ def main():
 	ap.add_argument("--merge", action="store_true")
 	o = ap.parse_args()
 	k, h = o.controller, o.horizon
-	d = json.load(open(base(k, h) + ".json"))
+	d = ry.load(base(k, h) + ".yaml")
 	if o.merge or d["fails"] == 0 or k == "mpcofB":
 		if k == "mpcofB" and d["fails"] != 0:
 			sys.exit("allin_pos: row B with fails needs a per-episode probe output (Rust) — not available")
@@ -176,8 +200,8 @@ def main():
 	i, N = (int(x) for x in o.part.split("/"))
 	units = UNITS[i::N]
 	t0 = time.time()
-	rows = score_wnn(k, h, units) if ids.is_wnn(k) else score_rival(k, h, units)
-	json.dump(rows, open(base(k, h) + f".posok.part{i}of{N}.json", "w"))
+	rows = score_wnn(k, h, units) if uses_wnn_path(k) else score_rival(k, h, units)
+	ry.dump(rows, base(k, h) + f".posok.part{i}of{N}.yaml")
 	print(f"[allin-pos] {k} part {i}/{N}: {len(rows)} units in {time.time() - t0:.0f}s", flush=True)
 	if N == 1:
 		merge(k, h)

@@ -10,7 +10,8 @@ re-evaluation, joined to the GA-phase experiment (phase_type='ga_neurons') and t
 genomes.tiers_json via genome_hash. This is NOT the iterations table (K-fold
 during-search fitness). Run with --show-sql to print the exact query.
 """
-import json, sqlite3, re, statistics as st, sys
+import sqlite3, re, statistics as st, sys
+from wnn.io import research_yaml as ry
 
 DB = "file:db/wnn.db?mode=ro"
 PATTERN = "XDS-unsw-random%Wb-C35-500n34b-OI-r%"
@@ -19,7 +20,7 @@ CRITERIA = ["best_f1", "best_fpr", "best_acc"]
 
 def bit_range(tiers_json):
 	try:
-		b = json.loads(tiers_json).get("bits_per_neuron")
+		b = ry.loads(tiers_json).get("bits_per_neuron")
 		return (min(b), max(b)) if b else None
 	except Exception:
 		return None
@@ -49,7 +50,7 @@ def main():
 	# data[thermo][genome_type] -> list of dict
 	data = {}
 	for fid, name, cfg in flows:
-		p = json.loads(cfg).get("params", {})
+		p = ry.loads(cfg).get("params", {})
 		thermo = p.get("ids_n_bits")
 		rows = db.execute(
 			"SELECT vs.genome_type, g.total_neurons, g.tiers_json, vs.f1_macro, vs.fpr, vs.accuracy "

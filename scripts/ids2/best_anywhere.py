@@ -6,10 +6,10 @@ A best row is best-of-N (seeds x 2 phases x 5 genome types x 7 modes) — report
 
 Usage: python3 scripts/ids2/best_anywhere.py <cicids|ciciot> [f1_floor ...]
 """
-import json
 import re
 import sqlite3
 import sys
+from wnn.io import research_yaml as ry
 
 DB = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 MODES = ["train_cal", "fixed_05", "platt", "beta", "empirical", "empirical_cumulative", "val_cal"]
@@ -27,7 +27,7 @@ def load(ds: str) -> list[dict]:
 		m = NAME_RE.match(name)
 		if not m or m.group(2) != ds or (ds == "ciciot" and start < OR_FOLD_FIX):
 			continue
-		t = json.loads(tm)
+		t = ry.loads(tm)
 		for md in MODES:
 			v = t.get(md)
 			if isinstance(v, dict) and v.get("f1") is not None:

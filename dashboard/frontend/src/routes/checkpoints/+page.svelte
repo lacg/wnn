@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { readYaml } from '$lib/yamlApi'
 	import { onMount } from 'svelte'
 	import { checkpoints } from '$lib/stores'
 	import { formatDate } from '$lib/dateFormat'
@@ -28,7 +29,7 @@
 
 			const response = await fetch(`/api/checkpoints?${params}`)
 			if (!response.ok) throw new Error('Failed to fetch checkpoints')
-			const data = await response.json()
+			const data = await readYaml(response)
 			checkpoints.set(data)
 		}
 		catch (e)
@@ -52,7 +53,7 @@
 
 			if (!response.ok)
 			{
-				const data = await response.json()
+				const data = await readYaml(response)
 				throw new Error(data.error || 'Failed to delete')
 			}
 

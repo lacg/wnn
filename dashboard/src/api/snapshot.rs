@@ -16,7 +16,7 @@ pub(crate) async fn get_snapshot(State(state): State<Arc<AppState>>) -> impl Int
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -26,7 +26,7 @@ pub(crate) async fn get_snapshot(State(state): State<Arc<AppState>>) -> impl Int
 	else
 	{
 		// No running experiment - return empty snapshot
-		return (StatusCode::OK, Json(DashboardSnapshot::default())).into_response();
+		return (StatusCode::OK, Yaml(DashboardSnapshot::default())).into_response();
 	};
 
 	let exp_id = exp.id;
@@ -39,7 +39,7 @@ pub(crate) async fn get_snapshot(State(state): State<Arc<AppState>>) -> impl Int
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -56,7 +56,7 @@ pub(crate) async fn get_snapshot(State(state): State<Arc<AppState>>) -> impl Int
 		best_accuracy,
 	};
 
-	(StatusCode::OK, Json(snapshot)).into_response()
+	(StatusCode::OK, Yaml(snapshot)).into_response()
 }
 
 pub(crate) async fn build_snapshot(db: &DbPool) -> DashboardSnapshot

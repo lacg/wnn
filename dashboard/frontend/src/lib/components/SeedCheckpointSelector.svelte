@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { readYaml } from '$lib/yamlApi'
 	import { createEventDispatcher, onMount } from 'svelte'
 	import type { Flow, Experiment, Checkpoint } from '$lib/types'
 
@@ -29,7 +30,7 @@
 			const res = await fetch('/api/flows')
 			if (res.ok)
 			{
-				const data = await res.json()
+				const data = await readYaml(res)
 				flows = Array.isArray(data) ? data : []
 				// Sort by id descending (most recent first)
 				flows.sort((a, b) => b.id - a.id)
@@ -67,7 +68,7 @@
 			const res = await fetch(`/api/flows/${selectedFlowId}/experiments`)
 			if (res.ok)
 			{
-				const data = await res.json()
+				const data = await readYaml(res)
 				experiments = Array.isArray(data) ? data : []
 			}
 			else
@@ -101,7 +102,7 @@
 			const res = await fetch(`/api/checkpoints?experiment_id=${selectedExperimentId}&is_final=true&limit=10`)
 			if (res.ok)
 			{
-				const checkpoints: Checkpoint[] = await res.json()
+				const checkpoints: Checkpoint[] = await readYaml(res)
 				if (checkpoints.length > 0)
 				{
 					// Pick the final checkpoint (or most recent)

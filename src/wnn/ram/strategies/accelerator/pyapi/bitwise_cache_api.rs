@@ -290,6 +290,7 @@ impl BitwiseCacheWrapper
 			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
+			connection_prior: None,
 		};
 
 		let override_val = self.sparse_threshold_override;
@@ -514,6 +515,7 @@ impl BitwiseCacheWrapper
 			max_neurons_per_cluster: None,
 			max_bit_delta: 0,
 			receptive_fields: None,
+			connection_prior: None,
 		};
 
 		let override_val = self.sparse_threshold_override;

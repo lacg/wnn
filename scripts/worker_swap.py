@@ -53,6 +53,9 @@ import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+
+from wnn.io import research_yaml as ry
 
 TERMINAL = {"completed", "failed", "cancelled"}
 
@@ -252,9 +255,9 @@ def relaunch_worker(project: Path, venv: Path, rayon: str | None, worker_args: s
 
 def api_restart_flow(url: str, flow_id: int, verify: bool) -> bool:
 	"""POST /api/flows/:id/restart {from_beginning:false} — requeue from checkpoint."""
-	body = json.dumps({"from_beginning": False}).encode()
+	body = DashboardYaml.encode({"from_beginning": False})
 	req = urllib.request.Request(f"{url}/api/flows/{flow_id}/restart", data=body,
-	                             headers={"Content-Type": "application/json"}, method="POST")
+	                             headers=DashboardYaml.HEADERS, method="POST")
 	ctx = None
 	if url.startswith("https") and not verify:
 		ctx = ssl.create_default_context()
@@ -287,7 +290,7 @@ def requeue_interrupted(args, interrupted: list[int]) -> list[int]:
 def write_marker(marker: Path | None, payload: dict) -> None:
 	if marker is None:
 		return
-	marker.write_text(json.dumps(payload, indent=2))
+	marker.write_text(ry.dumps(payload))  # YAML at the exact --marker path a watcher polls
 	print(f"[swap] wrote marker {marker}", flush=True)
 
 
@@ -340,7 +343,7 @@ def main() -> int:
 	ap.add_argument("--venv", type=Path, default=Path("/Users/lacg/wnn/wnn"))
 	ap.add_argument("--worker-log", type=Path, default=Path("/tmp/wnn_worker.log"))
 	ap.add_argument("--marker", type=Path, default=None,
-	                help="Write a JSON completion marker here (for a monitor/cron).")
+	                help="Write a YAML completion marker here (for a monitor/cron).")
 	ap.add_argument("--poll-secs", type=int, default=30)
 	ap.add_argument("--grace-secs", type=int, default=20)
 	args = ap.parse_args()

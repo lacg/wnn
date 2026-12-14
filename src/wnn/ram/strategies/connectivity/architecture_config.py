@@ -7,7 +7,6 @@ re-exports everything, so existing imports keep working.
 
 from __future__ import annotations
 
-import json
 import random
 import threading
 from dataclasses import dataclass, field, asdict
@@ -123,6 +122,11 @@ class ArchitectureConfig:
 	# (Rust does the GA children / TS neighbours / genesis). None = off: no
 	# projection, no RNG draw. A ReceptiveFields (connectivity/receptive_fields.py).
 	receptive_fields: Any = None
+	# ids_connectivity_prior (worker ABI 35, IDS-97): every fresh input bit this
+	# strategy draws in Python follows these per-bit weights (Rust does the GA
+	# children / TS neighbours). None = uniform, the original draws. A
+	# ConnectivityPrior (connectivity/connectivity_prior.py).
+	connectivity_prior: Any = None
 
 	def __post_init__(self) -> None:
 		"""VALIDATE the fixed defaults against their bands — never clamp. An

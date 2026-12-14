@@ -43,40 +43,18 @@
 //! and the GIL released, so the env shares the box with the IDS worker at whatever niceness the
 //! Python process carries. No GPU: the sim is CPU; the policy's device is the trainer's choice.
 
-use crate::controller::{yaw_from_quat_rs, AttitudeSim, StepBegin, WnnController};
-use crate::dagger_train::{sample_initial_state, sim_default, validate_train_regime, RewardGatedConfigPacked};
-use crate::episode_regime::{anchor_controller, draw_training_episode, feed_live_obs, AltitudeSensing};
+use crate::controller::{AttitudeSim, StepBegin, WnnController};
+use crate::dagger_train::{sim_default, validate_train_regime, RewardGatedConfigPacked};
+use crate::episode_regime::{feed_live_obs, start_student_episode, AltitudeSensing};
 use numpy::{IntoPyArray, PyReadonlyArray1};
 use pyo3::prelude::*;
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 use rayon::prelude::*;
 
-/// SimpleFlight's code reward constants (see the module doc for each citation).
-/// reward_distance_scale (track.py L479; Track.yaml L56).
-pub(crate) const SF_DISTANCE_SCALE: f32 = 5.0;
-/// reward_up_weight (track.py L483; Track.yaml L32); the 0.5 is track.py L483's literal.
-pub(crate) const SF_UP_WEIGHT: f32 = 1.0;
-/// reward_spin_weight (track.py L506; Track.yaml L34); the 0.5 is track.py L506's literal.
-pub(crate) const SF_SPIN_WEIGHT: f32 = 1.0;
-/// reward_action_smoothness weight = min(init 2.0 + lr·count, max 2.0) = 2.0 (track.py L490; Track.yaml L48-50).
-pub(crate) const SF_SMOOTH_WEIGHT: f32 = 2.0;
-/// reset_thres (track.py L536; Track.yaml L20) — also our D7 loss-of-track distance.
-pub(crate) const SF_RESET_THRES_M: f32 = 1.0;
-
-/// SimpleFlight's per-decision code reward (track.py L473-515) from the state it reads:
-/// `d` = 3-D distance to the reference (m), `up_z` = world z of the body z axis, `yaw_rate` = body z
-/// rate (rad/s), `du` = ‖a_t − a_{t−1}‖₂, `first` = the episode's first decision (no smoothness term).
-pub(crate) fn sf_reward(d: f32, up_z: f32, yaw_rate: f32, du: f32, first: bool) -> f32
-{
-	let r_pos = SF_DISTANCE_SCALE * (-d).exp();
-	let tiltage = (1.0 - up_z).abs();
-	let r_up = SF_UP_WEIGHT * 0.5 / (1.0 + tiltage * tiltage);
-	let spin = yaw_rate * yaw_rate;
-	let r_spin = SF_SPIN_WEIGHT * 0.5 / (1.0 + spin * spin);
-	let r_smooth = if first { 0.0 } else { SF_SMOOTH_WEIGHT * (-du).exp() };
-	r_pos + r_pos * (r_up + r_spin) + r_smooth
-}
+// CTRL-147 (ABI 91): the reward and its constants moved, verbatim, to the shared sf_reward.rs
+// (the scorers' sf_out, the Metal twin and the teacher-free trainer read the same definition).
+pub(crate) use crate::sf_reward::{sf_reward, SF_RESET_THRES_M};
 
 /// The termination constant (the reward itself is fixed: sf_reward).
 #[derive(Clone, Copy, Debug)]
@@ -148,19 +126,8 @@ impl PpoEnv
 	/// The trainer's episode start (rollout_and_label_inner's sequence, no teacher).
 	fn begin_episode(&mut self, cfg: &RewardGatedConfigPacked, tilt_rad: f64)
 	{
-		let (q, w) = sample_initial_state(
-			&mut self.rng,
-			tilt_rad,
-			cfg.max_initial_yaw_rad,
-			cfg.max_initial_body_rate,
-			cfg.max_initial_yaw_rate,
-			[cfg.active_roll, cfg.active_pitch, cfg.active_yaw],
-		);
-		self.sim.reset(Some(q), Some(w));
-		self.coll = draw_training_episode(&mut self.sim, cfg, &mut self.rng);
-		self.c.reset(yaw_from_quat_rs(q));
-		self.c.seed_att_estimator(q);
-		anchor_controller(&mut self.c, cfg, self.coll);
+		// CTRL-147 (ABI 91): the shared student-episode start (the same calls, in the same order).
+		self.coll = start_student_episode(&mut self.c, &mut self.sim, &mut self.rng, cfg, tilt_rad);
 		self.alt = AltitudeSensing::for_cfg(cfg);
 		self.t = 0;
 		self.pending = None;

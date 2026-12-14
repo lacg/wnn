@@ -162,6 +162,37 @@ fn row_b_fixture_carries_trace_and_att_ref()
 	let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// CTRL-146 (ABI 90): the row-B fixture's `track_shape` + `track_shape_ctl` lines become the SAME shape wire the
+/// Python scorers pass (the host-built table = the builder's); the fixture's steps must be the shape's length;
+/// a figure fixture (track_fig8) is unchanged.
+#[test]
+fn row_b_fixture_carries_a_shape()
+{
+	use crate::ref_shape_spec::ShapeSpec;
+	let dir = std::env::temp_dir().join(format!("ctrl146_rowb_fixture_{}", std::process::id()));
+	std::fs::create_dir_all(&dir).unwrap();
+	let unit = |extra: &str| {
+		let p = dir.join("unit_1.txt");
+		std::fs::write(&p, format!("unit_seed 1.0\ndist_seed 7\naf_dt 0.01\ninit_qs {}\n{extra}", "1.0 0.0 0.0 0.0 ".repeat(4))).unwrap();
+		Unit::load(&p, false)
+	};
+	let floats = |n: &str| ShapeSpec::parse(n).unwrap().to_floats().iter().map(|x| format!("{x:?}")).collect::<Vec<_>>().join(" ");
+	let ctl = "track_shape_ctl 1.0 0.15 1.0\n";
+	let u = unit(&format!("steps 3000.0\ntrack_shape {}\n{ctl}", floats("waypoints")));
+	let t = u.track().expect("a shape fixture flies a reference");
+	assert!(t.table.is_empty() && t.shape.is_some() && (t.lead, t.w0, t.per_episode) == (15, 0, false));
+	let r = crate::stage1::scorer_track(&Some(t), 4, 3000, "fixture").unwrap().unwrap();
+	assert!(r.has_mission());
+	let (want, _) = crate::track_pyapi::track_shape_tables("waypoints", 4, 3000, 0.01, 0.15, 1.0, 0.0).unwrap();
+	assert_eq!(r.flat(), want, "the fixture's reference is the builder's");
+	let z = unit(&format!("steps 2100.0\ntrack_shape {}\n{ctl}", floats("zigzag")));
+	let zr = crate::stage1::scorer_track(&z.track(), 4, 2100, "fixture").unwrap().unwrap();
+	assert!(zr.per_episode() && !zr.has_mission());
+	assert!(std::panic::catch_unwind(|| unit(&format!("steps 2999.0\ntrack_shape {}\n{ctl}", floats("waypoints"))).track()).is_err(), "wrong steps");
+	assert!(unit("steps 100.0\n").track().is_none(), "no reference line: the hold task");
+	let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ---------------------------------------------------------------------------------
 // The val-unit sweeps (ignored: minutes of CPU, need the fixture).
 // ---------------------------------------------------------------------------------
@@ -350,12 +381,41 @@ impl Unit
 	/// the line is absent (every older fixture: the hold task).
 	fn track(&self) -> crate::stage1::TrackKwarg
 	{
+		if let Some(t) = self.track_shape()
+		{
+			return Some(t);
+		}
 		let v = self.f.get("track_fig8")?;
 		assert_eq!(v.len(), 4, "track_fig8: expected T ramp_s lead_s crash_m");
 		let (steps, dt) = (self.s("steps") as usize, self.s("af_dt"));
 		let table = crate::track_pyapi::track_reference_table(v[0], steps, dt, v[2], v[1], 0.0, 1.0, 0.0, 0.0).expect("track_fig8 table");
 		let lead = crate::ref_table::RefTable::lead_steps(v[2], dt).expect("lead");
-		Some((table, lead, false, (v[1] / dt).round() as usize, v[3]))
+		Some((table, lead, false, (v[1] / dt).round() as usize, v[3]).into())
+	}
+
+	/// CTRL-146 (ABI 90): the fixture's SHAPE reference — `track_shape <wire floats>` (ShapeSpec::to_floats,
+	/// written by wnn.control_bench.scoring.track via track_shape_floats) + `track_shape_ctl ramp_s lead_s crash_m`
+	/// — as the SAME shape wire the Python scorers pass (shape_wire.rs: the host builds one shared table or one per
+	/// flown episode, and arms the mission record for a waypoint mission). None when the line is absent.
+	fn track_shape(&self) -> crate::stage1::TrackKwarg
+	{
+		let spec = crate::ref_shape_spec::ShapeSpec::from_floats(self.f.get("track_shape")?).expect("track_shape wire");
+		let c = self.f.get("track_shape_ctl").expect("track_shape needs track_shape_ctl ramp_s lead_s crash_m");
+		assert_eq!(c.len(), 3, "track_shape_ctl: expected ramp_s lead_s crash_m");
+		let (steps, dt) = (self.s("steps") as usize, self.s("af_dt"));
+		let (want, w0) = crate::track_pyapi::shape_steps(&spec, c[0], dt).expect("shape steps");
+		assert_eq!(steps, want, "track_shape: the fixture's steps must be the shape's TEST length");
+		let lead = crate::ref_table::RefTable::lead_steps(c[1], dt).expect("lead");
+		let per_episode = spec.per_episode();
+		let wire = crate::shape_wire::ShapeWire { dt, ramp_s: c[0], lead_s: c[1], tail_s: 0.0, spec }.to_floats();
+		Some(crate::track_arg::TrackArg { table: Vec::new(), lead, per_episode, w0, crash_m: c[2], shape: Some(wire) })
+	}
+
+	/// CTRL-146: where row `row`'s per-episode sinks of ALL units go (raw little-endian f64, unit-seed order,
+	/// 7 tracking floats [+ the mission record] per episode): beside the fixture files.
+	fn sink_path(&self, row: &str) -> std::path::PathBuf
+	{
+		self.path.with_file_name(format!("sink_row{row}.f64"))
 	}
 
 	/// The same row with the TASK changed (position-loop ω_n, episode length) — the
@@ -842,7 +902,7 @@ fn test_units_rival_rows_track()
 {
 	let units = units_from("WNN_RIVAL_TRACK_FIXTURE", true);
 	assert_eq!(units.iter().map(|u| u.seed).collect::<Vec<u64>>(), (99990101..=99990135).collect::<Vec<u64>>());
-	assert!(units.iter().all(|u| u.track().is_some()), "every unit must carry track_fig8");
+	assert!(units.iter().all(|u| u.track().is_some()), "every unit must carry track_fig8 or track_shape");
 	let (_, qa, qr, l) = crate::ctrl101_track_probe::CTRL88_TUNED;
 	let tuned = || RivalProbe::measure_only().with_mpc_weights(qa, qr, 1.0).with_observer_gain(l).with_bias_comp();
 	let b = || RivalProbe::measure_only().with_bias_comp();
@@ -851,7 +911,10 @@ fn test_units_rival_rows_track()
 	{
 		// CTRL-140 (Luiz 08/12): each unit's err° / steady° (the G5 tracking-law reference, the score_classical_baseline
 		// row the Python rival scorer averages over units) ride along with the position sink.
-		let per: Vec<(Vec<f64>, f64, f64)> = {
+		// OURS trk-stbl % (Luiz 11/12, CTRL-114): + each unit's NOT-stable count = (1 − the row's stable rate) × the unit's
+		// episodes (the scorer's own ep_stable at the fixture's stable_deg, which track.py writes as bar(T): diverged OR
+		// mean attitude err > bar), summed below — the Python rows' trk_fail.
+		let per: Vec<(Vec<f64>, f64, f64, usize)> = {
 			use rayon::prelude::*;
 			units
 				.par_iter()
@@ -866,23 +929,30 @@ fn test_units_rival_rows_track()
 					let mut tr = u.new_trace();
 					let r = u.score_full(true, tw, Some(&mut p), &u.track(), Some(&mut s), None, tr.as_mut());
 					u.write_trace(row, tr);
-					(s, r.1, r.2)
+					let n = u.episodes(); // CTRL-146: not s.len() / 7 — a mission sink is wider
+					let trk_fail = ((1.0 - r.0) * n as f64).round() as usize;
+					(s, r.1, r.2, trk_fail)
 				})
 				.collect()
 		};
-		let sinks: Vec<&Vec<f64>> = per.iter().map(|(s, _, _)| s).collect();
-		let err = mean(per.iter().map(|(_, e, _)| *e));
-		let steady = mean(per.iter().map(|(_, _, d)| *d));
-		let eps: Vec<crate::ref_table::TrackEpisode> = sinks.iter().flat_map(|s| s.chunks(crate::ref_table::TRACK_SINK).map(track_episode_of)).collect();
+		let sinks: Vec<&Vec<f64>> = per.iter().map(|(s, ..)| s).collect();
+		let err = mean(per.iter().map(|(_, e, ..)| *e));
+		let steady = mean(per.iter().map(|(_, _, d, _)| *d));
+		let trk_fail: usize = per.iter().map(|(.., f)| *f).sum();
+		// CTRL-146: an episode's sink is 7 tracking floats [+ the mission record]; the raw sinks go beside the fixture.
+		let width = sinks[0].len() / units[0].episodes();
+		let bytes: Vec<u8> = sinks.iter().flat_map(|s| s.iter()).flat_map(|x| x.to_le_bytes()).collect();
+		std::fs::write(units[0].sink_path(row), bytes).expect("row sink file");
+		let eps: Vec<crate::ref_table::TrackEpisode> = sinks.iter().flat_map(|s| s.chunks(width).map(|c| track_episode_of(&c[..crate::ref_table::TRACK_SINK]))).collect();
 		let c = crate::ctrl101_track_probe::CellSummary::of(&eps);
 		println!(
-			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6}",
-			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes, err, steady
+			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6} trk_fail {} MEDxyz {:.4}",
+			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes, err, steady, trk_fail, c.med3
 		);
 	}
 }
 
-/// A flat 7-float sink row back into the record CellSummary aggregates.
+/// A flat TRACK_SINK-float sink row back into the record CellSummary aggregates.
 fn track_episode_of(s: &[f64]) -> crate::ref_table::TrackEpisode
 {
 	crate::ref_table::TrackEpisode {
@@ -893,6 +963,7 @@ fn track_episode_of(s: &[f64]) -> crate::ref_table::TrackEpisode
 		sum_exy: s[2],
 		max_e3: s[3],
 		n_w: s[6] as usize,
+		sum_e3: s[7],
 	}
 }
 

@@ -654,12 +654,19 @@ pub struct ControllerRolloutEvaluator
 	// ABI 75: keyed (.., pos_sensor) — FC_POS_SENSOR(11) composes (and alone selects this map).
 	// ABI 78: keyed (.., track) — FC_TRACK(12) composes (and alone selects this map).
 	// ABI 86: keyed (.., xt) — FC_XTAIL(13) composes (it needs FC_TRACK).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<(bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool), ComputePipelineState>>,
+	// ABI 90: keyed (.., mis) — FC_MISSION(14) composes (it needs FC_TRACK).
+	// ABI 91: keyed (.., sf) — FC_SF_REWARD(15) composes (CTRL-147, the SimpleFlight return).
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 14], ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
 	#[cfg(test)]
 	pub(crate) test_ctbr_outer_pid: std::cell::Cell<Option<[f32; 12]>>,
+	/// TEST-ONLY (CTRL-146): Some ⇒ every mission dispatch also hands back each episode's raw
+	/// kernel trace, in the per-episode rows' order, so the parity
+	/// tests can pin the trace against the kernel's own 7-float sink.
+	#[cfg(test)]
+	pub(crate) test_mission_traces: std::cell::RefCell<Option<Vec<Vec<f32>>>>,
 }
 
 /// CTRL-84 (ABI 71): the population's MLP heads as the score kernel needs them.
@@ -773,6 +780,8 @@ impl ControllerRolloutEvaluator
 			cascade_obs_pipeline: std::cell::RefCell::new(std::collections::HashMap::new()),
 			#[cfg(test)]
 			test_ctbr_outer_pid: std::cell::Cell::new(None),
+			#[cfg(test)]
+			test_mission_traces: std::cell::RefCell::new(None),
 		})
 	}
 
@@ -830,9 +839,11 @@ impl ControllerRolloutEvaluator
 		psens: bool,
 		trk: bool,
 		xt: bool,
+		mis: bool,
+		sf: bool,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = (cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt);
+		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf];
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -896,6 +907,16 @@ impl ControllerRolloutEvaluator
 		if xt
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 13);
+		}
+		// CTRL-146 (ABI 90): the mission trace (set ONLY when on, so every ABI-89 key is the ABI-89 pipeline).
+		if mis
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 14);
+		}
+		// CTRL-147 (ABI 91): the SimpleFlight return (set ONLY when on, so every ABI-90 key is the ABI-90 pipeline).
+		if sf
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 15);
 		}
 		let func = self
 			.library
@@ -969,7 +990,7 @@ impl ControllerRolloutEvaluator
 	{
 		self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, None,
+			residual, geometry, alloc_baseline, stage1, None, None,
 		)
 	}
 
@@ -1005,9 +1026,45 @@ impl ControllerRolloutEvaluator
 		let mut episodes: Vec<Vec<f64>> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, Some(&mut episodes),
+			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None,
 		)?;
 		Ok((agg, episodes))
+	}
+
+	/// CTRL-147 (ABI 91): `score_with_episodes` + the SimpleFlight return under FC_SF_REWARD
+	/// (sf_reward.rs THE RETURN RULE): per genome [Σ return, Σ decisions paid, episodes], and per
+	/// episode [genome, episode, return, decisions paid] in the episode rows' order. Measurement
+	/// only: the aggregate rows and the episode rows are those of the same call without it (pinned:
+	/// ctrl147_metal_sf_tests). Needs translation (stage1) and CTBR controllers.
+	#[allow(clippy::too_many_arguments)]
+	pub fn score_with_sf(
+		&self,
+		controllers: &[&WnnController],
+		q0: &[f32],
+		omega0: &[f32],
+		num_episodes: usize,
+		steps: usize,
+		sim: (f32, f32, f32, [f32; 3], f32),
+		k_drag: f32,
+		motor_lag_s: f32,
+		target: [f32; 3],
+		dist: Option<crate::controller::Disturbance>,
+		stage1: Option<&crate::stage1::Stage1Cfg>,
+	) -> Result<(Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<[f64; crate::sf_reward::SF_FLOATS]>, Vec<[f64; 4]>), String>
+	{
+		crate::sf_reward::require_sf(stage1.is_some(), controllers.iter().all(|c| c.ctbr_ref().is_some()), "score_controllers_metal")?;
+		let mut episodes: Vec<Vec<f64>> = Vec::with_capacity(controllers.len() * num_episodes);
+		let mut sf_rows: Vec<[f64; 4]> = Vec::with_capacity(controllers.len() * num_episodes);
+		let agg = self.score_impl(
+			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
+			None, None, None, stage1, Some(&mut episodes), Some(&mut sf_rows),
+		)?;
+		let mut sums = vec![crate::sf_reward::SfSum::new(crate::sf_reward::SF_RESET_THRES_M); controllers.len()];
+		for r in &sf_rows
+		{
+			sums[r[0] as usize].add(r[2], r[3] as u32);
+		}
+		Ok((agg, episodes, sums.iter().map(|s| s.flat()).collect(), sf_rows))
 	}
 
 	#[allow(clippy::too_many_arguments)]
@@ -1051,6 +1108,9 @@ impl ControllerRolloutEvaluator
 		// Per-episode sink (see score_with_episodes). None = the discard every
 		// caller before 14/09/2026 got; the aggregate is identical either way.
 		mut per_episode: Option<&mut Vec<Vec<f64>>>,
+		// CTRL-147 (ABI 91): per-episode SimpleFlight returns [genome, episode, return, decisions paid]
+		// (score_with_sf). None = FC_SF_REWARD undefined (the ABI-90 pipeline); Some never moves a row.
+		mut sf_sink: Option<&mut Vec<[f64; 4]>>,
 	) -> Result<Vec<Vec<f64>>, String>
 	{
 		let g = controllers.len();
@@ -1302,6 +1362,16 @@ impl ControllerRolloutEvaluator
 			return Err("score_controllers_metal: the controllers read tracking rows (obs_vel_err_xy / obs_acc_ref_xy) but no `track` reference was given".into());
 		}
 		let trk_on = trk.is_some();
+		// CTRL-146 (ABI 90): a waypoint mission's record rides the per-episode rows — the kernel traces
+		// the flight (FC_MISSION) only when those rows are wanted; `score` (aggregate only) never pays.
+		let mis = trk.filter(|t| t.has_mission() && per_episode.is_some());
+		let mis_on = mis.is_some();
+		if mis_on && (steps * crate::mission_record::MIS_TRACE).checked_add(EFFORT_SLOTS + crate::ref_table::TRACK_SINK).is_none_or(|w| {
+			w.checked_mul(controllers.len() * episodes_per_chunk().min(num_episodes)).is_none_or(|n| n > u32::MAX as usize)
+		})
+		{
+			return Err(format!("score_controllers_metal: the mission trace ({steps} steps) exceeds the kernel's u32 indexing — lower WNN_CONTROLLER_CHUNK"));
+		}
 		// CTRL-131/132 (ABI 86): the extra tail rows ride the tracking tail (FC_TRACK).
 		let xt = controllers[0].tail_extra().gpu();
 		if controllers.iter().any(|c| !c.tail_extra().same_rows(controllers[0].tail_extra()))
@@ -1322,10 +1392,16 @@ impl ControllerRolloutEvaluator
 		{
 			return Err("score_controllers_metal: track refuses the residual / in-kernel PID baselines (they fly the origin target; not ported, CTRL-101 §4)".into());
 		}
+		// CTRL-147 (ABI 91): the SimpleFlight return rides the quad translation pipeline only.
+		let sf_on = sf_sink.is_some();
+		if sf_on && (geometry.is_some() || stage1.is_none())
+		{
+			return Err("score_controllers_metal: sf_out needs the quad translation pipeline (no geometry, translation on)".into());
+		}
 		let geom_pipeline = match geometry
 		{
 			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on)?),
-			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on =>
+			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on =>
 			{
 				Some(self.cascade_obs_pipeline(
 					cas_on,
@@ -1340,6 +1416,8 @@ impl ControllerRolloutEvaluator
 					psens,
 					trk_on,
 					xt_on,
+					mis_on,
+					sf_on,
 				)?)
 			}
 			None => None,
@@ -1708,7 +1786,11 @@ impl ControllerRolloutEvaluator
 			// ABI 60: 8 — + [mid-window mean err].
 			// ABI 78: + the 7-float tracking sink per idx AFTER the whole effort block (FC_TRACK).
 			let trk_slots = if trk_on { crate::ref_table::TRACK_SINK } else { 0 };
-			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots) * mem::size_of::<f32>());
+			// CTRL-146: + the mission trace (steps × [hx, hy, ae]) per idx after the tracking sinks.
+			let mis_slots = if mis_on { steps * crate::mission_record::MIS_TRACE } else { 0 };
+			// CTRL-147: + the SimpleFlight return [return, decisions paid] per idx after the mission traces.
+			let sf_slots = if sf_on { crate::sf_reward::SF_KERNEL_SLOTS } else { 0 };
+			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots) * mem::size_of::<f32>());
 
 			let cmd = self.queue.new_command_buffer();
 			let enc = cmd.new_compute_command_encoder();
@@ -1802,12 +1884,46 @@ impl ControllerRolloutEvaluator
 			let iaev = unsafe { std::slice::from_raw_parts(b_iae.contents() as *const f32, n_out_chunk) };
 			let isev = unsafe { std::slice::from_raw_parts(b_ise.contents() as *const f32, n_out_chunk) };
 			let effortv = unsafe {
-				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots))
+				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots))
 			};
+			// CTRL-147: each episode's [return, decisions paid], in the episode rows' (genome, episode) order.
+			if let Some(sink) = sf_sink.as_deref_mut()
+			{
+				let base = n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots);
+				for idx in 0..n_out_chunk
+				{
+					let v = &effortv[base + idx * sf_slots..base + (idx + 1) * sf_slots];
+					sink.push([(idx / chunk_ep_count) as f64, (chunk_start + idx % chunk_ep_count) as f64, v[0] as f64, v[1] as f64]);
+				}
+			}
 			let trk_sink = |idx: usize| -> &[f32] {
 				let b = n_out_chunk * EFFORT_SLOTS + idx * trk_slots;
 				&effortv[b..b + trk_slots]
 			};
+			// CTRL-146: each episode's mission record, replayed from its trace through the CPU's record
+			// (mission_record.rs replay_trace) — rayon over the chunk's (genome, episode) pairs.
+			let mis_rows: Vec<Vec<f64>> = match mis
+			{
+				Some(t) =>
+				{
+					use rayon::prelude::*;
+					let base = n_out_chunk * (EFFORT_SLOTS + trk_slots);
+					(0..n_out_chunk)
+						.into_par_iter()
+						.map(|idx| {
+							let rec = t.mission_record(chunk_start + idx % chunk_ep_count).expect("mission armed");
+							rec.replay_trace(&effortv[base + idx * mis_slots..base + (idx + 1) * mis_slots])
+						})
+						.collect()
+				}
+				None => Vec::new(),
+			};
+			#[cfg(test)]
+			if let (true, Some(v)) = (mis_on, self.test_mission_traces.borrow_mut().as_mut())
+			{
+				let base = n_out_chunk * (EFFORT_SLOTS + trk_slots);
+				v.extend((0..n_out_chunk).map(|idx| effortv[base + idx * mis_slots..base + (idx + 1) * mis_slots].to_vec()));
+			}
 			for gi in 0..g
 			{
 				for ce in 0..chunk_ep_count
@@ -1873,6 +1989,11 @@ impl ControllerRolloutEvaluator
 						if let Some(row) = sink.last_mut()
 						{
 							row.extend(trk_sink(idx).iter().map(|&v| v as f64));
+							// CTRL-146: + the mission record after the 7 floats (the CPU sink's layout).
+							if let Some(m) = mis_rows.get(idx)
+							{
+								row.extend_from_slice(m);
+							}
 						}
 					}
 				}
@@ -2066,6 +2187,10 @@ impl ControllerRolloutEvaluator
 	// CTRL-117 (ABI 85): "led" (default, ABI 84) | "now" — the G5 TRACKING attitude-error reference's
 	// feed-forward row a(t + lead) | a(t) (track_att_ref.rs). "now" needs att_err_tilt_ref and track.
 	track_att_ref = "led",
+	// CTRL-147 (ABI 91): twin of score_controllers_cpu's — per controller [Σ episode SimpleFlight return,
+	// Σ decisions paid, episodes] (FC_SF_REWARD(15), f32 per episode). Needs translation + CTBR, no
+	// residual / geometry. Measurement only. None ⇒ the ABI-90 pipeline.
+	sf_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_metal(
@@ -2155,9 +2280,14 @@ pub fn score_controllers_metal(
 	track: crate::stage1::TrackKwarg,
 	track_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_att_ref: &str,
+	sf_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	let verr = pyo3::exceptions::PyValueError::new_err;
+	if sf_out.is_some() && (residual_enabled || geometry.is_some() || alloc_rows.is_some())
+	{
+		return Err(verr("score_controllers_metal: sf_out refuses the residual / geometry / allocator pipelines".to_string()));
+	}
 	let pos_sensor = crate::pos_sensor::scorer_spec(pos_sensor.as_deref(), dt, translation, dist_enabled, "score_controllers_metal").map_err(verr)?;
 	let track_att = crate::stage1::parse_track_att_ref(track_att_ref, "score_controllers_metal").map_err(verr)?;
 	let (plant, att_ref) = crate::stage1::stage1_extras(
@@ -2407,26 +2537,53 @@ pub fn score_controllers_metal(
 	}
 	crate::stage1::require_track_for_out(stage1_cfg.as_ref().is_some_and(|s| s.track.is_some()), track_out.is_some(), "score_controllers_metal")
 		.map_err(pyo3::exceptions::PyValueError::new_err)?;
-	if per_episode || episode_errs || track_out.is_some()
+	if per_episode || episode_errs || track_out.is_some() || sf_out.is_some()
 	{
-		let (mut agg, episodes) = evaluator
-			.score_with_episodes(
-				&refs,
-				&q0,
-				&omega0,
-				num_episodes,
-				steps,
-				(dt, arm_length, k_thrust, inertia, gravity),
-				k_drag,
-				motor_lag_s,
-				target,
-				dist,
-				residual,
-				rotor_table.as_deref(),
-				alloc.as_ref(),
-				stage1_cfg.as_ref(),
-			)
-			.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?;
+		let (mut agg, episodes) = match sf_out
+		{
+			// CTRL-147: the same dispatch with FC_SF_REWARD — rows identical, + the return per genome.
+			Some(list) =>
+			{
+				let (agg, eps, sums, _) = evaluator
+					.score_with_sf(
+						&refs,
+						&q0,
+						&omega0,
+						num_episodes,
+						steps,
+						(dt, arm_length, k_thrust, inertia, gravity),
+						k_drag,
+						motor_lag_s,
+						target,
+						dist,
+						stage1_cfg.as_ref(),
+					)
+					.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?;
+				for v in sums.iter().flatten()
+				{
+					list.append(*v)?;
+				}
+				(agg, eps)
+			}
+			None => evaluator
+				.score_with_episodes(
+					&refs,
+					&q0,
+					&omega0,
+					num_episodes,
+					steps,
+					(dt, arm_length, k_thrust, inertia, gravity),
+					k_drag,
+					motor_lag_s,
+					target,
+					dist,
+					residual,
+					rotor_table.as_deref(),
+					alloc.as_ref(),
+					stage1_cfg.as_ref(),
+				)
+				.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?,
+		};
 		if episode_errs
 		{
 			let per_g = crate::episode_tail::per_genome_from_episode_rows(&episodes, agg.len(), tail_diverged_err_deg);
@@ -2440,9 +2597,11 @@ pub fn score_controllers_metal(
 		{
 			let mut rows: Vec<&Vec<f64>> = episodes.iter().collect();
 			rows.sort_by_key(|r| (r[0] as usize, r[1] as usize));
+			// CTRL-146: an episode's sink is the 7 tracking floats [+ the mission record].
+			let width = stage1_cfg.as_ref().and_then(|s| s.track.as_ref()).map_or(crate::ref_table::TRACK_SINK, |t| t.sink_width());
 			for r in rows
 			{
-				for v in &r[r.len() - crate::ref_table::TRACK_SINK..]
+				for v in &r[r.len() - width..]
 				{
 					list.append(*v)?;
 				}

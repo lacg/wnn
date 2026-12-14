@@ -60,14 +60,11 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 # 08/12 17:10 (Luiz): + CTRL-142 N512 / CTRL-143 N384B26 (C142Q, after C137Q).
 # 08/12 11:45 (Luiz): OTB10 ADOPTED base; live CTRL-137 N384 / CTRL-138 B26 (C137Q); OTB28 + TRPL2H5 dropped.
 # 08/12 (Luiz): only live / adopted arms in the tick; discarded (OI, OF, B10, TRPL2, H5V, H5A, TRL2*) dropped.
+# 12/12 (CTRL-145 ruling, Luiz): OTB10TWTM (2b) ADOPTED = THE base; TRPL2H5OTB10 = the previous base (kept beside it).
 CURRENT_ARMS=(
-	--arm 'TRPL2H5OTB10 (base)=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
-	--arm 'OTB10AZ=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10az_full_s{s}$'
-	--arm 'OTB10AZF=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10azf_full_s{s}$'
-	--arm 'OTB10AZFC=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10azfc_full_s{s}$'
-	--arm 'OTB10FSM12=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10fsm12_full_s{s}$'
-	--arm 'OTB10FSDF=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10fsdf_full_s{s}$'
-	--arm 'OTB10FS=_a8[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10fs_full_s{s}$'
+	--arm 'OTB10TWTM (base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s{s}$'
+	--arm 'TRPL2H5OTB10 (prev base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
+	--arm 'OTB10TWT (2a)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twt_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -76,7 +73,7 @@ case " $* " in
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TRPL2H5OTB10 (base),OTB10AZ,OTB10AZF,OTB10AZFC,OTB10FSM12,OTB10FSDF,OTB10FS'
+				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
@@ -85,9 +82,15 @@ skip && /^experiment:/ { skip = 0 }
 /^LITERATURE \(real flight/ { exit }
 skip { next }
 /^MPCOF untuned/ { next }
-/│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a )/ { next }   # 08/12 (Luiz): discarded arms out of the tick
+/│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
 /\+pole3|\+pi / { next }
 { print }'
+		# CTRL-146 (optional, never changes the tables above): TICK_TRACK_SHAPES=pentagram:0.5,pentagram:1,zigzag,poly,waypoints
+		# appends the PATH TASKS block (success % only) after the figure tables; unset = no block (the tick as before).
+		if [ -n "${TICK_TRACK_SHAPES:-}" ]; then
+			echo
+			python3 scripts/ctrl_seed_table.py --experiment track "$@" --track-shapes "$TICK_TRACK_SHAPES" | sed -n '/^PATH TASKS/,$p'
+		fi
 		exit ;;
 esac
 TICK_ARMS="${TICK_ARMS:-l2bnmp (base)|l2bnmi|l2bnmiz (DR)}"

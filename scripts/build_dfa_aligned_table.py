@@ -8,7 +8,7 @@ the genome's cells were written under the train seed — so the memory was read 
 nothing had been written. That is the bug documented in
 docs/threshold_misalignment_finding.md.
 
-This script reads experiments/rescore/all.json instead, which holds each frozen
+This script reads experiments/rescore/all.yaml instead, which holds each frozen
 winner replayed BOTH ways by scripts/rescore_winners.py, and reports the aligned
 column. Cells not yet rescored are listed rather than silently dropped: a family's
 row here may rest on fewer seeds than the marker table's row, and pretending
@@ -23,13 +23,13 @@ Only the second is printed in the family table, to keep it side-by-side readable
 
 Usage: python3 scripts/build_dfa_aligned_table.py
 """
-import json
 import pathlib
 import re
 import statistics as st
+from wnn.io import research_yaml as ry
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-RESCORE = ROOT / "experiments" / "rescore" / "all.json"
+RESCORE = ROOT / "experiments" / "rescore" / "all.yaml"
 MARKDIR = ROOT / "experiments" / "dfa1l_markers"
 CELL_RE = re.compile(r"^(dfa|1layer)_(9|10)feat_(BINARY|QUAD)_s\d+$")
 
@@ -51,14 +51,14 @@ def agg(values):
 
 
 def main():
-	data = json.loads(RESCORE.read_text())
+	data = ry.load(RESCORE)
 	cells = data["cells"]
 	by_family = {}
 	for c in cells:
 		key = (c["substrate"], c["feature"], c["mode"])
 		by_family.setdefault(key, []).append(c)
 
-	markers = {p.stem for p in MARKDIR.glob("*.json") if CELL_RE.match(p.stem)}
+	markers = {p.stem for p in ry.glob(MARKDIR, "*.yaml") if CELL_RE.match(p.stem)}
 	rescored = {c["tag"] for c in cells}
 	# A marker with "skipped": true is a cost-skip — the cell NEVER RAN, so there is
 	# no winner to rescore and nothing untrustworthy about it. Lumping those in with
@@ -66,7 +66,7 @@ def main():
 	skipped = set()
 	for tag in markers - rescored:
 		try:
-			if json.loads((MARKDIR / f"{tag}.json").read_text()).get("skipped"):
+			if ry.load(MARKDIR / f"{tag}.yaml").get("skipped"):
 				skipped.add(tag)
 		except Exception:
 			pass

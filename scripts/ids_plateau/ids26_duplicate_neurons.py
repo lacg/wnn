@@ -6,10 +6,11 @@ Reports, per cohort, distinct/total neurons for the phase best genome and the me
 
 Usage: python scripts/ids_plateau/ids26_duplicate_neurons.py
 """
-import sys, os, gzip, json, collections
+import sys, os, collections
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 from ids26_population_diversity import connect, select_runs
+from wnn.io import research_yaml as ry
 
 
 def distinct_frac(g):
@@ -21,8 +22,7 @@ def distinct_frac(g):
 
 
 def run_fracs(path):
-	with gzip.open(path, "rt") as fh:
-		pr = json.load(fh)["phase_result"]
+	pr = ry.load(path)["phase_result"]
 	best, n = distinct_frac(pr["best_genome"])
 	pop = float(np.mean([distinct_frac(g)[0] for g in pr["final_population"]]))
 	return best, n, pop

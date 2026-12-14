@@ -81,6 +81,20 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# thresholds (train_cal, val_cal, platt, beta, empirical*) never subsample.
 	# Rejected (non-zero) on two-cluster, multiclass and hierarchical flows.
 	"ids_calib_sample",
+	# ids_cell_trainer (12/12/2026, WNN-15 b, worker ABI 36): "supervised" (default —
+	# today's label writes, bit-identical) | "reward_refine" (supervised, then the
+	# ram_core::learn reward-write rule over the SAME train rows as a cost-aware
+	# refinement pass; K-fold CV / TEST protocol unchanged). QUAD_WEIGHTED / BINARY,
+	# flat classification, in-memory cache; refused with ids_neuron_cache and genesis
+	# phases. Pinned in the test-cache key ("rw=", only when on).
+	"ids_cell_trainer",
+	# ids_rw_* (only with ids_cell_trainer="reward_refine", refused as inert otherwise):
+	# ids_rw_cost = flat K x K cost list, row = true class, column = predicted (absent =
+	# symmetric 1 - I; binary [0, false_alarm, miss, 0]); the rule's budget and knobs
+	# (strategies/learn/reward_refine_config.py defaults): iterations 4, pairs 32, rows per
+	# episode 256, eps 0.05, kappa 2, w_scale 1.0, w_max 4, write_cap 0.01, seed = flow seed.
+	"ids_rw_cost", "ids_rw_iterations", "ids_rw_pairs", "ids_rw_rows", "ids_rw_eps",
+	"ids_rw_kappa", "ids_rw_w_scale", "ids_rw_w_max", "ids_rw_write_cap", "ids_rw_seed",
 	# max_bit_delta: wired 08/11/2026 (IDS-54, worker ABI 26) — before, only the
 	# Python mutate read it; the Rust GA/TS search derived its own delta. Now
 	# FlowConfig -> evaluator._max_bit_delta -> search_offspring/_neighbors ->
@@ -187,7 +201,7 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# ids_receptive_fields (08/11/2026, worker ABI 27): "off" (default — no
 	# projection, no RNG draw, bit-identical) | "family": every neuron holds at
 	# most floor(ids_rf_cross x bits) connections outside its feature FAMILY
-	# (versioned maps wnn/ids/feature_families/v2/<dataset>.json; a neuron's family
+	# (versioned maps wnn/ids/feature_families/v2/<dataset>.yaml; a neuron's family
 	# = the family holding the majority of its connections, a fresh neuron draws
 	# one by its connections' families). Enforced in Rust after every GA/TS/genesis
 	# operator and in Python on every grid / init / immigrant genome. IDS port of
@@ -195,6 +209,18 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# ids_rf_cross (float in [0, 0.5), default 0.2): the out-of-family share;
 	# refused when set with receptive fields off.
 	"ids_receptive_fields", "ids_rf_cross",
+	# ids_connectivity_prior (11/12/2026, worker ABI 35, Plane IDS-97): "off" (default —
+	# every fresh input bit drawn uniformly, bit-identical) | "rf_importance_train":
+	# every fresh input bit (grid genomes, GA init + immigrants, every GA/TS mutation
+	# and crossover refill) is drawn with probability proportional to its Random-Forest
+	# impurity importance (RandomForestClassifier, 100 trees, random_state = the flow
+	# seed, binary labels) fitted on the 80 % TRAIN rows only (never val/test), plus a
+	# fixed 1e-7 floor; distinct bits within a neuron. Fixed, NOT tunable: no sharpness /
+	# mix / top-k knob. | "rf_importance_train_shuffled": the same importance values
+	# permuted over the bits (seed = flow seed ^ 0x53485546) — same sharpness, wrong bits,
+	# the control arm. Scope: train-wide (genomes are shared by all K folds, so a per-fold
+	# prior cannot exist); wnn/ids/connectivity_prior_fit.py. Pinned in the test-cache key ("cp=").
+	"ids_connectivity_prior",
 	# IDS-86 focused graft (30/11/2026, worker ABI 33; docs/ids_focused_graft_phase_design.md
 	# §5): a last phase "graft" grafts TTL-anchored, stratum-focused neurons into the GA
 	# winners, (W, q) per stratum searched on the 5-fold TRAIN CV (VAL-free), then reported

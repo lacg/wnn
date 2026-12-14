@@ -11,11 +11,10 @@ Protocol matches e4_best_of_k.py: FRESH seeds (77770001/77770101/424242/
 313131) × 100 episodes, tilt≤5°, thresholds re-fit per seed. Read-only.
 
 Usage: PYTHONPATH=src/wnn /Users/lacg/wnn-venv/bin/python scripts/w1_common_ruler.py
-Output: matrix on stdout + JSON at logs/controller/E4Chain_20260706/common_ruler.json
+Output: matrix on stdout + YAML at logs/controller/E4Chain_20260706/common_ruler.yaml
 """
 
 import gc
-import json
 import math
 import statistics
 from pathlib import Path
@@ -23,6 +22,7 @@ from pathlib import Path
 from wnn.control.checkpoint_io import load_controller_checkpoint
 from wnn.control.evaluator import ControllerEvaluator, fit_thresholds_from_pid_rollouts
 from wnn.control.training import EpisodeConfig
+from wnn.io import research_yaml as ry
 
 FRESH_SEEDS = [77770001, 77770101, 424242, 313131]
 EPISODES_PER_SEED = 100
@@ -40,7 +40,7 @@ WINNERS = [
 	("w1_h4000_s10", 4000, "logs/controller/W1Surface_20260702/H4000_seed20260610/winner.yaml.gz"),
 ]
 
-OUT_JSON = Path("logs/controller/E4Chain_20260706/common_ruler.json")
+OUT_YAML = Path("logs/controller/E4Chain_20260706/common_ruler.yaml")
 
 
 def episode_config(steps: int) -> EpisodeConfig:
@@ -81,7 +81,7 @@ def score_at(spec, genome, steps: int):
 
 
 def main() -> None:
-	OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+	OUT_YAML.parent.mkdir(parents=True, exist_ok=True)
 	print("========== W1 common-ruler leg — solo decay curves (fresh seeds) ==========")
 	print(f"fresh seeds {FRESH_SEEDS} x {EPISODES_PER_SEED} eps | multiples {MULTIPLES} x own H\n")
 	results = {}
@@ -102,7 +102,7 @@ def main() -> None:
 			      f"err {r['err']:.2f}°  steady {r['steady']:.2f}°  "
 			      f"(per-seed: {'  '.join(f'{s:.0f}' for s in r['per_seed'])})", flush=True)
 		results[label] = {"horizon": horizon, "curve": curve}
-		OUT_JSON.write_text(json.dumps(results, indent=1))  # checkpoint after each winner
+		ry.dump(results, OUT_YAML)  # checkpoint after each winner
 	print("\n================= DECAY MATRIX (stable% pooled) =================")
 	hdr = "winner (H)          " + "".join(f"{m:>8.1f}x" for m in MULTIPLES)
 	print(hdr)
@@ -111,7 +111,7 @@ def main() -> None:
 			continue
 		cells = "".join(f"{c['stable']:>8.1f} " for c in results[label]["curve"])
 		print(f"{label:<15} ({horizon:>4}) {cells}")
-	print(f"\nJSON: {OUT_JSON}")
+	print(f"\nYAML: {OUT_YAML}")
 
 
 if __name__ == "__main__":

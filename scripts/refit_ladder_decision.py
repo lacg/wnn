@@ -23,13 +23,13 @@ Usage:
 Prints the per-seed table and stats to stderr, and one verdict word to stdout:
 PROMOTE | REFUTE | STOP | ESCALATE | INSUFFICIENT
 """
-import json
 import statistics as st
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pick_best_arm_config import _headline  # single source of truth for the triple regex
+from wnn.io import research_yaml as ry  # noqa: E402
 
 NULL_HALF_WIDTH = 0.15   # deg; "genuine null" band, pre-registered
 # t(0.975) keyed by DEGREES OF FREEDOM (= n-1), not by n. Keyed by df deliberately:
@@ -43,10 +43,10 @@ T95_BY_DF = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447,
 def _pairs(markdir: Path) -> dict[int, dict[str, float]]:
 	"""seed -> {refit_level: headline steady}, from complete (rc=0) markers only."""
 	out: dict[int, dict[str, float]] = {}
-	for path in sorted(markdir.glob("*.json")):
+	for path in ry.glob(markdir, "*.yaml"):
 		try:
-			d = json.loads(path.read_text())
-		except (json.JSONDecodeError, OSError):
+			d = ry.load(path)
+		except (ry.YAMLError, OSError):
 			continue
 		if d.get("rc") != 0 or "refit" not in d or "seed" not in d:
 			continue

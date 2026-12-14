@@ -69,7 +69,7 @@ def main():
 	from wnn.ram.genome_hash import genome_hash
 	from wnn.ram.strategies.connectivity.graft_candidate import GraftCandidate
 	t0 = time.time()
-	log = C.log_jsonl("reach")
+	log = C.log_records("reach")
 	fac = C.factory()
 	dataset = C.load_dataset(fac)
 	vd = H.val_as_report(dataset)

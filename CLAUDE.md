@@ -20,6 +20,28 @@ main is the public face of the repo and must never be stale.
 - Never commit personal or employer-related docs (travel, budgets, emails, HR). Keep them outside the repo or gitignored.
 - **No stale branches or worktrees, ever (applies retroactively; cleanup WNN-5, 03/12/2026).** Every branch is either useful, so merge it into main, or not, so delete it, both locally and on GitHub. Nothing is "parked". When a branch is merged or abandoned, delete it and remove its worktree in the same session, detached worktrees included. A closed probe's results (docs/logs) go into main before its code branch is deleted. The only branches that may exist are main, the integration branch and in-flight work with a named Plane story.
 
+### Plane story numbers: create the story FIRST (Luiz, hard rule 13/12/2026)
+Every agent (main session and every subagent): a story number exists only once Plane has assigned it.
+- Create the Plane story at the START of the work, then use the number Plane returned for branches, docs, specs,
+  log tags and ABI notes. Never name anything after a number you assume, reserve or expect.
+- Never skip or hold a number: if a lower-numbered story another agent "will create" does not exist yet, do not
+  create yours under a guessed number and do not wait silently — create yours now and use what Plane gives.
+- When several agents work in parallel, each creates its own story first (or the orchestrator creates all of them
+  up front and hands each agent its number). Check `GET /issues/<KEY>-<n>/` before citing a number.
+
+### NO JSON — YAML ONLY (Luiz, reinstated and made absolute 11/12/2026)
+**Every research file is YAML. JSON is banned.** Luiz: "Luiz prefers YAML, means Luiz prefers YAML and hates JSON and
+anything Java related... so, no JSON." This is a hard rule, not a preference.
+- Every file we write — results, caches, markers, summaries, registries, configs, fixtures, goldens, probe outputs,
+  experiment specs — is `.yaml` (large ones `.yaml.gz`; streams/append logs = multi-document YAML, `---` per record).
+  Never create a `.json` / `.jsonl` file, never add `json.dump`/`json.load` for a file, never `serde_json` for a file.
+- Python goes through the shared helper (`wnn/io` research YAML: `yaml.CSafeLoader` / `CSafeDumper`, libyaml). JSON
+  is a subset of YAML, so the reader also opens any legacy `.json` still on disk — migrate it, don't keep writing it.
+- The ONLY exceptions are formats a third-party tool mandates and we cannot change: HTTP wire payloads of external
+  APIs (Plane, GitHub), npm `package.json` / `package-lock.json` / `tsconfig.json`, Xcode asset `Contents.json`,
+  Claude Code `.claude/settings*.json`. Our own dashboard API / DB JSON columns are being migrated (CTRL/WNN story),
+  not exempt. Anything else that "needs" JSON → raise it with Luiz first.
+
 ### Memory Mode: QUAD_WEIGHTED Always
 **The default memory mode is QUAD_WEIGHTED (mode=2). NEVER use TERNARY mode.**
 - QUAD_WEIGHTED uses 4-state nudging cells: FALSE=0.0, WEAK_FALSE=0.25, WEAK_TRUE=0.75, TRUE=1.0

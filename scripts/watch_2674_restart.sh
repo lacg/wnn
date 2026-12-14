@@ -20,18 +20,18 @@ log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; }
 get_status() {
 	local fid="$1"
 	curl -sk "$API/api/flows/$fid" 2>/dev/null \
-		| python3 -c "import json,sys
+		| python3 -c "import sys; from wnn.io import research_yaml as ry
 try:
-    print(json.load(sys.stdin).get('status','unknown'))
+    print(ry.loads(sys.stdin.read()).get('status','unknown'))
 except Exception:
     print('unknown')"
 }
 
 get_running_ids() {
 	curl -sk "$API/api/flows" 2>/dev/null \
-		| python3 -c "import json,sys
+		| python3 -c "import sys; from wnn.io import research_yaml as ry
 try:
-    d=json.load(sys.stdin)
+    d=ry.loads(sys.stdin.read())
     print(' '.join(str(f['id']) for f in d if f.get('status')=='running'))
 except Exception:
     pass"
@@ -87,7 +87,7 @@ for fid in $RUNNING_BEFORE; do
 	fi
 	log "Requeuing flow $fid (from_beginning=false → resume from checkpoint)"
 	resp=$(curl -sk -X POST "$API/api/flows/$fid/restart" \
-		-H "Content-Type: application/json" \
+		-H "Content-Type: application/yaml" \
 		-d '{"from_beginning": false}' 2>&1)
 	log "  /restart response: $resp"
 done

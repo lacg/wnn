@@ -126,6 +126,13 @@ pub struct IDSCache
 	/// path. Owned here: the cached bits are of THIS cache's rows and folds.
 	neuron_cache: Option<std::sync::Mutex<crate::neuron_cache::NeuronVoteCache>>,
 
+	/// The cost-aware reward-write refinement pass (WNN-15 b, flow params `ids_rw_*`, via
+	/// set_reward_refine; worker ABI 36): every path that trains a genome on this cache's rows
+	/// (K-fold fitness, train subsets, full train → test / val scoring, exports) runs it on the
+	/// supervised export, on the same train rows. None (the default) never enters
+	/// `ids_learn` — every flag-off path is bit-identical to ABI 34.
+	reward_refine: Option<crate::ids_learn::IdsRewardRefine>,
+
 	// Live progress for observer thread
 	pub live_progress: Arc<RwLock<Option<LiveProgress>>>,
 }
@@ -513,6 +520,7 @@ impl IDSCache
 			fitness_attack_f1: false,
 			calib: CalibConfig::default(),
 			neuron_cache: None,
+			reward_refine: None,
 		}
 	}
 
@@ -777,6 +785,12 @@ impl IDSCache
 			self.neuron_cache = None;
 			return Ok(());
 		};
+		if self.reward_refine.is_some()
+		{
+			return Err("ids_neuron_cache is refused with the ids_rw reward-write refinement: the vote cache \
+			            scores from cached SUPERVISED bits and would silently drop the refinement"
+				.to_string());
+		}
 		crate::neuron_cache::VoteCacheScope::cache(self)?;
 		let same_cap = self.neuron_cache.as_ref().and_then(|m| m.lock().ok()).is_some_and(|c| c.cap_bytes() == cap);
 		if !same_cap
@@ -784,6 +798,33 @@ impl IDSCache
 			self.neuron_cache = Some(std::sync::Mutex::new(crate::neuron_cache::NeuronVoteCache::new(cap)));
 		}
 		Ok(())
+	}
+
+	// ── Reward-write refinement (ids_rw_*) ─────────────────────────────
+
+	/// Turn the reward-write refinement pass on (`Some`, validated against this cache's
+	/// classes and memory mode — call it after set_memory_mode) or off (`None`). Refused with the
+	/// neuron vote cache, which scores from cached supervised bits.
+	pub fn set_reward_refine(&mut self, refine: Option<crate::ids_learn::IdsRewardRefine>) -> Result<(), String>
+	{
+		if let Some(cfg) = refine.as_ref()
+		{
+			if self.neuron_cache.is_some()
+			{
+				return Err("ids_rw reward-write refinement is refused with ids_neuron_cache (the vote cache \
+				            scores from cached SUPERVISED bits)"
+					.to_string());
+			}
+			cfg.validate(crate::ids_learn::IdsRewardRefine::classes_of(self.num_genome_clusters), self.memory_mode)?;
+		}
+		self.reward_refine = refine;
+		Ok(())
+	}
+
+	/// The refinement pass, None when off.
+	pub fn reward_refine(&self) -> Option<&crate::ids_learn::IdsRewardRefine>
+	{
+		self.reward_refine.as_ref()
 	}
 
 	/// Why a K-fold call with these genomes would be refused by the neuron
@@ -1024,6 +1065,7 @@ pub fn evaluate_genomes_ids_cached_hybrid(
 		rng_seed,
 		cache.class_weights.as_deref(),
 		calib.as_ref(),
+		cache.reward_refine.as_ref(),
 	)
 }
 
@@ -1158,6 +1200,7 @@ fn evaluate_genomes_ids_kfold_uncached(
 		rng_seed,
 		cache.class_weights.as_deref(),
 		calib.as_ref(),
+		cache.reward_refine.as_ref(),
 	)
 }
 
@@ -1345,6 +1388,7 @@ pub fn evaluate_genomes_ids_cached_full_hybrid(
 		rng_seed,
 		cache.class_weights.as_deref(),
 		override_threshold,
+		cache.reward_refine.as_ref(),
 	)
 }
 
@@ -1382,6 +1426,7 @@ pub fn predict_examples_ids_cached(
 		neuron_sample_rate,
 		rng_seed,
 		cache.class_weights.as_deref(),
+		cache.reward_refine.as_ref(),
 	)
 }
 
@@ -1419,6 +1464,7 @@ pub fn score_examples_ids_cached(
 		neuron_sample_rate,
 		rng_seed,
 		cache.class_weights.as_deref(),
+		cache.reward_refine.as_ref(),
 	)
 }
 
@@ -1485,6 +1531,7 @@ pub fn evaluate_at_thresholds_ids_cached(
 		neuron_sample_rate,
 		rng_seed,
 		cache.class_weights.as_deref(),
+		cache.reward_refine.as_ref(),
 	);
 
 	// Derive metrics at each threshold (handle -1.0 oracle sentinel)
@@ -1547,6 +1594,7 @@ pub fn export_trained_ids_cached(
 		neuron_sample_rate,
 		rng_seed,
 		cache.class_weights.as_deref(),
+		cache.reward_refine.as_ref(),
 	);
 	let score = |bits: &PackedBits, n: usize| {
 		crate::adaptive::score_examples_binary(&export, bits, n, clusters, cache.total_features(), settings)
@@ -1616,6 +1664,7 @@ pub fn export_neuron_outputs_ids_cached(
 		neuron_sample_rate,
 		rng_seed,
 		cache.class_weights.as_deref(),
+		cache.reward_refine.as_ref(),
 	);
 	export.neuron_outputs(input_bits, labels, neurons_flat, cache.total_features(), settings, packed)
 }
@@ -1700,6 +1749,7 @@ pub fn evaluate_multiclass_at_thresholds_ids_cached(
 		neuron_sample_rate,
 		rng_seed,
 		cache.class_weights.as_deref(),
+		cache.reward_refine.as_ref(),
 	);
 
 	// Decode-mode metrics from the flat scores — shared with the streaming
@@ -1756,6 +1806,7 @@ pub fn score_multiclass_sets_ids_cached(
 		neuron_sample_rate,
 		rng_seed,
 		cache.class_weights.as_deref(),
+		cache.reward_refine.as_ref(),
 	)
 }
 
@@ -1790,6 +1841,7 @@ pub fn score_train_examples_ids_cached(
 		neuron_sample_rate,
 		rng_seed,
 		cache.class_weights.as_deref(),
+		cache.reward_refine.as_ref(),
 	)
 }
 

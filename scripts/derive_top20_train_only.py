@@ -15,7 +15,7 @@ Method (the one the existing lists used — scripts/derive_top20_neto_full.py):
   features ranked by impurity importance, ties broken by name.
 Deterministic: fixed seed, fixed column order, fixed n_jobs-independent forest.
 
-Output: src/wnn/ids/feature_rankings/train_only_v1/<dataset>_<config>.json — the full ranking with
+Output: src/wnn/ids/feature_rankings/train_only_v1/<dataset>_<config>.yaml — the full ranking with
 importances, the top-20, and its overlap with the list the worker uses. The
 lists are read by the worker ONLY under flow param ids_feature_ranking="train_only"
 (wnn/ids/feature_ranking.py); a re-derivation with a changed method must go to a
@@ -28,12 +28,13 @@ Usage (HF cache; HF_DATASETS_OFFLINE=1 to stay offline; --jobs bounds CPU):
 """
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from wnn.io import research_yaml as ry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -112,9 +113,7 @@ def main():
 		"dropped_vs_worker": [f for f in current if f not in top20],
 		"ranking": [{"feature": n, "importance": i} for n, i in ranking],
 	}
-	a.out_dir.mkdir(parents=True, exist_ok=True)
-	path = a.out_dir / f"{a.dataset}_{a.config}.json"
-	path.write_text(json.dumps(out, indent=1) + "\n")
+	path = ry.dump(out, a.out_dir / f"{a.dataset}_{a.config}.yaml")
 	print(f"{path}: overlap {out['overlap_with_worker']}/20 with the worker list; +{out['added_vs_worker']} -{out['dropped_vs_worker']}")
 
 

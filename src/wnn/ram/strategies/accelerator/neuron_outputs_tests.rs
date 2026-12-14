@@ -177,7 +177,7 @@ fn check_cpu_scorer(c: &IDSCache, g: &(Vec<usize>, Vec<usize>, Vec<i64>), what: 
 	let k = c.num_genome_clusters();
 	let e = train_genome_export(
 		&g.0, &g.1, &g.2, k, &train.input_bits, &train.targets, &train.negatives, train.num_examples,
-		c.num_negatives(), TIB, settings, 1.0, 0, c.class_weights(),
+		c.num_negatives(), TIB, settings, 1.0, 0, c.class_weights(), None,
 	);
 	let cpu: Vec<f64> = compute_per_example_scores(
 		&e, &eval.input_bits, eval.num_examples, k, TIB, EMPTY_VALUE, settings.memory_mode, settings.run_seed,

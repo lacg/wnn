@@ -16,7 +16,6 @@ Designed to be invoked by auto_per_class_when_r124_done.py after both
 per-class analyses complete.
 """
 
-import json
 import re
 import sqlite3
 import sys

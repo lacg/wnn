@@ -31,7 +31,6 @@ Usage:
     db.create_genome_evaluation(iter_id, genome_id, ce=10.5, accuracy=0.01)
 """
 
-import hashlib
 import json
 import os
 import sqlite3
@@ -42,6 +41,10 @@ from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Optional
+from wnn.io import research_yaml as ry
+
+
+from wnn.io.canonical_key import canonical_sha256
 
 
 class FlowStatus(str, Enum):
@@ -114,12 +117,11 @@ class GenomeConfig:
     tiers: list[TierConfig]
 
     def to_json(self) -> str:
-        return json.dumps([t.to_dict() for t in self.tiers])
+        return ry.dumps([t.to_dict() for t in self.tiers])  # genomes.tiers_json is YAML (WNN-13)
 
     def compute_hash(self) -> str:
         """Compute unique hash for this genome configuration."""
-        data = json.dumps([t.to_dict() for t in self.tiers], sort_keys=True)
-        return hashlib.sha256(data.encode()).hexdigest()[:16]
+        return canonical_sha256([t.to_dict() for t in self.tiers])[:16]
 
     @property
     def total_clusters(self) -> int:
@@ -367,7 +369,7 @@ class DataLayer:
             cursor = conn.execute(
                 """INSERT INTO flows (name, description, config_json, seed_checkpoint_id, created_at)
                    VALUES (?, ?, ?, ?, ?)""",
-                (name, description, json.dumps(config), seed_checkpoint_id, _now_iso()),
+                (name, description, ry.dumps(config), seed_checkpoint_id, _now_iso()),
             )
             flow_id = cursor.lastrowid
             self._logger(f"Created flow {flow_id}: {name}")
@@ -598,12 +600,11 @@ class DataLayer:
             )
 
     def update_experiment_extra_metrics(self, experiment_id: int, metrics: dict) -> None:
-        """Store extra metrics (IDS: F1, FPR, confusion matrix) as JSON."""
-        import json
+        """Store extra metrics (IDS: F1, FPR, confusion matrix) as YAML."""
         with self._transaction() as conn:
             conn.execute(
                 "UPDATE experiments SET extra_metrics_json = ? WHERE id = ?",
-                (json.dumps(metrics), experiment_id),
+                (ry.dumps(metrics), experiment_id),
             )
 
     # =========================================================================

@@ -2,6 +2,7 @@
  * Metric display formatters shared by the experiment detail components.
  * Extracted verbatim from routes/experiments/[id]/+page.svelte (P3 decomposition).
  */
+import { parseYaml } from '$lib/yamlApi'
 
 import type { GenomeEvaluation, GenomeTier } from '$lib/types'
 
@@ -48,7 +49,7 @@ export function parseTier(g: GenomeEvaluation): { neurons: string, bits: string 
 	if (!g.tiers_json) return { neurons: '—', bits: '—' }
 	try
 	{
-		const t: GenomeTier[] = JSON.parse(g.tiers_json)
+		const t: GenomeTier[] = parseYaml(g.tiers_json)
 		if (t.length === 0) return { neurons: '—', bits: '—' }
 		if (t.length === 1) return { neurons: String(t[0].neurons), bits: String(t[0].bits) }
 		// Multiple tiers: show per-tier values joined with +

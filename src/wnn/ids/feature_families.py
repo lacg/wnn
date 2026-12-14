@@ -4,7 +4,7 @@ worker ABI 27; docs/ids_receptive_fields_design.md).
 
 A family is a declared group of features with one mechanism (UNSW ttl_state,
 handshake, volume, ...). The maps are versioned package data next to the
-ranking lists — `feature_families/<FAMILY_MAP_VERSION>/<dataset>.json` — for
+ranking lists — `feature_families/<FAMILY_MAP_VERSION>/<dataset>.yaml` — for
 the same reason as feature_rankings/: the worker reads the tree, and a change
 goes to a new directory + version so the test cache re-keys instead of
 a map silently changing in place.
@@ -27,9 +27,10 @@ handshake->timing and protocol->context; protocol (~12 bits on the legacy list)
 merges with dedupe OFF too, hence the version bump (v1 = the IDS-55 A/B's map).
 """
 
-import json
 import math
 from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 FAMILY_MAP_VERSION = "families_v2"
 _DIR = Path(__file__).resolve().parent / "feature_families" / "v2"
@@ -38,15 +39,15 @@ _DIR = Path(__file__).resolve().parent / "feature_families" / "v2"
 def family_file(dataset_name: str) -> Path:
 	"""The map for a flow's ids_dataset (both CIC-IoT sizes share one)."""
 	key = "ciciot2023" if dataset_name.startswith("ciciot2023") else dataset_name
-	path = _DIR / f"{key}.json"
-	if not path.exists():
-		raise FileNotFoundError(f"ids_receptive_fields: no family map for {dataset_name!r} ({path})")
+	path = ry.find(_DIR / f"{key}.yaml")
+	if path is None:
+		raise FileNotFoundError(f"ids_receptive_fields: no family map for {dataset_name!r} ({_DIR / f'{key}.yaml'})")
 	return path
 
 
 def load_family_map(dataset_name: str) -> tuple[dict[str, str], list[str]]:
 	"""(feature -> family, families in file order). Refuses a feature listed twice."""
-	families = json.loads(family_file(dataset_name).read_text())["families"]
+	families = ry.load(family_file(dataset_name))["families"]
 	owner: dict[str, str] = {}
 	for family, spec in families.items():
 		for feature in spec["features"]:
@@ -59,7 +60,7 @@ def load_family_map(dataset_name: str) -> tuple[dict[str, str], list[str]]:
 def merge_targets(dataset_name: str) -> dict[str, str]:
 	"""family -> declared merge_into partner. Refuses an unknown partner, a
 	self-merge and a cycle (a chain must end at a family that never merges)."""
-	families = json.loads(family_file(dataset_name).read_text())["families"]
+	families = ry.load(family_file(dataset_name))["families"]
 	targets = {f: spec["merge_into"] for f, spec in families.items() if "merge_into" in spec}
 	for family, partner in targets.items():
 		if partner not in families or partner == family:

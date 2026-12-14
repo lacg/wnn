@@ -12,7 +12,6 @@ public final class WebSocketManager: ObservableObject {
     private let connectionManager: ConnectionManager
     private var webSocket: URLSessionWebSocketTask?
     private var pingTimer: Timer?
-    private let decoder = JSONDecoder()
 
     private var reconnectAttempts = 0
     private let maxReconnectAttempts = 5
@@ -74,7 +73,7 @@ public final class WebSocketManager: ObservableObject {
     }
 
     private func parseMessage(_ text: String) {
-        guard let data = text.data(using: .utf8), let msg = try? decoder.decode(WsMessage.self, from: data) else { return }
+        guard let msg = try? YAMLCodec.decode(WsMessage.self, from: text) else { return }
         lastMessage = msg
         processMessage(msg)
         for handler in messageHandlers.values { handler(msg) }

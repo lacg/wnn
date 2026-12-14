@@ -19,6 +19,7 @@ from typing import Callable, Optional
 
 from wnn.ram.experiments.ensemble_settings import (
 	ENSEMBLE_PREFIX, MEMBER_FREE_KEYS, MEMBER_FREE_PREFIXES, EnsembleSettings)
+from wnn.io import research_yaml as ry
 from wnn.ram.experiments.flow_dir_name import flow_dir_name
 
 MEMBER_GENOME_TYPE = "best_f1"
@@ -122,7 +123,7 @@ class EnsembleMemberLoader:
 
 	def _checkpoint_path(self, flow_name: str, sequence_order: int) -> Path:
 		exp_dir = self._base / flow_dir_name(flow_name) / f"exp_{int(sequence_order):02d}"
-		files = sorted(exp_dir.glob("*.json.gz"))
+		files = ry.glob(exp_dir, "*.yaml.gz")
 		if not files:
 			raise ValueError(f"ensemble member: no checkpoint in {exp_dir}")
 		return files[0]

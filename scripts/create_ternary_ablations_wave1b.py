@@ -7,7 +7,9 @@ the QUAD-vs-TERNARY paired analysis extends to all 4 datasets.
 
 Usage: create_ternary_ablations_wave1b.py [--dry-run] [--queue]
 """
-import argparse, copy, json, sqlite3, ssl, urllib.request
+import argparse, copy, sqlite3, ssl, urllib.request
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 DB_PATH = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db"
 API_URL = "https://127.0.0.1:3000/api/flows"
@@ -23,12 +25,12 @@ EXPERIMENTS = [
 ]
 
 def post(body):
-	data = json.dumps(body).encode()
+	data = DashboardYaml.encode(body)
 	req = urllib.request.Request(API_URL, data=data,
-		headers={"Content-Type": "application/json"}, method="POST")
+		headers=DashboardYaml.HEADERS, method="POST")
 	ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.loads(r.read().decode())
+		return ry.loads(r.read().decode())
 
 def main():
 	ap = argparse.ArgumentParser()
@@ -45,7 +47,7 @@ def main():
 			(like, N_ABL)).fetchall()
 		if len(rows) != N_ABL:
 			raise SystemExit(f"{ds}: expected {N_ABL} bin flows, got {len(rows)}")
-		per_ds[ds] = [(name.rsplit("-r", 1)[1], json.loads(cfg), tag) for name, cfg in rows]
+		per_ds[ds] = [(name.rsplit("-r", 1)[1], ry.loads(cfg), tag) for name, cfg in rows]
 	for k in range(N_ABL):
 		for ds in COHORTS:
 			seed, cfg, tag = per_ds[ds][k]
@@ -69,9 +71,9 @@ def main():
 		if fid is None: raise SystemExit(f"no id for {f['name']}: {resp}")
 		created.append(fid)
 		if args.queue:
-			data = json.dumps({"status": "queued"}).encode()
+			data = DashboardYaml.encode({"status": "queued"})
 			req = urllib.request.Request(f"{API_URL}/{fid}", data=data,
-				headers={"Content-Type": "application/json"}, method="PATCH")
+				headers=DashboardYaml.HEADERS, method="PATCH")
 			ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
 			urllib.request.urlopen(req, context=ctx).read()
 	print(f"created {len(created)} flows: {created[0]}..{created[-1]}")

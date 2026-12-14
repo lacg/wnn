@@ -17,19 +17,18 @@ the IDS strand passes ``worker_abi``; the controller strand (``ram_controller``,
 its own ABI) leaves it None and is unaffected.
 
 The same lineage rule covers a COMPLETED phase (IDS-81 step 2): a finished
-experiment's result file (``exp_NN/*.json.gz``, written by
+experiment's result file (``exp_NN/*.yaml.gz``, legacy ``*.json.gz``, written by
 ``Experiment._save_checkpoint``) records the ABI in ``_metadata`` via
 ``stamp_metadata``; on resume ``completed_phase_refusal`` rejects one from
 another ABI (or none) and ``Flow`` re-runs that phase — and everything after
 it — from scratch instead of reusing it.
 """
 
-import gzip
-import json
 from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
+from wnn.io import research_yaml as ry
 from wnn.ram.strategies.phased.checkpoint import PhaseCheckpoint
 
 WORKER_ABI_KEY = "worker_abi"
@@ -67,8 +66,8 @@ def completed_phase_refusal(exp_dir: Path, installed: int) -> Optional[str]:
 	"""Reason the completed phase result in ``exp_dir`` must NOT be reused
 	under ``installed`` (none / unreadable, no ABI, other ABI), or None. Every
 	phase-result file there must pass (the loader takes the first it globs);
-	other ``*.json.gz`` files (no ``phase_result`` key) are not results."""
-	files = sorted(Path(exp_dir).glob("*.json.gz")) if Path(exp_dir).is_dir() else []
+	other ``*.yaml.gz`` files (no ``phase_result`` key) are not results."""
+	files = ry.glob(exp_dir, "*.yaml.gz") if Path(exp_dir).is_dir() else []
 	verdicts = [v for v in (_result_file_refusal(p, installed) for p in files) if v is not None]
 	refused = [reason for _, reason in verdicts if reason is not None]
 	if refused:
@@ -79,9 +78,8 @@ def completed_phase_refusal(exp_dir: Path, installed: int) -> Optional[str]:
 def _result_file_refusal(path: Path, installed: int) -> Optional[tuple]:
 	"""None when ``path`` is not a phase-result file, else (path, reason-or-None)."""
 	try:
-		with gzip.open(path, "rt", encoding="utf-8") as f:
-			data = json.load(f)
-	except (OSError, ValueError) as e:
+		data = ry.load(path)
+	except (OSError, ValueError, ry.YAMLError) as e:
 		return path, f"{path.name}: completed-phase result unreadable ({e}), installed ABI {installed}"
 	if "phase_result" not in data:
 		return None

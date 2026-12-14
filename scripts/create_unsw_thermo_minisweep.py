@@ -29,11 +29,12 @@ Usage:
 """
 
 import argparse
-import json
 import ssl
 import sys
 import urllib.error
 import urllib.request
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 
 def build_flow_request(seed: int, thermometer_bits: int) -> dict:
@@ -123,16 +124,16 @@ def build_flow_request(seed: int, thermometer_bits: int) -> dict:
 
 
 def post_flow(url: str, body: dict) -> dict:
-	data = json.dumps(body).encode("utf-8")
+	data = DashboardYaml.encode(body)
 	req = urllib.request.Request(
-		url, data=data, headers={"Content-Type": "application/json"}, method="POST",
+		url, data=data, headers=DashboardYaml.HEADERS, method="POST",
 	)
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	try:
 		with urllib.request.urlopen(req, context=ctx) as resp:
-			return json.loads(resp.read().decode("utf-8"))
+			return ry.loads(resp.read().decode("utf-8"))
 	except urllib.error.HTTPError as e:
 		print(f"ERROR: HTTP {e.code} {e.reason}", file=sys.stderr)
 		print(e.read().decode("utf-8"), file=sys.stderr)

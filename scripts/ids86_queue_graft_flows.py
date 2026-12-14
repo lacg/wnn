@@ -18,10 +18,11 @@ only the seed changes for the fresh seeds.
 """
 
 import argparse
-import json
 import sqlite3
 import ssl
 import urllib.request
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 API = "https://localhost:3000/api/flows"  # dashboard serves TLS (self-signed, local only)
@@ -59,7 +60,7 @@ HOST_EXPS = [
 def host_flow() -> tuple:
 	con = sqlite3.connect(DB_URI, uri=True)
 	name, cfg = con.execute("select name, config_json from flows where id=?", (TEMPLATE_FLOW,)).fetchone()
-	cfg = json.loads(cfg)
+	cfg = ry.loads(cfg)
 	return name, cfg["template"], cfg["params"]
 
 
@@ -93,12 +94,12 @@ def batch_later(name: str, template: str, params: dict, sources: dict) -> list:
 
 
 def post(b: dict) -> dict:
-	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})
+	req = urllib.request.Request(API, DashboardYaml.encode(b), DashboardYaml.HEADERS)
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.load(r)
+		return ry.loads(r)
 
 
 def main() -> None:
@@ -111,7 +112,7 @@ def main() -> None:
 	sources = {int(k): int(v) for k, v in (s.split("=") for s in a.source)}
 	bodies = batch_later(name, template, params, sources) if a.later else batch_now(name, template, params)
 	for b in bodies:
-		print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+		print(ry.dumps_line(b) if a.post else ry.dumps(b))
 		if a.post:
 			r = post(b)
 			print(f"POSTED {r.get('id')} {b['name']} experiments={len(r.get('experiments', []))}")

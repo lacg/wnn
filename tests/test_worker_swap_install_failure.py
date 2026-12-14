@@ -6,10 +6,11 @@ throwaway repo. No worker is touched (pid lookup / relaunch / requeue mocked).
 Run: python -m pytest tests/test_worker_swap_install_failure.py -q
 """
 import importlib.util
-import json
 import subprocess
 import sys
 from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "worker_swap.py"
 ORIGINAL = "x = 1\n"
@@ -55,7 +56,7 @@ def _run(tmp: Path, monkeypatch, install_ok: bool):
 	repo, patch = _repo_with_patch(tmp)
 	wheel = tmp / "ram_accelerator-0-cp312-none-any.whl"
 	wheel.write_bytes(b"")
-	marker = tmp / "marker.json"
+	marker = tmp / "marker.yaml"
 	calls: dict = {}
 	_mock_side_effects(swap, calls, install_ok)
 	monkeypatch.setattr(sys, "argv", [
@@ -63,7 +64,7 @@ def _run(tmp: Path, monkeypatch, install_ok: bool):
 		"--apply-patch", str(patch), "--project", str(repo), "--db", str(tmp / "x.db"),
 		"--venv", str(tmp / "venv"), "--marker", str(marker)])
 	rc = swap.main()
-	return rc, repo, json.loads(marker.read_text()), calls
+	return rc, repo, ry.load(marker), calls
 
 
 def test_install_failure_reverts_patch_and_still_relaunches(tmp_path, monkeypatch):

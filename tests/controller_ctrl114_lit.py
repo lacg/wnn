@@ -7,7 +7,6 @@
   5. with_blocks puts each block name above its first column and a '│' between blocks.
 Run: python tests/controller_ctrl114_lit.py
 """
-import json
 import math
 import sys
 import tempfile
@@ -15,6 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+
+from wnn.io import research_yaml as ry  # noqa: E402
 sys.path.insert(0, str(ROOT / "src"))
 
 import numpy as np
@@ -51,13 +52,13 @@ def test_lit_unit_and_summary():
 def test_lit_overlay():
 	d = dict(controller="x", stable=100.0, err=1.0, steady=0.9, pos=0.25, fails=0, episodes=3500)
 	with tempfile.TemporaryDirectory() as td:
-		p = Path(td) / "x.json"
-		p.write_text(json.dumps({**d, "track_fail": 2, "n_succ": 3498, "tilt": 0.6, "tilt_succ": 0.59, "pos_succ": 0.24}))
+		p = Path(td) / "x.yaml"
+		ry.dump({**d, "track_fail": 2, "n_succ": 3498, "tilt": 0.6, "tilt_succ": 0.59, "pos_succ": 0.24}, p)
 		m = T.lit_overlay(dict(d), p)
 		assert (m["track_fail"], m["n_succ"], m["pos_succ"]) == (2, 3498, 0.24)
-		p.write_text(json.dumps({**d, "err": 1.0000001, "n_succ": 3498, "tilt_succ": 0.59, "pos_succ": 0.24}))
+		ry.dump({**d, "err": 1.0000001, "n_succ": 3498, "tilt_succ": 0.59, "pos_succ": 0.24}, p)
 		assert "n_succ" not in T.lit_overlay(dict(d), p)   # one existing column moved: not merged
-	assert T.lit_overlay(dict(d), Path("/nonexistent.json")) == d
+	assert T.lit_overlay(dict(d), Path("/nonexistent.yaml")) == d
 
 
 def test_with_blocks():

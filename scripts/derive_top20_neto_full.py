@@ -105,19 +105,16 @@ def main():
 	print(f"\nOverlap: {len(overlap)} of 20 features in common.")
 	print(f"  In both: {sorted(overlap)}")
 
-	# Save TOP20 to a JSON for later programmatic use
-	import json
-	out_path = Path("/Users/lacg/wnn/data") / "top20_canonical_neto_full.json"
-	out_path.parent.mkdir(parents=True, exist_ok=True)
-	with open(out_path, "w") as f:
-		json.dump({
-			"top20": new_top20,
-			"all_ranked": [(f, float(imp)) for f, imp in ranked],
-			"source_dataset": repo,
-			"methodology": "RandomForestClassifier(n_estimators=100, n_jobs=-1, random_state=42) on train set, feature_importances_, descending",
-			"train_rows": int(len(df_train)),
-			"num_features": len(all_features),
-		}, f, indent=2)
+	# Save TOP20 to a YAML for later programmatic use
+	from wnn.io import research_yaml as ry
+	out_path = ry.dump({
+		"top20": new_top20,
+		"all_ranked": [(f, float(imp)) for f, imp in ranked],
+		"source_dataset": repo,
+		"methodology": "RandomForestClassifier(n_estimators=100, n_jobs=-1, random_state=42) on train set, feature_importances_, descending",
+		"train_rows": int(len(df_train)),
+		"num_features": len(all_features),
+	}, Path("/Users/lacg/wnn/data") / "top20_canonical_neto_full.yaml")
 	print(f"\nSaved canonical ranking to: {out_path}")
 
 

@@ -16,14 +16,14 @@ controller = a registry controller id | mpcofA | pid | lqi | mpcofB (row B, the 
 Env: WNN_CTRL_SITE is PREPENDED to the scorer's PYTHONPATH (an UNPACKED wheel, e.g. a new ABI beside the installed one;
 never installed; was CTRL84_SITE); the src tree is THIS checkout's. ALLIN_DATA overrides the cache dir.
 Scorers (never reimplemented): WNN + rivals = scoring/long_score.py, row B = scoring/rowb.py long.
-Cache: <allin_data>/<k>__all[+pos-<spec>-<hash>]__<H>s.npz (per unit) + .json (the summary the standard table reads:
+Cache: <allin_data>/<k>__all[+pos-<spec>-<hash>]__<H>s.npz (per unit) + .yaml (the summary the standard table reads:
 stable floored from fails, err / steady / pos means, fails, track_fail, the CTRL-114 literature block, tag).
 Reproduction gate: when the CTRL-93 probe cache of the same (controller, horizon) exists, err / steady / fails must
 match it (exit 2, nothing kept).
-WNN-7: moved from logs/controller/ctrl83/allin.py; byte-compatible caches.
+WNN-7: moved from logs/controller/ctrl83/allin.py; byte-compatible caches. WNN-12: the summary is .yaml (a legacy
+.json summary still reads), the npz meta string is one-line YAML (a legacy JSON meta still reads).
 """
 import argparse
-import json
 import math
 import os
 import subprocess
@@ -34,6 +34,7 @@ from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import stress_cells as C
+from wnn.io import research_yaml as ry
 
 CELL = "all"           # internal id of the all-in cell (stress_cells, Amendment 5)
 EXPERIMENT = "all-in"
@@ -54,7 +55,7 @@ def base(k, h):
 
 
 def done(k, h):
-	return os.path.exists(base(k, h) + ".json")
+	return ry.exists(base(k, h) + ".yaml")
 
 
 def floor_pct(fails, n):
@@ -64,7 +65,7 @@ def floor_pct(fails, n):
 def summary_npz(k, h, npz):
 	import numpy as np
 	z = np.load(npz)
-	U, meta = z["units"], json.loads(str(z["meta"]))
+	U, meta = z["units"], ry.loads(str(z["meta"]))
 	if U.shape[1] < 9:
 		sys.exit(f"allin: {npz} has no pos column (pre-28/11 long_score)")
 	n = int(len(U) * meta["episodes"])
@@ -103,9 +104,8 @@ def child_env():
 	return {**os.environ, "PYTHONPATH": ":".join(x for x in (os.environ.get("WNN_CTRL_SITE"), str(P.src)) if x)}
 
 
-def write_json(path, s):
-	json.dump(s, open(path + ".tmp", "w"), indent=1)
-	os.replace(path + ".tmp", path)
+def write_summary(path, s):
+	ry.dump(s, path)
 
 
 def run_child(module, args):
@@ -132,9 +132,9 @@ def _gate_tuned(k, b):
 
 
 def score_row_b(k, h):
-	out, tmp = base(k, h) + ".json", base(k, h) + ".probe.json"
+	out, tmp = base(k, h) + ".yaml", base(k, h) + ".probe.yaml"
 	run_child("wnn.control_bench.scoring.rowb", ["long", CELL, str(h), tmp])
-	r = json.load(open(tmp))
+	r = ry.load(tmp)
 	b = r["rows"][ROW_B_OF[k]]
 	tuned_gate = _gate_tuned(k, b)
 	s = dict(controller=k, tag=None, experiment=experiment(), cell=CELL, horizon_s=h, units=35, episodes=b["episodes"],
@@ -142,14 +142,14 @@ def score_row_b(k, h):
 	         fails=b["fails"], track_fail=b.get("track_fail"),
 	         **{k2: b[k2] for k2 in ("n_succ", "tilt", "tilt_succ", "pos_succ") if k2 in b},   # CTRL-114 (probe)
 	         abi=r["abi_wheel"], gate=r["gate"] if tuned_gate is None else f'{r["gate"]}; {tuned_gate}')
-	write_json(out, s)
-	os.remove(tmp)
+	write_summary(out, s)
+	os.remove(ry.find(tmp))
 	_print_row(k, h, s, "")
 
 
 def score(k, h):
 	if done(k, h):
-		_print_row(k, h, json.load(open(base(k, h) + ".json")), " (cached)")
+		_print_row(k, h, ry.load(base(k, h) + ".yaml"), " (cached)")
 		return
 	if k in ROW_B_OF:
 		return score_row_b(k, h)
@@ -157,7 +157,7 @@ def score(k, h):
 	run_child("wnn.control_bench.scoring.long_score", [k, CELL, str(h), npz])
 	s = summary_npz(k, h, npz)
 	s["gate"] = gate_vs_probe(k, h, s)
-	write_json(base(k, h) + ".json", s)
+	write_summary(base(k, h) + ".yaml", s)
 	_print_row(k, h, s, "")
 
 
@@ -215,7 +215,7 @@ def after_end(x, h, table_args):
 		sys.exit(f"no winner yet for {k} ({P.winner(ids.wnn_tag(k))})")
 	os.environ["RAYON_NUM_THREADS"] = "1"
 	score(k, h)
-	if "pos_ok" not in json.load(open(base(k, h) + ".json")):
+	if "pos_ok" not in ry.load(base(k, h) + ".yaml"):
 		run_child("wnn.control_bench.scoring.allin_pos", [k, "--horizon", str(h)])
 	table = [P.python, str(P.repo / "scripts" / "ctrl_seed_table.py"), "--experiment", "all-in", "--horizon", f"{h:g}"]
 	return subprocess.run(table + table_args).returncode

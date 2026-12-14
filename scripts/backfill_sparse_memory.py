@@ -24,6 +24,7 @@ import argparse
 import sqlite3
 import sys
 from collections import defaultdict
+from wnn.io import research_yaml as ry
 
 
 def _column_exists(conn: sqlite3.Connection, table: str, column: str) -> bool:
@@ -56,8 +57,7 @@ def _dataset_key(conn: sqlite3.Connection, genome_id: int) -> tuple:
 	).fetchone()
 	if not row or not row[0]:
 		return ("<unknown>",)
-	import json
-	params = json.loads(row[0]).get("params", {})
+	params = ry.loads(row[0]).get("params", {})
 	return (
 		params.get("ids_dataset"),
 		params.get("ids_split"),

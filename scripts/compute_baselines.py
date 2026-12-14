@@ -18,16 +18,16 @@ instead of the fold-0 pool. Each moved PID by roughly 10pp.
 
 Usage:
   compute_baselines.py --disturbance L2D --tilt 5.0 --test-seed 99990101 \
-      --test-episodes 100 --steps 2000 --out /path/baselines.json
+      --test-episodes 100 --steps 2000 --out /path/baselines.yaml
 """
 import argparse
-import json
 import math
 import statistics
 
 from wnn.control.classical_baseline import HoldoutDraw, TeacherFeed, score_all
 from wnn.control.evaluator import apply_motor_fault
 from wnn.control.training import EpisodeConfig, DisturbanceConfig
+from wnn.io import research_yaml as ry
 
 _NAMES = {0: "PID", 1: "LQR", 2: "MPC", 3: "LQI", 4: "MPCOF"}
 
@@ -265,10 +265,7 @@ def main():
 	        "variance_note": "baseline ±SD = test-set variance across held-out "
 	                         "seeds; WNN cell ±SD = training-seed variance on the "
 	                         "fixed held-out (99990101)."}
-	import os
-	os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-	json.dump({"meta": meta, "baselines": table}, open(a.out, "w"), indent=2)
-	print(f"# wrote {a.out}")
+	print(f"# wrote {ry.dump({'meta': meta, 'baselines': table}, a.out)}")
 
 
 if __name__ == "__main__":

@@ -23,7 +23,6 @@ new flow's experiments in the DB (the POST response carries none); != 1 stops th
 """
 
 import argparse
-import json
 import sqlite3
 import ssl
 import sys
@@ -32,6 +31,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ids86_queue_graft_flows import GRAFT_EXP  # noqa: E402
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
+from wnn.io import research_yaml as ry  # noqa: E402
 
 DB_URI = "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 API = "https://localhost:3000/api/flows"  # dashboard serves TLS (self-signed, local only)
@@ -54,7 +55,7 @@ def flow_row(flow_id: int) -> tuple:
 		row = con.execute("select name, status, config_json from flows where id=?", (flow_id,)).fetchone()
 	if row is None:
 		raise SystemExit(f"flow {flow_id} not found")
-	cfg = json.loads(row[2])
+	cfg = ry.loads(row[2])
 	return row[0], row[1], cfg["template"], cfg["params"]
 
 
@@ -116,12 +117,12 @@ def validate(b: dict, arm: str, seed: int) -> str:
 
 
 def post(b: dict) -> dict:
-	req = urllib.request.Request(API, json.dumps(b).encode(), {"Content-Type": "application/json"})
+	req = urllib.request.Request(API, DashboardYaml.encode(b), DashboardYaml.HEADERS)
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
 	with urllib.request.urlopen(req, context=ctx) as r:
-		return json.load(r)
+		return ry.loads(r)
 
 
 def existing_flow(name: str):
@@ -153,8 +154,8 @@ def add_pairs(specs: list) -> list:
 
 def queue(flow_id: int) -> None:
 	"""POST leaves a flow 'pending'; the worker only claims 'queued' (CLAUDE.md Rule 2)."""
-	req = urllib.request.Request(f"{API}/{flow_id}", json.dumps({"status": "queued"}).encode(),
-		{"Content-Type": "application/json"}, method="PATCH")
+	req = urllib.request.Request(f"{API}/{flow_id}", DashboardYaml.encode({"status": "queued"}),
+		DashboardYaml.HEADERS, method="PATCH")
 	ctx = ssl.create_default_context()
 	ctx.check_hostname = False
 	ctx.verify_mode = ssl.CERT_NONE
@@ -175,7 +176,7 @@ def main() -> None:
 		raise SystemExit("duplicate body names")
 	for (b, _, _), v in zip(out, results):
 		if not a.quiet:
-			print(json.dumps(b) if a.post else json.dumps(b, indent=1))
+			print(ry.dumps_line(b) if a.post else ry.dumps(b))
 		print(v)
 		if a.post:
 			fid = existing_flow(b["name"])

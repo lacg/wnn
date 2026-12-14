@@ -18,7 +18,7 @@ Run: PYTHONPATH=src python tests/controller_ctrl84_flag_off.py   (or python -m p
 
 from __future__ import annotations
 
-import json
+import _dump_protocol as P  # tests/: the child->parent dump line (WNN-12)
 import os
 import re
 import subprocess
@@ -50,7 +50,7 @@ def _dump_in(pythonpath: str, cpu: bool) -> dict:
 	                   capture_output=True, text=True, cwd="/tmp")
 	if r.returncode != 0:
 		raise RuntimeError(f"off @ {pythonpath}: rc={r.returncode}\n{r.stderr[-3000:]}")
-	return json.loads(r.stdout.strip().splitlines()[-1])
+	return P.decode_last_line(r.stdout)
 
 
 def _check_flag_off(cpu: bool) -> None:

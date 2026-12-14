@@ -8,8 +8,10 @@ Names: PUB-neto-full-46M-8b-r{144,145} (past r124/r125 + buffer)
 Per CLAUDE.md Rule 2: ALWAYS create flows via dashboard POST /api/flows.
 """
 
-import requests, urllib3, json, sys, sqlite3
+import requests, urllib3, sys, sqlite3
 from pathlib import Path
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -22,7 +24,7 @@ row = con.execute("SELECT config_json FROM flows WHERE id = 1156").fetchone()
 con.close()
 if not row:
 	print("ERROR: r98 (id=1156) not found"); sys.exit(1)
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(ry.loads(row[0])["params"])
 
 base_params["ids_dataset"] = "ciciot2023_neto_full"
 base_params["ids_split"] = "random_3way"
@@ -48,12 +50,12 @@ for seed in SEEDS:
 		"experiments": experiments,
 	}
 	print(f"Creating flow: {name}...")
-	resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+	resp = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 	if resp.status_code in (200, 201):
-		fid = resp.json().get("id")
+		fid = DashboardYaml.decode(resp.content).get("id")
 		print(f"  ✓ Created flow id={fid}")
 		# Set status to queued so worker picks it up
-		r2 = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=10)
+		r2 = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=10)
 		if r2.status_code == 200:
 			print(f"  ✓ Queued flow {fid}")
 			created_ids.append(fid)

@@ -33,11 +33,10 @@ training, nothing written back — i.e. the MEMORY stage's own fitness call.
 
 Smoke (tiny, safe on a live box):
 	crn_noise_probe.py --ckpt <stage4_memory.yaml.gz> --run-args-file <argv.txt> \\
-	    --limit-genomes 2 --pools 1 --episodes 5 --out /tmp/x.json
+	    --limit-genomes 2 --pools 1 --episodes 5 --out /tmp/x.yaml
 (--pools != 5 marks the output smoke=true; never cite it.)
 """
 import argparse
-import json
 import math
 import os
 import re
@@ -46,6 +45,8 @@ import statistics
 import sys
 import time
 from dataclasses import dataclass
+
+from wnn.io import research_yaml as ry
 
 METRICS = ("stable_rate", "mean_attitude_error_deg", "mean_steady_error_deg",
            "mean_altitude_error_m", "mean_position_error_m", "motor_jerk_mean",
@@ -246,11 +247,7 @@ def _print_report(doc):
 
 
 def _write(doc, path):
-	os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-	tmp = path + ".tmp"
-	with open(tmp, "w") as f:
-		json.dump(doc, f, indent=1)
-	os.replace(tmp, path)
+	ry.dump(doc, path)
 
 
 def _tag(a):
@@ -307,14 +304,14 @@ def _build_parser():
 	ap.add_argument("--limit-genomes", type=int, default=0, help="score only the first N (SMOKE)")
 	ap.add_argument("--flying-stable", type=float, default=0.70)
 	ap.add_argument("--smoke-ok", action="store_true", help="tolerate a frame-A/.out mismatch (smoke only)")
-	ap.add_argument("--out", default=None, help="default experiments/crn_noise_probe/PROBE_<tag>.json")
+	ap.add_argument("--out", default=None, help="default experiments/crn_noise_probe/PROBE_<tag>.yaml")
 	return ap
 
 
 def main():
 	a = _build_parser().parse_args()
 	reg, spec, genomes, meta = _setup(a)
-	a.out = a.out or f"experiments/crn_noise_probe/PROBE_{meta['tag']}.json"
+	a.out = str(ry.yaml_path(a.out or f"experiments/crn_noise_probe/PROBE_{meta['tag']}.yaml"))
 	thresholds = _thresholds(reg, spec)
 	frames = {}
 	for name, seed in meta["frame_seeds"].items():

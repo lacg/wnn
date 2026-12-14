@@ -36,8 +36,8 @@ def _client(responses: list):
 	client._logger = lambda msg: None
 	client.sent = []
 
-	def request(method, path, json_data=None, params=None):
-		client.sent.append((method, path, json_data))
+	def request(method, path, body=None, params=None):
+		client.sent.append((method, path, body))
 		return responses.pop(0)
 
 	client._request = request

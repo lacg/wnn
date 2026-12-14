@@ -15,7 +15,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from pathlib import Path
 import tempfile
-import json
+from wnn.io import research_yaml as ry
 
 SOURCE_REPO = "c01dsnap/CIC-IDS2017"
 TARGET_REPO = "lacg030175/CICIDS2017"
@@ -236,8 +236,7 @@ def main():
 		df_rand3_val.to_parquet(r3w_dir / "validation-00000-of-00001.parquet", index=False)
 
 		# Save feature importance
-		with open(tmpdir / "feature_importance.json", "w") as f:
-			json.dump(importance_data, f, indent=2)
+		ry.dump(importance_data, tmpdir / "feature_importance.yaml")
 
 		# Create README
 		readme = f"""---

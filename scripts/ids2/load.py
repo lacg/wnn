@@ -1,5 +1,6 @@
-import sqlite3,json,re
+import sqlite3, re
 from collections import defaultdict
+from wnn.io import research_yaml as ry
 DB="file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"
 MODES=["train_cal","fixed_05","platt","beta","empirical","empirical_cumulative","val_cal"]
 GT=["best_f1","best_fpr","best_acc","best_ce","best_fitness"]
@@ -23,7 +24,7 @@ def load():
 		if ds=="ciciot" and era=="pre": continue
 		meta[(ds,arm,seed)]=(fid,name,era)
 		p="GS" if ph=="grid_search" else "GA"
-		t=json.loads(tm)
+		t=ry.loads(tm)
 		for md in MODES:
 			v=t.get(md)
 			if isinstance(v,dict) and v.get("f1") is not None:

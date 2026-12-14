@@ -335,9 +335,9 @@ def hold_reference(ec):
 	flies the ZERO reference table (hold: ev = -v, ar = 0) instead. scoring/track.py replaces the reference after
 	this for the tracking read. Without --track (every pre-CTRL-101 run) ec is returned unchanged."""
 	tr = getattr(ec, "track", None)
-	if tr is None or tr.eval_period_s is None:
+	if tr is None or (tr.eval_period_s is None and getattr(tr, "eval_shape", None) is None):
 		return ec
-	return dc.replace(ec, track=dc.replace(tr, eval_period_s=None))
+	return dc.replace(ec, track=dc.replace(tr, eval_period_s=None, eval_shape=None))   # CTRL-146: a shape too
 
 
 def pos_sensor_spec():
@@ -364,8 +364,8 @@ def pos_sensor_tag():
 	spec = pos_sensor_spec()
 	if not spec:
 		return ""
-	import hashlib, json
 	from wnn.control.pos_sensor_config import parse_pos_sensor
-	h = hashlib.sha1(json.dumps(parse_pos_sensor(spec).kwarg()).encode()).hexdigest()[:8]
+	from wnn.io.canonical_key import canonical_sha1
+	h = canonical_sha1(parse_pos_sensor(spec).kwarg())[:8]   # WNN-12/14: canonical YAML key (new hex; old = sha1 of json.dumps)
 	name = spec if "," not in spec else "custom"
 	return f"+pos-{name}-{h}"

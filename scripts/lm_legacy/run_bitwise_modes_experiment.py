@@ -8,15 +8,14 @@ Phase 2: bits_per_neuron sweep for top-3 from Phase 1
 Phase 3: neuron count sweep for top-3 from Phases 1-2
 
 Usage:
-	python run_bitwise_modes_experiment.py [--phase 1|2|3|all] [--output results.json]
+	python run_bitwise_modes_experiment.py [--phase 1|2|3|all] [--output results.yaml]
 """
 
 import argparse
-import json
-import os
 import sys
 import time
-from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 # WikiText-2 data loading (reuse existing infrastructure)
 def load_wikitext2_tokens(tokenizer_name="gpt2"):
@@ -246,8 +245,8 @@ def main():
 	parser = argparse.ArgumentParser(description="Bitwise Memory Modes Experiment")
 	parser.add_argument("--phase", type=str, default="all", choices=["1", "2", "3", "4", "all"],
 						help="Which phase(s) to run")
-	parser.add_argument("--output", type=str, default="experiments/bitwise_modes_results.json",
-						help="Output JSON file")
+	parser.add_argument("--output", type=str, default="experiments/bitwise_modes_results.yaml",
+						help="Output YAML file")
 	parser.add_argument("--context", type=int, default=4, help="Context size")
 	args = parser.parse_args()
 
@@ -272,9 +271,8 @@ def main():
 	if args.phase in ("2", "all"):
 		if "phase1" not in all_results:
 			# Load Phase 1 results
-			if os.path.exists(args.output):
-				with open(args.output) as f:
-					all_results = json.load(f)
+			if ry.exists(args.output):
+				all_results = ry.load(args.output)
 			else:
 				print("ERROR: Phase 1 results not found. Run phase 1 first.")
 				sys.exit(1)
@@ -310,9 +308,8 @@ def main():
 	# Phase 3
 	if args.phase in ("3", "all"):
 		if "phase2" not in all_results:
-			if os.path.exists(args.output):
-				with open(args.output) as f:
-					all_results = json.load(f)
+			if ry.exists(args.output):
+				all_results = ry.load(args.output)
 			else:
 				print("ERROR: Phase 2 results not found. Run phase 2 first.")
 				sys.exit(1)
@@ -329,10 +326,7 @@ def main():
 		all_results["phase4"] = p4
 
 	# Save results
-	output_path = Path(args.output)
-	output_path.parent.mkdir(parents=True, exist_ok=True)
-	with open(output_path, "w") as f:
-		json.dump(all_results, f, indent=2)
+	output_path = ry.dump(all_results, args.output)
 	print(f"\nResults saved to {output_path}")
 
 	# Final summary

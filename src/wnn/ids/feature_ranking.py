@@ -17,8 +17,9 @@ directory, bumps TRAIN_ONLY_VERSION, and so re-keys the test cache
 (test_cache_key `fr=`) instead of silently changing a list in place.
 """
 
-import json
 from pathlib import Path
+
+from wnn.io import research_yaml as ry
 
 FEATURE_RANKINGS = ("legacy", "train_only")
 TRAIN_ONLY_VERSION = "train_only_v1"
@@ -29,7 +30,7 @@ _TOP_N = {"top15": 15, "top20": 20, "top25": 25, "top20_split": 20}
 
 
 def ranking_file(ranking_key: str, split: str) -> Path:
-	return _DIR / f"{ranking_key}_{split}.json"
+	return _DIR / f"{ranking_key}_{split}.yaml"
 
 
 def train_only_features(ranking_key: str, split: str, feature_selection: str) -> list:
@@ -40,12 +41,12 @@ def train_only_features(ranking_key: str, split: str, feature_selection: str) ->
 			f"{sorted(_TOP_N)}; got {feature_selection!r} (it would have no effect)"
 		)
 	path = ranking_file(ranking_key, split)
-	if not path.exists():
+	if not ry.exists(path):
 		raise FileNotFoundError(
 			f"no train-only ranking for {ranking_key} / {split} ({path}); derive it with "
 			f"scripts/derive_top20_train_only.py {ranking_key} {split}"
 		)
-	ranking = [r["feature"] for r in json.loads(path.read_text())["ranking"]]
+	ranking = [r["feature"] for r in ry.load(path)["ranking"]]
 	return ranking[:_TOP_N[feature_selection]]
 
 

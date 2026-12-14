@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
+from wnn.io import research_yaml as ry
 from wnn.ram.experiments.flow_dir_name import flow_dir_name
 from wnn.ram.experiments.graft_settings import GRAFT_PREFIX
 
@@ -75,22 +76,19 @@ class GraftSourceLoader:
 
 	def _checkpoint_path(self, flow_name: str, sequence_order: int) -> Path:
 		exp_dir = self._base / flow_dir_name(flow_name) / f"exp_{int(sequence_order):02d}"
-		files = sorted(exp_dir.glob("*.json.gz"))
+		files = ry.glob(exp_dir, "*.yaml.gz")
 		if not files:
 			raise ValueError(f"graft source: no GA checkpoint in {exp_dir}")
 		return files[0]
 
 	@staticmethod
 	def _read(path: Path) -> tuple:
-		import gzip
-		import json
 		from wnn.ram.experiments.flow import read_experiment_checkpoint
 		from wnn.ram.strategies.phased.worker_abi_guard import WORKER_ABI_KEY
 		result = read_experiment_checkpoint(path, "GA (graft source)")
 		if not result.final_population or not result.population_metrics:
 			raise ValueError(f"graft source checkpoint {path} has no final population with metrics")
-		with gzip.open(path, "rt", encoding="utf-8") as f:
-			abi = json.load(f).get("_metadata", {}).get(WORKER_ABI_KEY)
+		abi = ry.load(path).get("_metadata", {}).get(WORKER_ABI_KEY)
 		return result, abi
 
 	def _paired_hashes(self, source_flow: int, experiment_id: int) -> dict:

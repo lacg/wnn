@@ -30,10 +30,11 @@ _train_base_seeds and the strategy's own operators — never a reimplementation.
 ⚠️ This is a CONTROLLER PROCESS (GPU + CPU). Run it only on an idle box; the chain
 wrapper (scripts/racing_fold_probe_chain.sh) enforces that.
 """
-import argparse, json, math, os, sys, time
+import argparse, math, os, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
+from wnn.io import research_yaml as ry  # noqa: E402
 
 
 def parse_probe_args():
@@ -302,9 +303,7 @@ def main():
 		                           identical=all(x == 0.0 for x in d))
 		log(f"EXACTNESS fold-by-fold vs one K-fold call: max|Δreward| = {max(d):.6f}  identical={result['exactness']['identical']}")
 
-	os.makedirs(os.path.dirname(os.path.abspath(pa.out)), exist_ok=True)
-	with open(pa.out, "w") as fh:
-		json.dump(result, fh, indent=1)
+	ry.dump(result, pa.out)
 	print()
 	print("  cut after  spearman  top-third kept  regret(fitness)  true-best survives  train units")
 	for r in rows:

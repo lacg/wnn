@@ -25,7 +25,7 @@ def map_of(sets_s, sets_t, tag):
 def main():
 	from wnn.ram.strategies.connectivity.graft_candidate import GraftCandidate
 	from wnn.ram.strategies.connectivity.graft_fold_genomes import GraftFoldGenomes
-	log = C.log_jsonl("widepool_cv")
+	log = C.log_records("widepool_cv")
 	fac = C.factory()
 	dataset = C.load_dataset(fac)
 	picks = np.load(f"{C.OUT}/val_margins.npz")

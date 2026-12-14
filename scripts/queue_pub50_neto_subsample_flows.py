@@ -10,8 +10,10 @@ Per CLAUDE.md Rule 2: ALWAYS create flows via dashboard POST /api/flows.
 Each flow is queued (restart→queued) so the worker picks them up sequentially.
 """
 
-import requests, urllib3, json, sys, sqlite3, time
+import requests, urllib3, sys, sqlite3, time
 from pathlib import Path
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
+from wnn.io import research_yaml as ry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -26,7 +28,7 @@ row = con.execute(
 con.close()
 if not row:
 	print("ERROR: PUB50-ciciot-random-r001 not found"); sys.exit(1)
-base_params = dict(json.loads(row[0])["params"])
+base_params = dict(ry.loads(row[0])["params"])
 
 # Override for neto-subsample
 base_params["ids_dataset"] = "ciciot2023_neto_subsample"
@@ -53,11 +55,11 @@ for seed in range(1, N_FLOWS + 1):
 		"config": {"template": "ids-binary-2-phase", "params": params},
 		"experiments": experiments,
 	}
-	resp = requests.post(f"{DASHBOARD}/api/flows", json=body, verify=False, timeout=30)
+	resp = requests.post(f"{DASHBOARD}/api/flows", data=DashboardYaml.encode(body), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 	if resp.status_code in (200, 201):
-		fid = resp.json().get("id")
+		fid = DashboardYaml.decode(resp.content).get("id")
 		# Queue immediately
-		r2 = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", json={}, verify=False, timeout=10)
+		r2 = requests.post(f"{DASHBOARD}/api/flows/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=10)
 		if r2.status_code == 200:
 			created_ids.append(fid)
 			if seed % 10 == 0 or seed == 1 or seed == N_FLOWS:

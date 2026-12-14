@@ -61,7 +61,7 @@ def test_flat_binary_matches_the_worker(captured):
 	common = dict(classification="binary", empty_value=0.0, memory_mode=2, seed=20419, run_seed=20419,
 		coverage_aware=False, write_rule="lattice", vote_share=None, two_cluster_fitness_f1="macro", offspring_folds="all", num_negatives=None, neuron_sample_rate=1.0, balance_classes=True,
 		single_cluster=True, undersample_majority=False, flip_labels=False, class_weight_multiplier=1.0,
-		calib_sample=0, fold_rotation=False, neuron_cache=False, neuron_cache_gb=4.0)
+		calib_sample=0, fold_rotation=False, neuron_cache=False, neuron_cache_gb=4.0, reward_refine=None)
 	assert optimizer.args == {**common, "dataset": optimizer.args["dataset"], "num_parts": 5, "k_folds": 5,
 		"kfold_per_gen": 5, "reuse_cache": None}
 	assert test.args == {**common, "dataset": optimizer.args["dataset"], "num_parts": 1, "k_folds": 1,

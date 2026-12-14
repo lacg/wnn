@@ -20,7 +20,7 @@ pub(crate) async fn create_gating_run(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Experiment not found"})),
+				Yaml(crate::yaml!({"error": "Experiment not found"})),
 			)
 				.into_response();
 		}
@@ -28,7 +28,7 @@ pub(crate) async fn create_gating_run(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -39,7 +39,7 @@ pub(crate) async fn create_gating_run(
 	{
 		return (
 			StatusCode::BAD_REQUEST,
-			Json(serde_json::json!({"error": "Experiment must be completed to run gating analysis"})),
+			Yaml(crate::yaml!({"error": "Experiment must be completed to run gating analysis"})),
 		)
 			.into_response();
 	}
@@ -53,7 +53,7 @@ pub(crate) async fn create_gating_run(
 			{
 				return (
 					StatusCode::CONFLICT,
-					Json(serde_json::json!({
+					Yaml(crate::yaml!({
 							"error": "Gating analysis already in progress",
 							"gating_run_id": run.id
 					})),
@@ -75,11 +75,11 @@ pub(crate) async fn create_gating_run(
 				{
 					// Broadcast gating run created
 					let _ = state.ws_tx.send(WsMessage::GatingRunCreated(run.clone()));
-					(StatusCode::CREATED, Json(run)).into_response()
+					(StatusCode::CREATED, Yaml(run)).into_response()
 				}
 				_ => (
 					StatusCode::CREATED,
-					Json(serde_json::json!({
+					Yaml(crate::yaml!({
 							"id": id,
 							"experiment_id": experiment_id,
 							"status": "pending"
@@ -90,7 +90,7 @@ pub(crate) async fn create_gating_run(
 		}
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -104,10 +104,10 @@ pub(crate) async fn list_gating_runs(
 {
 	match crate::db::queries::list_gating_runs(&state.db, experiment_id).await
 	{
-		Ok(runs) => (StatusCode::OK, Json(runs)).into_response(),
+		Ok(runs) => (StatusCode::OK, Yaml(runs)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -128,20 +128,20 @@ pub(crate) async fn get_gating_run(
 			{
 				return (
 					StatusCode::NOT_FOUND,
-					Json(serde_json::json!({"error": "Gating run not found for this experiment"})),
+					Yaml(crate::yaml!({"error": "Gating run not found for this experiment"})),
 				)
 					.into_response();
 			}
-			(StatusCode::OK, Json(run)).into_response()
+			(StatusCode::OK, Yaml(run)).into_response()
 		}
 		Ok(None) => (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Gating run not found"})),
+			Yaml(crate::yaml!({"error": "Gating run not found"})),
 		)
 			.into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -161,7 +161,7 @@ pub struct UpdateGatingRunRequest
 pub(crate) async fn update_gating_run(
 	State(state): State<Arc<AppState>>,
 	Path((experiment_id, gating_id)): Path<(i64, i64)>,
-	Json(req): Json<UpdateGatingRunRequest>,
+	Yaml(req): Yaml<UpdateGatingRunRequest>,
 ) -> impl IntoResponse
 {
 	// First verify the gating run exists and belongs to this experiment
@@ -172,7 +172,7 @@ pub(crate) async fn update_gating_run(
 		{
 			return (
 				StatusCode::NOT_FOUND,
-				Json(serde_json::json!({"error": "Gating run not found"})),
+				Yaml(crate::yaml!({"error": "Gating run not found"})),
 			)
 				.into_response();
 		}
@@ -180,7 +180,7 @@ pub(crate) async fn update_gating_run(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -190,7 +190,7 @@ pub(crate) async fn update_gating_run(
 	{
 		return (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "Gating run not found for this experiment"})),
+			Yaml(crate::yaml!({"error": "Gating run not found for this experiment"})),
 		)
 			.into_response();
 	}
@@ -213,13 +213,13 @@ pub(crate) async fn update_gating_run(
 				let _ = state
 					.ws_tx
 					.send(WsMessage::GatingRunUpdated(updated_run.clone()));
-				return (StatusCode::OK, Json(updated_run)).into_response();
+				return (StatusCode::OK, Yaml(updated_run)).into_response();
 			}
 			Ok(None) =>
 			{
 				return (
 					StatusCode::NOT_FOUND,
-					Json(serde_json::json!({"error": "Gating run not found"})),
+					Yaml(crate::yaml!({"error": "Gating run not found"})),
 				)
 					.into_response();
 			}
@@ -227,7 +227,7 @@ pub(crate) async fn update_gating_run(
 			{
 				return (
 					StatusCode::INTERNAL_SERVER_ERROR,
-					Json(serde_json::json!({"error": e.to_string()})),
+					Yaml(crate::yaml!({"error": e.to_string()})),
 				)
 					.into_response();
 			}
@@ -244,13 +244,13 @@ pub(crate) async fn update_gating_run(
 				let _ = state
 					.ws_tx
 					.send(WsMessage::GatingRunUpdated(updated_run.clone()));
-				return (StatusCode::OK, Json(updated_run)).into_response();
+				return (StatusCode::OK, Yaml(updated_run)).into_response();
 			}
 			Ok(None) =>
 			{
 				return (
 					StatusCode::NOT_FOUND,
-					Json(serde_json::json!({"error": "Gating run not found"})),
+					Yaml(crate::yaml!({"error": "Gating run not found"})),
 				)
 					.into_response();
 			}
@@ -258,7 +258,7 @@ pub(crate) async fn update_gating_run(
 			{
 				return (
 					StatusCode::INTERNAL_SERVER_ERROR,
-					Json(serde_json::json!({"error": e.to_string()})),
+					Yaml(crate::yaml!({"error": e.to_string()})),
 				)
 					.into_response();
 			}
@@ -266,7 +266,7 @@ pub(crate) async fn update_gating_run(
 	}
 
 	// Nothing to update
-	(StatusCode::OK, Json(run)).into_response()
+	(StatusCode::OK, Yaml(run)).into_response()
 }
 
 /// List all pending gating runs (for worker polling)
@@ -276,10 +276,10 @@ pub(crate) async fn list_pending_gating_runs(
 {
 	match crate::db::queries::get_pending_gating_runs(&state.db).await
 	{
-		Ok(runs) => (StatusCode::OK, Json(runs)).into_response(),
+		Ok(runs) => (StatusCode::OK, Yaml(runs)).into_response(),
 		Err(e) => (
 			StatusCode::INTERNAL_SERVER_ERROR,
-			Json(serde_json::json!({"error": e.to_string()})),
+			Yaml(crate::yaml!({"error": e.to_string()})),
 		)
 			.into_response(),
 	}
@@ -299,7 +299,7 @@ pub(crate) async fn run_flow_gating(
 		{
 			return (
 				StatusCode::INTERNAL_SERVER_ERROR,
-				Json(serde_json::json!({"error": e.to_string()})),
+				Yaml(crate::yaml!({"error": e.to_string()})),
 			)
 				.into_response();
 		}
@@ -309,7 +309,7 @@ pub(crate) async fn run_flow_gating(
 	{
 		return (
 			StatusCode::NOT_FOUND,
-			Json(serde_json::json!({"error": "No experiments found for this flow"})),
+			Yaml(crate::yaml!({"error": "No experiments found for this flow"})),
 		)
 			.into_response();
 	}
@@ -324,7 +324,7 @@ pub(crate) async fn run_flow_gating(
 		// Skip non-completed experiments
 		if exp.status != ExperimentStatus::Completed
 		{
-			skipped.push(serde_json::json!({
+			skipped.push(crate::yaml!({
 					"experiment_id": exp.id,
 					"reason": "not_completed"
 			}));
@@ -339,7 +339,7 @@ pub(crate) async fn run_flow_gating(
 				.any(|r| r.status == GatingStatus::Pending || r.status == GatingStatus::Running);
 			if has_active
 			{
-				skipped.push(serde_json::json!({
+				skipped.push(crate::yaml!({
 						"experiment_id": exp.id,
 						"reason": "gating_in_progress"
 				}));
@@ -357,12 +357,12 @@ pub(crate) async fn run_flow_gating(
 				{
 					let _ = state.ws_tx.send(WsMessage::GatingRunCreated(run));
 				}
-				queued.push(serde_json::json!({
+				queued.push(crate::yaml!({
 						"experiment_id": exp.id,
 						"gating_run_id": id
 				}));
 			}
-			Err(e) => errors.push(serde_json::json!({
+			Err(e) => errors.push(crate::yaml!({
 					"experiment_id": exp.id,
 					"error": e.to_string()
 			})),
@@ -371,7 +371,7 @@ pub(crate) async fn run_flow_gating(
 
 	(
 		StatusCode::OK,
-		Json(serde_json::json!({
+		Yaml(crate::yaml!({
 				"flow_id": flow_id,
 				"queued": queued,
 				"skipped": skipped,

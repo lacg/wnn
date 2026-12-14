@@ -1,3 +1,4 @@
+import { parseYaml } from '$lib/yamlApi'
 import { writable, derived, get } from 'svelte/store'
 import type {
 	Experiment, Phase, Iteration, WsMessage, HealthCheck, Flow, Checkpoint, DashboardSnapshot
@@ -259,7 +260,7 @@ class DashboardWebSocket
 		{
 			try
 			{
-				const msg: WsMessage = JSON.parse(event.data)
+				const msg: WsMessage = parseYaml(event.data)
 				handleWsMessage(msg)
 			}
 			catch (e)

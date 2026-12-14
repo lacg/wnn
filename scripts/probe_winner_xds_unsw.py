@@ -16,13 +16,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sqlite3
 import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = Path("/Users/lacg/wnn/db/wnn.db")
 PREFIX = "XDS-unsw-temporal-"
@@ -66,7 +66,7 @@ def load_probe_rows():
 		weight = m.group(2)            # 'a' or 'b'
 		seed = int(m.group(3))
 		try:
-			tm = json.loads(r["threshold_metadata"] or "{}")
+			tm = ry.loads(r["threshold_metadata"] or "{}")
 		except Exception:
 			continue
 		if r["genome_type"] not in GENOMES:

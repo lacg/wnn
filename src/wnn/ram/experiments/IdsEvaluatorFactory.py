@@ -32,6 +32,7 @@ class IdsEvaluatorFactory:
 			raise NotImplementedError("ids_neuron_cache=true is plumbed for flat classification only (not hierarchical)")
 		evaluators = self._hierarchical(dataset, s) if s.classification == "hierarchical" else self.flat(dataset, s)
 		self._attach_receptive_fields(self.receptive_fields(dataset, s), evaluators)
+		self._attach_connectivity_prior(self.connectivity_prior(dataset, s), evaluators)
 		self._attach_focused_graft(dataset, s, evaluators)
 		return evaluators
 
@@ -86,6 +87,37 @@ class IdsEvaluatorFactory:
 			return
 		for evaluator in evaluators:
 			evaluator.set_receptive_fields(rf)
+
+	# ------------------------------------------------------------------ connectivity prior
+
+	def connectivity_prior(self, dataset, s: IdsEvaluatorSettings):
+		"""ids_connectivity_prior (ABI 35, IDS-97) -> the flow's ConnectivityPrior over the
+		dataset's encoded bits (train-only RF importance, seeded by the flow seed, cached
+		on disk); "off" -> None (nothing fitted, no RNG draw)."""
+		if s.connectivity_prior == "off":
+			return None
+		if s.streaming:
+			raise NotImplementedError("ids_connectivity_prior needs the in-memory TRAIN matrix (the RF fit); "
+				"ids_streaming=True is not plumbed (IDS-97: raise before flying a streaming prior arm)")
+		from wnn.ids.connectivity_prior_fit import fit_train_importance, prior_weights
+		from wnn.ram.strategies.connectivity.connectivity_prior import ConnectivityPrior
+		fit = fit_train_importance(dataset, s.seed, self._log)
+		source = f"{'cache' if fit.cache_hit else 'fit'}:{fit.cache_file.name}"
+		prior = ConnectivityPrior(mode=s.connectivity_prior, weights=tuple(prior_weights(fit.importance,
+			s.connectivity_prior, s.seed).tolist()), seed=s.seed, n_train_rows=fit.n_train_rows, source=source)
+		self._log(prior.provenance())
+		if s.receptive_fields != "off":
+			self._log("  [PRIOR] note: with ids_receptive_fields='family' the family projection re-draws its "
+				"out-of-family repairs UNIFORMLY inside the family (the prior shapes the first draw only)")
+		return prior
+
+	@staticmethod
+	def _attach_connectivity_prior(prior, evaluators: tuple) -> None:
+		"""Every evaluator carries it (the optimizers drive the search; the others only score)."""
+		if prior is None:
+			return
+		for evaluator in evaluators:
+			evaluator.set_connectivity_prior(prior)
 
 	# ------------------------------------------------------------------ dataset
 
@@ -178,6 +210,9 @@ class IdsEvaluatorFactory:
 		if s.fold_rotation:
 			self._log("  ids_fold_rotation=true: the K-fold partition of the TRAIN rows is re-drawn every GA "
 				"generation (generation 0 = the fixed folds); carried elites + incumbent are re-scored on it")
+		if s.reward_refine is not None:
+			self._log(f"  ids_cell_trainer=reward_refine {s.reward_refine.key()}: every genome's supervised memory is "
+				"refined by the reward-write rule on its own train rows (K-fold: the 4 train folds)")
 		if s.neuron_cache:
 			self._log(f"  ids_neuron_cache=true (cap {s.neuron_cache_gb:g} GB): the K-fold fitness trains only "
 				"uncached neurons and scores genomes from cached held-out bits (bit-identical results)")
@@ -218,6 +253,7 @@ class IdsEvaluatorFactory:
 			class_weight_multiplier=s.class_weight_multiplier, reuse_cache=reuse_cache,
 			calib_sample=calib_sample, fold_rotation=fold_rotation,
 			neuron_cache=neuron_cache, neuron_cache_gb=s.neuron_cache_gb,
+			reward_refine=s.reward_refine,
 		)
 
 	def _set_fitness_weights(self, s: IdsEvaluatorSettings, *evaluators) -> None:

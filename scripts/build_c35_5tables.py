@@ -7,13 +7,13 @@ Matches the format of PUB50-ciciot-random in docs/ids_results.md:
   - Each table: Grid Search vs GA Neurons side-by-side, 7 threshold modes
 """
 
-import json
 import sqlite3
 import statistics
 import sys
 from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
+from wnn.io import research_yaml as ry
 
 DB = Path("/Users/lacg/wnn/db/wnn.db")
 # CLI args: --250n100b for new architecture, --fixed for u32-fix cohort,
@@ -98,7 +98,7 @@ def main():
 	for r in cur:
 		phase = "GS" if r["phase_type"] == "grid_search" else "GA"
 		gt = r["genome_type"]
-		tm = json.loads(r["threshold_metadata"])
+		tm = ry.loads(r["threshold_metadata"])
 		for mode in MODES:
 			md = tm.get(mode, {})
 			if isinstance(md, dict) and md.get("f1") is not None:
@@ -134,7 +134,7 @@ def main():
 		arch[phase][gt]["n"].append(r["total_neurons"])
 		# Compute bits = avg bits_per_neuron from tiers_json
 		try:
-			tiers = json.loads(r["tiers_json"])
+			tiers = ry.loads(r["tiers_json"])
 			bpn = tiers.get("bits_per_neuron", [])
 			if bpn:
 				arch[phase][gt]["b"].append(statistics.mean(bpn))

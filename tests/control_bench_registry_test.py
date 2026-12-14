@@ -7,7 +7,6 @@
   5. init refuses to overwrite an existing registry.
 Run: python tests/control_bench_registry_test.py   (or pytest)
 """
-import json
 import multiprocessing as mp
 import os
 import shutil
@@ -17,22 +16,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-SEED = ROOT / "experiments" / "controller" / "registry_seed.jsonl"
-EXPECT = ROOT / "tests" / "fixtures" / "registry_old_cells_expect.json"
+SEED = ROOT / "experiments" / "controller" / "registry_seed.yaml"
+EXPECT = ROOT / "tests" / "fixtures" / "registry_old_cells_expect.yaml"
 
+from wnn.io import research_yaml as ry  # noqa: E402
 from wnn.control_bench.registry.run_registry import RunRegistry, init  # noqa: E402
 
 
 def _copy_seed(td) -> Path:
-	p = Path(td) / "runs.jsonl"
-	shutil.copyfile(SEED, p)
+	seed = ry.find(SEED)   # the tracked seed (its legacy .jsonl name until converted)
+	p = Path(td) / f"runs{seed.suffix}"
+	shutil.copyfile(seed, p)
 	return p
 
 
 def test_seed_reproduces_old_cells():
 	os.environ["WNN_CTRL_REGISTRY"] = str(SEED)
 	from wnn.control_bench.registry import controller_ids as ids
-	e = json.loads(EXPECT.read_text())
+	e = ry.load(EXPECT)
 	assert list(ids.all_controllers()) == e["all"]
 	bad = {k: ids.wnn_tag(k) for k, t in e["tags"].items() if ids.wnn_tag(k) != t}
 	assert not bad, list(bad.items())[:3]
@@ -84,9 +85,9 @@ def test_concurrent_appends():
 
 def test_init_refuses_overwrite():
 	with tempfile.TemporaryDirectory() as td:
-		p = Path(td) / "reg" / "runs.jsonl"
+		p = Path(td) / "reg" / "runs.yaml"
 		init(p, SEED)
-		assert len(RunRegistry(p).records()) == len(SEED.read_text().splitlines())
+		assert len(RunRegistry(p).records()) == len(list(ry.load_records(SEED)))
 		try:
 			init(p, SEED)
 		except SystemExit:

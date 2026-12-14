@@ -32,6 +32,8 @@ import secrets
 import sys
 import urllib3
 import requests
+from wnn.io import research_yaml as ry
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -192,14 +194,14 @@ def cohort_flows(ds_key: str, width: int, weight_key: str, n: int,
 def post(flow: dict, execute: bool) -> None:
 	if not execute:
 		return
-	r = requests.post(API, json=flow, verify=False, timeout=30)
+	r = requests.post(API, data=DashboardYaml.encode(flow), headers=DashboardYaml.HEADERS, verify=False, timeout=30)
 	r.raise_for_status()
-	fid = r.json().get("id")
+	fid = DashboardYaml.decode(r.content).get("id")
 	# The /api/flows endpoint creates new flows in `pending` status (held back from
 	# the worker). Flip to `queued` via /restart so the worker can actually pick
 	# them up. Without this, queued flows look "queued" in the script output but
 	# the worker starves.
-	rr = requests.post(f"{API}/{fid}/restart", json={}, verify=False, timeout=15)
+	rr = requests.post(f"{API}/{fid}/restart", data=DashboardYaml.encode({}), headers=DashboardYaml.HEADERS, verify=False, timeout=15)
 	rr.raise_for_status()
 	print(f"    queued flow {fid}: {flow['name']}")
 
@@ -254,7 +256,7 @@ def main():
 			post(f, args.execute)
 	if not args.execute:
 		print(f"\n  DRY-RUN — nothing queued. Re-run with --execute to POST. Sample body:")
-		print("  " + json.dumps(flows[0]["config"]["params"], indent=2).replace("\n", "\n  "))
+		print("  " + ry.dumps(flows[0]["config"]["params"]).rstrip("\n").replace("\n", "\n  "))
 
 
 if __name__ == "__main__":

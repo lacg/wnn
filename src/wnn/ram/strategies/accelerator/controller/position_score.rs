@@ -66,7 +66,7 @@ use crate::position_loop::PositionLoop;
 	// symmetric) and armed-idle floor (0 ⇒ none). Real-life plant (translation) only.
 	motor_lag_down_s = 0.0, pwm_min = 0.0,
 	// CTRL-101 (ABI 78): the reference the teacher tracks (the scorers' `track` kwarg; the
-	// teacher reads the truth, its feed-forward drag = rotor_drag) + the opt-in 7-float
+	// teacher reads the truth, its feed-forward drag = rotor_drag) + the opt-in TRACK_SINK-float
 	// per-episode tracking sink. None ⇒ the hold bar, ABI 76.
 	track = None, track_out = None,
 	// CTRL-117 (ABI 85): "led" (default, ABI 84) | "now" — the G5 TRACKING attitude-error reference's
@@ -309,7 +309,7 @@ pub fn score_position_teacher(
 		let mut done = 0usize;
 		let mut last_applied = [0.5f64; 4];
 		let mut diverged = false;
-		let mut trk = track.as_ref().map(|t| (crate::ref_table::TrackEpisode::default(), t.w0, t.crash_m));
+		let mut trk = track.as_ref().map(|t| (t.record(ep), t.w0, t.crash_m));
 		for t in 0..steps
 		{
 			if sim.is_unstable()

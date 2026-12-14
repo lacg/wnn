@@ -1,6 +1,6 @@
 # CTRL-145: T/W-tail thrust failures — hybrid FSN T bank + T/W-tail training oversample, on TRPL2H5OTB10 — preregistration (draft 10/12/2026)
 
-**Status: DRAFT (not frozen).** Luiz 10/12/2026 ~20:10 EST: "draft the story and start lever 2"; ~22:05 EST arms 2a + 2b
+**Status: FROZEN (11/12/2026 ~10:00 EST, on Luiz's 10/12 ~22:05 EST agreement of arms 2a + 2b and their flags, and his standing rule "don't leave idle if we have something to run"; arm 1 dropped).** Was DRAFT: Luiz 10/12/2026 ~20:10 EST: "draft the story and start lever 2"; ~22:05 EST arms 2a + 2b
 agreed (flags below). Arm 1 is DROPPED (11/12 ~06:10 EST): the response sweep (10/12 21:08) argued against the narrow-T-bank hybrid
 (FSM12's T bank carries its climb), and FSM12's T=3.5 'win' did not replicate at n=3 (s1 46 / s2 20 / s3 529 track-fails vs
 base 240 / 44 / 104; μ 5.67 % vs 3.70 %), so there is no T=3.5 mechanism to transplant; the bank-splice probe is not run. Luiz freezes before launch.

@@ -1,9 +1,10 @@
-import pickle, sys, collections, json, re, sqlite3, statistics as st
+import pickle, sys, collections, re, sqlite3, statistics as st
+from wnn.io import research_yaml as ry
 con = sqlite3.connect("file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro", uri=True)
 def shape(gh, eid):
 	r = con.execute("SELECT tiers_json, total_neurons FROM genomes WHERE experiment_id=? AND (genome_hash=? OR config_hash=?) LIMIT 1", (eid, gh, gh)).fetchone()
 	if not r: return "n/a"
-	try: t = json.loads(r[0])
+	try: t = ry.loads(r[0])
 	except Exception: return f"{r[1]}n ?b"
 	if isinstance(t, dict):
 		b = t.get("bits_per_neuron") or []
