@@ -246,11 +246,11 @@ impl ExperimentType
 	/// The max_iterations a searched type takes from the flow / experiment params when the experiment names none
 	pub fn default_max_iterations(
 		&self,
-		flow_params: &HashMap<String, serde_json::Value>,
-		exp_params: &HashMap<String, serde_json::Value>,
+		flow_params: &HashMap<String, crate::yaml::Value>,
+		exp_params: &HashMap<String, crate::yaml::Value>,
 	) -> Option<i32>
 	{
-		let get = |m: &HashMap<String, serde_json::Value>, k: &str| m.get(k).and_then(|v| v.as_i64()).map(|v| v as i32);
+		let get = |m: &HashMap<String, crate::yaml::Value>, k: &str| m.get(k).and_then(|v| v.as_i64()).map(|v| v as i32);
 		match self
 		{
 			ExperimentType::Ga => get(flow_params, "ga_generations"),
@@ -722,7 +722,7 @@ pub struct FlowReport
 	pub flow_id: Option<i64>,
 	pub experiment_id: Option<i64>,
 	pub kind: String,
-	pub json: serde_json::Value,
+	pub json: crate::yaml::Value,
 	pub created_at: DateTime<Utc>,
 }
 
@@ -731,7 +731,7 @@ pub struct FlowReport
 pub struct ReportSpec
 {
 	pub kind: String,
-	pub json: serde_json::Value,
+	pub json: crate::yaml::Value,
 }
 
 /// One generation of an imported controller run (parsed from the run's .out gen lines)
@@ -765,8 +765,8 @@ pub struct ImportExperiment
 	pub ended_at: Option<String>,
 	pub status_message: Option<String>,
 	#[serde(default)]
-	pub params: HashMap<String, serde_json::Value>,
-	pub extra_metrics: Option<serde_json::Value>,
+	pub params: HashMap<String, crate::yaml::Value>,
+	pub extra_metrics: Option<crate::yaml::Value>,
 	pub best_accuracy: Option<f64>,
 	#[serde(default)]
 	pub iterations: Vec<ImportIteration>,

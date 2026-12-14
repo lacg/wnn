@@ -633,7 +633,7 @@ export interface ControllerRunMetrics
 	end_note?: string | null
 }
 
-/** A stored report document (flow_reports row). `json` may arrive parsed or as a string. */
+/** A stored report document (flow_reports row; YAML, WNN-13). `json` may arrive parsed or as a YAML string. */
 export interface FlowReport
 {
 	id: number

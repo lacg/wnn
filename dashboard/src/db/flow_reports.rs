@@ -1,5 +1,7 @@
 //! CTRL-124: stored report documents (flow_reports) — the standard controller tables, the runs.log feed, per-run stage
 //! tables and the catalog, computed by the ONE Python implementation; the dashboard stores and serves them.
+//! The `json` column keeps its historical name (like every `_json` column, WNN-13); its content is YAML text
+//! (crate::yaml::to_text), and a legacy JSON row still parses (JSON is a YAML subset).
 
 use super::queries::*;
 use super::*;
@@ -28,7 +30,7 @@ fn row_to_report(row: &sqlx::sqlite::SqliteRow) -> Result<FlowReport>
 		flow_id: row.get("flow_id"),
 		experiment_id: row.get("experiment_id"),
 		kind: row.get("kind"),
-		json: serde_json::from_str(&json)?,
+		json: crate::yaml::from_text(&json)?,
 		created_at: parse_datetime(row.get("created_at"))?,
 	})
 }
@@ -42,7 +44,7 @@ pub async fn upsert_flow_report(
 	report: &ReportSpec,
 ) -> Result<(i64, bool)>
 {
-	let json = serde_json::to_string(&report.json)?;
+	let json = crate::yaml::to_text(&report.json)?;
 	let existing: Option<(i64, String)> = sqlx::query_as(
 		"SELECT id, json FROM flow_reports WHERE flow_id IS ? AND experiment_id IS ? AND kind = ? ORDER BY id DESC LIMIT 1",
 	)

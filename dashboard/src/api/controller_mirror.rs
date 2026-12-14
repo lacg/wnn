@@ -1,5 +1,6 @@
 //! CTRL-124: stored report documents (GET/POST /api/flows/:id/reports, GET/POST /api/reports for the global ones,
 //! e.g. the controller catalog) and the controller history import (POST /api/flows/import).
+//! YAML in and out like every other route (WNN-13): `Yaml<T>` bodies; the stored documents are YAML text.
 
 use super::*;
 
@@ -15,17 +16,17 @@ pub struct PostReportRequest
 {
 	pub experiment_id: Option<i64>,
 	pub kind: String,
-	pub json: serde_json::Value,
+	pub json: crate::yaml::Value,
 }
 
 fn server_error(e: anyhow::Error) -> axum::response::Response
 {
-	(StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error": e.to_string()}))).into_response()
+	(StatusCode::INTERNAL_SERVER_ERROR, Yaml(crate::yaml!({"error": e.to_string()}))).into_response()
 }
 
 fn bad_request(msg: String) -> axum::response::Response
 {
-	(StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": msg}))).into_response()
+	(StatusCode::BAD_REQUEST, Yaml(crate::yaml!({"error": msg}))).into_response()
 }
 
 pub(crate) async fn list_flow_reports(
@@ -36,7 +37,7 @@ pub(crate) async fn list_flow_reports(
 {
 	match crate::db::queries::list_flow_reports(&state.db, Some(flow_id), query.kind.as_deref()).await
 	{
-		Ok(reports) => (StatusCode::OK, Json(reports)).into_response(),
+		Ok(reports) => (StatusCode::OK, Yaml(reports)).into_response(),
 		Err(e) => server_error(e),
 	}
 }
@@ -48,7 +49,7 @@ pub(crate) async fn list_global_reports(
 {
 	match crate::db::queries::list_flow_reports(&state.db, None, query.kind.as_deref()).await
 	{
-		Ok(reports) => (StatusCode::OK, Json(reports)).into_response(),
+		Ok(reports) => (StatusCode::OK, Yaml(reports)).into_response(),
 		Err(e) => server_error(e),
 	}
 }
@@ -56,20 +57,20 @@ pub(crate) async fn list_global_reports(
 pub(crate) async fn post_flow_report(
 	State(state): State<Arc<AppState>>,
 	Path(flow_id): Path<i64>,
-	Json(req): Json<PostReportRequest>,
+	Yaml(req): Yaml<PostReportRequest>,
 ) -> impl IntoResponse
 {
 	match crate::db::queries::get_flow(&state.db, flow_id).await
 	{
 		Ok(Some(_)) => store_report(&state, Some(flow_id), req).await,
-		Ok(None) => (StatusCode::NOT_FOUND, Json(serde_json::json!({"error": "Flow not found"}))).into_response(),
+		Ok(None) => (StatusCode::NOT_FOUND, Yaml(crate::yaml!({"error": "Flow not found"}))).into_response(),
 		Err(e) => server_error(e),
 	}
 }
 
 pub(crate) async fn post_global_report(
 	State(state): State<Arc<AppState>>,
-	Json(req): Json<PostReportRequest>,
+	Yaml(req): Yaml<PostReportRequest>,
 ) -> impl IntoResponse
 {
 	if req.experiment_id.is_some()
@@ -95,7 +96,7 @@ async fn store_report(state: &AppState, flow_id: Option<i64>, req: PostReportReq
 	.await;
 	match stored
 	{
-		Ok(Some(report)) => (StatusCode::OK, Json(report)).into_response(),
+		Ok(Some(report)) => (StatusCode::OK, Yaml(report)).into_response(),
 		Ok(None) => server_error(anyhow::anyhow!("report vanished after upsert")),
 		Err(e) => server_error(e),
 	}
@@ -103,12 +104,12 @@ async fn store_report(state: &AppState, flow_id: Option<i64>, req: PostReportReq
 
 pub(crate) async fn import_flow(
 	State(state): State<Arc<AppState>>,
-	Json(req): Json<ImportFlowRequest>,
+	Yaml(req): Yaml<ImportFlowRequest>,
 ) -> impl IntoResponse
 {
 	match crate::db::queries::import_flow(&state.db, &req).await
 	{
-		Ok(outcome) => (StatusCode::OK, Json(outcome)).into_response(),
+		Ok(outcome) => (StatusCode::OK, Yaml(outcome)).into_response(),
 		Err(e) if e.to_string().starts_with("import:") => bad_request(e.to_string()),
 		Err(e) => server_error(e),
 	}
@@ -125,7 +126,7 @@ pub(crate) fn refuse_imported() -> axum::response::Response
 {
 	(
 		StatusCode::CONFLICT,
-		Json(serde_json::json!({"error": "imported controller flow (read-only mirror): it can never be queued, restarted or resumed"})),
+		Yaml(crate::yaml!({"error": "imported controller flow (read-only mirror): it can never be queued, restarted or resumed"})),
 	)
 		.into_response()
 }

@@ -13,7 +13,7 @@ from wnn.control_bench.dashboard import out_tail
 from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.allin_read import build_allin
-from wnn.control_bench.tables.json_renderer import render_json
+from wnn.control_bench.tables.yaml_renderer import report_doc
 from wnn.control_bench.tables.table_options import TableOptions
 from wnn.control_bench.tables.track_read import build_track
 
@@ -109,9 +109,9 @@ def table_reports(h: TagHistory, arms: list, parent: str, paths: BenchPaths) -> 
 		labels.append((parent + " (parent)", arm_pattern(parent)))
 	o = TableOptions(log=str(paths.runs_log), experiment="all-in", pos_sensor="mocap" if mocap else "",
 		arm=tuple("%s=%s" % x for x in labels), seeds=",".join(map(str, seeds)))
-	out = [{"kind": "allin", "json": render_json(build_allin(o))}]
+	out = [{"kind": "allin", "json": report_doc(build_allin(o))}]
 	if mocap:
-		out.append({"kind": "track", "json": render_json(build_track(TableOptions(log=str(paths.runs_log), experiment="track",
+		out.append({"kind": "track", "json": report_doc(build_track(TableOptions(log=str(paths.runs_log), experiment="track",
 			pos_sensor="mocap")))})
 	return out
 

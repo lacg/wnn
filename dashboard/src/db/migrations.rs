@@ -283,7 +283,7 @@ pub(crate) async fn run_migrations(pool: &DbPool) -> Result<()>
 }
 
 /// CTRL-124 (controller experiments in the dashboard, P1): the controller GA stage of each iteration, and
-/// flow_reports — stored JSON documents (standard tables, runs.log feed, per-run stage tables, the catalog) computed by
+/// flow_reports — stored YAML documents (WNN-13; the column keeps the name `json`) (standard tables, runs.log feed, per-run stage tables, the catalog) computed by
 /// the ONE Python implementation (wnn.control_bench.tables); flow_id / experiment_id NULL = a global report (catalog).
 /// Additive only: an older binary ignores both.
 async fn controller_migrations(pool: &DbPool) -> Result<()>

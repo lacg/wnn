@@ -1186,16 +1186,16 @@ class DashboardClient:
 	def import_controller_flow(self, payload: dict) -> dict:
 		"""POST /api/flows/import: one log tag as a terminal flow + run rows + iterations + reports (idempotent on
 		config.params.import_key). Returns {flow_id, created, experiments, iterations, reports, changed_rows}."""
-		return self._request("POST", "/api/flows/import", json_data=payload)
+		return self._request("POST", "/api/flows/import", body=payload)
 
 	def post_flow_report(self, flow_id: int, kind: str, doc: dict, experiment_id: Optional[int] = None) -> dict:
 		"""Store a report document of a flow (experiment_id = a per-run report); an identical document is a no-op."""
 		body = {"kind": kind, "json": doc, "experiment_id": experiment_id}
-		return self._request("POST", f"/api/flows/{flow_id}/reports", json_data=body)
+		return self._request("POST", f"/api/flows/{flow_id}/reports", body=body)
 
 	def post_report(self, kind: str, doc: dict) -> dict:
 		"""Store a global report document (flow_id NULL), e.g. the controller catalog."""
-		return self._request("POST", "/api/reports", json_data={"kind": kind, "json": doc})
+		return self._request("POST", "/api/reports", body={"kind": kind, "json": doc})
 
 	def list_flow_reports(self, flow_id: int, kind: Optional[str] = None) -> list[dict]:
 		params = {"kind": kind} if kind else None

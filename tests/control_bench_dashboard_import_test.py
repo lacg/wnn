@@ -10,11 +10,9 @@ from Q94 on is attributed to exactly one run row, and a re-import changes nothin
      decide the flow; a synthetic runs.log pins both rules and the stored-terminal / log_status split.
 Run: python tests/control_bench_dashboard_import_test.py   (or pytest)
 """
-import json
 import os
 import sys
 import tempfile
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +23,7 @@ from wnn.control_bench.dashboard.run_history import parse_history  # noqa: E402
 from wnn.control_bench.paths import BenchPaths  # noqa: E402
 from wnn.control_bench.registry.run_log import logged_end  # noqa: E402
 from wnn.control_bench.tables.run_index import parse_log  # noqa: E402
+from wnn.dashboard_api.dashboard_yaml import DashboardYaml  # noqa: E402
 
 TAGS = ("C116Q", "C121Q")
 KEYS = ("stable", "err", "steady", "pos")
@@ -136,8 +135,8 @@ def test_synthetic_repick_void_and_flying():
 
 
 def _get(url: str):
-	with urllib.request.urlopen(url, timeout=30) as r:
-		return json.loads(r.read())
+	"""GET from the dashboard: a YAML response (WNN-13), self-signed cert accepted."""
+	return DashboardYaml.call("GET", url)
 
 
 def test_api_round_trip():

@@ -5,7 +5,7 @@ import re
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry.run_registry import RunRegistry
-from wnn.control_bench.tables.json_renderer import render_json
+from wnn.control_bench.tables.yaml_renderer import report_doc
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.run_index import parse_log
 from wnn.control_bench.tables.table_block import TableBlock
@@ -41,4 +41,4 @@ def build_catalog(paths: BenchPaths = None) -> dict:
 	report = Report("catalog")
 	report.table(TableBlock(style="plain", header=HEAD, rows=rows, title="Controller catalog — registry arms (runs.jsonl) x runs.log",
 		notes=("seeds done = END rc=0 in runs.log; wall = START→END minutes",)))
-	return {**render_json(report), "arms": arms}
+	return {**report_doc(report), "arms": arms}

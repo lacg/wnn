@@ -16,6 +16,7 @@ import type {
 	FlowReport,
 	FlowStatus,
 } from '$lib/types'
+import { parseYaml } from '$lib/yamlApi'
 
 export function isControllerFlow(flow: Flow | null): boolean
 {
@@ -89,13 +90,13 @@ export function endNote(flow: Flow, runs: Experiment[]): string
 	return ''
 }
 
-/** A report's document: the API may hand `json` parsed or as a string. */
+/** A report's document: the API hands `json` parsed (a YAML mapping); a string is an embedded YAML document. */
 export function reportJson<T>(report: FlowReport): T | null
 {
 	if (typeof report.json !== 'string') return (report.json ?? null) as T | null
 	try
 	{
-		return JSON.parse(report.json) as T
+		return parseYaml<T>(report.json)
 	}
 	catch
 	{

@@ -19,17 +19,22 @@ pub async fn list_flows(
 	offset: i32,
 ) -> Result<Vec<Flow>>
 {
+	let flow_ids = match architecture
+	{
+		Some(arch) => Some(flow_ids_of_architecture(pool, arch).await?),
+		None => None,
+	};
 	let rows = sqlx::query(
 		r#"SELECT id, name, description, config_json, created_at, started_at, completed_at, status, seed_checkpoint_id, pid, last_heartbeat, status_message, pause_requested,
                   (SELECT COUNT(*) FROM experiments e WHERE e.flow_id = flows.id) AS experiment_count
            FROM flows
            WHERE (?1 IS NULL OR status = ?1)
-             AND (?2 IS NULL OR COALESCE(json_extract(config_json, '$.params.architecture_type'), 'tiered') = ?2)
+             AND (?2 IS NULL OR instr(?2, ',' || id || ',') > 0)
            ORDER BY id DESC
            LIMIT ?3 OFFSET ?4"#,
 	)
 	.bind(status)
-	.bind(architecture)
+	.bind(&flow_ids)
 	.bind(limit)
 	.bind(offset)
 	.fetch_all(pool)
@@ -41,6 +46,28 @@ pub async fn list_flows(
 		flows.push(row_to_flow(&row)?);
 	}
 	Ok(flows)
+}
+
+/// `",id1,id2,...,"` of the flows whose config.params.architecture_type is `arch` (a flow without one counts as
+/// 'tiered'). flows.config_json holds YAML (WNN-13), which SQLite's json_extract cannot read, so each config is parsed
+/// here (legacy JSON rows parse too; an unparseable config matches nothing), as best_genomes' matching_flow_ids does.
+async fn flow_ids_of_architecture(pool: &DbPool, arch: &str) -> Result<String>
+{
+	let rows: Vec<(i64, String)> = sqlx::query_as("SELECT id, config_json FROM flows").fetch_all(pool).await?;
+	let mut ids = String::from(",");
+	for (id, text) in rows
+	{
+		let Ok(doc) = crate::yaml::from_text::<crate::yaml::Value>(&text)
+		else
+		{
+			continue;
+		};
+		if doc["params"].get("architecture_type").and_then(|v| v.as_str()).unwrap_or("tiered") == arch
+		{
+			ids.push_str(&format!("{id},"));
+		}
+	}
+	Ok(ids)
 }
 
 pub async fn get_flow(pool: &DbPool, id: i64) -> Result<Option<Flow>>

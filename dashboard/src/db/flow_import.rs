@@ -6,6 +6,7 @@
 //! params.imported = true; the API refuses to queue them (the live worker must never run a controller flow, plan §6).
 
 use super::queries::*;
+use crate::yaml::Value;
 use serde::Serialize;
 use super::*;
 
@@ -62,32 +63,59 @@ fn norm_ts(ts: &Option<String>) -> Result<Option<String>>
 	ts.as_ref().map(|s| Ok(parse_datetime(s.clone())?.format(TS_FMT).to_string())).transpose()
 }
 
-/// Deterministic JSON text (serde_json maps are sorted; a HashMap would reorder per process)
-fn stable_json<T: Serialize>(v: &T) -> Result<String>
+/// Deterministic YAML text (WNN-13: document columns hold YAML): every mapping's keys sorted, so a HashMap's
+/// per-process order never shows up as a change and a re-import of the same data writes the same text
+fn stable_yaml<T: Serialize>(v: &T) -> Result<String>
 {
-	Ok(serde_json::to_string(&serde_json::to_value(v)?)?)
+	Ok(crate::yaml::to_text(&sorted_keys(serde_norway::to_value(v)?))?)
+}
+
+fn sorted_keys(value: Value) -> Value
+{
+	match value
+	{
+		Value::Mapping(map) =>
+		{
+			let mut entries: Vec<(Value, Value)> = map.into_iter().map(|(k, v)| (k, sorted_keys(v))).collect();
+			entries.sort_by_cached_key(|(k, _)| k.as_str().map(str::to_owned).unwrap_or_else(|| crate::yaml::to_text(k).unwrap_or_default()));
+			Value::Mapping(entries.into_iter().collect())
+		}
+		Value::Sequence(items) => Value::Sequence(items.into_iter().map(sorted_keys).collect()),
+		other => other,
+	}
 }
 
 fn status_str<T: Serialize>(s: &T) -> Result<String>
 {
-	Ok(serde_json::to_value(s)?.as_str().unwrap_or("").to_string())
+	Ok(crate::yaml::to_value(s).as_str().unwrap_or("").to_string())
+}
+
+/// The imported flow carrying this import key. flows.config_json holds YAML (WNN-13), which SQLite's json_extract
+/// cannot read, so the candidates (a LIKE prefilter: the key name appears in both YAML and legacy JSON text) are
+/// parsed here; same semantics as the old `params.import_key = key AND params.imported = true`.
+async fn find_imported_flow(conn: &mut sqlx::SqliteConnection, key: &str) -> Result<Option<i64>>
+{
+	let rows: Vec<(i64, String)> = sqlx::query_as("SELECT id, config_json FROM flows WHERE config_json LIKE '%import_key%' ORDER BY id")
+		.fetch_all(&mut *conn)
+		.await?;
+	Ok(rows.into_iter().find_map(|(id, text)| {
+		let doc: Value = crate::yaml::from_text(&text).ok()?;
+		let params = &doc["params"];
+		let imported = params.get("imported").and_then(Value::as_bool) == Some(true);
+		(imported && params.get("import_key").and_then(Value::as_str).map(str::trim) == Some(key)).then_some(id)
+	}))
 }
 
 async fn upsert_imported_flow(conn: &mut sqlx::SqliteConnection, req: &ImportFlowRequest) -> Result<ImportOutcome>
 {
 	let mut cfg = req.config.clone();
-	cfg.params.insert("imported".to_string(), serde_json::json!(true));
-	cfg.params.insert("architecture_type".to_string(), serde_json::json!("controller"));
-	let config_json = stable_json(&cfg)?;
+	cfg.params.insert("imported".to_string(), Value::Bool(true));
+	cfg.params.insert("architecture_type".to_string(), Value::String("controller".to_string()));
+	let config_json = stable_yaml(&cfg)?;
 	let status = status_str(&req.status)?;
 	let created_at = norm_ts(&req.created_at)?.unwrap_or_else(|| Utc::now().format(TS_FMT).to_string());
 	let (started, completed) = (norm_ts(&req.started_at)?, norm_ts(&req.completed_at)?);
-	let existing: Option<i64> = sqlx::query_scalar(
-		"SELECT id FROM flows WHERE json_extract(config_json, '$.params.import_key') = ? AND json_extract(config_json, '$.params.imported') = 1",
-	)
-	.bind(import_key(req))
-	.fetch_optional(&mut *conn)
-	.await?;
+	let existing = find_imported_flow(conn, &import_key(req)).await?;
 	let Some(id) = existing
 	else
 	{
@@ -176,8 +204,8 @@ impl ExperimentRow
 			started_at,
 			ended_at: norm_ts(&exp.ended_at)?,
 			status_message: exp.status_message.clone(),
-			params_json: stable_json(&exp.params)?,
-			extra_json: exp.extra_metrics.as_ref().map(stable_json).transpose()?,
+			params_json: stable_yaml(&exp.params)?,
+			extra_json: exp.extra_metrics.as_ref().map(stable_yaml).transpose()?,
 		})
 	}
 }
@@ -313,35 +341,56 @@ mod import_tests
 		crate::db::init_db(&format!("sqlite://{}?mode=rwc", path.display())).await.expect("init_db")
 	}
 
-	fn experiment(i: usize, stable: f64) -> serde_json::Value
+	/// One run in the import body, as the YAML the Python importer sends
+	fn experiment(i: usize, stable: f64) -> String
 	{
-		serde_json::json!({
-			"name": format!("trpl2h5 s{}", i + 1), "experiment_type": "controller_run", "status": "completed",
-			"started_at": "2026-12-05T05:24:38Z", "ended_at": "2026-12-05T08:10:00Z", "status_message": "END rc=0",
-			"params": {"tag": format!("C-S2-x_full_s{}", i + 1), "seed": i + 1, "arm": "trpl2h5"},
-			"extra_metrics": {"stable": stable, "err": 3.44, "stable_fail": 3, "n_eps": 3500},
-			"best_accuracy": stable,
-			"iterations": [
-				{"iteration_num": 1, "best_ce": 0.0, "best_accuracy": 71.2, "mean_attitude_error_deg": 3.78, "stage": "NEURONS",
-				 "patience_counter": 0.0, "patience_max": 3, "elapsed_secs": 235.1, "created_at": "2026-12-05T05:30:00Z"},
-				{"iteration_num": 2, "best_ce": -0.67, "best_accuracy": 71.4, "mean_attitude_error_deg": 3.69, "stage": "MEMORY",
-				 "patience_counter": 1.0, "patience_max": 2, "elapsed_secs": 240.0, "created_at": "2026-12-05T05:34:00Z"}
-			],
-			"reports": [{"kind": "stage_table", "json": {"rows": [], "headline": "NEURONS#1"}}]
-		})
+		let s = i + 1;
+		format!(
+			r#"- name: trpl2h5 s{s}
+  experiment_type: controller_run
+  status: completed
+  started_at: "2026-12-05T05:24:38Z"
+  ended_at: "2026-12-05T08:10:00Z"
+  status_message: END rc=0
+  params: {{tag: C-S2-x_full_s{s}, seed: {s}, arm: trpl2h5}}
+  extra_metrics: {{stable: {stable:?}, err: 3.44, stable_fail: 3, n_eps: 3500}}
+  best_accuracy: {stable:?}
+  iterations:
+  - {{iteration_num: 1, best_ce: 0.0, best_accuracy: 71.2, mean_attitude_error_deg: 3.78, stage: NEURONS,
+     patience_counter: 0.0, patience_max: 3, elapsed_secs: 235.1, created_at: "2026-12-05T05:30:00Z"}}
+  - {{iteration_num: 2, best_ce: -0.67, best_accuracy: 71.4, mean_attitude_error_deg: 3.69, stage: MEMORY,
+     patience_counter: 1.0, patience_max: 2, elapsed_secs: 240.0, created_at: "2026-12-05T05:34:00Z"}}
+  reports:
+  - kind: stage_table
+    json: {{rows: [], headline: "NEURONS#1"}}
+"#
+		)
 	}
 
+	/// The POST /api/flows/import body (YAML, WNN-13)
 	fn request(stable: f64, runs: usize) -> ImportFlowRequest
 	{
-		serde_json::from_value(serde_json::json!({
-			"name": "CTRL-116 (C116Q)", "description": "imported",
-			"config": {"template": null, "params": {"import_key": "C116Q", "log_tag": "C116Q", "story": "CTRL-116"}},
-			"status": "completed", "created_at": "2026-12-05T05:24:38Z", "started_at": "2026-12-05T05:24:38Z",
-			"completed_at": "2026-12-05T15:04:56Z", "status_message": "DONE",
-			"experiments": (0..runs).map(|i| experiment(i, stable)).collect::<Vec<_>>(),
-			"reports": [{"kind": "runs_log", "json": {"lines": [{"ts": "2026-12-05T05:24:38Z", "text": "C116Q armed"}]}}]
-		}))
-		.unwrap()
+		let experiments: String = (0..runs).map(|i| experiment(i, stable)).collect();
+		let experiments = if experiments.is_empty() { "experiments: []\n".to_string() } else { format!("experiments:\n{experiments}") };
+		let text = format!(
+			r#"name: CTRL-116 (C116Q)
+description: imported
+config:
+  template: null
+  params: {{import_key: C116Q, log_tag: C116Q, story: CTRL-116}}
+status: completed
+created_at: "2026-12-05T05:24:38Z"
+started_at: "2026-12-05T05:24:38Z"
+completed_at: "2026-12-05T15:04:56Z"
+status_message: DONE
+{experiments}reports:
+- kind: runs_log
+  json:
+    lines:
+    - {{ts: "2026-12-05T05:24:38Z", text: C116Q armed}}
+"#
+		);
+		crate::yaml::from_text(&text).unwrap()
 	}
 
 	async fn snapshot(pool: &DbPool) -> Vec<String>
@@ -367,6 +416,12 @@ mod import_tests
 		let first = import_flow(&pool, &request(99.9, 3)).await.unwrap();
 		assert!(first.created && first.experiments == 3 && first.iterations == 6 && first.reports == 4);
 		let before = snapshot(&pool).await;
+		// WNN-13: every stored document is YAML text, never JSON
+		for sql in ["SELECT config_json FROM flows", "SELECT params_json FROM experiments", "SELECT extra_metrics_json FROM experiments", "SELECT json FROM flow_reports"]
+		{
+			let docs: Vec<String> = sqlx::query_scalar(sql).fetch_all(&pool).await.unwrap();
+			assert!(docs.iter().all(|d| !d.trim_start().starts_with('{') && !d.trim_start().starts_with('[')), "{sql}: {docs:?}");
+		}
 		let again = import_flow(&pool, &request(99.9, 3)).await.unwrap();
 		assert_eq!((again.flow_id, again.created, again.changed_rows), (first.flow_id, false, 0));
 		assert_eq!(snapshot(&pool).await, before);
@@ -376,10 +431,10 @@ mod import_tests
 		let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM experiments").fetch_one(&pool).await.unwrap();
 		assert_eq!(n, 2);
 		let flow = get_flow(&pool, first.flow_id).await.unwrap().unwrap();
-		assert_eq!(flow.config.params.get("imported"), Some(&serde_json::json!(true)));
-		assert_eq!(flow.config.params.get("architecture_type"), Some(&serde_json::json!("controller")));
+		assert_eq!(flow.config.params.get("imported"), Some(&Value::Bool(true)));
+		assert_eq!(flow.config.params.get("architecture_type"), Some(&Value::String("controller".into())));
 		let exps = list_flow_experiments(&pool, first.flow_id).await.unwrap();
-		assert_eq!(exps[0].extra_metrics.as_ref().unwrap()["stable"], serde_json::json!(99.8));
+		assert_eq!(exps[0].extra_metrics.as_ref().unwrap()["stable"].as_f64(), Some(99.8));
 		let its = get_recent_iterations(&pool, exps[0].id, 100).await.unwrap();
 		assert_eq!(its.iter().map(|i| i.stage.clone().unwrap()).collect::<Vec<_>>(), vec!["NEURONS", "MEMORY"]);
 		let reports = list_flow_reports(&pool, Some(first.flow_id), None).await.unwrap();
@@ -398,7 +453,7 @@ mod import_tests
 		req.config.params.remove("import_key");
 		assert!(import_flow(&pool, &req).await.is_err());
 		import_flow(&pool, &request(99.9, 1)).await.unwrap();
-		sqlx::query("INSERT INTO flows (name, config_json) VALUES ('ids', '{\"params\":{\"architecture_type\":\"ids\"}}')")
+		sqlx::query("INSERT INTO flows (name, config_json) VALUES ('ids', 'params:\n  architecture_type: ids\n')")
 			.execute(&pool)
 			.await
 			.unwrap();

@@ -10,7 +10,7 @@ import re
 from datetime import datetime, timedelta
 
 from wnn.control_bench.probes import stage_table
-from wnn.control_bench.tables.json_renderer import render_json
+from wnn.control_bench.tables.yaml_renderer import report_doc
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
 
@@ -71,4 +71,4 @@ def stage_table_doc(text: str):
 	report = Report("stage_table")
 	report.table(TableBlock(style="plain", header=STAGE_HEAD, rows=body, title="STAGE TABLE — stage-select on the VAL units",
 		notes=("[stage-select] HEADLINE = %s" % (head or "?"), "VAL = a selection (tuning) read, never the report number")))
-	return render_json(report)
+	return report_doc(report)

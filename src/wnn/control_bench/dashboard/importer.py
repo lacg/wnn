@@ -9,7 +9,6 @@ runs.log / the caches moved. runs.log, the registry and the caches stay the sour
   python -m wnn.control_bench.dashboard.importer [--url https://127.0.0.1:3000] [--tags C116Q,C121Q] [--dry-run]
 """
 import argparse
-import json
 import os
 import sys
 
@@ -18,6 +17,7 @@ from wnn.control_bench.dashboard.flow_payload import build_payload, load_specs
 from wnn.control_bench.dashboard.run_history import parse_history
 from wnn.control_bench.dashboard.sink import DEFAULT_URL, DashboardSink
 from wnn.control_bench.paths import BenchPaths
+from wnn.io import research_yaml as ry
 
 FIRST_TAG = "Q94"          # D6: every log tag from Q94 on
 FIRST_GENS_TAG = "Q99"     # D6: gen-line iterations from Q99 on
@@ -46,7 +46,7 @@ def main(argv=None) -> None:
 	ap.add_argument("--tags", default="", help="comma list of log tags (default: all from Q94)")
 	ap.add_argument("--dry-run", action="store_true", help="build and summarise the payloads, post nothing")
 	ap.add_argument("--no-tables", action="store_true", help="skip the standard tables (all-in / track) per flow")
-	ap.add_argument("--dump", metavar="DIR", help="also write each payload as <DIR>/<log tag>.json")
+	ap.add_argument("--dump", metavar="DIR", help="also write each payload as <DIR>/<log tag>.yaml")
 	a = ap.parse_args(argv)
 	# the literature columns of the hold all-in come from the CTRL-114 re-score overlay the tick reads (ctrl_tick_table.sh)
 	os.environ.setdefault("CTRL114_LIT_DATA", TICK_LIT_DATA)
@@ -55,9 +55,8 @@ def main(argv=None) -> None:
 	sink = None if a.dry_run else DashboardSink.connect(a.url)
 	for p in todo:
 		if a.dump:
-			with open("%s/%s.json" % (a.dump, p["config"]["params"]["log_tag"]), "w") as f:
-				json.dump(p, f, ensure_ascii=False, indent=1)
-		print(summary(p) + ("" if sink is None else "  -> %s" % json.dumps(sink.import_flow(p))), flush=True)
+			ry.dump(p, "%s/%s.yaml" % (a.dump, p["config"]["params"]["log_tag"]))
+		print(summary(p) + ("" if sink is None else "  -> %s" % ry.dumps_line(sink.import_flow(p))), flush=True)
 	if sink is not None and not a.tags:
 		r = sink.global_report("catalog", build_catalog(paths))
 		print("catalog -> report %s" % r.get("id"))
