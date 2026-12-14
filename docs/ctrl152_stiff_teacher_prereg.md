@@ -285,3 +285,22 @@ The REPORT reference stays 1 rad/s for every row in both options. The reasoning 
 - Do not install site97 into the shared venv while DEPLOY-1212 is armed. The driver flies `new_site` through
   PYTHONPATH.
 - The arm's in-run TEST is on the VAL figure. It is NOT the read.
+
+## Amendment 1 — n=5 (Luiz 14/12/2026 ~14:10 EST, after the n=3 read; before any s4/s5 data)
+
+Luiz, on the n=3 readout and the recommendation to adopt: "let's go to n=5". The n=3 read:
+- The position precision prediction holds on 3/3 seeds. Hold pos is 0.096 / 0.126 / 0.121 vs TWTM 0.152 / 0.198 / 0.169 m.
+  Track RMSExy is lower at every T on every seed. The means are 0.056 / 0.115 / 0.153 vs 0.151 / 0.224 / 0.279 m at T=15/5.5/3.5.
+- Hold attitude depends on the seed. err is 2.097 / 1.570 / 1.274 vs 1.053 / 1.468 / 1.509 deg. steady is 1.781 / 1.087 / 0.714 vs
+  0.738 / 1.211 / 1.209 deg. s1 is worse on both, s2 is mixed, s3 is better on both.
+- Fails: T=3.5 has 37 / 19 / 8 vs 33 / 13 / 24, with a lower total (64 vs 70). T=15 has 1 / 3 / 1 vs 0 / 0 / 1. Hold has 1 / 1 / 0 vs 0 / 0 / 0.
+- The strict track err at T=3.5 is 10.37 vs 7.84 deg (MPCOF 9.59).
+
+**Extension:** TWTM s4/s5 already flew on ABI 99 in C149X (CTRL-149 Amendment 1), so only TWTMW2 flies s4 and s5.
+- Each run is built from the flown s1 recipe with `--base-seed 31337000+s` (`[parent] seed = 1`).
+- Same flags, same ABI 99, same lineage verdict as C152Q.
+- Spec `experiments/controller/ctrl152_n5.toml`. The run lines are tagged 'C152X'.
+- Queue: after C150Q. C150Q had already passed its launcher's wait and was in its lineage gate when Luiz answered, so it was not stopped.
+
+**Unchanged:** the read and the adopt rule (§5) are the same, now on n=5, paired vs TWTM s1..s5. They cover the whole vector:
+hold all-in + mocap, and track all + nom at T=15/5.5/3.5, plus the own-law column.
