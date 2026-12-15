@@ -481,6 +481,9 @@ struct RolloutParams
 	// + 1 (CTRL-155 A1, ABI 101), appended in lockstep with the shader twin: the CTBR banks that
 	// decode absolutely under the delta law (CtbrSpec.absolute_banks; 0 = none, bit-identical).
 	ctbr_abs_mask: u32,
+	// + 1 (CTRL-155 A2, ABI 101), appended in lockstep with the shader twin, FC_CASCADE_OBS only:
+	// 1 ⇒ the cascade block a5 (previous setpoint / range per bank, first in the block).
+	cas_sp_prev: u32,
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -500,6 +503,9 @@ struct CascadeGpu
 	/// ABI 62: a1's emitted axes (AXES_ALL when a1 is off or whole) and a4 (None ⇒ off).
 	rate_i_mask: u8,
 	rerr: Option<crate::rate_err_lpf::RateErrConsts>,
+	/// ABI 101 (CTRL-155 A2): a5, the previous setpoint per bank (the kernel reads its own
+	/// CTBR accumulator; the scale is the bank range it already holds).
+	sp_prev: bool,
 }
 
 impl CascadeGpu
@@ -521,13 +527,28 @@ impl CascadeGpu
 			c: d.map_or([0.0; 3], |d| d.torque_gain().map(|v| v as f32)),
 			clamp: d.map_or([0.0; 3], |d| d.clamp().map(|v| v as f32)),
 			kt: d.map_or(0.0, |d| d.k_thrust() as f32),
+			sp_prev: o.sp_prev_on(),
 		}
+	}
+
+	/// ABI 101 (CTRL-155 A2): the REPLAY kernels (train / record / split) re-apply the recorded
+	/// cascade values (cas_rec) and do not carry the a5 stream. Refused loudly there: the CPU
+	/// trainer (the flown device) and the CPU split replay it (ReplayObs.sp_prev). Rule 6b: raised
+	/// on CTRL-155 — extend cas_rec with the four values if a GPU trainer is ever flown with a5.
+	fn refuse_replay(&self, site: &str) -> Result<(), String>
+	{
+		if self.sp_prev
+		{
+			return Err(format!("{site}: the CTBR previous-setpoint block (obs_sp_prev) is not carried by the replay \
+			                    kernels yet (no a5 stream in cas_rec) — CPU fallback required (CTRL-155 A2)"));
+		}
+		Ok(())
 	}
 
 	/// Any block on (the FC_CASCADE_OBS pipeline is needed).
 	fn any(&self) -> bool
 	{
-		self.rate_i || self.dhat || self.resid.is_some() || self.rerr.is_some()
+		self.rate_i || self.dhat || self.resid.is_some() || self.rerr.is_some() || self.sp_prev
 	}
 
 	/// ABI 62: the FC_RATE_LOOP_OBS(5) specialization is needed — an axis subset of
@@ -1813,6 +1834,7 @@ impl ControllerRolloutEvaluator
 				xt_src: xt.src,
 				xt_fz: xt.fz,
 				ctbr_abs_mask: ctbr.map_or(0, |c| c.abs_mask as u32), // ABI 101
+				cas_sp_prev: ctbr.is_some_and(|c| c.cas.sp_prev) as u32, // ABI 101 (CTRL-155 A2)
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -3671,6 +3693,7 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 		) = controllers[0].obs_params();
 		let (delta_control, _dmax, _dleak, _dgamma) = controllers[0].delta_params();
 		kernel_feature_dims_ok("controller_train (metal)", num_features, window)?;
+		CascadeGpu::from_controller(controllers[0]).refuse_replay("controller_train (metal)")?;
 		let num_out = num_motors * levels;
 		let frame_bits = num_features * bpf;
 		let sensor_total = window * frame_bits;
@@ -3933,6 +3956,7 @@ fn trk_ref_off(batch: &TrainBatch, c0: &WnnController) -> Result<u32, String>
 		let (delta_control, _dmax, _dleak, _dgamma) = controllers[0].delta_params();
 		let _ = (num_motors, levels, obpn);
 		kernel_feature_dims_ok("controller_record (metal)", num_features, window)?;
+		CascadeGpu::from_controller(controllers[0]).refuse_replay("controller_record (metal)")?;
 		let frame_bits = num_features * bpf;
 		let sensor_total = window * frame_bits;
 		let out_input_len = frame_bits + n_state;
@@ -5828,7 +5852,7 @@ fn build_parity_fixture_variant(
 	let total_steps = gyros.len() / 3;
 	let cpu_obs: Vec<ReplayObs> = cpu_g
 		.iter()
-		.map(|g| ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] })
+		.map(|g| ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![], sp_prev: vec![] })
 		.collect();
 	Ok(ParityFixture {
 		c,
@@ -8755,7 +8779,7 @@ fn controller_record_obs_pwm_parity_once() -> Result<(usize, usize, usize, bool)
 		{
 			pwm_flat.extend_from_slice(v);
 		}
-		cpu_obs.push(ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev, att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] });
+		cpu_obs.push(ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev, att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![], sp_prev: vec![] });
 	}
 	let (tau, target_min) = (0.05f32, 2usize);
 	let trainer = ControllerTrainer::new()?;
@@ -8815,7 +8839,7 @@ fn controller_record_obs_pwm_parity_once() -> Result<(usize, usize, usize, bool)
 	let const_obs: Vec<ReplayObs> = f
 		.cpu_g
 		.iter()
-		.map(|g| ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![[0.0; 4]; g.len()], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] })
+		.map(|g| ReplayObs { vert: vec![[0.0; 3]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![[0.0; 4]; g.len()], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![], sp_prev: vec![] })
 		.collect();
 	let mut c2 = c.clone();
 	let (rows_const, ..) = c2.split_record_pub(
@@ -8933,6 +8957,7 @@ fn controller_record_att_est_parity_once() -> Result<(usize, usize, usize, bool)
 			yaw_heading: vec![],
 			rate_err: vec![],
 			ref_obs: vec![],
+			sp_prev: vec![],
 		});
 	}
 	let (tau, target_min) = (0.05f32, 2usize);
@@ -8990,6 +9015,7 @@ fn controller_record_att_est_parity_once() -> Result<(usize, usize, usize, bool)
 			yaw_heading: vec![],
 			rate_err: vec![],
 			ref_obs: vec![],
+			sp_prev: vec![],
 		})
 		.collect();
 	let mut c2 = c.clone();
@@ -9068,7 +9094,7 @@ fn controller_record_vertical_obs_parity_once() -> Result<(usize, usize, usize, 
 		{
 			vert_flat.extend_from_slice(v);
 		}
-		cpu_obs.push(ReplayObs { vert, horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] });
+		cpu_obs.push(ReplayObs { vert, horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![], sp_prev: vec![] });
 	}
 	let (tau, target_min) = (0.05f32, 2usize);
 	let trainer = ControllerTrainer::new()?;
@@ -9129,7 +9155,7 @@ fn controller_record_vertical_obs_parity_once() -> Result<(usize, usize, usize, 
 	let const_obs: Vec<ReplayObs> = f
 		.cpu_g
 		.iter()
-		.map(|g| ReplayObs { vert: vec![[0.7, 0.0, 0.0]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] })
+		.map(|g| ReplayObs { vert: vec![[0.7, 0.0, 0.0]; g.len()], horiz: vec![[0.0; 4]; g.len()], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![], sp_prev: vec![] })
 		.collect();
 	let mut c2 = c.clone();
 	let (rows_const, ..) = c2.split_record_pub(
@@ -9454,7 +9480,8 @@ mod tests
 		// + 1 (CTRL-144 arm B, ABI 88): xt_fz = 255.
 		// + 4 (ABI 101, CTRL-157): xt_src[12] -> xt_src[16] (MAX_TWINS) = 259.
 		// + 1 (ABI 101, CTRL-155 A1): ctbr_abs_mask = 260.
-		assert_eq!(mem::size_of::<RolloutParams>(), 260 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 1 (ABI 101, CTRL-155 A2): cas_sp_prev = 261.
+		assert_eq!(mem::size_of::<RolloutParams>(), 261 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============
@@ -10114,6 +10141,7 @@ mod tests
 			obs_rate_err_tau: None,
 			obs_rate_err_axes: crate::rate_err_lpf::AXES_ALL,
 			absolute_banks: 0,
+		obs_sp_prev: false,
 		};
 		assert_eq!(spec.rate_stage().decimation(), rs.decimation());
 		let att = bl_pidfw_cfg(2).att;

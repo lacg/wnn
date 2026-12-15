@@ -156,6 +156,9 @@ impl CalibEpisode<'_>
 		// truth (ABI 80; one value without a position sensor).
 		let mut alt_int = AltitudeSensing::for_cfg(self.cfg);
 		let proxy_pwm = controller.obs_pwm_flag();
+		// CTRL-155 A2: the CTBR twin — the setpoint that flew last step (0 = the deviation origin).
+		let proxy_sp = controller.needs_ctbr_setpoint_proxy();
+		let mut sp_prev = [0.0f32; 4];
 		let mut prev_applied = [controller.collective_anchor(); 4];
 		let mut last_applied = [0.5f32; 4];
 		let target = [0.0f32; 3];
@@ -179,12 +182,17 @@ impl CalibEpisode<'_>
 			// that FLIES (the teacher's, here) — the untrained student's own loop would
 			// integrate its zero setpoint. No-op unless obs_rate_i is on.
 			pilot.lend_flown_rate_stage(controller);
+			if proxy_sp
+			{
+				controller.lend_ctbr_setpoint(sp_prev);
+			}
 			let _ = controller.step(gyro, accel, target);
 			for (f, col) in samples.iter_mut().enumerate()
 			{
 				col.push(controller.last_feature_vector_ref()[f]);
 			}
-			let (_label, flown) = pilot.command(self.loops, teacher, sim, q, gyro, target, alt_law);
+			let (label, flown) = pilot.command(self.loops, teacher, sim, q, gyro, target, alt_law);
+			sp_prev = label.map(|v| v as f32);
 			let applied = flown.map(|v| v as f32);
 			controller.observe_applied(applied);
 			sim.step(applied);

@@ -590,7 +590,7 @@ def ctbr_spec_dict(ec, rate_max=CTBR_DEFAULT_RATE_MAX, coll_max=None,
                    gamma=CTBR_DEFAULT_GAMMA, obs_rate_i: bool = False,
                    obs_cascade_dhat: bool = False, obs_cascade_dhat_residual: bool = False,
                    obs_rate_i_axes: int = 7, obs_rate_err_tau: "float | None" = None,
-                   obs_rate_err_axes: int = 7, absolute_banks: int = 0) -> dict:
+                   obs_rate_err_axes: int = 7, absolute_banks: int = 0, obs_sp_prev: bool = False) -> dict:
 	"""ABI 38: the ControllerSpec.ctbr dict for an episode config — the inner rate
 	loop is the airframe's firmware cascade exactly as the trainer and the rivals
 	receive it (EpisodeConfig.cascade_kwargs: SI, converted once in
@@ -634,6 +634,8 @@ def ctbr_spec_dict(ec, rate_max=CTBR_DEFAULT_RATE_MAX, coll_max=None,
 	# CTRL-155 A1 (ABI 101): the absolute-decode bank mask, key present only when on (ABI-100 dicts unchanged).
 	if int(absolute_banks):
 		d["absolute_banks"] = int(absolute_banks)
+	if obs_sp_prev:   # CTRL-155 A2 (ABI 101): key present only when on
+		d["obs_sp_prev"] = True
 	return d
 
 
@@ -672,7 +674,7 @@ def ctbr_cascade_feature_count(ctbr: "dict | None") -> int:
 	from wnn.control.feature_layout import axes_in
 	n_ri = len(axes_in(ctbr.get("obs_rate_i_axes", 7))) * int(bool(ctbr.get("obs_rate_i", False)))
 	n_re = len(axes_in(ctbr.get("obs_rate_err_axes", 7))) * int(ctbr.get("obs_rate_err_tau") is not None)
-	return (n_ri + n_re + 3 * int(ctbr.get("obs_dhat_plant") is not None)
+	return (4 * int(bool(ctbr.get("obs_sp_prev", False))) + n_ri + n_re + 3 * int(ctbr.get("obs_dhat_plant") is not None)
 	        + 3 * int(ctbr.get("obs_dhat_residual_plant") is not None))
 
 

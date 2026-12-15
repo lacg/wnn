@@ -7,7 +7,9 @@
   * --obs-mid-twins gyro=..,att=.. appends gyro_x_m, gyro_y_m, roll_err_m, pitch_err_m AFTER every outer twin with the
     fixed MidTwins ladders; every other row byte-identical; pos=.. appends e_x_m, e_y_m; refusals (unknown group, C >= B,
     too many twins);
-  * the registry knows both keys.
+  * CTRL-155 A2 --obs-ctbr-sp-prev (+ --dagger-label-delta) adds ctbr['obs_sp_prev'] and csp_t, csp_p, csp_q, csp_r
+    FIRST in the cascade block; every other row byte-identical; refused without --ctbr-delta-law;
+  * the registry knows the keys.
 
 Run: CTRL155_BASE_PYTHONPATH=<abi100 src> CTRL155_BASE_SITE=<site154> CTRL155_SITE=<site155> \
      PYTHONPATH=<site155>:src python tests/controller_ctrl155_158_levers.py
@@ -28,14 +30,20 @@ TWTM_ARGV = "--levels 16 --lamarckian --max-cells-strict --conns-gens 5 --conns-
 ABS = ["--ctbr-absolute-banks", "T,R,P"]
 MID157 = ["--obs-mid-twins", "gyro=0.026:0.8,att=0.00785:0.0436"]
 MID158 = ["--obs-mid-twins", "pos=0.008:0.06"]
-NEW_KEYS = ("ctbr_absolute_banks", "obs_mid_twins")
+A2 = ["--obs-ctbr-sp-prev", "--dagger-label-delta"]
+NEW_KEYS = ("ctbr_absolute_banks", "obs_mid_twins", "obs_ctbr_sp_prev")
 
 
-def _probe(extra: list[str]):
-	"""(args, ec, spec) resolved the way phased_ga resolves a run before its grid."""
+def _probe(extra: list[str], drop: tuple[str, ...] = ()):
+	"""(args, ec, spec) resolved the way phased_ga resolves a run before its grid; `drop` removes
+	argv fragments (e.g. "--ctbr-delta-law ") from the TWTM argv text (refusal checks)."""
 	from wnn.control import phased_ga as pg
 	from wnn.control.controller_grid_search import ControllerGridSearch
-	args = pg.build_arg_parser().parse_args(shlex.split(TWTM_ARGV) + extra)
+	argv = TWTM_ARGV
+	for frag in drop:
+		assert frag in argv, frag
+		argv = argv.replace(frag, "")
+	args = pg.build_arg_parser().parse_args(shlex.split(argv) + extra)
 	ec = pg.episode_config_from_args(args)
 	args._conn_policy, args._conn_policy_min = "spread", 2
 	pg.resolve_ctrl46_args(args)
@@ -147,6 +155,30 @@ def test_mid_twins_158():
 	_check_mid(MID158, ("e_x_m", "e_y_m"))
 
 
+def test_sp_prev_a2():
+	off, on = _dump_in(_here(), []), _dump_in(_here(), A2)
+	new = ["csp_t", "csp_p", "csp_q", "csp_r"]
+	assert [n for n in on["names"] if n not in off["names"]] == new, on["names"]
+	assert [n for n in on["names"] if n not in new] == off["names"], "a5 must only INSERT rows"
+	b_off, b_on = _blocks(off), _blocks(on)
+	assert all(b_on[n] == b_off[n] for n in off["names"]), [n for n in off["names"] if b_on[n] != b_off[n]]
+	for n in new:
+		assert len(set(b_on[n])) > 1 and all(-1.0 <= t <= 1.0 for t in b_on[n]), (n, b_on[n])
+	assert on["ctbr"] == repr(sorted({**dict(eval(off["ctbr"])), "obs_sp_prev": True}.items())), (on["ctbr"], off["ctbr"])
+	assert on["token"] == off["token"]
+	moved = sorted(k for k in set(on["args"]) | set(off["args"]) if on["args"].get(k) != off["args"].get(k))
+	assert moved == ["dagger_label_delta"], moved   # the arm's second (existing) flag, nothing else
+	try:
+		# without the delta law (and the yaw delta knob that needs it: refused on its own otherwise)
+		_probe(A2, drop=("--ctbr-delta-law ", "--delta-max-yaw 0.5 "))
+	except SystemExit as e:
+		assert "needs --ctbr-delta-law" in str(e), e
+	else:
+		raise AssertionError("--obs-ctbr-sp-prev accepted without the delta law")
+	print(f"ok --obs-ctbr-sp-prev: +{len(new)} rows {new} with real ladders, ctbr['obs_sp_prev'], nothing else moved; "
+	      "refused without the delta law")
+
+
 def test_flag_off_is_twtm():
 	base_pp = os.environ.get("CTRL155_BASE_PYTHONPATH")
 	if not base_pp:
@@ -161,8 +193,8 @@ def test_flag_off_is_twtm():
 
 def test_registry():
 	from wnn.ram.experiments.params import KNOWN_PARAMS
-	assert {"controller_ctbr_absolute_banks", "controller_obs_mid_twins"} <= set(KNOWN_PARAMS)
-	print("ok registry knows both keys")
+	assert {"controller_ctbr_absolute_banks", "controller_obs_mid_twins", "controller_obs_ctbr_sp_prev"} <= set(KNOWN_PARAMS)
+	print("ok registry knows the keys")
 
 
 if __name__ == "__main__":
@@ -178,5 +210,6 @@ if __name__ == "__main__":
 	test_absolute_banks_moves_only_the_ctbr_key()
 	test_mid_twins_157()
 	test_mid_twins_158()
+	test_sp_prev_a2()
 	test_flag_off_is_twtm()
 	print("ALL CTRL-155/157/158 lever tests passed")

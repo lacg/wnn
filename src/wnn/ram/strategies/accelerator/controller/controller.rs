@@ -2612,7 +2612,15 @@ impl WnnController
 		}
 		if self.obs_pwm
 		{
-			why.push("obs_pwm (no hidden accumulator; the inner loop owns the actuator)".to_string());
+			// Rule 6b (CTRL-155): the old reason "no hidden accumulator" was false under the delta
+			// law. obs_pwm is the MOTOR-level actuator feature (pwm deviation, lagged twin); the
+			// CTBR accumulator is exposed by the cascade block a5 (CtbrSpec.obs_sp_prev).
+			why.push("obs_pwm (the motor-level actuator feature; the inner loop owns the motors — the CTBR \
+			          accumulator is CtbrSpec.obs_sp_prev, --obs-ctbr-sp-prev)".to_string());
+		}
+		if spec.obs_sp_prev && !self.delta_control
+		{
+			why.push("obs_sp_prev without the delta law (an absolute decode holds no accumulator to expose)".to_string());
 		}
 		if self.dhat_b.is_some() || self.dhat_ff
 		{
@@ -2672,6 +2680,47 @@ impl WnnController
 	pub fn cascade_rate_err_last(&self) -> [f32; 3]
 	{
 		self.cascade_obs.as_ref().map_or([0.0; 3], |o| o.last_rate_err())
+	}
+
+	/// ABI 101 (CTRL-155 A2): a5's four values (previous setpoint / range) as the LAST
+	/// compute_features produced them — what a rollout records (TrajectoryRs.sp_prev).
+	pub fn cascade_sp_prev_last(&self) -> [f32; 4]
+	{
+		self.cascade_obs.as_ref().map_or([0.0; 4], |o| o.last_sp_prev())
+	}
+
+	/// ABI 101 (CTRL-155 A2): a TEACHER-flown rollout (calibration sampler, recorder,
+	/// expert_drives) hands a CTBR student the setpoint that FLEW last step (the teacher's CTBR
+	/// label, clamped to the bank range as the student's own decode clamps it), before step() —
+	/// the CTBR twin of the obs_pwm accumulator proxy (set_pwm_accumulator). The a5 feature and
+	/// the delta-label baseline (leak·pwm_prev) then read the state the vehicle actually holds,
+	/// not the untrained student's discarded decode. Callers gate it (a5 on, or delta labels);
+	/// a motor-level controller is untouched.
+	pub(crate) fn lend_ctbr_setpoint(&mut self, sp: [f32; 4])
+	{
+		let Some(c) = self.ctbr.as_ref()
+		else
+		{
+			return;
+		};
+		let range = c.spec.range;
+		for m in 0..crate::ctbr::CTBR_BANKS.min(self.pwm.len())
+		{
+			self.pwm[m] = sp[m].clamp(-range[m], range[m]);
+		}
+	}
+
+	/// ABI 101 (CTRL-155 A2): a teacher-flown rollout must lend the CTBR setpoint (a5 on, or
+	/// delta labels under CTBR — both read the accumulator).
+	pub(crate) fn needs_ctbr_setpoint_proxy(&self) -> bool
+	{
+		self.ctbr.is_some() && (self.cascade_sp_prev_on() || self.dagger_label_delta)
+	}
+
+	/// ABI 101 (CTRL-155 A2): true when the previous-setpoint block (a5) is on.
+	pub(crate) fn cascade_sp_prev_on(&self) -> bool
+	{
+		self.cascade_obs.as_ref().is_some_and(|o| o.sp_prev_on())
 	}
 
 	/// ABI 62: true when the rate-error block (a4) is on.
@@ -2873,6 +2922,15 @@ impl WnnController
 			obs.map(|o| o.rate_err.len()),
 			w
 		);
+		let sp_ok = !self.cascade_sp_prev_on() || obs.map(|o| o.sp_prev.len() == w).unwrap_or(false);
+		assert!(
+			sp_ok,
+			"{site}: the previous-setpoint block (obs_sp_prev) is on but the replay sp_prev stream is \
+			 missing or misaligned (got sp_prev {:?}, need {} steps) — the replay has no flown decode, \
+			 so it would train on setpoints deploy never held (CTRL-155 A2)",
+			obs.map(|o| o.sp_prev.len()),
+			w
+		);
 		let yh_ok = !self.yaw_from_att_est || obs.map(|o| o.yaw_heading.len() == w).unwrap_or(false);
 		assert!(
 			yh_ok,
@@ -2972,6 +3030,14 @@ impl WnnController
 				if let (Some(c), Some(v)) = (self.cascade_obs.as_mut(), o.rate_err.get(t))
 				{
 					c.set_replay_rate_err(*v);
+				}
+			}
+			// ABI 101 (CTRL-155 A2): the recorded previous setpoints (only with the block on).
+			if self.cascade_sp_prev_on()
+			{
+				if let (Some(c), Some(v)) = (self.cascade_obs.as_mut(), o.sp_prev.get(t))
+				{
+					c.set_replay_sp_prev(*v);
 				}
 			}
 			// CTRL-46: the recorded bias prediction (its state lives in the rollout).
@@ -4328,6 +4394,11 @@ pub struct ReplayObs
 	// AFTER the step). The replay has no flown rate loop and no filter history, so it
 	// applies them as an override. Empty on a trajectory without the block.
 	pub rate_err: Vec<[f32; 3]>,
+	// ABI 101 (CTRL-155 A2): the previous-setpoint block's four values compute_features
+	// produced at rollout, per step (WnnController::cascade_sp_prev_last, read right AFTER
+	// the step). The replay has no flown decode, so it applies them as an override. Empty on
+	// a trajectory without the block.
+	pub sp_prev: Vec<[f32; 4]>,
 	// CTRL-101 (ABI 78): the tracking-reference observation [ev_x, ev_y, ar_x, ar_y] the
 	// rollout fed, per step (WnnController::ref_obs, read right AFTER the step). Empty
 	// unless a tracking row is on.
@@ -4338,7 +4409,7 @@ pub struct ReplayObs
 impl ReplayObs
 {
 	#[new]
-	#[pyo3(signature = (vert, horiz, pwm_dev = vec![], att_up = vec![], cascade = vec![], dhat = vec![], att_bias = vec![], yaw_heading = vec![], rate_err = vec![], ref_obs = vec![]))]
+	#[pyo3(signature = (vert, horiz, pwm_dev = vec![], att_up = vec![], cascade = vec![], dhat = vec![], att_bias = vec![], yaw_heading = vec![], rate_err = vec![], ref_obs = vec![], sp_prev = vec![]))]
 	fn new(
 		vert: Vec<[f32; 3]>,
 		horiz: Vec<[f32; 4]>,
@@ -4350,9 +4421,10 @@ impl ReplayObs
 		yaw_heading: Vec<f32>,
 		rate_err: Vec<[f32; 3]>,
 		ref_obs: Vec<[f32; 4]>,
+		sp_prev: Vec<[f32; 4]>,
 	) -> Self
 	{
-		Self { vert, horiz, pwm_dev, att_up, cascade, dhat, att_bias, yaw_heading, rate_err, ref_obs }
+		Self { vert, horiz, pwm_dev, att_up, cascade, dhat, att_bias, yaw_heading, rate_err, ref_obs, sp_prev }
 	}
 }
 
@@ -4386,6 +4458,7 @@ impl ReplayObs
 				yaw_heading: Vec::new(),
 				rate_err: Vec::new(),
 				ref_obs: Vec::new(),
+				sp_prev: Vec::new(),
 			})
 		}
 		else
@@ -4411,6 +4484,16 @@ impl ReplayObs
 		if rate_err.len() >= end
 		{
 			self.rate_err = rate_err[start..end].to_vec();
+		}
+		self
+	}
+
+	/// ABI 101 (CTRL-155 A2): attach the window [start, end) of a trajectory's sp_prev stream.
+	pub fn with_sp_prev(mut self, sp_prev: &[[f32; 4]], start: usize, end: usize) -> Self
+	{
+		if sp_prev.len() >= end
+		{
+			self.sp_prev = sp_prev[start..end].to_vec();
 		}
 		self
 	}
@@ -7717,7 +7800,9 @@ impl WnnController
 		let ri = self.ctbr.as_ref().map_or([0.0; 3], |c| c.rate_integral_norm());
 		let re = self.ctbr.as_ref().map_or([0.0; 3], |c| c.rate_err_raw());
 		let applied = &self.pwm_applied;
-		self.cascade_obs.as_mut().map(|o| o.tick(ri, re, gyro, applied))
+		// a5 (CTRL-155 A2): the CTBR accumulator = the previous decision's setpoint per bank.
+		let sp = std::array::from_fn(|m| self.pwm.get(m).copied().unwrap_or(0.0));
+		self.cascade_obs.as_mut().map(|o| o.tick(ri, re, gyro, applied, sp))
 	}
 
 	/// Subtract the observer feedforward −d̂/b from the decoded motors (no-op unless
@@ -10027,7 +10112,7 @@ mod sn0_tests
 			dep_feats.push(deploy.compute_features(g[t], a[t], tg[t]));
 			deploy.set_pwm_accumulator(pp[t]);
 		}
-		let ro = ReplayObs { vert: vec![[0.0; 3]; n], horiz: vec![[0.0; 4]; n], pwm_dev, att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] };
+		let ro = ReplayObs { vert: vec![[0.0; 3]; n], horiz: vec![[0.0; 4]; n], pwm_dev, att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![], sp_prev: vec![] };
 		// REPLAY with the stream restored.
 		let mut replay = sn0_controller_obs_pwm();
 		replay.reset(0.0);
@@ -10071,7 +10156,7 @@ mod sn0_tests
 		);
 		// The guard is the fail-LOUD half: an obs_pwm controller must refuse a
 		// stream without the accumulator.
-		let short = ReplayObs { vert: vec![[0.0; 3]; n], horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] };
+		let short = ReplayObs { vert: vec![[0.0; 3]; n], horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![], sp_prev: vec![] };
 		let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
 			sn0_controller_obs_pwm().replay_obs_guard(Some(&short), n, "test")
 		}));
@@ -11307,12 +11392,12 @@ mod sn0_tests
 	fn vertical_stream(n: usize) -> ReplayObs
 	{
 		let vert: Vec<[f32; 3]> = (0..n).map(|t| [0.7, -4.0 + 0.5 * t as f32, 4.0 - 0.5 * t as f32]).collect();
-		ReplayObs { vert, horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] }
+		ReplayObs { vert, horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![], sp_prev: vec![] }
 	}
 
 	fn constant_stream(n: usize, v: [f32; 3]) -> ReplayObs
 	{
-		ReplayObs { vert: vec![v; n], horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![] }
+		ReplayObs { vert: vec![v; n], horiz: vec![[0.0; 4]; n], pwm_dev: vec![], att_up: vec![], cascade: vec![], dhat: vec![], att_bias: vec![], yaw_heading: vec![], rate_err: vec![], ref_obs: vec![], sp_prev: vec![] }
 	}
 
 	fn distinct_output_addresses_per_neuron(c: &WnnController) -> Vec<usize>

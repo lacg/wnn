@@ -551,6 +551,9 @@ struct Params
 	// CTRL-155 A1 (ABI 101), appended in lockstep with RolloutParams: the CTBR banks (bit 0 T, 1 p,
 	// 2 q, 3 r) that decode ABSOLUTELY under the delta law (CtbrSpec.absolute_banks); 0 = none.
 	uint ctbr_abs_mask;
+	// CTRL-155 A2 (ABI 101), appended in lockstep with RolloutParams, read under FC_CASCADE_OBS: 1 =>
+	// the cascade block a5 — the previous setpoint per bank / the bank range, FIRST in the block.
+	uint cas_sp_prev;
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -1822,17 +1825,33 @@ inline float rl_lpf_step(float y, float e, float inv, float alpha)
 	return y + alpha * (x - y);
 }
 
+// CTRL-155 A2 (ABI 101): sp * (1 / range) as IEEE f32 (correctly rounded reciprocal, then the
+// product) — the CPU's CascadeObs::tick. STRICT FP in this scope (fast-math would approximate 1/x).
+inline float cas_sp_scaled(float sp, float range)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float inv = 1.0f / range;
+	return sp * inv;
+}
+
 // ABI 62 (FC_RATE_LOOP_OBS): rate-I emits only its mask's axes, and the rate-error
 // block (after rate-I, before d̂ — the residual stays the last slot) steps its one-pole
 // low-pass on the error the rate loop's last update used (rl_err, captured before
 // ctbr_inner_tick) — rate_err_lpf.rs lpf_step: y + α·(e·(1/range) − y).
 inline void cas_step(constant Params &P, thread float *sensors, thread CasObs &o,
 										 thread const float *ctbr_st, thread const float *applied,
-										 thread const float *rl_err, thread float *rl_lpf)
+										 thread const float *rl_err, thread float *rl_lpf, thread const float *sp_acc)
 {
-	uint fi = trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on
+	uint fi = trk_tail(P.num_features, P.trk_n) - 2u * P.abp_on - 4u * P.cas_sp_prev
 						- (RLO ? (P.cas_rate_i * popcount(P.cas_rate_i_mask) + popcount(P.cas_rerr_mask) + 3u * (P.cas_dhat + P.cas_resid))
 									 : 3u * (P.cas_rate_i + P.cas_dhat + P.cas_resid));
+	// CTRL-155 A2 (ABI 101): a5 — the CTBR accumulator (the previous decision's setpoint) per bank
+	// over the bank range, the twin of CascadeObs::tick's sp[m] * (1 / range[m]) (f32 reciprocal
+	// then product, as the CPU computes it).
+	if (P.cas_sp_prev != 0u)
+		for (uint m = 0u; m < 4u; m++)
+			sensors[fi++] = cas_sp_scaled(sp_acc[m], P.ctbr_range[m]);
 	float ri[3] = {0.0f, 0.0f, 0.0f};
 	if (P.cas_rate_i != 0u || P.cas_resid != 0u)
 	{
@@ -2677,8 +2696,8 @@ kernel void controller_rollout(
 		// step's (mirrors controller.rs step()'s hold branch). t=0 is a decision.
 		// CTRL-38: the cascade blocks for THIS step, on the observed gyro and the
 		// command the plant received last step (pwm_applied) — before derive_features.
-		if (CAS_OBS && (P.cas_rate_i != 0u || P.cas_dhat != 0u || P.cas_resid != 0u || (RLO && P.cas_rerr_mask != 0u)))
-			cas_step(P, sensors, cas_o, ctbr_st, pwm_applied, rl_err, rl_lpf);
+		if (CAS_OBS && (P.cas_rate_i != 0u || P.cas_dhat != 0u || P.cas_resid != 0u || (RLO && P.cas_rerr_mask != 0u) || P.cas_sp_prev != 0u))
+			cas_step(P, sensors, cas_o, ctbr_st, pwm_applied, rl_err, rl_lpf, pwm_acc);
 		// L2y of block 10: the yaw target the step's yaw error is measured against, from
 		// the residual cas_step just wrote (its last slot) — twin of
 		// YawTrimErr::effective_target. Before derive_features, inside the cascade

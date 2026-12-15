@@ -100,6 +100,11 @@ pub struct CtbrSpec
 	/// accumulator. 0 ⇒ every bank follows the controller's delta_control (bit-identical).
 	#[pyo3(get)]
 	pub absolute_banks: u8,
+	/// ABI 101 (CTRL-155 A2, `--obs-ctbr-sp-prev`): append the student's previous setpoint per
+	/// bank / range (cascade_obs.rs a5), FIRST in the cascade block. Needs the delta law (the
+	/// accumulator it exposes); false ⇒ the ABI-100 feature layout.
+	#[pyo3(get)]
+	pub obs_sp_prev: bool,
 }
 
 impl CtbrSpec
@@ -173,6 +178,10 @@ impl CtbrSpec
 		if self.absolute_banks > ABSOLUTE_BANKS_ALL
 		{
 			return Err(format!("CtbrSpec: absolute_banks = {} must be a subset of T|p|q|r (bitmask 0..=15)", self.absolute_banks));
+		}
+		if self.obs_sp_prev && !self.range.iter().all(|r| r.is_finite() && *r > 0.0)
+		{
+			return Err(format!("CtbrSpec: obs_sp_prev scales by 1/range, range {:?} must be positive and finite", self.range));
 		}
 		Ok(())
 	}
@@ -281,6 +290,10 @@ impl CtbrSpec
 		{
 			s.push_str(&format!(" abs_banks={:#06b}", self.absolute_banks)); // ABI 101: only when on
 		}
+		if self.obs_sp_prev
+		{
+			s.push_str(" obs=sp_prev"); // ABI 101 (CTRL-155 A2): only when on
+		}
 		s
 	}
 
@@ -288,7 +301,8 @@ impl CtbrSpec
 	pub(crate) fn cascade_feature_count(&self) -> usize
 	{
 		use crate::rate_err_lpf::axes_count;
-		(if self.obs_rate_i { axes_count(self.obs_rate_i_axes) } else { 0 })
+		4 * (self.obs_sp_prev as usize)
+			+ (if self.obs_rate_i { axes_count(self.obs_rate_i_axes) } else { 0 })
 			+ self.obs_rate_err_tau.map_or(0, |_| axes_count(self.obs_rate_err_axes))
 			+ 3 * (self.obs_dhat_plant.is_some() as usize)
 			+ 3 * (self.obs_dhat_residual_plant.is_some() as usize)
@@ -323,7 +337,8 @@ impl CtbrSpec
 			_ => None,
 		};
 		let rate_i = if self.obs_rate_i { self.obs_rate_i_axes } else { 0 };
-		Some(crate::cascade_obs::CascadeObs::new(rate_i, self.rate_err_lpf(dt), dhat, self.obs_dhat_plant.is_some(), resid))
+		let sp_inv = self.obs_sp_prev.then(|| std::array::from_fn(|m| 1.0 / self.range[m]));
+		Some(crate::cascade_obs::CascadeObs::new(rate_i, self.rate_err_lpf(dt), dhat, self.obs_dhat_plant.is_some(), resid).with_sp_prev(sp_inv))
 	}
 
 	/// ABI 62 a4: the rate-error low-pass on this spec's τ, the controller's dt and the
@@ -342,7 +357,7 @@ impl CtbrSpec
 	#[pyo3(signature = (rate_gains, out_limit_n, hover_n, k_thrust, main_loop_hz, attitude_hz, lpf_hz, range, gamma,
 	                    obs_rate_i = false, obs_dhat_plant = None, obs_dhat_residual_plant = None,
 	                    obs_rate_i_axes = crate::rate_err_lpf::AXES_ALL, obs_rate_err_tau = None,
-	                    obs_rate_err_axes = crate::rate_err_lpf::AXES_ALL, absolute_banks = 0))]
+	                    obs_rate_err_axes = crate::rate_err_lpf::AXES_ALL, absolute_banks = 0, obs_sp_prev = false))]
 	#[allow(clippy::too_many_arguments)]
 	fn py_new(
 		rate_gains: [f64; 12],
@@ -361,6 +376,7 @@ impl CtbrSpec
 		obs_rate_err_tau: Option<f64>,
 		obs_rate_err_axes: u8,
 		absolute_banks: u8,
+		obs_sp_prev: bool,
 	) -> PyResult<Self>
 	{
 		let s = CtbrSpec {
@@ -380,6 +396,7 @@ impl CtbrSpec
 			obs_rate_err_tau,
 			obs_rate_err_axes,
 			absolute_banks,
+			obs_sp_prev,
 		};
 		s.validate().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		Ok(s)

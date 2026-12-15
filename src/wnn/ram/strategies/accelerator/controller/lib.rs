@@ -172,6 +172,8 @@ mod ctrl74_delta_leak_yaw_tests; // ABI 63 (CTRL-74): --delta-leak-yaw — refus
 #[cfg(test)]
 mod ctrl155_absolute_banks_tests; // ABI 101 (CTRL-155 A1): --ctbr-absolute-banks — refusals, per-bank absolute decode, CPU/GPU score + walk parity; MAX_TWINS 16
 #[cfg(test)]
+mod ctrl155_sp_prev_tests; // ABI 101 (CTRL-155 A2): --obs-ctbr-sp-prev — contract, live = accumulator/range, replay == live, label base, calibration, CPU/GPU score, Metal replay refusal + fallback
+#[cfg(test)]
 mod ctrl80_yaw_lead_tests; // ABI 64 (CTRL-80): --obs-yaw-lead — refusals, layout + definition, flag-off identity, replay == live, CPU/GPU score + split + walk parity
 #[cfg(test)]
 mod ctrl86_flag_off_pins; // CTRL-86 S1/S2: cf21 flag-off byte-identity pins (captured on ABI 64)
@@ -1114,6 +1116,13 @@ mod metal_controller;
 ///     otherwise force the CPU fallback).
 ///   * sample_imitation_records(vote_shares = []): per share p (percent) a `share_<p>` decode = what a one-round
 ///     vote tally with share p/100 commits on the record set (imitation_probe::share_decodes; CTRL-156 pre-check).
+///   * CTRL-155 A2: CtbrSpec(obs_sp_prev = false): cascade block a5 = the student's own previous CTBR setpoint
+///     per bank / range (+4 features, FIRST in the cascade block; refused without the delta law). Recorded per
+///     step (TrajectoryRs.sp_prev / ReplayObs(sp_prev = [])), replayed by the CPU trainers; the Metal rollout
+///     reads pwm_acc in-kernel (RolloutParams.cas_sp_prev, 261 words); the Metal replay kernels refuse it (CPU
+///     fallback). Teacher-flown rollouts (calibration, recorder, expert_drives) lend the student the teacher's
+///     CTBR label as its accumulator whenever a5 or dagger_label_delta is on under CTBR
+///     (lend_ctbr_setpoint), so a5 and the delta-label base read the setpoint that flew.
 pub const ABI_VERSION: u32 = 101;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel

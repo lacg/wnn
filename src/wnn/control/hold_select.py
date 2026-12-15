@@ -21,6 +21,14 @@ The same rule as --select-tail (wnn.control.select_tail): only ranks add across 
 was fixed before any CTRL-151 data existed. Invariant: if every candidate has the same hold value, rank(hold)
 is a constant and the winner is exactly the --select-tail winner.
 
+CTRL-159 A1 `--select-hold gate` (docs/ctrl159_hold_gate_prereg.md): the SAME hold read, used as a VETO instead
+of one more rank. R = rank(fit) [+ rank(tail)] is computed over the WHOLE pool exactly as with --select-hold off;
+the survivors are the candidates that never crashed in hover and whose mean wobble is at or below the median of
+the non-crashed candidates (if every candidate crashed: the fewest crashes); winner = argmin R over the survivors
+(ties -> lower fit, then candidate order). Invariant: R is the off-mode R, so when the off-mode winner survives the
+gate the pick is IDENTICAL to today's; the gate only ever replaces a poor holder (CTRL-151's rank sum also moved
+seeds whose winner held well — its s1 picked a worse T=3.5 genome).
+
 SCOPE: SELECTION ONLY, VAL ONLY. The GA fitness, training, the ladder and every TEST block are untouched;
 the hold read never runs on a --test-seeds unit (it reuses checked_val_unit_seeds, disjoint by construction).
 UNSET (default, 'off') = today's stage-select byte for byte: no hold call, no new line.
@@ -28,10 +36,11 @@ UNSET (default, 'off') = today's stage-select byte for byte: no hold call, no ne
 
 import dataclasses as dc
 import math
+import statistics
 
 from wnn.control.select_tail import average_ranks
 
-SELECT_HOLD_MODES = ("off", "wobble")
+SELECT_HOLD_MODES = ("off", "wobble", "gate")
 # The hold read's horizon: THE standard all-in HOLD horizon (control_bench.scoring.allin, 10 s), so the window the
 # wobble is taken over (the last 20 %, 2 s) is the diagnosis' window — not the 1 s of a 5 s training episode.
 HOLD_HORIZON_S = 10.0
@@ -46,12 +55,13 @@ def hold_armed(args) -> bool:
 
 
 def validate_select_hold(args) -> None:
-	"""At launch: a known mode, and a run with the position channel (the hold read needs a hold setpoint)."""
+	"""At launch: a known mode, and a run with the position channel (the hold read needs a hold setpoint).
+	The gate shares the wobble read and its refusals."""
 	mode = select_hold_mode(args)
 	if mode not in SELECT_HOLD_MODES:
 		raise SystemExit(f"--select-hold {mode!r}: choices are {SELECT_HOLD_MODES}")
 	if mode != "off" and not getattr(args, "translation", False):
-		raise SystemExit("--select-hold wobble needs --translation: the hold read flies the position-hold task.")
+		raise SystemExit(f"--select-hold {mode} needs --translation: the hold read flies the position-hold task.")
 
 
 def hold_episode_config(ec):
@@ -98,10 +108,13 @@ def hold_token(args) -> str:
 
 
 def hold_footer(args, n_units: int) -> str:
+	rule = ("HEADLINE = min R = rank(fit) [+ rank(tail)] over the candidates that PASS the hold gate (no hover crash, "
+	        "wobble <= the median of the non-crashed); R is the off-mode R over the whole pool; '[veto]' = gated out"
+	        if select_hold_mode(args) == "gate" else
+	        "HEADLINE = min R = rank(fit) [+ rank(tail)] + rank(hold), ties -> lower fit")
 	return (f"  (--select-hold {select_hold_mode(args)}: hold = (diverged, mean 1-10 Hz steady tilt wobble) over "
 	        f"the {HOLD_HORIZON_S:g} s HOLD read of the same {n_units} val units (zero reference table; Rust "
-	        "tilt_wobble_out); "
-	        "HEADLINE = min R = rank(fit) [+ rank(tail)] + rank(hold), ties -> lower fit)")
+	        f"tilt_wobble_out); {rule})")
 
 
 def hold_rank_winner(labels: list, fits: dict, tails: dict, holds: dict) -> tuple:
@@ -112,3 +125,26 @@ def hold_rank_winner(labels: list, fits: dict, tails: dict, holds: dict) -> tupl
 	combined = {l: r_fit[i] + r_tail[i] + r_hold[i] for i, l in enumerate(labels)}
 	winner = min(labels, key=lambda l: (combined[l], fits[l], labels.index(l)))
 	return winner, combined
+
+
+def hold_gate_survivors(labels: list, holds: dict) -> list:
+	"""CTRL-159: the candidates that pass the hold gate, in candidate order. No hover crash and mean wobble <= the
+	median wobble of the non-crashed candidates (the median of an even count = the mean of the middle two, so at
+	least half survive). If every candidate crashed, the ones with the fewest crashes survive (never an empty pool)."""
+	clean = [l for l in labels if holds[l][0] == 0]
+	if not clean:
+		fewest = min(holds[l][0] for l in labels)
+		return [l for l in labels if holds[l][0] == fewest]
+	cut = statistics.median([holds[l][1] for l in clean])
+	return [l for l in clean if holds[l][1] <= cut]
+
+
+def hold_gate_winner(labels: list, fits: dict, tails: dict, holds: dict) -> tuple:
+	"""(winner, {label: R}, survivors) under the gate: R = rank(fit) [+ rank(tail)] over the WHOLE pool (the
+	off-mode R, so the off-mode winner wins whenever it survives), winner = argmin R over the survivors."""
+	r_fit = average_ranks([fits[l] for l in labels])
+	r_tail = average_ranks([tails[l] for l in labels]) if tails else [0.0] * len(labels)
+	combined = {l: r_fit[i] + r_tail[i] for i, l in enumerate(labels)}
+	survivors = hold_gate_survivors(labels, holds)
+	winner = min(survivors, key=lambda l: (combined[l], fits[l], labels.index(l)))
+	return winner, combined, survivors

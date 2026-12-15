@@ -1,7 +1,8 @@
 # CTRL-155: rate / thrust gain and lag mismatch on TWTM — the label/decode interaction — preregistration (14/12/2026)
 
 **Status: FROZEN 14/12/2026 20:30 EST — Luiz 14/12 ~19:30 EST: "let's try all of these" (the four CTRL-154 levers); arms
-A1 and A3 fly, A2 is priced below and waits for Luiz.** Plane CTRL-155 (eaacc36f-abcf-4a2c-92e2-7aee89ef9d0a).
+A1 and A3 fly, A2 is priced below and waits for Luiz. Amendment 1 (14/12 ~22:00 EST, before any data, Luiz 21:05
+"build it now"): A2 TWTML BUILT and flies as the third arm (9 runs).** Plane CTRL-155 (eaacc36f-abcf-4a2c-92e2-7aee89ef9d0a).
 Spec `experiments/controller/ctrl155.toml`, 'C155Q' lines. Diagnosis: CTRL-154 (`logs/controller/ctrl154/data/p2_decomp.yaml`,
 `p3/loop_shape_*.yaml`, `p15/imitation_*.yaml`). Parent: TWTM (`l2bnmp_mocap_trpl2h5otb10twtm`) sN, flown on ABI 89.
 
@@ -41,6 +42,42 @@ issue, raised here and on CTRL-155. Doing A2 properly: `dagger_label_delta` unde
 (the GPU walk `bptt_walk_gpu.rs` has no label_base), a per-bank previous-setpoint feature row (CPU + Metal + calibration +
 RF family mapping), parity tests. **Price ~3-4 h agent time + one 5-min gate; flies as its own spec (6 h) after A1/A3.**
 Luiz decides: build it now (queues after CTRL-158) or only if A1/A3 move the hold.
+
+### Amendment 1 (14/12/2026 ~22:00 EST, before any CTRL-155 data): A2 BUILT, third arm of C155Q
+
+Luiz 14/12 ~21:05 EST (relayed): "CTRL-155 A2: BUILD IT NOW ... Add it as the third arm of C155Q (9 runs)."
+
+| arm | registry arm | flags vs TWTM | hypothesis |
+|---|---|---|---|
+| A2 TWTML | `l2bnmp_mocap_trpl2h5otb10twtml` | `--dagger-label-delta --obs-ctbr-sp-prev` (NEW input, controller ABI 101) | The label/decode DISAGREEMENT (absolute label, leaky-delta decode) is the cause, not the delta law itself: keep the actuator law, make the label the delta the law must add (u* - 0.7 sp_prev on the delta alphabet) and let the student SEE sp_prev, so table and decode agree. Same predictions as A1 (hold steady / err down, T=3.5 RMSExy down, track held). A2 ~ A1 -> the disagreement is the lever whichever side is fixed; A1 >> A2 -> the delta law itself (gain/lag) is. |
+
+Command-line delta vs TWTM: --dagger-label-delta --obs-ctbr-sp-prev (both store_true, no value).
+
+What was built (all default-off; flag off = ABI 100 bit-identical by the cargo suite and the cross-tree gate):
+- **Label-delta under ctbr was already wired on the CPU walk** (verified): the rollout records
+  `label_base = leak * pwm_prev` (anchor 0 under ctbr, no rebase), `output_target_at` -> `delta_label_target` ->
+  `CtbrSpec::encode_delta`. The flown recipe is sn=0 (direct-write, CPU `bptt_train_window`); the label-delta guard is
+  sn=0-only, so the "GPU walk has no label_base" concern above does not apply to this recipe (the sn>0 GPU walk consumes
+  host-built plans and would inherit the targets; it is not exercised here).
+- **New input block a5 `obs_sp_prev`** (`CtbrSpec.obs_sp_prev`, `--obs-ctbr-sp-prev`): 4 features = the accumulator the delta
+  law adds to (`pwm_prev[m] / range[m]`, in [-1, 1]), FIRST in the cascade block (the residual stays last). Names
+  `csp_t, csp_p, csp_q, csp_r`, RF families T / R / P / Y, zero-referenced ladder. Refused without `--ctbr-delta-law`.
+  Recorded per step (`TrajectoryRs.sp_prev`, `ReplayObs.sp_prev`) and replayed by the CPU trainers (BPTT window + split);
+  the Metal rollout scorer reads `pwm_acc` in-kernel (`RolloutParams.cas_sp_prev`); the Metal replay kernels (train /
+  record / split) REFUSE it loudly and the trainer falls back to the CPU split (no silent zero replay).
+- **Teacher-flown rollouts lend the setpoint that flew** (`lend_ctbr_setpoint`): the calibration sampler, the address
+  recorder and `--expert-drives` set the student's accumulator to the teacher's previous CTBR label before `step()`
+  whenever a5 or delta labels are on under ctbr (the CTBR twin of the obs_pwm proxy), so the a5 ladder and the delta-label
+  base read real setpoints (Rule 6b: the combination fixed, not fenced).
+- **Rule 6b `--obs-pwm` refusal text fixed** (Rust + Python): no longer claims "no hidden accumulator"; it names
+  `--obs-ctbr-sp-prev` as the CTBR accumulator input (obs_pwm stays refused: it is the MOTOR-level feature).
+- Cost on the MCU/FPGA: +4 input rows (40 bits at bpf 10), no new cells beyond what the GA allots.
+
+Tests: `ctrl155_sp_prev_tests` (contract / order / refusals / provenance; live a5 == accumulator / range; replay == live
+and stale replay refused; label base == leak * sp_prev on decision steps; calibration a5 columns non-degenerate;
+CPU == Metal score with a5 (+ rate-I) and the kernel reads it; Metal record refuses a5, gpu-flagged trainer == CPU walk);
+Python `test_sp_prev_a2` (+4 csp rows with real ladders, every other row byte-identical, ctbr['obs_sp_prev'], refused
+without the delta law). Setup becomes 9 runs (seed-major A1, A3, A2), **ETA 9 x ~1.95 h = ~17.5 h**.
 
 ## Decision rule
 

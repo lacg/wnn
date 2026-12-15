@@ -356,7 +356,8 @@ from wnn.control.stage_select_dedupe import (STAGE_SELECT_DEDUPE_MODES, dedupe_f
                                              validate_stage_select_dedupe)
 from wnn.control.val_track_periods import (track_val_footer, track_val_token, val_episode_configs,
                                            validate_track_val_T)
-from wnn.control.hold_select import (SELECT_HOLD_MODES, hold_armed, hold_cell, hold_footer, hold_rank_winner,
+from wnn.control.hold_select import (SELECT_HOLD_MODES, hold_armed, hold_cell, hold_footer, hold_gate_winner,
+                                     hold_rank_winner, select_hold_mode,
                                      hold_token, hold_value, new_wobble_sink, val_hold_episode_config,
                                      validate_select_hold)
 from wnn.control.val_units import (DEFAULT_VAL_UNITS, checked_val_unit_seeds, val_units_count,
@@ -494,7 +495,8 @@ def _resolve_ctbr(args, ec) -> None:
 	carries the same inner loop. The inner loop is the airframe's firmware rate PID
 	as EpisodeConfig.cascade_kwargs hands it to the trainer and the rivals."""
 	args._ctbr = None
-	cascade_obs = {"--obs-rate-i": bool(getattr(args, "obs_rate_i", False)),
+	cascade_obs = {"--obs-ctbr-sp-prev": bool(getattr(args, "obs_ctbr_sp_prev", False)),
+	               "--obs-rate-i": bool(getattr(args, "obs_rate_i", False)),
 	               "--obs-rate-err": bool(getattr(args, "obs_rate_err", False)),
 	               "--obs-cascade-dhat": bool(getattr(args, "obs_cascade_dhat", False)),
 	               "--obs-cascade-dhat-residual": bool(getattr(args, "obs_cascade_dhat_residual", False))}
@@ -518,9 +520,15 @@ def _resolve_ctbr(args, ec) -> None:
 	if float(getattr(args, "delta_label_scale", 1.0)) != 1.0:
 		bad.append("--delta-label-scale")
 	if bad:
-		raise SystemExit(f"--output-mode ctbr refuses {', '.join(bad)} (the cascade has no hidden "
-		                 "accumulator to observe, its banks are already the control axes, and the torque "
-		                 "disturbance is the inner rate integrator's job).")
+		# Rule 6b (CTRL-155): the old reason "the cascade has no hidden accumulator" was false under
+		# --ctbr-delta-law; its CTBR accumulator is exposed by --obs-ctbr-sp-prev instead.
+		raise SystemExit(f"--output-mode ctbr refuses {', '.join(bad)} (--obs-pwm is the MOTOR-level actuator "
+		                 "feature and the inner loop owns the motors — the CTBR delta-law accumulator is "
+		                 "--obs-ctbr-sp-prev; the banks are already the control axes; the torque disturbance "
+		                 "is the inner rate integrator's job).")
+	if cascade_obs["--obs-ctbr-sp-prev"] and not args.delta_control:
+		raise SystemExit("--obs-ctbr-sp-prev needs --ctbr-delta-law (an absolute CTBR decode holds no accumulator "
+		                 "to expose).")
 	teachers = {args.teacher,
 	            *_parse_teacher_list(getattr(args, "teacher_schedule", ""), "--teacher-schedule"),
 	            *_parse_teacher_list(getattr(args, "teacher_blend", ""), "--teacher-blend")}
@@ -540,7 +548,8 @@ def _resolve_ctbr(args, ec) -> None:
 		obs_rate_i_axes=rate_loop["obs_rate_i_axes"],
 		obs_rate_err_tau=rate_loop["obs_rate_err_tau"],
 		obs_rate_err_axes=rate_loop["obs_rate_err_axes"],
-		absolute_banks=CtbrAbsoluteBanks.from_args(args).mask)  # CTRL-155 A1 (ABI 101)
+		absolute_banks=CtbrAbsoluteBanks.from_args(args).mask,  # CTRL-155 A1 (ABI 101)
+		obs_sp_prev=cascade_obs["--obs-ctbr-sp-prev"])  # CTRL-155 A2 (ABI 101)
 	c = args._ctbr
 	print(f"[CTBR] output_mode=ctbr: WNN outer loop at {1000.0 / max(int(args.action_repeat), 1) / (ec.dt * 1000.0):g} Hz "
 	      f"(action_repeat {args.action_repeat}) over the firmware rate PID at {c['attitude_hz']:g} Hz; "
@@ -551,6 +560,9 @@ def _resolve_ctbr(args, ec) -> None:
 		print(f"[CTRL-38] cascade input blocks: rate-I {f'ON (+{n_ri}: I/i_limit)' if c.get('obs_rate_i') else 'off'}; "
 		      f"d̂ {'ON (+3: teacher observer, plant ' + str(c['obs_dhat_plant']) + ')' if c.get('obs_dhat_plant') is not None else 'off'}")
 	_print_rate_loop_obs(c)
+	if c.get("obs_sp_prev"):
+		print(f"[CTRL-155] A2 previous-setpoint input ON (+4: sp_prev / range per bank, first in the cascade block); "
+		      f"delta labels {'ON' if getattr(args, 'dagger_label_delta', False) else 'off'}")
 	if c.get("absolute_banks"):
 		print(f"[CTRL-155] absolute decode on banks {CtbrAbsoluteBanks(c['absolute_banks']).letters()} (the other banks keep "
 		      f"the delta law: leak {args.delta_leak:g}, delta_max {args.delta_max:g})")
@@ -2577,6 +2589,7 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 
 	# ONE ranking over the union of candidates, using the run's own weights.
 	winner, whms, combined = None, {}, {}
+	vetoed: set = set()      # --select-hold gate: candidates the hold gate removed
 	if scored:
 		labels = list(scored)
 		# Aggregation via _select_aggregation: ARITHMETIC by default (19/08, Luiz —
@@ -2593,7 +2606,11 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		vals = calc.fitness([scored[l] for l in labels])
 		whms = dict(zip(labels, vals))
 		winner = min(whms, key=lambda l: whms[l])
-		if holds:
+		if holds and select_hold_mode(args) == "gate":
+			# CTRL-159 --select-hold gate: the off-mode R over the whole pool, argmin over the hold survivors.
+			winner, combined, survivors = hold_gate_winner(labels, whms, tails, holds)
+			vetoed = set(labels) - set(survivors)
+		elif holds:
 			# --select-hold wobble: rank(fit) [+ rank(tail)] + rank(hold), see wnn.control.hold_select.
 			winner, combined = hold_rank_winner(labels, whms, tails, holds)
 		elif tails:
@@ -2646,6 +2663,7 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 			if key in combined:
 				fit_s += (" %s" % tail_cell(args, tails[key]) if key in tails else "")
 				fit_s += (" %s" % hold_cell(holds[key]) if key in holds else "") + " R=%.1f" % combined[key]
+				fit_s += " [veto]" if key in vetoed else ""
 			mark = "  <- HEADLINE" if key == winner else ""
 			print(f"    {key:<14} {val_s:<26} {aux:<44} {fit_s}{mark}")
 		for row in twin_rows(twin_of, label):
@@ -4139,6 +4157,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "the finest rate step at 0.004 rad/s at 64 levels; gamma 1 would be a 1.25 deg dead band).")
 	# CTRL-38 (ABI 41, Luiz 07/11/2026): the cascade's hidden-disturbance inputs, an A/B of two
 	# independent blocks. Both default OFF (the ABI-40 cascade, bit-identical).
+	ap.add_argument("--obs-ctbr-sp-prev", action="store_true",
+	                help="ctbr CTRL-155 A2 (controller ABI 101): +4 input features = the student's OWN previous "
+	                     "setpoint per bank [T, p, q, r] / the bank range (in [-1, 1]) — the accumulator the "
+	                     "delta law adds to, first in the cascade block (the CTBR twin of --obs-pwm). Pair with "
+	                     "--dagger-label-delta (label u* - leak*sp_prev). Requires --output-mode ctbr "
+	                     "--ctbr-delta-law. Default OFF (byte-identical).")
 	ap.add_argument("--obs-rate-i", action="store_true",
 	                help="ctbr CTRL-38 a1: +3 input features = the inner firmware rate PID's own integrator "
 	                     "I per axis, normalised by its integral clamp (I/i_limit, in [-1, 1]) — the state the "
@@ -4444,7 +4468,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "also flies the HOLD read (zero reference table, same unit seed), the Rust scorer "
 	                     "returns each episode's 1-10 Hz steady tilt wobble (tilt_wobble_out), and the "
 	                     "headline is picked by rank(fit) [+ rank(tail)] + rank(hold), hold = (diverged, "
-	                     "mean wobble). Never the GA fitness, never the test seeds. off (default) = unchanged.")
+	                     "mean wobble). gate (CTRL-159, docs/ctrl159_hold_gate_prereg.md): the same read as a VETO — "
+	                     "the off-mode rank(fit) [+ rank(tail)] over the whole pool, the headline = its best "
+	                     "candidate among those with no hover crash and wobble <= the median of the non-crashed "
+	                     "(identical to off whenever the off-mode winner passes). Never the GA fitness, never "
+	                     "the test seeds. off (default) = unchanged.")
 	# CTRL-118 (05/12/2026, wnn.control.stage_select_dedupe): selection only.
 	ap.add_argument("--stage-select-dedupe", choices=STAGE_SELECT_DEDUPE_MODES, default="off",
 	                help="Stage-select candidate pool: on = a genome listed by more than one "

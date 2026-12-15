@@ -201,10 +201,13 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	# 14/12 (Luiz "let's try all of these"): CTRL-155..158 hold levers, ABI 101.
 	("l2bnmp_mocap_trpl2h5otb10twtma", "TWTMA (CTRL-155 A1 abs T/p/q)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmu", "TWTMU (CTRL-155 A3 unity gain)"),
+	("l2bnmp_mocap_trpl2h5otb10twtml", "TWTML (CTRL-155 A2 delta label + sp)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmm", "TWTMM (CTRL-157 mid twins)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmv", "TWTMV (CTRL-156 majority)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmw2p", "W2P (CTRL-158 pos mid twins)"),
-	("l2bnmp_mocap_trpl2h5otb10twtmp", "TWTMP (CTRL-158 pos mid twins)"))
+	("l2bnmp_mocap_trpl2h5otb10twtmp", "TWTMP (CTRL-158 pos mid twins)"),
+	# 14/12 (Luiz): CTRL-159 A1 TWTMG = TWTM + --select-hold gate (hold veto in stage-select).
+	("l2bnmp_mocap_trpl2h5otb10twtmg", "TWTMG (CTRL-159 hold gate)"))
 # CTRL-148 (Luiz 13/12 07:00): every classical track row is the pi re-score ('+ai-pi' cache) under its plain label;
 # a read without one shows the no-integral cache + NO_ALTI (see classical).
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}

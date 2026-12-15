@@ -88,6 +88,9 @@ pub struct CascadeDriver<'a>
 	pub cfg: &'a RewardGatedConfigPacked,
 	/// The action applied last step, for the mpcof observer (rollout twin).
 	pub last_applied: [f32; 4],
+	/// CTRL-155 A2 (ABI 101): the teacher's last CTBR label (the setpoint that flew), lent to a
+	/// CTBR student with a5 / delta labels (WnnController::lend_ctbr_setpoint). 0 at reset.
+	pub last_label: [f32; 4],
 	/// ABI 38: the teacher's cascade as it FLIES — its motor command, or for a CTBR
 	/// student its CTBR label through the student's own inner stage.
 	pub pilot: crate::episode_regime::ExpertPilot,
@@ -109,6 +112,7 @@ impl<'a> CascadeDriver<'a>
 			loops: OuterLoops::for_cfg(cfg),
 			cfg,
 			last_applied: [0.5; 4],
+			last_label: [0.0; 4],
 			pilot: crate::episode_regime::ExpertPilot::for_controller(student),
 			alt_int: crate::episode_regime::AltitudeSensing::for_cfg(cfg),
 			alt: crate::episode_regime::AltSense { law: (0.0, 0.0), obs: 0.0 },
@@ -125,11 +129,9 @@ impl<'a> CascadeDriver<'a>
 	fn drive(&mut self, sim: &mut AttitudeSim, q: [f32; 4], gyro: [f32; 3], target: [f32; 3]) -> [f32; 4]
 	{
 		self.teacher.observe(gyro, self.last_applied.map(|v| v as f64));
-		let pwm = self
-			.pilot
-			.command(&self.loops, self.teacher, sim, q, gyro, target, self.alt.law)
-			.1
-			.map(|v| v as f32);
+		let (label, flown) = self.pilot.command(&self.loops, self.teacher, sim, q, gyro, target, self.alt.law);
+		let pwm = flown.map(|v| v as f32);
+		self.last_label = label.map(|v| v as f32);
 		sim.step(pwm);
 		self.last_applied = pwm;
 		pwm
@@ -221,6 +223,7 @@ impl Driver<'_>
 				c.pilot.reset();
 				c.alt_int.reset();
 				c.last_applied = [0.5; 4];
+				c.last_label = [0.0; 4];
 			}
 			Driver::Alloc(_) => {}
 		}
@@ -255,6 +258,15 @@ impl Driver<'_>
 	fn is_cascade(&self) -> bool
 	{
 		matches!(self, Driver::Cascade(_))
+	}
+	/// CTRL-155 A2: the teacher's last CTBR label (zeros for the legacy drivers).
+	fn last_ctbr_label(&self) -> [f32; 4]
+	{
+		match self
+		{
+			Driver::Cascade(d) => d.last_label,
+			_ => [0.0; 4],
+		}
 	}
 	/// CTRL-38 a1: lend the student the rate loop that flies (Cascade driver only —
 	/// the other drivers have none; run_episode refuses rate-I with them).
@@ -366,6 +378,13 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 	// state must read it (the calibration sampler's protocol): at t = 0 the anchor.
 	let mut flown_prev = [c.collective_anchor(); 4];
 	let proxy_pwm = c.obs_pwm_flag() && driver.flies_student_coordinates();
+	// CTRL-155 A2: only the training cascade flies a CTBR label to lend.
+	assert!(
+		!c.needs_ctbr_setpoint_proxy() || driver.is_cascade(),
+		"record_address_universe: obs_sp_prev / CTBR delta labels need the training-cascade recorder (pass \
+		 reference_cfg) — the legacy drivers fly no CTBR setpoint for the student's accumulator"
+	);
+	let proxy_sp = c.needs_ctbr_setpoint_proxy();
 	let mut n = 0usize;
 	for _ in 0..steps
 	{
@@ -400,6 +419,10 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 		if proxy_pwm
 		{
 			c.set_pwm_accumulator(flown_prev);
+		}
+		if proxy_sp
+		{
+			c.lend_ctbr_setpoint(driver.last_ctbr_label());
 		}
 		c.step(gyro, accel, target);
 		n += 1;

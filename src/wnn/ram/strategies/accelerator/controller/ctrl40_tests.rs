@@ -84,6 +84,7 @@ pub(crate) fn replay_obs(t: &TrajectoryRs) -> ReplayObs
 		yaw_heading: t.yaw_heading.clone(),
 		rate_err: t.rate_err.clone(),
 		ref_obs: t.ref_obs.clone(),
+		sp_prev: t.sp_prev.clone(),
 	}
 }
 

@@ -191,6 +191,8 @@ def arch_token(ctbr: "dict | None", teacher: str, action_repeat: int, dt: float)
 		tok += ":obs=dhat_resid"
 	if ctbr.get("absolute_banks"):   # CTRL-155 A1 (ABI 101), named only when on
 		tok += f":abs_banks={int(ctbr['absolute_banks'])}"
+	if ctbr.get("obs_sp_prev"):   # CTRL-155 A2 (ABI 101), named only when on
+		tok += ":obs=sp_prev"
 	return tok
 
 

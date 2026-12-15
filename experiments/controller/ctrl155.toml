@@ -1,7 +1,8 @@
 # CTRL-155 (Luiz 14/12/2026 ~19:30 EST, lever 1 of the CTRL-154 diagnostics): the CTBR rate / thrust gain and lag mismatch.
 # The label is absolute, the decode a leaky delta: DC gain delta_max/(1-leak) = 2 on T/p/q plus a 28 ms lag. Two single-factor arms
 # vs TWTM sN: A1 TWTMA absolute decode on T,R,P (new --ctbr-absolute-banks, controller ABI 101); A3 TWTMU unity gain
-# --delta-max 0.3 (a pure flag change). A2 (delta labels + previous command input) is priced in the prereg, not built.
+# --delta-max 0.3 (a pure flag change); A2 TWTML delta labels + the previous-setpoint input (Luiz 14/12 21:05 "build it",
+# new --obs-ctbr-sp-prev, ABI 101). 9 runs, seed-major.
 # Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl155.toml [--dry-run|--gate]; 'C155Q' lines.
 # Private site /Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site101 (the ABI-101 wheel unpacked; nothing installed into a shared site while a chain is armed).
 
@@ -40,6 +41,13 @@ id = "trpl2h5otb10twtmu"
 registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmu"
 what = "CTRL-155 A3 TWTMU (unity delta gain) = TWTM with --delta-max 0.6 -> 0.3 (DC gain 0.3 / (1 - 0.7) = 1 on T/p/q, the 28 ms lag kept; yaw keeps --delta-max-yaw 0.5; a pure flag change): is it the gain 2 (not the lag) that is wrong (A3 ~ A1 -> gain; A1 >> A3 -> lag)"
 replace = [["--delta-max", "0.3"]]
+
+[[arm]]
+id = "trpl2h5otb10twtml"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtml"
+what = "CTRL-155 A2 TWTML (delta label + previous setpoint) = TWTM + --dagger-label-delta --obs-ctbr-sp-prev (the decode keeps the leaky delta law; the DAgger label becomes the delta the law must add, u* - 0.7 sp_prev, encoded on the delta alphabet, and the student SEES sp_prev / range per bank as 4 inputs, so label and decode agree without changing the actuator law): is the label/decode disagreement (not the delta law itself) what drives the hold limit cycle and the T=3.5 lag (hold steady / err down, T=3.5 RMSExy down, track held)"
+add = [["--dagger-label-delta"], ["--obs-ctbr-sp-prev"]]
+allow_ctbr = ["obs_sp_prev"]   # the one ctbr-dict key the input sets
 
 [invariants]
 require = [

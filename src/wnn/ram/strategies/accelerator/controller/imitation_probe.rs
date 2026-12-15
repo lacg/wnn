@@ -866,6 +866,7 @@ fn ctbr_from_kw(kw: &HashMap<String, String>) -> Option<crate::ctbr::CtbrSpec>
 		obs_rate_err_tau: None,
 		obs_rate_err_axes: crate::rate_err_lpf::AXES_ALL,
 		absolute_banks: 0,
+		obs_sp_prev: false,
 	};
 	spec.validate().expect("fixture CtbrSpec");
 	Some(spec)

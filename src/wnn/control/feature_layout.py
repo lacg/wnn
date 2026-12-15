@@ -95,6 +95,7 @@ FAMILY: dict[str, AxisFamily] = {
 	"cdhat_x": _R, "cdhat_y": _P, "cdhat_z": _Y,        # CTRL-38 a2 cascade d-hat
 	"cresid_x": _R, "cresid_y": _P, "cresid_z": _Y,     # CTRL-48 a3 unabsorbed d-hat
 	"rerr_x": _R, "rerr_y": _P, "rerr_z": _Y,           # CTRL-69 a4 rate-loop tracking error (LPF)
+	"csp_t": _T, "csp_p": _R, "csp_q": _P, "csp_r": _Y, # CTRL-155 A2 a5 previous CTBR setpoint per bank
 	# CTRL-46: the predicted Mahony bias of the student's roll / pitch reading — BODY
 	# frame (rotated by the estimate's own quaternion), so no world-frame caveat.
 	"abp_r": _R, "abp_p": _P,
@@ -127,6 +128,7 @@ _ZERO_REFERENCED_CORE: frozenset[str] = frozenset({
 	"e_x", "e_y", "v_x", "v_y", "rate_i_x", "rate_i_y", "rate_i_z",
 	"cdhat_x", "cdhat_y", "cdhat_z", "cresid_x", "cresid_y", "cresid_z",
 	"rerr_x", "rerr_y", "rerr_z",
+	"csp_t", "csp_p", "csp_q", "csp_r",                 # CTRL-155 A2: CTBR deviations around 0
 	"abp_r", "abp_p",
 	"ev_x", "ev_y", "ar_x", "ar_y",
 	"e_x_i", "e_y_i",
@@ -240,12 +242,14 @@ def _translation_block(spec: "ControllerSpec") -> list[str]:
 
 
 def _cascade_block(spec: "ControllerSpec") -> list[str]:
-	"""CTRL-38/48/69 cascade blocks, appended LAST (cascade_obs.rs::emit): rate-I and the
-	rate error on their axis subsets (ABI 62), d-hat, then the unabsorbed residual."""
+	"""CTRL-38/48/69 cascade blocks, appended LAST (cascade_obs.rs::emit): the CTRL-155 A2
+	previous setpoint per bank (first), rate-I and the rate error on their axis subsets (ABI 62),
+	d-hat, then the unabsorbed residual."""
 	c = spec.ctbr or {}
+	sp = ["csp_t", "csp_p", "csp_q", "csp_r"] * bool(c.get("obs_sp_prev", False))
 	ri = [f"rate_i_{'xyz'[a]}" for a in axes_in(c.get("obs_rate_i_axes", AXES_ALL))]
 	re = [f"rerr_{'xyz'[a]}" for a in axes_in(c.get("obs_rate_err_axes", AXES_ALL))]
-	return (ri * bool(c.get("obs_rate_i", False))
+	return (sp + ri * bool(c.get("obs_rate_i", False))
 	        + re * (c.get("obs_rate_err_tau") is not None)
 	        + ["cdhat_x", "cdhat_y", "cdhat_z"] * (c.get("obs_dhat_plant") is not None)
 	        + ["cresid_x", "cresid_y", "cresid_z"] * (c.get("obs_dhat_residual_plant") is not None))

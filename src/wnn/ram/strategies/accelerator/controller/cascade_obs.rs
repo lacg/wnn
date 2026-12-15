@@ -38,6 +38,14 @@
 //!   ABI 62 also gives a1 an axis subset (`--obs-rate-i-axes`, CtbrSpec.obs_rate_i_axes;
 //!   all three = the ABI-61 block exactly) and a4 its own (`--obs-rate-err-axes`).
 //!
+//!   a5 `obs_sp_prev` (CTRL-155 A2, ABI 101, `--obs-ctbr-sp-prev`) — the student's OWN previous
+//!      CTBR setpoint per bank [T, p, q, r] / the bank range (so in [−1, 1]): under the delta law
+//!      the leaked setpoint IS the hidden accumulator the decode adds to, and a delta label
+//!      (`--dagger-label-delta`, u* − leak·sp_prev) depends on it. The CTBR twin of obs_pwm.
+//!      Emitted FIRST in the block (so the residual stays its last slot). Recorded as its own
+//!      replay stream (ReplayObs.sp_prev, four values per step); the GPU rollout reads its
+//!      accumulator in-kernel, the replay kernels (train / record / split) refuse the block.
+//!
 //! Canonical order: LAST in compute_features (after the horizontal channel), rate-I,
 //! then the rate error, then d̂, then the residual (so the residual stays the block's
 //! last slot — cresid_z, which the yaw-trim levers read by position), so every
@@ -108,6 +116,11 @@ pub(crate) struct CascadeObs
 	/// One-shot replay overrides (apply_replay_obs); None on every deploy path.
 	replay: Option<[f32; 6]>,
 	replay_rerr: Option<[f32; 3]>,
+	/// a5 (CTRL-155 A2): 1 / range per bank (Some ⇒ on).
+	sp_inv: Option<[f32; 4]>,
+	/// a5's four values the LAST tick produced (zeros when off) — what a rollout records.
+	last_sp: [f32; 4],
+	replay_sp: Option<[f32; 4]>,
 }
 
 impl CascadeObs
@@ -118,14 +131,53 @@ impl CascadeObs
 	pub(crate) fn new(rate_i: u8, rerr: Option<RateErrLpf>, dhat: Option<CascadeDhat>, dhat_emit: bool, resid: Option<CasResidual>) -> Self
 	{
 		debug_assert!(dhat.is_some() || !(dhat_emit || resid.is_some()));
-		CascadeObs { rate_i, rerr, dhat_emit, dhat, resid, last: [0.0; 6], last_rerr: [0.0; 3], replay: None, replay_rerr: None }
+		CascadeObs {
+			rate_i,
+			rerr,
+			dhat_emit,
+			dhat,
+			resid,
+			last: [0.0; 6],
+			last_rerr: [0.0; 3],
+			replay: None,
+			replay_rerr: None,
+			sp_inv: None,
+			last_sp: [0.0; 4],
+			replay_sp: None,
+		}
+	}
+
+	/// a5 (CTRL-155 A2): emit the previous setpoint per bank, scaled by `inv_range`.
+	pub(crate) fn with_sp_prev(mut self, inv_range: Option<[f32; 4]>) -> Self
+	{
+		self.sp_inv = inv_range;
+		self
+	}
+
+	/// a5 on (the GPU's cas_sp_prev).
+	pub(crate) fn sp_prev_on(&self) -> bool
+	{
+		self.sp_inv.is_some()
+	}
+
+	/// a5's four values of the last tick (what a rollout records; zeros when off).
+	pub(crate) fn last_sp_prev(&self) -> [f32; 4]
+	{
+		self.last_sp
+	}
+
+	/// a5's recorded four (ReplayObs.sp_prev).
+	pub(crate) fn set_replay_sp_prev(&mut self, v: [f32; 4])
+	{
+		self.replay_sp = Some(v);
 	}
 
 	/// Features this block appends (one per emitted rate-I / rate-error axis, 3 per
 	/// observer half).
 	pub(crate) fn count(&self) -> usize
 	{
-		axes_count(self.rate_i)
+		4 * (self.sp_inv.is_some() as usize)
+			+ axes_count(self.rate_i)
 			+ self.rerr.map_or(0, |f| axes_count(f.mask))
 			+ 3 * (self.dhat_emit as usize)
 			+ 3 * (self.resid.is_some() as usize)
@@ -195,6 +247,8 @@ impl CascadeObs
 		self.last_rerr = [0.0; 3];
 		self.replay = None;
 		self.replay_rerr = None;
+		self.last_sp = [0.0; 4];
+		self.replay_sp = None;
 	}
 
 	/// CTRL-86: the plant actuator (a symmetric, floor-free spec is the ABI-64
@@ -235,8 +289,16 @@ impl CascadeObs
 	/// as `last`; and a4's three the same way (replay override, else one filter step on
 	/// the flown loop's raw error `rate_err`, rad/s). Normally ticked at the tail; L2y
 	/// of block 10 ticks it before the attitude block and emits at the tail.
-	pub(crate) fn tick(&mut self, rate_i_norm: [f32; 3], rate_err: [f32; 3], gyro: [f32; 3], applied: &[f32]) -> [f32; 6]
+	/// a5: `sp` = the controller's CTBR accumulator (the previous decision's setpoint, bank
+	/// units), scaled by 1/range — or the recorded four in a replay.
+	pub(crate) fn tick(&mut self, rate_i_norm: [f32; 3], rate_err: [f32; 3], gyro: [f32; 3], applied: &[f32], sp: [f32; 4]) -> [f32; 6]
 	{
+		self.last_sp = match (self.replay_sp.take(), self.sp_inv)
+		{
+			(Some(o), _) => o,
+			(None, Some(inv)) => std::array::from_fn(|m| sp[m] * inv[m]),
+			(None, None) => [0.0; 4],
+		};
 		let v = match self.replay.take()
 		{
 			Some(o) => o,
@@ -251,10 +313,14 @@ impl CascadeObs
 		v
 	}
 
-	/// compute_features' tail, emit half: the enabled halves, canonical order (rate-I,
-	/// rate error, d̂, residual).
+	/// compute_features' tail, emit half: the enabled halves, canonical order (a5 previous
+	/// setpoint, rate-I, rate error, d̂, residual).
 	pub(crate) fn emit(&self, feats: &mut Vec<f32>, v: &[f32; 6])
 	{
+		if self.sp_inv.is_some()
+		{
+			feats.extend_from_slice(&self.last_sp);
+		}
 		Self::emit_axes(feats, self.rate_i, &v[0..3]);
 		if let Some(f) = self.rerr
 		{

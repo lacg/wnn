@@ -1181,6 +1181,10 @@ pub struct TrajectoryRs
 	// produced at each step (WnnController::cascade_rate_err_last, read right AFTER
 	// controller_step_4). ReplayObs.rate_err. Empty when the block is off.
 	pub rate_err: Vec<[f32; 3]>,
+	// ABI 101 (CTRL-155 A2): the previous-setpoint block's four values compute_features
+	// produced at each step (WnnController::cascade_sp_prev_last, read right AFTER
+	// controller_step_4). ReplayObs.sp_prev. Empty when the block is off.
+	pub sp_prev: Vec<[f32; 4]>,
 	// CTRL-101 (ABI 78): the tracking-reference observation [ev_x, ev_y, ar_x, ar_y] fed at
 	// each step (WnnController::ref_obs). ReplayObs.ref_obs. Empty unless a tracking row is on.
 	pub ref_obs: Vec<[f32; 4]>,
@@ -2316,6 +2320,10 @@ pub(crate) fn rollout_and_label_inner(
 	// own accumulator holds in deploy (calibration sampler / recorder protocol).
 	let expert_pwm_proxy = cfg.expert_drives && controller.obs_pwm_flag();
 	let mut flown_prev = [controller.collective_anchor(); 4];
+	// CTRL-155 A2 (ABI 101): the CTBR twin — under expert_drives a CTBR student with a5 or delta
+	// labels is handed the teacher's last CTBR label (the setpoint that flew; 0 at t = 0).
+	let expert_sp_proxy = cfg.expert_drives && controller.needs_ctbr_setpoint_proxy();
+	let mut sp_flown_prev = [0.0f32; 4];
 	if let Some(c) = cap.as_deref_mut()
 	{
 		c.begin_episode(cfg.motor_lag_s, cfg.dt as f32);
@@ -2381,6 +2389,10 @@ pub(crate) fn rollout_and_label_inner(
 		{
 			controller.set_pwm_accumulator(flown_prev);
 		}
+		if expert_sp_proxy
+		{
+			controller.lend_ctbr_setpoint(sp_flown_prev);
+		}
 		// obs_pwm replay fix: the pwm FEATURE this step's compute_features will
 		// produce (accumulator − anchor; step() decodes afterwards), recorded so
 		// the replay applies the identical value.
@@ -2430,6 +2442,7 @@ pub(crate) fn rollout_and_label_inner(
 		// D0: the LABEL — the teacher's pwm re-based on its own hover when the
 		// switch is on, the raw pwm otherwise (teacher_label_f32).
 		let expert_pwm_f32 = teacher_label_f32(expert_pwm, rebase);
+		sp_flown_prev = teacher_label_f32(expert_pwm, None); // CTRL-155 A2 (read only under expert_sp_proxy)
 		// Option A: capture the teacher's integral, normalized to [-1,1] by its
 		// clamp, AFTER step_rs updated it (this is the desired recurrent-state value).
 		// LQR/MPC are memoryless → integrals()=0 (Option-A only bites for PID).
@@ -2489,6 +2502,11 @@ pub(crate) fn rollout_and_label_inner(
 		if controller.cascade_rate_err_on()
 		{
 			traj.rate_err.push(controller.cascade_rate_err_last());
+		}
+		// ABI 101 (CTRL-155 A2): and the previous-setpoint block's values.
+		if controller.cascade_sp_prev_on()
+		{
+			traj.sp_prev.push(controller.cascade_sp_prev_last());
 		}
 		// CTRL-40: and the motor d̂ it produced.
 		if controller.dhat_params().is_some()
@@ -2709,6 +2727,7 @@ pub(crate) fn traj_windows(traj: &TrajectoryRs, cfg: &RewardGatedConfigPacked) -
 						.with_att_bias(&traj.att_bias, start, end)
 						.with_yaw_heading(&traj.yaw_heading, start, end)
 						.with_rate_err(&traj.rate_err, start, end)
+						.with_sp_prev(&traj.sp_prev, start, end)
 						.with_ref_obs(&traj.ref_obs, start, end)
 				}),
 			first: start == 0,
@@ -3579,6 +3598,7 @@ pub(crate) fn dagger_train_inplace_with(
 							yaw_heading: t.yaw_heading.clone(),
 							rate_err: t.rate_err.clone(),
 							ref_obs: t.ref_obs.clone(),
+							sp_prev: t.sp_prev.clone(),
 						})
 						.collect();
 					let (_r, _cf, planted, _pr, saturation, wishes) = controller.split_train_loop(
