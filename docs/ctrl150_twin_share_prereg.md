@@ -172,3 +172,12 @@ Luiz, on the n=3 read: TWTMS is **PROVISIONALLY ADOPTED**, with an n=5 extension
 
 **Unchanged:** the read and the adopt rule are the same, now on n=5, paired vs TWTM s1..s5, on the whole vector: hold all-in
 + mocap, and track all + nom at T=15 / 5.5 / 3.5. The CTRL-155..158 levers keep TWTM as their parent (Luiz 14/12 ~21:05).
+
+## Outcome (Luiz 15/12/2026 ~09:30 EST): A2 TWTMS NOT ADOPTED at n=5
+The n=3 provisional adopt did not hold once s4 and s5 landed (C150X DONE 15/12 05:34 EST). All-in mocap over 35 CF2.1 units,
+TWTMS vs TWTM:
+- err 1.13 vs 1.53° and steady 0.87 vs 1.29°, but each is better on only 4/5 seeds (s1 is worse on both);
+- pos 0.157 vs 0.175 m, better on only 3/5 (s1 and s5 worse); att-fails 1/17500 vs 0;
+- figure-8 at T=3.5 s: succ 97.1 vs 98.6 %, RMSExy 0.318 vs 0.275 m, err 10.67 vs 7.84° (s5: 40 track-fails).
+That is not consistently better in the expected direction, so TWTM stays the tracking base. Levers 155-159 are built on TWTM,
+so the queue is unchanged. The ruling is also recorded on Plane CTRL-150.

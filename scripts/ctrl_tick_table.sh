@@ -68,9 +68,9 @@ CURRENT_ARMS=(
 	# 13/12 07:00 (Luiz): the CTRL-148 arms (A1 / A2) and CTRL-149 TWTMC in the standard tables, ABI 94.
 	# 13/12 22:10 (Luiz): CTRL-148 TWTMD/TWTMI and CTRL-151 TWTMH NOT ADOPTED -> out of the tick.
 	# 14/12 07:10 (Luiz): CTRL-149 TWTMC NOT ADOPTED at n=5 -> out of the tick.
-	--arm 'TWTMW2 (CTRL-152 stiff teacher)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s{s}$'
+	--arm 'TWTMW2 (CTRL-152 stiff teacher; contender)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s{s}$'
 	# 14/12 14:10 (Luiz): CTRL-150 A2 TWTMS (twin share, C150Q) flying; CTRL-152 n=5 (C152X) after it.
-	--arm 'TWTMS (CTRL-150 A2 twin share; prov. adopt)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s{s}$'
+	--arm 'TWTMS (CTRL-150 A2 twin share; not adopted)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s{s}$'
 	# 15/12 (Luiz 14/12 19:30 "let's try all of these"): CTRL-155..158 hold levers, ABI 101, C155Q -> C157Q -> C156Q -> C158Q.
 	--arm 'TWTMA (CTRL-155 A1 abs T/p/q)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtma_full_s{s}$'
 	--arm 'TWTMU (CTRL-155 A3 unity gain)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmu_full_s{s}$'
@@ -91,7 +91,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher),TWTMS (CTRL-150 A2 twin share; prov. adopt),TWTMA (CTRL-155 A1 abs T/p/q),TWTMU (CTRL-155 A3 unity gain),TWTML (CTRL-155 A2 delta label + sp),TWTMM (CTRL-157 mid twins),TWTMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMP (CTRL-158 pos mid twins),TWTMG (CTRL-159 hold gate),TWTMF (CTRL-159 A2 gate full pop)'
+				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher; contender),TWTMS (CTRL-150 A2 twin share; not adopted),TWTMA (CTRL-155 A1 abs T/p/q),TWTMU (CTRL-155 A3 unity gain),TWTML (CTRL-155 A2 delta label + sp),TWTMM (CTRL-157 mid twins),TWTMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMP (CTRL-158 pos mid twins),TWTMG (CTRL-159 hold gate),TWTMF (CTRL-159 A2 gate full pop)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
