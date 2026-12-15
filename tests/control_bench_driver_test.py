@@ -168,7 +168,9 @@ def test_lineage_verdict():
 			g.parent.mkdir(parents=True)
 			ry.dump(dict(passed=False), g)
 			assert "FAILED" in LG.verdict(P, s, "sha1")
-			ry.dump(dict(passed=True, so_sha="sha1", tree="tree1"), g)
+			ry.dump(dict(passed=True, so_sha="sha1", tree="tree1", ref_abi=s.lineage.parent_abi + 1), g)
+			assert "parent ABI" in LG.verdict(P, s, "sha1")   # 15/12: a PASS for another parent (CTRL-158 TWTMP vs W2P) is not reused
+			ry.dump(dict(passed=True, so_sha="sha1", tree="tree1", ref_abi=s.lineage.parent_abi), g)
 			assert LG.verdict(P, s, "sha1") == "" and "moved" in LG.verdict(P, s, "sha2")
 			LG.H.control_tree = lambda repo: ("tree1", False)
 			assert "uncommitted" in LG.verdict(P, s, "sha1")

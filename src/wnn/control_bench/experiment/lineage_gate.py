@@ -37,7 +37,7 @@ def _fly(paths, leg_dir: Path, src: str, base_out: str) -> int:
 def run(paths, spec, parent_tag: str) -> dict:
 	"""Fly the three legs and compare; writes and returns the verdict."""
 	L = spec.lineage
-	root = paths.story_dir(spec.story) / f"gate_abi{spec.abi}"
+	root = paths.story_dir(spec.story) / f"gate_abi{spec.abi}_ref{L.parent_abi}"   # 15/12: one story may gate two parents (CTRL-158 TWTMP / W2P)
 	base_out = str(paths.run_out(parent_tag))
 	legs = {"old": _src(L.ref_site, str(Path(L.ref_src))), "new1": _src(L.new_site, str(paths.src)),
 	        "new2": _src(L.new_site, str(paths.src))}
@@ -73,6 +73,8 @@ def verdict(paths, spec, so_sha: str) -> str:
 	v = ry.load(p)
 	if not v.get("passed"):
 		return f"the lineage gate FAILED ({p}): ABI {spec.abi} does not reproduce ABI {L.parent_abi} flag-off"
+	if v.get("ref_abi") != L.parent_abi:
+		return f"the lineage gate in {p} checked parent ABI {v.get('ref_abi')}, not this spec's parent ABI {L.parent_abi}: run --gate"
 	if v.get("so_sha") != so_sha or v.get("tree") != tree:
 		return f"the .so ({so_sha}) or control tree ({tree[:8]}) moved since the gate passed ({v.get('so_sha')}, {v.get('tree', '')[:8]})"
 	return ""
