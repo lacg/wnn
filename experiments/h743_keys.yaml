@@ -3139,6 +3139,106 @@ C-S2-d_wposx2_a98_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5ot
   populated: 350812
   source: logs/controller/ctrl48/C-S2-d_wposx2_a98_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmh_full_s3_winner.yaml.gz
   true_keys: 350812
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s4:
+  bits: 24
+  bytes_packed: 1076754
+  bytes_pef64: 614948
+  bytes_uint32: 1433624
+  counted: '2026-12-14T04:59:33Z'
+  neurons: 256
+  populated: 356870
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s4_winner.yaml.gz
+  true_keys: 356870
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s5:
+  bits: 24
+  bytes_packed: 839634
+  bytes_pef64: 501892
+  bytes_uint32: 1117464
+  counted: '2026-12-14T08:59:53Z'
+  neurons: 256
+  populated: 277830
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s5_winner.yaml.gz
+  true_keys: 277830
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmc_full_s4:
+  bits: 24
+  bytes_packed: 1030182
+  bytes_pef64: 594208
+  bytes_uint32: 1371528
+  counted: '2026-12-14T06:59:33Z'
+  neurons: 256
+  populated: 341346
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmc_full_s4_winner.yaml.gz
+  true_keys: 341346
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmc_full_s5:
+  bits: 24
+  bytes_packed: 1068879
+  bytes_pef64: 609596
+  bytes_uint32: 1423060
+  counted: '2026-12-14T12:00:15Z'
+  neurons: 264
+  populated: 354181
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmc_full_s5_winner.yaml.gz
+  true_keys: 354181
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s1:
+  bits: 24
+  bytes_packed: 1101054
+  bytes_pef64: 635672
+  bytes_uint32: 1466024
+  counted: '2026-12-14T21:27:21Z'
+  neurons: 256
+  populated: 364970
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s1_winner.yaml.gz
+  true_keys: 364970
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s2:
+  bits: 24
+  bytes_packed: 1100004
+  bytes_pef64: 632988
+  bytes_uint32: 1464624
+  counted: '2026-12-14T22:59:16Z'
+  neurons: 256
+  populated: 364620
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s2_winner.yaml.gz
+  true_keys: 364620
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s3:
+  bits: 24
+  bytes_packed: 1089228
+  bytes_pef64: 623496
+  bytes_uint32: 1450256
+  counted: '2026-12-15T00:58:52Z'
+  neurons: 256
+  populated: 361028
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s3_winner.yaml.gz
+  true_keys: 361028
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s1:
+  bits: 24
+  bytes_packed: 1087761
+  bytes_pef64: 619992
+  bytes_uint32: 1448300
+  counted: '2026-12-14T15:00:10Z'
+  neurons: 256
+  populated: 360539
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s1_winner.yaml.gz
+  true_keys: 360539
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s2:
+  bits: 24
+  bytes_packed: 1136505
+  bytes_pef64: 642112
+  bytes_uint32: 1513292
+  counted: '2026-12-14T16:00:25Z'
+  neurons: 256
+  populated: 376787
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s2_winner.yaml.gz
+  true_keys: 376787
+C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s3:
+  bits: 24
+  bytes_packed: 1062024
+  bytes_pef64: 607608
+  bytes_uint32: 1413984
+  counted: '2026-12-14T18:59:46Z'
+  neurons: 256
+  populated: 351960
+  source: logs/controller/ctrl48/C-S2-d_wposx2_a99_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s3_winner.yaml.gz
+  true_keys: 351960
 CAB_afcal_mpcof_cf21_brushless_L4C_s31337002@headline:
   bits: 30
   bytes_packed: 633458
