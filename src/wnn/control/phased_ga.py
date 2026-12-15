@@ -356,8 +356,9 @@ from wnn.control.stage_select_dedupe import (STAGE_SELECT_DEDUPE_MODES, dedupe_f
                                              validate_stage_select_dedupe)
 from wnn.control.val_track_periods import (track_val_footer, track_val_token, val_episode_configs,
                                            validate_track_val_T)
-from wnn.control.hold_select import (SELECT_HOLD_MODES, hold_armed, hold_cell, hold_footer, hold_gate_winner,
-                                     hold_rank_winner, select_hold_mode,
+from wnn.control.hold_select import (SELECT_HOLD_MODES, SELECT_HOLD_POOLS, full_pool_extras, hold_armed, hold_cell,
+                                     hold_footer, hold_gate_survivors, hold_gate_winner, hold_pool_full,
+                                     hold_rank_winner, select_hold_mode, survivor_pool_winner,
                                      hold_token, hold_value, new_wobble_sink, val_hold_episode_config,
                                      validate_select_hold)
 from wnn.control.val_units import (DEFAULT_VAL_UNITS, checked_val_unit_seeds, val_units_count,
@@ -2393,6 +2394,9 @@ def _recalc_headline(args, ec: EpisodeConfig) -> None:
 	                                          top_k=_stage_select_top_k(args), allow_arch_only=True)
 	if not entries:
 		raise SystemExit(f"--recalc-headline: no usable stage checkpoints in {args.recalc_headline}")
+	if hold_pool_full(args):
+		# CTRL-159 A2: the last stage's WHOLE carried population is the gate pool (the live run holds it in memory).
+		entries[-1] = _stage_entries_from_checkpoints(args.recalc_headline, top_k=None, allow_arch_only=True)[-1]
 	base = args.base_seed if args.base_seed is not None else args.seed
 	seeds = resolve_seed_set(base=base, run_index=0, train=args.train_seed,
 	                         test=args.test_seed, val=args.val_seed)
@@ -2551,7 +2555,9 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	# CTRL-121 --track-val-T: every val unit flies each listed figure period (pooled below);
 	# unset = [("", ec)], the unchanged one call per unit (wnn.control.val_track_periods).
 	val_ecs = val_episode_configs(args, ec)
-	for key, label, spec, genome in cand:
+
+	def _track_read(key, label, spec, genome):
+		"""The candidate's VAL tracking read(s) -> scored / cand_meta / tails (unchanged per-candidate body)."""
 		per_seed, tail_rows = [], []
 		for vs, (t_sfx, vec) in itertools.product(VAL_SEEDS, val_ecs):   # unit-major
 			sink = new_episode_sink(args)    # None (tail off) = the unchanged call
@@ -2577,21 +2583,47 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 			# Pooled over every val unit: near_fail's count is the per-unit sum it always
 			# was; p99 needs the pool (a percentile of percentiles is not one).
 			tails[key] = tail_value(args, tail_rows)
-		if hold_armed(args):
-			# CTRL-151: the HOLD read of the SAME val units, after the tracking read(s) (an arch-only
-			# candidate carries its train-seed cells by then: score-only), pooled over every unit.
-			holds[key] = _val_hold_term(args, ec, spec, genome, VAL_SEEDS, seeds.train, key)
 		if per_seed:
 			scored[key] = _mean_metric(per_seed)
 			cand_meta[key] = (label, spec, genome)
 		else:
 			print(f"  [stage-select] {key}: no val draw scored — excluded from selection")
 
+	for key, label, spec, genome in cand:
+		_track_read(key, label, spec, genome)
+		if hold_armed(args):
+			# CTRL-151: the HOLD read of the SAME val units, after the tracking read(s) (an arch-only
+			# candidate carries its train-seed cells by then: score-only), pooled over every unit.
+			holds[key] = _val_hold_term(args, ec, spec, genome, VAL_SEEDS, seeds.train, key)
+	# CTRL-159 A2 --select-hold-pool full: the rest of the LAST stage's population joins the gate pool. Each extra
+	# member flies the hold read first (an arch-only one gets its tracking read first: it stamps the train-seed
+	# cells); only the survivors of the gate fly the tracking read the ranking needs. Off = no extra member.
+	extras = full_pool_extras(stage_entries, cand, _TOP_K) if hold_pool_full(args) else []
+	for key, label, spec, genome in extras:
+		if getattr(genome, "cells", None) is None:
+			_track_read(key, label, spec, genome)
+		holds[key] = _val_hold_term(args, ec, spec, genome, VAL_SEEDS, seeds.train, key)
+	pool_survivors: list = []
+	if hold_pool_full(args):
+		pool_survivors = hold_gate_survivors(list(holds), holds)
+		for key, label, spec, genome in extras:
+			if key in pool_survivors and key not in scored:
+				_track_read(key, label, spec, genome)
+		print(f"  [stage-select] hold pool (--select-hold-pool full): {len(holds)} genomes ({len(cand)} top-K union + "
+		      f"{len(extras)} more of the last stage), {len(pool_survivors)} pass the hold gate", flush=True)
+
 	# ONE ranking over the union of candidates, using the run's own weights.
 	winner, whms, combined = None, {}, {}
 	vetoed: set = set()      # --select-hold gate: candidates the hold gate removed
+	if hold_pool_full(args) and not any(l in scored for l in pool_survivors):
+		raise HoldoutScoringError("stage-select --select-hold-pool full: no gate survivor was tracking-read")
 	if scored:
 		labels = list(scored)
+		if hold_pool_full(args):
+			# CTRL-159 A2: the off-mode selector runs on the gate's SURVIVORS only (the calculator's fit
+			# included: a vetoed extra member was never tracking-read).
+			labels = [l for l in pool_survivors if l in scored]
+			vetoed = set(holds) - set(pool_survivors)
 		# Aggregation via _select_aggregation: ARITHMETIC by default (19/08, Luiz —
 		# the harmonic combine selected specialists: arm 9's headline won on steady
 		# rank-1 ALONE, dead last on jerk at nearly zero cost, 72% of its score from
@@ -2606,7 +2638,10 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		vals = calc.fitness([scored[l] for l in labels])
 		whms = dict(zip(labels, vals))
 		winner = min(whms, key=lambda l: whms[l])
-		if holds and select_hold_mode(args) == "gate":
+		if hold_pool_full(args):
+			# CTRL-159 A2: the off-mode R over the survivor pool (gated above).
+			winner, combined = survivor_pool_winner(labels, whms, tails)
+		elif holds and select_hold_mode(args) == "gate":
 			# CTRL-159 --select-hold gate: the off-mode R over the whole pool, argmin over the hold survivors.
 			winner, combined, survivors = hold_gate_winner(labels, whms, tails, holds)
 			vetoed = set(labels) - set(survivors)
@@ -4473,6 +4508,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "candidate among those with no hover crash and wobble <= the median of the non-crashed "
 	                     "(identical to off whenever the off-mode winner passes). Never the GA fitness, never "
 	                     "the test seeds. off (default) = unchanged.")
+	# CTRL-159 A2 (14/12/2026): the gate's pool.
+	ap.add_argument("--select-hold-pool", choices=SELECT_HOLD_POOLS, default="topk",
+	                help="CTRL-159 A2 (docs/ctrl159_hold_gate_prereg.md Amendment 1), with --select-hold gate only: "
+	                     "full = the gate pool is the stage-select top-K union PLUS the rest of the LAST stage's "
+	                     "carried population; every member flies the VAL hold read, the gate runs over the whole "
+	                     "pool, and the off-mode selector (fit + rank(p99)) runs on the survivors (a vetoed extra "
+	                     "member flies no tracking read). topk (default) = the top-K union (A1 / unchanged).")
 	# CTRL-118 (05/12/2026, wnn.control.stage_select_dedupe): selection only.
 	ap.add_argument("--stage-select-dedupe", choices=STAGE_SELECT_DEDUPE_MODES, default="off",
 	                help="Stage-select candidate pool: on = a genome listed by more than one "

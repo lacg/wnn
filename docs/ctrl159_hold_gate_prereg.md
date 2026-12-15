@@ -1,6 +1,6 @@
 # CTRL-159: hold gate in stage-select (TWTMG) — preregistration (14/12/2026)
 
-**Status: FROZEN 14/12/2026 ~22:30 EST.** Luiz approved the design on 14/12 ~22:15 EST, as proposed and relayed by
+**Status: FROZEN 14/12/2026 ~22:30 EST; Amendment 1 (A2) 14/12 ~23:15 EST, before any data.** Luiz approved the design on 14/12 ~22:15 EST, as proposed and relayed by
 the coordinator: arm A1 `--select-hold gate`, median cut, pool = the stage-select top-K union. The candidate pool stays
 the top-K union; if the full last-stage population is wanted, it gets its own arm later. Plane CTRL-159
 (5255e23c-2fee-469c-9da6-4cf67563e803). Spec `experiments/controller/ctrl159.toml`, log lines tagged 'C159Q', queued after
@@ -49,6 +49,62 @@ Scope: selection only, VAL only.
 - Flag off (`--select-hold off`, the default) is today's stage-select byte for byte.
 - The code is Python only (`wnn.control.hold_select.hold_gate_winner`) on top of the CTRL-151 Rust read (`tilt_wobble_out`).
 - Nothing on the FPGA/MCU changes (the same genome family; only which member is published).
+
+### Amendment 1 (14/12/2026 ~23:15 EST, before any CTRL-159 data): A2 TWTMF, the gate over the full population
+
+Luiz, relayed by the coordinator: "option B too", as CTRL-159 A2 under the same story.
+
+| arm | registry arm | flags vs TWTM | hypothesis |
+|---|---|---|---|
+| A2 TWTMF | `l2bnmp_mocap_trpl2h5otb10twtmf` | `--select-hold gate --select-hold-pool full` | Good holders outside the top-K exist and are better on TEST. A2 can publish a genome A1 can never see. |
+
+Command-line delta vs TWTM: --select-hold gate --select-hold-pool full (both take one value).
+
+The rule is fixed here, before any data:
+
+- **Pool** = the stage-select top-K union (A1's pool, unchanged) PLUS the rest of the LAST stage's carried population.
+  The last stage is the one the orchestrator never trims, about 50 members, every member P4 ranked.
+  - Deviation from the relayed wording ("the full last-stage population instead of the top-K union"): the pool is the
+    union PLUS that population, a strict superset of A1's pool. A2 vs A1 is then one factor (more candidates).
+  - The relayed version would also drop the other stages' top-K, which is a second factor: it would make GRID#0, which
+    TWTM can publish, unreachable.
+- **Gate** = the same rule as A1, no tuning: no hover crash, and wobble at or below the median of the non-crashed, over
+  the WHOLE pool.
+- **Ranking** = today's selector on the SURVIVORS only: the run's fitness calculator over the VAL tracking read, plus
+  rank(p99 tail). A vetoed extra member never flies the tracking read (cost).
+  - An arch-only extra member flies the tracking read first, because it stamps its cells. With `--lamarckian` the
+    carried population holds cells, so this only matters for resumed or old checkpoints.
+- **The A1 invariant does NOT hold for A2:** the fit is computed over a different set, the survivors. A2 vs TWTM is a
+  new selection. A2 vs A1 is read side by side: same seed, same training, different published genome or the same one.
+- `--recalc-headline` loads the whole last stage for A2. Without the flag, A1 and today's selection are untouched; the
+  tests pin both.
+- Queue: C159Q interleaves A1 and A2 seed-major (A1 s1, A2 s1, A1 s2, A2 s2, A1 s3, A2 s3), 6 runs.
+
+**VAL hold cost, measured.** Stage-select wall = last stage checkpoint to winner save, from file mtimes:
+- TWTM (no hold read): s1/s2/s3 = 46 / 45 / 41 min.
+- TWTMH (6 candidates x 20 VAL units of hold reads): 86 / 83 / 78 min.
+- So the hold read is about 37 min per 6 candidates, ~6.2 min per candidate (20 units x 100 episodes x 10 s on the
+  GPU scorer, alongside the IDS worker).
+- The classical rival rows inside each read are not the cost: about 1 s per read, measured.
+
+A2's extra cost per run:
+- ~47 extra members x ~6.2 min = ~290 min of hold reads;
+- plus the surviving extras' tracking reads, ~23 x ~3 min = ~70 min. The 5 s figure read is ~half a 10 s hold read;
+  this part is estimated, not measured.
+- **Total: ~6 h per A2 run** (~8.2 h wall vs ~2.2 h for A1). C159Q ≈ 3 x 2.2 + 3 x 8.2 ≈ 31 h.
+- A faster path is priced, not built: a population-batched hold read, all extras per VAL unit in one GPU dispatch, needs
+  a per-genome wobble sink in the Rust scorer. It would bring the ~5 h down to minutes.
+
+Same rules as A1:
+- TEST only, n=3, whole vector vs OTB10TWTM, a T=3.5 loss decides against.
+- A2 vs A1 is reported side by side in the standard table: both arms' rows, every seed.
+
+Tests (G5 in `tests/controller_ctrl159_hold_gate.py`):
+- default topk = A1 / flag-off identical, no extra read;
+- refused without the gate;
+- every pool member hold-read, only survivors tracking-read;
+- A2 publishes a genome OUTSIDE the top-K (NEURONS#2 with K=2);
+- an arch-only extra member is tracking-read first.
 
 ## Decision rule
 

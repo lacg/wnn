@@ -31,7 +31,7 @@ ABS = ["--ctbr-absolute-banks", "T,R,P"]
 MID157 = ["--obs-mid-twins", "gyro=0.026:0.8,att=0.00785:0.0436"]
 MID158 = ["--obs-mid-twins", "pos=0.008:0.06"]
 A2 = ["--obs-ctbr-sp-prev", "--dagger-label-delta"]
-NEW_KEYS = ("ctbr_absolute_banks", "obs_mid_twins", "obs_ctbr_sp_prev")
+NEW_KEYS = ("ctbr_absolute_banks", "obs_mid_twins", "obs_ctbr_sp_prev", "select_hold_pool")  # args new in ABI 101
 
 
 def _probe(extra: list[str], drop: tuple[str, ...] = ()):

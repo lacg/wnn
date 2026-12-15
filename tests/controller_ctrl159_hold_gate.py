@@ -7,6 +7,10 @@
   G3  _select_headline_stage, gate: the same VAL hold reads as wobble (VAL units only), the headline = the best-fit
       survivor; when the fit winner holds well the headline is the flag-off headline
   G4  --select-hold gate validates like wobble (needs --translation); provenance select= suffix ',hold=gate'
+  G5  A2 --select-hold-pool full: default topk (A1 / flag-off identical: no extra read); refused without the gate;
+      the pool = top-K union + the rest of the last stage; every member flies the VAL hold read, only survivors fly
+      the tracking read, the off-mode fit runs on the survivors, and A2 CAN publish a genome outside the top-K;
+      an arch-only extra member is tracking-read first (its cells); --recalc-headline loads the whole last stage
 
 Run:  PYTHONPATH=src/wnn:src python -m pytest -q tests/controller_ctrl159_hold_gate.py
 """
@@ -17,7 +21,7 @@ from types import SimpleNamespace as ns
 
 import pytest
 
-from controller_ctrl151_hold_select import VAL, selector  # noqa: F401  (the CTRL-151 stage-select fixture)
+from controller_ctrl151_hold_select import R, VAL, _Calc, _dc_ec, _metrics, selector  # noqa: F401  (CTRL-151 fixtures)
 
 
 # ---------------------------------------------------------------- G1
@@ -95,3 +99,90 @@ def test_gate_validation_and_token():
 		validate_select_hold(ns(select_hold="gate", translation=False))
 	assert hold_token(ns(select_hold="gate")) == ",hold=gate"
 	assert hold_token(ns(select_hold="off")) == ""
+
+
+# ---------------------------------------------------------------- G5
+ERR6 = {f"g{i}": 1.0 + 0.01 * i for i in range(6)}                  # fit: g0 < g1 < ... < g5
+WOB6 = {"g0": 2.0, "g1": 1.5, "g2": 0.9, "g3": 0.2, "g4": 0.3, "g5": 1.0}
+
+
+@pytest.fixture
+def pool6(monkeypatch):
+	"""One NEURONS stage with SIX members, top-K 2: A1 sees g0, g1; A2 sees all six."""
+	from wnn.control import phased_ga as P
+	calls = []
+
+	def fake_val(args, ec, spec, genome, final_population, vs, train, stage_label="",
+	             episode_sink=None, wobble_sink=None, threshold_ec=None):
+		calls.append((genome.name, vs, "VALHOLD" in stage_label))
+		assert vs in VAL, "a stage-select read on a non-VAL unit"
+		if genome.cells is None:
+			genome.cells = object()          # the tracking read stamps an arch-only candidate's cells
+		if wobble_sink is not None:
+			wobble_sink.extend([R(WOB6[genome.name])] * 4)
+		return _metrics(ERR6[genome.name])
+
+	monkeypatch.setattr(P, "_holdout_report", fake_val)
+	monkeypatch.setattr(P, "checked_val_unit_seeds", lambda args, seeds: list(VAL))
+	monkeypatch.setattr(P, "_stage_select_calculator", lambda args: _Calc())
+	monkeypatch.setattr(P, "_maybe_holdout", lambda *a, **k: _metrics(9.0))
+	from wnn.control.track_config import TrackConfig
+	ec = _dc_ec(TrackConfig(eval_period_s=5.5))
+
+	def run(hold, pool=None, arch_only=()):
+		calls.clear()
+		pop = [ns(name=f"g{i}", cells=None if f"g{i}" in arch_only else object()) for i in range(6)]
+		entries = [("NEURONS", ns(tag="N"), ns(final_population=pop, best_genome=pop[0]))]
+		args = ns(select_hold=hold, select_tail="off", stage_select_dedupe="off", track_val_T=None, stage_select_top_k=2)
+		if pool is not None:
+			args.select_hold_pool = pool
+		h = P._select_headline_stage(args, ec, ns(val=500, train=7), entries, {"NEURONS": _metrics(1.0)})
+		return h, list(calls)
+	return run
+
+
+def _reads(calls, hold: bool) -> set:
+	return {c[0] for c in calls if c[2] == hold}
+
+
+def test_pool_flag_default_and_refusal():
+	from wnn.control import phased_ga as P
+	from wnn.control.hold_select import hold_token, validate_select_hold
+	ap = P.build_arg_parser()
+	assert ap.parse_args([]).select_hold_pool == "topk"
+	assert ap.parse_args(["--select-hold", "gate", "--select-hold-pool", "full"]).select_hold_pool == "full"
+	with pytest.raises(SystemExit):
+		validate_select_hold(ns(select_hold="wobble", select_hold_pool="full", translation=True))
+	with pytest.raises(SystemExit):
+		validate_select_hold(ns(select_hold="off", select_hold_pool="full", translation=True))
+	validate_select_hold(ns(select_hold="gate", select_hold_pool="full", translation=True))
+	assert hold_token(ns(select_hold="gate", select_hold_pool="full")) == ",hold=gate,hold_pool=full"
+	assert hold_token(ns(select_hold="gate", select_hold_pool="topk")) == ",hold=gate"
+
+
+def test_flag_off_and_a1_untouched_by_the_pool_flag(pool6):
+	h, calls = pool6("off")
+	assert h.key == "NEURONS#0" and _reads(calls, False) == {"g0", "g1"} and not _reads(calls, True)
+	# A1 (pool topk, explicit or absent): the gate over g0, g1 only (median 1.75 -> g1); no extra member is read.
+	for pool in (None, "topk"):
+		h, calls = pool6("gate", pool)
+		assert h.key == "NEURONS#1", pool
+		assert _reads(calls, False) == {"g0", "g1"} and _reads(calls, True) == {"g0", "g1"}
+
+
+def test_a2_selects_outside_the_top_k(pool6):
+	# A2: hold over all six (median (0.9 + 1.0) / 2 = 0.95 -> g2, g3, g4 survive); tracking reads = the top-K union
+	# (A1's reads) + the surviving extras only (g5 vetoed: never tracking-read); fit over the survivors -> g2,
+	# a genome A1 never sees (outside the top-2).
+	h, calls = pool6("gate", "full")
+	assert _reads(calls, True) == {f"g{i}" for i in range(6)}
+	assert _reads(calls, False) == {"g0", "g1", "g2", "g3", "g4"}
+	assert h.key == "NEURONS#2" and h.genome.name == "g2"
+	assert h.population[0] is h.genome and len(h.population) == 6
+
+
+def test_a2_arch_only_extra_is_tracking_read_first(pool6):
+	h, calls = pool6("gate", "full", arch_only=("g5",))
+	g5 = [i for i, c in enumerate(calls) if c[0] == "g5"]
+	assert not calls[g5[0]][2], "an arch-only extra member must fly the tracking read (its cells) before the hold read"
+	assert h.key == "NEURONS#2"

@@ -29,6 +29,13 @@ the non-crashed candidates (if every candidate crashed: the fewest crashes); win
 gate the pick is IDENTICAL to today's; the gate only ever replaces a poor holder (CTRL-151's rank sum also moved
 seeds whose winner held well — its s1 picked a worse T=3.5 genome).
 
+CTRL-159 A2 `--select-hold-pool full` (with --select-hold gate; Amendment 1 of the CTRL-159 prereg): the gate pool is
+the stage-select top-K union PLUS the rest of the LAST stage's carried population (every member P4 ranked), so A2 can
+publish a genome A1 never sees. Every pool member flies the hold read; the gate is the same (no hover crash, wobble <=
+the median of the non-crashed, over the whole pool); the off-mode selector (the run's fitness calculator over the VAL
+tracking read, + rank(p99 tail)) then runs on the SURVIVORS only — a vetoed extra member never flies the tracking read
+(cost: one hold read per extra member, one tracking read per surviving one). Default 'topk' = A1 / today's pool.
+
 SCOPE: SELECTION ONLY, VAL ONLY. The GA fitness, training, the ladder and every TEST block are untouched;
 the hold read never runs on a --test-seeds unit (it reuses checked_val_unit_seeds, disjoint by construction).
 UNSET (default, 'off') = today's stage-select byte for byte: no hold call, no new line.
@@ -41,6 +48,7 @@ import statistics
 from wnn.control.select_tail import average_ranks
 
 SELECT_HOLD_MODES = ("off", "wobble", "gate")
+SELECT_HOLD_POOLS = ("topk", "full")
 # The hold read's horizon: THE standard all-in HOLD horizon (control_bench.scoring.allin, 10 s), so the window the
 # wobble is taken over (the last 20 %, 2 s) is the diagnosis' window — not the 1 s of a 5 s training episode.
 HOLD_HORIZON_S = 10.0
@@ -54,6 +62,15 @@ def hold_armed(args) -> bool:
 	return select_hold_mode(args) != "off"
 
 
+def select_hold_pool(args) -> str:
+	return getattr(args, "select_hold_pool", "topk") or "topk"
+
+
+def hold_pool_full(args) -> bool:
+	"""CTRL-159 A2: the gate pool is the top-K union + the rest of the last stage's population."""
+	return select_hold_pool(args) == "full"
+
+
 def validate_select_hold(args) -> None:
 	"""At launch: a known mode, and a run with the position channel (the hold read needs a hold setpoint).
 	The gate shares the wobble read and its refusals."""
@@ -62,6 +79,12 @@ def validate_select_hold(args) -> None:
 		raise SystemExit(f"--select-hold {mode!r}: choices are {SELECT_HOLD_MODES}")
 	if mode != "off" and not getattr(args, "translation", False):
 		raise SystemExit(f"--select-hold {mode} needs --translation: the hold read flies the position-hold task.")
+	pool = select_hold_pool(args)
+	if pool not in SELECT_HOLD_POOLS:
+		raise SystemExit(f"--select-hold-pool {pool!r}: choices are {SELECT_HOLD_POOLS}")
+	if pool == "full" and mode != "gate":
+		raise SystemExit("--select-hold-pool full needs --select-hold gate (the full population is only ever GATED on "
+		                 "hold; ranking it on fit alone would be a different lever).")
 
 
 def hold_episode_config(ec):
@@ -104,12 +127,18 @@ def hold_cell(value: tuple) -> str:
 
 def hold_token(args) -> str:
 	"""Provenance select= suffix: '' when off (the line unchanged), ',hold=wobble' when armed."""
-	return f",hold={select_hold_mode(args)}" if hold_armed(args) else ""
+	return ((f",hold={select_hold_mode(args)}" if hold_armed(args) else "")
+	        + (",hold_pool=full" if hold_pool_full(args) else ""))
 
 
 def hold_footer(args, n_units: int) -> str:
 	rule = ("HEADLINE = min R = rank(fit) [+ rank(tail)] over the candidates that PASS the hold gate (no hover crash, "
 	        "wobble <= the median of the non-crashed); R is the off-mode R over the whole pool; '[veto]' = gated out"
+	        if select_hold_mode(args) == "gate" and not hold_pool_full(args) else
+	        "POOL = the top-K union + the rest of the LAST stage's population (--select-hold-pool full); every member "
+	        "flies the hold read, the gate (no hover crash, wobble <= the median of the non-crashed) runs over the whole "
+	        "pool, and HEADLINE = min R = rank(fit) [+ rank(tail)] computed over the SURVIVORS only (fit = the run's "
+	        "calculator on the survivors; a vetoed extra member flies no tracking read); '[veto]' = gated out"
 	        if select_hold_mode(args) == "gate" else
 	        "HEADLINE = min R = rank(fit) [+ rank(tail)] + rank(hold), ties -> lower fit")
 	return (f"  (--select-hold {select_hold_mode(args)}: hold = (diverged, mean 1-10 Hz steady tilt wobble) over "
@@ -142,9 +171,35 @@ def hold_gate_survivors(labels: list, holds: dict) -> list:
 def hold_gate_winner(labels: list, fits: dict, tails: dict, holds: dict) -> tuple:
 	"""(winner, {label: R}, survivors) under the gate: R = rank(fit) [+ rank(tail)] over the WHOLE pool (the
 	off-mode R, so the off-mode winner wins whenever it survives), winner = argmin R over the survivors."""
-	r_fit = average_ranks([fits[l] for l in labels])
-	r_tail = average_ranks([tails[l] for l in labels]) if tails else [0.0] * len(labels)
-	combined = {l: r_fit[i] + r_tail[i] for i, l in enumerate(labels)}
+	combined = off_mode_ranks(labels, fits, tails)
 	survivors = hold_gate_survivors(labels, holds)
 	winner = min(survivors, key=lambda l: (combined[l], fits[l], labels.index(l)))
 	return winner, combined, survivors
+
+
+def off_mode_ranks(labels: list, fits: dict, tails: dict) -> dict:
+	"""{label: R} with R = rank(fit) [+ rank(tail) when tails] over `labels` — the --select-hold off ranking."""
+	r_fit = average_ranks([fits[l] for l in labels])
+	r_tail = average_ranks([tails[l] for l in labels]) if tails else [0.0] * len(labels)
+	return {l: r_fit[i] + r_tail[i] for i, l in enumerate(labels)}
+
+
+def survivor_pool_winner(survivors: list, fits: dict, tails: dict) -> tuple:
+	"""CTRL-159 A2: (winner, {label: R}) — the off-mode ranking run on the survivor pool alone (fits are the
+	calculator's values over the survivors). Ties -> lower fit, then pool order."""
+	combined = off_mode_ranks(survivors, fits, tails)
+	winner = min(survivors, key=lambda l: (combined[l], fits[l], survivors.index(l)))
+	return winner, combined
+
+
+def full_pool_extras(stage_entries: list, cand: list, top_k: int) -> list:
+	"""CTRL-159 A2: the LAST stage's carried population beyond its top-K, as stage-select candidates
+	[(key, label, spec, genome)] keyed LABEL#i like the union (i = the population index). A genome already in
+	`cand` (by identity) is skipped. Empty when the last stage carries no more than K members."""
+	last = [(l, s, r) for l, s, r in stage_entries if r is not None]
+	if not last:
+		return []
+	label, spec, res = last[-1]
+	pop = list(getattr(res, "final_population", None) or [])
+	seen = {id(c[3]) for c in cand}
+	return [(f"{label}#{i}", label, spec, g) for i, g in enumerate(pop) if i >= top_k and id(g) not in seen]

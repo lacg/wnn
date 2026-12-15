@@ -80,6 +80,7 @@ CURRENT_ARMS=(
 	--arm 'W2P (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2p_full_s{s}$'
 	--arm 'TWTMP (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmp_full_s{s}$'
 	--arm 'TWTMG (CTRL-159 hold gate)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmg_full_s{s}$'
+	--arm 'TWTMF (CTRL-159 A2 gate full pop)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmf_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -90,7 +91,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher),TWTMS (CTRL-150 A2 twin share; prov. adopt),TWTMA (CTRL-155 A1 abs T/p/q),TWTMU (CTRL-155 A3 unity gain),TWTML (CTRL-155 A2 delta label + sp),TWTMM (CTRL-157 mid twins),TWTMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMP (CTRL-158 pos mid twins),TWTMG (CTRL-159 hold gate)'
+				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher),TWTMS (CTRL-150 A2 twin share; prov. adopt),TWTMA (CTRL-155 A1 abs T/p/q),TWTMU (CTRL-155 A3 unity gain),TWTML (CTRL-155 A2 delta label + sp),TWTMM (CTRL-157 mid twins),TWTMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMP (CTRL-158 pos mid twins),TWTMG (CTRL-159 hold gate),TWTMF (CTRL-159 A2 gate full pop)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '

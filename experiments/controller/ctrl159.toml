@@ -3,6 +3,8 @@
 # (CTRL-151 A3 TWTMH, NOT ADOPTED 13/12, and CTRL-121 T=3.5-aware re-pick, NOT ADOPTED, are the two designs it must differ
 # from). Selection only, VAL only: training, the GA fitness, the ladder and every TEST block are the parent's.
 # Python only (wnn.control.hold_select), the CTRL-151 Rust read (tilt_wobble_out) at controller ABI 101.
+# Amendment 1 (Luiz 14/12 ~23:00 EST, relayed): A2 TWTMF = the same gate over the FULL last-stage population
+# (--select-hold-pool full), interleaved seed-major with A1: A1 s1, A2 s1, A1 s2, ... (6 runs).
 # Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl159.toml [--dry-run|--gate]; 'C159Q' lines.
 # Private site /Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site101.
 
@@ -14,7 +16,8 @@ abi = 101
 seeds = [1, 2, 3]
 order = "seed-major"
 need_gb = 16
-est_hours = 2.2       # TWTM-lineage walls ~1.95 h + one 10 s hold read per (candidate, VAL unit) at stage-select (C151Q)
+est_hours = 5.2       # per-run MEAN: A1 ~2.2 h (C151Q: +~37 min of hold reads for 6 candidates); A2 ~8.2 h (+~47 extra
+                      # members x ~6.2 min of hold reads + ~23 surviving extras x ~3 min of tracking reads), Amendment 1
 nice = 5
 end_note = "in-run TEST on the VAL figure, NOT the read"
 
@@ -34,6 +37,12 @@ id = "trpl2h5otb10twtmg"
 registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmg"
 what = "CTRL-159 A1 TWTMG (hold gate in stage-select) = TWTM + --select-hold gate (the VAL units also fly the 10 s hold read; the off-mode rank(fit) + rank(p99) over the whole pool, the headline = its best candidate among those with no hover crash and 1-10 Hz wobble <= the median of the non-crashed; median fixed, never tuned): is the published genome a poor holder in a minority of seeds (P4: TWTM s4 published ranks 50/58 on VAL hold) that a VETO removes without moving seeds whose winner holds well (TEST hold steady / err / wobble down where it re-picks, identical genome elsewhere, T=3.5 held)"
 add = [["--select-hold", "gate"]]
+
+[[arm]]
+id = "trpl2h5otb10twtmf"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmf"
+what = "CTRL-159 A2 TWTMF (hold gate over the full population, Amendment 1, Luiz 14/12) = TWTM + --select-hold gate --select-hold-pool full (the gate pool = the stage-select top-K union + the rest of the last stage's population, ~50; every member flies the VAL hold read, the same median gate, then fit + rank(p99) on the survivors): good holders outside the top-K exist and are better on TEST (A2 can publish a genome A1 never sees; TEST hold steady / err down, T=3.5 held; read side by side with A1)"
+add = [["--select-hold", "gate"], ["--select-hold-pool", "full"]]
 
 [invariants]
 require = [
