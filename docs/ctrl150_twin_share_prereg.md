@@ -158,3 +158,17 @@ selection (A3) or a loop-gain property of the learned table.
   --dry-run` -> `--gate` -> freeze (if not yet) -> live.
 - Never install the ABI-96 wheel into the shared venv. It merges into main with an ABI renumber only at a deploy, like
   every other private-site ABI.
+
+## Amendment 1 — n=5 (Luiz 14/12/2026 ~21:05 EST, after the n=3 read; before any s4/s5 data)
+
+Luiz, on the n=3 read: TWTMS is **PROVISIONALLY ADOPTED**, with an n=5 extension before it becomes the base.
+
+**Extension:** TWTM s4/s5 already flew on ABI 99 in C149X (CTRL-149 Amendment 1), so only TWTMS flies s4 and s5.
+- Each run is built from the flown TWTM s1 recipe with `--base-seed 31337000+s` (`[parent] seed = 1`) plus the arm flag
+  `--rf-twin-share R=0.5,P=0.5`, exactly as CTRL-152 Amendment 1 built TWTMW2 s4/s5.
+- Same flag, same ABI 99 (site `/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site99`), same lineage verdict as C150Q / C152X
+  (control tree e7532bc77, the tree C152X flew from). Spec `experiments/controller/ctrl150_n5.toml`; run lines 'C150X'.
+- Queue: right after C152X DONE (scoring included), before CTRL-155 (C155Q).
+
+**Unchanged:** the read and the adopt rule are the same, now on n=5, paired vs TWTM s1..s5, on the whole vector: hold all-in
++ mocap, and track all + nom at T=15 / 5.5 / 3.5. The CTRL-155..158 levers keep TWTM as their parent (Luiz 14/12 ~21:05).
