@@ -49,6 +49,9 @@ from wnn.control.select_tail import average_ranks
 
 SELECT_HOLD_MODES = ("off", "wobble", "gate")
 SELECT_HOLD_POOLS = ("topk", "full")
+# CTRL-159 A2 batched hold read: genomes per scorer call (bounds the controllers alive at once — a carried
+# genome holds 0.6-1.6M cells). Each member's wobble is independent of the batch it rides in (pinned in Rust).
+HOLD_BATCH = 16
 # The hold read's horizon: THE standard all-in HOLD horizon (control_bench.scoring.allin, 10 s), so the window the
 # wobble is taken over (the last 20 %, 2 s) is the diagnosis' window — not the 1 s of a 5 s training episode.
 HOLD_HORIZON_S = 10.0

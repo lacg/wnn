@@ -11,6 +11,9 @@
       the pool = top-K union + the rest of the last stage; every member flies the VAL hold read, only survivors fly
       the tracking read, the off-mode fit runs on the survivors, and A2 CAN publish a genome outside the top-K;
       an arch-only extra member is tracking-read first (its cells); --recalc-headline loads the whole last stage
+  G6  the batched VAL hold read (extras): one evaluator per VAL unit, HOLD_BATCH genomes per scorer call, the
+      per-genome wobble split back by batch index (evaluator._sink_wobble_by_genome); refuses a cell-less member;
+      the A1-pool members keep the per-candidate read (A1 picks unchanged)
 
 Run:  PYTHONPATH=src/wnn:src python -m pytest -q tests/controller_ctrl159_hold_gate.py
 """
@@ -126,6 +129,7 @@ def pool6(monkeypatch):
 	monkeypatch.setattr(P, "checked_val_unit_seeds", lambda args, seeds: list(VAL))
 	monkeypatch.setattr(P, "_stage_select_calculator", lambda args: _Calc())
 	monkeypatch.setattr(P, "_maybe_holdout", lambda *a, **k: _metrics(9.0))
+	_fake_batched(monkeypatch, calls)
 	from wnn.control.track_config import TrackConfig
 	ec = _dc_ec(TrackConfig(eval_period_s=5.5))
 
@@ -133,7 +137,8 @@ def pool6(monkeypatch):
 		calls.clear()
 		pop = [ns(name=f"g{i}", cells=None if f"g{i}" in arch_only else object()) for i in range(6)]
 		entries = [("NEURONS", ns(tag="N"), ns(final_population=pop, best_genome=pop[0]))]
-		args = ns(select_hold=hold, select_tail="off", stage_select_dedupe="off", track_val_T=None, stage_select_top_k=2)
+		args = ns(select_hold=hold, select_tail="off", stage_select_dedupe="off", track_val_T=None, stage_select_top_k=2,
+		          test_episodes=4, eval_episodes=4, train_workers=1, num_eval_folds=5)
 		if pool is not None:
 			args.select_hold_pool = pool
 		h = P._select_headline_stage(args, ec, ns(val=500, train=7), entries, {"NEURONS": _metrics(1.0)})
@@ -143,6 +148,43 @@ def pool6(monkeypatch):
 
 def _reads(calls, hold: bool) -> set:
 	return {c[0] for c in calls if c[2] == hold}
+
+
+class _FakeBatchEv:
+	"""Stands in for ControllerEvaluator in the batched hold read: records each scorer call and fills the
+	per-genome wobble the way evaluator._sink_wobble_by_genome does (batch index -> episodes)."""
+	log: list = []
+
+	def __init__(self, spec, num_eval_episodes, seed, episode_config, thresholds, rg_config, max_train_workers,
+	             num_eval_folds):
+		self.seed, self.ec = seed, episode_config
+		self.tilt_wobble_by_genome = None
+		self.score_mid_window = False
+
+	def score_genomes(self, genomes):
+		assert self.tilt_wobble_by_genome == {}, "the batched read must arm the per-genome sink"
+		_FakeBatchEv.log.append((self.seed, [g.name for g in genomes], self.ec.steps_per_episode))
+		for i, g in enumerate(genomes):
+			self.tilt_wobble_by_genome[i] = [R(WOB6[g.name])] * 4
+		return [_metrics(ERR6[g.name]) for g in genomes]
+
+
+def _fake_batched(monkeypatch, calls):
+	from wnn.control import phased_ga as P
+	_FakeBatchEv.log = []
+	monkeypatch.setattr(P, "ControllerEvaluator", _FakeBatchEv)
+	monkeypatch.setattr(P, "_test_thresholds", lambda *a, **k: [0.0])
+	monkeypatch.setattr(P, "_rg_config", lambda *a, **k: None)
+	monkeypatch.setattr(P, "mid_armed_from_args", lambda args: False)
+	orig = P._val_hold_terms_batched
+
+	def spy(args, ec, spec, members, val_seeds, train_seed):
+		for k, g in members:
+			for vs in val_seeds:
+				calls.append((g.name, vs, True))       # one hold read per (member, VAL unit), batched
+		return orig(args, ec, spec, members, val_seeds, train_seed)
+
+	monkeypatch.setattr(P, "_val_hold_terms_batched", spy)
 
 
 def test_pool_flag_default_and_refusal():
@@ -186,3 +228,50 @@ def test_a2_arch_only_extra_is_tracking_read_first(pool6):
 	g5 = [i for i, c in enumerate(calls) if c[0] == "g5"]
 	assert not calls[g5[0]][2], "an arch-only extra member must fly the tracking read (its cells) before the hold read"
 	assert h.key == "NEURONS#2"
+
+
+# ---------------------------------------------------------------- G6
+def test_a2_extras_ride_the_batched_read(pool6):
+	h, calls = pool6("gate", "full")
+	log = _FakeBatchEv.log
+	# The four extras (g2..g5) in ONE scorer call per VAL unit (HOLD_BATCH 16), on the 10 s hold config.
+	assert [(vs, names) for vs, names, _st in log] == [(vs, ["g2", "g3", "g4", "g5"]) for vs in VAL]
+	assert all(st == 10000 for _vs, _n, st in log)
+	assert h.key == "NEURONS#2"
+
+
+def test_a1_never_touches_the_batched_read(pool6):
+	pool6("gate", "topk")
+	assert _FakeBatchEv.log == []
+
+
+def test_batched_read_chunks_and_refuses_bare_members(monkeypatch):
+	from wnn.control import phased_ga as P
+	from wnn.control import hold_select as H
+	from wnn.control.track_config import TrackConfig
+	calls = []
+	_fake_batched(monkeypatch, calls)
+	monkeypatch.setattr(H, "HOLD_BATCH", 3)
+	members = [(f"NEURONS#{i}", ns(name=f"g{i}", cells=object())) for i in range(6)]
+	args = ns(test_episodes=4, eval_episodes=4, train_workers=1, num_eval_folds=5)
+	ec = _dc_ec(TrackConfig(eval_period_s=5.5))
+	out = P._val_hold_terms_batched(args, ec, ns(tag="N"), members, [501], 7)
+	assert [n for _vs, n, _st in _FakeBatchEv.log] == [["g0", "g1", "g2"], ["g3", "g4", "g5"]]
+	assert out["NEURONS#3"] == pytest.approx((0, 0.2)) and out["NEURONS#0"] == pytest.approx((0, 2.0))
+	members[2][1].cells = None
+	with pytest.raises(P.HoldoutScoringError):
+		P._val_hold_terms_batched(args, ec, ns(tag="N"), members, [501], 7)
+
+
+def test_evaluator_splits_the_wobble_by_batch_index():
+	from wnn.control.evaluator import ControllerEvaluator
+	ev = ControllerEvaluator.__new__(ControllerEvaluator)
+	ev.num_eval = 2
+	ev.tilt_wobble_by_genome = {}
+	a, b, c = object(), object(), object()
+	ev._wob_genome_index = {id(a): 0, id(b): 1, id(c): 2}
+	ev._sink_wobble_by_genome([c, a], [1.0, 2.0, 3.0, 4.0])       # one shape group: genomes 2 and 0
+	ev._sink_wobble_by_genome([b], [5.0, 6.0])
+	assert ev.tilt_wobble_by_genome == {2: [1.0, 2.0], 0: [3.0, 4.0], 1: [5.0, 6.0]}
+	with pytest.raises(RuntimeError):
+		ev._sink_wobble_by_genome([a], [1.0])

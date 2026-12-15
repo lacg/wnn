@@ -2284,6 +2284,12 @@ class ControllerEvaluator:
 		# scorer (CPU or GPU) for `tilt_wobble_out` and appends genome 0's per-episode wobble (rad, NaN =
 		# diverged). Armed only on the stage-select VAL hold read.
 		self.tilt_wobble_sink = None
+		# CTRL-159 A2 (the batched VAL hold read): None (default) = off; a dict ⇒ every scoring call also asks
+		# for `tilt_wobble_out` and appends EVERY genome's per-episode wobble under its index in the
+		# score_genomes batch (genome-major, the scorers' layout). The same scorer call as the per-candidate
+		# read, so each member's values equal its solo read (pinned in ctrl159_batched_wobble_tests.rs).
+		self.tilt_wobble_by_genome = None
+		self._wob_genome_index: dict = {}
 		self.episode_config = episode_config or EpisodeConfig(
 			dt=0.001, steps_per_episode=2000,
 			max_initial_tilt_rad=math.radians(30.0),
@@ -2988,6 +2994,16 @@ class ControllerEvaluator:
 			out.append((fit, m))
 		return out
 
+	def _sink_wobble_by_genome(self, controllers: list, wob_out: list) -> None:
+		"""CTRL-159 A2: split one scorer call's genome-major wobble export over the batch's genomes."""
+		n = self.num_eval
+		if len(wob_out) != n * len(controllers):
+			raise RuntimeError(f"batched hold read: {len(wob_out)} wobble values for {len(controllers)} controllers "
+			                   f"x {n} episodes")
+		for gi, c in enumerate(controllers):
+			idx = self._wob_genome_index[id(c)]
+			self.tilt_wobble_by_genome.setdefault(idx, []).extend(float(v) for v in wob_out[gi * n:(gi + 1) * n])
+
 	def _score_population_rust(self, controllers: list, scorer):
 		"""Batched closed-loop scoring via a Rust scorer (`scorer` = score_controllers_metal
 		for GPU or score_controllers_cpu for rayon-CPU — same signature + 12-metric row
@@ -3110,7 +3126,8 @@ class ControllerEvaluator:
 			stage1_kwargs = dict(stage1_kwargs, episode_errs=True, tail_diverged_err_deg=float(tail_cap))
 		# CTRL-151 (ABI 98): the hold wobble export (both scorers), only when armed.
 		wob_sink = self.tilt_wobble_sink
-		wob_out = [] if wob_sink is not None else None
+		wob_all = self.tilt_wobble_by_genome
+		wob_out = [] if (wob_sink is not None or wob_all is not None) else None
 		if wob_out is not None:
 			stage1_kwargs = dict(stage1_kwargs, tilt_wobble_out=wob_out)
 		try:
@@ -3156,6 +3173,8 @@ class ControllerEvaluator:
 		if wob_sink is not None:
 			# genome-major per (genome, episode): genome 0 = the stage-select candidate.
 			wob_sink.extend(float(v) for v in wob_out[:self.num_eval])
+		if wob_all is not None:
+			self._sink_wobble_by_genome(controllers, wob_out)
 		if sink is not None and scorer is _metal:
 			n_g = len(controllers)
 			sink.append(dict(
@@ -3780,6 +3799,10 @@ class ControllerEvaluator:
 		while True:
 			controllers = [build_controller(controller_genome_from_arch(g, self.spec, self.thresholds))
 			               for g in genomes]
+			if self.tilt_wobble_by_genome is not None:
+				# CTRL-159 A2: a retried score starts the per-genome pools afresh (no double count).
+				self.tilt_wobble_by_genome.clear()
+				self._wob_genome_index = {id(c): i for i, c in enumerate(controllers)}
 			scored = self._score_fitness(controllers, [self._shape_key(g) for g in genomes])
 			try:
 				_cancelled = bool(ram_accelerator.is_cancelled()) if ram_accelerator else False
@@ -3854,7 +3877,10 @@ class ControllerEvaluator:
 		for i, key in enumerate(shape_keys):
 			groups[key].append(i)
 		group_list = list(groups.items())
-		if getattr(self, "eval_mode", "gpu") == "hybrid" and len(group_list) > 1:
+		# CTRL-159 A2: the batched hold read never steals a group across devices (the per-candidate read it
+		# replaces scores one shape group on ONE device; a steal would move a member's wobble by ~1e-3).
+		if (getattr(self, "eval_mode", "gpu") == "hybrid" and len(group_list) > 1
+		        and self.tilt_wobble_by_genome is None):
 			return self._score_grouped_hybrid(controllers, group_list)
 		scored: list = [None] * len(controllers)
 		for key, idxs in group_list:

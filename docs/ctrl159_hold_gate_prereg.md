@@ -1,6 +1,7 @@
 # CTRL-159: hold gate in stage-select (TWTMG) — preregistration (14/12/2026)
 
-**Status: FROZEN 14/12/2026 ~22:30 EST; Amendment 1 (A2) 14/12 ~23:15 EST, before any data.** Luiz approved the design on 14/12 ~22:15 EST, as proposed and relayed by
+**Status: FROZEN 14/12/2026 ~22:30 EST; Amendment 1 (A2) 14/12 ~23:15 EST, Amendment 2 (A2 batched hold read) 14/12
+~23:00 EST, both before any data.** Luiz approved the design on 14/12 ~22:15 EST, as proposed and relayed by
 the coordinator: arm A1 `--select-hold gate`, median cut, pool = the stage-select top-K union. The candidate pool stays
 the top-K union; if the full last-stage population is wanted, it gets its own arm later. Plane CTRL-159
 (5255e23c-2fee-469c-9da6-4cf67563e803). Spec `experiments/controller/ctrl159.toml`, log lines tagged 'C159Q', queued after
@@ -105,6 +106,44 @@ Tests (G5 in `tests/controller_ctrl159_hold_gate.py`):
 - every pool member hold-read, only survivors tracking-read;
 - A2 publishes a genome OUTSIDE the top-K (NEURONS#2 with K=2);
 - an arch-only extra member is tracking-read first.
+
+### Amendment 2 (14/12/2026, before any CTRL-159 data): the A2 hold read is batched
+
+Luiz approved it (relayed, 14/12): the A2 extras' VAL hold read goes population-batched. The read is the same; only
+how it is flown changes. A1 is untouched.
+
+What changes:
+- Per VAL unit, ONE evaluator scores the extra members 16 at a time (`hold_select.HOLD_BATCH`) in one scorer call
+  (`phased_ga._val_hold_terms_batched`).
+- The scorer's existing `tilt_wobble_out` export is already per genome and per episode (genome-major, NaN =
+  diverged). The evaluator splits it back per member (`ControllerEvaluator.tilt_wobble_by_genome`).
+- No new Rust binding and no ABI move. The per-episode values are what `hold_value` pools across units. A per-unit
+  summary per genome could not reproduce the pooled mean when diverged counts differ between units.
+- The address thresholds (train-seed fit on the run's config, as before) are fitted once instead of once per
+  (member, unit). The fit is deterministic, so this moves no address.
+- The batched read never steals a shape group across devices (the hybrid mode). The per-candidate read scores on
+  one device too.
+
+What does not change:
+- A1's pool, the top-K union members of A2, and the tracking reads keep the per-candidate read exactly as flown.
+  A1 picks are identical by construction.
+- The gate, the ranks and the decision rule.
+
+Proof the values are the same:
+- Rust `ctrl159_batched_wobble_tests.rs`, Metal: a member's wobble and its episode rows in a batch of different
+  genomes, at any position and in two orders, are bit-identical to its solo dispatch.
+- Rust, CPU: the rayon scorer flies each genome on its own clone, so the result does not depend on order (pinned).
+- CPU vs Metal on the batch: mean wobble agrees per member, worst relative difference 9.1e-6 (bar 1 %), and every
+  member diverges on both scorers or on neither.
+- Production data: `val_candidates --population --hold-wobble --batched --solo-check N` on twtm_s1's final
+  population (57 members, 4 VAL units). The batched read is compared bit for bit with solo `_val_hold_term` reads on
+  the same device, and with the CTRL-154 P4 cache.
+
+Cost:
+- Solo baseline, measured from the P4 cache mtimes: ~76 s per member per 4 units, i.e. ~19 s per member per VAL unit.
+  That is ~6.2 min per member over 20 units, matching Amendment 1.
+- Batched: measured by the probe above (minutes per A2 run reported on CTRL-159).
+- The surviving extras' tracking reads stay per-candidate, estimated ~70 min.
 
 ## Decision rule
 

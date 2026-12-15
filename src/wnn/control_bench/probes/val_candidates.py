@@ -17,6 +17,12 @@ the published winner fly the stage-select VAL HOLD read (phased_ga._val_hold_ter
 reference table, threshold_ec = the run's config, the Rust scorer's tilt_wobble_out) on the run's first N VAL units:
 per candidate the VAL hold stable / err / steady and (n_diverged, mean 1-10 Hz wobble). VAL units only.
   -> <logs>/ctrl154/data/p4/<k>__<key>__u<N>.yaml (resumable) + a '[holdpop]' table
+
+CTRL-159 A2 (--population --hold-wobble --batched [--solo-check N]): the batched VAL hold read
+(phased_ga._val_hold_terms_batched, the A2 stage-select's own call) over the same final population and units, timed;
+then N members flown solo through _val_hold_term on the SAME device and compared bit for bit, and every member compared
+with the P4 cache above when it exists. GATE: batched == solo for every checked member.
+  -> <logs>/ctrl159/data/batched/<k>__u<N>.yaml + a '[batched]' line per member and a '[batched-gate]' line
 """
 import argparse
 import os
@@ -149,6 +155,45 @@ def hold_population(k, n_units, max_new):
 	return out
 
 
+def batched_population(k, n_units, solo_check):
+	"""CTRL-159 A2: the batched hold read vs the per-candidate read (timing + bitwise parity)."""
+	import time
+	from wnn.seeds import resolve_seed_set
+	from wnn.control.phased_ga import _val_hold_term, _val_hold_terms_batched
+	_, _, a, ec = load_run(k)
+	seeds = resolve_seed_set(base=a.base_seed, run_index=0, train=a.train_seed, test=a.test_seed, val=a.val_seed)
+	units = val_units(TK.ids.wnn_tag(k))[:n_units]
+	pop = final_population(k)
+	t0 = time.monotonic()
+	got = _val_hold_terms_batched(a, ec, pop[0][1], [(key, g) for key, _s, g in pop], units, seeds.train)
+	t_batch = time.monotonic() - t0
+	p4 = os.path.join(str(BenchPaths.from_env().story_dir("CTRL-154")), "data", "p4")
+	rows, bad = [], []
+	for key, _s, _g in pop:
+		c = os.path.join(p4, f"{k}__{key.replace('#', '')}__u{n_units}.yaml")
+		ref = ry.load(c) if ry.exists(c) else None
+		r = dict(candidate=key, n_diverged=got[key][0], wobble_deg=got[key][1],
+		         p4_equal=None if ref is None else (ref["n_diverged"], ref["wobble_deg"]) == tuple(got[key]))
+		rows.append(r)
+		print("[batched]", k, ry.dumps_line(r), flush=True)
+	t0 = time.monotonic()
+	for key, spec, g in pop[:solo_check]:
+		solo = _val_hold_term(a, ec, spec, g, units, seeds.train, key)
+		if tuple(solo) != tuple(got[key]):
+			bad.append((key, tuple(solo), tuple(got[key])))
+	t_solo = (time.monotonic() - t0) / max(solo_check, 1)
+	out = dict(run=k, units=list(units), members=len(pop), batched_s=t_batch, solo_s_per_member=t_solo,
+	           solo_checked=solo_check, solo_mismatch=[list(b) for b in bad], rows=rows)
+	d = os.path.join(str(BenchPaths.from_env().story_dir("CTRL-159")), "data", "batched")
+	os.makedirs(d, exist_ok=True)
+	ry.dump(out, os.path.join(d, f"{k}__u{n_units}.yaml"))
+	p4n = [r["p4_equal"] for r in rows if r["p4_equal"] is not None]
+	print(f"[batched-gate] {k}: {len(pop)} members x {len(units)} units batched in {t_batch:.1f} s "
+	      f"(solo {t_solo:.1f} s/member -> {t_solo * len(pop):.1f} s); solo-checked {solo_check}: "
+	      f"{'PASS' if not bad else 'FAIL ' + repr(bad)}; P4 cache equal {sum(p4n)}/{len(p4n)}", flush=True)
+	return not bad
+
+
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("controllers", nargs="+")
@@ -156,6 +201,8 @@ def main():
 	ap.add_argument("--hold-wobble", action="store_true", help="CTRL-154 P4: the VAL HOLD read + 1-10 Hz wobble")
 	ap.add_argument("--units-max", type=int, default=20, help="CTRL-154 P4: the first N VAL units")
 	ap.add_argument("--max-new", type=int, default=1000, help="CTRL-154 P4: fly at most this many uncached candidates")
+	ap.add_argument("--batched", action="store_true", help="CTRL-159 A2: the batched hold read vs solo (timing + parity)")
+	ap.add_argument("--solo-check", type=int, default=3, help="CTRL-159 A2: members re-flown solo for the bitwise check")
 	ap.add_argument("--T", default="3.5")
 	ap.add_argument("--cell", default="all")
 	ap.add_argument("--laps", type=float, default=4.0)
@@ -163,6 +210,9 @@ def main():
 	if o.population or o.hold_wobble:
 		if not (o.population and o.hold_wobble):
 			sys.exit("--population and --hold-wobble go together (CTRL-154 P4)")
+		if o.batched:
+			ok = all([batched_population(k, o.units_max, o.solo_check) for k in o.controllers])
+			sys.exit(0 if ok else 1)
 		for k in o.controllers:
 			hold_population(k, o.units_max, o.max_new)
 		return

@@ -274,6 +274,8 @@ mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stag
 #[cfg(test)]
 mod ctrl151_wobble_tests; // CTRL-151 (ABI 98): tilt_wobble_out measurement only (CPU + Metal), CPU/GPU parity, refusals
 #[cfg(test)]
+mod ctrl159_batched_wobble_tests; // CTRL-159 A2: batched VAL hold read — a batch member's wobble == its solo dispatch (Metal bit-exact, CPU order-free), CPU vs Metal parity
+#[cfg(test)]
 mod ctrl152_teacher_omega_tests; // CTRL-152 (ABI 97): teacher_pos_omega — off = single-ω bit-identical, teacher moves / reference stays, CPU/GPU walk + score parity
 #[cfg(test)]
 mod ctrl146_flag_off_pins; // CTRL-146 (ABI 90): shape kinds + mission record additive — warp pin, record = TrackEpisode, measurement only

@@ -2601,8 +2601,11 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	extras = full_pool_extras(stage_entries, cand, _TOP_K) if hold_pool_full(args) else []
 	for key, label, spec, genome in extras:
 		if getattr(genome, "cells", None) is None:
-			_track_read(key, label, spec, genome)
-		holds[key] = _val_hold_term(args, ec, spec, genome, VAL_SEEDS, seeds.train, key)
+			_track_read(key, label, spec, genome)      # stamps the train-seed cells the hold read needs
+	if extras:
+		# One batched read per VAL unit over every extra member (they share the last stage's spec).
+		holds.update(_val_hold_terms_batched(args, ec, extras[0][2], [(k, g) for k, _l, _s, g in extras],
+		                                     VAL_SEEDS, seeds.train))
 	pool_survivors: list = []
 	if hold_pool_full(args):
 		pool_survivors = hold_gate_survivors(list(holds), holds)
@@ -2787,6 +2790,47 @@ def _val_hold_term(args, ec: EpisodeConfig, spec, genome, val_seeds, train_seed:
 			raise HoldoutScoringError(f"stage-select {key}: val hold seed {vs} failed: {e}") from e
 		pool.extend(sink)
 	return hold_value(pool, key)
+
+
+def _val_hold_terms_batched(args, ec: EpisodeConfig, spec, members: list, val_seeds, train_seed: int) -> dict:
+	"""CTRL-159 A2: the VAL hold read of MANY carried genomes, batched — per VAL unit ONE evaluator (the same
+	construction as _holdout_report: train-seed thresholds fit on the RUN's config, the 10 s hold config, the
+	same fold state) scores the members HOLD_BATCH at a time in one scorer call, and the per-genome wobble
+	export is split back per member. `members` = [(key, genome)], every genome carrying its cells. Returns
+	{key: hold_value} — each member's values are the ones its own _val_hold_term read would produce (the
+	scorer rollout is per genome; ctrl159_batched_wobble_tests.rs pins batch-composition invariance)."""
+	from wnn.control.hold_select import HOLD_BATCH
+	bare = [k for k, g in members if getattr(g, "cells", None) is None]
+	if bare and getattr(ec, "geometry", None) is None:
+		raise HoldoutScoringError(f"batched hold read: {bare} carry no train-seed cells (tracking-read them first)")
+	hec = val_hold_episode_config(ec)
+	rep_eps = getattr(args, "test_episodes", None) or args.eval_episodes
+	pools: dict = {k: [] for k, _g in members}
+	# use_score=True ⇒ the TRAIN-seed fit on the RUN's config: one value for every unit (the per-candidate read
+	# refits the same thing per call). Deterministic, so fitting it once changes no address.
+	thresholds = _test_thresholds(args, ec, spec, val_seeds[0], train_seed, use_score=True)
+	for vs in val_seeds:
+		for i in range(0, len(members), HOLD_BATCH):
+			chunk = members[i:i + HOLD_BATCH]
+			ev = ControllerEvaluator(spec, num_eval_episodes=rep_eps, seed=vs, episode_config=hec,
+			                         thresholds=thresholds, rg_config=_rg_config(args, hec, vs),
+			                         max_train_workers=args.train_workers,
+			                         num_eval_folds=getattr(args, "num_eval_folds", 5))
+			ev.tilt_wobble_by_genome = {}
+			ev.score_mid_window = mid_armed_from_args(args)
+			try:
+				ev.score_genomes([g for _k, g in chunk])
+			except HoldoutScoringError:
+				raise
+			except Exception as e:
+				raise HoldoutScoringError(f"stage-select batched hold read, val seed {vs}: {e}") from e
+			from wnn.control.cancel_state import raise_if_interrupted
+			raise_if_interrupted(f"batched hold read on seed {vs}")
+			for j, (k, _g) in enumerate(chunk):
+				pools[k].extend(ev.tilt_wobble_by_genome.get(j, []))
+		print(f"  [stage-select] batched VAL hold read, unit {vs}: {len(members)} genomes in "
+		      f"{(len(members) + HOLD_BATCH - 1) // HOLD_BATCH} scorer call(s)", flush=True)
+	return {k: hold_value(pools[k], k) for k, _g in members}
 
 
 def _stage_select_calculator(args):
