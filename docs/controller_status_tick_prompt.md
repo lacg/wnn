@@ -11,7 +11,11 @@ chain is live, which arms have landed, the current results, what counts as an
 escalation today. Refresh the STATE block here whenever the programme moves, and
 re-arm the cron from it.
 
-**Currently armed:** HOURLY `13 * * * *` (re-armed 20/10/2026 06:3x EDT after a CLI restart; Luiz: 1h ticks for controller + IDS). Armed text = the short pointer prompt in the 20/10 STATE block. Older: job `7f271521`, `13,43 * * * *`.
+**Currently armed (15/12/2026 14:3x EST, Luiz: slim ticks via watcher-status):** a chain of one-shot crons at minute 0, each re-arming the next, with this text verbatim:
+
+> Hourly controller + IDS status tick (slim, 15/12/2026). FIRST, re-arm the next tick so the chain never breaks: call CronCreate with recurring=false, cron = minute 0 of the NEXT hour in local time, and this exact same prompt text. One-shot ticks fire up to 90 s EARLY, so round the current time to the nearest hour first: a tick firing at 03:59 is the 04:00 tick and must schedule 05:00 (never 04:00 again). Handle day/month rollover (e.g. 23:59 on 26/11 -> "0 1 27 11 *"). THEN spawn ONE Agent with subagent_type "watcher-status" and this brief: "Status tick, read-only, run from /Users/lacg/wnn. Follow the TICK CARD in docs/controller_status_tick_prompt.md (the section right after its first `---` line) and the NEWEST 'AS OF' entry of its STATE block only (older entries are history; Appendix A only if a case needs it). Use bracketed pgrep patterns only. Return ONLY the six controller lines, RUN EVENTS, the IDS block and any `!!` lines, exactly in the card's format. No tables, no commentary." THEN run `scripts/tick_tables.sh` (it prints a table only when it changed, else one 'tables unchanged since HH:MM' line). Reply to Luiz (address him as Luiz; he does not see tool output) with the agent's text in one fenced block, then the tick_tables output verbatim, then at most two sentences. If RUN EVENTS show a run SCORED since the last tick, also produce its per-seed track file (scripts/ctrl_seed_table.py --experiment track --track-seeds, regexes in the newest STATE) and send it with SendUserFile. Never stop, pause or reorder IDS.
+
+**Previously armed:** HOURLY `13 * * * *` (re-armed 20/10/2026 06:3x EDT after a CLI restart; Luiz: 1h ticks for controller + IDS). Armed text = the short pointer prompt in the 20/10 STATE block. Older: job `7f271521`, `13,43 * * * *`.
 Re-armed 15/09/2026 16:05 EDT (Luiz: the box is NOT idle while the recalc/probe run — lines 2/3 now
 report those controller-side jobs with progress + ETA; STATE block refreshed for the repair sequence,
 the offline-connectivity probe and the post-repair queue). Previous: `82aa3883` (10:20), `5ed39033` (13/09).
@@ -33,155 +37,59 @@ To re-arm after a CLI restart, pass everything below the line to CronCreate with
 
 ---
 
-Controller status tick. Check directly with Bash (do NOT spawn a subagent — a handful of files).
+TICK CARD (15/12/2026, Luiz: slim ticks, watcher-status does the reading). This card governs EVERY tick.
+Worked examples and history = APPENDIX A at the end of this file: open it only when a case needs it.
 
-⚠️ SAY "RUN", NEVER "CELL". "cell" means a RAM memory cell in this project.
+WHO DOES WHAT. The main session re-arms the cron, then spawns ONE `watcher-status` agent (read-only) that reads
+this card + the NEWEST "AS OF" STATE entry, runs the discovery and returns the finished text. The main session then
+runs `scripts/tick_tables.sh` (prints a table only when it changed, else 'tables unchanged since HH:MM'; copies in
+logs/controller/tick/) and pastes both verbatim to Luiz. When a run was SCORED, the main session also sends its
+track file (SendUserFile). Say "run", never "cell" (cell = a RAM memory cell). Times in Eastern, DD/MM/YYYY 24 h.
 
-DISCOVER the live lever rather than assuming one — a previous cron went stale by hardcoding a finished arm. Do NOT hardcode chain names:
+DISCOVERY (the bracketed last character is load-bearing: an unbracketed pattern in any argv makes every chain's
+idle gate see a phantom run and ABORT "box not idle"):
+  TZ=America/New_York date "+%d/%m/%Y %H:%M:%S %Z"; cd /Users/lacg/wnn
+  pgrep -f "MacOS/Python -u -m wnn.control.phased_g[a]" | wc -l          # child only; never the broad pattern
+  NEW=$(ls -t logs/controller/*/*.out | head -1); grep -aE "Gen [0-9]|GRID WINNER" "$NEW" | tail -1
+  grep -ac "weight_alt > 0 but" "$NEW"                                    # MUST be 0, else `!!`
+  grep -E "SIGKILL controller|SIGTERM graceful PAUSE" logs/controller/mem_watchdog.log | tail -1   # + count
+  vm_stat   # avail GiB = (free+inactive+speculative+purgeable)*16384/2^30
+  grep -aE " (START|END|DONE|SAT|ALLIN|TRACK|!!)" logs/controller/ctrl48/runs.log | tail -6
+  pgrep -lf "wnn.ram.experiments.worke[r]"
+  DB="file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"; every IDS query adds
+  `config_json not like '%architecture_type: controller%'` (imported controller flows live in the same table).
 
-  TZ=America/New_York date "+%d/%m/%Y %H:%M:%S %Z"
-  cd /Users/lacg/wnn
-  pgrep -f "MacOS/Python -u -m wnn.control.phased_g[a]" | wc -l   # LOGICAL runs — count the CHILD ONLY.
-  # ⚠️ THE BRACKET IS LOAD-BEARING (11/09/2026). pgrep -f matches ANY command line containing the
-  # literal — including THIS tick's own shell while it sleeps 4 s, and any long-running Bash
-  # tool call that quotes the pattern. Every chain preflight uses the same pgrep as its idle
-  # gate, so a monitoring command holding the literal in argv makes a chain ABORT "box not
-  # idle" and the queue fail closed. That is exactly how the D0 A/B aborted at 14:38 EDT 11/09.
-  # Write every monitoring pattern with a bracketed last character so it never matches itself.
-  # Do NOT use the broad "-m wnn.control.phased_ga" here: it also matches the /usr/bin/time wrapper,
-  # so ONE healthy run reports 2 and trips the ">1 controller running" escalation every tick. The broad
-  # pattern belongs in the supervisors' kill/wait (the wrapper must not be invisible to a kill), not here.
-  ps -axo pid,command | grep -E "scripts/.*(chain|driver|study|probe|handoff|supervisor|wide|queue)" | grep -v grep   # (grep -v grep drops this line's own shell; pgrep patterns above need the bracket)
-  # No trailing \.sh — the supervisors are probe_handoff_supervisor.sh and sweep_ladder_probe_wide.sh,
-  # neither of which ends in chain/driver/study/probe/handoff + ".sh". Anchoring on .sh hid BOTH of them
-  # and made a healthy handoff look like a dead one.
-  ls -dt experiments/*_markers | head -3 | while read d; do echo "$d: $(ls "$d" | wc -l)"; done
-  NEW=$(ls -t logs/controller/*/*.out 2>/dev/null | head -1); echo "$NEW"; grep -aE "Gen [0-9]|GRID WINNER" "$NEW" | tail -1
-  grep -ac "weight_alt > 0 but" "$NEW"      # MUST be 0 — escalate if not
-  grep -cE "SIGKILL controller|SIGTERM graceful PAUSE" logs/controller/mem_watchdog.log
-  vm_stat  # avail = (free+inactive+speculative+purgeable)*16384/1073741824
-  sqlite3 "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro" "select sum(status='completed'), sum(status='running'), sum(status='queued') from flows;"
-  pgrep -f "wnn.ram.experiments.worker" | wc -l
-  sqlite3 "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro" "select substr(name,1,instr(name||'-','-')-1) pfx,status,count(*) from flows where status in ('queued','running') group by pfx,status;"
+SIX CONTROLLER LINES, exactly (the STAGE has its own line):
+  [ctl DD/MM/YYYY HH:MM:SS EST]  lever <queue> (<story>) · runs <r>/<total>
+    run R/T  <arm tag> sN  (<story> <arm>: the arm's hypothesis, one clause, from its prereg)
+    <STAGE> gen G/TOTAL  <X>s/gen  elapsed <T>  patience <P/M>
+    elite: fit <f> · stable <S>% · err <E>° · steady <D>° · pos <p>m (pool[0], during-search)
+    offspring: stable <S>% · err <E>° · steady <D>° · pos <p>m (this gen's best offspring, during-search)
+    box: <k> controller · watchdog <n> kills (<last date>, none new | NEW) · avail <G> GiB · IDS <done>/<run>/<queued>
+  · elite = gen-line fields BEFORE `|`, offspring = AFTER. Both during-search, never published.
+  · patience = `(patience P/M, ...)` verbatim, USED/MAX (can be fractional); before the first GA gen: `patience —`.
+  · before the first GA gen: elite from the GRID WINNER line with `fit —`, `offspring: —`.
+  · translation runs report pos, not alt. A value not measured = em dash, never 0.000.
+  · no controller and no chain running: say so on lines 2-3 and name what is pending.
 
-Output EXACTLY these SIX lines and nothing else. The STAGE gets its OWN line — standing requirement (Luiz, 16/08); do NOT collapse it into line 2:
+RUN EVENTS (runs.log lines in the last 65 min), after the six lines:
+  · END rc=0 → `training done HH:MM · scoring` until its hold (ALLIN) read lands; the TRACK read lands first.
+  · scored → PAIRED vs the same seed of the base named in the newest STATE: stable / err / steady / pos / fails over
+    the 35 CF2.1 TEST units + T=3.5 track succ %, absolute side by side (scripts/ctrl_seed_table.py, regexes in STATE).
+    Say succ %, never fail %. n=1 = direction only.
+  · END rc≠0, a `!!` line, or weight_alt ≠ 0 → one `!!` line each.
 
-[ctl DD/MM/YYYY HH:MM:SS EDT]  lever <name> · markers <n>/<total>
-  run R/T  <tag>  (what this point tests, one clause)
-  <STAGE> gen G/TOTAL  <X>s/gen  elapsed <T>  patience <used>/<max>
-  elite: fit <best> · stable <S>% · err <E>° · steady <D>° · alt <A>m (best so far, during-search)
-  gen:   stable <S>% · err <E>° · steady <D>° · alt <A>m (this gen's leader, during-search)
-  box: <k> controller · watchdog <n> kills · avail <G> GiB · IDS <done>/<run>/<queued>
+IDS BLOCK (Luiz 20/10), a blank line after the controller part, then exactly:
+  [ids] worker <up PID|DOWN> · ABI <n from newest STATE> · completed <c> · running <r> · queued <q>
+  running: <id> <name> · <phase> gen G · elapsed <h>h        (one line per running flow; latest iteration of its running experiment)
+  cohorts: <PFX> <done>/<total> (<run> run, <q> q) · ...     (prefixes with running/queued flows; total = non-cancelled)
+  last done: <id> <name> at DD/MM HH:MM EST · <dur>h
+  ETA <PFX>: DD/MM HH:MM EST                                 (latest_done + remaining x avg duration of that prefix)
+  `!!` line if: worker DOWN with flows queued · any IDS flow failed since the last tick · a NEW `!!` in
+  logs/ids/ids_swap4.log or logs/ids/ids_smoke2_confirm.log (the 01/12 swap-4 line is known, never repeat it).
 
-PATIENCE ON THE STAGE LINE (added 31/08/2026, Luiz). Read it off the gen line's
-`(patience P/M, check every Cg)` and print it as `patience P/M`. It is USED/MAX, not
-remaining — verified in generic_ga.py, where `_gens_left = (M - P) * C`, so `patience 1/5`
-with `check every 2g` means one failed check spent, four left, ~8 generations before the
-stage early-stops. P can be FRACTIONAL under --magnitude-aware-patience (e.g. `2.5/5`);
-print it verbatim, do not round. Before the first GA gen line there is no counter yet —
-print `patience —`. Do NOT confuse this with the controller's own magnitude-aware tracker,
-whose display counts DOWN.
+The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` lines. No tables, no commentary.
 
-TWO GENOMES, TWO LINES. The .out gen line carries both blocks split by `|`:
-  best=1.8737 (=), stable=55.00%, err=13.89°, steady=17.17°, alt=1.230m | gen: stable=0.00%, err=26.38°, steady=30.48°, alt=0.407m
-· `elite:` = the INCUMBENT, fields BEFORE the `|` (five fields incl. fit).
-· `gen:` = THIS GENERATION'S leader, fields AFTER the `|` (four fields, never five — it has no fitness of its own).
-· They are DIFFERENT GENOMES on any `(=)` generation. Metrics are frozen per genome; if the blocks disagree that is two genomes, not one re-measured. Do NOT re-merge them.
-· `(=)` does NOT mean idle — the fitness is a rank/z combine over the CURRENT pool, so it is not a fixed scale. Watching `gen:` regress is how population collapse shows before `elite:` moves.
-· NEITHER is published. Stage-select ranks the union of the top-3 of EVERY stage on the val seeds.
-GEN-LINE SEMANTICS CHANGED 20/09/2026 (commit on generic_ga.py; runs LAUNCHED after ~19:00 EDT
-20/09 print the new form, older .out files keep the old one — tell them apart by the label after `|`):
-  best=-1.1817 (new), stable=99.20%, err=1.90°, steady=1.28°, alt=0.175m | offspring: stable=98.80%, err=1.99°, steady=1.28°, alt=0.102m
-· First block = pool[0], rank 1 of THIS generation's pool under the current frame — the genome that
-  is published if the stage ends now (`_holdout_report` scores final_population[0]). `best=` is its
-  score in this frame. `(new)` = rank 1 changed IDENTITY since the previous gen; `(=)` = same genome.
-· `offspring:` = the best genome GENERATED this generation (elites excluded) — "what the population
-  is producing now". On a plateau it trails pool[0]; watching it regress is population collapse.
-· Print the first block as `elite:` and the second as `offspring:` (was `gen:`). The tag `(=)` in the
-  OLD format was a z-frame artifact (the frozen `best_fitness` is not comparable across generations):
-  16/48 ABI-30 gens printed (=) while a different genome held rank 1. In the old format read the
-  `gen:` block as pool[0] and ignore `(=)`.
-
-ALTITUDE IS NOT OPTIONAL IN A TABLE (06/09/2026, Luiz: "WHY didn't we follow the rule
-of showing stable, err, steady AND ALTITUDE on all results?").
-Every altitude-regimen row prints FOUR columns: stable % · err ° · steady ° · alt m
-(pos m too when the run carries it). This is a STANDING rule and I broke it twice in one
-session — once printing `alt —` for the A/B's OFF arm (correct: no z plant), and once
-DROPPING the column from the leak comparison while the marker carried it.
-WHY IT MATTERS, measured: in the leak screen the 0.90 arm wins stable/err/steady and
-LOSES altitude (0.626 m vs the control's 0.515 m). gate-dist cannot see alt, so the
-truncated table read as a clean sweep when the run actually TRADES ~0.11 m of altitude
-hold for its attitude gains. The column is where the trade lives.
-· A run with NO z plant prints `alt —` plus the reason, never 0.000 and never omitted.
-· RANK on gate-distance, REPORT all four. A table with three columns is not a report.
-
-SAME-SEED COMPARISONS: COMPARE STAGES, NOT HEADLINES (05/09/2026, Luiz asked
-"same seed, what's the difference?" of two rows 7 ranks apart).
-hd ranks the HEADLINE, and the headline is whatever stage-select crowned — the union
-rank of the top-3 of every stage on the VAL seeds. That is a draw, not a measurement.
-WORKED CASE (seed 31337002, b32 n256, byte-identical recipes, only the scorer differs):
-    run                  MEMORY multiseed held-out          headline stage   hd
-    TAB_on s2 (CRN)      99.8±0.4 / 1.58±0.16 / 1.14±0.09   CONNECTIONS#2    0.1442 (9th)
-    SL_C   s2 (rotation) 99.8±0.4 / 1.59±0.14 / 1.13±0.25   MEMORY#0         0.1129 (2nd)
-Same jerk (0.0159), same mono_viol (7): the two searches converged on the SAME
-controller. Seven ranks of hd is one val draw. The scorer's real effect is one stage
-earlier — GRID held out at 97.0±2.3% / 1.73° under CRN vs 43.2±11.4% / 9.01° under
-rotation (the rotation grid winner was a lucky-pool artifact).
-RULE: whenever two runs share a seed and shape, print the PER-STAGE rows and name each
-headline's stage-select genome. NEVER report a same-seed rank gap as a difference in
-performance when the MEMORY rows agree — say "selection draw" and show both.
-
-NEVER SECOND-GUESS THE HEADLINE WITH TEST SEEDS (08/10/2026, Luiz). Stage rows (`[test-seeds] <STAGE> MULTI-SEED`)
-and the HEADLINE row are BOTH test-seed numbers; stage-select picked the headline on the VAL seeds
-(`stage_select_candidates`, 'val ...'). Saying another stage's genome 'should have won' or calling the headline a
-'selection draw' BECAUSE its report row is worse = selecting on the test seeds (the leak stage-select exists to
-prevent). WORKED CASE _tw15 s2: NEURONS#2 val 99.2/1.30/0.64 (fit −0.847) beat NEURONS#0 val 99.2/1.33/0.68
-(−0.675); on test seeds #2 = 96.4±3.4, #0 = 99.2±0.7. The published row is 96.4. Allowed reading: 'near-tied on
-val, split ~3 pp on report = val→report noise at n=1'. Never substitute the stage row for the headline.
-
-NEW-MARKER FORMAT (05/09/2026, Luiz: "the new marker is difficult to find").
-A banked marker is the POINT of the programme — it must not read as a run-on
-sentence appended to a tick. When a marker lands, print the six lines, then a
-BLANK LINE, then:
-
-  >>> NEW MARKER n/T — <tag>   (banked HH:MM EDT, rc R, DDDDD s)
-
-followed by TWO fenced tables, never prose (BOTH STICKS, Luiz 09/10/2026):
-  1. STAGE-SELECT + TEST table — the two sticks side by side, each labelled:
-       VAL    = the run's 5 val seeds — the RANKING stick stage-select used on the 9 candidates (top-3 of
-                every stage). They DIFFER PER RUN (derived from the run seed): read them from the .out line
-                "'val' = mean over 5 disjoint val seeds A..B" and print the range in the table header. Source: marker `stage_select_candidates` ('val' fields + fit).
-       TEST = the 5 test seeds 99990101-05: fresh held-out, the PUBLISHED stick. Source: marker
-                `held_stage_multiseed` (each stage's pool[0]) and the .out line
-                `[test-seeds] HEADLINE-<GENOME> MULTI-SEED` (the headline, mean±SD).
-     One row per candidate, ALL 9, ordered by val fit (lower = better), columns:
-       candidate | VAL stable % · err ° · steady ° · alt m · fit | TEST stable % · err ° · steady ° · alt m
-     TEST cells exist only for each stage's pool[0] (= STAGE#0) and the HEADLINE; print — elsewhere.
-     Mark `<- HEADLINE`; mark duplicates `(= NEURONS#0)` (MEMORY#0 often IS NEURONS#0).
-     The val column is why the headline won; the report column is what it costs on fresh seeds.
-     NEVER compare a val number to a report number, never re-pick on report (see the rule above).
-     Template (_tw15 s2; its val seeds were 1029590071-75):
-       candidate   VAL stable err   steady alt    fit     | TEST stable  err        steady     alt
-       NEURONS#2       99.2   1.30  0.64   0.164  -0.847  |   96.4±3.4  1.73±0.44  1.18±0.58  0.224±0.054  <- HEADLINE
-       NEURONS#0       99.2   1.33  0.68   0.155  -0.675  |   99.2±0.7  1.45±0.24  0.87±0.10  0.196±0.037
-       MEMORY#0        99.2   1.33  0.68   0.155  -0.675  |   (= NEURONS#0)
-       GRID#2          98.4   1.38  0.76   0.148  -0.259  |   —
-       ...
-  2. The PAIR / REPLICATION table (and the per-seed LADDER table for `_tw` markers): one row per
-     comparable run, columns: VAL headline stable % · err ° | TEST headline stable % · err ° ·
-     steady ° · alt m · hd · rank, with a one-clause note per row. The TEST row is the published
-     result; the VAL pair is the headline's own selection score (from that run's
-     `stage_select_candidates` `<- HEADLINE` entry). hd/rank are TEST-stick.
-Then at most two sentences of reading, and the commit hash. Column alignment is
-the requirement — a reader must be able to scan down one metric.
-ALWAYS carry the caveat the study needs (the A/B's 4-flag bundle; the 90.8-98.0%
-seed band; n=1 is a direction). NEVER call a row a record without checking the
-leaderboard rank.
-
-MISSING VALUES — never invent one, never print 0.000 for "not measured" (a zero altitude reads as perfect altitude hold). Use an em dash.
-· No `| gen:` block → `gen: — (pre-b872ba57 run)`.
-· Before the first GA gen line, read fit/stable/err/steady/alt off the GRID WINNER line and tag `elite:` `(grid winner, during-search)`; that line prints the fitness FUNCTION but no VALUE → `fit —`, and `gen: —`.
-If NO chain and NO controller are running, say so plainly on lines 2-3 and name what is pending.
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
@@ -1498,3 +1406,160 @@ ONLY add lines beyond the six if:
 (b) an escalation — chain dead before its markers complete, rc!=0, >1 controller running, avail below 4 GiB, a run past 5 h, any "weight_alt > 0 but ... is None", IDS worker down while flows are queued, or any IDSX/MCS flow failed.
 (c) the box went IDLE — say so and name the unstarted pending items.
 Otherwise stop after the six lines.
+
+
+---
+
+APPENDIX A — the pre-15/12 tick instructions, verbatim (worked examples, marker templates, gen-line history).
+Moved out of the tick card 15/12/2026 so a tick reads ~40 lines instead of ~150. Consult on demand only.
+
+
+Controller status tick. Check directly with Bash (do NOT spawn a subagent — a handful of files).
+
+⚠️ SAY "RUN", NEVER "CELL". "cell" means a RAM memory cell in this project.
+
+DISCOVER the live lever rather than assuming one — a previous cron went stale by hardcoding a finished arm. Do NOT hardcode chain names:
+
+  TZ=America/New_York date "+%d/%m/%Y %H:%M:%S %Z"
+  cd /Users/lacg/wnn
+  pgrep -f "MacOS/Python -u -m wnn.control.phased_g[a]" | wc -l   # LOGICAL runs — count the CHILD ONLY.
+  # ⚠️ THE BRACKET IS LOAD-BEARING (11/09/2026). pgrep -f matches ANY command line containing the
+  # literal — including THIS tick's own shell while it sleeps 4 s, and any long-running Bash
+  # tool call that quotes the pattern. Every chain preflight uses the same pgrep as its idle
+  # gate, so a monitoring command holding the literal in argv makes a chain ABORT "box not
+  # idle" and the queue fail closed. That is exactly how the D0 A/B aborted at 14:38 EDT 11/09.
+  # Write every monitoring pattern with a bracketed last character so it never matches itself.
+  # Do NOT use the broad "-m wnn.control.phased_ga" here: it also matches the /usr/bin/time wrapper,
+  # so ONE healthy run reports 2 and trips the ">1 controller running" escalation every tick. The broad
+  # pattern belongs in the supervisors' kill/wait (the wrapper must not be invisible to a kill), not here.
+  ps -axo pid,command | grep -E "scripts/.*(chain|driver|study|probe|handoff|supervisor|wide|queue)" | grep -v grep   # (grep -v grep drops this line's own shell; pgrep patterns above need the bracket)
+  # No trailing \.sh — the supervisors are probe_handoff_supervisor.sh and sweep_ladder_probe_wide.sh,
+  # neither of which ends in chain/driver/study/probe/handoff + ".sh". Anchoring on .sh hid BOTH of them
+  # and made a healthy handoff look like a dead one.
+  ls -dt experiments/*_markers | head -3 | while read d; do echo "$d: $(ls "$d" | wc -l)"; done
+  NEW=$(ls -t logs/controller/*/*.out 2>/dev/null | head -1); echo "$NEW"; grep -aE "Gen [0-9]|GRID WINNER" "$NEW" | tail -1
+  grep -ac "weight_alt > 0 but" "$NEW"      # MUST be 0 — escalate if not
+  grep -cE "SIGKILL controller|SIGTERM graceful PAUSE" logs/controller/mem_watchdog.log
+  vm_stat  # avail = (free+inactive+speculative+purgeable)*16384/1073741824
+  sqlite3 "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro" "select sum(status='completed'), sum(status='running'), sum(status='queued') from flows;"
+  pgrep -f "wnn.ram.experiments.worker" | wc -l
+  sqlite3 "file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro" "select substr(name,1,instr(name||'-','-')-1) pfx,status,count(*) from flows where status in ('queued','running') group by pfx,status;"
+
+Output EXACTLY these SIX lines and nothing else. The STAGE gets its OWN line — standing requirement (Luiz, 16/08); do NOT collapse it into line 2:
+
+[ctl DD/MM/YYYY HH:MM:SS EDT]  lever <name> · markers <n>/<total>
+  run R/T  <tag>  (what this point tests, one clause)
+  <STAGE> gen G/TOTAL  <X>s/gen  elapsed <T>  patience <used>/<max>
+  elite: fit <best> · stable <S>% · err <E>° · steady <D>° · alt <A>m (best so far, during-search)
+  gen:   stable <S>% · err <E>° · steady <D>° · alt <A>m (this gen's leader, during-search)
+  box: <k> controller · watchdog <n> kills · avail <G> GiB · IDS <done>/<run>/<queued>
+
+PATIENCE ON THE STAGE LINE (added 31/08/2026, Luiz). Read it off the gen line's
+`(patience P/M, check every Cg)` and print it as `patience P/M`. It is USED/MAX, not
+remaining — verified in generic_ga.py, where `_gens_left = (M - P) * C`, so `patience 1/5`
+with `check every 2g` means one failed check spent, four left, ~8 generations before the
+stage early-stops. P can be FRACTIONAL under --magnitude-aware-patience (e.g. `2.5/5`);
+print it verbatim, do not round. Before the first GA gen line there is no counter yet —
+print `patience —`. Do NOT confuse this with the controller's own magnitude-aware tracker,
+whose display counts DOWN.
+
+TWO GENOMES, TWO LINES. The .out gen line carries both blocks split by `|`:
+  best=1.8737 (=), stable=55.00%, err=13.89°, steady=17.17°, alt=1.230m | gen: stable=0.00%, err=26.38°, steady=30.48°, alt=0.407m
+· `elite:` = the INCUMBENT, fields BEFORE the `|` (five fields incl. fit).
+· `gen:` = THIS GENERATION'S leader, fields AFTER the `|` (four fields, never five — it has no fitness of its own).
+· They are DIFFERENT GENOMES on any `(=)` generation. Metrics are frozen per genome; if the blocks disagree that is two genomes, not one re-measured. Do NOT re-merge them.
+· `(=)` does NOT mean idle — the fitness is a rank/z combine over the CURRENT pool, so it is not a fixed scale. Watching `gen:` regress is how population collapse shows before `elite:` moves.
+· NEITHER is published. Stage-select ranks the union of the top-3 of EVERY stage on the val seeds.
+GEN-LINE SEMANTICS CHANGED 20/09/2026 (commit on generic_ga.py; runs LAUNCHED after ~19:00 EDT
+20/09 print the new form, older .out files keep the old one — tell them apart by the label after `|`):
+  best=-1.1817 (new), stable=99.20%, err=1.90°, steady=1.28°, alt=0.175m | offspring: stable=98.80%, err=1.99°, steady=1.28°, alt=0.102m
+· First block = pool[0], rank 1 of THIS generation's pool under the current frame — the genome that
+  is published if the stage ends now (`_holdout_report` scores final_population[0]). `best=` is its
+  score in this frame. `(new)` = rank 1 changed IDENTITY since the previous gen; `(=)` = same genome.
+· `offspring:` = the best genome GENERATED this generation (elites excluded) — "what the population
+  is producing now". On a plateau it trails pool[0]; watching it regress is population collapse.
+· Print the first block as `elite:` and the second as `offspring:` (was `gen:`). The tag `(=)` in the
+  OLD format was a z-frame artifact (the frozen `best_fitness` is not comparable across generations):
+  16/48 ABI-30 gens printed (=) while a different genome held rank 1. In the old format read the
+  `gen:` block as pool[0] and ignore `(=)`.
+
+ALTITUDE IS NOT OPTIONAL IN A TABLE (06/09/2026, Luiz: "WHY didn't we follow the rule
+of showing stable, err, steady AND ALTITUDE on all results?").
+Every altitude-regimen row prints FOUR columns: stable % · err ° · steady ° · alt m
+(pos m too when the run carries it). This is a STANDING rule and I broke it twice in one
+session — once printing `alt —` for the A/B's OFF arm (correct: no z plant), and once
+DROPPING the column from the leak comparison while the marker carried it.
+WHY IT MATTERS, measured: in the leak screen the 0.90 arm wins stable/err/steady and
+LOSES altitude (0.626 m vs the control's 0.515 m). gate-dist cannot see alt, so the
+truncated table read as a clean sweep when the run actually TRADES ~0.11 m of altitude
+hold for its attitude gains. The column is where the trade lives.
+· A run with NO z plant prints `alt —` plus the reason, never 0.000 and never omitted.
+· RANK on gate-distance, REPORT all four. A table with three columns is not a report.
+
+SAME-SEED COMPARISONS: COMPARE STAGES, NOT HEADLINES (05/09/2026, Luiz asked
+"same seed, what's the difference?" of two rows 7 ranks apart).
+hd ranks the HEADLINE, and the headline is whatever stage-select crowned — the union
+rank of the top-3 of every stage on the VAL seeds. That is a draw, not a measurement.
+WORKED CASE (seed 31337002, b32 n256, byte-identical recipes, only the scorer differs):
+    run                  MEMORY multiseed held-out          headline stage   hd
+    TAB_on s2 (CRN)      99.8±0.4 / 1.58±0.16 / 1.14±0.09   CONNECTIONS#2    0.1442 (9th)
+    SL_C   s2 (rotation) 99.8±0.4 / 1.59±0.14 / 1.13±0.25   MEMORY#0         0.1129 (2nd)
+Same jerk (0.0159), same mono_viol (7): the two searches converged on the SAME
+controller. Seven ranks of hd is one val draw. The scorer's real effect is one stage
+earlier — GRID held out at 97.0±2.3% / 1.73° under CRN vs 43.2±11.4% / 9.01° under
+rotation (the rotation grid winner was a lucky-pool artifact).
+RULE: whenever two runs share a seed and shape, print the PER-STAGE rows and name each
+headline's stage-select genome. NEVER report a same-seed rank gap as a difference in
+performance when the MEMORY rows agree — say "selection draw" and show both.
+
+NEVER SECOND-GUESS THE HEADLINE WITH TEST SEEDS (08/10/2026, Luiz). Stage rows (`[test-seeds] <STAGE> MULTI-SEED`)
+and the HEADLINE row are BOTH test-seed numbers; stage-select picked the headline on the VAL seeds
+(`stage_select_candidates`, 'val ...'). Saying another stage's genome 'should have won' or calling the headline a
+'selection draw' BECAUSE its report row is worse = selecting on the test seeds (the leak stage-select exists to
+prevent). WORKED CASE _tw15 s2: NEURONS#2 val 99.2/1.30/0.64 (fit −0.847) beat NEURONS#0 val 99.2/1.33/0.68
+(−0.675); on test seeds #2 = 96.4±3.4, #0 = 99.2±0.7. The published row is 96.4. Allowed reading: 'near-tied on
+val, split ~3 pp on report = val→report noise at n=1'. Never substitute the stage row for the headline.
+
+NEW-MARKER FORMAT (05/09/2026, Luiz: "the new marker is difficult to find").
+A banked marker is the POINT of the programme — it must not read as a run-on
+sentence appended to a tick. When a marker lands, print the six lines, then a
+BLANK LINE, then:
+
+  >>> NEW MARKER n/T — <tag>   (banked HH:MM EDT, rc R, DDDDD s)
+
+followed by TWO fenced tables, never prose (BOTH STICKS, Luiz 09/10/2026):
+  1. STAGE-SELECT + TEST table — the two sticks side by side, each labelled:
+       VAL    = the run's 5 val seeds — the RANKING stick stage-select used on the 9 candidates (top-3 of
+                every stage). They DIFFER PER RUN (derived from the run seed): read them from the .out line
+                "'val' = mean over 5 disjoint val seeds A..B" and print the range in the table header. Source: marker `stage_select_candidates` ('val' fields + fit).
+       TEST = the 5 test seeds 99990101-05: fresh held-out, the PUBLISHED stick. Source: marker
+                `held_stage_multiseed` (each stage's pool[0]) and the .out line
+                `[test-seeds] HEADLINE-<GENOME> MULTI-SEED` (the headline, mean±SD).
+     One row per candidate, ALL 9, ordered by val fit (lower = better), columns:
+       candidate | VAL stable % · err ° · steady ° · alt m · fit | TEST stable % · err ° · steady ° · alt m
+     TEST cells exist only for each stage's pool[0] (= STAGE#0) and the HEADLINE; print — elsewhere.
+     Mark `<- HEADLINE`; mark duplicates `(= NEURONS#0)` (MEMORY#0 often IS NEURONS#0).
+     The val column is why the headline won; the report column is what it costs on fresh seeds.
+     NEVER compare a val number to a report number, never re-pick on report (see the rule above).
+     Template (_tw15 s2; its val seeds were 1029590071-75):
+       candidate   VAL stable err   steady alt    fit     | TEST stable  err        steady     alt
+       NEURONS#2       99.2   1.30  0.64   0.164  -0.847  |   96.4±3.4  1.73±0.44  1.18±0.58  0.224±0.054  <- HEADLINE
+       NEURONS#0       99.2   1.33  0.68   0.155  -0.675  |   99.2±0.7  1.45±0.24  0.87±0.10  0.196±0.037
+       MEMORY#0        99.2   1.33  0.68   0.155  -0.675  |   (= NEURONS#0)
+       GRID#2          98.4   1.38  0.76   0.148  -0.259  |   —
+       ...
+  2. The PAIR / REPLICATION table (and the per-seed LADDER table for `_tw` markers): one row per
+     comparable run, columns: VAL headline stable % · err ° | TEST headline stable % · err ° ·
+     steady ° · alt m · hd · rank, with a one-clause note per row. The TEST row is the published
+     result; the VAL pair is the headline's own selection score (from that run's
+     `stage_select_candidates` `<- HEADLINE` entry). hd/rank are TEST-stick.
+Then at most two sentences of reading, and the commit hash. Column alignment is
+the requirement — a reader must be able to scan down one metric.
+ALWAYS carry the caveat the study needs (the A/B's 4-flag bundle; the 90.8-98.0%
+seed band; n=1 is a direction). NEVER call a row a record without checking the
+leaderboard rank.
+
+MISSING VALUES — never invent one, never print 0.000 for "not measured" (a zero altitude reads as perfect altitude hold). Use an em dash.
+· No `| gen:` block → `gen: — (pre-b872ba57 run)`.
+· Before the first GA gen line, read fit/stable/err/steady/alt off the GRID WINNER line and tag `elite:` `(grid winner, during-search)`; that line prints the fitness FUNCTION but no VALUE → `fit —`, and `gen: —`.
+If NO chain and NO controller are running, say so plainly on lines 2-3 and name what is pending.
