@@ -71,6 +71,13 @@ CURRENT_ARMS=(
 	--arm 'TWTMW2 (CTRL-152 stiff teacher)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s{s}$'
 	# 14/12 14:10 (Luiz): CTRL-150 A2 TWTMS (twin share, C150Q) flying; CTRL-152 n=5 (C152X) after it.
 	--arm 'TWTMS (CTRL-150 A2 twin share)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtms_full_s{s}$'
+	# 15/12 (Luiz 14/12 19:30 "let's try all of these"): CTRL-155..158 hold levers, ABI 101, C155Q -> C157Q -> C156Q -> C158Q.
+	--arm 'TWTMA (CTRL-155 A1 abs T/p/q)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtma_full_s{s}$'
+	--arm 'TWTMU (CTRL-155 A3 unity gain)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmu_full_s{s}$'
+	--arm 'TWTMM (CTRL-157 mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmm_full_s{s}$'
+	--arm 'TWTMV (CTRL-156 majority)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmv_full_s{s}$'
+	--arm 'W2P (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2p_full_s{s}$'
+	--arm 'TWTMP (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmp_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -81,7 +88,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher),TWTMS (CTRL-150 A2 twin share)'
+				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher),TWTMS (CTRL-150 A2 twin share),TWTMA (CTRL-155 A1 abs T/p/q),TWTMU (CTRL-155 A3 unity gain),TWTMM (CTRL-157 mid twins),TWTMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMP (CTRL-158 pos mid twins)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
