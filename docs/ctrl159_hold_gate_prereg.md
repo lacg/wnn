@@ -142,7 +142,12 @@ Proof the values are the same:
 Cost:
 - Solo baseline, measured from the P4 cache mtimes: ~76 s per member per 4 units, i.e. ~19 s per member per VAL unit.
   That is ~6.2 min per member over 20 units, matching Amendment 1.
-- Batched: measured by the probe above (minutes per A2 run reported on CTRL-159).
+- Batched, measured 15/12 01:19-01:32 EST on twtm_s1 (57 members x 4 VAL units, GPU, nice 0, IDS worker flying):
+  load + 228 batched member-unit reads + one solo unit took 12.8 min, so at most ~3.2 s per member per unit
+  (~6x faster than solo). All 57 members are bit-identical to the CTRL-154 P4 solo reads (n_diverged and wobble).
+- Per A2 run: ~54 extra members (57 last-stage members minus the 3 already in the top-K union) x 20 units x ~3.2 s
+  = ~58 min of hold reads, vs ~335 min solo. With the ~80 min of surviving extras' tracking reads (estimated), A2 is
+  ~4.5 h wall (upper bound) vs ~2.2 h for A1, and C159Q is ~3 x 2.2 + 3 x 4.5 = ~20 h (was ~31 h).
 - The surviving extras' tracking reads stay per-candidate, estimated ~70 min.
 
 ## Decision rule

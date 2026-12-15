@@ -165,6 +165,7 @@ def batched_population(k, n_units, solo_check):
 	units = val_units(TK.ids.wnn_tag(k))[:n_units]
 	pop = final_population(k)
 	t0 = time.monotonic()
+	print(f"[batched] {k}: population loaded ({len(pop)} members), batched read starts", flush=True)
 	got = _val_hold_terms_batched(a, ec, pop[0][1], [(key, g) for key, _s, g in pop], units, seeds.train)
 	t_batch = time.monotonic() - t0
 	p4 = os.path.join(str(BenchPaths.from_env().story_dir("CTRL-154")), "data", "p4")
@@ -176,9 +177,12 @@ def batched_population(k, n_units, solo_check):
 		         p4_equal=None if ref is None else (ref["n_diverged"], ref["wobble_deg"]) == tuple(got[key]))
 		rows.append(r)
 		print("[batched]", k, ry.dumps_line(r), flush=True)
+	import copy
+	ah = copy.copy(a)
+	ah.select_hold = "gate"   # the run's own args carry the hold read OFF: _val_hold_term needs it armed (its sink)
 	t0 = time.monotonic()
 	for key, spec, g in pop[:solo_check]:
-		solo = _val_hold_term(a, ec, spec, g, units, seeds.train, key)
+		solo = _val_hold_term(ah, ec, spec, g, units, seeds.train, key)
 		if tuple(solo) != tuple(got[key]):
 			bad.append((key, tuple(solo), tuple(got[key])))
 	t_solo = (time.monotonic() - t0) / max(solo_check, 1)

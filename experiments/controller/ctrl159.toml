@@ -16,8 +16,8 @@ abi = 101
 seeds = [1, 2, 3]
 order = "seed-major"
 need_gb = 16
-est_hours = 5.2       # per-run MEAN: A1 ~2.2 h (C151Q: +~37 min of hold reads for 6 candidates); A2 ~8.2 h (+~47 extra
-                      # members x ~6.2 min of hold reads + ~23 surviving extras x ~3 min of tracking reads), Amendment 1
+est_hours = 3.4       # per-run MEAN: A1 ~2.2 h; A2 ~4.5 h (upper bound) with the batched VAL hold read (Amendment 2:
+                      # ~54 extras x 20 units x <=3.2 s measured 15/12, + ~80 min surviving-extras tracking reads, est.)
 nice = 5
 end_note = "in-run TEST on the VAL figure, NOT the read"
 
