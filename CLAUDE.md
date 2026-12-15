@@ -46,7 +46,7 @@ anything Java related... so, no JSON." This is a hard rule, not a preference.
 **The default memory mode is QUAD_WEIGHTED (mode=2). NEVER use TERNARY mode.**
 - QUAD_WEIGHTED uses 4-state nudging cells: FALSE=0.0, WEAK_FALSE=0.25, WEAK_TRUE=0.75, TRUE=1.0
 - This provides graduated confidence instead of binary True/False
-- The Rust accelerator default is set in `neuron_memory.rs` (`MEMORY_MODE` AtomicU32 = 2)
+- The Rust accelerator default is `EvalSettings::default()` in `core/neuron_memory.rs` (`memory_mode: QUAD_WEIGHTED`); since D2 (11/06/2026) the mode travels in `EvalSettings` / explicit parameters — the old `MEMORY_MODE` process global is gone
 - ALL CPU paths must use `neuron_memory::cell_to_weight()` (pub since 10/06/2026) — never hardcode `FALSE => 0.0, TRUE => 1.0, _ => empty_value` (this exact pattern shipped the inverted-QUAD multistage bug)
 - Metal shaders get cell semantics from `shaders/common.metal` (`WNN_QUAD_WEIGHTS`, `wnn_compute_address*`, `wnn_cell_weight`) — prepended at compile time; NEVER add per-shader copies. Parity tests: `cargo test cpu_fallback_matches_gpu`
 
@@ -328,7 +328,7 @@ src/wnn/
 ### Core Components (src/wnn/ram/)
 
 **Memory** (`Memory.py`): Low-level bit-packed storage for RAM neurons.
-- Uses 2-bit cells (4 states: FALSE=0, TRUE=1, WEAK_FALSE, WEAK_TRUE) packed into int64 words
+- Uses 2-bit cells packed into int64 words (ternary-semantic FALSE=0, TRUE=1, EMPTY=2 — see Memory Model for the Rust QUAD encoding)
 - 31 cells per word (62 bits used, 2 bits per cell)
 - Implements constraint solving via beam search for EDRA backpropagation
 - Connections define which input bits each neuron observes
@@ -343,11 +343,15 @@ src/wnn/
 
 ### Memory Model
 
-RAM neurons use ternary memory (FALSE, TRUE, EMPTY) where EMPTY means "untrained". The 2-bit representation allows weak/strong variants:
-- 00: FALSE (strong)
-- 01: WEAK_FALSE (EMPTY alias, initial state)
-- 10: WEAK_TRUE
-- 11: TRUE (strong)
+Two encodings exist; the same 2-bit pattern means DIFFERENT states in each, so never port raw cells between them
+(e.g. Lamarckian export/import) without an explicit state mapping (docs/ARCHITECTURE_REVIEW_2026-06.md Tier 4).
+
+- **Rust accelerator, QUAD modes (the default, QUAD_WEIGHTED = mode 2; never TERNARY):** `core/neuron_memory.rs`
+  `QUAD_FALSE=0`, `QUAD_WEAK_FALSE=1` (initial / unwritten state), `QUAD_WEAK_TRUE=2`, `QUAD_TRUE=3`, read as weights
+  `QUAD_WEIGHTS = [0.0, 0.25, 0.75, 1.0]` via `cell_to_weight()`. Writes nudge one step toward the target, so
+  same-address disagreement settles by vote tally.
+- **Python `Memory.py` (LM-era / EDRA core):** ternary-semantic `FALSE=0`, `TRUE=1`, `EMPTY=2` (EMPTY = untrained).
+  Its 0b10 is Rust's WEAK_TRUE, and Rust's initial 0b01 is Python's TRUE.
 
 > LM-era section archived 15/12/2026 → [`docs/CLAUDE_history.md`](docs/CLAUDE_history.md) ("Archived from CLAUDE.md 15/12/2026").
 
