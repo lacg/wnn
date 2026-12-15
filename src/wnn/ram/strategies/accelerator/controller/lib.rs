@@ -93,6 +93,7 @@ mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference ta
 mod track_trace; // CTRL-101 (ABI 79): opt-in per-physical-step diagnostic trace of selected tracking episodes (CPU scorer)
 mod student_records; // WNN-11 P1b (ABI 87): the trained student's (features, label) training records
 mod feature_dependence_pyapi; // WNN-11 P1b (ABI 87): PyO3 surface of the feature-dependence tables
+mod imitation_records; // CTRL-154 P1+P5 (ABI 100): the trained student's imitation records (read-only)
 #[cfg(test)]
 mod ctrl101_track_probe; // CTRL-101 Stage 0: nominal tracking rig for the teacher / rival probe (test-only)
 #[cfg(test)]
@@ -214,6 +215,8 @@ mod scorer_chunk_tests; // 09/11: CPU scorer vs Metal across score chunks on the
 mod ctrl49_tests; // ABI 49: the student feature sampler (--threshold-refit-from-student)
 #[cfg(test)]
 mod wnn11_records_tests; // ABI 87 (WNN-11 P1b): the student's labelled training records
+#[cfg(test)]
+mod ctrl154_imitation_records_tests; // ABI 100 (CTRL-154): imitation records == the ABI-87 flight, read-only
 #[cfg(test)]
 mod ctrl48_tests; // CTRL-48: the cascade unabsorbed-disturbance block — physics, replay, CPU/GPU parity
 #[cfg(test)]
@@ -1094,7 +1097,12 @@ mod metal_controller;
 ///   parity sweep): 96 (CTRL-150 twin share) + 97 (CTRL-152 teacher_pos_omega) + 98 (CTRL-151 select-hold
 ///   tilt_wobble_out), each a branch-only number before this merge, all additive and default-off. 95 was CTRL-147
 ///   r2long's — never merged, never on main.
-pub const ABI_VERSION: u32 = 99;
+/// ABI 100 (14/12/2026, CTRL-154 P1/P5 imitation-gap probes; additive, every existing path bit-identical):
+///   sample_imitation_records(controller, cfg, num_episodes, seed, teacher_drives) — per decision step the
+///   features, thermometer bits, label, raw decode, trainer decode target, the student's COMMAND (held setpoint)
+///   and the per-neuron majority (aliasing-floor) decode + conflict / minority / visits (imitation_records.rs).
+///   ImitCapture also records the command (diagnostic only); imitation_probe::oracle now shares majority_decodes.
+pub const ABI_VERSION: u32 = 100;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2146,6 +2154,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(sample_calibration_features, m)?)?;
 	m.add_function(wrap_pyfunction!(sample_student_features, m)?)?;
 	m.add_function(wrap_pyfunction!(feature_dependence_pyapi::sample_student_records, m)?)?;
+	m.add_function(wrap_pyfunction!(feature_dependence_pyapi::sample_imitation_records, m)?)?; // CTRL-154 (ABI 100)
 	m.add_function(wrap_pyfunction!(feature_dependence_pyapi::feature_dependence_tables, m)?)?;
 	m.add("LAYER_STATE", memory_ops::LAYER_STATE)?;
 	m.add("LAYER_OUTPUT", memory_ops::LAYER_OUTPUT)?;

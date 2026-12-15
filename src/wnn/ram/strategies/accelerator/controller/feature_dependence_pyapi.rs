@@ -13,6 +13,7 @@ use ram_core::feature_specialisation::{DependenceSpec, DependenceTables, TraceRe
 use crate::calib_sampler::student_flies;
 use crate::controller::WnnController;
 use crate::dagger_train::{validate_train_regime, RewardGatedConfigPacked};
+use crate::imitation_records::{flight_cfg, sample_imitation_records_rs};
 use crate::student_records::sample_student_records_rs;
 
 fn value_err(e: String) -> PyErr
@@ -42,6 +43,42 @@ pub fn sample_student_records<'py>(
 	let feats = r.features.into_pyarray(py).reshape([rows, r.n_feats])?;
 	let labels = r.labels.into_pyarray(py).reshape([rows, 4])?;
 	pyo3::types::PyTuple::new(py, [feats.into_any(), labels.into_any(), r.episode.into_pyarray(py).into_any()])
+}
+
+/// ABI 100 (CTRL-154 P1 + P5): the trained student's imitation records (imitation_records.rs) as a
+/// dict of numpy arrays: features [rows, nf] f32, thermo [rows, nf*bpf] u8, label / decoded /
+/// target / command / majority [rows, 4] f32, episode [rows] u32, and the scalars conflict_rate,
+/// minority_frac, mean_visits. `teacher_drives` = the teacher flies (BC states) vs the student's own.
+#[pyfunction]
+#[pyo3(signature = (controller, cfg, num_episodes, seed, teacher_drives))]
+pub fn sample_imitation_records<'py>(
+	py: Python<'py>,
+	mut controller: PyRefMut<'_, WnnController>,
+	cfg: RewardGatedConfigPacked,
+	num_episodes: usize,
+	seed: u64,
+	teacher_drives: bool,
+) -> PyResult<Bound<'py, PyDict>>
+{
+	validate_train_regime(&controller, &flight_cfg(&cfg, teacher_drives)).map_err(|e| value_err(format!("sample_imitation_records: {e}")))?;
+	if cfg.steps_per_episode == 0 || num_episodes == 0
+	{
+		return Err(value_err("sample_imitation_records: steps_per_episode and num_episodes must be > 0".into()));
+	}
+	let r = sample_imitation_records_rs(&mut controller, &cfg, num_episodes, seed, teacher_drives);
+	let rows = r.episode.len();
+	let d = PyDict::new(py);
+	d.set_item("features", r.features.into_pyarray(py).reshape([rows, r.n_feats])?)?;
+	d.set_item("thermo", r.thermo.into_pyarray(py).reshape([rows, r.n_bits])?)?;
+	for (k, v) in [("label", r.label), ("decoded", r.decoded), ("target", r.target), ("command", r.command), ("majority", r.majority)]
+	{
+		d.set_item(k, v.into_pyarray(py).reshape([rows, 4])?)?;
+	}
+	d.set_item("episode", r.episode.into_pyarray(py))?;
+	d.set_item("conflict_rate", r.tallies.0)?;
+	d.set_item("minority_frac", r.tallies.1)?;
+	d.set_item("mean_visits", r.tallies.2)?;
+	Ok(d)
 }
 
 /// Dependence tables of recorded rows: `values` [rows, n_feats], `labels` [rows, n_banks],

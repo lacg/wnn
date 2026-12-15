@@ -57,6 +57,10 @@ pub(crate) struct ImitCapture
 	pub tx: Vec<[f64; 15]>,
 	/// CTBR: the raw bank-space label [coll dev, p, q, r] per record.
 	pub label: Vec<[f32; 4]>,
+	/// CTRL-154 P5: the STUDENT's own command at this decision, in the label's units (CTBR: the
+	/// held setpoint the decision produced — the delta accumulator included; motor path: the
+	/// accumulator / setpoint `pwm`). Measurement only.
+	pub command: Vec<[f32; 4]>,
 	/// CTBR: Teacher::diag_ctbr_hidden per record (MPCOF: ua, shadow I, shadow Fh, d̂).
 	pub hidden: Vec<[f64; 12]>,
 	/// CTBR: the student's REAL inner rate loop per record (integrator ×3, held force ×3).
@@ -85,6 +89,7 @@ impl ImitCapture
 			tbits: Vec::new(),
 			tx: Vec::new(),
 			label: Vec::new(),
+			command: Vec::new(),
 			hidden: Vec::new(),
 			inner: Vec::new(),
 			alt_reads: Vec::new(),
@@ -156,10 +161,12 @@ impl ImitCapture
 			if self.labelled
 			{
 				self.label.push(label);
+				self.command.push(c.diag_command());
 			}
 			return;
 		}
 		self.label.push(label);
+		self.command.push(c.diag_command());
 		let (d, bits) = c.diag_targets(label);
 		self.feats.push(c.last_feature_vector_ref().to_vec());
 		self.decoded.push(c.diag_raw_decode());
@@ -321,9 +328,8 @@ fn ram_mae(cap: &ImitCapture, nm: usize) -> (f64, f64)
 	(s / (n * nm) as f64, e)
 }
 
-/// Aliasing floor on the held-out set's own addresses: conflict-cell rate,
-/// minority-sample fraction, and the MAE of the per-neuron-majority decode.
-pub(crate) fn oracle(cap: &ImitCapture, c: &WnnController) -> (f64, f64, f64, f64)
+/// Per-neuron (TRUE, FALSE) target-bit tallies at every visited address of `cap`.
+fn address_tallies(cap: &ImitCapture) -> Vec<HashMap<u64, (u32, u32)>>
 {
 	let nn = cap.tbits[0].len();
 	let mut maps: Vec<HashMap<u64, (u32, u32)>> = (0..nn).map(|_| HashMap::new()).collect();
@@ -342,46 +348,60 @@ pub(crate) fn oracle(cap: &ImitCapture, c: &WnnController) -> (f64, f64, f64, f6
 			}
 		}
 	}
+	maps
+}
+
+/// (conflict-cell rate, minority-sample fraction, mean visits per cell) of the tallies.
+fn tally_stats(maps: &[HashMap<u64, (u32, u32)>]) -> (f64, f64, f64)
+{
 	let (mut cells, mut conf, mut minority, mut samples) = (0usize, 0usize, 0u64, 0u64);
-	for mp in &maps
+	for &(t, f) in maps.iter().flat_map(|m| m.values())
 	{
-		for &(t, f) in mp.values()
-		{
-			cells += 1;
-			if t > 0 && f > 0
-			{
-				conf += 1;
-			}
-			minority += t.min(f) as u64;
-			samples += (t + f) as u64;
-		}
+		cells += 1;
+		conf += (t > 0 && f > 0) as usize;
+		minority += t.min(f) as u64;
+		samples += (t + f) as u64;
 	}
+	(conf as f64 / cells.max(1) as f64, minority as f64 / samples.max(1) as f64, samples as f64 / cells.max(1) as f64)
+}
+
+/// The aliasing floor's per-record raw decode: every neuron at its per-address MAJORITY target bit
+/// over `cap` itself, decoded per bank (decode space, the trainer's target units).
+pub(crate) fn majority_decodes(cap: &ImitCapture, c: &WnnController) -> (Vec<[f32; 4]>, (f64, f64, f64))
+{
+	let maps = address_tallies(cap);
 	let mode = c.memory_mode_u8();
 	let (tc, fc) = (CellMode::of(mode).true_cell(), CellMode::of(mode).false_cell());
-	let l = c.levels_per_motor();
-	let nm = c.num_motors().min(4);
-	let mut s = 0.0;
+	let (l, nm, nn) = (c.levels_per_motor(), c.num_motors().min(4), maps.len());
 	let mut cells_buf = vec![0u8; nn];
-	for (k, a) in cap.addrs.iter().enumerate()
-	{
-		for n in 0..nn
-		{
-			let (t, f) = maps[n][&a[n]];
-			cells_buf[n] = if t >= f { tc } else { fc };
-		}
-		for m in 0..nm
-		{
-			let d = crate::cell_mode::decode_motor_cells(&cells_buf[m * l..(m + 1) * l], mode, c.output_decode_u8());
-			s += (d - cap.target[k][m]).abs() as f64;
-		}
-	}
-	let mean_visits = samples as f64 / cells.max(1) as f64;
-	(
-		conf as f64 / cells.max(1) as f64,
-		minority as f64 / samples.max(1) as f64,
-		s / (cap.addrs.len() * nm).max(1) as f64,
-		mean_visits,
-	)
+	let rows = cap
+		.addrs
+		.iter()
+		.map(|a| {
+			for n in 0..nn
+			{
+				let (t, f) = maps[n][&a[n]];
+				cells_buf[n] = if t >= f { tc } else { fc };
+			}
+			let mut d = [0.0f32; 4];
+			for m in 0..nm
+			{
+				d[m] = crate::cell_mode::decode_motor_cells(&cells_buf[m * l..(m + 1) * l], mode, c.output_decode_u8());
+			}
+			d
+		})
+		.collect();
+	(rows, tally_stats(&maps))
+}
+
+/// Aliasing floor on the held-out set's own addresses: conflict-cell rate,
+/// minority-sample fraction, the MAE of the per-neuron-majority decode, mean visits.
+pub(crate) fn oracle(cap: &ImitCapture, c: &WnnController) -> (f64, f64, f64, f64)
+{
+	let nm = c.num_motors().min(4);
+	let (rows, (conf, minority, visits)) = majority_decodes(cap, c);
+	let s: f64 = rows.iter().zip(&cap.target).map(|(d, t)| (0..nm).map(|m| (d[m] - t[m]).abs() as f64).sum::<f64>()).sum();
+	(conf, minority, s / (cap.addrs.len() * nm).max(1) as f64, visits)
 }
 
 pub(crate) struct Rig

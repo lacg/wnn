@@ -73,11 +73,11 @@ def gate_wnn(controller, unit, row, seconds):
 	      f"stable {row[1]:.2f} err {row[2]:.3f} steady {row[3]:.3f}", flush=True)
 
 
-def run_wnn(controller, units, eps, seconds):
+def run_wnn(controller, units, eps, seconds, suffix):
 	for unit in units:
 		tr, row = traced_unit(controller, unit, eps, seconds)
 		gate_wnn(controller, unit, row, seconds)
-		path = out_dir() / f"{controller}_u{unit}.npz"
+		path = out_dir() / f"{controller}_u{unit}{suffix}.npz"
 		np.savez_compressed(path, trace=tr.astype(np.float32))
 		print(f"[C154] {len(np.unique(tr[:, 1]))} eps traced -> {path}", flush=True)
 
@@ -119,6 +119,7 @@ def parse():
 	ap.add_argument("--units", required=True)
 	ap.add_argument("--eps", type=int, default=TRACE_CAP)
 	ap.add_argument("--seconds", type=float, default=10.0)
+	ap.add_argument("--suffix", default="", help="appended to the trace file name (a gate run never overwrites a probe trace)")
 	RivalVariant.add_options(ap)
 	return ap.parse_args()
 
@@ -130,7 +131,7 @@ def main():
 	units = [int(u) for u in o.units.split(",")]
 	eps = range(min(o.eps, TRACE_CAP))
 	if o.what == "wnn":
-		run_wnn(o.controller, units, eps, o.seconds)
+		run_wnn(o.controller, units, eps, o.seconds, o.suffix)
 	elif o.what == "rows":
 		run_rows(RivalVariant.from_options(o), units, eps, o.seconds)
 	else:

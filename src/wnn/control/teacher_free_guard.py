@@ -6,7 +6,7 @@ the Python half of the same promise for a teacher-free run (design docs/ctrl147_
 inside `with TeacherFreeGuard():`, a call to any of
 
   * the DAgger / imitation trainers and their label samplers (T1): dagger_train_inplace, dagger_train_mlp,
-    sample_student_features, sample_student_records, calibrate_control_gains;
+    sample_student_features, sample_student_records, sample_imitation_records (CTRL-154), calibrate_control_gains;
   * the teacher-flown address recorder (T2): record_address_universe;
   * the teacher-flown calibration sampler (T3): sample_calibration_features (fit_calibration's "flown" /
     "train_mix" regimes reach it; regime "self" does not);
@@ -26,7 +26,7 @@ Patching is by module attribute (the ScorerTap pattern of control_bench): caller
 from __future__ import annotations
 
 ACCEL_TEACHER_ENTRIES = (
-	"dagger_train_inplace", "dagger_train_mlp", "sample_student_features", "sample_student_records",
+	"dagger_train_inplace", "dagger_train_mlp", "sample_student_features", "sample_student_records", "sample_imitation_records",
 	"calibrate_control_gains", "record_address_universe", "sample_calibration_features",
 	"score_classical_baseline", "trace_classical_baseline", "score_position_teacher",
 	"AttitudePidRs", "AttitudeLqrRs", "AttitudeMpcRs", "AttitudeLqiRs", "AttitudeMpcOfRs",

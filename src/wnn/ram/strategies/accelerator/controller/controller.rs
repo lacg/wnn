@@ -1932,6 +1932,18 @@ impl WnnController
 		d
 	}
 
+	/// DIAGNOSTIC (CTRL-154 P5): the command the LAST decision produced, in the label's units —
+	/// CTBR: the held setpoint [collective deviation, p, q, r] (the delta accumulator included);
+	/// motor path: the setpoint / accumulator `pwm` per motor. Read only.
+	pub(crate) fn diag_command(&self) -> [f32; 4]
+	{
+		match self.ctbr.as_ref()
+		{
+			Some(c) => c.held().map(|v| v as f32),
+			None => std::array::from_fn(|m| self.pwm.get(m).copied().unwrap_or(0.0)),
+		}
+	}
+
 	/// DIAGNOSTIC: the decode target and per-neuron target bits the live sn=0
 	/// trainer derives from a bank-space label (output_target_at's ABSOLUTE
 	/// branch — the probe refuses dagger_label_delta).

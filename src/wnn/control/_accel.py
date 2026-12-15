@@ -341,7 +341,10 @@ import os
 # ABI 99 (13/12/2026, WNN-18 merge — THE single controller ABI on main; default = ABI 94 bit-identical): 96 (CTRL-150
 # twin share) + 97 (CTRL-152 teacher_pos_omega) + 98 (CTRL-151 select-hold tilt_wobble_out), each branch-only before
 # this merge, all additive and default-off. 95 was CTRL-147 r2long's — never merged, never on main.
-EXPECTED_ABI = 99
+# ABI 100 (14/12/2026, CTRL-154 P1/P5): additive sample_imitation_records(controller, cfg, num_episodes, seed,
+# teacher_drives) — the trained student's per-decision features / thermo bits / label / raw decode / trainer target /
+# COMMAND (held setpoint) / majority (aliasing-floor) decode. Every existing path bit-identical to 99.
+EXPECTED_ABI = 100
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "
