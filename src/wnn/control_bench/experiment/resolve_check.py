@@ -5,7 +5,7 @@ resolved(argv) parses the argv with phased_ga's own parser and resolvers (resolv
 _resolve_ctbr, resolve_block10_args) and returns {group: {name: repr(value)}} for args, ctbr and ec, plus the
 calibration token. check_arm() then requires:
   args  changed ⊆ the argparse dests of the arm's flags ∪ the save-path dests
-  ctbr  unchanged
+  ctbr  changed ⊆ the arm's declared allow_ctbr (default: unchanged)
   ec    changed ⊆ the arm's declared allow_ec
 """
 import ast
@@ -52,7 +52,7 @@ def check_arm(parent_toks: list, arm_toks: list, arm) -> str:
 	r0, r1 = resolved(parent_toks), resolved(arm_toks)
 	extra_args = changed(r0, r1, "args") - flag_dests(flags) - set(SAVE_DESTS)
 	extra_ec = changed(r0, r1, "ec") - set(arm.allow_ec)
-	extra_ctbr = changed(r0, r1, "ctbr")
+	extra_ctbr = changed(r0, r1, "ctbr") - set(arm.allow_ctbr)
 	bad = [f"{g}: {sorted(x)}" for g, x in (("args", extra_args), ("ec", extra_ec), ("ctbr", extra_ctbr)) if x]
 	return "; ".join(bad)
 

@@ -394,6 +394,37 @@ pub(crate) fn majority_decodes(cap: &ImitCapture, c: &WnnController) -> (Vec<[f3
 	(rows, tally_stats(&maps))
 }
 
+/// ABI 101 (CTRL-156 pre-check): the decode a ONE-ROUND vote tally with share θ = `share_pct`/100 would
+/// commit at each visited address over the record set itself (vote_tally.rs / ram_core VoteShare: a TRUE
+/// visit adds (1 − θ), a FALSE visit −θ; TRUE iff the net is > 0, a tie commits the mode's FALSE —
+/// BINARY's CounterBin::Vote tie). θ = 50 is the plain majority, θ = 10 the tracking base's `ms01`.
+/// Exact on the 1/100 grid: (100 − p)·t > p·f.
+pub(crate) fn share_decodes(cap: &ImitCapture, c: &WnnController, share_pct: u32) -> Vec<[f32; 4]>
+{
+	let maps = address_tallies(cap);
+	let mode = c.memory_mode_u8();
+	let (tc, fc) = (CellMode::of(mode).true_cell(), CellMode::of(mode).false_cell());
+	let (l, nm, nn) = (c.levels_per_motor(), c.num_motors().min(4), maps.len());
+	let (own, other) = (100u64 - share_pct as u64, share_pct as u64);
+	let mut cells_buf = vec![0u8; nn];
+	cap.addrs
+		.iter()
+		.map(|a| {
+			for n in 0..nn
+			{
+				let (t, f) = maps[n][&a[n]];
+				cells_buf[n] = if own * t as u64 > other * f as u64 { tc } else { fc };
+			}
+			let mut d = [0.0f32; 4];
+			for m in 0..nm
+			{
+				d[m] = crate::cell_mode::decode_motor_cells(&cells_buf[m * l..(m + 1) * l], mode, c.output_decode_u8());
+			}
+			d
+		})
+		.collect()
+}
+
 /// Aliasing floor on the held-out set's own addresses: conflict-cell rate,
 /// minority-sample fraction, the MAE of the per-neuron-majority decode, mean visits.
 pub(crate) fn oracle(cap: &ImitCapture, c: &WnnController) -> (f64, f64, f64, f64)
@@ -834,6 +865,7 @@ fn ctbr_from_kw(kw: &HashMap<String, String>) -> Option<crate::ctbr::CtbrSpec>
 		obs_rate_i_axes: crate::rate_err_lpf::AXES_ALL,
 		obs_rate_err_tau: None,
 		obs_rate_err_axes: crate::rate_err_lpf::AXES_ALL,
+		absolute_banks: 0,
 	};
 	spec.validate().expect("fixture CtbrSpec");
 	Some(spec)

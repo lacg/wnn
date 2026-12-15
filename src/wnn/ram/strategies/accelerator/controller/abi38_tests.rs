@@ -42,6 +42,7 @@ pub(crate) fn spec() -> CtbrSpec
 		obs_rate_i_axes: crate::rate_err_lpf::AXES_ALL,
 		obs_rate_err_tau: None,
 		obs_rate_err_axes: crate::rate_err_lpf::AXES_ALL,
+		absolute_banks: 0,
 	}
 }
 

@@ -27,7 +27,8 @@ constant uint NUM_FEATURES = 9u;	// base raw sensors (gyro+accel+target)
 // 06/11/2026 (abi32_tests::diag_prod_feature_ablation_cpu_vs_gpu). 40 covers
 // the widest legal set (9 + 2 tilt + 6 per-axis + 8 pwm + 2 yaw + 3 d̂ + 7 xyz).
 // The host refuses anything wider (kernel_feature_dims_ok).
-constant uint MAX_FEATURES = 40u;
+// ABI 101 (CTRL-157): 40 -> 48 — the tracking base carries 37 rows and the 4 mid twins take it to 41.
+constant uint MAX_FEATURES = 48u;
 // The K-window ring keeps its old footprint (8 × 21 floats) — the host refuses
 // window × num_features above it, so widening MAX_FEATURES costs no ring memory.
 constant uint MAX_RING_FLOATS = 168u;
@@ -543,10 +544,13 @@ struct Params
 	float xt_leak;
 	float xt_gain;
 	uint xt_twin_n;
-	uint xt_src[12];
+	uint xt_src[16]; // ABI 101: == tail_extra::MAX_TWINS (was 12)
 	// CTRL-144 arm B (ABI 88), appended in lockstep with the Rust twin, read only under FC_XTAIL(13):
 	// 1 => the fz_err row (the law's shape is tre_*: the student's own tilt law).
 	uint xt_fz;
+	// CTRL-155 A1 (ABI 101), appended in lockstep with RolloutParams: the CTBR banks (bit 0 T, 1 p,
+	// 2 q, 3 r) that decode ABSOLUTELY under the delta law (CtbrSpec.absolute_banks); 0 = none.
+	uint ctbr_abs_mask;
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -1366,7 +1370,7 @@ struct FwdParams
 	float xt_leak;
 	float xt_gain;
 	uint xt_twin_n;
-	uint xt_src[12];
+	uint xt_src[16]; // ABI 101: == tail_extra::MAX_TWINS (was 12)
 	// CTRL-144 arm B (ABI 88): the fz_err row on (xt_fz) and the tilt law's shape it reads
 	// (b_xy = g, omega_n, zeta — the kernel's tre_*), assigned with the other xt_* fields.
 	uint xt_fz;
@@ -1498,7 +1502,7 @@ inline void xt_apply(thread float *sensors, thread const FwdParams &P, thread fl
 		sensors[fi++] = integ[5];
 		sensors[fi++] = integ[6];
 	}
-	for (uint j = 0u; j < P.xt_twin_n && j < 12u; j++)
+	for (uint j = 0u; j < P.xt_twin_n && j < 16u; j++) // ABI 101
 		sensors[fi++] = sensors[P.xt_src[j]];
 	if (P.xt_fz != 0u)
 	{
@@ -2387,7 +2391,7 @@ kernel void controller_rollout(
 		F.xt_leak = P.xt_leak;
 		F.xt_gain = P.xt_gain;
 		F.xt_twin_n = P.xt_twin_n;
-		for (uint j = 0u; j < 12u; j++)
+		for (uint j = 0u; j < 16u; j++) // ABI 101: xt_src[16]
 			F.xt_src[j] = P.xt_src[j];
 		F.xt_fz = P.xt_fz; // CTRL-144 B (ABI 88)
 		F.xt_fz_bxy = P.tre_bxy;
@@ -2799,7 +2803,7 @@ kernel void controller_rollout(
 					// range, the bank γ, leak toward 0, clamped to ±range). The motor
 					// pwm comes from the inner stage after the decision.
 					float r = P.ctbr_range[m];
-					if (P.delta_control != 0u)
+					if (P.delta_control != 0u && ((P.ctbr_abs_mask >> m) & 1u) == 0u) // ABI 101: per-bank absolute
 					{
 						float delta = decoded_to_delta(decoded, (m == 3u ? P.delta_max_yaw : P.delta_max) * r, P.residual_neutral, P.ctbr_gamma[m]); // ABI 57
 						pwm_acc[m] = clamp((m == 3u ? P.delta_leak_yaw : P.delta_leak) * pwm_acc[m] + delta, -r, r); // ABI 63
@@ -3669,7 +3673,7 @@ struct TrainParams
 	float xt_leak;
 	float xt_gain;
 	uint xt_twin_n;
-	uint xt_src[12];
+	uint xt_src[16]; // ABI 101: == tail_extra::MAX_TWINS (was 12)
 	// CTRL-144 arm B (ABI 88), appended in lockstep with the Rust twin, read only under FC_XTAIL(13):
 	// 1 => the fz_err row (the law's shape is tre_*: the student's own tilt law).
 	uint xt_fz;
@@ -3833,7 +3837,7 @@ kernel void controller_train(
 		F.xt_leak = P.xt_leak;
 		F.xt_gain = P.xt_gain;
 		F.xt_twin_n = P.xt_twin_n;
-		for (uint j = 0u; j < 12u; j++)
+		for (uint j = 0u; j < 16u; j++) // ABI 101: xt_src[16]
 			F.xt_src[j] = P.xt_src[j];
 		F.xt_fz = P.xt_fz; // CTRL-144 B (ABI 88)
 		F.xt_fz_bxy = P.tre_bxy;
@@ -4097,7 +4101,7 @@ kernel void controller_record(
 		F.xt_leak = P.xt_leak;
 		F.xt_gain = P.xt_gain;
 		F.xt_twin_n = P.xt_twin_n;
-		for (uint j = 0u; j < 12u; j++)
+		for (uint j = 0u; j < 16u; j++) // ABI 101: xt_src[16]
 			F.xt_src[j] = P.xt_src[j];
 		F.xt_fz = P.xt_fz; // CTRL-144 B (ABI 88)
 		F.xt_fz_bxy = P.tre_bxy;

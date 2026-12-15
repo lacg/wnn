@@ -81,6 +81,12 @@ def add_track_args(ap) -> None:
 	                    "cuts per side log-uniform in |acc_z - g| from LO_C / HI_C out to LO_B / HI_B "
 	                    "(wnn/control/accz_twin.py; e.g. 6.91:9.56:10.81:14.71). acc_z keeps its fitted cuts; the "
 	                    "first twin cut must lie past them (checked per fit). Needs --track and the tracking rows.")
+	g.add_argument("--obs-mid-twins", default=None, metavar="GROUP=C:B,..",
+	               help="CTRL-157/158 (controller ABI 101): a MID-range TWIN of each row of the named groups (gyro = "
+	                    "gyro_x/y, att = roll/pitch_err in rad, pos = e_x/e_y in m) — the same raw value with a FIXED "
+	                    "ladder strictly inside (C, B), bits_per_feature/2 cuts per side log-uniform (wnn/control/"
+	                    "mid_twins.py): it splits the one coarse source bin over C..B. The source rows keep every cut. "
+	                    "Rows after the outer twins. Needs --track and the tracking rows.")
 	g.add_argument("--obs-thrust-err", action="store_true", default=False,
 	               help="CTRL-144 arm B (controller ABI 88): one row fz_err = acc_z - sqrt(a_cmd,x^2 + a_cmd,y^2 + g^2) "
 	                    "(m/s^2), a_cmd = the student's tracking tilt law command (ar + wn^2 e + 2 zeta wn ev): the "
@@ -193,11 +199,14 @@ def _resolve_tail_extra(args) -> None:
 	posi = getattr(args, "obs_pos_err_xy_i", None)
 	twins = getattr(args, "obs_outer_twins", None)
 	accz = getattr(args, "obs_accz_twin", None)
-	if posi is None and not twins and not accz:
+	mids = getattr(args, "obs_mid_twins", None)
+	if posi is None and not twins and not accz and not mids:
 		return
 	if not (getattr(args, "obs_vel_err_xy", False) or getattr(args, "obs_acc_ref_xy", False)):
-		raise SystemExit("--obs-pos-err-xy-i / --obs-outer-twins / --obs-accz-twin need the tracking rows "
-		                 "(--obs-vel-err-xy or --obs-acc-ref-xy).")
+		raise SystemExit("--obs-pos-err-xy-i / --obs-outer-twins / --obs-accz-twin / --obs-mid-twins need the tracking "
+		                 "rows (--obs-vel-err-xy or --obs-acc-ref-xy).")
+	if mids:
+		_resolve_mid_twins(args, mids)
 	if accz:
 		_resolve_accz_twin(args, accz)
 	if posi is not None and not (0.0 < float(posi) < 1.0 and getattr(args, "obs_pos_err_xy", False)):
@@ -254,7 +263,33 @@ def _resolve_accz_twin(args, spec: str) -> None:
 
 
 # controller/tail_extra.rs MAX_TWINS (the Metal parameter array's length): refused at argv, not mid-run.
-_MAX_TWINS = 12
+# 12 -> 16 at controller ABI 101 (CTRL-157).
+_MAX_TWINS = 16
+
+# CTRL-157/158: the obs flag each mid-twin group's source rows need.
+_MID_SOURCE_FLAGS: dict[str, tuple[str, str]] = {
+	"att": ("obs_peraxis_p", "--obs-peraxis-p"), "pos": ("obs_pos_err_xy", "--obs-pos-err-xy"),
+}
+
+
+def _resolve_mid_twins(args, spec: str) -> None:
+	"""CTRL-157/158: the spec parses, every group's source rows exist, and outer + acc_z + mid twins fit the
+	wheel's MAX_TWINS."""
+	from wnn.control.mid_twins import MidTwins
+	from wnn.control.outer_twins import OuterTwins
+	try:
+		mt = MidTwins.parse(spec)
+	except ValueError as e:
+		raise SystemExit(f"--obs-mid-twins: {e}")
+	off = sorted({flag for g, _, _ in mt.groups if g in _MID_SOURCE_FLAGS
+	              for attr, flag in (_MID_SOURCE_FLAGS[g],) if not getattr(args, attr, False)})
+	if off:
+		raise SystemExit(f"--obs-mid-twins {spec}: needs {', '.join(off)} (a twin copies a row the run does not have).")
+	twins = getattr(args, "obs_outer_twins", None)
+	n = ((len(OuterTwins.parse(twins).sources()) if twins else 0) + bool(getattr(args, "obs_accz_twin", None))
+	     + len(mt.sources()))
+	if n > _MAX_TWINS:
+		raise SystemExit(f"--obs-mid-twins: {n} twins exceed the wheel's MAX_TWINS = {_MAX_TWINS} (controller/tail_extra.rs).")
 
 
 def _resolve_outer_twins(args, spec: str) -> None:

@@ -75,3 +75,22 @@ fn majority_floor_is_well_formed_and_deterministic()
 	let again = sample_imitation_records_rs(&mut c.clone(), &cfg(), EPS, 0x154, true);
 	assert_eq!((again.majority, again.command, again.decoded), (r.majority, r.command, r.decoded), "deterministic in its seed");
 }
+
+/// ABI 101 (CTRL-156 pre-check): the vote-share decodes ride on the same flight (every other output
+/// identical to the share-less call), share 100 commits no TRUE cell (one constant decode), share 0
+/// commits TRUE on every visited cell that saw a TRUE label, and the two differ (non-vacuous).
+#[test]
+fn vote_share_decodes_ride_on_the_same_flight()
+{
+	use crate::imitation_records::sample_imitation_records_shares_rs;
+	let c = dres_student();
+	let plain = sample_imitation_records_rs(&mut c.clone(), &cfg(), EPS, 0x156, true);
+	let r = sample_imitation_records_shares_rs(&mut c.clone(), &cfg(), EPS, 0x156, true, &[0, 10, 50, 100]);
+	assert_eq!((&r.features, &r.label, &r.decoded, &r.majority), (&plain.features, &plain.label, &plain.decoded, &plain.majority));
+	assert_eq!(r.shares.iter().map(|(p, _)| *p).collect::<Vec<_>>(), vec![0, 10, 50, 100]);
+	let rows = r.episode.len();
+	assert!(r.shares.iter().all(|(_, v)| v.len() == rows * 4 && v.iter().all(|x| x.is_finite())));
+	let all_false = &r.shares[3].1;
+	assert!(all_false.chunks(4).all(|row| row == &all_false[0..4]), "share 100 must commit one constant decode");
+	assert_ne!(&r.shares[0].1, all_false, "share 0 vs 100: vacuous");
+}

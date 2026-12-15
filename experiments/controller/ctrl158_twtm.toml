@@ -1,0 +1,55 @@
+# CTRL-158 (lever 4), PARENT TWTM variant: flies when logs/controller/ctrl152/W2_NOT_ADOPTED exists at launch (CTRL-152 not adopted).
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl158_twtm.toml [--dry-run|--gate]; 'C158Q' lines.
+# Private site /Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site101 (the ABI-101 wheel unpacked; nothing installed into a shared site while a chain is armed).
+
+[experiment]
+story = "CTRL-158"
+log_tag = "C158Q"
+prereg = "docs/ctrl158_hold_offset_prereg.md"
+abi = 101
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16
+est_hours = 1.95
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10twtm"
+
+[lineage]
+parent_abi = 89
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site89_ctrl145"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_twtm/src"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site101"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5otb10twtmp"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmp"
+what = "CTRL-158 TWTMP = TWTM + --obs-mid-twins pos=0.008:0.06 (e_x / e_y twins with fixed cuts +-11.2 / 15.7 / 21.9 / 30.7 / 42.9 mm inside the second-ring bin; every existing cut kept; +2 rows): is the per-seed standing 15-35 mm hold offset (read as a ~0.6 deg tilt through the G5 omega^2 e / g term) a dead zone of the e_x / e_y ladder (hold pos down toward the teacher, hold err down, track RMSExy held)"
+add = [["--obs-mid-twins", "pos=0.008:0.06"]]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-pos-err-xy ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--obs-tilt-ref-err ",
+	"--track-T-dist fastmix:0.3:3.5:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,", "--skip-stages connections,bits,memory", "--bits-per-feature 10",
+	"--obs-outer-twins gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7",
+	"--train-tw-tail-mix 0:1.7:0.3:2.5", "--train-mass-jitter 0.38",
+	"--grid-output-neurons 256 ", "--grid-bits 24 ",
+	"--gyro-xy-ladder dense_hold ",
+]
+forbid = ["--ctbr-absolute-banks", "--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref", "--obs-thrust-err",
+          "--tilt-err-ladder", "--obs-pos-err-xy-i",
+          "--dense-inner-cuts", "--feature-specialisation"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]

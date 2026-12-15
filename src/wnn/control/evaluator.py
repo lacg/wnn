@@ -376,6 +376,9 @@ class ControllerSpec:
 	# CTRL-144 arm A (--obs-accz-twin LO_B:LO_C:HI_C:HI_B, no ABI change): ONE more outer twin, acc_z_o,
 	# with a FIXED g-centred asymmetric ladder (accz_twin.py), the last twin row. None = off.
 	obs_accz_twin: str | None = None
+	# CTRL-157/158 (--obs-mid-twins GROUP=C:B,..; ABI 101 for the MAX_TWINS room, Python ladder only): mid-range
+	# twins (X_m) whose FIXED ladder sits strictly inside (C, B) (mid_twins.py), the last twin rows. None = off.
+	obs_mid_twins: str | None = None
 	# CTRL-144 arm B (--obs-thrust-err, ABI 88): the fz_err row (acc_z - the tracking law's specific-thrust
 	# command, controller/tail_extra.rs), LAST in the extra block; its ladder is thrust_err.py. Needs
 	# obs_tilt_ref_err and obs_vel_err_xy. False = off.
@@ -587,7 +590,7 @@ def ctbr_spec_dict(ec, rate_max=CTBR_DEFAULT_RATE_MAX, coll_max=None,
                    gamma=CTBR_DEFAULT_GAMMA, obs_rate_i: bool = False,
                    obs_cascade_dhat: bool = False, obs_cascade_dhat_residual: bool = False,
                    obs_rate_i_axes: int = 7, obs_rate_err_tau: "float | None" = None,
-                   obs_rate_err_axes: int = 7) -> dict:
+                   obs_rate_err_axes: int = 7, absolute_banks: int = 0) -> dict:
 	"""ABI 38: the ControllerSpec.ctbr dict for an episode config — the inner rate
 	loop is the airframe's firmware cascade exactly as the trainer and the rivals
 	receive it (EpisodeConfig.cascade_kwargs: SI, converted once in
@@ -628,6 +631,9 @@ def ctbr_spec_dict(ec, rate_max=CTBR_DEFAULT_RATE_MAX, coll_max=None,
 	if obs_cascade_dhat_residual:
 		d["obs_dhat_residual_plant"] = list(plant)
 	_rate_loop_obs_keys(d, obs_rate_i, obs_rate_i_axes, obs_rate_err_tau, obs_rate_err_axes)
+	# CTRL-155 A1 (ABI 101): the absolute-decode bank mask, key present only when on (ABI-100 dicts unchanged).
+	if int(absolute_banks):
+		d["absolute_banks"] = int(absolute_banks)
 	return d
 
 
@@ -1129,23 +1135,28 @@ def _outer_twin_cuts(spec) -> list:
 	(--obs-accz-twin): acc_z_o takes the g-centred ladder (accz_twin.AccZTwin.cuts). Off = all None."""
 	twins = getattr(spec, "obs_outer_twins", None)
 	accz = getattr(spec, "obs_accz_twin", None)
-	if not twins and not accz:
+	mids = getattr(spec, "obs_mid_twins", None)
+	if not twins and not accz and not mids:
 		return [None] * spec.num_features()
 	from .accz_twin import ACCZ_TWIN, AccZTwin
+	from .mid_twins import MidTwins
 	from .outer_twins import OuterTwins
 	ot = OuterTwins.parse(twins) if twins else None
 	az = AccZTwin.parse(accz) if accz else None
+	mt = MidTwins.parse(mids) if mids else None
 	bpf = int(spec.bits_per_feature)
-	out = []
-	for d in feature_layout(spec):
-		g = ot.group_of(d.name) if ot is not None else None
-		if g is not None:
-			out.append(ot.cuts(g[0], g[1], bpf))
-		elif az is not None and d.name == ACCZ_TWIN:
-			out.append(az.cuts(bpf))
-		else:
-			out.append(None)
-	return out
+	return [_twin_row_cuts(d.name, ot, az, mt, bpf, ACCZ_TWIN) for d in feature_layout(spec)]
+
+
+def _twin_row_cuts(name, ot, az, mt, bpf, accz_twin):
+	"""One row's fixed twin ladder (outer / acc_z / CTRL-157 mid), or None for a non-twin row."""
+	g = ot.group_of(name) if ot is not None else None
+	if g is not None:
+		return ot.cuts(g[0], g[1], bpf)
+	if az is not None and name == accz_twin:
+		return az.cuts(bpf)
+	m = mt.group_of(name) if mt is not None else None
+	return mt.cuts(m[0], m[1], bpf) if m is not None else None
 
 
 def _check_accz_twin_past_source(spec, thresholds: list) -> None:

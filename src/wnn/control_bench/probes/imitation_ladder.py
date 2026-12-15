@@ -26,6 +26,9 @@ from wnn.control_bench.probes import fsn_records as FR
 from wnn.io import research_yaml as ry
 
 BANKS = ("T", "p", "q", "r")
+# CTRL-156 pre-check (ABI 101): the one-round vote-tally decode at these shares (percent) on the record set itself —
+# 10 = the tracking base's --vote-share 0.1 (ms01), 50 = the plain majority (in-sample, optimistic like 'majority').
+VOTE_SHARES = (10, 30, 50)
 RIDGE = 1e-3
 
 
@@ -35,7 +38,8 @@ def records(pc, t, n_eps, seed, teacher_drives):
 	from wnn.control_bench.probes.fsn_dependence import laps_for
 	ec, steps = FR.regime_ec(pc, t, laps_for(t, 4.0, 30.0))
 	g = controller_genome_from_arch(pc.genome, pc.spec, list(pc.thr))
-	r = ra.sample_imitation_records(build_controller(g), reference_packed_config(ec), int(n_eps), int(seed), bool(teacher_drives))
+	r = ra.sample_imitation_records(build_controller(g), reference_packed_config(ec), int(n_eps), int(seed), bool(teacher_drives),
+	                               list(VOTE_SHARES))
 	r = {k: (np.asarray(v) if not isinstance(v, float) else v) for k, v in r.items()}
 	r["decision_dt"] = float(steps * float(pc.ec0.dt) / np.bincount(r["episode"]).max())
 	return r
@@ -65,6 +69,8 @@ def ladder(r):
 	out = {"const": per_bank(*mae_r2(np.broadcast_to(y.mean(0), y.shape), y)),
 	       "RAM": per_bank(*mae_r2(r["decoded"], y)),
 	       "majority": per_bank(*mae_r2(r["majority"], y))}
+	for p in VOTE_SHARES:
+		out[f"share{p}"] = per_bank(*mae_r2(r[f"share_{p}"], y))
 	for name, x in (("ridge_raw", r["features"].astype(np.float64)), ("ridge_thermo", r["thermo"].astype(np.float64))):
 		out[name] = per_bank(*mae_r2(ridge_fit_predict(x[~half], y[~half], x[half]), y[half]))
 	out["RAM_heldout_half"] = per_bank(*mae_r2(r["decoded"][half], y[half]))

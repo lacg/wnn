@@ -189,6 +189,8 @@ def arch_token(ctbr: "dict | None", teacher: str, action_repeat: int, dt: float)
 		tok += ":obs=dhat"
 	if ctbr.get("obs_dhat_residual_plant") is not None:   # CTRL-48
 		tok += ":obs=dhat_resid"
+	if ctbr.get("absolute_banks"):   # CTRL-155 A1 (ABI 101), named only when on
+		tok += f":abs_banks={int(ctbr['absolute_banks'])}"
 	return tok
 
 

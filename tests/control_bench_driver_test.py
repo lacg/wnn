@@ -117,6 +117,8 @@ def test_specs_load():
 	m = load(str(ROOT / "experiments" / "controller" / "ctrl108.toml"))
 	assert [e.id for e in m.controllers] == ["mlptrc5_s3", "mlptrc5_s4", "mlptrc5_s5"] and not m.queue
 	assert m.controllers[0].env == (("OMP_NUM_THREADS", "2"),) and m.controllers[0].threads == 6
+	c = load(str(ROOT / "experiments" / "controller" / "ctrl155.toml"))   # CTRL-155: an arm may declare ctbr keys it moves
+	assert c.arm("trpl2h5otb10twtma").allow_ctbr == ("absolute_banks",) and c.arm("trpl2h5otb10twtmu").allow_ctbr == ()
 
 
 def test_ctrl127_spec_two_preregs_interleaved_satobs():

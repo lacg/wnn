@@ -1,0 +1,48 @@
+# CTRL-156: the hover write rule — vote share 0.1 -> plain majority on TWTM — preregistration (14/12/2026)
+
+**Status: FROZEN 14/12/2026 20:30 EST — Luiz 14/12 ~19:30 EST: "let's try all of these" (the four CTRL-154 levers).**
+Plane CTRL-156 (0c50c617-779b-4787-9ed1-a5cb6d91324b). Spec `experiments/controller/ctrl156.toml`, 'C156Q' lines.
+Diagnosis: CTRL-154 P1 (`logs/controller/ctrl154/data/p15/imitation_*.yaml`: in hold the RAM's decode is far below the
+per-address majority oracle). Parent TWTM sN.
+
+## What the write rule does today
+
+`--write-rule vote --vote-share 0.1` (the IDS min-share rule, `ms01`): a cell's tally gains +0.9 per TRUE visit and -0.1 per
+FALSE visit and commits TRUE when the net is > 0, i.e. **ON whenever >= 10 % of its visits want ON**. On the BINARY
+antagonist E/I thermometer the decoded value is then ~ q90(label) + q10(label) - 1 (in thermometer units) instead of the
+median: for symmetric noisy hover labels that is ~2x the label spread around the median, for one-signed labels it is the
+q90. Hover is exactly the regime where labels at one address disagree most (P1 conflict rate) — the rule amplifies the
+noise into the table. Plain majority (share 0.5) was NEVER flown on the controller (ms01 came over from IDS directly).
+
+## Arm (n=3, s1..s3, vs TWTM sN)
+
+| arm | registry arm | flags vs TWTM | hypothesis |
+|---|---|---|---|
+| TWTMV | `l2bnmp_mocap_trpl2h5otb10twtmv` | `--vote-share 0.5` (**pure flag change**; memory stays BINARY E/I, never TERNARY) | The 10 % share commits the minority side of every disagreeing hover address, so the table's hover output is a dispersion (q90 + q10), not a centre; the majority (median) commits the centre and the hold steady / err fall without costing tracking (tracking addresses are visited more one-sidedly). |
+
+QUAD_WEIGHTED is not the controller's memory here (BINARY E/I pairs, `reference_binary_mode_ids_vs_controller.md`); the
+arm changes only the share of the existing vote rule. No new code.
+
+**Not on top of CTRL-155's winner.** CTRL-155/156/157 are single-factor arms against the SAME parent (TWTM sN), flown back to
+back: each is readable alone, nothing waits for a ruling, and a winner pair is combined afterwards (one combination run,
+n=3) once Luiz rules. Stacking 156 on 155 would make 156 wait ~12 h and confound the two.
+
+**Pre-check (optional, zero retrain, report-only).** The ABI 101 imitation probe gains `vote_shares=[10, 30, 50]`:
+`wnn.control_bench.probes.imitation_ladder` reports `share10 / share30 / share50` beside `majority` = the decode each share
+commits on the record set itself. It is in-sample (optimistic, like P1's oracle) and on the TWTM winner's addresses, so it
+bounds the effect; it does not replace the run.
+
+## Decision rule
+
+ADOPT = consistently better in the expected direction on the whole vector (hold all-in + mocap: err / stable / steady,
+succ %; track all + nom T = 15 / 5.5 / 3.5: succ %, RMSExy), no magnitude bar, judged by Luiz; a T=3.5 loss decides
+against. n=3 first, n=5 if ambiguous.
+
+**Predictions:** hold steady and err down 3/3 (TWTM 0.738 / 1.211 / 1.209 and 1.053 / 1.468 / 1.509); hold_trace 1-10 Hz
+tilt term down; track held. **Would refute:** hold unchanged or worse on >= 2/3 seeds — then the hover gap is not the
+write rule's dispersion but the address aliasing itself (P1's minority fraction), and CTRL-157 (resolution) is the lever.
+
+## Setup
+
+As CTRL-155 (n=3, folds 5, no memory stage, lineage determinism gate on ABI 101, the same stages / periods / mocap).
+**ETA** 3 runs x ~1.95 h = ~6 h.

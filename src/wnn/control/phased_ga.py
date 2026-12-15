@@ -500,6 +500,8 @@ def _resolve_ctbr(args, ec) -> None:
 	               "--obs-cascade-dhat-residual": bool(getattr(args, "obs_cascade_dhat_residual", False))}
 	rate_loop = _resolve_rate_loop_obs(args)
 	if getattr(args, "output_mode", "pwm") != "ctbr":
+		if getattr(args, "ctbr_absolute_banks", None) is not None:
+			raise SystemExit("--ctbr-absolute-banks needs --output-mode ctbr (it names CTBR banks).")
 		on = [f for f, v in cascade_obs.items() if v]
 		if on:
 			raise SystemExit(f"{', '.join(on)} need --output-mode ctbr (they read the cascade's inner rate "
@@ -526,6 +528,7 @@ def _resolve_ctbr(args, ec) -> None:
 		raise SystemExit(f"--output-mode ctbr: teacher(s) {sorted(teachers - {'pid', 'mpcof'})} define no "
 		                 "rate-level decision — use pid (the firmware attitude stage) or mpcof.")
 	from wnn.control.evaluator import ctbr_spec_dict, CTBR_DEFAULT_RATE_MAX, CTBR_DEFAULT_GAMMA
+	from wnn.control.ctbr_absolute_banks import CtbrAbsoluteBanks
 	args._ctbr = ctbr_spec_dict(
 		ec,
 		rate_max=tuple(args.ctbr_rate_max) if args.ctbr_rate_max else CTBR_DEFAULT_RATE_MAX,
@@ -536,7 +539,8 @@ def _resolve_ctbr(args, ec) -> None:
 		obs_cascade_dhat_residual=cascade_obs["--obs-cascade-dhat-residual"],
 		obs_rate_i_axes=rate_loop["obs_rate_i_axes"],
 		obs_rate_err_tau=rate_loop["obs_rate_err_tau"],
-		obs_rate_err_axes=rate_loop["obs_rate_err_axes"])
+		obs_rate_err_axes=rate_loop["obs_rate_err_axes"],
+		absolute_banks=CtbrAbsoluteBanks.from_args(args).mask)  # CTRL-155 A1 (ABI 101)
 	c = args._ctbr
 	print(f"[CTBR] output_mode=ctbr: WNN outer loop at {1000.0 / max(int(args.action_repeat), 1) / (ec.dt * 1000.0):g} Hz "
 	      f"(action_repeat {args.action_repeat}) over the firmware rate PID at {c['attitude_hz']:g} Hz; "
@@ -547,6 +551,9 @@ def _resolve_ctbr(args, ec) -> None:
 		print(f"[CTRL-38] cascade input blocks: rate-I {f'ON (+{n_ri}: I/i_limit)' if c.get('obs_rate_i') else 'off'}; "
 		      f"d̂ {'ON (+3: teacher observer, plant ' + str(c['obs_dhat_plant']) + ')' if c.get('obs_dhat_plant') is not None else 'off'}")
 	_print_rate_loop_obs(c)
+	if c.get("absolute_banks"):
+		print(f"[CTRL-155] absolute decode on banks {CtbrAbsoluteBanks(c['absolute_banks']).letters()} (the other banks keep "
+		      f"the delta law: leak {args.delta_leak:g}, delta_max {args.delta_max:g})")
 
 
 def _resolve_rate_loop_obs(args) -> dict:
@@ -615,7 +622,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
                obs_yaw_lead: float | None = None,
                obs_vel_err_xy: bool = False, obs_acc_ref_xy: bool = False,
                obs_pos_err_xy_i: float | None = None, obs_outer_twins: str | None = None,
-               obs_accz_twin: str | None = None,
+               obs_accz_twin: str | None = None, obs_mid_twins: str | None = None,
                obs_thrust_err: bool = False,
                obs_thrust_err_cuts: str | None = None,
                dt: float = 0.001,
@@ -685,6 +692,7 @@ def _make_spec(state_neurons: int, levels: int, bits: int,
 		obs_vel_err_xy=obs_vel_err_xy, obs_acc_ref_xy=obs_acc_ref_xy,  # ABI 78 (CTRL-101)
 		obs_pos_err_xy_i=obs_pos_err_xy_i, obs_outer_twins=obs_outer_twins,  # CTRL-131/132 (ABI 86)
 		obs_accz_twin=obs_accz_twin,  # CTRL-144 arm A (no ABI change)
+		obs_mid_twins=obs_mid_twins,  # CTRL-157/158 (ABI 101)
 		obs_thrust_err=obs_thrust_err,  # CTRL-144 arm B (ABI 88)
 		obs_thrust_err_cuts=obs_thrust_err_cuts,  # CTRL-144 arm B(c) (no ABI change)
 		dt=dt,
@@ -4120,6 +4128,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                help="ctbr ABLATION: decode each bank as a leaky per-step increment (delta_max = a FRACTION "
 	                     "of the bank range, --delta-leak, the bank gamma) instead of the absolute setpoint "
 	                     "(design §2.4). Off by default; --delta-control is ignored under ctbr.")
+	ap.add_argument("--ctbr-absolute-banks", type=str, default=None, metavar="BANKS",
+	                help="CTRL-155 A1 (controller ABI 101): comma list of CTBR banks T,R,P,Y that decode ABSOLUTELY "
+	                     "(the setpoint = the bank's absolute alphabet, as without --ctbr-delta-law) while the others "
+	                     "keep the delta law; their DAgger label is the absolute target (as today). Removes the "
+	                     "delta_max/(1-leak) gain on the absolute label from those banks. Needs --ctbr-delta-law. "
+	                     "Unset (default) = byte-identical. A new lineage.")
 	ap.add_argument("--ctbr-gamma", type=float, nargs=4, default=None, metavar=("T", "P", "Q", "R"),
 	                help="ctbr: per-bank |t|^gamma alphabet (default 1 2 2 2 — gamma 2 on the rate banks keeps "
 	                     "the finest rate step at 0.004 rad/s at 64 levels; gamma 1 would be a 1.25 deg dead band).")
@@ -5294,6 +5308,9 @@ def _tail_extra_token(args) -> str:
 	if getattr(args, "obs_accz_twin", None):
 		from wnn.control.accz_twin import AccZTwin
 		tok += f"+acczt:{AccZTwin.parse(args.obs_accz_twin).token()}"
+	if getattr(args, "obs_mid_twins", None):   # CTRL-157/158
+		from wnn.control.mid_twins import MidTwins
+		tok += f"+midt:{MidTwins.parse(args.obs_mid_twins).token()}"
 	if getattr(args, "obs_thrust_err", False):
 		from wnn.control.thrust_err import token
 		tok += f"+fzerr:{token(getattr(args, 'obs_thrust_err_cuts', None))}"

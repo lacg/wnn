@@ -1,0 +1,65 @@
+# CTRL-155 (Luiz 14/12/2026 ~19:30 EST, lever 1 of the CTRL-154 diagnostics): the CTBR rate / thrust gain and lag mismatch.
+# The label is absolute, the decode a leaky delta: DC gain delta_max/(1-leak) = 2 on T/p/q plus a 28 ms lag. Two single-factor arms
+# vs TWTM sN: A1 TWTMA absolute decode on T,R,P (new --ctbr-absolute-banks, controller ABI 101); A3 TWTMU unity gain
+# --delta-max 0.3 (a pure flag change). A2 (delta labels + previous command input) is priced in the prereg, not built.
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl155.toml [--dry-run|--gate]; 'C155Q' lines.
+# Private site /Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site101 (the ABI-101 wheel unpacked; nothing installed into a shared site while a chain is armed).
+
+[experiment]
+story = "CTRL-155"
+log_tag = "C155Q"
+prereg = "docs/ctrl155_label_decode_gain_prereg.md"
+abi = 101
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16
+est_hours = 1.95
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10twtm"
+
+[lineage]
+parent_abi = 89
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site89_ctrl145"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_twtm/src"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site101"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5otb10twtma"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtma"
+what = "CTRL-155 A1 TWTMA (absolute T/p/q decode) = TWTM + --ctbr-absolute-banks T,R,P (the T, roll and pitch banks decode the table's setpoint directly instead of sp = 0.7 sp_prev + 0.6 x table; the label is unchanged (absolute), the yaw keeps the delta law): is the gain-2 + 28 ms lag of the leaky delta decode what drives the hold limit cycle and the T=3.5 lag (hold steady / err down, T=3.5 RMSExy down, track held)"
+add = [["--ctbr-absolute-banks", "T,R,P"]]
+allow_ctbr = ["absolute_banks"]   # the one ctbr-dict key the flag sets (7 = T,R,P)
+
+[[arm]]
+id = "trpl2h5otb10twtmu"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmu"
+what = "CTRL-155 A3 TWTMU (unity delta gain) = TWTM with --delta-max 0.6 -> 0.3 (DC gain 0.3 / (1 - 0.7) = 1 on T/p/q, the 28 ms lag kept; yaw keeps --delta-max-yaw 0.5; a pure flag change): is it the gain 2 (not the lag) that is wrong (A3 ~ A1 -> gain; A1 >> A3 -> lag)"
+replace = [["--delta-max", "0.3"]]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-pos-err-xy ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--obs-tilt-ref-err ",
+	"--track-T-dist fastmix:0.3:3.5:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,", "--skip-stages connections,bits,memory", "--bits-per-feature 10",
+	"--obs-outer-twins gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7",
+	"--train-tw-tail-mix 0:1.7:0.3:2.5", "--train-mass-jitter 0.38",
+	"--grid-output-neurons 256 ", "--grid-bits 24 ",
+	"--gyro-xy-ladder dense_hold ",
+]
+forbid = ["--obs-mid-twins", "--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref", "--obs-thrust-err",
+          "--tilt-err-ladder", "--obs-pos-err-xy-i",
+          "--dense-inner-cuts", "--feature-specialisation"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]

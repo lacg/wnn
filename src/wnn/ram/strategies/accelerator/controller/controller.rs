@@ -2622,6 +2622,11 @@ impl WnnController
 		{
 			why.push(format!("delta_label_scale = {} (a motor-delta label knob)", self.delta_label_scale));
 		}
+		if spec.absolute_banks != 0 && !self.delta_control
+		{
+			// ABI 101: a mask on the absolute law is a no-op (every bank already decodes absolutely).
+			why.push("absolute_banks without the delta law (every bank is already absolute)".to_string());
+		}
 		if !why.is_empty()
 		{
 			return Err(format!("CTBR (output_mode=ctbr) cannot be combined with: {}", why.join("; ")));
@@ -2631,6 +2636,14 @@ impl WnnController
 		self.pwm.iter_mut().for_each(|v| *v = 0.0);
 		self.pwm_prev.iter_mut().for_each(|v| *v = 0.0);
 		Ok(())
+	}
+
+	/// ABI 101 test hook: set the CTBR absolute-bank mask on a built cascade controller (the pymethod
+	/// path carries it inside CtbrSpec; fixtures built through new_core set it here).
+	#[cfg(test)]
+	pub(crate) fn set_ctbr_absolute_banks_for_test(&mut self, mask: u8)
+	{
+		self.ctbr.as_mut().expect("a CTBR controller").spec.absolute_banks = mask;
 	}
 
 	/// The cascade state, None on the motor path — the GPU scorer's and the
@@ -7791,7 +7804,7 @@ impl WnnController
 		label_base: Option<&[[f32; 4]]>,
 	) -> f32
 	{
-		if self.dagger_label_delta
+		if self.dagger_label_delta && !self.bank_decodes_absolute(m)
 		{
 			let base = label_base.expect("dagger_label_delta: label_base checked at entry")[t][m];
 			self.delta_label_target(m, pid_pwms[t][m] - base)
@@ -7944,6 +7957,14 @@ impl WnnController
 		}
 	}
 
+	/// ABI 101 (CTRL-155 A1): bank `m` decodes absolutely under CTBR's per-bank mask, so its
+	/// label is the absolute target even when dagger_label_delta labels the other banks as deltas.
+	#[inline]
+	pub(crate) fn bank_decodes_absolute(&self, m: usize) -> bool
+	{
+		self.ctbr.as_ref().is_some_and(|c| c.spec.bank_absolute(m))
+	}
+
 	#[inline]
 	fn leaked_baseline(&self, m: usize) -> f32
 	{
@@ -8002,7 +8023,7 @@ impl WnnController
 		{
 			let decoded = self.raw_bank_decode(m);
 			let spec = &self.ctbr.as_ref().expect("decode_ctbr: CTBR controller").spec;
-			let v = if self.delta_control
+			let v = if self.delta_control && !spec.bank_absolute(m) // ABI 101: per-bank absolute decode
 			{
 				let r = spec.range[m];
 				let delta = spec.decode_delta(m, decoded, self.neutral, self.delta_max_bank(m));

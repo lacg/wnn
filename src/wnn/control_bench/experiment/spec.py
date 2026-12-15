@@ -22,6 +22,7 @@ class ArmSpec:
 	add: tuple = ()               # ((flag, (values..)), ..): flag absent from the parent; appended in order
 	remove: tuple = ()            # (flag, ..): flag present exactly once in the parent; dropped with its values
 	allow_ec: tuple = ()          # EpisodeConfig fields the arm's flags may change vs the parent
+	allow_ctbr: tuple = ()        # resolved ctbr-dict keys the arm's flags may change (CTRL-155: absolute_banks)
 	pair: str = ""                # registry arm of the probe / SAT partner (default: the parent arm)
 
 
@@ -96,7 +97,7 @@ def _flag_ops(rows) -> tuple:
 def _arm(d: dict) -> ArmSpec:
 	return ArmSpec(id=d["id"], registry_arm=d["registry_arm"], what=d.get("what", ""), replace=_flag_ops(d.get("replace", [])),
 	               add=_flag_ops(d.get("add", [])), remove=tuple(d.get("remove", [])), allow_ec=tuple(d.get("allow_ec", [])),
-	               pair=d.get("pair", ""))
+	               allow_ctbr=tuple(d.get("allow_ctbr", [])), pair=d.get("pair", ""))
 
 
 def _queue(e: dict, arms: tuple) -> tuple:

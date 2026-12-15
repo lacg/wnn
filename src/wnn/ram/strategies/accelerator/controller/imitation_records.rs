@@ -17,7 +17,7 @@ use rand::SeedableRng;
 use crate::calib_sampler::student_flies;
 use crate::controller::WnnController;
 use crate::dagger_train::{rollout_and_label_inner, AirframeRs, RewardGatedConfigPacked, TeacherBank};
-use crate::imitation_probe::{majority_decodes, thermo_rows, ImitCapture};
+use crate::imitation_probe::{majority_decodes, share_decodes, thermo_rows, ImitCapture};
 
 /// Row-major records (rows x width per field).
 pub struct ImitRecords
@@ -34,6 +34,8 @@ pub struct ImitRecords
 	pub n_bits: usize,
 	/// (conflict-cell rate, minority-sample fraction, mean visits per visited cell).
 	pub tallies: (f64, f64, f64),
+	/// ABI 101 (CTRL-156): per requested vote share (percent), the one-round tally's decode [rows x 4].
+	pub shares: Vec<(u32, Vec<f32>)>,
 }
 
 /// The flight config: the student flies (student_flies) or the teacher drives (exploration off).
@@ -76,10 +78,27 @@ pub fn sample_imitation_records_rs(
 	teacher_drives: bool,
 ) -> ImitRecords
 {
+	sample_imitation_records_shares_rs(controller, cfg, num_episodes, seed, teacher_drives, &[])
+}
+
+/// ABI 101 (CTRL-156 pre-check): the records plus, per vote share in `share_pcts` (percent, 0..=100),
+/// the decode a one-round vote tally with that share commits on the record set (share_decodes).
+pub fn sample_imitation_records_shares_rs(
+	controller: &mut WnnController,
+	cfg: &RewardGatedConfigPacked,
+	num_episodes: usize,
+	seed: u64,
+	teacher_drives: bool,
+	share_pcts: &[u32],
+) -> ImitRecords
+{
 	let cfg = flight_cfg(cfg, teacher_drives);
 	let (cap, episode) = capture(controller, &cfg, num_episodes, seed);
 	let (n_feats, bpf) = (controller.num_features(), controller.thresholds_ref().len() / controller.num_features().max(1));
 	let (majority, tallies) = if cap.addrs.is_empty() { (Vec::new(), (0.0, 0.0, 0.0)) } else { majority_decodes(&cap, controller) };
+	let shares: Vec<(u32, Vec<f32>)> = if cap.addrs.is_empty() { Vec::new() } else {
+		share_pcts.iter().map(|&p| (p, share_decodes(&cap, controller, p).into_iter().flatten().collect())).collect()
+	};
 	let thermo: Vec<u8> = thermo_rows(&cap.feats, controller.thresholds_ref(), bpf)
 		.into_iter()
 		.flat_map(|r| r[..n_feats * bpf].iter().map(|&v| v as u8).collect::<Vec<_>>())
@@ -96,5 +115,6 @@ pub fn sample_imitation_records_rs(
 		n_feats,
 		n_bits: n_feats * bpf,
 		tallies,
+		shares,
 	}
 }

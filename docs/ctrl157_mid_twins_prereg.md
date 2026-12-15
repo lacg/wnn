@@ -1,0 +1,45 @@
+# CTRL-157: finer innermost roll-error and gyro resolution — "mid twins" on TWTM — preregistration (14/12/2026)
+
+**Status: FROZEN 14/12/2026 20:30 EST — Luiz 14/12 ~19:30 EST: "let's try all of these" (the four CTRL-154 levers).**
+Plane CTRL-157 (580f7522-f74d-4c44-80ff-dbd2b8688058). Spec `experiments/controller/ctrl157.toml`, 'C157Q' lines.
+Parent TWTM sN. Prior: CTRL-149 A1 (`--dense-inner-cuts`, the same NUMBER of cuts re-valued) NOT ADOPTED at n=5 (T=3.5
+lost): moving cuts trades the range T=3.5 needs for hover resolution. This lever ADDS cuts instead.
+
+## The lever: `--obs-mid-twins gyro=0.026:0.8,att=0.00785:0.0436` (NEW, controller ABI 101)
+
+- A **mid twin** of a row is a copy of that row (the generic Rust twin copy that the CTRL-132 outer twins use) carrying a
+  FIXED log-spaced ladder strictly inside (C, B): `bpf/2` magnitudes `C * (B/C)^(k/(h+1))`, k = 1..h, mirrored
+  (`wnn/control/mid_twins.py`). The base row and its outer twin keep their cuts byte-identical.
+- Groups: `gyro` -> gyro_x_m, gyro_y_m (rad/s); `att` -> roll_err_m, pitch_err_m (rad); `pos` -> e_x_m, e_y_m (m, CTRL-158).
+- This arm: gyro cuts +-0.046 / 0.0815 / 0.144 / 0.255 / 0.452 rad/s between the dense_hold ladder's 0.026 and 0.80
+  (today nothing between them); att cuts +-0.599 / 0.797 / 1.06 / 1.41 / 1.88 deg between the dense ladder's 0.45 deg and
+  the first quantile cut (~2.5-3 deg; today that span is one bin).
+- 37 -> 41 rows, 370 -> 410 thermometer bits, 256 neurons, 24 bits per neuron, same cross budget. The twin limit
+  `MAX_TWINS` 12 -> 16 (9 outer + 4 mid = 13) and the Metal thread-private feature capacity 40 -> 48 (41 features; it
+  would otherwise force the CPU fallback). Cells: unchanged per neuron (24-bit addresses); the receptive fields can now
+  pick mid rows.
+
+| arm | registry arm | flags vs TWTM | hypothesis |
+|---|---|---|---|
+| TWTMM | `l2bnmp_mocap_trpl2h5otb10twtmm` | `--obs-mid-twins gyro=0.026:0.8,att=0.00785:0.0436` | The hold limit cycle lives in the gap between the innermost dense cuts and the outer range (0.026-0.8 rad/s, 0.45 deg to the first quantile cut ~2.5-3 deg) where the attitude neurons see one code; extra cuts there let the table damp it while the inner and outer cuts T=3.5 needs stay put. |
+
+## Decision rule
+
+ADOPT = consistently better in the expected direction on the whole vector (hold all-in + mocap: err / stable / steady,
+succ %; track all + nom T = 15 / 5.5 / 3.5), no magnitude bar, judged by Luiz; a T=3.5 loss decides against (the CTRL-149
+bar). n=3 first, n=5 if ambiguous.
+
+**Predictions:** hold steady and err down 3/3, hold_trace 1-10 Hz tilt term down; T=3.5 held (no cut moved).
+**Would refute:** hold unchanged while the winners' receptive fields do wire the mid rows (address check, report-only) —
+then resolution in that band is not what limits hover.
+
+## Setup
+
+As CTRL-155. **ETA** 3 runs x ~2.0 h (41 rows) = ~6 h.
+
+## Tests (on the branch)
+
+- cargo: `sixteen_twins_fit` (16 ok, 17 refused), `sixteen_twins_cpu_matches_gpu` (a 16-twin tracking student, CPU == GPU
+  score), the capacity asserts (41 fits, 49 refused), full suite.
+- `tests/controller_ctrl155_158_levers.py`: flag ON appends gyro_x_m, gyro_y_m, roll_err_m, pitch_err_m after every outer
+  twin with exactly the MidTwins ladders, the 37 existing rows byte-identical; flag OFF identical across trees and wheels.

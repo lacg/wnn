@@ -261,8 +261,10 @@ fn gpu_track_refusals_and_capacity()
 	let residual = crate::metal_controller::ResidualCfg { scale: 1.0, clamp: 0.4, pid: [0.0; 10], cascade: None };
 	let r = ev.score(&[&plain], &q0, &w0, EPS, 200, (DT, crate::abi38_pins::ARM, crate::abi38_pins::KT, crate::abi38_pins::INERTIA, crate::abi38_pins::G), crate::abi38_pins::KD, LAG, [0.0; 3], None, Some(residual), None, None, Some(&s1));
 	assert!(r.is_err_and(|e| e.contains("track refuses")), "the residual PID baseline must refuse tracking");
-	assert!(tr.num_features() <= 40 && crate::metal_controller::kernel_feature_dims_ok("t", tr.num_features(), 2).is_ok());
-	assert!(crate::metal_controller::kernel_feature_dims_ok("t", 41, 1).is_err(), "MAX_FEATURES is 40");
+	assert!(tr.num_features() <= 48 && crate::metal_controller::kernel_feature_dims_ok("t", tr.num_features(), 2).is_ok());
+	// ABI 101: MAX_FEATURES 40 -> 48 (tracking base 37 rows + CTRL-157's 4 mid twins = 41 must fit).
+	assert!(crate::metal_controller::kernel_feature_dims_ok("t", 41, 1).is_ok(), "41 features must fit since ABI 101");
+	assert!(crate::metal_controller::kernel_feature_dims_ok("t", 49, 1).is_err(), "MAX_FEATURES is 48");
 }
 
 /// One CTRL-117 parity pool: its label and its (fresh) episode set.

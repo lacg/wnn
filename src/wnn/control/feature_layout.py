@@ -30,6 +30,7 @@ from enum import IntFlag
 from typing import TYPE_CHECKING
 
 from .accz_twin import ACCZ_SOURCE, ACCZ_TWIN
+from .mid_twins import MID_TWIN_GROUPS, MidTwins, mid_name
 from .outer_twins import OUTER_TWIN_GROUPS, OuterTwins, twin_name
 
 if TYPE_CHECKING:
@@ -111,6 +112,9 @@ FAMILY: dict[str, AxisFamily] = {
 # g-centred acc_z twin (accz_twin.py), family T like its source.
 TWIN_SOURCES: tuple[str, ...] = tuple(f for g in OUTER_TWIN_GROUPS.values() for f in g) + (ACCZ_SOURCE,)
 FAMILY.update({twin_name(f): FAMILY[f] for f in TWIN_SOURCES})
+# CTRL-157/158 (--obs-mid-twins): a mid twin informs its source's axis, like an outer twin.
+MID_TWIN_SOURCES: tuple[str, ...] = tuple(f for g in MID_TWIN_GROUPS.values() for f in g)
+FAMILY.update({mid_name(f): FAMILY[f] for f in MID_TWIN_SOURCES})
 
 
 # Features whose natural reference is 0 (errors, body rates, deviations, observers,
@@ -132,7 +136,8 @@ _ZERO_REFERENCED_CORE: frozenset[str] = frozenset({
 # twins stay in the set; acc_z_o is g-centred like acc_z, so it is NOT (the pre-CTRL-144 rule added every
 # twin name unconditionally, which would have mislabelled it).
 ZERO_REFERENCED: frozenset[str] = _ZERO_REFERENCED_CORE | frozenset(
-	twin_name(f) for f in TWIN_SOURCES if f in _ZERO_REFERENCED_CORE)
+	twin_name(f) for f in TWIN_SOURCES if f in _ZERO_REFERENCED_CORE) | frozenset(
+	mid_name(f) for f in MID_TWIN_SOURCES if f in _ZERO_REFERENCED_CORE)
 
 # CTRL-101 (ABI 78): the tracking-reference rows. On a hold-only flight they are CONSTANT
 # (ev = −v is not, but ar ≡ 0), so a calibration that never flew the reference would let
@@ -271,10 +276,18 @@ def _tail_extra_block(spec: "ControllerSpec") -> list[str]:
 	"""CTRL-131/132 (ABI 86) extra rows AFTER the tracking rows (controller/tail_extra.rs): the
 	leaky position-error integral, then the outer twins in the spec's order, then (CTRL-144) the
 	g-centred acc_z twin — the LAST twin, so every CTRL-132 layout is unchanged — then (CTRL-144
-	arm B, ABI 88) fz_err, the block's last row."""
+	arm B, ABI 88) fz_err, the block's last row. CTRL-157/158: the mid twins (X_m) after every outer twin, so
+	every earlier layout is unchanged."""
 	return (["e_x_i", "e_y_i"] * (getattr(spec, "obs_pos_err_xy_i", None) is not None)
-	        + [twin_name(f) for f in twin_sources(spec)]
+	        + [twin_name(f) for f in outer_twin_sources(spec)]
+	        + [mid_name(f) for f in mid_twin_sources(spec)]
 	        + ["fz_err"] * thrust_err_kw(spec))
+
+
+def mid_twin_sources(spec) -> list[str]:
+	"""CTRL-157/158: the --obs-mid-twins SOURCE rows, in emit order; [] = off."""
+	mids = getattr(spec, "obs_mid_twins", None)
+	return list(MidTwins.parse(mids).sources()) if mids else []
 
 
 def thrust_err_kw(spec) -> bool:
@@ -282,12 +295,18 @@ def thrust_err_kw(spec) -> bool:
 	return bool(getattr(spec, "obs_thrust_err", False))
 
 
-def twin_sources(spec) -> list[str]:
-	"""Every twin's SOURCE row, in emit order: the --obs-outer-twins groups, then acc_z when
-	--obs-accz-twin is on (CTRL-144). [] = no twin."""
+def outer_twin_sources(spec) -> list[str]:
+	"""The OUTER twins' source rows, in emit order: the --obs-outer-twins groups, then acc_z when
+	--obs-accz-twin is on (CTRL-144). [] = none."""
 	twins = getattr(spec, "obs_outer_twins", None)
 	return ((list(OuterTwins.parse(twins).sources()) if twins else [])
 	        + [ACCZ_SOURCE] * bool(getattr(spec, "obs_accz_twin", None)))
+
+
+def twin_sources(spec) -> list[str]:
+	"""Every twin's SOURCE row (the Rust tail block's copy list), in emit order: the outer twins, then
+	(CTRL-157/158) the mid twins. [] = no twin."""
+	return outer_twin_sources(spec) + mid_twin_sources(spec)
 
 
 _CORE_BLOCKS = (_base_block, _attitude_block, _actuator_block, _translation_block, _cascade_block,
@@ -326,5 +345,5 @@ def feature_names(spec: "ControllerSpec") -> list[str]:
 
 __all__ = ["AxisFamily", "ALL_AXES", "BANK_FAMILIES", "FeatureDesc", "FAMILY", "ZERO_REFERENCED", "TRACK_REFERENCE_FEATURES",
            "YAW_ERROR_FEATURES", "YAW_RATE_FEATURES", "YAW_LEAD_FEATURES", "ROLL_PITCH_RATE_FEATURES", "AXIS_BITS", "AXES_ALL", "axes_mask", "axes_in", "cascade_columns",
-           "feature_layout", "feature_names", "pos_err_xy_i_kw", "outer_twins_kw", "thrust_err_kw", "twin_sources", "TWIN_SOURCES",
+           "feature_layout", "feature_names", "mid_twin_sources", "pos_err_xy_i_kw", "outer_twins_kw", "thrust_err_kw", "twin_sources", "TWIN_SOURCES",
            "ACCZ_TWIN"]

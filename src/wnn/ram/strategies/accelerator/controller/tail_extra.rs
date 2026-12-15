@@ -33,7 +33,7 @@
 use crate::tilt_ref_err::TiltRefErr;
 
 /// The most twins one controller may carry (the Metal parameter array's length).
-pub(crate) const MAX_TWINS: usize = 12;
+pub(crate) const MAX_TWINS: usize = 16; // ABI 101 (CTRL-157): 12 -> 16, the Metal xt_src[16] arrays move in lockstep
 
 /// The base-block slot of acc_z (the IMU's BODY-z specific force): [gyro ×3, accel ×3, target ×3].
 pub(crate) const ACC_Z: usize = 5;

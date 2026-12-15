@@ -13,7 +13,7 @@ use ram_core::feature_specialisation::{DependenceSpec, DependenceTables, TraceRe
 use crate::calib_sampler::student_flies;
 use crate::controller::WnnController;
 use crate::dagger_train::{validate_train_regime, RewardGatedConfigPacked};
-use crate::imitation_records::{flight_cfg, sample_imitation_records_rs};
+use crate::imitation_records::{flight_cfg, sample_imitation_records_shares_rs};
 use crate::student_records::sample_student_records_rs;
 
 fn value_err(e: String) -> PyErr
@@ -49,8 +49,10 @@ pub fn sample_student_records<'py>(
 /// dict of numpy arrays: features [rows, nf] f32, thermo [rows, nf*bpf] u8, label / decoded /
 /// target / command / majority [rows, 4] f32, episode [rows] u32, and the scalars conflict_rate,
 /// minority_frac, mean_visits. `teacher_drives` = the teacher flies (BC states) vs the student's own.
+/// ABI 101 (CTRL-156): `vote_shares` (percent, each 0..=100) adds `share_<p>` [rows, 4] = the decode a
+/// one-round vote tally with share p/100 commits on the record set (imitation_probe::share_decodes).
 #[pyfunction]
-#[pyo3(signature = (controller, cfg, num_episodes, seed, teacher_drives))]
+#[pyo3(signature = (controller, cfg, num_episodes, seed, teacher_drives, vote_shares = Vec::new()))]
 pub fn sample_imitation_records<'py>(
 	py: Python<'py>,
 	mut controller: PyRefMut<'_, WnnController>,
@@ -58,6 +60,7 @@ pub fn sample_imitation_records<'py>(
 	num_episodes: usize,
 	seed: u64,
 	teacher_drives: bool,
+	vote_shares: Vec<u32>,
 ) -> PyResult<Bound<'py, PyDict>>
 {
 	validate_train_regime(&controller, &flight_cfg(&cfg, teacher_drives)).map_err(|e| value_err(format!("sample_imitation_records: {e}")))?;
@@ -65,7 +68,11 @@ pub fn sample_imitation_records<'py>(
 	{
 		return Err(value_err("sample_imitation_records: steps_per_episode and num_episodes must be > 0".into()));
 	}
-	let r = sample_imitation_records_rs(&mut controller, &cfg, num_episodes, seed, teacher_drives);
+	if vote_shares.iter().any(|&p| p > 100)
+	{
+		return Err(value_err(format!("sample_imitation_records: vote_shares {vote_shares:?} must be percents 0..=100")));
+	}
+	let r = sample_imitation_records_shares_rs(&mut controller, &cfg, num_episodes, seed, teacher_drives, &vote_shares);
 	let rows = r.episode.len();
 	let d = PyDict::new(py);
 	d.set_item("features", r.features.into_pyarray(py).reshape([rows, r.n_feats])?)?;
@@ -78,6 +85,10 @@ pub fn sample_imitation_records<'py>(
 	d.set_item("conflict_rate", r.tallies.0)?;
 	d.set_item("minority_frac", r.tallies.1)?;
 	d.set_item("mean_visits", r.tallies.2)?;
+	for (p, v) in r.shares
+	{
+		d.set_item(format!("share_{p}"), v.into_pyarray(py).reshape([rows, 4])?)?;
+	}
 	Ok(d)
 }
 

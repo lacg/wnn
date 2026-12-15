@@ -170,6 +170,8 @@ mod ctrl58_yaw_trim_ff_tests; // ABI 58: --yaw-trim-ff — cT, refusals, setpoin
 #[cfg(test)]
 mod ctrl74_delta_leak_yaw_tests; // ABI 63 (CTRL-74): --delta-leak-yaw — refusals, bit-identity, yaw-only leak, decoder/label agreement, CPU/GPU score + walk parity
 #[cfg(test)]
+mod ctrl155_absolute_banks_tests; // ABI 101 (CTRL-155 A1): --ctbr-absolute-banks — refusals, per-bank absolute decode, CPU/GPU score + walk parity; MAX_TWINS 16
+#[cfg(test)]
 mod ctrl80_yaw_lead_tests; // ABI 64 (CTRL-80): --obs-yaw-lead — refusals, layout + definition, flag-off identity, replay == live, CPU/GPU score + split + walk parity
 #[cfg(test)]
 mod ctrl86_flag_off_pins; // CTRL-86 S1/S2: cf21 flag-off byte-identity pins (captured on ABI 64)
@@ -1102,7 +1104,17 @@ mod metal_controller;
 ///   features, thermometer bits, label, raw decode, trainer decode target, the student's COMMAND (held setpoint)
 ///   and the per-neuron majority (aliasing-floor) decode + conflict / minority / visits (imitation_records.rs).
 ///   ImitCapture also records the command (diagnostic only); imitation_probe::oracle now shares majority_decodes.
-pub const ABI_VERSION: u32 = 100;
+/// ABI 101 (14/12/2026, CTRL-155 A1 + CTRL-157; default = ABI 100 bit-identical, every cargo parity sweep):
+///   * CtbrSpec(absolute_banks = 0): bitmask T|p|q|r of the banks that decode ABSOLUTELY under the delta law
+///     (decode_ctbr / the Metal ctbr branch); their DAgger label is the absolute target even under
+///     dagger_label_delta. Refused without delta_control (a no-op). RolloutParams + ctbr_abs_mask.
+///   * tail_extra::MAX_TWINS 12 -> 16 (Metal xt_src[16] in Params / FwdParams / TrainParams): room for the
+///     CTRL-157 mid twins next to the 9 outer twins of the tracking base. RolloutParams = 260 words.
+///   * Metal MAX_FEATURES / GPU_MAX_FEATURES 40 -> 48 (the tracking base's 37 rows + 4 mid twins = 41 would
+///     otherwise force the CPU fallback).
+///   * sample_imitation_records(vote_shares = []): per share p (percent) a `share_<p>` decode = what a one-round
+///     vote tally with share p/100 commits on the record set (imitation_probe::share_decodes; CTRL-156 pre-check).
+pub const ABI_VERSION: u32 = 101;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

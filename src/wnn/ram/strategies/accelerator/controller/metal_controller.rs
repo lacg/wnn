@@ -478,6 +478,9 @@ struct RolloutParams
 	// + 1 (CTRL-144 arm B, ABI 88), appended in lockstep with the shader twin, FC_XTAIL(13) only:
 	// 1 ⇒ the fz_err row (the law's shape is tre_shape: the student's own tilt law).
 	xt_fz: u32,
+	// + 1 (CTRL-155 A1, ABI 101), appended in lockstep with the shader twin: the CTBR banks that
+	// decode absolutely under the delta law (CtbrSpec.absolute_banks; 0 = none, bit-identical).
+	ctbr_abs_mask: u32,
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -550,6 +553,8 @@ struct CtbrGpu
 {
 	range: [f32; 4],
 	gamma: [f32; 4],
+	/// ABI 101 (CTRL-155 A1): CtbrSpec.absolute_banks (part of the population-uniform contract).
+	abs_mask: u8,
 	hover_pwm: f32,
 	stage: PidFwCfg,
 	/// CTRL-38: the cascade input blocks (part of the population-uniform contract).
@@ -567,6 +572,7 @@ impl CtbrGpu
 		Some(CtbrGpu {
 			range: ct.spec.range,
 			gamma: ct.spec.gamma,
+			abs_mask: ct.spec.absolute_banks,
 			hover_pwm: rs.hover_pwm() as f32,
 			stage: PidFwCfg {
 				att: [0.0; 12],
@@ -601,7 +607,8 @@ impl PartialEq for PidFwCfg
 /// 06/11/2026: the thread-private capacities of controller_rollout.metal
 /// (MAX_FEATURES, MAX_RING_FLOATS). Before this guard a 26-feature production
 /// controller overflowed the kernel's 21-slot sensor array silently.
-pub(crate) const GPU_MAX_FEATURES: usize = 40;
+/// ABI 101 (CTRL-157): 40 -> 48 in lockstep with the shader (37 tracking-base rows + 4 mid twins = 41).
+pub(crate) const GPU_MAX_FEATURES: usize = 48;
 pub(crate) const GPU_MAX_RING_FLOATS: usize = 168;
 
 pub(crate) fn kernel_feature_dims_ok(site: &str, num_features: usize, window: usize) -> Result<(), String>
@@ -1805,6 +1812,7 @@ impl ControllerRolloutEvaluator
 				xt_twin_n: xt.twin_n,
 				xt_src: xt.src,
 				xt_fz: xt.fz,
+				ctbr_abs_mask: ctbr.map_or(0, |c| c.abs_mask as u32), // ABI 101
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -9444,7 +9452,9 @@ mod tests
 		// + 1 (CTRL-117, ABI 85): trk_att_lead = 237.
 		// + 17 (CTRL-131/132, ABI 86): xt_n, xt_posi, xt_leak, xt_gain, xt_twin_n, xt_src[12] = 254.
 		// + 1 (CTRL-144 arm B, ABI 88): xt_fz = 255.
-		assert_eq!(mem::size_of::<RolloutParams>(), 255 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 4 (ABI 101, CTRL-157): xt_src[12] -> xt_src[16] (MAX_TWINS) = 259.
+		// + 1 (ABI 101, CTRL-155 A1): ctbr_abs_mask = 260.
+		assert_eq!(mem::size_of::<RolloutParams>(), 260 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============
@@ -10103,6 +10113,7 @@ mod tests
 			obs_rate_i_axes: crate::rate_err_lpf::AXES_ALL,
 			obs_rate_err_tau: None,
 			obs_rate_err_axes: crate::rate_err_lpf::AXES_ALL,
+			absolute_banks: 0,
 		};
 		assert_eq!(spec.rate_stage().decimation(), rs.decimation());
 		let att = bl_pidfw_cfg(2).att;

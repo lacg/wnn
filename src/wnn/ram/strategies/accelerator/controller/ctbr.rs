@@ -29,6 +29,9 @@ use pyo3::prelude::*;
 /// Banks: [collective deviation, p, q, r].
 pub const CTBR_BANKS: usize = 4;
 
+/// ABI 101: every bank in the absolute-bank mask (T|p|q|r).
+pub const ABSOLUTE_BANKS_ALL: u8 = 0b1111;
+
 /// The CTBR outer/inner contract a cascade WnnController is built with. Python builds
 /// it from the airframe's firmware cascade (EpisodeConfig.cascade_kwargs — the SI
 /// conversion happens there and nowhere else) plus the ControllerSpec's ranges/γ.
@@ -92,6 +95,11 @@ pub struct CtbrSpec
 	/// ABI 62 (`--obs-rate-err-axes`): the axes a4 emits (bitmask as above; 7 = all).
 	#[pyo3(get)]
 	pub obs_rate_err_axes: u8,
+	/// ABI 101 (CTRL-155 A1, `--ctbr-absolute-banks`): bitmask of the banks (bit 0 T, 1 p, 2 q,
+	/// 3 r) that decode ABSOLUTELY even under the delta law; the others keep the leaky
+	/// accumulator. 0 ⇒ every bank follows the controller's delta_control (bit-identical).
+	#[pyo3(get)]
+	pub absolute_banks: u8,
 }
 
 impl CtbrSpec
@@ -136,6 +144,7 @@ impl CtbrSpec
 			}
 		}
 		self.validate_rate_loop_obs()?;
+		self.validate_absolute_banks()?;
 		for m in 0..CTBR_BANKS
 		{
 			let (r, g) = (self.range[m], self.gamma[m]);
@@ -147,6 +156,23 @@ impl CtbrSpec
 			{
 				return Err(format!("CtbrSpec: gamma[{m}] = {g} must be a positive finite number"));
 			}
+		}
+		Ok(())
+	}
+
+	/// ABI 101 (CTRL-155 A1): bank `m` decodes absolutely whatever the delta law says.
+	#[inline]
+	pub(crate) fn bank_absolute(&self, m: usize) -> bool
+	{
+		self.absolute_banks & (1u8 << m) != 0
+	}
+
+	/// ABI 101: the absolute-bank mask names banks that exist (T, p, q, r = bits 0..=3).
+	fn validate_absolute_banks(&self) -> Result<(), String>
+	{
+		if self.absolute_banks > ABSOLUTE_BANKS_ALL
+		{
+			return Err(format!("CtbrSpec: absolute_banks = {} must be a subset of T|p|q|r (bitmask 0..=15)", self.absolute_banks));
 		}
 		Ok(())
 	}
@@ -251,6 +277,10 @@ impl CtbrSpec
 		{
 			s.push_str(" obs=dhat_resid");
 		}
+		if self.absolute_banks != 0
+		{
+			s.push_str(&format!(" abs_banks={:#06b}", self.absolute_banks)); // ABI 101: only when on
+		}
 		s
 	}
 
@@ -312,7 +342,7 @@ impl CtbrSpec
 	#[pyo3(signature = (rate_gains, out_limit_n, hover_n, k_thrust, main_loop_hz, attitude_hz, lpf_hz, range, gamma,
 	                    obs_rate_i = false, obs_dhat_plant = None, obs_dhat_residual_plant = None,
 	                    obs_rate_i_axes = crate::rate_err_lpf::AXES_ALL, obs_rate_err_tau = None,
-	                    obs_rate_err_axes = crate::rate_err_lpf::AXES_ALL))]
+	                    obs_rate_err_axes = crate::rate_err_lpf::AXES_ALL, absolute_banks = 0))]
 	#[allow(clippy::too_many_arguments)]
 	fn py_new(
 		rate_gains: [f64; 12],
@@ -330,6 +360,7 @@ impl CtbrSpec
 		obs_rate_i_axes: u8,
 		obs_rate_err_tau: Option<f64>,
 		obs_rate_err_axes: u8,
+		absolute_banks: u8,
 	) -> PyResult<Self>
 	{
 		let s = CtbrSpec {
@@ -348,6 +379,7 @@ impl CtbrSpec
 			obs_rate_i_axes,
 			obs_rate_err_tau,
 			obs_rate_err_axes,
+			absolute_banks,
 		};
 		s.validate().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		Ok(s)
