@@ -105,3 +105,15 @@ allin_pos, probe, sat, sat_pair, satobs, hold_trace; mocap; periods 15 / 5.5 / 3
 - `tests/controller_ctrl155_158_levers.py`: flag OFF across trees and wheels (ABI-100 tree + wheel vs this tree + ABI-101
   wheel: 370 thresholds, calibration token, ctbr dict, 305 parsed arguments identical); flag ON adds exactly
   `ctbr['absolute_banks'] = 7`.
+
+## Amendment 2 — ruling on n=3, TWTML to n=5 (Luiz 16/12/2026 ~07:05 EST, before any s4/s5 data)
+
+**A1 TWTMA and A3 TWTMU: NOT ADOPTED** (Luiz agreed). T=3.5 succ is lower than TWTM on 3/3 seeds for both (means 90.8 and 85.9
+vs 99.3 %). **A2 TWTML goes to n=5.** Its n=3 means vs TWTM s1..s3: hold err 1.849 vs 1.343 deg, steady 1.654 vs 1.053 deg,
+pos 0.173 vs 0.173 m; T=3.5 succ 99.7 vs 99.3 % (higher on 3/3), RMSExyz 0.329 vs 0.300 m.
+
+**Extension:** TWTM s4/s5 already flew in C149X, so only TWTML flies s4 and s5, each built from the flown TWTM s1 recipe with
+`--base-seed 31337000+s` (`[parent] seed = 1`). Same flags, same ABI 101, same lineage verdict as C155Q. Spec
+`experiments/controller/ctrl155_n5.toml`, 'C155X' lines. Queue: after C157X, before C156Q.
+
+**Unchanged:** the read and the predictions, now on n=5, paired vs TWTM s1..s5, over the whole vector.

@@ -1,0 +1,57 @@
+# CTRL-155 Amendment 2 (Luiz 16/12/2026 ~07:05 EST, after the n=3 read): TWTMA and TWTMU NOT ADOPTED; TWTML goes to n=5.
+# TWTM s4/s5 already flew (C149X), so only TWTML flies s4, s5, built from the flown TWTM s1 recipe with
+# --base-seed 31337000+s ([parent] seed = 1). Same flags / ABI / lineage verdict as C155Q. Queue: after C157X.
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl155_n5.toml [--dry-run|--gate]; 'C155X' lines.
+[experiment]
+story = "CTRL-155"
+log_tag = "C155X"
+prereg = "docs/ctrl155_label_decode_gain_prereg.md"
+abi = 101
+seeds = [4, 5]
+order = "seed-major"
+need_gb = 16
+est_hours = 2.4
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10twtm"
+seed = 1
+
+[lineage]
+parent_abi = 89
+mode = "determinism"
+ref_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site89_ctrl145"
+ref_src = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_twtm/src"
+new_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site101"
+gate_seed = 1
+
+[[arm]]
+id = "trpl2h5otb10twtml"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtml"
+what = "CTRL-155 A2 TWTML (delta label + previous setpoint) = TWTM + --dagger-label-delta --obs-ctbr-sp-prev (the decode keeps the leaky delta law; the DAgger label becomes the delta the law must add, u* - 0.7 sp_prev, encoded on the delta alphabet, and the student SEES sp_prev / range per bank as 4 inputs, so label and decode agree without changing the actuator law): is the label/decode disagreement (not the delta law itself) what drives the hold limit cycle and the T=3.5 lag (hold steady / err down, T=3.5 RMSExy down, track held)"
+add = [["--dagger-label-delta"], ["--obs-ctbr-sp-prev"]]
+allow_ctbr = ["obs_sp_prev"]   # the one ctbr-dict key the input sets
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-pos-err-xy ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--obs-tilt-ref-err ",
+	"--track-T-dist fastmix:0.3:3.5:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,", "--skip-stages connections,bits,memory", "--bits-per-feature 10",
+	"--obs-outer-twins gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7",
+	"--train-tw-tail-mix 0:1.7:0.3:2.5", "--train-mass-jitter 0.38",
+	"--grid-output-neurons 256 ", "--grid-bits 24 ",
+	"--gyro-xy-ladder dense_hold ",
+]
+forbid = ["--obs-mid-twins", "--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref", "--obs-thrust-err",
+          "--tilt-err-ladder", "--obs-pos-err-xy-i",
+          "--dense-inner-cuts", "--feature-specialisation"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]

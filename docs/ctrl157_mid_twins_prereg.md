@@ -43,3 +43,19 @@ As CTRL-155. **ETA** 3 runs x ~2.0 h (41 rows) = ~6 h.
   score), the capacity asserts (41 fits, 49 refused), full suite.
 - `tests/controller_ctrl155_158_levers.py`: flag ON appends gyro_x_m, gyro_y_m, roll_err_m, pitch_err_m after every outer
   twin with exactly the MidTwins ladders, the 37 existing rows byte-identical; flag OFF identical across trees and wheels.
+
+## Amendment 1 — n=5 (Luiz 16/12/2026 ~07:05 EST; s1/s2 scored, s3 not yet scored, before any s4/s5 data)
+
+Luiz: "TWTMM goes to n=5 too, regardless of s3, so far, most likely new base as well". The extension does not depend on s3.
+No adoption is made here: the base stays TWTM until the n=5 read.
+
+The s1/s2 read, TWTMM vs TWTM on the same seed:
+- Hold err 1.040 / 0.945 vs 1.053 / 1.468 deg; steady 0.823 / 0.663 vs 0.738 / 1.211 deg; pos 0.142 / 0.146 vs 0.152 / 0.198 m.
+  Fails 0 / 0 vs 0 / 0.
+- Track T=3.5: succ 99.9 / 99.9 vs 99.1 / 99.6 %; RMSExyz 0.347 / 0.332 vs 0.303 / 0.293 m (worse on both seeds).
+
+**Extension:** TWTM s4/s5 already flew in C149X, so only TWTMM flies s4 and s5, each built from the flown TWTM s1 recipe with
+`--base-seed 31337000+s` (`[parent] seed = 1`). Same flags, same ABI 101, same lineage verdict as C157Q. Spec
+`experiments/controller/ctrl157_n5.toml`, 'C157X' lines. Queue: right after C157Q, before C156Q.
+
+**Unchanged:** the read and the predictions, now on n=5, paired vs TWTM s1..s5, over the whole vector.
