@@ -64,3 +64,8 @@ Exactly one of the two flies, on 'C158Q' lines. TWTMM already carries the flag, 
 `--obs-mid-twins gyro=0.026:0.8,att=0.00785:0.0436,pos=0.008:0.06` (41 -> 43 rows, 430 bits). C158W (W2P on TWTMW2) is not affected.
 Seeds, scoring, predictions and decision rule are unchanged. Lineage: the parent ABI is the flying ABI; the determinism gate
 replays TWTMM s1 against the tree it flew from (c0ea9c0a0).
+
+## Clarification — the T=3.5 line (Luiz 16/12/2026 ~13:20 EST, before any data)
+
+"A T=3.5 loss decides against" is not a hard rule. A T=3.5 loss is weighed in the whole vector: its size, its consistency
+over the seeds, and what improves against it (CTRL-157 ruling). Luiz judges.

@@ -73,9 +73,12 @@ TWTMM vs TWTM, means over s1..s5 (TEST, 35 CF2.1 units x 100 episodes per seed):
 | track err deg (T = 15, 5.5, 3.5 s) | 1.430, 3.241, 7.728 | 1.740, 3.245, 7.836 |
 | track steady deg (T = 15, 5.5, 3.5 s) | 1.501, 3.033, 7.359 | 1.810, 3.017, 7.482 |
 
-**This overrules the frozen rule "a T=3.5 loss decides against".** T=3.5 RMSExyz is worse on 4 of 5 seeds, and the agent
+**The line "a T=3.5 loss decides against" is not a hard rule (Luiz 16/12): it is one input to the whole-vector read.** T=3.5 RMSExyz is worse on 4 of 5 seeds, and the agent
 recommended not adopting on that ground. Luiz judged the whole vector: clear win on hold, win on tracking attitude and
 succ, loss only on track position at T = 5.5 and 3.5 s, "an overall improvement".
 
 Consequences: TWTM is the previous base. CTRL-156 / 158 / 159 fly on TWTMM (TWTMMV, TWTMMP, TWTMMG, TWTMMF), as amended
 before this ruling. W2P stays on TWTMW2. TWTML s4/s5 stay paired with TWTM, their parent.
+
+Luiz on the T=3.5 loss: consistent and not insignificant, but not large enough to be a concern; n=5 was wanted to help
+decide, and the attitude improvement and the overall picture looked healthier.

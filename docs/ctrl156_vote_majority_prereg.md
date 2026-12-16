@@ -59,3 +59,8 @@ TWTMM is at n=4 of 5 here and NOT adopted yet, so the rule is evaluated at launc
 Exactly one of the two flies, on 'C156Q' lines. Flag delta as before: `--vote-share 0.5`.
 Seeds, scoring, predictions and decision rule are unchanged. Lineage: the parent ABI is the flying ABI; the determinism gate
 replays TWTMM s1 against the tree it flew from (c0ea9c0a0).
+
+## Clarification — the T=3.5 line (Luiz 16/12/2026 ~13:20 EST, before any data)
+
+"A T=3.5 loss decides against" is not a hard rule. A T=3.5 loss is weighed in the whole vector: its size, its consistency
+over the seeds, and what improves against it (CTRL-157 ruling). Luiz judges.

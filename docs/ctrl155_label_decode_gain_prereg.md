@@ -117,3 +117,8 @@ pos 0.173 vs 0.173 m; T=3.5 succ 99.7 vs 99.3 % (higher on 3/3), RMSExyz 0.329 v
 `experiments/controller/ctrl155_n5.toml`, 'C155X' lines. Queue: after C157X, before C156Q.
 
 **Unchanged:** the read and the predictions, now on n=5, paired vs TWTM s1..s5, over the whole vector.
+
+## Clarification — the T=3.5 line (Luiz 16/12/2026 ~13:20 EST, after TWTML s1..s3 were scored, before s4/s5)
+
+"A T=3.5 loss decides against" is not a hard rule. A T=3.5 loss is weighed in the whole vector: its size, its consistency
+over the seeds, and what improves against it (CTRL-157 ruling). Luiz judges.
