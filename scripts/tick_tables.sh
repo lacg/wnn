@@ -30,10 +30,12 @@ emit()
 
 emit ctrl '' scripts/ctrl_tick_table.sh --pos-sensor mocap
 emit ids 's/flying [0-9.]+h/flying/' python3 scripts/ids_width_tick_table.py
+# cicids / ciciot hosts + IDS-97 arms (the width table above is unswr only)
+emit ids95 '' python3 scripts/ids95_tick_table.py
 
 # unswt table only when an unswt flow is live or finished since the last tick
 UNSWT=$(sqlite3 "$DB" "select count(*) from flows where name like '%-unswt-%' and status != 'cancelled' and (status in ('running','queued') or completed_at > '$LAST');")
 [ "${UNSWT:-0}" -gt 0 ] && emit unswt '' python3 scripts/ids_unswt_tick_table.py
 
-[ "$CHANGED" -eq 0 ] && echo "tables unchanged since $(cat "$DIR"/ctrl.since "$DIR"/ids.since 2>/dev/null | sort | tail -1)"
+[ "$CHANGED" -eq 0 ] && echo "tables unchanged since $(cat "$DIR"/ctrl.since "$DIR"/ids.since "$DIR"/ids95.since 2>/dev/null | sort | tail -1)"
 date -u "+%Y-%m-%dT%H:%M:%S" > "$DIR/last_tick_utc"
