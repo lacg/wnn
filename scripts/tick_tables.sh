@@ -37,5 +37,6 @@ emit ids95 '' python3 scripts/ids95_tick_table.py
 UNSWT=$(sqlite3 "$DB" "select count(*) from flows where name like '%-unswt-%' and status != 'cancelled' and (status in ('running','queued') or completed_at > '$LAST');")
 [ "${UNSWT:-0}" -gt 0 ] && emit unswt '' python3 scripts/ids_unswt_tick_table.py
 
-[ "$CHANGED" -eq 0 ] && echo "tables unchanged since $(cat "$DIR"/ctrl.since "$DIR"/ids.since "$DIR"/ids95.since 2>/dev/null | sort | tail -1)"
+# newest stamp by file time, not by HH:MM text (that breaks across midnight)
+[ "$CHANGED" -eq 0 ] && echo "tables unchanged since $(cat "$(ls -t "$DIR"/*.since | head -1)")"
 date -u "+%Y-%m-%dT%H:%M:%S" > "$DIR/last_tick_utc"
