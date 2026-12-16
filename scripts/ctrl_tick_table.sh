@@ -76,7 +76,7 @@ CURRENT_ARMS=(
 	# 15/12 (Luiz 14/12 19:30 "let's try all of these"): CTRL-155..158 hold levers, ABI 101, C155Q -> C157Q -> C156Q -> C158Q.
 	--arm 'TWTMA (CTRL-155 A1 abs T/p/q; not adopted)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtma_full_s{s}$'
 	--arm 'TWTMU (CTRL-155 A3 unity gain; not adopted)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmu_full_s{s}$'
-	--arm 'TWTML (CTRL-155 A2 delta label + sp)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtml_full_s{s}$'
+	--arm 'TWTML (CTRL-155 A2 delta label + sp; not adopted)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtml_full_s{s}$'
 	--arm 'TWTMMV (CTRL-156 majority)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmv_full_s{s}$'
 	--arm 'W2P (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2p_full_s{s}$'
 	--arm 'TWTMMP (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmp_full_s{s}$'
@@ -92,7 +92,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TWTMM (base),OTB10TWTM (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher; contender),TWTMS (CTRL-150 A2 twin share; not adopted),TWTMA (CTRL-155 A1 abs T/p/q; not adopted),TWTMU (CTRL-155 A3 unity gain; not adopted),TWTML (CTRL-155 A2 delta label + sp),TWTMMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMMP (CTRL-158 pos mid twins),TWTMMG (CTRL-159 hold gate),TWTMMF (CTRL-159 A2 gate full pop)'
+				--focus 'TWTMM (base),OTB10TWTM (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher; contender),TWTMS (CTRL-150 A2 twin share; not adopted),TWTMA (CTRL-155 A1 abs T/p/q; not adopted),TWTMU (CTRL-155 A3 unity gain; not adopted),TWTML (CTRL-155 A2 delta label + sp; not adopted),TWTMMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMMP (CTRL-158 pos mid twins),TWTMMG (CTRL-159 hold gate),TWTMMF (CTRL-159 A2 gate full pop)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '

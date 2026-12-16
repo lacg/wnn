@@ -122,3 +122,10 @@ pos 0.173 vs 0.173 m; T=3.5 succ 99.7 vs 99.3 % (higher on 3/3), RMSExyz 0.329 v
 
 "A T=3.5 loss decides against" is not a hard rule. A T=3.5 loss is weighed in the whole vector: its size, its consistency
 over the seeds, and what improves against it (CTRL-157 ruling). Luiz judges.
+
+## Ruling — TWTML NOT ADOPTED (Luiz 16/12/2026, n=5); CTRL-155 closed, no arm adopted
+
+Luiz agreed at n=4 (~15:05 EST) that TWTML was heading to "not adopt", to be closed at n=5 unless s5 changed the picture; it did not.
+TWTML vs TWTM, means over s1..s5 (TEST):
+- Hold: err 2.000 vs 1.531 deg, steady 1.841 vs 1.288 deg, pos 0.170 vs 0.175 m, fails 6 vs 0 of 17500 (all 6 on s2).
+- Track T=3.5: succ 98.0 vs 98.6 % (better on 3/5 seeds), RMSExyz 0.409 vs 0.304 m (worse on 5/5 seeds), err 8.988 vs 7.836 deg.
