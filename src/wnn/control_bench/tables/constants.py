@@ -199,8 +199,8 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	# 14/12 (Luiz): CTRL-150 A2 TWTMS = TWTM + --rf-twin-share R=0.5,P=0.5 (twin share, ABI 99); 14/12 21:05 PROVISIONALLY ADOPTED, n=5 (C150X s4/s5).
 	("l2bnmp_mocap_trpl2h5otb10twtms", "TWTMS (CTRL-150 A2 twin share; not adopted)"),
 	# 14/12 (Luiz "let's try all of these"): CTRL-155..158 hold levers, ABI 101.
-	("l2bnmp_mocap_trpl2h5otb10twtma", "TWTMA (CTRL-155 A1 abs T/p/q)"),
-	("l2bnmp_mocap_trpl2h5otb10twtmu", "TWTMU (CTRL-155 A3 unity gain)"),
+	("l2bnmp_mocap_trpl2h5otb10twtma", "TWTMA (CTRL-155 A1 abs T/p/q; not adopted)"),
+	("l2bnmp_mocap_trpl2h5otb10twtmu", "TWTMU (CTRL-155 A3 unity gain; not adopted)"),
 	("l2bnmp_mocap_trpl2h5otb10twtml", "TWTML (CTRL-155 A2 delta label + sp)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmm", "TWTMM (CTRL-157 mid twins)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmv", "TWTMV (CTRL-156 majority)"),
