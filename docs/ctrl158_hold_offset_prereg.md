@@ -50,3 +50,17 @@ dead zone but a table bias (aliasing at the hold address), and CTRL-156's majori
 
 As CTRL-155; the lineage gate replays the parent's s1 (TWTMW2 ABI 99 when parent W2, else TWTM ABI 89). **ETA** 3 runs x
 ~1.95 h = ~6 h.
+
+## Amendment (TWTMM parent) — conditional re-parent on TWTMM (Luiz 16/12/2026 ~11:05 EST; before any run of this story)
+
+Asked "if TWTMM becomes the base, should TWTMV, TWTMP, TWTMG and TWTMF be rebuilt on it?", Luiz ruled: "yes".
+TWTMM is at n=4 of 5 here and NOT adopted yet, so the rule is evaluated at launch from the ruling marker:
+
+- `logs/controller/ctrl157/TWTMM_ADOPTED` exists -> `experiments/controller/ctrl158_twtmm.toml`: parent TWTMM sN, arm TWTMMP, judged paired
+  vs TWTMM sN (flown s1..s3, ABI 101).
+- no marker -> `experiments/controller/ctrl158_twtm.toml`, unchanged (parent TWTM sN).
+
+Exactly one of the two flies, on 'C158Q' lines. TWTMM already carries the flag, so the pos group joins its value:
+`--obs-mid-twins gyro=0.026:0.8,att=0.00785:0.0436,pos=0.008:0.06` (41 -> 43 rows, 430 bits). C158W (W2P on TWTMW2) is not affected.
+Seeds, scoring, predictions and decision rule are unchanged. Lineage: the parent ABI is the flying ABI; the determinism gate
+replays TWTMM s1 against the tree it flew from (c0ea9c0a0).

@@ -46,3 +46,16 @@ write rule's dispersion but the address aliasing itself (P1's minority fraction)
 
 As CTRL-155 (n=3, folds 5, no memory stage, lineage determinism gate on ABI 101, the same stages / periods / mocap).
 **ETA** 3 runs x ~1.95 h = ~6 h.
+
+## Amendment 1 — conditional re-parent on TWTMM (Luiz 16/12/2026 ~11:05 EST; before any run of this story)
+
+Asked "if TWTMM becomes the base, should TWTMV, TWTMP, TWTMG and TWTMF be rebuilt on it?", Luiz ruled: "yes".
+TWTMM is at n=4 of 5 here and NOT adopted yet, so the rule is evaluated at launch from the ruling marker:
+
+- `logs/controller/ctrl157/TWTMM_ADOPTED` exists -> `experiments/controller/ctrl156_twtmm.toml`: parent TWTMM sN, arm TWTMMV, judged paired
+  vs TWTMM sN (flown s1..s3, ABI 101).
+- no marker -> `experiments/controller/ctrl156.toml`, unchanged (parent TWTM sN).
+
+Exactly one of the two flies, on 'C156Q' lines. Flag delta as before: `--vote-share 0.5`.
+Seeds, scoring, predictions and decision rule are unchanged. Lineage: the parent ABI is the flying ABI; the determinism gate
+replays TWTMM s1 against the tree it flew from (c0ea9c0a0).

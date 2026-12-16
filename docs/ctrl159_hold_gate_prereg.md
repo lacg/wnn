@@ -188,3 +188,16 @@ s4-like case did not recur at n=3. n=3 first, n=5 if ambiguous (s4/s5 would then
 - validation (needs `--translation`) and the provenance suffix `,hold=gate`.
 
 `tests/controller_ctrl151_hold_select.py` still passes unchanged: the wobble mode is untouched.
+
+## Amendment 3 — conditional re-parent on TWTMM (Luiz 16/12/2026 ~11:05 EST; before any run of this story)
+
+Asked "if TWTMM becomes the base, should TWTMV, TWTMP, TWTMG and TWTMF be rebuilt on it?", Luiz ruled: "yes".
+TWTMM is at n=4 of 5 here and NOT adopted yet, so the rule is evaluated at launch from the ruling marker:
+
+- `logs/controller/ctrl157/TWTMM_ADOPTED` exists -> `experiments/controller/ctrl159_twtmm.toml`: parent TWTMM sN, arm TWTMMG and TWTMMF, judged paired
+  vs TWTMM sN (flown s1..s3, ABI 101).
+- no marker -> `experiments/controller/ctrl159.toml`, unchanged (parent TWTM sN).
+
+Exactly one of the two flies, on 'C159Q' lines. Flag deltas as before.
+Seeds, scoring, predictions and decision rule are unchanged. Lineage: the parent ABI is the flying ABI; the determinism gate
+replays TWTMM s1 against the tree it flew from (c0ea9c0a0).
