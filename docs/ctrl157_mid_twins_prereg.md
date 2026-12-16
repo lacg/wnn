@@ -59,3 +59,23 @@ The s1/s2 read, TWTMM vs TWTM on the same seed:
 `experiments/controller/ctrl157_n5.toml`, 'C157X' lines. Queue: right after C157Q, before C156Q.
 
 **Unchanged:** the read and the predictions, now on n=5, paired vs TWTM s1..s5, over the whole vector.
+
+## Ruling — TWTMM ADOPTED as the base (Luiz 16/12/2026 ~13:00 EST, n=5)
+
+TWTMM vs TWTM, means over s1..s5 (TEST, 35 CF2.1 units x 100 episodes per seed):
+
+| read | TWTMM | TWTM |
+|---|---|---|
+| hold err / steady (deg) | 1.094 / 0.864 | 1.531 / 1.288 |
+| hold pos (m), fails | 0.164, 0/17500 | 0.175, 0/17500 |
+| track succ % (T = 15, 5.5, 3.5 s) | 100.0, 100.0, 98.9 | 99.7, 99.9, 98.6 |
+| track RMSExyz m (T = 15, 5.5, 3.5 s) | 0.162, 0.260, 0.345 | 0.170, 0.243, 0.304 |
+| track err deg (T = 15, 5.5, 3.5 s) | 1.430, 3.241, 7.728 | 1.740, 3.245, 7.836 |
+| track steady deg (T = 15, 5.5, 3.5 s) | 1.501, 3.033, 7.359 | 1.810, 3.017, 7.482 |
+
+**This overrules the frozen rule "a T=3.5 loss decides against".** T=3.5 RMSExyz is worse on 4 of 5 seeds, and the agent
+recommended not adopting on that ground. Luiz judged the whole vector: clear win on hold, win on tracking attitude and
+succ, loss only on track position at T = 5.5 and 3.5 s, "an overall improvement".
+
+Consequences: TWTM is the previous base. CTRL-156 / 158 / 159 fly on TWTMM (TWTMMV, TWTMMP, TWTMMG, TWTMMF), as amended
+before this ruling. W2P stays on TWTMW2. TWTML s4/s5 stay paired with TWTM, their parent.

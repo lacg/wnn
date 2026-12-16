@@ -175,7 +175,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5of", "TRPL2H5OF (O+fastmix)"), ("l2bnmp_mocap_trpl2h5oi", "TRPL2H5OI (O+xy-i)"),
 	("l2bnmp_mocap_trpl2h5ot", "TRPL2H5OT (O+twins)"),
 	# CTRL-135 OTB28 = OT + --grid-bits 28; CTRL-136 OTB10 = OT + --bits-per-feature 10 (Luiz 07/12 21:20).
-	("l2bnmp_mocap_trpl2h5otb28", "TRPL2H5OTB28 (OT+gb28)"), ("l2bnmp_mocap_trpl2h5otb10", "TRPL2H5OTB10 (prev base)"),
+	("l2bnmp_mocap_trpl2h5otb28", "TRPL2H5OTB28 (OT+gb28)"), ("l2bnmp_mocap_trpl2h5otb10", "TRPL2H5OTB10 (OT+b10)"),
 	# 08/12 (Luiz): OTB10 ADOPTED (tracking base). CTRL-137 N384 = OTB10 + --grid-output-neurons 384; CTRL-138 B26 = OTB10 + --grid-bits 26.
 	("l2bnmp_mocap_trpl2h5otb10n384", "OTB10N384 (b10+384n)"), ("l2bnmp_mocap_trpl2h5otb10b26", "OTB10B26 (b10+gb26)"),
 	# 08/12 17:10 (Luiz): CTRL-142 N512 = OTB10 + 512 neurons; CTRL-143 N384B26 = OTB10 + 384 neurons + grid-bits 26 (C142Q).
@@ -188,7 +188,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10fsdf", "OTB10FSDF (FSN deepen)"), ("l2bnmp_mocap_trpl2h5otb10fs", "OTB10FS (FSN spill)"),
 	# 11/12 (Luiz): CTRL-145 2a OTB10TWT = OTB10 + --train-tw-tail-mix 0:1.7:0.3:2.5; 2b OTB10TWTM = 2a + --train-mass-jitter 0.38.
 	# 12/12 (CTRL-145 ruling): OTB10TWTM ADOPTED = THE base; TRPL2H5OTB10 = the previous base.
-	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (base)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"),
+	("l2bnmp_mocap_trpl2h5otb10twtm", "OTB10TWTM (prev base)"), ("l2bnmp_mocap_trpl2h5otb10twt", "OTB10TWT (2a, T/W tail)"),
 	# 13/12 (Luiz): CTRL-148 A1 / A2 (ABI 94) and CTRL-149 TWTMC in the standard tables.
 	("l2bnmp_mocap_trpl2h5otb10twtmd", "TWTMD (CTRL-148 A1 deadband)"), ("l2bnmp_mocap_trpl2h5otb10twtmi", "TWTMI (CTRL-148 A2 xy-I)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmc", "TWTMC (CTRL-149 A1 inner cuts)"),
@@ -202,20 +202,21 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10twtma", "TWTMA (CTRL-155 A1 abs T/p/q; not adopted)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmu", "TWTMU (CTRL-155 A3 unity gain; not adopted)"),
 	("l2bnmp_mocap_trpl2h5otb10twtml", "TWTML (CTRL-155 A2 delta label + sp)"),
-	("l2bnmp_mocap_trpl2h5otb10twtmm", "TWTMM (CTRL-157 mid twins)"),
-	("l2bnmp_mocap_trpl2h5otb10twtmv", "TWTMV (CTRL-156 majority)"),
+	# 16/12 (Luiz, CTRL-157 n=5): TWTMM = TWTM + --obs-mid-twins ADOPTED = THE base; CTRL-156 / 158 / 159 fly on it.
+	("l2bnmp_mocap_trpl2h5otb10twtmm", "TWTMM (base)"),
+	("l2bnmp_mocap_trpl2h5otb10twtmmv", "TWTMMV (CTRL-156 majority)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmw2p", "W2P (CTRL-158 pos mid twins)"),
-	("l2bnmp_mocap_trpl2h5otb10twtmp", "TWTMP (CTRL-158 pos mid twins)"),
-	# 14/12 (Luiz): CTRL-159 A1 TWTMG = TWTM + --select-hold gate (hold veto in stage-select).
-	("l2bnmp_mocap_trpl2h5otb10twtmg", "TWTMG (CTRL-159 hold gate)"),
-	("l2bnmp_mocap_trpl2h5otb10twtmf", "TWTMF (CTRL-159 A2 gate full pop)"))
+	("l2bnmp_mocap_trpl2h5otb10twtmmp", "TWTMMP (CTRL-158 pos mid twins)"),
+	# 14/12 (Luiz): CTRL-159 A1 TWTMMG = TWTMM + --select-hold gate (hold veto in stage-select).
+	("l2bnmp_mocap_trpl2h5otb10twtmmg", "TWTMMG (CTRL-159 hold gate)"),
+	("l2bnmp_mocap_trpl2h5otb10twtmmf", "TWTMMF (CTRL-159 A2 gate full pop)"))
 # CTRL-148 (Luiz 13/12 07:00): every classical track row is the pi re-score ('+ai-pi' cache) under its plain label;
 # a read without one shows the no-integral cache + NO_ALTI (see classical).
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "med3", "max3", "trk_fail", "err", "steady", "fails", "track_fail_pct")
-# Display order of the WNN arms; unknown arms sort last by name. 12/12 (CTRL-145 ruling): the base first, the previous
+# Display order of the WNN arms; unknown arms sort last by name. 12/12: the base first, the previous
 # base next, then the history (each lever after its parent).
-TRACK_ARM_ORDER = ("OTB10TWTM (base)", "TRPL2H5OTB10 (prev base)", "OTB10TWT (2a, T/W tail)",
+TRACK_ARM_ORDER = ("TWTMM (base)", "OTB10TWTM (prev base)", "TRPL2H5OTB10 (OT+b10)", "OTB10TWT (2a, T/W tail)",
 	"TWTMD (CTRL-148 A1 deadband)", "TWTMI (CTRL-148 A2 xy-I)", "TWTMC (CTRL-149 A1 inner cuts)",
 	"TWTMH (CTRL-151 A3 hold select)", "T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",

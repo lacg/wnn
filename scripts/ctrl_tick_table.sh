@@ -61,9 +61,11 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 # 08/12 11:45 (Luiz): OTB10 ADOPTED base; live CTRL-137 N384 / CTRL-138 B26 (C137Q); OTB28 + TRPL2H5 dropped.
 # 08/12 (Luiz): only live / adopted arms in the tick; discarded (OI, OF, B10, TRPL2, H5V, H5A, TRL2*) dropped.
 # 12/12 (CTRL-145 ruling, Luiz): OTB10TWTM (2b) ADOPTED = THE base; TRPL2H5OTB10 = the previous base (kept beside it).
+# 16/12 13:00 (Luiz): CTRL-157 TWTMM ADOPTED = THE base at n=5; OTB10TWTM = the previous base; TRPL2H5OTB10 out of the tick.
+#   CTRL-156 / 158 / 159 fly on TWTMM (TWTMMV / P / G / F instead of TWTMV / P / G / F); W2P stays on TWTMW2.
 CURRENT_ARMS=(
-	--arm 'OTB10TWTM (base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s{s}$'
-	--arm 'TRPL2H5OTB10 (prev base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10_full_s{s}$'
+	--arm 'TWTMM (base)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmm_full_s{s}$'
+	--arm 'OTB10TWTM (prev base)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtm_full_s{s}$'
 	--arm 'OTB10TWT (2a)=_a[89][0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twt_full_s{s}$'
 	# 13/12 07:00 (Luiz): the CTRL-148 arms (A1 / A2) and CTRL-149 TWTMC in the standard tables, ABI 94.
 	# 13/12 22:10 (Luiz): CTRL-148 TWTMD/TWTMI and CTRL-151 TWTMH NOT ADOPTED -> out of the tick.
@@ -75,12 +77,11 @@ CURRENT_ARMS=(
 	--arm 'TWTMA (CTRL-155 A1 abs T/p/q; not adopted)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtma_full_s{s}$'
 	--arm 'TWTMU (CTRL-155 A3 unity gain; not adopted)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmu_full_s{s}$'
 	--arm 'TWTML (CTRL-155 A2 delta label + sp)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtml_full_s{s}$'
-	--arm 'TWTMM (CTRL-157 mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmm_full_s{s}$'
-	--arm 'TWTMV (CTRL-156 majority)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmv_full_s{s}$'
+	--arm 'TWTMMV (CTRL-156 majority)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmv_full_s{s}$'
 	--arm 'W2P (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2p_full_s{s}$'
-	--arm 'TWTMP (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmp_full_s{s}$'
-	--arm 'TWTMG (CTRL-159 hold gate)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmg_full_s{s}$'
-	--arm 'TWTMF (CTRL-159 A2 gate full pop)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmf_full_s{s}$'
+	--arm 'TWTMMP (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmp_full_s{s}$'
+	--arm 'TWTMMG (CTRL-159 hold gate)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$'
+	--arm 'TWTMMF (CTRL-159 A2 gate full pop)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmf_full_s{s}$'
 )
 case " $* " in
 	*" --pos-sensor "*)
@@ -91,7 +92,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'OTB10TWTM (base),TRPL2H5OTB10 (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher; contender),TWTMS (CTRL-150 A2 twin share; not adopted),TWTMA (CTRL-155 A1 abs T/p/q; not adopted),TWTMU (CTRL-155 A3 unity gain; not adopted),TWTML (CTRL-155 A2 delta label + sp),TWTMM (CTRL-157 mid twins),TWTMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMP (CTRL-158 pos mid twins),TWTMG (CTRL-159 hold gate),TWTMF (CTRL-159 A2 gate full pop)'
+				--focus 'TWTMM (base),OTB10TWTM (prev base),OTB10TWT (2a),TWTMW2 (CTRL-152 stiff teacher; contender),TWTMS (CTRL-150 A2 twin share; not adopted),TWTMA (CTRL-155 A1 abs T/p/q; not adopted),TWTMU (CTRL-155 A3 unity gain; not adopted),TWTML (CTRL-155 A2 delta label + sp),TWTMMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMMP (CTRL-158 pos mid twins),TWTMMG (CTRL-159 hold gate),TWTMMF (CTRL-159 A2 gate full pop)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
@@ -100,7 +101,7 @@ skip && /^experiment:/ { skip = 0 }
 /^LITERATURE \(real flight/ { exit }
 skip { next }
 /^MPCOF untuned/ { next }
-/│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \(|TWTMD \(|TWTMI \(|TWTMH \(|TWTMC \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
+/│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5OTB10 \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \(|TWTMD \(|TWTMI \(|TWTMH \(|TWTMC \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
 /\+pole3|\+pi / { next }
 { print }'
 		# CTRL-146 (optional, never changes the tables above): TICK_TRACK_SHAPES=pentagram:0.5,pentagram:1,zigzag,poly,waypoints
