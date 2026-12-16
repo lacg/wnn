@@ -54,17 +54,19 @@ TICKS = (("--pos-sensor", "mocap"), ())
 POST_PROMOTION = {("--experiment", "all-in", "--wide")}
 
 
-BASE_LABEL_END = b'("l2bnmp_mocap_trpl2h5otb10twtmh", "TWTMH (CTRL-151 A3 hold select)"))\n'
+# The last line of each definition in the BASE script; the package's value is assigned right after it.
+BASE_ENDS = (("TRACK_ARM_LABEL", b'("l2bnmp_mocap_trpl2h5otb10twtmh", "TWTMH (CTRL-151 A3 hold select)"))\n'),
+	("TRACK_ARM_ORDER", b'"TWTMH (CTRL-151 A3 hold select)") + TRACK_ARM_ORDER\n'))
 
 
 def _with_head_labels(blob: bytes) -> bytes:
-	"""Arm short names are policy too (14/12/2026: TWTMW2 / TWTMS arrived after BASE): give the BASE script the package's
-	labels for the arms BASE does not know, right after its TRACK_ARM_LABEL, so only the table implementation is compared."""
-	from wnn.control_bench.tables.constants import TRACK_ARM_LABEL
-	assert blob.count(BASE_LABEL_END) == 1, "BASE TRACK_ARM_LABEL anchor moved"
-	known = {k for k, _ in TRACK_ARM_LABEL[:TRACK_ARM_LABEL.index(("l2bnmp_mocap_trpl2h5otb10twtmh", "TWTMH (CTRL-151 A3 hold select)")) + 1]}
-	extra = tuple(p for p in TRACK_ARM_LABEL if p[0] not in known)
-	return blob.replace(BASE_LABEL_END, BASE_LABEL_END + f"TRACK_ARM_LABEL = TRACK_ARM_LABEL + {extra!r}\n".encode())
+	"""Arm short names and their display order are policy too (a ruling renames the base: CTRL-157, 16/12/2026): give the
+	BASE script the package's TRACK_ARM_LABEL and TRACK_ARM_ORDER, so only the table implementation is compared."""
+	from wnn.control_bench.tables import constants
+	for name, end in BASE_ENDS:
+		assert blob.count(end) == 1, f"BASE {name} anchor moved"
+		blob = blob.replace(end, end + f"{name} = {getattr(constants, name)!r}\n".encode())
+	return blob
 
 
 def _old_tree(td: Path) -> Path:
