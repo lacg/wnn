@@ -625,5 +625,5 @@ fn parity_production_regime_cpu_vs_gpu()
 	// The host refuses what the kernel cannot hold.
 	assert!(crate::metal_controller::kernel_feature_dims_ok("t", 40, 4).is_ok());
 	assert!(crate::metal_controller::kernel_feature_dims_ok("t", 49, 1).is_err()); // ABI 101: MAX_FEATURES 48
-	assert!(crate::metal_controller::kernel_feature_dims_ok("t", 26, 7).is_err());
+	assert!(crate::metal_controller::kernel_feature_dims_ok("t", 26, 8).is_err()); // ABI 102: ring 192 (26 x 7 = 182 fits)
 }
