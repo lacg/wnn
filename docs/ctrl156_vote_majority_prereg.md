@@ -64,3 +64,12 @@ replays TWTMM s1 against the tree it flew from (c0ea9c0a0).
 
 "A T=3.5 loss decides against" is not a hard rule. A T=3.5 loss is weighed in the whole vector: its size, its consistency
 over the seeds, and what improves against it (CTRL-157 ruling). Luiz judges.
+
+## Amendment 2 — n=5 (Luiz 16/12/2026 ~20:23 EST; s1, s2 scored, s3 still training)
+
+Luiz: "to me, it is already ambiguous, let's go to n=5". Decided at n=2, before s3 was read, so the extension does not
+depend on s3. Read so far, paired vs TWTMM sN: hold err / steady / pos worse 2/2 (err 1.120 / 1.191 vs 1.040 / 0.945);
+T=5.5 err and steady better 2/2 (err 2.897 / 2.907 vs 3.443 / 3.326); T=3.5 mixed.
+
+TWTMMV s4, s5 fly `experiments/controller/ctrl156_n5.toml` on 'C156X' lines, right after C156Q and before C158Q. TWTMM s4, s5
+exist (C157X). Flags, ABI, lineage, scoring and decision rule unchanged; the ruling is on the whole vector at n=5.
