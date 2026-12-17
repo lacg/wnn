@@ -50,3 +50,9 @@ Decision rules confirmed by experiment-design 11/12/2026 (not provisional).
 ## What will not be claimed
 n=3 per arm, one cohort; a TEST number is only reported from test_summaries.threshold_metadata, never the k-fold search
 metric. CS100 passing is a size-equivalence statement on these three seeds, not an improvement claim.
+
+## RULING — CS100 NOT ADOPTED at n=3 (Luiz 17/12/2026 ~09:29 EST)
+
+Luiz agreed with the recommendation not to adopt. CS100 vs E, TEST, best_f1 val_cal, r20421 / r20422 / r20423: F1 99.62 / 99.51 / 99.48
+vs 99.70 / 99.70 / 99.71 %; FPR 0.07 / 0.31 / 0.35 vs 0.06 / 0.06 / 0.07 %; neurons 97 / 86 / 78 vs 478 / 438 / 396. The E hosts stay.
+VS15 (CIC-IoT) is not ruled on here. The queued CP100 flows are unchanged.
