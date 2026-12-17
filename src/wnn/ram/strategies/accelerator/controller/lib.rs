@@ -172,6 +172,8 @@ mod ctrl74_delta_leak_yaw_tests; // ABI 63 (CTRL-74): --delta-leak-yaw — refus
 #[cfg(test)]
 mod ctrl155_absolute_banks_tests; // ABI 101 (CTRL-155 A1): --ctbr-absolute-banks — refusals, per-bank absolute decode, CPU/GPU score + walk parity; MAX_TWINS 16
 #[cfg(test)]
+mod ctrl160_ring_tests; // ABI 102 (CTRL-160): 43-48 rows x window 4 fit the Metal ring, CPU/GPU parity
+#[cfg(test)]
 mod ctrl155_sp_prev_tests; // ABI 101 (CTRL-155 A2): --obs-ctbr-sp-prev — contract, live = accumulator/range, replay == live, label base, calibration, CPU/GPU score, Metal replay refusal + fallback
 #[cfg(test)]
 mod ctrl80_yaw_lead_tests; // ABI 64 (CTRL-80): --obs-yaw-lead — refusals, layout + definition, flag-off identity, replay == live, CPU/GPU score + split + walk parity
@@ -1125,7 +1127,10 @@ mod metal_controller;
 ///     fallback). Teacher-flown rollouts (calibration, recorder, expert_drives) lend the student the teacher's
 ///     CTBR label as its accumulator whenever a5 or dagger_label_delta is on under CTBR
 ///     (lend_ctbr_setpoint), so a5 and the delta-label base read the setpoint that flew.
-pub const ABI_VERSION: u32 = 101;
+/// ABI 102 (17/12/2026, CTRL-160; default = ABI 101 bit-identical): Metal MAX_RING_FLOATS / GPU_MAX_RING_FLOATS
+///   168 -> 192 (= 48 features x window 4; TWTMMP's 43 x 4 = 172 was refused at launch) and the two capacities
+///   exported as METAL_MAX_FEATURES / METAL_MAX_RING_FLOATS (the experiment dry run checks an arm against them).
+pub const ABI_VERSION: u32 = 102;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2132,6 +2137,10 @@ fn desirability_fitness_combine(
 fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 {
 	m.add("ABI_VERSION", ABI_VERSION)?;
+	#[cfg(target_os = "macos")]
+	m.add("METAL_MAX_FEATURES", crate::metal_controller::GPU_MAX_FEATURES)?; // ABI 102
+	#[cfg(target_os = "macos")]
+	m.add("METAL_MAX_RING_FLOATS", crate::metal_controller::GPU_MAX_RING_FLOATS)?; // ABI 102
 	m.add("TRACK_SINK", crate::ref_table::TRACK_SINK)?; // ABI 94: floats per episode of track_out (before any mission record)
 	m.add("TRACK_TRACE_ROW", crate::track_trace::TRACE_ROW)?; // ABI 79 (37 since ABI 82)
 	m.add("ATT_EST_PRECISION", ATT_EST_PRECISION)?;

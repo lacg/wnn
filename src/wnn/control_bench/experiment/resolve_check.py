@@ -17,7 +17,8 @@ import shlex
 SAVE_DESTS = ("save_stage_checkpoints", "save_winner")
 
 
-def resolved(toks: list) -> dict:
+def resolved_args(toks: list) -> tuple:
+	"""(args, EpisodeConfig) after phased_ga's own parser and resolvers."""
 	from wnn.control import phased_ga as p
 	from wnn.control.tracking import resolve_track_args
 	a = p.build_arg_parser().parse_args(toks)
@@ -26,6 +27,12 @@ def resolved(toks: list) -> dict:
 		ec = p.episode_config_from_args(a)
 		p._resolve_ctbr(a, ec)
 		p.resolve_block10_args(a)
+	return a, ec
+
+
+def resolved(toks: list) -> dict:
+	from wnn.control import phased_ga as p
+	a, ec = resolved_args(toks)
 	return dict(args={k: repr(v) for k, v in vars(a).items() if not k.startswith("_")},
 	            ctbr={k: repr(v) for k, v in a._ctbr.items()},
 	            ec={f.name: repr(getattr(ec, f.name)) for f in dc.fields(ec)},
@@ -55,6 +62,25 @@ def check_arm(parent_toks: list, arm_toks: list, arm) -> str:
 	extra_ctbr = changed(r0, r1, "ctbr") - set(arm.allow_ctbr)
 	bad = [f"{g}: {sorted(x)}" for g, x in (("args", extra_args), ("ec", extra_ec), ("ctbr", extra_ctbr)) if x]
 	return "; ".join(bad)
+
+
+def kernel_dims(toks: list) -> tuple:
+	"""(feature rows, input window) of the run's controller, from the grid's own spec builder."""
+	from wnn.control.controller_grid_search import grid_point_spec
+	a, ec = resolved_args(toks)
+	with contextlib.redirect_stdout(io.StringIO()):
+		spec = grid_point_spec(a, ec, a.grid_state_neurons[0], a.grid_bits[0], a.grid_bits[0],
+		                       (a.grid_output_neurons or [None])[0])
+	return spec.num_features(), spec.input_window_k
+
+
+def kernel_problem(features: int, window: int, accel) -> str:
+	"""'' when the Metal rollout kernel can hold the controller (CTRL-160: TWTMMP's 43 x 4 died at its first score)."""
+	max_f, max_ring = accel.METAL_MAX_FEATURES, accel.METAL_MAX_RING_FLOATS
+	if features <= max_f and features * window <= max_ring:
+		return ""
+	return (f"the Metal kernel cannot score {features} features x window {window} = {features * window} floats "
+	        f"(max {max_f} features, ring {max_ring})")
 
 
 def describe(toks: list) -> str:

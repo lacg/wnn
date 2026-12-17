@@ -202,6 +202,18 @@ def test_train_env_keeps_the_gpu_scorer():
 			os.environ.pop("WNN_CONTROLLER_GPU_EVAL", None)
 
 
+def test_kernel_problem():
+	"""CTRL-160: a controller the Metal kernel cannot hold is refused before launch (TWTMMP, 43 rows x window 4)."""
+	from types import SimpleNamespace
+	from wnn.control_bench.experiment.resolve_check import kernel_problem
+	a101 = SimpleNamespace(METAL_MAX_FEATURES=48, METAL_MAX_RING_FLOATS=168)
+	a102 = SimpleNamespace(METAL_MAX_FEATURES=48, METAL_MAX_RING_FLOATS=192)
+	assert kernel_problem(41, 4, a101) == ""
+	assert "172 floats" in kernel_problem(43, 4, a101)
+	assert kernel_problem(43, 4, a102) == "" and kernel_problem(48, 4, a102) == ""
+	assert kernel_problem(49, 1, a102) != ""
+
+
 def test_spec_path_is_absolute():
 	"""04/12: spawn_scoring runs `python -m ...experiment <spec.path> --score-run` with cwd=/tmp; a relative spec path
 	(the driver launched as `... experiments/controller/ctrl109.toml`) made every post-END scoring flow die on start."""

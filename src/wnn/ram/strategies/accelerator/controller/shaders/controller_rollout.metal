@@ -29,9 +29,10 @@ constant uint NUM_FEATURES = 9u;	// base raw sensors (gyro+accel+target)
 // The host refuses anything wider (kernel_feature_dims_ok).
 // ABI 101 (CTRL-157): 40 -> 48 — the tracking base carries 37 rows and the 4 mid twins take it to 41.
 constant uint MAX_FEATURES = 48u;
-// The K-window ring keeps its old footprint (8 × 21 floats) — the host refuses
-// window × num_features above it, so widening MAX_FEATURES costs no ring memory.
-constant uint MAX_RING_FLOATS = 168u;
+// The K-window ring: the host refuses window × num_features above it.
+// ABI 102 (CTRL-160): 168 (8 × 21) -> 192 = MAX_FEATURES × the production window 4, so every
+// layout MAX_FEATURES admits also fits the ring (43 rows × 4 = 172 did not).
+constant uint MAX_RING_FLOATS = 192u;
 
 // Compile-time maxima for thread-private arrays (host asserts runtime <= these).
 // MAX_STATE_NEURONS bumped 32→64 (09/07/2026): the NEURONS GA grows state_neurons to

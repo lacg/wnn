@@ -344,7 +344,9 @@ import os
 # ABI 100 (14/12/2026, CTRL-154 P1/P5): additive sample_imitation_records(controller, cfg, num_episodes, seed,
 # teacher_drives) — the trained student's per-decision features / thermo bits / label / raw decode / trainer target /
 # COMMAND (held setpoint) / majority (aliasing-floor) decode. Every existing path bit-identical to 99.
-EXPECTED_ABI = 101
+# ABI 102 (17/12/2026, CTRL-160; default = ABI 101 bit-identical): Metal ring 168 -> 192 floats (48 features x window 4);
+# the capacities exported as METAL_MAX_FEATURES / METAL_MAX_RING_FLOATS.
+EXPECTED_ABI = 102
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

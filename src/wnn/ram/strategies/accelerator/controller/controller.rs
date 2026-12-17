@@ -2654,6 +2654,14 @@ impl WnnController
 		self.ctbr.as_mut().expect("a CTBR controller").spec.absolute_banks = mask;
 	}
 
+	/// CTRL-160 tests: widen the K-window of a fresh student (no state layer reads it at sn = 0).
+	#[cfg(test)]
+	pub(crate) fn set_input_window_for_test(&mut self, window: usize)
+	{
+		assert!(self.state_neurons == 0 && self.input_history.is_empty(), "a fresh single-layer student");
+		self.input_window_k = window;
+	}
+
 	/// The cascade state, None on the motor path — the GPU scorer's and the
 	/// trainers' view.
 	pub(crate) fn ctbr_ref(&self) -> Option<&crate::ctbr::CtbrInner>

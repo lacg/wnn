@@ -116,8 +116,10 @@ class ExperimentDriver:
 			self.abort(f"{arm_id} s{s}: invariants broken: missing {missing}, forbidden {present}")
 
 	def resolve_problem(self, arm_id: str, s: int, toks: list) -> str:
+		from wnn.control._accel import require_accel   # lazy: the driver's pure parts load without a wheel
 		parent = AA.flown_argv(str(self.P.run_out(self.parent_tag(s))))
-		return RC.check_arm(parent, toks, self.arm_ops(arm_id, s))
+		why = RC.check_arm(parent, toks, self.arm_ops(arm_id, s))
+		return why or RC.kernel_problem(*RC.kernel_dims(toks), require_accel())
 
 	# --- scoring ----------------------------------------------------------------------------------------------------
 	def run_steps(self, k: str, pair: str, stages: tuple, threads: int, env: tuple = ()) -> list:

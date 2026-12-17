@@ -630,7 +630,8 @@ impl PartialEq for PidFwCfg
 /// controller overflowed the kernel's 21-slot sensor array silently.
 /// ABI 101 (CTRL-157): 40 -> 48 in lockstep with the shader (37 tracking-base rows + 4 mid twins = 41).
 pub(crate) const GPU_MAX_FEATURES: usize = 48;
-pub(crate) const GPU_MAX_RING_FLOATS: usize = 168;
+/// ABI 102 (CTRL-160): 168 -> 192 = MAX_FEATURES x the production window 4 (43 rows x 4 = 172 was refused).
+pub(crate) const GPU_MAX_RING_FLOATS: usize = 192;
 
 pub(crate) fn kernel_feature_dims_ok(site: &str, num_features: usize, window: usize) -> Result<(), String>
 {

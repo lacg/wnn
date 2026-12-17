@@ -69,3 +69,12 @@ replays TWTMM s1 against the tree it flew from (c0ea9c0a0).
 
 "A T=3.5 loss decides against" is not a hard rule. A T=3.5 loss is weighed in the whole vector: its size, its consistency
 over the seeds, and what improves against it (CTRL-157 ruling). Luiz judges.
+
+## Amendment 2 — TWTMMP re-flight on ABI 102 (17/12/2026, before any data on this arm)
+
+C158Q launched TWTMMP s1..s3 at 03:07 EST on 17/12 and all three ended rc=1 about 22 s after START, at the first grid score:
+43 rows x window 4 = 172 floats exceeds the Metal rollout ring (168), and the evaluator refuses a device switch mid-run. Nothing
+trained, nothing was scored, so nothing about the arm is known. CTRL-160 (controller ABI 102) raises the ring to 192 floats with
+every existing path bit-identical. The re-flight is `experiments/controller/ctrl158_twtmm_a102.toml` on 'C158R' lines: the same arm,
+flags, seeds, scoring, predictions and decision rule; the determinism gate replays TWTMM s1 (ABI 101) on ABI 102. C158W (W2P,
+39 rows) is not affected.
