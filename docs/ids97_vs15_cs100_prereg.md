@@ -56,3 +56,9 @@ metric. CS100 passing is a size-equivalence statement on these three seeds, not 
 Luiz agreed with the recommendation not to adopt. CS100 vs E, TEST, best_f1 val_cal, r20421 / r20422 / r20423: F1 99.62 / 99.51 / 99.48
 vs 99.70 / 99.70 / 99.71 %; FPR 0.07 / 0.31 / 0.35 vs 0.06 / 0.06 / 0.07 %; neurons 97 / 86 / 78 vs 478 / 438 / 396. The E hosts stay.
 VS15 (CIC-IoT) is not ruled on here. The queued CP100 flows are unchanged.
+
+## VS15 — ruling DEFERRED (Luiz 17/12/2026)
+
+Luiz: not ready to commit; wait for the other CIC-IoT arms (P / P48 / Pshuf), then decide, possibly with VS15 at n=5. Read at n=3 vs E,
+r20421 / r20422 / r20423, TEST, best_f1 val_cal: F1 92.39 / 92.61 / 92.07 vs 91.37 / 91.11 / 90.53 %; FPR 11.28 / 8.69 / 11.91 vs
+9.46 / 9.21 / 9.34 %. The frozen rule (1 of 3 seeds passes) reads NOT ADOPTED, so an n=5 extension would be Luiz's override of it.
