@@ -41,6 +41,8 @@ MODES = ("margin_val_cal", "margin_fixed0")
 # IDS-95 grafts (posted by logs/ids/ids95_grafts/graft_waiter_v3/v4 after each dataset's 3rd host): GWx + RA per seed.
 GRAFT_ARMS = ("GWx", "RA")
 GRAFT_EXP = "Focused Graft (K-fold search)"
+# Luiz 17/12: the same flow's after-grid best_f1 TEST cell under each GA row (the GA can end below its own grid: 7771).
+GRID_EXP = "Grid Search (neurons x bits)"
 EXTRA = {"ciciot": (("E500 r20421 (IDS-96)", "IDS96-E500-ciciot-%-r20421"),)}
 # IDS-97 (11/12, prereg docs/ids97_vs15_cs100_prereg.md): same-seed one-key clones of each E host, paired vs that host.
 # VS15 = ids_vote_share 0.02 -> 0.15 (ciciot); CS100 = max_neurons 250 -> 50 (cicids).
@@ -92,6 +94,15 @@ def host_cells(db, pattern: str, experiment: str = "GA Neurons") -> tuple:
 	return f"{fid} done", {m: (d[m]["f1"] * 100, d[m]["fpr"] * 100) for m in MODES if m in d}, size, length
 
 
+def row_text(label: str, cells: dict, size: tuple | None, length: tuple | None) -> str:
+	vc, f0 = cells.get("margin_val_cal"), cells.get("margin_fixed0")
+	a = (f"{vc[0]:>13.2f} {vc[1]:>14.2f}" if vc else f"{'':>13} {'':>14}")
+	b = (f"{f0[0]:>12.2f} {f0[1]:>13.2f}" if f0 else f"{'':>12} {'':>13}")
+	c = f"{size[0]:>7} {size[1] / 1e6:>8.2f}" if size else f"{'':>7} {'':>8}"
+	h = f"{length[0]:>6} {length[1]:>5}" if length else ""
+	return f"{label:40} {a} │ {b} │ {c} │ {h}".rstrip()
+
+
 def render(db) -> str:
 	out = []
 	for ds, title in DATASETS:
@@ -108,12 +119,11 @@ def render(db) -> str:
 		hosts += [(label, pat, "GA Neurons") for label, pat in EXTRA.get(ds, ())]
 		for label, pattern, exp in hosts:
 			state, cells, size, length = host_cells(db, pattern, exp)
-			vc, f0 = cells.get("margin_val_cal"), cells.get("margin_fixed0")
-			a = (f"{vc[0]:>13.2f} {vc[1]:>14.2f}" if vc else f"{'':>13} {'':>14}")
-			b = (f"{f0[0]:>12.2f} {f0[1]:>13.2f}" if f0 else f"{'':>12} {'':>13}")
-			c = f"{size[0]:>7} {size[1] / 1e6:>8.2f}" if size else f"{'':>7} {'':>8}"
-			h = f"{length[0]:>6} {length[1]:>5}" if length else ""
-			out.append(f"{label + ' (' + state + ')':40} {a} │ {b} │ {c} │ {h}".rstrip())
+			out.append(row_text(f"{label} ({state})", cells, size, length))
+			if exp == "GA Neurons":
+				_, grid, grid_size, _ = host_cells(db, pattern, GRID_EXP)
+				if grid:
+					out.append(row_text("    after grid, same flow", grid, grid_size, None))
 		out.append("")
 	return "\n".join(out).rstrip()
 
