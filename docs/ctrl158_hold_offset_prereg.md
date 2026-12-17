@@ -78,3 +78,10 @@ trained, nothing was scored, so nothing about the arm is known. CTRL-160 (contro
 every existing path bit-identical. The re-flight is `experiments/controller/ctrl158_twtmm_a102.toml` on 'C158R' lines: the same arm,
 flags, seeds, scoring, predictions and decision rule; the determinism gate replays TWTMM s1 (ABI 101) on ABI 102. C158W (W2P,
 39 rows) is not affected.
+
+## RULING — W2P NOT ADOPTED at n=3 (Luiz 17/12/2026)
+
+W2P (parent TWTMW2) vs TWTMW2, s1 / s2 / s3: hold err 1.746 / 2.091 / 1.551 vs 2.097 / 1.570 / 1.274 deg; steady 1.137 / 1.777 / 1.046 vs
+1.781 / 1.087 / 0.714 deg; pos 0.111 / 0.091 / 0.133 vs 0.096 / 0.126 / 0.121 m; fails 3 / 5 / 0 vs 1 / 1 / 0; T=3.5 succ 97.9 / 99.1 / 99.9
+vs 98.9 / 99.5 / 99.8 %, RMSExyz 0.227 / 0.185 / 0.190 vs 0.184 / 0.174 / 0.195 m. Worse on 2 of 3 seeds in every column except fails
+(worse 2, tied 1). TWTMMP (parent TWTMM, C158R) is a separate arm and is judged on its own read.
