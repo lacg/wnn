@@ -206,3 +206,10 @@ replays TWTMM s1 against the tree it flew from (c0ea9c0a0).
 
 "A T=3.5 loss decides against" is not a hard rule. A T=3.5 loss is weighed in the whole vector: its size, its consistency
 over the seeds, and what improves against it (CTRL-157 ruling). Luiz judges.
+
+## Amendment 4 — after CTRL-158 TWTMMP, on ABI 102 (Luiz 17/12/2026 ~09:29 EST; before any run of this story)
+
+Luiz: TWTMMP flies before C159Q, as he first ordered. TWTMMP needs the CTRL-160 Metal-ring fix (controller ABI 102) on main, so this
+story flies behind it from `experiments/controller/ctrl159_twtmm_a102.toml`, still on 'C159Q' lines. The ABI 101 launcher was stopped
+while still waiting; nothing had launched. Arms, flag deltas, seeds, scoring, predictions and decision rule are unchanged. Lineage: the
+determinism gate replays TWTMM s1 on ABI 102 against the tree it flew from (c0ea9c0a0, ABI 101).

@@ -73,3 +73,9 @@ T=5.5 err and steady better 2/2 (err 2.897 / 2.907 vs 3.443 / 3.326); T=3.5 mixe
 
 TWTMMV s4, s5 fly `experiments/controller/ctrl156_n5.toml` on 'C156X' lines, right after C156Q and before C158Q. TWTMM s4, s5
 exist (C157X). Flags, ABI, lineage, scoring and decision rule unchanged; the ruling is on the whole vector at n=5.
+
+## RULING — NOT ADOPTED at n=5 (Luiz 17/12/2026 ~09:29 EST)
+
+Luiz: "their pos are pretty good, but I agree" (with the recommendation not to adopt). Paired vs TWTMM sN, seeds better: hold err 2/5,
+steady 2/5, pos 2/5; T=5.5 err 4/5, steady 4/5, RMSExyz 3/5; T=3.5 succ 1/5, RMSExyz 3/5, err 2/5. Means TWTMMV vs TWTMM: hold err
+1.050 vs 1.094 deg, steady 0.754 vs 0.864 deg, pos 0.174 vs 0.164 m; T=3.5 RMSExyz 0.332 vs 0.345 m. TWTMM stays the base.

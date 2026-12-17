@@ -74,7 +74,7 @@ CURRENT_ARMS=(
 	--arm 'TWTMW2 (CTRL-152 stiff teacher; contender)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s{s}$'
 	# 14/12 14:10 (Luiz): CTRL-150 A2 TWTMS (twin share, C150Q) flying; CTRL-152 n=5 (C152X) after it.
 	# 15/12 (Luiz 14/12 19:30 "let's try all of these"): CTRL-155..158 hold levers, ABI 101, C155Q -> C157Q -> C156Q -> C158Q.
-	--arm 'TWTMMV (CTRL-156 majority)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmv_full_s{s}$'
+	# 17/12 09:29 (Luiz): CTRL-156 TWTMMV NOT ADOPTED at n=5 -> out of the tick.
 	--arm 'W2P (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2p_full_s{s}$'
 	--arm 'TWTMMP (CTRL-158 pos mid twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmp_full_s{s}$'
 	--arm 'TWTMMG (CTRL-159 hold gate)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$'
@@ -89,7 +89,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TWTMM (base),TWTMW2 (CTRL-152 stiff teacher; contender),TWTMMV (CTRL-156 majority),W2P (CTRL-158 pos mid twins),TWTMMP (CTRL-158 pos mid twins),TWTMMG (CTRL-159 hold gate),TWTMMF (CTRL-159 A2 gate full pop)'
+				--focus 'TWTMM (base),TWTMW2 (CTRL-152 stiff teacher; contender),W2P (CTRL-158 pos mid twins),TWTMMP (CTRL-158 pos mid twins),TWTMMG (CTRL-159 hold gate),TWTMMF (CTRL-159 A2 gate full pop)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
@@ -99,7 +99,7 @@ skip && /^experiment:/ { skip = 0 }
 skip { next }
 /^MPCOF untuned/ { next }
 /^(W2P|TWTMM[A-Z]) \(.*\) +0 +–/ { next }   # queued, not flying yet
-/│ (OTB10TWTM \(|OTB10TWT \(|TWTMS \(|TWTMA \(|TWTMU \(|TWTML \()/ { next }   # 16/12 (Luiz): only contending arms
+/│ (OTB10TWTM \(|OTB10TWT \(|TWTMS \(|TWTMA \(|TWTMU \(|TWTML \(|TWTMMV \()/ { next }   # 16/12 (Luiz): only contending arms
 /│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5OTB10 \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \(|TWTMD \(|TWTMI \(|TWTMH \(|TWTMC \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
 /\+pole3|\+pi / { next }
 { print }'
