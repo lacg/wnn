@@ -85,3 +85,16 @@ W2P (parent TWTMW2) vs TWTMW2, s1 / s2 / s3: hold err 1.746 / 2.091 / 1.551 vs 2
 1.781 / 1.087 / 0.714 deg; pos 0.111 / 0.091 / 0.133 vs 0.096 / 0.126 / 0.121 m; fails 3 / 5 / 0 vs 1 / 1 / 0; T=3.5 succ 97.9 / 99.1 / 99.9
 vs 98.9 / 99.5 / 99.8 %, RMSExyz 0.227 / 0.185 / 0.190 vs 0.184 / 0.174 / 0.195 m. Worse on 2 of 3 seeds in every column except fails
 (worse 2, tied 1). TWTMMP (parent TWTMM, C158R) is a separate arm and is judged on its own read.
+
+## RULING — TWTMMP NOT ADOPTED at n=3 (Luiz 17/12/2026)
+
+TWTMMP (parent TWTMM, C158R, ABI 102) vs TWTMM, s1 / s2 / s3, 35 CF2.1 TEST units:
+
+- Hold: pos, the lever's target, 0.171 / 0.149 / 0.236 vs 0.142 / 0.146 / 0.182 m (worse 3/3); err 0.970 / 1.578 / 1.280 vs
+  1.040 / 0.945 / 1.252 deg (worse 2/3); steady 0.749 / 1.473 / 1.090 vs 0.823 / 0.663 / 1.087 deg (worse 2/3, s3 by 0.003);
+  fails 0 / 2 / 0 vs 0 / 0 / 0.
+- Track RMSExy: T=15 0.159 / 0.159 / 0.161 vs 0.133 / 0.156 / 0.139 m (worse 3/3); T=5.5 0.238 / 0.282 / 0.207 vs
+  0.250 / 0.307 / 0.230 m (better 3/3); T=3.5 0.312 / 0.298 / 0.270 vs 0.337 / 0.315 / 0.349 m (better 3/3).
+- Track succ: T=15 100.0 / 100.0 / 99.5 vs 100.0 / 100.0 / 100.0 %; T=3.5 99.7 / 98.8 / 99.5 vs 99.9 / 99.9 / 96.3 % (worse 2/3).
+
+The finer e_x / e_y twins did not remove the standing hold offset. CTRL-158 is closed: neither W2P nor TWTMMP is adopted.
