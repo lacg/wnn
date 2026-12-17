@@ -5,7 +5,7 @@ Columns: ctrl = IDS-56 ms01-encon (production unswt, 7492/7496/7500) | D | BC | 
 A/Bs | Eon = Plane IDS-73 cut E, dedupe on (7600-7602, re-queued by Luiz) | Eoff = IDS-73 cut E, dedupe off (IDS73b).
 Cell = GA ga_neurons, best_f1, test_point final, margin_val_cal, TEST.
 Classical rows = untuned RF/XGB, VAL-calibrated threshold, mean±SD over seeds r20419-23 on temporal_3way TEST,
-from docs/baselines/unsw_3way/bl_temporal_3way_{thermo16,raw}.yaml.
+from docs/baselines/unsw_3way/bl_temporal_3way_{thermo16,thermo16_cutE_dedupe,raw}.yaml (16b cut E = the same input as Eon).
 """
 import sqlite3
 import statistics
@@ -90,11 +90,11 @@ def flow_for(db, arm: str, seed: int):
 
 def classical_rows() -> list[tuple]:
 	rows = []
-	for enc, label in (("thermo16", "16b"), ("raw", "raw top-20")):
+	for enc, label in (("thermo16", "16b"), ("thermo16_cutE_dedupe", "16b cut E"), ("raw", "raw top-20")):
 		recs = list(ry.load_records(BASELINES / f"bl_temporal_3way_{enc}.yaml"))
 		for model in ("xgb", "rf"):
 			rs = [r for r in recs if r["model"] == model]
-			ms = lambda k: "%.2f±%.2f" % (statistics.mean(r[k] for r in rs), statistics.pstdev(r[k] for r in rs))  # noqa: E731
+			ms = lambda k: "%.2f±%.2f" % (statistics.mean(r[k] for r in rs), statistics.stdev(r[k] for r in rs))  # noqa: E731
 			nodes = statistics.mean(r["nodes"] for r in rs)
 			size = "%.0fK nodes" % (nodes / 1e3) if nodes < 1e6 else "%.2fM nodes" % (nodes / 1e6)
 			rows.append((f"{model.upper()} {label}", ms("test_f1"), ms("test_fpr").replace("±", "±"), ms("test_acc"), size, "—", "—"))
@@ -160,7 +160,7 @@ def arm_row(arm: str, cells: list[dict], ctrl: list[dict], plane: dict = None, c
 
 
 def classical_arm_rows() -> list[tuple]:
-	return [(name, "IDS-10", f1, "", fpr, "", acc, "", size, "") for name, f1, fpr, acc, size, _b, _h in classical_rows()]
+	return [(name, "IDS-9", f1, "", fpr, "", acc, "", size, "") for name, f1, fpr, acc, size, _b, _h in classical_rows()]
 
 
 def box(rows: list[tuple], split_after: int, cols: tuple = COLS) -> str:

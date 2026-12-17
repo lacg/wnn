@@ -1,0 +1,170 @@
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: rf
+seed: 20419
+thr: 0.47000000000000003
+test_f1: 95.61589649845206
+test_fpr: 0.35960364853336835
+test_acc: 99.35364144774216
+test_cm: [151842, 548, 476, 5560]
+val_f1: 96.06379647082096
+val_fpr: 0.33860267338622363
+fit_s: 33.0
+size_bytes: 156961093
+nodes: 1961588
+n_features: 1104
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: xgb
+seed: 20419
+thr: 0.43
+test_f1: 95.63894207666888
+test_fpr: 0.4344117068049084
+test_acc: 99.34606693345789
+test_cm: [151728, 662, 374, 5662]
+val_f1: 95.75403052609855
+val_fpr: 0.4547512648384747
+fit_s: 37.5
+size_bytes: 237769
+nodes: 4930
+n_features: 1104
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: rf
+seed: 20420
+thr: 0.52
+test_f1: 95.56182997172722
+test_fpr: 0.30907539864820527
+test_acc: 99.35364144774216
+test_cm: [151919, 471, 553, 5483]
+val_f1: 96.04618885177243
+val_fpr: 0.281512687757151
+fit_s: 49.8
+size_bytes: 157432453
+nodes: 1967480
+n_features: 1104
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: xgb
+seed: 20420
+thr: 0.43
+test_f1: 95.63894207666888
+test_fpr: 0.4344117068049084
+test_acc: 99.34606693345789
+test_cm: [151728, 662, 374, 5662]
+val_f1: 95.75403052609855
+val_fpr: 0.4547512648384747
+fit_s: 21.2
+size_bytes: 237769
+nodes: 4930
+n_features: 1104
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: rf
+seed: 20421
+thr: 0.51
+test_f1: 95.57953591610936
+test_fpr: 0.32548067458494656
+test_acc: 99.35364144774216
+test_cm: [151894, 496, 528, 5508]
+val_f1: 96.09204282837473
+val_fpr: 0.29069958199631213
+fit_s: 31.3
+size_bytes: 157721093
+nodes: 1971088
+n_features: 1104
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: xgb
+seed: 20421
+thr: 0.43
+test_f1: 95.63894207666888
+test_fpr: 0.4344117068049084
+test_acc: 99.34606693345789
+test_cm: [151728, 662, 374, 5662]
+val_f1: 95.75403052609855
+val_fpr: 0.4547512648384747
+fit_s: 21.0
+size_bytes: 237769
+nodes: 4930
+n_features: 1104
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: rf
+seed: 20422
+thr: 0.52
+test_f1: 95.54663421934899
+test_fpr: 0.3123564538355535
+test_acc: 99.3511166096474
+test_cm: [151914, 476, 552, 5484]
+val_f1: 96.07252813625223
+val_fpr: 0.2847937214139943
+fit_s: 30.6
+size_bytes: 157110373
+nodes: 1963454
+n_features: 1104
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: xgb
+seed: 20422
+thr: 0.43
+test_f1: 95.63894207666888
+test_fpr: 0.4344117068049084
+test_acc: 99.34606693345789
+test_cm: [151728, 662, 374, 5662]
+val_f1: 95.75403052609855
+val_fpr: 0.4547512648384747
+fit_s: 21.1
+size_bytes: 237769
+nodes: 4930
+n_features: 1104
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: rf
+seed: 20423
+thr: 0.49
+test_f1: 95.64078480522755
+test_fpr: 0.3392611063718092
+test_acc: 99.35995354297906
+test_cm: [151873, 517, 497, 5539]
+val_f1: 96.14864721057266
+val_fpr: 0.31169819740010896
+fit_s: 32.1
+size_bytes: 157568933
+nodes: 1969186
+n_features: 1104
+---
+dataset: unsw
+split: random_3way
+enc: thermo64_info_gain_mc_legacy
+model: xgb
+seed: 20423
+thr: 0.43
+test_f1: 95.63894207666888
+test_fpr: 0.4344117068049084
+test_acc: 99.34606693345789
+test_cm: [151728, 662, 374, 5662]
+val_f1: 95.75403052609855
+val_fpr: 0.4547512648384747
+fit_s: 23.8
+size_bytes: 237769
+nodes: 4930
+n_features: 1104

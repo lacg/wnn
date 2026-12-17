@@ -1,0 +1,170 @@
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: rf
+seed: 20419
+thr: 0.9
+test_f1: 91.55607735772548
+test_fpr: 5.875675675675676
+test_acc: 91.59743477627168
+test_cm: [17413, 1087, 2372, 20294]
+val_f1: 91.4361974593257
+val_fpr: 6.032432432432432
+fit_s: 2.8
+size_bytes: 125846853
+nodes: 1572660
+n_features: 287
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: xgb
+seed: 20419
+thr: 0.88
+test_f1: 92.51344906776133
+test_fpr: 2.6864864864864866
+test_acc: 92.53267259388817
+test_cm: [18003, 497, 2577, 20089]
+val_f1: 92.37806340822212
+val_fpr: 3.037837837837838
+fit_s: 4.6
+size_bytes: 218970
+nodes: 4380
+n_features: 287
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: rf
+seed: 20420
+thr: 0.88
+test_f1: 91.68475077491863
+test_fpr: 6.454054054054054
+test_acc: 91.733469367925
+test_cm: [17306, 1194, 2209, 20457]
+val_f1: 91.4737122935782
+val_fpr: 6.762162162162162
+fit_s: 2.8
+size_bytes: 126138693
+nodes: 1576308
+n_features: 287
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: xgb
+seed: 20420
+thr: 0.88
+test_f1: 92.51344906776133
+test_fpr: 2.6864864864864866
+test_acc: 92.53267259388817
+test_cm: [18003, 497, 2577, 20089]
+val_f1: 92.37806340822212
+val_fpr: 3.037837837837838
+fit_s: 4.6
+size_bytes: 218970
+nodes: 4380
+n_features: 287
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: rf
+seed: 20421
+thr: 0.88
+test_f1: 91.76071495079623
+test_fpr: 6.351351351351352
+test_acc: 91.80877423116164
+test_cm: [17325, 1175, 2197, 20469]
+val_f1: 91.4958024046955
+val_fpr: 6.729729729729731
+fit_s: 2.8
+size_bytes: 126172933
+nodes: 1576736
+n_features: 287
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: xgb
+seed: 20421
+thr: 0.88
+test_f1: 92.51344906776133
+test_fpr: 2.6864864864864866
+test_acc: 92.53267259388817
+test_cm: [18003, 497, 2577, 20089]
+val_f1: 92.37806340822212
+val_fpr: 3.037837837837838
+fit_s: 4.7
+size_bytes: 218970
+nodes: 4380
+n_features: 287
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: rf
+seed: 20422
+thr: 0.89
+test_f1: 91.73567471445791
+test_fpr: 6.0
+test_acc: 91.77962396152164
+test_cm: [17390, 1110, 2274, 20392]
+val_f1: 91.500922539193
+val_fpr: 6.286486486486487
+fit_s: 2.8
+size_bytes: 125804133
+nodes: 1572126
+n_features: 287
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: xgb
+seed: 20422
+thr: 0.88
+test_f1: 92.51344906776133
+test_fpr: 2.6864864864864866
+test_acc: 92.53267259388817
+test_cm: [18003, 497, 2577, 20089]
+val_f1: 92.37806340822212
+val_fpr: 3.037837837837838
+fit_s: 4.7
+size_bytes: 218970
+nodes: 4380
+n_features: 287
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: rf
+seed: 20423
+thr: 0.9
+test_f1: 91.77134678127015
+test_fpr: 5.594594594594595
+test_acc: 91.8112034202983
+test_cm: [17465, 1035, 2336, 20330]
+val_f1: 91.49002091287383
+val_fpr: 5.962162162162162
+fit_s: 2.9
+size_bytes: 126020453
+nodes: 1574830
+n_features: 287
+---
+dataset: unsw
+split: temporal_3way
+enc: thermo16_info_gain_mc_legacy_dd
+model: xgb
+seed: 20423
+thr: 0.88
+test_f1: 92.51344906776133
+test_fpr: 2.6864864864864866
+test_acc: 92.53267259388817
+test_cm: [18003, 497, 2577, 20089]
+val_f1: 92.37806340822212
+val_fpr: 3.037837837837838
+fit_s: 4.6
+size_bytes: 218970
+nodes: 4380
+n_features: 287

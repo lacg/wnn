@@ -3,7 +3,7 @@
 
 Cell = the flow's LAST GA phase (ga_neurons, or ga_connections for IDS-78), best_f1, test_point final, margin_val_cal, TEST (test_summaries.threshold_metadata).
 Classical rows on top = Luiz's target rows (same random_3way TEST): untuned RF/XGB defaults, VAL-calibrated threshold,
-mean±SD over 5 seeds r20419-23, from docs/baselines/unsw_3way/bl_random_3way_{thermo64,raw}.yaml. Classical source story = Plane IDS-10 (rs=42 single fit + this 5-seed update, 18/11).
+mean±SD over 5 seeds r20419-23, from docs/baselines/unsw_3way/bl_random_3way_{thermo64,thermo64_cutE,raw}.yaml. Classical source story = Plane IDS-10 (rs=42 single fit + this 5-seed update, 18/11).
 """
 import sqlite3
 import sys
@@ -40,6 +40,9 @@ ARM_NAME = {"80": "IDS62-unswr-%-fixb80-encoff-r{seed}", "96": "IDS63-unswr-%-fi
 CLASSICAL = (
 	("XGB 64b", "95.53±0.00", "0.417±0.000", "99.33±0.00", "6K nodes"),
 	("RF 64b", "95.32±0.07", "0.380±0.064", "99.31±0.00", "1.78M nodes"),
+	# 17/12 (Luiz): same 64b input as E / G / GW (cut E, legacy top-20), bl_random_3way_thermo64_cutE.yaml = the like-for-like rows.
+	("XGB 64b cut E", "95.64±0.00", "0.434±0.000", "99.35±0.00", "5K nodes"),
+	("RF 64b cut E", "95.59±0.04", "0.329±0.021", "99.35±0.00", "1.97M nodes"),
 	("XGB raw top-20", "95.60±0.00", "0.427±0.000", "99.34±0.00", "6K nodes"),
 	("RF raw top-20", "95.81±0.07", "0.288±0.027", "99.39±0.01", "1.16M nodes"),
 )
