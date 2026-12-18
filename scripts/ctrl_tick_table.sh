@@ -71,13 +71,13 @@ CURRENT_ARMS=(
 	# 13/12 07:00 (Luiz): the CTRL-148 arms (A1 / A2) and CTRL-149 TWTMC in the standard tables, ABI 94.
 	# 13/12 22:10 (Luiz): CTRL-148 TWTMD/TWTMI and CTRL-151 TWTMH NOT ADOPTED -> out of the tick.
 	# 14/12 07:10 (Luiz): CTRL-149 TWTMC NOT ADOPTED at n=5 -> out of the tick.
-	--arm 'TWTMW2 (CTRL-152 stiff teacher; prev contender)=_a9[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmw2_full_s{s}$'
 	# 14/12 14:10 (Luiz): CTRL-150 A2 TWTMS (twin share, C150Q) flying; CTRL-152 n=5 (C152X) after it.
 	# 15/12 (Luiz 14/12 19:30 "let's try all of these"): CTRL-155..158 hold levers, ABI 101, C155Q -> C157Q -> C156Q -> C158Q.
 	# 17/12 09:29 (Luiz): CTRL-156 TWTMMV NOT ADOPTED at n=5 -> out of the tick.
 	# 17/12 (Luiz): CTRL-158 W2P NOT ADOPTED at n=3 -> out of the tick. Same day: TWTMMP (same lever on TWTMM) NOT ADOPTED at n=3 -> out too.
 	# 17/12 (Luiz): CTRL-161 TWTMMW2 (stiff teacher on TWTMM), C161Q after C158R, before C159Q.
 	# 18/12 07:00 (Luiz): TWTMMW2 replaces TWTMW2 as the contender; base ruling deferred to n=5 (C161X s4/s5 after C159Q).
+	# 18/12 07:30 (Luiz: "as it is a contender, please remove the old one from the table"): TWTMW2 out of the tick (hold + track).
 	--arm 'TWTMMW2 (CTRL-161 W2 + mid twins; contender)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$'
 	--arm 'TWTMMG (CTRL-159 hold gate)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$'
 	--arm 'TWTMMF (CTRL-159 A2 gate full pop)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmf_full_s{s}$'
@@ -91,7 +91,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TWTMM (base),TWTMW2 (CTRL-152 stiff teacher; prev contender),TWTMMW2 (CTRL-161 W2 + mid twins; contender),TWTMMG (CTRL-159 hold gate),TWTMMF (CTRL-159 A2 gate full pop)'
+				--focus 'TWTMM (base),TWTMMW2 (CTRL-161 W2 + mid twins; contender),TWTMMG (CTRL-159 hold gate),TWTMMF (CTRL-159 A2 gate full pop)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
@@ -101,7 +101,7 @@ skip && /^experiment:/ { skip = 0 }
 skip { next }
 /^MPCOF untuned/ { next }
 /^(W2P|TWTMM[A-Z]2?) \(.*\) +0 +–/ { next }   # queued, not flying yet
-/│ (OTB10TWTM \(|OTB10TWT \(|TWTMS \(|TWTMA \(|TWTMU \(|TWTML \(|TWTMMV \(|W2P \(|TWTMMP \()/ { next }   # 16/12 (Luiz): only contending arms
+/│ (OTB10TWTM \(|OTB10TWT \(|TWTMS \(|TWTMA \(|TWTMU \(|TWTML \(|TWTMMV \(|W2P \(|TWTMMP \(|TWTMW2 \()/ { next }   # 16/12 (Luiz): only contending arms; 18/12: TWTMW2 (prev contender) out
 /│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5OTB10 \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \(|TWTMD \(|TWTMI \(|TWTMH \(|TWTMC \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
 /\+pole3|\+pi / { next }
 { print }'
