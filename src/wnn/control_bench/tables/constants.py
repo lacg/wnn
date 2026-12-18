@@ -195,7 +195,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	# 13/12 (Luiz): CTRL-151 A3 TWTMH (hold wobble in stage-select, ABI 98) under its short name.
 	("l2bnmp_mocap_trpl2h5otb10twtmh", "TWTMH (CTRL-151 A3 hold select)"),
 	# 14/12 (Luiz): CTRL-152 TWTMW2 = TWTM + --teacher-pos-omega 2 --train-err-ref teacher (stiffer teacher, ABI 99).
-	("l2bnmp_mocap_trpl2h5otb10twtmw2", "TWTMW2 (CTRL-152 stiff teacher; contender)"),
+	("l2bnmp_mocap_trpl2h5otb10twtmw2", "TWTMW2 (CTRL-152 stiff teacher; prev contender)"),
 	# 14/12 (Luiz): CTRL-150 A2 TWTMS = TWTM + --rf-twin-share R=0.5,P=0.5 (twin share, ABI 99); 14/12 21:05 PROVISIONALLY ADOPTED, n=5 (C150X s4/s5).
 	("l2bnmp_mocap_trpl2h5otb10twtms", "TWTMS (CTRL-150 A2 twin share; not adopted)"),
 	# 14/12 (Luiz "let's try all of these"): CTRL-155..158 hold levers, ABI 101.
@@ -211,7 +211,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10twtmmg", "TWTMMG (CTRL-159 hold gate)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmmf", "TWTMMF (CTRL-159 A2 gate full pop)"),
 	# 17/12 (Luiz): CTRL-161 TWTMMW2 = TWTMM + --teacher-pos-omega 2 --train-err-ref teacher (stiff teacher on the mid twins).
-	("l2bnmp_mocap_trpl2h5otb10twtmmw2", "TWTMMW2 (CTRL-161 stiff teacher + mid twins)"))
+	("l2bnmp_mocap_trpl2h5otb10twtmmw2", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)"))
 # CTRL-148 (Luiz 13/12 07:00): every classical track row is the pi re-score ('+ai-pi' cache) under its plain label;
 # a read without one shows the no-integral cache + NO_ALTI (see classical).
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
