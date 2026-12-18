@@ -349,6 +349,9 @@ mod ce_path_tests;
 // ids_calib_sample: search-time threshold calibration subsample (02/11/2026).
 #[cfg(all(test, target_os = "macos"))]
 mod calib_sample_tests;
+// IDS-98 fix 2: ids_search_threshold (train_calib = ABI-36 bit-identical | heldout_f1opt) (ABI 37).
+#[cfg(all(test, target_os = "macos"))]
+mod ids98_search_threshold_tests;
 // IDS-81 swap pin: live IDS configs bit-identical across the swap (#[ignore]d).
 #[cfg(all(test, target_os = "macos"))]
 mod ids81_live_pin_tests;
