@@ -63,6 +63,8 @@ pub use neuron_outputs::NeuronOutputs;
 pub(crate) use neuron_outputs::NeuronSite;
 mod calib_sample;
 pub use calib_sample::CalibSet;
+mod search_threshold;
+pub use search_threshold::SearchThreshold;
 mod eval_hybrid;
 pub use eval_hybrid::*;
 mod adaptive_eval;

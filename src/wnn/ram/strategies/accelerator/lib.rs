@@ -602,7 +602,12 @@ use pyapi::*;
 /// (ids_learn/). OFF (default; the setter is never called) is bit-identical to ABI 34/35
 /// (ids57 digest + breeding, ids81 pins). Numbered on top of 35: merging after ids-rf-prior
 /// keeps both entries; merging first leaves 35 unused until IDS-97 lands.
-pub const ABI_VERSION: u32 = 36;
+/// 37 (18/12/2026, IDS-98 fix 2): additive — IDSCacheWrapper.set_search_threshold /
+/// search_threshold (flow param ids_search_threshold): "train_calib" (default; the setter is
+/// never called) is bit-identical to ABI 36 (ids98_search_threshold_tests pins the ABI-36 row
+/// digests); "heldout_f1opt" puts every single-cluster K-fold fitness threshold at the
+/// F1-optimal point of the fold's held-out scores (F1 only). Non-K-fold search calls refuse it.
+pub const ABI_VERSION: u32 = 37;
 
 #[pymodule]
 fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>

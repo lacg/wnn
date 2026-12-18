@@ -120,6 +120,12 @@ pub struct IDSCache
 	/// bit-identical). Validation paths (full train/eval) never read it.
 	calib: CalibConfig,
 
+	/// Search threshold rule of the single-cluster K-fold fitness (IDS-98 fix 2, flow param
+	/// `ids_search_threshold`, via set_search_threshold; worker ABI 37). TrainCalib (the
+	/// default) = bit-identical to ABI 36; HeldoutF1Opt = each genome's threshold is the
+	/// F1-optimal one on the fold's held-out scores. Only the K-fold fitness reads it.
+	search_threshold: crate::adaptive::SearchThreshold,
+
 	/// Per-neuron held-out vote cache of the K-fold fitness path (flow param
 	/// `ids_neuron_cache`, via set_neuron_cache; worker ABI 31). None (the
 	/// default) = every K-fold call trains every genome, bit-exact today's
@@ -321,6 +327,53 @@ impl IDSCache
 		self.calib.sample
 	}
 
+	/// The single-cluster K-fold search threshold rule (flow param `ids_search_threshold`).
+	/// `HeldoutF1Opt` is refused on a multi-cluster cache: its fitness is an argmax with no
+	/// threshold, so the rule would silently do nothing. Refused with the neuron vote cache
+	/// too (that cache is multi-cluster only, so this is the same condition, stated).
+	pub fn set_search_threshold(&mut self, rule: crate::adaptive::SearchThreshold) -> Result<(), String>
+	{
+		if rule != crate::adaptive::SearchThreshold::TrainCalib
+		{
+			if self.num_genome_clusters != 1
+			{
+				return Err(format!(
+					"ids_search_threshold=\"{}\" applies to single-cluster caches only (this cache has {} clusters: \
+					 its K-fold fitness is an argmax, there is no threshold to place)",
+					rule.name(),
+					self.num_genome_clusters
+				));
+			}
+			if self.neuron_cache.is_some()
+			{
+				return Err(format!("ids_search_threshold=\"{}\" is refused with ids_neuron_cache", rule.name()));
+			}
+		}
+		self.search_threshold = rule;
+		Ok(())
+	}
+
+	pub fn search_threshold(&self) -> crate::adaptive::SearchThreshold
+	{
+		self.search_threshold
+	}
+
+	/// `Err` when a NON-K-fold search call (a train subset scored on the eval set, the genesis
+	/// adaptive path) meets a non-default search threshold rule: "the held-out fold" does not
+	/// exist there and its eval set is the TEST partition, so the rule must never reach it.
+	pub fn require_train_calib_search(&self, who: &str) -> Result<(), String>
+	{
+		match self.search_threshold
+		{
+			crate::adaptive::SearchThreshold::TrainCalib => Ok(()),
+			rule => Err(format!(
+				"{who}: ids_search_threshold=\"{}\" applies to the K-fold fitness only; this call trains a \
+				 train subset and scores the eval (test) set — use ids_k_folds > 1 with ids_offspring_folds=\"all\"",
+				rule.name()
+			)),
+		}
+	}
+
 	/// The calibration rows for a search train set built from `fold`'s rows
 	/// (train-set order) and already gathered into `train`; None = full set.
 	/// `fold_key` keys the draw (the held-out fold / train subset index).
@@ -519,6 +572,7 @@ impl IDSCache
 			write_vote: None,
 			fitness_attack_f1: false,
 			calib: CalibConfig::default(),
+			search_threshold: crate::adaptive::SearchThreshold::TrainCalib,
 			neuron_cache: None,
 			reward_refine: None,
 		}
@@ -1066,6 +1120,9 @@ pub fn evaluate_genomes_ids_cached_hybrid(
 		cache.class_weights.as_deref(),
 		calib.as_ref(),
 		cache.reward_refine.as_ref(),
+		// Not a K-fold call: the eval set is the TEST partition, so the rule stays train-calibrated
+		// (the PyO3 entry points refuse a non-default ids_search_threshold before reaching here).
+		crate::adaptive::SearchThreshold::TrainCalib,
 	)
 }
 
@@ -1174,8 +1231,11 @@ fn evaluate_genomes_ids_kfold_uncached(
 
 	// Train set: all folds except the held-out one, gathered once.
 	let (fold, train) = cache.kfold_train_set_with_rows(held_out_fold);
-	// ids_calib_sample: the search threshold's fixed stratified rows.
-	let calib = cache.calib_set(&fold, &train, held_out_fold);
+	// ids_calib_sample: the search threshold's fixed stratified rows (only when the threshold
+	// is calibrated on train rows at all — ids_search_threshold="heldout_f1opt" sweeps the
+	// held-out fold instead).
+	let search = cache.search_threshold();
+	let calib = if search.calibrates_on_train() { cache.calib_set(&fold, &train, held_out_fold) } else { None };
 
 	// Use the held-out fold as eval
 	let eval = cache.train_subset(held_out_fold);
@@ -1201,6 +1261,7 @@ fn evaluate_genomes_ids_kfold_uncached(
 		cache.class_weights.as_deref(),
 		calib.as_ref(),
 		cache.reward_refine.as_ref(),
+		search,
 	)
 }
 

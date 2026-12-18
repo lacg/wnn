@@ -207,6 +207,9 @@ class IdsEvaluatorFactory:
 		if s.calib_sample > 0:
 			self._log(f"  ids_calib_sample={s.calib_sample:,}: search thresholds calibrate on a fixed stratified "
 				"train subsample (test-evaluation thresholds use every row)")
+		if s.search_threshold != "train_calib":
+			self._log(f"  ids_search_threshold={s.search_threshold}: each genome x fold search threshold is the "
+				"F1-optimal one on that fold's held-out scores (test-evaluation thresholds unchanged)")
 		if s.fold_rotation:
 			self._log("  ids_fold_rotation=true: the K-fold partition of the TRAIN rows is re-drawn every GA "
 				"generation (generation 0 = the fixed folds); carried elites + incumbent are re-scored on it")
@@ -217,7 +220,7 @@ class IdsEvaluatorFactory:
 			self._log(f"  ids_neuron_cache=true (cap {s.neuron_cache_gb:g} GB): the K-fold fitness trains only "
 				"uncached neurons and scores genomes from cached held-out bits (bit-identical results)")
 		return self._evaluator(dataset, s, s.num_parts, s.k_folds, s.kfold_per_gen, None, s.calib_sample,
-			s.fold_rotation, s.neuron_cache)
+			s.fold_rotation, s.neuron_cache, s.search_threshold)
 
 	def _test(self, dataset, s: IdsEvaluatorSettings, shared_cache):
 		"""Full 80% train -> held-out report. Reuses the optimizer's Rust cache (M2:
@@ -230,7 +233,8 @@ class IdsEvaluatorFactory:
 
 	@staticmethod
 	def _evaluator(dataset, s: IdsEvaluatorSettings, num_parts: int, k_folds: int, kfold_per_gen: int, reuse_cache,
-			calib_sample: int = 0, fold_rotation: bool = False, neuron_cache: bool = False):
+			calib_sample: int = 0, fold_rotation: bool = False, neuron_cache: bool = False,
+			search_threshold: str = "train_calib"):
 		"""One flat IDSEvaluator with the flow's training settings (k_folds=1,
 		kfold_per_gen=1, reuse_cache=None for the test evaluator; the GA-fitness fold
 		rule ids_offspring_folds rides along). `calib_sample` (ids_calib_sample) is
@@ -239,7 +243,9 @@ class IdsEvaluatorFactory:
 		(ids_fold_rotation) is the OPTIMIZER's only, like calib_sample: the test
 		evaluator never touches folds. `neuron_cache` (ids_neuron_cache) is the
 		OPTIMIZER's only too: it serves the K-fold fitness calls, and the test
-		evaluator (which shares the Rust cache) makes none."""
+		evaluator (which shares the Rust cache) makes none. `search_threshold`
+		(ids_search_threshold) is the OPTIMIZER's only, like calib_sample: it is set on the
+		shared Rust cache and read only by the K-fold fitness calls."""
 		from wnn.ram.architecture.ids_evaluator import IDSEvaluator
 		return IDSEvaluator(
 			dataset=dataset, classification=s.classification, num_parts=num_parts,
@@ -251,7 +257,7 @@ class IdsEvaluatorFactory:
 			balance_classes=s.balance_classes, single_cluster=s.single_cluster,
 			undersample_majority=s.undersample_majority, flip_labels=s.flip_labels,
 			class_weight_multiplier=s.class_weight_multiplier, reuse_cache=reuse_cache,
-			calib_sample=calib_sample, fold_rotation=fold_rotation,
+			calib_sample=calib_sample, search_threshold=search_threshold, fold_rotation=fold_rotation,
 			neuron_cache=neuron_cache, neuron_cache_gb=s.neuron_cache_gb,
 			reward_refine=s.reward_refine,
 		)

@@ -59,6 +59,10 @@ impl VoteCacheScope
 		{
 			return Err(format!("{WHO}: a single-cluster cache is out of scope (needs 2+ clusters)"));
 		}
+		if cache.search_threshold() != crate::adaptive::SearchThreshold::TrainCalib
+		{
+			return Err(format!("{WHO}: ids_search_threshold=\"{}\" is out of scope", cache.search_threshold().name()));
+		}
 		if cache.coverage_aware
 		{
 			return Err(format!("{WHO}: coverage-aware scoring is out of scope"));

@@ -20,6 +20,7 @@ from wnn.ram.experiments.ids_param_resolution import (
 	resolve_fold_rotation,
 	resolve_invalid_encoding,
 	resolve_calib_sample,
+	resolve_search_threshold,
 	resolve_cut_method,
 	resolve_kfold_per_gen,
 	resolve_memory_mode,
@@ -68,6 +69,7 @@ class IdsEvaluatorSettings:
 	neuron_cache: bool
 	neuron_cache_gb: float
 	calib_sample: int
+	search_threshold: str
 	num_negatives: Optional[int]
 	feature_selection: str
 	rest_bits: Optional[int]
@@ -122,6 +124,7 @@ class IdsEvaluatorSettings:
 			neuron_cache=resolve_neuron_cache(params),
 			neuron_cache_gb=resolve_neuron_cache_gb(params),
 			calib_sample=resolve_calib_sample(params),
+			search_threshold=resolve_search_threshold(params),
 			num_negatives=0 if bool(params.get("ids_suppress_negatives", False)) else None,
 			feature_selection=params.get("ids_feature_selection", "all"),
 			rest_bits=params.get("ids_rest_bits", None),

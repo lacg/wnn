@@ -47,6 +47,8 @@ EXCLUDED (steer the search only): fitness aggregation/calculator/anchors,
   ids_neuron_cache / ids_neuron_cache_gb (a bit-identical cache of the search's
   K-fold fitness; the test evaluator makes no K-fold call),
   ids_calib_sample (the search threshold's calibration rows),
+  ids_search_threshold (IDS-98: where the search fitness puts each genome x fold
+  threshold; it chooses WHICH genome is reported, genome_hash pins it),
   ids_graft_* (IDS-86: they choose WHICH genome the graft phase reports; genome_hash
   pins the refit genome, and its test evaluation is the flow's ordinary one), GA/TS
   budgets, patience, grids, ids_k_folds / ids_num_parts / ids_kfold_per_gen

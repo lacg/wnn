@@ -197,7 +197,12 @@ import os
 #   (cost-aware refinement; Rust ids_learn/). Reached only through IDSEvaluator(reward_refine=...);
 #   every flag-off path is bit-identical to ABI 34 (ids57 digest + breeding, ids81 pins). Numbered
 #   on top of 35: whichever lands second keeps both history entries; lands at a worker-idle swap.
-EXPECTED_ABI = 36
+# 37 (18/12/2026, IDS-98 fix 2): additive — IDSCacheWrapper.set_search_threshold /
+#   search_threshold (flow param ids_search_threshold): "train_calib" (default; never calls the
+#   setter) is bit-identical to 36 (Rust ids98_search_threshold_tests pins the ABI-36 rows);
+#   "heldout_f1opt" puts each single-cluster K-fold fitness threshold at the F1-optimal point of
+#   the fold's held-out scores (F1 only, never the weighted sweep). Lands at a worker-idle swap.
+EXPECTED_ABI = 37
 
 BUILD_HINT = (
 	"Rebuild the accelerator: cd src/wnn/ram/strategies/accelerator && "

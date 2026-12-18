@@ -121,6 +121,7 @@ class IDSEvaluator(BaseEvaluator):
 		class_weight_multiplier: float = 1.0,  # Scale class balancing weights (>1 = stronger minority boost)
 		reuse_cache: Optional[Any] = None,  # M2: share an existing IDSCacheWrapper instead of building one
 		calib_sample: int = 0,  # ids_calib_sample: search-threshold calibration rows (0 = every train row)
+		search_threshold: str = "train_calib",  # ids_search_threshold: "train_calib" | "heldout_f1opt" (IDS-98)
 		fold_rotation: bool = False,  # ids_fold_rotation: re-draw the K-fold partition every GA generation
 		neuron_cache: bool = False,  # ids_neuron_cache: K-fold fitness from cached per-neuron held-out bits
 		neuron_cache_gb: float = 4.0,  # ids_neuron_cache_gb: byte cap (GB) of that cache
@@ -468,6 +469,9 @@ class IDSEvaluator(BaseEvaluator):
 			if calib_sample > 0:
 				self._set_calib_sample(dataset, calib_sample, classification, undersample_majority, len(y_train))
 
+			if search_threshold != "train_calib":
+				self._set_search_threshold(search_threshold)
+
 			# ids_cell_trainer="reward_refine" (worker ABI 36). Off never calls the setter, so a
 			# flow without it runs on any wheel; on a stale wheel it refuses LOUDLY. Set after
 			# set_memory_mode (Rust validates the mode and the K x K cost against the cache).
@@ -483,6 +487,12 @@ class IDSEvaluator(BaseEvaluator):
 			raise NotImplementedError(
 				"ids_cell_trainer='reward_refine' needs the in-memory IDS cache; the streaming path "
 				"(IDSGenomeStreamer) is not plumbed with the reward-write pass")
+
+		if search_threshold != "train_calib" and self._cache is None:
+			raise NotImplementedError(
+				f"ids_search_threshold={search_threshold!r} needs the in-memory IDS cache; the streaming "
+				"path (IDSGenomeStreamer) calibrates on the train rows and is not plumbed"
+			)
 
 		if calib_sample > 0 and self._cache is None:
 			raise NotImplementedError(
@@ -800,6 +810,22 @@ class IDSEvaluator(BaseEvaluator):
 				"wheel and swap it at worker-idle via scripts/worker_swap.py."
 			)
 		set_calib(calib_sample, self._calib_seed(), self._calib_strata(dataset, classification, undersample_majority, num_train))
+
+	def _set_search_threshold(self, search_threshold: str) -> None:
+		"""ids_search_threshold (IDS-98 fix 2, worker ABI 37): "heldout_f1opt" puts every
+		single-cluster K-fold fitness threshold at the F1-optimal point of the fold's held-out
+		scores. Only called off the default, so a stale wheel keeps running every default flow;
+		a requested rule on a wheel without the setter refuses LOUDLY. Set on the SHARED Rust
+		cache by the optimizer evaluator only — the test evaluator never calls it, and its
+		full-train test calls never read it."""
+		setter = getattr(self._cache, "set_search_threshold", None)
+		if setter is None:
+			raise RuntimeError(
+				f"ids_search_threshold={search_threshold!r} needs a rebuilt ram_accelerator "
+				"(IDSCacheWrapper.set_search_threshold is missing, ABI < 37). Rebuild the worker "
+				"wheel and swap it at worker-idle via scripts/worker_swap.py."
+			)
+		setter(search_threshold)
 
 	def _calib_seed(self) -> int:
 		return int(self._seed) if self._seed is not None else 42

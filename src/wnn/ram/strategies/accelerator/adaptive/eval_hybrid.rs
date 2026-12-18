@@ -62,6 +62,7 @@ pub fn evaluate_genomes_parallel_hybrid(
 		None, // override_threshold: default = calibrate on training data
 		None, // calib: the full train set
 		None, // refine: supervised writes only
+		SearchThreshold::TrainCalib,
 	)
 }
 
@@ -70,6 +71,11 @@ pub fn evaluate_genomes_parallel_hybrid(
 /// flow param `ids_calib_sample`) instead of every train row. `None` is
 /// `evaluate_genomes_parallel_hybrid` exactly. Only the threshold changes:
 /// training and the eval-set scoring are untouched.
+///
+/// `search` (flow param `ids_search_threshold`, IDS-98 fix 2): `TrainCalib` is the
+/// above; `HeldoutF1Opt` instead puts each single-cluster genome's threshold at the
+/// F1-optimal point of ITS OWN eval-set (= the K-fold held-out fold) scores, F1 only
+/// (`calib` is then unused). Only the K-fold fitness passes `HeldoutF1Opt`.
 #[allow(clippy::too_many_arguments)]
 pub fn evaluate_genomes_parallel_hybrid_calibrated(
 	genomes_bits_flat: &[usize],
@@ -92,6 +98,7 @@ pub fn evaluate_genomes_parallel_hybrid_calibrated(
 	class_weights: Option<&[u32]>,
 	calib: Option<&CalibSet>,
 	refine: Option<&crate::ids_learn::IdsRewardRefine>,
+	search: SearchThreshold,
 ) -> Vec<(f64, f64, f64, f64, f64, u32)>
 {
 	evaluate_genomes_parallel_hybrid_impl(
@@ -116,6 +123,7 @@ pub fn evaluate_genomes_parallel_hybrid_calibrated(
 		None,
 		calib,
 		refine,
+		search,
 	)
 }
 
@@ -1474,8 +1482,13 @@ fn evaluate_genomes_parallel_hybrid_impl(
 	override_threshold: Option<f64>,
 	calib: Option<&CalibSet>,
 	refine: Option<&crate::ids_learn::IdsRewardRefine>,
+	search: SearchThreshold,
 ) -> Vec<(f64, f64, f64, f64, f64, u32)>
 {
+	// IDS-98 fix 2: `score_settings` choose the threshold and compute the metrics; training
+	// and the reward-write refinement keep `settings` (HeldoutF1Opt only clears the fitness
+	// weights of the eval-set sweep, so it is F1-only). TrainCalib: both are `settings`.
+	let (override_threshold, score_settings) = search.scoring(override_threshold, settings);
 	let empty_value = settings.empty_value;
 	log_eval_env_once();
 	// The 6th tuple element is eval_time_ms (best-effort per-genome wall-clock).
@@ -1639,7 +1652,7 @@ fn evaluate_genomes_parallel_hybrid_impl(
 			eval_input_bits,
 			eval_targets,
 			num_eval,
-			settings,
+			score_settings,
 			override_threshold,
 			calib,
 		)).flatten()
@@ -1787,7 +1800,7 @@ fn evaluate_genomes_parallel_hybrid_impl(
 					num_eval,
 					num_clusters,
 					total_input_bits,
-					settings,
+					score_settings,
 					metal_ref,
 					sparse_metal_ref,
 					override_threshold,
@@ -2047,6 +2060,7 @@ pub fn evaluate_genomes_parallel_hybrid_with_override(
 		override_threshold,
 		None, // calib: validation/final calls always calibrate on the full set
 		refine,
+		SearchThreshold::TrainCalib, // validation / test scoring never changes rule
 	)
 }
 
