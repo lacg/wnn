@@ -209,7 +209,8 @@ class IdsEvaluatorFactory:
 				"train subsample (test-evaluation thresholds use every row)")
 		if s.search_threshold != "train_calib":
 			self._log(f"  ids_search_threshold={s.search_threshold}: each genome x fold search threshold is the "
-				"F1-optimal one on that fold's held-out scores (test-evaluation thresholds unchanged)")
+				"F1-optimal one on that fold's held-out scores (two-cluster: the margin_val_cal-rule benign-margin "
+				"tau of that fold's held-out margins; test-evaluation thresholds unchanged)")
 		if s.fold_rotation:
 			self._log("  ids_fold_rotation=true: the K-fold partition of the TRAIN rows is re-drawn every GA "
 				"generation (generation 0 = the fixed folds); carried elites + incumbent are re-scored on it")

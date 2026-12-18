@@ -1,12 +1,14 @@
-"""ids_search_threshold (IDS-98 fix 2, worker ABI 37): where the single-cluster K-fold
-GA fitness puts each genome's decision threshold. "train_calib" (default) = today's
-train-fold sweep (fitness-weighted when weights are set), bit-identical; "heldout_f1opt"
-= the F1-optimal threshold (F1 only) on the fold's held-out scores. Pinned here:
+"""ids_search_threshold (IDS-98 fix 2; single-cluster worker ABI 37, binary two-cluster ABI
+38): where the binary K-fold GA fitness puts each genome's decision threshold. "train_calib"
+(default) = today's train-fold sweep (single-cluster) / argmax (two-cluster), bit-identical;
+"heldout_f1opt" = the F1-optimal threshold (F1 only) on the fold's held-out scores
+(single-cluster) / the margin_val_cal-rule benign-margin tau on the fold's held-out margins
+(two-cluster). Pinned here:
   - registry / resolution / scope refusals / test-cache key / factory routing (pure Python);
-  - through the real wheel (ABI >= 37): the setter, its refusals, and the non-K-fold
-    search call refusing the rule.
-The Rust twins (flag-off ABI-36 pins, F1-optimum, CPU/Metal parity):
-ids98_search_threshold_tests.rs + adaptive::search_threshold::tests.
+  - through the real wheel (ABI >= 37 / >= 38): the setter, its refusals, the non-K-fold
+    search call refusing the rule, and the two-cluster K-fold row carrying tau.
+The Rust twins (flag-off ABI-36 / ABI-37 pins, F1 / margin_val_cal optimum, CPU/Metal parity):
+ids98_search_threshold_tests.rs, ids98_two_cluster_tests.rs + adaptive::search_threshold::tests.
 """
 import sys
 from pathlib import Path
@@ -33,6 +35,7 @@ def _abi() -> int:
 
 
 needs_abi37 = pytest.mark.skipif(_abi() < 37, reason="needs ram_accelerator ABI >= 37")
+needs_abi38 = pytest.mark.skipif(_abi() < 38, reason="needs ram_accelerator ABI >= 38")
 KFOLD = {"ids_classification": "binary", "ids_single_cluster": True, "ids_k_folds": 5, "ids_num_parts": 5}
 HELD = {**KFOLD, "ids_search_threshold": "heldout_f1opt"}
 
@@ -44,7 +47,8 @@ def test_registered():
 
 
 @pytest.mark.parametrize("params, want", [({}, "train_calib"), ({"ids_search_threshold": None}, "train_calib"),
-	({"ids_search_threshold": "train_calib"}, "train_calib"), (HELD, "heldout_f1opt")])
+	({"ids_search_threshold": "train_calib"}, "train_calib"), (HELD, "heldout_f1opt"),
+	({**HELD, "ids_single_cluster": False}, "heldout_f1opt")])
 def test_resolution(params, want):
 	assert resolve_search_threshold(params) == want
 	assert IdsEvaluatorSettings.from_params(params).search_threshold == want
@@ -57,9 +61,11 @@ def test_bad_values_raise(value):
 
 
 @pytest.mark.parametrize("extra, why", [
-	({"ids_single_cluster": False}, "single-cluster"),
-	({"ids_classification": "multi"}, "single-cluster"),
-	({"ids_classification": "hierarchical"}, "single-cluster"),
+	({"ids_classification": "multi"}, "binary flow"),
+	({"ids_classification": "multi", "ids_single_cluster": False}, "binary flow"),
+	({"ids_classification": "hierarchical"}, "binary flow"),
+	({"ids_single_cluster": False, "ids_k_folds": 1, "ids_num_parts": 1}, "ids_k_folds > 1"),
+	({"ids_single_cluster": False, "ids_streaming": True}, "ids_streaming"),
 	({"ids_k_folds": 1, "ids_num_parts": 1}, "ids_k_folds > 1"),
 	({"ids_offspring_folds": "phase", "ids_kfold_per_gen": 1}, "ids_offspring_folds='all'"),
 	({"ids_streaming": True}, "ids_streaming"),
@@ -116,17 +122,17 @@ def test_reaches_the_optimizer_only(monkeypatch):
 TIB = 24
 
 
-def _cache(single_cluster: bool = True):
+def _cache(single_cluster: bool = True, num_classes: int = 2):
 	import ram_accelerator
 	rng = np.random.default_rng(98)
 
 	def part(n):
 		x = rng.integers(0, 2, size=(n, TIB), dtype=np.uint8)
-		y = (x[:, 0] & x[:, 1]).astype(np.int64)
+		y = (x[:, 0] & x[:, 1]).astype(np.int64) + (x[:, 2] & x[:, 3] if num_classes > 2 else 0)
 		return np.ascontiguousarray(np.packbits(x, axis=1).ravel()), [int(v) for v in y]
 	(xt, yt), (xe, ye) = part(600), part(200)
 	cache = ram_accelerator.IDSCacheWrapper.new_from_numpy(
-		train_features=xt, train_labels=yt, eval_features=xe, eval_labels=ye, num_classes=2,
+		train_features=xt, train_labels=yt, eval_features=xe, eval_labels=ye, num_classes=num_classes,
 		total_features=TIB, num_parts=5, num_negatives=1, seed=42, single_cluster=single_cluster,
 	)
 	cache.set_memory_mode(0, 42)
@@ -145,7 +151,27 @@ def test_wheel_setter_and_refusals():
 		cache.evaluate_genomes_hybrid(bits, neurons, conns, 1, 0, 0.0, 1.0, 0)
 	with pytest.raises(ValueError, match="expected"):
 		cache.set_search_threshold("val_cal")
-	with pytest.raises(ValueError, match="single-cluster"):
-		_cache(single_cluster=False).set_search_threshold("heldout_f1opt")
+	with pytest.raises(ValueError, match="binary caches only"):
+		_cache(single_cluster=False, num_classes=3).set_search_threshold("heldout_f1opt")
 	cache.set_search_threshold("train_calib")
 	cache.evaluate_genomes_hybrid(bits, neurons, conns, 1, 0, 0.0, 1.0, 0)
+
+
+@needs_abi38
+def test_wheel_two_cluster_rows_carry_the_held_out_margin_tau():
+	"""Binary two-cluster (ABI 38): the default row keeps the 0.5 placeholder and the argmax
+	metrics; under heldout_f1opt the K-fold row's threshold slot is the fold's margin tau, CE is
+	unchanged (tau-free), and the non-K-fold call refuses the rule."""
+	default, held = _cache(single_cluster=False), _cache(single_cluster=False)
+	held.set_search_threshold("heldout_f1opt")
+	assert held.search_threshold() == "heldout_f1opt"
+	bits, neurons = [8] * 8, [4, 4]
+	conns = [(n * 5 + k * 3) % TIB for n in range(8) for k in range(8)]
+	for fold in range(5):
+		base = default.evaluate_genomes_kfold_hybrid(bits, neurons, conns, 1, fold, 0.0, 1.0, 0)[0]
+		row = held.evaluate_genomes_kfold_hybrid(bits, neurons, conns, 1, fold, 0.0, 1.0, 0)[0]
+		assert base[4] == 0.5
+		assert row[0] == base[0], "CE is tau-free"
+		assert row[2] >= 0.0 and -1.0 <= row[4] <= 1.0
+	with pytest.raises(ValueError, match="K-fold fitness only"):
+		held.evaluate_genomes_hybrid(bits, neurons, conns, 1, 0, 0.0, 1.0, 0)

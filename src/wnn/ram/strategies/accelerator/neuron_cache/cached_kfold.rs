@@ -7,7 +7,7 @@ use super::vote_bits::VoteBits;
 use super::vote_cache_context::VoteCacheContext;
 use super::vote_cache_scope::VoteCacheScope;
 use super::vote_slot::VoteSlot;
-use crate::adaptive::{evaluate_genome_hybrid, GenomeExport, TRAIN_CANCELLED};
+use crate::adaptive::{score_search_export, GenomeExport, TRAIN_CANCELLED};
 use crate::ids_cache::IDSCache;
 use ram_core::neuron_key::NeuronKey;
 use ram_core::neuron_memory::{EvalSettings, FALSE_U8, TRUE_U8};
@@ -205,7 +205,9 @@ impl FoldCall<'_>
 		Ok(columns)
 	}
 
-	/// Score every genome from its held bits through the production scorer.
+	/// Score every genome from its held bits through the production scorer (the K-fold
+	/// scorer of the cache's `ids_search_threshold` rule: the default argmax, or the binary
+	/// two-cluster held-out margin τ — IDS-98, worker ABI 38).
 	fn score(&self, genomes: &[FlatGenome], slots: &[Vec<VoteSlot>], held: &Held, train_ms: f64) -> Result<Vec<Row>, String>
 	{
 		let targets = self.cache.fold_targets(self.held_out);
@@ -218,7 +220,8 @@ impl FoldCall<'_>
 				genome_slots.iter().map(|s| held_bits(held, s, targets.len())).collect::<Result<_, _>>()?;
 			let matrix = vote_matrix(&columns, targets.len());
 			let export = GenomeExport::from_neuron_votes(genome.neurons_per_cluster, genome.bits[0]);
-			let (ce, acc, f1, fpr, threshold) = evaluate_genome_hybrid(
+			let (ce, acc, f1, fpr, threshold) = score_search_export(
+				self.cache.search_threshold(),
 				&export,
 				&matrix,
 				targets,

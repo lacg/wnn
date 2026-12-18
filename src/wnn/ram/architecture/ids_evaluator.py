@@ -812,20 +812,27 @@ class IDSEvaluator(BaseEvaluator):
 		set_calib(calib_sample, self._calib_seed(), self._calib_strata(dataset, classification, undersample_majority, num_train))
 
 	def _set_search_threshold(self, search_threshold: str) -> None:
-		"""ids_search_threshold (IDS-98 fix 2, worker ABI 37): "heldout_f1opt" puts every
-		single-cluster K-fold fitness threshold at the F1-optimal point of the fold's held-out
-		scores. Only called off the default, so a stale wheel keeps running every default flow;
-		a requested rule on a wheel without the setter refuses LOUDLY. Set on the SHARED Rust
-		cache by the optimizer evaluator only — the test evaluator never calls it, and its
-		full-train test calls never read it."""
+		"""ids_search_threshold (IDS-98 fix 2): "heldout_f1opt" puts every single-cluster K-fold
+		fitness threshold at the F1-optimal point of the fold's held-out scores (worker ABI 37),
+		and every binary two-cluster genome x fold benign-margin tau at the margin_val_cal-rule
+		optimum of the fold's held-out margins (ABI 38). Only called off the default, so a stale
+		wheel keeps running every default flow; a requested rule on a wheel that cannot run it
+		refuses LOUDLY. Set on the SHARED Rust cache by the optimizer evaluator only — the test
+		evaluator never calls it, and its full-train test calls never read it."""
 		setter = getattr(self._cache, "set_search_threshold", None)
-		if setter is None:
+		need = 37 if self._single_cluster else 38
+		if setter is None or self._wheel_abi() < need:
 			raise RuntimeError(
-				f"ids_search_threshold={search_threshold!r} needs a rebuilt ram_accelerator "
-				"(IDSCacheWrapper.set_search_threshold is missing, ABI < 37). Rebuild the worker "
-				"wheel and swap it at worker-idle via scripts/worker_swap.py."
+				f"ids_search_threshold={search_threshold!r} on a {'single' if self._single_cluster else 'two'}-cluster "
+				f"flow needs ram_accelerator ABI >= {need} (installed: {self._wheel_abi()}). Rebuild the "
+				"worker wheel and swap it at worker-idle via scripts/worker_swap.py."
 			)
 		setter(search_threshold)
+
+	@staticmethod
+	def _wheel_abi() -> int:
+		from wnn.accel import require_accel
+		return int(getattr(require_accel(), "ABI_VERSION", 0))
 
 	def _calib_seed(self) -> int:
 		return int(self._seed) if self._seed is not None else 42

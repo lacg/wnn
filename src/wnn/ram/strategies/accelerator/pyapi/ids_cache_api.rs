@@ -413,15 +413,21 @@ impl IDSCacheWrapper
 		self.inner.calib_sample()
 	}
 
-	/// Search threshold rule of the single-cluster K-fold fitness (IDS-98 fix 2, worker ABI 37;
-	/// flow param `ids_search_threshold`). "train_calib" (default, bit-identical to ABI 36):
-	/// each genome x fold threshold is swept on the K-1 train folds (fitness-weighted when
-	/// set_fitness_weights was called). "heldout_f1opt": it is the F1-optimal threshold
-	/// (F1 only, never the weighted sweep) on that fold's held-out scores, and ce / acc / f1 /
-	/// fpr are all computed there. Covers every K-fold fitness call (evaluate_genomes_kfold_*,
-	/// search_offspring, search_neighbors with train_folds). Validation / test calls
-	/// (full_hybrid, thresholds, scores) are unaffected. ValueError on an unknown value, on a
-	/// multi-cluster cache, or with the neuron vote cache; the non-K-fold search calls
+	/// Search threshold rule of the binary K-fold fitness (IDS-98 fix 2, flow param
+	/// `ids_search_threshold`; single-cluster worker ABI 37, binary two-cluster ABI 38).
+	/// "train_calib" (default, bit-identical to ABI 36/37): single-cluster, each genome x fold
+	/// threshold is swept on the K-1 train folds (fitness-weighted when set_fitness_weights was
+	/// called); two-cluster, the argmax of the two memories (benign-margin tau = 0).
+	/// "heldout_f1opt": single-cluster, the F1-optimal threshold (F1 only, never the weighted
+	/// sweep) on that fold's held-out scores, ce / acc / f1 / fpr all computed there;
+	/// two-cluster, tau = the margin_val_cal rule (find_optimal_margin_tau, 2-class macro F1)
+	/// on that fold's held-out benign margins, acc / f1 (macro | attack per
+	/// set_two_cluster_fitness_f1) / fpr at tau, CE unchanged (tau-free), and the row's
+	/// threshold slot carries tau. Covers every K-fold fitness call (evaluate_genomes_kfold_*,
+	/// search_offspring, search_neighbors with train_folds; uncached and through the neuron
+	/// vote cache alike). Validation / test calls (full_hybrid, thresholds, scores) are
+	/// unaffected. ValueError on an unknown value or on a K >= 3 multi-class cache; the
+	/// non-K-fold search calls
 	/// (evaluate_genomes_hybrid, evaluate_genomes_hybrid_adaptive, search_neighbors without
 	/// train_folds) raise ValueError while "heldout_f1opt" is set.
 	fn set_search_threshold(&mut self, rule: &str) -> PyResult<()>

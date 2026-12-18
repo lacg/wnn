@@ -75,7 +75,9 @@ pub fn evaluate_genomes_parallel_hybrid(
 /// `search` (flow param `ids_search_threshold`, IDS-98 fix 2): `TrainCalib` is the
 /// above; `HeldoutF1Opt` instead puts each single-cluster genome's threshold at the
 /// F1-optimal point of ITS OWN eval-set (= the K-fold held-out fold) scores, F1 only
-/// (`calib` is then unused). Only the K-fold fitness passes `HeldoutF1Opt`.
+/// (`calib` is then unused), and each binary two-cluster genome's benign-margin τ at the
+/// `margin_val_cal`-rule optimum of its held-out margins (worker ABI 38,
+/// `adaptive::two_cluster_heldout`). Only the K-fold fitness passes `HeldoutF1Opt`.
 #[allow(clippy::too_many_arguments)]
 pub fn evaluate_genomes_parallel_hybrid_calibrated(
 	genomes_bits_flat: &[usize],
@@ -1793,7 +1795,10 @@ fn evaluate_genomes_parallel_hybrid_impl(
 		let batch_results: Vec<(usize, f64, f64, f64, f64, f64)> = batch_exports
 			.into_iter()
 			.map(|(genome_idx, export, override_threshold)| {
-				let (ce, acc, f1, fpr, threshold) = evaluate_genome_hybrid(
+				// IDS-98 (ABI 38): a binary two-cluster batch under heldout_f1opt takes the
+				// margin_val_cal-rule τ of the held-out margins; every other call is unchanged.
+				let (ce, acc, f1, fpr, threshold) = score_search_export(
+					search,
 					&export,
 					eval_input_bits,
 					eval_targets,

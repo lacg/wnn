@@ -1,5 +1,5 @@
-//! Where the single-cluster K-fold GA fitness puts each genome's threshold (IDS-98 fix 2,
-//! flow param `ids_search_threshold`, worker ABI 37).
+//! Where the binary K-fold GA fitness puts each genome's threshold (IDS-98 fix 2, flow param
+//! `ids_search_threshold`; single-cluster worker ABI 37, binary two-cluster ABI 38).
 //!
 //! - `TrainCalib` (default, bit-identical to ABI 36): swept on the K-1 TRAIN folds (or the
 //!   `ids_calib_sample` rows) with `find_optimal_threshold_auto`, i.e. the fitness-weighted
@@ -10,10 +10,15 @@
 //!   moving the operating point (which the report's val_cal re-picks anyway): every genome
 //!   is judged at its own best-F1 point. The held-out fold is part of the 80 % train
 //!   partition, so no val row and no test row is touched.
+//! - Binary TWO-cluster caches (ABI 38): `TrainCalib` is the argmax of the two memories
+//!   (benign-margin τ = 0, bit-identical to ABI 37). `HeldoutF1Opt` = τ chosen by the
+//!   `margin_val_cal` rule (`find_optimal_margin_tau`, 2-class macro F1) on that fold's
+//!   held-out margins, acc / f1 / fpr at τ, CE unchanged (τ-free); see
+//!   `adaptive::two_cluster_heldout`.
 
 use ram_core::neuron_memory::EvalSettings;
 
-/// The single-cluster search threshold rule of a K-fold fitness evaluation.
+/// The binary search threshold rule of a K-fold fitness evaluation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SearchThreshold
 {
@@ -68,6 +73,13 @@ impl SearchThreshold
 		}
 	}
 
+	/// Whether a K-fold evaluation with `num_clusters` genome clusters scores through the
+	/// two-cluster held-out margin rule (`adaptive::two_cluster_heldout`).
+	pub fn sweeps_two_cluster_margins(self, num_clusters: usize) -> bool
+	{
+		self == Self::HeldoutF1Opt && num_clusters == 2
+	}
+
 	/// Whether the search threshold is calibrated on train rows (so the calibration set —
 	/// every train row or the `ids_calib_sample` subsample — is needed at all).
 	pub fn calibrates_on_train(self) -> bool
@@ -112,5 +124,19 @@ mod tests
 		assert!(t.is_some_and(|t| t < 0.0), "the eval-set sweep sentinel");
 		assert_eq!(got.fitness_weights, None, "F1 only, never the weighted sweep");
 		assert_eq!(got.memory_mode, 3, "every other setting is kept");
+	}
+
+	#[test]
+	fn only_heldout_f1opt_on_two_clusters_sweeps_margins()
+	{
+		assert!(SearchThreshold::HeldoutF1Opt.sweeps_two_cluster_margins(2));
+		for k in [1, 3, 5]
+		{
+			assert!(!SearchThreshold::HeldoutF1Opt.sweeps_two_cluster_margins(k));
+		}
+		for k in [1, 2, 3]
+		{
+			assert!(!SearchThreshold::TrainCalib.sweeps_two_cluster_margins(k));
+		}
 	}
 }

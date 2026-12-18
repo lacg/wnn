@@ -120,10 +120,12 @@ pub struct IDSCache
 	/// bit-identical). Validation paths (full train/eval) never read it.
 	calib: CalibConfig,
 
-	/// Search threshold rule of the single-cluster K-fold fitness (IDS-98 fix 2, flow param
-	/// `ids_search_threshold`, via set_search_threshold; worker ABI 37). TrainCalib (the
-	/// default) = bit-identical to ABI 36; HeldoutF1Opt = each genome's threshold is the
-	/// F1-optimal one on the fold's held-out scores. Only the K-fold fitness reads it.
+	/// Search threshold rule of the binary K-fold fitness (IDS-98 fix 2, flow param
+	/// `ids_search_threshold`, via set_search_threshold; single-cluster worker ABI 37, binary
+	/// two-cluster ABI 38). TrainCalib (the default) = bit-identical to ABI 36/37;
+	/// HeldoutF1Opt = each genome's threshold is the F1-optimal one on the fold's held-out
+	/// scores (single-cluster) / its benign-margin τ the margin_val_cal-rule optimum of the
+	/// fold's held-out margins (two-cluster). Only the K-fold fitness reads it.
 	search_threshold: crate::adaptive::SearchThreshold,
 
 	/// Per-neuron held-out vote cache of the K-fold fitness path (flow param
@@ -327,26 +329,25 @@ impl IDSCache
 		self.calib.sample
 	}
 
-	/// The single-cluster K-fold search threshold rule (flow param `ids_search_threshold`).
-	/// `HeldoutF1Opt` is refused on a multi-cluster cache: its fitness is an argmax with no
-	/// threshold, so the rule would silently do nothing. Refused with the neuron vote cache
-	/// too (that cache is multi-cluster only, so this is the same condition, stated).
+	/// The binary K-fold search threshold rule (flow param `ids_search_threshold`).
+	/// `HeldoutF1Opt` applies to single-cluster caches and binary two-cluster caches (worker
+	/// ABI 38: the benign-margin τ of `adaptive::two_cluster_heldout`, on the uncached and the
+	/// neuron-vote-cache K-fold routes alike). Refused on a K >= 3 multi-class cache: its
+	/// fitness is a K-class argmax, there is no single τ to place.
 	pub fn set_search_threshold(&mut self, rule: crate::adaptive::SearchThreshold) -> Result<(), String>
 	{
 		if rule != crate::adaptive::SearchThreshold::TrainCalib
 		{
-			if self.num_genome_clusters != 1
+			if !self.binary_search_threshold_scope()
 			{
 				return Err(format!(
-					"ids_search_threshold=\"{}\" applies to single-cluster caches only (this cache has {} clusters: \
-					 its K-fold fitness is an argmax, there is no threshold to place)",
+					"ids_search_threshold=\"{}\" applies to binary caches only (single-cluster, or two-cluster \
+					 with 2 classes); this cache has {} clusters for {} classes: its K-fold fitness is a \
+					 K-class argmax, there is no single threshold to place",
 					rule.name(),
-					self.num_genome_clusters
+					self.num_genome_clusters,
+					self.num_classes
 				));
-			}
-			if self.neuron_cache.is_some()
-			{
-				return Err(format!("ids_search_threshold=\"{}\" is refused with ids_neuron_cache", rule.name()));
 			}
 		}
 		self.search_threshold = rule;
@@ -356,6 +357,12 @@ impl IDSCache
 	pub fn search_threshold(&self) -> crate::adaptive::SearchThreshold
 	{
 		self.search_threshold
+	}
+
+	/// Single-cluster, or binary two-cluster (2 genome clusters for 2 classes).
+	fn binary_search_threshold_scope(&self) -> bool
+	{
+		self.num_genome_clusters == 1 || (self.num_genome_clusters == 2 && self.num_classes == 2)
 	}
 
 	/// `Err` when a NON-K-fold search call (a train subset scored on the eval set, the genesis

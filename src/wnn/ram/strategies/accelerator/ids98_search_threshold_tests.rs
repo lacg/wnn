@@ -319,13 +319,14 @@ fn heldout_f1opt_never_reads_the_test_or_val_rows()
 	assert_eq!(search_rows(&plain), search_rows(&swapped));
 }
 
-/// The rule is refused where it would do nothing (multi-cluster: argmax fitness) and where
-/// "the held-out fold" does not exist (the non-K-fold search calls); train_calib is always ok.
+/// The rule is refused where "the held-out fold" does not exist (the non-K-fold search calls);
+/// train_calib is always ok. A binary TWO-cluster cache accepts it since worker ABI 38 (its
+/// refusals — K >= 3 — live in ids98_two_cluster_tests).
 #[test]
 fn heldout_f1opt_refusals()
 {
 	let data = Data::new(300);
-	let mut multi = IDSCache::new(
+	let mut two_cluster = IDSCache::new(
 		data.train.0.clone(),
 		data.train.1.clone(),
 		data.eval.0.clone(),
@@ -342,8 +343,8 @@ fn heldout_f1opt_refusals()
 		false,
 		1.0,
 	);
-	assert!(multi.set_search_threshold(SearchThreshold::HeldoutF1Opt).is_err());
-	assert!(multi.set_search_threshold(SearchThreshold::TrainCalib).is_ok());
+	assert!(two_cluster.set_search_threshold(SearchThreshold::HeldoutF1Opt).is_ok(), "binary two-cluster: ABI 38");
+	assert!(two_cluster.set_search_threshold(SearchThreshold::TrainCalib).is_ok());
 	let mut single = data.cache(BINARY, None, 0);
 	assert!(single.require_train_calib_search("t").is_ok());
 	single.set_search_threshold(SearchThreshold::HeldoutF1Opt).unwrap();

@@ -202,7 +202,13 @@ import os
 #   setter) is bit-identical to 36 (Rust ids98_search_threshold_tests pins the ABI-36 rows);
 #   "heldout_f1opt" puts each single-cluster K-fold fitness threshold at the F1-optimal point of
 #   the fold's held-out scores (F1 only, never the weighted sweep). Lands at a worker-idle swap.
-EXPECTED_ABI = 37
+# 38 (18/12/2026, IDS-98 fix 2 two-cluster extension): set_search_threshold("heldout_f1opt") is
+#   accepted on binary TWO-cluster caches (ABI 37 refused it): each genome x fold benign-margin
+#   tau = the margin_val_cal rule (2-class macro-F1 optimum) on the fold's held-out margins,
+#   acc/f1/fpr at tau, CE unchanged; the K-fold row's threshold slot carries tau. "train_calib"
+#   stays bit-identical to 37 on single- and two-cluster caches (Rust ids98_two_cluster_tests
+#   pins the ABI-37 rows). Lands at a worker-idle swap with this Python.
+EXPECTED_ABI = 38
 
 BUILD_HINT = (
 	"Rebuild the accelerator: cd src/wnn/ram/strategies/accelerator && "

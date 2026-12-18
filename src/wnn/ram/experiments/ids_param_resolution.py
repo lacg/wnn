@@ -172,21 +172,26 @@ def resolve_calib_sample(params: dict) -> int:
 	return value
 
 
-# ids_search_threshold values (IDS-98 fix 2, worker ABI 37): where the single-cluster
-# K-fold GA fitness puts each genome's decision threshold. "train_calib" = today's
-# path (swept on the K-1 train folds / ids_calib_sample rows, fitness-weighted when the
-# flow sets fitness weights), bit-identical. "heldout_f1opt" = the F1-optimal threshold
-# (F1 only) on that fold's held-out scores, with ce/acc/f1/fpr all computed there — the
-# GA can no longer earn fitness by moving the operating point. The held-out fold is part
-# of the 80 % train partition: no val and no test row is touched.
+# ids_search_threshold values (IDS-98 fix 2; single-cluster worker ABI 37, binary
+# two-cluster ABI 38): where the binary K-fold GA fitness puts each genome's decision
+# threshold. "train_calib" = today's path, bit-identical: single-cluster, swept on the
+# K-1 train folds / ids_calib_sample rows (fitness-weighted when the flow sets fitness
+# weights); two-cluster, the argmax of the attack vs normal memories (benign-margin
+# tau = 0). "heldout_f1opt" = single-cluster, the F1-optimal threshold (F1 only) on that
+# fold's held-out scores, ce/acc/f1/fpr all computed there; two-cluster, tau chosen by the
+# report's margin_val_cal rule (the 2-class macro-F1 optimum of the benign-margin sweep)
+# on that fold's held-out margins, acc/f1 (ids_two_cluster_fitness_f1)/fpr at tau, CE
+# unchanged (tau-free). The GA can no longer earn fitness by moving the operating point.
+# The held-out fold is part of the 80 % train partition: no val and no test row is touched.
 SEARCH_THRESHOLDS = ("train_calib", "heldout_f1opt")
 DEFAULT_SEARCH_THRESHOLD = "train_calib"
 
 
 def resolve_search_threshold(params: dict) -> str:
 	"""Canonical ids_search_threshold. Absent/None -> "train_calib" (bit-identical).
-	Unknown values raise; so does "heldout_f1opt" outside its scope — a binary
-	single-cluster flow (the only search with a threshold) whose GA fitness is the full
+	Unknown values raise; so does "heldout_f1opt" outside its scope — a binary flow
+	(ids_classification="binary": single-cluster, or two-cluster since worker ABI 38; a
+	K >= 3 multi-class argmax has no single threshold) whose GA fitness is the full
 	in-memory K-fold CV (ids_k_folds > 1, ids_offspring_folds="all", no streaming), and
 	without ids_calib_sample (train-calibration rows, inert under the held-out rule).
 	Genesis / adaptation phases are refused per experiment (require_search_threshold_phase):
@@ -199,8 +204,8 @@ def resolve_search_threshold(params: dict) -> str:
 	if value == DEFAULT_SEARCH_THRESHOLD:
 		return value
 	out_of_scope = [reason for reason, hit in (
-		("it needs a binary single-cluster flow (ids_classification='binary', ids_single_cluster=true)",
-			params.get("ids_classification", "binary") != "binary" or not bool(params.get("ids_single_cluster", False))),
+		("it needs a binary flow (ids_classification='binary'; single- or two-cluster)",
+			params.get("ids_classification", "binary") != "binary"),
 		("it needs the K-fold fitness (ids_k_folds > 1)", params.get("ids_k_folds", 5) <= 1),
 		("it needs ids_offspring_folds='all' (the legacy 'phase' rule scores neighbours on the eval set)",
 			params.get("ids_k_folds", 5) > 1 and resolve_offspring_folds(params) != "all"),
