@@ -59,6 +59,9 @@ impl VoteCacheScope
 		{
 			return Err(format!("{WHO}: a single-cluster cache is out of scope (needs 2+ clusters)"));
 		}
+		// ids_search_threshold (IDS-98): the cached scorer runs the cache's rule
+		// (`score_search_export`); "heldout_f1opt" reaches a multi-cluster cache only when it is
+		// binary two-cluster (IDSCache::set_search_threshold), the one rule it supports.
 		if cache.coverage_aware
 		{
 			return Err(format!("{WHO}: coverage-aware scoring is out of scope"));

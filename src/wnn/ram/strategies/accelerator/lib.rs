@@ -349,6 +349,12 @@ mod ce_path_tests;
 // ids_calib_sample: search-time threshold calibration subsample (02/11/2026).
 #[cfg(all(test, target_os = "macos"))]
 mod calib_sample_tests;
+// IDS-98 fix 2: ids_search_threshold (train_calib = ABI-36 bit-identical | heldout_f1opt) (ABI 37).
+#[cfg(all(test, target_os = "macos"))]
+mod ids98_search_threshold_tests;
+// IDS-98 fix 2, two-cluster extension: heldout_f1opt on binary two-cluster caches (ABI 38).
+#[cfg(all(test, target_os = "macos"))]
+mod ids98_two_cluster_tests;
 // IDS-81 swap pin: live IDS configs bit-identical across the swap (#[ignore]d).
 #[cfg(all(test, target_os = "macos"))]
 mod ids81_live_pin_tests;
@@ -599,7 +605,17 @@ use pyapi::*;
 /// (ids_learn/). OFF (default; the setter is never called) is bit-identical to ABI 34/35
 /// (ids57 digest + breeding, ids81 pins). Numbered on top of 35: merging after ids-rf-prior
 /// keeps both entries; merging first leaves 35 unused until IDS-97 lands.
-pub const ABI_VERSION: u32 = 36;
+/// 37 (18/12/2026, IDS-98 fix 2): additive — IDSCacheWrapper.set_search_threshold /
+/// search_threshold (flow param ids_search_threshold): "train_calib" (default; the setter is
+/// never called) is bit-identical to ABI 36 (ids98_search_threshold_tests pins the ABI-36 row
+/// digests); "heldout_f1opt" puts every single-cluster K-fold fitness threshold at the
+/// F1-optimal point of the fold's held-out scores (F1 only). Non-K-fold search calls refuse it.
+/// 38 (18/12/2026, IDS-98 fix 2 two-cluster extension): set_search_threshold("heldout_f1opt")
+/// is now accepted on binary TWO-cluster caches (was refused): each genome x fold benign-margin
+/// tau = the margin_val_cal rule (find_optimal_margin_tau, 2-class macro F1) on that fold's
+/// held-out margins, acc / f1 / fpr at tau, CE unchanged. "train_calib" stays bit-identical to
+/// ABI 37 on single- and two-cluster caches (ids98_two_cluster_tests pins the ABI-37 rows).
+pub const ABI_VERSION: u32 = 38;
 
 #[pymodule]
 fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>

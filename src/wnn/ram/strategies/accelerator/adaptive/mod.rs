@@ -63,6 +63,12 @@ pub use neuron_outputs::NeuronOutputs;
 pub(crate) use neuron_outputs::NeuronSite;
 mod calib_sample;
 pub use calib_sample::CalibSet;
+mod search_threshold;
+pub use search_threshold::SearchThreshold;
+mod two_cluster_heldout;
+pub(crate) use two_cluster_heldout::score_search_export;
+#[cfg(test)]
+pub(crate) use two_cluster_heldout::{evaluate_genome_two_cluster_heldout, two_cluster_heldout_metrics};
 mod eval_hybrid;
 pub use eval_hybrid::*;
 mod adaptive_eval;

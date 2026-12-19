@@ -413,6 +413,35 @@ impl IDSCacheWrapper
 		self.inner.calib_sample()
 	}
 
+	/// Search threshold rule of the binary K-fold fitness (IDS-98 fix 2, flow param
+	/// `ids_search_threshold`; single-cluster worker ABI 37, binary two-cluster ABI 38).
+	/// "train_calib" (default, bit-identical to ABI 36/37): single-cluster, each genome x fold
+	/// threshold is swept on the K-1 train folds (fitness-weighted when set_fitness_weights was
+	/// called); two-cluster, the argmax of the two memories (benign-margin tau = 0).
+	/// "heldout_f1opt": single-cluster, the F1-optimal threshold (F1 only, never the weighted
+	/// sweep) on that fold's held-out scores, ce / acc / f1 / fpr all computed there;
+	/// two-cluster, tau = the margin_val_cal rule (find_optimal_margin_tau, 2-class macro F1)
+	/// on that fold's held-out benign margins, acc / f1 (macro | attack per
+	/// set_two_cluster_fitness_f1) / fpr at tau, CE unchanged (tau-free), and the row's
+	/// threshold slot carries tau. Covers every K-fold fitness call (evaluate_genomes_kfold_*,
+	/// search_offspring, search_neighbors with train_folds; uncached and through the neuron
+	/// vote cache alike). Validation / test calls (full_hybrid, thresholds, scores) are
+	/// unaffected. ValueError on an unknown value or on a K >= 3 multi-class cache; the
+	/// non-K-fold search calls
+	/// (evaluate_genomes_hybrid, evaluate_genomes_hybrid_adaptive, search_neighbors without
+	/// train_folds) raise ValueError while "heldout_f1opt" is set.
+	fn set_search_threshold(&mut self, rule: &str) -> PyResult<()>
+	{
+		let rule = crate::adaptive::SearchThreshold::parse(rule).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		self.inner.set_search_threshold(rule).map_err(pyo3::exceptions::PyValueError::new_err)
+	}
+
+	/// The configured search threshold rule ("train_calib" | "heldout_f1opt").
+	fn search_threshold(&self) -> &'static str
+	{
+		self.inner.search_threshold().name()
+	}
+
 	/// K-fold neuron vote cache (29/11/2026, worker ABI 31; flow params
 	/// `ids_neuron_cache` + `ids_neuron_cache_gb`). ON: every K-fold fitness
 	/// call of this cache (evaluate_genomes_kfold_hybrid / _kfold_mean_hybrid,
@@ -526,6 +555,7 @@ impl IDSCacheWrapper
 		rng_seed: u64,
 	) -> PyResult<Vec<(f64, f64, f64, f64, f64, u32)>>
 	{
+		self.inner.require_train_calib_search("evaluate_genomes_hybrid").map_err(pyo3::exceptions::PyValueError::new_err)?;
 		validate_flat_genomes_py(
 			&genomes_bits_flat,
 			&genomes_neurons_flat,
@@ -816,6 +846,10 @@ impl IDSCacheWrapper
 				 a flow with ids_rw_cost cannot run a synaptogenesis / neurogenesis / axonogenesis phase",
 			));
 		}
+		// IDS-98: the genesis evaluation trains a train subset and scores the eval (test) set.
+		self.inner
+			.require_train_calib_search("evaluate_genomes_hybrid_adaptive")
+			.map_err(pyo3::exceptions::PyValueError::new_err)?;
 		validate_flat_genomes_py(
 			&genomes_bits_flat,
 			&genomes_neurons_flat,
@@ -1291,6 +1325,13 @@ impl IDSCacheWrapper
 			validate_folds(folds, self.inner.num_parts())?;
 			// ids_neuron_cache: the K-fold fitness of the neighbours is cached.
 			self.neuron_cache_guard(&[], &[], &[], 0, neuron_sample_rate, rf_bit_family.is_some())?;
+		}
+		else
+		{
+			// IDS-98: without train_folds the neighbours are scored on a train subset -> eval set.
+			self.inner
+				.require_train_calib_search("search_neighbors without train_folds")
+				.map_err(pyo3::exceptions::PyValueError::new_err)?;
 		}
 		let num_clusters = base_neurons.len();
 		let total_input_bits = self.inner.total_features();
