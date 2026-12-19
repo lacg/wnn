@@ -2591,10 +2591,11 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 
 	for key, label, spec, genome in cand:
 		_track_read(key, label, spec, genome)
-		if hold_armed(args):
-			# CTRL-151: the HOLD read of the SAME val units, after the tracking read(s) (an arch-only
-			# candidate carries its train-seed cells by then: score-only), pooled over every unit.
-			holds[key] = _val_hold_term(args, ec, spec, genome, VAL_SEEDS, seeds.train, key)
+	if hold_armed(args):
+		# CTRL-151: the HOLD read of the SAME val units, after the tracking read(s) (an arch-only candidate
+		# carries its train-seed cells by then: score-only), pooled over every unit. CTRL-163: batched, one
+		# scorer call per unit per stage spec — each candidate's values are its solo read's (batch invariance).
+		holds.update(_val_hold_terms_by_spec(args, ec, cand, VAL_SEEDS, seeds.train))
 	# CTRL-159 A2 --select-hold-pool full: the rest of the LAST stage's population joins the gate pool. Each extra
 	# member flies the hold read first (an arch-only one gets its tracking read first: it stamps the train-seed
 	# cells); only the survivors of the gate fly the tracking read the ranking needs. Off = no extra member.
@@ -2766,11 +2767,34 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	return headline
 
 
+def _val_hold_terms_by_spec(args, ec: EpisodeConfig, cand: list, val_seeds, train_seed: int) -> dict:
+	"""CTRL-163: the --select-hold VAL hold read of the stage-select candidates [(key, label, spec, genome)],
+	batched per stage spec through _val_hold_terms_batched (a GRID and a NEURONS candidate never share a
+	scorer call). Returns {key: hold_value} in candidate order. Replaces the per-candidate read (CTRL-151,
+	one _holdout_report per candidate per unit — it also re-flew the PID rivals and refit the thresholds every
+	call): the same evaluator construction, thresholds and fold state, so every value is the solo read's."""
+	out: dict = {}
+	for spec, members in _group_by_spec(cand):
+		out.update(_val_hold_terms_batched(args, ec, spec, members, val_seeds, train_seed))
+	return {key: out[key] for key, _l, _s, _g in cand}
+
+
+def _group_by_spec(cand: list) -> list:
+	"""[(spec, [(key, genome), ...])] of stage-select candidates [(key, label, spec, genome)], grouped by stage
+	spec (identity) in first-seen order: a batched read never mixes two stages' specs in one evaluator."""
+	groups: dict = {}
+	for key, _label, spec, genome in cand:
+		groups.setdefault(id(spec), (spec, []))[1].append((key, genome))
+	return list(groups.values())
+
+
 def _val_hold_term(args, ec: EpisodeConfig, spec, genome, val_seeds, train_seed: int, key: str) -> tuple:
-	"""CTRL-151 --select-hold wobble: the candidate's HOLD term over the VAL units (never a test unit):
+	"""CTRL-151 --select-hold: ONE candidate's HOLD term over the VAL units (never a test unit), flown solo:
 	each unit flies the hold read (hold_select.val_hold_episode_config = the zero reference table, 10 s) and
 	the Rust scorer hands back every episode's 1-10 Hz steady tilt wobble; pooled over all units.
-	Returns hold_select.hold_value: (n_diverged, mean wobble deg). Fails fast like the tracking read."""
+	Returns hold_select.hold_value: (n_diverged, mean wobble deg). Fails fast like the tracking read.
+	Since CTRL-163 stage-select flies the batched read (_val_hold_terms_by_spec); this solo read stays as the
+	parity REFERENCE the batched one is checked against (control_bench.probes.val_candidates --solo-check)."""
 	if getattr(genome, "cells", None) is None and getattr(ec, "geometry", None) is None:
 		# The tracking read before it stamped the train-seed cells on an arch-only candidate; training here
 		# would train on the 10 s HOLD read instead of the run's episodes. Never silently.

@@ -13,7 +13,7 @@
       an arch-only extra member is tracking-read first (its cells); --recalc-headline loads the whole last stage
   G6  the batched VAL hold read (extras): one evaluator per VAL unit, HOLD_BATCH genomes per scorer call, the
       per-genome wobble split back by batch index (evaluator._sink_wobble_by_genome); refuses a cell-less member;
-      the A1-pool members keep the per-candidate read (A1 picks unchanged)
+      since CTRL-163 the A1 top-K union rides the same batched read (one scorer call per unit per stage spec)
 
 Run:  PYTHONPATH=src/wnn:src python -m pytest -q tests/controller_ctrl159_hold_gate.py
 """
@@ -74,21 +74,10 @@ def test_gate_vetoes_the_poor_holding_fit_winner(selector):  # noqa: F811
 	assert h_off.key == "NEURONS#0"
 
 
-def test_gate_keeps_a_well_holding_fit_winner(selector, monkeypatch):  # noqa: F811
-	import controller_ctrl151_hold_select as T
+def test_gate_keeps_a_well_holding_fit_winner(selector):  # noqa: F811
 	# Re-run with g0 the best holder: the gate must return the flag-off headline.
 	h_off, _ = selector("off")
-	from wnn.control import phased_ga as P
-	real = P._holdout_report
-
-	def swap(args, ec, spec, genome, final_population, vs, train, stage_label="", episode_sink=None,
-	         wobble_sink=None, threshold_ec=None):
-		m = real(args, ec, spec, genome, final_population, vs, train, stage_label, episode_sink, None, threshold_ec)
-		if wobble_sink is not None:
-			wobble_sink.extend([T.R({"g0": 0.1, "g1": 0.3, "g2": 0.4}[genome.name])] * 4)
-		return m
-
-	monkeypatch.setattr(P, "_holdout_report", swap)
+	selector.wob.update({"g0": 0.1, "g1": 0.3, "g2": 0.4})
 	h, _ = selector("gate")
 	assert h.key == h_off.key == "NEURONS#0"
 
@@ -234,15 +223,19 @@ def test_a2_arch_only_extra_is_tracking_read_first(pool6):
 def test_a2_extras_ride_the_batched_read(pool6):
 	h, calls = pool6("gate", "full")
 	log = _FakeBatchEv.log
-	# The four extras (g2..g5) in ONE scorer call per VAL unit (HOLD_BATCH 16), on the 10 s hold config.
-	assert [(vs, names) for vs, names, _st in log] == [(vs, ["g2", "g3", "g4", "g5"]) for vs in VAL]
+	# CTRL-163: the top-K union (g0, g1) in ONE scorer call per VAL unit, then the four extras (g2..g5) in one
+	# more per unit (HOLD_BATCH 16), all on the 10 s hold config.
+	assert [(vs, names) for vs, names, _st in log] == ([(vs, ["g0", "g1"]) for vs in VAL]
+	                                                   + [(vs, ["g2", "g3", "g4", "g5"]) for vs in VAL])
 	assert all(st == 10000 for _vs, _n, st in log)
 	assert h.key == "NEURONS#2"
 
 
-def test_a1_never_touches_the_batched_read(pool6):
-	pool6("gate", "topk")
-	assert _FakeBatchEv.log == []
+def test_a1_top_k_rides_the_batched_read(pool6):
+	# CTRL-163: A1's top-K hold reads are batched too (one scorer call per VAL unit), and no extra member flies.
+	h, _ = pool6("gate", "topk")
+	assert [(vs, names) for vs, names, _st in _FakeBatchEv.log] == [(vs, ["g0", "g1"]) for vs in VAL]
+	assert h.key == "NEURONS#1"
 
 
 def test_batched_read_chunks_and_refuses_bare_members(monkeypatch):
