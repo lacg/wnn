@@ -213,3 +213,17 @@ Luiz: TWTMMP flies before C159Q, as he first ordered. TWTMMP needs the CTRL-160 
 story flies behind it from `experiments/controller/ctrl159_twtmm_a102.toml`, still on 'C159Q' lines. The ABI 101 launcher was stopped
 while still waiting; nothing had launched. Arms, flag deltas, seeds, scoring, predictions and decision rule are unchanged. Lineage: the
 determinism gate replays TWTMM s1 on ABI 102 against the tree it flew from (c0ea9c0a0, ABI 101).
+
+## Amendment 5 — A1 TWTMMG to n=5 (Luiz 18/12/2026 ~22:15 EST, after the n=3 read)
+
+The n=3 read (TEST, paired vs TWTMM sN) was ambiguous under the decision rule:
+- s2: no re-pick (identical genome, as A1 predicts for a seed whose winner holds well).
+- s3: re-pick, TWTMM's worst seed fixed: hold err 1.252 -> 1.003, steady 1.087 -> 0.656, pos 0.182 -> 0.159; T=3.5 succ 96.3 -> 99.8
+  (128 -> 7 fails), T=3.5 RMSExy 0.367 -> 0.318.
+- s1: re-pick, mixed: hold err 1.040 -> 1.034, steady 0.823 -> 0.837, pos 0.142 -> 0.155; T=3.5 succ 99.9 -> 99.4, RMSExy 0.347 -> 0.321.
+- On both re-picked seeds T=15 / 5.5 RMSExy is 1.3-5.2 cm worse.
+
+Luiz: "run TWTMMG s4 and s5". TWTMMG flies s4, s5 from `experiments/controller/ctrl159_n5.toml` ('C159X' lines), queued after C161X,
+built from the flown TWTMM s1 recipe with --base-seed 31337000+s and judged paired vs TWTMM s4 / s5 (already flown; both weak at
+T=3.5: 99.2 and 99.3 succ). A2 TWTMMF is not extended here. Arms, flag deltas, ABI 102, lineage gate, scoring and decision rule are
+unchanged; the ruling is then made at n=5.
