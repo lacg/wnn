@@ -1913,49 +1913,132 @@ pub fn score_train_examples_ids_cached(
 	)
 }
 
-/// Evaluate genomes with training-time adaptation (synaptogenesis + neurogenesis).
+/// One genome of a genesis K-fold evaluation (IDS-100, worker ABI 39).
+pub struct GenesisKfoldResult
+{
+	/// The K-fold CV mean (ce, acc, f1, fpr, threshold, eval_time_ms) of the genesis
+	/// PROCEDURE: for each fold, the genome adapted on the other folds, trained on them and
+	/// scored on the held-out fold — `try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid`, the
+	/// shared K-fold scorer of grid / GA / TS (ids_search_threshold, two-cluster tau included).
+	pub metrics: IdsMetrics,
+	/// The genome adapted on the FULL train partition: the architecture the phase carries
+	/// forward (cross-validation scores the procedure; the procedure is then refit on all of
+	/// train, the standard CV convention).
+	pub genome: crate::adaptive::AdaptedGenome,
+}
+
+/// Genesis (synaptogenesis / neurogenesis / axonogenesis) fitness, scored like every other
+/// IDS search fitness: K-fold cross-validation on the 80 % TRAIN partition. Before IDS-100
+/// the genesis evaluation trained one train subset and scored the eval (TEST) partition, so
+/// the test set drove genesis selection. Neither the eval (test) nor the val rows are read.
 ///
-/// Returns adapted genome parameters alongside scores, enabling the Baldwin effect:
-/// genomes are structurally modified during evaluation, and the adapted architecture
-/// is returned for use in subsequent GA/TS generations.
-pub fn evaluate_genomes_ids_cached_hybrid_adaptive(
+/// `Err` when the cache's configuration has no genesis path: the neuron vote cache (genesis
+/// re-sizes neurons in place) and the reward-write refinement (its trainer is not plumbed into
+/// the stats training, raised on Plane WNN-15); and the scorer's own refusals.
+#[allow(clippy::too_many_arguments)]
+pub fn try_evaluate_genomes_ids_kfold_adaptive(
 	cache: &IDSCache,
 	genomes_bits_flat: &[usize],
 	genomes_neurons_flat: &[usize],
 	genomes_connections_flat: &[i64],
 	num_genomes: usize,
-	train_subset_idx: usize,
+	folds: &[usize],
 	empty_value: f32,
 	neuron_sample_rate: f32,
 	rng_seed: u64,
 	adapt_config: &crate::adaptation::AdaptationConfig,
 	generation: usize,
-) -> Vec<crate::adaptive::AdaptiveGenomeResult>
+) -> Result<Vec<GenesisKfoldResult>, String>
 {
-	let train = cache.train_subset(train_subset_idx);
-	let eval = cache.full_eval();
-
-	crate::adaptive::evaluate_genomes_parallel_hybrid_adaptive(
+	cache.require_genesis_scope()?;
+	if folds.is_empty()
+	{
+		return Err("genesis K-fold evaluation: no folds".into());
+	}
+	let genomes = ram_core::super_genome::FlatGenome::split_batch(
 		genomes_bits_flat,
 		genomes_neurons_flat,
 		genomes_connections_flat,
 		num_genomes,
 		cache.num_genome_clusters(),
-		&train.input_bits,
-		&train.targets,
-		&train.negatives,
-		train.num_examples,
-		cache.num_negatives(),
-		&eval.input_bits,
-		&eval.targets,
-		eval.num_examples,
-		cache.total_features(),
-		cache.eval_settings(empty_value),
-		neuron_sample_rate,
-		rng_seed,
-		adapt_config,
-		generation,
-	)
+	);
+	let knobs = cache.genesis_knobs(empty_value, neuron_sample_rate, rng_seed, adapt_config, generation);
+	let per_fold: Vec<(Vec<usize>, Vec<usize>, Vec<i64>)> =
+		folds.iter().map(|&fold| genesis_fold_flats(cache, &genomes, fold, &knobs)).collect();
+	let refs: Vec<FoldGenomes> = per_fold.iter().map(|(b, n, c)| (b.as_slice(), n.as_slice(), c.as_slice())).collect();
+	let (mean, _) = try_evaluate_genomes_ids_kfold_per_fold_mean_hybrid(
+		cache, &refs, num_genomes, folds, empty_value, neuron_sample_rate, rng_seed,
+	)?;
+	let carried = crate::adaptive::adapt_genomes_on_train(&genomes, &cache.genesis_rows(cache.full_train()), &knobs);
+	Ok(mean.into_iter().zip(carried).map(|(metrics, genome)| GenesisKfoldResult { metrics, genome }).collect())
+}
+
+/// The genomes adapted on fold `held_out`'s K-fold training set (every other fold), flat.
+/// Fold `held_out`'s own rows never reach the adaptation.
+pub(crate) fn genesis_fold_flats(
+	cache: &IDSCache,
+	genomes: &[ram_core::super_genome::FlatGenome],
+	held_out: usize,
+	knobs: &crate::adaptive::GenesisKnobs,
+) -> (Vec<usize>, Vec<usize>, Vec<i64>)
+{
+	let (_, train) = cache.kfold_train_set_with_rows(held_out);
+	let adapted = crate::adaptive::adapt_genomes_on_train(genomes, &cache.genesis_rows(&train), knobs);
+	crate::adaptive::AdaptedGenome::flatten(&adapted)
+}
+
+impl IDSCache
+{
+	/// Refuse a genesis evaluation the cache's configuration cannot serve (see
+	/// `try_evaluate_genomes_ids_kfold_adaptive`).
+	pub fn require_genesis_scope(&self) -> Result<(), String>
+	{
+		if self.neuron_cache.is_some()
+		{
+			return Err("ids_neuron_cache is refused for a genesis evaluation (it re-sizes neurons in place)".into());
+		}
+		if self.reward_refine.is_some()
+		{
+			return Err("ids_rw reward-write refinement is not plumbed into the genesis (adaptive) evaluation yet; \
+				a flow with ids_rw_cost cannot run a synaptogenesis / neurogenesis / axonogenesis phase"
+				.into());
+		}
+		Ok(())
+	}
+
+	/// A train-partition subset as genesis train rows (with this cache's class weights).
+	pub(crate) fn genesis_rows<'a>(&'a self, train: &'a IDSSubset) -> crate::adaptive::GenesisTrainRows<'a>
+	{
+		crate::adaptive::GenesisTrainRows {
+			input_bits: &train.input_bits,
+			targets: &train.targets,
+			negatives: &train.negatives,
+			num_train: train.num_examples,
+			num_negatives: self.num_negatives(),
+			class_weights: self.class_weights.as_deref(),
+		}
+	}
+
+	/// The genesis knobs of one call on this cache.
+	pub(crate) fn genesis_knobs<'a>(
+		&self,
+		empty_value: f32,
+		neuron_sample_rate: f32,
+		rng_seed: u64,
+		adapt_config: &'a crate::adaptation::AdaptationConfig,
+		generation: usize,
+	) -> crate::adaptive::GenesisKnobs<'a>
+	{
+		crate::adaptive::GenesisKnobs {
+			num_clusters: self.num_genome_clusters(),
+			total_input_bits: self.total_features(),
+			settings: self.eval_settings(empty_value),
+			neuron_sample_rate,
+			rng_seed,
+			adapt_config,
+			generation,
+		}
+	}
 }
 
 #[cfg(test)]

@@ -364,6 +364,9 @@ mod ids_fold_rotation_tests;
 // ids_receptive_fields through the genesis (train -> adapt -> retrain) cycle (ABI 27).
 #[cfg(all(test, target_os = "macos"))]
 mod receptive_fields_genesis_tests;
+// IDS-100: genesis fitness = K-fold CV on train through the shared K-fold scorer (ABI 39).
+#[cfg(all(test, target_os = "macos"))]
+mod ids100_genesis_kfold_tests;
 
 #[cfg(target_os = "macos")]
 mod marker_probe;
@@ -615,7 +618,14 @@ use pyapi::*;
 /// tau = the margin_val_cal rule (find_optimal_margin_tau, 2-class macro F1) on that fold's
 /// held-out margins, acc / f1 / fpr at tau, CE unchanged. "train_calib" stays bit-identical to
 /// ABI 37 on single- and two-cluster caches (ids98_two_cluster_tests pins the ABI-37 rows).
-pub const ABI_VERSION: u32 = 38;
+/// 39 (19/12/2026, IDS-100 genesis on train CV): IDSCacheWrapper.evaluate_genomes_hybrid_adaptive
+/// (trained one train subset, scored the TEST partition: test-in-selection) is REMOVED and
+/// replaced by evaluate_genomes_kfold_adaptive(..., folds, ...): each genome is adapted on every
+/// fold's K-fold training set and scored on the held-out fold by the shared K-fold scorer
+/// (ids_search_threshold / two-cluster tau included), averaged; the carried architecture is the
+/// genome adapted on the full train. Axonogenesis-only phases now adapt (they silently fell
+/// through before). Every non-genesis path is untouched (ids98 ABI-36 / ABI-37 pins).
+pub const ABI_VERSION: u32 = 39;
 
 #[pymodule]
 fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>
