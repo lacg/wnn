@@ -1,6 +1,6 @@
 # CTRL-166: three hold-precision levers on the base TWTMMG — preregistration (19/12/2026)
 
-**Status: DRAFT 19/12/2026 ~20:30 EST — not frozen; Luiz freezes (Luiz 19/12 ~20:00 EST: "let's plan for them").**
+**Status: FROZEN 19/12/2026 ~18:40 EST (Luiz: "frozen"). Planned 19/12 ~18:00 EST (Luiz: "let's plan for them"); the earlier ~20:00/20:30 stamps in this draft were wrong clock readings.**
 Plane CTRL-166 (58775e69-179f-4de7-ba74-31ec44f2e42c). Spec `experiments/controller/ctrl166.toml`, 'C166Q' lines; queued after 'C164Q DONE queue'.
 
 ## Why
