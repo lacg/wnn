@@ -81,6 +81,10 @@ CURRENT_ARMS=(
 	--arm 'TWTMMG (base)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$'
 	# 19/12 ~18:30 (Luiz): CTRL-164 TWTMMGW2 (the CTRL-161 W2 delta on the base TWTMMG), C164Q after the macOS restart.
 	--arm 'TWTMMGW2 (CTRL-164 base + W2)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmgw2_full_s{s}$'
+	# 19/12 ~20:00 (Luiz): CTRL-166 hold-precision levers on TWTMMG, C166Q after C164Q (hidden until flying: n=0 rows dropped).
+	--arm 'TWTMMGH (CTRL-166 A1 hover)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmgh_full_s{s}$'
+	--arm 'TWTMMGA (CTRL-166 A2 att twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmga_full_s{s}$'
+	--arm 'TWTMMGY (CTRL-166 A3 yaw cap)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmgy_full_s{s}$'
 	--arm 'TWTMMW2 (CTRL-161 W2 + mid twins; contender)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$'
 	# 19/12 ~10:30 (Luiz): CTRL-159 A2 TWTMMF NOT ADOPTED at n=3 -> out of the tick (hold + track).
 )

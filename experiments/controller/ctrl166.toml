@@ -1,0 +1,75 @@
+# CTRL-166 (Luiz 19/12/2026 ~20:00 EST: "let's plan for them"): three hold-precision levers on the base TWTMMG (CTRL-159 A1,
+# ADOPTED 19/12 at n=5), each ONE flag-value change vs the flown TWTMMG sN (C159Q s1..s3, ABI 102):
+#   A1 TWTMMGH  --track-hold-frac 0.25 -> 0.5     (more student-flown hover episodes in DAgger training)
+#   A2 TWTMMGA  --obs-mid-twins att 0.00785:0.0436 -> 0.0035:0.0262 (twin cuts 0.28/0.39/0.55/0.77/1.07 deg; gyro twin kept)
+#   A3 TWTMMGY  --delta-max-yaw 0.5 -> 0.3        (the yaw bank's largest single delta)
+# Same ABI and same HEAD:src/wnn/control (d74cb766) as C159Q flew: lineage mode "tree" (no determinism gate).
+# Judged paired vs TWTMMG sN (the base). 'C166Q' lines; launches after 'C164Q DONE queue'.
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl166.toml [--dry-run]
+
+[experiment]
+story = "CTRL-166"
+log_tag = "C166Q"
+prereg = "docs/ctrl166_hold_precision_levers_prereg.md"
+abi = 102
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16
+est_hours = 2.7       # TWTMMG s1..s3 walls 155 / ~160 / 164 min (un-batched hold gate); A1 adds hold eps (cheaper than figures per step, same steps)
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10twtmmg"
+
+[lineage]
+parent_abi = 102
+mode = "tree"
+tree = "d74cb7667344db26e51d31c82431a5b37990e36b"   # HEAD:src/wnn/control of C159Q (6e6f60c52) / C159X (e066b563b) = main now
+
+[[arm]]
+id = "trpl2h5otb10twtmmgh"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmmgh"
+what = "CTRL-166 A1 TWTMMGH (hover coverage) = TWTMMG + --track-hold-frac 0.5 (train hold share 25% -> 50%): more student-flown hover writes the restoring trim into the off-centre hover addresses (CTRL-165: the student's own hover equilibrium parks at +-0.45 deg where the RAM decodes ~0), so hold bias / steady and the 3-3.5 Hz cycle shrink; risk: fewer figure episodes, T=3.5 must hold"
+replace = [["--track-hold-frac", "0.5"]]
+allow_ec = ["track"]   # the EpisodeConfig field --track-hold-frac sets (TrackConfig.hold_frac)
+
+[[arm]]
+id = "trpl2h5otb10twtmmga"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmmga"
+what = "CTRL-166 A2 TWTMMGA (inward attitude twins) = TWTMMG + att mid twin 0.0035:0.0262 rad (cuts 0.28/0.39/0.55/0.77/1.07 deg vs 0.60..1.88): resolves roll/pitch error inside the +-0.45 deg band where the student parks, so steady drops"
+replace = [["--obs-mid-twins", "gyro=0.026:0.8,att=0.0035:0.0262"]]
+
+[[arm]]
+id = "trpl2h5otb10twtmmgy"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmmgy"
+what = "CTRL-166 A3 TWTMMGY (yaw delta cap, low confidence) = TWTMMG + --delta-max-yaw 0.3: a smaller yaw-bank step caps the 2-2.4x yaw over-gain / in-band yaw noise, so heading err in 2-10 s drops; risk: slower 0-1 s yaw recovery"
+replace = [["--delta-max-yaw", "0.3"]]
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-pos-err-xy ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--obs-tilt-ref-err ",
+	"--track-T-dist fastmix:0.3:3.5:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,", "--skip-stages connections,bits,memory", "--bits-per-feature 10",
+	"--obs-outer-twins gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7",
+	"--train-tw-tail-mix 0:1.7:0.3:2.5", "--train-mass-jitter 0.38",
+	"--grid-output-neurons 256 ", "--grid-bits 24 ",
+	"--gyro-xy-ladder dense_hold ",
+	"--obs-mid-twins gyro=0.026:0.8,att=0.",   # the gyro twin is kept on every arm; A2 moves only the att twin
+	"--select-hold gate",
+	"--track-hold-frac 0.",
+	"--delta-max-yaw 0.",
+]
+forbid = ["--select-hold-pool", "--stage-select-dedupe", "--obs-ctbr-sp-prev", "--ctbr-absolute-banks", "--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref", "--obs-thrust-err",
+          "--tilt-err-ladder", "--obs-pos-err-xy-i",
+          "--dense-inner-cuts", "--feature-specialisation",
+          "--teacher-pos-omega", "--train-err-ref", "--delta-leak-yaw"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]
