@@ -81,6 +81,17 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# thresholds (train_cal, val_cal, platt, beta, empirical*) never subsample.
 	# Rejected (non-zero) on two-cluster, multiclass and hierarchical flows.
 	"ids_calib_sample",
+	# ids_search_threshold (18/12/2026, IDS-98 fix 2; single-cluster worker ABI 37, binary
+	# two-cluster ABI 38): "train_calib" (default — today's search threshold: single-cluster
+	# swept on the K-1 train folds, fitness-weighted when fitness_weight_* are set; two-cluster
+	# the argmax = benign-margin tau 0; bit-identical) | "heldout_f1opt" (single-cluster: each
+	# genome x fold threshold = the F1-optimal one, F1 only, on that fold's held-out scores,
+	# ce/acc/f1/fpr all computed there; two-cluster: tau = the margin_val_cal rule, 2-class
+	# macro-F1 optimum, on that fold's held-out margins, acc/f1/fpr at tau, CE unchanged).
+	# Binary K-fold flows only (ids_classification="binary", ids_k_folds > 1,
+	# ids_offspring_folds="all", in-memory cache, no ids_calib_sample); genesis phases
+	# refused. Search-only (not in the test-cache key).
+	"ids_search_threshold",
 	# ids_cell_trainer (12/12/2026, WNN-15 b, worker ABI 36): "supervised" (default —
 	# today's label writes, bit-identical) | "reward_refine" (supervised, then the
 	# ram_core::learn reward-write rule over the SAME train rows as a cost-aware

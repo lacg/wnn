@@ -172,6 +172,60 @@ def resolve_calib_sample(params: dict) -> int:
 	return value
 
 
+# ids_search_threshold values (IDS-98 fix 2; single-cluster worker ABI 37, binary
+# two-cluster ABI 38): where the binary K-fold GA fitness puts each genome's decision
+# threshold. "train_calib" = today's path, bit-identical: single-cluster, swept on the
+# K-1 train folds / ids_calib_sample rows (fitness-weighted when the flow sets fitness
+# weights); two-cluster, the argmax of the attack vs normal memories (benign-margin
+# tau = 0). "heldout_f1opt" = single-cluster, the F1-optimal threshold (F1 only) on that
+# fold's held-out scores, ce/acc/f1/fpr all computed there; two-cluster, tau chosen by the
+# report's margin_val_cal rule (the 2-class macro-F1 optimum of the benign-margin sweep)
+# on that fold's held-out margins, acc/f1 (ids_two_cluster_fitness_f1)/fpr at tau, CE
+# unchanged (tau-free). The GA can no longer earn fitness by moving the operating point.
+# The held-out fold is part of the 80 % train partition: no val and no test row is touched.
+SEARCH_THRESHOLDS = ("train_calib", "heldout_f1opt")
+DEFAULT_SEARCH_THRESHOLD = "train_calib"
+
+
+def resolve_search_threshold(params: dict) -> str:
+	"""Canonical ids_search_threshold. Absent/None -> "train_calib" (bit-identical).
+	Unknown values raise; so does "heldout_f1opt" outside its scope — a binary flow
+	(ids_classification="binary": single-cluster, or two-cluster since worker ABI 38; a
+	K >= 3 multi-class argmax has no single threshold) whose GA fitness is the full
+	in-memory K-fold CV (ids_k_folds > 1, ids_offspring_folds="all", no streaming), and
+	without ids_calib_sample (train-calibration rows, inert under the held-out rule).
+	Genesis / adaptation phases are refused per experiment (require_search_threshold_phase):
+	they score a train subset on the eval (TEST) set. Rust refuses the same calls again."""
+	value = params.get("ids_search_threshold")
+	if value is None:
+		return DEFAULT_SEARCH_THRESHOLD
+	if value not in SEARCH_THRESHOLDS:
+		raise ValueError(f"ids_search_threshold={value!r}: expected one of {list(SEARCH_THRESHOLDS)}")
+	if value == DEFAULT_SEARCH_THRESHOLD:
+		return value
+	out_of_scope = [reason for reason, hit in (
+		("it needs a binary flow (ids_classification='binary'; single- or two-cluster)",
+			params.get("ids_classification", "binary") != "binary"),
+		("it needs the K-fold fitness (ids_k_folds > 1)", params.get("ids_k_folds", 5) <= 1),
+		("it needs ids_offspring_folds='all' (the legacy 'phase' rule scores neighbours on the eval set)",
+			params.get("ids_k_folds", 5) > 1 and resolve_offspring_folds(params) != "all"),
+		("ids_streaming is not plumbed (needs the in-memory IDS cache)", bool(params.get("ids_streaming", False))),
+		("ids_calib_sample has no effect under it (no train-row calibration)", bool(params.get("ids_calib_sample"))),
+	) if hit]
+	if out_of_scope:
+		raise ValueError(f"ids_search_threshold={value!r} is refused: " + "; ".join(out_of_scope))
+	return value
+
+
+def require_search_threshold_phase(params: dict, phase_name: str, adaptation: bool) -> None:
+	"""Refuse, at flow ingestion, a genesis / adaptation phase under ids_search_threshold=
+	"heldout_f1opt": that evaluation trains a train subset and scores the eval (TEST) set, where
+	"the held-out fold" does not exist (the Rust wheel refuses the call too). A no-op otherwise."""
+	if adaptation and resolve_search_threshold(params) != DEFAULT_SEARCH_THRESHOLD:
+		raise ValueError(f"ids_search_threshold='heldout_f1opt' is refused: experiment {phase_name!r} is a genesis / "
+			"adaptation phase (it scores a train subset on the eval set, not a K-fold held-out fold)")
+
+
 # ids_offspring_folds values (IDSEvaluator offspring_folds). "all" = every GA/TS
 # genome's fitness is the K-fold CV mean (train on K-1 folds, score the held-out
 # one, rotate, average) — the paper's protocol (sp2027 main.tex). "phase" = the
