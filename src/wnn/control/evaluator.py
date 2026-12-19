@@ -2289,6 +2289,12 @@ class ControllerEvaluator:
 		# score_genomes batch (genome-major, the scorers' layout). The same scorer call as the per-candidate
 		# read, so each member's values equal its solo read (pinned in ctrl159_batched_wobble_tests.rs).
 		self.tilt_wobble_by_genome = None
+		# CTRL-162 (the batched VAL tracking screen, --select-screen): None (default) = off; a dict ⇒ every Metal
+		# scoring call also asks for the per-episode rows (per_episode=True, the per-candidate tail read's own
+		# kwarg) and appends EVERY genome's rows under its index in the score_genomes batch. The rows carry the
+		# in-call genome index in column 0; the split maps it back (ctrl159_batched_wobble_tests.rs pins a
+		# member's batched rows == its solo rows). GPU scorer only, like per_episode_sink.
+		self.episode_rows_by_genome = None
 		self._wob_genome_index: dict = {}
 		self.episode_config = episode_config or EpisodeConfig(
 			dt=0.001, steps_per_episode=2000,
@@ -3004,6 +3010,17 @@ class ControllerEvaluator:
 			idx = self._wob_genome_index[id(c)]
 			self.tilt_wobble_by_genome.setdefault(idx, []).extend(float(v) for v in wob_out[gi * n:(gi + 1) * n])
 
+	def _sink_rows_by_genome(self, controllers: list, rows: list) -> None:
+		"""CTRL-162: split one Metal call's per-episode rows (column 0 = the in-call genome index) over the
+		score_genomes batch."""
+		for r in rows:
+			idx = self._wob_genome_index[id(controllers[int(r[0])])]
+			self.episode_rows_by_genome.setdefault(idx, []).append(list(r))
+
+	def _batch_exports_armed(self) -> bool:
+		"""A per-genome export (CTRL-159 wobble, CTRL-162 episode rows) is armed on this evaluator."""
+		return self.tilt_wobble_by_genome is not None or self.episode_rows_by_genome is not None
+
 	def _score_population_rust(self, controllers: list, scorer):
 		"""Batched closed-loop scoring via a Rust scorer (`scorer` = score_controllers_metal
 		for GPU or score_controllers_cpu for rayon-CPU — same signature + 12-metric row
@@ -3117,8 +3134,9 @@ class ControllerEvaluator:
 		# Per-episode export: only the GPU scorer takes the kwarg, and only when
 		# a sink is armed — every other call is byte-for-byte the old call.
 		sink = self.per_episode_sink
+		rows_all = self.episode_rows_by_genome
 		from wnn.control._accel import score_controllers_metal as _metal
-		if sink is not None and scorer is _metal:
+		if (sink is not None or rows_all is not None) and scorer is _metal:
 			stage1_kwargs = dict(stage1_kwargs, per_episode=True)
 		# CTRL-58 (ABI 59): the per-episode tail export (both scorers), only when armed.
 		tail_cap = self.episode_tail_cap_deg
@@ -3175,13 +3193,16 @@ class ControllerEvaluator:
 			wob_sink.extend(float(v) for v in wob_out[:self.num_eval])
 		if wob_all is not None:
 			self._sink_wobble_by_genome(controllers, wob_out)
+		if rows_all is not None and scorer is _metal:
+			self._sink_rows_by_genome(controllers, agg[len(controllers):])
 		if sink is not None and scorer is _metal:
 			n_g = len(controllers)
 			sink.append(dict(
 				seed=int(self._active_score_seed), q0=list(q0), omega0=list(omega0),
 				z0=z0, vz0=vz0, mass=mass, coll=coll, x0=x0, y0=y0,
 				episodes=[list(r) for r in agg[n_g:]]))
-			agg = agg[:n_g]
+		if (sink is not None or rows_all is not None) and scorer is _metal:
+			agg = agg[:len(controllers)]     # the per-episode rows ride after the per-genome rows
 		out = []
 		# Each row is 15 metrics (Vec<Vec<f64>> from score_controllers_metal):
 		# [reward, err_rad, stable, jerk, mono, steady_rad, rise_s, settle_abs_s,
@@ -3799,9 +3820,11 @@ class ControllerEvaluator:
 		while True:
 			controllers = [build_controller(controller_genome_from_arch(g, self.spec, self.thresholds))
 			               for g in genomes]
-			if self.tilt_wobble_by_genome is not None:
-				# CTRL-159 A2: a retried score starts the per-genome pools afresh (no double count).
-				self.tilt_wobble_by_genome.clear()
+			if self._batch_exports_armed():
+				# CTRL-159 A2 / CTRL-162: a retried score starts the per-genome pools afresh (no double count).
+				for pools in (self.tilt_wobble_by_genome, self.episode_rows_by_genome):
+					if pools is not None:
+						pools.clear()
 				self._wob_genome_index = {id(c): i for i, c in enumerate(controllers)}
 			scored = self._score_fitness(controllers, [self._shape_key(g) for g in genomes])
 			try:
@@ -3877,10 +3900,10 @@ class ControllerEvaluator:
 		for i, key in enumerate(shape_keys):
 			groups[key].append(i)
 		group_list = list(groups.items())
-		# CTRL-159 A2: the batched hold read never steals a group across devices (the per-candidate read it
+		# CTRL-159 A2 / CTRL-162: a batched read never steals a group across devices (the per-candidate read it
 		# replaces scores one shape group on ONE device; a steal would move a member's wobble by ~1e-3).
 		if (getattr(self, "eval_mode", "gpu") == "hybrid" and len(group_list) > 1
-		        and self.tilt_wobble_by_genome is None):
+		        and not self._batch_exports_armed()):
 			return self._score_grouped_hybrid(controllers, group_list)
 		scored: list = [None] * len(controllers)
 		for key, idxs in group_list:
