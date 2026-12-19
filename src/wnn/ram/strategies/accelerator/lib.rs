@@ -267,9 +267,6 @@ mod gating;
 #[path = "metal_gating.rs"]
 mod metal_gating;
 
-#[path = "eval_worker.rs"]
-pub mod eval_worker;
-
 #[path = "bitwise_ramlm.rs"]
 mod bitwise_ramlm;
 

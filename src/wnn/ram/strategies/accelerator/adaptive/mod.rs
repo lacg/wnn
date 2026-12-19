@@ -21,7 +21,6 @@ use rayon::prelude::*;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
-// Re-export from eval_worker module for backward compatibility
 
 use ram_core::neuron_memory::{
 	compute_address, NeuronTrainMeta, BITS_PER_CELL, CELLS_PER_WORD, CELL_MASK, EMPTY, FALSE, TRUE,

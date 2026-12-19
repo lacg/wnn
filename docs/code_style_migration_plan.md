@@ -603,7 +603,7 @@ Split from Unit 4 purely to keep the reviewable diff under ~10k lines.
 
 | | |
 |---|---|
-| **What changes** | ~16 remaining root files: `multistage.rs` (3,451 L), `ids_cache.rs`, `metal_genome_eval.rs`, `ramlm.rs`, `multiclass_metrics.rs`, `token_cache.rs`, `ids_streaming.rs`, `gating.rs`, `metal_gating.rs`, `lib.rs`, `eval_worker.rs`, `metal_evaluator.rs`, `metal_ramlm.rs`. |
+| **What changes** | ~16 remaining root files: `multistage.rs` (3,451 L), `ids_cache.rs`, `metal_genome_eval.rs`, `ramlm.rs`, `multiclass_metrics.rs`, `token_cache.rs`, `ids_streaming.rs`, `gating.rs`, `metal_gating.rs`, `lib.rs`, `metal_evaluator.rs`, `metal_ramlm.rs`. |
 | **Diff size** | ~12,500 lines. |
 | **Verification** | Same as Unit 3. |
 | **Safe when** | 🟢 edit/commit/test · 🔴 install. |
