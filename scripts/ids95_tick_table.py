@@ -7,7 +7,9 @@ raw rows (= the IDS-95 hosts' feature list, decision D10) and the same-input 64b
 hours = flow wall clock, started -> completed (Luiz 16/12), finished runs only: a live value would make the table "change" at
 every tick, and the tick's IDS block already prints the running flow's elapsed. '>' = the flow was restarted mid-search, so
 the hours before the restart are missing. gens = GA generations flown.
-Usage: python3 scripts/ids95_tick_table.py
+Default view (Luiz 19/12): ONE row per arm = mean±SD over its finished seeds (n = done/flown), its after-grid row under it;
+--seeds = the old one-row-per-seed view.
+Usage: python3 scripts/ids95_tick_table.py [--seeds]
 """
 import sqlite3
 import statistics as st
@@ -128,5 +130,58 @@ def render(db) -> str:
 	return "\n".join(out).rstrip()
 
 
+def _mean_sd(xs: list, fmt: str) -> str:
+	if not xs:
+		return ""
+	if len(xs) == 1:
+		return format(xs[0], fmt)
+	return f"{format(st.mean(xs), fmt)}±{format(st.stdev(xs), fmt)}"
+
+
+def arm_row(label: str, results: list, flown: int) -> str:
+	"""One mean±SD row over the finished seeds' (cells, size, length) results; flown = seeds posted for the arm."""
+	done = [r for r in results if r[0]]
+	col = lambda f, fmt: _mean_sd([f(r) for r in done if f(r) is not None], fmt)
+	vc_f1 = col(lambda r: r[0].get("margin_val_cal", (None,))[0], ".2f")
+	vc_fpr = col(lambda r: (r[0].get("margin_val_cal") or (None, None))[1], ".2f")
+	f0_f1 = col(lambda r: (r[0].get("margin_fixed0") or (None, None))[0], ".2f")
+	f0_fpr = col(lambda r: (r[0].get("margin_fixed0") or (None, None))[1], ".2f")
+	neu = col(lambda r: r[1][0] if r[1] else None, ".0f")
+	cel = col(lambda r: r[1][1] / 1e6 if r[1] else None, ".2f")
+	lens = [r[2] for r in done if r[2]]
+	hrs = _mean_sd([float(h.lstrip(">")) for h, _ in lens], ".1f")
+	hrs = (">" if any(h.startswith(">") for h, _ in lens) else "") + hrs if hrs else ""
+	gens = _mean_sd([g for _, g in lens], ".0f")
+	n = f"{len(done)}/{flown}"
+	return (f"{label:30} {n:>4} {vc_f1:>12} {vc_fpr:>12} │ {f0_f1:>12} {f0_fpr:>12} │ {neu:>8} {cel:>11} │ {hrs:>10} {gens:>7}").rstrip()
+
+
+def render_arms(db) -> str:
+	out = []
+	for ds, title in DATASETS:
+		out.append(f"{title} random_3way, TEST — arm = mean±SD over finished seeds r20421-23 (n done/flown; classical = 5 seeds r20419-23)")
+		out.append(f"{'arm':30} {'n':>4} {'F1 % val_cal':>12} {'FPR % val_cal':>12} │ {'F1 % fixed0':>12} {'FPR % fixed0':>12}"
+			f" │ {'neurons':>8} {'cells M':>11} │ {'hours':>10} {'gens':>7}")
+		for label, f1, fpr in classical_rows(ds):
+			out.append(f"{label:30} {'5':>4} {f1:>12} {fpr:>12} │")
+		arms = [("E host", lambda s: f"IDS95-E-{ds}-%-r{s}", "GA Neurons", SEEDS)]
+		arms += [(f"  {a} (graft)", lambda s, a=a: f"IDS95-{a}-{ds}-r{s}-src%", GRAFT_EXP, SEEDS) for a in GRAFT_ARMS]
+		arms += [(f"  {a} (IDS-97)", lambda s, p=p: p.format(seed=s), "GA Neurons", SEEDS) for a, p in SEED_ARMS.get(ds, ())]
+		arms += [(f"{label}", lambda s, p=pat: p, "GA Neurons", (SEEDS[0],)) for label, pat in EXTRA.get(ds, ())]
+		for label, pat, exp, seeds in arms:
+			res = [host_cells(db, pat(s), exp) for s in seeds]
+			flown = sum(1 for r in res if r[0] != "–")
+			if not flown:
+				continue
+			out.append(arm_row(label, [r[1:] for r in res], flown))
+			if exp == "GA Neurons":
+				grid = [host_cells(db, pat(s), GRID_EXP) for s in seeds]
+				if any(g[1] for g in grid):
+					out.append(arm_row("    after grid, same flows", [(g[1], g[2], None) for g in grid], flown))
+		out.append("")
+	return "\n".join(out).rstrip()
+
+
 if __name__ == "__main__":
-	print(render(sqlite3.connect(DB, uri=True)))
+	db = sqlite3.connect(DB, uri=True)
+	print(render(db) if "--seeds" in sys.argv[1:] else render_arms(db))
