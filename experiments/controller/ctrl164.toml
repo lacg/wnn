@@ -54,5 +54,5 @@ forbid = ["--select-hold-pool", "--stage-select-dedupe", "--obs-ctbr-sp-prev", "
 [scoring]
 pos_sensor = "mocap"
 threads = 2
-stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+stages = ["track:all", "track:nom", "allin", "allin_pos", "track:all+own", "track:nom+own", "allin+own", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
 periods = [15, 5.5, 3.5]

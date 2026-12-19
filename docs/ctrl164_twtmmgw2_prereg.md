@@ -54,3 +54,6 @@ steady not below TWTMMW2 sN on at least 2/3 (the gate does not rescue W2's hold)
 - Scoring stages = the parent's: `track:all`, `track:nom`, `allin`, `allin_pos`, `probe`, `sat`, `sat_pair`, `satobs`, `hold_trace`.
 - Cost ~2.6 h per seed (TWTMMG walls 155-164 min with the un-batched VAL hold gate; CTRL-163 has not landed), ~7.8 h for n=3.
 - Queue: C164Q, after tonight's macOS restart; one controller run at a time beside the IDS worker.
+
+## Amendment 1 (19/12/2026, before launch)
+Scoring adds the own-teacher-law columns (track:all+own, track:nom+own, allin+own), as CTRL-161 TWTMMW2 scored them, so the pair vs TWTMMW2 is like-for-like. No change to the arm or the read.
