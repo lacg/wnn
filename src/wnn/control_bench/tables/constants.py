@@ -211,7 +211,9 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10twtmmg", "TWTMMG (base)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmmf", "TWTMMF (CTRL-159 A2 gate full pop)"),
 	# 17/12 (Luiz): CTRL-161 TWTMMW2 = TWTMM + --teacher-pos-omega 2 --train-err-ref teacher (stiff teacher on the mid twins).
-	("l2bnmp_mocap_trpl2h5otb10twtmmw2", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)"))
+	("l2bnmp_mocap_trpl2h5otb10twtmmw2", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)"),
+	# 19/12 (Luiz): CTRL-164 TWTMMGW2 = TWTMMG + --teacher-pos-omega 2 --train-err-ref teacher (the CTRL-161 delta on the base).
+	("l2bnmp_mocap_trpl2h5otb10twtmmgw2", "TWTMMGW2 (CTRL-164 base + W2)"))
 # CTRL-148 (Luiz 13/12 07:00): every classical track row is the pi re-score ('+ai-pi' cache) under its plain label;
 # a read without one shows the no-integral cache + NO_ALTI (see classical).
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}

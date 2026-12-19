@@ -79,6 +79,8 @@ CURRENT_ARMS=(
 	# 18/12 07:00 (Luiz): TWTMMW2 replaces TWTMW2 as the contender; base ruling deferred to n=5 (C161X s4/s5 after C159Q).
 	# 18/12 07:30 (Luiz: "as it is a contender, please remove the old one from the table"): TWTMW2 out of the tick (hold + track).
 	--arm 'TWTMMG (base)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$'
+	# 19/12 ~18:30 (Luiz): CTRL-164 TWTMMGW2 (the CTRL-161 W2 delta on the base TWTMMG), C164Q after the macOS restart.
+	--arm 'TWTMMGW2 (CTRL-164 base + W2)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmgw2_full_s{s}$'
 	--arm 'TWTMMW2 (CTRL-161 W2 + mid twins; contender)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$'
 	# 19/12 ~10:30 (Luiz): CTRL-159 A2 TWTMMF NOT ADOPTED at n=3 -> out of the tick (hold + track).
 )
@@ -100,7 +102,7 @@ skip && /^experiment:/ { skip = 0 }
 /^LITERATURE \(real flight/ { exit }
 skip { next }
 /^MPCOF untuned/ { next }
-/^(W2P|TWTMM[A-Z]2?) \(.*\) +0 +–/ { next }   # queued, not flying yet
+/^(W2P|TWTMM[A-Z0-9]*) \(.*\) +0 +–/ { next }   # queued, not flying yet (19/12: [A-Z0-9]* so TWTMMGW2 matches)
 /│ (OTB10TWTM \(|OTB10TWT \(|TWTMS \(|TWTMA \(|TWTMU \(|TWTML \(|TWTMMV \(|W2P \(|TWTMMP \(|TWTMW2 \(|TWTMMF \(|TWTMM \(prev base)/ { next }   # 16/12 (Luiz): only contending arms; 18/12: TWTMW2 (prev contender) out; 19/12: TWTMMF out
 /│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5OTB10 \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \(|TWTMD \(|TWTMI \(|TWTMH \(|TWTMC \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
 /\+pole3|\+pi / { next }
