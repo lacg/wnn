@@ -203,12 +203,12 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	("l2bnmp_mocap_trpl2h5otb10twtmu", "TWTMU (CTRL-155 A3 unity gain; not adopted)"),
 	("l2bnmp_mocap_trpl2h5otb10twtml", "TWTML (CTRL-155 A2 delta label + sp; not adopted)"),
 	# 16/12 (Luiz, CTRL-157 n=5): TWTMM = TWTM + --obs-mid-twins ADOPTED = THE base; CTRL-156 / 158 / 159 fly on it.
-	("l2bnmp_mocap_trpl2h5otb10twtmm", "TWTMM (base)"),
+	("l2bnmp_mocap_trpl2h5otb10twtmm", "TWTMM (prev base)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmmv", "TWTMMV (CTRL-156 majority)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmw2p", "W2P (CTRL-158 pos mid twins)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmmp", "TWTMMP (CTRL-158 pos mid twins)"),
-	# 14/12 (Luiz): CTRL-159 A1 TWTMMG = TWTMM + --select-hold gate (hold veto in stage-select).
-	("l2bnmp_mocap_trpl2h5otb10twtmmg", "TWTMMG (CTRL-159 hold gate)"),
+	# 14/12 (Luiz): CTRL-159 A1 TWTMMG = TWTMM + --select-hold gate (hold veto in stage-select). 19/12 (Luiz, n=5): ADOPTED = THE base; TWTMM = prev base.
+	("l2bnmp_mocap_trpl2h5otb10twtmmg", "TWTMMG (base)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmmf", "TWTMMF (CTRL-159 A2 gate full pop)"),
 	# 17/12 (Luiz): CTRL-161 TWTMMW2 = TWTMM + --teacher-pos-omega 2 --train-err-ref teacher (stiff teacher on the mid twins).
 	("l2bnmp_mocap_trpl2h5otb10twtmmw2", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)"))
@@ -218,7 +218,7 @@ TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": 
 TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "med3", "max3", "trk_fail", "err", "steady", "fails", "track_fail_pct")
 # Display order of the WNN arms; unknown arms sort last by name. 12/12: the base first, the previous
 # base next, then the history (each lever after its parent).
-TRACK_ARM_ORDER = ("TWTMM (base)", "OTB10TWTM (prev base)", "TRPL2H5OTB10 (OT+b10)", "OTB10TWT (2a, T/W tail)",
+TRACK_ARM_ORDER = ("TWTMMG (base)", "TWTMM (prev base)", "OTB10TWTM (prev base)", "TRPL2H5OTB10 (OT+b10)", "OTB10TWT (2a, T/W tail)",
 	"TWTMD (CTRL-148 A1 deadband)", "TWTMI (CTRL-148 A2 xy-I)", "TWTMC (CTRL-149 A1 inner cuts)",
 	"TWTMH (CTRL-151 A3 hold select)", "T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",

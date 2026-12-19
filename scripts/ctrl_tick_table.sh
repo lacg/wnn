@@ -67,7 +67,7 @@ export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2T
 #   arms flying or scored and not ruled on; the previous base and every NOT ADOPTED arm out; a queued arm (n = 0, not
 #   flying) has no row until it starts (awk below).
 CURRENT_ARMS=(
-	--arm 'TWTMM (base)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmm_full_s{s}$'
+	# 19/12 ~17:15 (Luiz): CTRL-159 A1 TWTMMG ADOPTED = THE base at n=5; TWTMM (prev base) out of the tick.
 	# 13/12 07:00 (Luiz): the CTRL-148 arms (A1 / A2) and CTRL-149 TWTMC in the standard tables, ABI 94.
 	# 13/12 22:10 (Luiz): CTRL-148 TWTMD/TWTMI and CTRL-151 TWTMH NOT ADOPTED -> out of the tick.
 	# 14/12 07:10 (Luiz): CTRL-149 TWTMC NOT ADOPTED at n=5 -> out of the tick.
@@ -78,8 +78,8 @@ CURRENT_ARMS=(
 	# 17/12 (Luiz): CTRL-161 TWTMMW2 (stiff teacher on TWTMM), C161Q after C158R, before C159Q.
 	# 18/12 07:00 (Luiz): TWTMMW2 replaces TWTMW2 as the contender; base ruling deferred to n=5 (C161X s4/s5 after C159Q).
 	# 18/12 07:30 (Luiz: "as it is a contender, please remove the old one from the table"): TWTMW2 out of the tick (hold + track).
+	--arm 'TWTMMG (base)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$'
 	--arm 'TWTMMW2 (CTRL-161 W2 + mid twins; contender)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$'
-	--arm 'TWTMMG (CTRL-159 hold gate)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$'
 	# 19/12 ~10:30 (Luiz): CTRL-159 A2 TWTMMF NOT ADOPTED at n=3 -> out of the tick (hold + track).
 )
 case " $* " in
@@ -91,7 +91,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TWTMM (base),TWTMMW2 (CTRL-161 W2 + mid twins; contender),TWTMMG (CTRL-159 hold gate)'
+				--focus 'TWTMMG (base),TWTMMW2 (CTRL-161 W2 + mid twins; contender)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
@@ -101,7 +101,7 @@ skip && /^experiment:/ { skip = 0 }
 skip { next }
 /^MPCOF untuned/ { next }
 /^(W2P|TWTMM[A-Z]2?) \(.*\) +0 +–/ { next }   # queued, not flying yet
-/│ (OTB10TWTM \(|OTB10TWT \(|TWTMS \(|TWTMA \(|TWTMU \(|TWTML \(|TWTMMV \(|W2P \(|TWTMMP \(|TWTMW2 \(|TWTMMF \()/ { next }   # 16/12 (Luiz): only contending arms; 18/12: TWTMW2 (prev contender) out; 19/12: TWTMMF out
+/│ (OTB10TWTM \(|OTB10TWT \(|TWTMS \(|TWTMA \(|TWTMU \(|TWTML \(|TWTMMV \(|W2P \(|TWTMMP \(|TWTMW2 \(|TWTMMF \(|TWTMM \(prev base)/ { next }   # 16/12 (Luiz): only contending arms; 18/12: TWTMW2 (prev contender) out; 19/12: TWTMMF out
 /│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5OTB10 \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \(|TWTMD \(|TWTMI \(|TWTMH \(|TWTMC \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
 /\+pole3|\+pi / { next }
 { print }'
