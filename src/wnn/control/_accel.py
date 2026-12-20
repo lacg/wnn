@@ -353,7 +353,10 @@ import os
 # the counter_rng wrappers from ram_core::counter_rng_py.
 # ABI 105 (20/12/2026, CTRL-171): the Metal bank decode runs strict FP (correctly rounded divide) — exact CPU twin
 # for every level count; Metal scores at non-power-of-two bank sizes move (power-of-two banks bit-identical to 104).
-EXPECTED_ABI = 105
+# ABI 106 (20/12/2026, CTRL-171 item 4): the drone's legacy quantile ladder is the IDS rule
+# (wnn.ram.quantile_cuts); no Rust change, a Python lineage change (cuts move in the last f64 ulp; tied
+# cuts of constant features are nudged 1e-10 apart). STAGE wnn/ram/quantile_cuts.py WITH THE WHEEL.
+EXPECTED_ABI = 106
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

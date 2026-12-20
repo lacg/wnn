@@ -372,7 +372,7 @@
 		}
 		else if (templateName === 'controller-ga-memory')
 		{
-			// Paradigm-B neuroevolution of QSR cells (no training). Matches run_ga_memory.py.
+			// Paradigm-B neuroevolution of QSR cells (no training). Budget of the v1 run_ga_memory.py driver (deleted, CTRL-171).
 			gaGenerations = 3000
 			populationSize = 150
 			patience = 3000            // effectively off — the held-out comparison ran patience-off

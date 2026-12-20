@@ -1078,7 +1078,7 @@ class RecurrentArchGenome:
 				"it (record_address_universe) before running a MEMORY phase.")
 		g = self.clone()
 		# QSR is a stochastic QUAD read → 4-state graded cells; PLN shares TERNARY's
-		# 2-state cells. Keep this consistent with ga_memory.MemoryGenome.
+		# 2-state cells (the v1 ga_memory.MemoryGenome that mirrored this was deleted, CTRL-171).
 		quad = memory_mode.upper() in ("QUAD_WEIGHTED", "QUAD_BINARY", "QSR")
 		# Rust (ram_core counter RNG). The per-cell Python loop this replaced ran
 		# ~10^9 interpreter iterations per production run. One numpy draw seeds the

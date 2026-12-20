@@ -32,6 +32,7 @@ from typing import Optional
 import numpy as np
 
 from wnn.control._accel import AttitudeSim, WnnController
+from wnn.ram.quantile_cuts import uniform_quantile_cuts
 
 from .feature_layout import (ROLL_PITCH_RATE_FEATURES, TILT_ERROR_FEATURES, YAW_ERROR_FEATURES,
                              YAW_INTEGRAL_DENSE_FEATURES, YAW_INTEGRAL_FEATURES, YAW_LEAD_FEATURES,
@@ -1184,6 +1185,21 @@ def _outer_range_reach(spec, outer_range) -> list:
 	return [outer_range.group_of(n) for n in names]
 
 
+def _warped_quantile_thresholds(arr: np.ndarray, bpf: int, outer_quantile, gamma) -> np.ndarray:
+	"""The non-uniform quantile ladders: outer_quantile spans [q, 1-q] (option C, 10/08/2026),
+	and the E3 gamma warp pulls quantile POSITIONS toward 0.5 (the median) with |2q-1|^gamma,
+	gamma>1 → threshold VALUES cluster near the feature's hover region → finer decode where the
+	controller actually settles. Without either, the ladder is wnn.ram.quantile_cuts (CTRL-171)."""
+	if outer_quantile is not None:
+		lo_q = float(outer_quantile)
+		qs = np.linspace(lo_q, 1.0 - lo_q, bpf)
+	else:
+		qs = np.linspace(1.0 / (bpf + 1), bpf / (bpf + 1), bpf)
+	if gamma and gamma != 1.0:
+		qs = 0.5 + np.sign(qs - 0.5) * 0.5 * np.abs(2.0 * qs - 1.0) ** gamma
+	return np.quantile(arr, qs)
+
+
 def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, extra_samples,
                              ladder: str = "quantile", yaw_centred: bool = False,
                              yaw_dense: bool = False, tilt_dense: bool = False,
@@ -1261,20 +1277,16 @@ def _thresholds_from_samples(samples_per_feature, spec, method, outer_quantile, 
 			# blind exactly when the controller is furthest from target (measured:
 			# calib=5deg lost stable as well as steady, 2/2 seeds). outer_quantile
 			# reaches further into the tails: 0.02 spans [0.02, 0.98]. None keeps the
-			# legacy positions, so every flown number stays reproducible.
-			if outer_quantile is not None:
-				lo_q = float(outer_quantile)
-				qs = np.linspace(lo_q, 1.0 - lo_q, bpf)
-			else:
-				qs = np.linspace(1.0 / (bpf + 1), bpf / (bpf + 1), bpf)
-			# E3 gamma warp: pull quantile POSITIONS toward 0.5 (the median) with
-			# |2q-1|^gamma, gamma>1 → threshold VALUES cluster near the feature's
-			# hover region → finer decode where the controller actually settles.
-			# gamma=1.0 is the exact identity (parity anchor).
+			# legacy positions.
+			# The legacy ladder (no outer_quantile, gamma 1) IS the uniform quantile rule,
+			# shared with the IDS encoder since CTRL-171 (controller ABI 106): one
+			# implementation, wnn.ram.quantile_cuts. The outer_quantile / gamma variants
+			# place their cuts at other positions and keep their own rule.
 			gamma = getattr(spec, "threshold_gamma", 1.0)
-			if gamma and gamma != 1.0:
-				qs = 0.5 + np.sign(qs - 0.5) * 0.5 * np.abs(2.0 * qs - 1.0) ** gamma
-			ts = np.quantile(arr, qs)
+			if outer_quantile is None and not (gamma and gamma != 1.0):
+				ts = uniform_quantile_cuts(arr, bpf)
+			else:
+				ts = _warped_quantile_thresholds(arr, bpf, outer_quantile, gamma)
 		elif method == "linear":
 			lo, hi = float(arr.min()), float(arr.max())
 			# If lo == hi (constant feature), spread by ±1 around it

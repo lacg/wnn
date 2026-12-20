@@ -1174,7 +1174,13 @@ mod metal_controller;
 ///   count. Before, the fast-math rollout library's approximate divide was up to f32::EPSILON off for
 ///   non-power-of-two levels (e.g. 18/motor): Metal scores at those sizes MOVE (power-of-two banks are
 ///   bit-identical to ABI 104). A lineage change: flies behind --gate. No surface change.
-pub const ABI_VERSION: u32 = 105;
+/// ABI 106 (20/12/2026, CTRL-171 item 4, Luiz 20/12: the IDS quantile rule is THE rule): the drone's legacy
+///   uniform-quantile ladder (no outer_quantile, gamma 1) is wnn.ram.quantile_cuts.uniform_quantile_cuts, the IDS
+///   encoder's rule (np.percentile at linspace(0, 100, b+2)[1:-1] + the 1e-10 tie nudge), one implementation for
+///   both. The Python fit moves in the last f64 ulp and constant features get nudged ladders; on TWTMMG s1-s3
+///   every LIVE feature's f32 cut (what the encoder compares) is unchanged, only the dropped constant tgt_* rows
+///   differ. No Rust change; bumped so the lineage gate sees the Python ladder move. Flies behind --gate.
+pub const ABI_VERSION: u32 = 106;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
