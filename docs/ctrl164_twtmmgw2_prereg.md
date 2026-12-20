@@ -57,3 +57,23 @@ steady not below TWTMMW2 sN on at least 2/3 (the gate does not rescue W2's hold)
 
 ## Amendment 1 (19/12/2026, before launch)
 Scoring adds the own-teacher-law columns (track:all+own, track:nom+own, allin+own), as CTRL-161 TWTMMW2 scored them, so the pair vs TWTMMW2 is like-for-like. No change to the arm or the read.
+
+## n=3 read (20/12/2026 08:15 EST)
+
+All-in (stable / err / steady / pos / fails | T=3.5 track succ), TEST, mocap:
+
+| seed | TWTMMGW2 | TWTMMG (base) | TWTMMW2 |
+|---|---|---|---|
+| s1 | 99.97 / 1.147 / 0.604 / 0.090 / 1 \| 99.7 | 100 / 1.034 / 0.837 / 0.155 / 0 \| 99.4 | 100 / 1.613 / 1.103 / 0.084 / 0 \| 99.5 |
+| s2 | 100 / 1.559 / 1.213 / 0.079 / 0 \| 99.7 | 100 / 0.945 / 0.663 / 0.146 / 0 \| 99.9 | 100 / 1.362 / 0.956 / 0.113 / 0 \| 99.5 |
+| s3 | 100 / 1.149 / 0.590 / 0.120 / 0 \| 99.9 | 100 / 1.003 / 0.656 / 0.159 / 0 \| 99.8 | 100 / 1.543 / 1.064 / 0.104 / 0 \| 99.9 |
+
+Neither refutation fired: track RMSExy below TWTMMG on 3/3 seeds at every T; hold steady below TWTMMW2 on 2/3 (standard and own-law
+reads). Vs TWTMMG: hold pos better 3/3, hold err worse 3/3 (predicted), steady better 2/3 (s2 worse), T=3.5 succ better 2/3, track err
+at T=3.5 higher. Ambiguous, so n=5.
+
+## Amendment 2 (20/12/2026, after the n=3 read, before s4 / s5)
+
+Luiz: "Let's do the s4 and s5". TWTMMGW2 s4, s5 fly as C164X after C166Q, spec `experiments/controller/ctrl164_n5.toml`, built from the
+flown TWTMMG s4 / s5 with the same two flags. Control tree 608190e8 (CTRL-163 batched hold reads; determinism gate PASS on TWTMMG s1).
+The read and the decision rule are unchanged, now on n=5, paired vs TWTMMG s1..s5 with TWTMMW2 s1..s5 beside it.
