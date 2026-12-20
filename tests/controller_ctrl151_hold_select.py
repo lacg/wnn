@@ -135,6 +135,7 @@ def selector(monkeypatch):
 	monkeypatch.setattr(P, "checked_val_unit_seeds", lambda args, seeds: list(VAL))
 	monkeypatch.setattr(P, "_stage_select_calculator", lambda args: _Calc())
 	monkeypatch.setattr(P, "_maybe_holdout", lambda *a, **k: _metrics(9.0))
+	fake_hold_evaluator(monkeypatch, calls, wob, err)
 	from wnn.control.track_config import TrackConfig
 	ec = _dc_ec(TrackConfig(eval_period_s=5.5))
 	pop = [ns(name=f"g{i}", cells=object()) for i in range(3)]
@@ -143,10 +144,37 @@ def selector(monkeypatch):
 	def run(hold):
 		calls.clear()
 		args = ns(select_hold=hold, select_tail="off", stage_select_dedupe="off", track_val_T=None,
-		          stage_select_top_k=3)
+		          stage_select_top_k=3, test_episodes=4, eval_episodes=4, train_workers=1, num_eval_folds=5)
 		h = P._select_headline_stage(args, ec, ns(val=500, train=7), entries, {"NEURONS": _metrics(1.0)})
 		return h, list(calls)
+	run.wob = wob
 	return run
+
+
+def fake_hold_evaluator(monkeypatch, calls, wob, err):
+	"""CTRL-163: the stage-select hold read is batched (phased_ga._val_hold_terms_batched): ControllerEvaluator
+	stands in, logging one call per (genome, VAL unit) in fake_val's layout — (name, unit, label, the HOLD config,
+	wobble armed, the config the thresholds were fit on) — and filling the per-genome wobble by batch index."""
+	from wnn.control import phased_ga as P
+
+	class _Ev:
+		def __init__(self, spec, num_eval_episodes, seed, episode_config, thresholds, rg_config,
+		             max_train_workers, num_eval_folds):
+			self.seed, self.ec, self.thr_ec = seed, episode_config, thresholds.ec
+			self.tilt_wobble_by_genome = None
+			self.score_mid_window = False
+
+		def score_genomes(self, genomes):
+			assert self.tilt_wobble_by_genome == {}, "the batched hold read must arm the per-genome sink"
+			for i, g in enumerate(genomes):
+				calls.append((g.name, self.seed, "BATCH-VALHOLD", self.ec, True, self.thr_ec))
+				self.tilt_wobble_by_genome[i] = [R(wob[g.name])] * 4
+			return [_metrics(err[g.name]) for g in genomes]
+
+	monkeypatch.setattr(P, "ControllerEvaluator", _Ev)
+	monkeypatch.setattr(P, "_test_thresholds", lambda args, ec, *a, **k: ns(ec=ec))
+	monkeypatch.setattr(P, "_rg_config", lambda *a, **k: None)
+	monkeypatch.setattr(P, "mid_armed_from_args", lambda args: False)
 
 
 def test_flag_off_is_the_pre_flag_selection(selector):

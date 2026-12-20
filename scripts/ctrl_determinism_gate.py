@@ -52,7 +52,12 @@ SET = {"--pop": "8", "--neurons-gens": "3", "--neurons-patience": "9", "--memory
        "--calib-episodes": "30", "--val-units": "2", "--holdout-pop-sample": "2", "--steps": "1000",
        "--check-interval": "1", "--base-seed": GATE_SEED, "--skip-stages": "bits,connections,memory"}
 DROP = ("--save-stage-checkpoints", "--save-winner", "--test-seeds")
-KEEP = re.compile(r"Gen \d+/\d+:|GRID WINNER|\[expand |\[gen-digest\]|HEADLINE|MULTI-SEED|RESULT —")
+KEEP = re.compile(r"Gen \d+/\d+:|GRID WINNER|\[expand |\[gen-digest\]|HEADLINE|MULTI-SEED|RESULT —|fit=.* hold=")
+# CTRL-163 (20/12/2026): the solo stage-select hold path printed one report-only HELD-OUT block per candidate
+# ("[<key>-VALHOLD<unit>]", consumed by nothing); the batched read (one scorer call per val unit) prints none. The hold
+# values themselves are compared through the STAGE TABLE rows ("fit=... hold=... R=..."), so those blocks are skipped.
+VALHOLD = re.compile(r"HELD-OUT REPORT \[[^\]]*-VALHOLD")
+SECTION = re.compile(r"HELD-OUT REPORT \[|STAGE TABLE")
 STRIP = [re.compile(p) for p in (
 	r"\| [\d.]+s \(offspring[^\]]*\]", r"\[elapsed:[^\]]*\]", r"\(\d+(\.\d+)?s\)", r"\(\d+(\.\d+)?s/gen\)",
 	r"\d+(\.\d+)?s/gen", r"in [\d.]+s")]
@@ -132,8 +137,11 @@ def _fp_mismatches(ref_fp: dict, fp: dict) -> int:
 
 def norm_lines(run_dir: str) -> list:
 	lines = []
+	in_valhold = False
 	for l in open(f"{run_dir}/run.out", errors="replace").read().splitlines():
-		if KEEP.search(l):
+		if SECTION.search(l):
+			in_valhold = bool(VALHOLD.search(l))
+		if KEEP.search(l) and not in_valhold:
 			for p in STRIP:
 				l = p.sub("", l)
 			lines.append(re.sub(r"\s+", " ", l).strip())

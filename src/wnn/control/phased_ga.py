@@ -36,6 +36,7 @@ Production run (the spec):
 from __future__ import annotations
 
 import argparse
+import itertools
 import math
 import os
 import pickle
@@ -345,7 +346,7 @@ from wnn.control.provenance import arch_token, collect_provenance, obs_pwm_conve
 from wnn.control.pos_floor import fit_pos_metric_from_args, zrank_pos_floor_from_args
 from wnn.control.refine_config import (mid_armed_from_args, refine_config_from_args, refine_token,
                                       refine_weights_record, validate_refine_args)
-from wnn.control.select_tail import (SELECT_TAIL_MODES, genome0_rows, new_episode_sink,
+from wnn.control.select_tail import (SELECT_TAIL_MODES, genome0_rows, new_episode_sink, select_tail_mode,
                                      select_tail_token, tail_cell, tail_footer, tail_rank_winner,
                                      tail_value, validate_select_tail)
 from wnn.control.ga_dedupe_population import (GA_DEDUPE_POPULATION_MODES, ga_dedupe_meta,
@@ -358,9 +359,10 @@ from wnn.control.val_track_periods import (track_val_footer, track_val_token, va
                                            validate_track_val_T)
 from wnn.control.hold_select import (SELECT_HOLD_MODES, SELECT_HOLD_POOLS, full_pool_extras, hold_armed, hold_cell,
                                      hold_footer, hold_gate_survivors, hold_gate_winner, hold_pool_full,
-                                     hold_rank_winner, select_hold_mode, survivor_pool_winner,
+                                     hold_rank_winner, off_mode_ranks, select_hold_mode, survivor_pool_winner,
                                      hold_token, hold_value, new_wobble_sink, val_hold_episode_config,
                                      validate_select_hold)
+from wnn.control.select_screen import screen_armed, screen_footer, screen_token, screen_winner, validate_select_screen
 from wnn.control.val_units import (DEFAULT_VAL_UNITS, checked_val_unit_seeds, val_units_count,
                                    val_units_line, validate_val_units)
 from wnn.control.train_ics import (train_ic_header, train_ic_overrides, train_ic_token,
@@ -2394,8 +2396,8 @@ def _recalc_headline(args, ec: EpisodeConfig) -> None:
 	                                          top_k=_stage_select_top_k(args), allow_arch_only=True)
 	if not entries:
 		raise SystemExit(f"--recalc-headline: no usable stage checkpoints in {args.recalc_headline}")
-	if hold_pool_full(args):
-		# CTRL-159 A2: the last stage's WHOLE carried population is the gate pool (the live run holds it in memory).
+	if hold_pool_full(args) or screen_armed(args):
+		# CTRL-159 A2 / CTRL-162: the last stage's WHOLE carried population is the pool (the live run holds it).
 		entries[-1] = _stage_entries_from_checkpoints(args.recalc_headline, top_k=None, allow_arch_only=True)[-1]
 	base = args.base_seed if args.base_seed is not None else args.seed
 	seeds = resolve_seed_set(base=base, run_index=0, train=args.train_seed,
@@ -2432,7 +2434,7 @@ def _recalc_summary(args, headline) -> None:
 	(the pre-registered comparison, docs/ctrl_select_tail_prereg.md, reads it straight)."""
 	rule = (f"val_units={val_units_count(args)} select={select_tail_token(args).split(',')[0]}"
 	        f"{dedupe_token(args).replace(',', ' ')}{track_val_token(args).replace(',', ' ')}"
-	        f"{hold_token(args).replace(',', ' ')}")
+	        f"{hold_token(args).replace(',', ' ')}{screen_token(args).replace(',', ' ')}")
 	if headline is None or getattr(headline, "report", None) is None:
 		print(f"[recalc] PICK {args.recalc_headline} {rule} headline=NONE (nothing scored)")
 		return
@@ -2562,9 +2564,15 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		for vs, (t_sfx, vec) in itertools.product(VAL_SEEDS, val_ecs):   # unit-major
 			sink = new_episode_sink(args)    # None (tail off) = the unchanged call
 			try:
-				vm = _holdout_report(args, vec, spec, genome, None,
-				                     vs, seeds.train, stage_label=f"{key}-VAL{vs}{t_sfx}",
-				                     episode_sink=sink)
+				if screen_armed(args):
+					# CTRL-162: no rival rows, ONE threshold fit per (spec, period) — both genome-independent.
+					vm = _holdout_report(args, vec, spec, genome, None,
+					                     vs, seeds.train, stage_label=f"{key}-VAL{vs}{t_sfx}",
+					                     episode_sink=sink, with_rivals=False, thresholds=_thr_of(spec, vec))
+				else:
+					vm = _holdout_report(args, vec, spec, genome, None,
+					                     vs, seeds.train, stage_label=f"{key}-VAL{vs}{t_sfx}",
+					                     episode_sink=sink)
 			except HoldoutScoringError:
 				raise
 			except Exception as e:
@@ -2589,40 +2597,95 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		else:
 			print(f"  [stage-select] {key}: no val draw scored — excluded from selection")
 
-	for key, label, spec, genome in cand:
-		_track_read(key, label, spec, genome)
+	thr_cache: dict = {}
+
+	def _thr_of(spec, vec):
+		"""CTRL-162: the train-seed threshold fit _holdout_report computes for (spec, vec), fit ONCE."""
+		key = (id(spec), id(vec))
+		if key not in thr_cache:
+			thr_cache[key] = _test_thresholds(args, vec, spec, VAL_SEEDS[0], seeds.train, use_score=True)
+		return thr_cache[key]
+
+	def _screen_rank(labels):
+		"""CTRL-162: ({label: fit}, {label: R}) over `labels` under the run's rule (+ rank(hold) for wobble)."""
+		fits = dict(zip(labels, _stage_select_calculator(args).fitness([scored[l] for l in labels])))
+		if select_hold_mode(args) == "wobble":
+			return fits, hold_rank_winner(labels, fits, tails, holds)[1]
+		return fits, off_mode_ranks(labels, fits, tails)
+
+	def _screen_store(meta, key, per_seed, rows):
+		"""CTRL-162: one screened member's VAL values, exactly as _track_read stores a full read's."""
+		if select_tail_mode(args) != "off":
+			if not rows:
+				raise HoldoutScoringError(f"stage-select screen {key}: no per-episode rows (the export is GPU-scorer "
+				                          "only; unset WNN_CONTROLLER_GPU_EVAL=0 or run with --select-tail off)")
+			tails[key] = tail_value(args, rows)
+		scored[key] = _mean_metric(per_seed)
+		cand_meta[key] = meta[key]
+
+	def _screen_reads():
+		"""CTRL-162 --select-screen full: hold gate (if armed) -> ONE batched screen; the pick is ranked on the
+		screen values (no full re-read, Luiz 19/12). Returns (labels ranked, screened keys, vetoed)."""
+		pool = cand + full_pool_extras(stage_entries, cand, _TOP_K)
+		meta = {k: (l, sp, g) for k, l, sp, g in pool}
+		for k, l, sp, g in pool:
+			if getattr(g, "cells", None) is None and getattr(ec, "geometry", None) is None:
+				_track_read(k, l, sp, g)          # stamps the train-seed cells (a full read: no screen needed)
 		if hold_armed(args):
-			# CTRL-151: the HOLD read of the SAME val units, after the tracking read(s) (an arch-only
-			# candidate carries its train-seed cells by then: score-only), pooled over every unit.
-			holds[key] = _val_hold_term(args, ec, spec, genome, VAL_SEEDS, seeds.train, key)
-	# CTRL-159 A2 --select-hold-pool full: the rest of the LAST stage's population joins the gate pool. Each extra
-	# member flies the hold read first (an arch-only one gets its tracking read first: it stamps the train-seed
-	# cells); only the survivors of the gate fly the tracking read the ranking needs. Off = no extra member.
-	extras = full_pool_extras(stage_entries, cand, _TOP_K) if hold_pool_full(args) else []
-	for key, label, spec, genome in extras:
-		if getattr(genome, "cells", None) is None:
-			_track_read(key, label, spec, genome)      # stamps the train-seed cells the hold read needs
-	if extras:
-		# One batched read per VAL unit over every extra member (they share the last stage's spec).
-		holds.update(_val_hold_terms_batched(args, ec, extras[0][2], [(k, g) for k, _l, _s, g in extras],
-		                                     VAL_SEEDS, seeds.train))
+			holds.update(_val_hold_terms_by_spec(args, ec, pool, VAL_SEEDS, seeds.train))
+		keys = [p[0] for p in pool]
+		labels = hold_gate_survivors(keys, holds) if select_hold_mode(args) == "gate" else keys
+		todo = [p for p in pool if p[0] in labels and p[0] not in scored]
+		for spec, members in _group_by_spec(todo):
+			per_seed, rows = _val_track_screen(args, val_ecs, spec, members, VAL_SEEDS, seeds.train, _thr_of)
+			for k, _g in members:
+				_screen_store(meta, k, per_seed[k], rows[k])
+		screened = {p[0] for p in todo}
+		print(f"  [stage-select] screen (--select-screen full): {len(pool)} genomes, {len(labels)} ranked, "
+		      f"{len(screened)} screened (pick = rank-1 on the screen values, no full re-read)", flush=True)
+		return labels, screened, set(holds) - set(labels)
+
+	screen_state = None
 	pool_survivors: list = []
-	if hold_pool_full(args):
-		pool_survivors = hold_gate_survivors(list(holds), holds)
+	if screen_armed(args):
+		screen_state = _screen_reads()
+	else:
+		for key, label, spec, genome in cand:
+			_track_read(key, label, spec, genome)
+		if hold_armed(args):
+			# CTRL-151: the HOLD read of the SAME val units, after the tracking read(s) (an arch-only candidate
+			# carries its train-seed cells by then: score-only), pooled over every unit. CTRL-163: batched, one
+			# scorer call per unit per stage spec — each candidate's values are its solo read's (batch invariance).
+			holds.update(_val_hold_terms_by_spec(args, ec, cand, VAL_SEEDS, seeds.train))
+		# CTRL-159 A2 --select-hold-pool full: the rest of the LAST stage's population joins the gate pool. Each extra
+		# member flies the hold read first (an arch-only one gets its tracking read first: it stamps the train-seed
+		# cells); only the survivors of the gate fly the tracking read the ranking needs. Off = no extra member.
+		extras = full_pool_extras(stage_entries, cand, _TOP_K) if hold_pool_full(args) else []
 		for key, label, spec, genome in extras:
-			if key in pool_survivors and key not in scored:
-				_track_read(key, label, spec, genome)
-		print(f"  [stage-select] hold pool (--select-hold-pool full): {len(holds)} genomes ({len(cand)} top-K union + "
-		      f"{len(extras)} more of the last stage), {len(pool_survivors)} pass the hold gate", flush=True)
+			if getattr(genome, "cells", None) is None:
+				_track_read(key, label, spec, genome)      # stamps the train-seed cells the hold read needs
+		if extras:
+			# One batched read per VAL unit over every extra member (they share the last stage's spec).
+			holds.update(_val_hold_terms_batched(args, ec, extras[0][2], [(k, g) for k, _l, _s, g in extras],
+			                                     VAL_SEEDS, seeds.train))
+		if hold_pool_full(args):
+			pool_survivors = hold_gate_survivors(list(holds), holds)
+			for key, label, spec, genome in extras:
+				if key in pool_survivors and key not in scored:
+					_track_read(key, label, spec, genome)
+			print(f"  [stage-select] hold pool (--select-hold-pool full): {len(holds)} genomes ({len(cand)} top-K union + "
+			      f"{len(extras)} more of the last stage), {len(pool_survivors)} pass the hold gate", flush=True)
 
 	# ONE ranking over the union of candidates, using the run's own weights.
 	winner, whms, combined = None, {}, {}
 	vetoed: set = set()      # --select-hold gate: candidates the hold gate removed
-	if hold_pool_full(args) and not any(l in scored for l in pool_survivors):
+	if screen_state is None and hold_pool_full(args) and not any(l in scored for l in pool_survivors):
 		raise HoldoutScoringError("stage-select --select-hold-pool full: no gate survivor was tracking-read")
 	if scored:
 		labels = list(scored)
-		if hold_pool_full(args):
+		if screen_state is not None:
+			labels, vetoed = screen_state[0], screen_state[2]
+		elif hold_pool_full(args):
 			# CTRL-159 A2: the off-mode selector runs on the gate's SURVIVORS only (the calculator's fit
 			# included: a vetoed extra member was never tracking-read).
 			labels = [l for l in pool_survivors if l in scored]
@@ -2641,7 +2704,11 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		vals = calc.fitness([scored[l] for l in labels])
 		whms = dict(zip(labels, vals))
 		winner = min(whms, key=lambda l: whms[l])
-		if hold_pool_full(args):
+		if screen_state is not None:
+			# CTRL-162: R over the ranked pool on the screen values; the headline = its rank-1.
+			whms, combined = _screen_rank(labels)
+			winner = screen_winner(labels, whms, combined)
+		elif hold_pool_full(args):
 			# CTRL-159 A2: the off-mode R over the survivor pool (gated above).
 			winner, combined = survivor_pool_winner(labels, whms, tails)
 		elif holds and select_hold_mode(args) == "gate":
@@ -2702,6 +2769,7 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 				fit_s += (" %s" % tail_cell(args, tails[key]) if key in tails else "")
 				fit_s += (" %s" % hold_cell(holds[key]) if key in holds else "") + " R=%.1f" % combined[key]
 				fit_s += " [veto]" if key in vetoed else ""
+				fit_s += _screen_tag(screen_state, key)
 			mark = "  <- HEADLINE" if key == winner else ""
 			print(f"    {key:<14} {val_s:<26} {aux:<44} {fit_s}{mark}")
 		for row in twin_rows(twin_of, label):
@@ -2724,6 +2792,8 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		print(tail_footer(args))
 	if holds:
 		print(hold_footer(args, len(VAL_SEEDS)))
+	if screen_state is not None:
+		print(screen_footer(len(screen_state[0]) + len(screen_state[2]), len(screen_state[1])))
 	if track_val_footer(args):
 		print(track_val_footer(args))
 	if winner is None:
@@ -2766,11 +2836,79 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	return headline
 
 
+def _val_hold_terms_by_spec(args, ec: EpisodeConfig, cand: list, val_seeds, train_seed: int) -> dict:
+	"""CTRL-163: the --select-hold VAL hold read of the stage-select candidates [(key, label, spec, genome)],
+	batched per stage spec through _val_hold_terms_batched (a GRID and a NEURONS candidate never share a
+	scorer call). Returns {key: hold_value} in candidate order. Replaces the per-candidate read (CTRL-151,
+	one _holdout_report per candidate per unit — it also re-flew the PID rivals and refit the thresholds every
+	call): the same evaluator construction, thresholds and fold state, so every value is the solo read's."""
+	out: dict = {}
+	for spec, members in _group_by_spec(cand):
+		out.update(_val_hold_terms_batched(args, ec, spec, members, val_seeds, train_seed))
+	return {key: out[key] for key, _l, _s, _g in cand}
+
+
+def _group_by_spec(cand: list) -> list:
+	"""[(spec, [(key, genome), ...])] of stage-select candidates [(key, label, spec, genome)], grouped by stage
+	spec (identity) in first-seen order: a batched read never mixes two stages' specs in one evaluator."""
+	groups: dict = {}
+	for key, _label, spec, genome in cand:
+		groups.setdefault(id(spec), (spec, []))[1].append((key, genome))
+	return list(groups.values())
+
+
+def _val_track_screen(args, val_ecs: list, spec, members: list, val_seeds, train_seed: int, thr_of) -> tuple:
+	"""CTRL-162 --select-screen: the VAL TRACKING read of MANY carried genomes (one stage spec), batched — per
+	(VAL unit, period), unit-major like the per-candidate read, ONE evaluator per HOLD_BATCH chunk (the same
+	construction as _holdout_report: thr_of(spec, vec) = its train-seed fit, the same seed / config / fold state)
+	scores the chunk in one scorer call; metrics come back per genome and the per-episode rows are split back
+	by batch index (evaluator.episode_rows_by_genome). Returns ({key: [Metrics per unit]}, {key: [rows]})."""
+	from wnn.control.hold_select import HOLD_BATCH
+	per_seed: dict = {k: [] for k, _g in members}
+	rows: dict = {k: [] for k, _g in members}
+	for vs, (t_sfx, vec) in itertools.product(val_seeds, val_ecs):
+		for i in range(0, len(members), HOLD_BATCH):
+			chunk = members[i:i + HOLD_BATCH]
+			ms, rw = _screen_call(args, vec, spec, [g for _k, g in chunk], vs, thr_of(spec, vec))
+			for j, (k, _g) in enumerate(chunk):
+				per_seed[k].append(ms[j])
+				rows[k].extend(rw.get(j, []))
+		print(f"  [stage-select] batched VAL screen, unit {vs}{t_sfx}: {len(members)} genomes in "
+		      f"{(len(members) + HOLD_BATCH - 1) // HOLD_BATCH} scorer call(s)", flush=True)
+	return per_seed, rows
+
+
+def _screen_call(args, vec: EpisodeConfig, spec, genomes: list, vs: int, thresholds) -> tuple:
+	"""One batched VAL tracking scorer call: (metrics per genome, {batch index: per-episode rows})."""
+	from wnn.control.cancel_state import raise_if_interrupted
+	rep_eps = getattr(args, "test_episodes", None) or args.eval_episodes
+	ev = ControllerEvaluator(spec, num_eval_episodes=rep_eps, seed=vs, episode_config=vec, thresholds=thresholds,
+	                         rg_config=_rg_config(args, vec, vs), max_train_workers=args.train_workers,
+	                         num_eval_folds=getattr(args, "num_eval_folds", 5))
+	ev.episode_rows_by_genome = {} if select_tail_mode(args) != "off" else None
+	ev.score_mid_window = mid_armed_from_args(args)
+	try:
+		ms = ev.score_genomes(genomes)
+	except HoldoutScoringError:
+		raise
+	except Exception as e:
+		raise HoldoutScoringError(f"stage-select batched VAL screen, val seed {vs}: {e}") from e
+	raise_if_interrupted(f"batched VAL screen on seed {vs}")
+	return ms, ev.episode_rows_by_genome or {}
+
+
+def _screen_tag(screen_state, key: str) -> str:
+	"""The stage-table tag of a --select-screen member: '[screen]' = ranked on its batched screen values."""
+	return " [screen]" if screen_state is not None and key in screen_state[1] else ""
+
+
 def _val_hold_term(args, ec: EpisodeConfig, spec, genome, val_seeds, train_seed: int, key: str) -> tuple:
-	"""CTRL-151 --select-hold wobble: the candidate's HOLD term over the VAL units (never a test unit):
+	"""CTRL-151 --select-hold: ONE candidate's HOLD term over the VAL units (never a test unit), flown solo:
 	each unit flies the hold read (hold_select.val_hold_episode_config = the zero reference table, 10 s) and
 	the Rust scorer hands back every episode's 1-10 Hz steady tilt wobble; pooled over all units.
-	Returns hold_select.hold_value: (n_diverged, mean wobble deg). Fails fast like the tracking read."""
+	Returns hold_select.hold_value: (n_diverged, mean wobble deg). Fails fast like the tracking read.
+	Since CTRL-163 stage-select flies the batched read (_val_hold_terms_by_spec); this solo read stays as the
+	parity REFERENCE the batched one is checked against (control_bench.probes.val_candidates --solo-check)."""
 	if getattr(genome, "cells", None) is None and getattr(ec, "geometry", None) is None:
 		# The tracking read before it stamped the train-seed cells on an arch-only candidate; training here
 		# would train on the 10 s HOLD read instead of the run's episodes. Never silently.
@@ -2943,7 +3081,7 @@ def _materialize_arch_only_cells(args, ec: EpisodeConfig, spec, population: list
 def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population,
                     test_seed: int, train_seed: int, stage_label: str = "final",
                     episode_sink: list | None = None, wobble_sink: list | None = None,
-                    threshold_ec: EpisodeConfig | None = None):
+                    threshold_ec: EpisodeConfig | None = None, with_rivals: bool = True, thresholds=None):
 	"""TRUE held-out — REPORT ONLY. Re-eval the whole final population on a FRESH
 	test_seed for DESCRIPTIVE statistics. The held-out is NEVER used to select a
 	genome or feed any phase — selecting on it would leak val into the population
@@ -2959,7 +3097,10 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	`wobble_sink` (--select-hold, the stage-select VAL HOLD read only): armed on the SCORING evaluator,
 	it collects genome 0's per-episode 1-10 Hz tilt wobble (rad); None = the unchanged call.
 	`threshold_ec` (the same hold read): the episode config the address thresholds are fit on — the RUN's,
-	so a read flown at another horizon reads the memory at the addresses it was written to. None = `ec`."""
+	so a read flown at another horizon reads the memory at the addresses it was written to. None = `ec`.
+	`with_rivals` / `thresholds` (CTRL-162, --select-screen's stage-select VAL reads only): False skips the
+	genome-independent PID / C2 / C4 rival rows (printed, never ranked); `thresholds` = the caller's ONE fit of
+	exactly the set computed below (train seed, the same calibration config), so it is not refit per call."""
 	import statistics
 	if test_seed == train_seed:
 		print(f"  [test-seed] WARNING: test_seed == train_seed ({train_seed}) — NOT a held-out.")
@@ -2978,8 +3119,9 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	# other four. The K=1 undertraining fix (0ab05a35) introduced it by replacing
 	# evaluate_batch — which trains and scores under ONE threshold set — with a
 	# train-then-score pair that used two.
-	thresholds = _test_thresholds(args, ec if threshold_ec is None else threshold_ec, spec, test_seed, train_seed,
-	                              use_score=True)
+	if thresholds is None:
+		thresholds = _test_thresholds(args, ec if threshold_ec is None else threshold_ec, spec, test_seed, train_seed,
+		                              use_score=True)
 	# Held-out episode count decoupled from the GA's --eval-episodes (10/06/2026):
 	# the search eval runs every generation (cost ∝ episodes), but the held-out is
 	# scored ONCE per stage — so it can afford many more episodes to de-quantize
@@ -3036,8 +3178,8 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	errs = [m.mean_attitude_error_deg for m in metrics]
 	ds = metrics[0]            # final_population[0] = the during-search winner = THE RESULT
 	pop_max = max(stables)     # descriptive only — NOT selected (would leak)
-	pid_rows = _pid_baseline(ec, rep_eps, test_seed, getattr(args, "num_eval_folds", 5),
-	                         ctbr_hold=_ctbr_rival_hold(args))
+	pid_rows = (_pid_baseline(ec, rep_eps, test_seed, getattr(args, "num_eval_folds", 5),
+	                          ctbr_hold=_ctbr_rival_hold(args)) if with_rivals else [])
 	def _ms(xs):
 		return (statistics.mean(xs), statistics.pstdev(xs) if len(xs) > 1 else 0.0)
 	ms_s, ms_e = _ms(stables), _ms(errs)
@@ -3052,7 +3194,8 @@ def _holdout_report(args, ec: EpisodeConfig, spec, best_genome, final_population
 	      f"err={ds.mean_attitude_error_deg:.2f}°{_heldout_row_str(ds)}  reward={ds.fitness:.2f}")
 	print(f"  population (held-out, descriptive):        stable={ms_s[0]:.1f}±{ms_s[1]:.1f}%  "
 	      f"err={ms_e[0]:.2f}±{ms_e[1]:.2f}°   (pop max stable={pop_max:.1f}% — NOT selected, would leak)")
-	_print_baseline_rows(pid_rows)
+	if with_rivals:
+		_print_baseline_rows(pid_rows)
 	print(bar)
 	return ds
 
@@ -4559,6 +4702,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "carried population; every member flies the VAL hold read, the gate runs over the whole "
 	                     "pool, and the off-mode selector (fit + rank(p99)) runs on the survivors (a vetoed extra "
 	                     "member flies no tracking read). topk (default) = the top-K union (A1 / unchanged).")
+	ap.add_argument("--select-screen", type=str, default="off", metavar="off|full",
+	                help="CTRL-162 (wnn.control.select_screen), selection only: full = the pool is the stage-select "
+	                     "top-K union PLUS the rest of the LAST stage's population; every member flies ONE batched "
+	                     "VAL tracking read per unit, the pool is ranked by the run's rule (rank(fit) [+ rank(p99)]; "
+	                     "with --select-hold gate over the gate's survivors), headline = the rank-1 on the screen "
+	                     "values (no full re-read; 'full:M' was dropped 19/12/2026). off (default) = unchanged.")
 	# CTRL-118 (05/12/2026, wnn.control.stage_select_dedupe): selection only.
 	ap.add_argument("--stage-select-dedupe", choices=STAGE_SELECT_DEDUPE_MODES, default="off",
 	                help="Stage-select candidate pool: on = a genome listed by more than one "
@@ -5632,6 +5781,7 @@ def main():
 	validate_stage_select_dedupe(args)
 	validate_track_val_T(args)   # CTRL-121: selection only, needs --track fig8
 	validate_select_hold(args)   # CTRL-151: selection only, needs --translation
+	validate_select_screen(args)   # CTRL-162: selection only
 	validate_ga_dedupe_population(args)
 	validate_refine_args(args)   # CTRL-58 (after select-tail: --refine-select needs p99)
 	validate_val_units(args)
@@ -5773,7 +5923,8 @@ def main():
 	                         arch=arch_token(getattr(args, "_ctbr", None), args.teacher,
 	                                         args.action_repeat, ec.dt),
 	                         rf=rf_token(args), calib=calibration_from_args(args).token(),
-	                         drop=drop_token(args), select=select_tail_token(args) + dedupe_token(args) + track_val_token(args) + hold_token(args),
+	                         drop=drop_token(args), select=select_tail_token(args) + dedupe_token(args) + track_val_token(args) + hold_token(args)
+	                         + screen_token(args),
 	                         train_ic=train_ic_token(args), **ctrl46_tokens(args),
 	                         **block10_tokens(args), refine=refine_token(args),
 	                         actuator=actuator_token(args),

@@ -29,7 +29,7 @@ fn bits(v: &[f64]) -> Vec<u64>
 	v.iter().map(|x| x.to_bits()).collect()
 }
 
-fn dist(seed: u64) -> crate::controller::Disturbance
+pub(crate) fn dist(seed: u64) -> crate::controller::Disturbance
 {
 	crate::controller::Disturbance {
 		tau_bias: [0.0; 3],
