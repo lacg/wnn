@@ -267,6 +267,8 @@ mod wnn15_g_v1_pins; // WNN-15 a2: GA-Memory v1 operator pins across the move in
 #[cfg(test)]
 mod ctrl147_r2_tests; // CTRL-147 R2 (ABI 93): evidence writes on the student — thread invariance (both modes), ledger persistence
 #[cfg(test)]
+mod ctrl170_flag_off_pins; // CTRL-170 (ABI 103): flag-off identity pins (DAgger QUAD + BINARY vote, R2, greedy flight) taken on the ABI-102 tree
+#[cfg(test)]
 mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
 #[cfg(all(test, target_os = "macos"))]
 mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only, kernel half exact, CPU/GPU return parity
