@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compact controller table for the hourly tick (Luiz 30/11/2026):
-# the all-in SUMMARY + the PER SEED block (kept since 20/12, Luiz); of the WNN arms only the ones in
+# the all-in SUMMARY only — no PER SEED block (Luiz 20/12 15:10: means only, as the report always had); of the WNN arms only the ones in
 # the current read (TICK_ARMS, the arms going to s10 in CTRL-99); of the MLP rows
 # only the one with the lowest att-fail % (CTRL-114; was: highest stable %). Reference + est-fed/PID/LQI always kept.
 # Extra args go to ctrl_seed_table.py (e.g. --pos-sensor mocap).
@@ -91,7 +91,7 @@ CURRENT_ARMS=(
 case " $* " in
 	*" --pos-sensor "*)
 		# Luiz 04/12 15:10 EST: only the WNN arms that matter (the base TRL2 + the arms flying now),
-		# PER SEED block KEPT since 20/12 (Luiz 13/12 + 20/12: the standard table = SUMMARY + PER SEED; --focus = the arms of the flying experiment), no history rows (MPCOF untuned, closed levers TR/TRI/TRP/TRL/TRPL/T0, the +pole3/+pi
+		# no PER SEED block (it repeats the summary; Luiz 04/12, restated 20/12 15:10 "let's just have the mean"), no history rows (MPCOF untuned, closed levers TR/TRI/TRP/TRL/TRPL/T0, the +pole3/+pi
 		# rival variants), and no LITERATURE footer in the tick (the full read keeps it: ctrl_seed_table.py --experiment track).
 		# CTRL-148 (Luiz 13/12 07:00): every classical row (MPCOF TUNED / B88, est-fed, PID, LQI) is its pi altitude-integral
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
@@ -101,7 +101,10 @@ case " $* " in
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
+/^PER SEED/ { skip = 1 }
+skip && /^experiment:/ { skip = 0 }
 /^LITERATURE \(real flight/ { exit }
+skip { next }
 /^MPCOF untuned/ { next }
 /^(W2P|TWTMM[A-Z0-9]*) \(.*\) +0 +–/ { next }   # queued, not flying yet (19/12: [A-Z0-9]* so TWTMMGW2 matches)
 /│ (OTB10TWTM \(|OTB10TWT \(|TWTMS \(|TWTMA \(|TWTMU \(|TWTML \(|TWTMMV \(|W2P \(|TWTMMP \(|TWTMW2 \(|TWTMMF \(|TWTMM \(prev base)/ { next }   # 16/12 (Luiz): only contending arms; 18/12: TWTMW2 (prev contender) out; 19/12: TWTMMF out

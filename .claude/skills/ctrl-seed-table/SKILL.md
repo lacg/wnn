@@ -13,12 +13,13 @@ VERBATIM in a fenced block — never retype numbers, never compute a cell by han
 scripts/tick_tables.sh                       # hourly: prints the tables only when they changed
 scripts/ctrl_tick_table.sh --pos-sensor mocap  # the same controller table on demand
 ```
-= all-in SUMMARY (OURS | LITERATURE | size) + **PER SEED block** (arms of the flying experiment, s1..s5, μ/Σ)
-+ the figure-8 track read (LITERATURE + OURS blocks). Paste VERBATIM, top to bottom. This IS "the old table".
-- When a new arm starts flying: add it to CURRENT_ARMS **and** to the `--focus` list in scripts/ctrl_tick_table.sh
-  (the PER SEED block shows only the --focus arms; a missing arm = Luiz sees only the summary).
-- Closed arms leave both lists (and the awk drop line). Never strip the PER SEED block again (it was stripped 04/12,
-  restored 20/12).
+= all-in SUMMARY (OURS | LITERATURE | size; arm rows = MEAN over the scored seeds, n column) + the figure-8 track
+read (LITERATURE + OURS blocks). Paste VERBATIM, top to bottom. This IS "the old table". **NO PER SEED block in the
+tick** (Luiz 04/12; restated 20/12 15:10: "we did not have per seed before, let's just have the mean ... do not
+reinvent the wheel"). The 20/12 morning "restore" of PER SEED was my misreading; do not add it back.
+- When a new arm starts flying: add it to CURRENT_ARMS in scripts/ctrl_tick_table.sh (keep `--focus` in step; it only
+  feeds the PER SEED block, which the tick strips).
+- Closed arms leave the list (and the awk drop line).
 - Every scored seed: this table (tick_tables.sh prints it because it changed) + the per-seed track file
   (`ctrl_seed_table.py --experiment track --pos-sensor mocap --track-seeds`, sent with SendUserFile, never pasted).
 
