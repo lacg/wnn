@@ -362,8 +362,7 @@ from wnn.control.hold_select import (SELECT_HOLD_MODES, SELECT_HOLD_POOLS, full_
                                      hold_rank_winner, off_mode_ranks, select_hold_mode, survivor_pool_winner,
                                      hold_token, hold_value, new_wobble_sink, val_hold_episode_config,
                                      validate_select_hold)
-from wnn.control.select_screen import (screen_armed, screen_footer, screen_token, screen_top, screen_top_members,
-                                       screen_winner, validate_select_screen)
+from wnn.control.select_screen import screen_armed, screen_footer, screen_token, screen_winner, validate_select_screen
 from wnn.control.val_units import (DEFAULT_VAL_UNITS, checked_val_unit_seeds, val_units_count,
                                    val_units_line, validate_val_units)
 from wnn.control.train_ics import (train_ic_header, train_ic_overrides, train_ic_token,
@@ -2625,8 +2624,8 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		cand_meta[key] = meta[key]
 
 	def _screen_reads():
-		"""CTRL-162 --select-screen: hold gate (if armed) -> batched screen -> top M full read. Returns
-		(labels ranked, top M, screened-only keys, {key: full read == screen}, vetoed)."""
+		"""CTRL-162 --select-screen full: hold gate (if armed) -> ONE batched screen; the pick is ranked on the
+		screen values (no full re-read, Luiz 19/12). Returns (labels ranked, screened keys, vetoed)."""
 		pool = cand + full_pool_extras(stage_entries, cand, _TOP_K)
 		meta = {k: (l, sp, g) for k, l, sp, g in pool}
 		for k, l, sp, g in pool:
@@ -2642,17 +2641,9 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 			for k, _g in members:
 				_screen_store(meta, k, per_seed[k], rows[k])
 		screened = {p[0] for p in todo}
-		fits, comb = _screen_rank(labels)
-		top = screen_top_members(labels, fits, comb, screen_top(args))
-		agree = {}
-		for k in [t for t in top if t in screened]:
-			before = _read_repr(scored[k], tails.get(k))
-			_track_read(k, *meta[k])
-			agree[k] = before == _read_repr(scored[k], tails.get(k))
-		print(f"  [stage-select] screen (--select-screen full:{screen_top(args)}): {len(pool)} genomes, "
-		      f"{len(labels)} ranked, {len(screened)} screened, top {len(top)} fully read "
-		      f"({sum(agree.values())}/{len(agree)} equal to their screen bit for bit)", flush=True)
-		return labels, top, screened - set(top), agree, set(holds) - set(labels)
+		print(f"  [stage-select] screen (--select-screen full): {len(pool)} genomes, {len(labels)} ranked, "
+		      f"{len(screened)} screened (pick = rank-1 on the screen values, no full re-read)", flush=True)
+		return labels, screened, set(holds) - set(labels)
 
 	screen_state = None
 	pool_survivors: list = []
@@ -2693,7 +2684,7 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	if scored:
 		labels = list(scored)
 		if screen_state is not None:
-			labels, vetoed = screen_state[0], screen_state[4]
+			labels, vetoed = screen_state[0], screen_state[2]
 		elif hold_pool_full(args):
 			# CTRL-159 A2: the off-mode selector runs on the gate's SURVIVORS only (the calculator's fit
 			# included: a vetoed extra member was never tracking-read).
@@ -2714,9 +2705,9 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 		whms = dict(zip(labels, vals))
 		winner = min(whms, key=lambda l: whms[l])
 		if screen_state is not None:
-			# CTRL-162: R over the screened pool (the top M now carry their full-read values), best of the top M.
+			# CTRL-162: R over the ranked pool on the screen values; the headline = its rank-1.
 			whms, combined = _screen_rank(labels)
-			winner = screen_winner(labels, whms, combined, screen_state[1])
+			winner = screen_winner(labels, whms, combined)
 		elif hold_pool_full(args):
 			# CTRL-159 A2: the off-mode R over the survivor pool (gated above).
 			winner, combined = survivor_pool_winner(labels, whms, tails)
@@ -2802,7 +2793,7 @@ def _select_headline_stage(args, ec: EpisodeConfig, seeds, stage_entries,
 	if holds:
 		print(hold_footer(args, len(VAL_SEEDS)))
 	if screen_state is not None:
-		print(screen_footer(args, len(screen_state[0]) + len(screen_state[4]), len(screen_state[2]) + len(screen_state[3])))
+		print(screen_footer(len(screen_state[0]) + len(screen_state[2]), len(screen_state[1])))
 	if track_val_footer(args):
 		print(track_val_footer(args))
 	if winner is None:
@@ -2906,19 +2897,9 @@ def _screen_call(args, vec: EpisodeConfig, spec, genomes: list, vs: int, thresho
 	return ms, ev.episode_rows_by_genome or {}
 
 
-def _read_repr(metrics, tail) -> str:
-	"""A bit-exact fingerprint of one candidate's VAL values (repr round-trips floats; nan == nan here)."""
-	return repr((sorted(vars(metrics).items()), tail))
-
-
 def _screen_tag(screen_state, key: str) -> str:
-	"""The stage-table tag of a --select-screen member: screen values only, or full read ==/!= its screen."""
-	if screen_state is None:
-		return ""
-	if key in screen_state[2]:
-		return " [screen]"
-	agree = screen_state[3]
-	return (" [=]" if agree[key] else " [!=]") if key in agree else ""
+	"""The stage-table tag of a --select-screen member: '[screen]' = ranked on its batched screen values."""
+	return " [screen]" if screen_state is not None and key in screen_state[1] else ""
 
 
 def _val_hold_term(args, ec: EpisodeConfig, spec, genome, val_seeds, train_seed: int, key: str) -> tuple:
@@ -4721,12 +4702,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "carried population; every member flies the VAL hold read, the gate runs over the whole "
 	                     "pool, and the off-mode selector (fit + rank(p99)) runs on the survivors (a vetoed extra "
 	                     "member flies no tracking read). topk (default) = the top-K union (A1 / unchanged).")
-	ap.add_argument("--select-screen", type=str, default="off", metavar="off|full[:M]",
-	                help="CTRL-162 (wnn.control.select_screen), selection only: full:M = the pool is the stage-select "
+	ap.add_argument("--select-screen", type=str, default="off", metavar="off|full",
+	                help="CTRL-162 (wnn.control.select_screen), selection only: full = the pool is the stage-select "
 	                     "top-K union PLUS the rest of the LAST stage's population; every member flies ONE batched "
 	                     "VAL tracking read per unit, the pool is ranked by the run's rule (rank(fit) [+ rank(p99)]; "
-	                     "with --select-hold gate over the gate's survivors), and only the top M (default 5) fly the "
-	                     "full per-candidate read; headline = the best-R of those M. off (default) = unchanged.")
+	                     "with --select-hold gate over the gate's survivors), headline = the rank-1 on the screen "
+	                     "values (no full re-read; 'full:M' was dropped 19/12/2026). off (default) = unchanged.")
 	# CTRL-118 (05/12/2026, wnn.control.stage_select_dedupe): selection only.
 	ap.add_argument("--stage-select-dedupe", choices=STAGE_SELECT_DEDUPE_MODES, default="off",
 	                help="Stage-select candidate pool: on = a genome listed by more than one "
