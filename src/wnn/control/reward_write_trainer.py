@@ -11,6 +11,10 @@ Arm R2 (config.accumulate; docs/ctrl147_r2_prereg.md): each iteration is ram_con
 over ONE RewardEvidenceLedger held for the whole run (the evidence persists across iterations in Rust; Python only
 passes the handle). Every diag_every iterations (and at the last) the split-half diagnostic is computed and logged.
 
+Arm R3 (config.perturb; CTRL-170, docs/ctrl170_prereg.md): the same ledger handle, each iteration is
+ram_controller.reward_write_iteration_bank (greedy cells + the antithetic bank coin); the diagnostic rows also log the
+per-bank E - I asymmetry of the written cells (ram_controller.output_bank_asymmetry).
+
 The deployed memory is the controller as it stands after the last iteration (the CTRL-110 final-checkpoint rule).
 """
 
@@ -19,6 +23,17 @@ from __future__ import annotations
 import time
 
 from .reward_write_config import RewardWriteConfig
+
+
+def greedy_point(controller, packed_cfg, config, steps: int, label: int) -> dict:
+	"""One greedy learning-curve point of a teacher-free trainer (arms R / R2 / R3 and route 1): the deterministic read
+	flown on `config.eval_episodes` FIXED TRAIN draws (seed = run seed * 1000 + 7: common random numbers across the run)."""
+	from wnn.control import _accel as ra
+	rets, decs, lost = ra.reward_write_greedy_eval(
+		controller, packed_cfg, int(config.eval_episodes), int(config.seed) * 1000 + 7, episode_steps=steps,
+		tilt_deg=config.tilt_deg, threads=int(config.threads))
+	n = max(len(rets), 1)
+	return dict(it=label, greedy_return=sum(rets) / n, greedy_decisions=sum(decs) / n, greedy_lost=sum(lost) / n)
 
 
 class RewardWriteTrainer:
@@ -35,12 +50,7 @@ class RewardWriteTrainer:
 
 	def greedy(self, label: int) -> dict:
 		"""The greedy learning-curve point on the fixed TRAIN draws (seed = the run seed: CRN across the run)."""
-		k = self.config
-		rets, decs, lost = self._ra().reward_write_greedy_eval(
-			self.c, self.cfg, int(k.eval_episodes), int(k.seed) * 1000 + 7, episode_steps=self.steps,
-			tilt_deg=k.tilt_deg, threads=int(k.threads))
-		n = max(len(rets), 1)
-		row = dict(it=label, greedy_return=sum(rets) / n, greedy_decisions=sum(decs) / n, greedy_lost=sum(lost) / n)
+		row = greedy_point(self.c, self.cfg, self.config, self.steps, label)
 		self.curve.append(row)
 		return row
 
@@ -60,6 +70,15 @@ class RewardWriteTrainer:
 		"""Arm R2's iteration: the same flights and credit, the evidence carried in self.ledger."""
 		k = self.config
 		diag = (it + 1) % int(k.diag_every) == 0 or it == int(k.iterations) - 1
+		if k.perturb:
+			st = dict(self._ra().reward_write_iteration_bank(
+				self.c, self.cfg, self.ledger, int(it), int(k.seed), n_ics=int(k.n_ics), bank_delta=float(k.bank_delta),
+				gamma=float(k.gamma), w_scale=float(k.w_scale), w_max=int(k.w_max), episode_steps=self.steps,
+				tilt_deg=k.tilt_deg, threads=int(k.threads), write_cap=float(k.write_cap), z_commit=float(k.z_commit),
+				min_iters=int(k.min_iters), diag_z=float(k.diag_z), diag=bool(diag)))
+			if diag:
+				st["bank_asym"] = list(self._ra().output_bank_asymmetry(self.c))
+			return st
 		return self._ra().reward_write_iteration_accumulate(
 			self.c, self.cfg, self.ledger, int(it), int(k.seed), n_ics=int(k.n_ics), eps=float(eps), gamma=float(k.gamma),
 			w_scale=float(k.w_scale), w_max=int(k.w_max), episode_steps=self.steps, tilt_deg=k.tilt_deg,
@@ -71,8 +90,9 @@ class RewardWriteTrainer:
 		"""The R2 diagnostic in one phrase (empty when the row carries none)."""
 		if "split_tests" not in row:
 			return ""
+		asym = (" | E-I asym " + " ".join(f"{a:+.3f}" for a in row["bank_asym"])) if "bank_asym" in row else ""
 		return (f" | ledger {row['ledger_cells']} max|z| {row['max_z']:.2f} | split-half agree {row['split_agreement']:.3f} "
-		        f"held-out z {row['split_heldout_z']:.2f} ({row['split_tests']} tests) signal {'YES' if row['split_signal'] else 'no'}")
+		        f"held-out z {row['split_heldout_z']:.2f} ({row['split_tests']} tests) signal {'YES' if row['split_signal'] else 'no'}{asym}")
 
 	def train(self) -> list:
 		k = self.config
@@ -94,4 +114,4 @@ class RewardWriteTrainer:
 		return self.history
 
 
-__all__ = ["RewardWriteTrainer"]
+__all__ = ["RewardWriteTrainer", "greedy_point"]

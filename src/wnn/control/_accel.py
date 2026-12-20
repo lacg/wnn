@@ -346,7 +346,9 @@ import os
 # COMMAND (held setpoint) / majority (aliasing-floor) decode. Every existing path bit-identical to 99.
 # ABI 102 (17/12/2026, CTRL-160; default = ABI 101 bit-identical): Metal ring 168 -> 192 floats (48 features x window 4);
 # the capacities exported as METAL_MAX_FEATURES / METAL_MAX_RING_FLOATS.
-EXPECTED_ABI = 102
+# ABI 103 (20/12/2026, CTRL-170; default = ABI 102 bit-identical): additive reward_write_iteration_bank (arm R3, bank
+# perturbation writes) + output_bank_asymmetry + rollout_improvement_round (route 1, rollout policy improvement).
+EXPECTED_ABI = 103
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

@@ -18,21 +18,32 @@ iterations (no decay; reset only when a commit changes the cell); commit when |S
 >= min_iters (100) visited iterations; D8 cap ranked by |z|; kappa is not read. The split-half diagnostic (select on
 one pair half at |z| >= diag_z, read the other) is logged every diag_every iterations. Declared budget 20,000
 iterations, which is also its VAL gate budget (the evidence needs it; there is no short R2 gate).
+
+Arm R3 (R3-Q / R3-B, CTRL-170, docs/ctrl170_teacher_free_design.md Rank 2, docs/ctrl170_prereg.md; controller ABI 103):
+R2's ledger, z commit, cap and split-half diagnostic, but a different NOISE SOURCE — the output cells are read greedily
+and each BANK's raw decode gets an antithetic +-bank_delta coin per decision (ram_controller.reward_write_iteration_bank;
+4 noise sources per decision instead of 256 cell coins); a cell is credited with its bank's direction through the
+antagonist target, so the E and I cells of a bank move coherently. eps is not read. Declared budget 5,000 iterations
+(design §3 P2), also its VAL gate budget; flown in the HOLD regime (run_setup.HOLD_ARMS).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-ARMS = {"rq": "QUAD_WEIGHTED", "rb": "BINARY", "r2q": "QUAD_WEIGHTED", "r2b": "BINARY"}
-ACCUMULATE_ARMS = ("r2q", "r2b")   # arm R2 (docs/ctrl147_r2_prereg.md)
+ARMS = {"rq": "QUAD_WEIGHTED", "rb": "BINARY", "r2q": "QUAD_WEIGHTED", "r2b": "BINARY", "r3q": "QUAD_WEIGHTED", "r3b": "BINARY"}
+PERTURB_ARMS = ("r3q", "r3b")      # arm R3 (CTRL-170, docs/ctrl170_prereg.md): bank perturbation
+ACCUMULATE_ARMS = ("r2q", "r2b") + PERTURB_ARMS   # the evidence-ledger arms (R2, R3)
 DECLARED_ITERATIONS = 2000      # ruling D4
 GATE_ITERATIONS = 300           # design §4 feasibility gate budget
 R2_DECLARED_ITERATIONS = 20000  # R2 prereg §3: the declared budget AND the VAL gate budget
+R3_DECLARED_ITERATIONS = 5000   # CTRL-170 prereg: the declared budget AND the VAL gate budget (design §3 P2)
 
 
 def gate_iterations(arm: str) -> int:
-	"""The VAL gate budget of an arm: R 300 (design §4), R2 its declared 20,000 (prereg §3)."""
+	"""The VAL gate budget of an arm: R 300 (design §4), R2 its declared 20,000 (prereg §3), R3 its declared 5,000."""
+	if arm in PERTURB_ARMS:
+		return R3_DECLARED_ITERATIONS
 	return R2_DECLARED_ITERATIONS if arm in ACCUMULATE_ARMS else GATE_ITERATIONS
 
 
@@ -60,6 +71,9 @@ class RewardWriteConfig:
 	min_iters: int = 100
 	diag_z: float = 2.0
 	diag_every: int = 100
+	# arm R3 (CTRL-170): the antithetic bank coin; off = arm R / R2 bit-identical
+	perturb: bool = False
+	bank_delta: float = 0.0625      # raw decode units (1/16 of a bank's span = 4 of 64 levels; design §3)
 
 	def __post_init__(self):
 		if self.arm not in ARMS:
@@ -73,6 +87,10 @@ class RewardWriteConfig:
 				raise ValueError(f"reward writes: eps {e} must be in [0, 0.5]")
 		if bool(self.accumulate) != (self.arm in ACCUMULATE_ARMS):
 			raise ValueError(f"reward writes: accumulate={self.accumulate} contradicts arm {self.arm!r} (R2 arms: {ACCUMULATE_ARMS})")
+		if bool(self.perturb) != (self.arm in PERTURB_ARMS):
+			raise ValueError(f"reward writes: perturb={self.perturb} contradicts arm {self.arm!r} (R3 arms: {PERTURB_ARMS})")
+		if not 0.0 < float(self.bank_delta) <= 0.5:
+			raise ValueError(f"reward writes: bank_delta {self.bank_delta} must be in (0, 0.5]")
 		if float(self.z_commit) <= 0.0 or float(self.diag_z) <= 0.0 or int(self.min_iters) < 1 or int(self.diag_every) < 1:
 			raise ValueError("reward writes: z_commit, diag_z > 0 and min_iters, diag_every >= 1")
 
@@ -82,6 +100,8 @@ class RewardWriteConfig:
 		base = dict(arm=arm, eps_start=0.25, eps_end=0.05) if ARMS.get(arm) == "BINARY" else dict(arm=arm)
 		if arm in ACCUMULATE_ARMS:
 			base.update(accumulate=True, iterations=R2_DECLARED_ITERATIONS, eval_every=100)
+		if arm in PERTURB_ARMS:
+			base.update(perturb=True, iterations=R3_DECLARED_ITERATIONS)
 		return cls(**{**base, **over})
 
 	@property
@@ -98,5 +118,5 @@ class RewardWriteConfig:
 		return int(round(float(self.episode_s) / float(dt)))
 
 
-__all__ = ["RewardWriteConfig", "ARMS", "ACCUMULATE_ARMS", "DECLARED_ITERATIONS", "GATE_ITERATIONS", "R2_DECLARED_ITERATIONS",
+__all__ = ["RewardWriteConfig", "ARMS", "ACCUMULATE_ARMS", "PERTURB_ARMS", "R3_DECLARED_ITERATIONS", "DECLARED_ITERATIONS", "GATE_ITERATIONS", "R2_DECLARED_ITERATIONS",
            "gate_iterations"]

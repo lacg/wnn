@@ -14,6 +14,15 @@ What is NOT taken from the base run (the teacher-free rules, design §0 T1-T5):
     train seed — the SAME connections for R-Q and R-B of a seed, so the Q/B contrast is cell granularity only;
   * the ladder is calibration regime `self` (ruling D2): the untrained student's own flights, then frozen. Its
     measured constant features feed --drop-constant-features exactly as the grid's fit does.
+
+CTRL-170 arms (R3: r3q / r3b, route 1: rpiq / rpib) fly the HOLD regime (docs/ctrl170_teacher_free_design.md §3,
+docs/ctrl170_prereg.md): the same paired argv and frozen base shape (so the tracking rows, ladder spec and connections
+are the base's), but every TRAIN episode is a hold (--track-hold-frac 1.0) and the VAL / TEST pools fly holds too
+(--track-eval-T dropped: "unset = hold episodes", tracking.py). The LADDER is still self-flown on the base TRAIN MIX:
+on holds alone the tracking rows have zero spread, which tracking.refuse_constant_track_rows refuses (and
+--drop-constant-features would silently drop them, changing the frozen shape) — so the feature set and the ladder are
+the base shape's, and only the training / scoring episodes are holds. Same pairing as CTRL-147, so R2L-Q can be
+re-scored on the HOLD VAL cell as a reference row.
 """
 
 from __future__ import annotations
@@ -24,7 +33,20 @@ from dataclasses import dataclass
 from wnn.control.memory_ga_config import ARMS as G_ARMS
 from wnn.control.reward_write_config import ARMS as R_ARMS
 
-ARMS = {**R_ARMS, **G_ARMS}   # rq / rb (arm R) and gq / gb (arm G, WNN-15 a2): arm -> memory mode
+from wnn.control.rollout_improvement_config import ARMS as RPI_ARMS
+from wnn.control.reward_write_config import PERTURB_ARMS
+
+ARMS = {**R_ARMS, **G_ARMS, **RPI_ARMS}   # rq / rb (arm R), gq / gb (arm G, WNN-15 a2), r3* / rpi* (CTRL-170): arm -> mode
+
+CTRL170_ARMS = tuple(PERTURB_ARMS) + tuple(RPI_ARMS)   # flown in the HOLD regime
+HOLD_ARMS = CTRL170_ARMS
+HOLD_OVERRIDES = ["--track-hold-frac", "1.0"]   # every TRAIN episode a hold
+HOLD_DROPPED = ("--track-eval-T",)              # VAL / TEST pools: "unset = hold episodes" (tracking.py)
+
+
+def story_of(arm: str) -> str:
+	"""The Plane story an arm's artifacts are filed under (ctrl147 / ctrl170)."""
+	return "ctrl170" if arm in CTRL170_ARMS else "ctrl147"
 
 BASE_ARM = "l2bnmp_mocap_trpl2h5otb10"   # TRPL2H5OTB10, the tracking base (design §1)
 
@@ -73,13 +95,16 @@ def base_argv(tag: str) -> list:
 	return shlex.split(line)
 
 
-def parse_run(arm: str, seed: int):
-	"""(tag, argv, args, EpisodeConfig, SeedSet) of the teacher-free run paired with the base sN run."""
+def parse_run(arm: str, seed: int, hold: bool | None = None):
+	"""(tag, argv, args, EpisodeConfig, SeedSet) of the teacher-free run paired with the base sN run; `hold` (default:
+	the arm is a HOLD arm) applies the HOLD regime overrides."""
 	from wnn.control import phased_ga as P
 	from wnn.control_bench.registry import controller_ids as ids
 	from wnn.seeds import resolve_seed_set
 	tag = ids.wnn_tag(f"{BASE_ARM}_s{seed}")
 	argv = strip_flags(base_argv(tag), DAGGER_WRITE_FLAGS) + overrides(arm)
+	if (arm in HOLD_ARMS) if hold is None else hold:
+		argv = strip_flags(argv, HOLD_DROPPED) + HOLD_OVERRIDES
 	a = P.build_arg_parser().parse_args(argv)
 	a.cli_argv = list(argv)
 	ec0 = P.episode_config_from_args(a)
@@ -128,14 +153,20 @@ def fresh_genome(spec, sn: int, bits: int, on: int, seed: int):
 def setup(arm: str, seed: int, log=print) -> TeacherFreeRun:
 	from wnn.control.controller_grid_search import grid_point_spec
 	from wnn.control.feature_layout import feature_names
-	tag, argv, a, ec0, seeds = parse_run(arm, seed)
+	tag, argv, a, ec0, seeds = parse_run(arm, seed, hold=False)   # the ladder flies the base TRAIN mix (module doc)
 	sn, bits, on = grid_point(a)
 	probe = grid_point_spec(a, ec0, sn, bits, bits, on)
 	thr, constant = self_ladder(a, ec0, seeds, probe)
+	drop = ()
 	if getattr(a, "drop_constant_features", False):
 		names = feature_names(probe)
-		a._drop_auto = tuple(names[f] for f in constant)
-		log(f"[ctrl147] constant at the self-flown calibration (zero spread): {list(a._drop_auto) or 'none'}")
+		drop = tuple(names[f] for f in constant)
+		log(f"[ctrl147] constant at the self-flown calibration (zero spread): {list(drop) or 'none'}")
+	if arm in HOLD_ARMS:
+		tag, argv, a, ec0, seeds = parse_run(arm, seed, hold=True)
+		log(f"[ctrl170] HOLD regime: {' '.join(HOLD_OVERRIDES)}, dropped {list(HOLD_DROPPED)} (ladder from the base TRAIN mix)")
+	if getattr(a, "drop_constant_features", False):
+		a._drop_auto = drop
 	spec = grid_point_spec(a, ec0, sn, bits, bits, on)
 	genome = fresh_genome(spec, sn, bits, on, seeds.train)
 	return TeacherFreeRun(tag, arm, seed, argv, a, ec0, seeds, spec, genome, list(thr), constant)
@@ -157,4 +188,5 @@ def train_evaluator(run: TeacherFreeRun):
 	                           num_eval_folds=a.num_eval_folds, score_crn=True, max_eval_workers_gpu=False, train_spread=True)
 
 
-__all__ = ["TeacherFreeRun", "BASE_ARM", "setup", "build", "train_evaluator", "parse_run", "overrides"]
+__all__ = ["TeacherFreeRun", "BASE_ARM", "setup", "build", "train_evaluator", "parse_run", "overrides", "HOLD_ARMS",
+           "CTRL170_ARMS", "story_of"]
