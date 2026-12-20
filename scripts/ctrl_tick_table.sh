@@ -97,7 +97,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TWTMMG (base),TWTMMGW2 (CTRL-164 base + W2),TWTMMW2 (CTRL-161 W2 + mid twins; contender)'
+				--focus 'TWTMMG (base),TWTMMGW2 (CTRL-164 base + W2),TWTMMGH (CTRL-166 A1 hover),TWTMMGA (CTRL-166 A2 att twins),TWTMMGY (CTRL-166 A3 yaw cap),TWTMMW2 (CTRL-161 W2 + mid twins; contender)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
