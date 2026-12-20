@@ -351,7 +351,9 @@ import os
 # ABI 104 (20/12/2026, CTRL-171; no surface change, default = ABI 103 bit-identical): dedupe — bank decode in
 # ram_core::bank_decode + common.metal (the rollout shader's copies removed), the vote round on ram_core VoteAccum,
 # the counter_rng wrappers from ram_core::counter_rng_py.
-EXPECTED_ABI = 104
+# ABI 105 (20/12/2026, CTRL-171): the Metal bank decode runs strict FP (correctly rounded divide) — exact CPU twin
+# for every level count; Metal scores at non-power-of-two bank sizes move (power-of-two banks bit-identical to 104).
+EXPECTED_ABI = 105
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

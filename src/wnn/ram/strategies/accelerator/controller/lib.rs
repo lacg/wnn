@@ -1168,7 +1168,13 @@ mod metal_controller;
 ///     shares with SparseTrainer (same delta, same change-counting commit);
 ///   * counter_rng_draw_u64 / _uniform / _below are ram_core::counter_rng_py's (one copy for both wheels).
 ///   Bumped so the experiment lineage gate sees the move (shared code under the drone wheel).
-pub const ABI_VERSION: u32 = 104;
+/// ABI 105 (20/12/2026, CTRL-171 CPU/GPU decode fix; Luiz standing rule: a CPU/GPU mismatch is fixed now):
+///   common.metal wnn_bank_decode_from_sums runs STRICT FP in its own scope (math_mode(safe) + contract(off)),
+///   so the Metal bank decode is the correctly rounded twin of bank_decode::decode_from_sums for every level
+///   count. Before, the fast-math rollout library's approximate divide was up to f32::EPSILON off for
+///   non-power-of-two levels (e.g. 18/motor): Metal scores at those sizes MOVE (power-of-two banks are
+///   bit-identical to ABI 104). A lineage change: flies behind --gate. No surface change.
+pub const ABI_VERSION: u32 = 105;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

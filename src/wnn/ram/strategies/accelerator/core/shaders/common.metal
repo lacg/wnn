@@ -371,8 +371,15 @@ inline bool wnn_bank_target_bit(float d, uint level_idx, uint levels, uint decod
 // bank_decode::decode_from_sums twin: ANTAGONIST 0.5 + (ΣE − ΣI)/levels;
 // CUMULATIVE ΣE/levels (sum_i ignored); clamped to [0, 1]. The caller sums the
 // cell weights in its own order (so the float sums stay bit-identical).
+// STRICT FP in this scope only (CTRL-171, controller ABI 105): the rollout library
+// is compiled fast-math, whose approximate divide made the decode differ from the
+// CPU for every non-power-of-two `levels` (≤ f32::EPSILON). math_mode(safe) gives
+// the correctly rounded IEEE divide; contract(off) keeps the subtract, divide and
+// add as three separately rounded ops, exactly the CPU's expression.
 inline float wnn_bank_decode_from_sums(float sum_e, float sum_i, uint levels, uint decode)
 {
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
 	if (decode == WNN_DECODE_ANTAGONIST)
 		return clamp(0.5f + (sum_e - sum_i) / (float)levels, 0.0f, 1.0f);
 	return clamp(sum_e / (float)levels, 0.0f, 1.0f);

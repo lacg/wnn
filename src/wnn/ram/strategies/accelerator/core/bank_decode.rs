@@ -344,17 +344,18 @@ kernel void bank_decode_probe(device const BankProbeIn *in [[buffer(0)]], device
 		let mut v = Vec::new();
 		for decode in [DECODE_CUMULATIVE, DECODE_ANTAGONIST]
 		{
-			for levels in [2u32, 4, 8, 16, 18, 24, 64]
+			// Every level count 1..=72 (the GA's arbitrary offspring sizes; 18 = a banked on=72 run) plus large banks.
+			for levels in (1u32..=72).chain([96, 128, 256])
 			{
 				for target_levels in [0u32, 2, 4, 6, 8, 64]
 				{
 					for level_idx in 0..levels
 					{
-						for k in 0..=40u32
+						for k in 0..=20u32
 						{
-							let d = k as f32 / 40.0;
-							let sum_e = (k as f32 * 0.37) % (levels as f32 * 0.5 + 1.0);
-							let sum_i = ((40 - k) as f32 * 0.29) % (levels as f32 * 0.5 + 1.0);
+							let d = k as f32 / 20.0;
+							let sum_e = (k as f32 * 0.73) % (levels as f32 * 0.5 + 1.0);
+							let sum_i = ((20 - k) as f32 * 0.59) % (levels as f32 * 0.5 + 1.0);
 							v.push(BankProbeIn { d, sum_e, sum_i, level_idx, levels, target_levels, decode: decode as u32 });
 						}
 					}
@@ -399,16 +400,11 @@ kernel void bank_decode_probe(device const BankProbeIn *in [[buffer(0)]], device
 		Some(unsafe { std::slice::from_raw_parts(b_out.contents() as *const u32, pts.len() * 4) }.to_vec())
 	}
 
-	/// The twins agree with the CPU functions: the target-level map and the target bit EXACTLY under both
-	/// compile modes; the decode from sums bit for bit under strict FP, and within f32::EPSILON (one ulp of
-	/// the [0, 1] decode range; the antagonist 0.5 + q cancellation can turn the divide's 1-ulp error into
-	/// several ulps of a small result) under fast-math.
-	///
-	/// The fast-math allowance is the PRE-EXISTING behaviour of the rollout kernel (compiled fast-math, so
-	/// `sum / (float)levels` is an approximate divide; exact only for power-of-two levels), measured here
-	/// rather than hidden: it is part of the CTRL-54 CPU/Metal scorer floor (ctrl54_e2e_parity_tests.rs).
-	/// Making the GPU decode bit-identical needs strict FP in `wnn_bank_decode_from_sums`, which changes
-	/// GPU scores for non-power-of-two levels — raised on CTRL-171 for a gated ABI, not done silently.
+	/// The twins agree with the CPU functions EXACTLY (target-level map, target bit and the decode from sums,
+	/// bit for bit) for every level count, power of two or not, under BOTH compile modes: strict, and
+	/// fast-math (the rollout library's options). The decode is exact under fast-math because
+	/// `wnn_bank_decode_from_sums` scopes strict FP to itself (CTRL-171, controller ABI 105; before it the
+	/// fast-math divide was up to f32::EPSILON off at non-power-of-two levels such as 18).
 	#[cfg(target_os = "macos")]
 	#[test]
 	fn bank_decode_gpu_parity()
@@ -422,35 +418,15 @@ kernel void bank_decode_probe(device const BankProbeIn *in [[buffer(0)]], device
 				eprintln!("skipping: no Metal device");
 				return;
 			};
-			let mut inexact = 0usize;
 			for (i, p) in pts.iter().enumerate()
 			{
 				let decode = p.decode as u8;
 				let (v, l) = map_target_level(p.level_idx as usize, p.levels as usize, p.target_levels as usize, decode);
 				let bit = output_target_bit(p.d, v, l, decode);
-				let dec = decode_from_sums(p.sum_e, p.sum_i, p.levels as usize, decode).to_bits();
-				let ctx = format!("fast_math {fast_math}, point {i}: decode {decode} levels {} T {} idx {} d {} sums ({}, {})",
-					p.levels, p.target_levels, p.level_idx, p.d, p.sum_e, p.sum_i);
-				assert_eq!(&gpu[i * 4..i * 4 + 3], &[v as u32, l as u32, bit as u32], "{ctx}");
-				let g = gpu[i * 4 + 3];
-				if fast_math
-				{
-					let (gf, cf) = (f32::from_bits(g), f32::from_bits(dec));
-					assert!((gf - cf).abs() <= f32::EPSILON, "{ctx}: decode {gf} vs {cf}");
-					inexact += (g != dec) as usize;
-					if p.levels.is_power_of_two()
-					{
-						assert_eq!(g, dec, "{ctx}: a power-of-two divide is exact under fast-math too");
-					}
-				}
-				else
-				{
-					assert_eq!(g, dec, "{ctx}: strict-FP decode must be bit-identical");
-				}
-			}
-			if fast_math
-			{
-				eprintln!("fast-math decode: {inexact}/{} points differ (<= f32::EPSILON, non-power-of-two levels only)", pts.len());
+				let dec = decode_from_sums(p.sum_e, p.sum_i, p.levels as usize, decode);
+				let cpu = [v as u32, l as u32, bit as u32, dec.to_bits()];
+				assert_eq!(&gpu[i * 4..i * 4 + 4], &cpu, "fast_math {fast_math}, point {i}: decode {decode} levels {} T {} idx {} d {} sums ({}, {}): gpu decode {} vs cpu {dec}",
+					p.levels, p.target_levels, p.level_idx, p.d, p.sum_e, p.sum_i, f32::from_bits(gpu[i * 4 + 3]));
 			}
 		}
 	}
