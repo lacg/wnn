@@ -105,5 +105,5 @@ agent (.claude/agents/paper-scout.md) and by hand.
 - [Kaufmann 2020 — Deep Drone Acrobatics](kaufmann2020_deep_drone_acrobatics.md) — DAgger, no crash term; success rate reported separately from error.
 
 ### Venue selection, sim-only WNN controller paper (CTRL-167) — added 20/12/2026
-- [SURVEY — NN/ML venues for a simulation-only WNN quadrotor-controller paper](ctrl167_nn_ml_venue_survey.md) — sim-only accepted at ICML'26 (DWC, 10 seeds), TNNLS (ILC-SAN, 10 seeds), L4DC'26, ESANN'23; no precedent runs a significance test; ICML'27 22/01/2027, IJCNN'27 31/01/2027, ESANN'27 and L4DC'27 passed.
+- [SURVEY — NN/ML venues for a simulation-only WNN quadrotor-controller paper](ctrl167_nn_ml_venue_survey.md) — sim-only accepted at ICML'26 (DWC, 10 seeds), TNNLS (ILC-SAN, 10 seeds), L4DC'26, ESANN'23; no precedent runs a significance test; ICML'27 22/01/2027, IJCNN'27 31/01/2027, ESANN'27 and L4DC'27 passed. §4 (20/12): drone-control papers at NN/ML venues — nearest is DATT (CoRL'23, planar tracking, force-only DR); no weightless/LUT/quantized drone controller at any NN/ML venue.
 - [Souza 2023 — Weightless Q-learning sun tracking (ESANN'23)](souza2023_weightless_qlearning_sun_tracking.md) — Regression-WiSARD Q-learning controller, PVLib sim only, 99.13% of the astro model; no seeds, no stats.
