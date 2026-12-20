@@ -255,8 +255,8 @@ The FULL [CICIoT2023](https://www.unb.ca/cic/datasets/iotdataset-2023.html) data
 
 Stratified random split with fully separated sets:
 - **Train (80%)**: {len(df_train):,} rows — model training and architecture search
-- **Test (10%)**: {len(df_test):,} rows — threshold calibration (held out from training)
-- **Validation (10%)**: {len(df_val):,} rows — final reported metrics (never touched)
+- **Test (10%)**: {len(df_test):,} rows — final reported metrics (touched once, never used for training, selection or calibration)
+- **Validation (10%)**: {len(df_val):,} rows — model selection and threshold calibration (held out from training)
 
 ```python
 from datasets import load_dataset

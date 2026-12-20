@@ -5,7 +5,7 @@
 //! cycle returns must satisfy the per-neuron family budget.
 
 use crate::adaptation::AdaptationConfig;
-use crate::ids_cache::{evaluate_genomes_ids_cached_hybrid_adaptive, IDSCache};
+use crate::ids_cache::{try_evaluate_genomes_ids_kfold_adaptive, IDSCache};
 use ram_core::neuron_memory::QUAD_WEIGHTED;
 use ram_core::packed_bits::PackedBits;
 use ram_core::receptive_fields::ReceptiveFields;
@@ -71,10 +71,15 @@ fn adapt_config(rf: Option<Arc<ReceptiveFields>>) -> AdaptationConfig
 	}
 }
 
-fn run(rf: Option<Arc<ReceptiveFields>>) -> Vec<crate::adaptive::AdaptiveGenomeResult>
+fn run(rf: Option<Arc<ReceptiveFields>>) -> Vec<crate::adaptive::AdaptedGenome>
 {
 	let (bits, neurons, conns) = genomes();
-	evaluate_genomes_ids_cached_hybrid_adaptive(&cache(), &bits, &neurons, &conns, 2, 0, 0.5, 1.0, 0, &adapt_config(rf), 5)
+	let folds: Vec<usize> = (0..5).collect();
+	try_evaluate_genomes_ids_kfold_adaptive(&cache(), &bits, &neurons, &conns, 2, &folds, 0.5, 1.0, 0, &adapt_config(rf), 5)
+		.expect("in-scope genesis call")
+		.into_iter()
+		.map(|r| r.genome)
+		.collect()
 }
 
 #[test]
@@ -83,11 +88,11 @@ fn genesis_output_satisfies_the_family_budget()
 	let rf = rf();
 	for r in run(Some(rf.clone()))
 	{
-		assert_eq!(r.adapted_connections.len(), r.adapted_bits.iter().sum::<usize>());
+		assert_eq!(r.connections.len(), r.bits.iter().sum::<usize>());
 		let mut start = 0;
-		for &w in &r.adapted_bits
+		for &w in &r.bits
 		{
-			let slots = &r.adapted_connections[start..start + w];
+			let slots = &r.connections[start..start + w];
 			assert!(rf.satisfied(slots), "genesis neuron {slots:?} -> {:?}", rf.field(slots));
 			start += w;
 		}
@@ -97,7 +102,7 @@ fn genesis_output_satisfies_the_family_budget()
 #[test]
 fn genesis_with_receptive_fields_is_deterministic()
 {
-	let a: Vec<Vec<i64>> = run(Some(rf())).into_iter().map(|r| r.adapted_connections).collect();
-	let b: Vec<Vec<i64>> = run(Some(rf())).into_iter().map(|r| r.adapted_connections).collect();
+	let a: Vec<Vec<i64>> = run(Some(rf())).into_iter().map(|r| r.connections).collect();
+	let b: Vec<Vec<i64>> = run(Some(rf())).into_iter().map(|r| r.connections).collect();
 	assert_eq!(a, b);
 }

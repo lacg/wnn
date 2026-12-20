@@ -705,17 +705,17 @@ class IDSEvaluator(BaseEvaluator):
 		total_generations: Optional[int] = None,
 		**kwargs,
 	) -> list[Metrics]:
+		if self._adapt_config is not None:
+			# Dedicated *genesis phase (AdaptationStrategy set _adapt_config): K-fold CV on
+			# train, genomes updated in place with the full-train adaptation (IDS-100).
+			return self._evaluate_batch_genesis(genomes, train_subset_idx)
+
 		if self._streaming_mode:
 			# Phase F7 streaming evaluation. K-fold goes through the
 			# rotated-fold streaming path; otherwise standard train/test.
 			if self._k_folds > 1:
 				if self._kfold_per_gen > 1:
-					fold_indices = []
-					for i in range(self._kfold_per_gen):
-						fold_indices.append((self._kfold_rotation_offset + i) % self._k_folds)
-					self._kfold_rotation_offset = (
-						self._kfold_rotation_offset + self._kfold_per_gen
-					) % self._k_folds
+					fold_indices = self._next_fold_window()
 				else:
 					fold_indices = [train_subset_idx if train_subset_idx is not None else 0]
 				return self._evaluate_batch_streaming_kfold(genomes, fold_indices)
@@ -724,44 +724,12 @@ class IDSEvaluator(BaseEvaluator):
 		if train_subset_idx is None:
 			train_subset_idx = self.next_train_idx()
 
-		# If _adapt_config is set (by AdaptationStrategy for dedicated *genesis phases),
-		# delegate to adaptive path — train, adapt architecture, retrain, eval.
-		# Genomes are updated in-place with adapted architecture.
-		if self._adapt_config is not None:
-			config = self._adapt_config
-			adaptive_results = self.evaluate_batch_adaptive(
-				genomes,
-				train_subset_idx=train_subset_idx,
-				generation=self._generation,
-				total_generations=config.total_generations,
-				synaptogenesis=config.synaptogenesis_enabled,
-				neurogenesis=config.neurogenesis_enabled,
-				axonogenesis=config.axonogenesis_enabled,
-				min_bits=config.min_bits,
-				max_bits=config.max_bits,
-				warmup_generations=config.warmup_generations,
-				stats_sample_size=config.stats_sample_size,
-				passes_per_eval=config.passes_per_eval,
-			)
-			# Update genomes in-place (like BitwiseEvaluator does)
-			results = []
-			for genome, (eval_result, adapted_genome) in zip(genomes, adaptive_results):
-				genome.bits_per_neuron = adapted_genome.bits_per_neuron
-				genome.neurons_per_cluster = adapted_genome.neurons_per_cluster
-				genome.connections = adapted_genome.connections
-				genome.metrics = adapted_genome.metrics
-				results.append(eval_result)
-			return results
-
 		bits_flat, neurons_flat, connections_flat = self._flatten_genomes(genomes)
 
 		if self._k_folds > 1 and self._kfold_per_gen > 1:
 			# Multi-fold per generation: evaluate on N folds, average results
 			# Pick which folds to use this generation (rotating window)
-			fold_indices = []
-			for i in range(self._kfold_per_gen):
-				fold_indices.append((self._kfold_rotation_offset + i) % self._k_folds)
-			self._kfold_rotation_offset = (self._kfold_rotation_offset + self._kfold_per_gen) % self._k_folds
+			fold_indices = self._next_fold_window()
 
 			# K-fold CV mean over the window, in Rust (the same function the
 			# strict offspring path uses — one averaging implementation).
@@ -1555,10 +1523,61 @@ class IDSEvaluator(BaseEvaluator):
 			results.append(m)
 		return results
 
+	def _next_fold_window(self) -> list[int]:
+		"""The next `kfold_per_gen` folds of the rotating window, advancing the offset —
+		the fold choice every multi-fold K-fold evaluation of this evaluator shares."""
+		fold_indices = [(self._kfold_rotation_offset + i) % self._k_folds for i in range(self._kfold_per_gen)]
+		self._kfold_rotation_offset = (self._kfold_rotation_offset + self._kfold_per_gen) % self._k_folds
+		return fold_indices
+
+	def _genesis_folds(self, train_subset_idx: Optional[int]) -> list[int]:
+		"""The held-out folds a genesis evaluation scores: the rotating window (as
+		evaluate_batch's K-fold path), or the phase fold under kfold_per_gen == 1. Genesis
+		needs the in-memory cache and K-fold (IDS-100: there is no train-only score otherwise)."""
+		if self._streaming_mode:
+			raise ValueError("genesis (synaptogenesis / neurogenesis / axonogenesis) needs the in-memory IDS cache; "
+				"ids_streaming is not plumbed")
+		if self._k_folds <= 1:
+			raise ValueError("genesis (synaptogenesis / neurogenesis / axonogenesis) needs K-fold (ids_k_folds > 1): "
+				"its fitness is the K-fold CV mean on train, never the eval (test) set")
+		if self._kfold_per_gen > 1:
+			return self._next_fold_window()
+		return [train_subset_idx if train_subset_idx is not None else self.next_train_idx()]
+
+	def _evaluate_batch_genesis(self, genomes: list[ClusterGenome], train_subset_idx: Optional[int]) -> list[IDSMetrics]:
+		"""evaluate_batch under _adapt_config: score with evaluate_batch_adaptive and write the
+		carried (full-train) adaptation back into each genome."""
+		config = self._adapt_config
+		adaptive_results = self.evaluate_batch_adaptive(
+			genomes,
+			folds=self._genesis_folds(train_subset_idx),
+			generation=self._generation,
+			total_generations=config.total_generations,
+			synaptogenesis=config.synaptogenesis_enabled,
+			neurogenesis=config.neurogenesis_enabled,
+			axonogenesis=config.axonogenesis_enabled,
+			min_bits=config.min_bits,
+			max_bits=config.max_bits,
+			min_neurons=config.min_neurons,
+			warmup_generations=config.warmup_generations,
+			cooldown_iterations=config.cooldown_iterations,
+			stats_sample_size=config.stats_sample_size,
+			passes_per_eval=config.passes_per_eval,
+		)
+		results = []
+		for genome, (eval_result, adapted_genome) in zip(genomes, adaptive_results):
+			genome.bits_per_neuron = adapted_genome.bits_per_neuron
+			genome.neurons_per_cluster = adapted_genome.neurons_per_cluster
+			genome.connections = adapted_genome.connections
+			genome.metrics = adapted_genome.metrics
+			genome.threshold = eval_result.threshold
+			results.append(eval_result)
+		return results
+
 	def evaluate_batch_adaptive(
 		self,
 		genomes: list[ClusterGenome],
-		train_subset_idx: Optional[int] = None,
+		folds: Optional[list[int]] = None,
 		generation: int = 0,
 		total_generations: int = 250,
 		synaptogenesis: bool = True,
@@ -1566,59 +1585,61 @@ class IDSEvaluator(BaseEvaluator):
 		axonogenesis: bool = False,
 		min_bits: int = 4,
 		max_bits: int = 24,
+		min_neurons: int = 3,
 		warmup_generations: int = 10,
+		cooldown_iterations: int = 5,
 		stats_sample_size: int = 10000,
 		passes_per_eval: int = 1,
-		**kwargs,
-	) -> list[tuple[EvalResult, ClusterGenome]]:
-		"""Evaluate with training-time adaptation, returning adapted genomes.
+	) -> list[tuple[IDSMetrics, ClusterGenome]]:
+		"""Genesis evaluation (IDS-100, worker ABI 39): K-fold cross-validation on TRAIN.
 
-		After initial training, computes per-neuron/cluster statistics and applies
-		adaptation passes:
-		  - synaptogenesis: prune/grow connections per neuron
-		  - neurogenesis: add/remove neurons per cluster
-		  - axonogenesis: rewire low-value connections to high-MI inputs
+		For every held-out fold in `folds` (default: all K) each genome is trained on the
+		other folds, its per-neuron/cluster statistics computed there, the enabled passes
+		applied (synaptogenesis: prune/grow connections; neurogenesis: add/remove neurons;
+		axonogenesis: rewire low-value connections to high-MI inputs), retrained and scored on
+		the held-out fold by the shared K-fold scorer (ids_search_threshold applies); the
+		folds are averaged. The returned genome is the adaptation on the FULL train
+		partition. The eval (test) and val partitions are never read.
 
-		If the genome was modified, it is retrained and the adapted architecture
-		is returned alongside the scores.
-
-		Returns list of (EvalResult, adapted_ClusterGenome) tuples.
+		Returns list of (IDSMetrics, adapted ClusterGenome) tuples.
 		"""
-		if train_subset_idx is None:
-			train_subset_idx = self.next_train_idx()
-
+		if folds is None:
+			folds = list(range(self._k_folds))
 		bits_flat, neurons_flat, connections_flat = self._flatten_genomes(genomes)
-
-		raw_results = self._cache.evaluate_genomes_hybrid_adaptive(
+		raw_results = self._cache.evaluate_genomes_kfold_adaptive(
 			bits_flat, neurons_flat, connections_flat,
-			len(genomes), train_subset_idx,
+			len(genomes), list(folds),
 			self._empty_value, self._neuron_sample_rate, 0,
 			synaptogenesis_enabled=synaptogenesis,
 			neurogenesis_enabled=neurogenesis,
 			axonogenesis_enabled=axonogenesis,
 			min_bits=min_bits,
 			max_bits=max_bits,
+			min_neurons=min_neurons,
 			warmup_generations=warmup_generations,
+			cooldown_iterations=cooldown_iterations,
 			total_generations=total_generations,
 			generation=generation,
 			total_input_bits=self._total_input_bits,
 			stats_sample_size=stats_sample_size,
 			passes_per_eval=passes_per_eval,
 			**self._rf_kwargs(),
-			**kwargs,
 		)
+		return [self._genesis_pair(row) for row in raw_results]
 
-		results = []
-		for ce, acc, f1, fpr, adapted_bits, adapted_neurons, adapted_conns, pruned, grown, added, removed, rewired in raw_results:
-			eval_result = IDSMetrics(ce=ce, acc=acc, f1=f1, fpr=fpr)
-			adapted_genome = ClusterGenome(
-				bits_per_neuron=list(adapted_bits),
-				neurons_per_cluster=list(adapted_neurons),
-				connections=list(adapted_conns) if adapted_conns else None,
-			)
-			adapted_genome.metrics = IDSMetrics(ce=ce, acc=acc, f1=f1, fpr=fpr)
-			results.append((eval_result, adapted_genome))
-		return results
+	@staticmethod
+	def _genesis_pair(row) -> tuple[IDSMetrics, ClusterGenome]:
+		"""One evaluate_genomes_kfold_adaptive row -> (metrics, adapted genome)."""
+		(ce, acc, f1, fpr, threshold), adapted_bits, adapted_neurons, adapted_conns, _counts = row
+		metrics = IDSMetrics(ce=ce, acc=acc, f1=f1, fpr=fpr, threshold=threshold)
+		adapted = ClusterGenome(
+			bits_per_neuron=list(adapted_bits),
+			neurons_per_cluster=list(adapted_neurons),
+			connections=list(adapted_conns) if adapted_conns else None,
+		)
+		adapted.metrics = IDSMetrics(ce=ce, acc=acc, f1=f1, fpr=fpr, threshold=threshold)
+		adapted.threshold = threshold
+		return metrics, adapted
 
 	def search_neighbors(
 		self,

@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "src" / "wnn"))
 
 from wnn.ram.experiments.IdsEvaluatorSettings import IdsEvaluatorSettings
-from wnn.ram.experiments.ids_param_resolution import require_search_threshold_phase, resolve_search_threshold
+from wnn.ram.experiments.ids_param_resolution import require_genesis_phase, resolve_search_threshold
 from wnn.ram.experiments.params import KNOWN_PARAMS
 from wnn.ram.experiments.test_cache_key import build_test_cache_key
 
@@ -77,11 +77,15 @@ def test_out_of_scope_flows_refuse_heldout_f1opt(extra, why):
 	assert resolve_search_threshold({**KFOLD, **extra, "ids_search_threshold": "train_calib"}) == "train_calib"
 
 
-def test_genesis_phases_refused_only_under_the_rule():
-	with pytest.raises(ValueError, match="genesis"):
-		require_search_threshold_phase(HELD, "Synaptogenesis", adaptation=True)
-	require_search_threshold_phase(HELD, "GA Neurons", adaptation=False)
-	require_search_threshold_phase(KFOLD, "Synaptogenesis", adaptation=True)
+def test_genesis_phases_follow_the_rule_and_need_kfold():
+	# IDS-100 (ABI 39): genesis is scored by K-fold CV on train, so heldout_f1opt applies to it.
+	require_genesis_phase(HELD, "Synaptogenesis", adaptation=True)
+	require_genesis_phase(KFOLD, "Synaptogenesis", adaptation=True)
+	require_genesis_phase({**KFOLD, "ids_k_folds": 1}, "GA Neurons", adaptation=False)
+	with pytest.raises(ValueError, match="K-fold"):
+		require_genesis_phase({**KFOLD, "ids_k_folds": 1}, "Synaptogenesis", adaptation=True)
+	with pytest.raises(ValueError, match="ids_streaming"):
+		require_genesis_phase({**KFOLD, "ids_streaming": True}, "Neurogenesis", adaptation=True)
 
 
 def test_test_cache_key_ignores_it():

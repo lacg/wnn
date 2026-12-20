@@ -1,0 +1,58 @@
+# CTRL-164 (Luiz 19/12/2026 ~18:30 EST: queue right after tonight's macOS restart): TWTMMGW2 = the base TWTMMG (CTRL-159 A1,
+# ADOPTED 19/12 at n=5) + --teacher-pos-omega 2 --train-err-ref teacher (exactly the CTRL-161 TWTMMW2 delta).
+# Built from the flown TWTMMG sN (C159Q s1..s3, ABI 102). Same ABI and same HEAD:src/wnn/control (d74cb766) as C159Q flew, so the
+# lineage is mode "tree" (no determinism gate). Judged paired vs TWTMMG sN (the base), with TWTMMW2 sN beside it. 'C164Q' lines.
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl164.toml [--dry-run]
+
+[experiment]
+story = "CTRL-164"
+log_tag = "C164Q"
+prereg = "docs/ctrl164_twtmmgw2_prereg.md"
+abi = 102
+seeds = [1, 2, 3]
+order = "seed-major"
+need_gb = 16
+est_hours = 2.6       # TWTMMG s1..s3 walls 155 / ~160 / 164 min (un-batched hold gate; CTRL-163 not landed); TWTMMW2 ~2.0 h
+nice = 5
+end_note = "in-run TEST on the VAL figure, NOT the read"
+
+[parent]
+arm = "l2bnmp_mocap_trpl2h5otb10twtmmg"
+
+[lineage]
+parent_abi = 102
+mode = "tree"
+tree = "d74cb7667344db26e51d31c82431a5b37990e36b"   # HEAD:src/wnn/control of C159Q (6e6f60c52) / C159X (e066b563b) = main now
+
+[[arm]]
+id = "trpl2h5otb10twtmmgw2"
+registry_arm = "l2bnmp_mocap_trpl2h5otb10twtmmgw2"
+what = "CTRL-164 TWTMMGW2 = TWTMMG + --teacher-pos-omega 2 --train-err-ref teacher (the CTRL-161 delta on the base): the stiff teacher pre-compensates the student's ~3x tracking-gain shortfall while the hold gate vetoes W2's wobbly holders, so tracking lands near TWTMMW2 and hold steady near TWTMMG"
+add = [["--teacher-pos-omega", "2"], ["--train-err-ref", "teacher"]]
+allow_ec = ["teacher_pos_omega", "train_err_ref"]   # the two EpisodeConfig fields the flags set
+
+[invariants]
+require = [
+	"--test-seeds 99990101 99990102 99990103 99990104 99990105 99990106 99990107 99990108 99990109 99990110 99990111 99990112 99990113 99990114 99990115 99990116 99990117 99990118 99990119 99990120 99990121 99990122 99990123 99990124 99990125 99990126 99990127 99990128 99990129 99990130 99990131 99990132 99990133 99990134 99990135 ",
+	"--pos-sensor-noise 0.001 0.01 --alt-sensor-noise 0.001 0.01 --pos-sensor-delay 10 --pos-sensor-rate 100 --alt-sensor-rate 100 --pos-sensor-drop 0.07",
+	"--output-mode ctbr ", "--action-repeat 10 ", "--val-units 20 ", "--select-tail p99", "--num-eval-folds 5 ",
+	"--memory-mode BINARY ", "--translation ", "--obs-pos-err-xy ", "--obs-vel-err-xy ", "--obs-acc-ref-xy ", "--obs-tilt-ref-err ",
+	"--track-T-dist fastmix:0.3:3.5:4.5 ", "--alt-integral pi", "--steps 5000", "--att-err-ref tilt", "--track-input-range ar=0.1:7,ev=0.01:2",
+	"--input-outer-range abp=2:0.4,", "--skip-stages connections,bits,memory", "--bits-per-feature 10",
+	"--obs-outer-twins gyro=0.8:4.5,att=0.15:0.65,atti=11:60,acc=0.67:1.7,vz=0.11:0.7",
+	"--train-tw-tail-mix 0:1.7:0.3:2.5", "--train-mass-jitter 0.38",
+	"--grid-output-neurons 256 ", "--grid-bits 24 ",
+	"--gyro-xy-ladder dense_hold ",
+	"--obs-mid-twins gyro=0.026:0.8,att=0.00785:0.0436 ",
+	"--select-hold gate",
+	"--teacher-pos-omega 2", "--train-err-ref teacher",
+]
+forbid = ["--select-hold-pool", "--stage-select-dedupe", "--obs-ctbr-sp-prev", "--ctbr-absolute-banks", "--obs-cascade-dhat", "--yaw-trim-ff", "--refine-fitness", "--track-val-T", "--track-att-ref", "--obs-thrust-err",
+          "--tilt-err-ladder", "--obs-pos-err-xy-i",
+          "--dense-inner-cuts", "--feature-specialisation"]
+
+[scoring]
+pos_sensor = "mocap"
+threads = 2
+stages = ["track:all", "track:nom", "allin", "allin_pos", "track:all+own", "track:nom+own", "allin+own", "probe", "sat", "sat_pair", "satobs", "hold_trace"]
+periods = [15, 5.5, 3.5]

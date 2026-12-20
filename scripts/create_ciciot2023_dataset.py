@@ -266,8 +266,8 @@ The [CICIoT2023](https://www.unb.ca/cic/datasets/iotdataset-2023.html) dataset f
 
 Stratified random split with fully separated train/test/validation sets:
 - **Train (80%)**: Model training and architecture search
-- **Test (10%)**: Threshold calibration (held out from training)
-- **Validation (10%)**: Final reported metrics (never touched during training or calibration)
+- **Test (10%)**: Final reported metrics (touched once, never used for training, selection or calibration)
+- **Validation (10%)**: Model selection and threshold calibration (held out from training)
 
 ```python
 from datasets import load_dataset

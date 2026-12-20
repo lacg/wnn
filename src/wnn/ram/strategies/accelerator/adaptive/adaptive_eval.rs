@@ -8,21 +8,42 @@ use super::*;
 // Training-Time Adaptation for Adaptive Path (*genesis)
 // =============================================================================
 
-/// Result from adaptive evaluation, including (possibly modified) genome parameters.
-pub struct AdaptiveGenomeResult
+/// One genome after the genesis passes: its (possibly modified) architecture and what the
+/// passes did. `unchanged` = the input genome, all counters 0.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AdaptedGenome
 {
-	pub ce: f64,
-	pub accuracy: f64,
-	pub f1_macro: f64,
-	pub fpr: f64,
-	pub adapted_bits: Vec<usize>,
-	pub adapted_neurons: Vec<usize>,
-	pub adapted_connections: Vec<i64>,
+	pub bits: Vec<usize>,
+	pub neurons: Vec<usize>,
+	pub connections: Vec<i64>,
 	pub pruned: usize,
 	pub grown: usize,
 	pub added: usize,
 	pub removed: usize,
 	pub rewired: usize,
+}
+
+impl AdaptedGenome
+{
+	/// The genome as given, no pass applied.
+	pub fn unchanged(genome: &ram_core::super_genome::FlatGenome) -> Self
+	{
+		Self {
+			bits: genome.bits.to_vec(),
+			neurons: genome.neurons_per_cluster.to_vec(),
+			connections: genome.connections.to_vec(),
+			..Self::default()
+		}
+	}
+
+	/// A genome list as the flat triple (bits, neurons, connections), genome-major.
+	pub fn flatten(genomes: &[AdaptedGenome]) -> (Vec<usize>, Vec<usize>, Vec<i64>)
+	{
+		let bits = genomes.iter().flat_map(|g| g.bits.iter().copied()).collect();
+		let neurons = genomes.iter().flat_map(|g| g.neurons.iter().copied()).collect();
+		let connections = genomes.iter().flat_map(|g| g.connections.iter().copied()).collect();
+		(bits, neurons, connections)
+	}
 }
 
 /// Compute NeuronStats from adaptive training state (GroupMemory-based).
@@ -641,658 +662,400 @@ pub(crate) fn axonogenesis_pass_adaptive(
 	rewired
 }
 
-/// Evaluate genomes with training-time adaptation (synaptogenesis + neurogenesis + axonogenesis).
-///
-/// Same interface as `evaluate_genomes_parallel_hybrid` but:
-/// 1. After training, computes stats from trained memory
-/// 2. Applies adaptation passes (modifying genome architecture)
-/// 3. Retrains if genome was modified
-/// 4. Returns both scores AND adapted genome parameters
-///
-/// If adaptation_rate is 0.0 for the given generation (warmup/cooldown), falls
-/// through to the standard path with no overhead.
-#[allow(clippy::too_many_arguments)]
-pub fn evaluate_genomes_parallel_hybrid_adaptive(
-	genomes_bits_flat: &[usize],
-	genomes_neurons_flat: &[usize],
-	genomes_connections_flat: &[i64],
-	num_genomes: usize,
-	num_clusters: usize,
-	train_input_bits: &ram_core::packed_bits::PackedBits,
-	train_targets: &[i64],
-	train_negatives: &[i64],
-	num_train: usize,
-	num_negatives: usize,
-	eval_input_bits: &ram_core::packed_bits::PackedBits,
-	eval_targets: &[i64],
-	num_eval: usize,
-	total_input_bits: usize,
-	settings: ram_core::neuron_memory::EvalSettings,
-	neuron_sample_rate: f32,
-	rng_seed: u64,
-	adapt_config: &crate::adaptation::AdaptationConfig,
-	generation: usize,
-) -> Vec<AdaptiveGenomeResult>
+/// The train rows one genesis adaptation computes its statistics on and trains with — always a
+/// slice of the 80 % TRAIN partition (a K-fold training set, or the full train), never the
+/// eval (test) or val rows (IDS-100).
+pub struct GenesisTrainRows<'a>
 {
-	let empty_value = settings.empty_value;
-	let rate = crate::adaptation::adaptation_rate(generation, adapt_config);
+	pub input_bits: &'a ram_core::packed_bits::PackedBits,
+	pub targets: &'a [i64],
+	pub negatives: &'a [i64],
+	pub num_train: usize,
+	pub num_negatives: usize,
+	/// The cache's balance_classes weights — the same training the K-fold scorer applies.
+	pub class_weights: Option<&'a [u32]>,
+}
 
-	// If rate is 0 (warmup/cooldown), use standard path and wrap results
-	if rate == 0.0 || (!adapt_config.synaptogenesis_enabled && !adapt_config.neurogenesis_enabled)
+/// The knobs shared by every adaptation of one genesis call.
+pub struct GenesisKnobs<'a>
+{
+	pub num_clusters: usize,
+	pub total_input_bits: usize,
+	pub settings: ram_core::neuron_memory::EvalSettings,
+	pub neuron_sample_rate: f32,
+	pub rng_seed: u64,
+	pub adapt_config: &'a crate::adaptation::AdaptationConfig,
+	pub generation: usize,
+}
+
+/// One genome's trained memory plus the layout the stats passes read.
+struct TrainedState
+{
+	export: GenomeExport,
+	cluster_to_group: Vec<(usize, usize)>,
+	cluster_neuron_starts: Vec<usize>,
+	neuron_conn_offsets: Vec<usize>,
+	per_neuron_bits: Vec<usize>,
+	neurons_per_cluster: Vec<usize>,
+	connections: Vec<i64>,
+	genome_idx: usize,
+}
+
+/// The genesis cycle's first half on `rows`: train each genome, compute its neuron / cluster
+/// statistics from the trained memory, apply the enabled passes (synaptogenesis,
+/// neurogenesis, axonogenesis) and the receptive-field projection. Returns the adapted
+/// architectures, one per genome in order; NO scoring happens here (IDS-100: the caller
+/// scores through the shared K-fold scorer). Outside the active schedule window (adaptation
+/// rate 0) or with no pass enabled, every genome comes back unchanged. A cancel request
+/// leaves the not-yet-adapted genomes unchanged (the vector is always complete).
+pub fn adapt_genomes_on_train(
+	genomes: &[ram_core::super_genome::FlatGenome],
+	rows: &GenesisTrainRows,
+	knobs: &GenesisKnobs,
+) -> Vec<AdaptedGenome>
+{
+	let rate = crate::adaptation::adaptation_rate(knobs.generation, knobs.adapt_config);
+	if rate == 0.0 || !genesis_enabled(knobs.adapt_config)
 	{
-		let standard = evaluate_genomes_parallel_hybrid(
-			genomes_bits_flat,
-			genomes_neurons_flat,
-			genomes_connections_flat,
-			num_genomes,
-			num_clusters,
-			train_input_bits,
-			train_targets,
-			train_negatives,
-			num_train,
-			num_negatives,
-			eval_input_bits,
-			eval_targets,
-			num_eval,
-			total_input_bits,
-			settings,
-			neuron_sample_rate,
-			rng_seed,
-			None, // class_weights: adaptive path doesn't use class balancing
-		);
-
-		// Rebuild per-genome bits/neurons/connections from flat arrays
-		let mut genome_bpn_offsets: Vec<usize> = Vec::with_capacity(num_genomes + 1);
-		genome_bpn_offsets.push(0);
-		for g in 0..num_genomes
-		{
-			let nc_base = g * num_clusters;
-			let total_n: usize = genomes_neurons_flat[nc_base..nc_base + num_clusters]
-				.iter()
-				.sum();
-			genome_bpn_offsets.push(genome_bpn_offsets.last().unwrap() + total_n);
-		}
-		let mut conn_offset = 0usize;
-
-		return standard
-			.into_iter()
-			.enumerate()
-			.map(|(g, (ce, acc, f1, fpr, _threshold, _ms))| {
-				let bpn_start = genome_bpn_offsets[g];
-				let bpn_end = genome_bpn_offsets[g + 1];
-				let bits = genomes_bits_flat[bpn_start..bpn_end].to_vec();
-				let neurons = genomes_neurons_flat[g * num_clusters..(g + 1) * num_clusters].to_vec();
-				let conn_size: usize = bits.iter().sum();
-				let conns = genomes_connections_flat[conn_offset..conn_offset + conn_size].to_vec();
-				conn_offset += conn_size;
-				AdaptiveGenomeResult {
-					ce,
-					accuracy: acc,
-					f1_macro: f1,
-					fpr,
-					adapted_bits: bits,
-					adapted_neurons: neurons,
-					adapted_connections: conns,
-					pruned: 0,
-					grown: 0,
-					added: 0,
-					removed: 0,
-					rewired: 0,
-				}
-			})
-			.collect();
+		return genomes.iter().map(AdaptedGenome::unchanged).collect();
 	}
-
-	let memory_mode = settings.memory_mode;
-	if num_genomes == 0
+	let (packed, words) = ram_core::neuron_memory::pack_packed_to_u64(rows.input_bits);
+	let batch_size = genesis_batch_size(genomes, rows, knobs);
+	let mut out: Vec<AdaptedGenome> = Vec::with_capacity(genomes.len());
+	for (batch_idx, chunk) in genomes.chunks(batch_size).enumerate()
 	{
-		return vec![];
-	}
-
-	// Pre-compute genome offsets (same as evaluate_genomes_parallel_hybrid)
-	let mut genome_bpn_offsets: Vec<usize> = Vec::with_capacity(num_genomes + 1);
-	genome_bpn_offsets.push(0);
-	for g in 0..num_genomes
-	{
-		let nc_base = g * num_clusters;
-		let total_neurons: usize = genomes_neurons_flat[nc_base..nc_base + num_clusters]
-			.iter()
-			.sum();
-		genome_bpn_offsets.push(genome_bpn_offsets.last().unwrap() + total_neurons);
-	}
-
-	let use_provided_connections = !genomes_connections_flat.is_empty();
-	let mut conn_offsets: Vec<usize> = Vec::with_capacity(num_genomes);
-	let mut conn_sizes: Vec<usize> = Vec::with_capacity(num_genomes);
-	let mut running_offset = 0usize;
-	for genome_idx in 0..num_genomes
-	{
-		conn_offsets.push(running_offset);
-		let bpn_start = genome_bpn_offsets[genome_idx];
-		let bpn_end = genome_bpn_offsets[genome_idx + 1];
-		let conn_size: usize = genomes_bits_flat[bpn_start..bpn_end].iter().sum();
-		conn_sizes.push(conn_size);
-		running_offset += conn_size;
-	}
-
-	// Pack input once
-	let (packed_train_input, words_per_example) =
-		ram_core::neuron_memory::pack_packed_to_u64(train_input_bits);
-
-	let eval_data = Arc::new(EvalData {
-		eval_input_bits: eval_input_bits.clone(),
-		eval_targets: eval_targets.to_vec(),
-		num_eval,
-		num_clusters,
-		total_input_bits,
-		settings,
-	});
-	let eval_worker = get_eval_worker();
-
-	// Process genomes: train → adapt → retrain if needed → export → evaluate
-	// Use sequential processing to keep memory bounded (adaptation keeps memory alive longer)
-	let batch_size = std::env::var("WNN_BATCH_SIZE")
-		.ok()
-		.and_then(|s| s.parse::<usize>().ok())
-		.unwrap_or_else(|| {
-			// 40% budget (adaptation keeps memory longer); worst genome, trained shape.
-			let genomes = ram_core::super_genome::FlatGenome::split_batch(
-				genomes_bits_flat,
-				genomes_neurons_flat,
-				genomes_connections_flat,
-				num_genomes,
-				num_clusters,
-			);
-			let budget_gb = get_available_memory_gb() * 0.4;
-			budget_batch_size(&genomes, budget_gb, rayon::current_num_threads(), num_train, neuron_sample_rate, memory_mode, settings.write_rule())
-		});
-
-	let mut all_results: Vec<(usize, f64, f64, f64, f64, f64)> = Vec::with_capacity(num_genomes);
-	let mut all_adapted: Vec<(
-		usize,
-		Vec<usize>,
-		Vec<usize>,
-		Vec<i64>,
-		usize,
-		usize,
-		usize,
-		usize,
-		usize,
-	)> = Vec::with_capacity(num_genomes);
-	let num_batches = (num_genomes + batch_size - 1) / batch_size;
-
-	for batch_idx in 0..num_batches
-	{
-		// Cooperative SIGTERM cancellation (added 31/05/2026): poll at the
-		// batch boundary in the adaptive (Lamarckian) eval path. Same shape
-		// as the plain hybrid: leave the loop early on cancel; downstream
-		// result collation handles a short results vec gracefully.
+		// Cooperative SIGTERM cancellation at the batch boundary.
 		if ram_core::cancel::check_cancel()
 		{
 			break;
 		}
-		let batch_start = batch_idx * batch_size;
-		let batch_end = (batch_start + batch_size).min(num_genomes);
-		let current_batch_size = batch_end - batch_start;
-
-		// Phase 1: Train all genomes via Option B (Path 2). Each genome's
-		// trained memory state lives in its GenomeExport — no separate
-		// Vec<GroupMemory>. Stats functions (compute_neuron_stats_adaptive,
-		// compute_cluster_stats_adaptive, axonogenesis_pass_adaptive) now
-		// consume GenomeExport directly via read_cell_at / neuron_fill_rate.
-		struct TrainedState
-		{
-			export: GenomeExport,
-			cluster_to_group: Vec<(usize, usize)>,
-			cluster_neuron_starts: Vec<usize>,
-			neuron_conn_offsets: Vec<usize>,
-			per_neuron_bits: Vec<usize>,
-			neurons_per_cluster: Vec<usize>,
-			connections: Vec<i64>,
-			genome_idx: usize,
-		}
-
-		let trained_states: Vec<TrainedState> = (0..current_batch_size)
-			.into_par_iter()
-			.map(|local_idx| {
-				let genome_idx = batch_start + local_idx;
-				let genome_offset = genome_idx * num_clusters;
-				let neurons_per_cluster =
-					genomes_neurons_flat[genome_offset..genome_offset + num_clusters].to_vec();
-				let bpn_start = genome_bpn_offsets[genome_idx];
-				let bpn_end = genome_bpn_offsets[genome_idx + 1];
-				let per_neuron_bits = genomes_bits_flat[bpn_start..bpn_end].to_vec();
-				let (cluster_neuron_starts, neuron_conn_offsets) =
-					build_neuron_metadata(&per_neuron_bits, &neurons_per_cluster);
-				let bits_per_cluster = per_cluster_max_bits(&per_neuron_bits, &neurons_per_cluster);
-				let groups = build_groups(&bits_per_cluster, &neurons_per_cluster);
-				let mut cluster_to_group: Vec<(usize, usize)> = vec![(0, 0); num_clusters];
-				for (gi, group) in groups.iter().enumerate()
-				{
-					for (li, &cid) in group.cluster_ids.iter().enumerate()
-					{
-						cluster_to_group[cid] = (gi, li);
-					}
-				}
-				let connections: Vec<i64> = if use_provided_connections
-				{
-					let co = conn_offsets[genome_idx];
-					let cs = conn_sizes[genome_idx];
-					genomes_connections_flat[co..co + cs].to_vec()
-				}
-				else
-				{
-					use rand::{Rng, SeedableRng};
-					let mut rng = rand::rngs::SmallRng::seed_from_u64((genome_idx * 12345) as u64);
-					let total_conn: usize = per_neuron_bits.iter().sum();
-					(0..total_conn)
-						.map(|_| rng.gen_range(0..total_input_bits as i64))
-						.collect()
-				};
-				// Train via Option B; fall back to dense path on Option B error.
-				let export = match train_single_via_marker(
-					&per_neuron_bits,
-					&neurons_per_cluster,
-					&connections,
-					num_clusters,
-					train_input_bits,
-					train_targets,
-					train_negatives,
-					num_train,
-					num_negatives,
-					total_input_bits,
-					empty_value,
-					neuron_sample_rate,
-					rng_seed, // IDS-50: one seed per call, never the genome's batch position (cf. eval_hybrid train_seed)
-					None, // class_weights: adaptive path doesn't use class balancing
-					memory_mode,
-					settings.write_rule(),
-				)
-				{
-					Ok(e) => e,
-					Err(reason) =>
-					{
-						eprintln!(
-							"[PATH2_FALLBACK] evaluate_genomes_parallel_hybrid_adaptive g={} → dense: {}",
-							genome_idx, reason
-						);
-						// Fallback: dense path → GenomeExport via export_genome_for_gpu
-						let mut memories: Vec<GroupMemory> = groups
-							.iter()
-							.map(|g| GroupMemory::new(g.total_neurons(), g.bits, memory_mode))
-							.collect();
-						let gpu_addresses = try_gpu_addresses_adaptive(
-							&packed_train_input,
-							words_per_example,
-							&per_neuron_bits,
-							&neuron_conn_offsets,
-							&connections,
-							num_train,
-						);
-						train_genome_in_slot(
-							&mut memories,
-							&groups,
-							&connections,
-							&per_neuron_bits,
-							&cluster_neuron_starts,
-							&neuron_conn_offsets,
-							&cluster_to_group,
-							train_input_bits,
-							train_targets,
-							train_negatives,
-							num_train,
-							num_negatives,
-							total_input_bits,
-							gpu_addresses.as_deref(),
-							neuron_sample_rate,
-							rng_seed, // IDS-50: one seed per call, never the genome's batch position (cf. eval_hybrid train_seed)
-							memory_mode,
-							settings.write_rule(),
-							None,
-							true,
-						);
-						let gpu_connections = reorganize_connections_for_gpu(
-							&connections,
-							&per_neuron_bits,
-							&neurons_per_cluster,
-							&groups,
-						);
-						export_genome_for_gpu(&memories, &groups, &gpu_connections)
-					}
-				};
-				TrainedState {
-					export,
-					cluster_to_group,
-					cluster_neuron_starts,
-					neuron_conn_offsets,
-					per_neuron_bits,
-					neurons_per_cluster,
-					connections,
-					genome_idx,
-				}
-			})
-			.collect();
-
-		// Phase 2: Stats + Adaptation (per genome, sequential — lightweight)
-		struct AdaptedState
-		{
-			bits: Vec<usize>,
-			neurons: Vec<usize>,
-			connections: Vec<i64>,
-			changed: bool,
-			pruned: usize,
-			grown: usize,
-			added: usize,
-			removed: usize,
-			rewired: usize,
-			genome_idx: usize,
-		}
-
-		let mut adapted_states: Vec<AdaptedState> = Vec::with_capacity(current_batch_size);
-
-		for state in &trained_states
-		{
-			let mut adapt_bits = state.per_neuron_bits.clone();
-			let mut adapt_neurons = state.neurons_per_cluster.clone();
-			let mut adapt_conns = state.connections.clone();
-			let initial_neurons = state.neurons_per_cluster.clone();
-			let mut cooldowns = vec![0usize; num_clusters];
-			let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(
-				rng_seed.wrapping_add(state.genome_idx as u64 * 777),
-			);
-			let mut total_pruned = 0usize;
-			let mut total_grown = 0usize;
-			let mut total_added = 0usize;
-			let mut total_removed = 0usize;
-			let mut total_rewired = 0usize;
-
-			// Compute stats from ORIGINAL trained state (not adapted copies).
-			// Stats must match the memory architecture — adapted bits/conns may have
-			// different sizes than what the memory was trained with.
-			let neuron_stats = compute_neuron_stats_adaptive(
-				&state.per_neuron_bits,
-				&state.neurons_per_cluster,
-				&state.connections,
-				&state.export,
-				&state.cluster_to_group,
-				&state.cluster_neuron_starts,
-				&state.neuron_conn_offsets,
-				&packed_train_input,
-				words_per_example,
-				train_targets,
-				num_train,
-				num_clusters,
-				adapt_config,
-				memory_mode,
-				empty_value,
-			);
-
-			let cluster_stats = if adapt_config.neurogenesis_enabled
-			{
-				Some(compute_cluster_stats_adaptive(
-					&neuron_stats,
-					&state.per_neuron_bits,
-					&state.neurons_per_cluster,
-					&state.connections,
-					&state.export,
-					&state.cluster_to_group,
-					&state.cluster_neuron_starts,
-					&state.neuron_conn_offsets,
-					&packed_train_input,
-					words_per_example,
-					train_targets,
-					num_train,
-					num_clusters,
-					adapt_config,
-					memory_mode,
-					empty_value,
-				))
-			}
-			else
-			{
-				None
-			};
-
-			for _pass in 0..adapt_config.passes_per_eval
-			{
-				// Synaptogenesis (prune/grow connections)
-				if adapt_config.synaptogenesis_enabled
-				{
-					let (p, g) = crate::adaptation::synaptogenesis_pass(
-						&mut adapt_bits,
-						&mut adapt_conns,
-						&neuron_stats,
-						adapt_config,
-						&packed_train_input,
-						words_per_example,
-						num_train,
-						rate,
-						&mut rng,
-					);
-					total_pruned += p;
-					total_grown += g;
-				}
-
-				// Neurogenesis (add/remove neurons)
-				if adapt_config.neurogenesis_enabled
-				{
-					let cluster_stats = cluster_stats.as_ref().unwrap();
-					let (a, r) = crate::adaptation::neurogenesis_pass(
-						&mut adapt_bits,
-						&mut adapt_neurons,
-						&mut adapt_conns,
-						&cluster_stats,
-						adapt_config,
-						generation,
-						&mut cooldowns,
-						&initial_neurons,
-						num_train,
-						rate,
-						&mut rng,
-					);
-					total_added += a;
-					total_removed += r;
-				}
-
-				// Axonogenesis (MI-guided connection rewiring)
-				if adapt_config.axonogenesis_enabled
-				{
-					let rw = axonogenesis_pass_adaptive(
-						&adapt_bits,
-						&adapt_neurons,
-						&mut adapt_conns,
-						&neuron_stats,
-						&state.export,
-						&state.cluster_to_group,
-						&state.cluster_neuron_starts,
-						adapt_config,
-						&packed_train_input,
-						words_per_example,
-						train_targets,
-						num_train,
-						num_clusters,
-						memory_mode,
-						empty_value,
-						rate,
-						&mut rng,
-					);
-					total_rewired += rw;
-				}
-			}
-
-			// Receptive fields (ABI 27): the adapted genome — grown/rewired
-			// connections, neurogenesis' fresh neurons — re-projected before the
-			// retrain, so the trained + scored genome satisfies the constraint.
-			let rf_changed = match &adapt_config.receptive_fields
-			{
-				Some(rf) => rf.project(&adapt_bits, &mut adapt_conns, &mut rng).expect("receptive fields: adapted layout"),
-				None => 0,
-			};
-			let changed = total_pruned > 0
-				|| total_grown > 0
-				|| total_added > 0
-				|| total_removed > 0
-				|| total_rewired > 0
-				|| rf_changed > 0;
-			adapted_states.push(AdaptedState {
-				bits: adapt_bits,
-				neurons: adapt_neurons,
-				connections: adapt_conns,
-				changed,
-				pruned: total_pruned,
-				grown: total_grown,
-				added: total_added,
-				removed: total_removed,
-				rewired: total_rewired,
-				genome_idx: state.genome_idx,
-			});
-		}
-
-		// Phase 3: Retrain changed genomes + export all (parallel)
-		let batch_exports: Vec<(usize, GenomeExport, Option<f64>)> = adapted_states
-			.par_iter()
-			.enumerate()
-			.map(|(local_idx, adapted)| {
-				if adapted.changed
-				{
-					// Retrain with adapted architecture via Option B.
-					let export = train_single_via_marker(
-						&adapted.bits,
-						&adapted.neurons,
-						&adapted.connections,
-						num_clusters,
-						train_input_bits,
-						train_targets,
-						train_negatives,
-						num_train,
-						num_negatives,
-						total_input_bits,
-						empty_value,
-						neuron_sample_rate,
-						rng_seed, // IDS-50: one seed per call, never the genome's batch position (cf. eval_hybrid train_seed)
-						None, // class_weights
-						memory_mode,
-						settings.write_rule(),
-					)
-					.unwrap_or_else(|reason| {
-						eprintln!(
-							"[PATH2_FALLBACK] adaptive retrain g={} → dense: {}",
-							adapted.genome_idx, reason
-						);
-						// Dense fallback for retrain
-						let bits_per_cluster = per_cluster_max_bits(&adapted.bits, &adapted.neurons);
-						let (cns, nco) = build_neuron_metadata(&adapted.bits, &adapted.neurons);
-						let groups = build_groups(&bits_per_cluster, &adapted.neurons);
-						let mut ctg: Vec<(usize, usize)> = vec![(0, 0); num_clusters];
-						for (gi, group) in groups.iter().enumerate()
-						{
-							for (li, &cid) in group.cluster_ids.iter().enumerate()
-							{
-								ctg[cid] = (gi, li);
-							}
-						}
-						let mut memories: Vec<GroupMemory> = groups
-							.iter()
-							.map(|g| GroupMemory::new(g.total_neurons(), g.bits, memory_mode))
-							.collect();
-						let gpu_addresses = try_gpu_addresses_adaptive(
-							&packed_train_input,
-							words_per_example,
-							&adapted.bits,
-							&nco,
-							&adapted.connections,
-							num_train,
-						);
-						train_genome_in_slot(
-							&mut memories,
-							&groups,
-							&adapted.connections,
-							&adapted.bits,
-							&cns,
-							&nco,
-							&ctg,
-							train_input_bits,
-							train_targets,
-							train_negatives,
-							num_train,
-							num_negatives,
-							total_input_bits,
-							gpu_addresses.as_deref(),
-							neuron_sample_rate,
-							rng_seed, // IDS-50: one seed per call, never the genome's batch position (cf. eval_hybrid train_seed)
-							memory_mode,
-							settings.write_rule(),
-							None,
-							true,
-						);
-						let gpu_conns = reorganize_connections_for_gpu(
-							&adapted.connections,
-							&adapted.bits,
-							&adapted.neurons,
-							&groups,
-						);
-						export_genome_for_gpu(&memories, &groups, &gpu_conns)
-					});
-					(adapted.genome_idx, export, None)
-				}
-				else
-				{
-					// Use Phase 1 trained state's already-built GenomeExport.
-					let state = &trained_states[local_idx];
-					(state.genome_idx, state.export.clone(), None)
-				}
-			})
-			.collect();
-
-		// Send to eval worker
-		let batch_results = eval_worker.evaluate(batch_exports, Arc::clone(&eval_data));
-		all_results.extend(batch_results);
-
-		// Collect adapted genome info
-		for adapted in adapted_states
-		{
-			all_adapted.push((
-				adapted.genome_idx,
-				adapted.bits,
-				adapted.neurons,
-				adapted.connections,
-				adapted.pruned,
-				adapted.grown,
-				adapted.added,
-				adapted.removed,
-				adapted.rewired,
-			));
-		}
+		let start = batch_idx * batch_size;
+		let trained: Vec<TrainedState> =
+			chunk.par_iter().enumerate().map(|(i, g)| train_for_stats(g, start + i, rows, knobs, &packed, words)).collect();
+		out.extend(trained.par_iter().map(|s| adapt_trained(s, rows, knobs, &packed, words, rate)).collect::<Vec<_>>());
 	}
+	out.extend(genomes[out.len()..].iter().map(AdaptedGenome::unchanged));
+	out
+}
 
-	// Sort by genome index and build final results
-	all_adapted.sort_by_key(|a| a.0);
-	let mut score_map: Vec<(f64, f64, f64, f64)> = vec![(0.0, 0.0, 0.0, 0.0); num_genomes];
-	for (idx, ce, acc, f1, fpr, _threshold) in all_results
-	{
-		score_map[idx] = (ce, acc, f1, fpr);
-	}
+/// Any genesis pass enabled. Axonogenesis alone counts (before IDS-100 an axonogenesis-only
+/// phase fell through to the unadapted path and never rewired).
+fn genesis_enabled(config: &crate::adaptation::AdaptationConfig) -> bool
+{
+	config.synaptogenesis_enabled || config.neurogenesis_enabled || config.axonogenesis_enabled
+}
 
-	all_adapted
-		.into_iter()
-		.map(
-			|(idx, bits, neurons, conns, pruned, grown, added, removed, rewired)| {
-				let (ce, acc, f1, fpr) = score_map[idx];
-				AdaptiveGenomeResult {
-					ce,
-					accuracy: acc,
-					f1_macro: f1,
-					fpr,
-					adapted_bits: bits,
-					adapted_neurons: neurons,
-					adapted_connections: conns,
-					pruned,
-					grown,
-					added,
-					removed,
-					rewired,
-				}
-			},
+/// Genomes per batch: WNN_BATCH_SIZE, else a 40 % memory budget (adaptation keeps the trained
+/// memories alive through the stats passes); worst genome, trained shape.
+fn genesis_batch_size(genomes: &[ram_core::super_genome::FlatGenome], rows: &GenesisTrainRows, knobs: &GenesisKnobs) -> usize
+{
+	let explicit = std::env::var("WNN_BATCH_SIZE").ok().and_then(|s| s.parse::<usize>().ok());
+	let size = explicit.unwrap_or_else(|| {
+		let budget_gb = get_available_memory_gb() * 0.4;
+		let settings = knobs.settings;
+		budget_batch_size(
+			genomes,
+			budget_gb,
+			rayon::current_num_threads(),
+			rows.num_train,
+			knobs.neuron_sample_rate,
+			settings.memory_mode,
+			settings.write_rule(),
 		)
-		.collect()
+	});
+	size.max(1)
+}
+
+/// Phase 1 for one genome: its layout, its connections and its trained memory.
+fn train_for_stats(
+	genome: &ram_core::super_genome::FlatGenome,
+	genome_idx: usize,
+	rows: &GenesisTrainRows,
+	knobs: &GenesisKnobs,
+	packed: &[u64],
+	words: usize,
+) -> TrainedState
+{
+	let neurons_per_cluster = genome.neurons_per_cluster.to_vec();
+	let per_neuron_bits = genome.bits.to_vec();
+	let (cluster_neuron_starts, neuron_conn_offsets) = build_neuron_metadata(&per_neuron_bits, &neurons_per_cluster);
+	let groups = build_groups(&per_cluster_max_bits(&per_neuron_bits, &neurons_per_cluster), &neurons_per_cluster);
+	let cluster_to_group = cluster_to_group_map(&groups, knobs.num_clusters);
+	let connections = genome_connections(genome, genome_idx, knobs.total_input_bits);
+	let layout = TrainLayout {
+		bits: &per_neuron_bits,
+		neurons: &neurons_per_cluster,
+		connections: &connections,
+		groups: &groups,
+		cluster_neuron_starts: &cluster_neuron_starts,
+		neuron_conn_offsets: &neuron_conn_offsets,
+		cluster_to_group: &cluster_to_group,
+	};
+	let export = train_genome_export(&layout, genome_idx, rows, knobs, packed, words);
+	TrainedState {
+		export,
+		cluster_to_group,
+		cluster_neuron_starts,
+		neuron_conn_offsets,
+		per_neuron_bits,
+		neurons_per_cluster,
+		connections,
+		genome_idx,
+	}
+}
+
+/// Cluster id -> (group index, local index).
+fn cluster_to_group_map(groups: &[ConfigGroup], num_clusters: usize) -> Vec<(usize, usize)>
+{
+	let mut map = vec![(0, 0); num_clusters];
+	for (gi, group) in groups.iter().enumerate()
+	{
+		for (li, &cid) in group.cluster_ids.iter().enumerate()
+		{
+			map[cid] = (gi, li);
+		}
+	}
+	map
+}
+
+/// The genome's connections; an empty flat (kernel-generated wiring) draws them from a
+/// per-genome seed, as the pre-IDS-100 path did.
+fn genome_connections(genome: &ram_core::super_genome::FlatGenome, genome_idx: usize, total_input_bits: usize) -> Vec<i64>
+{
+	if !genome.connections.is_empty()
+	{
+		return genome.connections.to_vec();
+	}
+	use rand::{Rng, SeedableRng};
+	let mut rng = rand::rngs::SmallRng::seed_from_u64((genome_idx * 12345) as u64);
+	let total: usize = genome.bits.iter().sum();
+	(0..total).map(|_| rng.gen_range(0..total_input_bits as i64)).collect()
+}
+
+/// One genome's layout, borrowed for training.
+struct TrainLayout<'a>
+{
+	bits: &'a [usize],
+	neurons: &'a [usize],
+	connections: &'a [i64],
+	groups: &'a [ConfigGroup],
+	cluster_neuron_starts: &'a [usize],
+	neuron_conn_offsets: &'a [usize],
+	cluster_to_group: &'a [(usize, usize)],
+}
+
+/// Train one genome via Option B (Path 2); on an Option B error, the dense path.
+fn train_genome_export(
+	layout: &TrainLayout,
+	genome_idx: usize,
+	rows: &GenesisTrainRows,
+	knobs: &GenesisKnobs,
+	packed: &[u64],
+	words: usize,
+) -> GenomeExport
+{
+	let settings = knobs.settings;
+	train_single_via_marker(
+		layout.bits,
+		layout.neurons,
+		layout.connections,
+		knobs.num_clusters,
+		rows.input_bits,
+		rows.targets,
+		rows.negatives,
+		rows.num_train,
+		rows.num_negatives,
+		knobs.total_input_bits,
+		settings.empty_value,
+		knobs.neuron_sample_rate,
+		knobs.rng_seed, // IDS-50: one seed per call, never the genome's batch position
+		rows.class_weights,
+		settings.memory_mode,
+		settings.write_rule(),
+	)
+	.unwrap_or_else(|reason| {
+		eprintln!("[PATH2_FALLBACK] adapt_genomes_on_train g={genome_idx} → dense: {reason}");
+		train_genome_export_dense(layout, rows, knobs, packed, words)
+	})
+}
+
+/// The dense training fallback → GenomeExport.
+fn train_genome_export_dense(
+	layout: &TrainLayout,
+	rows: &GenesisTrainRows,
+	knobs: &GenesisKnobs,
+	packed: &[u64],
+	words: usize,
+) -> GenomeExport
+{
+	let settings = knobs.settings;
+	let mut memories: Vec<GroupMemory> =
+		layout.groups.iter().map(|g| GroupMemory::new(g.total_neurons(), g.bits, settings.memory_mode)).collect();
+	let gpu_addresses =
+		try_gpu_addresses_adaptive(packed, words, layout.bits, layout.neuron_conn_offsets, layout.connections, rows.num_train);
+	train_genome_in_slot(
+		&mut memories,
+		layout.groups,
+		layout.connections,
+		layout.bits,
+		layout.cluster_neuron_starts,
+		layout.neuron_conn_offsets,
+		layout.cluster_to_group,
+		rows.input_bits,
+		rows.targets,
+		rows.negatives,
+		rows.num_train,
+		rows.num_negatives,
+		knobs.total_input_bits,
+		gpu_addresses.as_deref(),
+		knobs.neuron_sample_rate,
+		knobs.rng_seed,
+		settings.memory_mode,
+		settings.write_rule(),
+		rows.class_weights,
+		true,
+	);
+	let gpu_connections = reorganize_connections_for_gpu(layout.connections, layout.bits, layout.neurons, layout.groups);
+	export_genome_for_gpu(&memories, layout.groups, &gpu_connections)
+}
+
+/// Phase 2 for one genome: stats from the ORIGINAL trained state (they must match the trained
+/// memory's architecture), then the enabled passes and the receptive-field projection.
+fn adapt_trained(
+	state: &TrainedState,
+	rows: &GenesisTrainRows,
+	knobs: &GenesisKnobs,
+	packed: &[u64],
+	words: usize,
+	rate: f32,
+) -> AdaptedGenome
+{
+	let config = knobs.adapt_config;
+	let mode = knobs.settings.memory_mode;
+	let empty = knobs.settings.empty_value;
+	let neuron_stats = compute_neuron_stats_adaptive(
+		&state.per_neuron_bits,
+		&state.neurons_per_cluster,
+		&state.connections,
+		&state.export,
+		&state.cluster_to_group,
+		&state.cluster_neuron_starts,
+		&state.neuron_conn_offsets,
+		packed,
+		words,
+		rows.targets,
+		rows.num_train,
+		knobs.num_clusters,
+		config,
+		mode,
+		empty,
+	);
+	let cluster_stats = config.neurogenesis_enabled.then(|| {
+		compute_cluster_stats_adaptive(
+			&neuron_stats,
+			&state.per_neuron_bits,
+			&state.neurons_per_cluster,
+			&state.connections,
+			&state.export,
+			&state.cluster_to_group,
+			&state.cluster_neuron_starts,
+			&state.neuron_conn_offsets,
+			packed,
+			words,
+			rows.targets,
+			rows.num_train,
+			knobs.num_clusters,
+			config,
+			mode,
+			empty,
+		)
+	});
+	let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(
+		knobs.rng_seed.wrapping_add(state.genome_idx as u64 * 777),
+	);
+	let mut out = AdaptedGenome {
+		bits: state.per_neuron_bits.clone(),
+		neurons: state.neurons_per_cluster.clone(),
+		connections: state.connections.clone(),
+		..AdaptedGenome::default()
+	};
+	let mut cooldowns = vec![0usize; knobs.num_clusters];
+	for _pass in 0..config.passes_per_eval
+	{
+		run_passes(&mut out, state, &neuron_stats, cluster_stats.as_ref(), &mut cooldowns, rows, knobs, packed, words, rate, &mut rng);
+	}
+	// Receptive fields (ABI 27): the adapted genome — grown/rewired connections,
+	// neurogenesis' fresh neurons — re-projected, so the scored genome satisfies the constraint.
+	if let Some(rf) = &config.receptive_fields
+	{
+		rf.project(&out.bits, &mut out.connections, &mut rng).expect("receptive fields: adapted layout");
+	}
+	out
+}
+
+/// One pass set: synaptogenesis, neurogenesis, axonogenesis (each when enabled), in that order.
+#[allow(clippy::too_many_arguments)]
+fn run_passes(
+	out: &mut AdaptedGenome,
+	state: &TrainedState,
+	neuron_stats: &[crate::adaptation::NeuronStats],
+	cluster_stats: Option<&Vec<crate::adaptation::ClusterStats>>,
+	cooldowns: &mut Vec<usize>,
+	rows: &GenesisTrainRows,
+	knobs: &GenesisKnobs,
+	packed: &[u64],
+	words: usize,
+	rate: f32,
+	rng: &mut rand::rngs::StdRng,
+)
+{
+	let config = knobs.adapt_config;
+	if config.synaptogenesis_enabled
+	{
+		let (p, g) = crate::adaptation::synaptogenesis_pass(
+			&mut out.bits, &mut out.connections, neuron_stats, config, packed, words, rows.num_train, rate, rng,
+		);
+		out.pruned += p;
+		out.grown += g;
+	}
+	if let Some(cluster_stats) = cluster_stats
+	{
+		let (a, r) = crate::adaptation::neurogenesis_pass(
+			&mut out.bits,
+			&mut out.neurons,
+			&mut out.connections,
+			cluster_stats,
+			config,
+			knobs.generation,
+			cooldowns,
+			&state.neurons_per_cluster,
+			rows.num_train,
+			rate,
+			rng,
+		);
+		out.added += a;
+		out.removed += r;
+	}
+	if config.axonogenesis_enabled
+	{
+		out.rewired += axonogenesis_pass_adaptive(
+			&out.bits,
+			&out.neurons,
+			&mut out.connections,
+			neuron_stats,
+			&state.export,
+			&state.cluster_to_group,
+			&state.cluster_neuron_starts,
+			config,
+			packed,
+			words,
+			rows.targets,
+			rows.num_train,
+			knobs.num_clusters,
+			knobs.settings.memory_mode,
+			knobs.settings.empty_value,
+			rate,
+			rng,
+		);
+	}
 }
