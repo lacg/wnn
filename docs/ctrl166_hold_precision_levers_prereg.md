@@ -63,3 +63,12 @@ least 2/3; A3 err not below TWTMMG on at least 2/3.
 - Scoring stages = the parent's: `track:all`, `track:nom`, `allin`, `allin_pos`, `probe`, `sat`, `sat_pair`, `satobs`, `hold_trace`.
 - Cost ~2.7 h per run (TWTMMG walls 155-164 min), 9 runs ~24 h. Queue: C166Q after C164Q; one controller run at a time beside the
   IDS worker.
+
+## Amendment 1 (20/12/2026, before any CTRL-166 run): control tree d74cb766 -> 608190e8
+
+Luiz 20/12: main must carry every update before the restart. main 4e8848c18 = d74cb766 + CTRL-163 (batched VAL hold
+reads for --select-hold gate) + CTRL-162 (--select-screen, default off). The CTRL-163 determinism gate flew TWTMMG s1
+(gate budget) on the old tree d74cb766 and twice on the merged tree: identical gen digests, checkpoint fingerprints,
+STAGE TABLE rows (fit / p99 / hold / R / veto), HEADLINE pick and its held-out numbers (PASS, 43/43 lines; the solo
+path's report-only per-candidate VALHOLD blocks are no longer printed). So the CTRL-166 arms stay one flag-value change
+vs TWTMMG on the same lineage (mode "tree"), only faster (~-35 min per run). Arms, seeds, reads and rulings unchanged.

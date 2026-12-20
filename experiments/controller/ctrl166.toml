@@ -25,7 +25,7 @@ arm = "l2bnmp_mocap_trpl2h5otb10twtmmg"
 [lineage]
 parent_abi = 102
 mode = "tree"
-tree = "d74cb7667344db26e51d31c82431a5b37990e36b"   # HEAD:src/wnn/control of C159Q (6e6f60c52) / C159X (e066b563b) = main now
+tree = "608190e8204c6c529e0d5ad289b19591e31cf2a1"   # Amendment 1 (20/12): main 4e8848c18 = d74cb766 + CTRL-163/162; CTRL-163 determinism gate PASS on TWTMMG s1 (scratch_ctrl163_gate), flag-off identical
 
 [[arm]]
 id = "trpl2h5otb10twtmmgh"
