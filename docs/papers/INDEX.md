@@ -103,3 +103,7 @@ agent (.claude/agents/paper-scout.md) and by hand.
 - [Mezura-Montes & Coello 2011 — constraint-handling survey](mezuramontes2011_constraint_handling_survey.md) — feasibility rules most popular, "main drawback ... premature convergence"; keep near-feasible infeasibles.
 - [Mariani & Fiori 2023 — neuroevolutionary quadcopter controller](mariani2023_neuroevolutionary_quadcopter.md) — GA cost: Σ‖e‖Δt + tilt-limit penalty 200/s (η_MAX π/3) + crash 200/s after crash; additive, no gate.
 - [Kaufmann 2020 — Deep Drone Acrobatics](kaufmann2020_deep_drone_acrobatics.md) — DAgger, no crash term; success rate reported separately from error.
+
+### Venue selection, sim-only WNN controller paper (CTRL-167) — added 20/12/2026
+- [SURVEY — NN/ML venues for a simulation-only WNN quadrotor-controller paper](ctrl167_nn_ml_venue_survey.md) — sim-only accepted at ICML'26 (DWC, 10 seeds), TNNLS (ILC-SAN, 10 seeds), L4DC'26, ESANN'23; no precedent runs a significance test; ICML'27 22/01/2027, IJCNN'27 31/01/2027, ESANN'27 and L4DC'27 passed.
+- [Souza 2023 — Weightless Q-learning sun tracking (ESANN'23)](souza2023_weightless_qlearning_sun_tracking.md) — Regression-WiSARD Q-learning controller, PVLib sim only, 99.13% of the astro model; no seeds, no stats.
