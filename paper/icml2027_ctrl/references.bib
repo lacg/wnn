@@ -1,0 +1,184 @@
+% references.bib — CTRL-167 ICML 2027 controller paper (skeleton)
+%
+% VERIFICATION RULE: every entry below was checked on 20/12/2026 against the arXiv
+% export API (title, author list, arXiv id) and, for venues, against the repo notes
+% in docs/papers/ (each entry names its source). A venue is written ONLY where that
+% source states it; otherwise the entry stays an arXiv preprint. Never add an entry
+% from memory: verify first, record the source in the comment.
+
+% --- Weightless / logic-gate networks -------------------------------------------
+
+% arXiv:2512.01467v2; venue ICML 2026 per docs/papers/kresse2026_differentiable_weightless_controllers.md
+% (PDF footer "Proceedings of the 43rd International Conference on Machine Learning"). Pages/volume not read.
+@inproceedings{kresse2026dwc,
+	author    = {Kresse, Fabian and Lampert, Christoph H.},
+	title     = {Differentiable Weightless Controllers: Learning Logic Circuits for Continuous Control},
+	booktitle = {Proceedings of the 43rd International Conference on Machine Learning (ICML)},
+	year      = {2026},
+	eprint    = {2512.01467},
+	archivePrefix = {arXiv},
+}
+
+% arXiv:2410.11112v5; arXiv journal_ref "International Conference on Machine Learning (ICML) 2024".
+@inproceedings{bacellar2024dwn,
+	author    = {Bacellar, Alan T. L. and Susskind, Zachary and Breternitz, Mauricio and John, Eugene and John, Lizy K. and Lima, Priscila M. V. and Fran{\c{c}}a, Felipe M. G.},
+	title     = {Differentiable Weightless Neural Networks},
+	booktitle = {Proceedings of the 41st International Conference on Machine Learning (ICML)},
+	year      = {2024},
+	eprint    = {2410.11112},
+	archivePrefix = {arXiv},
+}
+
+% arXiv:2210.08277v1. Venue (NeurIPS 2022) NOT verified in this run: kept as preprint. TODO verify.
+@misc{petersen2022lgn,
+	author    = {Petersen, Felix and Borgelt, Christian and Kuehne, Hilde and Deussen, Oliver},
+	title     = {Deep Differentiable Logic Gate Networks},
+	year      = {2022},
+	eprint    = {2210.08277},
+	archivePrefix = {arXiv},
+	howpublished = {arXiv:2210.08277},
+}
+
+% ESANN 2023 proceedings pp. 327-332, ISBN 978-2-87587-088-9, per
+% docs/papers/souza2023_weightless_qlearning_sun_tracking.md (PDF read 20/12/2026).
+@inproceedings{souza2023wisardq,
+	author    = {Souza, Guilherme Santos and Fran{\c{c}}a, Felipe M. G. and Lima, Priscila M. V.},
+	title     = {Sun Tracking using a Weightless {Q}-Learning Neural Network},
+	booktitle = {Proceedings of the European Symposium on Artificial Neural Networks, Computational Intelligence and Machine Learning (ESANN)},
+	pages     = {327--332},
+	year      = {2023},
+	publisher = {i6doc.com},
+	address   = {Bruges, Belgium},
+}
+
+% --- Quantized / spiking policies -------------------------------------------------
+
+% arXiv:2511.07046v4; L4DC 2026, PMLR 331:1857-1874 per docs/papers/ctrl167_nn_ml_venue_survey.md (P2).
+@inproceedings{kresse2026quantized,
+	author    = {Kresse, Fabian and Lampert, Christoph H.},
+	title     = {Learning Quantized Continuous Controllers for Integer Hardware},
+	booktitle = {Proceedings of the 8th Annual Learning for Dynamics and Control Conference (L4DC)},
+	series    = {Proceedings of Machine Learning Research},
+	volume    = {331},
+	pages     = {1857--1874},
+	year      = {2026},
+	eprint    = {2511.07046},
+	archivePrefix = {arXiv},
+}
+
+% arXiv:2401.05444v1. TNNLS acceptance stated in the arXiv footnote (venue survey P3); volume/DOI not read,
+% so kept as preprint. TODO add TNNLS volume/DOI once verified.
+@misc{chen2024ilcsan,
+	author    = {Chen, Ding and Peng, Peixi and Huang, Tiejun and Tian, Yonghong},
+	title     = {Fully Spiking Actor Network with Intra-layer Connections for Reinforcement Learning},
+	year      = {2024},
+	eprint    = {2401.05444},
+	archivePrefix = {arXiv},
+	howpublished = {arXiv:2401.05444},
+}
+
+% arXiv:2411.13945v2; RA-L acceptance (March 2025) per docs/papers/stroobants2025_neuromorphic_attitude_estimation_control.md.
+% Volume/pages not read.
+@article{stroobants2025neuromorphic,
+	author    = {Stroobants, Stein and de Wagter, Christophe and de Croon, Guido C. H. E.},
+	title     = {Neuromorphic Attitude Estimation and Control},
+	journal   = {IEEE Robotics and Automation Letters},
+	year      = {2025},
+	eprint    = {2411.13945},
+	archivePrefix = {arXiv},
+}
+
+% --- NN quadrotor controllers (docs/papers/nn_drone_controller_survey.md) --------
+
+% arXiv:1707.05110; DOI 10.1109/LRA.2017.2720851 from the arXiv record.
+@article{hwangbo2017quadrotor,
+	author    = {Hwangbo, Jemin and Sa, Inkyu and Siegwart, Roland and Hutter, Marco},
+	title     = {Control of a Quadrotor with Reinforcement Learning},
+	journal   = {IEEE Robotics and Automation Letters},
+	year      = {2017},
+	doi       = {10.1109/LRA.2017.2720851},
+	eprint    = {1707.05110},
+	archivePrefix = {arXiv},
+}
+
+% arXiv:1901.06553v2. Venue not verified: preprint.
+@misc{koch2019neuroflight,
+	author    = {Koch, William and Mancuso, Renato and Bestavros, Azer},
+	title     = {Neuroflight: Next Generation Flight Control Firmware},
+	year      = {2019},
+	eprint    = {1901.06553},
+	archivePrefix = {arXiv},
+	howpublished = {arXiv:1901.06553},
+}
+
+% arXiv:1903.04628v2. Survey lists IROS 2019; proceedings details not read: preprint.
+@misc{molchanov2019sim2multireal,
+	author    = {Molchanov, Artem and Chen, Tao and H{\"o}nig, Wolfgang and Preiss, James A. and Ayanian, Nora and Sukhatme, Gaurav S.},
+	title     = {Sim-to-(Multi)-Real: Transfer of Low-Level Robust Control Policies to Multiple Quadrotors},
+	year      = {2019},
+	eprint    = {1903.04628},
+	archivePrefix = {arXiv},
+	howpublished = {arXiv:1903.04628},
+}
+
+% arXiv:2202.10796v1; arXiv journal_ref "IEEE International Conference on Robotics and Automation (ICRA), Philadelphia, 2022".
+@inproceedings{kaufmann2022benchmark,
+	author    = {Kaufmann, Elia and Bauersfeld, Leonard and Scaramuzza, Davide},
+	title     = {A Benchmark Comparison of Learned Control Policies for Agile Quadrotor Flight},
+	booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+	year      = {2022},
+	eprint    = {2202.10796},
+	archivePrefix = {arXiv},
+}
+
+% arXiv:2311.13081v2; RA-L acceptance (3 April 2024) per docs/papers/eschmann2024_learning_to_fly_in_seconds.md.
+@article{eschmann2024learningtofly,
+	author    = {Eschmann, Jonas and Albani, Dario and Loianno, Giuseppe},
+	title     = {Learning to Fly in Seconds},
+	journal   = {IEEE Robotics and Automation Letters},
+	year      = {2024},
+	eprint    = {2311.13081},
+	archivePrefix = {arXiv},
+}
+
+% arXiv:2412.11764v4; RA-L (accepted May 2025) per docs/papers/chen2025_simpleflight.md.
+@article{chen2025simpleflight,
+	author    = {Chen, Jiayu and Yu, Chao and Xie, Yuqing and Gao, Feng and Chen, Yinuo and Yu, Shu'ang and Tang, Wenhao and Ji, Shilong and Mu, Mo and Wu, Yi and Yang, Huazhong and Wang, Yu},
+	title     = {What Matters in Learning A Zero-Shot Sim-to-Real {RL} Policy for Quadrotor Control? {A} Comprehensive Study},
+	journal   = {IEEE Robotics and Automation Letters},
+	year      = {2025},
+	eprint    = {2412.11764},
+	archivePrefix = {arXiv},
+}
+
+% arXiv:2109.09910v2. Venue not verified (survey: ICRA 2022 unverified): preprint.
+@misc{tagliabue2021tubempc,
+	author    = {Tagliabue, Andrea and Kim, Dong-Ki and Everett, Michael and How, Jonathan P.},
+	title     = {Demonstration-Efficient Guided Policy Search via Imitation of Robust Tube {MPC}},
+	year      = {2021},
+	eprint    = {2109.09910},
+	archivePrefix = {arXiv},
+	howpublished = {arXiv:2109.09910},
+}
+
+% --- Method / statistics ---------------------------------------------------------
+
+% arXiv:1011.0686v3. AISTATS 2011 is named in src/wnn/control/dagger.py but proceedings details not read: preprint.
+@misc{ross2011dagger,
+	author    = {Ross, St{\'e}phane and Gordon, Geoffrey J. and Bagnell, J. Andrew},
+	title     = {A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning},
+	year      = {2010},
+	eprint    = {1011.0686},
+	archivePrefix = {arXiv},
+	howpublished = {arXiv:1011.0686},
+}
+
+% arXiv:2108.13264v4; NeurIPS 2021 (Outstanding Paper Award) per docs/papers/ctrl167_nn_ml_venue_survey.md.
+@inproceedings{agarwal2021precipice,
+	author    = {Agarwal, Rishabh and Schwarzer, Max and Castro, Pablo Samuel and Courville, Aaron and Bellemare, Marc G.},
+	title     = {Deep Reinforcement Learning at the Edge of the Statistical Precipice},
+	booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+	year      = {2021},
+	eprint    = {2108.13264},
+	archivePrefix = {arXiv},
+}

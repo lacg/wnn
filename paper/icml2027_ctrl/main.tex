@@ -1,0 +1,308 @@
+% CTRL-167 — Controller paper 1 (simulation only), target ICML 2027.
+% Deadlines: abstract 14/01/2027, full paper 22/01/2027 23:59 AoE (no extensions).
+% Limits: 8 pages main body; references, impact statement, AI disclosure and appendices unlimited;
+% +1 page at camera-ready. Double-blind: no author names, no acknowledgements, no identifying URLs.
+%
+% Style: OFFICIAL ICML 2027 kit (icml2027.sty "version 2 of 2026-12-02"), downloaded 20/12/2026 from
+% https://icml.cc/media/icml-2027/styles/icml2027.zip (linked from the ICML 2027 Call for Papers).
+% Do not edit icml2027.sty / icml2027.bst / fancyhdr.sty / algorithm*.sty: the CFP rejects altered styles.
+%
+% STATUS: SKELETON ONLY. Blue boxes are outline notes, NOT claims. No result numbers anywhere until
+% the n=30 fresh-seed TEST runs are scored. Every number that lands here must come from the scored
+% registry / DB (paper-claims-audit before submission).
+%
+% Build: latexmk -pdf main.tex   (or pdflatex, bibtex, pdflatex, pdflatex)
+
+\documentclass{article}
+
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+
+% Anonymous submission mode: NO [accepted] / [preprint] option.
+\usepackage{icml2027}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+% ---- Skeleton helpers (delete before submission) ---------------------------------
+% \outline{...}: bullet outline of what a section must say. Rendered in blue so a
+% skeleton page is never mistaken for written text.
+\definecolor{outlinecolor}{RGB}{20,60,150}
+\newenvironment{outline}
+	{\par\color{outlinecolor}\textbf{[Outline]}\begin{itemize}\setlength{\itemsep}{0pt}}
+	{\end{itemize}\par}
+\newcommand{\placeholder}[1]{\fbox{\parbox{0.95\linewidth}{\centering\color{outlinecolor}\textbf{[Placeholder]} #1}}}
+\newcommand{\TBD}{\textcolor{red}{\textbf{TBD}}}
+% ------------------------------------------------------------------------------------
+
+\icmltitlerunning{Native Weightless Learning for Embedded Quadrotor Control}
+
+\begin{document}
+
+\twocolumn[
+	% Working title (TBD with Luiz).
+	\icmltitle{Learning Quadrotor Control Without Gradients or Floats:\texorpdfstring{\\}{ }
+		Native Weightless Neural Controllers under Full Domain Randomisation}
+
+	% Anonymous: the style prints "Anonymous Authors" in submission mode.
+	\begin{icmlauthorlist}
+		\icmlauthor{Anonymous Author(s)}{anon}
+	\end{icmlauthorlist}
+	\icmlaffiliation{anon}{Anonymous Institution}
+	\icmlcorrespondingauthor{Anonymous Author(s)}{anonymous@example.com}
+
+	\icmlkeywords{weightless neural networks, RAM neurons, quadrotor control, imitation learning,
+		embedded machine learning, domain randomisation}
+
+	\vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+
+% =====================================================================================
+\begin{abstract}
+	\begin{outline}
+		\item One paragraph, 4--6 sentences (ICML style rule).
+		\item Problem: learned controllers for small embedded drones; floats/gradients and memory budget.
+		\item What: a weightless (RAM-neuron) controller trained natively (memory writes from DAgger
+			imitation + GA connectivity search), no gradients, no floating-point network.
+		\item Where: simulated Crazyflie 2.1 Brushless, every perturbation at once, hold + figure-8.
+		\item Result sentence: \TBD{} (vs tuned equal-information MPC, MLP, PPO, DWC); MCU fit \TBD{} KB.
+	\end{outline}
+\end{abstract}
+
+% =====================================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\begin{outline}
+	\item Motivation: controllers for small embedded drones run on MCUs with tight flash, latency
+		and energy budgets; learned NN policies fly \citep{hwangbo2017quadrotor,molchanov2019sim2multireal,
+		eschmann2024learningtofly} but need float inference on the MCU \citep{koch2019neuroflight}.
+	\item Weightless / RAM networks: lookup-table neurons; partial connectivity is the generalisation
+		mechanism; inference = address formation + table reads, no multiply inside the network.
+	\item Gap: prior LUT controllers are trained by surrogate gradients with float critics
+		\citep{kresse2026dwc}, evaluated on MuJoCo with observation noise only; no weightless
+		controller on a 3-D quadrotor with drone-specific perturbations found.
+	\item Contributions (placeholder list, finalise after results):
+		\begin{itemize}
+			\item Native weightless learning: QUAD\_WEIGHTED RAM writes from DAgger imitation plus GA
+				connectivity search; no gradients and no floats in the learned network.
+			\item A quadrotor controller under full domain randomisation (wear, mass, inertia, lag,
+				noise, latency at once), hold and figure-8 tracking.
+			\item Comparison against classical control (equal-information tuned MPC, est-fed MPC, PID,
+				LQI), learned NNs (MLP, PPO) and the closest weightless prior art (DWC).
+			\item MCU fit: flash, latency per action, operation count on the target chip (\TBD).
+		\end{itemize}
+	\item Scope sentence: simulation only; real flight is future work (paper 2).
+\end{outline}
+
+% =====================================================================================
+\section{Related Work}
+\label{sec:related}
+
+\begin{outline}
+	\item \textbf{NN drone controllers.} Motor-level RL policies
+		\citep{hwangbo2017quadrotor,molchanov2019sim2multireal,eschmann2024learningtofly};
+		CTBR over a classical rate loop transfers best \citep{kaufmann2022benchmark};
+		MPC imitation with a small MLP \citep{tagliabue2021tubempc}; MCU firmware NN
+		\citep{koch2019neuroflight}; CF2.1 tracking benchmark and SF-PPO \citep{chen2025simpleflight}.
+		Source: \path{docs/papers/nn_drone_controller_survey.md}. Position: our cascade (net above a
+		classical rate loop) is the mainstream architecture; do NOT call it end-to-end.
+	\item \textbf{Weightless and logic-gate networks.} DWN \citep{bacellar2024dwn}; differentiable logic
+		gate networks \citep{petersen2022lgn}; DWC, the closest precedent: LUT policy, thermometer
+		inputs, SAC with surrogate gradients, MuJoCo, FPGA \citep{kresse2026dwc}. Differences: learning
+		rule (RAM writes vs surrogate gradients), task realism, comparators, MCU vs FPGA.
+	\item \textbf{Quantised RL policies.} 2--3-bit integer policies on FPGA \citep{kresse2026quantized}.
+	\item \textbf{Spiking controllers.} Fully spiking actor \citep{chen2024ilcsan}; neuromorphic attitude
+		estimation and control on a Crazyflie \citep{stroobants2025neuromorphic}.
+	\item \textbf{WiSARD-family control.} Weightless Q-learning sun tracker \citep{souza2023wisardq},
+		the only WiSARD controller found; none on a robot.
+	\item Sources (repo): \path{docs/papers/ctrl167_nn_ml_venue_survey.md},
+		\path{docs/papers/kresse2026_differentiable_weightless_controllers.md}.
+\end{outline}
+
+% =====================================================================================
+\section{Method}
+\label{sec:method}
+
+\begin{outline}
+	\item Figure 1 (placeholder): control stack. Estimator $\rightarrow$ thermometer encoder
+		$\rightarrow$ WNN (position/attitude) $\rightarrow$ CTBR $\rightarrow$ classical rate loop
+		$\rightarrow$ mixer.
+\end{outline}
+
+\subsection{RAM Neurons with Graduated Cells}
+\begin{outline}
+	\item RAM neuron: partial connectivity selects input bits; the bits form an address into a table.
+	\item QUAD\_WEIGHTED cells: four states (FALSE, WEAK\_FALSE, WEAK\_TRUE, TRUE) read as graded
+		weights; writes nudge one step toward the target, so same-address disagreement settles by vote.
+	\item Neurons per output; output decoding (name the decoder used in the final arm, \TBD).
+\end{outline}
+
+\subsection{Input Encoding}
+\begin{outline}
+	\item Thermometer encoding of each observation dimension (thresholds, outer range, \TBD{} levels).
+	\item Contrast with DWC thermometer coding \citep{kresse2026dwc}.
+\end{outline}
+
+\subsection{Cascade with a Classical Rate Loop}
+\begin{outline}
+	\item WNN outputs collective thrust + body rates; classical rate loop and mixer stay
+		\citep{kaufmann2022benchmark}. State what is classical and what is learned (estimator,
+		rate PID, mixer, any feed-forward term) — reviewers will check.
+\end{outline}
+
+\subsection{Imitation by DAgger}
+\begin{outline}
+	\item DAgger \citep{ross2011dagger}: student drives with growing probability; the teacher labels
+		every visited state; labels become RAM writes.
+	\item Teacher law (name it; \TBD), oracle-trained, compared estimator-fed.
+\end{outline}
+
+\subsection{GA Connectivity Search}
+\begin{outline}
+	\item Connectivity is the learned feature selection; phased GA (grid $\rightarrow$ neurons
+		$\rightarrow$ bits $\rightarrow$ connections $\rightarrow$ memory).
+	\item Fitness folds: 5 folds of episode-pool seeds, memory accumulated across folds (warm-start
+		chaining), generalisation judged on held-out TEST units only.
+	\item Algorithm box (placeholder).
+\end{outline}
+
+% =====================================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Plant and Perturbations}
+\begin{outline}
+	\item Simulated Crazyflie 2.1 Brushless.
+	\item TEST: 35 airframe units $\times$ 100 episodes; every perturbation at once:
+		motor wear $\mathcal{U}(0.64, 1.00)$; mass $\pm 38\%$; motor lag $\mathcal{U}(0.16, 0.24)$\,s;
+		sensor noise $\times 1.2$; inertia $\pm 20\%$; latency 8--12\,ms.
+	\item Train / val / test in the literature's sense; val used only for selection, test touched once.
+\end{outline}
+
+\subsection{Tasks and Metrics}
+\begin{outline}
+	\item Hold; figure-8 tracking at $T = 15$, $5.5$, $3.5$\,s (SimpleFlight trajectory family
+		\citep{chen2025simpleflight}).
+	\item Metrics, two conventions side by side: OURS (strict; succ \%, position error) and LITERATURE
+		(SimpleFlight / Eschmann conventions \citep{chen2025simpleflight,eschmann2024learningtofly}).
+\end{outline}
+
+\subsection{Baselines}
+\begin{outline}
+	\item Classical: equal-information tuned MPC; estimator-fed MPC; PID; LQI.
+	\item Learned NNs: MLP $2\times555$ (same DAgger teacher); SF-PPO $3\times256$
+		\citep{chen2025simpleflight}.
+	\item Weightless prior art: DWC \citep{kresse2026dwc} trained (a) by the same DAgger teacher and
+		(b) by RL (CTRL-168).
+	\item MuJoCo 5-body benchmark against DWC on its own ground (CTRL-169).
+\end{outline}
+
+\subsection{Statistics}
+\begin{outline}
+	\item $n = 30$ training seeds from a fresh seed set (never reused from development).
+	\item Bootstrap confidence intervals and interquartile mean per \citet{agarwal2021precipice};
+		report per-seed values in the appendix.
+\end{outline}
+
+% =====================================================================================
+\section{Results}
+\label{sec:results}
+
+\begin{table}[t]
+	\caption{Main table (placeholder): all-in TEST, hold. Rows: WNN, MPC eq-info, est-fed MPC, PID,
+		LQI, MLP, SF-PPO, DWC. Columns: succ \%, position error, both metric conventions, 95\% CI.}
+	\label{tab:main}
+	\centering
+	\placeholder{\TBD{} — no numbers until the $n=30$ TEST runs are scored.}
+\end{table}
+
+\begin{table}[t]
+	\caption{Tracking table (placeholder): figure-8 at $T = 15/5.5/3.5$\,s.}
+	\label{tab:tracking}
+	\centering
+	\placeholder{\TBD}
+\end{table}
+
+\begin{outline}
+	\item \cref{tab:main}: main result, hold under full randomisation.
+	\item \cref{tab:tracking}: tracking at three speeds.
+	\item MuJoCo table vs DWC (CTRL-169): \TBD.
+	\item Efficiency: flash (KB), latency per action, operation count, on the target MCU: \TBD.
+	\item Interpretability panel: connection counts per input dimension / threshold bit
+		(compare DWC Sec.~5.2): \TBD.
+\end{outline}
+
+% =====================================================================================
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\begin{outline}
+	\item Simulation only; no sim-to-real claim. Real flight is future work.
+	\item Teacher dependence: the WNN imitates a teacher law; teacher-free probe (CTRL-170): \TBD.
+	\item Classical parts that remain (estimator, rate loop, mixer); scope the ``no floats'' claim to
+		the learned network.
+	\item Where the WNN loses, say so (whole result vector, not a single metric).
+\end{outline}
+
+% =====================================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+\begin{outline}
+	\item Two or three sentences restating contributions; no new claims.
+\end{outline}
+
+% ---- Unnumbered sections required by ICML 2027 (outside the page limit) ----------
+% Acknowledgements: NOT in the anonymous submission.
+
+\section*{Software and Data}
+\begin{outline}
+	\item Anonymous code/supplementary link only (no identifying URL).
+\end{outline}
+
+\section*{AI Disclosure Statement}
+\begin{outline}
+	\item Required by ICML 2027: describe substantive use of generative AI tools in the research and
+		paper preparation. Draft with Luiz.
+\end{outline}
+
+\section*{Impact Statement}
+\begin{outline}
+	\item Required. Low-power embedded control; dual-use note for drones (to decide with Luiz).
+\end{outline}
+
+\bibliography{references}
+\bibliographystyle{icml2027}
+
+% =====================================================================================
+\newpage
+\appendix
+\onecolumn
+
+\section{Appendix Outline}
+\begin{outline}
+	\item A. Full perturbation model and sampling per unit; unit list.
+	\item B. WNN architecture details, final genome shape, GA hyperparameters, fold protocol.
+	\item C. Baseline details and tuning budgets (equal-information MPC, est-fed MPC, PID, LQI, MLP,
+		SF-PPO, DWC both training routes).
+	\item D. Metric definitions (OURS strict vs LITERATURE conventions).
+	\item E. Per-seed results and bootstrap procedure.
+	\item F. MuJoCo benchmark protocol and results (CTRL-169).
+	\item G. MCU deployment: flash layout, latency measurement, operation counts.
+	\item H. Teacher-free probe (CTRL-170).
+	\item I. Ablations (encoding levels, neurons, bits, folds).
+\end{outline}
+
+\end{document}
