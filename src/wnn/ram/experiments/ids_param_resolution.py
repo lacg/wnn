@@ -194,8 +194,8 @@ def resolve_search_threshold(params: dict) -> str:
 	K >= 3 multi-class argmax has no single threshold) whose GA fitness is the full
 	in-memory K-fold CV (ids_k_folds > 1, ids_offspring_folds="all", no streaming), and
 	without ids_calib_sample (train-calibration rows, inert under the held-out rule).
-	Genesis / adaptation phases are refused per experiment (require_search_threshold_phase):
-	they score a train subset on the eval (TEST) set. Rust refuses the same calls again."""
+	Genesis / adaptation phases follow the rule (worker ABI 39, IDS-100: their fitness is the
+	same K-fold CV on train). Rust refuses the out-of-scope calls again."""
 	value = params.get("ids_search_threshold")
 	if value is None:
 		return DEFAULT_SEARCH_THRESHOLD
@@ -217,13 +217,20 @@ def resolve_search_threshold(params: dict) -> str:
 	return value
 
 
-def require_search_threshold_phase(params: dict, phase_name: str, adaptation: bool) -> None:
-	"""Refuse, at flow ingestion, a genesis / adaptation phase under ids_search_threshold=
-	"heldout_f1opt": that evaluation trains a train subset and scores the eval (TEST) set, where
-	"the held-out fold" does not exist (the Rust wheel refuses the call too). A no-op otherwise."""
-	if adaptation and resolve_search_threshold(params) != DEFAULT_SEARCH_THRESHOLD:
-		raise ValueError(f"ids_search_threshold='heldout_f1opt' is refused: experiment {phase_name!r} is a genesis / "
-			"adaptation phase (it scores a train subset on the eval set, not a K-fold held-out fold)")
+def require_genesis_phase(params: dict, phase_name: str, adaptation: bool) -> None:
+	"""Refuse, at flow ingestion, a genesis / adaptation phase the K-fold genesis fitness
+	(worker ABI 39, IDS-100) cannot serve: it is the K-fold CV mean on the 80 % train partition
+	(train on K-1 folds, score the held-out fold), so it needs ids_k_folds > 1 and the in-memory
+	IDS cache. A no-op for every other phase. (Before ABI 39 the genesis evaluation scored the
+	eval / TEST set — test-in-selection; there is no non-K-fold genesis path any more.)"""
+	if not adaptation:
+		return
+	if params.get("ids_k_folds", 5) <= 1:
+		raise ValueError(f"experiment {phase_name!r} is a genesis / adaptation phase: it needs the K-fold fitness "
+			"(ids_k_folds > 1) — its score is the K-fold CV mean on train, never the eval (test) set")
+	if params.get("ids_streaming", False):
+		raise ValueError(f"experiment {phase_name!r} is a genesis / adaptation phase: ids_streaming is not plumbed "
+			"(the genesis fitness needs the in-memory IDS cache)")
 
 
 # ids_offspring_folds values (IDSEvaluator offspring_folds). "all" = every GA/TS

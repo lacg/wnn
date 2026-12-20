@@ -427,9 +427,9 @@ impl IDSCacheWrapper
 	/// search_offspring, search_neighbors with train_folds; uncached and through the neuron
 	/// vote cache alike). Validation / test calls (full_hybrid, thresholds, scores) are
 	/// unaffected. ValueError on an unknown value or on a K >= 3 multi-class cache; the
-	/// non-K-fold search calls
-	/// (evaluate_genomes_hybrid, evaluate_genomes_hybrid_adaptive, search_neighbors without
-	/// train_folds) raise ValueError while "heldout_f1opt" is set.
+	/// non-K-fold search calls (evaluate_genomes_hybrid, search_neighbors without train_folds)
+	/// raise ValueError while "heldout_f1opt" is set. The genesis fitness
+	/// (evaluate_genomes_kfold_adaptive, ABI 39) is a K-fold call and follows the rule.
 	fn set_search_threshold(&mut self, rule: &str) -> PyResult<()>
 	{
 		let rule = crate::adaptive::SearchThreshold::parse(rule).map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -766,14 +766,20 @@ impl IDSCacheWrapper
 		.map_err(pyo3::exceptions::PyValueError::new_err)
 	}
 
-	/// Evaluate genomes with training-time adaptation (*genesis).
+	/// Genesis (synaptogenesis / neurogenesis / axonogenesis) fitness by K-fold cross-validation
+	/// on the TRAIN partition (IDS-100, worker ABI 39; replaces evaluate_genomes_hybrid_adaptive,
+	/// which trained one train subset and scored the TEST partition). For every fold in `folds`
+	/// each genome is adapted on the other folds, trained on them and scored on the held-out fold
+	/// by the shared K-fold scorer (ids_search_threshold and the binary two-cluster tau apply as
+	/// in grid / GA); the per-fold rows are averaged. The returned architecture is the genome
+	/// adapted on the FULL train partition. No val or test row is read.
 	///
-	/// Returns (ce, acc, f1, adapted_bits, adapted_neurons, adapted_conns,
-	///          pruned, grown, added, removed, rewired) per genome.
+	/// Returns ((ce, acc, f1, fpr, threshold), adapted_bits, adapted_neurons, adapted_conns,
+	///          (pruned, grown, added, removed, rewired)) per genome.
 	#[allow(clippy::too_many_arguments)]
 	#[pyo3(signature = (
         genomes_bits_flat, genomes_neurons_flat, genomes_connections_flat,
-        num_genomes, train_subset_idx, empty_value, neuron_sample_rate, rng_seed,
+        num_genomes, folds, empty_value, neuron_sample_rate, rng_seed,
         synaptogenesis_enabled, neurogenesis_enabled, axonogenesis_enabled = false,
         min_bits = 4, max_bits = 24,
         warmup_generations = 10, total_generations = 250, generation = 0,
@@ -784,14 +790,14 @@ impl IDSCacheWrapper
         axon_entropy_threshold = 0.3, axon_improvement_factor = 1.2, axon_rewire_count = 2,
         rf_bit_family = None, rf_cross = 0.2
     ))]
-	fn evaluate_genomes_hybrid_adaptive(
+	fn evaluate_genomes_kfold_adaptive(
 		&self,
 		py: Python<'_>,
 		genomes_bits_flat: Vec<usize>,
 		genomes_neurons_flat: Vec<usize>,
 		genomes_connections_flat: Vec<i64>,
 		num_genomes: usize,
-		train_subset_idx: usize,
+		folds: Vec<usize>,
 		empty_value: f32,
 		neuron_sample_rate: f32,
 		rng_seed: u64,
@@ -820,36 +826,9 @@ impl IDSCacheWrapper
 		// ABI 27 (flow param `ids_receptive_fields`): genesis output re-projected; None = off.
 		rf_bit_family: Option<Vec<u8>>,
 		rf_cross: f64,
-	) -> PyResult<
-		Vec<(
-			f64,
-			f64,
-			f64,
-			f64,
-			Vec<usize>,
-			Vec<usize>,
-			Vec<i64>,
-			usize,
-			usize,
-			usize,
-			usize,
-			usize,
-		)>,
-	>
+	) -> PyResult<Vec<GenesisRow>>
 	{
-		// WNN-15 b: the genesis trainer (adaptive_eval.rs) is not plumbed with the reward-write
-		// refinement yet — refused loudly rather than scored unrefined (raised on Plane WNN-15).
-		if self.inner.reward_refine().is_some()
-		{
-			return Err(pyo3::exceptions::PyValueError::new_err(
-				"ids_rw reward-write refinement is not plumbed into the genesis (adaptive) evaluation yet; \
-				 a flow with ids_rw_cost cannot run a synaptogenesis / neurogenesis / axonogenesis phase",
-			));
-		}
-		// IDS-98: the genesis evaluation trains a train subset and scores the eval (test) set.
-		self.inner
-			.require_train_calib_search("evaluate_genomes_hybrid_adaptive")
-			.map_err(pyo3::exceptions::PyValueError::new_err)?;
+		self.inner.require_genesis_scope().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		validate_flat_genomes_py(
 			&genomes_bits_flat,
 			&genomes_neurons_flat,
@@ -857,69 +836,52 @@ impl IDSCacheWrapper
 			num_genomes,
 			self.inner.num_genome_clusters(),
 		)?;
+		validate_folds(&folds, self.inner.num_parts())?;
 		let receptive_fields = receptive_fields_arg(rf_bit_family, rf_cross, self.inner.total_features())?;
-		py.allow_threads(|| {
-			let adapt_config = adaptation::AdaptationConfig {
-				synaptogenesis_enabled,
-				neurogenesis_enabled,
-				axonogenesis_enabled,
-				min_bits,
-				max_bits,
-				warmup_generations,
-				total_generations,
-				total_input_bits,
-				stats_sample_size,
-				passes_per_eval,
-				neuron_sample_rate,
-				prune_entropy_ratio,
-				grow_fill_utilization,
-				grow_error_baseline,
-				min_neurons,
-				max_neurons_per_pass,
-				max_growth_ratio,
-				cooldown_iterations,
-				stabilize_fraction,
-				axon_entropy_threshold,
-				axon_improvement_factor,
-				axon_rewire_count,
-				receptive_fields: receptive_fields.clone(),
-				..Default::default()
-			};
-			let results = ids_cache::evaluate_genomes_ids_cached_hybrid_adaptive(
-				&self.inner,
-				&genomes_bits_flat,
-				&genomes_neurons_flat,
-				&genomes_connections_flat,
-				num_genomes,
-				train_subset_idx,
-				empty_value,
-				neuron_sample_rate,
-				rng_seed,
-				&adapt_config,
-				generation,
-			);
-			Ok(
-				results
-					.into_iter()
-					.map(|r| {
-						(
-							r.ce,
-							r.accuracy,
-							r.f1_macro,
-							r.fpr,
-							r.adapted_bits,
-							r.adapted_neurons,
-							r.adapted_connections,
-							r.pruned,
-							r.grown,
-							r.added,
-							r.removed,
-							r.rewired,
-						)
-					})
-					.collect(),
-			)
-		})
+		let adapt_config = adaptation::AdaptationConfig {
+			synaptogenesis_enabled,
+			neurogenesis_enabled,
+			axonogenesis_enabled,
+			min_bits,
+			max_bits,
+			warmup_generations,
+			total_generations,
+			total_input_bits,
+			stats_sample_size,
+			passes_per_eval,
+			neuron_sample_rate,
+			prune_entropy_ratio,
+			grow_fill_utilization,
+			grow_error_baseline,
+			min_neurons,
+			max_neurons_per_pass,
+			max_growth_ratio,
+			cooldown_iterations,
+			stabilize_fraction,
+			axon_entropy_threshold,
+			axon_improvement_factor,
+			axon_rewire_count,
+			receptive_fields,
+			..Default::default()
+		};
+		let results = py
+			.allow_threads(|| {
+				ids_cache::try_evaluate_genomes_ids_kfold_adaptive(
+					&self.inner,
+					&genomes_bits_flat,
+					&genomes_neurons_flat,
+					&genomes_connections_flat,
+					num_genomes,
+					&folds,
+					empty_value,
+					neuron_sample_rate,
+					rng_seed,
+					&adapt_config,
+					generation,
+				)
+			})
+			.map_err(pyo3::exceptions::PyValueError::new_err)?;
+		Ok(results.into_iter().map(genesis_row).collect())
 	}
 
 	/// Train a single genome on full training data and return per-example predictions.
@@ -1887,4 +1849,17 @@ pub(crate) fn validate_folds(folds: &[usize], num_parts: usize) -> PyResult<()>
 		}
 	}
 	Ok(())
+}
+
+/// One genesis K-fold row as Python sees it: ((ce, acc, f1, fpr, threshold), adapted_bits,
+/// adapted_neurons, adapted_conns, (pruned, grown, added, removed, rewired)).
+pub(crate) type GenesisRow =
+	((f64, f64, f64, f64, f64), Vec<usize>, Vec<usize>, Vec<i64>, (usize, usize, usize, usize, usize));
+
+/// `GenesisKfoldResult` -> `GenesisRow`.
+fn genesis_row(r: ids_cache::GenesisKfoldResult) -> GenesisRow
+{
+	let (ce, acc, f1, fpr, threshold, _ms) = r.metrics;
+	let g = r.genome;
+	((ce, acc, f1, fpr, threshold), g.bits, g.neurons, g.connections, (g.pruned, g.grown, g.added, g.removed, g.rewired))
 }

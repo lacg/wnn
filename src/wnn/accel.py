@@ -142,7 +142,7 @@ import os
 #   it). Non-OI legacy-nudge training is now deterministic (CPU neuron lanes, GPU
 #   z = 1) and CPU CE sums in example order — production IDS trains OI, unaffected.
 # 27 (08/11/2026, IDS receptive fields): additive — search_offspring /
-#   search_neighbors / evaluate_genomes_hybrid_adaptive take rf_bit_family (None =
+#   search_neighbors / evaluate_genomes_hybrid_adaptive (ABI 39: _kfold_adaptive) take rf_bit_family (None =
 #   off = bit-identical, no RNG draw) + rf_cross; module functions
 #   rf_project_connections / rf_neuron_fields (ram_core receptive_fields.rs) for
 #   the Python creators. Flow params ids_receptive_fields / ids_rf_cross.
@@ -208,7 +208,14 @@ import os
 #   acc/f1/fpr at tau, CE unchanged; the K-fold row's threshold slot carries tau. "train_calib"
 #   stays bit-identical to 37 on single- and two-cluster caches (Rust ids98_two_cluster_tests
 #   pins the ABI-37 rows). Lands at a worker-idle swap with this Python.
-EXPECTED_ABI = 38
+# 39 (19/12/2026, IDS-100 genesis on train CV): IDSCacheWrapper.evaluate_genomes_hybrid_adaptive
+#   (trained one train subset and scored the TEST partition — test-in-selection) is REMOVED;
+#   evaluate_genomes_kfold_adaptive(..., folds, ...) replaces it: per fold, adapt on the other
+#   folds, train there and score the held-out fold with the shared K-fold scorer
+#   (ids_search_threshold / two-cluster tau apply), averaged; the carried genome is adapted on the
+#   full train. IDSEvaluator's genesis path calls it. Non-genesis paths unchanged (Rust ids98
+#   pins). Axonogenesis-only phases now adapt. Lands at a worker-idle swap with this Python.
+EXPECTED_ABI = 39
 
 BUILD_HINT = (
 	"Rebuild the accelerator: cd src/wnn/ram/strategies/accelerator && "
