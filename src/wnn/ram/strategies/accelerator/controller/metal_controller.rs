@@ -5688,9 +5688,9 @@ fn build_parity_fixture(seed_salt: u64) -> Result<ParityFixture, String>
 /// fixture cells' encoding (true_cell), and the output-decode TOPOLOGY differ.
 ///
 /// `output_decode` is None for every historical case, which resolves to
-/// cell_mode::default_output_decode and keeps those fixtures bit-identical. Passing
+/// bank_decode::default_output_decode and keeps those fixtures bit-identical. Passing
 /// Some(DECODE_ANTAGONIST) with a QUAD mode is the 03/08/2026 combination — the one
-/// where the shader's `bin_half` and `ctrl_output_target_bit` had to stop keying on
+/// where the shader's `bin_half` and `wnn_bank_target_bit (common.metal)` had to stop keying on
 /// memory_mode, and therefore the one a mode-only fixture could never have caught.
 fn build_parity_fixture_mode(
 	seed_salt: u64,
@@ -6089,7 +6089,7 @@ fn controller_train_seeded_parity_once(
 /// output_decode = None is the mode's historical default, so the first eight rows are
 /// the exact pre-03/08/2026 cases. The two QUAD+ANTAGONIST rows are the new
 /// combination and the reason this matrix gained a column: they are the only cases
-/// where the shader's ctrl_output_target_bit takes the E/I branch under a NON-BINARY
+/// where the shader's wnn_bank_target_bit (common.metal) takes the E/I branch under a NON-BINARY
 /// mode, which is precisely what the old mode-keyed twin would have got wrong.
 const SPLIT_TRAIN_PARITY_CASES: &[(bool, usize, u8, Option<u8>)] = &[
 	(false, 8, 2, None),
@@ -6100,8 +6100,8 @@ const SPLIT_TRAIN_PARITY_CASES: &[(bool, usize, u8, Option<u8>)] = &[
 	(true, 8, 0, None),
 	(false, 8, 3, None),
 	(true, 8, 3, None),
-	(false, 8, 2, Some(crate::cell_mode::DECODE_ANTAGONIST)),
-	(true, 8, 2, Some(crate::cell_mode::DECODE_ANTAGONIST)),
+	(false, 8, 2, Some(ram_core::bank_decode::DECODE_ANTAGONIST)),
+	(true, 8, 2, Some(ram_core::bank_decode::DECODE_ANTAGONIST)),
 ];
 
 /// CPU/GPU parity for the phase-1 candidate ranking key, AND the claim that makes the

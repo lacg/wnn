@@ -450,7 +450,7 @@ fn ctbr_split_trainer_cpu_matches_gpu()
 		return;
 	}
 	use crate::metal_controller::{controller_split_train_loop_parity_variant, FixtureVariant};
-	for (mode, decode) in [(2u8, None), (3u8, Some(crate::cell_mode::DECODE_ANTAGONIST))]
+	for (mode, decode) in [(2u8, None), (3u8, Some(ram_core::bank_decode::DECODE_ANTAGONIST))]
 	{
 		let (s_m, o_m, planted, s_a, o_a) =
 			controller_split_train_loop_parity_variant(false, 8, crate::metal_controller::split_parity_salt(8), mode, decode, FixtureVariant::Ctbr).expect("parity run");

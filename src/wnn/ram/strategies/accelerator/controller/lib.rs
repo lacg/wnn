@@ -1158,7 +1158,17 @@ mod metal_controller;
 ///   * AttitudeSim derives Clone; WnnController carries an inert bank_perturb (None outside the two trainers).
 ///   * ram_core::learn: PerturbEnv, SignedEpisodeEvidence, IterationEvidence::from_signed (one sample per twin
 ///     PAIR), perturb_write_iteration, TwinBatch::fly_with; VisitBatch.elig (empty for R / R2).
-pub const ABI_VERSION: u32 = 103;
+/// ABI 104 (20/12/2026, CTRL-171 dedupe; no surface change, default = ABI 103 bit-identical: the ctrl170 /
+///   ctrl147 / wnn15 / CTRL-46 identity pins and every CPU/GPU parity sweep hold unchanged):
+///   * the bank decode topology (DECODE_CUMULATIVE / DECODE_ANTAGONIST, output_target_bit, antagonist_target,
+///     map_target_level, the decode from weight sums) moved verbatim from cell_mode.rs to ram_core::bank_decode;
+///     its Metal twins are the common.metal wnn_map_target_level / wnn_bank_target_bit /
+///     wnn_bank_decode_from_sums (controller_rollout.metal's per-shader copies removed);
+///   * the CTRL-46 vote round stores its tallies in ram_core::vote_accum::VoteAccum, the one signed tally it now
+///     shares with SparseTrainer (same delta, same change-counting commit);
+///   * counter_rng_draw_u64 / _uniform / _below are ram_core::counter_rng_py's (one copy for both wheels).
+///   Bumped so the experiment lineage gate sees the move (shared code under the drone wheel).
+pub const ABI_VERSION: u32 = 104;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1186,51 +1196,7 @@ fn neutral_decode_for_mode(memory_mode: u8) -> PyResult<f32>
 	Ok(cell_mode::neutral_decode(memory_mode))
 }
 
-// ---- counter_rng bridge (ram_core) -----------------------------------------
-// Exposed so the Python mirror (wnn/ram/counter_rng.py) can be proven identical
-// draw-for-draw. These are NOT a Python draw API — operators belong in Rust; the
-// mirror exists to verify that moving them there does not change what a draw is.
-
-#[pyfunction]
-fn counter_rng_draw_u64(
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-	index: u64,
-	sub: u64,
-) -> u64
-{
-	ram_core::counter_rng::draw_u64(seed, generation, genome, layer, index, sub)
-}
-
-#[pyfunction]
-fn counter_rng_uniform(
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-	index: u64,
-	sub: u64,
-) -> f64
-{
-	ram_core::counter_rng::uniform(seed, generation, genome, layer, index, sub)
-}
-
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-fn counter_rng_below(
-	n: u64,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-	index: u64,
-	sub: u64,
-) -> u64
-{
-	ram_core::counter_rng::below(n, seed, generation, genome, layer, index, sub)
-}
+// counter_rng bridge: ram_core::counter_rng_py (one copy for both wheels, CTRL-171), registered below.
 
 /// GA-Memory value mutation, one FFI call for a whole layer. Replaces the
 /// per-cell Python loop (~10^9 interpreter iterations per production run, each
@@ -2180,9 +2146,9 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(crate::episode_tail::episode_tail_p99_deg, m)?)?; // ABI 59
 	m.add_function(wrap_pyfunction!(crate::tilt_wobble::tilt_wobble_band_rms, m)?)?; // ABI 98 (CTRL-151)
 	m.add_function(wrap_pyfunction!(desirability_fitness_combine, m)?)?;
-	m.add_function(wrap_pyfunction!(counter_rng_draw_u64, m)?)?;
-	m.add_function(wrap_pyfunction!(counter_rng_uniform, m)?)?;
-	m.add_function(wrap_pyfunction!(counter_rng_below, m)?)?;
+	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_draw_u64, m)?)?;
+	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_uniform, m)?)?;
+	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_below, m)?)?;
 	m.add_function(wrap_pyfunction!(memory_mutate_values, m)?)?;
 	m.add_function(wrap_pyfunction!(memory_crossover_values, m)?)?;
 	m.add_function(wrap_pyfunction!(memory_crossover_keyed, m)?)?;

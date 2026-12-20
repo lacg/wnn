@@ -30,7 +30,8 @@ use std::collections::VecDeque;
 
 use pyo3::prelude::*;
 
-use crate::cell_mode::{decode_motor_cells, output_target_bit};
+use crate::cell_mode::decode_motor_cells;
+use ram_core::bank_decode::output_target_bit;
 use crate::controller_training::solve_partial_connectivity_qsr_reachable;
 use ram_core::neuron_memory::compute_address_sparse;
 use ram_core::sparse_memory::SparseLayerMemory;
@@ -1799,7 +1800,7 @@ impl WnnController
 
 	/// TARGET-LEVELS setter (16/08/2026). 0 or >= levels resets to legacy;
 	/// under ANTAGONIST T must be even (E/I halves). Divisibility is NOT
-	/// required — the map is proportional (see cell_mode::map_target_level),
+	/// required — the map is proportional (see bank_decode::map_target_level),
 	/// because the NEURONS stage mutates per-genome output counts freely and a
 	/// divisibility gate would kill mid-search offspring. Training-side only.
 	pub(crate) fn set_target_levels_core(&mut self, t: usize) -> Result<(), String>
@@ -1809,7 +1810,7 @@ impl WnnController
 			self.target_levels = self.levels_per_motor;
 			return Ok(());
 		}
-		if self.output_decode == crate::cell_mode::DECODE_ANTAGONIST && t % 2 != 0
+		if self.output_decode == ram_core::bank_decode::DECODE_ANTAGONIST && t % 2 != 0
 		{
 			return Err(format!(
 				"target_levels {t} must be even under ANTAGONIST (E/I halves)"
@@ -1835,7 +1836,7 @@ impl WnnController
 	#[inline]
 	fn otb(&self, d_target: f32, level_idx: usize) -> bool
 	{
-		let (v, l) = crate::cell_mode::map_target_level(
+		let (v, l) = ram_core::bank_decode::map_target_level(
 			level_idx,
 			self.levels_per_motor,
 			self.target_levels,
@@ -3586,7 +3587,7 @@ impl WnnController
 		action_repeat: usize,
 		memory_mode: u8,
 		// Output decode TOPOLOGY, orthogonal to memory_mode (03/08/2026).
-		// None => cell_mode::default_output_decode(memory_mode), i.e. exactly the
+		// None => bank_decode::default_output_decode(memory_mode), i.e. exactly the
 		// pre-flag behaviour, so every cohort measured before this reproduces.
 		output_decode: Option<u8>,
 		// L1 (06/08/2026): d̂ disturbance-estimate features. `dhat_b` is the plant's
@@ -3668,12 +3669,12 @@ impl WnnController
 			}
 		}
 		let output_decode =
-			output_decode.unwrap_or_else(|| crate::cell_mode::default_output_decode(memory_mode));
-		crate::cell_mode::validate_output_decode(output_decode, memory_mode)?;
+			output_decode.unwrap_or_else(|| ram_core::bank_decode::default_output_decode(memory_mode));
+		ram_core::bank_decode::validate_output_decode(output_decode, memory_mode)?;
 		// The antagonist decode splits each motor's levels into halves (E | I), so it
 		// needs an EVEN levels_per_motor whatever the cell format — odd L drifts the
 		// neutral off 0.5. Keyed on topology now, not on BINARY.
-		if output_decode == crate::cell_mode::DECODE_ANTAGONIST && levels_per_motor % 2 != 0
+		if output_decode == ram_core::bank_decode::DECODE_ANTAGONIST && levels_per_motor % 2 != 0
 		{
 			return Err(format!(
 				"BINARY needs an even levels_per_motor (antagonist E/I halves), got {levels_per_motor}"
@@ -4876,7 +4877,7 @@ pub struct WnnController
 	frame_stride: usize,
 	// TARGET-LEVELS redundancy (16/08/2026): N output neurons per motor share
 	// target_levels (<N) distinct thermometer thresholds; == levels_per_motor is
-	// legacy. Training-side only — see cell_mode::map_target_level. Set via
+	// legacy. Training-side only — see bank_decode::map_target_level. Set via
 	// set_target_levels_core AFTER construction (validated there), so the 20
 	// constructor call sites stay untouched and bit-identical.
 	target_levels: usize,
@@ -8333,7 +8334,7 @@ impl WnnController
 				fired += 1.0;
 			}
 		}
-		(fired / levels as f32).clamp(0.0, 1.0)
+		ram_core::bank_decode::decode_from_sums(fired, 0.0, levels, ram_core::bank_decode::DECODE_CUMULATIVE)
 	}
 
 	/// Fixed control-allocation mix: controls [T, τ_roll, τ_pitch, τ_yaw] (= self.pwm)
@@ -9087,7 +9088,7 @@ pub fn strategy_5_qsr_weighted(
 ) -> PyResult<Vec<u32>>
 {
 	let output_decode =
-		output_decode.unwrap_or_else(|| crate::cell_mode::default_output_decode(memory_mode));
+		output_decode.unwrap_or_else(|| ram_core::bank_decode::default_output_decode(memory_mode));
 	if output_cells.len() != num_motors * levels_per_motor
 	{
 		return Err(pyo3::exceptions::PyValueError::new_err(format!(
@@ -9176,7 +9177,7 @@ pub fn monotonicity_violations(
 	output_decode: Option<u8>,
 ) -> PyResult<u32>
 {
-	let dec = output_decode.unwrap_or_else(|| crate::cell_mode::default_output_decode(memory_mode));
+	let dec = output_decode.unwrap_or_else(|| ram_core::bank_decode::default_output_decode(memory_mode));
 	monotonicity_violations_core(
 		&output_cells,
 		levels_per_motor,
@@ -9214,7 +9215,7 @@ pub(crate) fn monotonicity_violations_core(
 	// to reset and count a spurious violation at every motor's E|I boundary — and the
 	// Metal twin (controller_rollout.metal `bin_half`) already keys on topology, so
 	// the two would disagree on a term that carries fitness weight 0.1.
-	let binary_half = if output_decode == crate::cell_mode::DECODE_ANTAGONIST
+	let binary_half = if output_decode == ram_core::bank_decode::DECODE_ANTAGONIST
 	{
 		levels_per_motor / 2
 	}

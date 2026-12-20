@@ -79,7 +79,7 @@ def test_run_setup_hold_arms():
 
 
 def test_wheel_exports_and_guard_leaves_them_open():
-	assert A.ABI_VERSION == 103
+	assert A.ABI_VERSION >= 103  # the CTRL-170 exports landed in 103
 	names = ("reward_write_iteration_bank", "output_bank_asymmetry", "rollout_improvement_round")
 	with TeacherFreeGuard():
 		for n in names:

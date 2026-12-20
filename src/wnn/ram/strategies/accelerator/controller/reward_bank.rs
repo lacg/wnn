@@ -25,7 +25,7 @@ use ram_core::learn::{perturb_write_iteration, EvidenceLedger, EvidenceParams, E
 pub(crate) fn bank_write_iteration_core(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams, delta: f32, e: &EvidenceParams, ledger: &mut EvidenceLedger) -> Result<(RwStats, EvidenceStats), String>
 {
 	checked_output_trainer(c, p)?;
-	if c.output_decode_u8() != crate::cell_mode::DECODE_ANTAGONIST
+	if c.output_decode_u8() != ram_core::bank_decode::DECODE_ANTAGONIST
 	{
 		return Err("R3: needs the antagonist output decode (the eligibility is the antagonist target's)".into());
 	}

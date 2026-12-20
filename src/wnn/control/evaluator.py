@@ -506,7 +506,7 @@ class ControllerSpec:
 		"""The Rust topology constant, or None to let Rust pick the mode default.
 
 		Returning None rather than resolving the default here keeps ONE source of
-		truth for "what does this mode normally use" — cell_mode::default_output_decode
+		truth for "what does this mode normally use" — bank_decode::default_output_decode
 		— instead of a Python copy that could drift from it."""
 		if self.output_decode is None:
 			return None
@@ -523,7 +523,7 @@ class ControllerSpec:
 		right for the forward path — but the ARCHITECTURE SEARCH has to know the
 		answer in Python, because the decode constrains what shapes are legal
 		(antagonist needs an even levels_per_motor). This is the one Python site
-		allowed to mirror cell_mode::default_output_decode; every other caller must
+		allowed to mirror bank_decode::default_output_decode; every other caller must
 		go through here rather than re-deriving it, so there is a single place to fix
 		if the Rust default ever changes.
 

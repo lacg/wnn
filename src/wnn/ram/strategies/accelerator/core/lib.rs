@@ -11,6 +11,9 @@
 //! the cooperative-cancellation flag (`cancel`). LM- or IDS-specific code does
 //! NOT live here (see `metal_ramlm.rs` / `metal_genome_eval.rs` in the worker).
 
+// Bank decode topology (cumulative / antagonist, thermometer targets, the decode from
+// weight sums); GPU twins in shaders/common.metal. Moved from ram_controller (CTRL-171).
+pub mod bank_decode;
 pub mod cancel;
 pub mod cell_mode;
 pub mod cell_write;
@@ -21,6 +24,8 @@ pub mod packed_bits;
 pub mod sparse_memory;
 pub mod train;
 pub mod unwritten_lean;
+// The one signed vote tally (SparseTrainer TERNARY/PLN votes + the drone's DAgger vote round; CTRL-171).
+pub mod vote_accum;
 pub mod vote_share;
 // Group-identical-units map + the one "same neuron" key (IDS multiplicity
 // layer, GA crossover dedupe, sparse export alias). docs/ids_multiplicity_layer_design.md §2.
@@ -65,6 +70,8 @@ pub mod connection_prior;
 // so genome operators can move to Rust and run under rayon without the
 // sequential-stream dependency that pinned them to Python.
 pub mod counter_rng;
+// Its PyO3 bridge, written once and registered by both wheels (the `cancel` pattern; CTRL-171).
+pub mod counter_rng_py;
 // WNN-11 feature-specialised neurons (docs/wnn11_feature_specialised_neurons_design.md): unit
 // quanta + correlation-driven specialist/generalist sampling + the idempotent quanta projection.
 // Host-side GA operator, domain-blind; unreachable when the flag is off.

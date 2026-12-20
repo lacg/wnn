@@ -558,7 +558,7 @@ impl WnnController
 		{
 			return Err("vote_begin_round: a round is already open (missing vote_commit_round)".into());
 		}
-		self.vote_tally = Some(crate::vote_tally::VoteTally::for_mode(self.memory_mode, share)?);
+		self.vote_tally = Some(crate::vote_tally::VoteTally::for_mode(self.memory_mode, share, self.state_memory.num_neurons, self.output_memory.num_neurons)?);
 		Ok(())
 	}
 

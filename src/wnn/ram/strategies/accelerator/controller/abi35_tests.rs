@@ -115,7 +115,7 @@ pub(crate) fn walk_controller_rows(s: &WalkShape, rows_fn: &dyn Fn(&[i64], usize
 	let sconn: Vec<i64> = (0..s.sn * s.sbpn).map(|_| pick(&mut rng, state_in, s.sn)).collect();
 	let oconn: Vec<i64> = (0..num_motors * s.levels * s.obpn).map(|_| pick(&mut rng, out_in, s.sn)).collect();
 	let (oconn, stride) = rows_fn(&oconn, s.obpn);
-	let decode = if s.mode == ram_core::neuron_memory::BINARY { Some(crate::cell_mode::DECODE_ANTAGONIST) } else { None };
+	let decode = if s.mode == ram_core::neuron_memory::BINARY { Some(ram_core::bank_decode::DECODE_ANTAGONIST) } else { None };
 	WnnController::new_core(
 		num_motors, s.levels, s.bpf, s.window_k, s.sn, s.sbpn, stride, thresholds, sconn, oconn,
 		true, 0.1, 0.95, 1.0,
@@ -263,7 +263,7 @@ pub(crate) fn dagger_student_rows(mode: u8, sn: usize, rows_fn: &dyn Fn(&[i64], 
 	let sconn: Vec<i64> = (0..sn * sbpn).map(|_| rng.gen_range(0..k * frame_bits + sn) as i64).collect();
 	let oconn: Vec<i64> = (0..4 * levels * obpn).map(|_| rng.gen_range(0..frame_bits + sn) as i64).collect();
 	let (oconn, stride) = rows_fn(&oconn, obpn);
-	let decode = if mode == ram_core::neuron_memory::BINARY { Some(crate::cell_mode::DECODE_ANTAGONIST) } else { None };
+	let decode = if mode == ram_core::neuron_memory::BINARY { Some(ram_core::bank_decode::DECODE_ANTAGONIST) } else { None };
 	WnnController::new_core(
 		4, levels, bpf, k, sn, sbpn, stride, thresholds, sconn, oconn,
 		true, 0.1, 0.9, 1.0,

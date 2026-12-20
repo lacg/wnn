@@ -348,7 +348,10 @@ import os
 # the capacities exported as METAL_MAX_FEATURES / METAL_MAX_RING_FLOATS.
 # ABI 103 (20/12/2026, CTRL-170; default = ABI 102 bit-identical): additive reward_write_iteration_bank (arm R3, bank
 # perturbation writes) + output_bank_asymmetry + rollout_improvement_round (route 1, rollout policy improvement).
-EXPECTED_ABI = 103
+# ABI 104 (20/12/2026, CTRL-171; no surface change, default = ABI 103 bit-identical): dedupe — bank decode in
+# ram_core::bank_decode + common.metal (the rollout shader's copies removed), the vote round on ram_core VoteAccum,
+# the counter_rng wrappers from ram_core::counter_rng_py.
+EXPECTED_ABI = 104
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

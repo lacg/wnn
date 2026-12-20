@@ -1443,11 +1443,10 @@ inline float mahony_heading(float h, float4 mq)
 // WNN_PLN_U_EXPECTED) come from common.metal wnn_* — twins of ram_core
 // cell_write.rs. CTRL_TERNARY_EMPTY / ctrl_fire_bit / ctrl_nudge_distance /
 // slot_set_direct were removed 12/11/2026 (write-rule consolidation).
-// Output decode TOPOLOGY (03/08/2026) — orthogonal to memory_mode. cell_mode.rs
-// twins: DECODE_CUMULATIVE / DECODE_ANTAGONIST. Keyed separately from the mode so
-// QUAD can take the antagonist path; BINARY still gets it by default.
-#define WNN_DECODE_CUMULATIVE 0u
-#define WNN_DECODE_ANTAGONIST 1u
+// Output decode TOPOLOGY (03/08/2026) — orthogonal to memory_mode: WNN_DECODE_* and the
+// bank decode / target twins (wnn_map_target_level, wnn_bank_target_bit,
+// wnn_bank_decode_from_sums) come from common.metal — twins of ram_core bank_decode.rs
+// (CTRL-171: the per-shader copies that lived here were removed).
 
 // ABI 64 (CTRL-80): the yaw LEAD input — twin of yaw_lead.rs YawLead::value: the product,
 // then the difference, as two IEEE f32 ops. STRICT FP in this scope (the mahony_update
@@ -2761,7 +2760,7 @@ kernel void controller_rollout(
 				mlp_forward(sensors, thresholds + P.mlp_off + g * P.mlp_stride, P.mlp_in, P.mlp_h0, P.mlp_h1,
 				            P.mlp_out, P.mlp_act, mlp_o);
 			// Antagonist halves (E | I): each half is its own thermometer run for mono;
-			// decode = 0.5 + (ΣE−ΣI)/levels (cell_mode::decode_motor_cells twin). Keyed
+			// decode = 0.5 + (ΣE−ΣI)/levels (bank_decode::decode_from_sums twin). Keyed
 			// on TOPOLOGY now, so an antagonist QUAD splits too — the weight sum is
 			// weight-generic, nothing here assumes 1-bit cells.
 			uint bin_half = (P.output_decode == WNN_DECODE_ANTAGONIST) ? (P.levels / 2u) : 0u;
@@ -2813,9 +2812,7 @@ kernel void controller_rollout(
 						sum += w;
 				}
 				float decoded = MLP ? mlp_o[m]
-				                : (bin_half != 0u)
-														? clamp(0.5f + (sum - sum_i) / (float)P.levels, 0.0f, 1.0f)
-														: clamp(sum / (float)P.levels, 0.0f, 1.0f);
+				                : wnn_bank_decode_from_sums(sum, sum_i, P.levels, (bin_half != 0u) ? WNN_DECODE_ANTAGONIST : WNN_DECODE_CUMULATIVE);
 				if (P.ctbr_on != 0u)
 				{
 					// ABI 38 CTBR decode (WnnController::decode_ctbr): absolute on the
@@ -3620,7 +3617,7 @@ struct TrainParams
 	uint out_full_window;
 	uint frame_stride;
 	// TARGET-LEVELS redundancy (16/08/2026) — appended at END of BOTH structs.
-	// 0 or >= levels = legacy. See cell_mode::map_target_level (CPU twin).
+	// 0 or >= levels = legacy. See bank_decode::map_target_level (CPU twin).
 	uint target_levels;
 	// Stale-altitude-features fix (11/09/2026) — appended at END of BOTH structs
 	// in lockstep (metal_controller.rs TrainParams). The replay kernels now carry
@@ -3707,41 +3704,6 @@ inline float odt_train(uint motor, float target, constant TrainParams &P)
 	if (P.delta_control == 0u && P.decouple_outputs != 0u && motor >= 1u)
 		return clamp(target * 0.5f + 0.5f, 0.0f, 1.0f);
 	return clamp(target, 0.0f, 1.0f);
-}
-
-// cell_mode::map_target_level twin (16/08/2026): N neurons share T coarse
-// thresholds, R = N/T contiguous per threshold; ANTAGONIST maps halves to
-// halves. Divisibility validated CPU-side (set_target_levels_core).
-inline uint2 ctrl_map_target_level(uint level_idx, uint levels, uint target_levels, uint output_decode)
-{
-	if (target_levels == 0u || target_levels >= levels)
-		return uint2(level_idx, levels);
-	if (output_decode == WNN_DECODE_ANTAGONIST)
-	{
-		uint half_ = levels / 2u;
-		uint t_half = target_levels / 2u;
-		return (level_idx < half_)
-							 ? uint2(level_idx * t_half / half_, target_levels)
-							 : uint2(t_half + (level_idx - half_) * t_half / half_, target_levels);
-	}
-	return uint2(level_idx * target_levels / levels, target_levels);
-}
-
-// Thermometer target bit per output level — cell_mode::output_target_bit twin.
-// CUMULATIVE: classic thermometer. ANTAGONIST: E/I halves (net>0 lights the first
-// net·levels excitatory cells; net<0 the inhibitory ones). Branches on TOPOLOGY —
-// memory_mode is no longer consulted, matching cell_mode::output_target_bit.
-inline bool ctrl_output_target_bit(float d, uint level_idx, uint levels, uint output_decode)
-{
-	if (output_decode == WNN_DECODE_ANTAGONIST)
-	{
-		uint half_l = levels / 2u;
-		float net = d - 0.5f;
-		if (level_idx < half_l)
-			return net > 0.0f && (uint)(net * (float)levels) > level_idx;
-		return net < 0.0f && (uint)(-net * (float)levels) > (level_idx - half_l);
-	}
-	return (uint)(d * (float)levels) > level_idx;
 }
 
 // CTRL-40: before a replay step's derive_features — the recorded applied-actuator
@@ -4010,8 +3972,8 @@ kernel void controller_train(
 				uint level_idx = n % P.levels;
 				ulong addr = out_neuron_addr(n, sensors, new_state, ring, filled, output_conns, conn_out_g, thresholds, F);
 				float p = odt_train(motor, pid_pwms[s4 + motor], P);
-				uint2 vl = ctrl_map_target_level(level_idx, P.levels, P.target_levels, P.output_decode);
-				bool target_true = ctrl_output_target_bit(p, vl.x, vl.y, P.output_decode);
+				uint2 vl = wnn_map_target_level(level_idx, P.levels, P.target_levels, P.output_decode);
+				bool target_true = wnn_bank_target_bit(p, vl.x, vl.y, P.output_decode);
 				uint gn = g_out_slot_base + n;
 				uint slot = find_or_claim_slot(out_markers, out_keys, slot_off[gn], slot_cap[gn], addr);
 				if (slot != 0xFFFFFFFFu)

@@ -210,7 +210,7 @@ fn checked_round(c: &WnnController, p: &RpiParams) -> Result<(), String>
 	p.validate()?;
 	let as_rw = RwParams { iteration: p.round, seed: p.seed, n_ics: 1, eps: 0.0, gamma: 0.99, kappa: 1, w_scale: 1.0, w_max: 1, write_cap: 1.0, steps: p.steps, tilt_rad: p.tilt_rad, threads: p.threads };
 	checked_output_trainer(c, &as_rw)?;
-	if c.output_decode_u8() != crate::cell_mode::DECODE_ANTAGONIST
+	if c.output_decode_u8() != ram_core::bank_decode::DECODE_ANTAGONIST
 	{
 		return Err("rollout improvement: needs the antagonist output decode (labels are antagonist targets)".into());
 	}

@@ -628,9 +628,9 @@ pub const ABI_VERSION: u32 = 39;
 fn ram_accelerator(m: &Bound<'_, PyModule>) -> PyResult<()>
 {
 	m.add("ABI_VERSION", ABI_VERSION)?;
-	m.add_function(wrap_pyfunction!(counter_rng_draw_u64, m)?)?;
-	m.add_function(wrap_pyfunction!(counter_rng_uniform, m)?)?;
-	m.add_function(wrap_pyfunction!(counter_rng_below, m)?)?;
+	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_draw_u64, m)?)?;
+	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_uniform, m)?)?;
+	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_below, m)?)?;
 	// Whole-genome neuron budget (max_neurons_total, ABI 21) — pyapi/neuron_budget_api.rs.
 	m.add_function(wrap_pyfunction!(neuron_budget_counts, m)?)?;
 	m.add_function(wrap_pyfunction!(neuron_budget_fit_genome, m)?)?;

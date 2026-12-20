@@ -90,7 +90,7 @@ impl ExploreDecode
 	pub(crate) fn validate(&self, mode: u8, decode: u8) -> Result<(), String>
 	{
 		self.read.validate(mode)?;
-		if decode != crate::cell_mode::DECODE_ANTAGONIST
+		if decode != ram_core::bank_decode::DECODE_ANTAGONIST
 		{
 			return Err("explore decode: needs the antagonist output decode (--output-decode antagonist; BINARY forces it)".into());
 		}

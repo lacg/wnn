@@ -33,12 +33,15 @@
 //! the unwritten cell (`default_cell(UnwrittenLean::True)`) are the shared
 //! ram_core cell_write.rs primitives (GPU: common.metal `wnn_*`).
 //!
-//! What stays HERE is controller-specific DECODE: the output topology
-//! (cumulative / antagonist), neutral values, thermometer targets, and the
-//! fixed TERNARY empty value.
+//! The bank decode TOPOLOGY (cumulative / antagonist, thermometer targets, the
+//! target-levels map, the decode from weight sums) is shared substrate too:
+//! `ram_core::bank_decode` (GPU twins in common.metal; CTRL-171 moved it out of
+//! this file). What stays HERE is controller-specific: the fixed TERNARY empty
+//! value, the neutral decode, and the cell-weight sums of a motor's cells.
 
+use ram_core::bank_decode::{decode_from_sums, default_output_decode, DECODE_ANTAGONIST};
 use ram_core::cell_mode::CellMode;
-use ram_core::neuron_memory::{BINARY, EMPTY_U8};
+use ram_core::neuron_memory::EMPTY_U8;
 
 /// TERNARY untrained-cell decode weight — the PLN expected-value convention
 /// (Luiz rule 12/07/2026: the controller ALWAYS runs TERNARY at 0.5; with
@@ -72,49 +75,8 @@ pub const TERNARY_EMPTY_VALUE: f32 = ram_core::neuron_memory::PLN_U_EXPECTED;
 // So topology becomes a separate axis. Defaults preserve every existing result
 // bit-for-bit (BINARY→antagonist, everything else→cumulative); `--output-decode`
 // is what lets QUAD opt in and de-confound the ablation.
-
-/// Cumulative thermometer: decoded = mean cell weight. The historical QUAD/TERNARY path.
-pub const DECODE_CUMULATIVE: u8 = 0;
-/// Antagonist E/I halves: decoded = 0.5 + (ΣE − ΣI)/levels. The historical BINARY path.
-pub const DECODE_ANTAGONIST: u8 = 1;
-
-/// The topology a mode uses when the caller does not override it. BINARY MUST be
-/// antagonist (a single 1-bit bank cannot represent a two-sided neutral at all);
-/// every other mode keeps the cumulative thermometer it has always used, so every
-/// cohort measured before 03/08/2026 reproduces exactly.
-#[inline]
-pub fn default_output_decode(mode: u8) -> u8
-{
-	if mode == BINARY
-	{
-		DECODE_ANTAGONIST
-	}
-	else
-	{
-		DECODE_CUMULATIVE
-	}
-}
-
-/// Validate an output-decode topology, and refuse the one combination that is
-/// not merely unusual but incoherent: BINARY cannot use the cumulative decode,
-/// because an untrained 1-bit bank reads all-FALSE → decoded 0.0, i.e. the neutral
-/// would sit on the decode floor and hover becomes unlearnable.
-pub fn validate_output_decode(decode: u8, mode: u8) -> Result<(), String>
-{
-	match decode
-	{
-		DECODE_CUMULATIVE if mode == BINARY => Err(
-			"output_decode=cumulative is incoherent with memory_mode=BINARY: an untrained \
-			 1-bit bank decodes to 0.0, putting the neutral on the floor. BINARY requires \
-			 the antagonist E/I decode."
-				.to_string(),
-		),
-		DECODE_CUMULATIVE | DECODE_ANTAGONIST => Ok(()),
-		_ => Err(format!(
-			"unknown output_decode {decode} (CUMULATIVE=0, ANTAGONIST=1)"
-		)),
-	}
-}
+//
+// The topology constants and functions live in ram_core::bank_decode (CTRL-171).
 
 /// Validate a controller memory mode at construction — refuse unknown values
 /// loudly instead of silently decoding garbage.
@@ -167,101 +129,8 @@ pub fn cell_weight(cell: u8, mode: u8) -> f32
 	ram_core::neuron_memory::cell_to_weight(cell as i64, mode, TERNARY_EMPTY_VALUE)
 }
 
-/// Antagonist thermometer target for output neuron level `level_idx`
-/// (0..levels) of a motor whose desired RAW decode is `d_target` ∈ [0,1].
-/// Inverse of `decoded = 0.5 + (ΣE − ΣI)/levels`: net = d_target − 0.5;
-/// net>0 lights the first net·levels excitatory cells (levels 0..L/2),
-/// net<0 the first −net·levels inhibitory cells (levels L/2..L). At the
-/// neutral target everything is FALSE → untrained ≡ trained-hover ≡ 0.5.
-/// Truncation matches the QUAD thermometer convention ((p·L) as usize > i).
-#[inline]
-pub fn antagonist_target(d_target: f32, level_idx: usize, levels: usize) -> bool
-{
-	let half = levels / 2;
-	let net = d_target - 0.5;
-	if level_idx < half
-	{
-		net > 0.0 && (net * levels as f32) as usize > level_idx
-	}
-	else
-	{
-		net < 0.0 && ((-net) * levels as f32) as usize > (level_idx - half)
-	}
-}
-
-/// Boolean thermometer target for output neuron level `level_idx`.
-/// CUMULATIVE: the classic thermometer. ANTAGONIST: E/I pairs.
-///
-/// `mode` is no longer consulted — topology alone decides the target layout, which
-/// is exactly the separation this refactor buys. Callers that want the historical
-/// behaviour pass `default_output_decode(mode)`.
-#[inline]
-pub fn output_target_bit(d_target: f32, level_idx: usize, levels: usize, decode: u8) -> bool
-{
-	if decode == DECODE_ANTAGONIST
-	{
-		antagonist_target(d_target, level_idx, levels)
-	}
-	else
-	{
-		(d_target * levels as f32) as usize > level_idx
-	}
-}
-
-/// TARGET-LEVELS redundancy (16/08/2026, Luiz's decoupling). The thermometer
-/// target couples population size to threshold resolution: N neurons per motor
-/// means N thresholds spaced 1/N apart, so growing the population for its
-/// error-averaging benefit also demands finer per-neuron discrimination than a
-/// narrow address function can learn (arm B's mono_viol 24-28 at b15). This map
-/// breaks the coupling on the TRAINING side only: N neurons share T (<N)
-/// distinct thresholds, R = N/T contiguous neurons per threshold. The sum
-/// decode is untouched — it already aggregates the redundant group, so its
-/// members' independent errors average out while each threshold stays as
-/// learnable as a T-level code.
-///
-/// Returns (virtual_idx, effective_levels) to feed output_target_bit.
-/// target_levels == 0 or >= levels ⇒ identity (legacy, bit-for-bit).
-/// ANTAGONIST maps E-half onto the first T/2 and I-half onto the last T/2, so
-/// the sign structure of the code is preserved.
-///
-/// The map is PROPORTIONAL (idx*T/N per half), not stride-based: the NEURONS
-/// stage mutates per-genome output counts to arbitrary values (on=72 ⇒ 18
-/// levels/motor in banked runs), so requiring levels % T == 0 would kill
-/// mid-search offspring. When T divides N this reduces exactly to R=N/T
-/// contiguous neurons per threshold; otherwise group sizes differ by ±1.
-/// T even under ANTAGONIST is validated at set_target_levels, not here.
-#[inline]
-pub fn map_target_level(
-	level_idx: usize,
-	levels: usize,
-	target_levels: usize,
-	decode: u8,
-) -> (usize, usize)
-{
-	if target_levels == 0 || target_levels >= levels
-	{
-		return (level_idx, levels);
-	}
-	if decode == DECODE_ANTAGONIST
-	{
-		let half = levels / 2;
-		let t_half = target_levels / 2;
-		if level_idx < half
-		{
-			(level_idx * t_half / half, target_levels)
-		}
-		else
-		{
-			(t_half + (level_idx - half) * t_half / half, target_levels)
-		}
-	}
-	else
-	{
-		(level_idx * target_levels / levels, target_levels)
-	}
-}
-
-/// Decode one motor's output cells → raw decode value ∈ [0,1].
+/// Decode one motor's output cells → raw decode value ∈ [0,1]: the cell-weight
+/// sums (this order) through `ram_core::bank_decode::decode_from_sums`.
 /// CUMULATIVE: mean cell weight. ANTAGONIST: 0.5 + (ΣE−ΣI)/levels.
 ///
 /// The antagonist branch is weight-generic, not BINARY-specific: it sums
@@ -277,12 +146,12 @@ pub fn decode_motor_cells(cells: &[u8], mode: u8, decode: u8) -> f32
 		let half = levels / 2;
 		let sum_e: f32 = cells[..half].iter().map(|&c| cell_weight(c, mode)).sum();
 		let sum_i: f32 = cells[half..].iter().map(|&c| cell_weight(c, mode)).sum();
-		(0.5 + (sum_e - sum_i) / levels as f32).clamp(0.0, 1.0)
+		decode_from_sums(sum_e, sum_i, levels, decode)
 	}
 	else
 	{
 		let sum: f32 = cells.iter().map(|&c| cell_weight(c, mode)).sum();
-		(sum / levels as f32).clamp(0.0, 1.0)
+		decode_from_sums(sum, 0.0, levels, decode)
 	}
 }
 
@@ -290,73 +159,9 @@ pub fn decode_motor_cells(cells: &[u8], mode: u8, decode: u8) -> f32
 mod tests
 {
 
-	#[test]
-	fn map_target_level_semantics()
-	{
-		use super::{map_target_level, output_target_bit, DECODE_ANTAGONIST, DECODE_CUMULATIVE};
-		// Identity: 0 and >= levels are bit-for-bit legacy.
-		for idx in 0..8
-		{
-			assert_eq!(map_target_level(idx, 8, 0, DECODE_ANTAGONIST), (idx, 8));
-			assert_eq!(map_target_level(idx, 8, 8, DECODE_ANTAGONIST), (idx, 8));
-			assert_eq!(map_target_level(idx, 8, 16, DECODE_CUMULATIVE), (idx, 8));
-		}
-		// CUMULATIVE N=8 T=4: contiguous pairs share a threshold, order kept.
-		let virt: Vec<usize> = (0..8)
-			.map(|i| map_target_level(i, 8, 4, DECODE_CUMULATIVE).0)
-			.collect();
-		assert_eq!(virt, vec![0, 0, 1, 1, 2, 2, 3, 3]);
-		// ANTAGONIST N=8 T=4: E-half maps onto 0..2, I-half onto 2..4 — the sign
-		// structure survives (an E neuron never lands on an I threshold).
-		let virt_a: Vec<usize> = (0..8)
-			.map(|i| map_target_level(i, 8, 4, DECODE_ANTAGONIST).0)
-			.collect();
-		assert_eq!(virt_a, vec![0, 0, 1, 1, 2, 2, 3, 3]);
-		assert!(virt_a[..4].iter().all(|&v| v < 2) && virt_a[4..].iter().all(|&v| v >= 2));
-		// NON-DIVISIBLE levels (GA offspring have arbitrary counts, e.g. on=72
-		// => 18 levels/motor): proportional map stays total, ordered, and
-		// half-preserving — never out of range, never an error.
-		for idx in 0..18
-		{
-			let (v, l) = map_target_level(idx, 18, 4, DECODE_ANTAGONIST);
-			assert_eq!(l, 4);
-			assert!(v < 4, "virt {v} out of range");
-			if idx < 9
-			{
-				assert!(v < 2);
-			}
-			else
-			{
-				assert!(v >= 2);
-			}
-		}
-		let vs: Vec<usize> = (0..9)
-			.map(|i| map_target_level(i, 18, 4, DECODE_ANTAGONIST).0)
-			.collect();
-		assert!(
-			vs.windows(2).all(|w| w[0] <= w[1]),
-			"E-half order broken: {vs:?}"
-		);
-		// Redundancy group members get IDENTICAL targets across the pwm range,
-		// and the coarse code stays monotone within each half.
-		for d10 in 0..=10
-		{
-			let d = d10 as f32 / 10.0;
-			for g in 0..4
-			{
-				let (v0, l0) = map_target_level(2 * g, 8, 4, DECODE_ANTAGONIST);
-				let (v1, l1) = map_target_level(2 * g + 1, 8, 4, DECODE_ANTAGONIST);
-				assert_eq!(
-					output_target_bit(d, v0, l0, DECODE_ANTAGONIST),
-					output_target_bit(d, v1, l1, DECODE_ANTAGONIST),
-					"group {g} split at d={d}"
-				);
-			}
-		}
-	}
-
 	use super::*;
-	use ram_core::neuron_memory::{FALSE_U8, PLN, QSR, QUAD_BINARY, QUAD_WEIGHTED, TERNARY, TRUE_U8};
+	use ram_core::bank_decode::{antagonist_target, DECODE_CUMULATIVE};
+	use ram_core::neuron_memory::{BINARY, FALSE_U8, PLN, QSR, QUAD_BINARY, QUAD_WEIGHTED, TERNARY, TRUE_U8};
 
 	#[test]
 	fn neutral_per_mode()
@@ -431,15 +236,6 @@ mod tests
 				(decoded - d).abs() <= 1.0 / levels as f32 + 1e-6,
 				"target {d} decoded {decoded}"
 			);
-		}
-	}
-
-	#[test]
-	fn binary_neutral_target_writes_nothing_on()
-	{
-		for i in 0..256
-		{
-			assert!(!antagonist_target(0.5, i, 256));
 		}
 	}
 
@@ -573,39 +369,5 @@ mod tests
 				"QUAD antagonist target {d} decoded {decoded}"
 			);
 		}
-	}
-
-	#[test]
-	fn target_layout_depends_on_topology_not_mode()
-	{
-		// Same topology => same bits, whatever the cell format. This is the
-		// separation the refactor exists to create.
-		let levels = 64usize;
-		for i in 0..levels
-		{
-			for d in [0.0f32, 0.25, 0.5, 0.75, 1.0]
-			{
-				assert_eq!(
-					output_target_bit(d, i, levels, DECODE_ANTAGONIST),
-					antagonist_target(d, i, levels)
-				);
-				assert_eq!(
-					output_target_bit(d, i, levels, DECODE_CUMULATIVE),
-					(d * levels as f32) as usize > i
-				);
-			}
-		}
-	}
-
-	#[test]
-	fn binary_may_not_use_the_cumulative_decode()
-	{
-		// Not merely unusual — incoherent: an untrained 1-bit bank reads all-FALSE,
-		// so the neutral would land on the decode floor and hover is unlearnable.
-		assert!(validate_output_decode(DECODE_CUMULATIVE, BINARY).is_err());
-		assert!(validate_output_decode(DECODE_ANTAGONIST, BINARY).is_ok());
-		assert!(validate_output_decode(DECODE_CUMULATIVE, QUAD_WEIGHTED).is_ok());
-		assert!(validate_output_decode(DECODE_ANTAGONIST, QUAD_WEIGHTED).is_ok());
-		assert!(validate_output_decode(7, QUAD_WEIGHTED).is_err());
 	}
 }

@@ -250,7 +250,7 @@ fn decouple_student(ar: usize, seed: u64, mode: u8, dly: Option<f32>) -> WnnCont
 	let oconn: Vec<i64> = (0..4 * levels * obpn)
 		.map(|k| if k % 2 == 0 { ((YAW_ERR + (k / 2) % 2) * bpf + rng.gen_range(0..bpf)) as i64 } else { rng.gen_range(0..out_in) as i64 })
 		.collect();
-	let decode = (mode == BINARY).then_some(crate::cell_mode::DECODE_ANTAGONIST);
+	let decode = (mode == BINARY).then_some(ram_core::bank_decode::DECODE_ANTAGONIST);
 	let mut c = WnnController::new_core(
 		4, levels, bpf, window, 0, 0, obpn, thresholds, Vec::new(), oconn,
 		true, 0.1, 0.95, 1.0,

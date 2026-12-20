@@ -44,7 +44,7 @@ pub(crate) fn rw_student_levels(mode: u8, seed: u64, levels: usize) -> WnnContro
 		true, 0.1, 0.95, 1.0,
 		false, false, true, true, false, false, true, true,
 		0.99, 1.0, crate::abi38_pins::DT, false, 10,
-		mode, Some(crate::cell_mode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
+		mode, Some(ram_core::bank_decode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
 		true, true, true, true, true, false, 1,
 	)
 	.expect("rw student must construct");
@@ -121,14 +121,14 @@ fn ctrl147_explore_decode_matches_greedy()
 	// QUAD: E[coin decode] = 0.5 + (Σ_E w − Σ_I w)/levels
 	let mut rng = SmallRng::seed_from_u64(4);
 	let cells: Vec<u8> = (0..8).map(|_| rng.gen_range(0..4u8)).collect();
-	let greedy = crate::cell_mode::decode_motor_cells(&cells, QUAD_WEIGHTED, crate::cell_mode::DECODE_ANTAGONIST);
+	let greedy = crate::cell_mode::decode_motor_cells(&cells, QUAD_WEIGHTED, ram_core::bank_decode::DECODE_ANTAGONIST);
 	let n = 40_000u32;
 	let x = ExploreDecode::new(0.0, 7);
 	let mean = (0..n).map(|s| x.bank_decode(&cells, 0, s, QUAD_WEIGHTED) as f64).sum::<f64>() / n as f64;
 	assert!((mean - greedy as f64).abs() < 0.01, "coin decode mean {mean} vs greedy {greedy}");
-	assert!(ExploreDecode::new(0.6, 0).validate(QUAD_WEIGHTED, crate::cell_mode::DECODE_ANTAGONIST).is_err());
-	assert!(ExploreDecode::new(0.1, 0).validate(QUAD_WEIGHTED, crate::cell_mode::DECODE_CUMULATIVE).is_err());
-	assert!(ExploreDecode::new(0.1, 0).validate(ram_core::neuron_memory::TERNARY, crate::cell_mode::DECODE_ANTAGONIST).is_err());
+	assert!(ExploreDecode::new(0.6, 0).validate(QUAD_WEIGHTED, ram_core::bank_decode::DECODE_ANTAGONIST).is_err());
+	assert!(ExploreDecode::new(0.1, 0).validate(QUAD_WEIGHTED, ram_core::bank_decode::DECODE_CUMULATIVE).is_err());
+	assert!(ExploreDecode::new(0.1, 0).validate(ram_core::neuron_memory::TERNARY, ram_core::bank_decode::DECODE_ANTAGONIST).is_err());
 }
 
 /// (f) The teacher guard end to end: every teacher-free entry point, on THIS thread, builds zero
