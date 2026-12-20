@@ -34,6 +34,25 @@ pub fn evidence_write_iteration(env: &impl RewardEnv, store: &mut impl CellStore
 	p.validate()?;
 	e.validate()?;
 	let batch = TwinBatch::fly(env, p)?;
+	let read = ExploreRead { eps: p.eps, seed: 0, channel: env.explore_channel() };
+	commit_iteration(&batch, store, p, e, ledger, |b, s| {
+		let episodes = map_indexed(p.threads, b.flights.len(), |j| EpisodeEvidence::from_visits(&b.flights[j].1.visits, &b.advs[j], b.sd, p.w_scale, p.w_max))?;
+		Ok(IterationEvidence::merge(&episodes, s, &read))
+	})
+}
+
+/// Steps 4-5 of every evidence rule (R2, CTRL-170 R3), written ONCE: `evidence` turns the credited
+/// twins into the iteration's centred evidence (reading the FROZEN `store`); fold it into `ledger`;
+/// ONE commit under the D8 cap ranked by |z|. A flat batch (zero SD) adds nothing and writes nothing.
+pub(super) fn commit_iteration<S: CellStore>(
+	batch: &TwinBatch,
+	store: &mut S,
+	p: &RewardWriteParams,
+	e: &EvidenceParams,
+	ledger: &mut EvidenceLedger,
+	evidence: impl FnOnce(&TwinBatch, &S) -> Result<IterationEvidence, String>,
+) -> Result<(RewardWriteStats, EvidenceStats), String>
+{
 	let mut stats = batch.stats();
 	let mut ev = EvidenceStats { ledger_cells: ledger.len(), ..EvidenceStats::default() };
 	if batch.is_flat()
@@ -41,10 +60,7 @@ pub fn evidence_write_iteration(env: &impl RewardEnv, store: &mut impl CellStore
 		ev.split_half = e.diag.then(|| ledger.split_half(e.diag_z));
 		return Ok((stats, ev)); // zero advantage everywhere: no evidence, the memory is unchanged
 	}
-	let (flights, advs, sd) = (&batch.flights, &batch.advs, batch.sd);
-	let episodes = map_indexed(p.threads, flights.len(), |j| EpisodeEvidence::from_visits(&flights[j].1.visits, &advs[j], sd, p.w_scale, p.w_max))?;
-	let read = ExploreRead { eps: p.eps, seed: 0, channel: env.explore_channel() };
-	let it = IterationEvidence::merge(&episodes, store, &read);
+	let it = evidence(batch, store)?;
 	stats.keys = it.len();
 	let candidates = ledger.absorb(&it);
 	let commit = evidence_commit_plan(ledger, &candidates, store, e, write_cap_cells(it.len(), p.write_cap));

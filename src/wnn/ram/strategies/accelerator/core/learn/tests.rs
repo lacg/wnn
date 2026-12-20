@@ -68,7 +68,7 @@ fn learn_write_rule_both_modes()
 	assert_eq!(vote_weight(-1.0, 4.0, 8), 4);
 	assert_eq!(vote_weight(9.0, 4.0, 8), 8);
 	// the tally's sign: A > 0 reinforces the fired bit, A < 0 its negation
-	let v = VisitBatch { units: 2, addrs: vec![7, 9, 7, 9], fired: vec![true, false, true, false] };
+	let v = VisitBatch { units: 2, addrs: vec![7, 9, 7, 9], fired: vec![true, false, true, false], elig: vec![] };
 	let mut t = RewardTally::new();
 	t.add(&v, &[1.0, -1.0], 1.0, 4.0, 8);
 	// decision 0 (A = +1): n0@7 fired → +4, n1@9 not fired → −4; decision 1 (A = −1): n0@7 fired → −4,
@@ -125,8 +125,8 @@ fn learn_toy_bandit_converges_to_true()
 				continue;
 			}
 			let mut t = RewardTally::new();
-			t.add(&VisitBatch { units: 1, addrs: vec![0], fired: vec![fa] }, &aa, sd, 4.0, 8);
-			t.add(&VisitBatch { units: 1, addrs: vec![0], fired: vec![fb] }, &ab, sd, 4.0, 8);
+			t.add(&VisitBatch { units: 1, addrs: vec![0], fired: vec![fa], elig: vec![] }, &aa, sd, 4.0, 8);
+			t.add(&VisitBatch { units: 1, addrs: vec![0], fired: vec![fb], elig: vec![] }, &ab, sd, 4.0, 8);
 			if let Some(v) = commit(cell, t.net(0, 0).unwrap(), 8, mode)
 			{
 				cell = v;

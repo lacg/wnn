@@ -76,7 +76,7 @@ fn r2_centered_evidence_integer_form()
 		assert!((rate - x.fire_prob(cell, mode) as f64).abs() < 0.01, "cell {cell} mode {mode}: rate {rate}");
 	}
 	// episode evidence: (F, W) per cell, zero-weight visits still make the cell a key
-	let v = VisitBatch { units: 2, addrs: vec![7, 9, 7, 9], fired: vec![true, false, false, true] };
+	let v = VisitBatch { units: 2, addrs: vec![7, 9, 7, 9], fired: vec![true, false, false, true], elig: vec![] };
 	let ep = EpisodeEvidence::from_visits(&v, &[1.0, -0.01], 1.0, 4.0, 8);
 	assert_eq!(ep.cells[&(0, 7)], (4, 4));
 	assert_eq!(ep.cells[&(1, 9)], (0, 4));

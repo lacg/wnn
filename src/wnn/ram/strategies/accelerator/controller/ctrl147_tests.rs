@@ -26,7 +26,14 @@ const STEPS: usize = 600;
 /// decode, CTBR and the tracking rows — the substrate arm R flies (QUAD_WEIGHTED or BINARY).
 pub(crate) fn rw_student(mode: u8, seed: u64) -> WnnController
 {
-	let (levels, bpf, window, obpn) = (8usize, 3usize, 2usize, 10usize);
+	rw_student_levels(mode, seed, 8)
+}
+
+/// rw_student with `levels` output neurons per bank (CTRL-170: a finer bank, so a small δ reaches
+/// cells; levels = 8 is rw_student exactly — the same draws in the same order).
+pub(crate) fn rw_student_levels(mode: u8, seed: u64, levels: usize) -> WnnController
+{
+	let (bpf, window, obpn) = (3usize, 2usize, 10usize);
 	let nf = 9 + 2 + 2 + 2 + 3 + 4;
 	let frame_bits = nf * bpf;
 	let mut rng = SmallRng::seed_from_u64(seed);

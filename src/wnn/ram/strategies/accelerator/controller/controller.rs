@@ -441,7 +441,11 @@ pub const IMU_RING_LEN: usize = 8;
 //   Motors 1, 3 spin CW  (-z aerodynamic drag torque on the airframe)
 // Net yaw torque ∝ k_drag × (T_0 - T_1 + T_2 - T_3).
 
+// CTRL-170 (ABI 103): Clone — route 1 branches a flight from a snapshot (rollout_improvement.rs).
+// Every field is plain data or Clone; a clone steps bit for bit like the original (the per-step
+// noise is a counter RNG keyed by (dist.seed, step_idx), so branches share common random numbers).
 #[pyclass]
+#[derive(Clone)]
 pub struct AttitudeSim
 {
 	// Unit quaternion (w, x, y, z), body-to-world. Identity = level.
@@ -707,6 +711,17 @@ impl AttitudeSim
 
 	/// CTRL-101 (ABI 78): arm (Some) or disarm (None) this episode's reference. Call after
 	/// reset (reset disarms); the row read at a step is the step counter's.
+	/// CTRL-170 route 1: re-key the PER-STEP disturbance noise (gusts, IMU noise, dropout draws) from
+	/// this step on — a second, independent future from the same state. The episode's drawn plant
+	/// (motor asymmetry, torque scale) and every state variable stay. No-op without a disturbance.
+	pub(crate) fn reseed_step_noise(&mut self, seed: u64)
+	{
+		if let Some(d) = self.dist.as_mut()
+		{
+			d.seed = seed;
+		}
+	}
+
 	pub(crate) fn arm_reference(&mut self, r: Option<std::sync::Arc<crate::ref_table::RefTable>>)
 	{
 		self.reference = r;
@@ -3344,6 +3359,10 @@ impl WnnController
 			{
 				return Err("explore decode: an MLP head has no output cells".into());
 			}
+			if self.bank_perturb.is_some()
+			{
+				return Err("explore decode: refused with the CTRL-170 bank perturbation armed".into());
+			}
 			e.validate(self.memory_mode, self.output_decode)?;
 		}
 		self.explore = x;
@@ -3354,6 +3373,74 @@ impl WnnController
 	pub(crate) fn explore_ref(&self) -> Option<&crate::reward_writes::ExploreDecode>
 	{
 		self.explore.as_ref()
+	}
+
+	/// CTRL-170 (ABI 103): arm (Some) or disarm (None) the teacher-free trainers' bank perturbation.
+	/// Refused off its substrate: an MLP head, a stochastic decode mode (QSR / PLN draw their own
+	/// coin), or together with the arm-R exploration decode (one noise source per trainer).
+	pub(crate) fn set_bank_perturb(&mut self, x: Option<crate::bank_perturb::BankPerturb>) -> Result<(), String>
+	{
+		if let Some(p) = x.as_ref()
+		{
+			if self.mlp.is_some()
+			{
+				return Err("bank perturbation: an MLP head has no output banks".into());
+			}
+			if CellMode::of(self.memory_mode).is_stochastic()
+			{
+				return Err("bank perturbation: a stochastic decode mode (QSR / PLN) is refused".into());
+			}
+			if self.explore.is_some()
+			{
+				return Err("bank perturbation: refused with the arm-R exploration decode armed".into());
+			}
+			p.validate(self.num_motors)?;
+		}
+		self.bank_perturb = x;
+		Ok(())
+	}
+
+	/// CTRL-170 route 1: write ONE label through the DAgger output writer (output_visit_write.rs: the
+	/// open vote round's tally, else the mode's nudge): every output neuron of a bank with
+	/// `banks[m]` toward the target bit of `d_target[m]` (a RAW decode) at its address `addrs[n]`
+	/// (the addresses the branch state's decision read). Returns the cells changed.
+	pub(crate) fn write_output_label(&mut self, addrs: &[u64], d_target: &[f32], banks: &[bool]) -> usize
+	{
+		let levels = self.levels_per_motor;
+		let mut vote = self.vote_tally.take();
+		let mut writes = 0usize;
+		for (m, _) in banks.iter().enumerate().filter(|(_, &on)| on)
+		{
+			for l in 0..levels
+			{
+				let n = m * levels + l;
+				let target = self.otb(d_target[m], l);
+				writes += crate::output_visit_write::output_visit_write(&self.output_memory, self.memory_mode, vote.as_mut(), n, addrs[n], target, false).is_some() as usize;
+			}
+		}
+		self.vote_tally = vote;
+		writes
+	}
+
+	/// CTRL-170: the armed bank perturbation (None off the CTRL-170 trainers' clones).
+	pub(crate) fn bank_perturb_ref(&self) -> Option<&crate::bank_perturb::BankPerturb>
+	{
+		self.bank_perturb.as_ref()
+	}
+
+	/// CTRL-170: bank `m`'s GREEDY raw decode from the LAST decision's output cells (no perturbation,
+	/// no exploration coin) — the decode the perturbation was added to.
+	pub(crate) fn greedy_bank_decode(&self, m: usize) -> f32
+	{
+		let start = m * self.levels_per_motor;
+		decode_motor_cells(&self.last_output_cells[start..start + self.levels_per_motor], self.memory_mode, self.output_decode)
+	}
+
+	/// CTRL-170: the training target bit of output level `level_idx` for a desired raw decode
+	/// `d_target` — THE target every trainer writes toward (otb: target-levels map + topology).
+	pub(crate) fn output_target_bit_for(&self, d_target: f32, level_idx: usize) -> bool
+	{
+		self.otb(d_target, level_idx)
 	}
 
 	/// CTRL-147: the cells and coin index of the LAST decision's exploration decode — what the
@@ -3438,6 +3525,12 @@ impl WnnController
 
 	/// Action-repeat N (arm R; uniform across a population). The GPU score /
 	/// train / record hosts read it so the kernels mirror step()'s decision mask.
+	/// CTRL-170: the decode coin index the NEXT decision will read (= the physical step index).
+	pub(crate) fn decode_step_now(&self) -> u32
+	{
+		self.decode_step
+	}
+
 	pub(crate) fn action_repeat_n(&self) -> usize
 	{
 		self.action_repeat
@@ -3760,6 +3853,7 @@ impl WnnController
 			mlp_in: Vec::new(),
 			mlp_action_override: None,
 			explore: None,
+			bank_perturb: None,
 			// L1 d̂ observer state. b is stored as f32 (the feature path is f32
 			// throughout); the division guard mirrors the teacher's — a zero b axis
 			// would make the estimate meaningless, so it is rejected at construction.
@@ -5000,6 +5094,10 @@ pub struct WnnController
 	// deterministic read — every scorer, every other trainer; only the trainer's own rollout clones
 	// set it (set_explore), so no score or Metal path can see it.
 	explore: Option<crate::reward_writes::ExploreDecode>,
+	// CTRL-170 (ABI 103): the teacher-free trainers' additive BANK perturbation (bank_perturb.rs: R3's
+	// antithetic ±δ coin per bank, route 1's held branch offset) on the raw decode. None ⇒ the decode
+	// as before, bit for bit; only the trainers' own rollout clones set it (set_bank_perturb).
+	bank_perturb: Option<crate::bank_perturb::BankPerturb>,
 }
 
 #[pymethods]
@@ -8091,11 +8189,17 @@ impl WnnController
 		}
 		else
 		{
-			decode_motor_cells(
+			let d = decode_motor_cells(
 				&self.last_output_cells[start..start + self.levels_per_motor],
 				self.memory_mode,
 				self.output_decode,
-			)
+			);
+			// CTRL-170: the trainers' bank perturbation (None on every other path: d unchanged).
+			match self.bank_perturb.as_ref()
+			{
+				Some(p) => (d + p.offset(m, self.decode_step)).clamp(0.0, 1.0),
+				None => d,
+			}
 		}
 	}
 

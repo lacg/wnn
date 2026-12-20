@@ -59,6 +59,13 @@ pub fn reward_write_iteration_accumulate<'py>(
 	let c: &WnnController = &controller;
 	let l: &mut EvidenceLedger = &mut ledger.ledger;
 	let (st, ev) = py.allow_threads(|| evidence_write_iteration_core(c, &cfg, &p, &e, l)).map_err(|e| pyo3::exceptions::PyValueError::new_err(e))?;
+	evidence_dict(py, &st, &ev)
+}
+
+/// The statistics dict of one evidence iteration (arms R2 and CTRL-170 R3): arm R's statistics plus
+/// the ledger's (ledger_cells, candidates, max_z) and, when computed, the split-half diagnostic.
+pub(crate) fn evidence_dict<'py>(py: Python<'py>, st: &RwStats, ev: &EvidenceStats) -> PyResult<Bound<'py, pyo3::types::PyDict>>
+{
 	let d = pyo3::types::PyDict::new(py);
 	d.set_item("mean_return", st.mean_return)?;
 	d.set_item("mean_decisions", st.mean_decisions)?;

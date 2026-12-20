@@ -41,6 +41,13 @@
 //!   commit            [`evidence_commit_plan`]: |S|/√Q ≥ z and n ≥ min_iters; D8 cap ranked by |z|
 //!   diagnostic        [`SplitHalfAgreement`]: select on one pair half, read the other
 //!   the iteration     [`evidence_write_iteration`]
+//!
+//! CTRL-170 arm R3 (docs/ctrl170_teacher_free_design.md Rank 2) keeps R2's credit, ledger, commit and
+//! diagnostic and replaces the noise source: one ANTITHETIC perturbation per output group per decision
+//! ([`PerturbEnv`]), credited through the visit's signed eligibility:
+//!
+//!   evidence          [`SignedEpisodeEvidence`] → [`IterationEvidence::from_signed`] (centred by the coin)
+//!   the iteration     [`perturb_write_iteration`] (shares R2's commit, `commit_iteration`)
 
 mod address_universe;
 mod cell_evidence;
@@ -66,6 +73,8 @@ mod memory_genome;
 mod memory_values;
 mod memory_variation;
 mod iteration_evidence;
+mod perturb_env;
+mod perturb_write_rule;
 mod reward_commit;
 mod reward_env;
 mod reward_tally;
@@ -73,6 +82,7 @@ mod reward_trace;
 mod reward_write_params;
 mod reward_write_rule;
 mod reward_write_stats;
+mod signed_episode_evidence;
 mod variation_key;
 mod split_half_agreement;
 mod twin_batch;
@@ -104,6 +114,8 @@ pub use memory_genome::MemoryGenome;
 pub use memory_values::{crossover_values, crossover_values_keyed, mutate_values, random_values};
 pub use memory_variation::{crossover_uniform, mutate_cell, mutate_visit_weighted, random_genome, variation_mode};
 pub use iteration_evidence::{CellIterEvidence, IterationEvidence};
+pub use perturb_env::PerturbEnv;
+pub use perturb_write_rule::{antithetic_sign, perturb_write_iteration};
 pub use reward_commit::{commit_plan, write_cap_cells};
 pub use reward_env::RewardEnv;
 pub use reward_tally::RewardTally;
@@ -111,6 +123,7 @@ pub use reward_trace::RewardTrace;
 pub use reward_write_params::RewardWriteParams;
 pub use reward_write_rule::reward_write_iteration;
 pub use reward_write_stats::RewardWriteStats;
+pub use signed_episode_evidence::SignedEpisodeEvidence;
 pub use variation_key::VariationKey;
 pub use split_half_agreement::SplitHalfAgreement;
 pub use twin_batch::TwinBatch;
@@ -124,3 +137,5 @@ mod tests;
 mod memory_ga_tests;
 #[cfg(test)]
 mod evidence_tests;
+#[cfg(test)]
+mod perturb_tests;

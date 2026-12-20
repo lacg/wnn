@@ -80,6 +80,13 @@ mod student_reward_env; // WNN-15 a1: the controller's ram_core::learn::RewardEn
 mod output_cell_store; // WNN-15 a1: the controller's output layer as a ram_core::learn::CellStore
 mod memory_ga_env; // WNN-15 a2: the controller's ram_core::learn::FitnessEnv (arm G: student-driven capture + CPU score twin)
 mod memory_ga_population; // WNN-15 a2 (ABI 92): arm G's population (ram_core::learn::MemoryGa) as a Python object
+mod bank_reward_env; // CTRL-170 R3 (ABI 103): the controller's ram_core::learn::PerturbEnv (one bank-perturbed StudentFlight per episode)
+mod reward_bank; // CTRL-170 R3 (ABI 103): perturbation reward writes (ram_core::learn::perturb_write_iteration adapter)
+mod output_visit_write; // CTRL-170 (ABI 103): ONE DAgger output-cell visit (vote tally or nudge), shared by the DAgger walk and route 1
+mod rpi_params; // CTRL-170 route 1 (ABI 103): rollout policy improvement parameters
+mod self_rollout_label; // CTRL-170 route 1 (ABI 103): one branch point's label (the student improved by its own rollouts)
+mod rollout_improvement; // CTRL-170 route 1 (ABI 103): rollout policy improvement rounds (branch, compare, write via DAgger)
+mod bank_perturb; // CTRL-170 (ABI 103): the teacher-free trainers' additive bank perturbation (R3 antithetic coin, route-1 branch hold)
 mod reward_evidence; // CTRL-147 R2 (ABI 93): evidence-accumulating reward writes (ram_core::learn::evidence_write_iteration adapter)
 mod reward_evidence_ledger; // CTRL-147 R2 (ABI 93): the Python handle on one run's EvidenceLedger
 mod teacher_guard; // CTRL-147 (ABI 91): --teacher none — every teacher builder panics on TEACHER_NONE (never a silent PID)
@@ -267,7 +274,11 @@ mod wnn15_g_v1_pins; // WNN-15 a2: GA-Memory v1 operator pins across the move in
 #[cfg(test)]
 mod ctrl147_r2_tests; // CTRL-147 R2 (ABI 93): evidence writes on the student — thread invariance (both modes), ledger persistence
 #[cfg(test)]
-mod ctrl170_flag_off_pins; // CTRL-170 (ABI 103): flag-off identity pins (DAgger QUAD + BINARY vote, R2, greedy flight) taken on the ABI-102 tree
+mod ctrl170_flag_off_pins;
+#[cfg(test)]
+mod ctrl170_r3_tests;
+#[cfg(test)]
+mod ctrl170_rpi_tests; // CTRL-170 route 1 (ABI 103): snapshot = greedy suffix, round thread invariance (QUAD nudge / BINARY vote), guard = 0, refusals // CTRL-170 R3 (ABI 103): bank-perturbed evidence writes — thread invariance (both modes), coherent antithetic eligibility, guard = 0 // CTRL-170 (ABI 103): flag-off identity pins (DAgger QUAD + BINARY vote, R2, greedy flight) taken on the ABI-102 tree
 #[cfg(test)]
 mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
 #[cfg(all(test, target_os = "macos"))]
@@ -1134,7 +1145,20 @@ mod metal_controller;
 /// ABI 102 (17/12/2026, CTRL-160; default = ABI 101 bit-identical): Metal MAX_RING_FLOATS / GPU_MAX_RING_FLOATS
 ///   168 -> 192 (= 48 features x window 4; TWTMMP's 43 x 4 = 172 was refused at launch) and the two capacities
 ///   exported as METAL_MAX_FEATURES / METAL_MAX_RING_FLOATS (the experiment dry run checks an arm against them).
-pub const ABI_VERSION: u32 = 102;
+/// ABI 103 (20/12/2026, CTRL-170 teacher-free learning; default = ABI 102 bit-identical, pinned by
+///   ctrl170_flag_off_pins.rs on the ABI-102 tree): all additive, every flag default-off.
+///   * R3 (perturbation writes): reward_write_iteration_bank(controller, cfg, ledger, ..., bank_delta = 0.0625, ...)
+///     — R2's ledger / z commit / cap / split-half with an antithetic +-bank_delta coin per output BANK per decision
+///     (greedy cells; counter-RNG layer 14 DIST_CH_BANK_NOISE) and the antagonist-target signed eligibility;
+///     output_bank_asymmetry(controller) — per-bank E − I asymmetry of the written cells (the R3 observable).
+///   * Route 1 (rollout policy improvement): rollout_improvement_round(controller, cfg, round, seed, ...) — from
+///     student-visited states the flight is branched (AttitudeSim + flight snapshot, common random numbers), one bank
+///     held at u_b + delta*k (k in -1, 0, +1) for W decisions, greedy to horizon H; the best branch's label is written
+///     at the branch state's addresses through the DAgger output writer (QUAD nudge / BINARY-TERNARY-PLN vote round).
+///   * AttitudeSim derives Clone; WnnController carries an inert bank_perturb (None outside the two trainers).
+///   * ram_core::learn: PerturbEnv, SignedEpisodeEvidence, IterationEvidence::from_signed (one sample per twin
+///     PAIR), perturb_write_iteration, TwinBatch::fly_with; VisitBatch.elig (empty for R / R2).
+pub const ABI_VERSION: u32 = 103;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2213,6 +2237,9 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	// CTRL-147 R2 (ABI 93): evidence-accumulating reward writes (reward_evidence.rs).
 	m.add_function(wrap_pyfunction!(reward_evidence::reward_write_iteration_accumulate, m)?)?;
 	m.add_class::<reward_evidence_ledger::RewardEvidenceLedger>()?;
+	m.add_function(wrap_pyfunction!(reward_bank::reward_write_iteration_bank, m)?)?;
+	m.add_function(wrap_pyfunction!(reward_bank::output_bank_asymmetry, m)?)?;
+	m.add_function(wrap_pyfunction!(rollout_improvement::rollout_improvement_round, m)?)?;
 	m.add_class::<genome_cells::GenomeCells>()?;
 	m.add_class::<memory_ga_population::MemoryGaPopulation>()?; // WNN-15 a2 (ABI 92): arm G (GA-Memory v2)
 	m.add_class::<controller::AttitudePidRs>()?;
