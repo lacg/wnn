@@ -8,6 +8,20 @@ description: THE standard controller table — the "all-in" experiment at 10 s (
 ONE script renders every per-seed controller table: `scripts/ctrl_seed_table.py`. Run it and paste its output
 VERBATIM in a fenced block — never retype numbers, never compute a cell by hand.
 
+## THE TICK / SCORED-SEED READ (use this first; Luiz 20/12: "stop creating new tables every time I clear the context")
+```bash
+scripts/tick_tables.sh                       # hourly: prints the tables only when they changed
+scripts/ctrl_tick_table.sh --pos-sensor mocap  # the same controller table on demand
+```
+= all-in SUMMARY (OURS | LITERATURE | size) + **PER SEED block** (arms of the flying experiment, s1..s5, μ/Σ)
++ the figure-8 track read (LITERATURE + OURS blocks). Paste VERBATIM, top to bottom. This IS "the old table".
+- When a new arm starts flying: add it to CURRENT_ARMS **and** to the `--focus` list in scripts/ctrl_tick_table.sh
+  (the PER SEED block shows only the --focus arms; a missing arm = Luiz sees only the summary).
+- Closed arms leave both lists (and the awk drop line). Never strip the PER SEED block again (it was stripped 04/12,
+  restored 20/12).
+- Every scored seed: this table (tick_tables.sh prints it because it changed) + the per-seed track file
+  (`ctrl_seed_table.py --experiment track --pos-sensor mocap --track-seeds`, sent with SendUserFile, never pasted).
+
 ## DEFAULT = the all-in standard table at 10 s (Luiz 28/11 evening: ONE experiment, ONE table; 10 s since ~22:00 EST)
 ```bash
 python3 scripts/ctrl_seed_table.py --experiment all-in              # = --horizon 10, THE standard
