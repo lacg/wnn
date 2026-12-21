@@ -15,6 +15,7 @@ import subprocess
 from wnn.control_bench.crossflow import roster as R
 from wnn.control_bench.dashboard.crossflow_pilot import PYTEST, STEPS, CrossflowPilot
 from wnn.control_bench.dashboard.flow_payload import flow_status
+from wnn.control_bench.dashboard.progress import part, short_label
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
@@ -26,6 +27,7 @@ STORY = "CTRL-172"
 SPEC = "experiments/controller/ctrl172_crossflow.yaml"
 SCRIPT = "scripts/ctrl172_pilot.sh"
 READOUT = "readout_pilot.yaml"
+STEP_LABEL = {"arm-B": "PID / LQI check", "determinism": "repeat check", "unseal": "open the results"}   # plain names for the progress bars
 SHOW = {"pending": "queued", "running": "running", "completed": "done", "failed": "FAIL", "cancelled": "stopped"}
 STEP_WHAT = {
 	"gates": "G-H1a: the production scorer reproduces the standard caches bit for bit, per controller x task",
@@ -48,11 +50,6 @@ def pilot_alive() -> bool:
 	return subprocess.run(["pgrep", "-f", "[c]trl172_pilot.sh"], capture_output=True).returncode == 0
 
 
-def short_label(controller: str) -> str:
-	"""The standard tables' row label without its bracketed remark ('TWTMMG (base)' -> 'TWTMMG')."""
-	return R.label(R.arm_seed(controller)[0]).split(" (")[0]
-
-
 def row(kind: str, name: str, tag: str, arm: str, seed: int, status: str, message: str, pilot: CrossflowPilot) -> dict:
 	"""kind = 'step' | 'gate' (a pre-check, not a flight) | 'matrix': the dashboard words the state from it."""
 	return {"name": name, "experiment_type": "controller_run", "status": status, "started_at": None, "ended_at": None,
@@ -62,7 +59,7 @@ def row(kind: str, name: str, tag: str, arm: str, seed: int, status: str, messag
 
 def cell_row(step: str, controller: str, task: str, status: str, message: str, pilot: CrossflowPilot) -> dict:
 	"""One controller x task row; its tag '<controller> <task>' is what the pilot's log lines name."""
-	arm, seed = "%s %s %s" % (step, short_label(controller), task), R.arm_seed(controller)[1] or 1
+	arm, seed = "%s %s %s" % (step, short_label(R.arm_seed(controller)[0]), task), R.arm_seed(controller)[1] or 1
 	return row(step, "%s s%d" % (arm, seed), "%s %s" % (controller, task), arm, seed, status, message, pilot)
 
 
@@ -75,6 +72,18 @@ def step_message(step: str, pilot: CrossflowPilot) -> str:
 		return "%d of %d cells flown, %d of %d units (sealed until the unseal step)" % (
 			sum(s == "completed" for s, _, _ in p), len(p), sum(d for _, d, _ in p), sum(u for _, _, u in p))
 	return STEP_WHAT[step]
+
+
+def step_part(step: str, status: str, pilot: CrossflowPilot) -> dict:
+	"""The step as a progress part: gates in checks, the matrix in units flown, the others as one step."""
+	if step == "gates":
+		got = list(pilot.gate_states().values())
+		p = part("pre-checks", "checks", got.count("completed"), got.count("running"), got.count("failed"), len(got), pilot.started)
+		return {**p, "longest_first": pilot.jobs > 1}   # the pool takes the costliest cells first: a pace estimate is an upper bound
+	if step == "matrix":
+		p = list(pilot.matrix_progress().values())
+		return part("flights", "units", sum(d for _, d, _ in p), 0, 0, sum(u for _, _, u in p), pilot.matrix_started())
+	return part(STEP_LABEL[step], "step", int(status == "completed"), int(status == "running"), int(status == "failed"), 1)
 
 
 def step_rows(pilot: CrossflowPilot) -> list:
@@ -125,14 +134,16 @@ def matrix_row(k: str, t: str, cells: list, pilot: CrossflowPilot) -> dict:
 	status = "completed" if len(flown) == len(cells) else now[0][1] if now else begun if flown else "pending"
 	msg = "%d of %d cells flown, %d of %d units%s (sealed)" % (len(flown), len(cells), sum(c[2] for c in cells),
 		sum(c[3] for c in cells), "; now %s" % now[0][0] if now and pilot.alive else "")
-	return cell_row("matrix", k, t, status, msg, pilot)
+	r = cell_row("matrix", k, t, status, msg, pilot)
+	r["extra_metrics"] = {"units_done": sum(c[2] for c in cells), "units": sum(c[3] for c in cells)}
+	return r
 
 
 def gate_table(pilot: CrossflowPilot) -> Report:
 	"""Controllers on rows, tasks on columns: PASS / FAIL / running / queued."""
 	states, tasks = pilot.gate_states(), list(pilot.spec["tasks"])
 	ks = list(dict.fromkeys(k for k, _ in ordered(pilot, states)))
-	rows = tuple((short_label(k), str(R.arm_seed(k)[1] or "–"), *(gate_word(states[(k, t)]) for t in tasks)) for k in ks)
+	rows = tuple((short_label(R.arm_seed(k)[0]), str(R.arm_seed(k)[1] or "–"), *(gate_word(states[(k, t)]) for t in tasks)) for k in ks)
 	rep = Report("scoring")
 	rep.table(TableBlock(style="plain", header=("controller", "seed", *tasks), rows=rows, title="G-H1a gates — " + step_message("gates", pilot)))
 	return rep
@@ -172,11 +183,16 @@ def result_reports(pilot: CrossflowPilot) -> list:
 	return [{"kind": "allin", "json": ry.load(str(path))["report"]}]
 
 
+def sealed_note(pilot: CrossflowPilot) -> str:
+	return "" if pilot.unsealed() else "No results yet: they stay sealed until every flight is done. One unit = 100 episodes on one drone."
+
+
 def params(pilot: CrossflowPilot) -> dict:
 	"""The header lists the 5 steps as arms; the grid adds the gate / matrix arms from the rows."""
 	seeds = sorted({R.arm_seed(k)[1] or 1 for k in pilot.spec["controllers"]})
 	arms = [{"id": "step %d: %s" % (i, s), "registry_arm": "step %d: %s" % (i, s), "what": STEP_WHAT[s]} for i, s in enumerate(STEPS, start=1)]
-	return {"import_key": TAG, "log_tag": TAG, "story": STORY, "prereg": "docs/ctrl172_prereg.md", "parent_arm": "", "abi": pilot.abi,
+	states = pilot.step_states()
+	return {"progress": [step_part(s, states[s], pilot) for s in STEPS], "results": [], "note": sealed_note(pilot), "import_key": TAG, "log_tag": TAG, "story": STORY, "prereg": "docs/ctrl172_prereg.md", "parent_arm": "", "abi": pilot.abi,
 		"seeds": seeds, "end_note": "", "arms": arms, "spec_path": SPEC, "flown_commit": pilot.commit, "log_status": pilot.log_status()}
 
 
@@ -190,7 +206,7 @@ def flow_message(pilot: CrossflowPilot) -> str:
 
 def build_pilot_payload(pilot: CrossflowPilot) -> dict:
 	p = params(pilot)
-	return {"name": "%s %s" % (STORY, TAG), "description": "CTRL-172 cross-simulator (Crazyflow) pilot: progress from pilot.log and the gate markers",
+	return {"name": "%s %s" % (STORY, TAG), "description": "Crazyflow pilot: our trained controllers flown in another simulator (a rehearsal; the paper's numbers come later, on fresh seeds)",
 		"config": {"template": "controller-import", "params": p}, "status": flow_status(p["log_status"]),
 		"created_at": pilot.started or pilot.last_event(), "started_at": pilot.started, "completed_at": pilot.finished or pilot.last_event(),
 		"status_message": flow_message(pilot), "experiments": step_rows(pilot) + gate_rows(pilot) + matrix_rows(pilot),

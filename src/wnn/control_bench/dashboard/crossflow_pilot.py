@@ -108,6 +108,10 @@ class CrossflowPilot:
 		return [(c, k, t, min(int(cells[c].get("units", len(S.UNITS))), len(S.UNITS)))
 			for k in self.spec["controllers"] for t in self.spec["tasks"] for c in order if S.flies(self.spec, c, k)]
 
+	def matrix_started(self):
+		"""When the matrix began: the determinism marker (the step before it), once a cell has started; else None."""
+		return self.determinism[1] if self.determinism and self.fly_lines else None
+
 	def matrix_progress(self) -> dict:
 		"""{(cell, controller, task): (status, units known done, units)}."""
 		if self.unseal_logged:   # score.unseal refuses unless every record of the matrix is present

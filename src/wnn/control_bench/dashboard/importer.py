@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 
 from wnn.control_bench.dashboard import crossflow_payload
 from wnn.control_bench.dashboard.catalog import build_catalog
-from wnn.control_bench.dashboard.flow_payload import build_payload, load_specs, run_status
+from wnn.control_bench.dashboard.flow_payload import build_payload, load_specs, run_status, story_of
 from wnn.control_bench.dashboard.out_tail import TS_FMT
 from wnn.control_bench.dashboard.run_history import TagHistory, parse_history
 from wnn.control_bench.dashboard.sink import DEFAULT_URL, DashboardSink
@@ -58,7 +58,10 @@ def runs_log_payloads(tags: set, tables: bool, paths: BenchPaths) -> list:
 	order = list(history)
 	specs = load_specs(paths)
 	gens_from = order.index(FIRST_GENS_TAG) if FIRST_GENS_TAG in order else len(order)
-	return [build_payload(history[t], specs.get(t), i >= gens_from, tables, paths)
+	seeds = {}
+	for t, h in history.items():
+		seeds.setdefault(story_of(h, specs.get(t)), set()).update(r.seed for r in h.runs)
+	return [build_payload(history[t], specs.get(t), i >= gens_from, tables, paths, seeds[story_of(history[t], specs.get(t))])
 		for i, t in enumerate(order) if not tags or t in tags]
 
 
