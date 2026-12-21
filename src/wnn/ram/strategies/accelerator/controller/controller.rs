@@ -7268,6 +7268,38 @@ impl WnnController
 		self.set_mlp_head_core(h).map_err(verr)
 	}
 
+	/// CTRL-168 (ABI 108): install a Differentiable Weightless Controller head — the DWC network
+	/// inside the MLP head slot (mlp_head.rs MlpHead::new_dwc), so every MLP path (observation,
+	/// action override, dagger_train_mlp, the CPU scorers, the PPO env) flies it unchanged. `parts`
+	/// = the wire tuple (dwc_pyapi.rs; Python DwcPayload.rust_tuple()). CPU only (gpu_fits refuses).
+	#[pyo3(signature = (parts, obs = "feat"))]
+	pub fn set_dwc_head(&mut self, parts: &Bound<'_, PyAny>, obs: &str) -> PyResult<()>
+	{
+		let verr = pyo3::exceptions::PyValueError::new_err;
+		let obs = crate::mlp_obs::MlpObsSpec::parse(obs).map_err(verr)?;
+		let net = crate::dwc_pyapi::head_from_tuple(parts, self.num_motors).map_err(verr)?;
+		self.set_mlp_head_core(crate::mlp_head::MlpHead::new_dwc(obs, net)).map_err(verr)
+	}
+
+	/// CTRL-168: the installed DWC head as its wire tuple, or None (no head / a dense MLP head).
+	pub fn dwc_head_export<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>>
+	{
+		match self.mlp.as_ref().and_then(|h| h.dwc())
+		{
+			Some(d) => crate::dwc_pyapi::to_tuple(py, d).map(Some),
+			None => Ok(None),
+		}
+	}
+
+	/// CTRL-168: (in_dim, threshold compares, LUT reads, popcounts) per decision of the DWC head, or None.
+	pub fn dwc_head_info(&self) -> Option<(usize, usize, usize, usize)>
+	{
+		self.mlp.as_ref().and_then(|h| h.dwc()).map(|d| {
+			let (c, l, p) = d.cost();
+			(d.in_dim(), c, l, p)
+		})
+	}
+
 	/// CTRL-110: the width of observation spec `obs` on THIS controller (its features / banks).
 	pub fn mlp_obs_dim(&self, obs: &str) -> PyResult<usize>
 	{
@@ -7330,6 +7362,7 @@ impl WnnController
 
 	/// CTRL-84: the installed head as (hidden, activation, shift, scale, params) — the three
 	/// arrays as float32 numpy arrays (the dagger_train_mlp callback's return form) — or None.
+	/// CTRL-168: None for a DWC head too (dwc_head_export).
 	/// The trainer reads back the head the best-checkpoint rule kept.
 	#[allow(clippy::type_complexity)]
 	pub fn mlp_head_export<'py>(
@@ -7338,7 +7371,8 @@ impl WnnController
 	) -> Option<(Vec<usize>, String, Bound<'py, numpy::PyArray1<f32>>, Bound<'py, numpy::PyArray1<f32>>, Bound<'py, numpy::PyArray1<f32>>)>
 	{
 		use numpy::IntoPyArray;
-		self.mlp.as_ref().map(|h| {
+		// CTRL-168: a DWC head has no dense arrays — dwc_head_export reads it back.
+		self.mlp.as_ref().filter(|h| h.dwc().is_none()).map(|h| {
 			(h.hidden().to_vec(), h.kind(), h.shift().to_vec().into_pyarray(py), h.scale().to_vec().into_pyarray(py), h.params().to_vec().into_pyarray(py))
 		})
 	}

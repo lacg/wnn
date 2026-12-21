@@ -138,8 +138,7 @@ def score(controller, cell, seconds, variant=RivalVariant()):
 	if not variant.is_published() and (M.is_mlp(controller) or ids.is_wnn(controller)):
 		sys.exit(f"long_score --alt-integral / --rival-*: rivals only ({controller} flies its run's own flags)")
 	if M.is_mlp(controller):
-		from wnn.control.mlp_payload import MlpPayload
-		return score_wnn(M.base_id(controller), cell, seconds, mlp=MlpPayload.load(M.payload_path(controller)))
+		return score_wnn(M.base_id(controller), cell, seconds, mlp=M.load_head(controller))
 	if ids.is_wnn(controller):
 		return score_wnn(controller, cell, seconds)
 	return score_rival(controller, cell, seconds, variant)

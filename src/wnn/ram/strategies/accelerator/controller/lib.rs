@@ -252,11 +252,17 @@ mod mahony_f32; // ABI 61: the WNN's Mahony filter + heading in f32, bit-identic
 mod att_err_ref; // CTRL-17 G5 (ABI 32): attitude error vs the position loop tilt reference
 mod plant_opts; // ABI 32: specific-force IMU + rotor drag as ONE value every sim host applies
 mod mlp_head; // CTRL-84 (ABI 71): the MLP baseline head (dense net in place of the output-layer lookup)
+mod dwc_head; // CTRL-168 (ABI 108): the DWC rival's deployed circuit (thermometer, LUT layers, popcount table) in the MLP head slot
+mod dwc_pyapi; // CTRL-168 (ABI 108): the DWC head's Python wire tuple (set_dwc_head / dwc_head_export / the DAgger fit callback)
 mod mlp_dagger; // CTRL-84 (ABI 71): DAgger with the MLP student (the WNN loop, fit callback in place of the write)
 #[cfg(test)]
 mod ctrl97_mlp_width_tests; // CTRL-97 (ABI 74): CPU MLP widths to 4096, 2x1148 forward, GPU refusal above 1024
 #[cfg(test)]
 mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollout parity, determinism, DAgger smoke, cost bench
+#[cfg(test)]
+mod ctrl168_dwc_tests; // CTRL-168 (ABI 108): DWC head flag-off pins, step/scorer/DAgger path
+#[cfg(all(test, target_os = "macos"))]
+mod ctrl168_dwc_metal_tests; // CTRL-168 (ABI 109): the DWC Metal twin — forward bit parity, rollout sweeps, population, refusals
 #[cfg(test)]
 mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
 #[cfg(test)]
@@ -1185,7 +1191,24 @@ mod metal_controller;
 ///   deleted (ABI 106). mutate_values / crossover_values_keyed stay in ram_core::learn (genome_cells.rs uses
 ///   them); random_values and crossover_values had no other Rust caller and are deleted with their tests (the WNN-15 v1 pin re-anchored, see
 ///   wnn15_g_v1_pins.rs). Behaviour of every remaining export is unchanged (ABI 106 bit-identical).
-pub const ABI_VERSION: u32 = 107;
+/// ABI 108 (20/12/2026, CTRL-168, Luiz 20/12 D0): the Differentiable Weightless Controller rival (Kresse & Lampert,
+///   ICML 2026) as a head: dwc_head.rs (thermometer -> LUT layers -> popcount -> action table, pure lookup) carried
+///   in the MLP head slot (MlpHead::new_dwc), so the observation, the action override, dagger_train_mlp, the CPU
+///   scorers and the PPO env fly it with no parallel stack. NEW: WnnController.set_dwc_head(parts, obs="feat"),
+///   dwc_head_export(), dwc_head_info(); dagger_train_mlp's fit callback may return the DWC wire tuple
+///   ("dwc", ...; dwc_pyapi.rs). mlp_head_export() returns None for a DWC head. CPU only: MlpHead::gpu_fits refuses
+///   a DWC head (no Metal twin yet; the head is tabulated so a twin would be exact by construction — open item).
+///   Flag-off: with no DWC head installed every path is the ABI-107 code (the dense head carries dwc = None).
+/// ABI 109 (21/12/2026, CTRL-168, Luiz 21/12 07:10 "a gap, fix it now"): the DWC head's METAL TWIN.
+///   controller_rollout.metal dwc_forward (thermometer in a strict-FP scope, LUT layers on packed bits,
+///   popcount, action-table read) under FC_DWC(17), set together with FC_MLP for a DWC population; the blob
+///   (DwcHead::gpu_blob, sd = sqrt(var + eps) computed on the host) rides in the MLP slot of buffer 10. A DWC
+///   population now scores on the GPU (MlpHead::gpu_fits refuses only a non-feature observation or a circuit
+///   wider than the kernel: 48 inputs, 12288 thermometer bits, 4096 LUTs per layer). No Python surface change,
+///   no RolloutParams word; every non-DWC pipeline key is the ABI-108 specialization (flag-off identical).
+///   Parity: ctrl168_dwc_metal_tests.rs (forward bit-identical incl. one-ulp threshold straddles, NaN / inf;
+///   rollout cpu_fallback_matches_gpu sweeps on stage 2 and joint-OOD).
+pub const ABI_VERSION: u32 = 109;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

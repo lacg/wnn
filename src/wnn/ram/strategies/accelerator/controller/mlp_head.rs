@@ -236,6 +236,10 @@ pub(crate) struct MlpHead
 	shift: Vec<f32>,
 	scale: Vec<f32>,
 	params: Vec<f32>,
+	/// CTRL-168 (ABI 108): Some = the head's network is a Differentiable Weightless Controller
+	/// (dwc_head.rs) instead of the dense net; the dense fields are then empty (hidden [], params
+	/// []). None for every MLP head = the pre-ABI-108 struct, forward and checks unchanged.
+	dwc: Option<crate::dwc_head::DwcHead>,
 }
 
 /// Number of f32 parameters (weights + biases) of a dense net with these widths.
@@ -333,7 +337,31 @@ impl MlpHead
 		{
 			return Err("mlp head: non-finite shift/scale/params".into());
 		}
-		Ok(Self { in_dim, hidden, out_dim, act, ln, obs, shift, scale, params })
+		Ok(Self { in_dim, hidden, out_dim, act, ln, obs, shift, scale, params, dwc: None })
+	}
+
+	/// CTRL-168 (ABI 108): a head whose network is the DWC `net` (dwc_head.rs), reading observation
+	/// `obs` (its width must be net.in_dim(); set_mlp_head_core checks it against the controller).
+	pub(crate) fn new_dwc(obs: crate::mlp_obs::MlpObsSpec, net: crate::dwc_head::DwcHead) -> Self
+	{
+		Self {
+			in_dim: net.in_dim(),
+			hidden: Vec::new(),
+			out_dim: net.out_dim(),
+			act: MlpAct::Relu,
+			ln: false,
+			obs,
+			shift: Vec::new(),
+			scale: Vec::new(),
+			params: Vec::new(),
+			dwc: Some(net),
+		}
+	}
+
+	/// CTRL-168: the DWC network (None for a dense MLP head).
+	pub(crate) fn dwc(&self) -> Option<&crate::dwc_head::DwcHead>
+	{
+		self.dwc.as_ref()
 	}
 
 	pub(crate) fn obs(&self) -> &crate::mlp_obs::MlpObsSpec
@@ -344,6 +372,10 @@ impl MlpHead
 	/// "relu" | "elu" (+ "+ln") — parse_kind's inverse.
 	pub(crate) fn kind(&self) -> String
 	{
+		if self.dwc.is_some()
+		{
+			return "dwc".to_string();
+		}
 		kind_name(self.act, self.ln)
 	}
 
@@ -380,6 +412,10 @@ impl MlpHead
 	/// `out.len() == out_dim` (caller-checked by WnnController::set_mlp_head_core).
 	pub(crate) fn forward(&self, x: &[f32], out: &mut [f32])
 	{
+		if let Some(d) = self.dwc.as_ref()
+		{
+			return d.forward(x, out);
+		}
 		let mut cur: Vec<f32> = (0..self.in_dim).map(|i| (x[i] - self.shift[i]) * self.scale[i]).collect();
 		let dims = layer_dims(self.in_dim, &self.hidden, self.out_dim);
 		let last = dims.len() - 1;
@@ -412,9 +448,13 @@ impl MlpHead
 		out[..self.out_dim].copy_from_slice(&cur);
 	}
 
-	/// The kernel blob: `[shift | scale | params]`.
+	/// The kernel blob: `[shift | scale | params]` (CTRL-168: a DWC head's is DwcHead::gpu_blob).
 	pub(crate) fn gpu_blob(&self) -> Vec<f32>
 	{
+		if let Some(d) = self.dwc.as_ref()
+		{
+			return d.gpu_blob();
+		}
 		let mut v = Vec::with_capacity(2 * self.in_dim + self.params.len());
 		v.extend_from_slice(&self.shift);
 		v.extend_from_slice(&self.scale);
@@ -430,6 +470,10 @@ impl MlpHead
 		// CTRL-110: the kernel implements the ABI-83 head only (ReLU, <= 2 hidden layers, no
 		// LayerNorm, the feature vector as input). Refused, never approximated — the CPU scorer
 		// flies every other head (WNN_CONTROLLER_GPU_EVAL=0).
+		if let Some(d) = self.dwc.as_ref()
+		{
+			return self.dwc_gpu_fits(d);
+		}
 		if self.act != MlpAct::Relu || self.ln || self.hidden.len() > MLP_MAX_HIDDEN_LAYERS || !self.obs.is_features_only()
 		{
 			return Err(format!(
@@ -452,6 +496,30 @@ impl MlpHead
 		Ok(())
 	}
 
+	/// CTRL-168 (ABI 109): the DWC twin (controller_rollout.metal dwc_forward) reads the feature vector.
+	fn dwc_gpu_fits(&self, d: &crate::dwc_head::DwcHead) -> Result<(), String>
+	{
+		if !self.obs.is_features_only()
+		{
+			return Err(format!(
+				"mlp head: a DWC head on obs {:?} has no Metal twin (the kernel reads the feature vector); \
+				 score this head on the CPU (WNN_CONTROLLER_GPU_EVAL=0)",
+				self.obs.spelling()
+			));
+		}
+		d.gpu_fits().map_err(|e| format!("mlp head: {e}; score this head on the CPU (WNN_CONTROLLER_GPU_EVAL=0)"))
+	}
+
+	/// CTRL-168: both heads are DWCs of one circuit shape on one observation (one GPU specialization).
+	pub(crate) fn same_dwc_shape(&self, o: &MlpHead) -> bool
+	{
+		match (self.dwc.as_ref(), o.dwc.as_ref())
+		{
+			(Some(a), Some(b)) => self.obs == o.obs && a.same_shape(b),
+			_ => false,
+		}
+	}
+
 	/// Same widths/activation (the GPU population must be uniform in shape).
 	pub(crate) fn same_shape(&self, o: &MlpHead) -> bool
 	{
@@ -461,11 +529,17 @@ impl MlpHead
 			&& self.act == o.act
 			&& self.ln == o.ln
 			&& self.obs == o.obs
+			&& self.dwc.is_none()
+			&& o.dwc.is_none()
 	}
 
 	/// Per-decision arithmetic: (multiply-accumulates, activations, f32 parameters read).
 	pub(crate) fn cost(&self) -> (usize, usize, usize)
 	{
+		if self.dwc.is_some()
+		{
+			return (0, 0, 0); // no multiply-accumulates: DwcHead::cost counts compares / LUT reads / popcounts
+		}
 		let dims = layer_dims(self.in_dim, &self.hidden, self.out_dim);
 		let macs = dims.iter().map(|&(i, o)| i * o).sum::<usize>() + self.in_dim; // + the standardisation multiply
 		let acts = self.hidden.iter().sum::<usize>();
