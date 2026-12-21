@@ -15,10 +15,11 @@ then SCORE-RUN-END <arm>:<seed>) are the scoring of the run tag's latest attempt
 import re
 from dataclasses import dataclass, field
 
+from wnn.control_bench.dashboard.teacher_free_end import teacher_free_metrics
 from wnn.control_bench.tables.constants import RECALC_END_RE
 
 LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (.*)$")
-START = re.compile(r"^START (\S+) \[(\S+) (.*)\] \((?:[^)]*?, )?ABI (\d+), seed (\d+)")
+START = re.compile(r"^START (\S+) \[(\S+) (.*)\] \((?:[^)]*?, )?ABI (\d+)(?:, seed (\d+))?")   # teacher-free: no seed
 END = re.compile(r"^END (\S+) rc=(-?\d+)")
 RECALC = re.compile(r"^(\S+) RECALC-(START|END) (\S+) (?:\[(.*)\]|rc=(-?\d+))")
 VOID = re.compile(r"^(\S+) VOID (\S+) s(\d+)(?:-s?(\d+))? (.*)$")
@@ -61,8 +62,10 @@ class RunAttempt:
 
 	@property
 	def arm(self) -> str:
-		"""The registry arm: the tag segment after '_gt_' (else after the ABI token) before '_full_s<N>'."""
+		"""The registry arm: the tag segment after '_gt_' (else after the ABI token) before '_full_s<N>'; a teacher-free
+		tag ('<registry arm>_s<N>', experiment.teacher_free_driver) drops its '_s<N>'."""
 		m = re.search(r"_gt_(.+)_full_s\d+$", self.tag) or re.search(r"_a\d+_(.+)_full_s\d+$", self.tag)
+		m = m or re.search(r"^(?!C-S2-)(.+)_s\d+$", self.tag)
 		return m.group(1) if m else self.tag
 
 
@@ -94,8 +97,9 @@ class TagHistory:
 
 
 def end_metrics(text: str) -> dict:
-	"""The END line's fields as numbers (sd as <name>_sd; stable_fail + n_eps); absent fields are left out."""
-	out = {}
+	"""The END line's fields as numbers (sd as <name>_sd; stable_fail + n_eps), plus a teacher-free END's verdict and
+	gated numbers (teacher_free_end); absent fields are left out."""
+	out = teacher_free_metrics(text)
 	for name, rx in END_FIELDS.items():
 		m = re.search(rx, text)
 		if not m:
@@ -119,7 +123,7 @@ def _start(ts: str, text: str, by_tag: dict, runs_of: dict, history: dict, first
 		return None
 	h = history.setdefault(m.group(2), TagHistory(m.group(2)))
 	n = sum(1 for r in h.runs if r.tag == m.group(1)) + 1
-	run = RunAttempt(tag=m.group(1), log_tag=m.group(2), what=m.group(3), abi=int(m.group(4)), base_seed=int(m.group(5)),
+	run = RunAttempt(tag=m.group(1), log_tag=m.group(2), what=m.group(3), abi=int(m.group(4)), base_seed=int(m.group(5) or 0),
 		started=ts, attempt=n)
 	h.runs.append(run)
 	runs_of[m.group(1)] = run
