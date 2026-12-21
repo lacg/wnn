@@ -16,16 +16,16 @@
 # Doc / prereg: docs/ctrl167_paper_set.md. Stop before the next run: touch logs/controller/ctrl167/stop (after seed N:
 # stop_after_s<N>). Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl167_paper.toml [--dry-run]
 #
-# TODO(CTRL-173, before ANY launch): the GPU strict-FP fix (controller ABI 113) is NOT in main yet (main = ABI 112 at
-# 1c4c01899). When it merges: (1) set lineage.tree = `git rev-parse HEAD:src/wnn/control` of that main; (2) check
-# abi = 113 matches the merged EXPECTED_ABI; (3) re-score the reference / rival rows on that code (doc §6); (4) Luiz
+# TODO(CTRL-173, before ANY launch): the GPU strict-FP fix is NOT in main yet (main = controller ABI 113 since 8355714cf,
+# CTRL-172 arm B, which took 113; CTRL-173 must re-bump, expected 114). When it merges: (1) set lineage.tree =
+# `git rev-parse HEAD:src/wnn/control` of that main; (2) set abi / lineage.parent_abi = the merged EXPECTED_ABI; (3) re-score the reference / rival rows on that code (doc §6); (4) Luiz
 # freezes the doc. The live driver refuses every run until all four hold (ABI, tree, FROZEN prereg).
 
 [experiment]
 story = "CTRL-167"
 log_tag = "C167P"
 prereg = "docs/ctrl167_paper_set.md"
-abi = 113             # TODO(CTRL-173): the ABI the strict-FP merge lands (expected 113)
+abi = 114             # TODO(CTRL-173): the ABI the strict-FP merge lands (113 is CTRL-172 arm B; expected 114)
 seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
 order = "seed-major"
 seed_base = 167000000
@@ -41,9 +41,9 @@ arm = "l2bnmp_mocap_trpl2h5otb10twtm"
 seed = 1
 
 [lineage]
-parent_abi = 113      # mode tree: the paper set flies ONE pinned tree; there is no ABI move inside the set
+parent_abi = 114      # TODO(CTRL-173) = abi. mode tree: the paper set flies ONE pinned tree; there is no ABI move inside the set
 mode = "tree"
-tree = "TODO-CTRL173-pin-HEAD:src/wnn/control-after-the-ABI-113-merge"
+tree = "TODO-CTRL173-pin-HEAD:src/wnn/control-after-the-strict-FP-merge"
 
 [[arm]]
 id = "twtmmg_bin"

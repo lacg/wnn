@@ -2,7 +2,7 @@
 
 **Status: DRAFT (21/12/2026), not frozen.** Luiz confirmed the arms on 21/12/2026 ~09:20 EST. The live driver refuses
 to start until this status line says FROZEN. Before that, two things must happen (§8): the CTRL-173 GPU strict-FP fix
-must merge into main (controller ABI 113), and the reference and rival rows must be re-scored on that code (§6).
+must merge into main (expected controller ABI 114; 113 went to CTRL-172 arm B, 8355714cf), and the reference and rival rows must be re-scored on that code (§6).
 
 Spec: `experiments/controller/ctrl167_paper.toml` (log tag `C167P`). Driver:
 `python -m wnn.control_bench.experiment experiments/controller/ctrl167_paper.toml [--dry-run | --score-only]`.
@@ -98,7 +98,7 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
     `PAPER_SET_SEEDS = 1..30`. B2 carries its own `seeds = 1..10`.
   - Ids: `mlpdwcb1_s1..30` and `mlpdwcb2_s1..10`.
   - B1 sN and B2 sN start once `ps167_twtmmg_bin` sN is `.done`, because they train under that run's argv.
-  - The trainers run from `venv-dwc` with the ABI 113 controller wheel unpacked (`WNN_CTRL_SITE`). The output is
+  - The trainers run from `venv-dwc` with the post-CTRL-173 controller wheel unpacked (`WNN_CTRL_SITE`). The output is
     appended to `logs/controller/ctrl48/runs.log` so the `TRAIN done` line reaches the score-only `wait_for`.
 
     ```
@@ -118,12 +118,12 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
 ## 6. Re-score plan (b): the reference and rival rows on the CTRL-173 code
 
 - **When:** after the CTRL-173 merge, and before the first paper-set run.
-- **Where it runs:** from the merged main checkout, with the ABI 113 wheel unpacked (never installed into the live
+- **Where it runs:** from the merged main checkout, with the post-CTRL-173 wheel unpacked (never installed into the live
   venv).
 - **Output:** scratch caches only. The live caches stay untouched until the comparison below.
 
 ```
-R=/Volumes/20260401-WDBlack-SN850X-2TB/src/ctrl/167/rescore ; SITE=<unpacked ABI 113 site>
+R=/Volumes/20260401-WDBlack-SN850X-2TB/src/ctrl/167/rescore ; SITE=<unpacked post-CTRL-173 site>
 E="ALLIN_DATA=$R/allin TRACK_DATA=$R/track ALLIN_POS_SENSOR=mocap WNN_CONTROLLER_GPU_EVAL=0 RAYON_NUM_THREADS=2 WNN_CTRL_SITE=$SITE PYTHONPATH=$SITE:<main>/src"
 # 1. references, all-in 10 s + mocap (mpcofBt = row B TUNED, the cargo probe)
 for k in mpcofBt mpcofA pid lqi: env $E nice -n 15 python -m wnn.control_bench.scoring.allin score $k --pos-sensor mocap --alt-integral pi
@@ -140,7 +140,7 @@ for k in mlptrc5_s{1..5} mlptrsfr_s{1..5}:
   `ctrl101/data`, on stable, err, steady, pos, fails and the track RMSE.
   - Expectation, NOT a result: these rows are CPU-scored and CTRL-173 changes the Metal path, so the rows should
     reproduce bit for bit.
-  - If they are identical, the live rows stand, labelled "re-scored on ABI 113, identical".
+  - If they are identical, the live rows stand, labelled "re-scored on the CTRL-173 ABI, identical".
   - Any difference is reported in full. The scratch cache replaces the live one only on Luiz's word.
 - **Gap that stays a gap:** the rival `+ai-pi` all-in rows have no pos-over-non-failed, because `allin_pos` has no
   `--alt-integral`. The tables show `?` there today.
@@ -169,12 +169,13 @@ for k in mlptrc5_s{1..5} mlptrsfr_s{1..5}:
 
 ## 8. Launch checklist (TODO; nothing launches before every item holds)
 
-1. **CTRL-173 merged into main** (controller ABI 113, another agent). Then:
+1. **CTRL-173 merged into main** (another agent). Then:
    - set `lineage.tree` in the spec to `git rev-parse HEAD:src/wnn/control` of that main;
-   - confirm `abi = 113` equals the merged `EXPECTED_ABI`.
-   - It has not landed as of this draft: main is ABI 112 at 1c4c01899.
+   - set `abi` and `lineage.parent_abi` to the merged `EXPECTED_ABI` (the spec says 114).
+   - It has not landed as of this draft. Main is at controller ABI 113, which CTRL-172 arm B took (8355714cf), so
+     CTRL-173 has to re-bump.
 2. Re-score plan (b) run and compared (§6).
-3. The ABI 113 controller wheel is installed in the live venv at a quiet point. The driver checks the installed ABI and
+3. The post-CTRL-173 controller wheel is installed in the live venv at a quiet point. The driver checks the installed ABI and
    .so sha before every run.
 4. A plumbing smoke of one QUAD arm (tiny budget; not a run, not a result).
 5. Luiz freezes this doc. Then commit, and fly the spec from the main checkout.
