@@ -38,7 +38,7 @@ What the claim covers, and what it does not:
 | scoring position sensor | `ALLIN_POS_SENSOR=mocap` (the standard all-in read, cache suffix `+pos-mocap-087307d6`); the clean cells X0 / H0 drop it |
 | T/W census | `experiments/controller/ctrl172_tw_census.yaml` (§6.2), computed before any controller flew |
 | δ | **1.0 pp on every task** (§5.1; Luiz 21/12/2026) |
-| flown commit (appended 21/12/2026 before the first pilot unit) | `10ba02046042a31e5afd55d534fc310b4f70169f` on main (code merged as 9a369faba; controller ABI 110, the Crazyflow venv wheel built from it). Lineage gate PASS vs main's ABI 109 on TWTMMG s1 (logs/controller/ctrl172/gate_abi110_ref109). The pilot re-runs G-H1a / G-B88 (gh1) and the M10 determinism unit on this commit before any matrix unit; every record and gate marker carries it (`score.commit()` = the last commit on the flown paths src / experiments/controller / the runbook) |
+| flown commit (appended 21/12/2026 before the first pilot unit) | `9b5b7ab0702a0113607be43480d40dc89e1d06dc` on main (relaunch 08:58 EST). The first launch on `10ba02046` (08:39) was STOPPED during its G-H1a gates, before any matrix unit, to HOLD XB1 (amendment A1 DRAFT, §10); 9b5b7ab07 differs from it only by the hold (score.py `hold`, the spec's XB1 line, a test). Code merged as 9a369faba; controller ABI 110 (the Crazyflow venv wheel). Lineage gate PASS vs main's ABI 109 on TWTMMG s1 (logs/controller/ctrl172/gate_abi110_ref109). The pilot re-runs G-H1a / G-B88 (gh1) and the M10 determinism unit on this commit before any matrix unit; every record and gate marker carries it (`score.commit()` = the last commit on the flown paths src / experiments/controller / the runbook) |
 | home gate | must pass on the freeze commit: cargo `ctrl172_flight_stack_tests`; `tests/test_ctrl172_flight_stack.py` (bit-exact, mocap); `tests/test_ctrl172_crazyflow_signs.py` |
 
 ## 3. Cells, controllers, tasks, episodes, seeds
@@ -78,6 +78,11 @@ What the claim covers, and what it does not:
   - *Erratum (21/12/2026, before any data, found while building):* the freeze text listed PID and LQI for XB1. In the
     flight stack both are motor-level (no CTBR setpoint to hand over), so they cannot fly arm B as built. They are
     dropped from XB1; exporting the PID cascade's internal rate setpoint is raised for Luiz, not done silently.
+  - *Erratum 2 (21/12/2026 ~08:40, before any XB1 data):* Luiz asked for PID and LQI on arm B without an export;
+    flight-dynamics found a route for each (PID = the C2 cascade rival's body-rate setpoint, bit-equal to the motor-level
+    PID row; LQI = the diagonal-gain identity ω_sp = −(k_att·e + k_int·∫e)/k_rate). They are being built with an arm-A
+    identity gate and RETURN to XB1 once that gate passes. **XB1 is HELD** (flies nothing) until Luiz rules on amendment
+    A1 (§10); every other cell flies as frozen.
   - For Mellinger only succ %, pos and RMSE xy are read: err / steady are defined against our controllers' own
     attitude setpoint, which Mellinger does not expose.
 - **Report-only cells (H0s, X0s, H0, X0, H1p, X1p, H2, XB1, XM0, XM1p) never enter P1-P3, and can never be promoted
@@ -312,3 +317,27 @@ This is weak information (4 episodes, one unit). It is disclosed because it was 
       fresh seeds, so the pilot cannot influence the final read (§3.2).
 4. "We need all": every report-only read of §3.1 (H2, arm B, their Mellinger, the perfect-sensing cell) is built
    and flown with the pilot.
+
+## 10. Amendment A1 — DRAFT, NOT FROZEN (awaiting Luiz)
+
+**Finding (flight-dynamics, 21/12/2026, before any XB1 data).** Crazyflow's `body_rate2force_torque` is not a pure
+rate loop: it keeps an attitude term (desired attitude `rpy_des = (0, 0, yaw)`, kR / kw = 3.5 s⁻¹, eR ≈ 2θ), so the
+loop settles at ω ≈ ω_sp − 7θ rad/s. Under every arm-B row there is therefore a hidden level-seeking attitude
+controller. It is not neutral between rows: it pulls toward level, which fights a policy that commands a tilt on
+purpose, and the WNN (whose outer policy carries the attitude itself) is hurt most.
+
+**Proposed amendment.**
+1. The XB1 primary arm-B row flies Crazyflow's body-rate loop with the attitude terms zeroed (`kR = ki_m = 0` in the
+   body-rate parameters, the configuration their docstring gives for a pure rate controller). This is what §3.1 means by
+   "THEIR rate loop": the outer policy alone closes attitude.
+2. The loop "as shipped" (kR = 3.5 s⁻¹ ratio, attitude term on) flies as a separately labelled sensitivity row, XB1s,
+   with the same controllers, units and episodes, report-only like XB1.
+3. PID and LQI return to XB1 and XB1s (Erratum 2, §3.1) once their arm-A identity gates pass: PID through the C2
+   cascade rival's body-rate setpoint; LQI through ω_sp = −(k_att·e + k_int·∫e)/k_rate (the lag-off diagonal-gain
+   variant; if the stack flies the 12-state lag variant, ω_sp = −K_ω⁻¹·K_rest·z_rest, and the record names which).
+4. Nothing else moves: P1–P3, δ, the H / X cells, the units and the seeds are as frozen in v3. XB1 / XB1s stay
+   report-only and never enter P1–P3.
+
+**Status.** DRAFT for Luiz. Until he rules, XB1 is held in the spec (`hold:`) and flies nothing; the rest of the pilot
+flies as frozen. If he accepts A1, the prereg becomes v3 + A1 and XB1 / XB1s fly in their own pass (their records stay
+sealed until that pass completes).
