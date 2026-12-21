@@ -111,6 +111,8 @@ mod x_remix; // CTRL-172: '+'-to-X remix in front of an X plant (Crazyflow)
 mod plant_rescale; // CTRL-172 (report-only H2): their identified parameters on OUR model structure
 mod setpoint_delay; // CTRL-172 (report-only arm B): the stack's held CTBR setpoint behind the control latency
 #[cfg(test)]
+mod ctrl172_lqi_rate_tests; // CTRL-172 arm B (ABI 113): the LQI rate identity (motor law == ω_sp over a pure-P K_ω loop)
+#[cfg(test)]
 mod ctrl172_flight_stack_tests; // CTRL-172: the bit-exact home gate (WNN + every rival) through FlightStackBatch
 mod student_records; // WNN-11 P1b (ABI 87): the trained student's (features, label) training records
 mod feature_dependence_pyapi; // WNN-11 P1b (ABI 87): PyO3 surface of the feature-dependence tables
@@ -1243,7 +1245,15 @@ mod metal_controller;
 ///   reward_write_iteration_bank(..., step_evidence="reset"|"keep"): what a QUAD change does to the cell's
 ///   accumulator (ram_core::learn::StepEvidence; "reset" = the declared rule). Flag-off identity: BINARY R3,
 ///   R2 and route 1 bit-identical to ABI 109 (ctrl170_r3q_fix_pins.rs, ctrl170_flag_off_pins.rs).
-pub const ABI_VERSION: u32 = 112;
+/// ABI 113 (21/12/2026, CTRL-172 arm B, Luiz 21/12 ~08:40: PID and LQI fly arm B with no export): the LQI gains a
+///   body-rate decision with no change to its law — AttitudeLqiRs::rate_setpoint, ω_sp = −K_ω⁻¹·K_rest·z_rest
+///   (diagonal lag off: −(k_att·e + k_int·∫e)/k_rate; the 12-state lag-aware law: z_rest = [∫e, e, ua]); the motor
+///   law equals that setpoint over a pure-P K_ω rate loop to float rounding (ctrl172_lqi_rate_tests.rs). Teacher::Lqi
+///   answers ctbr_label at hold 1 (refused otherwise: the integral steps at the law's dt). step_rs's body moved
+///   verbatim into axis_torque_rs (bit-identical). NEW: FlightStackBatch.rival_law() -> (law, ctbr hold) | None.
+///   PID needs no change: its arm-B row is the C2 cascade rival at hold 1 (bit-equal to the motor-level PID row,
+///   abi38_tests::c2_rival_hold1_equals_the_pid_row). Every default is ABI 112 bit-identical.
+pub const ABI_VERSION: u32 = 113;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

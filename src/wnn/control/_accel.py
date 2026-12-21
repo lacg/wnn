@@ -369,7 +369,9 @@ import os
 # ABI 112 (21/12/2026, CTRL-170 R3-Q fix; 110 CTRL-172, 111 CTRL-173): R3's QUAD eligibility credits every cell that can
 # still move its bank's way; the evidence rules report `saturated` beside `committed` (which no longer counts them);
 # reward_write_iteration_bank(step_evidence="reset"|"keep"). BINARY R3 / R2 / route 1 bit-identical to 110.
-EXPECTED_ABI = 112
+# ABI 113 (21/12/2026, CTRL-172 arm B): AttitudeLqiRs::rate_setpoint (the LQI's body-rate identity; Teacher::Lqi
+#   answers ctbr_label at hold 1) + FlightStackBatch.rival_law(); every default is ABI 112 bit-identical.
+EXPECTED_ABI = 113
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

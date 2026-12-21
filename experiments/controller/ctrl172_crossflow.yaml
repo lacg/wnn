@@ -24,12 +24,13 @@ cells:
   H1p: {cell: all, plant: home, sensing: perfect}         # all-in PHYSICS, perfect sensing: truth, no noise / delay, 0 latency
   X1p: {cell: all, plant: crazyflow, sensing: perfect}    # its foreign twin: X1p - H1p = the plant change with sensing removed
   H2:  {cell: all, plant: home_h2}                        # OUR plant at Crazyflow's identified parameters (crossflow/h2.py)
-  XB1:   # arm B: our outer policy's setpoint -> THEIR Mellinger rate loop; only the CTBR-output controllers (pid / lqi are
-         # motor-level in the stack: no rate setpoint to hand over — prereg §3.1 erratum)
-         # HELD 21/12/2026 (coordinator for Luiz): Crazyflow's body_rate2force_torque keeps an attitude term (kR / kw = 3.5 1/s,
-         # settles at omega ~ omega_sp - 7 theta): a hidden level-seeking controller under every arm-B row. Draft amendment A1
-         # (docs/ctrl172_prereg.md §10) awaits Luiz; XB1 flies nothing and stays out of the unseal check until he rules.
-    {hold: "prereg amendment A1 (rate-loop attitude term) awaiting Luiz", cell: all, plant: crazyflow_rate, controllers: [l2bnmp_mocap_trpl2h5otb10twtmmg_s1, l2bnmp_mocap_trpl2h5otb10twtmmg_s2, l2bnmp_mocap_trpl2h5otb10twtmmg_s3, l2bnmp_mocap_trpl2h5otb10twtmmg_s4, l2bnmp_mocap_trpl2h5otb10twtmmg_s5, mlptrc5_s1, mlptrc5_s2, mlptrc5_s3, mlptrc5_s4, mlptrc5_s5, mlptrsfr_s1, mlptrsfr_s2, mlptrsfr_s3, mlptrsfr_s4, mlptrsfr_s5, mpcofB88, mpcofA]}
+  XB1:   # arm B (amendment A1, Luiz 21/12 ~09:10): our outer policy's setpoint -> THEIR Mellinger body-rate loop with the
+         # attitude terms OFF (kR = ki_m = 0, a pure rate loop). pid / lqi fly their CTBR cascade at hold 1 (prereg §3.1
+         # erratum 2, ABI 113: PID = the C2 cascade rival, LQI = its rate identity; records carry rival_law)
+    {cell: all, plant: crazyflow_rate, controllers: [l2bnmp_mocap_trpl2h5otb10twtmmg_s1, l2bnmp_mocap_trpl2h5otb10twtmmg_s2, l2bnmp_mocap_trpl2h5otb10twtmmg_s3, l2bnmp_mocap_trpl2h5otb10twtmmg_s4, l2bnmp_mocap_trpl2h5otb10twtmmg_s5, mlptrc5_s1, mlptrc5_s2, mlptrc5_s3, mlptrc5_s4, mlptrc5_s5, mlptrsfr_s1, mlptrsfr_s2, mlptrsfr_s3, mlptrsfr_s4, mlptrsfr_s5, mpcofB88, mpcofA, pid, lqi]}
+  XB1s:  # amendment A1 sensitivity row: the same arm B over their body-rate loop AS SHIPPED (levelling attitude terms on);
+         # XB1s - XB1 = the leveller's effect
+    {cell: all, plant: crazyflow_rate_shipped, controllers: [l2bnmp_mocap_trpl2h5otb10twtmmg_s1, l2bnmp_mocap_trpl2h5otb10twtmmg_s2, l2bnmp_mocap_trpl2h5otb10twtmmg_s3, l2bnmp_mocap_trpl2h5otb10twtmmg_s4, l2bnmp_mocap_trpl2h5otb10twtmmg_s5, mlptrc5_s1, mlptrc5_s2, mlptrc5_s3, mlptrc5_s4, mlptrc5_s5, mlptrsfr_s1, mlptrsfr_s2, mlptrsfr_s3, mlptrsfr_s4, mlptrsfr_s5, mpcofB88, mpcofA, pid, lqi]}
   XM0:  {cell: nom, plant: crazyflow_mellinger, sensing: clean, controllers: [mellinger]}     # their Mellinger, their sim as shipped
   XM1p: {cell: all, plant: crazyflow_mellinger, sensing: perfect, controllers: [mellinger]}  # their Mellinger, all-in physics
 controllers:   # SEED-MAJOR (prereg §3.2): round s = every trained arm at seed s; the untrained rivals fly in round 1

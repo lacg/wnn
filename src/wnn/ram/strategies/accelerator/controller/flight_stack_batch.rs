@@ -301,6 +301,21 @@ impl FlightStackBatch
 		v.to_pyarray(py)
 	}
 
+	/// CTRL-172 arm B (ABI 113): a rival stack's flown law and cascade hold, e.g. ("lqi lag12", 1); None for a WNN / MLP
+	/// stack. hold 0 = motor-level (no rate setpoint), >= 1 = the CTBR cascade (setpoint() carries its decision).
+	fn rival_law(&self) -> PyResult<Option<(String, usize)>>
+	{
+		match &self.shared.kind
+		{
+			StackKind::Rival { recipe, law, .. } =>
+			{
+				let (pilot, _) = recipe.pilot(self.shared.dt).map_err(pyo3::exceptions::PyValueError::new_err)?;
+				Ok(Some((pilot.teacher.law_name(), law.ctbr_outer_hold)))
+			}
+			_ => Ok(None),
+		}
+	}
+
 	/// Per world the literature sums (LIT_FLOATS each), cumulative: the per-episode read of lit_flat.
 	fn lit_per_world<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>>
 	{

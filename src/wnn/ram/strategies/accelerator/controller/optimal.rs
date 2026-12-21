@@ -805,6 +805,41 @@ impl AttitudeLqrRs
 /// Default integral weight for the LQI teacher (conservative; k_int = √(q_int/r)).
 pub(crate) const Q_INT: f64 = 1.0;
 
+/// CTRL-172 arm B (ABI 113): ω_sp = −K_ω⁻¹·K_rest·z_rest for the 12-state lag-aware LQI (K columns [∫e 0..3, e 3..6,
+/// rate 6..9, ua 9..12]).
+fn lag_rate_setpoint(l: &LagFeedback, integral: &[f64; 3], x: &[f64; 6]) -> [f64; 3]
+{
+	let ua: [f64; 3] = if l.act.seeded()
+	{
+		l.act.state()
+	}
+	else
+	{
+		let mut z = Vec::with_capacity(9);
+		z.extend_from_slice(integral);
+		z.extend_from_slice(x);
+		let v = first_step_fixed_point(&l.k, &z, -1.0);
+		[-v[0], -v[1], -v[2]]
+	};
+	let rest: Vec<f64> = integral.iter().chain(x[..3].iter()).copied().collect();
+	let mut k_w = Mat::zeros(3, 3);
+	let mut r = [0.0f64; 3];
+	for i in 0..3
+	{
+		for j in 0..6
+		{
+			r[i] += l.k.get(i, j) * rest[j];
+		}
+		for j in 0..3
+		{
+			r[i] += l.k.get(i, 9 + j) * ua[j];
+			k_w.set(i, j, l.k.get(i, 6 + j));
+		}
+	}
+	let w = inverse(&k_w).expect("lag LQI: the rate block K_ω is singular").mul_vec(&r);
+	[-w[0], -w[1], -w[2]]
+}
+
 #[pyclass]
 pub struct AttitudeLqiRs
 {
@@ -926,15 +961,16 @@ impl AttitudeLqiRs
 	/// Native f64 step (mirrors AttitudeLqrRs::step_rs, plus the integral state).
 	pub fn step_rs(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3]) -> [f64; 4]
 	{
-		let x = state_error(q, gyro, target_rpy);
-		for axis in 0..3
-		{
-			self.integral[axis] = clamp_f64(
-				self.integral[axis] + x[axis] * self.dt,
-				-self.i_clamp,
-				self.i_clamp,
-			);
-		}
+		let tau = self.axis_torque_rs(q, gyro, target_rpy);
+		let a = self.authority;
+		mix_to_motors_f64(self.hover, clamp_f64(tau[0], -a, a), clamp_f64(tau[1], -a, a), clamp_f64(tau[2], -a, a))
+	}
+
+	/// The law's per-axis torque command −u BEFORE the authority clamp (step_rs's body, moved verbatim: the same float
+	/// operations, so step_rs is bit-identical). Advances the integral state.
+	pub(crate) fn axis_torque_rs(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3]) -> [f64; 3]
+	{
+		let x = self.advance_integral(q, gyro, target_rpy);
 		if let Some(l) = self.lag.as_ref()
 		{
 			// ABI 34: u = −K·[∫e, e, rate, ua] — the integral gain lives in K.
@@ -950,22 +986,62 @@ impl AttitudeLqiRs
 			{
 				first_step_fixed_point(&l.k, &z, -1.0)
 			};
-			let a = self.authority;
-			return mix_to_motors_f64(
-				self.hover,
-				clamp_f64(-u[0], -a, a),
-				clamp_f64(-u[1], -a, a),
-				clamp_f64(-u[2], -a, a),
-			);
+			return [-u[0], -u[1], -u[2]];
 		}
 		let u = self.k.mul_vec(&x); // K x  (3,)
-		let a = self.authority;
-		mix_to_motors_f64(
-			self.hover,
-			clamp_f64(-(u[0] + self.k_int[0] * self.integral[0]), -a, a),
-			clamp_f64(-(u[1] + self.k_int[1] * self.integral[1]), -a, a),
-			clamp_f64(-(u[2] + self.k_int[2] * self.integral[2]), -a, a),
-		)
+		[
+			-(u[0] + self.k_int[0] * self.integral[0]),
+			-(u[1] + self.k_int[1] * self.integral[1]),
+			-(u[2] + self.k_int[2] * self.integral[2]),
+		]
+	}
+
+	/// The state error, after the integral step every decision takes (clamped ∫e dt).
+	fn advance_integral(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3]) -> [f64; 6]
+	{
+		let x = state_error(q, gyro, target_rpy);
+		for axis in 0..3
+		{
+			self.integral[axis] = clamp_f64(
+				self.integral[axis] + x[axis] * self.dt,
+				-self.i_clamp,
+				self.i_clamp,
+			);
+		}
+		x
+	}
+
+	/// CTRL-172 arm B (ABI 113): the LQI as a BODY-RATE decision, with no change to the law. The law is affine in the
+	/// rate, u = K_rest·z_rest + K_ω·ω, so u = K_ω·(ω − ω_sp) with ω_sp = −K_ω⁻¹·K_rest·z_rest (rad/s): the motor-level
+	/// LQI IS this setpoint over a pure-P rate loop of matrix gain K_ω (identity gate: ctrl172_lqi_rate_tests.rs).
+	///   * lag off (the 6-state design): K is per-axis diagonal, ω_sp = −(k_att·e + k_int·∫e) / k_rate;
+	///   * lag on (the 12-state [∫e, e, rate, ua] design): z_rest = [∫e, e, ua], ua = the actuator estimate (the
+	///     first decision's fixed point before anything flew, ua = −v as in axis_torque_rs).
+	/// Advances the integral exactly as step_rs does (one call per decision tick).
+	pub(crate) fn rate_setpoint(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3]) -> [f64; 3]
+	{
+		let x = self.advance_integral(q, gyro, target_rpy);
+		match self.lag.as_ref()
+		{
+			None => std::array::from_fn(|i| -(self.k.get(i, i) * x[i] + self.k_int[i] * self.integral[i]) / self.k.get(i, i + 3)),
+			Some(l) => lag_rate_setpoint(l, &self.integral, &x),
+		}
+	}
+
+	/// The rate block K_ω of the law (3×3, row = axis): diagonal k_rate lag off, K[:, 6..9] lag on.
+	pub(crate) fn rate_gain(&self) -> [[f64; 3]; 3]
+	{
+		std::array::from_fn(|i| std::array::from_fn(|j| match self.lag.as_ref()
+		{
+			None => if i == j { self.k.get(i, i + 3) } else { 0.0 },
+			Some(l) => l.k.get(i, 6 + j),
+		}))
+	}
+
+	/// Which design flies ("diag6" = lag off, "lag12" = the 12-state lag-aware law) — the arm-B record names it.
+	pub(crate) fn variant(&self) -> &'static str
+	{
+		if self.lag.is_some() { "lag12" } else { "diag6" }
 	}
 
 	/// Teacher integral (roll,pitch,yaw) — the Option-A --state-integral target.
@@ -2387,6 +2463,20 @@ impl Teacher
 		base.map(|b| (b + d).clamp(0.0, 1.0))
 	}
 
+	/// CTRL-172 (ABI 113): the law that flies, for the record ("pid_fw", "lqi diag6" / "lqi lag12", ...).
+	pub(crate) fn law_name(&self) -> String
+	{
+		match self
+		{
+			Teacher::Pid(_) => "pid".into(),
+			Teacher::PidFw(_) => "pid_fw".into(),
+			Teacher::Lqr(_) => "lqr".into(),
+			Teacher::Mpc(_) => "mpc".into(),
+			Teacher::Lqi(l) => format!("lqi {}", l.variant()),
+			Teacher::MpcOf(_) => "mpcof".into(),
+		}
+	}
+
 	/// ABI 38 (CTRL-27): the teacher's OUTER decision in the cascade's bank
 	/// coordinates, [collective deviation, p_sp, q_sp, r_sp] (ctbr.rs). The
 	/// collective is the caller's (the altitude PD's deviation — the same term
@@ -2418,9 +2508,13 @@ impl Teacher
 			// CTRL-92: [coll_dev, rates] unless the privileged teacher is armed.
 			Teacher::MpcOf(m) => return m.ctbr_label_full(q, gyro, target_rpy, outer_steps, coll_dev),
 			Teacher::Pid(_) => return Err("CTBR teacher 'pid' needs the airframe's firmware cascade gains (the legacy single-loop PID has no attitude stage)".into()),
-			Teacher::Lqr(_) | Teacher::Mpc(_) | Teacher::Lqi(_) =>
+			// CTRL-172 arm B (ABI 113): the LQI's own rate decision (AttitudeLqiRs::rate_setpoint), one per tick — the
+			// integral is stepped at the law's dt, so a held decision (outer_steps > 1) would mis-integrate: refused.
+			Teacher::Lqi(l) if outer_steps == 1 => l.rate_setpoint(q, gyro, target_rpy),
+			Teacher::Lqi(_) => return Err(format!("CTBR teacher 'lqi' decides every tick (ctbr_outer_hold 1), not {outer_steps}")),
+			Teacher::Lqr(_) | Teacher::Mpc(_) =>
 			{
-				return Err("CTBR outer-loop teachers are pid (firmware attitude stage) and mpcof (planned body rate) — lqr/mpc/lqi define no rate-level decision".into())
+				return Err("CTBR outer-loop teachers are pid (firmware attitude stage), mpcof (planned body rate) and lqi (its rate identity, hold 1) — lqr/mpc define no rate-level decision".into())
 			}
 		};
 		Ok([coll_dev, r[0], r[1], r[2]])
@@ -2481,6 +2575,14 @@ impl Teacher
 			Teacher::MpcOf(m) => m.supports_ctbr(),
 			_ => false,
 		}
+	}
+
+	/// CTRL-172 arm B (ABI 113): `supports_ctbr`, plus the LQI's rate identity at hold 1 — the rival scorer's guard
+	/// (score_classical_baseline). The trainers keep `supports_ctbr` (they hold a decision across action-repeat, which
+	/// the LQI's integral cannot).
+	pub(crate) fn supports_ctbr_rival(&self, outer_hold: usize) -> bool
+	{
+		self.supports_ctbr() || (matches!(self, Teacher::Lqi(_)) && outer_hold == 1)
 	}
 
 	/// PROBE ONLY (stage −1): the MPCOF cascade's observer gain; every other teacher

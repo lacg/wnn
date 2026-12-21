@@ -39,7 +39,7 @@ def task_of(t: dict) -> Task:
 
 
 HOME_PLANTS = ("home", "home_h2")
-FOREIGN_PLANTS = ("crazyflow", "crazyflow_rate", "crazyflow_mellinger")
+FOREIGN_PLANTS = ("crazyflow", "crazyflow_rate", "crazyflow_rate_shipped", "crazyflow_mellinger")
 
 
 def plant_of(kind: str, stack, call):
@@ -58,7 +58,11 @@ def plant_of(kind: str, stack, call):
 
 
 def foreign_class(kind: str):
-	"""arm A (crazyflow), arm B (crazyflow_rate: their Mellinger rate loop), their Mellinger (crazyflow_mellinger)."""
+	"""arm A (crazyflow), arm B (crazyflow_rate: their Mellinger rate loop with kR = ki_m = 0, amendment A1;
+	crazyflow_rate_shipped: the same loop as shipped, XB1s), their Mellinger (crazyflow_mellinger)."""
+	if kind == "crazyflow_rate_shipped":
+		from wnn.control_bench.crossflow.crazyflow_rate_shipped_plant import CrazyflowRateShippedPlant
+		return CrazyflowRateShippedPlant
 	if kind == "crazyflow":
 		from wnn.control_bench.crossflow.crazyflow_plant import CrazyflowPlant
 		return CrazyflowPlant
@@ -139,6 +143,21 @@ def gh1b(call, stack, f, eps, k: str) -> str:
 	return "" if diff.size == 0 else f"{k}: episodes {eps[0]}..{eps[-1]} first diff row {diff[0] // tr} col {diff[0] % tr}"
 
 
+ARM_B_PLANTS = ("crazyflow_rate", "crazyflow_rate_shipped")
+
+
+def is_arm_b(c: dict) -> bool:
+	"""Arm B hands the stack's rate setpoint to THEIR rate loop (the motor-level rivals fly their CTBR cascade)."""
+	return c["plant"] in ARM_B_PLANTS
+
+
+def rival_law(call):
+	"""[law, ctbr hold] a rival stack flew (e.g. ['lqi lag12', 1]: which LQI design flew arm B); None for WNN / MLP."""
+	(stack,) = call.stacks()
+	r = stack.rival_law()
+	return None if r is None else [str(r[0]), int(r[1])]
+
+
 def gh1b_applies(c: dict) -> bool:
 	"""G-H1b (stack == the scorer's own trace) runs on every cell the production scorer itself can fly: OUR plant, unscaled
 	(H1, H1p, H0s, H0). H2's rescaled plant has no scorer twin."""
@@ -176,8 +195,8 @@ def fly_cell(spec, cell, k, tn, units, dry):
 	alt_i = spec.get("alt_integral", {}).get(k, "off")
 	for u in todo:
 		t0 = time.time()
-		call = unit_call(ck, c["cell"], task_of(t), u, alt_i, sensing_of(c))
-		rec = {"cell": cell, "stress_cell": c["cell"], "sensing": sensing_of(c), "plant": c["plant"],
+		call = unit_call(ck, c["cell"], task_of(t), u, alt_i, sensing_of(c), arm_b=is_arm_b(c))
+		rec = {"rival_law": rival_law(call), "cell": cell, "stress_cell": c["cell"], "sensing": sensing_of(c), "plant": c["plant"],
 		       "airframe": "cf21B_crazyflow" if c["plant"] == "home_h2" else None, "commit": commit(),
 		       "controller": k, "task": tn, "unit": u, "alt_integral": alt_i,
 		       **fly_unit(call, c["plant"], int(spec["episodes"]), int(spec["width"]), verify=gh1b_applies(c))}

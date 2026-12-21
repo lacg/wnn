@@ -5203,10 +5203,10 @@ pub(crate) fn score_classical_baseline_core(
 				"score_classical_baseline: ctbr_outer_hold needs the af_pid_* firmware cascade (the inner rate loop)",
 			)
 		})?;
-		if !teacher.supports_ctbr()
+		if !teacher.supports_ctbr_rival(ctbr_outer_hold)
 		{
 			return Err(pyo3::exceptions::PyValueError::new_err(format!(
-				"score_classical_baseline: teacher {teacher_id} has no CTBR outer decision (pid / mpcof only)"
+				"score_classical_baseline: teacher {teacher_id} has no CTBR outer decision at hold {ctbr_outer_hold} (pid / mpcof; lqi at hold 1)"
 			)));
 		}
 		Some(crate::ctbr::CtbrOverRate::new(pid.rate_stage(), ctbr_outer_hold))

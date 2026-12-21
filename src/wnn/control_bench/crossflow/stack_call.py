@@ -167,7 +167,14 @@ def wnn_call(controller: str, cell: str, task: Task, unit: int, sensing: str = "
 	return UnitCall(cap.real, *cap.calls[0])
 
 
-def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: str = "off", sensing: str = "ours") -> UnitCall:
+# CTRL-172 arm B (ABI 113, Luiz 21/12): the motor-level rivals fly arm B as their own CTBR cascade at hold 1 — PID = the
+# C2 cascade rival (bit-equal to the motor-level PID row at hold 1, abi38_tests::c2_rival_hold1_equals_the_pid_row); LQI =
+# its rate identity ω_sp = −K_ω⁻¹·K_rest·z_rest (AttitudeLqiRs::rate_setpoint, ctrl172_lqi_rate_tests.rs).
+ARM_B_HOLD = {"pid": 1, "lqi": 1}
+
+
+def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: str = "off", sensing: str = "ours",
+		arm_b: bool = False) -> UnitCall:
 	"""A rival's TEST-unit call (long_score.score_rival / track.score_rival: the reference run's config, the rival's
 	teacher, hold and feed); mpcofB / mpcofB88 = the mpcofA call + the ABI-110 probe options."""
 	from wnn.control import classical_baseline as CB
@@ -178,6 +185,10 @@ def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: 
 	ec = sensed_ec(ec, sensing)
 	_, tid, hold, est, label = ids.rival("mpcofA" if rival in PROBE_ROWS else rival)
 	hold = int(a.action_repeat) if hold is None else hold
+	if arm_b and hold == 0:
+		if rival not in ARM_B_HOLD:
+			die(f"{rival}: a motor-level rival with no arm-B rate decision")
+		hold = ARM_B_HOLD[rival]
 	sd = task.rival_stable_deg()
 	cap = Capture("score_classical_baseline", cell, "rival")
 	try:
@@ -202,11 +213,13 @@ def probe_kwargs(rival: str) -> dict:
 	return {}
 
 
-def unit_call(controller: str, cell: str, task: Task, unit: int, alt_integral: str = "off", sensing: str = "ours") -> UnitCall:
+def unit_call(controller: str, cell: str, task: Task, unit: int, alt_integral: str = "off", sensing: str = "ours",
+		arm_b: bool = False) -> UnitCall:
 	"""Any controller id: a registry WNN id, an MLP id, a classical rival or a probe row. sensing: SENSING (ours | perfect
-	= H1p / X1p | clean = X0 / H0)."""
+	= H1p / X1p | clean = X0 / H0). arm_b: a motor-level rival flies its CTBR cascade (ARM_B_HOLD) so the stack
+	carries a rate setpoint; every other controller is unchanged (WNN / MLP / mpcof rows are CTBR already)."""
 	if controller in ids.RIVAL_IDS or controller in PROBE_ROWS:
-		return rival_unit_call(controller, cell, task, unit, alt_integral, sensing)
+		return rival_unit_call(controller, cell, task, unit, alt_integral, sensing, arm_b)
 	return wnn_call(controller, cell, task, unit, sensing)
 
 
