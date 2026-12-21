@@ -162,6 +162,64 @@ def test_heavy_runner_patterns_never_match_pgrep():
 	assert isinstance(H.heavy_runners(), int)
 
 
+def test_paper_rivals_retrained_on_the_fresh_seeds():
+	"""Luiz 21/12 ~10:05: MLP (c) 2x555 and SF-PPO 3x256 retrained on the paper seeds, paired with the same base sN."""
+	from wnn.control_bench.registry import mlp_ids as M
+	from wnn.control_bench.tables.constants import MLP_MIN_RE
+	s = load(str(SPEC))
+	rv = {r.id: r for r in s.rivals}
+	assert set(rv) == {"psc5", "pssfr"} and all(r.after == "twtmmg_bin" and r.seeds == tuple(range(1, 31)) for r in rv.values())
+	for r in rv.values():
+		assert all(r.controller_id(n) in M.PAIR_IDS for n in r.seeds)
+		assert M.base_id(r.controller_id(7)) == s.arm(r.after).registry_arm + "_s7"   # paired with the same base run sN
+	assert rv["psc5"].argv("py", 12)[3:] == ["wnn.control_bench.rivals.mlp_trainer", "--pair", "ps", "--arm", "c5", "--seed", "12"]
+	assert "--iterations" in rv["pssfr"].command and rv["pssfr"].command[-1] == str(M.PAIRS["pssf"]["arms"]["r"]["iterations"])
+	assert M.PAIRS["ps"]["arms"]["c5"] == M.PAIRS["tr"]["arms"]["c5"] and M.PAIRS["pssf"]["arms"]["r"] == M.PAIRS["trsf"]["arms"]["r"]
+	assert 30 in M.all_seeds() and MLP_MIN_RE.search("MLP mlppssfr_s3 TRAIN done (170 min)").group(1) == "mlppssfr_s3"
+
+
+class FakeDriver:
+	"""The parts of ExperimentDriver the rival lane uses."""
+	def __init__(self, spec, out_dir):
+		self.spec, self.out_dir, self.lines, self.scored, self.done_runs = spec, Path(out_dir), [], [], set()
+
+	def tag(self, arm_id, s):
+		return f"{arm_id}_s{s}"
+
+	def cid(self, arm_id, s):
+		return f"{arm_id}_s{s}"
+
+	def done_marker(self, tag):
+		return type("M", (), {"exists": lambda _s, t=tag: t in self.done_runs})()
+
+	def stopped(self, s):
+		return ""
+
+	def log(self, msg):
+		self.lines.append(msg)
+
+	def spawn_rival_scoring(self, r, s):
+		self.scored.append(r.controller_id(s))
+
+
+def test_rival_lane_waits_for_its_paired_run_and_lands():
+	from wnn.control_bench.experiment.rival_lane import RivalLane
+	s = load(str(SPEC))
+	with tempfile.TemporaryDirectory() as td:
+		d = FakeDriver(s, td)
+		lane = RivalLane(d)
+		assert [(r.id, n) for r, n in lane.items()[:3]] == [("psc5", 1), ("pssfr", 1), ("psc5", 2)]   # seed-major
+		assert not any(lane.ready(r, n) for r, n in lane.items())   # no paired run done yet
+		d.done_runs.add("twtmmg_bin_s1")
+		r, n = next((r, n) for r, n in lane.items() if lane.ready(r, n))
+		assert (r.id, n) == ("psc5", 1)
+		lane.flying = (r, n, FakeProc(0), 0.0)
+		lane.land()
+		assert lane.done_marker(r, n).exists() and d.scored == ["mlppsc5_s1"]
+		assert any(l.startswith("MLP mlppsc5_s1 TRAIN done (") for l in d.lines)
+		assert [(x.id, m) for x, m in lane.items() if lane.ready(x, m)] == [("pssfr", 1)]
+
+
 if __name__ == "__main__":
 	for name, fn in list(globals().items()):
 		if name.startswith("test_"):

@@ -19,6 +19,7 @@ from wnn.control_bench.experiment import arm_argv as AA
 from wnn.control_bench.experiment import host_guard as H
 from wnn.control_bench.experiment import lineage_gate as LG
 from wnn.control_bench.experiment import resolve_check as RC
+from wnn.control_bench.experiment.rival_lane import RivalLane
 from wnn.control_bench.experiment import scoring_plan as SP
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry.run_registry import RunRegistry
@@ -42,6 +43,7 @@ class ExperimentDriver:
 		self.out_dir = self.P.story_dir(spec.story)
 		self.scorers = []
 		self.sink = sink   # CTRL-124: a DashboardSink (--flow-id) — every log line also goes to that flow; None = off
+		self.rivals = RivalLane(self)   # CTRL-167: the [[rival]] trainings (a no-op without them)
 
 	# --- naming ---------------------------------------------------------------------------------------------------
 	def parent_tag(self, s: int) -> str:
@@ -166,9 +168,19 @@ class ExperimentDriver:
 			self.score(e.id, "", e.id, e.stages, e.threads, e.env)
 		self.log(f"{self.spec.log_tag} DONE score-only [{' '.join(e.id for e in self.spec.controllers)}]")
 
+	def score_rival(self, rival_id: str, s: int) -> None:
+		r = {x.id: x for x in self.spec.rivals}[rival_id]
+		self.score(r.controller_id(s), "", r.controller_id(s), r.stages, r.threads, r.env)
+
+	def spawn_rival_scoring(self, r, s: int) -> None:
+		self.spawn(["--score-rival", f"{r.id}:{s}"], f"score_{r.controller_id(s)}.out")
+
 	def spawn_scoring(self, arm_id: str, s: int) -> None:
-		cmd = [self.P.python, "-m", "wnn.control_bench.experiment", self.spec.path, "--score-run", f"{arm_id}:{s}"]
-		log = open(self.out_dir / f"score_{arm_id}_s{s}.out", "a")
+		self.spawn(["--score-run", f"{arm_id}:{s}"], f"score_{arm_id}_s{s}.out")
+
+	def spawn(self, what: list, out_name: str) -> None:
+		cmd = [self.P.python, "-m", "wnn.control_bench.experiment", self.spec.path] + what
+		log = open(self.out_dir / out_name, "a")
 		self.scorers.append(subprocess.Popen(cmd, cwd="/tmp", env=self.child_env(), stdout=log, stderr=subprocess.STDOUT,
 		                                     start_new_session=True))
 
@@ -189,6 +201,7 @@ class ExperimentDriver:
 		"""slots 1: no other controller run alive (the old rule). slots N (CTRL-167): fewer than N heavy runners, the
 		IDS worker's running flow counted, so a held IDS queue lends its slot and a running IDS flow takes it back."""
 		while (H.controller_run_alive() if self.spec.slots == 1 else H.heavy_runners() >= self.spec.slots):
+			self.rivals.tick()
 			time.sleep(30)
 		warned = False
 		while H.avail_gb() < self.spec.need_gb:
@@ -232,6 +245,9 @@ class ExperimentDriver:
 
 	def fly(self, arm_id: str, s: int, toks: list, so_sha: str) -> int:
 		tag, proc = self.start(arm_id, s, toks, so_sha)
+		while self.spec.rivals and proc.poll() is None:   # CTRL-167: the rival lane flies beside the run
+			self.rivals.tick()
+			time.sleep(30)
 		rc = proc.wait()
 		self.land(arm_id, s, tag, rc)
 		return rc
@@ -247,6 +263,7 @@ class ExperimentDriver:
 					self.land(arm_id, s, tag, proc.returncode)
 			if not block or len(left) < len(flying) or not left:
 				return left
+			self.rivals.tick()
 			time.sleep(30)
 
 	def done_marker(self, tag: str) -> Path:
@@ -271,6 +288,8 @@ class ExperimentDriver:
 		finally:      # an abort mid-queue still lands (END line, .done, scoring) every run already in the air
 			while flying:
 				flying = self.reap(flying, block=True)
+			self.rivals.finish()
+		self.rivals.drain()   # CTRL-167: the rivals whose paired runs are done
 		for p in self.scorers:
 			p.wait()
 		self.log(f"{self.spec.log_tag} DONE queue [{q}]")
@@ -281,6 +300,7 @@ class ExperimentDriver:
 			tag = self.tag(arm_id, s)
 			if self.done_marker(tag).exists():
 				continue
+			self.rivals.tick()
 			why = self.stopped(s)
 			if why:
 				self.log(f"{self.spec.log_tag} STOPPED before {tag} ({why}); queue [{q}]")
@@ -297,6 +317,7 @@ class ExperimentDriver:
 		"""slots N: land finished runs until ours are < N and the box has < N heavy runners (an IDS flow counts)."""
 		flying = self.reap(flying, block=len(flying) >= self.spec.slots)
 		while H.heavy_runners() >= self.spec.slots:
+			self.rivals.tick()
 			time.sleep(30)
 			flying = self.reap(flying, block=False)
 		return flying

@@ -5,6 +5,7 @@
   --gate          fly the lineage determinism gate (the box must have no phased_ga alive; ~5 min) and write its verdict
   --score-run A:S score ONE finished run (what the queue spawns after an END rc=0; also a manual re-score)
   --score-only    score the spec's [[controller]] entries (rivals, MLP heads), in order
+  --score-rival R:S  score ONE trained [[rival]] seed (what the rival lane spawns after its END rc=0; also a re-score)
 Stop before the next run: touch logs/controller/<story>/stop; after seed N: stop_after_s<N>.
   --flow-id N     (CTRL-124) also send every driver log line to dashboard flow N (its status_message; best effort)
 """
@@ -25,6 +26,10 @@ def dry_run(d: ExperimentDriver) -> None:
 	so = H.so_sha(d.P.python, env)
 	for arm_id, s in sp.queue:
 		d.describe(arm_id, s) if sp.kind == "teacher_free" else dry_one(d, arm_id, s)
+	for r, s in d.rivals.items():
+		print(f"DRY rival {r.controller_id(s)} after {d.cid(r.after, s)} .done: nice -n 19 {RC.quote(r.argv('python', s))}")
+		for st in d.run_steps(r.controller_id(s), "", r.stages, r.threads, r.env):
+			print(f"    score: {d.describe_step(st)}")
 	for e in sp.controllers:
 		print(f"DRY score {e.id}" + (f" (after '{e.wait_for}')" if e.wait_for else ""))
 		for st in d.run_steps(e.id, "", e.stages, e.threads, e.env):
@@ -37,7 +42,7 @@ def dry_run(d: ExperimentDriver) -> None:
 	print(f"DRY prereg: {'OK (committed, clean, FROZEN, every arm flag named)' if not problems else ''}")
 	for p in problems:
 		print(f"    LIVE WOULD ABORT: {p}")
-	print(f"DRY OK ({sp.log_tag}): {len(sp.queue)} runs queued (~{len(sp.queue) * sp.est_hours:g} h), "
+	print(f"DRY OK ({sp.log_tag}): {len(sp.queue)} runs queued (~{len(sp.queue) * sp.est_hours:g} h), {len(d.rivals.items())} rival trainings, "
 	      f"{len(sp.controllers)} score-only entries; avail now {H.avail_gb():.0f} GB (need {sp.need_gb:g})")
 
 
@@ -85,13 +90,14 @@ def main(argv) -> None:
 	g.add_argument("--gate", action="store_true")
 	g.add_argument("--score-run", default=None, metavar="ARM:SEED")
 	g.add_argument("--score-only", action="store_true")
+	g.add_argument("--score-rival", default=None, metavar="RIVAL:SEED")
 	ap.add_argument("--flow-id", type=int, default=None, help="CTRL-124: mirror the driver log lines to this dashboard flow")
 	ap.add_argument("--dashboard-url", default="https://127.0.0.1:3000")
 	o = ap.parse_args(argv)
 	sp = load(o.spec)
 	cls = TeacherFreeDriver if sp.kind == "teacher_free" else ExperimentDriver
 	d = cls(sp, dry=o.dry_run, sink=dashboard_sink(o.flow_id, o.dashboard_url))
-	if sp.kind == "teacher_free" and (o.gate or o.score_run or o.score_only):
+	if sp.kind == "teacher_free" and (o.gate or o.score_run or o.score_only or o.score_rival):
 		raise SystemExit("a teacher_free spec has no --gate / --score-run / --score-only: each run scores itself")
 	if o.dry_run:
 		dry_run(d)
@@ -102,6 +108,9 @@ def main(argv) -> None:
 	elif o.score_run:
 		arm_id, s = o.score_run.split(":")
 		d.score_run(arm_id, int(s))
+	elif o.score_rival:
+		rival_id, s = o.score_rival.split(":")
+		d.score_rival(rival_id, int(s))
 	elif o.score_only:
 		d.score_controllers()
 	else:

@@ -79,9 +79,8 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
   trained with the GPU scorer. Luiz's IDS hold was conditional on the controllers using the GPU.
 - **Post-run scorers (all-in, track): CPU** (`WNN_CONTROLLER_GPU_EVAL=0`, which the driver's child env sets).
 - **DWC trainers: `--device auto`.** The gpu_gate uses MPS only while the GPU is idle, and the CPU otherwise.
-- **Open, raised for Luiz:** "GPU only when the IDS worker is idle" cannot hold for the WNN arms while 7775 runs,
-  because the recipe has no CPU path for stage-select. Either the single run beside 7775 shares the GPU, as every flown
-  arm did, or the queue waits for 7775 to end before its first run.
+- **Settled (21/12 ~10:05 EST):** IDS flow 7775 has ended and the worker is idle (held), so the WNN arms train on the
+  GPU scorer.
 
 ## 5. Rivals and references in the set
 
@@ -89,10 +88,24 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
   - MPCOF eq-info TUNED + alt-I (pi). This is THE comparator.
   - est-fed (mpcofA), PID and LQI, each with `--alt-integral pi`.
   - All four are scored on the standard reads after the CTRL-173 merge (§6).
-- **MLP and SF-PPO:** the rows of the standard table, MLP (c) 2x555 `mlptrc5_s1..5` and SF-PPO 3x256 `mlptrsfr_s1..5`.
-  They are paired with the TR base on the development seeds and are re-scored on the new code (§6).
-  - **Open:** should they be retrained paired with `ps167_twtmmg_bin` on the fresh seeds, to n = 30? That is not
-    scheduled.
+- **MLP and SF-PPO: RETRAINED on the fresh seeds** (Luiz 21/12 ~10:05 EST). They run s1..s30 on the same seeds as the
+  WNN arms, so every comparison is paired. A re-score on the old 5 seeds is not enough.
+  - Ids: `mlppsc5_sN` and `mlppssfr_sN` (`registry/mlp_ids.py` pairs `ps` and `pssf`, data in `ctrl167/data`). Each is
+    paired with `ps167_twtmmg_bin` sN.
+  - The recipes are those of the s1..s5 TR rows, unchanged:
+    - MLP (c) 2x555 relu, DAgger, the HP grid and its VAL rule: `mlp_trainer --pair ps --arm c5 --seed N` (the mlptrc5
+      recipe);
+    - SF-PPO 3x256 ELU+LN on obs `sf`, the SimpleFlight code reward, the FINAL checkpoint at the declared 15,000
+      iterations: `ppo_trainer --pair pssf --arm r --seed N --iterations 15000` (the mlptrsfr recipe).
+  - The size stays 2x555, the TR-compact equal-memory size of the CTRL-108 row. It is not re-sized to the paper-set
+    winners.
+  - **They fly in the spec as `[[rival]]` rows** in the driver's light lane (`experiment/rival_lane.py`):
+    - rival sN starts once `ps167_twtmmg_bin` sN is `.done`;
+    - seed-major, one at a time, nice 19, not counted against the 2 heavy slots;
+    - on rc=0 the lane writes `MLP <id> TRAIN done (<N> min)` to runs.log and scores the id (all-in + mocap, pos
+      non-failed, track all / nom).
+  - The old TR-paired rows (`mlptrc5`, `mlptrsfr`, s1..s5) stay in the plan (b) re-score as history and a continuity
+    check. The paper's rival rows are the retrained ones.
 - **DWC (CTRL-168):** paired with the base arm `ps167_twtmmg_bin`.
   - Wiring: `registry/mlp_ids.py`, with `PAPER_SET_ARM = "ps167_twtmmg_bin"`, `PAPER_SET_SEED_TOKEN = "ps167"`,
     `PAPER_SET_SEEDS = 1..30`. B2 carries its own `seeds = 1..10`.
@@ -129,7 +142,7 @@ E="ALLIN_DATA=$R/allin TRACK_DATA=$R/track ALLIN_POS_SENSOR=mocap WNN_CONTROLLER
 for k in mpcofBt mpcofA pid lqi: env $E nice -n 15 python -m wnn.control_bench.scoring.allin score $k --pos-sensor mocap --alt-integral pi
 # 2. references, figure-8 track (mpcofB = row B88 TUNED in the track probe)
 for k in mpcofB mpcofA pid lqi; for c in all nom: env $E nice -n 15 python -m wnn.control_bench.scoring.track score $k --T 15,5.5,3.5 --cell $c --alt-integral pi
-# 3. MLP (c) 2x555 and SF-PPO 3x256, s1-s5
+# 3. MLP (c) 2x555 and SF-PPO 3x256, the old TR-paired s1-s5 (history / continuity; the paper rows are retrained, §5)
 for k in mlptrc5_s{1..5} mlptrsfr_s{1..5}:
 	env $E nice -n 15 python -m wnn.control_bench.scoring.allin score $k --pos-sensor mocap
 	env $E nice -n 15 python -m wnn.control_bench.scoring.allin_pos $k --horizon 10
@@ -153,7 +166,7 @@ for k in mlptrc5_s{1..5} mlptrsfr_s{1..5}:
   - The in-run END line is a VAL figure and is never reported.
 - **A run is done when it is scored, not at its END line.** The driver scores each run in its own flow right after
   END rc=0.
-- **n = 10 early read:** reported as soon as s1..s10 of every arm, and of DWC B1 / B2 s1..s10, are scored. It is the
+- **n = 10 early read:** reported as soon as s1..s10 of every arm, of MLP / SF-PPO, and of DWC B1 / B2 are scored. It is the
   standard table (means over the scored seeds, n column) plus the track read. It is a REPORT, not a decision point:
   - no arm is dropped or added;
   - no recipe or selection changes;
@@ -169,21 +182,20 @@ for k in mlptrc5_s{1..5} mlptrsfr_s{1..5}:
 
 ## 8. Launch checklist (TODO; nothing launches before every item holds)
 
-1. **CTRL-173 merged into main** (another agent). Then:
+1. **The box is free:** no `ctrl172_pilot` and no `e1_launcher`. Then merge in this order:
+   1. CTRL-173 (ABI 114);
+   2. CTRL-174 (the teacher-free importer, already rebased under this branch);
+   3. this branch.
+2. After CTRL-173 is in main:
    - set `lineage.tree` in the spec to `git rev-parse HEAD:src/wnn/control` of that main;
-   - set `abi` and `lineage.parent_abi` to the merged `EXPECTED_ABI` (the spec says 114).
-   - It has not landed as of this draft. Main is at controller ABI 113, which CTRL-172 arm B took (8355714cf), so
-     CTRL-173 has to re-bump.
-2. Re-score plan (b) run and compared (§6).
-3. The post-CTRL-173 controller wheel is installed in the live venv at a quiet point. The driver checks the installed ABI and
-   .so sha before every run.
-4. A plumbing smoke of one QUAD arm (tiny budget; not a run, not a result).
-5. Luiz freezes this doc. Then commit, and fly the spec from the main checkout.
+   - check that `abi` and `lineage.parent_abi` (114) equal the merged `EXPECTED_ABI`.
+3. Re-score plan (b) run and compared (§6).
+4. The post-CTRL-173 controller wheel is installed in the live venv at a quiet point. The driver checks the installed
+   ABI and .so sha before every run.
+5. A plumbing smoke of one QUAD arm and one rival trainer at a tiny budget. It is not a run and not a result.
+6. Luiz freezes this doc. Then commit, and fly the spec from the main checkout.
 
 ## 9. Raised (not fixed here)
 
-- The device rule versus the GPU-only stage-select tails (§4).
-- Whether to retrain MLP and SF-PPO on the fresh seeds (§5).
-- Pre-existing failure on main: `tests/control_bench_dashboard_import_test.py::test_every_end_from_q94_is_one_run`.
-  The dashboard run-history importer does not import the six CTRL-170 teacher-free END lines (their ids are not C-S2
-  tags). This is unrelated to this change.
+- The DWC trainings stay a manual campaign (§5 commands; scored through the spec's `[[controller]]` entries). The s1..s3
+  grid followed by `pick` does not fit the one-command-per-seed rival lane. B1 s4..s30 and B2 could join the lane later.

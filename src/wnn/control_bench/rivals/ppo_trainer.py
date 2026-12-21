@@ -36,7 +36,7 @@ from wnn.control_bench.registry import run_log as T
 from wnn.control_bench.rivals import mlp_trainer as B
 from wnn.io import research_yaml as ry
 
-PAIR = "trsf"
+PAIR = "trsf"   # the default pair (CTRL-110); CTRL-167 --pair pssf = the paper set
 
 
 def log(msg):
@@ -80,8 +80,9 @@ def parse():
 	from wnn.control.ppo_config import PpoConfig
 	d = PpoConfig()
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument("--seed", type=int, choices=M.SEEDS, required=True)
-	ap.add_argument("--arm", default="r", help="a method='ppo' arm of mlp_ids.PAIRS['trsf']")
+	ap.add_argument("--seed", type=int, choices=M.all_seeds(), required=True)
+	ap.add_argument("--pair", choices=sorted(M.PAIRS), default=PAIR, help="mlp_ids.PAIRS key (CTRL-167: pssf = the paper set)")
+	ap.add_argument("--arm", default="r", help="a method='ppo' arm of mlp_ids.PAIRS[--pair]")
 	for name, typ in (("iterations", int), ("n_envs", int), ("rollout_len", int), ("episode_s", float), ("threads", int),
 	                  ("torch_threads", int), ("gpu_util_max", float), ("ckpt_every", int), ("lr", float)):
 		ap.add_argument("--" + name.replace("_", "-"), type=typ, default=getattr(d, name))
@@ -99,19 +100,21 @@ def main():
 	o, d = parse()
 	if o.iterations <= 0:
 		sys.exit("--iterations: the DECLARED training budget (> 0) — the recipe's arm spec carries it (ruling §3.1)")
-	P = M.PAIRS[PAIR]
+	P = M.PAIRS[o.pair]
+	if o.arm not in P["arms"] or o.seed not in M.arm_seeds(P, o.arm):
+		sys.exit(f"--pair {o.pair} --arm {o.arm} --seed {o.seed}: not an arm / seed of that pair")
 	arm = M.arm_spec(P["arms"], o.arm)
 	if arm["method"] != "ppo":
-		sys.exit(f"--arm {o.arm}: a {arm['method']} arm (train it with python -m wnn.control_bench.rivals.mlp_trainer --pair {PAIR})")
+		sys.exit(f"--arm {o.arm}: a {arm['method']} arm (train it with python -m wnn.control_bench.rivals.mlp_trainer --pair {o.pair})")
 	cfg_ppo = dc.replace(d, hidden=arm["hidden"], kind=arm["kind"], obs=arm["obs"], seed=o.seed, device=o.device,
 	                     **{k: getattr(o, k) for k in ("iterations", "n_envs", "rollout_len", "episode_s", "threads",
 	                                                    "torch_threads", "gpu_util_max", "ckpt_every", "lr")})
 	out = o.out_dir or P["data"]
-	cid = f"mlp{PAIR}{o.arm}_s{o.seed}"
+	cid = f"mlp{o.pair}{o.arm}_s{o.seed}"
 	declared = arm.get("iterations")
 	smoke = o.val_units is not None or o.val_episodes is not None or declared is None or cfg_ppo.iterations != int(declared)
 	tag, a, ec0, spec, seeds = B.load_pair(o.seed, P["base_arm"])
-	spread = M.pair_train_conditions(PAIR, ec0)
+	spread = M.pair_train_conditions(o.pair, ec0)
 	units = T.val_units(tag)[: (o.val_units or 20)]
 	v_eps = int(o.val_episodes or a.test_episodes)
 	batch = cfg_ppo.n_envs * cfg_ppo.rollout_len

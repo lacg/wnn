@@ -132,6 +132,28 @@ threads = 2
 stages = ["track:all", "track:nom", "allin", "allin_pos"]   # THE standard reads: all-in 10 s + mocap, pos non-failed, figure-8
 periods = [15, 5.5, 3.5]
 
+# ---- the MLP and SF-PPO rivals RETRAINED on the fresh seeds (Luiz 21/12 ~10:05 EST), paired with ps167_twtmmg_bin sN -----
+# The driver's light lane (rival_lane.py) trains rival sN once ps167_twtmmg_bin sN is .done, seed-major, one at a time, nice 19;
+# on rc=0 it logs 'MLP <id> TRAIN done (<N> min)' and scores the id with `stages`. Recipes = the s1-s5 TR rows', unchanged:
+# mlptrc5 (mlp_trainer --pair tr --arm c5, the HP grid + VAL rule) and mlptrsfr (ppo_trainer --arm r --iterations 15000).
+[[rival]]
+id = "psc5"
+cid = "mlppsc5_s{seed}"
+after = "twtmmg_bin"
+what = "MLP (c) 2x555 relu, DAgger (the mlptrc5 recipe), paired with the paper-set base sN"
+command = ["wnn.control_bench.rivals.mlp_trainer", "--pair", "ps", "--arm", "c5", "--seed", "{seed}"]
+stages = ["allin", "allin_pos", "track:all", "track:nom"]
+env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
+
+[[rival]]
+id = "pssfr"
+cid = "mlppssfr_s{seed}"
+after = "twtmmg_bin"
+what = "SF-PPO 3x256 ELU+LN, SimpleFlight reward, FINAL ckpt at the declared 15,000 it (the mlptrsfr recipe), paired with the paper-set base sN"
+command = ["wnn.control_bench.rivals.ppo_trainer", "--pair", "pssf", "--arm", "r", "--seed", "{seed}", "--iterations", "15000"]
+stages = ["allin", "allin_pos", "track:all", "track:nom"]
+env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
+
 # ---- the DWC rival (CTRL-168), paired with ps167_twtmmg_bin sN (registry/mlp_ids.py PAIRS['dwc']) ----------------------
 # Training is a rival campaign, not a phased_ga arm (the driver ignores this table; doc §5 has the commands). B1 sN starts
 # once ps167_twtmmg_bin sN is .done; the s1-s3 grid, then `pick`, then --hp fixed for s4-s30. B2 = n 10.

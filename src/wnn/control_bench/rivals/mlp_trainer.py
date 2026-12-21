@@ -157,7 +157,7 @@ def select(rows):
 def main():
 	ap = argparse.ArgumentParser()
 	ap.add_argument("--arm", choices=sorted(set(M.ARMS) | {a for P in M.PAIRS.values() for a in P["arms"]}), required=True)
-	ap.add_argument("--seed", type=int, choices=M.SEEDS, required=True)
+	ap.add_argument("--seed", type=int, choices=M.all_seeds(), required=True)
 	ap.add_argument("--pair", choices=sorted(M.PAIRS), default=None, help="CTRL-108: pair with mlp_ids.PAIRS[P]['base_arm'] (default: l2bnm, CTRL-84)")
 	ap.add_argument("--hp", default="all", help="'all' or comma-separated HP_GRID indices")
 	ap.add_argument("--dry-run", action="store_true", help="resolve the pair, print the plan, train/score nothing")
@@ -173,6 +173,8 @@ def main():
 	arms = pair["arms"] if pair else M.ARMS
 	if o.arm not in arms:
 		ap.error(f"--arm {o.arm}: not an arm of {o.pair or 'CTRL-84'} ({sorted(arms)})")
+	if o.seed not in (M.arm_seeds(pair, o.arm) if pair else M.SEEDS):
+		ap.error(f"--seed {o.seed}: not a seed of {o.pair or 'CTRL-84'} {o.arm} (CTRL-167: the paper set has its own)")
 	o.out_dir = o.out_dir or (pair["data"] if pair else M.DATA)
 	base_arm = pair["base_arm"] if pair else M.BASE_ARM
 	smoke = any(v is not None for v in (o.rounds, o.episodes, o.folds, o.val_units, o.val_episodes))

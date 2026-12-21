@@ -110,6 +110,19 @@ PAIRS["dwc"] = dict(base_arm=PAPER_SET_ARM, data=CTRL168_DATA, seeds=PAPER_SET_S
                     arms={"b1": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="dagger"),
                           "b2": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="sac", steps=1_000_000,
                                      seeds=DWC_B2_SEEDS)})
+# CTRL-167 (Luiz 21/12 ~10:05 EST): the MLP and SF-PPO rows RETRAINED on the paper set's fresh seeds, paired with the same
+# base run sN as the DWC (every comparison paired), to n = 30. The recipes their s1-s5 TR rows flew, unchanged:
+#   ps   c5 = MLP (c) 2x555 relu on the feature vector, DAgger, the HP grid + VAL rule (mlp_trainer --pair ps --arm c5)
+#   pssf r  = SF-PPO 3x256 ELU+LN on obs sf, SimpleFlight code reward, FINAL checkpoint at the declared 15,000 it
+#             (ppo_trainer --pair pssf --arm r --iterations 15000)
+# 2x555 stays the TR-compact equal-memory size of the CTRL-108 row (not re-sized to the paper-set winners).
+CTRL167_DATA = os.environ.get("CTRL167_DATA", os.path.join(SHARED_LOGS, "ctrl167", "data"))
+PAPER_SET_RIVAL_SEEDS = tuple(range(1, 31))
+PAIRS["ps"] = dict(base_arm=PAPER_SET_ARM, arms={"c5": PAIRS["tr"]["arms"]["c5"]}, data=CTRL167_DATA,
+                   seeds=PAPER_SET_RIVAL_SEEDS, pos_sensor="mocap", label="MLP (c) 2×555 (paper set)")
+PAIRS["pssf"] = dict(base_arm=PAPER_SET_ARM, arms={"r": PAIRS["trsf"]["arms"]["r"]}, data=CTRL167_DATA,
+                     seeds=PAPER_SET_RIVAL_SEEDS, pos_sensor="mocap", label="SF-PPO 3×256 (paper set)")
+TRACKING_PAIRS = ("tr", "trsf", "ps", "pssf")   # pairs whose base is a tracking run (pair_train_conditions checks --track)
 
 
 def arm_seeds(P: dict, arm: str) -> tuple:
@@ -132,6 +145,11 @@ def arm_spec(arms: dict, arm: str) -> dict:
 		return dict(hidden=tuple(a["hidden"]), kind=a.get("kind", "relu"), obs=a.get("obs", "feat"), smooth=float(a.get("smooth", 0.0)),
 		            method=a.get("method", "dagger"), iterations=a.get("iterations"))
 	return dict(hidden=tuple(a), kind="relu", obs="feat", smooth=0.0, method="dagger", iterations=None)
+
+
+def all_seeds() -> tuple:
+	"""Every seed any MLP id may carry (CTRL-84 SEEDS and every pair's arms): the trainers' --seed choices."""
+	return tuple(sorted(set(SEEDS) | {s for P in PAIRS.values() for a in P["arms"] for s in arm_seeds(P, a)}))
 
 
 def pair_of(k: str):
@@ -216,6 +234,6 @@ def pair_train_conditions(pair: str, ec) -> dict:
 	           pos_sensor=getattr(ec, "pos_sensor", None), track=getattr(ec, "track", None))
 	if PAIRS[pair].get("pos_sensor") and out["pos_sensor"] is None:
 		raise SystemExit(f"[ctrl108] {pair}: the paired run's argv parses with NO position sensor (expected {PAIRS[pair]['pos_sensor']})")
-	if pair in ("tr", "trsf") and out["track"] is None:
+	if pair in TRACKING_PAIRS and out["track"] is None:
 		raise SystemExit(f"[ctrl108] {pair}: the paired run's argv parses with NO tracking reference (--track)")
 	return out

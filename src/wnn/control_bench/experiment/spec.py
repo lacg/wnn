@@ -64,6 +64,27 @@ class ScoreEntry:
 
 
 @dataclass(frozen=True)
+class RivalSpec:
+	"""CTRL-167: a rival TRAINED per seed beside the WNN arms (MLP / SF-PPO paired heads). Rival sN is one command, started
+	in the driver's light lane once its paired arm's sN is .done; on rc=0 its id is scored with `stages`."""
+	id: str                       # the rival's name in the spec ("psc5")
+	cid: str                      # its scorable controller id, with {seed} ("mlppsc5_s{seed}", registry/mlp_ids.py)
+	after: str                    # the arm id whose sN must be .done (the trainer reads that run's argv)
+	command: tuple                # (module, args..) with {seed}; run as python -u -m <module> <args>
+	seeds: tuple                  # the seeds it trains (default: the experiment's seeds)
+	stages: tuple                 # its scoring stages (default: [scoring] stages)
+	what: str = ""
+	threads: int = 2
+	env: tuple = ()               # ((name, value), ..) for the training and scoring steps
+
+	def controller_id(self, s: int) -> str:
+		return self.cid.format(seed=int(s))
+
+	def argv(self, python: str, s: int) -> list:
+		return [python, "-u", "-m", self.command[0]] + [a.format(seed=int(s)) for a in self.command[1:]]
+
+
+@dataclass(frozen=True)
 class ExperimentSpec:
 	story: str
 	log_tag: str
@@ -89,6 +110,7 @@ class ExperimentSpec:
 	                              # 0 = the controller convention LEGACY_SEED_BASE + N (every spec before CTRL-167)
 	seed_token: str = ""          # CTRL-167: with seed_base, every registry arm starts '<token>_', so tags, controller ids and
 	                              # every cache keyed by them can never meet an old s<N> of the same recipe
+	rivals: tuple = ()            # CTRL-167: RivalSpec, .. (trained seed-major beside the arms, one at a time, light lane)
 	slots: int = 1                # CTRL-167: heavy runners (phased_ga + teacher-free + IDS flow_runner) the queue may fill;
 	                              # 1 = one run at a time, the driver's behaviour before CTRL-167
 
@@ -163,6 +185,21 @@ def _check_seeds(seed_base: int, seed_token: str, parent_seed: int, arms: tuple)
 		raise SystemExit(f"registry arms {bad} do not start with the seed token '{seed_token}_'")
 
 
+def _rivals(d: dict, arms: tuple, seeds: tuple, stages: tuple) -> tuple:
+	out = []
+	for r in d.get("rival", []):
+		rv = RivalSpec(id=r["id"], cid=r["cid"], after=r["after"], command=tuple(str(x) for x in r["command"]),
+		               seeds=tuple(int(x) for x in r.get("seeds", seeds)), stages=_stages(r.get("stages", stages)),
+		               what=r.get("what", ""), threads=int(r.get("threads", 2)),
+		               env=tuple((k, str(v)) for k, v in r.get("env", {}).items()))
+		if rv.after not in {a.id for a in arms}:
+			raise SystemExit(f"rival {rv.id}: after {rv.after!r} is not an arm of the spec")
+		if "{seed}" not in rv.cid or not any("{seed}" in a for a in rv.command):
+			raise SystemExit(f"rival {rv.id}: cid and command must both carry {{seed}}")
+		out.append(rv)
+	return tuple(out)
+
+
 def _slots(e: dict) -> int:
 	n = int(e.get("slots", 1))
 	if not 1 <= n <= MAX_SLOTS:
@@ -196,5 +233,6 @@ def load(path: str) -> ExperimentSpec:
 		end_note=e.get("end_note", "in-run TEST"),
 		require=tuple(d.get("invariants", {}).get("require", [])), forbid=tuple(d.get("invariants", {}).get("forbid", [])),
 		kind=kind, seed_base=seed_base, seed_token=seed_token, slots=_slots(e),
+		rivals=_rivals(d, arms, tuple(int(x) for x in e.get("seeds", [])), tuple(sc.get("stages", []))),
 		path=str(Path(path).resolve()))   # absolute: spawn_scoring runs its child with cwd=/tmp
 

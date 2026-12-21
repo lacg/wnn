@@ -199,6 +199,13 @@ threads = 2
 stages = ["track:all", "track:nom", "allin", "allin_pos", "probe", "sat", "sat_pair", "hold_trace"]
 periods = [15, 5.5, 3.5]
 
+[[rival]]                     # CTRL-167: a rival TRAINED per seed beside the arms (light lane, one at a time, nice 19)
+id = "psc5"
+cid = "mlppsc5_s{seed}"       # its scorable id (registry/mlp_ids.py)
+after = "twtmmg_bin"          # rival sN starts once this arm's sN is .done; rc=0 -> 'MLP <cid> TRAIN done (N min)' + scoring
+command = ["wnn.control_bench.rivals.mlp_trainer", "--pair", "ps", "--arm", "c5", "--seed", "{seed}"]
+stages = ["allin", "allin_pos", "track:all", "track:nom"]   # default: [scoring] stages; seeds default: the experiment's
+
 [[controller]]                # score-only entries (rivals, MLP heads): no training
 id = "mlptrc5_s5"
 stages = ["track:all@5.5,3.5"]
