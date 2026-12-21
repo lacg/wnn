@@ -1,4 +1,4 @@
-"""CTRL-172 (controller ABI 109): the bit-exact HOME gate of FlightStackBatch, through the production path.
+"""CTRL-172 (controller ABI 110): the bit-exact HOME gate of FlightStackBatch, through the production path.
 
 For each controller of the standard table, on TEST unit 1 of the all-in cell, both tasks:
   want = the production scorer call (captured exactly as long_score / track capture it) re-issued with the per-step
@@ -9,7 +9,7 @@ and every row must match BIT FOR BIT. The cargo twin (ctrl172_flight_stack_tests
 fixtures; this one adds the PyO3 surface, the Python loop and the production kwargs (floored all-in cell, mocap,
 latency, the run's own argv) for the WNN base, the standard MLP head (mlptrc5), SF-PPO (mlptrsfr), PID, LQI and MPCOF rows A / B / B88 / C.
 
-Runs ONLY in the isolated Crazyflow venv on a wheel of this tree (ABI >= 109), with the run registry present:
+Runs ONLY in the isolated Crazyflow venv on a wheel of this tree (ABI >= 110), with the run registry present:
   PYTHONPATH=src /Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv-crazyflow/bin/python -m pytest tests/test_ctrl172_flight_stack.py
 """
 import os
@@ -20,8 +20,8 @@ import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
 rc = pytest.importorskip("ram_controller")
-if rc.ABI_VERSION < 109:
-	pytest.skip(f"ram_controller ABI {rc.ABI_VERSION} < 109 (no FlightStackBatch)", allow_module_level=True)
+if rc.ABI_VERSION < 110:
+	pytest.skip(f"ram_controller ABI {rc.ABI_VERSION} < 110 (no FlightStackBatch)", allow_module_level=True)
 
 from wnn.control_bench.crossflow.home_loop import HomePlant, fly  # noqa: E402
 from wnn.control_bench.crossflow.stack_call import Task, unit_call  # noqa: E402

@@ -10,8 +10,8 @@ import pytest
 
 rc = pytest.importorskip("ram_controller")
 pytest.importorskip("crazyflow")
-if rc.ABI_VERSION < 109:
-	pytest.skip("ram_controller ABI < 109 (no PlusToXRemix)", allow_module_level=True)
+if rc.ABI_VERSION < 110:
+	pytest.skip("ram_controller ABI < 110 (no PlusToXRemix)", allow_module_level=True)
 
 from crazyflow.dynamics import Dynamics  # noqa: E402
 from crazyflow.dynamics.first_principles import dynamics as fp_dynamics  # noqa: E402

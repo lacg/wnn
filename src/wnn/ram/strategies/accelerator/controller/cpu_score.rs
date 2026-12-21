@@ -1227,7 +1227,7 @@ pub(crate) fn rollout_one_sf(
 	// (controller-major, episode order), the 1-10 Hz steady tilt wobble in rad (tilt_wobble.rs; NaN =
 	// diverged). Measurement only: the rows are unchanged (ctrl151_wobble_tests). None builds nothing.
 	tilt_wobble_out = None,
-	// CTRL-172 (ABI 109), translation only: a Python list => nothing is flown; one FlightStackBatch per
+	// CTRL-172 (ABI 110), translation only: a Python list => nothing is flown; one FlightStackBatch per
 	// controller is appended — this call's parsed configuration (plant, episodes, draws, sensors, reference,
 	// anchor) for an external simulator to drive (flight_stack_batch.rs). The rows come back empty.
 	flight_stack_out = None,

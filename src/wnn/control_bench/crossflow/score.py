@@ -216,7 +216,10 @@ def commit() -> str:
 	import subprocess
 	here = os.path.dirname(os.path.abspath(__file__))
 	r = subprocess.run(["git", "-C", here, "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
-	dirty = subprocess.run(["git", "-C", here, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=True)
+	# dirty = the FLOWN paths only (src, the specs, the runbook): an unrelated local edit elsewhere in the checkout does
+	# not change what flies (the same scope as scripts/ctrl172_pilot.sh's clean-tree check)
+	dirty = subprocess.run(["git", "-C", here, "status", "--porcelain", "--untracked-files=no", "--", ":/src",
+		":/experiments/controller", ":/scripts/ctrl172_pilot.sh"], capture_output=True, text=True, check=True)
 	return r.stdout.strip() + ("+dirty" if dirty.stdout.strip() else "")
 
 

@@ -18,8 +18,8 @@ import pytest
 os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
 rc = pytest.importorskip("ram_controller")
 pytest.importorskip("crazyflow")
-if rc.ABI_VERSION < 109 or not hasattr(rc.FlightStackBatch, "SETPOINT_LEN"):
-	pytest.skip("ram_controller without FlightStackBatch.setpoint (CTRL-172 ABI 109 build)", allow_module_level=True)
+if rc.ABI_VERSION < 110 or not hasattr(rc.FlightStackBatch, "SETPOINT_LEN"):
+	pytest.skip("ram_controller without FlightStackBatch.setpoint (CTRL-172 ABI 110 build)", allow_module_level=True)
 
 from wnn.control_bench.crossflow.crazyflow_mellinger_plant import CrazyflowMellingerPlant  # noqa: E402
 from wnn.control_bench.crossflow.crazyflow_plant import CrazyflowPlant  # noqa: E402

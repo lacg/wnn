@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 
 rc = pytest.importorskip("ram_controller")
-if rc.ABI_VERSION < 109:
-	pytest.skip("ram_controller ABI < 109", allow_module_level=True)
+if rc.ABI_VERSION < 110:
+	pytest.skip("ram_controller ABI < 110", allow_module_level=True)
 
 from wnn.control_bench.crossflow import gb88  # noqa: E402
 

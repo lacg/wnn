@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 109): OUR plant exposed as a stepping plant for a FlightStackBatch — the home
+//! CTRL-172 (ABI 110): OUR plant exposed as a stepping plant for a FlightStackBatch — the home
 //! side of the bit-exact identity gate. Each world is the scorer's plant armed for its episode
 //! (episode_arm::arm_sim_episode) with ONE difference: the control latency is disarmed here, because
 //! the flight stack holds it in front of every plant (AttitudeSim::delay_only), as it must in front

@@ -19,8 +19,8 @@ import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
 rc = pytest.importorskip("ram_controller")
-if rc.ABI_VERSION < 109 or not hasattr(rc.HomePlantBatch, "rescale"):
-	pytest.skip("ram_controller without HomePlantBatch.rescale (CTRL-172 ABI 109, report-only cells)", allow_module_level=True)
+if rc.ABI_VERSION < 110 or not hasattr(rc.HomePlantBatch, "rescale"):
+	pytest.skip("ram_controller without HomePlantBatch.rescale (CTRL-172 ABI 110, report-only cells)", allow_module_level=True)
 
 from wnn.control_bench.crossflow import score as S  # noqa: E402
 from wnn.control_bench.crossflow.h2 import ROTOR_DRAG_XY, TAU_DOWN_S, TAU_UP_S, h2_factors  # noqa: E402

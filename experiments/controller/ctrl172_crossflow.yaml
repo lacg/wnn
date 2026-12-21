@@ -2,7 +2,7 @@
 # Runner: PYTHONPATH=src /Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv-crazyflow/bin/python \
 #           -m wnn.control_bench.crossflow.score experiments/controller/ctrl172_crossflow.yaml [--dry-run]
 # Gates first (prereg §7): crossflow.gh1 (G-H1a) and score --determinism X1 <base s1> fig8_T3.5 <unit 1>.
-# Runs ONLY in the isolated Crazyflow venv on a controller wheel of the frozen ctrl172-crossflow commit (ABI 109).
+# Runs ONLY in the isolated Crazyflow venv on a controller wheel of the frozen ctrl172-crossflow commit (ABI 110).
 # Prereg FROZEN v3 (Luiz 21/12/2026). The pilot (s1-s5, EXPLORATORY) flies from main once a heavy-runner slot is free.
 story: CTRL-172
 out: /Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172

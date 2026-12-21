@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 109): one world of a FlightStackBatch — a SHADOW sim (the scorer's plant as armed
+//! CTRL-172 (ABI 110): one world of a FlightStackBatch — a SHADOW sim (the scorer's plant as armed
 //! for the episode, whose dynamics never run: it holds the external plant's imported truth and
 //! advances only its sensor state), the controller flying it, and the measurement.
 //!

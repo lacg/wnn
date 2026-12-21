@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 109, report-only cell H2): another lab's identified parameters flown on OUR model
+//! CTRL-172 (ABI 110, report-only cell H2): another lab's identified parameters flown on OUR model
 //! structure. Every factor multiplies the plant AS ARMED for the episode (its all-in draws included),
 //! so H2 = our plant × (their nominal / our nominal), the mirror of how X1 applies our draws to their
 //! nominal (crazyflow_plant.py D6). The controllers' models, the anchor and the sensing stay ours.

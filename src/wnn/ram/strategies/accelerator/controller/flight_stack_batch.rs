@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 109): FlightStackBatch — our full flight stack as a batched step API, so an
+//! CTRL-172 (ABI 110): FlightStackBatch — our full flight stack as a batched step API, so an
 //! EXTERNAL simulator can fly the WNN controller (and the MLP / SF-PPO heads it carries) and every
 //! classical rival (PID, LQI, MPCOF rows A / B / B88 / C, est-fed or oracle-fed) at the physics rate.
 //!

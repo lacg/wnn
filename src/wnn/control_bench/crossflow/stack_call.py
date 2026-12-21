@@ -20,7 +20,7 @@ from wnn.control_bench.scoring.rival_variant import RivalVariant
 
 # CTRL-88 TUNED (ctrl101_track_probe.rs CTRL88_TUNED): (T_d model lag s, q_att, q_rate, observer gain l).
 CTRL88_TUNED = (0.25, 100.0, 0.125, 0.02)
-# The probe rows Python can now build (ABI 109 probe_* kwargs on score_classical_baseline), on the mpcofA call.
+# The probe rows Python can now build (ABI 110 probe_* kwargs on score_classical_baseline), on the mpcofA call.
 PROBE_ROWS = ("mpcofB", "mpcofB88")
 # track_trace.rs TRACE_MAX_EPS: the most episodes one scorer call may trace.
 TRACE_MAX_EPS = 32
@@ -169,7 +169,7 @@ def wnn_call(controller: str, cell: str, task: Task, unit: int, sensing: str = "
 
 def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: str = "off", sensing: str = "ours") -> UnitCall:
 	"""A rival's TEST-unit call (long_score.score_rival / track.score_rival: the reference run's config, the rival's
-	teacher, hold and feed); mpcofB / mpcofB88 = the mpcofA call + the ABI-109 probe options."""
+	teacher, hold and feed); mpcofB / mpcofB88 = the mpcofA call + the ABI-110 probe options."""
 	from wnn.control import classical_baseline as CB
 	from wnn.control_bench.scoring.published import pool_episodes
 	_, _, a, ec0 = load_run("l2bnm_s1")
@@ -193,7 +193,7 @@ def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: 
 
 
 def probe_kwargs(rival: str) -> dict:
-	"""score_classical_baseline's ABI-109 probe options for the probe rows ({} for every other rival)."""
+	"""score_classical_baseline's ABI-110 probe options for the probe rows ({} for every other rival)."""
 	if rival == "mpcofB":
 		return {"probe_bias_comp": True}
 	if rival == "mpcofB88":

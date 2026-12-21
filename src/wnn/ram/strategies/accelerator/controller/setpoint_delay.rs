@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 109, report-only arm B): the stack's held CTBR setpoint [p, q, r (rad/s, BODY),
+//! CTRL-172 (ABI 110, report-only arm B): the stack's held CTBR setpoint [p, q, r (rad/s, BODY),
 //! collective pwm] behind the SAME control latency the stack puts in front of the motor command
 //! (AttitudeSim::delay_only: the output at step k is the input of step k − n; the first n outputs
 //! repeat the episode's first input). Arm B hands it to a foreign body-rate loop instead of our

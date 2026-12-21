@@ -9,7 +9,7 @@ Record fields used (score.py fly_unit; layouts in the Rust sources):
   track_sinks     figure-8 only, ref_table TRACK_SINK = 8 floats per episode [Σe3², Σexy², Σexy, max e3, crashed,
                   crash step, n_w, Σe3] -> per-episode success = not crashed AND n_w > 0 (tracking.summarize_sink, the
                   standard success_pct), RMSE xy (summarize_sink)
-  fail_episodes   per episode [lost 0/1, 1] (FlightStackBatch.fail_per_world deltas, ABI 109) -> the per-episode
+  fail_episodes   per episode [lost 0/1, 1] (FlightStackBatch.fail_per_world deltas, ABI 110) -> the per-episode
                   hold LIT success (§5.2 subset). A record written before the field existed knows the hold success per
                   UNIT only: a per-episode subset of such a hold read is refused (MissingEpisodeField), never
                   approximated

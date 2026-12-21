@@ -1,6 +1,6 @@
 """CTRL-172 cross-simulator check: our flight stack flown on a FOREIGN plant (Crazyflow cf21B_500).
 
-The flight stack is the Rust FlightStackBatch (controller ABI 109). It is built only by a production scorer call
+The flight stack is the Rust FlightStackBatch (controller ABI 110). It is built only by a production scorer call
 re-issued with `flight_stack_out=[]`, so every controller flies exactly the configuration of its TEST-unit call:
 the plant draws, episodes, sensors, reference, anchor, latency and decision code. This package only orchestrates:
   stack_call.py       one TEST unit's captured scorer call → stacks (and the scorer's own trace, for the gate)

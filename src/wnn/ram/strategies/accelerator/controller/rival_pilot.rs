@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 109): a classical rival's per-episode start and per-step decision, shared by the
+//! CTRL-172 (ABI 110): a classical rival's per-episode start and per-step decision, shared by the
 //! rival scorer (dagger_train::score_classical_baseline_core) and the flight stack
 //! (FlightStackBatch). One code path for PID (firmware cascade), LQI, MPCOF (motor-level or the
 //! cascade over the firmware rate PID, est-fed or oracle-fed, rows A / B / B88 / C through the

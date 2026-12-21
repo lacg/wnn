@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 109): THE bit-exact home gate of FlightStackBatch. Driving OUR plant
+//! CTRL-172 (ABI 110): THE bit-exact home gate of FlightStackBatch. Driving OUR plant
 //! (HomePlantBatch) through the flight stack — the truth exported, imported into the stack's shadow,
 //! the command decided, the latency ring in the stack, the plant stepped outside — must reproduce the
 //! scorers' rollouts BIT FOR BIT: every per-step trace row (TRUE position, velocity, attitude, the

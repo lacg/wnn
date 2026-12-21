@@ -86,7 +86,7 @@ fn rival_first_eight_values_are_the_pinned_row()
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 			0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
-			false, None, None, None, // CTRL-172 (ABI 109): no probe options, no flight stack
+			false, None, None, None, // CTRL-172 (ABI 110): no probe options, no flight stack
 		)
 		.expect("rival must score");
 		assert_eq!(format!("{:?}", crate::dagger_train::rival_first8(now)), format!("{pinned:?}"), "teacher {teacher}");

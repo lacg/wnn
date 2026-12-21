@@ -8,7 +8,7 @@ through the stack (score.py, gated per unit by G-H1b = stack == scorer). Togethe
            the cache has (np.array_equal, NaN == NaN)
   figure-8 track.compute(k, all, T, laps) == the track cache: track.reproduce_diff (every field but the timing /
            wheel stamps)
-  mpcofB88 THE comparator is built in Python from the ABI-109 probe kwargs, while its caches come from the cargo probe
+  mpcofB88 THE comparator is built in Python from the ABI-110 probe kwargs, while its caches come from the cargo probe
            (rowb). Its G-H1a IS G-B88 (gb88.py): the probe re-run reproduces the standard B88 cache AND the Python-built
            B88 trace == the probe's B88 trace, bit for bit. Run with WNN_CTRL_PYTHON = this (Crazyflow) venv.
 

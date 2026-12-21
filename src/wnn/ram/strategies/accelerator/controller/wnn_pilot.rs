@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 109): the WNN controller's per-episode start and per-step decision, shared by the
+//! CTRL-172 (ABI 110): the WNN controller's per-episode start and per-step decision, shared by the
 //! CPU scorer (cpu_score::rollout_one_sf) and the flight stack (FlightStackBatch). One code path:
 //! the stack flies a WnnController — the WNN, an MLP head or the SF-PPO head (both ride the
 //! controller's mlp slot) — exactly as the scorer does, on whatever plant feeds the sim's state.

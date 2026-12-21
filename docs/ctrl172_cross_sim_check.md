@@ -353,7 +353,7 @@ Risks:
 
 ---
 
-## 8. Implementation status (20/12/2026, branch `ctrl172-crossflow`, controller ABI 109)
+## 8. Implementation status (20/12/2026, branch `ctrl172-crossflow`, controller ABI 110 since the 21/12 rebase; built as 109)
 
 Luiz approved D1-D7 on 20/12. ABI 108 belongs to CTRL-168 (the DWC head) and merges first, so this branch is
 numbered 109. It is built on `ctrl171-dedupe` (ABI 107) and will be rebased onto the DWC branch once that lands.
@@ -464,7 +464,7 @@ an off-list unit, and figure-8 T = 3.5 on TEST unit 1. THE gate is the full 100-
 
 ### 8.5 Built 21/12/2026 (after the freeze; report-only cells, gates, readers)
 
-The prereg froze as v3 on 21/12 (Luiz's rulings, prereg §9). Built since, all on ABI 109 (no new ABI: the branch is
+The prereg froze as v3 on 21/12 (Luiz's rulings, prereg §9). Built since, all on the same ABI (no new number: the branch is
 unmerged and no lineage flies 109 yet):
 
 | piece | where | test |
@@ -485,12 +485,10 @@ flight-dynamics question, so XB1 is read as "their inner loop as shipped".
 
 ### 8.5b ABI order and the pilot's path to main (21/12/2026)
 
-- **ABI numbers (coordinated here, not by collision):** 107 = CTRL-171 dedupe (in main since a4c4be2fb); **108 =
-  CTRL-168 DWC** (`ctrl168-dwc`, `EXPECTED_ABI = 108`; another agent is adding its Metal path); **109 = this branch**.
-  This branch is rebased onto origin/main (ABI 107 + CTRL-170) and will be rebased onto DWC when DWC merges; if DWC's
-  number moves, this branch renumbers to DWC + 1. ABI 109 adds only report-only exports (FlightStackBatch, its
-  setpoint / reference / per-world sums, HomePlantBatch.rescale, PlusToXRemix, the probe kwargs); all defaults stay
-  ABI-107 bit-identical (cargo 833 passed).
+- **ABI numbers (coordinated here, not by collision):** 107 = CTRL-171 dedupe; **108 + 109 = CTRL-168 DWC** (the DWC
+  head, then its Metal twin; merged into main 21/12/2026); **110 = this branch** (renumbered from 109 on the rebase onto
+  the DWC merge). ABI 110 adds only report-only exports (FlightStackBatch, its setpoint / reference / per-world sums,
+  HomePlantBatch.rescale, PlusToXRemix, the probe kwargs); every default stays ABI-109 bit-identical.
 - **Path to the pilot:** (1) DWC (108) merges into main; (2) rebase, rebuild the Crazyflow-venv wheel, re-run the
   cargo + pytest gates; (3) merge into main behind the lineage gate, NOT while a queue imports main's `src` with an
   older pinned wheel (the CTRL-170 queue flies from main with its ABI-107 site wheel: an `EXPECTED_ABI` move under it

@@ -1,5 +1,5 @@
 """CTRL-172 gate G-B88 (prereg FROZEN v3 §7 step 3; cross-sim doc §8.5): THE comparator's H1 / X1 rows are built in Python
-(score_classical_baseline + the ABI-109 probe kwargs, stack_call.probe_kwargs), while its standard caches come from the
+(score_classical_baseline + the ABI-110 probe kwargs, stack_call.probe_kwargs), while its standard caches come from the
 cargo probe (rival_probe_tests: row B88). Two checks on the same commit, both required before mpcofB88 may fly a foreign
 cell (gh1.py writes its G-H1a marker only when both pass):
 
@@ -9,7 +9,7 @@ cell (gh1.py writes its G-H1a marker only when both pass):
           and episodes, bit for bit (rowb / track.score_rowb with trace_eps / trace_units), on UNITS / EPISODES below
 
 The probe builds THIS checkout's Rust and self-checks it against the installed wheel, so it must run with
-WNN_CTRL_PYTHON = the Crazyflow venv (the ABI-109 wheel), never the live venv.
+WNN_CTRL_PYTHON = the Crazyflow venv (the ABI-110 wheel), never the live venv.
 """
 import os
 
