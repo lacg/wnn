@@ -1181,9 +1181,9 @@ mod metal_controller;
 ///   every LIVE feature's f32 cut (what the encoder compares) is unchanged, only the dropped constant tgt_* rows
 ///   differ. No Rust change; bumped so the lineage gate sees the Python ladder move. Flies behind --gate.
 /// ABI 107 (20/12/2026, CTRL-171, Luiz 20/12): Python surface REMOVED — memory_mutate_values,
-///   memory_random_values and memory_crossover_keyed had no Python caller left once the v1 ga_memory GA was
+///   memory_random_values, memory_crossover_keyed and memory_crossover_values had no Python caller left once the v1 ga_memory GA was
 ///   deleted (ABI 106). mutate_values / crossover_values_keyed stay in ram_core::learn (genome_cells.rs uses
-///   them); random_values had no Rust caller and is deleted with its test (the WNN-15 v1 pin re-anchored, see
+///   them); random_values and crossover_values had no other Rust caller and are deleted with their tests (the WNN-15 v1 pin re-anchored, see
 ///   wnn15_g_v1_pins.rs). Behaviour of every remaining export is unchanged (ABI 106 bit-identical).
 pub const ABI_VERSION: u32 = 107;
 
@@ -1308,31 +1308,6 @@ fn cell_drop_changed_neurons(
 fn cell_majority(values: Vec<u8>) -> u8
 {
 	cell_remap::majority(&values)
-}
-
-/// Uniform per-cell crossover over two index-aligned value vectors.
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-fn memory_crossover_values(
-	a: Vec<u8>,
-	b: Vec<u8>,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> PyResult<Vec<u8>>
-{
-	if a.len() != b.len()
-	{
-		return Err(pyo3::exceptions::PyValueError::new_err(format!(
-			"crossover needs index-aligned parents, got {} and {}",
-			a.len(),
-			b.len()
-		)));
-	}
-	Ok(memory_ops::crossover_values(
-		&a, &b, seed, generation, genome, layer,
-	))
 }
 
 /// Per-entry resample of a sampled suffix, preserving distinctness (8-try retry).
@@ -2095,7 +2070,6 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_draw_u64, m)?)?;
 	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_uniform, m)?)?;
 	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_below, m)?)?;
-	m.add_function(wrap_pyfunction!(memory_crossover_values, m)?)?;
 	m.add_function(wrap_pyfunction!(cell_remap_grow, m)?)?;
 	m.add_function(wrap_pyfunction!(cell_remap_shrink, m)?)?;
 	m.add_function(wrap_pyfunction!(cell_remap_prefix_grow, m)?)?;

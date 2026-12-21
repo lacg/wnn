@@ -51,36 +51,6 @@ pub fn mutate_values(
 	}
 }
 
-/// Uniform per-cell crossover over two index-aligned value vectors.
-///
-/// Index alignment holds because a MEMORY phase freezes the architecture, so the
-/// whole population shares one address universe (see MemoryPayload's docstring).
-/// Returns a fresh vector; `a` and `b` must be the same length.
-pub fn crossover_values(
-	a: &[u8],
-	b: &[u8],
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> Vec<u8>
-{
-	a.iter()
-		.zip(b.iter())
-		.enumerate()
-		.map(|(i, (&x, &y))| {
-			if counter_rng::uniform(seed, generation, genome, layer, i as u64, 0) < 0.5
-			{
-				x
-			}
-			else
-			{
-				y
-			}
-		})
-		.collect()
-}
-
 /// Address-KEYED uniform crossover — the MEMORY-phase recombination.
 ///
 /// A cell value is only meaningful for a specific `(neuron, address)`, and the
@@ -233,19 +203,4 @@ mod tests
 		assert_eq!(d, a_v, "disjoint universes must clone a");
 	}
 
-	#[test]
-	fn crossover_takes_from_both_parents()
-	{
-		let a = vec![0u8; 2000];
-		let b = vec![3u8; 2000];
-		let c = crossover_values(&a, &b, 5, 0, 0, LAYER_OUTPUT);
-		assert!(
-			c.iter().any(|&x| x == 0) && c.iter().any(|&x| x == 3),
-			"crossover must draw from both parents"
-		);
-		assert!(
-			c.iter().all(|&x| x == 0 || x == 3),
-			"crossover invented a value"
-		);
-	}
 }
