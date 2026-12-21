@@ -19,7 +19,9 @@ $V -c "import ram_controller as c, sys; sys.exit(0 if c.ABI_VERSION == 113 else 
 heavy=$( (pgrep -f '[p]hased_ga|[t]eacher_free\.val_gate|[f]low_runner' || true) | wc -l | tr -d ' ')   # pgrep exits 1 on no match: under pipefail that killed the script silently
 [ "$heavy" -le 1 ] || { echo "ctrl172 pilot: $heavy heavy runners alive (max 2 incl. this one)"; exit 3; }
 echo "[ctrl172 pilot] flown commit $(git log -1 --format=%H -- src experiments/controller scripts/ctrl172_pilot.sh) (HEAD $(git rev-parse --short HEAD)) $(date '+%d/%m/%Y %H:%M %Z')"
-nice -n 10 $V -m wnn.control_bench.crossflow.gh1 "$SPEC"
+# G-H1a cells in a pool of 10 processes (Luiz 21/12 ~15:05: the serial gates would have run to ~02:30; IDS is held idle,
+# so 10 of the 16 cores leaves headroom). The verdict per cell does not depend on the pool size.
+nice -n 10 $V -m wnn.control_bench.crossflow.gh1 "$SPEC" --jobs 10
 # amendment A1 gate on THIS commit before PID / LQI fly arm B: the PID arm-B call == the motor-level PID row bit for bit,
 # the LQI rate setpoint + rival_law, the pure-rate vs as-shipped loop (the LQI rate identity itself: cargo ctrl172_lqi_rate_tests)
 nice -n 10 $V -m pytest -q -p no:cacheprovider tests/test_ctrl172_arm_b_pid_lqi.py
