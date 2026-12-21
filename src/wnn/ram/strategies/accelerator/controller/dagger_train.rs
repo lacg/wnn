@@ -4454,6 +4454,15 @@ pub fn eval_ensemble_closed_loop(
 	// (its own loop / tracking law); pos_omega_n keeps the G5 attitude-error REFERENCE. 0.0
 	// (default) ⇒ the rival flies pos_omega_n, the ABI-96 row bit-identical.
 	teacher_pos_omega = 0.0,
+	// CTRL-172 (ABI 108): the RivalProbe options of rows B / B88 (rival_probe.rs), until now reachable
+	// only from the cargo probe — probe_bias_comp: the est-fed MPCOF cascade with the Mahony bias
+	// compensated (row B, eq-info); probe_mpc_weights (q_att, q_rate, r) + probe_observer_gain l: the
+	// CTRL-88 TUNED knobs (row B88, with model_motor_lag_s = T_d). Off (default) ⇒ the ABI-107 row.
+	probe_bias_comp = false, probe_mpc_weights = None, probe_observer_gain = None,
+	// CTRL-172 (ABI 108), translation only: a Python list => nothing is flown; one FlightStackBatch is
+	// appended — this call's parsed configuration for an external simulator (flight_stack_batch.rs).
+	// The row comes back NaN.
+	flight_stack_out = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4531,6 +4540,10 @@ pub fn score_classical_baseline(
 	track_trace_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_trace_eps: Option<Vec<usize>>,
 	teacher_pos_omega: f64,
+	probe_bias_comp: bool,
+	probe_mpc_weights: Option<(f64, f64, f64)>,
+	probe_observer_gain: Option<f64>,
+	flight_stack_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -4538,7 +4551,25 @@ pub fn score_classical_baseline(
 		.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(0, eps));
 	let mut tfail = (fail_out.is_some() || lit_out.is_some()).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
-	let mut probe = axis_out.map(|_| crate::rival_probe::RivalProbe::measure_only());
+	// CTRL-172: a probe is built when the axis split OR a row-B / B88 option asks for one.
+	let probe_asked = probe_bias_comp || probe_mpc_weights.is_some() || probe_observer_gain.is_some();
+	let mut probe = (axis_out.is_some() || probe_asked).then(|| {
+		let mut p = crate::rival_probe::RivalProbe::measure_only();
+		if let Some((qa, qr, r)) = probe_mpc_weights
+		{
+			p = p.with_mpc_weights(qa, qr, r);
+		}
+		if let Some(l) = probe_observer_gain
+		{
+			p = p.with_observer_gain(l);
+		}
+		if probe_bias_comp
+		{
+			p = p.with_bias_comp();
+		}
+		p
+	});
+	let mut stack_slot: Option<crate::flight_stack_shared::RivalStackParts> = None;
 	let mut eps: Option<Vec<[f64; 2]>> = episode_out.map(|_| Vec::new());
 	let mut tsink: Option<Vec<f64>> = track_out.map(|_| Vec::new());
 	let stress_kw = crate::stress_opts::StressKwargs { model_motor_lag_s, payload_step_s, payload_mass_scale };
@@ -4610,7 +4641,15 @@ pub fn score_classical_baseline(
 		tsink.as_mut(),
 		tfail.as_mut(),
 		ttrace.as_mut(),
+		flight_stack_out.is_some().then_some(&mut stack_slot),
 	)?;
+	if let Some(list) = flight_stack_out
+	{
+		let parts = stack_slot.expect("stack_out set ⇒ the core filled it");
+		let shared = crate::flight_stack_shared::StackShared::from_rival(parts).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		list.append(Py::new(list.py(), crate::flight_stack_batch::FlightStackBatch::from_shared(shared))?)?;
+		return Ok(row);
+	}
 	if let (Some(list), Some(tr)) = (track_trace_out, ttrace)
 	{
 		for x in tr.into_rows()
@@ -4809,7 +4848,7 @@ pub(crate) fn score_classical_baseline_probed(
 		crate::track_att_ref::TrackAttRef::Led,
 		track_sink,
 		track_fail,
-		None,
+		None, None,
 	)
 }
 
@@ -4921,6 +4960,9 @@ pub(crate) fn score_classical_baseline_core(
 	// CTRL-119 (ABI 85): OPT-IN per-physical-step trace of the selected episodes, the WNN
 	// scorer's row layout (track_trace.rs). Measurement only; None builds nothing.
 	mut track_trace: Option<&mut crate::track_trace::TrackTrace>,
+	// CTRL-172 (ABI 108): Some(slot) ⇒ the parsed configuration goes into the slot for the flight
+	// stack (FlightStackBatch) and nothing is flown (a NaN row). None ⇒ the scorer.
+	stack_out: Option<&mut Option<crate::flight_stack_shared::RivalStackParts>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	crate::track_trace::TrackTrace::require_rival(translation, track_trace.as_deref(), init_qs.len() / 4, "score_classical_baseline")
@@ -5137,7 +5179,9 @@ pub(crate) fn score_classical_baseline_core(
 	let mut sim = af.sim();
 	// CTRL-83 D1: the rival's MODEL (lag-aware design + observer twins) is built on the
 	// design airframe; the plant above flies the stressed one. MATCHED ⇒ af itself.
-	let mut teacher = af.designed(stress.design).teacher(teacher_id);
+	// CTRL-172: through the RivalRecipe, which the flight stack builds every world's teacher from.
+	let recipe_af = af.designed(stress.design);
+	let mut teacher = recipe_af.teacher(teacher_id);
 	if let Some(p) = probe.as_deref_mut()
 	{
 		p.arm(&mut teacher, use_estimator.then_some((est_kp, est_ki)), af_dt)
@@ -5152,7 +5196,7 @@ pub(crate) fn score_classical_baseline_core(
 			 translation (the true mass) and the weather (the true wear)",
 		));
 	}
-	let mut over_rate = if ctbr_outer_hold > 0
+	let over_rate = if ctbr_outer_hold > 0
 	{
 		let pid = af.pid_fw.as_ref().ok_or_else(|| {
 			pyo3::exceptions::PyValueError::new_err(
@@ -5175,7 +5219,52 @@ pub(crate) fn score_classical_baseline_core(
 	// estimate of the same noisy IMU the WNN reads — the true quaternion never
 	// enters the rival's chain. false ⇒ the byte-identical oracle path.
 	// Symmetric ABI 61: it is the WNN's own on-board f32 filter (mahony_f32.rs).
-	let mut est = crate::mahony_f32::rival_estimator(use_estimator, af_dt, est_kp, est_ki);
+	let est = crate::mahony_f32::rival_estimator(use_estimator, af_dt, est_kp, est_ki);
+	// CTRL-172: the decision lives in rival_pilot (one code path with the flight stack).
+	let law = crate::rival_pilot::RivalLaw { alt_pd, pos_loop, track_law, ctbr_outer_hold, target };
+	let dist = dist_enabled.then_some(crate::episode_arm::DistSpec {
+		tau_bias: dist_tau_bias,
+		gust_sigma: dist_gust_sigma,
+		gust_tau_c: dist_gust_tau_c,
+		motor_asym: dist_motor_asym,
+		gyro_sigma: dist_gyro_sigma,
+		gyro_bias_walk: dist_gyro_bias_walk,
+		accel_sigma: dist_accel_sigma,
+		dropout_prob: dist_dropout_prob,
+		dropout_len_steps: dist_dropout_len_steps,
+		obs_delay_steps: dist_obs_delay_steps,
+		torque_scale_jitter: dist_torque_scale_jitter,
+	});
+	if let Some(out) = stack_out
+	{
+		// CTRL-172 (FlightStackBatch): hand the call's parsed configuration to the flight stack
+		// instead of flying it here. Every world's teacher is rebuilt from the recipe.
+		*out = Some(crate::flight_stack_shared::RivalStackParts {
+			recipe: crate::rival_pilot::RivalRecipe {
+				designed_af: recipe_af,
+				teacher_id,
+				est_kpki: use_estimator.then_some((est_kp, est_ki)),
+				over_rate,
+				est,
+				alt_int0,
+				probe: probe.as_deref().cloned(),
+				privileged,
+			},
+			law,
+			sim: sim.clone(),
+			s1,
+			init_qs,
+			init_omegas,
+			steps,
+			dt: af_dt,
+			dist,
+			dist_seed,
+			stable_deg,
+			hover_anchor: af.teacher_hover,
+		});
+		return Ok((f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN));
+	}
+	let mut pilot = crate::rival_pilot::RivalPilot::new(teacher, over_rate, est, alt_int0);
 
 	let mut n_stable = 0_usize;
 	let mut sum_mean_err = 0.0_f64;
@@ -5197,83 +5286,17 @@ pub(crate) fn score_classical_baseline_core(
 
 	for ep in 0..num_episodes
 	{
-		let init_q = [
-			init_qs[ep * 4],
-			init_qs[ep * 4 + 1],
-			init_qs[ep * 4 + 2],
-			init_qs[ep * 4 + 3],
-		];
-		let init_omega = [
-			init_omegas[ep * 3],
-			init_omegas[ep * 3 + 1],
-			init_omegas[ep * 3 + 2],
-		];
-		teacher.reset();
-		if let Some(o) = over_rate.as_mut()
-		{
-			o.reset();
-		}
-		let mut alt_int = alt_int0; // L3: a fresh integrator per episode
-		sim.reset(Some(init_q), Some(init_omega));
-		// STAGE 1: per-episode plant draw + vertical ICs, AFTER reset (which
-		// zeroes z/vz) — cpu_score::score_one's order.
-		if let Some(cfg) = s1.as_ref()
-		{
-			sim
-				.set_translation_core(cfg.mass[ep])
-				.map_err(pyo3::exceptions::PyValueError::new_err)?;
-			sim.set_vertical_state(cfg.init_z[ep], cfg.init_vz[ep]);
-			// CTRL-83 cell `all` (ABI 69): the episode's plant lag — cpu_score::rollout_one's
-			// order. The teacher (built above on the design airframe) keeps its model lag.
-			if let Some(t) = cfg.plant_lag(ep)
-			{
-				sim.set_motor_lag(t);
-			}
-			// STAGE 2: start DISPLACED from the target, at rest — the whole point
-			// of a position-hold measurement. Same order as position_score.
-			if !cfg.init_x.is_empty()
-			{
-				sim.set_horizontal_state(cfg.init_x[ep], cfg.init_y[ep], 0.0, 0.0);
-			}
-			// CTRL-89: this episode's plant inertia scale + control latency (cpu_score twin).
-			cfg.ep_plant.apply(&mut sim, ep);
-			// CTRL-100: the SAME position sensor and draws the WNN scorers arm (cpu_score twin).
-			sim.arm_pos_sensor(cfg.pos_sensor, crate::controller::disturbance_episode_seed(dist_seed, ep as u64));
-			// CTRL-101: the SAME reference the WNN scorers arm (None ⇒ hold).
-			if let Some(t) = cfg.track.as_ref()
-			{
-				sim.arm_reference(Some(t.for_episode(ep)));
-			}
-		}
-		// Warm-start from the episode's initial attitude (converged-filter
-		// assumption; the same yaw anchor the WNN gets at reset).
-		if let Some(e) = est.as_mut()
-		{
-			e.reset(init_q);
-		}
-		if dist_enabled
-		{
-			let ep_seed = crate::controller::disturbance_episode_seed(dist_seed, ep as u64);
-			sim.set_disturbance(
-				dist_tau_bias,
-				dist_gust_sigma,
-				dist_gust_tau_c,
-				dist_motor_asym,
-				dist_gyro_sigma,
-				dist_gyro_bias_walk,
-				dist_accel_sigma,
-				ep_seed,
-				dist_dropout_prob,
-				dist_dropout_len_steps,
-				dist_obs_delay_steps,
-				dist_torque_scale_jitter,
-			);
-		}
+		// CTRL-172: the episode start — the rival (rival_pilot) and the plant (episode_arm), one
+		// code path with the flight stack.
+		let (init_q, init_omega) = crate::episode_arm::episode_ic(&init_qs, &init_omegas, ep);
+		pilot.begin_episode(init_q);
+		crate::episode_arm::arm_sim_episode(&mut sim, s1.as_ref(), ep, init_q, init_omega, dist.as_ref(), dist_seed);
 		// CTRL-92: the privileged rival reads this episode's TRUE plant (every draw above
 		// is in) and flies through CtbrOverRate — no transport, so it rides the inner hover.
 		if privileged
 		{
-			teacher
+			pilot
+				.teacher
 				.arm_privileged(&sim.true_plant(), None)
 				.map_err(pyo3::exceptions::PyValueError::new_err)?;
 		}
@@ -5283,8 +5306,7 @@ pub(crate) fn score_classical_baseline_core(
 			p.begin_episode();
 		}
 		// MPCOF observer needs the action applied LAST step; 0.5 hover on step 0
-		// (matches the training loop's last_applied init).
-		let mut last_applied = [0.5f32; 4];
+		// (matches the training loop's last_applied init) — pilot.last_applied (begin_episode).
 		// JERK (21/08/2026). The classical rival never reported motor-command
 		// jerk, so the controller fitness has weighted it for the whole
 		// programme with no reference value to calibrate the bound against.
@@ -5334,137 +5356,19 @@ pub(crate) fn score_classical_baseline_core(
 			{
 				sim.set_mass_core(m);
 			}
-			let (gyro, accel) = sim.read_imu();
-			let q = match est.as_mut()
-			{
-				Some(e) => e.update(gyro, accel),
-				None => sim.quaternion(),
-			};
-			if let Some(p) = probe.as_deref_mut()
-			{
-				p.observe_feed(q, sim.quaternion());
-			}
-			// CTRL-100: what the rival MEASURES of the translational state this step (the
-			// truth, bit for bit, without a sensor). Metrics below keep reading the truth.
-			let [mx, my, mz, mvx, mvy, mvz] = sim.pos_obs();
-			// L3: this step's altitude-law inputs (alt_err_eff, vz_eff), sensed once at
-			// the start-of-step snapshot. Integrator off ⇒ exactly (target − z, vz).
-			let alt_law = match s1.as_ref()
-			{
-				Some(cfg) => alt_int.shape(cfg.target_altitude - mz, mvz),
-				None => (0.0, 0.0),
-			};
-			// Offset-free MPC observer (no-op for pid/lqr/mpc/lqi) — same call the
-			// training loop makes before the teacher plans this step.
-			teacher.observe(
-				gyro,
-				[
-					last_applied[0] as f64,
-					last_applied[1] as f64,
-					last_applied[2] as f64,
-					last_applied[3] as f64,
-				],
-			);
-			// CTRL-101 (Amendment 1): the rival's tracking command on what it MEASURES —
-			// k_d = the nominal airframe constant (eq-info). None on the hold task.
-			let trk_cmd = track_law
-				.as_ref()
-				.and_then(|l| sim.reference().map(|(tab, k)| l.command(tab, k, [mx, my, mz, mvx, mvy, mvz], 0.0)));
-			// STAGE 1: the DISCLOSED cascade — the same expert DAgger trains with.
-			let cmd = if let Some(o) = over_rate.as_mut()
-			{
-				// ABI 38: the same outer loops, the teacher's CTBR decision, the
-				// firmware rate PID underneath (episode_regime::expert_ctbr's shape).
-				let (coll, tgt) = match (s1.as_ref(), alt_pd.as_ref())
-				{
-					(Some(_), Some(pd)) if trk_cmd.is_some() =>
-					{
-						let c = trk_cmd.expect("guarded");
-						(pd.delta(alt_law.0 as f64, alt_law.1 as f64) + c.coll_ff, c.target)
-					}
-					(Some(_), Some(pd)) =>
-					{
-						let coll = pd.delta(alt_law.0 as f64, alt_law.1 as f64);
-						let tgt = match pos_loop.as_ref()
-						{
-							Some(pl) =>
-							{
-								let (x, y, vx, vy) = (mx, my, mvx, mvy);
-								let (r, p) = pl.tilt_ref(-(x as f64), vx as f64, -(y as f64), vy as f64);
-								[r as f32, p as f32, 0.0]
-							}
-							None => target,
-						};
-						(coll, tgt)
-					}
-					_ => (0.0, target),
-				};
-				// Probe only (F1): the reference shifted by the predicted Mahony bias.
-				let tgt = match probe.as_deref_mut()
-				{
-					Some(p) => p.compensated_target(tgt, [mvx, mvy], q),
-					None => tgt,
-				};
-				let label = teacher
-					.ctbr_label(q, gyro, tgt, ctbr_outer_hold, coll)
-					.map_err(pyo3::exceptions::PyValueError::new_err)?;
-				// Probe only: the label through the student's output alphabet.
-				let label = match probe.as_deref_mut()
-				{
-					Some(p) => p.flown_label(t, ctbr_outer_hold, label),
-					None => label,
-				};
-				o.fly(label, gyro)
-			}
-			else
-			{
-				match (s1.as_ref(), alt_pd.as_ref(), pos_loop.as_ref())
-				{
-				// CTRL-101: the tracking cascade (the teacher's law, the rival's k_d).
-				(Some(_), Some(pd), Some(_)) if trk_cmd.is_some() =>
-				{
-					let c = trk_cmd.expect("guarded");
-					teacher.step_full_state_track(q, gyro, c.target, pd, alt_law.0 as f64, alt_law.1 as f64, c.coll_ff)
-				}
-				// STAGE 2: the FULL cascade — position loop sets the tilt reference
-				// the attitude teacher then tracks. Target is the origin, so the
-				// horizontal error is just -position.
-				(Some(_), Some(pd), Some(pl)) =>
-				{
-					let (x, y, vx, vy) = (mx, my, mvx, mvy);
-					teacher.step_full_state(
-						q,
-						gyro,
-						0.0,
-						pl,
-						pd,
-						-(x as f64),
-						vx as f64,
-						-(y as f64),
-						vy as f64,
-						alt_law.0 as f64,
-						alt_law.1 as f64,
-					)
-				}
-				(Some(_), Some(pd), None) => teacher.step_with_collective(
-					q,
-					gyro,
-					target,
-					pd,
-					alt_law.0 as f64,
-					alt_law.1 as f64,
-				),
-				_ => teacher.step_rs(q, gyro, target),
-				}
-			};
-			let pwm = [cmd[0] as f32, cmd[1] as f32, cmd[2] as f32, cmd[3] as f32];
+			// CTRL-172: the rival's decision (rival_pilot::RivalPilot::decide, the flight stack's).
+			let dec = pilot
+				.decide(&law, s1.as_ref(), &sim, probe.as_deref_mut(), t)
+				.map_err(pyo3::exceptions::PyValueError::new_err)?;
+			let pwm = dec.pwm;
+			let (alt_law, mz) = ((dec.alt_err_eff, 0.0f32), dec.z_meas);
 			// Diff against the PREVIOUS applied command, before it is replaced.
 			if has_prev_pwm
 			{
 				let mut dj = 0.0_f64;
 				for m in 0..4
 				{
-					let d = (pwm[m] - last_applied[m]) as f64;
+					let d = (pwm[m] - pilot.last_applied[m]) as f64;
 					dj += d * d;
 				}
 				ep_sum_jerk += dj.sqrt();
@@ -5472,7 +5376,7 @@ pub(crate) fn score_classical_baseline_core(
 			}
 			has_prev_pwm = true;
 			sim.step(pwm);
-			last_applied = pwm;
+			pilot.last_applied = pwm;
 			// G5: the same reference the WNN scorer uses (LEVEL = legacy call).
 			let err = att_ref.error(&sim) as f64;
 			ep_sum_err += err;
@@ -5507,7 +5411,7 @@ pub(crate) fn score_classical_baseline_core(
 							Some((te, w0, _)) => (t + 1 > *w0, te.crashed),
 							None => (t >= tail_start, false),
 						};
-						let ctl = crate::track_trace::TraceCtrl::of_rival(over_rate.as_ref().map(|o| o.held()), af.teacher_hover);
+						let ctl = crate::track_trace::TraceCtrl::of_rival(pilot.held(), af.teacher_hover);
 						let pre = crate::track_trace::TracePre { alt_err_obs: alt_law.0, z_meas: mz };
 						tr.push(ep, t + 1, af_dt, &sim, ctl, cfg.target_altitude, [-(x as f64), -(y as f64), dz], &pwm, pre, in_window, crashed, err as f32);
 					}
@@ -5950,6 +5854,7 @@ mod rival_plant_tests
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
+			false, None, None, None, // CTRL-172 (ABI 108): no probe options, no flight stack
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6799,6 +6704,7 @@ mod motor_lag_axis_f_tests
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
+			false, None, None, None, // CTRL-172 (ABI 108): no probe options, no flight stack
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

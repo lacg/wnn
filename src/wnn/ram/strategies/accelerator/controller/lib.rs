@@ -98,6 +98,18 @@ mod track_g5; // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking 
 mod track_att_ref; // CTRL-117 (ABI 85): --track-att-ref led|now — the G5 tracking reference's feed-forward row (a(t+lead) | a(t))
 mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference tables (TEST / VAL / randomised folds)
 mod track_trace; // CTRL-101 (ABI 79): opt-in per-physical-step diagnostic trace of selected tracking episodes (CPU scorer)
+mod episode_arm; // CTRL-172 (ABI 108): ONE episode arming of a scorer plant (WNN + rival scorers, the flight stack)
+mod wnn_pilot; // CTRL-172: the WNN's episode start + per-step decision (CPU scorer + flight stack)
+mod rival_pilot; // CTRL-172: a classical rival's episode start + per-step decision (rival scorer + flight stack)
+mod trace_score; // CTRL-172: THE trace scorer (per-episode values from trace rows; promoted from ctrl103 tests)
+mod flight_stack_shared; // CTRL-172: what a flight stack's worlds share (the scorer call's parsed configuration)
+mod flight_recorder; // CTRL-172: one world's measurement (trace rows, tracking record, track-fail)
+mod flight_world; // CTRL-172: one world (shadow sim + controller + recorder)
+mod flight_stack_batch; // CTRL-172: FlightStackBatch — the batched step API for an external simulator
+mod home_plant_batch; // CTRL-172: OUR plant as a stepping plant (the home identity gate)
+mod x_remix; // CTRL-172: '+'-to-X remix in front of an X plant (Crazyflow)
+#[cfg(test)]
+mod ctrl172_flight_stack_tests; // CTRL-172: the bit-exact home gate (WNN + every rival) through FlightStackBatch
 mod student_records; // WNN-11 P1b (ABI 87): the trained student's (features, label) training records
 mod feature_dependence_pyapi; // WNN-11 P1b (ABI 87): PyO3 surface of the feature-dependence tables
 mod imitation_records; // CTRL-154 P1+P5 (ABI 100): the trained student's imitation records (read-only)
@@ -1208,7 +1220,18 @@ mod metal_controller;
 ///   no RolloutParams word; every non-DWC pipeline key is the ABI-108 specialization (flag-off identical).
 ///   Parity: ctrl168_dwc_metal_tests.rs (forward bit-identical incl. one-ulp threshold straddles, NaN / inf;
 ///   rollout cpu_fallback_matches_gpu sweeps on stage 2 and joint-OOD).
-pub const ABI_VERSION: u32 = 109;
+/// ABI 110 (20/12/2026, CTRL-172 cross-simulator check, Luiz D7 20/12): FlightStackBatch — the batched step
+///   API an EXTERNAL simulator drives our full flight stack through (WNN / MLP / SF-PPO heads and every classical
+///   rival: PID, LQI, MPCOF rows A / B / B88 / C). Built only by a scorer call with flight_stack_out=[]
+///   (score_controllers_cpu: one per controller; score_classical_baseline: one), so the stack flies the call's
+///   parsed configuration verbatim. HomePlantBatch = OUR plant as a stepping plant (the bit-exact home gate);
+///   PlusToXRemix = the '+'-to-X remix for an X plant. score_classical_baseline gains probe_bias_comp /
+///   probe_mpc_weights / probe_observer_gain (rows B / B88 from Python; default off = the ABI-109 row).
+///   One code path, moved verbatim: episode_arm (the episode arming), wnn_pilot / rival_pilot (the per-step
+///   decision), AttitudeSim::sensing_head / noise_tail (step()'s sensor head and noise tail), trace_score (the
+///   CTRL-103 trace reducer promoted). Default behaviour of every export is ABI 109 bit-identical (every identity
+///   pin and parity sweep holds).
+pub const ABI_VERSION: u32 = 110;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2212,6 +2235,9 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 		m
 	)?)?;
 	m.add_function(wrap_pyfunction!(cpu_score::score_controllers_cpu, m)?)?;
+	m.add_class::<flight_stack_batch::FlightStackBatch>()?; // ABI 108 (CTRL-172)
+	m.add_class::<home_plant_batch::HomePlantBatch>()?; // ABI 108 (CTRL-172)
+	m.add_class::<x_remix::PlusToXRemix>()?; // ABI 108 (CTRL-172)
 	// GPU controller training (split_retrain_output port) — bit-exact parity test.
 	#[cfg(target_os = "macos")]
 	m.add_function(wrap_pyfunction!(

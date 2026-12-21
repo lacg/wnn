@@ -426,6 +426,9 @@ pub struct Disturbance
 /// it, and lookups happen BEFORE that push on both the CPU and Metal paths.
 pub const IMU_RING_LEN: usize = 8;
 
+/// CTRL-172: floats in one external-plant truth row (AttitudeSim::export_truth layout).
+pub(crate) const TRUTH_LEN: usize = 16;
+
 // =============================================================================
 // AttitudeSim
 // =============================================================================
@@ -992,6 +995,139 @@ impl AttitudeSim
 		sc
 	}
 
+	/// CTRL-172: the sensor-state HEAD of a physical step — commit the position sensor's held
+	/// values / drift and record this step's truth for its delay, then advance the IMU's D5/D6
+	/// observation state (freeze transition + ring push). Runs BEFORE physics on the
+	/// start-of-step state: read_imu() / pos_obs() at this step saw exactly these values. Zero
+	/// fields ⇒ no-op (bit-identical legacy step). step() and the flight-stack shadow
+	/// (advance_sensing) share it.
+	fn sensing_head(&mut self)
+	{
+		self.advance_pos_sensor();
+		if let Some(d) = self.dist
+		{
+			if d.obs_delay_steps > 0 || d.dropout_prob > 0.0
+			{
+				self.advance_imu_state(&d);
+			}
+		}
+	}
+
+	/// CTRL-172: the post-step TAIL of a physical step (once per step, AFTER the gust was used
+	/// in this step's torque): D2 OU gust innovation + D4 gyro bias walk, counter-based draws at
+	/// step_idx = the step just taken; then the step counter advances. step(), step_n_core and
+	/// the flight-stack shadow share it.
+	fn noise_tail(&mut self)
+	{
+		let dt = self.dt;
+		if let Some(d) = self.dist
+		{
+			let s32 = dist_seed32(d.seed);
+			let t32 = self.step_idx as u32;
+			let sqrt_dt = dt.sqrt();
+			for a in 0..3
+			{
+				if d.gust_sigma > 0.0
+				{
+					let xi = dist_gauss(s32, t32, a as u32, DIST_CH_GUST);
+					self.gust[a] += -self.gust[a] / d.gust_tau_c * dt + d.gust_sigma * sqrt_dt * xi;
+				}
+				if d.gyro_bias_walk > 0.0
+				{
+					let xi = dist_gauss(s32, t32, a as u32, DIST_CH_GYRO_BIAS);
+					self.gyro_bias[a] += d.gyro_bias_walk * sqrt_dt * xi;
+				}
+			}
+		}
+		self.step_idx += 1;
+	}
+
+	/// CTRL-172 (FlightStackBatch): the truth an external plant hands the flight stack, in OUR
+	/// conventions — [qw, qx, qy, qz (body→world), ωx, ωy, ωz (BODY, rad/s), x, y, z (WORLD, m,
+	/// z up), vx, vy, vz (WORLD, m/s), fx, fy, fz (BODY specific force, m/s², +g on z at hover)].
+	pub(crate) fn export_truth(&self) -> [f32; TRUTH_LEN]
+	{
+		let (q, w, f) = (self.q, self.omega, self.spec_force_body);
+		[q[0], q[1], q[2], q[3], w[0], w[1], w[2], self.x, self.y, self.z, self.vx, self.vy, self.vz, f[0], f[1], f[2]]
+	}
+
+	/// CTRL-172: overwrite the state the sensors read with an external plant's truth (the
+	/// export_truth layout, verbatim — no normalisation, so a round trip is bit-exact). The
+	/// sensor STATE (step counter, bias walk, ring, freeze, position-sensor history) is left
+	/// alone: it advances in advance_sensing exactly as step() advances it.
+	pub(crate) fn import_truth(&mut self, s: &[f32])
+	{
+		debug_assert_eq!(s.len(), TRUTH_LEN);
+		self.q = [s[0], s[1], s[2], s[3]];
+		self.omega = [s[4], s[5], s[6]];
+		self.x = s[7];
+		self.y = s[8];
+		self.z = s[9];
+		self.vx = s[10];
+		self.vy = s[11];
+		self.vz = s[12];
+		self.spec_force_body = [s[13], s[14], s[15]];
+	}
+
+	/// CTRL-172: the flight-stack shadow's physical step WITHOUT physics — the sensor head on the
+	/// state just imported (the start-of-step state the stack decided on), the clock, and the
+	/// noise tail. What step() does around its integrator, in the same order.
+	pub(crate) fn advance_sensing(&mut self)
+	{
+		self.sensing_head();
+		self.t += self.dt;
+		self.noise_tail();
+	}
+
+	/// CTRL-172: the control latency alone (the CTRL-89 command ring), for the flight stack in
+	/// front of an external plant: the command issued `cmd_delay_steps` steps ago (0 ⇒ the
+	/// command). The clamp and the motor lag are the plant's.
+	pub(crate) fn delay_only(&mut self, cmd: [f32; 4]) -> [f32; 4]
+	{
+		if self.cmd_delay_steps > 0 { self.delay_command(cmd) } else { cmd }
+	}
+
+	/// CTRL-172: this episode's drawn plant, for an external plant to fly the same perturbation
+	/// on its own parameters (flight_stack_shared.rs EPISODE_PLANT layout).
+	pub(crate) fn episode_plant_row(&self) -> [f64; crate::flight_stack_shared::EPISODE_PLANT_LEN]
+	{
+		let (asym, ts, gust, bias) = match self.dist.as_ref()
+		{
+			Some(d) => (d.motor_asym, if d.torque_scale_jitter != 0.0 { self.torque_scale } else { [1.0; 3] }, [d.gust_sigma, d.gust_tau_c], d.tau_bias),
+			None => ([1.0; 4], [1.0; 3], [0.0, 0.1], [0.0; 3]),
+		};
+		let i = self.inertia;
+		let n = self.inertia_nominal;
+		[
+			self.mass as f64,
+			(i[0] / n[0]) as f64,
+			(i[1] / n[1]) as f64,
+			(i[2] / n[2]) as f64,
+			self.motor_settling_time_s as f64,
+			self.motor_settling_time_down_s as f64,
+			self.pwm_min as f64,
+			asym[0] as f64,
+			asym[1] as f64,
+			asym[2] as f64,
+			asym[3] as f64,
+			self.cmd_delay_steps as f64,
+			ts[0] as f64,
+			ts[1] as f64,
+			ts[2] as f64,
+			gust[0] as f64,
+			gust[1] as f64,
+			bias[0] as f64,
+			bias[1] as f64,
+			bias[2] as f64,
+		]
+	}
+
+	/// CTRL-172: disarm the control latency (the flight stack holds it in front of the plant).
+	pub(crate) fn disarm_latency(&mut self)
+	{
+		self.set_control_latency_core(0);
+	}
+
 	/// Zero the D5/D6 observation state (freeze counter, cache, ring).
 	fn clear_imu_obs_state(&mut self)
 	{
@@ -1102,27 +1238,8 @@ impl AttitudeSim
 		self.q = q_normalize(q_add(self.q, q_delta));
 		self.t += dt;
 
-		// W2 post-step updates — lockstep copy of step()'s tail.
-		if let Some(d) = self.dist
-		{
-			let s32 = dist_seed32(d.seed);
-			let t32 = self.step_idx as u32;
-			let sqrt_dt = dt.sqrt();
-			for a in 0..3
-			{
-				if d.gust_sigma > 0.0
-				{
-					let xi = dist_gauss(s32, t32, a as u32, DIST_CH_GUST);
-					self.gust[a] += -self.gust[a] / d.gust_tau_c * dt + d.gust_sigma * sqrt_dt * xi;
-				}
-				if d.gyro_bias_walk > 0.0
-				{
-					let xi = dist_gauss(s32, t32, a as u32, DIST_CH_GYRO_BIAS);
-					self.gyro_bias[a] += d.gyro_bias_walk * sqrt_dt * xi;
-				}
-			}
-		}
-		self.step_idx += 1;
+		// W2 post-step updates — step()'s tail (one function since CTRL-172).
+		self.noise_tail();
 		Ok(())
 	}
 }
@@ -1420,19 +1537,8 @@ impl AttitudeSim
 	pub fn step(&mut self, motor_pwm: [f32; 4])
 	{
 		let pwm = self.actuate(motor_pwm);
-		// CTRL-100: commit the position sensor's held values / drift and record this
-		// step's truth for its delay — before physics, like the IMU ring below.
-		self.advance_pos_sensor();
-		// W2.4 D5/D6: advance the observation-channel state (freeze transition +
-		// ring push) BEFORE physics — read_imu() at this step saw exactly these
-		// values. Zero fields ⇒ no-op (bit-identical legacy step).
-		if let Some(d) = self.dist
-		{
-			if d.obs_delay_steps > 0 || d.dropout_prob > 0.0
-			{
-				self.advance_imu_state(&d);
-			}
-		}
+		// CTRL-172: the sensor-state head (position sensor + IMU ring/freeze), before physics.
+		self.sensing_head();
 		// W2 GUARD: None ⇒ the exact legacy torque path (no extra float ops).
 		// Some ⇒ D3 per-motor thrust asymmetry + D1 constant bias + D2 OU gust,
 		// all held constant over the RK4 step (same convention as motor torque);
@@ -1495,29 +1601,8 @@ impl AttitudeSim
 		self.q = q_normalize(q_add(self.q, q_delta));
 		self.t += dt;
 
-		// W2 post-step state updates (once per physical step, AFTER the gust
-		// was used in this step's torque): D2 OU gust innovation + D4 gyro
-		// bias walk. Counter-based draws at step_idx = the step just taken.
-		if let Some(d) = self.dist
-		{
-			let s32 = dist_seed32(d.seed);
-			let t32 = self.step_idx as u32;
-			let sqrt_dt = dt.sqrt();
-			for a in 0..3
-			{
-				if d.gust_sigma > 0.0
-				{
-					let xi = dist_gauss(s32, t32, a as u32, DIST_CH_GUST);
-					self.gust[a] += -self.gust[a] / d.gust_tau_c * dt + d.gust_sigma * sqrt_dt * xi;
-				}
-				if d.gyro_bias_walk > 0.0
-				{
-					let xi = dist_gauss(s32, t32, a as u32, DIST_CH_GYRO_BIAS);
-					self.gyro_bias[a] += d.gyro_bias_walk * sqrt_dt * xi;
-				}
-			}
-		}
-		self.step_idx += 1;
+		// W2 post-step state updates (CTRL-172: noise_tail, shared with the flight-stack shadow).
+		self.noise_tail();
 	}
 
 	/// Set an N-rotor geometry for step_n(). Rows are

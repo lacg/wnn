@@ -44,50 +44,19 @@ fn run(c: &WnnController, s1: &Stage1Cfg, steps: usize, trace_eps: Option<&[usiz
 	(row.to_vec(), trace.map(|t| t.into_rows()).unwrap_or_default())
 }
 
-/// One episode's scorer values recomputed from its rows.
-struct EpRecompute
+/// One episode's scorer values recomputed from its rows — CTRL-172: THE trace scorer
+/// (trace_score.rs, promoted from here), plus this test's hold-window column check.
+fn recompute_ep(rows: &[&[f64]], steps: usize, hold: bool) -> crate::trace_score::TraceEpisodeScore
 {
-	mean_err: f64,
-	steady: f64,
-	pos: f64,
-	hold_pos: Option<f64>,
-	stable: bool,
-}
-
-fn recompute_ep(rows: &[&[f64]], steps: usize, hold: bool) -> EpRecompute
-{
-	let tail_start = ((steps as f64) * 0.80).ceil() as usize;
-	let (mut sum, mut tail_sum, mut tail_cnt, mut pos_sum, mut tail_pos) = (0.0f64, 0.0f64, 0usize, 0.0f64, 0.0f64);
-	for r in rows
+	let tail_start = crate::trace_score::TraceEpisodeScore::tail_start(steps);
+	if hold
 	{
-		let err = r[35];
-		// The scorer's pos3d operands: hx, hy are f32 (e_x = −hx exactly), ae the f64 of an f32.
-		let (hx, hy, ae) = (-(r[13] as f32), -(r[14] as f32), r[15]);
-		let pos3d = ((hx * hx + hy * hy) as f64 + ae * ae).sqrt();
-		sum += err;
-		pos_sum += pos3d;
-		let in_tail = (r[2] as usize - 1) >= tail_start;
-		if hold
+		for r in rows
 		{
-			assert_eq!(r[33], in_tail as u8 as f64, "window column at k {}", r[2]);
-		}
-		if in_tail
-		{
-			tail_sum += err;
-			tail_pos += pos3d;
-			tail_cnt += 1;
+			assert_eq!(r[33], ((r[2] as usize - 1) >= tail_start) as u8 as f64, "window column at k {}", r[2]);
 		}
 	}
-	let n = rows.len();
-	let diverged = n < steps;
-	let mean_err = sum / n.max(1) as f64;
-	EpRecompute {
-		mean_err,
-		steady: if tail_cnt > 0 { tail_sum / tail_cnt as f64 } else { mean_err },
-		pos: pos_sum / n as f64,
-		hold_pos: (tail_cnt > 0).then(|| tail_pos / tail_cnt as f64),
-		stable: !diverged && mean_err <= 5.0_f64.to_radians(),
-	}
+	crate::trace_score::TraceEpisodeScore::of(rows, steps, 5.0)
 }
 
 /// Check every traced episode's columns + recompute the aggregate row; returns (stable, fails).

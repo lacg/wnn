@@ -261,6 +261,7 @@ fn rival(privileged: bool, out: Option<&pyo3::Bound<'_, pyo3::types::PyList>>) -
 		None, None, 1.0, None, 0.0, None, privileged, out, None,
 		None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
+		false, None, None, None, // CTRL-172 (ABI 108): no probe options, no flight stack
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")

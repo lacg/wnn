@@ -97,6 +97,7 @@ fn rival_jl(
 		j, lat, false, None, None,
 		None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
+		false, None, None, None, // CTRL-172 (ABI 108): no probe options, no flight stack
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")

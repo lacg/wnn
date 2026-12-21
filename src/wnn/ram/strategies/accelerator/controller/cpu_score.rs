@@ -28,7 +28,7 @@
 //! ctrl54_e2e_parity_tests.rs (the older 2e-2 sweeps in metal_controller.rs cannot see it).
 
 use crate::controller::{
-	compute_reward, disturbance_episode_seed, monotonicity_violations_core, yaw_from_quat_rs,
+	compute_reward, monotonicity_violations_core,
 	AttitudeSim, WnnController,
 };
 use pyo3::prelude::*;
@@ -81,6 +81,66 @@ pub(crate) const HOLD_NOT_REACHED: f32 = -1.0;
 pub(crate) fn hold_mean(sum: f64, reached: usize) -> f64
 {
 	if reached > 0 { sum / reached as f64 } else { f64::NAN }
+}
+
+/// The WNN CPU scorer's plant as built for a call (the airframe, the fixed motor lag, the
+/// translation config's real-life plant options). CTRL-172: shared with the flight stack, whose
+/// shadow and home plant must be this sim.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn scorer_sim(dt: f32, arm: f32, k_thrust: f32, k_drag: f32, inertia: [f32; 3], gravity: f32, motor_lag_s: f32, stage1: Option<&crate::stage1::Stage1Cfg>) -> AttitudeSim
+{
+	let mut sim = AttitudeSim::new(dt, arm, k_thrust, k_drag, inertia, gravity);
+	if motor_lag_s > 0.0
+	{
+		sim.set_motor_lag(motor_lag_s);
+	}
+	// ABI 32: real-life plant options ride the translation config (OFF calls nothing).
+	if let Some(s1) = stage1
+	{
+		s1.plant.apply(&mut sim);
+	}
+	sim
+}
+
+/// CTRL-172: one controller's flight-stack configuration from a scorer call's parts — the plant
+/// rollout_one_sf builds (scorer_sim) and the controller with its observer actuator armed on it, as
+/// rollout_one_sf arms it before its episodes.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn wnn_stack_parts(
+	mut c: WnnController,
+	ctrl_index: usize,
+	q0: &[f32],
+	omega0: &[f32],
+	num_eps: usize,
+	steps: usize,
+	dt: f32,
+	arm_kt_kd: [f32; 3],
+	inertia: [f32; 3],
+	gravity: f32,
+	motor_lag_s: f32,
+	target: [f32; 3],
+	dist: Option<crate::episode_arm::DistSpec>,
+	dist_seed: u64,
+	stage1: Option<crate::stage1::Stage1Cfg>,
+) -> crate::flight_stack_shared::WnnStackParts
+{
+	let [arm, k_thrust, k_drag] = arm_kt_kd;
+	let sim = scorer_sim(dt, arm, k_thrust, k_drag, inertia, gravity, motor_lag_s, stage1.as_ref());
+	c.set_observer_actuator_core(stage1.as_ref().map_or(sim.actuator(), |s| s.stress.design.actuator(sim.actuator())));
+	crate::flight_stack_shared::WnnStackParts {
+		controller: c,
+		ctrl_index,
+		sim,
+		s1: stage1,
+		q0: q0[..4 * num_eps].to_vec(),
+		omega0: omega0[..3 * num_eps].to_vec(),
+		steps,
+		dt,
+		dist,
+		dist_seed,
+		target,
+		anchor: crate::wnn_pilot::WnnAnchor { gravity, k_thrust },
+	}
 }
 
 /// Roll out ONE controller over `num_eps` episodes with EXPLICIT initial conditions
@@ -371,16 +431,22 @@ pub(crate) fn rollout_one_sf(
 	mut wob: Option<&mut crate::tilt_wobble::WobbleSink>,
 ) -> [f64; ROW_METRICS]
 {
-	let mut sim = AttitudeSim::new(dt, arm, k_thrust, k_drag, inertia, gravity);
-	if motor_lag_s > 0.0
-	{
-		sim.set_motor_lag(motor_lag_s);
-	}
-	// ABI 32: real-life plant options ride the translation config (OFF calls nothing).
-	if let Some(s1) = stage1
-	{
-		s1.plant.apply(&mut sim);
-	}
+	let mut sim = scorer_sim(dt, arm, k_thrust, k_drag, inertia, gravity, motor_lag_s, stage1);
+	// CTRL-172: the episode arming's disturbance and the student's anchor constants (one object each).
+	let dist = dist_enabled.then_some(crate::episode_arm::DistSpec {
+		tau_bias: dist_tau_bias,
+		gust_sigma: dist_gust_sigma,
+		gust_tau_c: dist_gust_tau_c,
+		motor_asym: dist_motor_asym,
+		gyro_sigma: dist_gyro_sigma,
+		gyro_bias_walk: dist_gyro_bias_walk,
+		accel_sigma: dist_accel_sigma,
+		dropout_prob: dist_dropout_prob,
+		dropout_len_steps: dist_dropout_len_steps,
+		obs_delay_steps: dist_obs_delay_steps,
+		torque_scale_jitter: dist_torque_scale_jitter,
+	});
+	let anchor = crate::wnn_pilot::WnnAnchor { gravity, k_thrust };
 	// ABI 35: the student's d̂ observer subtracts the plant's LAGGED actuator — the
 	// plant's own actuator (CTRL-86: up/down lag + idle floor; symmetric ⇒ ABI 64).
 	// CTRL-83 D1 (ABI 66): under a design-model override the twin is the DESIGN actuator
@@ -476,69 +542,11 @@ pub(crate) fn rollout_one_sf(
 		{
 			break;
 		}
-		let q = [q0[ep * 4], q0[ep * 4 + 1], q0[ep * 4 + 2], q0[ep * 4 + 3]];
-		let om = [omega0[ep * 3], omega0[ep * 3 + 1], omega0[ep * 3 + 2]];
-		c.reset(yaw_from_quat_rs(q)); // yaw-anchor: seed heading from the episode's true yaw
-		c.seed_att_estimator(q); // ABI 32: warm-start like the rivals (no-op when off)
-																// QSR/PLN decode coin: seed per-episode with the SAME channel-15 derivation
-																// the Metal scorer uses, so the stochastic decode is reproducible AND bit-
-																// identical to score_controllers_metal. Unconditional (pure fn of the seed);
-																// deterministic modes ignore decode_run_seed.
-		c.set_decode_seed(disturbance_episode_seed(dist_seed, ep as u64));
-		sim.reset(Some(q), Some(om));
-		// STAGE 1: per-episode PLANT draw + vertical ICs. set_translation must
-		// come AFTER reset (reset zeroes z/vz); mass is a randomized plant
-		// parameter, never a feature.
-		if let Some(s1) = stage1
-		{
-			sim
-				.set_translation_core(s1.mass[ep])
-				.expect("validated stage1 mass");
-			sim.set_vertical_state(s1.init_z[ep], s1.init_vz[ep]);
-			// CTRL-87 (ABI 68): a search pool's per-episode plant lag (the twin, armed above
-			// from the nominal plant, keeps the design lag). None ⇒ the sim as built.
-			if let Some(t) = s1.plant_lag(ep)
-			{
-				sim.set_motor_lag(t);
-			}
-			// CTRL-89 (ABI 70): this episode's plant inertia scale + control latency (the models
-			// keep the nominal airframe). EpisodePlant::OFF ⇒ nothing is called.
-			s1.ep_plant.apply(&mut sim, ep);
-			// CTRL-100 (ABI 75): this episode's position sensor (None ⇒ the truth).
-			sim.arm_pos_sensor(s1.pos_sensor, disturbance_episode_seed(dist_seed, ep as u64));
-			// STAGE 2: horizontal start (displaced at rest; target = origin).
-			if s1.has_horizontal()
-			{
-				sim.set_horizontal_state(s1.init_x[ep], s1.init_y[ep], 0.0, 0.0);
-			}
-			// CTRL-101 (ABI 78): this episode's reference (None ⇒ hold, nothing armed).
-			if let Some(t) = s1.track.as_ref()
-			{
-				sim.arm_reference(Some(t.for_episode(ep)));
-			}
-			// STAGE 1: anchor the delta accumulator at this episode's commanded
-			// collective (AFTER c.reset, which seeds from the current anchor), so
-			// the episode opens at hover instead of free-falling from step one.
-			c.set_collective_anchor(s1.collective_pwm(ep, gravity, k_thrust));
-		}
-		if dist_enabled
-		{
-			let eps_seed = disturbance_episode_seed(dist_seed, ep as u64);
-			sim.set_disturbance(
-				dist_tau_bias,
-				dist_gust_sigma,
-				dist_gust_tau_c,
-				dist_motor_asym,
-				dist_gyro_sigma,
-				dist_gyro_bias_walk,
-				dist_accel_sigma,
-				eps_seed,
-				dist_dropout_prob,
-				dist_dropout_len_steps,
-				dist_obs_delay_steps,
-				dist_torque_scale_jitter,
-			);
-		}
+		// CTRL-172: the episode start — the controller (wnn_pilot) and the plant (episode_arm),
+		// one code path with the flight stack (FlightStackBatch).
+		let (q, om) = crate::episode_arm::episode_ic(q0, omega0, ep);
+		crate::wnn_pilot::begin_wnn_episode(c, stage1, ep, q, dist_seed, anchor);
+		crate::episode_arm::arm_sim_episode(&mut sim, stage1, ep, q, om, dist.as_ref(), dist_seed);
 
 		if let Some(a) = axes.as_deref_mut()
 		{
@@ -619,30 +627,17 @@ pub(crate) fn rollout_one_sf(
 			{
 				sim.set_mass_core(m);
 			}
-			let (gyro, accel) = sim.read_imu();
-			// STAGE 1: the vertical observation for THIS step, read at the same
-			// start-of-step snapshot the IMU is (GPU twin: the kernel refreshes
-			// F.vert_* here). Zero-cost when the features are off — the
-			// controller simply never appends them.
-			if let Some(s1) = stage1
-			{
-				// L3: alt_err is the altitude law's input — integrator-shaped when on
-				// (the trainer's feed_live_obs twin), target − z otherwise. vz stays raw.
-				// CTRL-100: every input reads the MEASURED state (the truth when no sensor).
-				let m = sim.pos_obs();
-				let (alt_err, _) = alt_int.shape(s1.target_altitude - m[2], m[5]);
-				c.set_vertical_obs(s1.collective_pwm(ep, gravity, k_thrust), alt_err, m[5]);
-				if trace_ep
-				{
-					trace_pre = crate::track_trace::TracePre { alt_err_obs: alt_err, z_meas: m[2] };
-				}
-				// STAGE 2: target is the ORIGIN, so the error is just −position (CTRL-101:
-				// the armed reference's row otherwise — episode_regime::feed_horizontal_obs).
-				crate::episode_regime::feed_horizontal_obs(c, &sim, m, s1.target_altitude);
-			}
 			// ABI 56 (measurement only): the true heading at the IMU sample this step reads.
 			let yaw_true_feed = axes.as_ref().map(|_| crate::controller::quat_to_euler_f64(sim.quaternion()).2);
-			let mut pwm = c.step(gyro, accel, target);
+			// CTRL-172: the decision (wnn_pilot::wnn_decide, the flight stack's) — the IMU, the
+			// MEASURED vertical / horizontal observations (L3: alt_err integrator-shaped when on;
+			// CTRL-101: the armed reference's row), then the controller step.
+			let gyro = if alloc.is_some() { sim.read_imu().0 } else { [0.0; 3] };
+			let (mut pwm, pre) = crate::wnn_pilot::wnn_decide(c, &sim, stage1, ep, &mut alt_int, target, anchor);
+			if trace_ep
+			{
+				trace_pre = pre;
+			}
 			// CTRL-147: a DECISION registers its normalised setpoint (the smoothness operand).
 			if let Some(s) = sf.as_deref_mut()
 			{
@@ -1232,6 +1227,10 @@ pub(crate) fn rollout_one_sf(
 	// (controller-major, episode order), the 1-10 Hz steady tilt wobble in rad (tilt_wobble.rs; NaN =
 	// diverged). Measurement only: the rows are unchanged (ctrl151_wobble_tests). None builds nothing.
 	tilt_wobble_out = None,
+	// CTRL-172 (ABI 108), translation only: a Python list => nothing is flown; one FlightStackBatch per
+	// controller is appended — this call's parsed configuration (plant, episodes, draws, sensors, reference,
+	// anchor) for an external simulator to drive (flight_stack_batch.rs). The rows come back empty.
+	flight_stack_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_cpu(
@@ -1317,6 +1316,7 @@ pub fn score_controllers_cpu(
 	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	sf_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	tilt_wobble_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	flight_stack_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	if controllers.is_empty()
@@ -1492,6 +1492,49 @@ pub fn score_controllers_cpu(
 		}
 		None => None,
 	};
+	if let Some(list) = flight_stack_out
+	{
+		// CTRL-172: hand the parsed configuration to the flight stack, one per controller.
+		if geometry.is_some() || alloc.is_some()
+		{
+			return Err(verr("score_controllers_cpu: flight_stack_out flies the quad without an allocator baseline (no geometry / alloc_rows)".to_string()));
+		}
+		for (i, c) in controllers.iter().enumerate()
+		{
+			let parts = wnn_stack_parts(
+				(**c).clone(),
+				i,
+				&q0,
+				&omega0,
+				num_episodes,
+				steps,
+				dt,
+				[arm_length, k_thrust, k_drag],
+				inertia,
+				gravity,
+				motor_lag_s,
+				target,
+				dist_enabled.then_some(crate::episode_arm::DistSpec {
+					tau_bias: dist_tau_bias,
+					gust_sigma: dist_gust_sigma,
+					gust_tau_c: dist_gust_tau_c,
+					motor_asym: dist_motor_asym,
+					gyro_sigma: dist_gyro_sigma,
+					gyro_bias_walk: dist_gyro_bias_walk,
+					accel_sigma: dist_accel_sigma,
+					dropout_prob: dist_dropout_prob,
+					dropout_len_steps: dist_dropout_len_steps,
+					obs_delay_steps: dist_obs_delay_steps,
+					torque_scale_jitter: dist_torque_scale_jitter,
+				}),
+				dist_seed,
+				stage1_cfg.clone(),
+			);
+			let shared = crate::flight_stack_shared::StackShared::from_wnn(parts).map_err(verr)?;
+			list.append(Py::new(py, crate::flight_stack_batch::FlightStackBatch::from_shared(shared))?)?;
+		}
+		return Ok(vec![]);
+	}
 	// Clone out of the (non-Send) PyRefs into owned WnnControllers so rayon can roll
 	// them out across threads. WnnController::Clone DEEP-copies cells — and a heavy mode
 	// (TERNARY accumulates ~30× QUAD's cells: 17.5M vs 0.5M) cloned across the WHOLE
