@@ -3,7 +3,7 @@
 //! the controller's layer tags and re-exports them for the pyfunction wrappers and genome_cells.rs.
 //! Bit identity across the move: controller/wnn15_g_v1_pins.rs.
 
-pub use ram_core::learn::{crossover_values, crossover_values_keyed, mutate_values, random_values};
+pub use ram_core::learn::{crossover_values, crossover_values_keyed, mutate_values};
 
 /// Layer tags, so the state and output layers of one genome never share draw
 /// coordinates.

@@ -12,7 +12,7 @@ way EDRA, DAgger and BPTT are supposed to be, so that IDS (or any WNN problem) c
 | Supervised accumulate/commit `SparseTrainer` | `core/train.rs` | yes (labels only) |
 | Counter RNG | `core/counter_rng.rs` | yes |
 | R: explore read, returns, twin advantage, tally, κ commit, D8 cap | `controller/reward_writes.rs` (branch `ctrl147-teacher-free` @ 82c90301f, ABI 91) | **no**: one 747-line file mixes the pure rule (`discounted_returns`, `twin_advantages`, `vote_weight`, `tally_trace`, `committed_cell`, `commit_plan`) with `AttitudeSim` / `WnnController` / `dagger_train` / `episode_regime` |
-| G v1 genome + operators | `src/wnn/control/ga_memory.py` + `memory_mutate_values` / `memory_crossover_keyed` / `memory_random_values` in `controller/lib.rs` | **no**: Python lists, controller-only pyfunctions; v2 (universe growth, visit-weighted mutation) not built |
+| G v1 genome + operators | `src/wnn/control/ga_memory.py` + `memory_mutate_values` / `memory_crossover_keyed` / `memory_random_values` in `controller/lib.rs` | **no**: Python lists, controller-only pyfunctions; v2 (universe growth, visit-weighted mutation) not built | (CTRL-171, ABI 107: those three Python exports and `random_values` were removed; `ga_memory.py` v1 deleted)
 | DAgger / EDRA-BPTT | `controller/dagger_train.rs`, `controller_training.rs`, `bptt_*` | **no**: substrate-bound too. IDS trains through `sparse_memory` / `adaptive/` / `multistage.rs` |
 
 So the cell primitives are shared, but every TRAINER (DAgger, BPTT, R, G) is bound to its substrate. "Plug" is

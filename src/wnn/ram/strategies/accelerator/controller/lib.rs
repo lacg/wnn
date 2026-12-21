@@ -1180,7 +1180,12 @@ mod metal_controller;
 ///   both. The Python fit moves in the last f64 ulp and constant features get nudged ladders; on TWTMMG s1-s3
 ///   every LIVE feature's f32 cut (what the encoder compares) is unchanged, only the dropped constant tgt_* rows
 ///   differ. No Rust change; bumped so the lineage gate sees the Python ladder move. Flies behind --gate.
-pub const ABI_VERSION: u32 = 106;
+/// ABI 107 (20/12/2026, CTRL-171, Luiz 20/12): Python surface REMOVED — memory_mutate_values,
+///   memory_random_values and memory_crossover_keyed had no Python caller left once the v1 ga_memory GA was
+///   deleted (ABI 106). mutate_values / crossover_values_keyed stay in ram_core::learn (genome_cells.rs uses
+///   them); random_values had no Rust caller and is deleted with its test (the WNN-15 v1 pin re-anchored, see
+///   wnn15_g_v1_pins.rs). Behaviour of every remaining export is unchanged (ABI 106 bit-identical).
+pub const ABI_VERSION: u32 = 107;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1209,27 +1214,6 @@ fn neutral_decode_for_mode(memory_mode: u8) -> PyResult<f32>
 }
 
 // counter_rng bridge: ram_core::counter_rng_py (one copy for both wheels, CTRL-171), registered below.
-
-/// GA-Memory value mutation, one FFI call for a whole layer. Replaces the
-/// per-cell Python loop (~10^9 interpreter iterations per production run, each
-/// with a numpy rng.random()). Uses the shared counter RNG, so results differ
-/// from the numpy path BY DESIGN — this is the opt-in lineage break.
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-fn memory_mutate_values(
-	values: Vec<u8>,
-	quad: bool,
-	rate: f64,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> Vec<u8>
-{
-	let mut v = values;
-	memory_ops::mutate_values(&mut v, quad, rate, seed, generation, genome, layer);
-	v
-}
 
 // ---- cell address remaps (architecture change) -----------------------------
 // Column form in, column form out: (neurons, addrs, values). Bit-exact ports of
@@ -1348,56 +1332,6 @@ fn memory_crossover_values(
 	}
 	Ok(memory_ops::crossover_values(
 		&a, &b, seed, generation, genome, layer,
-	))
-}
-
-/// Random initial cell values for a MEMORY-phase genome (counter RNG).
-#[pyfunction]
-fn memory_random_values(
-	n: usize,
-	hi: u8,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> Vec<u8>
-{
-	memory_ops::random_values(n, hi, seed, generation, genome, layer)
-}
-
-/// Address-KEYED uniform crossover of cell values (MEMORY phase). Handles
-/// different-shaped parents: the child keeps a's universe and adopts b's value
-/// only where b holds the same (neuron, address).
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-fn memory_crossover_keyed(
-	a_neurons: Vec<u32>,
-	a_addrs: Vec<u64>,
-	a_values: Vec<u8>,
-	b_neurons: Vec<u32>,
-	b_addrs: Vec<u64>,
-	b_values: Vec<u8>,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> PyResult<Vec<u8>>
-{
-	if a_neurons.len() != a_addrs.len() || a_neurons.len() != a_values.len()
-	{
-		return Err(pyo3::exceptions::PyValueError::new_err(
-			"parent a arrays must be equal length",
-		));
-	}
-	if b_neurons.len() != b_addrs.len() || b_neurons.len() != b_values.len()
-	{
-		return Err(pyo3::exceptions::PyValueError::new_err(
-			"parent b arrays must be equal length",
-		));
-	}
-	Ok(memory_ops::crossover_values_keyed(
-		&a_neurons, &a_addrs, &a_values, &b_neurons, &b_addrs, &b_values, seed, generation, genome,
-		layer,
 	))
 }
 
@@ -2161,10 +2095,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_draw_u64, m)?)?;
 	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_uniform, m)?)?;
 	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_below, m)?)?;
-	m.add_function(wrap_pyfunction!(memory_mutate_values, m)?)?;
 	m.add_function(wrap_pyfunction!(memory_crossover_values, m)?)?;
-	m.add_function(wrap_pyfunction!(memory_crossover_keyed, m)?)?;
-	m.add_function(wrap_pyfunction!(memory_random_values, m)?)?;
 	m.add_function(wrap_pyfunction!(cell_remap_grow, m)?)?;
 	m.add_function(wrap_pyfunction!(cell_remap_shrink, m)?)?;
 	m.add_function(wrap_pyfunction!(cell_remap_prefix_grow, m)?)?;

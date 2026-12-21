@@ -74,7 +74,7 @@ returns `Err` (loud, never a silent default). One integration test runs the full
 2. U₀ = addresses visited by the EMPTY controller plus 8 random-cell controllers on TRAIN draws. Population: 1 all-EMPTY
    genome plus 49 sparse random perturbations of it (one EMPTY seed, not a single-genome seed).
 3. Evolve **R = 20 gens** on fitness = mean `sf_reward` return over the CRN pool (5 eval folds, accumulate). Elitism,
-   uniform keyed crossover (`memory_crossover_keyed`), mutation as below.
+   uniform keyed crossover (`memory_crossover_keyed`, Python export removed CTRL-171 / controller ABI 107), mutation as below.
 4. **Grow:** fly the top 5 elites on fresh TRAIN draws with address capture. Union the new (neuron, addr) into U.
    New cells enter every genome as the unwritten value. **Growth is behaviour-neutral by construction**, because an
    absent cell and an unwritten cell read the same (QUAD EMPTY 0.75, BINARY FALSE). The parity test pins it: same
@@ -89,7 +89,7 @@ must go.
 **Mutation per mode.** It is **visit-weighted**: a fixed count k (start 64, adapted with the 1/5 success rule) of
 cells, drawn in proportion to the elite visit counts from the last growth capture. Mutating unvisited cells is
 neutral drift across 10⁶ dims, and that drift is the main reason v1-style rates waste the budget.
-- QUAD: ±1 nudge step (`memory_mutate_values` quad path), clamped to 0..3.
+- QUAD: ±1 nudge step (`memory_mutate_values` quad path; Python export removed CTRL-171 / ABI 107, core `mutate_values` stays), clamped to 0..3.
 - BINARY: bit flip. An E/I pair operator (flip E at level l and I at level l together) is an option, off by default.
 - Counter-RNG keyed on (seed, gen, genome, cell), so the result is reproducible whatever the order or thread count.
 

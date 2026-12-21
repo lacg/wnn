@@ -111,7 +111,7 @@ pub use memory_ga::MemoryGa;
 pub use memory_ga_params::MemoryGaParams;
 pub use memory_ga_stats::MemoryGaStats;
 pub use memory_genome::MemoryGenome;
-pub use memory_values::{crossover_values, crossover_values_keyed, mutate_values, random_values};
+pub use memory_values::{crossover_values, crossover_values_keyed, mutate_values};
 pub use memory_variation::{crossover_uniform, mutate_cell, mutate_visit_weighted, random_genome, variation_mode};
 pub use iteration_evidence::{CellIterEvidence, IterationEvidence};
 pub use perturb_env::PerturbEnv;
