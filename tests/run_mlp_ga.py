@@ -202,7 +202,7 @@ def main():
 	print(f"  mean_attitude_error_deg : {err_m:.2f} ± {err_s:.2f}°")
 	print(f"  stable_rate             : {stab_m*100:.1f} ± {stab_s*100:.1f}%")
 	print(f"  mean_reward             : {rew_m:.2f} ± {rew_s:.2f}")
-	print(f"  {'WNN GA-Memory*':<24}: 6.43° / 35% TRAIN-SET   *3-way held-out pending (run_ga_memory.py)")
+	print(f"  {'WNN GA-Memory*':<24}: 6.43° / 35% TRAIN-SET   *v1 GA-Memory (driver deleted, CTRL-171)")
 	return 0
 
 

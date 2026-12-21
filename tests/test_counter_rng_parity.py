@@ -1,18 +1,28 @@
-"""ram_core::counter_rng and wnn.ram.counter_rng must agree BIT-FOR-BIT.
+"""ram_core::counter_rng and wnn.ram.counter_rng must agree BIT-FOR-BIT — through BOTH wheels.
 
 This is the contract that lets genome operators move from Python to Rust without
 changing what a draw means. If it ever fails, a ported operator is silently
 drawing different numbers than its Python twin.
 
-Run: PYTHONPATH=src python tests/test_counter_rng_parity.py
+Both wheels register the same ram_core::counter_rng_py pyfunctions (CTRL-171: one copy, the
+`cancel` pattern), so the controller facade (wnn.control._accel -> ram_controller) and the worker
+facade (wnn.accel -> ram_accelerator) are each checked against the Python mirror.
+
+Run: PYTHONPATH=src python tests/test_counter_rng_parity.py   (or pytest)
 """
 
 from __future__ import annotations
 
 import sys
 
-from wnn.control import _accel as ra
 from wnn.ram import counter_rng as py
+
+
+def _wheels():
+	"""(label, module) for every wheel that exports the bridge: controller and worker."""
+	from wnn.accel import require_accel
+	from wnn.control import _accel as ctrl
+	return [(f"ram_controller ABI {ctrl.ABI_VERSION}", ctrl), (f"ram_accelerator ABI {require_accel().ABI_VERSION}", require_accel())]
 
 # Coordinates chosen to exercise: zero, small, large, and values that overflow a
 # u64 fold (so the Python mask and the Rust wrapping_* must agree).
@@ -26,7 +36,7 @@ COORDS = [
 ]
 
 
-def check_draw_u64() -> int:
+def check_draw_u64(ra) -> int:
 	bad = 0
 	for c in COORDS:
 		r = ra.counter_rng_draw_u64(*c)
@@ -46,7 +56,7 @@ def check_draw_u64() -> int:
 	return bad
 
 
-def check_uniform() -> int:
+def check_uniform(ra) -> int:
 	bad = 0
 	for i in range(20_000):
 		c = (11, i % 97, i % 53, i % 3, i, 0)
@@ -64,7 +74,7 @@ def check_uniform() -> int:
 	return bad
 
 
-def check_below() -> int:
+def check_below(ra) -> int:
 	bad = 0
 	# include non-powers-of-two and 1 and a huge n (rejection path)
 	for n in (1, 2, 3, 7, 10, 64, 1000, 2**32 + 1, 2**63 + 12345):
@@ -86,7 +96,7 @@ def check_below() -> int:
 	return bad
 
 
-def check_order_independence() -> int:
+def check_order_independence(ra) -> int:
 	"""The property that makes rayon safe: a draw depends ONLY on coordinates,
 	so computing them in any order (or on any thread) yields the same values."""
 	coords = [(3, 1, g, 0, i, 0) for g in range(20) for i in range(200)]
@@ -98,10 +108,17 @@ def check_order_independence() -> int:
 	return 0 if ok else 1
 
 
+def test_counter_rng_parity_both_wheels():
+	for _label, ra in _wheels():
+		assert check_draw_u64(ra) + check_uniform(ra) + check_below(ra) + check_order_independence(ra) == 0, _label
+
+
 def main() -> int:
-	print(f"counter_rng parity — ram_controller ABI {ra.ABI_VERSION}")
-	bad = check_draw_u64() + check_uniform() + check_below() + check_order_independence()
-	print("\n" + ("✓ COUNTER_RNG PARITY: Rust and Python agree bit-for-bit"
+	bad = 0
+	for label, ra in _wheels():
+		print(f"counter_rng parity — {label}")
+		bad += check_draw_u64(ra) + check_uniform(ra) + check_below(ra) + check_order_independence(ra)
+	print("\n" + ("✓ COUNTER_RNG PARITY: Rust (both wheels) and Python agree bit-for-bit"
 	              if bad == 0 else f"✗ {bad} PARITY FAILURE(S)"))
 	return 1 if bad else 0
 

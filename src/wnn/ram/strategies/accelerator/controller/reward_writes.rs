@@ -90,7 +90,7 @@ impl ExploreDecode
 	pub(crate) fn validate(&self, mode: u8, decode: u8) -> Result<(), String>
 	{
 		self.read.validate(mode)?;
-		if decode != crate::cell_mode::DECODE_ANTAGONIST
+		if decode != ram_core::bank_decode::DECODE_ANTAGONIST
 		{
 			return Err("explore decode: needs the antagonist output decode (--output-decode antagonist; BINARY forces it)".into());
 		}
@@ -133,6 +133,11 @@ pub(crate) enum FlightSink<'a>
 	Features(&'a mut Vec<Vec<f32>>),
 	/// Visited (neuron, address) → visits (the student-driven universe).
 	Visits(&'a mut FxHashMap<(u32, u64), u32>),
+	/// CTRL-170 route 1: the paid rewards only (a branch's return over its horizon).
+	Rewards(&'a mut Vec<f32>),
+	/// CTRL-170 R3: per decision the output addresses + each output cell's SIGNED eligibility under
+	/// the armed bank perturbation (`bank_eligibility`) and the paid reward.
+	BankTrace(&'a mut RewardTrace),
 }
 
 /// One student-driven training episode (module doc). `stop_at_loss` ends the flight when the
@@ -151,79 +156,141 @@ impl StudentFlight<'_>
 	/// Fly the episode drawn from `ep_seed` (the draw: initial state, plant, reference, weather).
 	pub(crate) fn fly(&self, c: &mut WnnController, ep_seed: u64, mut sink: FlightSink<'_>) -> FlightOut
 	{
+		let mut st = self.start(c, ep_seed);
+		while st.advance(self, c, &mut sink).is_some() {}
+		st.finish(&mut sink)
+	}
+
+	/// The episode's start state (CTRL-170: resumable, so route 1 can branch it): the drawn initial
+	/// state, plant, reference and weather on `c` and a fresh sim.
+	pub(crate) fn start(&self, c: &mut WnnController, ep_seed: u64) -> FlightState
+	{
 		let cfg = self.cfg;
 		let mut sim: AttitudeSim = sim_default(cfg);
 		c.set_observer_actuator_core(sim.actuator());
 		let mut rng = SmallRng::seed_from_u64(ep_seed);
 		let coll = start_student_episode(c, &mut sim, &mut rng, cfg, self.tilt_rad);
-		let mut alt = AltitudeSensing::for_cfg(cfg);
-		let mut sf = SfEpisode::new(SF_RESET_THRES_M);
+		FlightState {
+			sim,
+			alt: AltitudeSensing::for_cfg(cfg),
+			sf: SfEpisode::new(SF_RESET_THRES_M),
+			coll,
+			t: 0,
+			out: FlightOut::default(),
+			ended: false,
+		}
+	}
+}
+
+/// One student flight in progress (CTRL-170): everything the episode loop carries except the
+/// controller (the caller owns it, so a branch = a clone of both). `Clone` is the route-1 snapshot.
+#[derive(Clone)]
+pub(crate) struct FlightState
+{
+	pub(crate) sim: AttitudeSim,
+	alt: AltitudeSensing,
+	sf: SfEpisode,
+	coll: f32,
+	t: usize,
+	out: FlightOut,
+	ended: bool,
+}
+
+impl FlightState
+{
+	/// One physical step of the episode loop. None when the flight is over (the step budget, an
+	/// instability, or — with `stop_at_loss` — the return rule's loss); else Some(whether the step
+	/// was a decision whose reward the return rule pays).
+	pub(crate) fn advance(&mut self, f: &StudentFlight<'_>, c: &mut WnnController, sink: &mut FlightSink<'_>) -> Option<bool>
+	{
+		if self.ended || self.t >= f.steps
+		{
+			self.ended = true;
+			return None;
+		}
+		let (cfg, t) = (f.cfg, self.t);
+		let sim = &mut self.sim;
+		if sim.is_unstable()
+		{
+			self.sf.end_unpaid();
+			self.ended = true;
+			return None;
+		}
 		let ar = c.action_repeat_n();
 		let num_out = c.num_motors() * c.levels_per_motor();
-		let mut out = FlightOut::default();
-		for t in 0..self.steps
+		let (gyro, accel) = sim.read_imu();
+		let a = self.alt.sense(sim, cfg.target_altitude);
+		feed_live_obs(c, sim, cfg, self.coll, a.obs);
+		let mut paid_decision = false;
+		let pwm = match c.step_begin(gyro, accel, TARGET)
 		{
-			if sim.is_unstable()
+			StepBegin::Hold(p) => p,
+			StepBegin::Decide(feats) =>
 			{
-				sf.end_unpaid();
-				break;
+				let p = c.step_decide(gyro, feats);
+				if self.sf.alive()
+				{
+					self.sf.decision(c.ctbr_setpoint_norm().expect("validated: CTBR controller"));
+					record_decision(c, sink, num_out);
+					paid_decision = true;
+				}
+				p
 			}
-			let (gyro, accel) = sim.read_imu();
-			let a = alt.sense(&sim, cfg.target_altitude);
-			feed_live_obs(c, &sim, cfg, coll, a.obs);
-			let pwm = match c.step_begin(gyro, accel, TARGET)
+		};
+		if let FlightSink::Features(cols) = sink
+		{
+			for (i, col) in cols.iter_mut().enumerate()
 			{
-				StepBegin::Hold(p) => p,
-				StepBegin::Decide(feats) =>
-				{
-					let p = c.step_decide(gyro, feats);
-					if sf.alive()
-					{
-						sf.decision(c.ctbr_setpoint_norm().expect("validated: CTBR controller"));
-						record_decision(c, &mut sink, num_out);
-					}
-					p
-				}
-			};
-			if let FlightSink::Features(cols) = &mut sink
-			{
-				for (f, col) in cols.iter_mut().enumerate()
-				{
-					col.push(c.last_feature_vector_ref()[f]);
-				}
-			}
-			sim.step([pwm[0], pwm[1], pwm[2], pwm[3]]);
-			let e = sim.ref_error_truth(cfg.target_altitude);
-			let sample = SfSample {
-				d: (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]).sqrt(),
-				up_z: crate::sf_reward::up_z(sim.quaternion()),
-				yaw_rate: sim.omega_rs()[2],
-				unstable: sim.is_unstable(),
-				boundary: ar <= 1 || (t + 1) % ar == 0 || t + 1 == self.steps,
-			};
-			let was_alive = sf.alive();
-			if let Some(r) = sf.post_step(sample)
-			{
-				if let FlightSink::Trace(tr) = &mut sink
-				{
-					tr.rewards.push(r);
-				}
-			}
-			if was_alive && !sf.alive()
-			{
-				out.lost = true;
-				if self.stop_at_loss
-				{
-					break;
-				}
+				col.push(c.last_feature_vector_ref()[i]);
 			}
 		}
-		if let FlightSink::Trace(tr) = &mut sink
+		sim.step([pwm[0], pwm[1], pwm[2], pwm[3]]);
+		let e = sim.ref_error_truth(cfg.target_altitude);
+		let sample = SfSample {
+			d: (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]).sqrt(),
+			up_z: crate::sf_reward::up_z(sim.quaternion()),
+			yaw_rate: sim.omega_rs()[2],
+			unstable: sim.is_unstable(),
+			boundary: ar <= 1 || (t + 1) % ar == 0 || t + 1 == f.steps,
+		};
+		let was_alive = self.sf.alive();
+		if let Some(r) = self.sf.post_step(sample)
 		{
-			debug_assert_eq!(tr.visits.units, num_out, "the trace's units are the output neurons");
+			match sink
+			{
+				FlightSink::Trace(tr) | FlightSink::BankTrace(tr) => tr.rewards.push(r),
+				FlightSink::Rewards(v) => v.push(r),
+				_ => (),
+			}
+		}
+		self.t += 1;
+		if was_alive && !self.sf.alive()
+		{
+			self.out.lost = true;
+			if f.stop_at_loss
+			{
+				self.ended = true;
+				return None;
+			}
+		}
+		Some(paid_decision)
+	}
+
+	/// The physical step index the next `advance` flies.
+	pub(crate) fn step_index(&self) -> usize
+	{
+		self.t
+	}
+
+	/// The flight's outcome (settles a trace sink).
+	pub(crate) fn finish(&self, sink: &mut FlightSink<'_>) -> FlightOut
+	{
+		if let FlightSink::Trace(tr) | FlightSink::BankTrace(tr) = sink
+		{
 			tr.settle();
 		}
-		let (ret, paid) = sf.result();
+		let (ret, paid) = self.sf.result();
+		let mut out = self.out;
 		out.ret = ret;
 		out.decisions = paid;
 		out
@@ -250,7 +317,37 @@ fn record_decision(c: &WnnController, sink: &mut FlightSink<'_>, num_out: usize)
 				*v.entry((n as u32, a)).or_insert(0) += 1;
 			}
 		}
-		FlightSink::None | FlightSink::Features(_) => (),
+		FlightSink::BankTrace(tr) =>
+		{
+			tr.visits.addrs.extend(c.diag_output_addresses());
+			bank_eligibility(c, &mut tr.visits.elig);
+		}
+		FlightSink::None | FlightSink::Features(_) | FlightSink::Rewards(_) => (),
+	}
+}
+
+/// CTRL-170 R3: the LAST decision's signed eligibility per output cell (bank-major, level-minor) under
+/// the armed bank perturbation. Bank b with greedy raw decode d, perturbation direction σ (±1) and
+/// magnitude δ: e = σ · (target(d + δ) − target(d − δ)) per level — the antagonist-target vote toward
+/// the label d + σδ minus the vote toward the antithetic label d − σδ. It is non-zero only for the
+/// cells between the two labels' thermometer boundaries (E: +σ, I: −σ, so a bank's E and I cells
+/// move in coherent opposite directions), and its mean is 0 under the null (σ is the coin).
+pub(crate) fn bank_eligibility(c: &WnnController, elig: &mut Vec<i8>)
+{
+	let p = c.bank_perturb_ref().expect("a bank-traced flight arms the bank perturbation");
+	let step = c.last_decision_cells().1;
+	let levels = c.levels_per_motor();
+	for m in 0..c.num_motors()
+	{
+		let d = c.greedy_bank_decode(m);
+		let dir = p.direction(m, step);
+		let delta = p.offset(m, step).abs();
+		for l in 0..levels
+		{
+			let up = c.output_target_bit_for((d + delta).clamp(0.0, 1.0), l) as i8;
+			let dn = c.output_target_bit_for((d - delta).clamp(0.0, 1.0), l) as i8;
+			elig.push(dir * (up - dn));
+		}
 	}
 }
 
@@ -340,11 +437,7 @@ pub(crate) fn reward_write_iteration_core(c: &WnnController, cfg: &RewardGatedCo
 /// then `f` over the student flights (`StudentRewardEnv`, reading the frozen `c`).
 pub(crate) fn with_reward_env<T>(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams, f: impl FnOnce(&StudentRewardEnv) -> Result<T, String>) -> Result<T, String>
 {
-	p.validate()?;
-	if c.state_neurons_pub() != 0
-	{
-		return Err("reward writes: v1 trains the OUTPUT layer only (sn = 0); state cells would need their own coin (design §4)".into());
-	}
+	checked_output_trainer(c, p)?;
 	ExploreDecode::new(p.eps, 0).validate(c.memory_mode_u8(), c.output_decode_u8())?;
 	let free = teacher_free_regime(c, cfg, p.steps)?;
 	let env = StudentRewardEnv {
@@ -353,6 +446,18 @@ pub(crate) fn with_reward_env<T>(c: &WnnController, cfg: &RewardGatedConfigPacke
 		num_out: c.num_motors() * c.levels_per_motor(),
 	};
 	f(&env)
+}
+
+/// The checks every output-layer reward trainer shares (arms R, R2, CTRL-170 R3): its parameters,
+/// and sn = 0 (the rules train the OUTPUT layer only).
+pub(crate) fn checked_output_trainer(c: &WnnController, p: &RwParams) -> Result<(), String>
+{
+	p.validate()?;
+	if c.state_neurons_pub() != 0
+	{
+		return Err("reward writes: v1 trains the OUTPUT layer only (sn = 0); state cells would need their own coin (design §4)".into());
+	}
+	Ok(())
 }
 
 /// Greedy evaluation: `n` flights on seeds derived from `seed` (fixed ⇒ common random numbers

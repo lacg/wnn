@@ -36,8 +36,6 @@ mod multistage_api;
 pub(crate) use multistage_api::*;
 mod connections_api;
 pub(crate) use connections_api::*;
-mod counter_rng_api;
-pub(crate) use counter_rng_api::*;
 mod unit_grouping_api;
 pub(crate) use unit_grouping_api::*;
 mod neuron_budget_api;

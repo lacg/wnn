@@ -322,6 +322,69 @@ inline float wnn_cell_weight(uint cell, uint memory_mode, float empty_value)
 	return WNN_QUAD_WEIGHTS[min(cell, 3u)];
 }
 
+// ---------------------------------------------------------------------------
+// Bank decode topology — twins of ram_core bank_decode.rs (CTRL-171: the ONE
+// shader definition; controller_rollout.metal carried per-shader copies before).
+// A bank = one output dimension's `levels` neurons. CUMULATIVE: decoded = mean
+// cell weight. ANTAGONIST: E half (levels 0..L/2) | I half (L/2..L), decoded =
+// 0.5 + (ΣE − ΣI)/levels. Orthogonal to the memory mode. Parity:
+// bank_decode.rs bank_decode_gpu_parity (cargo test -p ram_core).
+// ---------------------------------------------------------------------------
+constant uint WNN_DECODE_CUMULATIVE = 0u;
+constant uint WNN_DECODE_ANTAGONIST = 1u;
+
+// bank_decode::map_target_level twin: N neurons share T coarse thresholds,
+// R = N/T contiguous per threshold; ANTAGONIST maps halves to halves.
+// Returns (virtual_idx, effective_levels). Divisibility validated host-side.
+inline uint2 wnn_map_target_level(uint level_idx, uint levels, uint target_levels, uint decode)
+{
+	if (target_levels == 0u || target_levels >= levels)
+		return uint2(level_idx, levels);
+	if (decode == WNN_DECODE_ANTAGONIST)
+	{
+		uint half_ = levels / 2u;
+		uint t_half = target_levels / 2u;
+		return (level_idx < half_)
+							 ? uint2(level_idx * t_half / half_, target_levels)
+							 : uint2(t_half + (level_idx - half_) * t_half / half_, target_levels);
+	}
+	return uint2(level_idx * target_levels / levels, target_levels);
+}
+
+// bank_decode::output_target_bit twin: the thermometer target bit per level.
+// CUMULATIVE: classic thermometer. ANTAGONIST: E/I halves (net>0 lights the
+// first net·levels excitatory cells; net<0 the inhibitory ones). Branches on
+// TOPOLOGY only — the memory mode is not consulted.
+inline bool wnn_bank_target_bit(float d, uint level_idx, uint levels, uint decode)
+{
+	if (decode == WNN_DECODE_ANTAGONIST)
+	{
+		uint half_l = levels / 2u;
+		float net = d - 0.5f;
+		if (level_idx < half_l)
+			return net > 0.0f && (uint)(net * (float)levels) > level_idx;
+		return net < 0.0f && (uint)(-net * (float)levels) > (level_idx - half_l);
+	}
+	return (uint)(d * (float)levels) > level_idx;
+}
+
+// bank_decode::decode_from_sums twin: ANTAGONIST 0.5 + (ΣE − ΣI)/levels;
+// CUMULATIVE ΣE/levels (sum_i ignored); clamped to [0, 1]. The caller sums the
+// cell weights in its own order (so the float sums stay bit-identical).
+// STRICT FP in this scope only (CTRL-171, controller ABI 105): the rollout library
+// is compiled fast-math, whose approximate divide made the decode differ from the
+// CPU for every non-power-of-two `levels` (≤ f32::EPSILON). math_mode(safe) gives
+// the correctly rounded IEEE divide; contract(off) keeps the subtract, divide and
+// add as three separately rounded ops, exactly the CPU's expression.
+inline float wnn_bank_decode_from_sums(float sum_e, float sum_i, uint levels, uint decode)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	if (decode == WNN_DECODE_ANTAGONIST)
+		return clamp(0.5f + (sum_e - sum_i) / (float)levels, 0.0f, 1.0f);
+	return clamp(sum_e / (float)levels, 0.0f, 1.0f);
+}
+
 // Deterministic hash-PRNG (splitmix64 finalizer) — MUST match neuron_memory.rs
 // qsr_hash so CPU and GPU produce identical QSR coins from the same key.
 inline ulong wnn_qsr_hash(ulong key)

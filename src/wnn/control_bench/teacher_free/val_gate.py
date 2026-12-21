@@ -1,6 +1,7 @@
-"""CTRL-147: the VAL feasibility gate (design §5, ruling D4) for ONE arm / seed — prints PASS or FAIL.
+"""CTRL-147 / CTRL-170: the VAL feasibility gate for ONE arm / seed — prints PASS or FAIL.
 
-  python -m wnn.control_bench.teacher_free.val_gate --arm rq|rb|r2q|r2b|gq|gb --seed 1 [--iterations N] [--generations G]
+  python -m wnn.control_bench.teacher_free.val_gate --arm rq|rb|r2q|r2b|gq|gb|r3q|r3b|rpiq|rpib --seed 1
+            [--gate d4|hold] [--iterations N] [--generations G] [--rounds R]
             [--artifact PATH] [--replicates 5] [--val-units U] [--val-episodes V] [--threads T] [--out-dir DIR]
             [--mga-population P] [--mga-eval-episodes E] [--mga-grow-every N]  (G only; SMOKE shrinks)
 
@@ -14,6 +15,10 @@ self-flown ladder) and applies the three declared criteria — ALL must hold:
       the same count of fresh IC seeds, disjoint from TEST and the train/test seeds) — mean and SD over replicates;
   (b) VAL track-fail <= 50 % of the VAL episodes (lost: diverged or > 1 m from the reference; track_fail.rs);
   (c) VAL stable >= 20 % — the house attitude criterion, TEACHER-REFERENCED (AttErrRef tilt), a sanity floor only.
+CTRL-170 arms (r3q / r3b: R3, --iterations default its declared 5,000; rpiq / rpib: route 1, --rounds default 20) fly
+the HOLD regime and are judged by the HOLD gate (hold_gate.py, docs/ctrl170_prereg.md §3) — --gate defaults to `hold`
+for them and to `d4` (above) for the CTRL-147 arms: (a) as above; (b) VAL succ >= 80 %; (c) VAL hold pos median
+<= 0.5 m; err / stable reported, labelled teacher-referenced, never gated.
 A FAIL is a result: log it on the story; the arm is not re-tuned on VAL. --val-units / --val-episodes shrink the read
 for a SMOKE (the verdict is then labelled SMOKE, never a gate result).
 """
@@ -115,6 +120,8 @@ def parse():
 	ap.add_argument("--seed", type=int, default=1)
 	ap.add_argument("--iterations", type=int, default=None, help="arm R / R2 gate budget (default the arm's: R 300, R2 20000)")
 	ap.add_argument("--generations", type=int, default=None, help="arm G's gate budget (default: design §3, 60)")
+	ap.add_argument("--rounds", type=int, default=None, help="route 1's budget (default: its declared 20)")
+	ap.add_argument("--gate", choices=("d4", "hold"), default=None, help="default: hold for the CTRL-170 arms, d4 otherwise")
 	ap.add_argument("--mga-population", type=int, default=None, help="arm G: SMOKE ONLY population")
 	ap.add_argument("--mga-eval-episodes", type=int, default=None, help="arm G: SMOKE ONLY episodes per CRN pool")
 	ap.add_argument("--mga-grow-every", type=int, default=None, help="arm G: SMOKE ONLY growth period")
@@ -127,6 +134,24 @@ def parse():
 	ap.add_argument("--eval-every", type=int, default=None, help="default: the arm's")
 	ap.add_argument("--out-dir", default=None)
 	return ap.parse_args()
+
+
+def budget_of(config: dict) -> str:
+	"""The trained budget of an artifact's config in one phrase."""
+	for key, unit in (("iterations", "it"), ("generations", "gens"), ("rounds", "rounds")):
+		if key in config:
+			return f"{config[key]} {unit}"
+	return "?"
+
+
+def train_rpi(o, out_dir: str) -> str:
+	"""Route 1 at its declared budget (rpi_train.py)."""
+	from wnn.control.rollout_improvement_config import DECLARED_ROUNDS
+	from wnn.control_bench.teacher_free import rpi_train as P
+	argv = ["--arm", o.arm, "--seed", str(o.seed), "--rounds", str(o.rounds or DECLARED_ROUNDS), "--threads", str(o.threads),
+	        "--out-dir", out_dir]
+	_, _, _, path = P.train(P.parse(argv), log=log)
+	return path
 
 
 def train_g(o, out_dir: str) -> str:
@@ -148,12 +173,15 @@ def main():
 	from wnn.control_bench.registry import run_log as T
 	from wnn.control_bench.teacher_free import rw_train as R
 	from wnn.control_bench.teacher_free import run_setup as S
-	out_dir = o.out_dir or R.DATA
+	out_dir = o.out_dir or R.data_dir(o.arm)
+	gate = o.gate or ("hold" if o.arm in S.HOLD_ARMS else "d4")
 	smoke = o.val_units is not None or o.val_episodes is not None
 	smoke = smoke or any(v is not None for v in (o.mga_population, o.mga_eval_episodes, o.mga_grow_every))
 	path = o.artifact
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)
+	elif path is None and o.arm.startswith("rpi"):
+		path = train_rpi(o, out_dir)
 	elif path is None:
 		from wnn.control.reward_write_config import gate_iterations
 		iterations = o.iterations if o.iterations is not None else gate_iterations(o.arm)
@@ -170,7 +198,7 @@ def main():
 		eps = int(o.val_episodes or run.a.test_episodes)
 		t0 = time.time()
 		trained = score_units(run, genome, units, eps)
-		budget = f"{meta['config']['iterations']} it" if "iterations" in meta["config"] else f"{meta['config']['generations']} gens"
+		budget = budget_of(meta["config"])
 		log(f"trained ({budget}): VAL sf_return {trained['sf_return']:.2f} | track-fail "
 		    f"{100 * trained['track_fail']:.1f}% | stable {100 * trained['stable']:.1f}% (teacher-referenced) | "
 		    f"err {trained['err']:.2f} | pos {trained['pos']:.3f} m | {time.time() - t0:.0f} s")
@@ -184,13 +212,18 @@ def main():
 			    f"stable {100 * e['stable']:.1f}%")
 		if guard.calls:
 			sys.exit(f"CTRL-147: teacher paths were called: {guard.calls}")
-	v = verdict(trained, empties)
 	tag = "SMOKE " if smoke else ""
-	word = "PASS" if v["passed"] else "FAIL"
-	c = v["criteria"]
-	print(f"{tag}{word}  {R.cid(o.arm, o.seed)}  (a) sf_return {trained['sf_return']:.2f} > EMPTY {v['empty_mean']:.2f} + 3 SD "
-	      f"{v['empty_sd']:.2f} = {v['bar']:.2f}: {c['a']} | (b) track-fail {100 * trained['track_fail']:.1f}% <= 50%: {c['b']} | "
-	      f"(c) stable {100 * trained['stable']:.1f}% >= 20% (teacher-referenced): {c['c']}", flush=True)
+	if gate == "hold":
+		from wnn.control_bench.teacher_free import hold_gate as H
+		v = H.verdict(trained, empties)
+		print(f"{tag}{'PASS' if v['passed'] else 'FAIL'}  {R.cid(o.arm, o.seed)}  HOLD gate  {H.line(trained, v)}", flush=True)
+	else:
+		v = verdict(trained, empties)
+		c = v["criteria"]
+		print(f"{tag}{'PASS' if v['passed'] else 'FAIL'}  {R.cid(o.arm, o.seed)}  (a) sf_return {trained['sf_return']:.2f} > EMPTY "
+		      f"{v['empty_mean']:.2f} + 3 SD {v['empty_sd']:.2f} = {v['bar']:.2f}: {c['a']} | (b) track-fail "
+		      f"{100 * trained['track_fail']:.1f}% <= 50%: {c['b']} | (c) stable {100 * trained['stable']:.1f}% >= 20% "
+		      f"(teacher-referenced): {c['c']}", flush=True)
 	gate_path = os.path.join(out_dir, R.cid(o.arm, o.seed) + ("__smoke_gate.yaml" if smoke else "__val_gate.yaml"))
 	ry.dump(dict(cid=R.cid(o.arm, o.seed), artifact=path, smoke=smoke, units=units, episodes=eps, trained=trained,
 	             empties=empties, **v), gate_path, default=float)

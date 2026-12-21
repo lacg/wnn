@@ -1,6 +1,7 @@
-//! CTRL-46 item 1 (ABI 46, `--write-rule vote [--vote-share θ]`): the storage of the
-//! controller's DAgger vote tally. The RULE is ram_core's — this file holds only the
-//! per-round (neuron, address) → tally map and the walk-visit bookkeeping.
+//! CTRL-46 item 1 (ABI 46, `--write-rule vote [--vote-share θ]`): the controller's DAgger
+//! vote round. The RULE and the STORAGE are ram_core's — this file holds only the round's
+//! two layer tallies (`ram_core::vote_accum::VoteAccum`, the workspace's one signed tally
+//! since CTRL-171, shared with `SparseTrainer`) and the walk-visit bookkeeping.
 //!
 //! WHY. The non-QUAD controller modes (BINARY / TERNARY / PLN) train by
 //! `WriteRule::LastWrite` (cell_mode::nudge_cell). In the hold the small roll/pitch
@@ -19,7 +20,8 @@
 //!   the IDS commit (`neuron_memory::vote_bin_to_cell`) calls — with `tie` from
 //!   `CounterBin::for_training(rule, mode)` (FALSE for BINARY, EMPTY for TERNARY/PLN).
 //! The IDS keeps the tally in the OI packed counter's 30-bit `net`; the controller
-//! keeps an i64 per key (no saturation bound to reason about).
+//! keeps an i64 per key (no saturation bound to reason about) in `VoteAccum`, whose
+//! commit is the change-counting one this file used to carry.
 //!
 //! SCOPE = ONE DAgger ROUND. The tally collects every visit of the round's gated
 //! episodes, then commits once (before the round's closed-loop eval, so the next
@@ -40,8 +42,8 @@
 use ram_core::cell_mode::CellMode;
 use ram_core::cell_mode::{CounterBin, WriteRule};
 use ram_core::sparse_memory::SparseLayerMemory;
-use ram_core::vote_share::{vote_net_to_cell, VoteShare};
-use rustc_hash::FxHashMap;
+use ram_core::vote_accum::VoteAccum;
+use ram_core::vote_share::VoteShare;
 
 #[derive(Clone, Debug)]
 pub(crate) struct VoteTally
@@ -50,21 +52,22 @@ pub(crate) struct VoteTally
 	/// The mode's untrained cell a tie commits to (ram_core CounterBin::Vote.tie).
 	tie: u8,
 	/// (neuron, address) → signed tally, output layer.
-	out: FxHashMap<(u32, u64), i64>,
+	out: VoteAccum,
 	/// Same for the state layer (sn > 0).
-	state: FxHashMap<(u32, u64), i64>,
+	state: VoteAccum,
 }
 
 impl VoteTally
 {
-	/// The tally of a `WriteRule::Vote(share)` controller in `memory_mode`; refuses a
-	/// mode whose shared resolution is not the vote writer (the QUAD family).
-	pub(crate) fn for_mode(memory_mode: u8, share: VoteShare) -> Result<Self, String>
+	/// The tally of a `WriteRule::Vote(share)` controller in `memory_mode` over a state
+	/// layer of `state_neurons` and an output layer of `output_neurons`; refuses a mode
+	/// whose shared resolution is not the vote writer (the QUAD family).
+	pub(crate) fn for_mode(memory_mode: u8, share: VoteShare, state_neurons: usize, output_neurons: usize) -> Result<Self, String>
 	{
 		let rule = WriteRule::resolve_controller(memory_mode, Some(share))?;
 		match CounterBin::for_training(rule, memory_mode)
 		{
-			Some(CounterBin::Vote { tie }) => Ok(VoteTally { share, tie, out: FxHashMap::default(), state: FxHashMap::default() }),
+			Some(CounterBin::Vote { tie }) => Ok(VoteTally { share, tie, out: VoteAccum::new(output_neurons), state: VoteAccum::new(state_neurons) }),
 			other => Err(format!("write rule {rule:?} for memory_mode {memory_mode} has no vote counter ({other:?})")),
 		}
 	}
@@ -75,8 +78,8 @@ impl VoteTally
 	pub(crate) fn visit(&mut self, state_layer: bool, neuron: usize, address: u64, toward_true: bool)
 	{
 		let d = self.share.delta(toward_true, 1) as i64;
-		let map = if state_layer { &mut self.state } else { &mut self.out };
-		*map.entry((neuron as u32, address)).or_insert(0) += d;
+		let acc = if state_layer { &self.state } else { &self.out };
+		acc.add(neuron, address, d);
 	}
 
 	/// A state-layer visit toward a mode-native cell VALUE: the TRUE cell → +, the
@@ -106,22 +109,7 @@ impl VoteTally
 	/// returns differs from the verdict.
 	pub(crate) fn commit(self, state_mem: &SparseLayerMemory, out_mem: &SparseLayerMemory) -> (usize, usize)
 	{
-		(Self::commit_layer(&self.state, state_mem, self.tie), Self::commit_layer(&self.out, out_mem, self.tie))
-	}
-
-	fn commit_layer(map: &FxHashMap<(u32, u64), i64>, mem: &SparseLayerMemory, tie: u8) -> usize
-	{
-		let mut changed = 0usize;
-		for (&(n, addr), &t) in map
-		{
-			let v = vote_net_to_cell(t, tie);
-			if mem.read_cell_or_default(n as usize, addr) != v
-			{
-				mem.write_cell(n as usize, addr, v, true);
-				changed += 1;
-			}
-		}
-		changed
+		(self.state.commit(state_mem, self.tie), self.out.commit(out_mem, self.tie))
 	}
 
 	/// Sorted (layer, neuron, address, tally) — test/parity view.
@@ -130,9 +118,10 @@ impl VoteTally
 	{
 		let mut v: Vec<(bool, u32, u64, i64)> = self
 			.out
-			.iter()
-			.map(|(&(n, a), &t)| (false, n, a, t))
-			.chain(self.state.iter().map(|(&(n, a), &t)| (true, n, a, t)))
+			.export()
+			.into_iter()
+			.map(|(n, a, t)| (false, n, a, t))
+			.chain(self.state.export().into_iter().map(|(n, a, t)| (true, n, a, t)))
 			.collect();
 		v.sort_unstable();
 		v
@@ -158,7 +147,7 @@ mod tests
 		let s = VoteShare::from_theta(0.25).unwrap();
 		for (falses, want) in [(2usize, TRUE_U8), (3, EMPTY_U8), (4, FALSE_U8)]
 		{
-			let mut t = VoteTally::for_mode(TERNARY, s).unwrap();
+			let mut t = VoteTally::for_mode(TERNARY, s, 2, 2).unwrap();
 			t.visit(false, 1, 0x5a, true);
 			for _ in 0..falses
 			{
@@ -180,7 +169,7 @@ mod tests
 		let m = mem(BINARY);
 		m.write_cell(0, 7, TRUE_U8, true);
 		m.write_cell(0, 9, TRUE_U8, true);
-		let mut t = VoteTally::for_mode(BINARY, VoteShare::from_theta(0.5).unwrap()).unwrap();
+		let mut t = VoteTally::for_mode(BINARY, VoteShare::from_theta(0.5).unwrap(), 2, 2).unwrap();
 		t.visit(false, 0, 7, true);
 		t.visit(false, 0, 7, false); // tie → untrained (FALSE for BINARY)
 		t.visit(false, 0, 9, true);
@@ -200,14 +189,14 @@ mod tests
 	{
 		let s = VoteShare::from_theta(0.3).unwrap();
 		let mut visits: Vec<(usize, u64, bool)> = (0..400u64).map(|i| ((i % 2) as usize, i % 13, (i * 7919) % 5 < 2)).collect();
-		let mut a = VoteTally::for_mode(BINARY, s).unwrap();
+		let mut a = VoteTally::for_mode(BINARY, s, 2, 2).unwrap();
 		for &(n, ad, tt) in &visits
 		{
 			a.visit(false, n, ad, tt);
 		}
 		visits.reverse();
 		visits.rotate_left(97);
-		let mut b = VoteTally::for_mode(BINARY, s).unwrap();
+		let mut b = VoteTally::for_mode(BINARY, s, 2, 2).unwrap();
 		for &(n, ad, tt) in &visits
 		{
 			b.visit(false, n, ad, tt);
@@ -231,11 +220,11 @@ mod tests
 	{
 		for m in [QUAD_WEIGHTED, QUAD_BINARY, QSR]
 		{
-			assert!(VoteTally::for_mode(m, VoteShare::MAJORITY).is_err());
+			assert!(VoteTally::for_mode(m, VoteShare::MAJORITY, 2, 2).is_err());
 		}
 		for m in [BINARY, TERNARY, PLN]
 		{
-			assert!(VoteTally::for_mode(m, VoteShare::MAJORITY).is_ok());
+			assert!(VoteTally::for_mode(m, VoteShare::MAJORITY, 2, 2).is_ok());
 		}
 	}
 
@@ -243,7 +232,7 @@ mod tests
 	#[test]
 	fn untrained_state_override_casts_no_vote()
 	{
-		let mut t = VoteTally::for_mode(TERNARY, VoteShare::MAJORITY).unwrap();
+		let mut t = VoteTally::for_mode(TERNARY, VoteShare::MAJORITY, 2, 2).unwrap();
 		t.visit_state_value(0, 3, EMPTY_U8, TERNARY);
 		assert_eq!(t.len(), 0);
 		t.visit_state_value(0, 3, TRUE_U8, TERNARY);

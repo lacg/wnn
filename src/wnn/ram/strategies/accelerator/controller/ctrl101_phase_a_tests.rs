@@ -74,7 +74,7 @@ fn vertical_only_student() -> WnnController
 		true, 0.1, 0.95, 1.0,
 		false, false, true, true, false, false, true, true,
 		0.99, 1.0, DT, false, 10,
-		ram_core::neuron_memory::BINARY, Some(crate::cell_mode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
+		ram_core::neuron_memory::BINARY, Some(ram_core::bank_decode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
 		true, true, true, false, false, false, 1,
 	)
 	.expect("vertical-only student")

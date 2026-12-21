@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from enum import Enum
 
+from wnn.ram.quantile_cuts import nudge_ties, uniform_quantile_cuts
 from wnn.representations.cut_method import CutMethod
 from wnn.representations.thermometer_dedupe import column_digests, has_invalid, informative_thresholds, is_constant
 
@@ -452,16 +453,9 @@ class ThermometerEncoder:
 		return norm.ppf(quantiles, loc=mu, scale=sigma)
 
 	def _distributive_thresholds(self, values: np.ndarray, nb: int) -> np.ndarray:
-		"""Thresholds placed via empirical CDF (adapts to any distribution)."""
-		# Place thresholds at evenly-spaced quantiles of the data
-		quantiles = np.linspace(0, 100, nb + 2)[1:-1]
-		thresholds = np.percentile(values, quantiles)
-		# Deduplicate (can happen for features with few unique values)
-		# If duplicates exist, spread them slightly
-		for i in range(1, len(thresholds)):
-			if thresholds[i] <= thresholds[i - 1]:
-				thresholds[i] = thresholds[i - 1] + 1e-10
-		return thresholds
+		"""Thresholds placed via empirical CDF (adapts to any distribution): the ONE uniform
+		quantile rule, shared with the drone controller (wnn.ram.quantile_cuts, CTRL-171)."""
+		return uniform_quantile_cuts(values, nb)
 
 	# ──────────────────────────────────────────────────────────────────────
 	# Phase F: streaming fit (online quantile estimation via t-digest)
@@ -585,12 +579,8 @@ class ThermometerEncoder:
 	def _distributive_thresholds_streaming(self, stats, nb: int) -> np.ndarray:
 		# t-digest-based quantile extraction
 		quantiles = np.linspace(0, 1, nb + 2)[1:-1]  # [0, 1] scale, exclude endpoints
-		thresholds = np.array([stats.quantile(q) for q in quantiles])
-		# Same dedup as the in-memory path: nudge tied thresholds apart slightly
-		for i in range(1, len(thresholds)):
-			if thresholds[i] <= thresholds[i - 1]:
-				thresholds[i] = thresholds[i - 1] + 1e-10
-		return thresholds
+		# Same tie nudge as the in-memory path (wnn.ram.quantile_cuts)
+		return nudge_ties(np.array([stats.quantile(q) for q in quantiles]))
 
 
 # ──────────────────────────────────────────────────────────────────────────

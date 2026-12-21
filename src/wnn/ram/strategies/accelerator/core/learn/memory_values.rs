@@ -51,57 +51,6 @@ pub fn mutate_values(
 	}
 }
 
-/// Uniform per-cell crossover over two index-aligned value vectors.
-///
-/// Index alignment holds because a MEMORY phase freezes the architecture, so the
-/// whole population shares one address universe (see MemoryPayload's docstring).
-/// Returns a fresh vector; `a` and `b` must be the same length.
-pub fn crossover_values(
-	a: &[u8],
-	b: &[u8],
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> Vec<u8>
-{
-	a.iter()
-		.zip(b.iter())
-		.enumerate()
-		.map(|(i, (&x, &y))| {
-			if counter_rng::uniform(seed, generation, genome, layer, i as u64, 0) < 0.5
-			{
-				x
-			}
-			else
-			{
-				y
-			}
-		})
-		.collect()
-}
-
-/// Random initial cell values in [0, hi) — genesis for a MEMORY-phase genome.
-/// hi is 4 for the QUAD family (0..3 graded) and 2 for TERNARY/BINARY/PLN
-/// ({FALSE, TRUE}; 2 is the EMPTY sentinel and 3 is invalid outside QUAD).
-pub fn random_values(
-	n: usize,
-	hi: u8,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> Vec<u8>
-{
-	if hi == 0
-	{
-		return vec![0; n];
-	}
-	(0..n)
-		.map(|i| counter_rng::below(hi as u64, seed, generation, genome, layer, i as u64, 0) as u8)
-		.collect()
-}
-
 /// Address-KEYED uniform crossover — the MEMORY-phase recombination.
 ///
 /// A cell value is only meaningful for a specific `(neuron, address)`, and the
@@ -225,22 +174,6 @@ mod tests
 		);
 	}
 
-	/// Genesis must stay inside the mode's legal value range.
-	#[test]
-	fn random_values_respect_the_mode_range()
-	{
-		for hi in [2u8, 4u8]
-		{
-			let v = random_values(5000, hi, 3, 0, 0, LAYER_STATE);
-			assert!(v.iter().all(|&x| x < hi), "value outside [0,{hi})");
-			// every legal value must actually appear at this sample size
-			for want in 0..hi
-			{
-				assert!(v.contains(&want), "hi={hi}: value {want} never drawn");
-			}
-		}
-	}
-
 	/// Keyed crossover must adopt b ONLY where the key exists in b, and must be
 	/// a clone of a where the universes are disjoint.
 	#[test]
@@ -270,19 +203,4 @@ mod tests
 		assert_eq!(d, a_v, "disjoint universes must clone a");
 	}
 
-	#[test]
-	fn crossover_takes_from_both_parents()
-	{
-		let a = vec![0u8; 2000];
-		let b = vec![3u8; 2000];
-		let c = crossover_values(&a, &b, 5, 0, 0, LAYER_OUTPUT);
-		assert!(
-			c.iter().any(|&x| x == 0) && c.iter().any(|&x| x == 3),
-			"crossover must draw from both parents"
-		);
-		assert!(
-			c.iter().all(|&x| x == 0 || x == 3),
-			"crossover invented a value"
-		);
-	}
 }

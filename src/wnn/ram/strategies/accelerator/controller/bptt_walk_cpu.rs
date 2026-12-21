@@ -534,22 +534,9 @@ impl WnnController
 				let target_true = tgt[n];
 				let cs = n * obpn;
 				let addr = compute_address_sparse(&rec_out_input[d], &self.output_connections[cs..cs + obpn], obpn);
-				if let Some(t) = vote.as_mut()
+				// CTRL-170: the shared DAgger output visit (tally under a vote round, else the nudge)
+				if let Some(nv) = crate::output_visit_write::output_visit_write(&self.output_memory, mode, vote.as_mut(), n, addr, target_true, protect_learned)
 				{
-					t.visit(false, n, addr, target_true);
-					continue;
-				}
-				let cur = self.output_memory.read_cell(n, addr);
-				if protect_learned
-					&& cur != ram_core::neuron_memory::EMPTY_U8
-					&& CellMode::of(mode).fire_bit(cur) != target_true
-				{
-					continue;
-				}
-				let nv = CellMode::of(mode).nudge_step(cur, target_true);
-				if nv != cur
-				{
-					self.output_memory.write_cell(n, addr, nv, true);
 					if let Some((ov, _)) = views.as_mut()
 					{
 						ov.apply_write(n, addr, nv);
@@ -571,7 +558,7 @@ impl WnnController
 		{
 			return Err("vote_begin_round: a round is already open (missing vote_commit_round)".into());
 		}
-		self.vote_tally = Some(crate::vote_tally::VoteTally::for_mode(self.memory_mode, share)?);
+		self.vote_tally = Some(crate::vote_tally::VoteTally::for_mode(self.memory_mode, share, self.state_memory.num_neurons, self.output_memory.num_neurons)?);
 		Ok(())
 	}
 

@@ -41,7 +41,7 @@ fn yaw_student(seed: u64, sn: usize, leak: Option<f32>, cells: usize, mode: u8) 
 	let oconn: Vec<i64> = (0..num_out * obpn)
 		.map(|k| if k % 2 == 0 { (yaw_feats[(k / 2) % 4] * bpf + rng.gen_range(0..bpf)) as i64 } else { rng.gen_range(0..BASE_NF * bpf + sn) as i64 })
 		.collect();
-	let decode = if mode == BINARY { Some(crate::cell_mode::DECODE_ANTAGONIST) } else { None };
+	let decode = if mode == BINARY { Some(ram_core::bank_decode::DECODE_ANTAGONIST) } else { None };
 	let mut c = WnnController::new_core(
 		4, levels, bpf, window, sn, if sn > 0 { sbpn } else { 0 }, obpn, thresholds, sconn, oconn,
 		true, 0.05, 0.98, 1.0,

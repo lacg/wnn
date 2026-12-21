@@ -68,7 +68,7 @@ fn absolute_student(seed: u64) -> WnnController
 		false, 0.1, 0.95, 1.0,
 		false, false, true, true, false, false, true, true,
 		0.99, 1.0, DT, false, 1,
-		BINARY, Some(crate::cell_mode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
+		BINARY, Some(ram_core::bank_decode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
 		true, true, true, true, true, false, 1,
 	)
 	.expect("absolute student must construct")

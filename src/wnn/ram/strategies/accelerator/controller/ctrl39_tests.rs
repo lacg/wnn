@@ -41,7 +41,7 @@ fn motor_student(seed: u64) -> WnnController
 		true, 0.1, 0.95, 1.0,
 		false, false, false, false, true, true, false, false,
 		0.99, 1.0, DT, false, 1,
-		ram_core::neuron_memory::BINARY, Some(crate::cell_mode::DECODE_ANTAGONIST), Some(b), 0.05, false, 0.30,
+		ram_core::neuron_memory::BINARY, Some(ram_core::bank_decode::DECODE_ANTAGONIST), Some(b), 0.05, false, 0.30,
 		false, false, false, false, false, false, 1,
 	)
 	.expect("ctrl39 student");

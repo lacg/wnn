@@ -16,16 +16,16 @@ const STEPS: usize = 600;
 const ITERATIONS: u64 = 4;
 
 /// FNV-1a over a stream of u64 words.
-struct Fnv(u64);
+pub(crate) struct Fnv(pub(crate) u64);
 
 impl Fnv
 {
-	fn new() -> Fnv
+	pub(crate) fn new() -> Fnv
 	{
 		Fnv(0xcbf2_9ce4_8422_2325)
 	}
 
-	fn word(&mut self, w: u64)
+	pub(crate) fn word(&mut self, w: u64)
 	{
 		for b in w.to_le_bytes()
 		{
@@ -35,7 +35,7 @@ impl Fnv
 	}
 }
 
-fn hash_memory(h: &mut Fnv, c: &WnnController)
+pub(crate) fn hash_memory(h: &mut Fnv, c: &WnnController)
 {
 	let (mut st, mut out) = c.export_cells();
 	st.sort_unstable();
@@ -53,7 +53,7 @@ fn hash_memory(h: &mut Fnv, c: &WnnController)
 	}
 }
 
-fn hash_stats(h: &mut Fnv, s: &RwStats)
+pub(crate) fn hash_stats(h: &mut Fnv, s: &RwStats)
 {
 	for f in [s.mean_return, s.mean_decisions, s.lost_frac, s.adv_sd]
 	{

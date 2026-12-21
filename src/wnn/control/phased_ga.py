@@ -4940,7 +4940,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 	                     "which does NOT DAGGER-train — this measures RAW L1→L2 transfer, not "
 	                     "fine-tuning (score_genomes on frozen cells).")
 
-	# Seed plumbing (3-way + multi-run, matches run_ga_memory.py / run_mlp_ga.py).
+	# Seed plumbing (3-way + multi-run, matches run_mlp_ga.py).
 	ap.add_argument("--seed", type=int, default=42, help="legacy single-seed (used when base-seed unset)")
 	ap.add_argument("--base-seed", type=int, default=None,
 	                help="Master seed for the 3-way SeedSet protocol; default = UTC timestamp.")

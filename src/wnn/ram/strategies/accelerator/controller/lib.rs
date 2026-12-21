@@ -80,6 +80,13 @@ mod student_reward_env; // WNN-15 a1: the controller's ram_core::learn::RewardEn
 mod output_cell_store; // WNN-15 a1: the controller's output layer as a ram_core::learn::CellStore
 mod memory_ga_env; // WNN-15 a2: the controller's ram_core::learn::FitnessEnv (arm G: student-driven capture + CPU score twin)
 mod memory_ga_population; // WNN-15 a2 (ABI 92): arm G's population (ram_core::learn::MemoryGa) as a Python object
+mod bank_reward_env; // CTRL-170 R3 (ABI 103): the controller's ram_core::learn::PerturbEnv (one bank-perturbed StudentFlight per episode)
+mod reward_bank; // CTRL-170 R3 (ABI 103): perturbation reward writes (ram_core::learn::perturb_write_iteration adapter)
+mod output_visit_write; // CTRL-170 (ABI 103): ONE DAgger output-cell visit (vote tally or nudge), shared by the DAgger walk and route 1
+mod rpi_params; // CTRL-170 route 1 (ABI 103): rollout policy improvement parameters
+mod self_rollout_label; // CTRL-170 route 1 (ABI 103): one branch point's label (the student improved by its own rollouts)
+mod rollout_improvement; // CTRL-170 route 1 (ABI 103): rollout policy improvement rounds (branch, compare, write via DAgger)
+mod bank_perturb; // CTRL-170 (ABI 103): the teacher-free trainers' additive bank perturbation (R3 antithetic coin, route-1 branch hold)
 mod reward_evidence; // CTRL-147 R2 (ABI 93): evidence-accumulating reward writes (ram_core::learn::evidence_write_iteration adapter)
 mod reward_evidence_ledger; // CTRL-147 R2 (ABI 93): the Python handle on one run's EvidenceLedger
 mod teacher_guard; // CTRL-147 (ABI 91): --teacher none — every teacher builder panics on TEACHER_NONE (never a silent PID)
@@ -266,6 +273,12 @@ mod wnn15_g_tests; // WNN-15 a2: arm G on the controller — growth neutrality (
 mod wnn15_g_v1_pins; // WNN-15 a2: GA-Memory v1 operator pins across the move into ram_core::learn
 #[cfg(test)]
 mod ctrl147_r2_tests; // CTRL-147 R2 (ABI 93): evidence writes on the student — thread invariance (both modes), ledger persistence
+#[cfg(test)]
+mod ctrl170_flag_off_pins;
+#[cfg(test)]
+mod ctrl170_r3_tests;
+#[cfg(test)]
+mod ctrl170_rpi_tests; // CTRL-170 route 1 (ABI 103): snapshot = greedy suffix, round thread invariance (QUAD nudge / BINARY vote), guard = 0, refusals // CTRL-170 R3 (ABI 103): bank-perturbed evidence writes — thread invariance (both modes), coherent antithetic eligibility, guard = 0 // CTRL-170 (ABI 103): flag-off identity pins (DAgger QUAD + BINARY vote, R2, greedy flight) taken on the ABI-102 tree
 #[cfg(test)]
 mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
 #[cfg(all(test, target_os = "macos"))]
@@ -1132,7 +1145,47 @@ mod metal_controller;
 /// ABI 102 (17/12/2026, CTRL-160; default = ABI 101 bit-identical): Metal MAX_RING_FLOATS / GPU_MAX_RING_FLOATS
 ///   168 -> 192 (= 48 features x window 4; TWTMMP's 43 x 4 = 172 was refused at launch) and the two capacities
 ///   exported as METAL_MAX_FEATURES / METAL_MAX_RING_FLOATS (the experiment dry run checks an arm against them).
-pub const ABI_VERSION: u32 = 102;
+/// ABI 103 (20/12/2026, CTRL-170 teacher-free learning; default = ABI 102 bit-identical, pinned by
+///   ctrl170_flag_off_pins.rs on the ABI-102 tree): all additive, every flag default-off.
+///   * R3 (perturbation writes): reward_write_iteration_bank(controller, cfg, ledger, ..., bank_delta = 0.0625, ...)
+///     — R2's ledger / z commit / cap / split-half with an antithetic +-bank_delta coin per output BANK per decision
+///     (greedy cells; counter-RNG layer 14 DIST_CH_BANK_NOISE) and the antagonist-target signed eligibility;
+///     output_bank_asymmetry(controller) — per-bank E − I asymmetry of the written cells (the R3 observable).
+///   * Route 1 (rollout policy improvement): rollout_improvement_round(controller, cfg, round, seed, ...) — from
+///     student-visited states the flight is branched (AttitudeSim + flight snapshot, common random numbers), one bank
+///     held at u_b + delta*k (k in -1, 0, +1) for W decisions, greedy to horizon H; the best branch's label is written
+///     at the branch state's addresses through the DAgger output writer (QUAD nudge / BINARY-TERNARY-PLN vote round).
+///   * AttitudeSim derives Clone; WnnController carries an inert bank_perturb (None outside the two trainers).
+///   * ram_core::learn: PerturbEnv, SignedEpisodeEvidence, IterationEvidence::from_signed (one sample per twin
+///     PAIR), perturb_write_iteration, TwinBatch::fly_with; VisitBatch.elig (empty for R / R2).
+/// ABI 104 (20/12/2026, CTRL-171 dedupe; no surface change, default = ABI 103 bit-identical: the ctrl170 /
+///   ctrl147 / wnn15 / CTRL-46 identity pins and every CPU/GPU parity sweep hold unchanged):
+///   * the bank decode topology (DECODE_CUMULATIVE / DECODE_ANTAGONIST, output_target_bit, antagonist_target,
+///     map_target_level, the decode from weight sums) moved verbatim from cell_mode.rs to ram_core::bank_decode;
+///     its Metal twins are the common.metal wnn_map_target_level / wnn_bank_target_bit /
+///     wnn_bank_decode_from_sums (controller_rollout.metal's per-shader copies removed);
+///   * the CTRL-46 vote round stores its tallies in ram_core::vote_accum::VoteAccum, the one signed tally it now
+///     shares with SparseTrainer (same delta, same change-counting commit);
+///   * counter_rng_draw_u64 / _uniform / _below are ram_core::counter_rng_py's (one copy for both wheels).
+///   Bumped so the experiment lineage gate sees the move (shared code under the drone wheel).
+/// ABI 105 (20/12/2026, CTRL-171 CPU/GPU decode fix; Luiz standing rule: a CPU/GPU mismatch is fixed now):
+///   common.metal wnn_bank_decode_from_sums runs STRICT FP in its own scope (math_mode(safe) + contract(off)),
+///   so the Metal bank decode is the correctly rounded twin of bank_decode::decode_from_sums for every level
+///   count. Before, the fast-math rollout library's approximate divide was up to f32::EPSILON off for
+///   non-power-of-two levels (e.g. 18/motor): Metal scores at those sizes MOVE (power-of-two banks are
+///   bit-identical to ABI 104). A lineage change: flies behind --gate. No surface change.
+/// ABI 106 (20/12/2026, CTRL-171 item 4, Luiz 20/12: the IDS quantile rule is THE rule): the drone's legacy
+///   uniform-quantile ladder (no outer_quantile, gamma 1) is wnn.ram.quantile_cuts.uniform_quantile_cuts, the IDS
+///   encoder's rule (np.percentile at linspace(0, 100, b+2)[1:-1] + the 1e-10 tie nudge), one implementation for
+///   both. The Python fit moves in the last f64 ulp and constant features get nudged ladders; on TWTMMG s1-s3
+///   every LIVE feature's f32 cut (what the encoder compares) is unchanged, only the dropped constant tgt_* rows
+///   differ. No Rust change; bumped so the lineage gate sees the Python ladder move. Flies behind --gate.
+/// ABI 107 (20/12/2026, CTRL-171, Luiz 20/12): Python surface REMOVED — memory_mutate_values,
+///   memory_random_values, memory_crossover_keyed and memory_crossover_values had no Python caller left once the v1 ga_memory GA was
+///   deleted (ABI 106). mutate_values / crossover_values_keyed stay in ram_core::learn (genome_cells.rs uses
+///   them); random_values and crossover_values had no other Rust caller and are deleted with their tests (the WNN-15 v1 pin re-anchored, see
+///   wnn15_g_v1_pins.rs). Behaviour of every remaining export is unchanged (ABI 106 bit-identical).
+pub const ABI_VERSION: u32 = 107;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -1160,72 +1213,7 @@ fn neutral_decode_for_mode(memory_mode: u8) -> PyResult<f32>
 	Ok(cell_mode::neutral_decode(memory_mode))
 }
 
-// ---- counter_rng bridge (ram_core) -----------------------------------------
-// Exposed so the Python mirror (wnn/ram/counter_rng.py) can be proven identical
-// draw-for-draw. These are NOT a Python draw API — operators belong in Rust; the
-// mirror exists to verify that moving them there does not change what a draw is.
-
-#[pyfunction]
-fn counter_rng_draw_u64(
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-	index: u64,
-	sub: u64,
-) -> u64
-{
-	ram_core::counter_rng::draw_u64(seed, generation, genome, layer, index, sub)
-}
-
-#[pyfunction]
-fn counter_rng_uniform(
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-	index: u64,
-	sub: u64,
-) -> f64
-{
-	ram_core::counter_rng::uniform(seed, generation, genome, layer, index, sub)
-}
-
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-fn counter_rng_below(
-	n: u64,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-	index: u64,
-	sub: u64,
-) -> u64
-{
-	ram_core::counter_rng::below(n, seed, generation, genome, layer, index, sub)
-}
-
-/// GA-Memory value mutation, one FFI call for a whole layer. Replaces the
-/// per-cell Python loop (~10^9 interpreter iterations per production run, each
-/// with a numpy rng.random()). Uses the shared counter RNG, so results differ
-/// from the numpy path BY DESIGN — this is the opt-in lineage break.
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-fn memory_mutate_values(
-	values: Vec<u8>,
-	quad: bool,
-	rate: f64,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> Vec<u8>
-{
-	let mut v = values;
-	memory_ops::mutate_values(&mut v, quad, rate, seed, generation, genome, layer);
-	v
-}
+// counter_rng bridge: ram_core::counter_rng_py (one copy for both wheels, CTRL-171), registered below.
 
 // ---- cell address remaps (architecture change) -----------------------------
 // Column form in, column form out: (neurons, addrs, values). Bit-exact ports of
@@ -1320,81 +1308,6 @@ fn cell_drop_changed_neurons(
 fn cell_majority(values: Vec<u8>) -> u8
 {
 	cell_remap::majority(&values)
-}
-
-/// Uniform per-cell crossover over two index-aligned value vectors.
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-fn memory_crossover_values(
-	a: Vec<u8>,
-	b: Vec<u8>,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> PyResult<Vec<u8>>
-{
-	if a.len() != b.len()
-	{
-		return Err(pyo3::exceptions::PyValueError::new_err(format!(
-			"crossover needs index-aligned parents, got {} and {}",
-			a.len(),
-			b.len()
-		)));
-	}
-	Ok(memory_ops::crossover_values(
-		&a, &b, seed, generation, genome, layer,
-	))
-}
-
-/// Random initial cell values for a MEMORY-phase genome (counter RNG).
-#[pyfunction]
-fn memory_random_values(
-	n: usize,
-	hi: u8,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> Vec<u8>
-{
-	memory_ops::random_values(n, hi, seed, generation, genome, layer)
-}
-
-/// Address-KEYED uniform crossover of cell values (MEMORY phase). Handles
-/// different-shaped parents: the child keeps a's universe and adopts b's value
-/// only where b holds the same (neuron, address).
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-fn memory_crossover_keyed(
-	a_neurons: Vec<u32>,
-	a_addrs: Vec<u64>,
-	a_values: Vec<u8>,
-	b_neurons: Vec<u32>,
-	b_addrs: Vec<u64>,
-	b_values: Vec<u8>,
-	seed: u64,
-	generation: u64,
-	genome: u64,
-	layer: u64,
-) -> PyResult<Vec<u8>>
-{
-	if a_neurons.len() != a_addrs.len() || a_neurons.len() != a_values.len()
-	{
-		return Err(pyo3::exceptions::PyValueError::new_err(
-			"parent a arrays must be equal length",
-		));
-	}
-	if b_neurons.len() != b_addrs.len() || b_neurons.len() != b_values.len()
-	{
-		return Err(pyo3::exceptions::PyValueError::new_err(
-			"parent b arrays must be equal length",
-		));
-	}
-	Ok(memory_ops::crossover_values_keyed(
-		&a_neurons, &a_addrs, &a_values, &b_neurons, &b_addrs, &b_values, seed, generation, genome,
-		layer,
-	))
 }
 
 /// Per-entry resample of a sampled suffix, preserving distinctness (8-try retry).
@@ -2154,13 +2067,9 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_function(wrap_pyfunction!(crate::episode_tail::episode_tail_p99_deg, m)?)?; // ABI 59
 	m.add_function(wrap_pyfunction!(crate::tilt_wobble::tilt_wobble_band_rms, m)?)?; // ABI 98 (CTRL-151)
 	m.add_function(wrap_pyfunction!(desirability_fitness_combine, m)?)?;
-	m.add_function(wrap_pyfunction!(counter_rng_draw_u64, m)?)?;
-	m.add_function(wrap_pyfunction!(counter_rng_uniform, m)?)?;
-	m.add_function(wrap_pyfunction!(counter_rng_below, m)?)?;
-	m.add_function(wrap_pyfunction!(memory_mutate_values, m)?)?;
-	m.add_function(wrap_pyfunction!(memory_crossover_values, m)?)?;
-	m.add_function(wrap_pyfunction!(memory_crossover_keyed, m)?)?;
-	m.add_function(wrap_pyfunction!(memory_random_values, m)?)?;
+	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_draw_u64, m)?)?;
+	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_uniform, m)?)?;
+	m.add_function(wrap_pyfunction!(ram_core::counter_rng_py::counter_rng_below, m)?)?;
 	m.add_function(wrap_pyfunction!(cell_remap_grow, m)?)?;
 	m.add_function(wrap_pyfunction!(cell_remap_shrink, m)?)?;
 	m.add_function(wrap_pyfunction!(cell_remap_prefix_grow, m)?)?;
@@ -2211,6 +2120,9 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	// CTRL-147 R2 (ABI 93): evidence-accumulating reward writes (reward_evidence.rs).
 	m.add_function(wrap_pyfunction!(reward_evidence::reward_write_iteration_accumulate, m)?)?;
 	m.add_class::<reward_evidence_ledger::RewardEvidenceLedger>()?;
+	m.add_function(wrap_pyfunction!(reward_bank::reward_write_iteration_bank, m)?)?;
+	m.add_function(wrap_pyfunction!(reward_bank::output_bank_asymmetry, m)?)?;
+	m.add_function(wrap_pyfunction!(rollout_improvement::rollout_improvement_round, m)?)?;
 	m.add_class::<genome_cells::GenomeCells>()?;
 	m.add_class::<memory_ga_population::MemoryGaPopulation>()?; // WNN-15 a2 (ABI 92): arm G (GA-Memory v2)
 	m.add_class::<controller::AttitudePidRs>()?;

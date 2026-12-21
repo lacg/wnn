@@ -90,7 +90,7 @@ pub(crate) fn prod_student(sn: usize, action_repeat: usize, obs_pwm: bool, seed:
 		true, 0.1, 0.95, 1.0,
 		false, false, true, true, false, obs_pwm, true, true,
 		0.99, 1.0, DT, false, action_repeat,
-		ram_core::neuron_memory::BINARY, Some(crate::cell_mode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
+		ram_core::neuron_memory::BINARY, Some(ram_core::bank_decode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
 		true, true, true, true, true, false, 1,
 	)
 	.expect("abi38 pin student must construct");

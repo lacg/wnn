@@ -346,7 +346,19 @@ import os
 # COMMAND (held setpoint) / majority (aliasing-floor) decode. Every existing path bit-identical to 99.
 # ABI 102 (17/12/2026, CTRL-160; default = ABI 101 bit-identical): Metal ring 168 -> 192 floats (48 features x window 4);
 # the capacities exported as METAL_MAX_FEATURES / METAL_MAX_RING_FLOATS.
-EXPECTED_ABI = 102
+# ABI 103 (20/12/2026, CTRL-170; default = ABI 102 bit-identical): additive reward_write_iteration_bank (arm R3, bank
+# perturbation writes) + output_bank_asymmetry + rollout_improvement_round (route 1, rollout policy improvement).
+# ABI 104 (20/12/2026, CTRL-171; no surface change, default = ABI 103 bit-identical): dedupe — bank decode in
+# ram_core::bank_decode + common.metal (the rollout shader's copies removed), the vote round on ram_core VoteAccum,
+# the counter_rng wrappers from ram_core::counter_rng_py.
+# ABI 105 (20/12/2026, CTRL-171): the Metal bank decode runs strict FP (correctly rounded divide) — exact CPU twin
+# for every level count; Metal scores at non-power-of-two bank sizes move (power-of-two banks bit-identical to 104).
+# ABI 106 (20/12/2026, CTRL-171 item 4): the drone's legacy quantile ladder is the IDS rule
+# (wnn.ram.quantile_cuts); no Rust change, a Python lineage change (cuts move in the last f64 ulp; tied
+# cuts of constant features are nudged 1e-10 apart). STAGE wnn/ram/quantile_cuts.py WITH THE WHEEL.
+# ABI 107 (20/12/2026, CTRL-171): memory_mutate_values / memory_random_values / memory_crossover_keyed / memory_crossover_values removed
+# from the Python surface (no caller since the v1 ga_memory GA was deleted in 106); every other export unchanged.
+EXPECTED_ABI = 107
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

@@ -25,14 +25,20 @@ pub struct TwinBatch
 
 impl TwinBatch
 {
-	/// Fly the iteration's twins through `env` and credit them.
+	/// Fly the iteration's twins through `env` (arms R / R2: independent exploration coins per twin)
+	/// and credit them.
 	pub fn fly(env: &impl RewardEnv, p: &RewardWriteParams) -> Result<TwinBatch, String>
 	{
 		let channel = env.explore_channel();
-		let flights = map_indexed(p.threads, p.n_pairs * 2, |j| {
-			let (i, k) = (j / 2, j % 2);
-			env.rollout(p.episode_seed(i), ExploreRead { eps: p.eps, seed: p.coin_seed(i, k), channel })
-		})?;
+		Self::fly_with(p, |i, k| env.rollout(p.episode_seed(i), ExploreRead { eps: p.eps, seed: p.coin_seed(i, k), channel }))
+	}
+
+	/// Fly the iteration's twins with `rollout(pair, twin)` (episode j = pair j / 2, twin j % 2; the
+	/// caller derives the seeds from `p`) and credit them — THE crediting of every twin rule
+	/// (R, R2, and CTRL-170 R3's antithetic perturbation twins).
+	pub fn fly_with(p: &RewardWriteParams, rollout: impl Fn(usize, usize) -> (EpisodeOutcome, RewardTrace) + Sync + Send) -> Result<TwinBatch, String>
+	{
+		let flights = map_indexed(p.threads, p.n_pairs * 2, |j| rollout(j / 2, j % 2))?;
 		let returns: Vec<Vec<f64>> = flights.iter().map(|(_, tr)| discounted_returns(&tr.rewards, p.gamma)).collect();
 		let mut advs: Vec<Vec<f64>> = vec![Vec::new(); flights.len()];
 		for i in 0..p.n_pairs

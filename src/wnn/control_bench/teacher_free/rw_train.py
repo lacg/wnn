@@ -1,12 +1,14 @@
 """CTRL-147 arm R: train ONE teacher-free WNN (R-Q or R-B) by reward-modulated writes, paired with the base sN run.
 
-  python -m wnn.control_bench.teacher_free.rw_train --arm rq|rb|r2q|r2b --seed N --iterations I [--n-ics K] [--threads T]
-            [--eval-every E] [--eval-episodes V] [--episode-s S] [--kappa K] [--z-commit Z] [--min-iters M]
-            [--diag-z D] [--diag-every N] [--out-dir DIR] [--dry-run]
+  python -m wnn.control_bench.teacher_free.rw_train --arm rq|rb|r2q|r2b|r3q|r3b --seed N --iterations I [--n-ics K]
+            [--threads T] [--eval-every E] [--eval-episodes V] [--episode-s S] [--kappa K] [--z-commit Z] [--min-iters M]
+            [--diag-z D] [--diag-every N] [--bank-delta D] [--out-dir DIR] [--dry-run]
 
 Arms r2q / r2b are CTRL-147 arm R2 (docs/ctrl147_r2_prereg.md): evidence accumulates across iterations (kappa unused;
 commit at |z| >= --z-commit after --min-iters visited iterations; split-half diagnostic every --diag-every). Every
 knob left unset takes the ARM's default (RewardWriteConfig.for_arm), so the prereg's declared values are the defaults.
+Arms r3q / r3b are CTRL-170 arm R3 (docs/ctrl170_prereg.md): R2's ledger with the antithetic BANK coin (--bank-delta,
+raw decode units) instead of the cell coins, flown in the HOLD regime (run_setup.HOLD_ARMS); artifacts under ctrl170/.
 
 Teacher-free by construction (--teacher none, the only value): the whole run executes inside TeacherFreeGuard (every
 Python teacher entry point raises) and the Rust trainer flies under TEACHER_NONE (every teacher builder panics). The
@@ -23,13 +25,20 @@ import argparse, dataclasses as dc, os, sys, time
 from wnn.io import research_yaml as ry
 
 os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")
-DATA = "/Users/lacg/wnn/logs/controller/ctrl147/data"
+LOGS = "/Users/lacg/wnn/logs/controller"
+DATA = f"{LOGS}/ctrl147/data"
+
+
+def data_dir(arm: str) -> str:
+	"""The arm's artifact directory (logs/controller/<story>/data)."""
+	from wnn.control_bench.teacher_free.run_setup import story_of
+	return f"{LOGS}/{story_of(arm)}/data"
 
 
 # The trainer knobs settable from the command line (name, type); None = the arm's default.
 KNOBS = (("n_ics", int), ("threads", int), ("eval_every", int), ("eval_episodes", int), ("episode_s", float),
          ("kappa", int), ("gamma", float), ("write_cap", float), ("z_commit", float), ("min_iters", int),
-         ("diag_z", float), ("diag_every", int))
+         ("diag_z", float), ("diag_every", int), ("bank_delta", float))
 
 
 def log(msg):
@@ -37,7 +46,8 @@ def log(msg):
 
 
 def cid(arm: str, seed: int) -> str:
-	return f"ctrl147{arm}_s{seed}"
+	from wnn.control_bench.teacher_free.run_setup import story_of
+	return f"{story_of(arm)}{arm}_s{seed}"
 
 
 def parse(argv=None):
@@ -49,7 +59,7 @@ def parse(argv=None):
 	ap.add_argument("--iterations", type=int, required=True, help="the DECLARED budget (R: D4 2000, VAL gate 300; R2: 20000 = its VAL gate)")
 	for name, typ in KNOBS:
 		ap.add_argument("--" + name.replace("_", "-"), type=typ, default=None, help="default: the arm's (RewardWriteConfig.for_arm)")
-	ap.add_argument("--out-dir", default=DATA)
+	ap.add_argument("--out-dir", default=None, help="default: logs/controller/<story>/data")
 	ap.add_argument("--dry-run", action="store_true")
 	return ap.parse_args(argv)
 
@@ -61,21 +71,24 @@ def config_of(o):
 	return RewardWriteConfig.for_arm(o.arm, iterations=o.iterations, seed=o.seed, **over)
 
 
-def save(path: str, run, cfg, trainer, c, train_s: float) -> None:
+def save(path: str, run, cfg, trainer, c, train_s: float, budget: str | None = None) -> None:
 	import numpy as np
 	_, out = c.export_cells()
 	sc, oc = run.genome.to_connections()
 	meta = dict(cid=os.path.basename(path)[:-4], paired=run.tag, arm=run.arm, seed=run.seed, argv=run.argv,
 	            drop_auto=list(getattr(run.a, "_drop_auto", ()) or ()), constant=list(run.constant), config=dc.asdict(cfg),
 	            train_s=round(train_s, 1), history=trainer.history, curve=trainer.curve,
-	            selection=f"FINAL memory at the declared budget ({cfg.iterations} iterations; CTRL-110 rule)")
+	            selection=f"FINAL memory at the declared budget ({budget or f'{cfg.iterations} iterations'}; CTRL-110 rule)")
 	np.savez_compressed(path, meta=ry.dumps(meta, default=float), thresholds=np.asarray(run.thresholds, dtype=np.float32),
 	                    state_conns=np.asarray(sc, dtype=np.int64), output_conns=np.asarray(oc, dtype=np.int64),
 	                    output_cells=np.asarray(out, dtype=np.int64).reshape(-1, 3))
 
 
 def rule_tag(cfg) -> str:
-	"""The commit rule in one phrase: R's kappa, or R2's accumulated z test."""
+	"""The commit rule in one phrase: R's kappa, or R2's / R3's accumulated z test."""
+	if cfg.perturb:
+		return (f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "
+		        f"after >= {cfg.min_iters} visited it, cap by |z|, split-half every {cfg.diag_every} (|z_half| >= {cfg.diag_z:g})")
 	if cfg.accumulate:
 		return (f"R2 accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} after >= {cfg.min_iters} visited it, cap by |z|, "
 		        f"split-half every {cfg.diag_every} (|z_half| >= {cfg.diag_z:g})")
@@ -106,8 +119,9 @@ def train(o, log=log):
 		train_s = time.time() - t0
 		if guard.calls:
 			sys.exit(f"CTRL-147: teacher paths were called: {guard.calls}")
-	os.makedirs(o.out_dir, exist_ok=True)
-	path = os.path.join(o.out_dir, cid(o.arm, o.seed) + ".npz")
+	out_dir = o.out_dir or data_dir(o.arm)
+	os.makedirs(out_dir, exist_ok=True)
+	path = os.path.join(out_dir, cid(o.arm, o.seed) + ".npz")
 	save(path, run, cfg, tr, c, train_s)
 	log(f"{cid(o.arm, o.seed)}: trained {train_s / 60:.1f} min ({train_s / cfg.iterations:.1f} s/it); "
 	    f"{len(c.export_cells()[1])} output cells -> {path}")

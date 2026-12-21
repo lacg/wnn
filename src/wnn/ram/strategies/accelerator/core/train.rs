@@ -7,6 +7,9 @@
 //! |----------------|------------------------------------------------------|---------------------------------|
 //! | BINARY         | own-class visit → TRUE; other classes IGNORED        | set (one-shot, saturating)      |
 //! | TERNARY / PLN  | vote += w (own class) / −w (other class)             | sign → TRUE / FALSE; 0 → EMPTY  |
+//!
+//! The TERNARY / PLN vote storage + commit is `vote_accum::VoteAccum` — the workspace's one signed
+//! tally, shared with the drone's DAgger vote round (CTRL-171); this file keeps only the ±w delta.
 //! | QUAD_* / QSR   | OI counter: obs += 1, net ±= w (`oi_apply_nudge`)    | `oi_bin_to_cell`                |
 //!
 //! "Own class" is the example's label; every OTHER cluster sees the example as
@@ -26,12 +29,10 @@
 
 use crate::cell_mode::{CellMode, UnwrittenLean};
 use crate::forward::ClusterLayout;
-use crate::neuron_memory::{
-	compute_address_packed, oi_apply_nudge, oi_bin_to_cell, pack_packed_to_u64, EMPTY_U8, FALSE_U8, OI_INITIAL,
-	TRUE_U8,
-};
+use crate::neuron_memory::{compute_address_packed, oi_apply_nudge, oi_bin_to_cell, pack_packed_to_u64, EMPTY_U8, OI_INITIAL, TRUE_U8};
 use crate::packed_bits::PackedBits;
 use crate::sparse_memory::SparseLayerMemory;
+use crate::vote_accum::VoteAccum;
 use dashmap::DashMap;
 use rayon::prelude::*;
 use rustc_hash::FxHasher;
@@ -43,8 +44,8 @@ enum Accum
 {
 	/// BINARY: the set of visited own-class addresses per neuron.
 	Set(Vec<DashMap<u64, (), FxBuildHasher>>),
-	/// TERNARY / PLN: signed integer vote per (neuron, address).
-	Votes(Vec<DashMap<u64, i64, FxBuildHasher>>),
+	/// TERNARY / PLN: signed integer vote per (neuron, address) — the shared tally.
+	Votes(VoteAccum),
 	/// QUAD_* / QSR: packed OI counter per (neuron, address).
 	Oi(Vec<DashMap<u64, u32, FxBuildHasher>>),
 }
@@ -95,7 +96,7 @@ impl SparseTrainer
 			match mode
 			{
 				CellMode::Binary => Accum::Set(maps(n)),
-				CellMode::Ternary | CellMode::Pln => Accum::Votes(maps(n)),
+				CellMode::Ternary | CellMode::Pln => Accum::Votes(VoteAccum::new(n)),
 				CellMode::QuadBinary | CellMode::QuadWeighted | CellMode::Qsr =>
 				{
 					unreachable!("{mode}: uses_oi_counters() is false for a 4-state mode")
@@ -197,10 +198,10 @@ impl SparseTrainer
 			{
 				maps[neuron].insert(address, ());
 			}
-			Accum::Votes(maps) =>
+			Accum::Votes(votes) =>
 			{
 				let delta = if target_true { weight as i64 } else { -(weight as i64) };
-				*maps[neuron].entry(address).or_insert(0) += delta;
+				votes.add(neuron, address, delta);
 			}
 			Accum::Oi(maps) =>
 			{
@@ -229,18 +230,11 @@ impl SparseTrainer
 					memory.write_cell(neuron, *entry.key(), TRUE_U8, true);
 				}
 			}),
-			Accum::Votes(maps) => maps.par_iter().enumerate().for_each(|(neuron, map)| {
-				for entry in map.iter()
-				{
-					let cell = match entry.value().signum()
-					{
-						1 => TRUE_U8,
-						-1 => FALSE_U8,
-						_ => EMPTY_U8,
-					};
-					memory.write_cell(neuron, *entry.key(), cell, true);
-				}
-			}),
+			// Sign → TRUE / FALSE, a tie → EMPTY (the TERNARY / PLN untrained cell).
+			Accum::Votes(votes) =>
+			{
+				votes.commit(memory, EMPTY_U8);
+			}
 			Accum::Oi(maps) => maps.par_iter().enumerate().for_each(|(neuron, map)| {
 				for entry in map.iter()
 				{
@@ -265,11 +259,7 @@ impl SparseTrainer
 				.enumerate()
 				.flat_map(|(n, d)| d.iter().map(move |e| (n as u32, *e.key(), 0i64)).collect::<Vec<_>>())
 				.collect(),
-			Accum::Votes(m) => m
-				.iter()
-				.enumerate()
-				.flat_map(|(n, d)| d.iter().map(move |e| (n as u32, *e.key(), *e.value())).collect::<Vec<_>>())
-				.collect(),
+			Accum::Votes(v) => v.export(),
 			Accum::Oi(m) => m
 				.iter()
 				.enumerate()
@@ -295,9 +285,7 @@ impl SparseTrainer
 			Accum::Set(maps) => entries.iter().for_each(|(neuron, key, _)| {
 				maps[*neuron as usize].insert(*key, ());
 			}),
-			Accum::Votes(maps) => entries.iter().for_each(|(neuron, key, v)| {
-				*maps[*neuron as usize].entry(*key).or_insert(0) += v;
-			}),
+			Accum::Votes(votes) => votes.import(entries).map_err(TrainError::Shape)?,
 			Accum::Oi(maps) => entries.iter().for_each(|(neuron, key, v)| {
 				let mut e = maps[*neuron as usize].entry(*key).or_insert(OI_INITIAL);
 				*e = crate::neuron_memory::oi_merge(*e, *v as u32);
@@ -312,7 +300,7 @@ impl SparseTrainer
 		match &self.accum
 		{
 			Accum::Set(m) => m.iter().map(|d| d.len()).sum(),
-			Accum::Votes(m) => m.iter().map(|d| d.len()).sum(),
+			Accum::Votes(v) => v.len(),
 			Accum::Oi(m) => m.iter().map(|d| d.len()).sum(),
 		}
 	}
@@ -328,7 +316,7 @@ pub fn new_memory(mode: CellMode, layout: ClusterLayout) -> SparseLayerMemory
 mod tests
 {
 	use super::*;
-	use crate::neuron_memory::{QUAD_FALSE, QUAD_TRUE, QUAD_WEAK_FALSE, QUAD_WEAK_TRUE};
+	use crate::neuron_memory::{FALSE_U8, QUAD_FALSE, QUAD_TRUE, QUAD_WEAK_FALSE, QUAD_WEAK_TRUE};
 
 	struct Lcg(u64);
 	impl Lcg

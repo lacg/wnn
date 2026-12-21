@@ -529,7 +529,7 @@ pub(crate) fn alt_student_cells(seed: u64, cells: usize) -> WnnController
 		4, levels, bpf, window, 0, 0, obpn, thresholds, Vec::new(), oconn,
 		true, 0.05, 0.98, 1.0,
 		false, false, true, false, false, false, false, false,
-		0.99, 1.0, DT, false, 1, ram_core::neuron_memory::BINARY, Some(crate::cell_mode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
+		0.99, 1.0, DT, false, 1, ram_core::neuron_memory::BINARY, Some(ram_core::bank_decode::DECODE_ANTAGONIST), None, 0.05, false, 0.30,
 		true, true, true, true, true, false, 1,
 	)
 	.expect("alt student must construct");

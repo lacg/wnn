@@ -30,7 +30,7 @@ def _bits_per_cell(mode: str) -> int:
 
 def _cells_of(genome):
 	"""(state_universe, state_values, output_universe, output_values) from either a
-	RecurrentArchGenome (.cells MemoryPayload) or a bare MemoryGenome."""
+	RecurrentArchGenome (.cells MemoryPayload) or any object carrying those four fields."""
 	src = getattr(genome, "cells", None) or genome
 	for attr in ("state_universe", "state_values", "output_universe", "output_values"):
 		if getattr(src, attr, None) is None:
