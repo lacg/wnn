@@ -86,24 +86,24 @@ impl Fixture
 	}
 }
 
-/// The CPU scorer's per-episode traces.
-pub(crate) fn cpu_traces(c: &WnnController, f: &Fixture) -> Vec<Vec<f32>>
+/// The CPU scorer's per-episode traces and its row.
+pub(crate) fn cpu_traces(c: &WnnController, f: &Fixture) -> (Vec<Vec<f32>>, Vec<f64>)
 {
 	let mut cc = c.clone();
 	let levels = cc.levels_per_motor();
 	let mut tr = TrajTrace::default();
 	let d = &f.d;
-	let _ = crate::cpu_score::rollout_one_sf(
+	let row = crate::cpu_score::rollout_one_sf(
 		&mut cc, &f.q0, &f.w0, f.eps, f.steps, DT, ARM, KT, KD, INERTIA, G, f.lag, [0.0; 3],
 		true, d.tau_bias, d.gust_sigma, d.gust_tau_c, d.motor_asym, d.gyro_sigma, d.gyro_bias_walk, d.accel_sigma, d.seed,
 		d.dropout_prob, d.dropout_len_steps, d.obs_delay_steps, d.torque_scale_jitter,
 		levels, 4, None, None, None, 1.0, 0.4, None, Some(&f.s1), None, None, None, None, None, None, None, Some(&mut tr),
 	);
-	tr.episodes
+	(tr.episodes, row.to_vec())
 }
 
-/// The Metal scorer's per-episode traces (None without a GPU / WNN_SKIP_GPU_TESTS).
-pub(crate) fn gpu_traces(c: &WnnController, f: &Fixture) -> Option<Vec<Vec<f32>>>
+/// The Metal scorer's per-episode traces and its row (None without a GPU / WNN_SKIP_GPU_TESTS).
+pub(crate) fn gpu_traces(c: &WnnController, f: &Fixture) -> Option<(Vec<Vec<f32>>, Vec<f64>)>
 {
 	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok()
 	{
@@ -111,11 +111,12 @@ pub(crate) fn gpu_traces(c: &WnnController, f: &Fixture) -> Option<Vec<Vec<f32>>
 	}
 	let ev = ControllerRolloutEvaluator::new().ok()?;
 	*ev.test_traj_traces.borrow_mut() = Some(Vec::new());
-	ev.score_with_episodes(&[c], &f.q0, &f.w0, f.eps, f.steps, (DT, ARM, KT, INERTIA, G), KD, f.lag, [0.0; 3], Some(f.d), None, None, None, Some(&f.s1))
+	let (rows, _) = ev
+		.score_with_episodes(&[c], &f.q0, &f.w0, f.eps, f.steps, (DT, ARM, KT, INERTIA, G), KD, f.lag, [0.0; 3], Some(f.d), None, None, None, Some(&f.s1))
 		.expect("gpu score");
 	let mut v = ev.test_traj_traces.borrow_mut().take().expect("armed");
 	v.sort_by_key(|(g, e, _)| (*g, *e));
-	Some(v.into_iter().map(|(_, _, t)| t).collect())
+	Some((v.into_iter().map(|(_, _, t)| t).collect(), rows[0].clone()))
 }
 
 /// One episode's comparison: None = bit-identical, else (first step, first field, steps cpu, steps gpu).
@@ -162,14 +163,18 @@ fn trained_l2b() -> WnnController
 
 fn assert_identical(name: &str, c: &WnnController, f: &Fixture)
 {
-	let cpu = cpu_traces(c, f);
-	let Some(gpu) = gpu_traces(c, f)
+	let (cpu, cpu_row) = cpu_traces(c, f);
+	let Some((gpu, gpu_row)) = gpu_traces(c, f)
 	else
 	{
 		return;
 	};
 	assert!(cpu.iter().all(|e| !e.is_empty()), "{name}: an empty CPU episode");
 	assert_eq!(report(name, &cpu, &gpu), 0, "{name}: CPU and Metal trajectories differ");
+	// ABI 112: the scorer ROWS too, every metric bit for bit (the shared f32 episode accumulator + RowAgg).
+	let bits = |r: &[f64]| r.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+	assert_eq!(bits(&cpu_row), bits(&gpu_row), "{name}: CPU row {cpu_row:?} vs Metal row {gpu_row:?}");
+	eprintln!("[ctrl173] {name}: the {}-metric scorer rows are bit-identical", cpu_row.len());
 }
 
 /// Hold, all-in shaped (joint plant draw, every weather channel, mocap).

@@ -581,6 +581,42 @@ inline float wnn_det_ln(float x)
 	return kf * 0.69313812f - ((hfsq - (s * (hfsq + r) + kf * 9.0580006e-6f)) - f);
 }
 
+// CTRL-173 (ABI 113): e^x, det_math.rs exp_det twin (fdlibm expf; + − × ÷ and bit moves; a result that
+// would be subnormal is flushed to 0 on BOTH sides).
+inline float wnn_det_exp(float x)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	if (isnan(x))
+		return x;
+	if (x > 88.72283f)
+		return INFINITY;
+	if (x < -87.33654f)
+		return 0.0f;
+	int k = (int)(x * 1.442695f + (x < 0.0f ? -0.5f : 0.5f));
+	float kf = (float)k;
+	float hi = x - kf * 6.9314575e-1f;
+	float lo = kf * 1.4286068e-6f;
+	float r = hi - lo;
+	float t = r * r;
+	float c = r - t * (1.6666625e-1f + t * -2.7667333e-3f);
+	float y = 1.0f - ((lo - precise::divide(r * c, 2.0f - c)) - hi);
+	int h = k / 2;
+	return y * as_type<float>((uint)(h + 127) << 23) * as_type<float>((uint)(k - h + 127) << 23);
+}
+
+// CTRL-173 (ABI 113): a^g for a ≥ 0, g > 0 — det_math.rs pow_det twin.
+inline float wnn_det_pow(float a, float g)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	if (a < 1.17549435e-38f)
+		return 0.0f;
+	if (a == 1.0f)
+		return 1.0f;
+	return wnn_det_exp(g * wnn_det_ln(a));
+}
+
 // x = j·π/2 + r (3-part Cody-Waite, |x| < 2^11); sin / cos Taylor kernels on [−π/4, π/4].
 inline float wnn_det_reduce_pio2(float x, thread int &j)
 {

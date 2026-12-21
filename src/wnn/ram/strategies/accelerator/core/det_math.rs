@@ -187,10 +187,107 @@ pub fn box_muller_det(u1: f32, u2: f32) -> f32
 	(-2.0 * ln_det(u1)).sqrt() * cos_det(TWO_PI_F * u2)
 }
 
+/// expf's own split of ln 2 (fdlibm e_expf.c): hi has 15 significant bits, so k·hi is exact for |k| ≤ 2^8.
+const EXP_LN2_HI: f32 = 6.931_457_5e-1;
+const EXP_LN2_LO: f32 = 1.428_606_8e-6;
+const EXP_INV_LN2: f32 = 1.442_695;
+const EXP_P1: f32 = 1.666_662_5e-1;
+const EXP_P2: f32 = -2.766_733_3e-3;
+/// Above: +∞ (expf's overflow threshold). Below: 0 — the result would be subnormal, which the GPU may
+/// flush, so BOTH sides flush (a deterministic definition, not an approximation the scorers can see).
+const EXP_MAX: f32 = 88.722_83;
+const EXP_MIN_NORMAL: f32 = -87.336_54;
+
+/// CTRL-173 (ABI 113): e^x from + − × ÷ and exact bit moves only (fdlibm expf: x = k·ln2 + r, the
+/// rational kernel on |r| ≤ ln2/2, then ·2^k). Twin: wnn_det_exp.
+pub fn exp_det(x: f32) -> f32
+{
+	if x.is_nan()
+	{
+		return x;
+	}
+	if x > EXP_MAX
+	{
+		return f32::INFINITY;
+	}
+	if x < EXP_MIN_NORMAL
+	{
+		return 0.0;
+	}
+	let k = (x * EXP_INV_LN2 + if x < 0.0 { -0.5 } else { 0.5 }) as i32;
+	let kf = k as f32;
+	let hi = x - kf * EXP_LN2_HI;
+	let lo = kf * EXP_LN2_LO;
+	let r = hi - lo;
+	let t = r * r;
+	let c = r - t * (EXP_P1 + t * EXP_P2);
+	let y = 1.0 - ((lo - (r * c) / (2.0 - c)) - hi);
+	// 2^k as two exact factors (k ∈ [−126, 128]: one factor alone would overflow at k = 128).
+	let h = k / 2;
+	let two = |e: i32| f32::from_bits(((e + 127) as u32) << 23);
+	y * two(h) * two(k - h)
+}
+
+/// CTRL-173 (ABI 113): a^g for a ≥ 0, g > 0 (the shape_gamma law's domain: a = |t| ∈ [0, 1]) as
+/// exp(g·ln a); a below the smallest normal → 0, a = 1 → 1 exactly. Twin: wnn_det_pow.
+pub fn pow_det(a: f32, g: f32) -> f32
+{
+	if a < f32::MIN_POSITIVE
+	{
+		return 0.0;
+	}
+	if a == 1.0
+	{
+		return 1.0;
+	}
+	exp_det(g * ln_det(a))
+}
+
 #[cfg(test)]
 mod tests
 {
 	use super::*;
+
+	/// exp on a dense sweep of [−87.3, 88.7]: ≤ 2 ulp; e^0 = 1 exactly.
+	#[test]
+	fn exp_det_accuracy()
+	{
+		let mut worst = 0.0f64;
+		for i in -873_000i32..=887_000
+		{
+			let x = i as f32 * 1e-4;
+			worst = worst.max(ulps(exp_det(x), (x as f64).exp()));
+		}
+		assert_eq!(exp_det(0.0), 1.0);
+		assert_eq!(exp_det(100.0), f32::INFINITY);
+		assert_eq!(exp_det(-100.0), 0.0);
+		assert!(worst <= 2.0, "exp_det worst {worst} ulp");
+	}
+
+	/// pow on the shape_gamma domain (a ∈ (0, 1], g ∈ [0.25, 4]): exp(g·ln a) carries ln's rounding
+	/// times |g·ln a| (≤ 46 here), so the bound is relative: ≤ 2·(|g·ln a| + 2) ulp.
+	#[test]
+	fn pow_det_accuracy()
+	{
+		let mut worst = 0.0f64;
+		for gi in 1..=16
+		{
+			let g = gi as f32 * 0.25;
+			for i in 1..=100_000u32
+			{
+				let a = i as f32 * 1e-5;
+				let (got, want) = (pow_det(a, g), (a as f64).powf(g as f64));
+				if (got as f64 - want).abs() > 1e-30
+				{
+					let budget = ((g as f64) * (a as f64).ln()).abs() + 2.0;
+					worst = worst.max(ulps(got, want) / budget);
+				}
+			}
+		}
+		assert_eq!(pow_det(0.0, 2.0), 0.0);
+		assert_eq!(pow_det(1.0, 3.0), 1.0);
+		assert!(worst <= 2.0, "pow_det worst {worst} × the (|g·ln a| + 2) ulp budget");
+	}
 
 	fn ulps(got: f32, want: f64) -> f64
 	{

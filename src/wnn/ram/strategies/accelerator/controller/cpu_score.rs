@@ -28,7 +28,7 @@
 //! ctrl54_e2e_parity_tests.rs (the older 2e-2 sweeps in metal_controller.rs cannot see it).
 
 use crate::controller::{
-	compute_reward, monotonicity_violations_core,
+	monotonicity_violations_core,
 	AttitudeSim, WnnController,
 };
 use pyo3::prelude::*;
@@ -492,46 +492,12 @@ pub(crate) fn rollout_one_sf(
 		}
 		_ => None,
 	};
-	let stable_thresh_rad = 5.0_f64.to_radians();
-	let mut sum_reward = 0.0f64;
-	let mut sum_err = 0.0f64;
-	// Per-episode means summed here, averaged over episodes at the end — the
-	// GPU host's aggregation (sum_jerk_per_g / sum_mono_per_g ÷ episodes).
-	let mut sum_jerk = 0.0f64;
-	let mut sum_mono = 0.0f64;
-	// Allocation-effort (Phase 3): per-episode mean Σ_m pwm² of the APPLIED
-	// command — the kernel's out_effort twin.
-	let mut sum_effort = 0.0f64;
-	let mut sum_poserr = 0.0f64; // stage 1+2: mean 3D position error (m)
-	let mut sum_alterr = 0.0f64; // stage 1+2: mean |altitude error| (m)
-	let mut sum_dx = 0.0f64; // ABI 32: mean |x error| (m)
-	let mut sum_dy = 0.0f64; // ABI 32: mean |y error| (m)
-	// ABI 51 hold-window column (kernel twin): per-episode mean over t >= tail_start
-	// of the 3-D position error and of |dz|, averaged over the episodes that REACHED
-	// the window (the rival scorers' convention; NaN when none did). Fails are their
-	// own column (stable).
-	let (mut sum_hold_pos, mut sum_hold_dz, mut hold_eps) = (0.0f64, 0.0f64, 0usize);
-	let mut n_stable = 0usize;
-	// Transient/display metrics (20/07/2026): previously hardcoded 0.0 on this
-	// path, so any run with WNN_CONTROLLER_GPU_EVAL=0 reported steady=0.00° and
-	// friends. Definitions MIRROR controller_rollout.metal's kernel verbatim
-	// (tail-20% steady window, 10%-of-initial rise, ±2° absolute / ±5%-of-initial
-	// relative settle bands via LAST excursion, dt-weighted ITAE/IAE/ISE, and the
-	// diverged→full-duration sentinels) so CPU and GPU rows stay comparable.
-	let mut sum_steady = 0.0f64;
-	let mut sum_mid = 0.0f64; // ABI 60: the mid-window mean err (row 19)
-	let mut sum_rise = 0.0f64;
-	let mut sum_settleab = 0.0f64;
-	let mut sum_settlere = 0.0f64;
-	let mut sum_itae = 0.0f64;
-	let mut sum_iae = 0.0f64;
-	let mut sum_ise = 0.0f64;
-	// Metal: tail_start = ceil(steps * 0.80); band_abs = radians(2.0).
-	let tail_start = ((steps as f64) * 0.80).ceil() as usize;
-	let mid_start = mid_window_start(steps);
-	let dt_f = dt as f64; // dt is f32 on this path; transient math is f64
-	let full_dur = steps as f64 * dt_f;
-	const BAND_ABS: f64 = 0.034_906_585_0; // radians(2.0), the kernel's literal
+	// CTRL-173 (ABI 112): the row is row_agg.rs RowAgg over the f32 episode accumulator (episode_acc.rs) —
+	// the kernel's per-episode arithmetic and the Metal readback's host aggregation, shared verbatim, so a
+	// CPU row is byte-identical to the Metal row of the same (bit-identical) episodes.
+	let mut agg = crate::row_agg::RowAgg::default();
+	let tail_start = crate::episode_acc::tail_start(steps);
+	let dt_f = dt as f64;
 
 	for ep in 0..num_eps
 	{
@@ -560,21 +526,12 @@ pub(crate) fn rollout_one_sf(
 		{
 			tr.begin_episode();
 		}
-		let mut ep_sum_err = 0.0f64;
-		let mut ep_sum_poserr = 0.0f64;
-		let mut ep_sum_alterr = 0.0f64;
-		let (mut ep_sum_dx, mut ep_sum_dy) = (0.0f64, 0.0f64);
-		let (mut tail_pos, mut tail_dz) = (0.0f64, 0.0f64); // ABI 51 hold window
+		let mut acc = crate::episode_acc::EpisodeAcc::new(steps, dt);
 		// L3: this episode's altitude integrator (a fresh copy of the prototype).
 		let mut alt_int = stage1.map_or(crate::altitude_integrator::AltitudeIntegrator::OFF, |s| s.alt_int);
-		let mut ep_jerk = 0.0f64;
-		let mut ep_jerk_count = 0usize;
-		let mut ep_effort = 0.0f64;
-		let mut mono_last = 0.0f64;
 		let mut prev_pwm = vec![0.5f32; num_motors];
 		let miss_diag = std::env::var("WNN_CONTROLLER_MISS_DIAG").map(|v| v == "1").unwrap_or(false);
 		let mut first_step = true;
-		let mut ep_steps = 0usize;
 		let mut diverged = false;
 		let mut ep_trace: Vec<f64> = if trace.is_some()
 		{
@@ -584,17 +541,6 @@ pub(crate) fn rollout_one_sf(
 		{
 			Vec::new()
 		};
-		// Per-episode transient state (kernel twins).
-		let mut tail_sum_err = 0.0f64;
-		let mut tail_cnt = 0usize;
-		let (mut mid_sum_err, mut mid_cnt) = (0.0f64, 0usize); // ABI 60
-		let mut init_err = -1.0f64; // <0 ⇒ not yet captured (kernel sentinel)
-		let mut band_rel = 0.0f64;
-		let mut rise_s = full_dur;
-		let mut rise_done = false;
-		let mut last_exc_abs = 0.0f64;
-		let mut last_exc_rel = 0.0f64;
-		let (mut ep_itae, mut ep_iae, mut ep_ise) = (0.0f64, 0.0f64, 0.0f64);
 		// CTRL-101: this episode's tracking record (None on the hold task).
 		let mut trk = stage1.and_then(|s| s.track.as_ref()).map(|t| (t.record(ep), t.w0, t.crash_m));
 		if let Some(f) = track_fail.as_deref_mut()
@@ -636,11 +582,14 @@ pub(crate) fn rollout_one_sf(
 				sim.set_mass_core(m);
 			}
 			// ABI 56 (measurement only): the true heading at the IMU sample this step reads.
-			let yaw_true_feed = axes.as_ref().map(|_| crate::controller::quat_to_euler_f64(sim.quaternion()).2);
+			// CTRL-173 (ABI 113): f32 det yaw (mahony_f32::yaw_det) — the kernel's fed-yaw sample twin.
+			let yaw_true_feed = axes.as_ref().map(|_| crate::mahony_f32::yaw_det(sim.quaternion()));
 			// CTRL-172: the decision (wnn_pilot::wnn_decide, the flight stack's) — the IMU, the
 			// MEASURED vertical / horizontal observations (L3: alt_err integrator-shaped when on;
 			// CTRL-101: the armed reference's row), then the controller step.
-			let gyro = if alloc.is_some() { sim.read_imu().0 } else { [0.0; 3] };
+			// The step's observed gyro (read_imu is a pure read of the delayed IMU): the allocator baseline's
+			// input and the CTRL-173 trajectory trace's gyro column.
+			let gyro = if alloc.is_some() || traj.is_some() { sim.read_imu().0 } else { [0.0; 3] };
 			let (mut pwm, pre) = crate::wnn_pilot::wnn_decide(c, &sim, stage1, ep, &mut alt_int, target, anchor);
 			if trace_ep
 			{
@@ -658,7 +607,7 @@ pub(crate) fn rollout_one_sf(
 			{
 				// The student's anchored heading drift (heading it steered on − truth); NaN
 				// without an anchored yaw input (its heading is then not an angle).
-				a.set_fed_yaw(if c.yaw_anchored() { crate::controller::wrap_angle_f64(c.yaw_heading_est() as f64 - yt) } else { f64::NAN });
+				a.set_fed_yaw(if c.yaw_anchored() { crate::pid_firmware::wrap_pi(c.yaw_heading_est() - yt) } else { f32::NAN });
 			}
 			// DIAGNOSTIC (WNN_CONTROLLER_MISS_DIAG=1, 13/09/2026): per-step address
 			// misses of the output layer and the accumulator, printed for the first
@@ -701,14 +650,7 @@ pub(crate) fn rollout_one_sf(
 			// normalized PER EPISODE like out_jerk. First step has no prev.
 			if !first_step
 			{
-				let mut step_jerk = 0.0f64;
-				for m in 0..num_motors
-				{
-					let d = (pwm[m] - prev_pwm[m]) as f64;
-					step_jerk += d * d;
-				}
-				ep_jerk += step_jerk.sqrt();
-				ep_jerk_count += 1;
+				acc.jerk(&pwm[..num_motors], &prev_pwm);
 			}
 			prev_pwm.copy_from_slice(&pwm);
 			first_step = false;
@@ -741,16 +683,11 @@ pub(crate) fn rollout_one_sf(
 					let topt = topt.max(0.0);
 					sum_topt2 += topt * topt;
 				}
-				ep_effort += (sum_t2 - sum_topt2).max(0.0) as f64;
+				acc.effort_value((sum_t2 - sum_topt2).max(0.0));
 			}
 			else
 			{
-				let mut se = 0.0f64;
-				for m in 0..num_motors
-				{
-					se += (pwm[m] as f64) * (pwm[m] as f64);
-				}
-				ep_effort += se;
+				acc.effort_raw(&pwm[..num_motors]);
 			}
 
 			// Mono: keep the LAST decision step's violation count (the GPU's
@@ -765,7 +702,7 @@ pub(crate) fn rollout_one_sf(
 				c.output_decode_u8(),
 			)
 			{
-				mono_last = mv as f64;
+				acc.mono(mv as f32);
 			}
 
 			if geometry.is_some()
@@ -788,9 +725,10 @@ pub(crate) fn rollout_one_sf(
 			{
 				if let Some(w) = wob.as_deref_mut()
 				{
-					let (roll, pitch, _) = crate::controller::quat_to_euler_f64(sim.quaternion());
+					// CTRL-173 (ABI 113): f32 det euler minus the f32 hold reference — the kernel's sample.
+					let [roll, pitch, _] = crate::pid_firmware::quat_to_euler_f32(sim.quaternion());
 					let (rr, rp) = att_ref.ref_tilt_hold(&sim);
-					w.record(roll - rr, pitch - rp);
+					w.record((roll - rr as f32) as f64, (pitch - rp as f32) as f64);
 				}
 			}
 			// CTRL-114: the tilt-only error on exactly err's steps (same reference). Measurement only.
@@ -804,27 +742,16 @@ pub(crate) fn rollout_one_sf(
 			}
 			// STAGE 1 reward term — lambda_alt == 0 short-circuits to the exact
 			// attitude-only expression (compute_reward_stage1 guarantees it).
-			sum_reward += match stage1
+			// The kernel's reward terms, one by one (episode_acc.rs EpisodeAcc::reward).
+			match stage1
 			{
-				None => compute_reward(err, 0.0, 0, 0.0, 0.0) as f64,
+				None => acc.reward(err, None, None),
 				Some(s1) =>
 				{
 					let [hx, hy] = sim.horiz_offset();
-					crate::controller::compute_reward_stage2(
-						err,
-						0.0,
-						0,
-						0.0,
-						0.0,
-						s1.target_altitude - sim.altitude_rs(),
-						s1.lambda_alt,
-						// target = origin ⇒ err = −pos; squared, so the sign is moot
-						hx,
-						hy,
-						s1.lambda_pos,
-					) as f64
+					acc.reward(err, Some((s1.lambda_alt, s1.target_altitude - sim.altitude_rs())), Some((s1.lambda_pos, hx, hy)));
 				}
-			};
+			}
 			// STAGE 1+2 metric: 3D Euclidean position error per step (kernel twin).
 			if let Some(s1) = stage1
 			{
@@ -833,7 +760,7 @@ pub(crate) fn rollout_one_sf(
 				// CTRL-110: the track-fail sample — the SAME d the tracking record / hold trace read.
 				if let Some(f) = track_fail.as_deref_mut()
 				{
-					f.sample([-(hx as f64), -(hy as f64), ae]);
+					f.sample([-hx, -hy, s1.target_altitude - sim.altitude_rs()]);
 				}
 				// CTRL-101: the per-episode tracking record (TRUE position, post-step row).
 				if let Some((te, w0, crash_m)) = trk.as_mut()
@@ -872,69 +799,22 @@ pub(crate) fn rollout_one_sf(
 						boundary: ar <= 1 || (_t + 1) % ar == 0 || _t + 1 == steps,
 					});
 				}
-				let pos3d = ((hx * hx + hy * hy) as f64 + ae * ae).sqrt();
-				ep_sum_poserr += pos3d;
+				let pos3d = acc.position(_t, hx, hy, s1.target_altitude - sim.altitude_rs());
 				// CTRL-114: pos (succ) reads the SAME per-step value.
 				if let Some(f) = track_fail.as_deref_mut()
 				{
 					f.pos(pos3d);
 				}
-				if _t >= tail_start
-				{
-					tail_pos += pos3d;
-					tail_dz += ae.abs();
-				}
-				// The VERTICAL component alone (15/08/2026) — pos_err cannot be
-				// decomposed, so drifting and falling looked identical in a table.
-				ep_sum_alterr += ae.abs();
-				// ABI 32: the horizontal components on their own (kernel twin).
-				ep_sum_dx += (hx as f64).abs();
-				ep_sum_dy += (hy as f64).abs();
 			}
-			ep_sum_err += err as f64;
 			if trace.is_some()
 			{
 				ep_trace.push(err as f64);
 			}
-			// --- Transient-speed metrics (single pass; kernel-order twin) ---
-			// `_t` is the pre-increment step index, matching the kernel's `t`.
-			let errd = err as f64;
-			if _t >= tail_start
-			{
-				tail_sum_err += errd;
-				tail_cnt += 1;
-			}
-			else if _t >= mid_start
-			{
-				mid_sum_err += errd;
-				mid_cnt += 1;
-			}
-			let t_s = _t as f64 * dt_f;
-			if init_err < 0.0
-			{
-				init_err = errd;
-				band_rel = 0.05 * init_err;
-			}
-			ep_iae += errd * dt_f;
-			ep_ise += errd * errd * dt_f;
-			ep_itae += t_s * errd * dt_f;
-			if !rise_done && errd <= 0.10 * init_err
-			{
-				rise_s = t_s;
-				rise_done = true;
-			}
-			if errd >= BAND_ABS
-			{
-				last_exc_abs = t_s + dt_f;
-			}
-			if errd >= band_rel
-			{
-				last_exc_rel = t_s + dt_f;
-			}
-			ep_steps += 1;
+			acc.err(_t, err);
 		}
-		let mean_err = ep_sum_err / ep_steps.max(1) as f64;
-		sum_err += mean_err;
+		let out = acc.finish(diverged);
+		agg.push(&out);
+		let mean_err = crate::row_agg::mean_err(&out);
 		if let Some(t) = ep_errs.as_deref_mut()
 		{
 			t.push(mean_err, diverged);
@@ -943,89 +823,7 @@ pub(crate) fn rollout_one_sf(
 		{
 			sink.extend_from_slice(&te.flat());
 		}
-		sum_jerk += if ep_jerk_count > 0
-		{
-			ep_jerk / ep_jerk_count as f64
-		}
-		else
-		{
-			0.0
-		};
-		sum_effort += if ep_steps > 0
-		{
-			ep_effort / ep_steps as f64
-		}
-		else
-		{
-			0.0
-		};
-		sum_poserr += if ep_steps > 0
-		{
-			ep_sum_poserr / ep_steps as f64
-		}
-		else
-		{
-			0.0
-		};
-		sum_alterr += if ep_steps > 0
-		{
-			ep_sum_alterr / ep_steps as f64
-		}
-		else
-		{
-			0.0
-		};
-		if ep_steps > 0
-		{
-			sum_dx += ep_sum_dx / ep_steps as f64;
-			sum_dy += ep_sum_dy / ep_steps as f64;
-		}
-		// Hold window: only an episode that reached it contributes (diverged before
-		// it ⇒ left out, as the rival scorers do; the kernel writes HOLD_NOT_REACHED).
-		if tail_cnt > 0
-		{
-			sum_hold_pos += tail_pos / tail_cnt as f64;
-			sum_hold_dz += tail_dz / tail_cnt as f64;
-			hold_eps += 1;
-		}
-		sum_mono += mono_last;
-		// Steady: mean err over the tail-20% window. Diverged before reaching it
-		// ⇒ no samples ⇒ fall back to the whole-episode mean (kernel's else-branch).
-		sum_steady += if tail_cnt > 0
-		{
-			tail_sum_err / tail_cnt as f64
-		}
-		else if ep_steps > 0
-		{
-			ep_sum_err / ep_steps as f64
-		}
-		else
-		{
-			0.0
-		};
-		sum_mid += mid_episode_mean(mid_sum_err, mid_cnt, tail_cnt, ep_sum_err, ep_steps);
-		// Transient times: a diverged episode never settles → worst-case sentinels,
-		// so its late error blow-up can't fool last-excursion into a "fast" settle.
-		if diverged
-		{
-			sum_rise += full_dur;
-			sum_settleab += full_dur;
-			sum_settlere += full_dur;
-		}
-		else
-		{
-			sum_rise += rise_s;
-			sum_settleab += last_exc_abs.min(full_dur);
-			sum_settlere += last_exc_rel.min(full_dur);
-		}
-		sum_itae += ep_itae;
-		sum_iae += ep_iae;
-		sum_ise += ep_ise;
-		let ep_stable = !diverged && mean_err <= stable_thresh_rad;
-		if ep_stable
-		{
-			n_stable += 1;
-		}
+		let ep_stable = crate::row_agg::is_stable(&out);
 		// ABI 82: col 36 = this episode's NOT-STABLE verdict on all its rows, on BOTH tasks (a
 		// `--track` run's report pool is a tracking call on the zero table); col 34 too on HOLD
 		// (ABI 81 — on tracking col 34 is the D7 crash flag).
@@ -1058,42 +856,10 @@ pub(crate) fn rollout_one_sf(
 		}
 	}
 
-	let n = num_eps.max(1) as f64;
-	// Row order matches metal_controller.rs: [reward, err_rad, stable, jerk, mono,
-	// steady, rise, settle_abs, settle_rel, itae, iae, ise, effort, pos_err_m,
-	// alt_err_m].
-	// pos_err_m (14/08/2026) = mean 3D Euclidean position error in METRES —
-	// |alt err| on a vertical-only stage-1 run, 0.0 with translation off. ALL are
-	// computed here since 20/07/2026 (the 7 transient/display metrics used to be
-	// hardcoded 0.0, so CPU-scored runs reported steady=0.00° — see the kernel
-	// twin in controller_rollout.metal for the shared definitions).
-	[
-		sum_reward / n,
-		sum_err / n,
-		n_stable as f64 / n,
-		sum_jerk / n,
-		sum_mono / n,
-		sum_steady / n,
-		sum_rise / n,
-		sum_settleab / n,
-		sum_settlere / n,
-		sum_itae / n,
-		sum_iae / n,
-		sum_ise / n,
-		sum_effort / n,
-		sum_poserr / n,
-		sum_alterr / n,
-		// ABI 32 (Luiz 31/10): appended — mean |dx|, mean |dy| (m).
-		sum_dx / n,
-		sum_dy / n,
-		// ABI 51: appended — the hold-window position column: mean 3-D position
-		// error and mean |dz| (m) over t >= ceil(0.8·steps). 0.0 with translation off.
-		crate::cpu_score::hold_mean(sum_hold_pos, hold_eps),
-		crate::cpu_score::hold_mean(sum_hold_dz, hold_eps),
-		// ABI 60: appended — row 19 = the mid-window mean attitude err (rad),
-		// mid_window_start <= t < tail_start (mid_episode_mean per episode).
-		sum_mid / n,
-	]
+	// Row order = metal_controller.rs (row_agg.rs RowAgg, shared): [reward, err_rad, stable, jerk, mono,
+	// steady, rise, settle_abs, settle_rel, itae, iae, ise, effort, pos_err_m, alt_err_m, dx_m, dy_m,
+	// hold pos_m, hold dz_m, mid err_rad].
+	agg.row()
 }
 
 /// PyO3 entry: CPU-score a population (uniform shape) rayon-parallel. Same signature +

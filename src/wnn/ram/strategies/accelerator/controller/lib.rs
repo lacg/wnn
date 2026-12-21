@@ -185,7 +185,9 @@ mod ctrl62_rate_err_tests; // ABI 62 (CTRL-69): rate-loop inputs — rate error 
 #[cfg(test)]
 mod ctrl54_e2e_parity_tests; // CTRL-54: end-to-end CPU/GPU scorer parity on trained genomes
 #[cfg(test)]
-mod ctrl173_strict_fp_tests; // CTRL-173 (ABI 111): CPU == Metal closed-loop trajectories bit for bit (strict FP)
+mod ctrl173_strict_fp_tests;
+#[cfg(test)]
+mod ctrl173_allin_sink_tests; // CTRL-173 (ABI 111): CPU == Metal closed-loop trajectories bit for bit (strict FP)
 #[cfg(test)]
 mod ctrl60_mid_window_tests; // ABI 60: the `mid` scorer row — window definition, err decomposition, diverged fallback, CPU/GPU parity
 #[cfg(test)]
@@ -312,7 +314,10 @@ mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only,
 #[cfg(all(test, target_os = "macos"))]
 mod med3_pins; // MEDxyz (ABI 94): the ABI-93 rows / 7 tracking floats / mission records pinned on CPU + Metal (Σe3 is the 8th float)
 mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stage-select hold term), both scorers
-mod traj_trace; // CTRL-173 (ABI 111): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
+mod traj_trace;
+mod episode_acc;
+mod row_agg;
+mod allin_sinks; // CTRL-173 (ABI 111): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
 #[cfg(test)]
 mod ctrl151_wobble_tests; // CTRL-151 (ABI 98): tilt_wobble_out measurement only (CPU + Metal), CPU/GPU parity, refusals
 #[cfg(test)]

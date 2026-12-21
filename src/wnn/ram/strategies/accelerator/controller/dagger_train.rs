@@ -5399,7 +5399,7 @@ pub(crate) fn score_classical_baseline_core(
 				// CTRL-110: the track-fail sample — the same d as the tracking record.
 				if let Some(f) = track_fail.as_deref_mut()
 				{
-					f.sample([-(x as f64), -(y as f64), dz]);
+					f.sample([-x, -y, dz as f32]);
 				}
 				// CTRL-119: the trace row (the WNN scorer's post-step instant and operands).
 				if trace_ep
@@ -5420,7 +5420,7 @@ pub(crate) fn score_classical_baseline_core(
 				// CTRL-114: pos (succ) reads the SAME per-step value.
 				if let Some(f) = track_fail.as_deref_mut()
 				{
-					f.pos(pos3d);
+					f.pos(pos3d as f32);
 				}
 				ep_sum_dx += (x as f64).abs();
 				ep_sum_dy += (y as f64).abs();

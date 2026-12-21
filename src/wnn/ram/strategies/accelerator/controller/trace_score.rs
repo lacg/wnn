@@ -35,13 +35,45 @@ impl TraceEpisodeScore
 	/// The hold window's first step index (ceil(0.8·steps), the scorers' tail_start).
 	pub(crate) fn tail_start(steps: usize) -> usize
 	{
-		((steps as f64) * 0.80).ceil() as usize
+		// CTRL-173 (ABI 113): the kernel's f32 ceil(steps·0.8), the scorer's (episode_acc.rs).
+		crate::episode_acc::tail_start(steps)
 	}
 
-	/// Score one episode's rows (in step order) of a `steps`-step episode at the stable bar.
+	/// One episode's score from its trace rows. CTRL-173 (ABI 113): reduced through THE scorer's own
+	/// per-episode accumulator (episode_acc.rs EpisodeAcc, f32 in the kernel's order) and its f64 mean
+	/// (row_agg.rs), so the flight stack's episode IS the scorer's, bit for bit.
 	pub(crate) fn of(rows: &[&[f64]], steps: usize, stable_deg: f64) -> Self
 	{
-		let tail_start = Self::tail_start(steps);
+		// dt only feeds the transient metrics (rise / settle / ITAE), which this score does not read.
+		let mut acc = crate::episode_acc::EpisodeAcc::new(steps, 0.0);
+		for r in rows
+		{
+			debug_assert_eq!(r.len(), TRACE_ROW);
+			let t = r[2] as usize - 1;
+			// The row's d = (−hx, −hy, ae), each an f32 widened exactly.
+			acc.position(t, -(r[13] as f32), -(r[14] as f32), r[15] as f32);
+			acc.err(t, r[35] as f32);
+		}
+		let n = rows.len();
+		let diverged = n < steps;
+		let out = acc.finish(diverged);
+		let mean_err = crate::row_agg::mean_err(&out);
+		Self {
+			mean_err,
+			steady: out.steady as f64,
+			pos: out.effort[1] as f64,
+			hold_pos: (out.effort[5] != crate::cpu_score::HOLD_NOT_REACHED).then_some(out.effort[5] as f64),
+			stable: !diverged && mean_err <= stable_deg.to_radians(),
+			diverged,
+			rows: n,
+		}
+	}
+
+	/// The CPU-only classical RIVAL scorer's per-episode reduction (dagger_train.rs: f64 sums, its own
+	/// operand order) — kept apart from `of` since CTRL-173 moved the WNN scorer to the f32 kernel order.
+	pub(crate) fn of_rival(rows: &[&[f64]], steps: usize, stable_deg: f64) -> Self
+	{
+		let tail_start = ((steps as f64) * 0.80).ceil() as usize;
 		let (mut sum, mut tail_sum, mut tail_cnt, mut pos_sum, mut tail_pos) = (0.0f64, 0.0f64, 0usize, 0.0f64, 0.0f64);
 		for r in rows
 		{
@@ -73,7 +105,7 @@ impl TraceEpisodeScore
 		}
 	}
 
-	/// [mean_err rad, steady rad, pos m, hold_pos m (NaN = not reached), stable 0/1, diverged 0/1, rows].
+
 	pub(crate) fn flat(&self) -> [f64; EPISODE_SCORE_LEN]
 	{
 		[self.mean_err, self.steady, self.pos, self.hold_pos.unwrap_or(f64::NAN), self.stable as u8 as f64, self.diverged as u8 as f64, self.rows as f64]

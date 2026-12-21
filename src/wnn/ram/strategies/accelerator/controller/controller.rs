@@ -89,7 +89,8 @@ fn shape_gamma(t: f32, gamma: f32) -> f32
 	}
 	else
 	{
-		t.abs().powf(gamma).copysign(t)
+		// CTRL-173 (ABI 113): the det pow (ram_core::det_math ↔ common.metal wnn_det_pow).
+		ram_core::det_math::pow_det(t.abs(), gamma).copysign(t)
 	}
 }
 
@@ -9684,22 +9685,24 @@ pub(crate) fn quat_to_euler_f64(q: [f32; 4]) -> (f64, f64, f64)
 #[pyclass]
 pub struct AttitudePidRs
 {
+	// CTRL-173 (ABI 113): f32, the kernel pid_step's precision (its Params are f32; Metal has no f64).
+	// The public API stays f64 (constructor args, step_rs's widened return).
 	// Per-axis gains (roll/pitch share by symmetry; yaw weaker).
-	kp_rp: f64,
-	ki_rp: f64,
-	kd_rp: f64,
-	i_clamp_rp: f64,
-	kp_yaw: f64,
-	ki_yaw: f64,
-	kd_yaw: f64,
-	i_clamp_yaw: f64,
-	hover_throttle: f64,
-	max_axis_authority: f64,
-	dt: f64,
+	kp_rp: f32,
+	ki_rp: f32,
+	kd_rp: f32,
+	i_clamp_rp: f32,
+	kp_yaw: f32,
+	ki_yaw: f32,
+	kd_yaw: f32,
+	i_clamp_yaw: f32,
+	hover_throttle: f32,
+	max_axis_authority: f32,
+	dt: f32,
 	// Mutable I-term accumulators.
-	integral_roll: f64,
-	integral_pitch: f64,
-	integral_yaw: f64,
+	integral_roll: f32,
+	integral_pitch: f32,
+	integral_yaw: f32,
 }
 
 impl AttitudePidRs
@@ -9707,7 +9710,7 @@ impl AttitudePidRs
 	/// The collective this PID was built at (D0: the label re-base point).
 	pub(crate) fn hover_throttle(&self) -> f64
 	{
-		self.hover_throttle
+		self.hover_throttle as f64
 	}
 }
 
@@ -9735,17 +9738,17 @@ impl AttitudePidRs
 	) -> Self
 	{
 		AttitudePidRs {
-			kp_rp,
-			ki_rp,
-			kd_rp,
-			i_clamp_rp,
-			kp_yaw,
-			ki_yaw,
-			kd_yaw,
-			i_clamp_yaw,
-			hover_throttle,
-			max_axis_authority,
-			dt,
+			kp_rp: kp_rp as f32,
+			ki_rp: ki_rp as f32,
+			kd_rp: kd_rp as f32,
+			i_clamp_rp: i_clamp_rp as f32,
+			kp_yaw: kp_yaw as f32,
+			ki_yaw: ki_yaw as f32,
+			kd_yaw: kd_yaw as f32,
+			i_clamp_yaw: i_clamp_yaw as f32,
+			hover_throttle: hover_throttle as f32,
+			max_axis_authority: max_axis_authority as f32,
+			dt: dt as f32,
 			integral_roll: 0.0,
 			integral_pitch: 0.0,
 			integral_yaw: 0.0,
@@ -9809,46 +9812,28 @@ impl AttitudePidRs
 	/// Native f64 step used by the in-crate DAGGER loop (no PyO3 conversion).
 	pub fn step_rs(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3]) -> [f64; 4]
 	{
-		let (roll, pitch, yaw) = quat_to_euler_f64(q);
-		let err_roll = wrap_angle_f64(target_rpy[0] as f64 - roll);
-		let err_pitch = wrap_angle_f64(target_rpy[1] as f64 - pitch);
-		let err_yaw = wrap_angle_f64(target_rpy[2] as f64 - yaw);
-
-		self.integral_roll = clamp_f64(
-			self.integral_roll + err_roll * self.dt,
-			-self.i_clamp_rp,
-			self.i_clamp_rp,
-		);
-		self.integral_pitch = clamp_f64(
-			self.integral_pitch + err_pitch * self.dt,
-			-self.i_clamp_rp,
-			self.i_clamp_rp,
-		);
-		self.integral_yaw = clamp_f64(
-			self.integral_yaw + err_yaw * self.dt,
-			-self.i_clamp_yaw,
-			self.i_clamp_yaw,
-		);
-
-		let gx = gyro[0] as f64;
-		let gy = gyro[1] as f64;
-		let gz = gyro[2] as f64;
-
-		let mut u_roll = self.kp_rp * err_roll + self.ki_rp * self.integral_roll - self.kd_rp * gx;
-		let mut u_pitch = self.kp_rp * err_pitch + self.ki_rp * self.integral_pitch - self.kd_rp * gy;
-		let mut u_yaw = self.kp_yaw * err_yaw + self.ki_yaw * self.integral_yaw - self.kd_yaw * gz;
-
+		// CTRL-173 (ABI 113): STRICT f32, the kernel pid_step op for op (det euler, f32 wrap, Metal's
+		// clamp = min(max(x, lo), hi)). Was f64 + libm on the CPU, so the E5 residual baseline and the
+		// PID rival flew a different command on each device.
+		let [roll, pitch, yaw] = crate::pid_firmware::quat_to_euler_f32(q);
+		let wrap = crate::pid_firmware::wrap_pi;
+		let cl = |x: f32, lo: f32, hi: f32| x.max(lo).min(hi);
+		let err_roll = wrap(target_rpy[0] - roll);
+		let err_pitch = wrap(target_rpy[1] - pitch);
+		let err_yaw = wrap(target_rpy[2] - yaw);
+		self.integral_roll = cl(self.integral_roll + err_roll * self.dt, -self.i_clamp_rp, self.i_clamp_rp);
+		self.integral_pitch = cl(self.integral_pitch + err_pitch * self.dt, -self.i_clamp_rp, self.i_clamp_rp);
+		self.integral_yaw = cl(self.integral_yaw + err_yaw * self.dt, -self.i_clamp_yaw, self.i_clamp_yaw);
 		let a = self.max_axis_authority;
-		u_roll = clamp_f64(u_roll, -a, a);
-		u_pitch = clamp_f64(u_pitch, -a, a);
-		u_yaw = clamp_f64(u_yaw, -a, a);
-
+		let u_roll = cl(self.kp_rp * err_roll + self.ki_rp * self.integral_roll - self.kd_rp * gyro[0], -a, a);
+		let u_pitch = cl(self.kp_rp * err_pitch + self.ki_rp * self.integral_pitch - self.kd_rp * gyro[1], -a, a);
+		let u_yaw = cl(self.kp_yaw * err_yaw + self.ki_yaw * self.integral_yaw - self.kd_yaw * gyro[2], -a, a);
 		let base = self.hover_throttle;
 		[
-			clamp_f64(base - u_pitch + u_yaw, 0.0, 1.0), // M0 front
-			clamp_f64(base - u_roll - u_yaw, 0.0, 1.0),  // M1 right
-			clamp_f64(base + u_pitch + u_yaw, 0.0, 1.0), // M2 rear
-			clamp_f64(base + u_roll - u_yaw, 0.0, 1.0),  // M3 left
+			cl(base - u_pitch + u_yaw, 0.0, 1.0) as f64, // M0 front
+			cl(base - u_roll - u_yaw, 0.0, 1.0) as f64,  // M1 right
+			cl(base + u_pitch + u_yaw, 0.0, 1.0) as f64, // M2 rear
+			cl(base + u_roll - u_yaw, 0.0, 1.0) as f64,  // M3 left
 		]
 	}
 }

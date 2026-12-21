@@ -218,10 +218,11 @@ fn wnn_hold_rows_equal_direct_recomputation()
 		s_hold_dz += tail[1] / n_tail as f64;
 	}
 	let n = EPS as f64;
-	rel_close(rows[13], s_pos / n, 1e-12, "the replica is not the scorer's rollout (pos)");
-	rel_close(rows[14], s_alt / n, 1e-12, "the replica is not the scorer's rollout (alt)");
-	rel_close(rows[17], s_hold / n, 1e-12, "row 17: hold position error");
-	rel_close(rows[18], s_hold_dz / n, 1e-12, "row 18: hold |dz|");
+	// CTRL-173 (ABI 113): the WNN scorer accumulates each episode in f32 (the kernel order); the replica is f64.
+	rel_close(rows[13], s_pos / n, 1e-6, "the replica is not the scorer's rollout (pos)");
+	rel_close(rows[14], s_alt / n, 1e-6, "the replica is not the scorer's rollout (alt)");
+	rel_close(rows[17], s_hold / n, 1e-6, "row 17: hold position error");
+	rel_close(rows[18], s_hold_dz / n, 1e-6, "row 18: hold |dz|");
 	assert!((rows[17] - rows[13]).abs() > 1e-6 && rows[18] > 0.0 && rows[18] <= rows[17], "vacuous hold rows: {rows:?}");
 	// Translation off: the rows exist and are 0, like pos / alt.
 	let mut cc = c.clone();

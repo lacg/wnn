@@ -144,10 +144,29 @@ impl AttErrRef
 			let [x, y, _, vx, vy, _] = sim.pos_truth();
 			return Some(self.track_quat(pl, tab, k, [x, y, vx, vy], sim.rotor_drag_rs()));
 		}
+		let (roll, pitch) = self.hold_rp(sim);
+		Some(rp_to_quat(roll, pitch))
+	}
+
+	/// CTRL-173 (ABI 112): the HOLD tilt reference (roll, pitch) in f32 on the GPU's own uniforms
+	/// (gpu_shape) — the kernel's tilt_ref_rp, same expressions, same order (TiltRefErr::tilt_ref is
+	/// the student-side twin). Before ABI 112 this ran the f64 PositionLoop law with f64 cos/sin, so the
+	/// error the metrics read was ~1 ulp off the kernel's on identical trajectories.
+	fn hold_rp(&self, sim: &AttitudeSim) -> (f32, f32)
+	{
+		let Some([bxy, omega, zeta, max_tilt]) = self.gpu_shape()
+		else
+		{
+			return (0.0, 0.0);
+		};
 		let [x, y] = sim.position_xy_rs();
 		let [vx, vy] = sim.velocity_xy_rs();
-		let (roll, pitch) = pl.tilt_ref(-(x as f64), vx as f64, -(y as f64), vy as f64);
-		Some(rp_to_quat(roll, pitch))
+		let (ex, ey) = (-x, -y);
+		let w2 = omega * omega;
+		let c2 = 2.0 * zeta * omega;
+		let pitch = ((w2 * ex - c2 * vx) / bxy).clamp(-max_tilt, max_tilt);
+		let roll = (-(w2 * ey - c2 * vy) / bxy).clamp(-max_tilt, max_tilt);
+		(roll, pitch)
 	}
 
 	/// CTRL-151 (ABI 98): the HOLD reference as (roll, pitch) rad — the angles `ref_quat` builds its
@@ -160,9 +179,9 @@ impl AttErrRef
 		{
 			return (0.0, 0.0);
 		};
-		let [x, y] = sim.position_xy_rs();
-		let [vx, vy] = sim.velocity_xy_rs();
-		pl.tilt_ref(-(x as f64), vx as f64, -(y as f64), vy as f64)
+		let _ = pl;
+		let (r, p) = self.hold_rp(sim);
+		(r as f64, p as f64)
 	}
 
 	/// The TRACKING reference quaternion at row k of `tab` against the TRUE state
@@ -187,11 +206,15 @@ impl AttErrRef
 /// xyz Tait-Bryan (roll, pitch, yaw = 0) → quaternion (w, x, y, z). The yaw = 0
 /// specialization of dagger_train::euler_to_quat_xyz; the Metal twin
 /// (controller_rollout.metal tilt_ref_quat) computes the same four products.
-fn rp_to_quat(roll: f64, pitch: f64) -> [f32; 4]
+///
+/// CTRL-173 (ABI 112): f32 through the deterministic sin/cos (ram_core::det_math ↔ common.metal
+/// wnn_det_sin/cos) — libm is not correctly rounded, so neither side may call it.
+fn rp_to_quat(roll: f32, pitch: f32) -> [f32; 4]
 {
-	let (cr, sr) = ((roll * 0.5).cos(), (roll * 0.5).sin());
-	let (cp, sp) = ((pitch * 0.5).cos(), (pitch * 0.5).sin());
-	[(cr * cp) as f32, (sr * cp) as f32, (cr * sp) as f32, (-sr * sp) as f32]
+	use ram_core::det_math::{cos_det, sin_det};
+	let (cr, sr) = (cos_det(roll * 0.5), sin_det(roll * 0.5));
+	let (cp, sp) = (cos_det(pitch * 0.5), sin_det(pitch * 0.5));
+	[cr * cp, sr * cp, cr * sp, -sr * sp]
 }
 
 #[cfg(test)]

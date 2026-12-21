@@ -717,7 +717,7 @@ fn clamp(v: f32, lo: f32, hi: f32) -> f32
 }
 
 #[inline]
-fn wrap_pi(mut a: f32) -> f32
+pub(crate) fn wrap_pi(mut a: f32) -> f32
 {
 	use ram_core::det_math::PI_F;
 	while a > PI_F
@@ -741,8 +741,15 @@ fn wrap_pi(mut a: f32) -> f32
 /// is f32, so narrowing `q` is lossless.
 fn quat_to_euler(q: [f64; 4]) -> [f32; 3]
 {
+	quat_to_euler_f32([q[0] as f32, q[1] as f32, q[2] as f32, q[3] as f32])
+}
+
+/// CTRL-173: THE f32 det xyz Tait-Bryan euler (roll, pitch, yaw) of a (w, x, y, z) quaternion — the
+/// kernel's `det_euler` twin, shared by the firmware cascade, the legacy PID and the hold wobble.
+pub(crate) fn quat_to_euler_f32(q: [f32; 4]) -> [f32; 3]
+{
 	use ram_core::det_math::{asin_det, atan2_det, PI_2_F};
-	let (w, x, y, z) = (q[0] as f32, q[1] as f32, q[2] as f32, q[3] as f32);
+	let (w, x, y, z) = (q[0], q[1], q[2], q[3]);
 	let roll = atan2_det(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y));
 	let sinp = 2.0 * (w * y - z * x);
 	let pitch = if sinp >= 1.0

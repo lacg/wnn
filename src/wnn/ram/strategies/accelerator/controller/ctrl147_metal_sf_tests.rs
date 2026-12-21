@@ -162,8 +162,9 @@ fn cpu_fallback_matches_gpu_sf_return()
 			assert_eq!(cpu[2], g[2]);
 			let rel = (cpu[0] - g[0]).abs() / cpu[0].abs().max(1.0);
 			worst = worst.max(rel);
-			assert!(rel <= 0.02, "seed {seed}: return cpu {} gpu {} (rel {rel:.4})", cpu[0], g[0]);
-			assert!((cpu[1] - g[1]).abs() <= EPS as f64, "seed {seed}: decisions cpu {} gpu {}", cpu[1], g[1]);
+			// CTRL-173 (ABI 113): bit-identical (strict FP + det exp; was rel ≤ 0.02, decisions ± EPS).
+			assert_eq!(cpu[0].to_bits(), g[0].to_bits(), "seed {seed}: return cpu {} gpu {} (rel {rel:.4})", cpu[0], g[0]);
+			assert_eq!(cpu[1].to_bits(), g[1].to_bits(), "seed {seed}: decisions cpu {} gpu {}", cpu[1], g[1]);
 		}
 	}
 	eprintln!("[ctrl147-sf-parity] worst relative |Δ return| {worst:.2e}");

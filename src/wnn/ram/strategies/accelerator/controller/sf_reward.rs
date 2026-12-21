@@ -46,12 +46,13 @@ pub(crate) const SF_KERNEL_SLOTS: usize = 2;
 /// rate (rad/s), `du` = ‖a_t − a_{t−1}‖₂, `first` = the episode's first decision (no smoothness term).
 pub(crate) fn sf_reward(d: f32, up_z: f32, yaw_rate: f32, du: f32, first: bool) -> f32
 {
-	let r_pos = SF_DISTANCE_SCALE * (-d).exp();
+	// CTRL-173 (ABI 113): the det exp (ram_core::det_math ↔ common.metal wnn_det_exp).
+	let r_pos = SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d);
 	let tiltage = (1.0 - up_z).abs();
 	let r_up = SF_UP_WEIGHT * 0.5 / (1.0 + tiltage * tiltage);
 	let spin = yaw_rate * yaw_rate;
 	let r_spin = SF_SPIN_WEIGHT * 0.5 / (1.0 + spin * spin);
-	let r_smooth = if first { 0.0 } else { SF_SMOOTH_WEIGHT * (-du).exp() };
+	let r_smooth = if first { 0.0 } else { SF_SMOOTH_WEIGHT * ram_core::det_math::exp_det(-du) };
 	r_pos + r_pos * (r_up + r_spin) + r_smooth
 }
 
@@ -90,7 +91,8 @@ pub(crate) struct SfSample
 pub(crate) struct SfEpisode
 {
 	crash_m: f32,
-	ret: f64,
+	// CTRL-173 (ABI 113): f32, the kernel's sf_ret (the episode return was f64 on the CPU only).
+	ret: f32,
 	paid: u32,
 	alive: bool,
 	pending: bool,
@@ -139,7 +141,7 @@ impl SfEpisode
 		}
 		let r = sf_reward(s.d, s.up_z, s.yaw_rate, self.du, self.pending_first);
 		let r = if r.is_finite() { r } else { 0.0 };
-		self.ret += r as f64;
+		self.ret += r;
 		self.paid += 1;
 		self.pending = false;
 		Some(r)
@@ -162,7 +164,7 @@ impl SfEpisode
 	/// (return, decisions paid).
 	pub(crate) fn result(&self) -> (f64, u32)
 	{
-		(self.ret, self.paid)
+		(self.ret as f64, self.paid)
 	}
 }
 
@@ -280,7 +282,7 @@ mod tests
 		assert_eq!(e.post_step(s(0.0, true)), None, "a lost episode earns nothing more");
 		let (ret, n) = e.result();
 		assert_eq!(n, 3);
-		assert!((ret - (r0 as f64 + r1 as f64 + r2 as f64)).abs() < 1e-12);
+		assert_eq!(ret, ((r0 + r1) + r2) as f64); // CTRL-173: the f32 episode return (the kernel's sf_ret)
 		// a non-finite distance is a loss; the paid reward of a non-finite state is 0.
 		let mut f = SfEpisode::new(1.0);
 		f.decision([0.0; 4]);

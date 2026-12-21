@@ -125,7 +125,8 @@ fn ctrl151_cpu_wobble_measurement_only_and_exact()
 			if g.is_finite()
 			{
 				assert!(*g > 0.0, "seed {seed} ep {ep}: vacuous wobble");
-				assert!((g - w).abs() <= 1e-12 * w.abs().max(1e-9), "seed {seed} ep {ep}: {g} vs trace {w}");
+				// CTRL-173 (ABI 113): the scorer accumulates each episode in f32 (the kernel's order, episode_acc.rs); this f64 replica differs at the f32-sum level (f32 euler samples).
+				assert!((g - w).abs() <= 1e-5 * w.abs().max(1e-9), "seed {seed} ep {ep}: {g} vs trace {w}");
 				seen += 1;
 			}
 		}
@@ -189,6 +190,9 @@ fn ctrl151_metal_wobble_measurement_only_and_cpu_parity()
 			assert_eq!(a[2].to_bits(), b[2].to_bits());
 		}
 		let (_, wc, _) = cpu(&c, s1, seed, true, false);
+		// CTRL-173 (ABI 113): every episode's wobble bit-identical (det euler, f32 hold reference).
+		let canon = |v: f64| if v.is_nan() { f64::NAN.to_bits() } else { v.to_bits() };
+		assert_eq!(wc.iter().map(|v| canon(*v)).collect::<Vec<_>>(), g0.iter().map(|w| canon(w[2])).collect::<Vec<_>>(), "seed {seed}: per-episode wobble");
 		let (mc, mg) = (finite_mean(wc.iter().copied()), finite_mean(g0.iter().map(|w| w[2])));
 		let rel = (mc - mg).abs() / mc.abs().max(1e-9);
 		worst = worst.max(rel);
