@@ -164,9 +164,14 @@ abi = 84                      # the controller ABI the runs fly on (tag token a<
 queue = ["trl2r:3", "trpl2:3"]  # explicit order; or `seeds` + `order = "seed-major" | "arm-major"`
 need_gb = 10                  # wait for this much available memory before a run
 nice = 5
+slots = 1                     # CTRL-167: heavy runners the queue fills (phased_ga + teacher-free + IDS flows); 1..2, default 1
+seed_base = 167000000         # CTRL-167 (optional): a FRESH seed set, run sN flies --base-seed seed_base + N (default 31337000 + N);
+seed_token = "ps167"          #   needs [parent] seed and a token heading every registry_arm ("ps167_..."), so no tag / id / cache
+                              #   of the fresh sN can meet an old sN
 
 [parent]
 arm = "l2bnmp_mocap_trl2"     # registry arm: the parent of seed s is the FLOWN run registry.tag(arm, s)
+seed = 0                      # optional: build EVERY seed from the parent's flown s<seed> (only --base-seed and the tag move)
 
 [lineage]                     # how a run proves it is comparable to its parent
 parent_abi = 83

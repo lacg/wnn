@@ -49,11 +49,12 @@ class ExperimentDriver:
 
 	def arm_ops(self, arm_id: str, s: int):
 		"""The arm's flag delta for seed s. With [parent] seed pinned, the run is the parent's flown s<seed> argv with
-		--base-seed moved to this seed (31337000 + s, the controller seed convention) on top of the arm's own flags."""
+		--base-seed moved to this seed (spec.seed_of: 31337000 + s, the controller seed convention, or CTRL-167's
+		seed_base + s, a fresh set) on top of the arm's own flags."""
 		a = self.spec.arm(arm_id)
 		if not self.spec.parent_seed:
 			return a
-		return dc.replace(a, replace=a.replace + (("--base-seed", (str(31337000 + s),)),))
+		return dc.replace(a, replace=a.replace + (("--base-seed", (str(self.spec.seed_of(s)),)),))
 
 	def tag(self, arm_id: str, s: int) -> str:
 		"""A run that already ENDED rc=0 keeps its registry tag (it may have flown on an older ABI); a run still to fly
@@ -177,11 +178,17 @@ class ExperimentDriver:
 		src = f"{self.spec.story} driver ({Path(self.spec.path).name})"
 		pattern = tag[: -len(str(s))] + "{s}"
 		if a.registry_arm not in self.R.arms():
-			self.R.ensure_arm(a.registry_arm, pattern, list(range(1, 11)), src)
+			self.R.ensure_arm(a.registry_arm, pattern, self.declared_seeds(arm_id), src)
 		self.R.ensure_seed(a.registry_arm, s, tag, src)
 
+	def declared_seeds(self, arm_id: str) -> list:
+		"""The seeds a new registry arm declares: s1..s10 (the old default) and every seed this spec queues for it."""
+		return sorted(set(range(1, 11)) | {s for a, s in self.spec.queue if a == arm_id})
+
 	def wait_host(self, tag: str) -> None:
-		while H.controller_run_alive():
+		"""slots 1: no other controller run alive (the old rule). slots N (CTRL-167): fewer than N heavy runners, the
+		IDS worker's running flow counted, so a held IDS queue lends its slot and a running IDS flow takes it back."""
+		while (H.controller_run_alive() if self.spec.slots == 1 else H.heavy_runners() >= self.spec.slots):
 			time.sleep(30)
 		warned = False
 		while H.avail_gb() < self.spec.need_gb:
@@ -200,21 +207,47 @@ class ExperimentDriver:
 		if why:
 			self.abort(f"lineage gate (before {tag}): {why}")
 
-	def fly(self, arm_id: str, s: int, toks: list, so_sha: str) -> int:
+	def start(self, arm_id: str, s: int, toks: list, so_sha: str):
+		"""Wait for the host, check the build, register, log START and launch phased_ga; returns (tag, Popen)."""
 		tag, ptag, a = self.tag(arm_id, s), self.parent_tag(s), self.arm_ops(arm_id, s)
 		self.wait_host(tag)
 		self.check_build(so_sha, tag)
 		self.register(arm_id, s, tag)
 		flags = " ".join(f"{f} {' '.join(v)}" for f, v in a.replace + a.add) + "".join(f" -{f}" for f in a.remove)
-		self.log(f"START {tag} [{self.spec.log_tag} {a.what}] (ABI {self.spec.abi}, seed {31337000 + s}, ~{self.spec.est_hours:g} h, "
+		self.log(f"START {tag} [{self.spec.log_tag} {a.what}] (ABI {self.spec.abi}, seed {self.spec.seed_of(s)}, ~{self.spec.est_hours:g} h, "
 		         f"avail {H.avail_gb():.0f} GB; recipe = flown {ptag} + '{flags}')")
+		with open(self.P.run_out(tag), "w") as f:   # the child keeps its own descriptor
+			proc = subprocess.Popen(["nice", "-n", str(self.spec.nice), "/usr/bin/time", "-l", self.P.python, "-u", "-m",
+			                         "wnn.control.phased_ga"] + toks, cwd=str(self.P.repo), env=self.train_env(),
+			                        stdout=f, stderr=subprocess.STDOUT)
+		return tag, proc
+
+	def land(self, arm_id: str, s: int, tag: str, rc: int) -> None:
+		"""A run's END line; on rc=0 its .done and its scoring flow."""
 		out = self.P.run_out(tag)
-		with open(out, "w") as f:
-			rc = subprocess.run(["nice", "-n", str(self.spec.nice), "/usr/bin/time", "-l", self.P.python, "-u", "-m",
-			                     "wnn.control.phased_ga"] + toks, cwd=str(self.P.repo), env=self.train_env(),
-			                    stdout=f, stderr=subprocess.STDOUT).returncode
 		self.log(f"END {tag} rc={rc} maxrss={rss_of(out)} wall={wall_of(out)} [{self.spec.end_note}] {row(out)}")
+		if rc == 0:
+			self.done_marker(tag).touch()
+			self.spawn_scoring(arm_id, s)
+
+	def fly(self, arm_id: str, s: int, toks: list, so_sha: str) -> int:
+		tag, proc = self.start(arm_id, s, toks, so_sha)
+		rc = proc.wait()
+		self.land(arm_id, s, tag, rc)
 		return rc
+
+	def reap(self, flying: list, block: bool) -> list:
+		"""Land every finished run of `flying` [(arm, s, tag, proc)]; with block, wait until at least one finished."""
+		while True:
+			left = []
+			for arm_id, s, tag, proc in flying:
+				if proc.poll() is None:
+					left.append((arm_id, s, tag, proc))
+				else:
+					self.land(arm_id, s, tag, proc.returncode)
+			if not block or len(left) < len(flying) or not left:
+				return left
+			time.sleep(30)
 
 	def done_marker(self, tag: str) -> Path:
 		return self.P.runs / f"{tag}.done"
@@ -231,7 +264,19 @@ class ExperimentDriver:
 		so_sha = H.so_sha(self.P.python, self.child_env())
 		q = " ".join(f"{a}:{s}" for a, s in self.spec.queue)
 		self.log(f"{self.spec.log_tag} armed (pid {os.getpid()}, {Path(self.spec.path).name}): {self.spec.story}, queue [{q}], "
-		         f"ABI {self.spec.abi} (.so {so_sha}), lineage {self.spec.lineage.mode}")
+		         f"ABI {self.spec.abi} (.so {so_sha}), lineage {self.spec.lineage.mode}, slots {self.spec.slots}")
+		flying = []   # slots > 1 (CTRL-167): [(arm, s, tag, Popen)] still in the air
+		try:
+			flying = self.fly_queue(q, so_sha, flying)
+		finally:      # an abort mid-queue still lands (END line, .done, scoring) every run already in the air
+			while flying:
+				flying = self.reap(flying, block=True)
+		for p in self.scorers:
+			p.wait()
+		self.log(f"{self.spec.log_tag} DONE queue [{q}]")
+
+	def fly_queue(self, q: str, so_sha: str, flying: list) -> list:
+		"""Every queued run in order; slots 1 flies each to its END, slots N keeps up to N in the air."""
 		for arm_id, s in self.spec.queue:
 			tag = self.tag(arm_id, s)
 			if self.done_marker(tag).exists():
@@ -241,12 +286,20 @@ class ExperimentDriver:
 				self.log(f"{self.spec.log_tag} STOPPED before {tag} ({why}); queue [{q}]")
 				break
 			toks = self.build(arm_id, s)
-			if self.fly(arm_id, s, toks, so_sha) == 0:
-				self.done_marker(tag).touch()
-				self.spawn_scoring(arm_id, s)
-		for p in self.scorers:
-			p.wait()
-		self.log(f"{self.spec.log_tag} DONE queue [{q}]")
+			if self.spec.slots == 1:
+				self.fly(arm_id, s, toks, so_sha)
+				continue
+			flying[:] = self.wait_slot(flying)
+			flying.append((arm_id, s) + self.start(arm_id, s, toks, so_sha))
+		return flying
+
+	def wait_slot(self, flying: list) -> list:
+		"""slots N: land finished runs until ours are < N and the box has < N heavy runners (an IDS flow counts)."""
+		flying = self.reap(flying, block=len(flying) >= self.spec.slots)
+		while H.heavy_runners() >= self.spec.slots:
+			time.sleep(30)
+			flying = self.reap(flying, block=False)
+		return flying
 
 	def preflight(self) -> None:
 		"""A LIVE start: every prereg committed, clean and FROZEN, together naming every arm flag; the spec committed

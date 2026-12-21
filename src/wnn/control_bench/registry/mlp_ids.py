@@ -96,18 +96,30 @@ PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (55
 #   b1 = DAgger against the paired run's own teacher and budget (rivals/dwc_trainer.py dagger; D3: the 4-config grid on
 #        s1-s3, pooled VAL pick, then FIXED for s4-s30 — docs/ctrl168_dwc_baseline_design.md §3);
 #   b2 = SAC + EFD with float critics, the paper's learner and its 1M-step budget (rivals/dwc_trainer.py sac; D2: n = 10).
-# PAPER_SET_ARM / PAPER_SET_SEEDS stay None until CTRL-167 names the paper-set arm and its fresh-seed tag token: until
-# then the pair has no ids (is_mlp is False for mlpdwc*), so no scorer or table reads a half-defined pairing.
+# CTRL-167 (Luiz 21/12/2026 ~09:20 EST, the paper arms confirmed): the DWC pairs with the paper set's BASE arm, TWTMMG
+# BINARY + vote as flown, on the FRESH seed set (experiments/controller/ctrl167_paper.toml: --base-seed 167000000 + N,
+# token 'ps167' heading every paper-set registry arm, so mlpdwc*_sN can only ever pair with a fresh-seed run sN).
 CTRL168_DATA = os.environ.get("CTRL168_DATA", os.path.join(SHARED_LOGS, "ctrl168", "data"))
-PAPER_SET_ARM = None
-PAPER_SET_SEEDS = None
+PAPER_SET_SEED_TOKEN = "ps167"
+PAPER_SET_ARM = f"{PAPER_SET_SEED_TOKEN}_twtmmg_bin"
 DWC_B1_SEEDS = tuple(range(1, 31))   # D2: B1 at n = 30
 DWC_B2_SEEDS = tuple(range(1, 11))   # D2: B2 at n = 10 (the DWC paper's own seed count), on MPS
+PAPER_SET_SEEDS = DWC_B1_SEEDS
 PAIRS["dwc"] = dict(base_arm=PAPER_SET_ARM, data=CTRL168_DATA, seeds=PAPER_SET_SEEDS, pos_sensor="mocap",
                     label="DWC 2×1024 LUT-6",
                     arms={"b1": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="dagger"),
-                          "b2": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="sac", steps=1_000_000)})
-PAIR_IDS = tuple(f"mlp{p}{a}_s{s}" for p, P in PAIRS.items() if P["base_arm"] is not None for a in P["arms"] for s in P["seeds"])
+                          "b2": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="sac", steps=1_000_000,
+                                     seeds=DWC_B2_SEEDS)})
+
+
+def arm_seeds(P: dict, arm: str) -> tuple:
+	"""The seeds of one paired arm: its own `seeds` (CTRL-167: DWC B2 at n = 10) or the pair's."""
+	a = P["arms"][arm]
+	return tuple(a.get("seeds", P["seeds"])) if isinstance(a, dict) else tuple(P["seeds"])
+
+
+PAIR_IDS = tuple(f"mlp{p}{a}_s{s}" for p, P in PAIRS.items() if P["base_arm"] is not None for a in P["arms"]
+                 for s in arm_seeds(P, a))
 MLP_IDS = MLP_IDS + PAIR_IDS
 
 

@@ -1,0 +1,169 @@
+"""CTRL-167: the paper set's FRESH seed set (experiment.seed_base + seed_token) and its 2 slots (experiment.slots).
+
+  1. the fresh seeds differ from the legacy ones: run sN flies --base-seed 167000000 + N, and for N = 1..100 neither that
+     base nor the train / test / val seeds derived from it (wnn.seeds.derive_seeds), nor the 20 VAL units, meet the legacy
+     31337000 + N set (N = 1..1000) or the 35 TEST units;
+  2. they are deterministic: the same spec builds the same argv twice, and the derived seeds are a pure function of N;
+  3. the tag / controller id carry the token, never a legacy tag or id of the same recipe;
+  4. the spec refuses an unsafe fresh set (token without base, base near the legacy one, no pinned parent seed, an arm
+     without the token) and a slot count above the heavy-runner ceiling;
+  5. the paper spec (experiments/controller/ctrl167_paper.toml) loads: 4 arms x QUAD + BINARY, seed-major, s1-s30, 2 slots,
+     the DWC pairing wired to its base arm (registry/mlp_ids.py PAIRS['dwc']);
+  6. slots: a finished run is landed while the other flies; heavy-runner patterns never match pgrep itself.
+Run: python tests/control_bench_ctrl167_seed_base_test.py   (or pytest)
+"""
+import dataclasses as dc
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from wnn.control_bench.experiment import arm_argv as AA  # noqa: E402
+from wnn.control_bench.experiment import host_guard as H  # noqa: E402
+from wnn.control_bench.experiment.driver import ExperimentDriver  # noqa: E402
+from wnn.control_bench.experiment.spec import (LEGACY_SEED_BASE, ArmSpec, ExperimentSpec, LineageSpec,  # noqa: E402
+                                               ScoringSpec, load)
+from wnn.seeds import derive_seeds  # noqa: E402
+
+SPEC = ROOT / "experiments" / "controller" / "ctrl167_paper.toml"
+PARENT = "l2bnmp_mocap_trpl2h5otb10twtm"
+PTAG = f"C-S2-d_wposx2_a89_rf_c200_dc_biasin_ms01_P_both_L1_yld_gt_{PARENT}_full_s1"
+TEST_UNITS = set(range(99990101, 99990136))
+N_FRESH, N_LEGACY = 100, 1000
+
+
+def _spec(arms=None, seed_base=167000000, seed_token="ps167", parent_seed=1, queue=(("b", 1), ("b", 2))) -> ExperimentSpec:
+	arms = arms or (ArmSpec("b", "ps167_twtmmg_bin", "", add=(("--select-hold", ("gate",)),)),)
+	return ExperimentSpec(story="CTRL-167", log_tag="T", prereg="", abi=113, parent_arm=PARENT, arms=arms, queue=queue,
+	                      lineage=LineageSpec(parent_abi=113, mode="tree"), scoring=ScoringSpec(),
+	                      parent_seed=parent_seed, seed_base=seed_base, seed_token=seed_token)
+
+
+def _driver(spec) -> ExperimentDriver:
+	d = ExperimentDriver.__new__(ExperimentDriver)
+	d.spec = spec
+	return d
+
+
+def _derived(bases) -> set:
+	return {x for b in bases for x in derive_seeds(b, 0)}
+
+
+def _val_units(bases, n=20) -> set:
+	return {derive_seeds(b, 0)[2] + i for b in bases for i in range(n)}
+
+
+def test_fresh_seeds_differ_from_legacy():
+	sp = _spec()
+	fresh = [sp.seed_of(s) for s in range(1, N_FRESH + 1)]
+	legacy = [LEGACY_SEED_BASE + s for s in range(1, N_LEGACY + 1)]
+	assert fresh[0] == 167000001 and fresh[-1] == 167000100 and len(set(fresh)) == N_FRESH
+	assert not set(fresh) & set(legacy), "a fresh base seed equals a legacy one"
+	assert not _derived(fresh) & _derived(legacy), "a derived train/test/val seed of the fresh set equals a legacy one"
+	assert not _val_units(fresh) & _val_units(legacy), "a fresh VAL unit equals a legacy VAL unit"
+	assert not _val_units(fresh) & TEST_UNITS and not _derived(fresh) & TEST_UNITS
+	legacy_spec = dc.replace(sp, seed_base=0, seed_token="")
+	assert [legacy_spec.seed_of(s) for s in (1, 5)] == [31337001, 31337005]   # every spec before CTRL-167: unchanged
+
+
+def test_fresh_seeds_are_deterministic():
+	sp = _spec()
+	assert [derive_seeds(sp.seed_of(s), 0) for s in (1, 2, 30)] == [derive_seeds(sp.seed_of(s), 0) for s in (1, 2, 30)]
+	assert load(str(SPEC)).seed_of(7) == load(str(SPEC)).seed_of(7) == 167000007
+	argv = (f"--pop 50 --base-seed 31337001 --test-seeds 1 2 --save-stage-checkpoints logs/controller/ctrl48/ckpt_{PTAG} "
+	        f"--save-winner logs/controller/ctrl48/{PTAG}_winner.yaml.gz --memory-mode BINARY")
+	d = _driver(sp)
+	with tempfile.TemporaryDirectory() as td:
+		out = Path(td) / f"{PTAG}.out"
+		out.write_text(f"[argv] {argv}\n")
+		for s in (1, 2):
+			tag = AA.arm_tag(PTAG, PARENT, "ps167_twtmmg_bin", 113, s)
+			one = AA.build(str(out), PTAG, tag, d.arm_ops("b", s), "/logs")
+			assert one == AA.build(str(out), PTAG, tag, d.arm_ops("b", s), "/logs"), "the same run built twice differs"
+			assert one[one.index("--base-seed") + 1] == str(167000000 + s) and one.count("--base-seed") == 1
+			assert one[-2:] == ["--select-hold", "gate"]
+
+
+def test_tags_carry_the_token():
+	for s in (1, 2, 30):
+		tag = AA.arm_tag(PTAG, PARENT, "ps167_twtmmg_bin", 113, s)
+		assert tag.endswith(f"_gt_ps167_twtmmg_bin_full_s{s}") and "_a113_" in tag
+		old = AA.arm_tag(PTAG, PARENT, "l2bnmp_mocap_trpl2h5otb10twtmmg", 113, s)
+		assert tag != old and "ps167" not in old
+	d = _driver(load(str(SPEC)))
+	assert d.cid("twtmmg_bin", 1) == "ps167_twtmmg_bin_s1" and d.cid("twtmw2_quad", 30) == "ps167_twtmw2_quad_s30"
+	assert d.declared_seeds("twtmmg_bin") == list(range(1, 31))   # the registry arm declares every queued seed
+
+
+def _refused(old: str, new: str) -> bool:
+	"""Does the paper spec with `old` replaced by `new` fail to load?"""
+	text = SPEC.read_text()
+	assert text.count(old) == 1, old
+	with tempfile.TemporaryDirectory() as td:
+		p = Path(td) / "s.toml"
+		p.write_text(text.replace(old, new))
+		try:
+			load(str(p))
+		except SystemExit:
+			return True
+	return False
+
+
+def test_unsafe_fresh_sets_are_refused():
+	assert _refused("seed_base = 167000000", "seed_base = 31337500")    # inside the legacy span
+	assert _refused("seed_base = 167000000\n", "")                      # token without base
+	assert _refused("\nseed = 1\n", "\n")                               # no pinned parent seed
+	assert _refused('seed_token = "ps167"', 'seed_token = "ps168"')     # the arms lack the token
+	assert _refused("slots = 2", "slots = 3")                           # above the heavy-runner ceiling
+	assert not _refused("slots = 2", "slots = 1")
+
+
+def test_paper_spec():
+	from wnn.control_bench.registry import mlp_ids as M
+	s = load(str(SPEC))
+	assert s.slots == 2 and s.seed_token == "ps167" and s.parent_seed == 1 and s.parent_arm == PARENT
+	assert len(s.arms) == 8 and len(s.queue) == 8 * 30
+	assert [a for a, _ in s.queue[:8]] == [f"{n}_{m}" for n in ("twtmmg", "twtmm", "twtmmw2", "twtmw2") for m in ("bin", "quad")]
+	assert [x for _, x in s.queue] == [n for n in range(1, 31) for _ in range(8)]   # seed-major
+	for a in s.arms:
+		if a.id.endswith("_quad"):
+			bin_ = s.arm(a.id.replace("_quad", "_bin"))
+			assert a.pair == bin_.registry_arm and a.remove == ("--write-rule", "--vote-share")
+			assert a.replace == (("--memory-mode", ("QUAD_WEIGHTED",)),)
+			assert a.add == bin_.add + (("--output-decode", ("antagonist",)),)   # the pair differs in the cells only
+	assert M.PAPER_SET_ARM == s.arm("twtmmg_bin").registry_arm and M.PAPER_SET_ARM.startswith(M.PAPER_SET_SEED_TOKEN + "_")
+	ids = [k for k in M.PAIR_IDS if k.startswith("mlpdwc")]
+	assert len([k for k in ids if k.startswith("mlpdwcb1_")]) == 30 and len([k for k in ids if k.startswith("mlpdwcb2_")]) == 10
+	assert M.base_id("mlpdwcb2_s7") == "ps167_twtmmg_bin_s7" and M.is_dwc("mlpdwcb1_s30") and not M.is_mlp("mlpdwcb2_s11")
+	assert {e.id for e in s.controllers} == set(ids)
+
+
+class FakeProc:
+	def __init__(self, rc):
+		self.returncode = rc
+
+	def poll(self):
+		return self.returncode
+
+
+def test_reap_lands_finished_runs_only():
+	d = _driver(dc.replace(_spec(), slots=2))
+	landed = []
+	d.land = lambda arm_id, s, tag, rc: landed.append((tag, rc))
+	left = d.reap([("b", 1, "t1", FakeProc(0)), ("b", 2, "t2", FakeProc(None))], block=False)
+	assert landed == [("t1", 0)] and [x[2] for x in left] == ["t2"]
+
+
+def test_heavy_runner_patterns_never_match_pgrep():
+	for pat in (H.PHASED_GA, H.TEACHER_FREE, H.IDS_FLOW):
+		assert "[" in pat and not pat.startswith("-"), pat   # WNN-17: bracketed, and no leading '-' (a pgrep option)
+	assert isinstance(H.heavy_runners(), int)
+
+
+if __name__ == "__main__":
+	for name, fn in list(globals().items()):
+		if name.startswith("test_"):
+			fn()
+			print("ok", name)

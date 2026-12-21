@@ -3,6 +3,8 @@
   avail_gb()            available memory (the controller yields to the IDS worker)
   phased_ga_alive()     another phased_ga run is flying
   controller_run_alive() a phased_ga OR a teacher-free run is flying (one controller run at a time; CTRL-170)
+  heavy_runners()       CTRL-167: how many heavy runners fly (phased_ga + teacher-free + IDS flow_runner processes), the
+                        count a slots > 1 queue fills up to (the box's 2-heavy-runner ceiling)
   abi_now(env)          (ram_controller.ABI_VERSION, facade EXPECTED_ABI) as the child env imports them
   so_sha(env)           sha256[:16] of the ram_controller .so the child env imports
   control_tree(repo)    HEAD:src/wnn/control and whether the working tree differs from it
@@ -26,13 +28,29 @@ def avail_gb() -> float:
 	return psutil.virtual_memory().available / 1024 ** 3
 
 
+def _count(pattern: str) -> int:
+	"""Processes whose command line matches (bracketed patterns: pgrep never matches itself, WNN-17)."""
+	out = subprocess.run(["pgrep", "-f", pattern], capture_output=True, text=True).stdout
+	return len(out.split())
+
+
+PHASED_GA = "MacOS/Python -u -m wnn.control.phased_g[a]"
+TEACHER_FREE = "MacOS/Python -u -m wnn.control_bench.teacher_fre[e]"
+IDS_FLOW = "[-]m wnn.ram.experiments.flow_runne[r] "   # one per RUNNING IDS flow (the worker's per-flow child); "[-]": a leading "-" is a pgrep option
+
+
 def phased_ga_alive() -> bool:
-	return subprocess.run(["pgrep", "-f", "MacOS/Python -u -m wnn.control.phased_g[a]"], capture_output=True).returncode == 0
+	return _count(PHASED_GA) > 0
 
 
 def teacher_free_alive() -> bool:
 	"""A CTRL-147 / CTRL-170 teacher-free run (any control_bench.teacher_free module run with -u, as the driver runs it)."""
-	return subprocess.run(["pgrep", "-f", "MacOS/Python -u -m wnn.control_bench.teacher_fre[e]"], capture_output=True).returncode == 0
+	return _count(TEACHER_FREE) > 0
+
+
+def heavy_runners() -> int:
+	"""CTRL-167: phased_ga runs + teacher-free runs + running IDS flows on the box right now."""
+	return _count(PHASED_GA) + _count(TEACHER_FREE) + _count(IDS_FLOW)
 
 
 def controller_run_alive() -> bool:

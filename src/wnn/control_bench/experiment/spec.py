@@ -11,6 +11,9 @@ from pathlib import Path
 LINEAGE_MODES = ("tree", "determinism")
 KINDS = ("phased_ga", "teacher_free")   # CTRL-170: teacher_free = each run is ONE control_bench module command
 ORDERS = ("seed-major", "arm-major")
+LEGACY_SEED_BASE = 31337000   # s<N> = 31337000 + N, the controller seed convention (reference_controller_run_naming)
+LEGACY_SEED_SPAN = 100000     # seed_base may not land within this of the legacy base: s1..s100 000 of the old convention
+MAX_SLOTS = 2                 # the box's heavy-runner ceiling (feedback_max_two_heavy_runners)
 STAGE_KINDS = ("track", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace")
 
 
@@ -82,6 +85,16 @@ class ExperimentSpec:
 	kind: str = "phased_ga"       # KINDS: phased_ga = flown parent argv + flag delta; teacher_free = arm commands
 	parent_seed: int = 0          # [parent] seed: build EVERY seed from the parent's flown s<seed> (new seeds of a flown
 	                              # recipe: only --seed and the tag move); 0 = the parent's same seed (the default)
+	seed_base: int = 0            # CTRL-167 [experiment] seed_base: run s<N> flies --base-seed seed_base + N (a FRESH seed set);
+	                              # 0 = the controller convention LEGACY_SEED_BASE + N (every spec before CTRL-167)
+	seed_token: str = ""          # CTRL-167: with seed_base, every registry arm starts '<token>_', so tags, controller ids and
+	                              # every cache keyed by them can never meet an old s<N> of the same recipe
+	slots: int = 1                # CTRL-167: heavy runners (phased_ga + teacher-free + IDS flow_runner) the queue may fill;
+	                              # 1 = one run at a time, the driver's behaviour before CTRL-167
+
+	def seed_of(self, s: int) -> int:
+		"""The --base-seed of run s<N>."""
+		return (self.seed_base or LEGACY_SEED_BASE) + int(s)
 
 	def preregs(self) -> tuple:
 		"""The prereg paths: `prereg` is one path or a list of them (one per lever)."""
@@ -131,6 +144,32 @@ def _stages(raw) -> tuple:
 	return tuple(raw)
 
 
+def _check_seeds(seed_base: int, seed_token: str, parent_seed: int, arms: tuple) -> None:
+	"""A fresh seed set (CTRL-167) is refused unless it can never collide with the legacy one: a base away from
+	31337000 + N, the parent's flown seed pinned as the template, and a token that heads every registry arm."""
+	if not seed_base:
+		if seed_token:
+			raise SystemExit(f"experiment.seed_token {seed_token!r} without experiment.seed_base")
+		return
+	if seed_base < 0 or abs(seed_base - LEGACY_SEED_BASE) < LEGACY_SEED_SPAN:
+		raise SystemExit(f"experiment.seed_base {seed_base}: must be >= 0 and at least {LEGACY_SEED_SPAN} away from the legacy "
+		                 f"base {LEGACY_SEED_BASE}")
+	if not parent_seed:
+		raise SystemExit("experiment.seed_base needs [parent] seed (the flown template the fresh seeds are built from)")
+	if not seed_token or not seed_token.isalnum():
+		raise SystemExit(f"experiment.seed_base needs an alphanumeric experiment.seed_token (got {seed_token!r})")
+	bad = [a.registry_arm for a in arms if not a.registry_arm.startswith(f"{seed_token}_")]
+	if bad:
+		raise SystemExit(f"registry arms {bad} do not start with the seed token '{seed_token}_'")
+
+
+def _slots(e: dict) -> int:
+	n = int(e.get("slots", 1))
+	if not 1 <= n <= MAX_SLOTS:
+		raise SystemExit(f"experiment.slots {n}: must be 1..{MAX_SLOTS} (the heavy-runner ceiling)")
+	return n
+
+
 def load(path: str) -> ExperimentSpec:
 	d = tomllib.loads(Path(path).read_text())
 	e, lin, sc = d["experiment"], d.get("lineage", {}), d.get("scoring", {})
@@ -140,6 +179,8 @@ def load(path: str) -> ExperimentSpec:
 		raise SystemExit(f"experiment.kind {kind!r} not in {KINDS}")
 	if arms and (kind == "teacher_free") != all(a.command for a in arms):
 		raise SystemExit(f"experiment.kind {kind!r}: every arm needs a `command` exactly when the kind is teacher_free")
+	seed_base, seed_token = int(e.get("seed_base", 0)), str(e.get("seed_token", ""))
+	_check_seeds(seed_base, seed_token, int(d.get("parent", {}).get("seed", 0)), arms)
 	if lin and lin.get("mode") not in LINEAGE_MODES:
 		raise SystemExit(f"lineage.mode {lin.get('mode')!r} not in {LINEAGE_MODES}")
 	return ExperimentSpec(
@@ -154,5 +195,6 @@ def load(path: str) -> ExperimentSpec:
 		need_gb=float(e.get("need_gb", 10.0)), nice=int(e.get("nice", 5)), est_hours=float(e.get("est_hours", 1.0)),
 		end_note=e.get("end_note", "in-run TEST"),
 		require=tuple(d.get("invariants", {}).get("require", [])), forbid=tuple(d.get("invariants", {}).get("forbid", [])),
-		kind=kind, path=str(Path(path).resolve()))   # absolute: spawn_scoring runs its child with cwd=/tmp
+		kind=kind, seed_base=seed_base, seed_token=seed_token, slots=_slots(e),
+		path=str(Path(path).resolve()))   # absolute: spawn_scoring runs its child with cwd=/tmp
 
