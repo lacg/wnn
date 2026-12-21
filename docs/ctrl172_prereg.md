@@ -1,12 +1,13 @@
 # CTRL-172 pre-registration: cross-simulator transfer (Crazyflow cf21B_500)
 
-**STATUS: DRAFT v2, ready for Luiz's freeze.** This version folds in all 12 must-fix items of the experiment-design
-review (`docs/ctrl172_prereg_review.md`, M1-M12). It is not frozen. Luiz freezes it. No pilot or scoring unit may fly
-before the freeze. Design and decisions: `docs/ctrl172_cross_sim_check.md` (D1-D7 approved by Luiz 20/12/2026; §8 =
+**STATUS: FROZEN v3, 21/12/2026 (Luiz's rulings 07:10 EST, §9).** v3 = DRAFT v2 (all 12 must-fix items of the
+experiment-design review, `docs/ctrl172_prereg_review.md`, M1-M12) + δ fixed + the rulings of §9 + the report-only
+cells Luiz approved (§3.1). From this version on, the criteria (§4-§5), the margin, the primary cells, the tasks, the
+episodes and the bridge rules D3-D6 do not change; a change is a new version (anti-contamination rule 2). Design and decisions: `docs/ctrl172_cross_sim_check.md` (D1-D7 approved by Luiz 20/12/2026; §8 =
 implementation status). Spec: `experiments/controller/ctrl172_crossflow.yaml`. Runner:
 `python -m wnn.control_bench.crossflow.score`; gates `crossflow.gh1` and `score --determinism`.
 
-Items Luiz rules on at the freeze are marked **[LUIZ]**: δ (§5.1), and the pilot-before-n=30 order (§3.2).
+The items Luiz ruled on at the freeze (δ, §5.1; the pilot order, §3.2; the T/W read, §5.2) are recorded in §9.
 
 ## 1. Question and scope
 
@@ -32,11 +33,11 @@ What the claim covers, and what it does not:
 | item | value |
 |---|---|
 | Crazyflow | commit `9e85b645e20def1cce7c7da840e8bd6d2fe4b487` (crazyflow 0.4.0), `cf21B_500`, `Dynamics.first_principles`, `Control.rotor_vel`, default integrator, `freq` = 1000 Hz, jax on CPU |
-| our code | branch `ctrl172-crossflow` at the freeze commit, controller ABI 109 (after the DWC rebase: the rebased commit, frozen again) |
+| our code | branch `ctrl172-crossflow`, controller ABI 109. The **criteria** freeze at the commit that sets FROZEN v3. The **flown commit** is the one the gates (§7 steps 1-3) pass on, after the rebase onto main (ABI 107 dedupe → 108 DWC → 109 Crazyflow); it is written into every `<out>/gates/*.yaml` and appended here before the first pilot unit flies. Code added between the two may only add report-only cells, gates and readers: the primary H1 / X1 records must be unchanged, which the flown-commit gates check |
 | bridge rules, frozen (M11) | **D3**: our rate loop decides pass/fail. **D4**: nominal-mass collective anchor (already the base run's and the rivals' TEST setting). **D5**: `rpm = pwm'·rpm_max` after the '+'→X remix (`PlusToXRemix`); their thrust curve untouched; their pwm floor = our `pwm_min`. **D6**: the all-in perturbations are applied relative to THEIR nominal parameters: mass × m_ep/m_nom, J × inertia / torque scale, per-motor `rpm2thrust` / `rpm2torque` × wear, rotor dynamics × T_nom/T_ep (lag up and down), disturbance torque rotated to world. Our sensors and latency in both simulators. None of D3-D6 may change after any X1 record exists. |
 | scoring position sensor | `ALLIN_POS_SENSOR=mocap` (the standard all-in read, cache suffix `+pos-mocap-087307d6`); the clean cells X0 / H0 drop it |
 | T/W census | `experiments/controller/ctrl172_tw_census.yaml` (§6.2), computed before any controller flew |
-| δ | 1.0 pp on every task (§5.1) **[LUIZ]** |
+| δ | **1.0 pp on every task** (§5.1; Luiz 21/12/2026) |
 | home gate | must pass on the freeze commit: cargo `ctrl172_flight_stack_tests`; `tests/test_ctrl172_flight_stack.py` (bit-exact, mocap); `tests/test_ctrl172_crazyflow_signs.py` |
 
 ## 3. Cells, controllers, tasks, episodes, seeds
@@ -59,10 +60,24 @@ What the claim covers, and what it does not:
 - **X0s reconciled (M9).** It is 10 TEST units × 100 episodes = 1000 episodes. The design text's "a single nominal
   unit, 1000 episodes" (cross-sim doc §5.4) is superseded: 10 units spread the 1000 episodes over 10 airframe draws,
   and the first 10 units are the same in H0s, X0s, H0 and X0.
-- Further report-only reads, if added later: H2 (`cf21B_crazyflow` preset at home), arm B (their Mellinger body-rate
-  loop), their Mellinger as an outside anchor.
-- **Report-only cells (H0s, X0s, H0, X0, H2, arm B, Mellinger) never enter P1-P3, and can never be promoted to
-  primary after any data are seen.**
+- **Report-only cells approved at the freeze (Luiz, §9), fixed now, all 35 TEST units × 100 episodes:**
+
+  | cell | stress cell | plant | sensing | role |
+  |---|---|---|---|---|
+  | H1p | `all`, physics only | ours | truth (no sensor noise, bias walk, dropout, obs delay; truth position; zero control latency) | the perfect-sensing home twin |
+  | X1p | `all`, physics only | Crazyflow | as H1p | separates physics from sensing: X1p − H1p is the plant change with sensing removed, (X1 − H1) − (X1p − H1p) the sensing × plant interaction |
+  | H2 | `all` | ours, airframe `cf21B_crazyflow` (their identified parameters at our model structure) | ours | decomposition: H1 → H2 = parameter mismatch, H2 → X1 = model structure and implementation |
+  | XB1 | `all` | Crazyflow, arm B: our outer policy's body-rate + collective setpoint → THEIR Mellinger rate loop | ours | does the outer policy survive a foreign inner loop it was never trained over |
+  | XM0 / XM1p | `nom` clean / `all` physics only | Crazyflow, THEIR Mellinger (`Control.state`) on our reference | truth (their controller reads the state) | outside anchor: the simulator authors' own controller |
+
+  - "Physics only" keeps every plant draw of `all` (mass, inertia, torque scale, wear, rotor lag, gust, τ-bias,
+    the T/W floor) and the identical episode draws, and drops only the sensing model.
+  - H1p, X1p and H2 fly every controller. XB1 flies the controllers whose output stage is the firmware rate loop
+    (the WNN, the MLP heads, PID, LQI, MPCOF A / B88); XM0 / XM1p have one row (Mellinger, no seeds).
+  - For Mellinger only succ %, pos and RMSE xy are read: err / steady are defined against our controllers' own
+    attitude setpoint, which Mellinger does not expose.
+- **Report-only cells (H0s, X0s, H0, X0, H1p, X1p, H2, XB1, XM0, XM1p) never enter P1-P3, and can never be promoted
+  to primary after any data are seen.**
 
 ### 3.2 Controllers and seeds
 
@@ -90,7 +105,9 @@ What the claim covers, and what it does not:
      the confirmatory CTRL-172 read, and that order is recorded.
   5. **Seed-major interleave.** Round s = every trained arm at seed s; the untrained rivals fly in round 1. The
      spec lists the controllers in that order.
-- **[LUIZ]** The review recommends flying the pilot now (after the freeze) and the n = 30 set when it exists.
+- **Order (Luiz 21/12/2026, §9):** the EXPLORATORY pilot s1-s5 on the current base flies now (after the freeze, once
+  a heavy-runner slot is free); the paper's numbers come later from the paper set's fresh seeds (CTRL-167), so the
+  pilot cannot influence the final read.
 
 ### 3.3 Tasks and episodes
 
@@ -133,7 +150,7 @@ For each task t ∈ {hold10, T15, T5.5, T3.5} and each WNN seed s:
   (DiD ≥ −δ on ≥ 4 of 5 seeds), all labelled PROVISIONAL.
 - **n = 30:** LB_t (t(0.95, 29) = 1.699) is the verdict.
 
-**δ = 1.0 pp on every task [LUIZ].** It is fixed from existing HOME data only (no Crazyflow number). The data are
+**δ = 1.0 pp on every task (FROZEN, Luiz 21/12/2026).** It is fixed from existing HOME data only (no Crazyflow number). The data are
 TWTMMG s1-s5, all-in, mocap, the standard caches:
 
 | task | s1 | s2 | s3 | s4 | s5 | mean | SD (between seeds) | max − min |
@@ -154,7 +171,6 @@ Derivation:
 - **Power, from home data only:** at n = 30, one-sided α = 0.05 and 80 % power, a true DiD of 0 passes when
   δ ≥ 0.454·σ_DiD, i.e. while σ_DiD ≤ 2.2 pp. σ_DiD cannot be estimated without X1. If the pilot shows σ_DiD > 2.2
   pp, that is reported beside the confirmatory verdict, and δ does not move (anti-contamination rule 2).
-- Alternative for Luiz: a substantive figure (for example 2 pp) instead of the variance-derived 1 pp.
 
 ### 5.2 P1 secondary: the foreign T/W ≥ 1.44 subset
 
@@ -274,3 +290,18 @@ This is weak information (4 episodes, one unit). It is disclosed because it was 
 - The P1 DiD table with n, the per-seed bootstrap CIs, LB_t and δ; the §5.2 subset table.
 - P2 per tested pair; P3 class counts per controller.
 - The T/W stratum counts, `alt_steady` per controller, and the raw record paths.
+
+## 9. Rulings at the freeze (Luiz, 21/12/2026 07:10 EST)
+
+1. **δ = 1.0 pp** non-inferiority margin against B88, the same on every task: AGREED (§5.1).
+2. **T/W floor share** (840 of 3500 X1 episodes below 1.44 on Crazyflow's plant; nominal T/W 1.879 against our
+   2.075): AGREED as designed. The main read keeps every episode, paired; the pre-registered second read is over
+   the episodes at or above the floor (§5.2); the count is reported.
+3. Earlier decisions, all recommendations approved:
+   1. keep the same episodes so the comparison with home stays paired; report how many fall below the floor;
+   2. add the perfect-sensing, zero-sensor-delay cell to separate physics from sensing (H1p / X1p, §3.1);
+   3. MLP rows = `mlptrc5` and `mlptrsfr`, s1-s5 (`logs/controller/ctrl108/data`, `ctrl110/data`);
+   4. a small EXPLORATORY pilot s1-s5 on the current base now; the paper's numbers later from the paper set's
+      fresh seeds, so the pilot cannot influence the final read (§3.2).
+4. "We need all": every report-only read of §3.1 (H2, arm B, their Mellinger, the perfect-sensing cell) is built
+   and flown with the pilot.
