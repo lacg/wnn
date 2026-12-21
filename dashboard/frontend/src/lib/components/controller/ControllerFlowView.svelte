@@ -7,9 +7,10 @@
 	import type { Experiment, Flow, FlowReport } from '$lib/types'
 	import { apiGet, makeLatestGuard } from '$lib/api'
 	import { controllerParams, endNote, flowArms, flowSeeds, runParams, sortedRuns } from '$lib/controller'
-	import { pilotControllerRows, pilotSeedRows } from '$lib/progress'
+	import { doneSummary, pilotControllerRows, pilotSeedRows } from '$lib/progress'
 	import ProgressMatrix from '$lib/components/progress/ProgressMatrix.svelte'
 	import ProgressParts from '$lib/components/progress/ProgressParts.svelte'
+	import CollapsibleCard from './CollapsibleCard.svelte'
 	import ControllerHeaderCard from './ControllerHeaderCard.svelte'
 	import ControllerQueueGrid from './ControllerQueueGrid.svelte'
 	import ControllerRunDetail from './ControllerRunDetail.svelte'
@@ -28,6 +29,8 @@
 	// Kept here so that coming back from a run finds the lists as they were left.
 	let queueToggled: boolean | null = null
 	let runsToggled: boolean | null = null
+	let seedsToggled: boolean | null = null
+	let controllersToggled: boolean | null = null
 	const reportsGuard = makeLatestGuard()
 
 	$: runs = sortedRuns(experiments)
@@ -36,6 +39,8 @@
 	$: note = endNote(flow, runs)
 	$: parts = controllerParams(flow).progress ?? []
 	$: pilot = runs.some((r) => runParams(r).kind === 'gate')
+	$: seedRows = pilotSeedRows(runs, seeds)
+	$: controllerRows = pilotControllerRows(runs)
 	// The picked run lives in the URL (?run=<id>), so the browser's Back returns to the whole flow.
 	$: picked = runs.find((r) => String(r.id) === $page.url.searchParams.get('run')) ?? null
 
@@ -81,15 +86,13 @@
 		</div>
 	{/if}
 	{#if pilot}
-		<div class="card">
-			<div class="card-header"><span class="card-title">By seed</span></div>
-			<ProgressMatrix rows={pilotSeedRows(runs, seeds)} totalFirst />
+		<CollapsibleCard bind:toggled={seedsToggled} title="By seed" summary={doneSummary(seedRows.slice(1), 'seeds')} startOpen={false}>
+			<ProgressMatrix rows={seedRows} totalFirst />
 			<p class="hint">s1 also carries the controllers that are not trained per seed (MPCOF, est-fed, PID, LQI, Mellinger).</p>
-		</div>
-		<div class="card">
-			<div class="card-header"><span class="card-title">By controller, all seeds together</span></div>
-			<ProgressMatrix rows={pilotControllerRows(runs)} />
-		</div>
+		</CollapsibleCard>
+		<CollapsibleCard bind:toggled={controllersToggled} title="By controller, all seeds together" summary={doneSummary(controllerRows, 'controllers')} startOpen={false}>
+			<ProgressMatrix rows={controllerRows} />
+		</CollapsibleCard>
 	{/if}
 	<ControllerReports {reports} />
 	<ControllerQueueGrid {arms} {seeds} {runs} startOpen={!pilot && parts.length === 0} bind:toggled={queueToggled} on:select={(e) => show(e.detail)} />

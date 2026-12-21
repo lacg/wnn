@@ -76,3 +76,13 @@ export function pilotControllerRows(runs: Experiment[]): ProgressRow[]
 	}
 	return [...by].map(([label, rows]) => ({ label, parts: pilotParts(rows) }))
 }
+
+/** 'pre-checks 3 of 5 seeds · flights 0 of 5 seeds': how many rows have finished each part (rows that skip a part are left out). */
+export function doneSummary(rows: ProgressRow[], noun: string): string
+{
+	return (rows[0]?.parts ?? []).map((c, i) =>
+	{
+		const mine = rows.map((r) => r.parts[i]).filter((p) => p.total > 0)
+		return `${c.label} ${mine.filter(isDone).length} of ${mine.length} ${noun}`
+	}).join(' · ')
+}
