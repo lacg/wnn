@@ -318,26 +318,31 @@ This is weak information (4 episodes, one unit). It is disclosed because it was 
 4. "We need all": every report-only read of §3.1 (H2, arm B, their Mellinger, the perfect-sensing cell) is built
    and flown with the pilot.
 
-## 10. Amendment A1 — DRAFT, NOT FROZEN (awaiting Luiz)
+## 10. Amendment A1 — FROZEN 21/12/2026 (Luiz approved ~09:10 EST: "awesome, good suggestion")
 
-**Finding (flight-dynamics, 21/12/2026, before any XB1 data).** Crazyflow's `body_rate2force_torque` is not a pure
-rate loop: it keeps an attitude term (desired attitude `rpy_des = (0, 0, yaw)`, kR / kw = 3.5 s⁻¹, eR ≈ 2θ), so the
-loop settles at ω ≈ ω_sp − 7θ rad/s. Under every arm-B row there is therefore a hidden level-seeking attitude
-controller. It is not neutral between rows: it pulls toward level, which fights a policy that commands a tilt on
-purpose, and the WNN (whose outer policy carries the attitude itself) is hurt most.
+Dated amendment to FROZEN v3; the prereg is now **v3 + A1**. Frozen before any arm-B (XB1) data existed: XB1 was held
+(spec `hold:`) from the finding until this ruling, and no XB1 unit had flown.
 
-**Proposed amendment.**
-1. The XB1 primary arm-B row flies Crazyflow's body-rate loop with the attitude terms zeroed (`kR = ki_m = 0` in the
-   body-rate parameters, the configuration their docstring gives for a pure rate controller). This is what §3.1 means by
-   "THEIR rate loop": the outer policy alone closes attitude.
-2. The loop "as shipped" (kR = 3.5 s⁻¹ ratio, attitude term on) flies as a separately labelled sensitivity row, XB1s,
-   with the same controllers, units and episodes, report-only like XB1.
-3. PID and LQI return to XB1 and XB1s (Erratum 2, §3.1) once their arm-A identity gates pass: PID through the C2
-   cascade rival's body-rate setpoint; LQI through ω_sp = −(k_att·e + k_int·∫e)/k_rate (the lag-off diagonal-gain
-   variant; if the stack flies the 12-state lag variant, ω_sp = −K_ω⁻¹·K_rest·z_rest, and the record names which).
-4. Nothing else moves: P1–P3, δ, the H / X cells, the units and the seeds are as frozen in v3. XB1 / XB1s stay
-   report-only and never enter P1–P3.
+**Finding (flight-dynamics, 21/12/2026).** Crazyflow's `body_rate2force_torque` is not a pure rate loop: it keeps an
+attitude term (desired attitude `rpy_des = (0, 0, yaw)`, kR / kw = 3.5 s⁻¹, eR ≈ 2θ), so the loop settles at
+ω ≈ ω_sp − 7θ rad/s — a hidden level-seeking attitude controller under every arm-B row. It is not neutral between rows:
+it pulls toward level, which fights a policy that commands a tilt on purpose, and the WNN (whose outer policy carries
+the attitude itself) is hurt most.
 
-**Status.** DRAFT for Luiz. Until he rules, XB1 is held in the spec (`hold:`) and flies nothing; the rest of the pilot
-flies as frozen. If he accepts A1, the prereg becomes v3 + A1 and XB1 / XB1s fly in their own pass (their records stay
-sealed until that pass completes).
+**Amendment (as approved).**
+1. **XB1 (the arm-B row)** flies Crazyflow's body-rate loop with the attitude terms zeroed, **kR = ki_m = 0** (their
+   docstring's pure body-rate configuration): the outer policy alone closes attitude. Every other body-rate gain
+   (kw, kd_omega, int_err_max, limits) stays as shipped. Plant kind `crazyflow_rate`.
+2. **XB1s** = the same arm B over the loop **as shipped** (attitude terms on), a labelled sensitivity row with the same
+   controllers, units and episodes. Plant kind `crazyflow_rate_shipped`. **XB1s − XB1 is reported as the leveller's
+   effect**, per controller, paired on the same episodes.
+3. **PID and LQI return to XB1 and XB1s** (§3.1 erratum 2), through their own rate decisions, no export and no change
+   to either law: PID = the C2 cascade rival at hold 1 (its body-rate setpoint; bit-equal to the motor-level PID row,
+   `abi38_tests::c2_rival_hold1_equals_the_pid_row`); LQI = ω_sp = −K_ω⁻¹·K_rest·z_rest (lag off: −(k_att·e +
+   k_int·∫e)/k_rate; the 12-state lag-aware law: z_rest = [∫e, e, ua]). Each record names the law that flew
+   (`rival_law`, e.g. `lqi lag12`). **Gate before they fly:** the arm-A identity — the motor-level LQI torque equals
+   its ω_sp through a pure-P rate loop of gain K_ω to float rounding (cargo `ctrl172_lqi_rate_tests`), and the PID
+   arm-B call flies the motor-level PID row bit for bit on our plant (`tests/test_ctrl172_arm_b_pid_lqi.py`).
+4. Nothing else moves: P1–P3, δ, the H / X cells, the units, the seeds and the sealing are as frozen in v3. XB1 and
+   XB1s are report-only and never enter P1–P3. They fly in the pilot on the commit whose gates (§7, re-run on it)
+   pass; that commit is appended to §2.
