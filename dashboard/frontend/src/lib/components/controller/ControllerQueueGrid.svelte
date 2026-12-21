@@ -11,7 +11,9 @@
 	export let runs: Experiment[] = []
 	export let selectedId: number | null = null
 
-	const MAX_OPEN_ARMS = 12   // a longer grid starts folded
+	/** Unfolded at first; the page folds it when the progress card already says how far the seeds are. */
+	export let startOpen: boolean = true
+
 	const FLIGHTS = 'done · failed · void (cancelled) · flying · waiting'
 	$: legend = runs.some((r) => runParams(r).kind === 'gate') ? `${FLIGHTS} · gate = pre-check (checking, then passed)` : FLIGHTS
 
@@ -21,7 +23,7 @@
 	const dispatch = createEventDispatcher<{ select: number }>()
 </script>
 
-<CollapsibleCard bind:toggled title="Queue ({arms.length} {arms.length === 1 ? 'arm' : 'arms'})" summary={stateSummary(runs)} startOpen={arms.length <= MAX_OPEN_ARMS}>
+<CollapsibleCard bind:toggled title="Every seed, one by one" summary={stateSummary(runs)} {startOpen}>
 	<p class="legend">{legend}</p>
 	{#if arms.length === 0 || seeds.length === 0}
 		<p class="empty">No arms or seeds recorded for this flow.</p>

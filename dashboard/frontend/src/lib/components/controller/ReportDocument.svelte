@@ -6,6 +6,8 @@
 
 	export let doc: ReportDocumentData | null
 
+	const PER_SEED = 'PER SEED'   // folded: the read is the mean over the seeds
+
 	$: blocks = Array.isArray(doc?.blocks) ? doc!.blocks : []
 </script>
 
@@ -15,7 +17,14 @@
 	<div class="report-document">
 		{#each blocks as block}
 			{#if block.type === 'table'}
-				<ReportTable {block} />
+				{#if block.title?.startsWith(PER_SEED)}
+					<details>
+						<summary>Per seed</summary>
+						<ReportTable {block} />
+					</details>
+				{:else}
+					<ReportTable {block} />
+				{/if}
 			{:else if block.type === 'text'}
 				{#if block.text.trim() === ''}
 					<div class="spacer"></div>
@@ -33,6 +42,12 @@
 		color: var(--text-primary);
 		margin: 0;
 		white-space: pre-wrap;
+	}
+
+	summary {
+		font-size: 1rem;
+		color: var(--text-secondary);
+		cursor: pointer;
 	}
 
 	.spacer {

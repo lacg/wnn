@@ -1,12 +1,15 @@
 <script lang="ts">
-	// Controller flow page body (CTRL-124 P1, read-only mirror). The whole flow: header, queue grid, runs table, the
-	// standard tables, the log. A picked run: only that run's results, gens, stage table, scoring and log lines.
+	// Controller flow page body (CTRL-124 P1, read-only mirror). The whole flow: how far it is, the results over all seeds,
+	// then the details per seed (queue grid, runs table, facts, log). A picked run: only that run's results, gens, stage table, scoring and log lines.
 	// Nothing here can start or change a run.
 	import { goto } from '$app/navigation'
 	import { page } from '$app/stores'
 	import type { Experiment, Flow, FlowReport } from '$lib/types'
 	import { apiGet, makeLatestGuard } from '$lib/api'
-	import { endNote, flowArms, flowSeeds, runParams, sortedRuns } from '$lib/controller'
+	import { controllerParams, endNote, flowArms, flowSeeds, runParams, sortedRuns } from '$lib/controller'
+	import { pilotControllerRows, pilotSeedRows } from '$lib/progress'
+	import ProgressMatrix from '$lib/components/progress/ProgressMatrix.svelte'
+	import ProgressParts from '$lib/components/progress/ProgressParts.svelte'
 	import ControllerHeaderCard from './ControllerHeaderCard.svelte'
 	import ControllerQueueGrid from './ControllerQueueGrid.svelte'
 	import ControllerRunDetail from './ControllerRunDetail.svelte'
@@ -31,6 +34,8 @@
 	$: arms = flowArms(flow, runs)
 	$: seeds = flowSeeds(flow, runs)
 	$: note = endNote(flow, runs)
+	$: parts = controllerParams(flow).progress ?? []
+	$: pilot = runs.some((r) => runParams(r).kind === 'gate')
 	// The picked run lives in the URL (?run=<id>), so the browser's Back returns to the whole flow.
 	$: picked = runs.find((r) => String(r.id) === $page.url.searchParams.get('run')) ?? null
 
@@ -66,10 +71,30 @@
 	<ControllerStageTable {reports} experimentId={picked.id} runName={picked.name} />
 	<ControllerScoring {reports} experimentId={picked.id} runName={picked.name} />
 {:else}
-	<ControllerHeaderCard {flow} />
-	<ControllerQueueGrid {arms} {seeds} {runs} bind:toggled={queueToggled} on:select={(e) => show(e.detail)} />
-	<ControllerRunsTable {runs} endNote={note} bind:toggled={runsToggled} on:select={(e) => show(e.detail)} />
+	{#if parts.length > 0}
+		<div class="card">
+			<div class="card-header"><span class="card-title">Progress</span></div>
+			<ProgressParts {parts} />
+			{#if controllerParams(flow).note}
+				<p class="hint">{controllerParams(flow).note}</p>
+			{/if}
+		</div>
+	{/if}
+	{#if pilot}
+		<div class="card">
+			<div class="card-header"><span class="card-title">By seed</span></div>
+			<ProgressMatrix rows={pilotSeedRows(runs, seeds)} totalFirst />
+			<p class="hint">s1 also carries the controllers that are not trained per seed (MPCOF, est-fed, PID, LQI, Mellinger).</p>
+		</div>
+		<div class="card">
+			<div class="card-header"><span class="card-title">By controller, all seeds together</span></div>
+			<ProgressMatrix rows={pilotControllerRows(runs)} />
+		</div>
+	{/if}
 	<ControllerReports {reports} />
+	<ControllerQueueGrid {arms} {seeds} {runs} startOpen={!pilot && parts.length === 0} bind:toggled={queueToggled} on:select={(e) => show(e.detail)} />
+	<ControllerRunsTable {runs} endNote={note} bind:toggled={runsToggled} on:select={(e) => show(e.detail)} />
+	<ControllerHeaderCard {flow} />
 {/if}
 
 {#if reportsError}
@@ -79,6 +104,12 @@
 <RunsLogFeed {reports} selectedTag={picked ? (runParams(picked).tag ?? picked.name) : null} />
 
 <style>
+	.hint {
+		font-size: 1rem;
+		color: var(--text-secondary);
+		margin: 0.75rem 0 0;
+	}
+
 	.error {
 		font-size: 1rem;
 		color: var(--accent-red);
