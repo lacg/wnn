@@ -170,7 +170,8 @@ class ExperimentDriver:
 
 	def score_rival(self, rival_id: str, s: int) -> None:
 		r = {x.id: x for x in self.spec.rivals}[rival_id]
-		self.score(r.controller_id(s), "", r.controller_id(s), r.stages, r.threads, r.env)
+		for k in r.scored_ids(s):
+			self.score(k, "", k, r.stages, r.threads, r.env)
 
 	def spawn_rival_scoring(self, r, s: int) -> None:
 		self.spawn(["--score-rival", f"{r.id}:{s}"], f"score_{r.controller_id(s)}.out")

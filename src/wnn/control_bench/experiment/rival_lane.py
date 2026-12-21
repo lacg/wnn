@@ -6,9 +6,17 @@ trainer reads that run's argv); among the ready items the lowest seed goes first
 'MLP <id> TRAIN done (<N> min)' to runs.log (the line the tables' train-minutes column reads), touches
 <story dir>/<id>.done and scores the id in its own flow (`--score-rival RIVAL:SEED`). The driver calls tick() from
 every wait it already has, so the lane needs no thread.
+
+CTRL-168 gates (the DWC rows): `after_rivals` (every seed of an earlier rival done: the B1 pick after the s1-s3 grid,
+B1 --hp fixed after the pick), `requires` (files in the id's payload dir: the pick file), `score_ids` (() = nothing is
+scored: the grid reads VAL only; the pick scores the s1-s3 heads it deploys) and `gpu` (start only while no IDS flow
+runs: B2).
 """
+import os
 import subprocess
 import time
+
+from wnn.control_bench.experiment import host_guard as H
 
 
 class RivalLane:
@@ -26,7 +34,22 @@ class RivalLane:
 
 	def ready(self, r, s) -> bool:
 		paired = self.d.done_marker(self.d.tag(r.after, s)).exists()
-		return paired and not self.done_marker(r, s).exists() and not self.d.stopped(s)
+		return (paired and not self.done_marker(r, s).exists() and not self.d.stopped(s) and self.rivals_done(r)
+		        and self.files_ready(r, s) and (not r.gpu or self.ids_idle()))
+
+	def rivals_done(self, r) -> bool:
+		by_id = {x.id: x for x in self.d.spec.rivals}
+		return all(self.done_marker(by_id[x], n).exists() for x in r.after_rivals for n in by_id[x].seeds)
+
+	def files_ready(self, r, s) -> bool:
+		if not r.requires:
+			return True
+		from wnn.control_bench.registry import mlp_ids as M
+		base = os.path.dirname(M.payload_path(r.controller_id(s)))
+		return all(os.path.exists(os.path.join(base, f)) for f in r.requires)
+
+	def ids_idle(self) -> bool:
+		return H._count(H.IDS_FLOW) == 0
 
 	def pending(self) -> list:
 		return [(r, s) for r, s in self.items() if not self.done_marker(r, s).exists()]
@@ -55,9 +78,11 @@ class RivalLane:
 		cid, minutes = r.controller_id(s), round((time.time() - t0) / 60)
 		self.d.log(f"{self.d.spec.log_tag} RIVAL-END {cid} rc={proc.returncode} ({minutes} min)")
 		if proc.returncode == 0:
-			self.d.log(f"MLP {cid} TRAIN done ({minutes} min)")
+			if cid.startswith("mlp"):   # a trained head (not the pick step): the tables' train-minutes line
+				self.d.log(f"MLP {cid} TRAIN done ({minutes} min)")
 			self.done_marker(r, s).touch()
-			self.d.spawn_rival_scoring(r, s)
+			if r.scored_ids(s):
+				self.d.spawn_rival_scoring(r, s)
 
 	def drain(self) -> None:
 		"""After the arms: fly every rival whose paired run is done (the rest stay pending, logged)."""

@@ -137,7 +137,8 @@ def test_paper_spec():
 	ids = [k for k in M.PAIR_IDS if k.startswith("mlpdwc")]
 	assert len([k for k in ids if k.startswith("mlpdwcb1_")]) == 30 and len([k for k in ids if k.startswith("mlpdwcb2_")]) == 10
 	assert M.base_id("mlpdwcb2_s7") == "ps167_twtmmg_bin_s7" and M.is_dwc("mlpdwcb1_s30") and not M.is_mlp("mlpdwcb2_s11")
-	assert {e.id for e in s.controllers} == set(ids)
+	dwc = {k for r in s.rivals for n in r.seeds for k in r.scored_ids(n) if k.startswith("mlpdwc")}
+	assert dwc == set(ids) and not s.controllers   # every DWC id is scored by the rival lane, none by hand
 
 
 class FakeProc:
@@ -168,6 +169,7 @@ def test_paper_rivals_retrained_on_the_fresh_seeds():
 	from wnn.control_bench.tables.constants import MLP_MIN_RE
 	s = load(str(SPEC))
 	rv = {r.id: r for r in s.rivals}
+	rv = {k: v for k, v in rv.items() if k in ("psc5", "pssfr")}
 	assert set(rv) == {"psc5", "pssfr"} and all(r.after == "twtmmg_bin" and r.seeds == tuple(range(1, 31)) for r in rv.values())
 	for r in rv.values():
 		assert all(r.controller_id(n) in M.PAIR_IDS for n in r.seeds)
@@ -208,7 +210,7 @@ def test_rival_lane_waits_for_its_paired_run_and_lands():
 	with tempfile.TemporaryDirectory() as td:
 		d = FakeDriver(s, td)
 		lane = RivalLane(d)
-		assert [(r.id, n) for r, n in lane.items()[:3]] == [("psc5", 1), ("pssfr", 1), ("psc5", 2)]   # seed-major
+		assert [(r.id, n) for r, n in lane.items()[:4]] == [("psc5", 1), ("pssfr", 1), ("dwcb1grid", 1), ("dwcb2", 1)]   # seed-major
 		assert not any(lane.ready(r, n) for r, n in lane.items())   # no paired run done yet
 		d.done_runs.add("twtmmg_bin_s1")
 		r, n = next((r, n) for r, n in lane.items() if lane.ready(r, n))
@@ -217,7 +219,50 @@ def test_rival_lane_waits_for_its_paired_run_and_lands():
 		lane.land()
 		assert lane.done_marker(r, n).exists() and d.scored == ["mlppsc5_s1"]
 		assert any(l.startswith("MLP mlppsc5_s1 TRAIN done (") for l in d.lines)
-		assert [(x.id, m) for x, m in lane.items() if lane.ready(x, m)] == [("pssfr", 1)]
+		lane.ids_idle = lambda: True
+		assert [(x.id, m) for x, m in lane.items() if lane.ready(x, m)] == [("pssfr", 1), ("dwcb1grid", 1), ("dwcb2", 1)]
+
+
+def _land(lane, r, n, rc=0):
+	lane.flying = (r, n, FakeProc(rc), 0.0)
+	lane.land()
+
+
+def test_dwc_gates_grid_pick_fixed_gpu():
+	"""B1: grid s1-s3 (VAL only, nothing scored) -> pick (scores s1-s3) -> fixed s4-s30 only once the pick file exists;
+	B2 only while IDS is idle."""
+	from wnn.control_bench.experiment.rival_lane import RivalLane
+	from wnn.control_bench.rivals.dwc import dwc_hp_grid as G
+	s = load(str(SPEC))
+	rv = {r.id: r for r in s.rivals}
+	assert [dict(x) for x in G.GRID] == [dict(lr=lr, epochs=e) for lr in (3e-4, 1e-3) for e in (4, 16)]
+	assert rv["dwcb1grid"].seeds == G.GRID_SEEDS and "grid" in rv["dwcb1grid"].command
+	assert rv["dwcb1"].seeds == tuple(range(4, 31)) and "fixed" in rv["dwcb1"].command and rv["dwcb2"].seeds == tuple(range(1, 11))
+	with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as data:
+		import os
+		os.environ["CTRL168_DATA"] = data
+		import importlib
+		from wnn.control_bench.registry import mlp_ids as M
+		importlib.reload(M)
+		d = FakeDriver(s, td)
+		lane = RivalLane(d)
+		d.done_runs.update(f"twtmmg_bin_s{n}" for n in range(1, 31))
+		lane.ids_idle = lambda: False
+		assert not lane.ready(rv["dwcb2"], 1), "B2 started while an IDS flow runs"
+		lane.ids_idle = lambda: True
+		assert lane.ready(rv["dwcb2"], 1)
+		assert not lane.ready(rv["dwcb1pick"], 3) and not lane.ready(rv["dwcb1"], 4)   # no grid yet
+		for n in (1, 2, 3):
+			_land(lane, rv["dwcb1grid"], n)
+		assert d.scored == [], "the grid scored something (it reads VAL only; TEST waits for the pick)"
+		assert rv["dwcb1grid"].scored_ids(1) == () and lane.ready(rv["dwcb1pick"], 3)
+		_land(lane, rv["dwcb1pick"], 3)
+		assert d.scored == ["dwcb1pick_s3"] and rv["dwcb1pick"].scored_ids(3) == ("mlpdwcb1_s1", "mlpdwcb1_s2", "mlpdwcb1_s3")
+		assert not lane.ready(rv["dwcb1"], 4), "B1 s4 started before the pick file exists"
+		Path(data, "dwcb1_pick.yaml").write_text("picked: 0\n")
+		assert lane.ready(rv["dwcb1"], 4) and lane.ready(rv["dwcb1"], 30)
+		del os.environ["CTRL168_DATA"]
+		importlib.reload(M)
 
 
 if __name__ == "__main__":

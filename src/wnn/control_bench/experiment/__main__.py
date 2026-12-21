@@ -28,8 +28,14 @@ def dry_run(d: ExperimentDriver) -> None:
 		d.describe(arm_id, s) if sp.kind == "teacher_free" else dry_one(d, arm_id, s)
 	for r, s in d.rivals.items():
 		print(f"DRY rival {r.controller_id(s)} after {d.cid(r.after, s)} .done: nice -n 19 {RC.quote(r.argv('python', s))}")
-		for st in d.run_steps(r.controller_id(s), "", r.stages, r.threads, r.env):
-			print(f"    score: {d.describe_step(st)}")
+		gates = [f"after every seed of {x}" for x in r.after_rivals] + [f"needs {f}" for f in r.requires] + (["IDS idle (GPU)"] if r.gpu else [])
+		if gates:
+			print(f"    gates: {'; '.join(gates)}")
+		for k in r.scored_ids(s) or ():
+			for st in d.run_steps(k, "", r.stages, r.threads, r.env):
+				print(f"    score: {d.describe_step(st)}")
+		if not r.scored_ids(s):
+			print("    score: none (VAL only)")
 	for e in sp.controllers:
 		print(f"DRY score {e.id}" + (f" (after '{e.wait_for}')" if e.wait_for else ""))
 		for st in d.run_steps(e.id, "", e.stages, e.threads, e.env):

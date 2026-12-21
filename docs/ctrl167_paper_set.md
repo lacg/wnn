@@ -110,23 +110,16 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
   - Wiring: `registry/mlp_ids.py`, with `PAPER_SET_ARM = "ps167_twtmmg_bin"`, `PAPER_SET_SEED_TOKEN = "ps167"`,
     `PAPER_SET_SEEDS = 1..30`. B2 carries its own `seeds = 1..10`.
   - Ids: `mlpdwcb1_s1..30` and `mlpdwcb2_s1..10`.
-  - B1 sN and B2 sN start once `ps167_twtmmg_bin` sN is `.done`, because they train under that run's argv.
-  - The trainers run from `venv-dwc` with the post-CTRL-173 controller wheel unpacked (`WNN_CTRL_SITE`). The output is
-    appended to `logs/controller/ctrl48/runs.log` so the `TRAIN done` line reaches the score-only `wait_for`.
-
-    ```
-    # B1 (n = 30): the D3 grid on s1-s3, the pooled VAL pick, then FIXED for s4-s30
-    for N in 1 2 3: python -m wnn.control_bench.rivals.dwc_trainer dagger --seed N --hp grid --device auto
-    python -m wnn.control_bench.rivals.dwc_trainer pick          # dwcb1_pick.yaml; s1-s3 deploy the picked config
-    for N in 4..30: python -m wnn.control_bench.rivals.dwc_trainer dagger --seed N --hp fixed --device auto
-    # B2 (n = 10): SAC + EFD, the paper's 1M steps, the final checkpoint
-    for N in 1..10: python -m wnn.control_bench.rivals.dwc_trainer sac --seed N --device auto
-    # scoring (spec [[controller]] entries, each waits for its TRAIN done / 'picked config' line)
-    python -m wnn.control_bench.experiment experiments/controller/ctrl167_paper.toml --score-only
-    ```
-
-  - The DWC trainers are light runners: 2 threads, nice 10, one at a time. They are not counted against the 2 heavy
-    slots. B2 on the CPU (busy GPU) is about 35 h per seed, against about 9 h on MPS.
+  - **They fly in the same light lane as `[[rival]]` rows** (one training at a time, each waiting on its paired
+    `ps167_twtmmg_bin` sN, each scored as it finishes):
+    - `dwcb1grid`, s1..s3: `dwc_trainer dagger --hp grid`, the 4 configs of `dwc/dwc_hp_grid.py` (lr 3e-4 / 1e-3 x
+      4 / 16 epochs). VAL only: nothing is scored (`score_ids = []`).
+    - `dwcb1pick`: runs once every grid seed is done. `dwc_trainer pick` applies the pooled-VAL rule, writes
+      `dwcb1_pick.yaml` and deploys the picked config as `mlpdwcb1_s1..3`. Only those three heads are then scored on TEST.
+    - `dwcb1`, s4..s30: `--hp fixed`. It starts only after the pick step is done AND `dwcb1_pick.yaml` exists.
+    - `dwcb2`, s1..s10: `dwc_trainer sac --device mps`, the GPU job. It starts only while no IDS flow runs.
+  - Tested in `tests/control_bench_ctrl167_seed_base_test.py::test_dwc_gates_grid_pick_fixed_gpu`.
+  - The trainers run from the live venv (torch 2.10) once the post-CTRL-173 wheel is installed.
 
 ## 6. Re-score plan (b): the reference and rival rows on the CTRL-173 code
 
@@ -197,5 +190,6 @@ for k in mlptrc5_s{1..5} mlptrsfr_s{1..5}:
 
 ## 9. Raised (not fixed here)
 
-- The DWC trainings stay a manual campaign (§5 commands; scored through the spec's `[[controller]]` entries). The s1..s3
-  grid followed by `pick` does not fit the one-command-per-seed rival lane. B1 s4..s30 and B2 could join the lane later.
+
+None open. The GPU question was settled 21/12 (§4), MLP / SF-PPO are retrained (§5), the DWC rows fly in the driver (§5),
+and the importer failure was fixed by CTRL-174.

@@ -154,294 +154,52 @@ command = ["wnn.control_bench.rivals.ppo_trainer", "--pair", "pssf", "--arm", "r
 stages = ["allin", "allin_pos", "track:all", "track:nom"]
 env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
 
-# ---- the DWC rival (CTRL-168), paired with ps167_twtmmg_bin sN (registry/mlp_ids.py PAIRS['dwc']) ----------------------
-# Training is a rival campaign, not a phased_ga arm (the driver ignores this table; doc §5 has the commands). B1 sN starts
-# once ps167_twtmmg_bin sN is .done; the s1-s3 grid, then `pick`, then --hp fixed for s4-s30. B2 = n 10.
-[dwc]
-b1_seeds = "1-30"
-b2_seeds = "1-10"
-b1_hp = "auto"        # grid on s1-s3 (4 configs, VAL), pooled pick, FIXED for s4-s30 (the `--hp fixed` pick file dwcb1_pick.yaml)
-b2_steps = 1000000
-device = "auto"       # gpu_gate: MPS only while the GPU is idle, else CPU
-
-# Score-only entries: python -m wnn.control_bench.experiment experiments/controller/ctrl167_paper.toml --score-only
-
-[[controller]]
-id = "mlpdwcb1_s1"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "picked config"
+# ---- the DWC rival (CTRL-168), paired with ps167_twtmmg_bin sN, in the same light lane (Luiz D2 / D3) -------------------
+# B1 grid (s1-s3): the 4 configs of dwc/dwc_hp_grid.py (lr 3e-4 / 1e-3 x 4 / 16 epochs), VAL only, NOTHING scored on TEST;
+# B1 pick (once every grid seed is done): the pooled-VAL rule -> dwcb1_pick.yaml + mlpdwcb1_s1..3 = the picked heads, which
+# are then scored; B1 fixed (s4-s30): only after the pick ran AND the pick file exists; B2 SAC (s1-s10): the GPU job (MPS),
+# started only while no IDS flow runs.
+[[rival]]
+id = "dwcb1grid"
+cid = "mlpdwcb1_s{seed}"
+after = "twtmmg_bin"
+seeds = [1, 2, 3]
+what = "DWC B1 grid: 4 HP configs, each scored on the run's 20 VAL units (VAL only; the deployed head waits for the pick)"
+command = ["wnn.control_bench.rivals.dwc_trainer", "dagger", "--seed", "{seed}", "--hp", "grid", "--device", "auto"]
+score_ids = []
 env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
 
-[[controller]]
-id = "mlpdwcb2_s1"
+[[rival]]
+id = "dwcb1pick"
+cid = "dwcb1pick_s{seed}"
+after = "twtmmg_bin"
+seeds = [3]
+after_rivals = ["dwcb1grid"]
+what = "DWC B1 pick: the pooled VAL rule over s1-s3 -> dwcb1_pick.yaml; s1-s3 deploy the picked config"
+command = ["wnn.control_bench.rivals.dwc_trainer", "pick"]
+score_ids = ["mlpdwcb1_s1", "mlpdwcb1_s2", "mlpdwcb1_s3"]
 stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s1 TRAIN done"
 env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
 
-[[controller]]
-id = "mlpdwcb1_s2"
+[[rival]]
+id = "dwcb1"
+cid = "mlpdwcb1_s{seed}"
+after = "twtmmg_bin"
+seeds = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+after_rivals = ["dwcb1pick"]
+requires = ["dwcb1_pick.yaml"]
+what = "DWC B1 2x1024 LUT-6, DAgger with the picked config FIXED (--hp fixed)"
+command = ["wnn.control_bench.rivals.dwc_trainer", "dagger", "--seed", "{seed}", "--hp", "fixed", "--device", "auto"]
 stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "picked config"
 env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
 
-[[controller]]
-id = "mlpdwcb2_s2"
+[[rival]]
+id = "dwcb2"
+cid = "mlpdwcb2_s{seed}"
+after = "twtmmg_bin"
+seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+gpu = true
+what = "DWC B2 2x1024 LUT-6, SAC + EFD, the paper's 1M steps, FINAL checkpoint (the GPU job: MPS while IDS is idle)"
+command = ["wnn.control_bench.rivals.dwc_trainer", "sac", "--seed", "{seed}", "--device", "mps"]
 stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s2 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s3"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "picked config"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb2_s3"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s3 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s4"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s4 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb2_s4"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s4 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s5"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s5 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb2_s5"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s5 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s6"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s6 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb2_s6"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s6 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s7"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s7 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb2_s7"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s7 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s8"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s8 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb2_s8"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s8 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s9"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s9 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb2_s9"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s9 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s10"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s10 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb2_s10"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb2_s10 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s11"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s11 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s12"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s12 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s13"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s13 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s14"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s14 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s15"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s15 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s16"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s16 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s17"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s17 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s18"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s18 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s19"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s19 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s20"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s20 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s21"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s21 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s22"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s22 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s23"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s23 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s24"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s24 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s25"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s25 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s26"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s26 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s27"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s27 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s28"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s28 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s29"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s29 TRAIN done"
-env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-
-[[controller]]
-id = "mlpdwcb1_s30"
-stages = ["allin", "allin_pos", "track:all", "track:nom"]
-threads = 2
-wait_for = "MLP mlpdwcb1_s30 TRAIN done"
 env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }

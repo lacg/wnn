@@ -76,9 +76,17 @@ class RivalSpec:
 	what: str = ""
 	threads: int = 2
 	env: tuple = ()               # ((name, value), ..) for the training and scoring steps
+	after_rivals: tuple = ()      # rival ids whose EVERY seed must be .done first (CTRL-168: pick after the s1-s3 grid)
+	requires: tuple = ()          # file names in the payload dir of the id that must exist first (the B1 pick file)
+	score_ids: tuple = None       # ids scored on rc=0, {seed} allowed; None = (cid,); () = nothing (the VAL-only grid)
+	gpu: bool = False             # starts only while no IDS flow runs (the B2 GPU job)
 
 	def controller_id(self, s: int) -> str:
 		return self.cid.format(seed=int(s))
+
+	def scored_ids(self, s: int) -> tuple:
+		ids = (self.cid,) if self.score_ids is None else self.score_ids
+		return tuple(k.format(seed=int(s)) for k in ids)
 
 	def argv(self, python: str, s: int) -> list:
 		return [python, "-u", "-m", self.command[0]] + [a.format(seed=int(s)) for a in self.command[1:]]
@@ -191,11 +199,16 @@ def _rivals(d: dict, arms: tuple, seeds: tuple, stages: tuple) -> tuple:
 		rv = RivalSpec(id=r["id"], cid=r["cid"], after=r["after"], command=tuple(str(x) for x in r["command"]),
 		               seeds=tuple(int(x) for x in r.get("seeds", seeds)), stages=_stages(r.get("stages", stages)),
 		               what=r.get("what", ""), threads=int(r.get("threads", 2)),
-		               env=tuple((k, str(v)) for k, v in r.get("env", {}).items()))
+		               env=tuple((k, str(v)) for k, v in r.get("env", {}).items()),
+		               after_rivals=tuple(r.get("after_rivals", [])), requires=tuple(r.get("requires", [])),
+		               score_ids=tuple(r["score_ids"]) if "score_ids" in r else None, gpu=bool(r.get("gpu", False)))
 		if rv.after not in {a.id for a in arms}:
 			raise SystemExit(f"rival {rv.id}: after {rv.after!r} is not an arm of the spec")
-		if "{seed}" not in rv.cid or not any("{seed}" in a for a in rv.command):
-			raise SystemExit(f"rival {rv.id}: cid and command must both carry {{seed}}")
+		if "{seed}" not in rv.cid:
+			raise SystemExit(f"rival {rv.id}: cid must carry {{seed}}")
+		unknown = [x for x in rv.after_rivals if x not in {o.id for o in out}]
+		if unknown:
+			raise SystemExit(f"rival {rv.id}: after_rivals {unknown} are not EARLIER rivals of the spec")
 		out.append(rv)
 	return tuple(out)
 
