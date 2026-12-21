@@ -283,12 +283,12 @@ pub(crate) fn digests(spelling: Spelling) -> [u64; 7]
 }
 
 /// Captured on the ABI-64 build (see the module note).
-// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 // shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 // at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xf1ab_d7ec_1545_872c, 0xade4_e37f_d045_c6e0, 0xe4ef_46d7_9d1b_f6b6, 0x4749_3be3_a07a_4c5d, 0xdaa0_45a3_4a4a_ab0c, 0x964c_6f34_ad92_948f, 0xa899_da8f_a410_606f
 pub(crate) const ABI64_CF21: [u64; 7] = [
-	0x26bc_075f_afe6_f977, 0xb56f_72bc_7503_b10d, 0x155a_63db_e76c_7b9f, 0x0bbb_6dfc_14e5_4214,
-	0xef34_9cac_53a4_8039, 0x908d_6cec_439a_678c, 0xfe33_58c6_9711_f8c9,
+	0xef42_a420_0414_61a6 /* main ABI 113: 0x26bc_075f_afe6_f977 */, 0xb56f_72bc_7503_b10d, 0x5094_8350_c0a8_ac30 /* main ABI 113: 0x155a_63db_e76c_7b9f */, 0x5094_8350_c0a8_ac30 /* main ABI 113: 0x0bbb_6dfc_14e5_4214 */,
+	0xb8b6_7353_39c1_7528 /* main ABI 113: 0xef34_9cac_53a4_8039 */, 0x2d71_7cfe_dad7_cf5c /* main ABI 113: 0x908d_6cec_439a_678c */, 0xfe33_58c6_9711_f8c9,
 ];
 
 #[test]

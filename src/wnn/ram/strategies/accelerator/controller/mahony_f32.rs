@@ -114,7 +114,7 @@ pub fn rival_estimator(use_estimator: bool, dt: f32, kp: f64, ki: f64) -> Option
 	use_estimator.then(|| MahonyF32::new(dt, kp as f32, ki as f32))
 }
 
-/// ABI 61's deterministic atan2 — since CTRL-173 (ABI 111) in ram_core::det_math beside the other
+/// ABI 61's deterministic atan2 — since CTRL-173 (ABI 114) in ram_core::det_math beside the other
 /// basic-op transcendentals (Metal twin: common.metal wnn_det_atan2).
 pub use ram_core::det_math::atan2_det;
 

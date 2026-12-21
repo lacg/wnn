@@ -8,7 +8,7 @@
 //! reassociated sum is a different function on the other side.
 //!
 //! History: atan01_det / atan2_det were mahony_f32.rs's (ABI 61, the heading); CTRL-173 (controller
-//! ABI 111) moved them here beside the rest, so the rollout's whole step (the Box-Muller noise, the
+//! ABI 114) moved them here beside the rest, so the rollout's whole step (the Box-Muller noise, the
 //! attitude features, the yaw seed, the error metric) is the same function on CPU and Metal.
 //!
 //! Accuracy (pinned in the tests below against f64): atan2 ≤ 3e-7 rad; ln ≤ 2 ulp on (0, 1];
@@ -198,7 +198,7 @@ const EXP_P2: f32 = -2.766_733_3e-3;
 const EXP_MAX: f32 = 88.722_83;
 const EXP_MIN_NORMAL: f32 = -87.336_54;
 
-/// CTRL-173 (ABI 113): e^x from + − × ÷ and exact bit moves only (fdlibm expf: x = k·ln2 + r, the
+/// CTRL-173 (ABI 114): e^x from + − × ÷ and exact bit moves only (fdlibm expf: x = k·ln2 + r, the
 /// rational kernel on |r| ≤ ln2/2, then ·2^k). Twin: wnn_det_exp.
 pub fn exp_det(x: f32) -> f32
 {
@@ -228,7 +228,7 @@ pub fn exp_det(x: f32) -> f32
 	y * two(h) * two(k - h)
 }
 
-/// CTRL-173 (ABI 113): a^g for a ≥ 0, g > 0 (the shape_gamma law's domain: a = |t| ∈ [0, 1]) as
+/// CTRL-173 (ABI 114): a^g for a ≥ 0, g > 0 (the shape_gamma law's domain: a = |t| ∈ [0, 1]) as
 /// exp(g·ln a); a below the smallest normal → 0, a = 1 → 1 exactly. Twin: wnn_det_pow.
 pub fn pow_det(a: f32, g: f32) -> f32
 {

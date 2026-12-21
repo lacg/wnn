@@ -484,7 +484,7 @@ struct RolloutParams
 	// + 1 (CTRL-155 A2, ABI 101), appended in lockstep with the shader twin, FC_CASCADE_OBS only:
 	// 1 ⇒ the cascade block a5 (previous setpoint / range per bank, first in the block).
 	cas_sp_prev: u32,
-	// + 1 (CTRL-173, ABI 113), appended in lockstep with the shader twin, FC_ALLIN only: the track-fail
+	// + 1 (CTRL-173, ABI 114), appended in lockstep with the shader twin, FC_ALLIN only: the track-fail
 	// distance (m).
 	ain_fail_m: f32,
 }
@@ -654,20 +654,20 @@ pub(crate) fn kernel_feature_dims_ok(site: &str, num_features: usize, window: us
 impl ControllerRolloutEvaluator
 {
 	/// TEST-ONLY (ABI 61 estimator probe): the rollout library exactly as compiled for
-	/// scoring (rollout_compile_options: strict since ABI 111), with its device and queue.
+	/// scoring (rollout_compile_options: strict since ABI 114), with its device and queue.
 	pub(crate) fn test_parts(&self) -> (&Device, &CommandQueue, &Library)
 	{
 		(&self.device, &self.queue, &self.library)
 	}
 }
 
-/// CTRL-173 (ABI 111): THE compile options of every library built from controller_rollout.metal (the
+/// CTRL-173 (ABI 114): THE compile options of every library built from controller_rollout.metal (the
 /// scorer, the trainer, the BPTT walker). STRICT IEEE f32: fast-math OFF, so divide, sqrt and the
 /// transcendentals' namespace are the precise ones; the file's `#pragma METAL fp contract(off)` keeps
 /// every multiply and add separately rounded (no FMA fusion). Together with the shared basic-op
 /// transcendentals (core/shaders/common.metal wnn_det_*, ram_core::det_math) the kernel performs the
 /// CPU scorer's f32 operations in the CPU's order, so a closed-loop episode is the same trajectory bit
-/// for bit (ctrl173_strict_fp_tests.rs). Before ABI 111 the libraries compiled with the default
+/// for bit (ctrl173_strict_fp_tests.rs). Before ABI 114 the libraries compiled with the default
 /// (fast-math) options.
 pub(crate) fn rollout_compile_options() -> CompileOptions
 {
@@ -704,7 +704,7 @@ pub struct ControllerRolloutEvaluator
 	// ABI 90: keyed (.., mis) — FC_MISSION(14) composes (it needs FC_TRACK).
 	// ABI 91: keyed (.., sf) — FC_SF_REWARD(15) composes (CTRL-147, the SimpleFlight return).
 	// ABI 98: keyed (.., wob) — FC_TILT_WOBBLE(16) composes (CTRL-151, the hold tilt wobble trace).
-	// ABI 111: keyed (.., trj) — FC_TRAJ(18) composes (CTRL-173, the test-only trajectory trace).
+	// ABI 114: keyed (.., trj) — FC_TRAJ(18) composes (CTRL-173, the test-only trajectory trace).
 	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 18], ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
@@ -896,7 +896,7 @@ impl ControllerRolloutEvaluator
 		{
 			fcv.set_constant_value_at_index(&abp as *const bool as *const _, MTLDataType::Bool, 3);
 		}
-		// CTRL-173 (ABI 113): the all-in sinks (set ONLY when on, so every ABI-111 key is its pipeline).
+		// CTRL-173 (ABI 114): the all-in sinks (set ONLY when on, so every ABI-111 key is its pipeline).
 		if ain
 		{
 			fcv.set_constant_value_at_index(&ain as *const bool as *const _, MTLDataType::Bool, 19);
@@ -1025,12 +1025,12 @@ impl ControllerRolloutEvaluator
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 17);
 		}
-		// CTRL-173 (ABI 111): the test-only trajectory trace (set ONLY when on).
+		// CTRL-173 (ABI 114): the test-only trajectory trace (set ONLY when on).
 		if trj
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 18);
 		}
-		// CTRL-173 (ABI 113): the all-in sinks (set ONLY when on).
+		// CTRL-173 (ABI 114): the all-in sinks (set ONLY when on).
 		if ain
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 19);
@@ -1111,7 +1111,7 @@ impl ControllerRolloutEvaluator
 		)
 	}
 
-	/// CTRL-173 (ABI 113): `score_with_episodes` + the all-in sinks (axis_out / fail_out / lit_out,
+	/// CTRL-173 (ABI 114): `score_with_episodes` + the all-in sinks (axis_out / fail_out / lit_out,
 	/// allin_sinks.rs) folded into `ain`. Measurement only: the aggregate and episode rows are those of
 	/// the same call without it (pinned: ctrl173_strict_fp_tests).
 	#[allow(clippy::too_many_arguments)]
@@ -1294,7 +1294,7 @@ impl ControllerRolloutEvaluator
 		// CTRL-151 (ABI 98): per-episode hold tilt wobble [genome, episode, rad] (score_with_wobble).
 		// None = FC_TILT_WOBBLE undefined (the ABI-97 pipeline); Some never moves a row.
 		mut wob_sink: Option<&mut Vec<[f64; 3]>>,
-		// CTRL-173 (ABI 113): the all-in sinks (allin_sinks.rs). None = FC_ALLIN undefined (the ABI-111
+		// CTRL-173 (ABI 114): the all-in sinks (allin_sinks.rs). None = FC_ALLIN undefined (the ABI-111
 		// pipeline); Some never moves a row.
 		mut ain: Option<&mut crate::allin_sinks::AllinSinks>,
 	) -> Result<Vec<Vec<f64>>, String>
@@ -1602,7 +1602,7 @@ impl ControllerRolloutEvaluator
 				return Err(format!("score_controllers_metal: the tilt wobble trace ({steps} steps) exceeds the kernel's u32 indexing — lower WNN_CONTROLLER_CHUNK"));
 			}
 		}
-		// CTRL-173 (ABI 111): the test-only trajectory trace (quad pipeline; not with the other traces).
+		// CTRL-173 (ABI 114): the test-only trajectory trace (quad pipeline; not with the other traces).
 		#[cfg(test)]
 		let trj_on = self.test_traj_traces.borrow().is_some();
 		#[cfg(not(test))]
@@ -1611,7 +1611,7 @@ impl ControllerRolloutEvaluator
 		{
 			return Err("score_controllers_metal: the trajectory trace rides the quad pipeline alone (no geometry / mission / SF / wobble)".into());
 		}
-		// CTRL-173 (ABI 113): the all-in sinks ride every pipeline.
+		// CTRL-173 (ABI 114): the all-in sinks ride every pipeline.
 		let ain_on = ain.is_some();
 		if let Some(a) = ain.as_deref_mut()
 		{
@@ -1997,7 +1997,7 @@ impl ControllerRolloutEvaluator
 			let wob_slots = if wob_on { crate::tilt_wobble::kernel_window_len(steps) * crate::tilt_wobble::WOB_FLOATS } else { 0 };
 			// CTRL-173: + the test-only trajectory trace (steps × TRAJ_FLOATS) per idx after the tracking sinks.
 			let trj_slots = if trj_on { steps * crate::traj_trace::TRAJ_FLOATS } else { 0 };
-			// CTRL-173 (ABI 113): + the all-in record (AIN_FLOATS) per idx after every other region.
+			// CTRL-173 (ABI 114): + the all-in record (AIN_FLOATS) per idx after every other region.
 			let ain_slots = if ain_on { crate::allin_sinks::AIN_FLOATS } else { 0 };
 			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots + ain_slots) * mem::size_of::<f32>());
 
@@ -2384,7 +2384,7 @@ impl ControllerRolloutEvaluator
 	// tilt wobble in rad (tilt_wobble.rs, replayed host-side from the kernel's FC_TILT_WOBBLE trace;
 	// NaN = diverged). Measurement only. None ⇒ the ABI-97 pipeline.
 	tilt_wobble_out = None,
-	// CTRL-173 (ABI 113): twins of score_controllers_cpu's all-in sinks — axis_out (the 14-float per-axis
+	// CTRL-173 (ABI 114): twins of score_controllers_cpu's all-in sinks — axis_out (the 14-float per-axis
 	// split per controller, HoldPolicy::FallbackWhole), fail_out ([lost, episodes] per controller at
 	// fail_m), lit_out (the LIT_FLOATS literature record per controller). FC_ALLIN(19): the kernel writes
 	// the f32 per-episode sums, the host folds them with the CPU's own aggregation — byte-identical to
@@ -9573,7 +9573,7 @@ mod tests
 		// + 4 (ABI 101, CTRL-157): xt_src[12] -> xt_src[16] (MAX_TWINS) = 259.
 		// + 1 (ABI 101, CTRL-155 A1): ctbr_abs_mask = 260.
 		// + 1 (ABI 101, CTRL-155 A2): cas_sp_prev = 261.
-		// + 1 (ABI 113, CTRL-173): ain_fail_m = 262.
+		// + 1 (ABI 114, CTRL-173): ain_fail_m = 262.
 		assert_eq!(mem::size_of::<RolloutParams>(), 262 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
@@ -10168,7 +10168,7 @@ mod tests
 	/// splits into an attitude half and a rate half for the cascade controller) at
 	/// decimation 2 and 10, captured on the ABI-37 kernel (15d5bbf0) before the
 	/// split. Not a bit may move.
-	// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x3c0f_f20c_e3de_b130, 0x7d9c_76ce_bc6b_6ebb
 	const ABI37_GPU_PIDFW_ROWS: [u64; 2] = [0x577c_dea7_ab2c_414e, 0x87ac_39f7_3cde_76d3];
@@ -10704,7 +10704,7 @@ mod tests
 		assert_rel_close(
 			cpu_row[1],
 			oracle[1],
-			1e-6, // CTRL-173 (ABI 113): f32 episode sums (kernel order) vs the f64 oracle
+			1e-6, // CTRL-173 (ABI 114): f32 episode sums (kernel order) vs the f64 oracle
 			1e-12,
 			"rollout_one vs oracle err",
 		);
@@ -12338,7 +12338,7 @@ mod tests
 	/// captured on the pre-change build (commit e56d6084). ABI 34 moved the
 	/// kernel's pwm_applied store ABOVE the lag filter; at T = 0 the filter is
 	/// skipped, so the rows must not move by a single bit.
-	// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xd1a0_5f5c_c870_4b19, 0x8c3c_cc0c_784d_df9c
 	const ABI33_T0_GPU_DIGESTS: [u64; 2] = [0x241e_d704_50e2_6bd4, 0x2f1b_77c2_ad90_0109];
@@ -12455,7 +12455,7 @@ mod tests
 					"obs_pwm={obs_pwm} T={lag}: observer convention unreached (aware {} == blind {})",
 					aware[1], blind[1]
 				);
-				// CTRL-173 (ABI 113): the scorer accumulates in f32 (the kernel's order), the oracle in f64 — equal to
+				// CTRL-173 (ABI 114): the scorer accumulates in f32 (the kernel's order), the oracle in f64 — equal to
 				// 1e-6, far below the aware/blind gap the test separates.
 				assert!((scorer[1] - aware[1]).abs() <= 1e-6 * aware[1].abs() && (aware[1] - blind[1]).abs() > 1e-4 * aware[1].abs(), "obs_pwm={obs_pwm} T={lag}: CPU scorer did not arm the observer lag: scorer {} aware {} blind {}", scorer[1], aware[1], blind[1]);
 				let mut separating = 0;
@@ -12899,7 +12899,7 @@ mod tests
 				&format!("alloc-residual {name}"),
 			);
 		}
-		// CTRL-173 (ABI 113): the whole row bit-identical (det euler in alloc_step / AllocBaseline::pwm).
+		// CTRL-173 (ABI 114): the whole row bit-identical (det euler in alloc_step / AllocBaseline::pwm).
 		let bits = |r: &[f64]| r.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
 		assert_eq!(bits(&gpu[0]), bits(&cpu[..]), "alloc-residual rows: gpu {:?} cpu {:?}", gpu[0], cpu);
 		assert!(
@@ -12993,10 +12993,10 @@ mod tests
 	/// ABI-35 digests [CPU ×3, GPU ×3] of the cases in the test below (T = 0
 	/// obs_pwm with d̂ off/on; d̂-only at T = 0.20), captured on the pre-change build (ABI 35, commit 0c693ef0) by
 	/// running this test there. T = 0 never writes the twin ⇒ not a bit may move.
-	// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xdb19_219c_4c0b_0602, 0x4b46_5573_8f4e_2598, 0xcf7e_5176_8f8c_3cd6, 0xe8c6_12ec_82dd_e3ed, 0x69a5_5d2e_e49e_10d5, 0x5e1d_d89a_355a_61c3
-	const ABI35_T0_OBS_PWM_DIGESTS: [u64; 6] = [0x4772_cc73_f736_ba60, 0x324d_88d1_5491_2586, 0xb3f7_a1e3_2517_120c, 0x8589_133c_3dd7_01cc, 0x2a25_b2aa_3a23_ae68, 0xad34_f410_cf79_9edb];
+	const ABI35_T0_OBS_PWM_DIGESTS: [u64; 6] = [0x8589_133c_3dd7_01cc /* main ABI 113: 0x4772_cc73_f736_ba60 */, 0x2a25_b2aa_3a23_ae68 /* main ABI 113: 0x324d_88d1_5491_2586 */, 0xad34_f410_cf79_9edb /* main ABI 113: 0xb3f7_a1e3_2517_120c */, 0x8589_133c_3dd7_01cc, 0x2a25_b2aa_3a23_ae68, 0xad34_f410_cf79_9edb];
 
 	#[test]
 	fn abi36_t0_obs_pwm_rows_bit_identical_to_abi35()
@@ -13124,7 +13124,7 @@ mod tests
 				let scorer = cpu_scorer_row(&mut c, &q0, &w0, num_eps, steps, lag);
 				let gpu = lag_obs_gpu_rows(&ev, &c, &q0, &w0, num_eps, steps, lag);
 				eprintln!("[abi36] dhat={dhat_on} T={lag}: err delivered {:.6} command {:.6} scorer {:.6} gpu {:.6}", aware[1], blind[1], scorer[1], gpu[1]);
-				// CTRL-173 (ABI 113): the scorer accumulates in f32 (the kernel's order), the oracle in f64 — equal to
+				// CTRL-173 (ABI 114): the scorer accumulates in f32 (the kernel's order), the oracle in f64 — equal to
 				// 1e-6, far below the aware/blind gap the test separates.
 				assert!((scorer[1] - aware[1]).abs() <= 1e-6 * aware[1].abs() && (aware[1] - blind[1]).abs() > 1e-4 * aware[1].abs(), "dhat={dhat_on} T={lag}: CPU scorer did not arm the actuator twin: scorer {} aware {} blind {}", scorer[1], aware[1], blind[1]);
 				for (i, name) in ["reward", "err", "stable", "jerk", "mono"].iter().enumerate()

@@ -177,7 +177,7 @@ fn tre_input_equals_the_definition()
 		// The estimate both controllers read (identical filters on identical IMU).
 		let up = on.att_up_obs();
 		assert_eq!(up, off.att_up_obs());
-		// CTRL-173 (ABI 111): the feature's definition uses the deterministic atan2 (libm is
+		// CTRL-173 (ABI 114): the feature's definition uses the deterministic atan2 (libm is
 		// not correctly rounded and Metal cannot reproduce it).
 		let atan2 = ram_core::det_math::atan2_det;
 		let roll_est = atan2(up[1], up[2]);

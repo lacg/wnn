@@ -35,11 +35,11 @@ impl TraceEpisodeScore
 	/// The hold window's first step index (ceil(0.8·steps), the scorers' tail_start).
 	pub(crate) fn tail_start(steps: usize) -> usize
 	{
-		// CTRL-173 (ABI 113): the kernel's f32 ceil(steps·0.8), the scorer's (episode_acc.rs).
+		// CTRL-173 (ABI 114): the kernel's f32 ceil(steps·0.8), the scorer's (episode_acc.rs).
 		crate::episode_acc::tail_start(steps)
 	}
 
-	/// One episode's score from its trace rows. CTRL-173 (ABI 113): reduced through THE scorer's own
+	/// One episode's score from its trace rows. CTRL-173 (ABI 114): reduced through THE scorer's own
 	/// per-episode accumulator (episode_acc.rs EpisodeAcc, f32 in the kernel's order) and its f64 mean
 	/// (row_agg.rs), so the flight stack's episode IS the scorer's, bit for bit.
 	pub(crate) fn of(rows: &[&[f64]], steps: usize, stable_deg: f64) -> Self

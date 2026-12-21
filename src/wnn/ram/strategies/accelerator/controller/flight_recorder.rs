@@ -75,7 +75,7 @@ impl FlightRecorder
 		let [hx, hy] = sim.horiz_offset();
 		let ae = (target_z - sim.altitude_rs()) as f64;
 		let d = [-(hx as f64), -(hy as f64), ae];
-		// CTRL-173 (ABI 113): the scorers' f32 track-fail sample (d in f32, ae = target − z in f32).
+		// CTRL-173 (ABI 114): the scorers' f32 track-fail sample (d in f32, ae = target − z in f32).
 		let ae32 = target_z - sim.altitude_rs();
 		self.fail.sample([-hx, -hy, ae32]);
 		match self.trk.as_mut()
@@ -87,7 +87,7 @@ impl FlightRecorder
 			}
 			None => self.trace.push(self.ep, t + 1, dt, sim, ctl, target_z, d, cmd, pre, t >= TraceEpisodeScore::tail_start(self.steps), false, err),
 		}
-		// CTRL-173 (ABI 113): the WNN scorer's pos3d is f32 (episode_acc.rs EpisodeAcc::position); the rival's
+		// CTRL-173 (ABI 114): the WNN scorer's pos3d is f32 (episode_acc.rs EpisodeAcc::position); the rival's
 		// stays f64, handed to the f32 literature sums as the rival scorer does.
 		let pos3d = if self.rival_pos3d
 		{

@@ -89,7 +89,7 @@ fn shape_gamma(t: f32, gamma: f32) -> f32
 	}
 	else
 	{
-		// CTRL-173 (ABI 113): the det pow (ram_core::det_math ↔ common.metal wnn_det_pow).
+		// CTRL-173 (ABI 114): the det pow (ram_core::det_math ↔ common.metal wnn_det_pow).
 		ram_core::det_math::pow_det(t.abs(), gamma).copysign(t)
 	}
 }
@@ -343,7 +343,7 @@ pub fn dist_gauss(seed: u32, step: u32, axis: u32, channel: u32) -> f32
 {
 	let u1 = dist_uniform(seed, step, axis, channel, 0).max(1e-7);
 	let u2 = dist_uniform(seed, step, axis, channel, 1);
-	// CTRL-173 (ABI 111): basic-op ln / cos (ram_core::det_math), bit-identical to the kernel's
+	// CTRL-173 (ABI 114): basic-op ln / cos (ram_core::det_math), bit-identical to the kernel's
 	// wnn_det_box_muller — libm's f32 ln / cos are not reproducible on Metal.
 	ram_core::det_math::box_muller_det(u1, u2)
 }
@@ -1758,7 +1758,7 @@ impl AttitudeSim
 		let dot = self.q[0] * t[0] + self.q[1] * t[1] + self.q[2] * t[2] + self.q[3] * t[3];
 		// Clamp for numerical safety; acos domain is [-1, 1].
 		let dot_abs = dot.abs().min(1.0);
-		// CTRL-173 (ABI 111): basic-op acos (det_math), the kernel's wnn_det_acos bit for bit.
+		// CTRL-173 (ABI 114): basic-op acos (det_math), the kernel's wnn_det_acos bit for bit.
 		2.0 * ram_core::det_math::acos_det(dot_abs)
 	}
 
@@ -7758,7 +7758,7 @@ impl WnnController
 			None => accel,
 		};
 		let (ax, ay, az) = (src[0], src[1], src[2]);
-		// CTRL-173 (ABI 111): basic-op atan2 (det_math), the kernel's wnn_det_atan2 bit for bit
+		// CTRL-173 (ABI 114): basic-op atan2 (det_math), the kernel's wnn_det_atan2 bit for bit
 		// (and the MCU's atan2_det) — libm's f32 atan2 is reproducible on neither.
 		let atan2 = ram_core::det_math::atan2_det;
 		let tilt = atan2((ax * ax + ay * ay).sqrt(), az); // angle-to-up, 0 at level
@@ -9216,7 +9216,7 @@ impl WnnController
 /// Python). The #[pyfunction] yaw_from_quat below just wraps this.
 pub(crate) fn yaw_from_quat_rs(q: [f32; 4]) -> f32
 {
-	// CTRL-173 (ABI 111): through atan2_det (det_math), the kernel's yaw_from_quat bit for bit.
+	// CTRL-173 (ABI 114): through atan2_det (det_math), the kernel's yaw_from_quat bit for bit.
 	crate::mahony_f32::yaw_det(q)
 }
 
@@ -9685,7 +9685,7 @@ pub(crate) fn quat_to_euler_f64(q: [f32; 4]) -> (f64, f64, f64)
 #[pyclass]
 pub struct AttitudePidRs
 {
-	// CTRL-173 (ABI 113): f32, the kernel pid_step's precision (its Params are f32; Metal has no f64).
+	// CTRL-173 (ABI 114): f32, the kernel pid_step's precision (its Params are f32; Metal has no f64).
 	// The public API stays f64 (constructor args, step_rs's widened return).
 	// Per-axis gains (roll/pitch share by symmetry; yaw weaker).
 	kp_rp: f32,
@@ -9812,7 +9812,7 @@ impl AttitudePidRs
 	/// Native f64 step used by the in-crate DAGGER loop (no PyO3 conversion).
 	pub fn step_rs(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3]) -> [f64; 4]
 	{
-		// CTRL-173 (ABI 113): STRICT f32, the kernel pid_step op for op (det euler, f32 wrap, Metal's
+		// CTRL-173 (ABI 114): STRICT f32, the kernel pid_step op for op (det euler, f32 wrap, Metal's
 		// clamp = min(max(x, lo), hi)). Was f64 + libm on the CPU, so the E5 residual baseline and the
 		// PID rival flew a different command on each device.
 		let [roll, pitch, yaw] = crate::pid_firmware::quat_to_euler_f32(q);
@@ -11375,7 +11375,7 @@ mod sn0_tests
 			"sinking below target must add thrust, got {:?}",
 			deltas
 		);
-		// CTRL-173 (ABI 111): the collective is added in f32 (the cascade student's and the
+		// CTRL-173 (ABI 114): the collective is added in f32 (the cascade student's and the
 		// Metal twin's spelling) — exactly f32(base) + f32(d) per motor, so measured against the
 		// f64 base it is uniform up to one f32 rounding of that base.
 		let d = pd.delta(0.10, -0.2) as f32;

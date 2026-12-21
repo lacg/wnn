@@ -35,7 +35,7 @@ pub(crate) const LIT_FLOATS: usize = 4;
 /// The roll/pitch-only attitude error (rad): the angle between the thrust axes (body z in world) of
 /// `q_ref` (None = level) and `q`, both (w, x, y, z). atan2(|a×b|, a·b) — exact near 0, unlike acos.
 ///
-/// CTRL-173 (ABI 113): STRICT f32 through atan2_det — the kernel's `ain_tilt` twin, op for op.
+/// CTRL-173 (ABI 114): STRICT f32 through atan2_det — the kernel's `ain_tilt` twin, op for op.
 pub(crate) fn tilt_angle(q_ref: Option<[f32; 4]>, q: [f32; 4]) -> f32
 {
 	let a = thrust_axis(q_ref.unwrap_or([1.0, 0.0, 0.0, 0.0]));

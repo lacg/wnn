@@ -63,7 +63,7 @@ pub(crate) enum HoldPolicy
 /// Rotation vector (rad, body frame) of q relative to q_ref: Log(q_ref⁻¹ ⊗ q), shortest
 /// rotation (w ≥ 0). Measurement only.
 ///
-/// CTRL-173 (ABI 113): STRICT f32 through atan2_det — the kernel's `ain_rotvec` twin, op for op
+/// CTRL-173 (ABI 114): STRICT f32 through atan2_det — the kernel's `ain_rotvec` twin, op for op
 /// (it was f64 + libm atan2 on the CPU only, so the Metal scorer could not produce axis_out).
 pub(crate) fn rotvec_rel(q_ref: [f32; 4], q: [f32; 4]) -> [f32; 3]
 {

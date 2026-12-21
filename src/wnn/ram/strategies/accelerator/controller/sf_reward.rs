@@ -46,7 +46,7 @@ pub(crate) const SF_KERNEL_SLOTS: usize = 2;
 /// rate (rad/s), `du` = ‖a_t − a_{t−1}‖₂, `first` = the episode's first decision (no smoothness term).
 pub(crate) fn sf_reward(d: f32, up_z: f32, yaw_rate: f32, du: f32, first: bool) -> f32
 {
-	// CTRL-173 (ABI 113): the det exp (ram_core::det_math ↔ common.metal wnn_det_exp).
+	// CTRL-173 (ABI 114): the det exp (ram_core::det_math ↔ common.metal wnn_det_exp).
 	let r_pos = SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d);
 	let tiltage = (1.0 - up_z).abs();
 	let r_up = SF_UP_WEIGHT * 0.5 / (1.0 + tiltage * tiltage);
@@ -91,7 +91,7 @@ pub(crate) struct SfSample
 pub(crate) struct SfEpisode
 {
 	crash_m: f32,
-	// CTRL-173 (ABI 113): f32, the kernel's sf_ret (the episode return was f64 on the CPU only).
+	// CTRL-173 (ABI 114): f32, the kernel's sf_ret (the episode return was f64 on the CPU only).
 	ret: f32,
 	paid: u32,
 	alive: bool,

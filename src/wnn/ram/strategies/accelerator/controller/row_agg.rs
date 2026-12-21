@@ -1,6 +1,6 @@
 //! CTRL-173 (ABI 112): THE host aggregation of a genome's episodes into its scorer row, shared by the
 //! CPU scorer and the Metal readback. Input = the kernel's per-episode f32 outputs (`EpisodeOut`, in
-//! episode order); every cross-episode sum is f64. With identical trajectories (ABI 111) and the f32
+//! episode order); every cross-episode sum is f64. With identical trajectories (ABI 114) and the f32
 //! episode accumulator (episode_acc.rs) both devices hand this the same `EpisodeOut`s, so the row,
 //! the per-episode rows and everything downstream (caches) are byte-identical whichever device scored.
 

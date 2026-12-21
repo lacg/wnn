@@ -129,7 +129,7 @@ fn tracking_g5_and_student_law_are_the_exact_map()
 		let hold = att.error(&sim);
 		sim.arm_reference(Some(std::sync::Arc::new(RefTable::build(&RefTraj::Hold, 10, 0.001, LEAD))));
 		let trk = att.error(&sim);
-		// CTRL-173 (ABI 113): the hold law is f32 now, like the exact map, so the two can coincide in f32 near
+		// CTRL-173 (ABI 114): the hold law is f32 now, like the exact map, so the two can coincide in f32 near
 		// hover; the law-level difference is checked on lin / ex below.
 		assert!((trk - hold).abs() < 2e-4, "G5 zero table near hover: hold {hold} vs exact {trk}");
 		let h = [-x, -y, vx, vy];

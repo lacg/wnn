@@ -452,7 +452,7 @@ pub(crate) struct CtbrInner
 	/// an attitude-only cascade flies the inner stage at its own hover.
 	transport: f64,
 }
-// CTRL-173 (ABI 111): `transport` holds an f32 value (anchor − hover in f32, the Metal
+// CTRL-173 (ABI 114): `transport` holds an f32 value (anchor − hover in f32, the Metal
 // ctbr_transport twin); the f64 field only widens it.
 
 impl CtbrInner

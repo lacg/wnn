@@ -283,7 +283,7 @@ impl RivalProbe
 		let (r, p, y) = quat_to_euler_f64(q_true);
 		self.fed_bias = [wrap_angle_f64(rf - r), wrap_angle_f64(pf - p)];
 		let _ = (yf, y);
-		// CTRL-173 (ABI 113): the axis sink's fed yaw is f32 det on every scorer (axis_split.rs).
+		// CTRL-173 (ABI 114): the axis sink's fed yaw is f32 det on every scorer (axis_split.rs).
 		self.axes.set_fed_yaw(crate::pid_firmware::wrap_pi(crate::mahony_f32::yaw_det(q_fed) - crate::mahony_f32::yaw_det(q_true)));
 	}
 

@@ -132,7 +132,7 @@ fn axes_hold_policies_on_unreached_episodes()
 	};
 	let err = ((8.0 * v1 + 2.0 * v2) / 10.0 + v1) / 2.0;
 	let (fw, ro) = (fly(HoldPolicy::FallbackWhole), fly(HoldPolicy::ReachedOnly));
-	// CTRL-173 (ABI 113): the episode sums are f32 (the kernel's), so 1e-7 not 1e-12.
+	// CTRL-173 (ABI 114): the episode sums are f32 (the kernel's), so 1e-7 not 1e-12.
 	assert!((fw.err_norm - err).abs() < 1e-7 && (ro.err_norm - err).abs() < 1e-7);
 	assert!((fw.hold_norm - (v2 + v1) / 2.0).abs() < 1e-7, "FallbackWhole steady {}", fw.hold_norm);
 	assert!((ro.hold_norm - v2).abs() < 1e-7, "ReachedOnly steady {}", ro.hold_norm);

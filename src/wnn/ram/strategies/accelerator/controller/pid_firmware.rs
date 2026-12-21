@@ -30,7 +30,7 @@
 /// firmware itself provides, at the firmware's own default cutoff (30 Hz).
 #[derive(Clone, Copy, Debug)]
 ///
-/// CTRL-173 (ABI 111): the coefficients and the delay line are f32 and `apply` is f32
+/// CTRL-173 (ABI 114): the coefficients and the delay line are f32 and `apply` is f32
 /// arithmetic, as in the firmware (`filter.c` is `float`) and the Metal twin — the
 /// f64 filter this replaced could not be reproduced on the GPU (no f64), so CPU and
 /// Metal rollouts of every cascade student drifted from the first rate update. The
@@ -114,7 +114,7 @@ pub struct SiAxis
 
 #[derive(Clone, Copy, Debug)]
 ///
-/// CTRL-173 (ABI 111): the state and the arithmetic are f32 (pid.c is `float`; the
+/// CTRL-173 (ABI 114): the state and the arithmetic are f32 (pid.c is `float`; the
 /// Metal twin is pidfw_pid). The SI gains stay f64 in `g` (the config contract) and
 /// are rounded once, exactly as the GPU is handed them.
 struct PidCh
@@ -735,7 +735,7 @@ pub(crate) fn wrap_pi(mut a: f32) -> f32
 /// twin's and `AttitudePidRs`', so the controllers cannot disagree about what attitude
 /// they were handed.
 ///
-/// CTRL-173 (ABI 111): f32 through the deterministic basic-op atan2/asin
+/// CTRL-173 (ABI 114): f32 through the deterministic basic-op atan2/asin
 /// (ram_core::det_math), bit-identical to the Metal pidfw_att_half / pidfw_step —
 /// libm is not correctly rounded, so neither side may call it. The sim's quaternion
 /// is f32, so narrowing `q` is lossless.
@@ -829,7 +829,7 @@ mod tests
 		)
 	}
 
-	/// CTRL-173 (ABI 111): the coefficients are f32 — the f64 design value rounded once,
+	/// CTRL-173 (ABI 114): the coefficients are f32 — the f64 design value rounded once,
 	/// so each sits within half an f32 ulp of the firmware/Python full-precision value.
 	fn near_f32(got: f32, want: f64) -> bool
 	{
@@ -867,7 +867,7 @@ mod tests
 
 	/// Golden trajectory from the validated Python reference. Any drift here means the
 	/// two implementations have diverged — the whole point of keeping this test.
-	/// CTRL-173 (ABI 111): the Rust cascade is f32 (the firmware's precision, and the only
+	/// CTRL-173 (ABI 114): the Rust cascade is f32 (the firmware's precision, and the only
 	/// one Metal can reproduce) and the Python reference f64, so they agree to f32 rounding
 	/// accumulated over the cascade (measured 3.3e-8), not 1e-12.
 	#[test]

@@ -1,4 +1,4 @@
-//! CTRL-173 (ABI 113): the all-in measurement sinks on the Metal scorer — `axis_out` (axis_split.rs),
+//! CTRL-173 (ABI 114): the all-in measurement sinks on the Metal scorer — `axis_out` (axis_split.rs),
 //! `fail_out` and `lit_out` (track_fail.rs). The kernel (FC_ALLIN(19)) writes each (genome, episode)'s
 //! f32 sums and counts, AIN_FLOATS per episode, after every other out_effort region; this folds them
 //! per genome through the SAME AxisAcc / TrackFailAcc host aggregation the CPU scorer runs on its own

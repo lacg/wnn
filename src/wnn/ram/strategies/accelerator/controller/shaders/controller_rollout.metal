@@ -1,7 +1,7 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// CTRL-173 (ABI 111): STRICT FP for the whole file — no FMA contraction (Rust never contracts an
+// CTRL-173 (ABI 114): STRICT FP for the whole file — no FMA contraction (Rust never contracts an
 // f32 `a * b + c`). The library compiles with fast-math OFF (metal_controller.rs
 // rollout_compile_options), so divide / sqrt are correctly rounded IEEE ops.
 #pragma METAL fp contract(off)
@@ -19,11 +19,11 @@ using namespace metal;
 // substrate. Memory cells default to QSR EMPTY=2 (→ weight 0.75) when an address
 // was never trained, matching read_cell.
 //
-// Parity note: since CTRL-173 (ABI 111) the closed-loop rollout is BIT-IDENTICAL to the
+// Parity note: since CTRL-173 (ABI 114) the closed-loop rollout is BIT-IDENTICAL to the
 // CPU scorer per step (ctrl173_strict_fp_tests.rs): strict compile (no fast-math, no FP
 // contraction), the shared wnn_det_* transcendentals, and the CPU's op order. Keep it so:
 // never call a metal:: transcendental or vector builtin on the flown path without its CPU twin.
-// (Before ABI 111 parity was only statistical, and rare episodes forked.)
+// (Before ABI 114 parity was only statistical, and rare episodes forked.)
 // =============================================================================
 
 constant uint NUM_FEATURES = 9u;	// base raw sensors (gyro+accel+target)
@@ -204,7 +204,7 @@ constant bool SF = is_function_constant_defined(FC_SF_REWARD) ? FC_SF_REWARD : f
 // away (the pre-CTRL-151 text). MEASUREMENT ONLY: nothing reads it back in the rollout.
 constant bool FC_TILT_WOBBLE [[function_constant(16)]];
 constant bool WOB = is_function_constant_defined(FC_TILT_WOBBLE) ? FC_TILT_WOBBLE : false;
-// CTRL-173 (ABI 111): the TRAJECTORY trace — TEST ONLY (the cfg(test) hook
+// CTRL-173 (ABI 114): the TRAJECTORY trace — TEST ONLY (the cfg(test) hook
 // ControllerRolloutEvaluator::test_traj_traces sets it). Per physical step t the kernel writes
 // TRAJ_FLOATS (20) floats into a per-(genome, episode) region of out_effort AFTER the effort
 // block and the tracking sinks: the post-step state [q (w,x,y,z), omega, x, y, z, vx, vy, vz]
@@ -215,7 +215,7 @@ constant bool WOB = is_function_constant_defined(FC_TILT_WOBBLE) ? FC_TILT_WOBBL
 constant bool FC_TRAJ [[function_constant(18)]];
 constant bool TRJ = is_function_constant_defined(FC_TRAJ) ? FC_TRAJ : false;
 constant uint TRAJ_FLOATS = 20u;
-// CTRL-173 (ABI 113): the ALL-IN measurement sinks — axis_out / fail_out / lit_out (axis_split.rs,
+// CTRL-173 (ABI 114): the ALL-IN measurement sinks — axis_out / fail_out / lit_out (axis_split.rs,
 // track_fail.rs). Per (genome, episode) the kernel writes AIN_FLOATS (23) floats into a region of
 // out_effort AFTER every other region: the axis sums [|v| x3, |v|, signed x3, |fed yaw|] over the
 // episode (0..8) and the hold window (8..16), their two step counts, then [lost, Σtilt, n_tilt, Σpos,
@@ -653,7 +653,7 @@ struct Params
 	// CTRL-155 A2 (ABI 101), appended in lockstep with RolloutParams, read under FC_CASCADE_OBS: 1 =>
 	// the cascade block a5 — the previous setpoint per bank / the bank range, FIRST in the block.
 	uint cas_sp_prev;
-	// CTRL-173 (ABI 113), appended in lockstep with RolloutParams, read only under FC_ALLIN(19): the
+	// CTRL-173 (ABI 114), appended in lockstep with RolloutParams, read only under FC_ALLIN(19): the
 	// track-fail distance (m, TrackFailAcc's f32 fail_m).
 	float ain_fail_m;
 };
@@ -1053,7 +1053,7 @@ inline float decoded_to_delta(float decoded, float delta_max, float n, float gam
 
 // ---- quaternion / vector helpers (mirror controller.rs) ---------------------
 
-// CTRL-173 (ABI 111): the CPU's cross3 spelled out — metal::cross is a library routine whose
+// CTRL-173 (ABI 114): the CPU's cross3 spelled out — metal::cross is a library routine whose
 // rounding (measured: the z component of ω × Iω) is not the CPU's two products and a subtract.
 inline float3 cross3(float3 a, float3 b)
 {
@@ -1243,7 +1243,7 @@ inline float pid_wrap(float a)
 		a += 2.0f * M_PI_F;
 	return a;
 }
-// CTRL-173 (ABI 113): THE det xyz Tait-Bryan euler of a (w, x, y, z) quaternion in .xyzw —
+// CTRL-173 (ABI 114): THE det xyz Tait-Bryan euler of a (w, x, y, z) quaternion in .xyzw —
 // pid_firmware.rs quat_to_euler_f32 twin; the legacy PID, the firmware cascade and the wobble read it.
 inline float3 det_euler(float4 q)
 {
@@ -1440,7 +1440,7 @@ inline void pid_step(float4 q, thread const float *gyro, constant Params &P,
 		pidfw_step(q, gyro, P, pid_i, out_pwm);
 		return;
 	}
-	// quat → euler: CTRL-173 (ABI 113) the det twin (controller.rs AttitudePidRs::step_rs, f32).
+	// quat → euler: CTRL-173 (ABI 114) the det twin (controller.rs AttitudePidRs::step_rs, f32).
 	float3 rpy_ = det_euler(q);
 	float roll = rpy_.x, pitch = rpy_.y, yaw = rpy_.z;
 
@@ -1472,7 +1472,7 @@ inline void pid_step(float4 q, thread const float *gyro, constant Params &P,
 inline void alloc_step(float4 q, thread const float *gyro, constant Params &P,
 											 device const float *tab, thread float *out_pwm)
 {
-	// CTRL-173 (ABI 113): the det euler (optimal.rs AllocBaseline::pwm twin, f32).
+	// CTRL-173 (ABI 114): the det euler (optimal.rs AllocBaseline::pwm twin, f32).
 	float3 rpy_ = det_euler(q);
 	float roll = rpy_.x, pitch = rpy_.y, yaw = rpy_.z;
 
@@ -2635,7 +2635,7 @@ kernel void controller_rollout(
 	                    : 0u;
 	// CTRL-173: this (genome, episode)'s trajectory trace (host refuses TRJ with MIS / SF / WOB).
 	uint trj_base = TRJ ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (g * P.num_episodes + e) * P.steps * TRAJ_FLOATS) : 0u;
-	// CTRL-173 (ABI 113): this (genome, episode)'s all-in record, after every other region.
+	// CTRL-173 (ABI 114): this (genome, episode)'s all-in record, after every other region.
 	uint ain_base = AIN ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
 	                       + (SF ? sf_n_all * 2u : 0u) + (WOB ? sf_n_all * wob_len * 2u : 0u)
 	                       + (TRJ ? sf_n_all * P.steps * TRAJ_FLOATS : 0u) + (g * P.num_episodes + e) * AIN_FLOATS)
@@ -3380,7 +3380,7 @@ kernel void controller_rollout(
 				}
 			}
 		}
-		// CTRL-173 (ABI 113): the axis sink's fed yaw — the student's anchored heading (after this
+		// CTRL-173 (ABI 114): the axis sink's fed yaw — the student's anchored heading (after this
 		// step's forward) minus the TRUE pre-step heading (cpu_score's yaw_true_feed); NaN unanchored.
 		if (AIN)
 			ain_fed = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u) ? pid_wrap(yaw_heading - yaw_from_quat(q)) : NAN;
@@ -3516,7 +3516,7 @@ kernel void controller_rollout(
 		// torque form: with I' = s·I, I'⁻¹(τ − ω×I'ω) = I⁻¹(τ/s − ω×Iω) — the gyroscopic term is
 		// invariant to a joint scale. (A second derivatives() on I' moved the flag-off codegen;
 		// the CPU plant flies I' literally, AttitudeSim::set_inertia_scale_core.) Off: untouched.
-		// CTRL-173 (ABI 111): the CPU's I' = s·I literally (the torque form above was the
+		// CTRL-173 (ABI 114): the CPU's I' = s·I literally (the torque form above was the
 		// algebraic, not the bitwise, twin), and the CPU's RK4 sum order ((k1 + 2k2) + (2k3 + k4)).
 		float3 I_ep = float3(P.inertia0, P.inertia1, P.inertia2);
 		if (EP_JIT)
@@ -3594,7 +3594,7 @@ kernel void controller_rollout(
 			float2 rp_ref = (P.att_ref_on != 0u)
 			                  ? tilt_ref_rp(-xpos, vxh, -ypos, vyh, P.att_ref_bxy, P.att_ref_omega, P.att_ref_zeta, P.att_ref_max_tilt)
 			                  : float2(0.0f, 0.0f);
-			// CTRL-173 (ABI 113): the det euler (cpu_score's wobble sample twin, f32).
+			// CTRL-173 (ABI 114): the det euler (cpu_score's wobble sample twin, f32).
 			float3 eu_ = det_euler(q);
 			float roll_t = eu_.x, pitch_t = eu_.y;
 			uint wi = wob_base + (t - tail_start) * 2u;

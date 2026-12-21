@@ -187,7 +187,7 @@ mod ctrl54_e2e_parity_tests; // CTRL-54: end-to-end CPU/GPU scorer parity on tra
 #[cfg(test)]
 mod ctrl173_strict_fp_tests;
 #[cfg(test)]
-mod ctrl173_allin_sink_tests; // CTRL-173 (ABI 111): CPU == Metal closed-loop trajectories bit for bit (strict FP)
+mod ctrl173_allin_sink_tests; // CTRL-173 (ABI 114): CPU == Metal closed-loop trajectories bit for bit (strict FP)
 #[cfg(test)]
 mod ctrl60_mid_window_tests; // ABI 60: the `mid` scorer row — window definition, err decomposition, diverged fallback, CPU/GPU parity
 #[cfg(test)]
@@ -317,7 +317,7 @@ mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stag
 mod traj_trace;
 mod episode_acc;
 mod row_agg;
-mod allin_sinks; // CTRL-173 (ABI 111): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
+mod allin_sinks; // CTRL-173 (ABI 114): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
 #[cfg(test)]
 mod ctrl151_wobble_tests; // CTRL-151 (ABI 98): tilt_wobble_out measurement only (CPU + Metal), CPU/GPU parity, refusals
 #[cfg(test)]
@@ -1270,6 +1270,13 @@ mod metal_controller;
 ///   the cascade's inner loop) is f32 on the CPU, as in pid.c and the only precision Metal has, and the teacher's
 ///   collective is composed in f32 (the ABI 38 label-replay identity). CPU trajectories move at the ulp level (every
 ///   lineage pin re-pinned, pending Luiz's ruling); no surface change. Pinned by ctrl173_strict_fp_tests.
+///   Part 2 (same ABI): scorer RECORDS byte-identical on both devices — the per-episode metrics accumulate in
+///   f32 in the kernel's order on the CPU too (episode_acc.rs) and ONE f64 host fold (row_agg.rs) serves both;
+///   score_controllers_metal gains axis_out / fail_out / fail_m / lit_out (FC_ALLIN(19), allin_sinks.rs, the CPU's
+///   own AxisAcc / TrackFailAcc folds) and carries every sink in ONE dispatch (sf + wobble + all-in combine);
+///   det exp / pow (sf_reward, shape_gamma), det euler in the legacy PID (AttitudePidRs f32), the allocator
+///   baseline and the wobble; the flight stack's trace scorer reduces through EpisodeAcc (the CTRL-172 home
+///   gate). Pinned by ctrl173_allin_sink_tests. Open item: the quad E5 PID residual has no CPU scorer path.
 pub const ABI_VERSION: u32 = 114;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel

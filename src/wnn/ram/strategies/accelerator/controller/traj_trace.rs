@@ -1,4 +1,4 @@
-//! CTRL-173 (ABI 111): the per-step TRAJECTORY trace both scorers can emit, so the CPU/GPU parity can
+//! CTRL-173 (ABI 114): the per-step TRAJECTORY trace both scorers can emit, so the CPU/GPU parity can
 //! compare whole episodes BIT FOR BIT (ctrl173_strict_fp_tests.rs).
 //!
 //! One row per physical step t, TRAJ_FLOATS floats: the post-step plant state [q (w, x, y, z), omega,

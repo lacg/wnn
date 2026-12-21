@@ -14,7 +14,7 @@
 // Bank decode topology (cumulative / antagonist, thermometer targets, the decode from
 // weight sums); GPU twins in shaders/common.metal. Moved from ram_controller (CTRL-171).
 pub mod bank_decode;
-pub mod det_math; // CTRL-173 (controller ABI 111): deterministic f32 transcendentals, CPU == Metal (common.metal wnn_det_*)
+pub mod det_math; // CTRL-173 (controller ABI 114): deterministic f32 transcendentals, CPU == Metal (common.metal wnn_det_*)
 pub mod cancel;
 pub mod cell_mode;
 pub mod cell_write;

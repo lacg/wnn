@@ -22,7 +22,7 @@
 //!     near-certain: the 17/11 probe measured reward +5e-4..+7e-4, err −0.0010..−0.0014°,
 //!     steady −0.0013..−0.0019° — the same fork mechanism, ~1e-3 relative.
 //!
-//! CTRL-173 (ABI 111) SUPERSEDES THE FORK MECHANISM ABOVE: the rollout library is strict
+//! CTRL-173 (ABI 114) SUPERSEDES THE FORK MECHANISM ABOVE: the rollout library is strict
 //! (fast-math off, no FP contraction), every transcendental on the flown path is a shared
 //! basic-op function (ram_core::det_math / common.metal wnn_det_*), metal::cross is spelled
 //! out, the firmware rate loop is f32 on both sides, and the RK4 sums run in the CPU order.

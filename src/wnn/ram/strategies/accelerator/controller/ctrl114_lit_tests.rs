@@ -99,7 +99,7 @@ fn check(who: &str, loose: Lit, tight: Lit, err_rad: f64, pos: f64)
 	if lost == 0.0
 	{
 		assert_eq!(ts.to_bits(), ta.to_bits(), "{who}: tilt (succ) != tilt (all) with no loss");
-		// CTRL-173 (ABI 113): exact on the WNN scorer (its row and lit share the f32 episode means); the
+		// CTRL-173 (ABI 114): exact on the WNN scorer (its row and lit share the f32 episode means); the
 		// CPU-only classical rival keeps its f64 row while lit folds f32 episode means (1e-6).
 		if who.starts_with("wnn")
 		{

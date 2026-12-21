@@ -66,24 +66,36 @@ def axes_get(ax, name):
 	return float(ax[AXIS_FIELDS.index(name)])
 
 
-def score_wnn(controller, cell, seconds, mlp=None):
+# CTRL-173 (ABI 114): the WNN scorer per device. Both carry the same sinks and, since ABI 114, produce the SAME
+# bytes (rows, episode tail, axis split, track-fail, literature record) — device_identity.py checks it.
+SCORER = {"cpu": "score_controllers_cpu", "gpu": "score_controllers_metal"}
+EVAL_MODE = {"cpu": "0", "gpu": "1"}
+
+
+def score_wnn(controller, cell, seconds, mlp=None, device="cpu", units=UNITS):
 	"""mlp (CTRL-84): an MlpPayload; `controller` is then the paired WNN id whose run supplies argv / plant /
-	episodes / spec / thresholds, and the scored controller is that head (ev.score_mlp), not the winner."""
+	episodes / spec / thresholds, and the scored controller is that head (ev.score_mlp), not the winner.
+	device (CTRL-173): "cpu" (the published caches' scorer) | "gpu" (the Metal scorer, ABI >= 114)."""
 	import wnn.control._accel as A
 	pc = load_published(controller)
 	ec, steps = long_ec(pc.ec0, cell, seconds)
 	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail
 		from wnn.control.mlp_payload import with_preview_tail
 		ec = with_preview_tail(ec, mlp)
-	real = A.score_controllers_cpu
+	name = SCORER[device]
+	real = getattr(A, name)
 	U = []
-	for unit in UNITS:
-		cap = OneCall("score_controllers_cpu", cell, "wnn")
+	for unit in units:
+		cap = OneCall(name, cell, "wnn")
+		os.environ["WNN_CONTROLLER_GPU_EVAL"] = EVAL_MODE[device]
 		try:
-			ev = unit_evaluator(pc, pc.spec, ec, unit, cell)
+			ev = unit_evaluator(pc, pc.spec, ec, unit, cell, gpu=device == "gpu")
 			m = ev.score_genomes([pc.genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
 		finally:
-			A.score_controllers_cpu = real
+			setattr(A, name, real)
+			os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
+		if not cap.calls:
+			die(f"{pc.tag} u{unit}: the evaluator never called {name} (device {device})")
 		U.append(_wnn_row(pc, ec, cell, unit, steps, cap, m, real))
 	return pc.tag, pc.a, steps, np.array(U)
 

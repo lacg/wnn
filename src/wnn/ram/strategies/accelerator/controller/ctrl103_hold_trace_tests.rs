@@ -94,7 +94,7 @@ fn check(row: &[f64], rows: &[f64], s1: &Stage1Cfg, steps: usize, what: &str) ->
 	let want = [(1, s_err / n), (2, n_stable as f64 / n), (5, s_steady / n), (13, s_pos / n), (17, crate::cpu_score::hold_mean(s_hold, hold_eps))];
 	for (col, v) in want
 	{
-		// CTRL-173 (ABI 113): the scorer accumulates each episode in f32 (the kernel's order, episode_acc.rs); this f64 replica differs at the f32-sum level.
+		// CTRL-173 (ABI 114): the scorer accumulates each episode in f32 (the kernel's order, episode_acc.rs); this f64 replica differs at the f32-sum level.
 		assert!((v - row[col]).abs() <= 1e-6 * v.abs().max(1e-12), "{what}: aggregate row[{col}] {} != trace-recomputed {v}", row[col]);
 	}
 	(n_stable, EPS - n_stable)

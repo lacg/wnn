@@ -1,4 +1,4 @@
-//! CTRL-173 (ABI 111): the Metal rollout flies the SAME trajectory as the CPU scorer, BIT FOR BIT.
+//! CTRL-173 (ABI 114): the Metal rollout flies the SAME trajectory as the CPU scorer, BIT FOR BIT.
 //!
 //! Every closed-loop episode of the CPU scorer (cpu_score::rollout_one_sf) and of the Metal scorer
 //! (score_controllers_metal) is recorded step by step (traj_trace.rs: the post-step plant state and the
@@ -9,7 +9,7 @@
 //!     dropout) and the lab mocap position sensor;
 //!   * tracking: the same plant and sensor flying the figure-8 reference;
 //!   * the CTRL-54 fixture: trained students with the Mahony estimator on and off.
-//! Before ABI 111 the kernel ran the plant fast-math (approximate divide / sqrt, FMA contraction),
+//! Before ABI 114 the kernel ran the plant fast-math (approximate divide / sqrt, FMA contraction),
 //! Metal's own transcendentals and a reassociated RK4 sum, so every episode drifted from the first
 //! noisy step (docs/ctrl173_gpu_strict_fp.md).
 

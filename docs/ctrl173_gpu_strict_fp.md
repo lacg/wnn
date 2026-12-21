@@ -1,4 +1,4 @@
-# CTRL-173: CPU and Metal closed-loop rollouts made bit-identical (controller ABI 111)
+# CTRL-173: CPU and Metal closed-loop rollouts made bit-identical (controller ABI 114)
 
 Plane: CTRL-173. Branch `ctrl173-gpu-strict-fp` off main b470b385a (controller ABI 107).
 ABI numbering: 108/109 = ctrl168-dwc (merged to main as 109), 110 = ctrl172 (reserved on that branch), **111 = this**.
@@ -46,8 +46,37 @@ full 2000-step episodes:
 
 Full suite: controller 824 passed / 0 failed / 36 ignored; `ram_core` 321 / 0; `cargo check --workspace` clean.
 
-What still differs between devices: the per-episode metric sums (CPU f64, kernel f32). These are reporting
-sums, not trajectories, so succ/fails/stable counts are identical and means differ at about 1e-7 relative.
+### Part 2: the records are byte-identical too (same ABI 114)
+
+The last gap was the per-episode metric sums (CPU f64, kernel f32). It is closed:
+
+- `episode_acc.rs` (`EpisodeAcc`) is the kernel's per-episode f32 accumulation, term for term and in its order
+  (reward terms, err / steady / mid windows, transients, effort, position). `row_agg.rs` (`RowAgg`) is ONE f64
+  host fold of the per-episode values, used by `cpu_score` AND by the Metal readback. So the 20-metric row is the
+  same bytes on either device.
+- The all-in sinks run on the GPU: `score_controllers_metal(axis_out=, fail_out=, fail_m=, lit_out=)`
+  (FC_ALLIN(19), `allin_sinks.rs`). The kernel emits f32 per-episode sums and counts; the host folds them
+  through the CPU's own `AxisAcc` / `TrackFailAcc::push_episode`. One dispatch carries every sink (sf, wobble,
+  all-in).
+- GPU-only rival and diagnostic paths, now on det arithmetic with CPU twins and parity tests: the legacy
+  attitude PID (`AttitudePidRs` f32, det euler), the allocator baseline, the wobble sample (det euler, f32 hold
+  reference), `sf_reward` (det exp, f32 return), `shape_gamma` (det pow). The CTRL-172 flight stack's trace
+  scorer reduces through `EpisodeAcc`, so its home gate stays bit-exact.
+- Tests: `ctrl173_allin_sink_tests.rs` (row + episode tail + axes + fail + lit, NaN-canonical bytes, `fail_m`
+  1 m and 1e3 m; hold s777/s779, track, the CTRL-54 students); `ctrl173_strict_fp_tests` also asserts the rows.
+- Python, through the real long scorer (`long_score.score_wnn(device=)`, `scoring/device_identity.py`): TWTMMG
+  s1, all-in 10 s, unit 99990101, CPU vs Metal cache row **BYTE-IDENTICAL** (err 0.80949824389504188°, steady
+  0.6695455609801122°, pos 0.16784183658659457 m, 100/100 succ).
+
+**Open (raised, not done):** the quad E5 PID residual (`score_controllers_metal residual_enabled` /
+`pid_gains`) has no CPU scorer path: `rollout_one_sf` composes only the allocator residual. The kernel's
+`pid_step` and `AttitudePidRs` are the same f32 det arithmetic now, but no parity test covers that path until a
+CPU residual-PID path exists. The tracking sink (`track_out`, `TrackEpisode`) is still f64 on the CPU: the
+track caches are equal at fork level, not byte for byte.
+
+Full suite after the rebase onto main (ABI 113 → 114): controller 863 passed / 0 failed / 37 ignored;
+`ram_core` 326 / 0; `cargo check --workspace` clean (pre-existing dead-code warnings only); Python controller
+tests 260 passed, 2 environment-only failures (the crazyflow probe venv; skipped on main's old live wheel).
 
 ## Speed cost
 
@@ -58,12 +87,12 @@ IDS flow running beside it. Strict is **1.18× to 1.29×** the fast-math kernel 
 
 Every CPU trajectory moves at the ulp level. The causes are the det transcendentals (noise draws included) and
 the f32 firmware PID. So all flag-off lineage pins were re-pinned, each marked `RE-PINNED 21/12/2026 CTRL-173
-(ABI 111), pending Luiz's lineage ruling`, with the old values (or the base commit) kept beside them.
+(ABI 114)` (Luiz ruled the lineage move 21/12 ~09:00), with the old values (or the base commit) kept beside them.
 
-On the base seed TWTMMG s1 (all-in, mocap, 35 TEST units × 100 episodes, production CPU scorer, ABI 111 wheel
+On the base seed TWTMMG s1 (all-in, mocap, 35 TEST units × 100 episodes, production CPU scorer, ABI 114 wheel
 unpacked to a scratch site, scratch cache):
 
-| metric | published cache (ABI 102) | ABI 111 |
+| metric | published cache (ABI 102) | ABI 114 (part 1) |
 |---|---|---|
 | succ % / fails | 100.00 / 0 of 3500 | 100.00 / 0 of 3500 |
 | err deg | 1.0336 | 1.0334 |
@@ -87,22 +116,22 @@ episodes, at fork level.
 
 ## Proposal (not applied): pick the scoring device from the IDS worker state
 
-This is only legal from ABI 111 on, because the trajectories are identical on both devices.
+This is only legal from ABI 114 on, because the trajectories are identical on both devices.
 
 - A `ScoringDevice` (`wnn.control_bench`) reads the dashboard's running flows (`GET /api/flows`, status
-  running). If none are running, it picks gpu; otherwise cpu. If controller ABI < 111, it always picks cpu.
+  running). If none are running, it picks gpu; otherwise cpu. If controller ABI < 114, it always picks cpu.
 - Decide per TEST unit, not per job. Because the result is device-independent, a job may switch mid-way when an
   IDS flow starts, and the CPU takes over at the next unit.
 - Record `device` per unit in the cache summary (audit trail).
-- Close the last gap first: have the kernel return per-episode values (it already does for `--select-tail`) and
-  sum them on the host in f64. Then the cache YAML is byte-identical on either device, not just the counts.
+- The last gap (per-episode sums) is closed in part 2 above: the all-in cache row is byte-identical on either
+  device.
 - Training (`driver.train_env`) uses the same picker instead of always taking the GPU.
 
 ## Deploy
 
-Controller wheel only (`ram_controller`, ABI 111). The `ram_core` additions (`det_math`) and the new
+Controller wheel only (`ram_controller`, ABI 114; drafted as 111, main took 112/113 first). The `ram_core` additions (`det_math`) and the new
 `common.metal` inline functions are unused by the worker, so the IDS worker wheel needs no swap. Its next
-rebuild picks them up unchanged. Stage `src/wnn/control/_accel.py` (EXPECTED_ABI 111) with the wheel. Never
+rebuild picks them up unchanged. Stage `src/wnn/control/_accel.py` (EXPECTED_ABI 114) with the wheel. Never
 install while a controller chain is armed.
 
 ## MCU follow-up

@@ -6172,7 +6172,7 @@ mod d0_hover_anchor_tests
 		let t = bank.get_mut(0);
 		assert_eq!(kind(t), "pidfw", "cascade gains supplied ⇒ id 0 is PidFw");
 		let h = t.hover();
-		// CTRL-173 (ABI 111): the firmware cascade's hover is f32 (its mixer's own clamp-and-sqrt).
+		// CTRL-173 (ABI 114): the firmware cascade's hover is f32 (its mixer's own clamp-and-sqrt).
 		assert!((h - (CF21_HOVER_N / CF21_K_THRUST as f64).sqrt()).abs() < 1e-7);
 		let p = level_command(t, &cfg);
 		let raw = teacher_label_f32(p, None);

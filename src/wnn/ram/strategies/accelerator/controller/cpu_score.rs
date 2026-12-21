@@ -56,19 +56,16 @@ pub(crate) fn mid_window_start(steps: usize) -> usize
 /// One episode's `mid` value (rad): the mean err over the mid window when the episode
 /// reached the hold window (so the mid window is complete); an episode that ended before it
 /// contributes its whole-episode mean — the fallback `steady` uses (HoldPolicy::FallbackWhole).
-pub(crate) fn mid_episode_mean(mid_sum: f64, mid_cnt: usize, tail_cnt: usize, ep_sum: f64, ep_steps: usize) -> f64
+/// CTRL-173 (ABI 114): f32, the kernel's arithmetic (episode_acc.rs EpisodeAcc::finish calls it).
+pub(crate) fn mid_episode_mean(mid_sum: f32, mid_cnt: u32, tail_cnt: u32, whole: f32) -> f32
 {
 	if tail_cnt > 0 && mid_cnt > 0
 	{
-		mid_sum / mid_cnt as f64
-	}
-	else if ep_steps > 0
-	{
-		ep_sum / ep_steps as f64
+		mid_sum / mid_cnt as f32
 	}
 	else
 	{
-		0.0
+		whole
 	}
 }
 
@@ -430,7 +427,7 @@ pub(crate) fn rollout_one_sf(
 	// CTRL-151 (ABI 98): OPT-IN hold tilt wobble (tilt_wobble.rs), one value per episode. Measurement
 	// only; None on every call that did not ask. The caller has refused a tracking dispatch.
 	mut wob: Option<&mut crate::tilt_wobble::WobbleSink>,
-	// CTRL-173 (ABI 111): OPT-IN per-step trajectory trace (traj_trace.rs). Measurement only; None on
+	// CTRL-173 (ABI 114): OPT-IN per-step trajectory trace (traj_trace.rs). Measurement only; None on
 	// every call that did not ask.
 	mut traj: Option<&mut crate::traj_trace::TrajTrace>,
 ) -> [f64; ROW_METRICS]
@@ -582,7 +579,7 @@ pub(crate) fn rollout_one_sf(
 				sim.set_mass_core(m);
 			}
 			// ABI 56 (measurement only): the true heading at the IMU sample this step reads.
-			// CTRL-173 (ABI 113): f32 det yaw (mahony_f32::yaw_det) — the kernel's fed-yaw sample twin.
+			// CTRL-173 (ABI 114): f32 det yaw (mahony_f32::yaw_det) — the kernel's fed-yaw sample twin.
 			let yaw_true_feed = axes.as_ref().map(|_| crate::mahony_f32::yaw_det(sim.quaternion()));
 			// CTRL-172: the decision (wnn_pilot::wnn_decide, the flight stack's) — the IMU, the
 			// MEASURED vertical / horizontal observations (L3: alt_err integrator-shaped when on;
@@ -725,7 +722,7 @@ pub(crate) fn rollout_one_sf(
 			{
 				if let Some(w) = wob.as_deref_mut()
 				{
-					// CTRL-173 (ABI 113): f32 det euler minus the f32 hold reference — the kernel's sample.
+					// CTRL-173 (ABI 114): f32 det euler minus the f32 hold reference — the kernel's sample.
 					let [roll, pitch, _] = crate::pid_firmware::quat_to_euler_f32(sim.quaternion());
 					let (rr, rp) = att_ref.ref_tilt_hold(&sim);
 					w.record((roll - rr as f32) as f64, (pitch - rp as f32) as f64);

@@ -1,4 +1,4 @@
-//! CTRL-173 (ABI 113): the ALL-IN record is byte-identical whichever device scored it.
+//! CTRL-173 (ABI 114): the ALL-IN record is byte-identical whichever device scored it.
 //!
 //! The all-in summary (control_bench/scoring/long_score.py `_wnn_row`) reads ONE scorer call: the
 //! 20-metric row, the per-episode err tail (episode_errs), the per-axis split (axis_out), the

@@ -499,7 +499,7 @@ struct WnnSlotMult
 
 // =============================================================================
 // Deterministic f32 transcendentals — BIT-IDENTICAL twins of ram_core det_math.rs
-// (CTRL-173, controller ABI 111; atan01 / atan2 moved here from controller_rollout.metal,
+// (CTRL-173, controller ABI 114; atan01 / atan2 moved here from controller_rollout.metal,
 // where they were ABI 61's). IEEE basic ops only, in the CPU's order; every function carries
 // its own strict scope (math_mode(safe), contract(off), precise:: divide / sqrt) so it is the
 // same function in a fast-math library too. Metal's own sin / cos / log / atan2 / asin / acos
@@ -581,7 +581,7 @@ inline float wnn_det_ln(float x)
 	return kf * 0.69313812f - ((hfsq - (s * (hfsq + r) + kf * 9.0580006e-6f)) - f);
 }
 
-// CTRL-173 (ABI 113): e^x, det_math.rs exp_det twin (fdlibm expf; + − × ÷ and bit moves; a result that
+// CTRL-173 (ABI 114): e^x, det_math.rs exp_det twin (fdlibm expf; + − × ÷ and bit moves; a result that
 // would be subnormal is flushed to 0 on BOTH sides).
 inline float wnn_det_exp(float x)
 {
@@ -605,7 +605,7 @@ inline float wnn_det_exp(float x)
 	return y * as_type<float>((uint)(h + 127) << 23) * as_type<float>((uint)(k - h + 127) << 23);
 }
 
-// CTRL-173 (ABI 113): a^g for a ≥ 0, g > 0 — det_math.rs pow_det twin.
+// CTRL-173 (ABI 114): a^g for a ≥ 0, g > 0 — det_math.rs pow_det twin.
 inline float wnn_det_pow(float a, float g)
 {
 #pragma METAL fp math_mode(safe)

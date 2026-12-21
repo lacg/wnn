@@ -65,11 +65,12 @@ def pool_episodes(a, cell):
 	return C.FLOOR_POOL if C.floor_of(cell) is not None else int(a.test_episodes)
 
 
-def unit_evaluator(pc: PublishedController, spec, ec, unit, cell):
-	"""The production evaluator of ONE TEST unit (CPU, one train worker), drawing the cell's pool."""
+def unit_evaluator(pc: PublishedController, spec, ec, unit, cell, gpu=False):
+	"""The production evaluator of ONE TEST unit (one train worker), drawing the cell's pool. gpu (CTRL-173): score on
+	Metal (also needs WNN_CONTROLLER_GPU_EVAL != 0); the default is the CPU scorer the published caches used."""
 	from wnn.control.phased_ga import _rg_config
 	from wnn.control.evaluator import ControllerEvaluator
 	a = pc.a
 	return ControllerEvaluator(spec, num_eval_episodes=pool_episodes(a, cell), seed=unit, episode_config=ec,
 	                           thresholds=pc.thr, rg_config=_rg_config(a, ec, unit), max_train_workers=1,
-	                           num_eval_folds=a.num_eval_folds, max_eval_workers_gpu=False)
+	                           num_eval_folds=a.num_eval_folds, max_eval_workers_gpu=gpu)

@@ -309,7 +309,7 @@ fn dagger_teacher_plans_from_the_flown_inner_loop()
 			}
 		}
 		assert!(size > 1e-3, "lag {lag}: the inner integrators never moved");
-		// CTRL-173 (ABI 111): the integrators are f32 (firmware precision), so the bound holds up
+		// CTRL-173 (ABI 114): the integrators are f32 (firmware precision), so the bound holds up
 		// to the f32 rounding of one integrator step (measured 5e-9); a loop that is NOT the
 		// flown one misses by the whole episode's integral, decades above this.
 		assert!(worst < 1e-7, "lag {lag} ar {ar}: the teacher planned from a loop that is not the flown one (excess {worst:.3e})");

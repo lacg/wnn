@@ -256,7 +256,7 @@ impl EpisodeAcc
 				per_step(self.sum_dy),
 				if self.tail_cnt > 0 { self.tail_pos / tc } else { crate::cpu_score::HOLD_NOT_REACHED },
 				if self.tail_cnt > 0 { self.tail_dz / tc } else { crate::cpu_score::HOLD_NOT_REACHED },
-				if self.tail_cnt > 0 && self.mid_cnt > 0 { self.mid_sum_err / self.mid_cnt as f32 } else { whole },
+				crate::cpu_score::mid_episode_mean(self.mid_sum_err, self.mid_cnt, self.tail_cnt, whole),
 			],
 		}
 	}

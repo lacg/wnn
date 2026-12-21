@@ -374,6 +374,8 @@ import os
 # ABI 114 (21/12/2026, CTRL-173; drafted as 111 on its branch): CPU and Metal rollouts BIT-IDENTICAL —
 # strict-FP rollout library, shared deterministic transcendentals (ram_core::det_math / common.metal wnn_det_*),
 # f32 firmware PID on the CPU. No surface change; every CPU trajectory moves at the ulp level (lineage move).
+#   + score_controllers_metal(axis_out=, fail_out=, fail_m=, lit_out=) — the all-in sinks on the GPU; every
+#   scorer record (rows, episode tail, axes, fail, lit) byte-identical on CPU and Metal.
 EXPECTED_ABI = 114
 
 BUILD_HINT = (

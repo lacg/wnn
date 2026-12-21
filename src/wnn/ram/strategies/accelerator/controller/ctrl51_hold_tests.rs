@@ -218,7 +218,7 @@ fn wnn_hold_rows_equal_direct_recomputation()
 		s_hold_dz += tail[1] / n_tail as f64;
 	}
 	let n = EPS as f64;
-	// CTRL-173 (ABI 113): the WNN scorer accumulates each episode in f32 (the kernel order); the replica is f64.
+	// CTRL-173 (ABI 114): the WNN scorer accumulates each episode in f32 (the kernel order); the replica is f64.
 	rel_close(rows[13], s_pos / n, 1e-6, "the replica is not the scorer's rollout (pos)");
 	rel_close(rows[14], s_alt / n, 1e-6, "the replica is not the scorer's rollout (alt)");
 	rel_close(rows[17], s_hold / n, 1e-6, "row 17: hold position error");

@@ -106,7 +106,7 @@ fn ps_gauss(seed: u32, t: u32) -> f32
 {
 	let u1 = ps_uniform(seed, t, 0).max(1e-7);
 	let u2 = ps_uniform(seed, t, 1);
-	ram_core::det_math::box_muller_det(u1, u2) // CTRL-173 (ABI 111): the kernel's wnn_det_box_muller bit for bit
+	ram_core::det_math::box_muller_det(u1, u2) // CTRL-173 (ABI 114): the kernel's wnn_det_box_muller bit for bit
 }
 
 /// The per-stream seed of stream `k` (0..6 noise axes, 6..8 drop groups, 8..10 velocity

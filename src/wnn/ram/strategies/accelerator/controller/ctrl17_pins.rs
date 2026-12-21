@@ -193,15 +193,15 @@ fn ctrl17_pin_fingerprints()
 	let s2 = rollout_fingerprint(&pin_translation_cfg(0.5), true, true);
 	eprintln!("[ctrl17-pin] attitude_only_trainer={att:#018x} rollout_stage1={s1:#018x} rollout_stage2={s2:#018x}");
 	// Computed on the pre-fix tree b7b0f422 (see the module note).
-	// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xcea4_5b5b_83ba_f1fc
 	assert_eq!(att, 0xdc2b_b1c9_9abd_427a, "attitude-only trainer moved");
-	// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x71d1_101d_f481_3abb
 	assert_eq!(s1, 0x9669_3a4d_ab6f_788b, "stage-1 training rollout moved");
-	// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xd9bb_cf0f_4855_543f
 	assert_eq!(s2, 0xff22_ff07_f79e_94ea, "stage-2 training rollout moved");

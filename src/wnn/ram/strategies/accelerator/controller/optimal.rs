@@ -1223,7 +1223,7 @@ impl AllocBaseline
 	/// T = M·(τ; 0,0,F_hover) → pwm = √(max(T,0)/k) clamped [0,1].
 	pub fn pwm(&self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3], out: &mut [f32])
 	{
-		// CTRL-173 (ABI 113): f32 det euler + f32 wrap — the kernel alloc_step op for op (was f64 libm
+		// CTRL-173 (ABI 114): f32 det euler + f32 wrap — the kernel alloc_step op for op (was f64 libm
 		// euler on the CPU only). Metal's clamp = min(max(x, lo), hi).
 		let [roll, pitch, yaw] = crate::pid_firmware::quat_to_euler_f32(q);
 		let wrap = crate::pid_firmware::wrap_pi;
@@ -2395,7 +2395,7 @@ impl Teacher
 	) -> [f64; 4]
 	{
 		let base = self.step_rs(q, gyro, target_rpy);
-		// CTRL-173 (ABI 111): composed in f32 — the cascade student's (and its Metal twin's)
+		// CTRL-173 (ABI 114): composed in f32 — the cascade student's (and its Metal twin's)
 		// spelling, f32(base) + f32(d). Rounding the f64 sum once instead double-rounds
 		// differently and broke the ABI 38 label-replay identity by 1 ulp.
 		let d = pd.delta(alt_err, vz) as f32;
