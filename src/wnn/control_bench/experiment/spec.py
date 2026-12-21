@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 LINEAGE_MODES = ("tree", "determinism")
+KINDS = ("phased_ga", "teacher_free")   # CTRL-170: teacher_free = each run is ONE control_bench module command
 ORDERS = ("seed-major", "arm-major")
 STAGE_KINDS = ("track", "allin", "allin_pos", "probe", "sat", "sat_pair", "satobs", "hold_trace")
 
@@ -24,6 +25,7 @@ class ArmSpec:
 	allow_ec: tuple = ()          # EpisodeConfig fields the arm's flags may change vs the parent
 	allow_ctbr: tuple = ()        # resolved ctbr-dict keys the arm's flags may change (CTRL-155: absolute_banks)
 	pair: str = ""                # registry arm of the probe / SAT partner (default: the parent arm)
+	command: tuple = ()           # kind teacher_free: (module, args..) with {seed}; the run IS this command
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ class ExperimentSpec:
 	require: tuple = ()           # substrings every arm argv must carry (the old common_checks)
 	forbid: tuple = ()            # flags no arm argv may carry
 	path: str = ""
+	kind: str = "phased_ga"       # KINDS: phased_ga = flown parent argv + flag delta; teacher_free = arm commands
 	parent_seed: int = 0          # [parent] seed: build EVERY seed from the parent's flown s<seed> (new seeds of a flown
 	                              # recipe: only --seed and the tag move); 0 = the parent's same seed (the default)
 
@@ -97,7 +100,8 @@ def _flag_ops(rows) -> tuple:
 def _arm(d: dict) -> ArmSpec:
 	return ArmSpec(id=d["id"], registry_arm=d["registry_arm"], what=d.get("what", ""), replace=_flag_ops(d.get("replace", [])),
 	               add=_flag_ops(d.get("add", [])), remove=tuple(d.get("remove", [])), allow_ec=tuple(d.get("allow_ec", [])),
-	               allow_ctbr=tuple(d.get("allow_ctbr", [])), pair=d.get("pair", ""))
+	               allow_ctbr=tuple(d.get("allow_ctbr", [])), pair=d.get("pair", ""),
+	               command=tuple(str(x) for x in d.get("command", [])))
 
 
 def _queue(e: dict, arms: tuple) -> tuple:
@@ -131,6 +135,11 @@ def load(path: str) -> ExperimentSpec:
 	d = tomllib.loads(Path(path).read_text())
 	e, lin, sc = d["experiment"], d.get("lineage", {}), d.get("scoring", {})
 	arms = tuple(_arm(a) for a in d.get("arm", []))
+	kind = e.get("kind", "phased_ga")
+	if kind not in KINDS:
+		raise SystemExit(f"experiment.kind {kind!r} not in {KINDS}")
+	if arms and (kind == "teacher_free") != all(a.command for a in arms):
+		raise SystemExit(f"experiment.kind {kind!r}: every arm needs a `command` exactly when the kind is teacher_free")
 	if lin and lin.get("mode") not in LINEAGE_MODES:
 		raise SystemExit(f"lineage.mode {lin.get('mode')!r} not in {LINEAGE_MODES}")
 	return ExperimentSpec(
@@ -145,5 +154,5 @@ def load(path: str) -> ExperimentSpec:
 		need_gb=float(e.get("need_gb", 10.0)), nice=int(e.get("nice", 5)), est_hours=float(e.get("est_hours", 1.0)),
 		end_note=e.get("end_note", "in-run TEST"),
 		require=tuple(d.get("invariants", {}).get("require", [])), forbid=tuple(d.get("invariants", {}).get("forbid", [])),
-		path=str(Path(path).resolve()))   # absolute: spawn_scoring runs its child with cwd=/tmp
+		kind=kind, path=str(Path(path).resolve()))   # absolute: spawn_scoring runs its child with cwd=/tmp
 

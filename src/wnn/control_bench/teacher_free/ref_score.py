@@ -5,9 +5,11 @@
             [--replicates 5] [--val-units U] [--val-episodes V] [--out-dir DIR]     (U / V shrink a SMOKE)
 
   r2lq  CTRL-147 R2L-Q (arm r2q, the 100k-iteration artifact logs/controller/ctrl147/data/ctrl147r2lq_s<N>_m100000.npz):
-        the CTRL-147 teacher-free run re-built with its episodes on the HOLD cell (run_setup.setup(.., hold=True)) — the
-        ladder is self-flown on the base TRAIN mix and the connections are drawn from the train seed exactly as CTRL-147
-        and CTRL-170 build them, so trained_genome's identity check (connections + ladder) must pass, else it refuses.
+        the CTRL-147 teacher-free run re-built with its episodes on the HOLD cell (run_setup.setup(.., hold=True)) and
+        flown with the artifact's OWN stored ladder (what it was trained on). The connections are drawn from the train
+        seed exactly as CTRL-147 built them (trained_genome refuses otherwise). Since ABI 106 (CTRL-171's shared quantile
+        cut rule) a re-fitted self ladder spreads degenerate tied cuts by ~1e-10 (s1: 27 of 370 cuts, max 9e-10), so the
+        stored ladder is used and the count of cuts that differ from the re-fit is logged, never silently ignored.
   base  the DAgger base sN (run_setup.BASE_ARM, the published winner): its own spec, genome and published ladder
         (scoring_cell.base_hold_cell), the episodes on the HOLD cell.
 
@@ -59,8 +61,22 @@ def cell_of(o):
 	from wnn.control_bench.teacher_free.val_gate import trained_genome
 	path = o.artifact or r2lq_artifact(o.seed)
 	run = S.setup(R2LQ_ARM, o.seed, log=log, hold=True)
+	use_stored_ladder(run, path)
 	genome, meta = trained_genome(run, path)
 	return run, genome, f"R2L-Q {meta.get('cid', path)}"
+
+
+def use_stored_ladder(run, artifact: str) -> int:
+	"""Fly the artifact's own trained ladder; returns (and logs) how many cuts differ from the run's re-fit."""
+	import numpy as np
+	stored = [float(t) for t in np.load(artifact, allow_pickle=False)["thresholds"]]
+	if len(stored) != len(run.thresholds):
+		raise SystemExit(f"CTRL-170 ref: {artifact} has {len(stored)} cuts, the re-built run {len(run.thresholds)}")
+	refit = [float(np.float32(t)) for t in run.thresholds]
+	moved = [abs(x - y) for x, y in zip(stored, refit) if x != y]
+	log(f"stored ladder: {len(moved)} of {len(stored)} cuts differ from the re-fit (max |diff| {max(moved, default=0.0):.3g})")
+	run.thresholds = stored
+	return len(moved)
 
 
 def score(o) -> dict:

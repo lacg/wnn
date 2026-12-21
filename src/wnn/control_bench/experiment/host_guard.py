@@ -1,7 +1,8 @@
 """Host facts and guards the driver checks before and around every run (WNN-7: once, not per story).
 
   avail_gb()            available memory (the controller yields to the IDS worker)
-  phased_ga_alive()     another controller run is flying (one controller run at a time)
+  phased_ga_alive()     another phased_ga run is flying
+  controller_run_alive() a phased_ga OR a teacher-free run is flying (one controller run at a time; CTRL-170)
   abi_now(env)          (ram_controller.ABI_VERSION, facade EXPECTED_ABI) as the child env imports them
   so_sha(env)           sha256[:16] of the ram_controller .so the child env imports
   control_tree(repo)    HEAD:src/wnn/control and whether the working tree differs from it
@@ -27,6 +28,16 @@ def avail_gb() -> float:
 
 def phased_ga_alive() -> bool:
 	return subprocess.run(["pgrep", "-f", "MacOS/Python -u -m wnn.control.phased_g[a]"], capture_output=True).returncode == 0
+
+
+def teacher_free_alive() -> bool:
+	"""A CTRL-147 / CTRL-170 teacher-free run (any control_bench.teacher_free module run with -u, as the driver runs it)."""
+	return subprocess.run(["pgrep", "-f", "MacOS/Python -u -m wnn.control_bench.teacher_fre[e]"], capture_output=True).returncode == 0
+
+
+def controller_run_alive() -> bool:
+	"""One controller run at a time: a phased_ga run or a teacher-free run is flying."""
+	return phased_ga_alive() or teacher_free_alive()
 
 
 def _child(python: str, code: str, env: dict) -> str:

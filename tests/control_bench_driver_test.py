@@ -5,7 +5,9 @@
   2. the tracked specs load (ctrl109: queue, arms, lineage; ctrl108: score-only entries);
   3. the scoring plan: the C109Q stage list -> the 16 commands per run, envs as the old driver passed them;
   4. the END-line helpers (row, rss_of, wall_of) on a synthetic .out;
-  5. the lineage verdict: missing / failed / moved / passing.
+  5. the lineage verdict: missing / failed / moved / passing;
+  6. CTRL-170 kind teacher_free: the ctrl170 spec loads, each run is its arm command ({seed} substituted), the .out /
+     .done live in the story dir, the verdict line is the command's PASS / FAIL / REFERENCE line, kind refusals.
 Run: python tests/control_bench_driver_test.py   (or pytest)
 """
 import sys
@@ -176,6 +178,43 @@ def test_lineage_verdict():
 			assert "uncommitted" in LG.verdict(P, s, "sha1")
 		finally:
 			LG.H.control_tree = orig
+
+
+
+def test_ctrl170_teacher_free_spec():
+	from wnn.control_bench.experiment.teacher_free_driver import TeacherFreeDriver, verdict_line
+	sp = load(str(ROOT / "experiments/controller/ctrl170.toml"))
+	assert sp.kind == "teacher_free" and sp.abi == 107 and sp.lineage.mode == "tree"
+	assert [a for a, _ in sp.queue] == ["ref_r2lq", "ref_base", "r3q", "r3b", "rpiq", "rpib"] and {s for _, s in sp.queue} == {1}
+	with tempfile.TemporaryDirectory() as d:
+		P = BenchPaths(logs=Path(d), repo=ROOT, python="python")
+		drv = TeacherFreeDriver(sp, paths=P, dry=True)
+		assert drv.build("r3q", 1) == ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "1", "--threads", "2"]
+		assert drv.tag("rpib", 1) == "ctrl170rpib_s1" and drv.done_marker("x").parent == drv.out_dir == Path(d) / "ctrl170"
+		assert drv.resolve_problem("r3q", 1, []) == "" and drv.spawn_scoring("r3q", 1) is None
+		out = Path(d) / "x.out"
+		out.write_text("[ctrl147-gate] trained ...\nPASS  ctrl170r3q_s1  HOLD gate  (a) ...\n[ctrl147-gate] -> y.yaml\n")
+		assert verdict_line(out).startswith("PASS  ctrl170r3q_s1")
+		bad = sp.arm("r3q").command + ("--val-units", "2")
+		try:
+			drv.check_invariants("r3q", 1, list(bad))
+			raise AssertionError("a SMOKE flag passed the ctrl170 invariants")
+		except SystemExit:
+			pass
+
+
+def test_spec_kind_refusals():
+	with tempfile.TemporaryDirectory() as d:
+		for body in ('kind = "teacher_free"\n[[arm]]\nid = "a"\nregistry_arm = "x"\n',
+		             'kind = "nope"\n', '[[arm]]\nid = "a"\nregistry_arm = "x"\ncommand = ["m"]\n'):
+			head, _, arms = body.partition("[[arm]]")
+			p = Path(d) / "s.toml"
+			p.write_text(f'[experiment]\nstory = "CTRL-0"\nlog_tag = "T"\nabi = 1\n{head}' + (f"[[arm]]{arms}" if arms else ""))
+			try:
+				load(str(p))
+				raise AssertionError(f"accepted {body!r}")
+			except SystemExit:
+				pass
 
 
 if __name__ == "__main__":
