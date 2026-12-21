@@ -1,74 +1,276 @@
 # CTRL-172 pre-registration: cross-simulator transfer (Crazyflow cf21B_500)
 
-**STATUS: DRAFT for review by the `experiment-design` specialist. Not frozen. No scoring run may start before it is
-signed.** Design and decisions: `docs/ctrl172_cross_sim_check.md` (D1-D7 approved by Luiz 20/12/2026; §8 =
+**STATUS: DRAFT v2, ready for Luiz's freeze.** This version folds in all 12 must-fix items of the experiment-design
+review (`docs/ctrl172_prereg_review.md`, M1-M12). It is not frozen. Luiz freezes it. No pilot or scoring unit may fly
+before the freeze. Design and decisions: `docs/ctrl172_cross_sim_check.md` (D1-D7 approved by Luiz 20/12/2026; §8 =
 implementation status). Spec: `experiments/controller/ctrl172_crossflow.yaml`. Runner:
-`python -m wnn.control_bench.crossflow.score`.
+`python -m wnn.control_bench.crossflow.score`; gates `crossflow.gh1` and `score --determinism`.
 
-## 1. Question
+Items Luiz rules on at the freeze are marked **[LUIZ]**: δ (§5.1), and the pilot-before-n=30 order (§3.2).
 
-Does the WNN controller's standing survive a change of simulator, i.e. a plant implemented and identified by another
-lab, flown without retraining? The classical rivals have no training, so their home→foreign change measures pure plant
-mismatch. That change is the yardstick for the WNN's change.
+## 1. Question and scope
 
-Claim scope: cross-implementation and cross-parameter transfer on the same vehicle class, in simulation. It is not
-sim-to-real evidence (cross-sim doc §6 risk 5).
+Does the WNN controller keep its standing when it is flown, without retraining, on a plant implemented and
+identified by another lab? The classical rivals were never trained, so their home→foreign change measures pure plant
+mismatch. THE comparator's change is the yardstick for the WNN's change.
 
-## 2. Frozen inputs (to be filled at sign-off)
+What the claim covers, and what it does not:
+- It covers **cross-implementation and cross-parameter transfer on the same vehicle class, in simulation**: an
+  independent implementation and identification of the same vehicle. It is not sim-to-real evidence (cross-sim doc
+  §6 risk 5).
+- It **does not cover the sensing model**. Our sensor, noise and latency model is present in both X1 and H1. CTRL-172
+  therefore says nothing about artefacts of our sensing model. The report-only X0 / H0 pair (§3.1) is a sensing-OOD
+  observation, not evidence on this point.
+- The MPCOF row (B88) is **TUNED on our simulator** (CTRL-88 weights, observer gain, model lag). That is legitimate
+  for the yardstick, but a model-based rival with our nominal model inside is, by construction, the most
+  plant-sensitive row. The paper says so.
+- Both MLP rows (`mlptrc5`, `mlptrsfr`) are paired with `l2bnmp_mocap_tr`, the TR base, and fly that run's argv, not
+  TWTMMG's. This matches the standard table. The paper says so.
+
+## 2. Frozen inputs (filled at the freeze)
 
 | item | value |
 |---|---|
-| Crazyflow | commit `9e85b645e20def1cce7c7da840e8bd6d2fe4b487` (crazyflow 0.4.0), `cf21B_500`, `Dynamics.first_principles`, `Control.rotor_vel`, default integrator, `freq` = 1000 Hz, CPU |
-| our code | branch `ctrl172-crossflow` at the sign-off commit, controller ABI 109 (after the DWC rebase: the rebased commit) |
-| bridge rules | D3: our rate loop decides pass/fail; D4: nominal-mass collective anchor (already the base run's and the rivals' TEST setting); D5: `rpm = pwm'·rpm_max` after the '+'→X remix, their thrust curve untouched; D6: all-in applied relative to THEIR nominal parameters (mass, J / torque scale, per-motor curves × wear, rotor dynamics × T_nom/T_ep, pwm floor); our sensors and latency in both simulators (disclosed) |
-| home gate | must pass on the sign-off commit: cargo `ctrl172_flight_stack_tests` + `tests/test_ctrl172_flight_stack.py` (bit-exact) + `tests/test_ctrl172_crazyflow_signs.py` |
+| Crazyflow | commit `9e85b645e20def1cce7c7da840e8bd6d2fe4b487` (crazyflow 0.4.0), `cf21B_500`, `Dynamics.first_principles`, `Control.rotor_vel`, default integrator, `freq` = 1000 Hz, jax on CPU |
+| our code | branch `ctrl172-crossflow` at the freeze commit, controller ABI 109 (after the DWC rebase: the rebased commit, frozen again) |
+| bridge rules, frozen (M11) | **D3**: our rate loop decides pass/fail. **D4**: nominal-mass collective anchor (already the base run's and the rivals' TEST setting). **D5**: `rpm = pwm'·rpm_max` after the '+'→X remix (`PlusToXRemix`); their thrust curve untouched; their pwm floor = our `pwm_min`. **D6**: the all-in perturbations are applied relative to THEIR nominal parameters: mass × m_ep/m_nom, J × inertia / torque scale, per-motor `rpm2thrust` / `rpm2torque` × wear, rotor dynamics × T_nom/T_ep (lag up and down), disturbance torque rotated to world. Our sensors and latency in both simulators. None of D3-D6 may change after any X1 record exists. |
+| scoring position sensor | `ALLIN_POS_SENSOR=mocap` (the standard all-in read, cache suffix `+pos-mocap-087307d6`); the clean cells X0 / H0 drop it |
+| T/W census | `experiments/controller/ctrl172_tw_census.yaml` (§6.2), computed before any controller flew |
+| δ | 1.0 pp on every task (§5.1) **[LUIZ]** |
+| home gate | must pass on the freeze commit: cargo `ctrl172_flight_stack_tests`; `tests/test_ctrl172_flight_stack.py` (bit-exact, mocap); `tests/test_ctrl172_crazyflow_signs.py` |
 
-## 3. Cells, controllers, tasks, episodes
+## 3. Cells, controllers, tasks, episodes, seeds
 
-- **Cells.** X1 = `all` on Crazyflow; H1 = `all` on our plant, through the same stack, so H1 equals the standard
-  all-in read bit for bit; X0s = `nom` on Crazyflow, 10 units. Report-only: X0 (truth sensors) if Luiz adds the cell,
-  H2 (`cf21B_crazyflow` preset at home), arm B (their Mellinger body-rate loop), their Mellinger outside anchor.
-- **Controllers.** WNN TWTMMG s1-s5; THE comparator MPCOF eq-info TUNED + alt-I pi (`mpcofB88`); MPCOF row A; PID;
-  LQI; the MLP head; SF-PPO. **Open for experiment-design:** the paper plan (CTRL-167) moves to n = 30 fresh seeds.
-  Decide whether CTRL-172 flies n = 5 (the adopted base's seeds) now and n = 30 when that set exists, or waits.
-- **Tasks.** hold 10 s; figure-8 T = 15 / 5.5 / 3.5 s, 1 s ramp + 4 laps (the standard track read).
-- **Episodes.** The 35 TEST units × 100 episodes for X1 / H1 (identical episodes and draws in both: paired); X0s
-  10 units × 100.
+### 3.1 Cells
+
+| cell | stress cell | plant | units × eps | role |
+|---|---|---|---|---|
+| **H1** | `all` | ours, through the stack | 35 × 100 | PRIMARY home read (== the standard all-in read, gates G-H1a/b) |
+| **X1** | `all` | Crazyflow | 35 × 100 | PRIMARY foreign read; identical episodes and draws as H1 (paired) |
+| H0s | `nom` | ours | 10 × 100 | report-only: X0s's home twin |
+| X0s | `nom` | Crazyflow | 10 × 100 | report-only: their nominal plant, our nominal sensing + latency |
+| H0 | `nom`, clean | ours | 10 × 100 | report-only: X0's home twin |
+| X0 | `nom`, clean | Crazyflow | 10 × 100 | report-only: their simulator as shipped |
+
+- **Clean** (`stack_call.clean_ec`) = no W2 disturbance at all (no sensor noise, bias walk, dropout, observation
+  delay, gust, torque bias or wear), truth position, zero control latency. It is applied to `nom`.
+- Truth sensing is outside the WNN's training distribution (trained with noise and latency). An X0 / H0 result in
+  either direction is a sensing-OOD observation, not evidence about the plant.
+- **X0s reconciled (M9).** It is 10 TEST units × 100 episodes = 1000 episodes. The design text's "a single nominal
+  unit, 1000 episodes" (cross-sim doc §5.4) is superseded: 10 units spread the 1000 episodes over 10 airframe draws,
+  and the first 10 units are the same in H0s, X0s, H0 and X0.
+- Further report-only reads, if added later: H2 (`cf21B_crazyflow` preset at home), arm B (their Mellinger body-rate
+  loop), their Mellinger as an outside anchor.
+- **Report-only cells (H0s, X0s, H0, X0, H2, arm B, Mellinger) never enter P1-P3, and can never be promoted to
+  primary after any data are seen.**
+
+### 3.2 Controllers and seeds
+
+- Controllers:
+  - WNN TWTMMG (`l2bnmp_mocap_trpl2h5otb10twtmmg`);
+  - THE comparator, MPCOF eq-info TUNED + alt-I pi (`mpcofB88`);
+  - MPCOF row A, PID, LQI;
+  - the standard MLP head `mlptrc5` (2 × 555) and SF-PPO `mlptrsfr` (final checkpoint), s1-s5.
+  - `mlptrsfa` (SF DAgger) is not flown: its payloads are not on disk, and SF-PPO is the stronger SimpleFlight
+    rival.
+- **Pilot, EXPLORATORY: s1-s5.** TWTMMG s1-s5 are the selection seeds: TWTMMG was adopted on their home numbers, so
+  H1 carries a winner's curse. Every pilot table is labelled EXPLORATORY, and its P1 verdict is PROVISIONAL.
+- **Confirmatory: the n = 30 fresh seed set** of the paper plan (CTRL-167; fresh base from s1 with its own tag
+  token). Its P1 verdict is THE verdict. An n = 10 intermediate read may be reported as provisional under the same
+  rules.
+- **Anti-contamination rules (verbatim from the review, binding):**
+  1. **Freeze first.** Freeze the prereg (criteria, margins, bridge commit, spec) before the pilot. The pilot is
+     scored under the frozen rules and labelled EXPLORATORY in every table.
+  2. **No changes on pilot evidence.** No bridge, criterion, margin, cell or task change may be justified by pilot
+     X1 numbers. A change after the pilot means a new prereg version, and the pilot is then reported as run under
+     v1.
+  3. **No pooling.** Pilot seeds are never pooled into the n = 30 read.
+  4. **No selection.** Crazyflow is a TEST environment only. No CTRL-172 number (pilot or final) may inform which
+     arms enter the paper, any HP, any adoption ruling or any stage-select. The paper's arm set is chosen before
+     the confirmatory CTRL-172 read, and that order is recorded.
+  5. **Seed-major interleave.** Round s = every trained arm at seed s; the untrained rivals fly in round 1. The
+     spec lists the controllers in that order.
+- **[LUIZ]** The review recommends flying the pilot now (after the freeze) and the n = 30 set when it exists.
+
+### 3.3 Tasks and episodes
+
+- Hold 10 s; figure-8 at T = 15 / 5.5 / 3.5 s, 1 s ramp + 4 laps (the standard track read; trk bars 5.25 / 8.63 /
+  17.14°).
+- The 35 TEST units × 100 episodes, identical episodes and draws in every cell of a pair.
 
 ## 4. Metrics (all Rust reductions; Python only aggregates)
 
-The standard columns: hold succ % and err / steady / pos; per-T trk succ % at the frozen bars 5.25 / 8.63 /
-17.14°, RMSE xy. They are built from the run records (`episode_scores`, `track_sinks`, `fail_flat`, `lit_flat`) by
-the existing summarisers (`wnn.control.tracking.summarize_sink`, `scoring/lit.py`). The table builder must
-reproduce the standard all-in numbers from the H1 records before any X1 number is read (gate G-H1).
+- **The four primary columns (succ %, absolute pp):**
+  - hold LIT succ % = 100·(1 − Σ track_fail / episodes);
+  - figure-8 succ % at T = 15, 5.5, 3.5 (`success_pct`).
+- **Secondary columns** (read on the whole vector, never in a verdict): err, steady, pos, RMSE xy, the relative
+  change X1/H1 beside each absolute change, and the **steady altitude error per controller** (`alt_steady`: the
+  signed tail-window z − z_target, m). The last one reports the D4 nominal-anchor hover deficit, about 10.8 % short on
+  their plant. Controllers with an altitude integral (B88 with alt-I pi; the WNN's TRPL2 teacher law) absorb it.
+  PID and LQI do not, so P2 against them is read beside this column.
+- **Sources.** Every number comes from the run records: `episode_scores` (trace_score.rs), `track_sinks`,
+  `fail_flat`, `lit_flat`, `foreign_tw`, `crash`, `alt_steady`, `terminal`. The existing summarisers build them
+  (`wnn.control.tracking.summarize_sink`, `scoring/lit.py`).
+- **H1 == the standard table** by construction (G-H1a + G-H1b, §7). The table builder must still reproduce the
+  standard all-in numbers from the H1 records before any X1 record is unsealed.
 
-## 5. Pass criteria (from cross-sim doc §5.5; thresholds and inference to be set by experiment-design)
+## 5. Pass criteria
 
-- **P1 (no simulator overfit).** On X1 vs H1, the WNN's change in hold succ % and in each T's trk succ % is no worse
-  than the worse of PID's and MPCOF B88's changes, on at least 4 of 5 seeds. err and pos are read on the whole vector.
-- **P2 (ranking preserved).** The WNN's standing against PID, LQI, MLP and MPCOF B88 on the standard columns keeps
-  its home direction.
-- **P3 (no new failure mode).** No crash class appears in X1 that is absent in H1, for example an altitude runaway
-  from the anchor deficit (their hover thrust at our nominal pwm is about 10.8 % short).
-- A FAIL is reported as a finding, never dropped. Report-only cells are context and never enter P1-P3.
+### 5.1 P1: no simulator overfit (PRIMARY)
 
-**For experiment-design to decide:** the paired-difference statistic and its unit (seed vs unit), whether "no worse"
-needs a tolerance, whether P2 needs a test or a sign count, and the multiplicity across 4 tasks × several columns.
+For each task t ∈ {hold10, T15, T5.5, T3.5} and each WNN seed s:
 
-## 6. Known confounds and how they are handled
+    DiD(s, t) = [succ_WNN,s(X1) − succ_WNN,s(H1)] − [succ_B88(X1) − succ_B88(H1)]     (pp, 35 TEST units, all-in)
 
-1. **Rotor lag.** Their identified τ of 57-62 ms sits at or beyond our training range. Any T = 3.5 loss is
-   checked against H2 first.
-2. **T/W floor.** `all` floors T/W on OUR thrust. On their plant some accepted episodes fall below 1.44. The draft
-   keeps the paired episodes and discloses the count. Decision pending with Luiz (cross-sim doc §8.6).
-3. **Wear mapping.** Our per-motor wear follows '+' motor order. On X, motor j gets factor j.
-4. **Sensors are ours in both simulators.** Their sim has no sensor model. Disclosed in the paper.
-5. **Same lab family.** Crazyflow and its parameters come from UTIAS/learnsyslab. This is an independent
-   implementation, not an independent physics.
+- **Yardstick:** B88 alone (THE comparator). PID, LQI, MPCOF A and the learned rivals are secondary context.
+- **Unit of inference:** the seed.
+- **Per-seed CI (diagnostic):** a paired cluster bootstrap over the 35 TEST units: resample units with replacement,
+  keeping each unit's X1 and H1 rows (WNN and B88) together. 10 000 resamples, percentile 95 %.
+- **Across seeds:** mean DiD with its one-sided 95 % t lower bound, LB_t = mean − t(0.95, n−1)·SD/√n.
+- **PASS(t) iff LB_t > −δ.**
+- **P1 = PASS on all four tasks.** This is an intersection-union test, so no multiplicity correction applies.
+- **Pilot (n = 5):** report the DiD per seed, the bootstrap CIs, LB_t (t(0.95, 4) = 2.132) and the sign count
+  (DiD ≥ −δ on ≥ 4 of 5 seeds), all labelled PROVISIONAL.
+- **n = 30:** LB_t (t(0.95, 29) = 1.699) is the verdict.
 
-## 7. Stopping and reporting
+**δ = 1.0 pp on every task [LUIZ].** It is fixed from existing HOME data only (no Crazyflow number). The data are
+TWTMMG s1-s5, all-in, mocap, the standard caches:
 
-The matrix is flown once. No re-run after reading X1 except for a crash that the home gate proves is a bridge bug;
-such a fix is logged with the commit, and the whole cell is re-flown. Report: the standard arms table per cell with
-the MPCOF reference row, every controller's absolute numbers side by side (no deltas only), P1-P3 verdicts and the
-raw record paths.
+| task | s1 | s2 | s3 | s4 | s5 | mean | SD (between seeds) | max − min |
+|---|---|---|---|---|---|---|---|---|
+| hold LIT succ % | 100 | 100 | 99.69 | 100 | 99.34 | 99.806 | 0.292 | 0.66 |
+| fig-8 T15 succ % | 100 | 100 | 100 | 99.9 | 99.9 | 99.960 | 0.055 | 0.10 |
+| fig-8 T5.5 succ % | 99.9 | 100 | 100 | 99.9 | 100 | 99.960 | 0.055 | 0.10 |
+| fig-8 T3.5 succ % | 99.43 | 99.90 | 99.80 | 99.17 | 99.26 | 99.511 | 0.325 | 0.73 |
+
+Derivation:
+- The home between-seed SD sits on a ceiling (succ % ≈ 99.5-100), so taken per task it would give margins of
+  0.05-0.3 pp. Those are smaller than the seed-to-seed spread one retraining already produces, and smaller than one
+  bad unit (1 unit = 100 episodes; 1 episode = 0.029 pp of 3500).
+- δ is therefore one number for all four tasks: **≥ 3 × the largest home between-seed SD (3 × 0.325 = 0.975), rounded
+  up to 1.0 pp.** It also exceeds the largest home max − min spread (0.73 pp). "Non-inferior" then means: the WNN
+  loses at most 1 pp of succ % more than B88 does, which is smaller than any difference the standard table treats
+  as a ruling.
+- **Power, from home data only:** at n = 30, one-sided α = 0.05 and 80 % power, a true DiD of 0 passes when
+  δ ≥ 0.454·σ_DiD, i.e. while σ_DiD ≤ 2.2 pp. σ_DiD cannot be estimated without X1. If the pilot shows σ_DiD > 2.2
+  pp, that is reported beside the confirmatory verdict, and δ does not move (anti-contamination rule 2).
+- Alternative for Luiz: a substantive figure (for example 2 pp) instead of the variance-derived 1 pp.
+
+### 5.2 P1 secondary: the foreign T/W ≥ 1.44 subset
+
+- The same DiD and LB_t, restricted to the episodes whose foreign T/W is ≥ 1.44 (§6.2), with the SAME episodes
+  removed from H1, for every controller.
+- This keeps the pairing: it is a paired subset, not a resample. The subset is identical for every controller,
+  because T/W does not depend on the controller (checked, §6.2).
+- **Interpretation rule, fixed now:**
+
+  | primary P1 | subset P1 | reading |
+  |---|---|---|
+  | PASS | any | the claim holds |
+  | FAIL | PASS | the loss sits in the extrapolated T/W region (outside the training support). Reported as such; it is NOT a pass |
+  | FAIL | FAIL | a simulator-transfer finding |
+
+### 5.3 P2: ranking preserved
+
+- **Rivals:** B88, PID, LQI, MLP (`mlptrc5`), SF-PPO (`mlptrsfr`).
+- **Columns:** the four succ % columns (primary), plus err and pos.
+- **Gap:** for a (rival, column) pair, the gap per WNN seed is WNN − rival. For the trained rivals, seed s is paired
+  with seed s. The seed-level gap gets a paired cluster bootstrap over units, as in §5.1, averaged over seeds.
+- **Tested pairs:** only those whose **home gap is resolved**, i.e. the H1 CI excludes 0. Pairs not resolved at home
+  are reported, not tested.
+- **A resolved pair FAILS only if the X1 gap has the opposite sign AND its CI excludes 0.** A sign change inside the
+  CI is "not preserved, unresolved": neither a fail nor a pass.
+- P2 is descriptive at n = 5, and needs n ≥ 10 per trained arm before anything is ranked.
+
+### 5.4 P3: no new failure mode
+
+- **Taxonomy (fixed, `crossflow/crash_classes.py`).** An episode crashed iff it ended before its horizon. Each crash
+  is classed once from the terminal truth state, in this order:
+  1. `nonfinite`;
+  2. `alt_up` (z − z_target > +1 m);
+  3. `alt_down` (z − z_target < −1 m);
+  4. `attitude` (tilt ≥ 90°);
+  5. `other`.
+- **A class is NEW for a controller** when, in X1, it holds ≥ 1 % of episodes AND ≥ 10 episodes (WNN: mean over
+  seeds), against 0 in H1.
+- **Attribution:** a new class that B88 or PID also shows in X1 (same thresholds) is a plant or bridge property (for
+  example the D4 anchor deficit). It is reported, but it does not fail P3 for the WNN.
+- **P3 FAILS** iff the WNN has a new class that neither B88 nor PID shows.
+
+### 5.5 Reporting rules
+
+- A FAIL is reported as a finding, never dropped.
+- H2 is diagnostic only: a P1 fail is never "rescued" by attributing it to parameters.
+- Report-only cells never enter P1-P3 (§3.1).
+
+## 6. Known confounds
+
+1. **Rotor lag.** Their identified τ of 57-62 ms sits at or beyond our training range. A T = 3.5 loss is described
+   with H2 when it exists. It is diagnostic only (§5.5).
+2. **T/W floor (M8).** `all` floors T/W at 1.44 on OUR thrust. Their nominal T/W is 1.879 against our 2.075, so
+   our floor maps to 1.304 on their plant.
+   - The census (`crossflow/tw_census.py`, before any controller flew) uses equal-thrust T/W, the floor's own
+     definition: 4 × their thrust_max × the weakest motor's wear / (their mass × m_ep/m_nom × g).
+   - **Result: 840 of the 3500 X1 episodes (24.00 %) fall below 1.44 on their plant.** Minimum 1.304; all 35 units
+     are affected, 14-33 episodes per unit.
+   - The draws are identical across TWTMMG s1, `mlptrc5_s1`, PID and B88, on hold and figure-8 T = 3.5 (unit 1,
+     checked).
+   - The primary keeps the paired episodes. The §5.2 subset is the pre-registered secondary.
+   - Each record carries `foreign_tw` per episode.
+3. **Nominal-anchor hover deficit (D4).** About 10.8 % short on their plant. The handicap differs by controller.
+   Reported as `alt_steady` per controller (§4).
+4. **Wear mapping.** Our per-motor wear follows the '+' motor order. On X, motor j gets factor j.
+5. **Sensors are ours in both simulators.** See the scope note in §1.
+6. **Same lab family.** Crazyflow and its parameters come from UTIAS/learnsyslab. This is an independent
+   implementation and identification, not an independent physics.
+
+## 7. Run order, gates, stopping
+
+The steps run in this order on the frozen commit:
+
+1. **Home gate** (§2) passes.
+2. **M10 determinism (foreign).** `score --determinism X1 <TWTMMG s1> fig8_T3.5 99990101` flies one full unit (100
+   episodes) twice through fresh stacks and plants. Every record field must be identical. On pass, it writes
+   `<out>/gates/determinism.yaml`.
+3. **G-H1a** (`crossflow.gh1`). The production scorer re-scores every H1 row on the frozen commit, and the result
+   must match the standard caches bit for bit:
+   - hold: the npz per-unit array, every column;
+   - figure-8: every track-yaml field except timing and wheel stamps.
+
+   A pass writes `<out>/gates/GH1a__<k>__<task>.yaml`. mpcofB88 additionally needs G-B88 (the Python-built B88 ==
+   the cargo probe's B88, same commit; still to build, cross-sim doc §8.5). Until then it has no marker and cannot
+   fly a foreign cell.
+4. **The matrix** (`score`). For each (controller, task), in seed-major controller order:
+   - the HOME cells first (H1, H0s, H0);
+   - every H1 batch must pass **G-H1b**: the stack's per-step trace == the production scorer's own trace of the same
+     episodes, bit for bit;
+   - then the FOREIGN cells (X1, X0s, X0). The runner refuses them without that pair's G-H1a marker and the
+     determinism marker.
+   - The H1 read is the re-flown records, never the caches.
+5. **Sealing.** Foreign records are written under `<out>/sealed/`. `score --unseal` moves them only when every record
+   of the matrix exists. No X1 number is read before that, and `--units N` partial runs stay sealed.
+6. **Bug rule (M11).** Any bug fix after any X1 record is read re-flies EVERY controller in EVERY cell. The pre-fix
+   result is kept and reported in an appendix. D3-D6 never change after X1 is read.
+7. **Flown once.** Each cell is flown once per seed set. There is no re-run on results.
+
+**Disclosure of what was already seen (M12).** Before these criteria were written, plumbing smokes on TEST unit 1
+(4 episodes, hold 3 s and figure-8 T = 5.5 one lap) were flown and read on both plants for TWTMMG s1, the MLP head,
+SF-PPO, PID, LQI, MPCOF A and B88:
+- the first under truth position sensing (`crossflow_runs/ctrl172_smoke_all.yaml`);
+- the second, on 20/12, under mocap (`crossflow_runs/ctrl172_smoke_all_mocap.yaml`);
+- scratch runner pilots (4 episodes, hold10, unit 1) for PID, LQI and TWTMMG s1.
+
+In the mocap smoke:
+- TWTMMG s1 held its error: hold 0.81 → 0.84°, figure-8 3.39 → 3.38°.
+- B88 degraded more: hold 1.02 → 2.46°, figure-8 3.40 → 4.59°.
+- Nothing diverged on Crazyflow.
+
+This is weak information (4 episodes, one unit). It is disclosed because it was seen before the criteria were set.
+
+## 8. Report
+
+- The standard arms table per cell: absolute values side by side, MPCOF reference row on top, every controller and
+  every seed, pilot tables labelled EXPLORATORY.
+- The P1 DiD table with n, the per-seed bootstrap CIs, LB_t and δ; the §5.2 subset table.
+- P2 per tested pair; P3 class counts per controller.
+- The T/W stratum counts, `alt_steady` per controller, and the raw record paths.

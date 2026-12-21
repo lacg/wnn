@@ -38,6 +38,26 @@ def quat_rotate_inv(q_xyzw, v):
 	return quat_rotate(np.concatenate([-q_xyzw[:, :3], q_xyzw[:, 3:4]], axis=1), v)
 
 
+TW_FLOOR = 1.44   # stress_cells ALL_LEVELS tw_floor (the training-support floor the `all` cell enforces on OUR thrust)
+
+
+def their_nominal():
+	"""(mass kg, thrust_max N per motor) of cf21B_500 from THEIR params file (first-principles)."""
+	from crazyflow.dynamics import Dynamics, load_params
+	p = load_params(Dynamics.first_principles, "cf21B_500")
+	return float(p["mass"]), float(p["thrust_max"])
+
+
+def foreign_tw(ep, nominal_mass: float, gravity: float = G):
+	"""Per episode, the equal-thrust T/W ON THEIR PLANT, by the `all` floor's own definition (stress_cells.tw_equal_thrust:
+	4 × the weakest motor's max thrust / weight): their thrust_max × min(wear) per motor at rpm_max (D5: pwm 1 = rpm_max),
+	their mass × m_ep / m_nom. Depends only on the episode draws, never on a controller."""
+	m_their, t_max = their_nominal()
+	ep = np.asarray(ep, dtype=np.float64).reshape(-1, 20)
+	mass = m_their * ep[:, EP_MASS] / float(nominal_mass)
+	return 4.0 * t_max * ep[:, EP_ASYM:EP_ASYM + 4].min(axis=1) / (mass * gravity)
+
+
 def lag_ratios(ep, lag_nom: float):
 	"""Per world (spin-up, spin-down) rate multipliers T_nom / T_ep for their rotor dynamics. EPISODE_PLANT: lag up 0 =
 	off (their identified dynamics untouched, ×1), lag down 0 = symmetric (the up lag)."""
@@ -87,6 +107,10 @@ class CrazyflowPlant:
 		self.v_prev = x[:, 10:13].copy()
 		self.f_body = x[:, 13:16].copy()
 		self.pwm_min = ep[:, EP_PWM_MIN].copy()
+
+	def foreign_tw(self):
+		"""Per world, the armed episode's T/W on their plant (foreign_tw)."""
+		return foreign_tw(self.stack.episode_plant(), self.m_nom)
 
 	def _params(self, ep):
 		"""Their nominal parameters with each world's episode plant applied relative to it (module doc)."""

@@ -1,29 +1,50 @@
-# CTRL-172 cross-simulator scoring spec (docs/ctrl172_prereg.md, DRAFT; docs/ctrl172_cross_sim_check.md §5).
+# CTRL-172 cross-simulator scoring spec (docs/ctrl172_prereg.md, DRAFT v2; docs/ctrl172_cross_sim_check.md §5, §8).
 # Runner: PYTHONPATH=src /Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv-crazyflow/bin/python \
 #           -m wnn.control_bench.crossflow.score experiments/controller/ctrl172_crossflow.yaml [--dry-run]
-# Runs ONLY in the isolated Crazyflow venv on a controller wheel of the ctrl172-crossflow tree (ABI 109).
-# NOT launched: two heavy runners hold the machine (20/12). Launch after the prereg is signed and a slot frees.
+# Gates first (prereg §7): crossflow.gh1 (G-H1a) and score --determinism X1 <base s1> fig8_T3.5 <unit 1>.
+# Runs ONLY in the isolated Crazyflow venv on a controller wheel of the frozen ctrl172-crossflow commit (ABI 109).
+# NOT launched: Luiz freezes the prereg first; two heavy runners hold the machine (20/12).
 story: CTRL-172
 out: /Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172
+pos_sensor: mocap      # ALLIN_POS_SENSOR: the standard all-in read (cache suffix +pos-mocap-087307d6); clean cells drop it
 episodes: 100          # per TEST unit (the standard table's 35 x 100)
 width: 100             # lockstep worlds per batch (must divide episodes)
+# Cell order = flying order within each (controller, task): HOME cells first, then the sealed FOREIGN cells.
 cells:
+  # PRIMARY pair (P1-P3)
+  H1:  {cell: all, plant: home}        # OUR plant through the stack; G-H1b per unit (== the production scorer) and G-H1a
+                                       # (the production re-score == the standard caches): H1 == the standard all-in read
   X1:  {cell: all, plant: crazyflow}   # all-in on THEIR parameters (D6), our sensing + latency, nominal anchor (D4)
-  H1:  {cell: all, plant: home}        # OUR plant through the same stack: bit-identical to the standard all-in scorer (home gate),
-                                       # so H1 may be read from the existing all-in caches; flying it here re-confirms the pairing
-  X0s: {cell: nom, plant: crazyflow, units: 10}   # 10 x 100 = 1000 eps (§5.4); their nominal plant, our nominal sensing + latency (D6 "their defaults" with our sensing disclosed)
-controllers:
-  - l2bnmp_mocap_trpl2h5otb10twtmmg_s1   # TWTMMG base, s1..s5 (n = 5)
-  - l2bnmp_mocap_trpl2h5otb10twtmmg_s2
-  - l2bnmp_mocap_trpl2h5otb10twtmmg_s3
-  - l2bnmp_mocap_trpl2h5otb10twtmmg_s4
-  - l2bnmp_mocap_trpl2h5otb10twtmmg_s5
-  - mpcofB88    # THE comparator: MPCOF eq-info TUNED + alt-I (pi)
-  - mpcofA      # est-fed, no bias comp
+  # REPORT-ONLY (never enter P1-P3, never promoted): the nominal 2 x 2 {our sensing, truth} x {home, Crazyflow}
+  H0s: {cell: nom, plant: home, units: 10}                    # X0s's home twin, the same 10 units x 100 episodes
+  X0s: {cell: nom, plant: crazyflow, units: 10}               # their nominal plant, our nominal sensing + latency
+  H0:  {cell: nom, plant: home, units: 10, clean: true}       # X0's home twin
+  X0:  {cell: nom, plant: crazyflow, units: 10, clean: true}  # their simulator as shipped: no disturbance, truth, 0 latency
+controllers:   # SEED-MAJOR (prereg §3.2): round s = every trained arm at seed s; the untrained rivals fly in round 1
+  # round s1
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s1   # TWTMMG base (the EXPLORATORY s1-s5 pilot, prereg §3.2)
+  - mlptrc5_s1    # the standard table's MLP head (2 x 555), paired with l2bnmp_mocap_tr (flies that run's argv)
+  - mlptrsfr_s1   # SF-PPO (final checkpoint), paired with l2bnmp_mocap_tr
+  - mpcofB88      # THE comparator and THE P1 yardstick: MPCOF eq-info TUNED (on our simulator) + alt-I (pi)
+  - mpcofA        # est-fed, no bias comp
   - pid
   - lqi
-  - mlptrc_s1   # the paired MLP head (payload on disk); the SF MLP payloads (mlptrsfa) are not on this machine
-  - mlptrsfr_s1 # SF-PPO
+  # round s2
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s2
+  - mlptrc5_s2
+  - mlptrsfr_s2
+  # round s3
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s3
+  - mlptrc5_s3
+  - mlptrsfr_s3
+  # round s4
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s4
+  - mlptrc5_s4
+  - mlptrsfr_s4
+  # round s5
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s5
+  - mlptrc5_s5
+  - mlptrsfr_s5
 alt_integral:
   mpcofB88: pi
 tasks:

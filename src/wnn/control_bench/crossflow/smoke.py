@@ -4,7 +4,8 @@ controller flies end to end on the foreign plant, that the episodes are the scor
 trace-scorer values (err, stable, pos) side by side. No significance, no table (docs/ctrl172_prereg.md DRAFT).
 
   PYTHONPATH=src <venv-crazyflow>/bin/python -m wnn.control_bench.crossflow.smoke \\
-      [--controllers k1,k2] [--cell all] [--episodes 4] [--hold-s 3] [--T 5.5] [--laps 1] [--out smoke.yaml]
+      [--controllers k1,k2] [--cell all] [--episodes 4] [--hold-s 3] [--T 5.5] [--laps 1] [--pos-sensor mocap]
+      [--clean] [--out smoke.yaml]
 """
 import argparse
 import math
@@ -16,11 +17,11 @@ import numpy as np  # noqa: E402
 
 from wnn.control_bench.crossflow.crazyflow_plant import CrazyflowPlant  # noqa: E402
 from wnn.control_bench.crossflow.home_loop import HomePlant, fly  # noqa: E402
-from wnn.control_bench.crossflow.stack_call import Task, unit_call  # noqa: E402
+from wnn.control_bench.crossflow.stack_call import Task, set_pos_sensor, unit_call  # noqa: E402
 from wnn.control_bench.scoring.gates import bound  # noqa: E402
 from wnn.control_bench.scoring.published import UNITS  # noqa: E402
 
-DEFAULT = "l2bnmp_mocap_trpl2h5otb10twtmmg_s1,mlptrc_s1,mlptrsfr_s1,pid,lqi,mpcofA,mpcofB88"
+DEFAULT = "l2bnmp_mocap_trpl2h5otb10twtmmg_s1,mlptrc5_s1,mlptrsfr_s1,pid,lqi,mpcofA,mpcofB88"
 AIRFRAME = "cf21_brushless"
 # episode_scores layout (trace_score.rs): [episode, mean_err rad, steady rad, pos m, hold_pos m, stable, diverged, rows]
 S_ERR, S_POS, S_STABLE, S_DIV, S_ROWS = 1, 3, 5, 6, 7
@@ -41,13 +42,13 @@ def fly_both(call, eps):
 	"""(home scores, foreign scores, foreign seconds) of the same episodes through two fresh stacks of the call."""
 	(home,) = call.stacks()
 	home.reset(eps)
-	_, sh = fly(home, HomePlant(home))
+	sh = fly(home, HomePlant(home)).scores
 	(foreign,) = call.stacks()
 	foreign.reset(eps)
 	plant = CrazyflowPlant(foreign, *plant_constants(call))
 	plant.arm()
 	t0 = time.time()
-	_, sf = fly(foreign, plant)
+	sf = fly(foreign, plant).scores
 	return sh, sf, time.time() - t0
 
 
@@ -65,14 +66,17 @@ def main():
 	ap.add_argument("--T", type=float, default=5.5)
 	ap.add_argument("--laps", type=float, default=1.0)
 	ap.add_argument("--out", default=None)
+	ap.add_argument("--pos-sensor", default="mocap", help="ALLIN_POS_SENSOR ('mocap' = the standard read, '' = truth)")
+	ap.add_argument("--clean", action="store_true", help="the X0 / H0 variant (no disturbance, truth, 0 latency)")
 	o = ap.parse_args()
+	set_pos_sensor(o.pos_sensor)
 	tasks = {"hold": Task("hold", seconds=o.hold_s), f"fig8_T{o.T:g}": Task("fig8", T=o.T, laps=o.laps)}
 	eps, out = list(range(o.episodes)), []
 	for k in o.controllers.split(","):
 		for tn, task in tasks.items():
-			call = unit_call(k, o.cell, task, UNITS[0], "pi" if k == "mpcofB88" else "off")
+			call = unit_call(k, o.cell, task, UNITS[0], "pi" if k == "mpcofB88" else "off", o.clean)
 			sh, sf, sec = fly_both(call, eps)
-			rec = {"controller": k, "task": tn, "cell": o.cell, "unit": UNITS[0], "episodes": eps, "home": summary(sh),
+			rec = {"controller": k, "task": tn, "cell": o.cell, "clean": o.clean, "pos_sensor": o.pos_sensor, "unit": UNITS[0], "episodes": eps, "home": summary(sh),
 			       "crazyflow": summary(sf), "crazyflow_wall_s": round(sec, 1)}
 			out.append(rec)
 			h, f = rec["home"], rec["crazyflow"]

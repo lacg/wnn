@@ -394,10 +394,14 @@ was built.
   - the exported disturbance torque equals the one the plant applies, bit for bit.
 
   Negative control: removing the stack's latency ring breaks the gate at row 2.
-- **Python** `tests/test_ctrl172_flight_stack.py` (production path: TEST unit 1, the floored all-in cell, the
-  run's own argv, the PyO3 surface, the Python loop): **18 of 18 bit-exact**. That is TWTMMG s1, the MLP head
-  (`mlptrc_s1`), SF-PPO (`mlptrsfr_s1`), PID, LQI and MPCOF A / B / B88 (alt-I pi) / C, each on hold 3 s and
-  figure-8 T = 5.5.
+- **Python** `tests/test_ctrl172_flight_stack.py` (production path: TEST unit 1, the floored all-in cell under
+  the standard `ALLIN_POS_SENSOR=mocap` read, the run's own argv, the PyO3 surface, the Python loop):
+  **18 of 18 bit-exact**. That is TWTMMG s1, the standard MLP head (`mlptrc5_s1`), SF-PPO (`mlptrsfr_s1`), PID,
+  LQI and MPCOF A / B / B88 (alt-I pi) / C, each on hold 3 s and figure-8 T = 5.5. Two more tests fly the clean
+  X0 / H0 variant through the stack (TWTMMG s1, PID). Earlier runs of this gate used truth position sensing;
+  the 20/12 v2 run is under mocap: 24 of 24 passed with the sign tests.
+- **G-H1b in the runner.** `score` checks every H1 batch the same way (stack trace == the scorer's trace, all
+  episodes) before it records it. The 4-episode scratch pilot passed for PID, LQI and TWTMMG s1.
 - **Frames vs Crazyflow itself** `tests/test_ctrl172_crazyflow_signs.py`: 4 of 4. Hover does not rotate the
   body, and a pure roll, pitch or yaw command keeps its sign and magnitude through their own dynamics function
   with no cross-axis leak.
@@ -418,7 +422,16 @@ Crazyflow through the same stacks. Every controller flew end to end and nothing 
 | SF-PPO | 9.98° → 15.44° | 9.99° → 17.34° |
 
 Four episodes on one unit. Nothing may be read from these numbers. Raw file:
-`/Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172_smoke_all.yaml`.
+`/Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172_smoke_all.yaml`. That smoke ran with truth
+position sensing and the superseded `mlptrc_s1`. It was re-flown on 20/12 under mocap with `mlptrc5_s1`:
+`.../crossflow_runs/ctrl172_smoke_all_mocap.yaml`.
+- TWTMMG: hold 0.81 → 0.84°, figure-8 3.39 → 3.38°.
+- B88: hold 1.02 → 2.46°, figure-8 3.40 → 4.59°.
+- `mlptrc5`: hold 14.17 → 21.93°.
+- No divergence.
+
+Both smokes are disclosed in the prereg (§7, M12). The foreign determinism check gave identical records on two scratch runs (4 episodes, X1, TWTMMG s1): hold10 on
+an off-list unit, and figure-8 T = 3.5 on TEST unit 1. THE gate is the full 100-episode unit on the frozen commit.
 
 ### 8.4 Findings while building it
 
@@ -429,13 +442,23 @@ Four episodes on one unit. Nothing may be read from these numbers. Raw file:
    bridge divided by the 0 and produced NaN rotor coefficients. Fixed (`crazyflow_plant.lag_ratios`).
 3. **Payload cells are refused.** The stack does not export the mid-episode mass schedule. The primary cells
    (`nom`, `all`) have no payload.
-4. **No truth-sensor cell exists.** X0 ("their defaults": truth sensors, no latency) has no stress cell yet, so
-   the spec flies X0s (nominal plant + our nominal sensing) instead.
-5. **T/W floor on their plant.** `all` floors T/W ≥ 1.44 on OUR thrust. Their nominal T/W is 1.88 against our
-   2.08, so after relative mass scaling some accepted episodes fall below 1.44 on their plant. The spec keeps the
-   identical episodes (paired with H1) and does not resample. This is a decision for Luiz (§8.6).
-6. **MLP payloads on this machine.** The SF DAgger MLP payloads (`mlptrsfa_*`) are not on disk. The spec flies
-   `mlptrc_s1` (the paired head) and SF-PPO `mlptrsfr_s1`.
+4. **X0 / H0 now exist as a clean variant.** `stack_call.clean_ec` applies to `nom`: no W2 disturbance, truth
+   position, no latency. Spec cells H0 / X0 (report-only), each with a home twin. X0s also gained its home twin H0s.
+5. **T/W floor on their plant.** `all` floors T/W ≥ 1.44 on OUR thrust. Their nominal T/W is 1.879 against our
+   2.075, so the floor maps to 1.304 on theirs. Census (`crossflow/tw_census.py`,
+   `experiments/controller/ctrl172_tw_census.yaml`):
+   - **840 of 3500 episodes (24.00 %) are below 1.44**; minimum 1.304; all 35 units affected, 14-33 per unit.
+   - The draws are identical across controllers (checked).
+   - The primary keeps the paired episodes. The prereg pre-registers the paired T/W ≥ 1.44 subset as the secondary
+     (§5.2).
+   - Each record carries `foreign_tw`.
+6. **MLP payloads on this machine (CORRECTED 20/12).** The first version of this finding was wrong.
+   - The standard table's MLP head `mlptrc5_s1..s5` (2 × 555) is in `logs/controller/ctrl108/data`.
+   - SF-PPO `mlptrsfr_s1..s5` is in `ctrl110/data`.
+   - Only `mlptrsfa` (SF DAgger) is absent.
+   - The Crazyflow venv's `BenchPaths` resolves to `/Users/lacg/wnn/logs/controller` (checked).
+   - The spec flies `mlptrc5` and `mlptrsfr` at s1-s5. Both heads pair with `l2bnmp_mocap_tr` and fly that run's
+     argv.
 7. **Our wear factors follow '+' motor order.** On the X frame, motor j gets wear factor j (a per-motor random
    spread; the indices name different physical positions).
 
@@ -443,19 +466,26 @@ Four episodes on one unit. Nothing may be read from these numbers. Raw file:
 
 | item | days |
 |---|---|
-| row-B88 gate: the Python-built B88 rows == the cargo probe's B88 rows on one fixture unit | 0.25 |
-| table builder from the run records (the existing summarisers) + the P1-P3 readout | 0.75 |
-| H2: the sourced `cf21B_crazyflow` preset + its home read | 0.75 |
-| arm B (their Mellinger body-rate loop) + their Mellinger as the outside anchor | 0.75 |
-| X0 truth-sensor stress cell (if Luiz wants X0 beside X0s) | 0.25 |
-| runs + babysitting (X1 + X0s about 60 serial hours; about 8 h wall at 8 processes, once a slot frees) | 0.5 |
-| rebase onto the DWC branch (ABI 108) + register the DWC head route (`stack_call.HEAD_ROUTES`) | 0.25 |
+| G-B88: the Python-built B88 rows == the cargo probe's B88 rows (blocks mpcofB88's foreign cells until done) | 0.25 |
+| table builder from the run records + P1 (DiD, unit bootstrap, LB_t), §5.2 subset, P2, P3 readout | 1.0 |
+| H2: the sourced `cf21B_crazyflow` preset + its home read (diagnostic) | 0.75 |
+| arm B (their Mellinger body-rate loop) + their Mellinger as the outside anchor (report-only) | 0.75 |
+| gates G-H1a + determinism on the frozen commit, then the pilot (about 9 controller × cell blocks; about 8 h wall at 8 processes, once a slot frees) | 0.5 |
+| rebase onto the DWC branch (ABI 108) + register the DWC head route (`stack_call.HEAD_ROUTES`) + re-run the gates | 0.25 |
 | write-up | 0.5 |
 | **total** | **about 4.0** |
 
+The n = 30 confirmatory read is extra flying time once that seed set exists. It needs no new code.
+
 ### 8.6 Decisions for Luiz
 
-- **T/W floor on their plant** (finding 5): keep the paired episodes (recommended, disclosed), or resample on
-  their plant (breaks the pairing with H1).
-- **X0**: fly a truth-sensor cell beside X0s (+0.25 day), or report X0s only.
-- **MLP rows**: fly `mlptrc_s1` (on disk) or first restore the `mlptrsfa` payloads.
+The experiment-design review (`docs/ctrl172_prereg_review.md`) is folded into `docs/ctrl172_prereg.md` **DRAFT v2**,
+which is ready for Luiz's freeze. Its open items:
+- **δ = 1.0 pp** on every task (≥ 3 × the largest home between-seed SD, 0.325 pp at T = 3.5; prereg §5.1), or a
+  substantive figure.
+- **The pilot order:** s1-s5 pilot (EXPLORATORY) after the freeze, then the n = 30 fresh set (confirmatory).
+
+The earlier §8.6 items are settled by the review:
+- T/W: paired primary + the paired subset secondary.
+- X0: report-only with H0.
+- MLP rows: `mlptrc5` / `mlptrsfr` s1-s5.

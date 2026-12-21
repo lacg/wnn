@@ -103,7 +103,13 @@ def head_route(controller: str):
 	return None
 
 
-def wnn_call(controller: str, cell: str, task: Task, unit: int) -> UnitCall:
+def clean_ec(ec):
+	"""X0 / H0 (report-only): the simulator as its authors ship it — no W2 disturbance at all (no sensor noise, bias walk,
+	dropout, observation delay, gust, tau-bias or wear), TRUTH position, no control latency. Applied to the `nom` cell."""
+	return dc.replace(ec, disturbance=None, pos_sensor=None, control_latency_ms=None)
+
+
+def wnn_call(controller: str, cell: str, task: Task, unit: int, clean: bool = False) -> UnitCall:
 	"""The WNN (or policy-head) TEST-unit call of long_score.score_wnn / track.score_pc."""
 	route, head = head_route(controller), None
 	if route is not None:
@@ -117,6 +123,8 @@ def wnn_call(controller: str, cell: str, task: Task, unit: int) -> UnitCall:
 		from wnn.control_bench.scoring import track as TR
 		spec, _ = tilt_clamp_override(pc.spec, None)
 		ec, _ = task.ec(pc.ec0, cell, TR.run_att_ref(pc.ec0))
+	if clean:
+		ec = clean_ec(ec)
 	if route is not None:
 		ec = route.edit_ec(ec, head)
 	cap = Capture("score_controllers_cpu", cell, "wnn")
@@ -130,7 +138,7 @@ def wnn_call(controller: str, cell: str, task: Task, unit: int) -> UnitCall:
 	return UnitCall(cap.real, *cap.calls[0])
 
 
-def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: str = "off") -> UnitCall:
+def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: str = "off", clean: bool = False) -> UnitCall:
 	"""A rival's TEST-unit call (long_score.score_rival / track.score_rival: the reference run's config, the rival's
 	teacher, hold and feed); mpcofB / mpcofB88 = the mpcofA call + the ABI-109 probe options."""
 	from wnn.control import classical_baseline as CB
@@ -138,6 +146,8 @@ def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: 
 	_, _, a, ec0 = load_run("l2bnm_s1")
 	ec, steps = task.ec(ec0, cell)
 	ec = RivalVariant(ai=alt_integral).edit(ec)
+	if clean:
+		ec = clean_ec(ec)
 	_, tid, hold, est, label = ids.rival("mpcofA" if rival in PROBE_ROWS else rival)
 	hold = int(a.action_repeat) if hold is None else hold
 	sd = task.rival_stable_deg()
@@ -164,8 +174,15 @@ def probe_kwargs(rival: str) -> dict:
 	return {}
 
 
-def unit_call(controller: str, cell: str, task: Task, unit: int, alt_integral: str = "off") -> UnitCall:
-	"""Any controller id: a registry WNN id, an MLP id, a classical rival or a probe row."""
+def unit_call(controller: str, cell: str, task: Task, unit: int, alt_integral: str = "off", clean: bool = False) -> UnitCall:
+	"""Any controller id: a registry WNN id, an MLP id, a classical rival or a probe row. clean = the X0 / H0 variant."""
 	if controller in ids.RIVAL_IDS or controller in PROBE_ROWS:
-		return rival_unit_call(controller, cell, task, unit, alt_integral)
-	return wnn_call(controller, cell, task, unit)
+		return rival_unit_call(controller, cell, task, unit, alt_integral, clean)
+	return wnn_call(controller, cell, task, unit, clean)
+
+
+def set_pos_sensor(spec: str) -> None:
+	"""The scoring position sensor, exactly as the production reads set it (stress_cells.with_pos_sensor reads ONLY
+	ALLIN_POS_SENSOR; 'mocap' = the standard all-in read, '' = truth). Set before the first call of a process."""
+	import os
+	os.environ["ALLIN_POS_SENSOR"] = spec

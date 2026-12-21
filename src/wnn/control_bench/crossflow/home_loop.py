@@ -5,24 +5,53 @@ The plant protocol (OUR HomePlantBatch and crazyflow_plant.CrazyflowPlant both s
   step(pwm float32[n_worlds * 4], dist float32[n_worlds * 3])  one physical step; NaN rows = ended worlds
 The stack does everything else (sensing, latency, decision, measurement). The loop is the cargo gate's
 fly_home (ctrl172_flight_stack_tests.rs), so the home Python gate exercises exactly what cargo pins.
+
+Two measurement-only observations ride the loop (they never feed the stack):
+  terminal     each world's truth at the act that ended its episode (crash_classes.py classes crashes from it)
+  alt_steady   each world's signed mean altitude error z − z_target over the scorers' tail window
+               (steps ≥ ceil(0.8·steps)): the D4 nominal-anchor hover deficit, read per controller
 """
+import dataclasses as dc
+import math
+
 import numpy as np
 
 
-def fly(stack, plant, keep_rows: bool = False):
-	"""Fly the stack's current batch (stack.reset already called, plant armed on it) to the end.
-	Returns (trace rows float64[...] or None, episode scores float64[n_worlds, 1 + EPISODE_SCORE_LEN])."""
-	steps = int(stack.steps)
-	for _ in range(steps + 1):
-		u = np.asarray(stack.act(plant.truth()), dtype=np.float32)
-		if all(stack.done()):
+@dc.dataclass
+class Flight:
+	rows: object        # float64 trace rows (keep_rows) or None
+	scores: np.ndarray  # (n_worlds, 1 + EPISODE_SCORE_LEN)
+	terminal: np.ndarray  # (n_worlds, TRUTH_LEN)
+	alt_steady: np.ndarray  # (n_worlds,) m, NaN when the episode ended before the tail window
+
+
+def fly(stack, plant, keep_rows: bool = False) -> Flight:
+	"""Fly the stack's current batch (stack.reset already called, plant armed on it) to the end."""
+	steps, n = int(stack.steps), int(stack.num_worlds)
+	tail, zt = int(math.ceil(0.8 * steps)), float(stack.target_altitude)
+	terminal = np.full((n, int(stack.TRUTH_LEN)), np.nan)
+	alt_sum, alt_n = np.zeros(n), np.zeros(n)
+	done = np.zeros(n, dtype=bool)
+	for t in range(steps + 1):
+		x = np.asarray(plant.truth(), dtype=np.float32)
+		u = np.asarray(stack.act(x), dtype=np.float32)
+		now = np.asarray(stack.done(), dtype=bool)
+		xs = x.reshape(n, -1).astype(np.float64)
+		ended = now & ~done
+		terminal[ended] = xs[ended]
+		if t >= tail:
+			live = ~now
+			alt_sum[live] += xs[live, 9] - zt
+			alt_n[live] += 1
+		done = now
+		if done.all():
 			break
 		plant.step(u, np.asarray(stack.disturbance_torque_body(), dtype=np.float32))
-	if not all(stack.done()):
+	if not done.all():
 		raise RuntimeError("flight stack: an episode did not end within steps + 1 acts")
 	rows = np.asarray(stack.trace_rows(), dtype=np.float64) if keep_rows else None
-	scores = np.asarray(stack.episode_scores(), dtype=np.float64).reshape(int(stack.num_worlds), -1)
-	return rows, scores
+	scores = np.asarray(stack.episode_scores(), dtype=np.float64).reshape(n, -1)
+	return Flight(rows, scores, terminal, np.where(alt_n > 0, alt_sum / np.maximum(alt_n, 1), np.nan))
 
 
 class HomePlant:
