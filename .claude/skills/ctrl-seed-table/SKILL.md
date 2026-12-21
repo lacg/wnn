@@ -113,3 +113,14 @@ Print a one-line legend above the table naming each arm's recipe (e.g. `B = D ·
 ## After the table
 At most two sentences: how many seeds win, and the prereg read (direction until the pre-registered n). Times in
 Eastern. Name the arm's hypothesis, not its tag.
+
+## CTRL-172 cross-simulator read (Crazyflow): `crossflow.table`
+```bash
+PYTHONPATH=src wnn/bin/python -m wnn.control_bench.crossflow.table experiments/controller/ctrl172_crossflow.yaml \
+  [--cells H1,X1] [--seed-set pilot|confirmatory] [--yaml out.yaml]
+```
+Same Report / TableBlock / render_text as this script (plain style, OURS | LITERATURE groups, floored succ %, MPCOF
+eq-info TUNED ref row on top, arms on rows, per seed + mean, absolute values only). One arms table per cell (H1 / X1
+PRIMARY, the rest REPORT-ONLY), then P1 (§5.1, DiD vs B88 per seed, unit bootstrap, LB_t, δ 1 pp), the T/W ≥ 1.44
+subset (§5.2) with its fixed reading, P2, P3 crash classes, T/W strata, alt_steady. Pilot = every table EXPLORATORY,
+every verdict PROVISIONAL. It never reads `<out>/sealed/`. Paste VERBATIM like every other table.

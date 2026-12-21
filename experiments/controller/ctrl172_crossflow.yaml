@@ -1,0 +1,64 @@
+# CTRL-172 cross-simulator scoring spec (docs/ctrl172_prereg.md, FROZEN v3; docs/ctrl172_cross_sim_check.md §5, §8).
+# Runner: PYTHONPATH=src /Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv-crazyflow/bin/python \
+#           -m wnn.control_bench.crossflow.score experiments/controller/ctrl172_crossflow.yaml [--dry-run]
+# Gates first (prereg §7): crossflow.gh1 (G-H1a) and score --determinism X1 <base s1> fig8_T3.5 <unit 1>.
+# Runs ONLY in the isolated Crazyflow venv on a controller wheel of the frozen ctrl172-crossflow commit (ABI 110).
+# Prereg FROZEN v3 (Luiz 21/12/2026). The pilot (s1-s5, EXPLORATORY) flies from main once a heavy-runner slot is free.
+story: CTRL-172
+out: /Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172
+pos_sensor: mocap      # ALLIN_POS_SENSOR: the standard all-in read (cache suffix +pos-mocap-087307d6); clean cells drop it
+episodes: 100          # per TEST unit (the standard table's 35 x 100)
+width: 100             # lockstep worlds per batch (must divide episodes)
+# Cell order = flying order within each (controller, task): HOME cells first, then the sealed FOREIGN cells.
+cells:
+  # PRIMARY pair (P1-P3)
+  H1:  {cell: all, plant: home}        # OUR plant through the stack; G-H1b per unit (== the production scorer) and G-H1a
+                                       # (the production re-score == the standard caches): H1 == the standard all-in read
+  X1:  {cell: all, plant: crazyflow}   # all-in on THEIR parameters (D6), our sensing + latency, nominal anchor (D4)
+  # REPORT-ONLY (never enter P1-P3, never promoted): the nominal 2 x 2 {our sensing, truth} x {home, Crazyflow}
+  H0s: {cell: nom, plant: home, units: 10}                    # X0s's home twin, the same 10 units x 100 episodes
+  X0s: {cell: nom, plant: crazyflow, units: 10}               # their nominal plant, our nominal sensing + latency
+  H0:  {cell: nom, plant: home, units: 10, sensing: clean}       # X0's home twin
+  X0:  {cell: nom, plant: crazyflow, units: 10, sensing: clean}  # their simulator as shipped: no disturbance, truth, 0 latency
+  # REPORT-ONLY, approved at the freeze (prereg FROZEN v3 §3.1, §9); 35 units x 100 episodes each
+  H1p: {cell: all, plant: home, sensing: perfect}         # all-in PHYSICS, perfect sensing: truth, no noise / delay, 0 latency
+  X1p: {cell: all, plant: crazyflow, sensing: perfect}    # its foreign twin: X1p - H1p = the plant change with sensing removed
+  H2:  {cell: all, plant: home_h2}                        # OUR plant at Crazyflow's identified parameters (crossflow/h2.py)
+  XB1:   # arm B: our outer policy's setpoint -> THEIR Mellinger rate loop; only the CTBR-output controllers (pid / lqi are
+         # motor-level in the stack: no rate setpoint to hand over — prereg §3.1 erratum)
+    {cell: all, plant: crazyflow_rate, controllers: [l2bnmp_mocap_trpl2h5otb10twtmmg_s1, l2bnmp_mocap_trpl2h5otb10twtmmg_s2, l2bnmp_mocap_trpl2h5otb10twtmmg_s3, l2bnmp_mocap_trpl2h5otb10twtmmg_s4, l2bnmp_mocap_trpl2h5otb10twtmmg_s5, mlptrc5_s1, mlptrc5_s2, mlptrc5_s3, mlptrc5_s4, mlptrc5_s5, mlptrsfr_s1, mlptrsfr_s2, mlptrsfr_s3, mlptrsfr_s4, mlptrsfr_s5, mpcofB88, mpcofA]}
+  XM0:  {cell: nom, plant: crazyflow_mellinger, sensing: clean, controllers: [mellinger]}     # their Mellinger, their sim as shipped
+  XM1p: {cell: all, plant: crazyflow_mellinger, sensing: perfect, controllers: [mellinger]}  # their Mellinger, all-in physics
+controllers:   # SEED-MAJOR (prereg §3.2): round s = every trained arm at seed s; the untrained rivals fly in round 1
+  # round s1
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s1   # TWTMMG base (the EXPLORATORY s1-s5 pilot, prereg §3.2)
+  - mlptrc5_s1    # the standard table's MLP head (2 x 555), paired with l2bnmp_mocap_tr (flies that run's argv)
+  - mlptrsfr_s1   # SF-PPO (final checkpoint), paired with l2bnmp_mocap_tr
+  - mpcofB88      # THE comparator and THE P1 yardstick: MPCOF eq-info TUNED (on our simulator) + alt-I (pi)
+  - mpcofA        # est-fed, no bias comp
+  - pid
+  - lqi
+  - mellinger     # their Mellinger (XM0 / XM1p only; measured through a pid passenger stack)
+  # round s2
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s2
+  - mlptrc5_s2
+  - mlptrsfr_s2
+  # round s3
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s3
+  - mlptrc5_s3
+  - mlptrsfr_s3
+  # round s4
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s4
+  - mlptrc5_s4
+  - mlptrsfr_s4
+  # round s5
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s5
+  - mlptrc5_s5
+  - mlptrsfr_s5
+alt_integral:
+  mpcofB88: pi
+tasks:
+  hold10:   {kind: hold, seconds: 10.0}
+  fig8_T15: {kind: fig8, T: 15.0, laps: 4}
+  fig8_T5.5: {kind: fig8, T: 5.5, laps: 4}
+  fig8_T3.5: {kind: fig8, T: 3.5, laps: 4}

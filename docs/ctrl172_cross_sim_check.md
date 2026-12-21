@@ -350,3 +350,160 @@ Risks:
 | D5 | actuator map | **raw `rpm = pwm·rpm_max`** (their thrust curve untouched) |
 | D6 | perturbations | report both: their defaults (X0) and all-in on their parameters (X1), with our sensing disclosed |
 | D7 | bridge | **Rust `FlightStackBatch`** with a bit-exact identity gate on our own plant; the C-twin bridge later |
+
+---
+
+## 8. Implementation status (20/12/2026, branch `ctrl172-crossflow`, controller ABI 110 since the 21/12 rebase; built as 109)
+
+Luiz approved D1-D7 on 20/12. ABI 108 belongs to CTRL-168 (the DWC head) and merges first, so this branch is
+numbered 109. It is built on `ctrl171-dedupe` (ABI 107) and will be rebased onto the DWC branch once that lands.
+
+### 8.1 Where the code lives, and why there is no parallel stack
+
+| piece | file | what it is |
+|---|---|---|
+| episode arming | `controller/episode_arm.rs` | moved verbatim out of BOTH scorers (`cpu_score::rollout_one_sf`, `dagger_train::score_classical_baseline_core`): reset, the stage-1 plant, the sensor, the reference, the disturbance |
+| WNN decision | `controller/wnn_pilot.rs` | the scorer's per-step read-IMU → observations → `WnnController::step`, moved verbatim; the MLP / SF-PPO (and later DWC) heads ride the same `WnnController` slot |
+| rival decision | `controller/rival_pilot.rs` | the rival scorer's loop body (PID, LQI, MPCOF A/C, and B/B88 through `RivalProbe`) moved verbatim |
+| sensor head and noise tail | `AttitudeSim::sensing_head` / `noise_tail` | `step()` split into its parts, so the stack's shadow sim advances the sensor state on imported truth |
+| trace scorer | `controller/trace_score.rs` | the CTRL-103 trace reducer, promoted out of the tests: per-episode err / steady / pos / hold-pos / stable from the scorer's own trace rows |
+| the stack | `flight_stack_shared.rs`, `flight_world.rs`, `flight_recorder.rs`, `flight_stack_batch.rs` | `FlightStackBatch`: one world = a shadow `AttitudeSim` armed like the scorer's plant + the pilot + the scorer's own `TrackTrace` / `TrackRecord` / `TrackFailAcc`; the latency ring lives in the stack, while the plant owns clamp, lag and thrust; rayon over worlds |
+| our plant as a stepping plant | `home_plant_batch.rs` | `HomePlantBatch`, the home-gate plant |
+| X remix | `x_remix.rs` | `PlusToXRemix`, the '+' command's wrench re-solved on the X frame under our thrust model (unsaturated: identical thrust and torques) |
+| scorer hand-off | `score_controllers_cpu(flight_stack_out=)`, `score_classical_baseline(flight_stack_out=, probe_bias_comp=, probe_mpc_weights=, probe_observer_gain=)` | a stack exists ONLY as a production scorer call re-issued with `flight_stack_out`, so it flies the call's parsed configuration verbatim; rows B / B88 are now reachable from Python |
+| Python bridge | `src/wnn/control_bench/crossflow/` | `stack_call` (the long scorer's TEST-unit capture, re-issued), `home_loop`, `crazyflow_plant` (frames, X remix, D4-D6), `smoke`, `score` |
+
+Everything lives in `ram_controller`: it reuses that crate's controller and rollout code, and only the controller
+wheel changes, so no worker swap is needed. All defaults are ABI 107 bit-identical: the full `ram_controller` suite
+passes, 831 tests with 0 failures, every identity pin and CPU/GPU parity sweep included. The stack runs on the CPU
+path. That path is pinned to Metal by the existing `cpu_fallback_matches_gpu` sweeps, so no separate Metal stack
+was built.
+
+### 8.2 Home gate (bit-exact): PASS
+
+- **cargo** `ctrl172_flight_stack_tests` (fixtures, every all-in perturbation on: per-episode lag and inertia,
+  8-12 ms latency, mocap, gust, gyro noise + bias walk, accel noise, obs delay, dropout, torque-scale jitter).
+  Every per-step trace row (37 floats: TRUE position / velocity / attitude, the commanded pwm, the held setpoint,
+  the measured altitude input, the attitude error, the window and verdict columns) matches bit for bit:
+  - the WNN, hold and figure-8: 2000 rows each;
+  - PID, LQI and MPCOF rows A, B, B88 and C, hold and figure-8: 2400 rows each.
+
+  On the same runs:
+  - the trace scorer reproduces the WNN row's err / stable / steady / pos / hold-pos, and each rival episode's
+    err and verdict, bit for bit;
+  - the exported disturbance torque equals the one the plant applies, bit for bit.
+
+  Negative control: removing the stack's latency ring breaks the gate at row 2.
+- **Python** `tests/test_ctrl172_flight_stack.py` (production path: TEST unit 1, the floored all-in cell under
+  the standard `ALLIN_POS_SENSOR=mocap` read, the run's own argv, the PyO3 surface, the Python loop):
+  **18 of 18 bit-exact**. That is TWTMMG s1, the standard MLP head (`mlptrc5_s1`), SF-PPO (`mlptrsfr_s1`), PID,
+  LQI and MPCOF A / B / B88 (alt-I pi) / C, each on hold 3 s and figure-8 T = 5.5. Two more tests fly the clean
+  X0 / H0 variant through the stack (TWTMMG s1, PID). Earlier runs of this gate used truth position sensing;
+  the 20/12 v2 run is under mocap: 24 of 24 passed with the sign tests.
+- **G-H1b in the runner.** `score` checks every H1 batch the same way (stack trace == the scorer's trace, all
+  episodes) before it records it. The 4-episode scratch pilot passed for PID, LQI and TWTMMG s1.
+- **Frames vs Crazyflow itself** `tests/test_ctrl172_crazyflow_signs.py`: 4 of 4. Hover does not rotate the
+  body, and a pure roll, pitch or yaw command keeps its sign and magnitude through their own dynamics function
+  with no cross-axis leak.
+
+### 8.3 Smoke (plumbing only, not a result)
+
+TEST unit 1 of the all-in cell, 4 episodes, hold 3 s and figure-8 T = 5.5 (one lap), on our plant and on
+Crazyflow through the same stacks. Every controller flew end to end and nothing diverged on Crazyflow.
+
+| controller | hold err home → Crazyflow | fig-8 err home → Crazyflow |
+|---|---|---|
+| TWTMMG s1 | 0.88° → 0.83° | 3.46° → 3.46° |
+| MPCOF B88 + alt-I | 1.00° → 2.40° | 3.53° → 4.73° |
+| MPCOF A | 1.33° → 2.87° | 16.10° → 18.23° |
+| PID | 1.94° → 1.96° | 18.62° → 20.26° |
+| LQI | 10.42° → 7.70° | 27.08° → 24.51° |
+| MLP (mlptrc) | 12.63° → 21.93° | 15.40° → 21.72° |
+| SF-PPO | 9.98° → 15.44° | 9.99° → 17.34° |
+
+Four episodes on one unit. Nothing may be read from these numbers. Raw file:
+`/Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172_smoke_all.yaml`. That smoke ran with truth
+position sensing and the superseded `mlptrc_s1`. It was re-flown on 20/12 under mocap with `mlptrc5_s1`:
+`.../crossflow_runs/ctrl172_smoke_all_mocap.yaml`.
+- TWTMMG: hold 0.81 → 0.84°, figure-8 3.39 → 3.38°.
+- B88: hold 1.02 → 2.46°, figure-8 3.40 → 4.59°.
+- `mlptrc5`: hold 14.17 → 21.93°.
+- No divergence.
+
+Both smokes are disclosed in the prereg (§7, M12). The foreign determinism check gave identical records on two scratch runs (4 episodes, X1, TWTMMG s1): hold10 on
+an off-list unit, and figure-8 T = 3.5 on TEST unit 1. THE gate is the full 100-episode unit on the frozen commit.
+
+### 8.4 Findings while building it
+
+1. **D4 needs no extra home re-score.** Both the base run (`l2bnmp_…twtmmg`) and the rivals' reference run
+   (`l2bnm_s1`) already fly `anchor_mass = nominal` (the "nm" in the tag). H1 is therefore the standard all-in
+   read. Since the stack on our plant is bit-identical to the scorer, H1 can come from the existing caches.
+2. **EPISODE_PLANT lag encoding.** A lag-down of 0 means symmetric, and a lag-up of 0 means off. The first
+   bridge divided by the 0 and produced NaN rotor coefficients. Fixed (`crazyflow_plant.lag_ratios`).
+3. **Payload cells are refused.** The stack does not export the mid-episode mass schedule. The primary cells
+   (`nom`, `all`) have no payload.
+4. **X0 / H0 now exist as a clean variant.** `stack_call.clean_ec` applies to `nom`: no W2 disturbance, truth
+   position, no latency. Spec cells H0 / X0 (report-only), each with a home twin. X0s also gained its home twin H0s.
+5. **T/W floor on their plant.** `all` floors T/W ≥ 1.44 on OUR thrust. Their nominal T/W is 1.879 against our
+   2.075, so the floor maps to 1.304 on theirs. Census (`crossflow/tw_census.py`,
+   `experiments/controller/ctrl172_tw_census.yaml`):
+   - **840 of 3500 episodes (24.00 %) are below 1.44**; minimum 1.304; all 35 units affected, 14-33 per unit.
+   - The draws are identical across controllers (checked).
+   - The primary keeps the paired episodes. The prereg pre-registers the paired T/W ≥ 1.44 subset as the secondary
+     (§5.2).
+   - Each record carries `foreign_tw`.
+6. **MLP payloads on this machine (CORRECTED 20/12).** The first version of this finding was wrong.
+   - The standard table's MLP head `mlptrc5_s1..s5` (2 × 555) is in `logs/controller/ctrl108/data`.
+   - SF-PPO `mlptrsfr_s1..s5` is in `ctrl110/data`.
+   - Only `mlptrsfa` (SF DAgger) is absent.
+   - The Crazyflow venv's `BenchPaths` resolves to `/Users/lacg/wnn/logs/controller` (checked).
+   - The spec flies `mlptrc5` and `mlptrsfr` at s1-s5. Both heads pair with `l2bnmp_mocap_tr` and fly that run's
+     argv.
+7. **Our wear factors follow '+' motor order.** On the X frame, motor j gets wear factor j (a per-motor random
+   spread; the indices name different physical positions).
+
+### 8.5 Built 21/12/2026 (after the freeze; report-only cells, gates, readers)
+
+The prereg froze as v3 on 21/12 (Luiz's rulings, prereg §9). Built since, all on the same ABI (no new number: the branch is
+unmerged and no lineage flies 109 yet):
+
+| piece | where | test |
+|---|---|---|
+| G-B88: probe re-run == the standard B88 cache, Python-built B88 trace == the probe's, bit for bit | `crossflow/gb88.py`, wired into `gh1.py` | `tests/test_ctrl172_gb88.py` (trace compare, venv guard) |
+| G-H1b over > 32 episodes: the scorer trace is re-issued in chunks of `TRACE_MAX_EPS` (the 4-episode pilots never hit the limit; a 100-episode H1 batch would have refused) | `stack_call.UnitCall.trace` | `test_ctrl172_h2_perfect.py` (40 episodes, one batch) |
+| per-episode fail / LIT sums (the §5.2 subset needs per-episode hold success) | Rust `fail_per_world` / `lit_per_world`; records `fail_episodes`, `lit_episodes` | same |
+| H1p / X1p perfect sensing: the cell's physics kept, sensing dropped (no noise, bias walk, dropout, obs delay; truth position; 0 latency) | `stack_call.perfect_ec`, spec cells | episode draws identical to `all` except the latency column; G-H1b passes on H1p |
+| H2: `cf21B_crazyflow` preset (their params at our structure, hover-fit thrust, lag τ 57 / 62 ms, drag 0.50 1/s) as factors on the armed plant | `airframe.py` (unflyable as an airframe), Rust `plant_rescale.rs` + `HomePlantBatch.rescale`, `crossflow/h2.py`, `h2_plant.py` | preset recomputed from their params; ones = identity, bit-exact |
+| arm B (XB1): the stack's held CTBR setpoint behind the control latency → their `Control.body_rate` | Rust `setpoint_delay.rs` + `FlightStackBatch.setpoint`; `crazyflow_rate_plant.py` (shared base with arm A) | arm A byte-identical to a pre-refactor golden; thrust map; hover; NaN refusal |
+| their Mellinger (XM0 / XM1p) on our reference, measured through a pid passenger stack | `FlightStackBatch.reference_now`; `crazyflow_mellinger_plant.py` | short hold stays on target |
+| results tables in the standard style + P1 / §5.2 / P2 / P3 / T/W / alt_steady, YAML document | `crossflow/table.py` (+ readers) | `tests/test_ctrl172_table.py` |
+
+Open points raised (not silently fenced): PID and LQI are motor-level in the stack, so they have no setpoint for arm
+B (prereg §3.1 erratum; the fix would export the PID cascade's internal rate setpoint). Their `Control.body_rate` keeps
+the Mellinger attitude terms (kR, ki_m) on as shipped: whether that fights our outer policy's tilt commands is a
+flight-dynamics question, so XB1 is read as "their inner loop as shipped".
+
+### 8.5b ABI order and the pilot's path to main (21/12/2026)
+
+- **ABI numbers (coordinated here, not by collision):** 107 = CTRL-171 dedupe; **108 + 109 = CTRL-168 DWC** (the DWC
+  head, then its Metal twin; merged into main 21/12/2026); **110 = this branch** (renumbered from 109 on the rebase onto
+  the DWC merge). ABI 110 adds only report-only exports (FlightStackBatch, its setpoint / reference / per-world sums,
+  HomePlantBatch.rescale, PlusToXRemix, the probe kwargs); every default stays ABI-109 bit-identical.
+- **Path to the pilot:** (1) DWC (108) merges into main; (2) rebase, rebuild the Crazyflow-venv wheel, re-run the
+  cargo + pytest gates; (3) merge into main behind the lineage gate, NOT while a queue imports main's `src` with an
+  older pinned wheel (the CTRL-170 queue flies from main with its ABI-107 site wheel: an `EXPECTED_ABI` move under it
+  breaks its next child); (4) `scripts/ctrl172_pilot.sh` from main once a heavy-runner slot is free: G-H1a / G-B88
+  for every controller × task, the M10 determinism unit, the matrix, the unseal; then `crossflow.table`.
+
+### 8.6 Decisions for Luiz
+
+The experiment-design review (`docs/ctrl172_prereg_review.md`) is folded into `docs/ctrl172_prereg.md` **DRAFT v2**,
+which is ready for Luiz's freeze. Its open items:
+- **δ = 1.0 pp** on every task (≥ 3 × the largest home between-seed SD, 0.325 pp at T = 3.5; prereg §5.1), or a
+  substantive figure.
+- **The pilot order:** s1-s5 pilot (EXPLORATORY) after the freeze, then the n = 30 fresh set (confirmatory).
+
+The earlier §8.6 items are settled by the review:
+- T/W: paired primary + the paired subset secondary.
+- X0: report-only with H0.
+- MLP rows: `mlptrc5` / `mlptrsfr` s1-s5.

@@ -68,7 +68,7 @@ fn rival(who: (u8, usize), kw: &crate::stage1::TrackKwarg, translation: bool, tr
 		LAG, translation, ROTOR_DRAG, translation, who.1,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), None,
 		None, false, Some(&mut per_ep), kw, crate::track_att_ref::TrackAttRef::Led,
-		kw.is_some().then_some(&mut sink), None, tr.as_mut(),
+		kw.is_some().then_some(&mut sink), None, tr.as_mut(), None,
 	)?;
 	let row = vec![r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9];
 	Ok(Out { row, sink, per_ep, trace: tr.map(TrackTrace::into_rows).unwrap_or_default() })

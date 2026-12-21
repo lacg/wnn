@@ -290,10 +290,40 @@ _X500_SITL = Airframe(
 	      "rollingMomentCoefficient 1e-6 is ignored (no rolling-moment term in the sim).",
 )
 
+# ---------------------------------------------------------------------------
+# CTRL-172 (report-only cell H2): Crazyflow's independently IDENTIFIED CF2.1 Brushless at OUR
+# model structure ('+'-equivalent arm, quadratic thrust, first-order lag). It is never flown as an
+# airframe: H2 multiplies the cf21_brushless plant (as armed, all-in draws included) by the ratios
+# to this entry (wnn.control_bench.crossflow.h2), so every controller model, the anchor and the
+# sensing stay ours. Rotor lag and rotor drag live with the H2 factors (crossflow/h2.py).
+# ---------------------------------------------------------------------------
+_CRAZYFLOW_PIN = ("utiasDSL/crazyflow 9e85b645e20def1cce7c7da840e8bd6d2fe4b487 (0.4.0) "
+                  "crazyflow/dynamics/first_principles/params.toml [cf21B_500]")
+_CF21B_CRAZYFLOW = Airframe(
+	name="cf21B_crazyflow",
+	mass=0.0434,                                             # [cf21B_500] mass
+	# Their L = 0.035355 m is the X axis offset a (= 0.050/sqrt 2): the same motor radius as ours.
+	arm_length=axis_arm_from_radius(0.050),
+	# Their thrust is k1*rpm + k2*rpm^2 (rpm2thrust); at OUR quadratic structure k*pwm^2 with pwm =
+	# rpm/rpm_max (D5) the fit is taken at THEIR hover (rpm 15899.9, pwm 0.73404): T_h / pwm_h^2.
+	k_thrust=0.19754085232319055,
+	# rpm2torque / rpm2thrust at their hover.
+	k_drag=0.006112843175819166,
+	inertia=(25e-6, 28e-6, 49e-6),                           # [cf21B_500] J diagonal
+	gravity=9.81,
+	source=f"{_CRAZYFLOW_PIN}: mass, L, rpm2thrust, rpm2torque, thrust_max; rpm_max from "
+	       "crazyflow.sim.sim.rotor_vel_limits. Derived values recomputed from the params by "
+	       "tests/test_ctrl172_h2.py.",
+	inertia_source=f"{_CRAZYFLOW_PIN}: J (their MuJoCo XML diaginertia differs; their dynamics "
+	               "read params.toml, docs/ctrl172_cross_sim_check.md §2).",
+	notes="Parameter set for the CTRL-172 H2 rescale only (UNFLYABLE as an airframe).",
+)
+
 # Airframes whose inner (attitude/rate) loop is not registered yet: every flight path
 # refuses them by name (EpisodeConfig.airframe_kwargs / sim_kwargs / cascade_kwargs).
 UNFLYABLE_AIRFRAMES = {
 	"x500_sitl": "no inner loop registered (the PX4 cascade port is CTRL-86 S3/S4)",
+	"cf21B_crazyflow": "CTRL-172 H2 parameter set: flown only as factors on cf21_brushless (crossflow/h2.py)",
 }
 
 
@@ -306,7 +336,7 @@ def require_inner_loop(af: "Airframe") -> None:
 
 
 _AIRFRAMES = {
-	af.name: af for af in (_CF2X_URDF, _CF21_BRUSHLESS, _CF2X_FIRMWARE, _X500_SITL)
+	af.name: af for af in (_CF2X_URDF, _CF21_BRUSHLESS, _CF2X_FIRMWARE, _X500_SITL, _CF21B_CRAZYFLOW)
 }
 
 

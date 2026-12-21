@@ -1,0 +1,115 @@
+cell: all
+floor: 1.44
+episodes: 3500
+below: 840
+below_pct: 24.0
+min_tw: 1.3040371274713067
+units_with_any: 35
+per_unit:
+- unit: 99990101
+  below: 15
+  min_tw: 1.3108319425477055
+- unit: 99990102
+  below: 18
+  min_tw: 1.3197194504547507
+- unit: 99990103
+  below: 29
+  min_tw: 1.3053664873495072
+- unit: 99990104
+  below: 19
+  min_tw: 1.310016814890059
+- unit: 99990105
+  below: 23
+  min_tw: 1.3279665524133155
+- unit: 99990106
+  below: 21
+  min_tw: 1.3046488820759703
+- unit: 99990107
+  below: 19
+  min_tw: 1.3233431495257597
+- unit: 99990108
+  below: 23
+  min_tw: 1.3092783582071328
+- unit: 99990109
+  below: 21
+  min_tw: 1.3095710802132245
+- unit: 99990110
+  below: 26
+  min_tw: 1.3064365212302247
+- unit: 99990111
+  below: 27
+  min_tw: 1.3064420225783366
+- unit: 99990112
+  below: 27
+  min_tw: 1.3041365083788474
+- unit: 99990113
+  below: 19
+  min_tw: 1.3062129692154827
+- unit: 99990114
+  below: 21
+  min_tw: 1.3057254347616971
+- unit: 99990115
+  below: 32
+  min_tw: 1.3043220460464455
+- unit: 99990116
+  below: 17
+  min_tw: 1.3125369768220678
+- unit: 99990117
+  below: 33
+  min_tw: 1.3073137454568007
+- unit: 99990118
+  below: 28
+  min_tw: 1.3055312162283468
+- unit: 99990119
+  below: 19
+  min_tw: 1.3138989818982865
+- unit: 99990120
+  below: 23
+  min_tw: 1.304078295062942
+- unit: 99990121
+  below: 30
+  min_tw: 1.311215673039901
+- unit: 99990122
+  below: 30
+  min_tw: 1.3046414711627883
+- unit: 99990123
+  below: 32
+  min_tw: 1.3113561599661478
+- unit: 99990124
+  below: 19
+  min_tw: 1.3099314535238813
+- unit: 99990125
+  below: 25
+  min_tw: 1.3104714937921706
+- unit: 99990126
+  below: 30
+  min_tw: 1.3048425878706023
+- unit: 99990127
+  below: 14
+  min_tw: 1.3046848365040542
+- unit: 99990128
+  below: 27
+  min_tw: 1.306812149734405
+- unit: 99990129
+  below: 21
+  min_tw: 1.3040371274713067
+- unit: 99990130
+  below: 24
+  min_tw: 1.3144135519789941
+- unit: 99990131
+  below: 26
+  min_tw: 1.311346441050272
+- unit: 99990132
+  below: 21
+  min_tw: 1.3155154144022088
+- unit: 99990133
+  below: 26
+  min_tw: 1.3103725603692693
+- unit: 99990134
+  below: 28
+  min_tw: 1.3101113207435613
+- unit: 99990135
+  below: 27
+  min_tw: 1.3050416916303356
+independence: identical on unit 99990101 across l2bnmp_mocap_trpl2h5otb10twtmmg_s1, mlptrc5_s1, pid, mpcofB88 x hold / fig8
+  T3.5

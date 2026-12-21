@@ -124,6 +124,7 @@ fn rival(pos_omega_n: f64, tpo: f64) -> [f64; 10]
 		false, None, None,
 		None, None, "led", None, 1.0, None, None, None,
 		tpo,
+		false, None, None, None, // CTRL-172 (ABI 110): no probe options, no flight stack
 	)
 	.expect("rival must score");
 	[r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9]

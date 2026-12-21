@@ -492,7 +492,7 @@ impl Unit
 			self.b("att_err_tilt_ref"),
 			self.s("ctbr_outer_hold") as usize,
 			tw.alt_integral.unwrap_or_else(|| self.alt_integral()), (0.0, 0.0), tw.stress.unwrap_or_else(|| self.stress_kw()), self.ep_lag_range(), self.jitter_kw(), self.pos_sensor().as_deref(),
-			probe, false, None, track, self.track_att_ref(), sink, fail, trace,
+			probe, false, None, track, self.track_att_ref(), sink, fail, trace, None,
 		)
 		.map(crate::dagger_train::rival_first8)
 		.unwrap_or_else(|e| panic!("unit {}: {e}", self.seed))
