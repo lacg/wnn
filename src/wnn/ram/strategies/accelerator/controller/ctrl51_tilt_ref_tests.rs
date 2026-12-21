@@ -177,8 +177,11 @@ fn tre_input_equals_the_definition()
 		// The estimate both controllers read (identical filters on identical IMU).
 		let up = on.att_up_obs();
 		assert_eq!(up, off.att_up_obs());
-		let roll_est = up[1].atan2(up[2]);
-		let pitch_est = (-up[0]).atan2((up[1] * up[1] + up[2] * up[2]).sqrt());
+		// CTRL-173 (ABI 111): the feature's definition uses the deterministic atan2 (libm is
+		// not correctly rounded and Metal cannot reproduce it).
+		let atan2 = ram_core::det_math::atan2_det;
+		let roll_est = atan2(up[1], up[2]);
+		let pitch_est = atan2(-up[0], (up[1] * up[1] + up[2] * up[2]).sqrt());
 		// Off: the ABI-50 input, bit for bit.
 		assert_eq!(fo[ROLL_ERR].to_bits(), (tg[0] - roll_est).to_bits(), "step {t}: off roll_err");
 		assert_eq!(fo[PITCH_ERR].to_bits(), (tg[1] - pitch_est).to_bits(), "step {t}: off pitch_err");

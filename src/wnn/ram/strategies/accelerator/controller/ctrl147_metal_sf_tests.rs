@@ -95,6 +95,7 @@ pub(crate) fn cpu_sf(c: &WnnController, s1: &Stage1Cfg, seed: u64) -> [f64; 3]
 		&mut cc, &q0, &w0, EPS, STEPS, DT, ARM, KT, KD, INERTIA, G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, ASYM, 0.0107, 0.0, 0.0, seed,
 		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, None, None, None, Some(&mut acc), None,
+		None,
 	);
 	acc.flat()
 }

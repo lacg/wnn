@@ -103,7 +103,10 @@ use crate::track_att_ref::TrackAttRef;
 
 /// Captured on ABI 84 (12588860) with the capture part of this file verbatim, in the
 /// `digests_on` layout: [trainer, CPU scorer rows + sink, Metal scorer rows].
-pub(crate) const ABI84_PINS: [u64; 3] = [0x8c5f8ff3c3e24a77, 0x9aa9d0229a048b00, 0x0f541e4b03dd5eee];
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x8c5f8ff3c3e24a77, 0x9aa9d0229a048b00, 0x0f541e4b03dd5eee
+pub(crate) const ABI84_PINS: [u64; 3] = [0xa4c972b5a271c509, 0x1e4de10a1a9abc91, 0xbb4d198a3e752f46];
 
 /// `s1` with the G5 tracking reference's feed-forward row set to `m`, re-validated.
 pub(crate) fn with_att(mut s1: Stage1Cfg, m: TrackAttRef) -> Stage1Cfg

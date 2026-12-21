@@ -299,10 +299,6 @@ pub const DIST_CH_POS_SENSOR: u32 = 11;
 // ABI 91: the reward-write trainer's exploration coin, host-side only). Never renumber.
 pub const DIST_CH_EP_SEED: u32 = 15;
 
-// 2π as the SAME f32 literal used in the Metal twin (DIST_TWO_PI) so Box-Muller
-// is computed from identical constants on both paths.
-const DIST_TWO_PI: f32 = 6.283_185_5;
-
 /// Fold the u64 disturbance seed into the u32 the counter hash consumes.
 /// Hosts that pre-fold (metal_controller) and the sim itself must agree.
 #[inline]
@@ -346,7 +342,9 @@ pub fn dist_gauss(seed: u32, step: u32, axis: u32, channel: u32) -> f32
 {
 	let u1 = dist_uniform(seed, step, axis, channel, 0).max(1e-7);
 	let u2 = dist_uniform(seed, step, axis, channel, 1);
-	(-2.0 * u1.ln()).sqrt() * (DIST_TWO_PI * u2).cos()
+	// CTRL-173 (ABI 111): basic-op ln / cos (ram_core::det_math), bit-identical to the kernel's
+	// wnn_det_box_muller — libm's f32 ln / cos are not reproducible on Metal.
+	ram_core::det_math::box_muller_det(u1, u2)
 }
 
 /// ABI 38: the motor asymmetry a TRAINING episode flies — the fixed per-motor
@@ -1759,7 +1757,8 @@ impl AttitudeSim
 		let dot = self.q[0] * t[0] + self.q[1] * t[1] + self.q[2] * t[2] + self.q[3] * t[3];
 		// Clamp for numerical safety; acos domain is [-1, 1].
 		let dot_abs = dot.abs().min(1.0);
-		2.0 * dot_abs.acos()
+		// CTRL-173 (ABI 111): basic-op acos (det_math), the kernel's wnn_det_acos bit for bit.
+		2.0 * ram_core::det_math::acos_det(dot_abs)
 	}
 
 	/// True if the simulator state has diverged (omega above safety threshold
@@ -7758,9 +7757,12 @@ impl WnnController
 			None => accel,
 		};
 		let (ax, ay, az) = (src[0], src[1], src[2]);
-		let tilt = (ax * ax + ay * ay).sqrt().atan2(az); // angle-to-up, 0 at level
-		let roll_est = ay.atan2(az);
-		let pitch_est = (-ax).atan2((ay * ay + az * az).sqrt());
+		// CTRL-173 (ABI 111): basic-op atan2 (det_math), the kernel's wnn_det_atan2 bit for bit
+		// (and the MCU's atan2_det) — libm's f32 atan2 is reproducible on neither.
+		let atan2 = ram_core::det_math::atan2_det;
+		let tilt = atan2((ax * ax + ay * ay).sqrt(), az); // angle-to-up, 0 at level
+		let roll_est = atan2(ay, az);
+		let pitch_est = atan2(-ax, (ay * ay + az * az).sqrt());
 		// Yaw-anchored: integrate gyro-z with the REAL dt (yaw_heading was seeded to
 		// the episode's true initial yaw in reset) → an ABSOLUTE yaw estimate.
 		// Un-anchored: legacy gyro-z sum (constant dt absorbed) feeding only the
@@ -9213,8 +9215,8 @@ impl WnnController
 /// Python). The #[pyfunction] yaw_from_quat below just wraps this.
 pub(crate) fn yaw_from_quat_rs(q: [f32; 4]) -> f32
 {
-	let (w, x, y, z) = (q[0], q[1], q[2], q[3]);
-	(2.0 * (w * z + x * y)).atan2(1.0 - 2.0 * (y * y + z * z))
+	// CTRL-173 (ABI 111): through atan2_det (det_math), the kernel's yaw_from_quat bit for bit.
+	crate::mahony_f32::yaw_det(q)
 }
 
 #[pyfunction]
@@ -11388,10 +11390,15 @@ mod sn0_tests
 			"sinking below target must add thrust, got {:?}",
 			deltas
 		);
-		for m in 1..4
+		// CTRL-173 (ABI 111): the collective is added in f32 (the cascade student's and the
+		// Metal twin's spelling) — exactly f32(base) + f32(d) per motor, so measured against the
+		// f64 base it is uniform up to one f32 rounding of that base.
+		let d = pd.delta(0.10, -0.2) as f32;
+		for m in 0..4
 		{
+			assert_eq!(with_c[m].to_bits(), ((plain[m] as f32 + d).clamp(0.0, 1.0) as f64).to_bits(), "motor {m}: not f32(base) + f32(d)");
 			assert!(
-				(deltas[m] - deltas[0]).abs() < 1e-12,
+				(deltas[m] - deltas[0]).abs() < 1e-7,
 				"the collective must be uniform across motors: {deltas:?}"
 			);
 		}

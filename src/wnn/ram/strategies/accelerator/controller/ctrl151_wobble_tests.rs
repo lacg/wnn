@@ -75,6 +75,7 @@ fn cpu(c: &WnnController, s1: &Stage1Cfg, seed: u64, wob: bool, trace: bool) -> 
 		&mut cc, &q0, &w0, EPS, STEPS, DT, ARM, KT, KD, INERTIA, G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, ASYM, 0.0107, 0.0, 0.0, seed,
 		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, None, tr.as_mut(), None, None, sink.as_mut(),
+		None,
 	);
 	(row.to_vec(), sink.map(|s| s.into_values()).unwrap_or_default(), tr.map(|t| t.into_rows()).unwrap_or_default())
 }

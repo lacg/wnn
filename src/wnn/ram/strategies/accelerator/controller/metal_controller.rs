@@ -651,11 +651,26 @@ pub(crate) fn kernel_feature_dims_ok(site: &str, num_features: usize, window: us
 impl ControllerRolloutEvaluator
 {
 	/// TEST-ONLY (ABI 61 estimator probe): the rollout library exactly as compiled for
-	/// scoring (fast-math options), with its device and queue.
+	/// scoring (rollout_compile_options: strict since ABI 111), with its device and queue.
 	pub(crate) fn test_parts(&self) -> (&Device, &CommandQueue, &Library)
 	{
 		(&self.device, &self.queue, &self.library)
 	}
+}
+
+/// CTRL-173 (ABI 111): THE compile options of every library built from controller_rollout.metal (the
+/// scorer, the trainer, the BPTT walker). STRICT IEEE f32: fast-math OFF, so divide, sqrt and the
+/// transcendentals' namespace are the precise ones; the file's `#pragma METAL fp contract(off)` keeps
+/// every multiply and add separately rounded (no FMA fusion). Together with the shared basic-op
+/// transcendentals (core/shaders/common.metal wnn_det_*, ram_core::det_math) the kernel performs the
+/// CPU scorer's f32 operations in the CPU's order, so a closed-loop episode is the same trajectory bit
+/// for bit (ctrl173_strict_fp_tests.rs). Before ABI 111 the libraries compiled with the default
+/// (fast-math) options.
+pub(crate) fn rollout_compile_options() -> CompileOptions
+{
+	let opts = CompileOptions::new();
+	opts.set_fast_math_enabled(false);
+	opts
 }
 
 pub struct ControllerRolloutEvaluator
@@ -686,7 +701,8 @@ pub struct ControllerRolloutEvaluator
 	// ABI 90: keyed (.., mis) — FC_MISSION(14) composes (it needs FC_TRACK).
 	// ABI 91: keyed (.., sf) — FC_SF_REWARD(15) composes (CTRL-147, the SimpleFlight return).
 	// ABI 98: keyed (.., wob) — FC_TILT_WOBBLE(16) composes (CTRL-151, the hold tilt wobble trace).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 16], ComputePipelineState>>,
+	// ABI 111: keyed (.., trj) — FC_TRAJ(18) composes (CTRL-173, the test-only trajectory trace).
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 17], ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -697,6 +713,11 @@ pub struct ControllerRolloutEvaluator
 	/// tests can pin the trace against the kernel's own 7-float sink.
 	#[cfg(test)]
 	pub(crate) test_mission_traces: std::cell::RefCell<Option<Vec<Vec<f32>>>>,
+	/// TEST-ONLY (CTRL-173): Some ⇒ every dispatch runs FC_TRAJ(18) and appends each (genome,
+	/// episode)'s per-step trajectory trace (crate::traj_trace layout) as (genome, global episode,
+	/// trace). The CPU/GPU bit-identity parity (ctrl173_strict_fp_tests.rs) reads it.
+	#[cfg(test)]
+	pub(crate) test_traj_traces: std::cell::RefCell<Option<Vec<(usize, usize, Vec<f32>)>>>,
 }
 
 /// CTRL-84 (ABI 71): the population's MLP heads as the score kernel needs them.
@@ -797,19 +818,28 @@ impl ControllerRolloutEvaluator
 		Ok(unsafe { std::slice::from_raw_parts(ptr, n_out) }.to_vec())
 	}
 
+	/// The rollout library's full source: common.metal + marker_slots + controller_rollout.
+	pub(crate) const ROLLOUT_SRC: &'static str = concat!(
+		include_str!("../core/shaders/common.metal"),
+		"\n",
+		include_str!("../core/shaders/marker_slots.metal"),
+		"\n", // GPU cell-write primitives (controller_train)
+		include_str!("shaders/controller_rollout.metal"),
+	);
+
 	pub fn new() -> Result<Self, String>
+	{
+		Self::new_with(Self::ROLLOUT_SRC, &rollout_compile_options())
+	}
+
+	/// The evaluator on an explicit source + options: `new` is the production pair; the CTRL-173
+	/// speed bench builds the pre-ABI-111 fast-math library beside it.
+	pub(crate) fn new_with(src: &str, opts: &CompileOptions) -> Result<Self, String>
 	{
 		let device = Device::system_default().ok_or("No Metal device found")?;
 		let queue = device.new_command_queue();
-		let src = concat!(
-			include_str!("../core/shaders/common.metal"),
-			"\n",
-			include_str!("../core/shaders/marker_slots.metal"),
-			"\n", // GPU cell-write primitives (controller_train)
-			include_str!("shaders/controller_rollout.metal"),
-		);
 		let library = device
-			.new_library_with_source(src, &CompileOptions::new())
+			.new_library_with_source(src, opts)
 			.map_err(|e| format!("controller_rollout.metal compile failed: {e}"))?;
 		// controller_rollout declares function constants (overactuated Phase 1:
 		// FC_HAS_GEOMETRY/FC_NUM_ROTORS) — Metal then REQUIRES specialized
@@ -835,6 +865,8 @@ impl ControllerRolloutEvaluator
 			test_ctbr_outer_pid: std::cell::Cell::new(None),
 			#[cfg(test)]
 			test_mission_traces: std::cell::RefCell::new(None),
+			#[cfg(test)]
+			test_traj_traces: std::cell::RefCell::new(None),
 		})
 	}
 
@@ -896,9 +928,10 @@ impl ControllerRolloutEvaluator
 		sf: bool,
 		wob: bool,
 		dwc: bool,
+		trj: bool,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc];
+		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc, trj];
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -982,6 +1015,11 @@ impl ControllerRolloutEvaluator
 		if dwc
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 17);
+		}
+		// CTRL-173 (ABI 111): the test-only trajectory trace (set ONLY when on).
+		if trj
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 18);
 		}
 		let func = self
 			.library
@@ -1516,10 +1554,19 @@ impl ControllerRolloutEvaluator
 				return Err(format!("score_controllers_metal: the tilt wobble trace ({steps} steps) exceeds the kernel's u32 indexing — lower WNN_CONTROLLER_CHUNK"));
 			}
 		}
+		// CTRL-173 (ABI 111): the test-only trajectory trace (quad pipeline; not with the other traces).
+		#[cfg(test)]
+		let trj_on = self.test_traj_traces.borrow().is_some();
+		#[cfg(not(test))]
+		let trj_on = false;
+		if trj_on && (geometry.is_some() || mis_on || sf_on || wob_on)
+		{
+			return Err("score_controllers_metal: the trajectory trace rides the quad pipeline alone (no geometry / mission / SF / wobble)".into());
+		}
 		let geom_pipeline = match geometry
 		{
 			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on)?),
-			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on || wob_on =>
+			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on || wob_on || trj_on =>
 			{
 				Some(self.cascade_obs_pipeline(
 					cas_on,
@@ -1538,6 +1585,7 @@ impl ControllerRolloutEvaluator
 					sf_on,
 					wob_on,
 					mlp.as_ref().is_some_and(|m| m.dwc),
+					trj_on,
 				)?)
 			}
 			None => None,
@@ -1914,7 +1962,9 @@ impl ControllerRolloutEvaluator
 			let sf_slots = if sf_on { crate::sf_reward::SF_KERNEL_SLOTS } else { 0 };
 			// CTRL-151: + the hold tilt wobble trace (window steps × [d_roll, d_pitch]) per idx after the SF slots.
 			let wob_slots = if wob_on { crate::tilt_wobble::kernel_window_len(steps) * crate::tilt_wobble::WOB_FLOATS } else { 0 };
-			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots) * mem::size_of::<f32>());
+			// CTRL-173: + the test-only trajectory trace (steps × TRAJ_FLOATS) per idx after the tracking sinks.
+			let trj_slots = if trj_on { steps * crate::traj_trace::TRAJ_FLOATS } else { 0 };
+			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots) * mem::size_of::<f32>());
 
 			let cmd = self.queue.new_command_buffer();
 			let enc = cmd.new_compute_command_encoder();
@@ -2008,8 +2058,19 @@ impl ControllerRolloutEvaluator
 			let iaev = unsafe { std::slice::from_raw_parts(b_iae.contents() as *const f32, n_out_chunk) };
 			let isev = unsafe { std::slice::from_raw_parts(b_ise.contents() as *const f32, n_out_chunk) };
 			let effortv = unsafe {
-				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots))
+				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots))
 			};
+			#[cfg(test)]
+			if let (true, Some(v)) = (trj_on, self.test_traj_traces.borrow_mut().as_mut())
+			{
+				let base = n_out_chunk * (EFFORT_SLOTS + trk_slots);
+				for idx in 0..n_out_chunk
+				{
+					let n = stepsv[idx] as usize * crate::traj_trace::TRAJ_FLOATS;
+					let row = &effortv[base + idx * trj_slots..base + idx * trj_slots + n];
+					v.push((idx / chunk_ep_count, chunk_start + idx % chunk_ep_count, row.to_vec()));
+				}
+			}
 			// CTRL-151: each episode's wobble, replayed from its window trace through the CPU's band
 			// (tilt_wobble::replay), in the episode rows' (genome, episode) order.
 			if let Some(sink) = wob_sink.as_deref_mut()
@@ -3414,7 +3475,7 @@ impl ControllerTrainer
 			include_str!("shaders/controller_rollout.metal"),
 		);
 		let library = device
-			.new_library_with_source(src, &CompileOptions::new())
+			.new_library_with_source(src, &rollout_compile_options())
 			.map_err(|e| format!("controller_train shader compile failed: {e}"))?;
 		let mk = |name: &str| -> Result<ComputePipelineState, String> {
 			// Empty constant set: these kernels don't reference the Phase-1
@@ -10106,7 +10167,10 @@ mod tests
 	/// splits into an attitude half and a rate half for the cascade controller) at
 	/// decimation 2 and 10, captured on the ABI-37 kernel (15d5bbf0) before the
 	/// split. Not a bit may move.
-	const ABI37_GPU_PIDFW_ROWS: [u64; 2] = [0x3c0f_f20c_e3de_b130, 0x7d9c_76ce_bc6b_6ebb];
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x3c0f_f20c_e3de_b130, 0x7d9c_76ce_bc6b_6ebb
+	const ABI37_GPU_PIDFW_ROWS: [u64; 2] = [0x577c_dea7_ab2c_414e, 0x87ac_39f7_3cde_76d3];
 
 	#[test]
 	fn abi38_gpu_pidfw_residual_rows_bit_identical_to_abi37()
@@ -12273,7 +12337,10 @@ mod tests
 	/// captured on the pre-change build (commit e56d6084). ABI 34 moved the
 	/// kernel's pwm_applied store ABOVE the lag filter; at T = 0 the filter is
 	/// skipped, so the rows must not move by a single bit.
-	const ABI33_T0_GPU_DIGESTS: [u64; 2] = [0xd1a0_5f5c_c870_4b19, 0x8c3c_cc0c_784d_df9c];
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xd1a0_5f5c_c870_4b19, 0x8c3c_cc0c_784d_df9c
+	const ABI33_T0_GPU_DIGESTS: [u64; 2] = [0x241e_d704_50e2_6bd4, 0x2f1b_77c2_ad90_0109];
 
 	#[test]
 	fn t0_gpu_lag_obs_rows_bit_identical_to_abi33()
@@ -12920,7 +12987,10 @@ mod tests
 	/// ABI-35 digests [CPU ×3, GPU ×3] of the cases in the test below (T = 0
 	/// obs_pwm with d̂ off/on; d̂-only at T = 0.20), captured on the pre-change build (ABI 35, commit 0c693ef0) by
 	/// running this test there. T = 0 never writes the twin ⇒ not a bit may move.
-	const ABI35_T0_OBS_PWM_DIGESTS: [u64; 6] = [0xdb19_219c_4c0b_0602, 0x4b46_5573_8f4e_2598, 0xcf7e_5176_8f8c_3cd6, 0xe8c6_12ec_82dd_e3ed, 0x69a5_5d2e_e49e_10d5, 0x5e1d_d89a_355a_61c3];
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xdb19_219c_4c0b_0602, 0x4b46_5573_8f4e_2598, 0xcf7e_5176_8f8c_3cd6, 0xe8c6_12ec_82dd_e3ed, 0x69a5_5d2e_e49e_10d5, 0x5e1d_d89a_355a_61c3
+	const ABI35_T0_OBS_PWM_DIGESTS: [u64; 6] = [0x4772_cc73_f736_ba60, 0x324d_88d1_5491_2586, 0xb3f7_a1e3_2517_120c, 0x8589_133c_3dd7_01cc, 0x2a25_b2aa_3a23_ae68, 0xad34_f410_cf79_9edb];
 
 	#[test]
 	fn abi36_t0_obs_pwm_rows_bit_identical_to_abi35()

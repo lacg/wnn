@@ -154,6 +154,7 @@ fn ctrl147_teacher_free_pipeline_builds_no_teacher()
 		&mut cc, &q0, &w0, EPS, STEPS, DT, ARM, KT, KD, INERTIA, G, crate::ctrl86_flag_off_pins::LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, ASYM, 0.0107, 0.0, 0.0, 777,
 		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(&s1), None, None, None, None, None, Some(&mut sf), None,
+		None,
 	);
 	assert_eq!(crate::teacher_guard::builds(), before, "a teacher-free path built a teacher");
 	// non-vacuous: every path flew

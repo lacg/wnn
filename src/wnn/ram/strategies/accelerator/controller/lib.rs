@@ -185,6 +185,8 @@ mod ctrl62_rate_err_tests; // ABI 62 (CTRL-69): rate-loop inputs — rate error 
 #[cfg(test)]
 mod ctrl54_e2e_parity_tests; // CTRL-54: end-to-end CPU/GPU scorer parity on trained genomes
 #[cfg(test)]
+mod ctrl173_strict_fp_tests; // CTRL-173 (ABI 111): CPU == Metal closed-loop trajectories bit for bit (strict FP)
+#[cfg(test)]
 mod ctrl60_mid_window_tests; // ABI 60: the `mid` scorer row — window definition, err decomposition, diverged fallback, CPU/GPU parity
 #[cfg(test)]
 mod ctrl59_tail_gate_tests; // ABI 59 (CTRL-58): tail sink inert + capped + CPU==GPU; gate tests in ram_core::fitness
@@ -310,6 +312,7 @@ mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only,
 #[cfg(all(test, target_os = "macos"))]
 mod med3_pins; // MEDxyz (ABI 94): the ABI-93 rows / 7 tracking floats / mission records pinned on CPU + Metal (Σe3 is the 8th float)
 mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stage-select hold term), both scorers
+mod traj_trace; // CTRL-173 (ABI 111): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
 #[cfg(test)]
 mod ctrl151_wobble_tests; // CTRL-151 (ABI 98): tilt_wobble_out measurement only (CPU + Metal), CPU/GPU parity, refusals
 #[cfg(test)]
@@ -1253,7 +1256,16 @@ mod metal_controller;
 ///   verbatim into axis_torque_rs (bit-identical). NEW: FlightStackBatch.rival_law() -> (law, ctbr hold) | None.
 ///   PID needs no change: its arm-B row is the C2 cascade rival at hold 1 (bit-equal to the motor-level PID row,
 ///   abi38_tests::c2_rival_hold1_equals_the_pid_row). Every default is ABI 112 bit-identical.
-pub const ABI_VERSION: u32 = 113;
+/// ABI 114 (21/12/2026, CTRL-173; drafted as 111 on its branch, 112/113 landed first on main): the CPU and
+///   Metal closed-loop rollouts are BIT-IDENTICAL. The rollout library compiles with fast-math off and
+///   `fp contract(off)`; every transcendental on the flown path (Box-Muller noise, feature/estimator atan2, attitude
+///   acos, the firmware cascade's euler atan2/asin) is a shared basic-op function (ram_core::det_math ↔ common.metal
+///   wnn_det_*: Apple libm is not correctly rounded, so neither side may call it); metal::cross is spelled out; the
+///   RK4 sums and the per-episode inertia follow the CPU's op order; the firmware PID (Lpf2p / PidCh / mixer / hover,
+///   the cascade's inner loop) is f32 on the CPU, as in pid.c and the only precision Metal has, and the teacher's
+///   collective is composed in f32 (the ABI 38 label-replay identity). CPU trajectories move at the ulp level (every
+///   lineage pin re-pinned, pending Luiz's ruling); no surface change. Pinned by ctrl173_strict_fp_tests.
+pub const ABI_VERSION: u32 = 114;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

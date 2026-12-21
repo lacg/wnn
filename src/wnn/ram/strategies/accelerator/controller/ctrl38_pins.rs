@@ -80,9 +80,12 @@ fn rows_digest(r: &[f64]) -> u64
 }
 
 /// [train sn0 ar10, train sn4 ar1, feature stream, cpu rows, gpu rows, calib].
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xbdf2_ab6c_1cc2_e7ca, 0x505b_6b49_9425_7f16, 0xc562_13c5_2e45_9f07, 0x58f4_b328_7119_b9fe, 0xd9e7_e9d4_455a_432a, 0x9356_96e7_8530_fb91
 const ABI40_CASCADE: [u64; 6] = [
-	0xbdf2_ab6c_1cc2_e7ca, 0x505b_6b49_9425_7f16, 0xc562_13c5_2e45_9f07,
-	0x58f4_b328_7119_b9fe, 0xd9e7_e9d4_455a_432a, 0x9356_96e7_8530_fb91,
+	0x28cf_d8ee_33a6_233f, 0xa331_9783_17b4_ae73, 0xe1d4_3ced_9191_5050,
+	0xc7d6_f37d_5cfa_19fc, 0xfa97_b42d_c032_f5fb, 0xcfb7_3d87_1986_8a69,
 ];
 
 #[test]

@@ -371,7 +371,10 @@ import os
 # reward_write_iteration_bank(step_evidence="reset"|"keep"). BINARY R3 / R2 / route 1 bit-identical to 110.
 # ABI 113 (21/12/2026, CTRL-172 arm B): AttitudeLqiRs::rate_setpoint (the LQI's body-rate identity; Teacher::Lqi
 #   answers ctbr_label at hold 1) + FlightStackBatch.rival_law(); every default is ABI 112 bit-identical.
-EXPECTED_ABI = 113
+# ABI 114 (21/12/2026, CTRL-173; drafted as 111 on its branch): CPU and Metal rollouts BIT-IDENTICAL —
+# strict-FP rollout library, shared deterministic transcendentals (ram_core::det_math / common.metal wnn_det_*),
+# f32 firmware PID on the CPU. No surface change; every CPU trajectory moves at the ulp level (lineage move).
+EXPECTED_ABI = 114
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

@@ -349,6 +349,7 @@ pub(crate) fn rollout_one_core(
 		track_fail,
 		None,
 		None,
+		None,
 	)
 }
 
@@ -429,6 +430,9 @@ pub(crate) fn rollout_one_sf(
 	// CTRL-151 (ABI 98): OPT-IN hold tilt wobble (tilt_wobble.rs), one value per episode. Measurement
 	// only; None on every call that did not ask. The caller has refused a tracking dispatch.
 	mut wob: Option<&mut crate::tilt_wobble::WobbleSink>,
+	// CTRL-173 (ABI 111): OPT-IN per-step trajectory trace (traj_trace.rs). Measurement only; None on
+	// every call that did not ask.
+	mut traj: Option<&mut crate::traj_trace::TrajTrace>,
 ) -> [f64; ROW_METRICS]
 {
 	let mut sim = scorer_sim(dt, arm, k_thrust, k_drag, inertia, gravity, motor_lag_s, stage1);
@@ -551,6 +555,10 @@ pub(crate) fn rollout_one_sf(
 		if let Some(a) = axes.as_deref_mut()
 		{
 			a.begin_episode();
+		}
+		if let Some(tr) = traj.as_deref_mut()
+		{
+			tr.begin_episode();
 		}
 		let mut ep_sum_err = 0.0f64;
 		let mut ep_sum_poserr = 0.0f64;
@@ -769,6 +777,10 @@ pub(crate) fn rollout_one_sf(
 			{
 				// Legacy quad path — the EXACT pre-geometry call (bit-identical).
 				sim.step([pwm[0], pwm[1], pwm[2], pwm[3]]);
+			}
+			if let Some(tr) = traj.as_deref_mut()
+			{
+				tr.push(&sim, gyro, &pwm);
 			}
 			let err = att_ref.error(&sim);
 			// CTRL-151: the hold tilt wobble's window sample (TRUE minus reference roll/pitch). Measurement only.
@@ -1655,6 +1667,7 @@ pub fn score_controllers_cpu(
 						tfail.as_mut(),
 						sfs.as_mut(),
 						wobs.as_mut(),
+						None,
 					)
 					.to_vec();
 					let row = match tail

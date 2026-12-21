@@ -109,6 +109,7 @@ fn cpu_wobble(c: &WnnController, s1: &Stage1Cfg) -> Vec<f64>
 		&mut cc, &q0, &w0, EPS, STEPS, DT, ARM, KT, KD, INERTIA, G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, ASYM, 0.0107, 0.0, 0.0, SEED,
 		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, None, None, None, None, sink.as_mut(),
+		None,
 	);
 	sink.unwrap().into_values()
 }

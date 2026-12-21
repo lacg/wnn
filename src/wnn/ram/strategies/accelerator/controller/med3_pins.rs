@@ -185,14 +185,20 @@ fn gpu_hash(row: &[f64], eps: &[Vec<f64>], tail: usize) -> u64
 }
 
 /// Captured on 052fc4587 (ABI 93) with this file's hashing: [case][pool member] = (cpu, metal).
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). the whole table is re-pinned;
+// the pre-ABI-111 one is `git show b470b385a:src/wnn/ram/strategies/accelerator/controller/med3_pins.rs`.
 const PINS: [[(u64, u64); 4]; 4] = [
-	[(0xfb8b4023ae5eefea, 0x90ced4dfd7655db4), (0x4172b518dcac0492, 0xdac2a18b7c1a4387), (0xea7635358e368f69, 0x134304ad3bf7e7c0), (0xa94ea650a1ebd56f, 0x461a1ff13988525d)],
-	[(0xdaf9cef3fd919c31, 0xb5a0482789ad3e04), (0x08535a89369e9762, 0xc19cb0db89cf4486), (0x95ce389a325b98b2, 0x1f274ba3410fb820), (0xcff7300eae2d5622, 0x1c327370221232f8)],
-	[(0xcdf948f1bfe94842, 0x13b2018c23b4e30a), (0x7f4544dfc4d2cad4, 0xd03f492f154bfc09), (0xd22266308f92dd14, 0x46e692e77d740fed), (0x03bb4b7fd7fb1856, 0xe569de52004650da)],
-	[(0x85248ea12441b378, 0xfb930f1b9e212ae9), (0x34dbeccbf3fd101e, 0x179d6993ebc8d9ba), (0xc411f36bab0a06a6, 0x18644450fda87d0c), (0x9f4d878bcc9ed038, 0x5852c35aea102d96)],
+	[(0x8902c2dc56c0303c, 0xb17bf584e6fcb83d), (0x47c91351e325082d, 0x3a318246f79fb3ea), (0x0e41cbe0d64dd2ee, 0x0e29b0d7be26648d), (0xd30caccdc42de30d, 0x46236e38ec2d3e4f)],
+	[(0x7a0ced32b7731015, 0x7d93e1c85e7d620c), (0x4feaa08323a125f7, 0x45300e471508fd86), (0x5b8d06ccd9057ee3, 0x33a4ebb4280f6c5d), (0x89abe2534a394bf5, 0x08962cfdb19943d3)],
+	[(0xd43352b7a69d7a95, 0xe511dfcb71a83f46), (0xc74968d14d3c823e, 0x91b4e509bdeac748), (0xd37eb1617e6b5790, 0xa3ec2807e2f8d03b), (0xeda3e0d7f4be296c, 0xbc58be058a65b991)],
+	[(0x1d64092c0e9e708b, 0x6400cfda8866fb61), (0x4bfb582b3780700a, 0xd97c93ac9b3883a4), (0x8f3dc20a5c6893ee, 0xed26ccb863fe6bc1), (0xcd3cb641ec778721, 0xa3b89dd0607ebe5c)],
 ];
 /// The MPCOF rival on the ctrl146 mission (ctrl146_flag_off_pins::rival), armed.
-const PIN_RIVAL: u64 = 0x7cd8ddf5e296a6b0;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling (det Box-Muller noise moves the rival's
+// episodes). Pre-ABI-111 value: 0x7cd8ddf5e296a6b0
+const PIN_RIVAL: u64 = 0x09ffd4b0085afeaf;
 
 fn gpu_ok() -> bool
 {

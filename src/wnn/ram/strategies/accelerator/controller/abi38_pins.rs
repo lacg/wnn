@@ -338,10 +338,13 @@ pub(crate) fn pidfw_digest() -> u64
 
 /// [trainer ×4, cpu rows ×4, gpu rows ×4] — see the module note. Rivals, split and
 /// the firmware cascade are pinned separately (they need no trained genome).
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xcb29_5ab9_f901_9129, 0xdd38_405f_3c3b_2b9e, 0xa413_ea1d_e54d_cb16, 0x0670_a569_ca31_ef07, 0x322a_cc0b_d7a8_7301, 0xfae3_2599_6075_c40a, 0x8aa7_8178_50c0_5c9a, 0xeb85_75e5_a948_7976, 0xdf79_94a9_b2ea_2a8d, 0xc4d3_bce3_8662_d09a, 0x3ee9_fef6_3492_9930, 0x6950_51a2_48b3_681c
 const ABI37_TRAIN_SCORE: [u64; 12] = [
-	0xcb29_5ab9_f901_9129, 0xdd38_405f_3c3b_2b9e, 0xa413_ea1d_e54d_cb16, 0x0670_a569_ca31_ef07,
-	0x322a_cc0b_d7a8_7301, 0xfae3_2599_6075_c40a, 0x8aa7_8178_50c0_5c9a, 0xeb85_75e5_a948_7976,
-	0xdf79_94a9_b2ea_2a8d, 0xc4d3_bce3_8662_d09a, 0x3ee9_fef6_3492_9930, 0x6950_51a2_48b3_681c,
+	0xb0ef_c286_c3cc_5652, 0x7c89_456b_5bb0_44de, 0x2916_abeb_3005_54fb, 0x16e5_0101_1258_6727,
+	0x047a_bf54_fc5d_9a11, 0xc5e7_fa36_d0ce_483e, 0x7df2_13ef_f2d8_bafd, 0x7cfd_f4da_f2d4_5e06,
+	0x05c2_634b_b3af_8fd6, 0xb64b_a083_967f_db3d, 0x4247_4995_622d_8e86, 0x3e6f_7563_314a_d48a,
 ];
 /// RE-PINNED 22/11/2026 (symmetric ABI 61, Luiz's lineage decision 22/11: every on-board
 /// estimate is f32). These rivals are ESTIMATOR-FED (`rival`: use_estimator = true), so their
@@ -349,9 +352,15 @@ const ABI37_TRAIN_SCORE: [u64; 12] = [
 /// score_classical_baseline. ABI 37..60 values: 0x1efc_ac56_65f8_81c3, 0xc51d_b21b_b380_bef5,
 /// 0xe2bf_f48c_969e_3f12, 0x8a6f_c5c4_348d_ce3a. The motor path itself is still pinned by the
 /// other three digests, which did not move.
-const ABI37_RIVALS: [u64; 4] = [0xb1dc_6ee8_3e30_6b4b, 0x4931_8957_efc8_73d5, 0xd001_7013_42bf_0a0d, 0xac39_1876_d275_9307];
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xb1dc_6ee8_3e30_6b4b, 0x4931_8957_efc8_73d5, 0xd001_7013_42bf_0a0d, 0xac39_1876_d275_9307
+const ABI37_RIVALS: [u64; 4] = [0x5438_de8e_d3bf_c2cb, 0x0fbc_d97c_0dc1_cf41, 0x4c7d_79bb_306b_10a9, 0xb6ed_e704_fbdd_d64e];
 const ABI37_SPLIT: [u64; 2] = [0x41ea_9fe1_b773_8472, 0x2f82_c765_db5c_0439];
-const ABI37_PIDFW: u64 = 0xcbfa_fa3a_5d95_1585;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xcbfa_fa3a_5d95_1585
+const ABI37_PIDFW: u64 = 0xf34b_0904_abf9_a3cd;
 
 /// (sn, action_repeat, lag) of the four pinned trainer cells.
 const TRAIN_CASES: [(usize, usize, f32); 4] = [(0, 1, 0.0), (0, 10, 0.20), (4, 1, 0.20), (0, 1, 0.20)];

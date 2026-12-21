@@ -1,6 +1,11 @@
 #include <metal_stdlib>
 using namespace metal;
 
+// CTRL-173 (ABI 111): STRICT FP for the whole file — no FMA contraction (Rust never contracts an
+// f32 `a * b + c`). The library compiles with fast-math OFF (metal_controller.rs
+// rollout_compile_options), so divide / sqrt are correctly rounded IEEE ops.
+#pragma METAL fp contract(off)
+
 // =============================================================================
 // controller_rollout.metal — GPU-batched closed-loop drone-attitude eval.
 //
@@ -14,9 +19,11 @@ using namespace metal;
 // substrate. Memory cells default to QSR EMPTY=2 (→ weight 0.75) when an address
 // was never trained, matching read_cell.
 //
-// Parity note: closed-loop dynamics are chaotic, so GPU↔CPU parity is STATISTICAL
-// (aggregate mean_err / stable_rate / reward), not bit-exact per-step over 2000
-// steps — tiny f32 op-order/transcendental differences compound through feedback.
+// Parity note: since CTRL-173 (ABI 111) the closed-loop rollout is BIT-IDENTICAL to the
+// CPU scorer per step (ctrl173_strict_fp_tests.rs): strict compile (no fast-math, no FP
+// contraction), the shared wnn_det_* transcendentals, and the CPU's op order. Keep it so:
+// never call a metal:: transcendental or vector builtin on the flown path without its CPU twin.
+// (Before ABI 111 parity was only statistical, and rare episodes forked.)
 // =============================================================================
 
 constant uint NUM_FEATURES = 9u;	// base raw sensors (gyro+accel+target)
@@ -197,6 +204,17 @@ constant bool SF = is_function_constant_defined(FC_SF_REWARD) ? FC_SF_REWARD : f
 // away (the pre-CTRL-151 text). MEASUREMENT ONLY: nothing reads it back in the rollout.
 constant bool FC_TILT_WOBBLE [[function_constant(16)]];
 constant bool WOB = is_function_constant_defined(FC_TILT_WOBBLE) ? FC_TILT_WOBBLE : false;
+// CTRL-173 (ABI 111): the TRAJECTORY trace — TEST ONLY (the cfg(test) hook
+// ControllerRolloutEvaluator::test_traj_traces sets it). Per physical step t the kernel writes
+// TRAJ_FLOATS (20) floats into a per-(genome, episode) region of out_effort AFTER the effort
+// block and the tracking sinks: the post-step state [q (w,x,y,z), omega, x, y, z, vx, vy, vz]
+// then the OBSERVED gyro of that step (noise, latency and dropout applied) and the controller's
+// final command of that step (before latency, floor and lag; motors 0..3). The CPU twin is
+// traj_trace.rs (cpu_score rollout_one_sf's traj sink) — the bit-identity parity reads both.
+// Undefined ⇒ false ⇒ every TRJ expression folds away. MEASUREMENT ONLY.
+constant bool FC_TRAJ [[function_constant(18)]];
+constant bool TRJ = is_function_constant_defined(FC_TRAJ) ? FC_TRAJ : false;
+constant uint TRAJ_FLOATS = 20u;
 
 // CTRL-168 (ABI 109): the DWC head (dwc_head.rs, Kresse & Lampert ICML 2026) inside the MLP slot.
 // Set ONLY (together with FC_MLP) for a population of DWC heads; every other pipeline leaves it
@@ -795,7 +813,7 @@ inline float dist_gauss(uint seed, uint step, uint axis, uint channel)
 {
 	float u1 = fmax(dist_uniform(seed, step, axis, channel, 0u), 1e-7f);
 	float u2 = dist_uniform(seed, step, axis, channel, 1u);
-	return sqrt(-2.0f * log(u1)) * cos(DIST_TWO_PI * u2);
+	return wnn_det_box_muller(u1, u2); // CTRL-173: controller.rs dist_gauss bit for bit
 }
 
 // ---- CTRL-100 (ABI 75): the position sensor — bit-for-bit twin of pos_sensor.rs ---------
@@ -839,7 +857,7 @@ inline float ps_gauss(uint seed, uint t)
 {
 	float u1 = fmax(ps_uniform(seed, t, 0u), 1e-7f);
 	float u2 = ps_uniform(seed, t, 1u);
-	return sqrt(-2.0f * log(u1)) * cos(DIST_TWO_PI * u2);
+	return wnn_det_box_muller(u1, u2); // CTRL-173: pos_sensor.rs ps_gauss bit for bit
 }
 
 // pos_sensor::pos_seed — the episode seed is the channel-15 coin seed (< 2^32, so
@@ -959,6 +977,13 @@ inline float decoded_to_delta(float decoded, float delta_max, float n, float gam
 }
 
 // ---- quaternion / vector helpers (mirror controller.rs) ---------------------
+
+// CTRL-173 (ABI 111): the CPU's cross3 spelled out — metal::cross is a library routine whose
+// rounding (measured: the z component of ω × Iω) is not the CPU's two products and a subtract.
+inline float3 cross3(float3 a, float3 b)
+{
+	return float3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+}
 
 inline float4 q_mul(float4 a, float4 b)
 {
@@ -1128,8 +1153,8 @@ inline float3 mahony_up(float4 mq)
 // .xyzw ⇒ w=q.x, x=q.y, y=q.z, z=q.w. Seeds the GPU yaw heading from q0.
 inline float yaw_from_quat(float4 q)
 {
-	return atan2(2.0f * (q.x * q.w + q.y * q.z),
-							 1.0f - 2.0f * (q.z * q.z + q.w * q.w));
+	return wnn_det_atan2(2.0f * (q.x * q.w + q.y * q.z),
+	                     1.0f - 2.0f * (q.z * q.z + q.w * q.w)); // CTRL-173: mahony_f32::yaw_det
 }
 
 // ---- E5 residual baseline: analytic PID (mirror AttitudePidRs::step_rs, f32) ---
@@ -1208,12 +1233,12 @@ inline void pidfw_att_half(float4 q, thread const float *target, constant Params
 {
 	float w = q.x, x = q.y, y = q.z, z = q.w;
 	float rpy[3];
-	rpy[0] = atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
+	rpy[0] = wnn_det_atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
 	float sinp = 2.0f * (w * y - z * x);
 	rpy[1] = (sinp >= 1.0f)		 ? (M_PI_F * 0.5f)
 					 : (sinp <= -1.0f) ? (-M_PI_F * 0.5f)
-														 : asin(sinp);
-	rpy[2] = atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
+														 : wnn_det_asin(sinp);
+	rpy[2] = wnn_det_atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
 	float dt = pidfw_cascade_dt(P);
 	for (uint i = 0u; i < 3u; i++)
 		rate_sp[i] = pidfw_pid(st, i, 6u + i, target[i], rpy[i], i == 2u,
@@ -1260,12 +1285,12 @@ inline void pidfw_step(float4 q, thread const float *gyro, constant Params &P,
 	{
 		float w = q.x, x = q.y, y = q.z, z = q.w;
 		float rpy[3];
-		rpy[0] = atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
+		rpy[0] = wnn_det_atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
 		float sinp = 2.0f * (w * y - z * x);
 		rpy[1] = (sinp >= 1.0f)		 ? (M_PI_F * 0.5f)
 						 : (sinp <= -1.0f) ? (-M_PI_F * 0.5f)
-															 : asin(sinp);
-		rpy[2] = atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
+															 : wnn_det_asin(sinp);
+		rpy[2] = wnn_det_atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
 		float target[3] = {P.target0, P.target1, P.target2};
 		bool first = st[22] == 0.0f;
 		// dt of the CASCADE, not the physical step: it runs at attitude_hz, so its
@@ -1421,12 +1446,11 @@ inline uint bsearch_cell(device const ulong *keys, device const uchar *vals,
 }
 
 // derivatives: (dω, dq) from Euler's eqn + quaternion kinematics
-inline void derivatives(float3 omega, float4 q, float3 torque, constant Params &P,
+inline void derivatives(float3 omega, float4 q, float3 torque, float3 I,
 												thread float3 &d_omega, thread float4 &d_q)
 {
-	float3 I = float3(P.inertia0, P.inertia1, P.inertia2);
 	float3 Iw = omega * I;
-	float3 cor = cross(omega, Iw);
+	float3 cor = cross3(omega, Iw);
 	float3 net = torque - cor;
 	d_omega = net / I;
 	float4 omega_q = float4(0.0f, omega.x, omega.y, omega.z);
@@ -1510,43 +1534,7 @@ struct FwdParams
 	float xt_fz_zeta;
 };
 
-// ABI 61: deterministic f32 atan2 from IEEE basic ops — BIT-IDENTICAL twin of
-// mahony_f32.rs atan01_det / atan2_det (Metal's atan2 rounds differently from libm, so
-// the heading cannot use it and stay CPU == GPU). Strict FP scope as mahony_update.
-inline float atan01_det(float a)
-{
-#pragma METAL fp math_mode(safe)
-#pragma METAL fp contract(off)
-	float base = 0.0f, t = a;
-	if (a > 0.41421357f)
-	{
-		base = 0.7853982f;
-		t = precise::divide(a - 1.0f, a + 1.0f);
-	}
-	float s = t * t;
-	float p = ((((((-0.06666667f * s + 0.07692308f) * s + -0.09090909f) * s + 0.11111111f) * s + -0.14285715f) * s + 0.2f) * s)
-		+ -0.33333334f;
-	return base + (t + (t * s) * p);
-}
-
-inline float atan2_det(float y, float x)
-{
-#pragma METAL fp math_mode(safe)
-#pragma METAL fp contract(off)
-	float ax = fabs(x), ay = fabs(y);
-	if (ax == 0.0f && ay == 0.0f)
-		return 0.0f;
-	bool swap = ay > ax;
-	float a = swap ? precise::divide(ax, ay) : precise::divide(ay, ax);
-	float r = atan01_det(a);
-	if (swap)
-		r = 1.5707964f - r;
-	if (x < 0.0f)
-		r = 3.1415927f - r;
-	if (y < 0.0f)
-		r = -r;
-	return r;
-}
+// ABI 61's atan01_det / atan2_det live in common.metal since CTRL-173 (wnn_det_atan01 / wnn_det_atan2).
 
 // Lever 1 (ABI 55): the Mahony quaternion's Euler yaw unwrapped onto the running heading
 // h. ABI 61: BIT-IDENTICAL twin of mahony_f32.rs mahony_heading_f32 (yaw through
@@ -1558,7 +1546,7 @@ inline float mahony_heading(float h, float4 mq)
 	float w = mq.x, x = mq.y, y = mq.z, z = mq.w;
 	float siny_cosp = 2.0f * (w * z + x * y);
 	float cosy_cosp = 1.0f - 2.0f * (y * y + z * z);
-	float d = atan2_det(siny_cosp, cosy_cosp) - h;
+	float d = wnn_det_atan2(siny_cosp, cosy_cosp) - h;
 	while (d > 3.1415927f)
 		d -= 6.2831855f;
 	while (d <= -3.1415927f)
@@ -1664,9 +1652,9 @@ inline void derive_features(
 		float ax = est ? P.att_up_x : sensors[3];
 		float ay = est ? P.att_up_y : sensors[4];
 		float az = est ? P.att_up_z : sensors[5];
-		float tilt = atan2(sqrt(ax * ax + ay * ay), az);
-		float roll_est = atan2(ay, az);
-		float pitch_est = atan2(-ax, sqrt(ay * ay + az * az));
+		float tilt = wnn_det_atan2(sqrt(ax * ax + ay * ay), az); // CTRL-173: det_math atan2_det
+		float roll_est = wnn_det_atan2(ay, az);
+		float pitch_est = wnn_det_atan2(-ax, sqrt(ay * ay + az * az));
 		// Yaw-anchored: integrate gyro-z (sensors[2]) with the real dt (heading was
 		// seeded to init_yaw at episode reset) → absolute yaw. Else legacy gyro-z sum
 		// (constant dt absorbed). Mirrors controller.rs compute_features bit-for-bit.
@@ -1814,8 +1802,8 @@ inline float2 tilt_ref_rp_track(float ex, float ey, float evx, float evy, float 
 	float ay = use_ar ? ((ary + w2 * ey) + c2 * evy) : (w2 * ey + c2 * evy);
 	// Amendment 2: the EXACT map — pitch = atan2(a_x, g), roll = atan2(−a_y, √(a_x² + g²)).
 	float h = precise::sqrt(ax * ax + bxy * bxy);
-	float pitch = clamp(atan2_det(ax, bxy), -max_tilt, max_tilt);
-	float roll = clamp(atan2_det(-ay, h), -max_tilt, max_tilt);
+	float pitch = clamp(wnn_det_atan2(ax, bxy), -max_tilt, max_tilt);
+	float roll = clamp(wnn_det_atan2(-ay, h), -max_tilt, max_tilt);
 	return float2(roll, pitch);
 }
 
@@ -2571,6 +2559,10 @@ kernel void controller_rollout(
 	uint wob_base = WOB ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
 	                       + (SF ? sf_n_all * 2u : 0u) + (g * P.num_episodes + e) * wob_len * 2u)
 	                    : 0u;
+	// CTRL-173: this (genome, episode)'s trajectory trace (host refuses TRJ with MIS / SF / WOB).
+	uint trj_base = TRJ ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (g * P.num_episodes + e) * P.steps * TRAJ_FLOATS) : 0u;
+	float trj_gyro[3] = {0.0f, 0.0f, 0.0f};
+	float trj_cmd[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	float sf_ret = 0.0f;
 	uint sf_paid = 0u;
 	bool sf_alive = true, sf_pending = false, sf_first = false;
@@ -2734,6 +2726,9 @@ kernel void controller_rollout(
 			}
 		}
 
+		if (TRJ)
+			for (uint a3 = 0u; a3 < 3u; a3++)
+				trj_gyro[a3] = sensors[a3];
 		// SCOPE C STAGE 1: refresh the vertical observation for THIS step, twin of
 		// the host calling set_vertical_obs() before step(). Read from the state
 		// as it stands at step start — the same snapshot the sensors come from.
@@ -3148,7 +3143,7 @@ kernel void controller_rollout(
 					float t = r.k_thrust * pcl * pcl;
 					sum_t2 += t * t;
 					float3 ax = float3(r.ax, r.ay, r.az);
-					float3 tau_col = cross(float3(r.px, r.py, r.pz), ax) + r.spin * r.k_drag * ax;
+					float3 tau_col = cross3(float3(r.px, r.py, r.pz), ax) + r.spin * r.k_drag * ax;
 					w6[0] += tau_col.x * t;
 					w6[1] += tau_col.y * t;
 					w6[2] += tau_col.z * t;
@@ -3189,6 +3184,9 @@ kernel void controller_rollout(
 		// filter, so the order swap is bit-identical there.
 		for (uint m = 0u; m < P.num_motors; m++)
 			pwm_applied[m] = pwm[m];
+		if (TRJ)
+			for (uint m = 0u; m < 4u; m++)
+				trj_cmd[m] = pwm[m];
 		// ABI 35: advance the observer's actuator twin with this command (the CPU
 		// advances it lazily at the next compute_features — the same update).
 		if (act_twin_on && !ACT_EXT)
@@ -3309,7 +3307,7 @@ kernel void controller_rollout(
 				float p = clamp(pwm[i], 0.0f, 1.0f);
 				float t = r.k_thrust * p * p;
 				float3 ax = float3(r.ax, r.ay, r.az);
-				float3 arm_tau = cross(float3(r.px, r.py, r.pz), ax * t);
+				float3 arm_tau = cross3(float3(r.px, r.py, r.pz), ax * t);
 				float drag = r.spin * r.k_drag * t;
 				tq += arm_tau + drag * ax;
 			}
@@ -3427,14 +3425,17 @@ kernel void controller_rollout(
 		// torque form: with I' = s·I, I'⁻¹(τ − ω×I'ω) = I⁻¹(τ/s − ω×Iω) — the gyroscopic term is
 		// invariant to a joint scale. (A second derivatives() on I' moved the flag-off codegen;
 		// the CPU plant flies I' literally, AttitudeSim::set_inertia_scale_core.) Off: untouched.
+		// CTRL-173 (ABI 111): the CPU's I' = s·I literally (the torque form above was the
+		// algebraic, not the bitwise, twin), and the CPU's RK4 sum order ((k1 + 2k2) + (2k3 + k4)).
+		float3 I_ep = float3(P.inertia0, P.inertia1, P.inertia2);
 		if (EP_JIT)
-			torque = torque / ep_iscale;
-		derivatives(omega, q, torque, P, k1o, k1q);
-		derivatives(omega + k1o * (dt * 0.5f), q + k1q * (dt * 0.5f), torque, P, k2o, k2q);
-		derivatives(omega + k2o * (dt * 0.5f), q + k2q * (dt * 0.5f), torque, P, k3o, k3q);
-		derivatives(omega + k3o * dt, q + k3q * dt, torque, P, k4o, k4q);
-		omega = omega + (k1o + k2o * 2.0f + k3o * 2.0f + k4o) * (dt / 6.0f);
-		q = q_norm(q + (k1q + k2q * 2.0f + k3q * 2.0f + k4q) * (dt / 6.0f));
+			I_ep = I_ep * ep_iscale;
+		derivatives(omega, q, torque, I_ep, k1o, k1q);
+		derivatives(omega + k1o * (dt * 0.5f), q + k1q * (dt * 0.5f), torque, I_ep, k2o, k2q);
+		derivatives(omega + k2o * (dt * 0.5f), q + k2q * (dt * 0.5f), torque, I_ep, k3o, k3q);
+		derivatives(omega + k3o * dt, q + k3q * dt, torque, I_ep, k4o, k4q);
+		omega = omega + ((k1o + k2o * 2.0f) + (k3o * 2.0f + k4o)) * (dt / 6.0f);
+		q = q_norm(q + ((k1q + k2q * 2.0f) + (k3q * 2.0f + k4q)) * (dt / 6.0f));
 
 		// W2 post-step state updates (mirror controller.rs step(): once per
 		// physical step, AFTER the gust was used): OU innovation + bias walk.
@@ -3456,6 +3457,14 @@ kernel void controller_rollout(
 			}
 		}
 
+		if (TRJ)
+		{
+			uint tb = trj_base + t * TRAJ_FLOATS;
+			float trj_v[TRAJ_FLOATS] = {q.x, q.y, q.z, q.w, omega.x, omega.y, omega.z, xpos, ypos, zpos, vxh, vyh, vz,
+			                            trj_gyro[0], trj_gyro[1], trj_gyro[2], trj_cmd[0], trj_cmd[1], trj_cmd[2], trj_cmd[3]};
+			for (uint j = 0u; j < TRAJ_FLOATS; j++)
+				out_effort[tb + j] = trj_v[j];
+		}
 		// attitude_error (post-step) + reward (lambdas 0 in the eval path).
 		// G5 (ABI 32): vs the position loop's tilt reference at the post-step
 		// state when att_ref_on (q_norm = attitude_error's normalize); identity
@@ -3474,7 +3483,7 @@ kernel void controller_rollout(
 											 : tilt_ref_quat(xpos, ypos, vxh, vyh, P));
 		float dot = q.x * tgt.x + q.y * tgt.y + q.z * tgt.z + q.w * tgt.w;
 		float dot_abs = min(fabs(dot), 1.0f);
-		float err = 2.0f * acos(dot_abs);
+		float err = 2.0f * wnn_det_acos(dot_abs); // CTRL-173: attitude_error's acos_det
 		// CTRL-151: the hold wobble's window sample — controller::quat_to_euler_f64 (q = (w, x, y, z)
 		// in .xyzw) minus the G5 hold reference (tilt_ref_rp, the one the err reference is built from).
 		if (WOB && t >= tail_start)
@@ -5123,5 +5132,5 @@ kernel void controller_atan2_det_probe(
 {
 	if (i >= n)
 		return;
-	out[i] = atan2_det(yx[i].x, yx[i].y);
+	out[i] = wnn_det_atan2(yx[i].x, yx[i].y);
 }

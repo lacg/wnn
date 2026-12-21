@@ -123,8 +123,23 @@ fn ctrl170_pin_greedy_flight_bit_identical()
 	assert_eq!(d, PIN_GREEDY, "the greedy student flight moved ({d:#018x})");
 }
 
-const PIN_DAGGER_QUAD: u64 = 0xb892_f0bc_81be_e450;
-const PIN_DAGGER_BINARY_VOTE: u64 = 0xab52_2e6b_329b_8d8b;
-const PIN_R2_QUAD: u64 = 0xf24e_3cd1_fd09_e2e7;
-const PIN_R2_BINARY: u64 = 0x916a_57dc_a998_29a9;
-const PIN_GREEDY: u64 = 0x2a9b_fe9d_6265_14c9;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xb892_f0bc_81be_e450
+const PIN_DAGGER_QUAD: u64 = 0x84cb_200e_5f6a_92ed;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xab52_2e6b_329b_8d8b
+const PIN_DAGGER_BINARY_VOTE: u64 = 0x9221_f3d3_0608_ca8d;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xf24e_3cd1_fd09_e2e7
+const PIN_R2_QUAD: u64 = 0xc349_53f1_20d5_2109;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x916a_57dc_a998_29a9
+const PIN_R2_BINARY: u64 = 0x4118_5bb8_5764_d42d;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 111), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x2a9b_fe9d_6265_14c9
+const PIN_GREEDY: u64 = 0x03fe_ca77_a1ea_f6d0;

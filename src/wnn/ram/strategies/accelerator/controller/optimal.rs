@@ -2395,13 +2395,11 @@ impl Teacher
 	) -> [f64; 4]
 	{
 		let base = self.step_rs(q, gyro, target_rpy);
-		let d = pd.delta(alt_err, vz);
-		[
-			(base[0] + d).clamp(0.0, 1.0),
-			(base[1] + d).clamp(0.0, 1.0),
-			(base[2] + d).clamp(0.0, 1.0),
-			(base[3] + d).clamp(0.0, 1.0),
-		]
+		// CTRL-173 (ABI 111): composed in f32 — the cascade student's (and its Metal twin's)
+		// spelling, f32(base) + f32(d). Rounding the f64 sum once instead double-rounds
+		// differently and broke the ABI 38 label-replay identity by 1 ulp.
+		let d = pd.delta(alt_err, vz) as f32;
+		base.map(|b| ((b as f32) + d).clamp(0.0, 1.0) as f64)
 	}
 
 	/// SCOPE C STAGE 2: the FULL-STATE command — position and altitude loops

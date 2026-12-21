@@ -29,15 +29,21 @@
 /// stable (0.11 deg), and kd is the ONLY term that does it. So we enable the facility the
 /// firmware itself provides, at the firmware's own default cutoff (30 Hz).
 #[derive(Clone, Copy, Debug)]
+///
+/// CTRL-173 (ABI 111): the coefficients and the delay line are f32 and `apply` is f32
+/// arithmetic, as in the firmware (`filter.c` is `float`) and the Metal twin — the
+/// f64 filter this replaced could not be reproduced on the GPU (no f64), so CPU and
+/// Metal rollouts of every cascade student drifted from the first rate update. The
+/// coefficients are still DESIGNED in f64 (tan/cos) and rounded once.
 pub struct Lpf2p
 {
-	b0: f64,
-	b1: f64,
-	b2: f64,
-	a1: f64,
-	a2: f64,
-	d1: f64,
-	d2: f64,
+	b0: f32,
+	b1: f32,
+	b2: f32,
+	a1: f32,
+	a2: f32,
+	d1: f32,
+	d2: f32,
 }
 
 impl Lpf2p
@@ -50,11 +56,11 @@ impl Lpf2p
 		let c = 1.0 + 2.0 * cos45 * ohm + ohm * ohm;
 		let b0 = ohm * ohm / c;
 		Lpf2p {
-			b0,
-			b1: 2.0 * b0,
-			b2: b0,
-			a1: 2.0 * (ohm * ohm - 1.0) / c,
-			a2: (1.0 - 2.0 * cos45 * ohm + ohm * ohm) / c,
+			b0: b0 as f32,
+			b1: (2.0 * b0) as f32,
+			b2: b0 as f32,
+			a1: (2.0 * (ohm * ohm - 1.0) / c) as f32,
+			a2: ((1.0 - 2.0 * cos45 * ohm + ohm * ohm) / c) as f32,
 			d1: 0.0,
 			d2: 0.0,
 		}
@@ -70,17 +76,18 @@ impl Lpf2p
 	/// implementation (the Metal kernel) cannot hardcode a drifting copy.
 	pub fn coeffs(&self) -> [f64; 5]
 	{
-		[self.b0, self.b1, self.b2, self.a1, self.a2]
+		[self.b0 as f64, self.b1 as f64, self.b2 as f64, self.a1 as f64, self.a2 as f64]
 	}
 
 	/// The delay line (d1, d2) — ABI 39: the cascade MPC teacher's shadow of the
 	/// rate loop reads it as two of its prediction-model states (ctbr_mpcof.rs).
 	pub(crate) fn delay_line(&self) -> [f64; 2]
 	{
-		[self.d1, self.d2]
+		[self.d1 as f64, self.d2 as f64]
 	}
 
-	pub fn apply(&mut self, sample: f64) -> f64
+	/// One sample, f32 (filter.c lpf2pApply).
+	pub fn apply(&mut self, sample: f32) -> f32
 	{
 		let mut d0 = sample - self.d1 * self.a1 - self.d2 * self.a2;
 		if !d0.is_finite()
@@ -106,19 +113,24 @@ pub struct SiAxis
 }
 
 #[derive(Clone, Copy, Debug)]
+///
+/// CTRL-173 (ABI 111): the state and the arithmetic are f32 (pid.c is `float`; the
+/// Metal twin is pidfw_pid). The SI gains stay f64 in `g` (the config contract) and
+/// are rounded once, exactly as the GPU is handed them.
 struct PidCh
 {
 	g: SiAxis,
-	dt: f64,
-	out_limit: f64,
+	gf: [f32; 4],
+	dt: f32,
+	out_limit: f32,
 	filt: Option<Lpf2p>,
-	integ: f64,
-	prev_measured: f64,
+	integ: f32,
+	prev_measured: f32,
 	first: bool,
 	/// ABI 62 (CTRL-69): setpoint − measured at the last update — the error the P-term
 	/// used (pid.c PidObject.error). 0 after reset. Read only by the cascade student's
 	/// rate-error input (cascade_obs.rs a4); no PID arithmetic reads it.
-	last_err: f64,
+	last_err: f32,
 }
 
 impl PidCh
@@ -127,8 +139,9 @@ impl PidCh
 	{
 		PidCh {
 			g,
-			dt,
-			out_limit,
+			gf: [g.kp as f32, g.ki as f32, g.kd as f32, g.i_limit as f32],
+			dt: dt as f32,
+			out_limit: out_limit as f32,
 			filt,
 			integ: 0.0,
 			prev_measured: 0.0,
@@ -151,8 +164,9 @@ impl PidCh
 
 	/// `pid.c` pidUpdate: integrate, clamp, derive on the MEASUREMENT, clamp output.
 	/// `wrap` mirrors pidUpdate's shouldWrap — true for yaw only.
-	fn update(&mut self, setpoint: f64, measured: f64, wrap: bool) -> f64
+	fn update(&mut self, setpoint: f32, measured: f32, wrap: bool) -> f32
 	{
+		let [kp, ki, kd, i_limit] = self.gf;
 		let mut error = setpoint - measured;
 		if wrap
 		{
@@ -160,9 +174,9 @@ impl PidCh
 		}
 		self.last_err = error;
 		self.integ += error * self.dt;
-		if self.g.i_limit != 0.0
+		if i_limit != 0.0
 		{
-			self.integ = clamp(self.integ, -self.g.i_limit, self.g.i_limit);
+			self.integ = clamp(self.integ, -i_limit, i_limit);
 		}
 		let mut deriv = if self.first
 		{
@@ -178,7 +192,7 @@ impl PidCh
 		}
 		self.prev_measured = measured;
 		self.first = false;
-		let out = self.g.kp * error + self.g.ki * self.integ + self.g.kd * deriv;
+		let out = kp * error + ki * self.integ + kd * deriv;
 		if self.out_limit != 0.0
 		{
 			clamp(out, -self.out_limit, self.out_limit)
@@ -235,14 +249,14 @@ impl AttStageFw
 		let mut sp = [0.0f64; 3];
 		for i in 0..3
 		{
-			sp[i] = self.att[i].update(target_rpy[i], rpy[i], i == 2);
+			sp[i] = self.att[i].update(target_rpy[i] as f32, rpy[i], i == 2) as f64;
 		}
 		sp
 	}
 
 	fn integrals_f32(&self) -> [f32; 3]
 	{
-		[self.att[0].integ as f32, self.att[1].integ as f32, self.att[2].integ as f32]
+		[self.att[0].integ, self.att[1].integ, self.att[2].integ]
 	}
 
 	fn i_clamps_f32(&self) -> [f32; 3]
@@ -287,7 +301,8 @@ pub struct RateStageFw
 	k_thrust: f64,
 	decimation: u32,
 	tick: u32,
-	held: [f64; 3],
+	/// The per-axis force (N) held between updates — f32, the Metal st[18..21] twin.
+	held: [f32; 3],
 }
 
 impl RateStageFw
@@ -345,12 +360,12 @@ impl RateStageFw
 	{
 		let c = &self.rate[i];
 		RateAxisState {
-			integ: c.integ,
+			integ: c.integ as f64,
 			lpf: c.filt.map_or([0.0; 2], |f| f.delay_line()),
-			prev_measured: c.prev_measured,
+			prev_measured: c.prev_measured as f64,
 			first: c.first,
-			held: self.held[i],
-			err: c.last_err,
+			held: self.held[i] as f64,
+			err: c.last_err as f64,
 		}
 	}
 
@@ -363,7 +378,7 @@ impl RateStageFw
 	/// ABI 39: the rate loop's own sample period (1 / attitude_hz), s.
 	pub(crate) fn dt_rate(&self) -> f64
 	{
-		self.rate[0].dt
+		self.rate[0].dt as f64
 	}
 
 	/// ABI 39: ticks since the last rate update, in [0, decimation) — 0 ⇔ this
@@ -385,7 +400,7 @@ impl RateStageFw
 	{
 		for i in 0..3
 		{
-			self.held[i] = self.rate[i].update(rate_sp[i], gyro[i], false);
+			self.held[i] = self.rate[i].update(rate_sp[i] as f32, gyro[i] as f32, false);
 		}
 	}
 
@@ -396,7 +411,7 @@ impl RateStageFw
 	{
 		let mut c = *self;
 		c.update(rate_sp, gyro);
-		c.held
+		c.held.map(|h| h as f64)
 	}
 
 	/// One 1 kHz sim tick: run the rate loop on the update ticks (`rate_sp` is
@@ -412,16 +427,12 @@ impl RateStageFw
 		}
 		self.tick = self.tick.wrapping_add(1);
 		let base = self.mix(self.held);
-		if coll_dev == 0.0
+		let off = coll_dev as f32;
+		if off == 0.0
 		{
-			return base;
+			return base.map(|b| b as f64);
 		}
-		[
-			(base[0] + coll_dev).clamp(0.0, 1.0),
-			(base[1] + coll_dev).clamp(0.0, 1.0),
-			(base[2] + coll_dev).clamp(0.0, 1.0),
-			(base[3] + coll_dev).clamp(0.0, 1.0),
-		]
+		base.map(|b| (b + off).clamp(0.0, 1.0) as f64)
 	}
 
 	/// The pwm every motor sits on at level and at rest — the stage's own hover,
@@ -429,7 +440,8 @@ impl RateStageFw
 	/// bit-identical to `mix([0,0,0])` (pinned by level_at_rest_is_hover_on_all_motors).
 	pub fn hover_pwm(&self) -> f64
 	{
-		(clamp(self.hover_thrust_n, 0.0, self.k_thrust) / self.k_thrust).sqrt()
+		let (h, kt) = (self.hover_thrust_n as f32, self.k_thrust as f32);
+		(clamp(h, 0.0, kt) / kt).sqrt() as f64
 	}
 
 	/// The rate loop's filter coefficients, or None when filtering is off. Lets the GPU
@@ -461,7 +473,7 @@ impl RateStageFw
 	/// The int16 output saturation in newtons.
 	pub fn out_limit_n(&self) -> f64
 	{
-		self.rate[0].out_limit
+		self.rate[0].out_limit as f64
 	}
 
 	pub fn hover_thrust_n(&self) -> f64
@@ -480,14 +492,14 @@ impl RateStageFw
 	/// M2 rear(-x), M3 left(+y); roll = L*(-t1+t3), pitch = L*(-t0+t2),
 	/// yaw = k*(t0-t1+t2-t3). Firmware halves roll/pitch and does NOT halve yaw
 	/// (power_distribution_quadrotor.c). thrust = k_thrust*pwm^2, so pwm = sqrt(t/kt).
-	fn mix(&self, axis_n: [f64; 3]) -> [f64; 4]
+	fn mix(&self, axis_n: [f32; 3]) -> [f32; 4]
 	{
-		let (r, p, y) = (axis_n[0] / 2.0, axis_n[1] / 2.0, axis_n[2]);
-		let (h, kt) = (self.hover_thrust_n, self.k_thrust);
+		let (r, p, y) = (axis_n[0] * 0.5, axis_n[1] * 0.5, axis_n[2]);
+		let (h, kt) = (self.hover_thrust_n as f32, self.k_thrust as f32);
 		// +roll raises the LEFT motor (M3) and drops the RIGHT (M1); +pitch raises the
 		// REAR (M2) and drops the FRONT (M0) — matching body_torque's signs.
 		let t = [h - p + y, h - r - y, h + p + y, h + r - y];
-		let mut pwm = [0.0f64; 4];
+		let mut pwm = [0.0f32; 4];
 		for i in 0..4
 		{
 			pwm[i] = (clamp(t[i], 0.0, kt) / kt).sqrt();
@@ -688,7 +700,7 @@ impl AttitudePidFirmwareRs
 }
 
 #[inline]
-fn clamp(v: f64, lo: f64, hi: f64) -> f64
+fn clamp(v: f32, lo: f32, hi: f32) -> f32
 {
 	if v < lo
 	{
@@ -705,15 +717,16 @@ fn clamp(v: f64, lo: f64, hi: f64) -> f64
 }
 
 #[inline]
-fn wrap_pi(mut a: f64) -> f64
+fn wrap_pi(mut a: f32) -> f32
 {
-	while a > std::f64::consts::PI
+	use ram_core::det_math::PI_F;
+	while a > PI_F
 	{
-		a -= 2.0 * std::f64::consts::PI;
+		a -= 2.0 * PI_F;
 	}
-	while a <= -std::f64::consts::PI
+	while a <= -PI_F
 	{
-		a += 2.0 * std::f64::consts::PI;
+		a += 2.0 * PI_F;
 	}
 	a
 }
@@ -721,24 +734,30 @@ fn wrap_pi(mut a: f64) -> f64
 /// Body-to-world unit quaternion -> (roll, pitch, yaw) rad. Same form as the Python
 /// twin's and `AttitudePidRs`', so the controllers cannot disagree about what attitude
 /// they were handed.
-fn quat_to_euler(q: [f64; 4]) -> [f64; 3]
+///
+/// CTRL-173 (ABI 111): f32 through the deterministic basic-op atan2/asin
+/// (ram_core::det_math), bit-identical to the Metal pidfw_att_half / pidfw_step —
+/// libm is not correctly rounded, so neither side may call it. The sim's quaternion
+/// is f32, so narrowing `q` is lossless.
+fn quat_to_euler(q: [f64; 4]) -> [f32; 3]
 {
-	let (w, x, y, z) = (q[0], q[1], q[2], q[3]);
-	let roll = (2.0 * (w * x + y * z)).atan2(1.0 - 2.0 * (x * x + y * y));
+	use ram_core::det_math::{asin_det, atan2_det, PI_2_F};
+	let (w, x, y, z) = (q[0] as f32, q[1] as f32, q[2] as f32, q[3] as f32);
+	let roll = atan2_det(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y));
 	let sinp = 2.0 * (w * y - z * x);
 	let pitch = if sinp >= 1.0
 	{
-		std::f64::consts::FRAC_PI_2
+		PI_2_F
 	}
 	else if sinp <= -1.0
 	{
-		-std::f64::consts::FRAC_PI_2
+		-PI_2_F
 	}
 	else
 	{
-		sinp.asin()
+		asin_det(sinp)
 	};
-	let yaw = (2.0 * (w * z + x * y)).atan2(1.0 - 2.0 * (y * y + z * z));
+	let yaw = atan2_det(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z));
 	[roll, pitch, yaw]
 }
 
@@ -803,36 +822,27 @@ mod tests
 		)
 	}
 
+	/// CTRL-173 (ABI 111): the coefficients are f32 — the f64 design value rounded once,
+	/// so each sits within half an f32 ulp of the firmware/Python full-precision value.
+	fn near_f32(got: f32, want: f64) -> bool
+	{
+		(got as f64 - want).abs() <= want.abs() * (f32::EPSILON as f64) * 0.5
+	}
+
 	#[test]
 	fn lpf2p_matches_firmware_coefficients()
 	{
 		let f = Lpf2p::new(500.0, 30.0);
-		// DC gain must be exactly 1: sum(b) / (1 + sum(a)).
+		// DC gain sum(b) / (1 + sum(a)) is 1 up to the f32 rounding of five coefficients.
 		let dc = (f.b0 + f.b1 + f.b2) / (1.0 + f.a1 + f.a2);
-		assert!((dc - 1.0).abs() < 1e-12, "DC gain {} != 1", dc);
+		assert!((dc - 1.0).abs() < 1e-6, "DC gain {} != 1", dc);
 		// Coefficients as computed by filter.c's lpf2pSetCutoffFreq, cross-checked
 		// against the Python twin at full precision.
-		assert!(
-			(f.b0 - 0.027859766117136024).abs() < 1e-15,
-			"b0 {:.17}",
-			f.b0
-		);
-		assert!(
-			(f.b1 - 0.05571953223427205).abs() < 1e-15,
-			"b1 {:.17}",
-			f.b1
-		);
-		assert!(
-			(f.b2 - 0.027859766117136024).abs() < 1e-15,
-			"b2 {:.17}",
-			f.b2
-		);
-		assert!(
-			(f.a1 - (-1.475480443592646)).abs() < 1e-15,
-			"a1 {:.17}",
-			f.a1
-		);
-		assert!((f.a2 - 0.5869195080611903).abs() < 1e-15, "a2 {:.17}", f.a2);
+		assert!(near_f32(f.b0, 0.027859766117136024), "b0 {:.17}", f.b0);
+		assert!(near_f32(f.b1, 0.05571953223427205), "b1 {:.17}", f.b1);
+		assert!(near_f32(f.b2, 0.027859766117136024), "b2 {:.17}", f.b2);
+		assert!(near_f32(f.a1, -1.475480443592646), "a1 {:.17}", f.a1);
+		assert!(near_f32(f.a2, 0.5869195080611903), "a2 {:.17}", f.a2);
 	}
 
 	#[test]
@@ -844,11 +854,15 @@ mod tests
 		{
 			last = f.apply(1.0);
 		}
-		assert!((last - 1.0).abs() < 1e-9, "step settled to {}", last);
+		// f32 filter: settles to its own (f32) DC gain, 1 within a few ulp.
+		assert!((last - 1.0).abs() < 1e-6, "step settled to {}", last);
 	}
 
 	/// Golden trajectory from the validated Python reference. Any drift here means the
 	/// two implementations have diverged — the whole point of keeping this test.
+	/// CTRL-173 (ABI 111): the Rust cascade is f32 (the firmware's precision, and the only
+	/// one Metal can reproduce) and the Python reference f64, so they agree to f32 rounding
+	/// accumulated over the cascade (measured 3.3e-8), not 1e-12.
 	#[test]
 	fn matches_python_reference_golden_trajectory()
 	{
@@ -904,7 +918,7 @@ mod tests
 			for i in 0..4
 			{
 				assert!(
-					(got[i] - want[i]).abs() < 1e-12,
+					(got[i] - want[i]).abs() < 1e-6,
 					"step {} motor {}: got {:.17} want {:.17}",
 					k,
 					i,
@@ -932,11 +946,14 @@ mod tests
 	{
 		let mut pid = cf21bl();
 		let out = pid.step_rs([1.0, 0.0, 0.0, 0.0], [0.0; 3], [0.0; 3]);
+		// Bit-identical to the stage's own hover (same f32 clamp-and-sqrt as the mixer),
+		// and within f32 rounding of the f64 design value.
+		assert!(out.iter().all(|v| v.to_bits() == pid.hover_pwm().to_bits()), "{out:?} vs hover {}", pid.hover_pwm());
 		let hover = (0.09638325f64 / 0.2).sqrt();
 		for (i, v) in out.iter().enumerate()
 		{
 			assert!(
-				(v - hover).abs() < 1e-12,
+				(v - hover).abs() < 1e-7,
 				"motor {} = {} != hover {}",
 				i,
 				v,
@@ -974,8 +991,10 @@ mod tests
 			{
 				if other != axis
 				{
+					// f32 mixer: h ± r does not cancel exactly, so the leak is f32 rounding
+					// (≈1e-11 N·m measured) — five decades under the corrective torque.
 					assert!(
-						tau[other].abs() < 1e-15,
+						tau[other].abs() < 1e-9,
 						"axis {} leaked {} onto axis {}",
 						axis,
 						tau[other],

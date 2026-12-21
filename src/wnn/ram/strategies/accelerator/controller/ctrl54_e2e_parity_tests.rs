@@ -22,6 +22,14 @@
 //!     near-certain: the 17/11 probe measured reward +5e-4..+7e-4, err −0.0010..−0.0014°,
 //!     steady −0.0013..−0.0019° — the same fork mechanism, ~1e-3 relative.
 //!
+//! CTRL-173 (ABI 111) SUPERSEDES THE FORK MECHANISM ABOVE: the rollout library is strict
+//! (fast-math off, no FP contraction), every transcendental on the flown path is a shared
+//! basic-op function (ram_core::det_math / common.metal wnn_det_*), metal::cross is spelled
+//! out, the firmware rate loop is f32 on both sides, and the RK4 sums run in the CPU order.
+//! The trajectories are now BIT-IDENTICAL (ctrl173_strict_fp_tests), so this test demands
+//! ZERO forks; only the per-episode SUMS still differ (f64 CPU vs f32 kernel), which is
+//! what the aggregate tolerance below is left to cover.
+//!
 //! WHAT THIS PINS (tighter than the 2e-2 rollout sweeps in metal_controller.rs, which cannot
 //! see a 1e-3 drift): every non-forked episode agrees to EPISODE_REL; forks stay rare
 //! (≤ MAX_FORK_FRAC of episodes, each ≤ FORK_REL); the aggregate row agrees to AGG_REL_NO_FORK
@@ -36,9 +44,9 @@ use crate::metal_controller::ControllerRolloutEvaluator;
 use rand::{Rng, SeedableRng};
 
 /// Episodes per genome and steps per episode (the production episode length).
-const N_EPS: usize = 48;
+pub(crate) const N_EPS: usize = 48;
 const STEPS: usize = 2000;
-const LAG: f32 = 0.20;
+pub(crate) const LAG: f32 = 0.20;
 const DIST_SEED: u64 = 777;
 
 /// A non-forked episode's mean err: CPU vs Metal, relative (measured worst 3.0e-6).
@@ -59,17 +67,17 @@ const AGG_ROWS: [(usize, &str); 5] = [(0, "reward"), (1, "err"), (3, "jerk"), (5
 const EP_ERR: usize = 4;
 const EP_STEPS: usize = 10;
 
-struct Case
+pub(crate) struct Case
 {
-	sn: usize,
-	action_repeat: usize,
-	estimator: bool,
+	pub(crate) sn: usize,
+	pub(crate) action_repeat: usize,
+	pub(crate) estimator: bool,
 }
 
 /// The production-shaped genomes: estimator on (the ABI-32+ base) at sn 0/4 and action
 /// repeat 10, plus the estimator-off sn=4 genome whose episodes DO fork (the tolerance's
 /// teeth — a fork-free fixture could never exercise the fork branch).
-const CASES: [Case; 4] = [
+pub(crate) const CASES: [Case; 4] = [
 	Case { sn: 0, action_repeat: 1, estimator: true },
 	Case { sn: 4, action_repeat: 1, estimator: true },
 	Case { sn: 0, action_repeat: 10, estimator: true },
@@ -78,7 +86,7 @@ const CASES: [Case; 4] = [
 
 /// TRAIN half of the end-to-end path: the CPU DAgger trainer (the only trainer either scoring
 /// device runs behind) on the abi38 cf21 stage-2 config.
-fn trained(case: &Case) -> WnnController
+pub(crate) fn trained(case: &Case) -> WnnController
 {
 	let mut c = prod_student(case.sn, case.action_repeat, true, 0xC738 + case.sn as u64 * 7 + case.action_repeat as u64);
 	if case.estimator
@@ -90,7 +98,7 @@ fn trained(case: &Case) -> WnnController
 	c
 }
 
-fn initial_conditions() -> (Vec<f32>, Vec<f32>)
+pub(crate) fn initial_conditions() -> (Vec<f32>, Vec<f32>)
 {
 	let mut rng = rand::rngs::SmallRng::seed_from_u64(0x54);
 	let (mut q0, mut w0) = (Vec::new(), Vec::new());
@@ -107,7 +115,7 @@ fn initial_conditions() -> (Vec<f32>, Vec<f32>)
 }
 
 /// The abi38 stage-2 episode set widened to N_EPS (draws cycle, starts offset per cycle).
-fn stage2_wide() -> crate::stage1::Stage1Cfg
+pub(crate) fn stage2_wide() -> crate::stage1::Stage1Cfg
 {
 	let mut s = stage2();
 	let off = |e: usize| (e / EPS) as f32 * 0.01;
@@ -122,7 +130,7 @@ fn stage2_wide() -> crate::stage1::Stage1Cfg
 }
 
 /// L4C-like weather: motor asymmetry, gyro noise, torque-scale jitter.
-fn weather() -> Disturbance
+pub(crate) fn weather() -> Disturbance
 {
 	Disturbance {
 		tau_bias: [0.0; 3],
@@ -207,7 +215,7 @@ fn check_aggregate(name: &str, cpu: &[f64], gpu: &[f64], forks: usize)
 /// carries identical cells (so any CPU/GPU difference left is the scorer's).
 #[cfg(target_os = "macos")]
 #[test]
-fn ctrl54_train_and_score_cpu_matches_gpu_within_measured_tolerance()
+fn ctrl54_train_and_score_cpu_matches_gpu_without_forks()
 {
 	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok()
 	{
@@ -234,5 +242,6 @@ fn ctrl54_train_and_score_cpu_matches_gpu_within_measured_tolerance()
 		check_aggregate(&name, &cpu, &gpu, forks);
 		total_forks += forks;
 	}
-	assert!(total_forks > 0, "vacuous: no fixture episode forked, the fork tolerance is untested");
+	// CTRL-173: bit-identical per-step arithmetic ⇒ no episode may fork.
+	assert_eq!(total_forks, 0, "CTRL-173: a CPU/Metal episode forked — the rollouts are no longer bit-identical");
 }
