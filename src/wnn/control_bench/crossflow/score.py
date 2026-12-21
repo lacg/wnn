@@ -211,15 +211,21 @@ MELLINGER = "mellinger"
 MELLINGER_PASSENGER = "pid"
 
 
+FLOWN_PATHS = (":/src", ":/experiments/controller", ":/scripts/ctrl172_pilot.sh")
+
+
 def commit() -> str:
 	"""The code commit flying (prereg §2: the flown commit is written into every gate marker and record)."""
 	import subprocess
 	here = os.path.dirname(os.path.abspath(__file__))
-	r = subprocess.run(["git", "-C", here, "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+	# the last commit that touched the FLOWN paths, not HEAD: a docs-only commit on main during the pilot (tick STATE,
+	# Plane notes) must not change the commit the records carry
+	r = subprocess.run(["git", "-C", here, "log", "-1", "--format=%H", "--", *FLOWN_PATHS], capture_output=True, text=True,
+		check=True)
 	# dirty = the FLOWN paths only (src, the specs, the runbook): an unrelated local edit elsewhere in the checkout does
 	# not change what flies (the same scope as scripts/ctrl172_pilot.sh's clean-tree check)
-	dirty = subprocess.run(["git", "-C", here, "status", "--porcelain", "--untracked-files=no", "--", ":/src",
-		":/experiments/controller", ":/scripts/ctrl172_pilot.sh"], capture_output=True, text=True, check=True)
+	dirty = subprocess.run(["git", "-C", here, "status", "--porcelain", "--untracked-files=no", "--", *FLOWN_PATHS],
+		capture_output=True, text=True, check=True)
 	return r.stdout.strip() + ("+dirty" if dirty.stdout.strip() else "")
 
 

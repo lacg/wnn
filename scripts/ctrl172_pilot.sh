@@ -18,7 +18,7 @@ cd "$REPO"
 $V -c "import ram_controller as c, sys; sys.exit(0 if c.ABI_VERSION == 110 else 2)" || { echo "ctrl172 pilot: venv wheel != ABI 110"; exit 2; }
 heavy=$(pgrep -f '[p]hased_ga|[t]eacher_free\.val_gate|[f]low_runner' | wc -l | tr -d ' ')
 [ "$heavy" -le 1 ] || { echo "ctrl172 pilot: $heavy heavy runners alive (max 2 incl. this one)"; exit 3; }
-echo "[ctrl172 pilot] flown commit $(git rev-parse HEAD) $(date '+%d/%m/%Y %H:%M %Z')"
+echo "[ctrl172 pilot] flown commit $(git log -1 --format=%H -- src experiments/controller scripts/ctrl172_pilot.sh) (HEAD $(git rev-parse --short HEAD)) $(date '+%d/%m/%Y %H:%M %Z')"
 nice -n 10 $V -m wnn.control_bench.crossflow.gh1 "$SPEC"
 nice -n 10 $V -m wnn.control_bench.crossflow.score "$SPEC" --determinism X1 l2bnmp_mocap_trpl2h5otb10twtmmg_s1 fig8_T3.5 99990101
 nice -n 10 $V -m wnn.control_bench.crossflow.score "$SPEC"
