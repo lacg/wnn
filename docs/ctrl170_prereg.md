@@ -1,11 +1,12 @@
-# CTRL-170: teacher-free HOLD probes P2 (R3) and P1 (route 1), preregistration DRAFT
+# CTRL-170: teacher-free HOLD probes P2 (R3) and P1 (route 1), preregistration
 
-Status: **DRAFT, not frozen** (20/12/2026). Nothing has been launched. It freezes only when Luiz says "freeze".
+**Status: FROZEN** (20/12/2026 evening, Luiz's rulings on Q1-Q4 folded in, §6). Nothing had flown when it froze.
 Plane: CTRL-170. Design: `docs/ctrl170_teacher_free_design.md` (Luiz ruled 20/12/2026: build R3 and route 1).
-Code: branch `ctrl170-teacher-free`, controller ABI 103 (default = ABI 102 bit-identical, pinned in
-`controller/ctrl170_flag_off_pins.rs` on the ABI-102 tree). The branch is not merged and no wheel is installed, so
-**the wheel has to be built and installed (swap-free, controller only) after C164X has launched and before the first
-probe**.
+Code: branch `ctrl170-teacher-free`, rebased onto `ctrl171-dedupe` (controller **ABI 107** = CTRL-170's ABI 103 +
+CTRL-171's dedupe 104-107). The CTRL-170 flag-off identity pins (`controller/ctrl170_flag_off_pins.rs`, taken on the
+ABI-102 tree) still hold on ABI 107. Launch: the driver spec `experiments/controller/ctrl170.toml` (kind
+`teacher_free`), the ABI-107 wheel from an UNPACKED site (`WNN_CTRL_SITE`), so the live venv keeps the ABI the
+phased_ga queues fly.
 
 ## 1. Question and claims
 
@@ -24,7 +25,7 @@ result. The arm is not re-tuned on VAL.
 | item | value |
 |---|---|
 | seed | **s1 only** (seed sets start at s1) |
-| memory | **QUAD_WEIGHTED + `--output-decode antagonist` first** (`r3q`, then `rpiq`). BINARY (`r3b`, `rpib`) flies only after its QUAD sibling passes |
+| memory | QUAD_WEIGHTED + `--output-decode antagonist` and BINARY + vote fly **together as paired arms** (Luiz 20/12), QUAD first in the queue: `r3q`, `r3b`, then `rpiq`, `rpib` |
 | shape | the frozen base shape: sn = 0, the paired run's grid point (256 output neurons = 4 banks × 64 levels, 24 bits), fresh RF connections from the train seed, EMPTY memory |
 | pairing | the CTRL-147 base `l2bnmp_mocap_trpl2h5otb10` sN argv (`run_setup.BASE_ARM`), the same as R2L-Q, so R2L-Q is a comparable reference row |
 | regime | **HOLD**: the base argv plus `--track-hold-frac 1.0` (every TRAIN episode is a hold), with `--track-eval-T` dropped (VAL / TEST pools fly holds: "unset = hold episodes", `tracking.py`). All-in perturbations come from the base argv. TRAIN episodes are 5 s. `--track fig8` stays on, so the tracking rows and the feature layout are the base shape's |
@@ -52,10 +53,25 @@ Command (after training, or with `--artifact PATH`):
 `nice -n 15 python -m wnn.control_bench.teacher_free.val_gate --arm r3q --seed 1 --threads 2`
 (`--gate` defaults to `hold` for the CTRL-170 arms). The output is `logs/controller/ctrl170/data/ctrl170<arm>_s1__val_gate.yaml`.
 
-**Reference rows (never targets).** EMPTY is computed inside the gate. **Open item:** R2L-Q s1 and the DAgger base
-re-scored on the HOLD VAL cell. Both artifacts carry their own ladder, which differs from a CTRL-170 run's self
-ladder, so `val_gate --artifact` refuses them by design. A reference-scoring path (the artifact's own argv, ladder and
-connections, plus the HOLD overrides) is **not built yet**. It is needed before the table is read, not before launch.
+**Reference rows (never targets, never gates; Q3: built, they fly FIRST in the queue).** EMPTY is computed inside the
+gate. `python -m wnn.control_bench.teacher_free.ref_score --ref r2lq|base --seed 1` scores, on the same HOLD VAL cell
+and by the same code (`score_units`, `score_empties`, the HOLD-gate numbers labelled REFERENCE):
+- **R2L-Q s1** (CTRL-147, the 100k-iteration artifact): the CTRL-147 run rebuilt with its episodes on the HOLD cell,
+  flown with the artifact's OWN stored ladder; the connections are drawn from the train seed exactly as CTRL-147 built
+  them (checked: it refuses otherwise). ABI fact: since ABI 106 (CTRL-171's shared quantile cut rule) a re-fitted
+  self ladder spreads degenerate tied cuts by about 1e-10 (s1: 27 of 370 cuts, all formerly 0.0, max 9e-10), so a
+  CTRL-170 run's ladder is not bit-identical to CTRL-147's; the scorer logs the count and uses the stored one.
+- **DAgger base s1** (the pairing, teacher-trained): its own spec, genome and published ladder; only the episodes move
+  to the HOLD cell.
+
+Output: `logs/controller/ctrl170/data/ref_<r2lq|base>_s1__hold_val.yaml`.
+
+**Known risk, raised before launch (not a rule change).** On a 1-unit, 2-episode plumbing smoke, R2L-Q already met all
+three HOLD criteria (return far above EMPTY, succ 100 %, pos 0.13 m) — so did the DAgger base. A smoke is not a
+result, but if the full R2L-Q reference row also passes, the HOLD gate does not separate R3 / route 1 from what CTRL-147
+already had. The gate stays as declared; the reference rows fly first so their full numbers are on the table before any
+probe is read, and Luiz decides then whether a probe PASS needs more (e.g. beating R2L-Q on return / pos) for the n = 3
+read.
 
 ## 4. The probes, declared values and observables
 
@@ -87,15 +103,15 @@ growing away from 0 (R / R2 memories read about 0: diagnosis §1); the greedy re
 | rounds (budget) | **20** | design §3 P1 |
 | branch points per round | 2 000 (a uniform decision of a greedy TRAIN flight each) | design §3 P1 |
 | δ | 0.0625 raw decode units | design §3 P1 |
-| hold W / horizon H | **10 / 50 decisions** | design §3 P1 |
+| hold W / horizon H | **10 / 50 decisions**, with the HOLD SWITCH below | design §3 P1; switch: Luiz 20/12 (Q1) |
+| HOLD SWITCH | after round 2, if the pooled label acceptance of rounds 1-2 (labels / branched points) is **< 5 %**, rounds 3-20 hold the bank for the whole horizon (**W = H = 50**: one action jump). Fires at most once; rounds 1-2 stay written; budget stays 20 rounds; logged and recorded per round. TRAIN-only | Luiz 20/12 (Q1) |
 | K_draw | 2 (the second future re-keys the per-step noise; a label needs both draws to agree) | design Rank 1 |
 | dead band ε_R | 0 (the CRN comparison is deterministic; K_draw = 2 is the noise guard) | declared here |
-| banks written | **only the branched bank** (`write_all_banks = false`) | declared here, §6 |
-| writer | the DAgger output writer: QUAD = the nudge (QUAD has no vote writer; the design's `vote:0.1` applies to `rpib`) | `output_visit_write.rs` |
+| banks written | **only the branched bank** (`write_all_banks = false`) | Luiz 20/12 (Q2) |
+| writer | the DAgger output writer: QUAD = the nudge (QUAD has no vote writer); `rpib` = the CTRL-46 vote round at share 0.1 (the design's `vote:0.1`) | `output_visit_write.rs` |
 | label rounds | each round writes only its own labels (no cross-round tally) | design risk "stale labels" |
 
-Command: `nice -n 15 python -m wnn.control_bench.teacher_free.rpi_train --arm rpiq --seed 1 --rounds 20 --threads 2`
-(or `val_gate --arm rpiq --seed 1`).
+Command: `val_gate --arm rpiq --seed 1 --threads 2` (trains with `rpi_train` at the declared budget, then gates).
 
 **Observables that say it is working:** label acceptance rate (labels / branched points) per round; **label sign
 agreement across the 2 CRN draws ≥ 0.7**; cells changed; the round's own greedy return; the greedy curve on fixed
@@ -116,22 +132,18 @@ code.
    A branch that holds a bank for W < H decisions pays two action jumps (onset and release), about 2·‖Δa‖ each. On the
    test student (8-32 levels, EMPTY memory, no weather) k = 0 won almost every comparison with W < H; with W = H (one
    jump) improvements appeared. This is part of the reward (Q^π(s, a′) includes it), not a bug. It may hold the
-   declared P1's acceptance rate low, and the acceptance-rate observable shows it. See §6 Q1.
+   declared P1's acceptance rate low; the HOLD SWITCH (§4, Q1) is the declared answer.
 3. δ has to be at least one decode step (δ · levels ≥ 1), otherwise no cell receives evidence or a label. Both trainers
    refuse a smaller δ. The declared δ = 1/16 is 4 steps at 64 levels.
 
-## 6. Open questions for Luiz (must be settled before the freeze)
+## 6. Luiz's rulings (20/12/2026 evening) on the open questions
 
-- **Q1 (P1 hold).** Should P1 keep the design's W = 10 / H = 50, or fly W = H = 50 (one jump)? Alternatively, declare
-  a TRAIN-side switch now: if the acceptance rate over rounds 1-2 is < 5 %, the pre-declared `rpiq` W = H flies
-  instead. The rule is TRAIN-only, so it does not touch VAL.
-- **Q2 (P1 banks).** Should P1 write only the branched bank (declared), or all banks, as the design's "plus the other
-  banks' current commands" says? Voting the other banks toward their own decode carries no improvement evidence. Under
-  the nudge it pulls non-thermometer cells toward the current decode's thermometer, which is consolidation, not
-  learning. `--write-all-banks` exists for the ablation.
-- **Q3 (reference rows).** Should the reference-scoring path for R2L-Q / DAgger base on the HOLD VAL cell (§3 open item)
-  be built now, or after P2?
-- **Q4 (order).** Should P2 fly before P1 (declared here, the design's recommendation), or the reverse?
+- **Q1 (P1 hold):** W = 10 / H = 50 as designed, with the train-side HOLD SWITCH to W = H = 50 if the acceptance over
+  rounds 1-2 is under 5 % (§4).
+- **Q2 (P1 banks):** only the branched bank is written. `--write-all-banks` stays available for a later ablation; it is
+  not flown here.
+- **Q3 (reference rows):** built now (`ref_score.py`); R2L-Q s1 and the DAgger base s1 fly first in the queue (§3).
+- **Q4 (order):** P2 (R3) before P1 (route 1). QUAD and BINARY of each probe fly as paired arms.
 
 ## 7. What is NOT built (deliberately)
 
