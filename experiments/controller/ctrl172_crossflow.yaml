@@ -26,7 +26,10 @@ cells:
   H2:  {cell: all, plant: home_h2}                        # OUR plant at Crazyflow's identified parameters (crossflow/h2.py)
   XB1:   # arm B: our outer policy's setpoint -> THEIR Mellinger rate loop; only the CTBR-output controllers (pid / lqi are
          # motor-level in the stack: no rate setpoint to hand over — prereg §3.1 erratum)
-    {cell: all, plant: crazyflow_rate, controllers: [l2bnmp_mocap_trpl2h5otb10twtmmg_s1, l2bnmp_mocap_trpl2h5otb10twtmmg_s2, l2bnmp_mocap_trpl2h5otb10twtmmg_s3, l2bnmp_mocap_trpl2h5otb10twtmmg_s4, l2bnmp_mocap_trpl2h5otb10twtmmg_s5, mlptrc5_s1, mlptrc5_s2, mlptrc5_s3, mlptrc5_s4, mlptrc5_s5, mlptrsfr_s1, mlptrsfr_s2, mlptrsfr_s3, mlptrsfr_s4, mlptrsfr_s5, mpcofB88, mpcofA]}
+         # HELD 21/12/2026 (coordinator for Luiz): Crazyflow's body_rate2force_torque keeps an attitude term (kR / kw = 3.5 1/s,
+         # settles at omega ~ omega_sp - 7 theta): a hidden level-seeking controller under every arm-B row. Draft amendment A1
+         # (docs/ctrl172_prereg.md §10) awaits Luiz; XB1 flies nothing and stays out of the unseal check until he rules.
+    {hold: "prereg amendment A1 (rate-loop attitude term) awaiting Luiz", cell: all, plant: crazyflow_rate, controllers: [l2bnmp_mocap_trpl2h5otb10twtmmg_s1, l2bnmp_mocap_trpl2h5otb10twtmmg_s2, l2bnmp_mocap_trpl2h5otb10twtmmg_s3, l2bnmp_mocap_trpl2h5otb10twtmmg_s4, l2bnmp_mocap_trpl2h5otb10twtmmg_s5, mlptrc5_s1, mlptrc5_s2, mlptrc5_s3, mlptrc5_s4, mlptrc5_s5, mlptrsfr_s1, mlptrsfr_s2, mlptrsfr_s3, mlptrsfr_s4, mlptrsfr_s5, mpcofB88, mpcofA]}
   XM0:  {cell: nom, plant: crazyflow_mellinger, sensing: clean, controllers: [mellinger]}     # their Mellinger, their sim as shipped
   XM1p: {cell: all, plant: crazyflow_mellinger, sensing: perfect, controllers: [mellinger]}  # their Mellinger, all-in physics
 controllers:   # SEED-MAJOR (prereg §3.2): round s = every trained arm at seed s; the untrained rivals fly in round 1
