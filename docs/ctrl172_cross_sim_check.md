@@ -483,6 +483,20 @@ B (prereg §3.1 erratum; the fix would export the PID cascade's internal rate se
 the Mellinger attitude terms (kR, ki_m) on as shipped: whether that fights our outer policy's tilt commands is a
 flight-dynamics question, so XB1 is read as "their inner loop as shipped".
 
+### 8.5b ABI order and the pilot's path to main (21/12/2026)
+
+- **ABI numbers (coordinated here, not by collision):** 107 = CTRL-171 dedupe (in main since a4c4be2fb); **108 =
+  CTRL-168 DWC** (`ctrl168-dwc`, `EXPECTED_ABI = 108`; another agent is adding its Metal path); **109 = this branch**.
+  This branch is rebased onto origin/main (ABI 107 + CTRL-170) and will be rebased onto DWC when DWC merges; if DWC's
+  number moves, this branch renumbers to DWC + 1. ABI 109 adds only report-only exports (FlightStackBatch, its
+  setpoint / reference / per-world sums, HomePlantBatch.rescale, PlusToXRemix, the probe kwargs); all defaults stay
+  ABI-107 bit-identical (cargo 833 passed).
+- **Path to the pilot:** (1) DWC (108) merges into main; (2) rebase, rebuild the Crazyflow-venv wheel, re-run the
+  cargo + pytest gates; (3) merge into main behind the lineage gate, NOT while a queue imports main's `src` with an
+  older pinned wheel (the CTRL-170 queue flies from main with its ABI-107 site wheel: an `EXPECTED_ABI` move under it
+  breaks its next child); (4) `scripts/ctrl172_pilot.sh` from main once a heavy-runner slot is free: G-H1a / G-B88
+  for every controller × task, the M10 determinism unit, the matrix, the unseal; then `crossflow.table`.
+
 ### 8.6 Decisions for Luiz
 
 The experiment-design review (`docs/ctrl172_prereg_review.md`) is folded into `docs/ctrl172_prereg.md` **DRAFT v2**,
