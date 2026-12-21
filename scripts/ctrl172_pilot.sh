@@ -16,7 +16,7 @@ cd "$REPO"
 # only what the pilot flies must be clean (the main checkout carries unrelated local edits, e.g. experiments/h743_keys.yaml)
 [ -z "$(git status --porcelain --untracked-files=no -- src experiments/controller scripts/ctrl172_pilot.sh)" ] || { echo "ctrl172 pilot: dirty flown tree"; exit 2; }
 $V -c "import ram_controller as c, sys; sys.exit(0 if c.ABI_VERSION == 113 else 2)" || { echo "ctrl172 pilot: venv wheel != ABI 113"; exit 2; }
-heavy=$(pgrep -f '[p]hased_ga|[t]eacher_free\.val_gate|[f]low_runner' | wc -l | tr -d ' ')
+heavy=$( (pgrep -f '[p]hased_ga|[t]eacher_free\.val_gate|[f]low_runner' || true) | wc -l | tr -d ' ')   # pgrep exits 1 on no match: under pipefail that killed the script silently
 [ "$heavy" -le 1 ] || { echo "ctrl172 pilot: $heavy heavy runners alive (max 2 incl. this one)"; exit 3; }
 echo "[ctrl172 pilot] flown commit $(git log -1 --format=%H -- src experiments/controller scripts/ctrl172_pilot.sh) (HEAD $(git rev-parse --short HEAD)) $(date '+%d/%m/%Y %H:%M %Z')"
 nice -n 10 $V -m wnn.control_bench.crossflow.gh1 "$SPEC"
