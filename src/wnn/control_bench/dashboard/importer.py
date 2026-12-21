@@ -20,10 +20,11 @@ from datetime import datetime, timedelta, timezone
 from wnn.control_bench.dashboard import crossflow_payload
 from wnn.control_bench.dashboard.catalog import build_catalog
 from wnn.control_bench.dashboard.flow_payload import build_payload, load_specs, run_status, story_of
+from wnn.control_bench.dashboard.planned import build_planned
 from wnn.control_bench.dashboard.out_tail import TS_FMT
 from wnn.control_bench.dashboard.run_history import TagHistory, parse_history
 from wnn.control_bench.dashboard.sink import DEFAULT_URL, DashboardSink
-from wnn.control_bench.paths import BenchPaths
+from wnn.control_bench.paths import BenchPaths, live_root
 from wnn.io import research_yaml as ry
 
 FIRST_TAG = "Q94"          # D6: every log tag from Q94 on
@@ -91,6 +92,11 @@ def main(argv=None) -> None:
 		if a.dump:
 			ry.dump(p, "%s/%s.yaml" % (a.dump, p["config"]["params"]["log_tag"]))
 		print(summary(p) + ("" if sink is None else "  -> %s" % ry.dumps_line(sink.import_flow(p))), flush=True)
+	if a.live or not tags:
+		plan = build_planned(set(read_history(paths)), live_root())
+		print("planned: %s" % ", ".join("%s %s (%d)" % (e["story"], e["title"], sum(p["total"] for p in e["progress"])) for e in plan["experiments"]))
+		if sink is not None:
+			sink.global_report("planned", plan)
 	if sink is not None and not tags:
 		r = sink.global_report("catalog", build_catalog(paths))
 		print("catalog -> report %s" % r.get("id"))

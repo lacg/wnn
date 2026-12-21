@@ -5,6 +5,8 @@ holds (run rows, the spec, the rendered all-in table); no metric is computed her
 A part = {label, unit, done, running, failed, total, started_at}: one arm over its seeds, or one step of a pilot.
 Labels are the standard tables' row labels ('TWTMMG'), without the bracketed remark.
 """
+import re
+
 from wnn.control_bench.crossflow import roster as R
 
 HEADLINE = {"n": "n", "stable %": "stable", "err °": "err", "pos m": "pos", "succ %": "succ"}   # all-in column -> field
@@ -14,7 +16,12 @@ def part(label: str, unit: str, done: int, running: int, failed: int, total: int
 	return {"label": label, "unit": unit, "done": done, "running": running, "failed": failed, "total": total, "started_at": started_at}
 
 
+PAPER_ARM = re.compile(r"^ps167_(\w+)_(bin|quad)$")   # the paper set's pairs: one arm in both memory modes
+
+
 def short_label(arm: str) -> str:
+	if m := PAPER_ARM.match(arm):
+		return "%s %s" % (m.group(1).upper(), {"bin": "BINARY", "quad": "QUAD"}[m.group(2)])
 	return R.label(arm).split(" (")[0]
 
 
@@ -37,7 +44,7 @@ def run_parts(rows: list, arms: list, spec: dict, live: bool) -> list:
 	the total; once it ended, an arm the spec named but nobody flew (dropped by a ruling) is not shown as missing."""
 	states = run_states(rows)
 	pairs = set(states) | (planned_pairs(spec or {}) if live else set())
-	order = list(dict.fromkeys([a["registry_arm"] for a in arms] + [a for a, _ in sorted(pairs)]))
+	order = list(dict.fromkeys([a["registry_arm"] for a in arms] + [a["registry_arm"] for a in (spec or {}).get("arm", []) if "registry_arm" in a]))
 	return [arm_part(a, pairs, states, rows) for a in order if any(p[0] == a for p in pairs)]
 
 

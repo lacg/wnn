@@ -1,0 +1,13 @@
+# Experiments decided but not launched, in flying order: the dashboard's Planned section (CTRL-174, Luiz 21/12).
+# The counts come from the spec; an entry disappears by itself once its log tag has lines in runs.log.
+# spec = candidate paths under the live checkout, first match wins (a spec on an unmerged branch lives in its worktree).
+- title: "teacher-free re-flights"
+  waits_for: "the Crazyflow pilot, then the ABI 114 and 115 merges"
+  spec:
+    - experiments/controller/ctrl170_e1_r115.toml
+    - .claude/ctrl170_e1_r115.draft.toml
+- title: "paper set"
+  waits_for: "the ABI 114 and 115 merges, then Luiz freezing docs/ctrl167_paper_set.md"
+  spec:
+    - experiments/controller/ctrl167_paper.toml
+    - .claude/worktrees/ctrl167-paper-set/experiments/controller/ctrl167_paper.toml

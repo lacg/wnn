@@ -37,3 +37,13 @@ def test_headline_is_the_summary_tables_own_cells():
 	doc = {"blocks": [{"type": "text", "text": "x"}, {"type": "table", "title": "SUMMARY — mean", "header": head,
 		"rows": [["ref", "1", "9", "9", "9", "9", "9"], ["arm_a", "5", "99.68", "1.4", "0.104", "99.97", "0.9"], ["arm_b (parent)", "5", "1", "1", "1", "1", "1"]]}]}
 	assert P.headline(doc, ARMS) == [{"arm": "arm_a", "n": "5", "stable": "99.68", "err": "1.4", "pos": "0.104", "succ": "99.97"}]
+
+
+def test_planned_counts_come_from_the_spec_and_a_launched_tag_leaves_the_list(tmp_path):
+	from wnn.control_bench.dashboard.planned import build_planned
+	(tmp_path / "x.toml").write_text('[experiment]\nstory = "CTRL-1"\nlog_tag = "C1Q"\nseeds = [1, 2, 3]\n'
+		'[[arm]]\nid = "a"\nregistry_arm = "ps167_twtmm_quad"\n[[rival]]\nid = "r"\n[[rival]]\nid = "q"\nseeds = [1]\n')
+	(tmp_path / "planned.yaml").write_text('- title: "t"\n  waits_for: "w"\n  spec: [gone.toml, x.toml]\n')
+	(e,) = build_planned(set(), tmp_path, tmp_path / "planned.yaml")["experiments"]
+	assert [(p["label"], p["total"]) for p in e["progress"]] == [("TWTMM QUAD", 3), ("rivals (training and picks)", 4)]
+	assert build_planned({"C1Q"}, tmp_path, tmp_path / "planned.yaml")["experiments"] == []
