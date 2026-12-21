@@ -5,6 +5,8 @@ REPORT-ONLY. No training, no selection: the WNN is the published winner (<runs>/
 thermometer thresholds fitted on the NOMINAL plant (the train-seed fit the run itself used), so a stressed cell never
 re-quantizes the inputs; only the plant the episodes fly is stressed.
 """
+import contextlib
+import os
 from dataclasses import dataclass
 
 from wnn.control_bench.paths import BenchPaths
@@ -59,6 +61,27 @@ def load_candidate(controller, spec, genome) -> PublishedController:
 	tag, txt, a, ec0 = load_run(controller)
 	return PublishedController(tag, txt, a, ec0, spec, genome, train_thresholds(a, ec0, spec))
 
+
+
+# CTRL-173 (controller ABI 114/115): the WNN scorer per device. Both carry the same sinks and produce the SAME bytes
+# (rows, episode tail, axis split, track-fail, literature, tracking sink) — device_identity.py checks it.
+SCORER = {"cpu": "score_controllers_cpu", "gpu": "score_controllers_metal"}
+EVAL_MODE = {"cpu": "0", "gpu": "1"}
+
+
+@contextlib.contextmanager
+def scoring_device(device):
+	"""Score on `device` ("cpu" | "gpu") inside the block: yields the wnn.control._accel scorer name the evaluator
+	will call, with WNN_CONTROLLER_GPU_EVAL set for it (restored after). unit_evaluator(gpu=device == "gpu")."""
+	old = os.environ.get("WNN_CONTROLLER_GPU_EVAL")
+	os.environ["WNN_CONTROLLER_GPU_EVAL"] = EVAL_MODE[device]
+	try:
+		yield SCORER[device]
+	finally:
+		if old is None:
+			os.environ.pop("WNN_CONTROLLER_GPU_EVAL", None)
+		else:
+			os.environ["WNN_CONTROLLER_GPU_EVAL"] = old
 
 def pool_episodes(a, cell):
 	"""Episodes DRAWN per unit: the floor's pool on a floored cell, else the run's TEST count."""

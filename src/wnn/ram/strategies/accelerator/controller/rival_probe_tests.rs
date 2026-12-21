@@ -977,12 +977,12 @@ fn track_episode_of(s: &[f64]) -> crate::ref_table::TrackEpisode
 	crate::ref_table::TrackEpisode {
 		crashed: s[4] != 0.0,
 		crash_step: (s[5] >= 0.0).then_some(s[5] as usize),
-		sum_e3_sq: s[0],
-		sum_exy_sq: s[1],
-		sum_exy: s[2],
-		max_e3: s[3],
+		sum_e3_sq: s[0] as f32,
+		sum_exy_sq: s[1] as f32,
+		sum_exy: s[2] as f32,
+		max_e3: s[3] as f32,
 		n_w: s[6] as usize,
-		sum_e3: s[7],
+		sum_e3: s[7] as f32,
 	}
 }
 

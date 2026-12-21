@@ -376,7 +376,9 @@ import os
 # f32 firmware PID on the CPU. No surface change; every CPU trajectory moves at the ulp level (lineage move).
 #   + score_controllers_metal(axis_out=, fail_out=, fail_m=, lit_out=) — the all-in sinks on the GPU; every
 #   scorer record (rows, episode tail, axes, fail, lit) byte-identical on CPU and Metal.
-EXPECTED_ABI = 114
+# ABI 115 (21/12/2026, CTRL-173 follow-up): score_controllers_cpu gains the E5 residual kwargs (residual_enabled,
+#   pid_gains, af_pid_*); the tracking sink is byte-identical on CPU and Metal.
+EXPECTED_ABI = 115
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

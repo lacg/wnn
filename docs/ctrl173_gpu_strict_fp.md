@@ -68,11 +68,23 @@ The last gap was the per-episode metric sums (CPU f64, kernel f32). It is closed
   s1, all-in 10 s, unit 99990101, CPU vs Metal cache row **BYTE-IDENTICAL** (err 0.80949824389504188°, steady
   0.6695455609801122°, pos 0.16784183658659457 m, 100/100 succ).
 
-**Open (raised, not done):** the quad E5 PID residual (`score_controllers_metal residual_enabled` /
-`pid_gains`) has no CPU scorer path: `rollout_one_sf` composes only the allocator residual. The kernel's
-`pid_step` and `AttitudePidRs` are the same f32 det arithmetic now, but no parity test covers that path until a
-CPU residual-PID path exists. The tracking sink (`track_out`, `TrackEpisode`) is still f64 on the CPU: the
-track caches are equal at fork level, not byte for byte.
+**Follow-up (controller ABI 115): the two open items are fixed.**
+
+1. The quad E5 PID residual has a CPU scorer path. `residual_baseline.rs` (`ResidualBaseline`: Alloc | Pid |
+   Firmware) is the one baseline type `rollout_one_core` composes on; `score_controllers_cpu` takes
+   score_controllers_metal's kwargs (`residual_enabled`, `pid_gains`, `af_pid_*`), built by the same arguments
+   (`metal_controller::e5_residual_cfg` / `ResidualBaseline::e5`). Compose-then-hold at action_repeat > 1 is
+   twinned (a hold re-emits the last composed command), so the allocator's action_repeat == 1 refusal is lifted.
+   The CPU refuses what Metal refuses (residual + CTBR / track / sf_out). The parity test found a real fork: the
+   kernel's cascade timestep was `dt · decimation` in f32 (0.010000001 at 100 Hz) where the CPU stage uses
+   `1 / attitude_hz` (0.01); the host now hands the kernel the CPU stage's own f32 (`RolloutParams.pidfw_dt`), which
+   also fixes the CTBR inner stage off 500 Hz. `ctrl173_residual_tests.rs`: PID, firmware 500 Hz and 100 Hz on the
+   four CTRL-54 students (action repeat 1 and 10, 48 episodes): trajectories and rows bit-identical.
+2. The tracking sink (`track_out`, `ref_table.rs TrackEpisode`) is the kernel's f32 `trk_s` reduction on the CPU
+   too. `ctrl101_metal_tests::assert_track_parity` is now bit-exact (rows + every sink float; was a tolerance).
+   Python, through the real track scorer (`track.score_wnn(device=)`, `device_identity.py --track T`): TWTMMG s1,
+   all cell, unit 99990101, figure-8 T = 5.5 and T = 3.5 (4 laps): CPU vs Metal sink (800 floats) and
+   (err, steady, trk_fail) **BYTE-IDENTICAL**; the all-in 10 s row stays byte-identical on 115.
 
 Full suite after the rebase onto main (ABI 113 → 114): controller 863 passed / 0 failed / 37 ignored;
 `ram_core` 326 / 0; `cargo check --workspace` clean (pre-existing dead-code warnings only); Python controller

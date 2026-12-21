@@ -656,6 +656,9 @@ struct Params
 	// CTRL-173 (ABI 114), appended in lockstep with RolloutParams, read only under FC_ALLIN(19): the
 	// track-fail distance (m, TrackFailAcc's f32 fail_m).
 	float ain_fail_m;
+	// CTRL-173 (ABI 115), appended in lockstep with RolloutParams: the firmware cascade's own timestep (s) —
+	// the CPU stage's f32 (1 / attitude_hz), not dt · decimation (an ulp apart off 500 Hz).
+	float pidfw_dt;
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -1309,9 +1312,9 @@ inline float pidfw_pid(thread float *st, uint i_integ, uint i_prev, float sp,
 // baseline's pidfw_step below keeps its ABI-37 fused text.
 inline float pidfw_cascade_dt(constant Params &P)
 {
-	// dt of the CASCADE, not the physical step: it runs at attitude_hz, so its
-	// timestep is decimation * P.dt.
-	return P.dt * (float)max(P.pidfw_decimation, 1u);
+	// dt of the CASCADE, not the physical step: it runs at attitude_hz. CTRL-173 (ABI 115): the host's
+	// f32 (1 / attitude_hz), the CPU PidCh's dt (was decimation * P.dt, an ulp off at 100 Hz).
+	return P.pidfw_dt;
 }
 
 // Attitude half: euler error -> body-rate setpoint (rad/s) per axis. Measured is
@@ -1378,7 +1381,7 @@ inline void pidfw_step(float4 q, thread const float *gyro, constant Params &P,
 		bool first = st[22] == 0.0f;
 		// dt of the CASCADE, not the physical step: it runs at attitude_hz, so its
 		// timestep is decimation * P.dt.
-		float dt = P.dt * (float)max(P.pidfw_decimation, 1u);
+		float dt = pidfw_cascade_dt(P);
 		for (uint i = 0u; i < 3u; i++)
 		{
 			// Attitude loop: measured is the ANGLE (so its D-term differentiates the

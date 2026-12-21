@@ -81,7 +81,8 @@ class OneCall(Capture):
 		return [list(r[:N_MET]) for r in self.rows]
 
 
-WNN_SCORER = "score_controllers_cpu"
+# The WNN scorers (CTRL-173: either device; the same sinks, the same bytes since controller ABI 115).
+WNN_SCORERS = ("score_controllers_cpu", "score_controllers_metal")
 
 
 class SinkCall:
@@ -105,7 +106,7 @@ class SinkCall:
 		return self._rows(self.cap.real(*aa, **{**kk, **self.sinks()}))
 
 	def _wnn(self) -> bool:
-		return self.cap.name == WNN_SCORER
+		return self.cap.name in WNN_SCORERS
 
 	def sinks(self) -> dict:
 		"""The measurement-only kwargs the flown call carries on top of the recorded one."""

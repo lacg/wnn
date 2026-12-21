@@ -9683,6 +9683,7 @@ pub(crate) fn quat_to_euler_f64(q: [f32; 4]) -> (f64, f64, f64)
 /// 3-axis attitude PID teacher. See pid.py for the design rationale (D-term on
 /// gyro for damping, anti-windup I-clamp, '+' quad mixing).
 #[pyclass]
+#[derive(Clone)]
 pub struct AttitudePidRs
 {
 	// CTRL-173 (ABI 114): f32, the kernel pid_step's precision (its Params are f32; Metal has no f64).

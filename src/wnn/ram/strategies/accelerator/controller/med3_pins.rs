@@ -190,15 +190,15 @@ fn gpu_hash(row: &[f64], eps: &[Vec<f64>], tail: usize) -> u64
 // at the ulp level (docs/ctrl173_gpu_strict_fp.md). the whole table is re-pinned;
 // the pre-ABI-111 one is `git show b470b385a:src/wnn/ram/strategies/accelerator/controller/med3_pins.rs`.
 const PINS: [[(u64, u64); 4]; 4] = [
-	[(0x12a6a23094266529 /* main ABI 113: 0x8902c2dc56c0303c */, 0xb17bf584e6fcb83d), (0x95982db6bc000474 /* main ABI 113: 0x47c91351e325082d */, 0x3a318246f79fb3ea), (0x846cf022b8c406d9 /* main ABI 113: 0x0e41cbe0d64dd2ee */, 0x0e29b0d7be26648d), (0x6f8b4ed18802980c /* main ABI 113: 0xd30caccdc42de30d */, 0x46236e38ec2d3e4f)],
-	[(0x299f1461ffe8c169 /* main ABI 113: 0x7a0ced32b7731015 */, 0x7d93e1c85e7d620c), (0x9679a55b418776b8 /* main ABI 113: 0x4feaa08323a125f7 */, 0x45300e471508fd86), (0x6d6e8a523c1d5b31 /* main ABI 113: 0x5b8d06ccd9057ee3 */, 0x33a4ebb4280f6c5d), (0x45d1ec6f8d62f471 /* main ABI 113: 0x89abe2534a394bf5 */, 0x08962cfdb19943d3)],
-	[(0x88e7572de9bac2f6 /* main ABI 113: 0xd43352b7a69d7a95 */, 0xe511dfcb71a83f46), (0xd62e5d28f1c1b792 /* main ABI 113: 0xc74968d14d3c823e */, 0x91b4e509bdeac748), (0x12b14c81b6597c0b /* main ABI 113: 0xd37eb1617e6b5790 */, 0xa3ec2807e2f8d03b), (0xfb101f5dc8746a32 /* main ABI 113: 0xeda3e0d7f4be296c */, 0xbc58be058a65b991)],
-	[(0x6d858e900b7af923 /* main ABI 113: 0x1d64092c0e9e708b */, 0x6400cfda8866fb61), (0x0b573a0c93dd214b /* main ABI 113: 0x4bfb582b3780700a */, 0xd97c93ac9b3883a4), (0x8d04b687dbff5769 /* main ABI 113: 0x8f3dc20a5c6893ee */, 0xed26ccb863fe6bc1), (0x5aa9fcaf8f3ca804 /* main ABI 113: 0xcd3cb641ec778721 */, 0xa3b89dd0607ebe5c)],
+	[(0x4b32528c435799b3 /* ABI 114: 0x12a6a23094266529 */ /* main ABI 113: 0x8902c2dc56c0303c */, 0xb17bf584e6fcb83d), (0xa71f472a3096c972 /* ABI 114: 0x95982db6bc000474 */ /* main ABI 113: 0x47c91351e325082d */, 0x3a318246f79fb3ea), (0x4f8dded9658cf4b2 /* ABI 114: 0x846cf022b8c406d9 */ /* main ABI 113: 0x0e41cbe0d64dd2ee */, 0x0e29b0d7be26648d), (0x55260d1225d79532 /* ABI 114: 0x6f8b4ed18802980c */ /* main ABI 113: 0xd30caccdc42de30d */, 0x46236e38ec2d3e4f)],
+	[(0x255034be0d21a85f /* ABI 114: 0x299f1461ffe8c169 */ /* main ABI 113: 0x7a0ced32b7731015 */, 0x7d93e1c85e7d620c), (0x9679a55b418776b8 /* main ABI 113: 0x4feaa08323a125f7 */, 0x45300e471508fd86), (0x6d6e8a523c1d5b31 /* main ABI 113: 0x5b8d06ccd9057ee3 */, 0x33a4ebb4280f6c5d), (0x7b684cb66895260c /* ABI 114: 0x45d1ec6f8d62f471 */ /* main ABI 113: 0x89abe2534a394bf5 */, 0x08962cfdb19943d3)],
+	[(0x159d96baa873dcc1 /* ABI 114: 0x88e7572de9bac2f6 */ /* main ABI 113: 0xd43352b7a69d7a95 */, 0xe511dfcb71a83f46), (0xd62e5d28f1c1b792 /* main ABI 113: 0xc74968d14d3c823e */, 0x91b4e509bdeac748), (0x18b6772493762e32 /* ABI 114: 0x12b14c81b6597c0b */ /* main ABI 113: 0xd37eb1617e6b5790 */, 0xa3ec2807e2f8d03b), (0x5e0b8725ef13f45d /* ABI 114: 0xfb101f5dc8746a32 */ /* main ABI 113: 0xeda3e0d7f4be296c */, 0xbc58be058a65b991)],
+	[(0xef0c6323d0d56b69 /* ABI 114: 0x6d858e900b7af923 */ /* main ABI 113: 0x1d64092c0e9e708b */, 0x6400cfda8866fb61), (0x853ec2bb20fab0d3 /* ABI 114: 0x0b573a0c93dd214b */ /* main ABI 113: 0x4bfb582b3780700a */, 0xd97c93ac9b3883a4), (0xa324c6927697d0ee /* ABI 114: 0x8d04b687dbff5769 */ /* main ABI 113: 0x8f3dc20a5c6893ee */, 0xed26ccb863fe6bc1), (0x1118bfb6ec83b230 /* ABI 114: 0x5aa9fcaf8f3ca804 */ /* main ABI 113: 0xcd3cb641ec778721 */, 0xa3b89dd0607ebe5c)],
 ];
 /// The MPCOF rival on the ctrl146 mission (ctrl146_flag_off_pins::rival), armed.
 // RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling (det Box-Muller noise moves the rival's
 // episodes). Pre-ABI-111 value: 0x7cd8ddf5e296a6b0
-const PIN_RIVAL: u64 = 0x09ffd4b0085afeaf;
+const PIN_RIVAL: u64 = 0x898870359c330092 /* ABI 114: 0x09ffd4b0085afeaf */;
 
 fn gpu_ok() -> bool
 {

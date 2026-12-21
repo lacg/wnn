@@ -45,7 +45,7 @@ from wnn.control_bench.scoring import stress_cells as C  # noqa: E402
 from wnn.control_bench.scoring.capture import N_MET, SENT, OneCall  # noqa: E402,F401
 from wnn.control_bench.scoring.gates import bound, die, plant_identity  # noqa: E402
 from wnn.control_bench.scoring.lit import lit_summary, lit_unit  # noqa: E402
-from wnn.control_bench.scoring.published import UNITS, load_published, load_run, unit_evaluator  # noqa: E402
+from wnn.control_bench.scoring.published import SCORER, UNITS, load_published, load_run, scoring_device, unit_evaluator  # noqa: E402
 from wnn.control_bench.scoring.rival_rows import rival_call  # noqa: E402
 from wnn.control_bench.scoring.rival_variant import RivalVariant  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
@@ -66,12 +66,6 @@ def axes_get(ax, name):
 	return float(ax[AXIS_FIELDS.index(name)])
 
 
-# CTRL-173 (ABI 114): the WNN scorer per device. Both carry the same sinks and, since ABI 114, produce the SAME
-# bytes (rows, episode tail, axis split, track-fail, literature record) — device_identity.py checks it.
-SCORER = {"cpu": "score_controllers_cpu", "gpu": "score_controllers_metal"}
-EVAL_MODE = {"cpu": "0", "gpu": "1"}
-
-
 def score_wnn(controller, cell, seconds, mlp=None, device="cpu", units=UNITS):
 	"""mlp (CTRL-84): an MlpPayload; `controller` is then the paired WNN id whose run supplies argv / plant /
 	episodes / spec / thresholds, and the scored controller is that head (ev.score_mlp), not the winner.
@@ -87,13 +81,12 @@ def score_wnn(controller, cell, seconds, mlp=None, device="cpu", units=UNITS):
 	U = []
 	for unit in units:
 		cap = OneCall(name, cell, "wnn")
-		os.environ["WNN_CONTROLLER_GPU_EVAL"] = EVAL_MODE[device]
 		try:
-			ev = unit_evaluator(pc, pc.spec, ec, unit, cell, gpu=device == "gpu")
-			m = ev.score_genomes([pc.genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
+			with scoring_device(device):
+				ev = unit_evaluator(pc, pc.spec, ec, unit, cell, gpu=device == "gpu")
+				m = ev.score_genomes([pc.genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
 		finally:
 			setattr(A, name, real)
-			os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
 		if not cap.calls:
 			die(f"{pc.tag} u{unit}: the evaluator never called {name} (device {device})")
 		U.append(_wnn_row(pc, ec, cell, unit, steps, cap, m, real))

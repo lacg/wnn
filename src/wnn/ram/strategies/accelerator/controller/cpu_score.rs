@@ -177,7 +177,7 @@ pub(crate) fn rollout_one(
 	num_motors: usize,
 	geometry: Option<&[[f32; 9]]>,
 	rotor_asym: Option<&[f32]>,
-	alloc: Option<&crate::optimal::AllocBaseline>,
+	alloc: Option<&crate::residual_baseline::ResidualBaseline>,
 	residual_scale: f32,
 	residual_clamp: f32,
 	trace: Option<&mut Vec<Vec<f64>>>,
@@ -275,7 +275,7 @@ pub(crate) fn rollout_one_core(
 	// kernel's alloc_step path). When set, the WNN output is a signed
 	// residual: pwm = clamp(base + clamp((wnn−0.5)·scale, ±rclamp), 0..1).
 	// Caller guarantees num_rotors == num_motors and action_repeat == 1.
-	alloc: Option<&crate::optimal::AllocBaseline>,
+	alloc: Option<&crate::residual_baseline::ResidualBaseline>,
 	residual_scale: f32,
 	residual_clamp: f32,
 	// D1 diagnostic (06/08/2026): per-step attitude-error sink. Some(buf) ⇒ push one
@@ -396,7 +396,7 @@ pub(crate) fn rollout_one_sf(
 	// kernel's alloc_step path). When set, the WNN output is a signed
 	// residual: pwm = clamp(base + clamp((wnn−0.5)·scale, ±rclamp), 0..1).
 	// Caller guarantees num_rotors == num_motors and action_repeat == 1.
-	alloc: Option<&crate::optimal::AllocBaseline>,
+	alloc: Option<&crate::residual_baseline::ResidualBaseline>,
 	residual_scale: f32,
 	residual_clamp: f32,
 	// D1 diagnostic (06/08/2026): per-step attitude-error sink. Some(buf) ⇒ push one
@@ -469,7 +469,8 @@ pub(crate) fn rollout_one_sf(
 	// Excess-effort precompute (kernel twin): B columns of the TRUE table
 	// (per-unit-thrust wrench contributions) + effective k (asym baked), and
 	// the nominal pinv rows from the alloc baseline. Only on alloc runs.
-	let excess_geo: Option<(Vec<[f32; 6]>, Vec<f32>)> = match (geometry, alloc)
+	let alloc_ab = alloc.and_then(|r| r.alloc());
+	let excess_geo: Option<(Vec<[f32; 6]>, Vec<f32>)> = match (geometry, alloc_ab)
 	{
 		(Some(rows), Some(_)) =>
 		{
@@ -524,6 +525,9 @@ pub(crate) fn rollout_one_sf(
 			tr.begin_episode();
 		}
 		let mut acc = crate::episode_acc::EpisodeAcc::new(steps, dt);
+		// CTRL-173 (ABI 115): this episode's residual baseline (state reset) and its last composed command.
+		let mut res_ep = alloc.map(|r| r.episode());
+		let mut last_composed = vec![0.0f32; num_motors];
 		// L3: this episode's altitude integrator (a fresh copy of the prototype).
 		let mut alt_int = stage1.map_or(crate::altitude_integrator::AltitudeIntegrator::OFF, |s| s.alt_int);
 		let mut prev_pwm = vec![0.5f32; num_motors];
@@ -621,19 +625,29 @@ pub(crate) fn rollout_one_sf(
 					pwm[0], pwm[1], pwm[2], pwm[3]
 				);
 			}
-			if let Some(ab) = alloc
+			if let Some(rb) = res_ep.as_mut()
 			{
-				// Same q/gyro the kernel's alloc_step sees (true attitude,
+				// Same q/gyro the kernel's residual baseline sees (true attitude,
 				// noisy gyro). mono_last below stays the RAW WNN thermometer
 				// (composition never touches output cells) — kernel-identical.
-				let mut base = vec![0.0f32; num_motors];
-				ab.pwm(sim.quaternion(), gyro, target, &mut base);
-				// Mode-derived residual anchor (ABI 12; = NEUTRAL_DECODE under QUAD).
-				let neutral = c.neutral_f32();
-				for m in 0..num_motors
+				// CTRL-173 (ABI 115): alloc / E5 PID / E5 firmware (residual_baseline.rs); a DECISION composes
+				// and advances the baseline, a HOLD re-emits the last composed command (kernel last_pwm).
+				if c.diag_last_step_was_decision()
 				{
-					let r = ((pwm[m] - neutral) * residual_scale).clamp(-residual_clamp, residual_clamp);
-					pwm[m] = (base[m] + r).clamp(0.0, 1.0);
+					let mut base = vec![0.0f32; num_motors];
+					rb.base(sim.quaternion(), gyro, target, &mut base);
+					// Mode-derived residual anchor (ABI 12; = NEUTRAL_DECODE under QUAD).
+					let neutral = c.neutral_f32();
+					for m in 0..num_motors
+					{
+						let r = ((pwm[m] - neutral) * residual_scale).max(-residual_clamp).min(residual_clamp);
+						pwm[m] = (base[m] + r).max(0.0).min(1.0);
+					}
+					last_composed.copy_from_slice(&pwm[..num_motors]);
+				}
+				else
+				{
+					pwm[..num_motors].copy_from_slice(&last_composed);
 				}
 				// What FLIES is the composed command — tell the controller (the d̂
 				// observer and, ABI 36, the actuator twin behind the obs_pwm feature
@@ -654,7 +668,7 @@ pub(crate) fn rollout_one_sf(
 			// Allocation-effort: EXCESS vs the pinv optimum for the same
 			// realized wrench on alloc runs (kernel twin — see the Metal
 			// comment for why raw Σu² is gameable); raw Σ pwm² otherwise.
-			if let (Some((bcols, keff)), Some(ab)) = (&excess_geo, alloc)
+			if let (Some((bcols, keff)), Some(ab)) = (&excess_geo, alloc_ab)
 			{
 				let mut w6 = [0.0f32; 6];
 				let mut sum_t2 = 0.0f32;
@@ -902,6 +916,17 @@ pub(crate) fn rollout_one_sf(
 	alloc_lambda = 1e-6,
 	residual_scale = 1.0,
 	residual_clamp = 0.4,
+	// CTRL-173 (ABI 115): the E5 quad residual hybrid — score_controllers_metal's kwargs, same names, same
+	// defaults, same semantics (residual_baseline.rs): residual_enabled without alloc_rows composes on the
+	// single-loop PID (pid_gains) or, when af_pid_attitude_hz > 0, on the firmware cascade.
+	residual_enabled = false,
+	pid_gains = [1.2, 0.0, 0.30, 0.5, 0.6, 0.0, 0.20, 0.5, 0.5, 0.4],
+	af_pid_att = [0.0; 12],
+	af_pid_rate = [0.0; 12],
+	af_pid_out_limit_n = 0.0,
+	af_pid_hover_n = 0.0,
+	af_pid_attitude_hz = 0.0,
+	af_pid_lpf_hz = 0.0,
 	// SCOPE C STAGE 1 (13/08/2026). translation=false ⇒ every existing caller is
 	// bit-identical. The per-episode vectors come from
 	// training.sample_vertical_ics_flat — the single source of vertical draw
@@ -1047,6 +1072,14 @@ pub fn score_controllers_cpu(
 	alloc_lambda: f32,
 	residual_scale: f32,
 	residual_clamp: f32,
+	residual_enabled: bool,
+	pid_gains: [f32; 10],
+	af_pid_att: [f64; 12],
+	af_pid_rate: [f64; 12],
+	af_pid_out_limit_n: f64,
+	af_pid_hover_n: f64,
+	af_pid_attitude_hz: f64,
+	af_pid_lpf_hz: f64,
 	translation: bool,
 	target_altitude: f32,
 	lambda_alt: f32,
@@ -1255,15 +1288,17 @@ pub fn score_controllers_cpu(
 					num_motors
 				)));
 			}
-			if controllers[0].action_repeat_n() != 1
+			// CTRL-173 (ABI 115): action_repeat > 1 is the kernel's compose-then-hold, twinned in the rollout
+			// (a hold re-emits the last composed command), so it is no longer refused.
+			Some(crate::residual_baseline::ResidualBaseline::Alloc(ab))
+		}
+		None if residual_enabled =>
+		{
+			if num_motors != 4 || geometry.is_some()
 			{
-				// The kernel composes-then-holds; the CPU twin cannot see hold
-				// boundaries through c.step's held raw output. Refuse loudly.
-				return Err(pyo3::exceptions::PyValueError::new_err(
-					"alloc residual on the CPU scorer requires action_repeat == 1".to_string(),
-				));
+				return Err(pyo3::exceptions::PyValueError::new_err("score_controllers_cpu: the E5 PID residual is quad-only (num_motors 4, no geometry)".to_string()));
 			}
-			Some(ab)
+			Some(crate::residual_baseline::ResidualBaseline::e5(pid_gains, dt, k_thrust, af_pid_att, af_pid_rate, af_pid_out_limit_n, af_pid_hover_n, af_pid_attitude_hz, af_pid_lpf_hz))
 		}
 		None => None,
 	};
@@ -1343,6 +1378,22 @@ pub fn score_controllers_cpu(
 	let want_lit = lit_out.is_some();
 	let mut fail_rows: Vec<f64> = Vec::new();
 	let mut lit_rows: Vec<f64> = Vec::new();
+	// CTRL-173 (ABI 115): the residual baseline's refusals, score_controllers_metal's own — the two scorers refuse
+	// the same combinations, so neither flies a call the other cannot (a CTBR controller's inner stage is the
+	// quad firmware rate loop; the residual baselines fly the origin target, not a tracking reference; the
+	// SimpleFlight return rides the plain quad pipeline).
+	if alloc.is_some() && controllers.iter().any(|c| c.ctbr_ref().is_some())
+	{
+		return Err(verr("score_controllers_cpu: a CTBR (cascade) controller cannot be composed with the residual baseline or the allocator".to_string()));
+	}
+	if alloc.is_some() && stage1_cfg.as_ref().is_some_and(|s| s.track.is_some())
+	{
+		return Err(verr("score_controllers_cpu: track refuses the residual baselines (they fly the origin target; CTRL-101 §4)".to_string()));
+	}
+	if alloc.is_some() && sf_out.is_some()
+	{
+		return Err(verr("score_controllers_cpu: sf_out refuses the residual / allocator pipelines".to_string()));
+	}
 	let want_sf = sf_out.is_some();
 	if want_sf
 	{

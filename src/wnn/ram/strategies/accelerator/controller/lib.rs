@@ -187,6 +187,8 @@ mod ctrl54_e2e_parity_tests; // CTRL-54: end-to-end CPU/GPU scorer parity on tra
 #[cfg(test)]
 mod ctrl173_strict_fp_tests;
 #[cfg(test)]
+mod ctrl173_residual_tests; // CTRL-173 (ABI 115): the E5 PID residual, CPU == Metal bit for bit
+#[cfg(test)]
 mod ctrl173_allin_sink_tests; // CTRL-173 (ABI 114): CPU == Metal closed-loop trajectories bit for bit (strict FP)
 #[cfg(test)]
 mod ctrl60_mid_window_tests; // ABI 60: the `mid` scorer row — window definition, err decomposition, diverged fallback, CPU/GPU parity
@@ -317,6 +319,7 @@ mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stag
 mod traj_trace;
 mod episode_acc;
 mod row_agg;
+mod residual_baseline; // CTRL-173 (ABI 115): the residual baselines (alloc / E5 PID / E5 firmware) for the CPU scorer
 mod allin_sinks; // CTRL-173 (ABI 114): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
 #[cfg(test)]
 mod ctrl151_wobble_tests; // CTRL-151 (ABI 98): tilt_wobble_out measurement only (CPU + Metal), CPU/GPU parity, refusals
@@ -1277,7 +1280,17 @@ mod metal_controller;
 ///   det exp / pow (sf_reward, shape_gamma), det euler in the legacy PID (AttitudePidRs f32), the allocator
 ///   baseline and the wobble; the flight stack's trace scorer reduces through EpisodeAcc (the CTRL-172 home
 ///   gate). Pinned by ctrl173_allin_sink_tests. Open item: the quad E5 PID residual has no CPU scorer path.
-pub const ABI_VERSION: u32 = 114;
+/// ABI 115 (21/12/2026, CTRL-173 follow-up; every default ABI 114 bit-identical on the rows it already had):
+///   * score_controllers_cpu(residual_enabled=, pid_gains=, af_pid_att=, af_pid_rate=, af_pid_out_limit_n=,
+///     af_pid_hover_n=, af_pid_attitude_hz=, af_pid_lpf_hz=): the quad E5 residual hybrid's CPU path — the single-
+///     loop PID or the firmware cascade (residual_baseline.rs, the kernel's pid_step / pidfw_step), compose-then-hold
+///     at action_repeat > 1 (the allocator residual's action_repeat == 1 refusal is lifted: same twin). The CPU scorer
+///     refuses what Metal refuses (residual + CTBR / track / sf_out). Pin: ctrl173_residual_tests.rs.
+///   * the firmware cascade's timestep reaches the kernel from the host (RolloutParams.pidfw_dt = the CPU stage's
+///     f32 1/attitude_hz; was dt·decimation in f32, an ulp off at 100 Hz): the residual / CTBR cascade off 500 Hz.
+///   * the tracking sink (TrackEpisode, track_out) is the kernel's f32 trk_s reduction on the CPU too: tracking
+///     records byte-identical on either device (ctrl101_metal_tests::assert_track_parity is now bit-exact).
+pub const ABI_VERSION: u32 = 115;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

@@ -67,6 +67,8 @@ pub struct PidFwCfg
 	pub k_thrust: f32,
 	/// main_loop_hz / attitude_hz — the cascade updates every Nth physical step.
 	pub decimation: u32,
+	/// CTRL-173 (ABI 115): the cascade's timestep (s) as the CPU stage holds it (RateStageFw::dt_rate).
+	pub dt: f32,
 	/// b0, b1, b2, a1, a2 from filter.c's lpf2pSetCutoffFreq.
 	pub lpf: [f32; 5],
 	pub filter_on: u32,
@@ -487,6 +489,10 @@ struct RolloutParams
 	// + 1 (CTRL-173, ABI 114), appended in lockstep with the shader twin, FC_ALLIN only: the track-fail
 	// distance (m).
 	ain_fail_m: f32,
+	// + 1 (CTRL-173, ABI 115), appended in lockstep with the shader twin: the firmware cascade's OWN timestep
+	// (s, f32) — the CPU PidCh's dt = (1 / attitude_hz) as f32. The kernel used dt · decimation in f32, which
+	// differs by an ulp off 500 Hz (0.010000001 vs 0.01 at 100 Hz) and forked the residual / CTBR cascade.
+	pidfw_dt: f32,
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -605,6 +611,7 @@ impl CtbrGpu
 				hover_n: rs.hover_thrust_n() as f32,
 				k_thrust: rs.k_thrust() as f32,
 				decimation: rs.decimation(),
+				dt: rs.dt_rate() as f32,
 				lpf: lpf.map_or([0.0; 5], |l| std::array::from_fn(|i| l[i] as f32)),
 				filter_on: lpf.is_some() as u32,
 			},
@@ -1947,6 +1954,7 @@ impl ControllerRolloutEvaluator
 				ctbr_abs_mask: ctbr.map_or(0, |c| c.abs_mask as u32), // ABI 101
 				cas_sp_prev: ctbr.is_some_and(|c| c.cas.sp_prev) as u32, // ABI 101 (CTRL-155 A2)
 				ain_fail_m: ain.as_deref().map_or(crate::track_fail::TRACK_FAIL_M as f32, |a| a.fail_m_f32()), // ABI 113
+				pidfw_dt: fw.map_or(0.0, |c| c.dt), // ABI 115
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -2255,6 +2263,65 @@ impl ControllerRolloutEvaluator
 /// in f32. An episode agrees to ~1e-6 relative until an ulp lands on a threshold and it
 /// forks (~1e-3); a production batch differs by ~1e-3 relative. Fast-math off does not
 /// remove the forks. Tolerance pinned in ctrl54_e2e_parity_tests.rs.
+/// The E5 residual hybrid's kernel config from score_controllers_metal's arguments. CTRL-173 (ABI 115): one
+/// builder, so the CPU twin (residual_baseline.rs ResidualBaseline::e5, the same arguments) and the parity
+/// tests (ctrl173_residual_tests.rs) hand both devices the same baseline.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn e5_residual_cfg(residual_scale: f32, residual_clamp: f32, pid_gains: [f32; 10], dt: f32, k_thrust: f32, af_pid_att: [f64; 12], af_pid_rate: [f64; 12], af_pid_out_limit_n: f64, af_pid_hover_n: f64, af_pid_attitude_hz: f64, af_pid_lpf_hz: f64) -> ResidualCfg
+{
+	let cascade = if af_pid_attitude_hz > 0.0
+	{
+		crate::pid_firmware::AttitudePidFirmwareRs::from_si_arrays(
+			af_pid_att,
+			af_pid_rate,
+			af_pid_out_limit_n,
+			af_pid_hover_n,
+			k_thrust as f64,
+			(1.0 / dt.max(1e-9)).round() as u32,
+			af_pid_attitude_hz,
+			af_pid_lpf_hz,
+		)
+		.map(|fw| {
+			let lpf = fw.rate_lpf_coeffs().unwrap_or([0.0; 5]);
+			let f32x12 = |a: [f64; 12]| {
+				let mut o = [0.0f32; 12];
+				for i in 0..12
+				{
+					o[i] = a[i] as f32;
+				}
+				o
+			};
+			PidFwCfg {
+				att: f32x12(af_pid_att),
+				rate: f32x12(af_pid_rate),
+				out_limit_n: af_pid_out_limit_n as f32,
+				hover_n: af_pid_hover_n as f32,
+				k_thrust,
+				decimation: fw.decimation(),
+				dt: fw.rate_stage().dt_rate() as f32,
+				lpf: [
+					lpf[0] as f32,
+					lpf[1] as f32,
+					lpf[2] as f32,
+					lpf[3] as f32,
+					lpf[4] as f32,
+				],
+				filter_on: if af_pid_lpf_hz > 0.0 { 1 } else { 0 },
+			}
+		})
+	}
+	else
+	{
+		None
+	};
+	ResidualCfg {
+		scale: residual_scale,
+		clamp: residual_clamp,
+		pid: pid_gains,
+		cascade,
+	}
+}
+
 #[pyfunction]
 #[pyo3(signature = (
 	controllers, q0, omega0, num_episodes, steps,
@@ -2651,67 +2718,7 @@ pub fn score_controllers_metal(
 			None
 		}
 	};
-	let residual = if residual_enabled
-	{
-		// L2: the cascade is derived HERE from the SI gains, and its filter coefficients
-		// come from the Rust filter itself (rate_lpf_coeffs) — never a hardcoded copy —
-		// so the GPU baseline cannot drift from the CPU AttitudePidFirmwareRs the way
-		// the (now-lifted) dagger.py guard warned about.
-		let cascade = if af_pid_attitude_hz > 0.0
-		{
-			crate::pid_firmware::AttitudePidFirmwareRs::from_si_arrays(
-				af_pid_att,
-				af_pid_rate,
-				af_pid_out_limit_n,
-				af_pid_hover_n,
-				k_thrust as f64,
-				(1.0 / dt.max(1e-9)).round() as u32,
-				af_pid_attitude_hz,
-				af_pid_lpf_hz,
-			)
-			.map(|fw| {
-				let lpf = fw.rate_lpf_coeffs().unwrap_or([0.0; 5]);
-				let f32x12 = |a: [f64; 12]| {
-					let mut o = [0.0f32; 12];
-					for i in 0..12
-					{
-						o[i] = a[i] as f32;
-					}
-					o
-				};
-				PidFwCfg {
-					att: f32x12(af_pid_att),
-					rate: f32x12(af_pid_rate),
-					out_limit_n: af_pid_out_limit_n as f32,
-					hover_n: af_pid_hover_n as f32,
-					k_thrust,
-					decimation: fw.decimation(),
-					lpf: [
-						lpf[0] as f32,
-						lpf[1] as f32,
-						lpf[2] as f32,
-						lpf[3] as f32,
-						lpf[4] as f32,
-					],
-					filter_on: if af_pid_lpf_hz > 0.0 { 1 } else { 0 },
-				}
-			})
-		}
-		else
-		{
-			None
-		};
-		Some(ResidualCfg {
-			scale: residual_scale,
-			clamp: residual_clamp,
-			pid: pid_gains,
-			cascade,
-		})
-	}
-	else
-	{
-		None
-	};
+	let residual = residual_enabled.then(|| e5_residual_cfg(residual_scale, residual_clamp, pid_gains, dt, k_thrust, af_pid_att, af_pid_rate, af_pid_out_limit_n, af_pid_hover_n, af_pid_attitude_hz, af_pid_lpf_hz));
 	let dist = if dist_enabled
 	{
 		Some(crate::controller::Disturbance {
@@ -9573,8 +9580,8 @@ mod tests
 		// + 4 (ABI 101, CTRL-157): xt_src[12] -> xt_src[16] (MAX_TWINS) = 259.
 		// + 1 (ABI 101, CTRL-155 A1): ctbr_abs_mask = 260.
 		// + 1 (ABI 101, CTRL-155 A2): cas_sp_prev = 261.
-		// + 1 (ABI 114, CTRL-173): ain_fail_m = 262.
-		assert_eq!(mem::size_of::<RolloutParams>(), 262 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 1 (ABI 114, CTRL-173): ain_fail_m = 262. + 1 (ABI 115, CTRL-173): pidfw_dt = 263.
+		assert_eq!(mem::size_of::<RolloutParams>(), 263 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============
@@ -9910,6 +9917,7 @@ mod tests
 			hover_n: BL_HOVER_N,
 			k_thrust: BL_KT,
 			decimation, // 1 kHz sim / ATTITUDE_RATE
+			dt: bl_pidfw_rs(decimation).rate_stage().dt_rate() as f32, // CTRL-173 (ABI 115)
 			lpf: [
 				lpf[0] as f32,
 				lpf[1] as f32,
@@ -10171,7 +10179,7 @@ mod tests
 	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x3c0f_f20c_e3de_b130, 0x7d9c_76ce_bc6b_6ebb
-	const ABI37_GPU_PIDFW_ROWS: [u64; 2] = [0x577c_dea7_ab2c_414e, 0x87ac_39f7_3cde_76d3];
+	const ABI37_GPU_PIDFW_ROWS: [u64; 2] = [0x577c_dea7_ab2c_414e, 0x549c_006c_167d_9665 /* ABI 114: 0x87ac_39f7_3cde_76d3 */];
 
 	#[test]
 	fn abi38_gpu_pidfw_residual_rows_bit_identical_to_abi37()
@@ -12774,7 +12782,7 @@ mod tests
 			8,
 			Some(&rows),
 			Some(&asym),
-			Some(&ab),
+			Some(&crate::residual_baseline::ResidualBaseline::Alloc(ab.clone())),
 			1.0,
 			0.4,
 			None,
@@ -12881,7 +12889,7 @@ mod tests
 			8,
 			Some(&rows),
 			Some(&asym),
-			Some(&ab),
+			Some(&crate::residual_baseline::ResidualBaseline::Alloc(ab.clone())),
 			0.5,
 			0.15,
 			None,

@@ -79,7 +79,7 @@ from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring.allin import floor_pct
 from wnn.control_bench.scoring.capture import SinkCall, TraceCall
-from wnn.control_bench.scoring.published import UNITS, load_published, load_run, pool_episodes, unit_evaluator
+from wnn.control_bench.scoring.published import SCORER, UNITS, load_published, load_run, pool_episodes, scoring_device, unit_evaluator
 from wnn.io import research_yaml as ry
 
 RAMP_S, LEAD_S, CRASH_M, TILT_DEG = 1.0, 0.15, 1.0, 40.0
@@ -183,16 +183,17 @@ def track_ec(ec0, cell, t, laps, att="led"):
 	return dc.replace(ec, steps_per_episode=steps, track=tr, pos_max_tilt_rad=tr.max_tilt_rad()), steps
 
 
-def score_wnn(k, cell, t, laps, clamp=None, mlp=None, att=None):
+def score_wnn(k, cell, t, laps, clamp=None, mlp=None, att=None, device="cpu", unit_seeds=None):
 	"""mlp (CTRL-108): an MlpPayload; k is then the paired WNN id whose run supplies everything, and the scored
 	controller is that head on the same spec (ev.score_mlp) — the WNN path otherwise unchanged. att (CTRL-123): the
-	G5 yardstick override (None = the run's own)."""
+	G5 yardstick override (None = the run's own). device (CTRL-173): "cpu" (the published caches' scorer) | "gpu"
+	(the Metal scorer, controller ABI >= 115: the tracking sink is byte-identical); unit_seeds: None = the TEST units."""
 	pc = load_published(k)   # thresholds: the NOMINAL 2 s fit on the genome's own spec
-	units, metrics, prov = score_pc(pc, cell, t, laps, scored_units(), clamp, mlp, att=att)
+	units, metrics, prov = score_pc(pc, cell, t, laps, scored_units() if unit_seeds is None else unit_seeds, clamp, mlp, att=att, device=device)
 	return pc.tag, units, metrics, prov
 
 
-def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, att=None):
+def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, att=None, device="cpu"):
 	"""score_wnn's body on an already-loaded PublishedController over `unit_seeds` (the TEST units for every read;
 	a run's VAL units for the CTRL-116 #0 selection probe). tracer (CTRL-116 #0): an object with `.eps` (episodes to
 	trace, <= 32) and `.take(unit, rows, sink)`, handed each unit's trace rows right after its call (capture.TraceCall)
@@ -205,10 +206,12 @@ def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, a
 		ec = with_preview_tail(ec, mlp)
 	units, metrics = [], []
 	for unit in unit_seeds:
-		call = SinkCall("score_controllers_cpu", cell, "wnn") if tracer is None else TraceCall("score_controllers_cpu", cell, "wnn", tracer.eps)
+		name = SCORER[device]
+		call = SinkCall(name, cell, "wnn") if tracer is None else TraceCall(name, cell, "wnn", tracer.eps)
 		try:
-			ev = unit_evaluator(pc, spec, ec, unit, cell)
-			m = ev.score_genomes([pc.genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
+			with scoring_device(device):
+				ev = unit_evaluator(pc, spec, ec, unit, cell, gpu=device == "gpu")
+				m = ev.score_genomes([pc.genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
 		finally:
 			call.restore()
 		units.append(_unit_sink(call, unit, pc.a.test_episodes, steps, sink_width(t)))
