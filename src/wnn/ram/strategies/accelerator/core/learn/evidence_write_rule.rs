@@ -67,6 +67,7 @@ pub(super) fn commit_iteration<S: CellStore>(
 	commit.plan.apply(store);
 	ledger.settle(&commit);
 	stats.committed = commit.plan.committed;
+	stats.saturated = commit.saturated;
 	stats.changed = commit.plan.changes.len();
 	stats.cap = commit.plan.cap;
 	stats.capped = commit.plan.withheld;

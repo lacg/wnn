@@ -55,7 +55,7 @@ pub fn reward_write_iteration_accumulate<'py>(
 	let tilt_rad = tilt_deg.unwrap_or(cfg.full_tilt_deg).to_radians();
 	// κ is arm R's hysteresis: R2 does not read it (1 = the smallest valid value).
 	let p = RwParams { iteration, seed, n_ics, eps, gamma, kappa: 1, w_scale, w_max, write_cap, steps: episode_steps, tilt_rad, threads };
-	let e = EvidenceParams { z_commit, min_iters, diag_z, diag };
+	let e = EvidenceParams { z_commit, min_iters, diag_z, diag, ..EvidenceParams::DECLARED };
 	let c: &WnnController = &controller;
 	let l: &mut EvidenceLedger = &mut ledger.ledger;
 	let (st, ev) = py.allow_threads(|| evidence_write_iteration_core(c, &cfg, &p, &e, l)).map_err(|e| pyo3::exceptions::PyValueError::new_err(e))?;
@@ -73,6 +73,7 @@ pub(crate) fn evidence_dict<'py>(py: Python<'py>, st: &RwStats, ev: &EvidenceSta
 	d.set_item("adv_sd", st.adv_sd)?;
 	d.set_item("keys", st.keys)?;
 	d.set_item("committed", st.committed)?;
+	d.set_item("saturated", st.saturated)?;
 	d.set_item("changed", st.changed)?;
 	d.set_item("cap", st.cap)?;
 	d.set_item("capped", st.capped)?;

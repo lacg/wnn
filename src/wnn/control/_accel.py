@@ -366,7 +366,10 @@ import os
 # ABI 110 (21/12/2026, CTRL-172): FlightStackBatch / HomePlantBatch / PlusToXRemix (the cross-simulator step API);
 #   score_controllers_cpu / score_classical_baseline flight_stack_out=, the rival probe_* kwargs (rows B / B88).
 #   Every default is ABI 109 bit-identical.
-EXPECTED_ABI = 110
+# ABI 112 (21/12/2026, CTRL-170 R3-Q fix; 110 CTRL-172, 111 CTRL-173): R3's QUAD eligibility credits every cell that can
+# still move its bank's way; the evidence rules report `saturated` beside `committed` (which no longer counts them);
+# reward_write_iteration_bank(step_evidence="reset"|"keep"). BINARY R3 / R2 / route 1 bit-identical to 110.
+EXPECTED_ABI = 112
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

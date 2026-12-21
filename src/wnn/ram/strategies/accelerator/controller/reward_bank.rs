@@ -9,6 +9,11 @@
 //! a cell is credited with its bank's direction through the antagonist target (reward_writes.rs
 //! `bank_eligibility`): the E and I cells of a bank move coherently by construction. Arms R / R2 and
 //! their pins are untouched (wnn15_learn_pins.rs, ctrl170_flag_off_pins.rs).
+//!
+//! CTRL-170 R3-Q fix (21/12/2026, docs/ctrl170_prereg.md erratum E1): the QUAD eligibility credits every
+//! cell that can still move its bank's way (reward_writes.rs `movable_eligibility`), passing cells already
+//! at their commit value are counted `saturated`, and `step_evidence` selects what a QUAD change does to
+//! the accumulator. BINARY R3 is bit-identical (ctrl170_r3q_fix_pins.rs).
 
 use crate::bank_reward_env::BankRewardEnv;
 use crate::controller::WnnController;
@@ -18,7 +23,7 @@ use crate::reward_evidence::evidence_dict;
 use crate::reward_evidence_ledger::RewardEvidenceLedger;
 use crate::reward_writes::{checked_output_trainer, teacher_free_regime, RwParams, RwStats, StudentFlight};
 use pyo3::prelude::*;
-use ram_core::learn::{perturb_write_iteration, EvidenceLedger, EvidenceParams, EvidenceStats};
+use ram_core::learn::{perturb_write_iteration, EvidenceLedger, EvidenceParams, EvidenceStats, StepEvidence};
 
 /// Arm R3, one iteration on `c` (its output cells are written in place), carrying `ledger`; `delta`
 /// = the bank perturbation in raw decode units.
@@ -73,9 +78,10 @@ pub fn output_bank_asymmetry(controller: PyRef<'_, WnnController>) -> Vec<f64>
 }
 
 /// ARM R3: one perturbation reward-write iteration on `controller`, carrying `ledger`. Returns the
-/// same dict as `reward_write_iteration_accumulate` (arm R2).
+/// same dict as `reward_write_iteration_accumulate` (arm R2). `step_evidence` (`reset` | `keep`,
+/// CTRL-170 R3-Q fix, ABI 112): what a QUAD change does to the cell's accumulator (StepEvidence).
 #[pyfunction]
-#[pyo3(signature = (controller, cfg, ledger, iteration, seed, n_ics = 32, bank_delta = 0.0625, gamma = 0.99, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2, write_cap = 0.01, z_commit = 3.0, min_iters = 100, diag_z = 2.0, diag = false))]
+#[pyo3(signature = (controller, cfg, ledger, iteration, seed, n_ics = 32, bank_delta = 0.0625, gamma = 0.99, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2, write_cap = 0.01, z_commit = 3.0, min_iters = 100, diag_z = 2.0, diag = false, step_evidence = "reset"))]
 #[allow(clippy::too_many_arguments)]
 pub fn reward_write_iteration_bank<'py>(
 	py: Python<'py>,
@@ -97,12 +103,14 @@ pub fn reward_write_iteration_bank<'py>(
 	min_iters: u32,
 	diag_z: f64,
 	diag: bool,
+	step_evidence: &str,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>>
 {
 	let tilt_rad = tilt_deg.unwrap_or(cfg.full_tilt_deg).to_radians();
 	// eps and κ are R's: R3 reads neither (0 / 1 = the smallest valid values).
 	let p = RwParams { iteration, seed, n_ics, eps: 0.0, gamma, kappa: 1, w_scale, w_max, write_cap, steps: episode_steps, tilt_rad, threads };
-	let e = EvidenceParams { z_commit, min_iters, diag_z, diag };
+	let step = StepEvidence::parse(step_evidence).map_err(pyo3::exceptions::PyValueError::new_err)?;
+	let e = EvidenceParams { z_commit, min_iters, diag_z, diag, step };
 	let c: &WnnController = &controller;
 	let l: &mut EvidenceLedger = &mut ledger.ledger;
 	let (st, ev) = py.allow_threads(|| bank_write_iteration_core(c, &cfg, &p, bank_delta, &e, l)).map_err(pyo3::exceptions::PyValueError::new_err)?;

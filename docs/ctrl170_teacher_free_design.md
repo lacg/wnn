@@ -132,6 +132,10 @@ itself (approximate policy iteration with rollouts). There is no external contro
 
 ### Rank 2: R3, bank-level perturbation reward writes (reset-free, on-policy)
 
+> **Erratum (21/12/2026, docs/ctrl170_prereg.md §8 E1):** on QUAD, the antagonist-target eligibility credited only saturated
+> cells. Since controller ABI 112, the QUAD eligibility credits every cell of the bank that can still move its way (E +σ, I −σ).
+> BINARY keeps the target window.
+
 This is the fallback already declared in `docs/ctrl147_r2_prereg.md` §6, but it has never been built.
 
 - **How writes are generated.** The exploration moves from 256 per-cell coins to one perturbation per bank per decision.

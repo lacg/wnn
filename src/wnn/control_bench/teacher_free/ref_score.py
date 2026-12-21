@@ -1,6 +1,6 @@
 """CTRL-170: the REFERENCE rows on the HOLD VAL cell (docs/ctrl170_prereg.md §3) — never targets, never gates.
 
-  python -m wnn.control_bench.teacher_free.ref_score --ref r2lq --seed 1 [--artifact PATH] [--threads T]
+  python -m wnn.control_bench.teacher_free.ref_score --ref r2lq|r2lb --seed 1 [--artifact PATH] [--threads T]
   python -m wnn.control_bench.teacher_free.ref_score --ref base --seed 1
             [--replicates 5] [--val-units U] [--val-episodes V] [--out-dir DIR]     (U / V shrink a SMOKE)
 
@@ -10,6 +10,8 @@
         seed exactly as CTRL-147 built them (trained_genome refuses otherwise). Since ABI 106 (CTRL-171's shared quantile
         cut rule) a re-fitted self ladder spreads degenerate tied cuts by ~1e-10 (s1: 27 of 370 cuts, max 9e-10), so the
         stored ladder is used and the count of cuts that differ from the re-fit is logged, never silently ignored.
+  r2lb  CTRL-147 R2L-B (arm r2b, ctrl147r2lb_s<N>_m100000.npz): the BINARY twin of R2L-Q, built and flown exactly as r2lq
+        (Luiz 21/12/2026: a reference row beside the R3-Q re-flight, docs/ctrl170_prereg.md erratum E1).
   base  the DAgger base sN (run_setup.BASE_ARM, the published winner): its own spec, genome and published ladder
         (scoring_cell.base_hold_cell), the episodes on the HOLD cell.
 
@@ -24,9 +26,10 @@ from wnn.io import research_yaml as ry
 
 os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")
 
-REFS = ("r2lq", "base")
-R2LQ_ARM = "r2q"   # the arm R2L-Q flew (CTRL-147 R2L: r2long.py on the r2q setup)
-R2LQ_BUDGET = 100_000
+R2L_ARMS = {"r2lq": "r2q", "r2lb": "r2b"}   # the arm each CTRL-147 R2L run flew (r2long.py on the r2q / r2b setup)
+R2L_LABELS = {"r2lq": "R2L-Q", "r2lb": "R2L-B"}
+REFS = tuple(R2L_ARMS) + ("base",)
+R2L_BUDGET = 100_000
 
 
 def log(msg):
@@ -37,7 +40,7 @@ def parse(argv=None):
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("--ref", choices=REFS, required=True)
 	ap.add_argument("--seed", type=int, default=1)
-	ap.add_argument("--artifact", default=None, help="r2lq: default logs/controller/ctrl147/data/ctrl147r2lq_s<N>_m100000.npz")
+	ap.add_argument("--artifact", default=None, help="r2lq / r2lb: default logs/controller/ctrl147/data/ctrl147<ref>_s<N>_m100000.npz")
 	ap.add_argument("--replicates", type=int, default=5)
 	ap.add_argument("--val-units", type=int, default=None, help="SMOKE ONLY: the first U VAL units")
 	ap.add_argument("--val-episodes", type=int, default=None, help="SMOKE ONLY: episodes per VAL unit")
@@ -46,9 +49,10 @@ def parse(argv=None):
 	return ap.parse_args(argv)
 
 
-def r2lq_artifact(seed: int) -> str:
+def r2l_artifact(ref: str, seed: int) -> str:
+	"""The 100k-iteration CTRL-147 R2L artifact of `ref` (r2lq / r2lb) sN."""
 	from wnn.control_bench.teacher_free import rw_train as R
-	return os.path.join(R.data_dir(R2LQ_ARM), f"ctrl147r2lq_s{seed}_m{R2LQ_BUDGET}.npz")
+	return os.path.join(R.data_dir(R2L_ARMS[ref]), f"ctrl147{ref}_s{seed}_m{R2L_BUDGET}.npz")
 
 
 def cell_of(o):
@@ -59,11 +63,11 @@ def cell_of(o):
 		return cell, cell.genome, f"DAgger base {cell.tag}"
 	from wnn.control_bench.teacher_free import run_setup as S
 	from wnn.control_bench.teacher_free.val_gate import trained_genome
-	path = o.artifact or r2lq_artifact(o.seed)
-	run = S.setup(R2LQ_ARM, o.seed, log=log, hold=True)
+	path = o.artifact or r2l_artifact(o.ref, o.seed)
+	run = S.setup(R2L_ARMS[o.ref], o.seed, log=log, hold=True)
 	use_stored_ladder(run, path)
 	genome, meta = trained_genome(run, path)
-	return run, genome, f"R2L-Q {meta.get('cid', path)}"
+	return run, genome, f"{R2L_LABELS[o.ref]} {meta.get('cid', path)}"
 
 
 def use_stored_ladder(run, artifact: str) -> int:

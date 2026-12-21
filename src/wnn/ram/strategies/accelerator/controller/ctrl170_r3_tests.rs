@@ -21,7 +21,7 @@ fn params(iteration: u64, threads: usize) -> RwParams
 	RwParams { iteration, seed: 0x1703, n_ics: 3, eps: 0.0, gamma: 0.99, kappa: 1, w_scale: 4.0, w_max: 8, write_cap: 1.0, steps: STEPS, tilt_rad: 10f64.to_radians(), threads }
 }
 
-const LOOSE: EvidenceParams = EvidenceParams { z_commit: 1.0, min_iters: 1, diag_z: 1.0, diag: true };
+const LOOSE: EvidenceParams = EvidenceParams { z_commit: 1.0, min_iters: 1, diag_z: 1.0, diag: true, ..EvidenceParams::DECLARED };
 
 struct Run
 {
@@ -128,4 +128,39 @@ fn ctrl170_r3_teacher_guard_counts_nothing()
 	let before = crate::teacher_guard::builds();
 	let _ = run(QUAD_WEIGHTED, 1, &LOOSE, 2);
 	assert_eq!(crate::teacher_guard::builds(), before, "a teacher was built during R3");
+}
+
+/// CTRL-170 R3-Q fix: the QUAD eligibility credits every cell that can still move its bank's way
+/// (E +σ, I −σ) and none that is saturated that way; σ = 0 (a clamped coin) credits nothing.
+#[test]
+fn ctrl170_r3q_movable_eligibility_skips_saturated_cells()
+{
+	let bank = [0u8, 1, 2, 3, 3, 2, 1, 0];
+	let mut up = Vec::new();
+	crate::reward_writes::movable_eligibility(&bank, QUAD_WEIGHTED, 1, &mut up);
+	assert_eq!(up, vec![1, 1, 1, 0, -1, -1, -1, 0]);
+	let mut dn = Vec::new();
+	crate::reward_writes::movable_eligibility(&bank, QUAD_WEIGHTED, -1, &mut dn);
+	assert_eq!(dn, vec![0, -1, -1, -1, 0, 1, 1, 1]);
+	let mut none = Vec::new();
+	crate::reward_writes::movable_eligibility(&bank, QUAD_WEIGHTED, 0, &mut none);
+	assert!(none.iter().all(|&e| e == 0));
+}
+
+/// CTRL-170 R3-Q fix on the real student: an untrained QUAD memory (every cell WEAK_FALSE, movable both
+/// ways) credits EVERY level of every bank at the first decision — the old window credited δ·levels.
+#[test]
+fn ctrl170_r3q_untrained_quad_credits_every_level()
+{
+	let c = rw_student(QUAD_WEIGHTED, 0x1712);
+	let free = teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
+	let env = BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true }, num_out: 4 * c.levels_per_motor(), delta: DELTA };
+	let (_, tr) = env.rollout(11, 22, 1);
+	let levels = c.levels_per_motor();
+	let first = &tr.visits.elig[..4 * levels];
+	assert!(first.iter().all(|&e| e != 0), "an untouched QUAD cell left uncredited: {first:?}");
+	for bank in first.chunks(levels)
+	{
+		assert!(bank[..levels / 2].iter().all(|&e| e == bank[0]) && bank[levels / 2..].iter().all(|&e| e == -bank[0]));
+	}
 }

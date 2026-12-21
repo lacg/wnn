@@ -18,7 +18,7 @@ fn params(iteration: u64, threads: usize) -> RwParams
 }
 
 /// A permissive rule so that a few iterations commit something (z 1, one visited iteration).
-const LOOSE: EvidenceParams = EvidenceParams { z_commit: 1.0, min_iters: 1, diag_z: 1.0, diag: true };
+const LOOSE: EvidenceParams = EvidenceParams { z_commit: 1.0, min_iters: 1, diag_z: 1.0, diag: true, ..EvidenceParams::DECLARED };
 
 struct Run
 {

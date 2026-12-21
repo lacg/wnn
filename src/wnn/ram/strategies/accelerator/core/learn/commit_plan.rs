@@ -8,7 +8,9 @@ pub struct CommitPlan
 {
 	/// (unit, addr, new cell), largest |tally| first, ties by (unit, addr) ascending.
 	pub changes: Vec<(u32, u64, u8)>,
-	/// Cells whose |tally| reached κ (changed or already at the committed value).
+	/// Arm R: cells whose |tally| reached κ (changed or already at the committed value). The evidence
+	/// rules (R2, R3; CTRL-170 R3-Q fix): passing cells that would CHANGE (EvidenceCommit::saturated
+	/// counts the passing cells already at their commit value).
 	pub committed: usize,
 	/// The D8 cap (most changes allowed).
 	pub cap: usize,

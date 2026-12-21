@@ -154,3 +154,94 @@ code.
   module, `self_rollout_label.rs`, that writes through the SAME output write rule (`output_visit_write.rs`). No teacher
   object, id or bank slot is involved, so it cannot alias a real teacher, and the guard counter stays 0 by
   construction.
+
+## 8. Erratum E1 and declared deviation: the R3-Q adapter was defective (21/12/2026)
+
+**Status of this section:** added after the freeze. §1-§7 are unchanged. **Luiz approved it on 21/12/2026 (~08:20 EST):** the fix goes
+in as an erratum, and R3-Q is **re-flown after the fix as a declared deviation**. The original R3-Q FAIL (succ 5.7 %, pos median
+4.120 m, `logs/controller/ctrl170/ctrl170r3q_s1.out`) stays on record. It measured a defective QUAD adapter, not rule R3. Fix
+commit: branch `ctrl170-r3q-fix`, merged into main (controller **ABI 112**; 110 = CTRL-172, 111 = CTRL-173). R3-B, RPI-Q/B and
+the reference rows are unaffected: BINARY R3, R2/R2L and route 1 are bit-identical to ABI 109 (pins below).
+
+### E1.1 The defect, verified by replay
+
+- **Eligibility (`controller/reward_writes.rs` `bank_eligibility`).** The cells were credited through the boolean antagonist
+  target, e = σ·(target(d+δ) − target(d−δ)). That target assumes untouched cells are FALSE (`core/bank_decode.rs`
+  `antagonist_target`). QUAD's untouched cell is WEAK_FALSE (0.25), and a bank with both halves lit (E = I = TRUE) also
+  decodes to 0.5. As a result, only the cells within ±δ·L = ±4 levels of the greedy decode's thermometer boundary got evidence.
+  With the decode pinned near neutral, those were levels 0-7, and they were already saturated.
+- **Saturated re-pass (`core/learn/evidence_commit.rs`).** `committed` counted cells that passed the z test even when they
+  were already at their commit value. Evidence resets only on a real change (`evidence_ledger.rs settle`), so a saturated cell
+  passed again in every later iteration. This applies to both modes and inflated the count only: the cells written were right.
+- **Logging.** R3 reads no eps (`reward_bank.rs` passes eps 0), yet the header and rows printed the R/R2 eps schedule. The
+  BINARY "E-I asym" was always +0.000, because a BINARY memory exports only its TRUE cells, so the written-cell mean is 1.0
+  in both halves.
+- **Replay (21/12, s1, the ABI-107 site and tree a318f561d, nice 15, 2 threads, 1 500 it).** The replay reproduced the flown
+  run exactly: at it 500, greedy 637.93 with committed 191 and changed 1, as in the flown log. Written cells never passed level 7
+  in either half (E 860, I 701 cells at it 1 500). Their TRUE fraction rose from 0.60/0.71 (it 500) to 0.70/0.78 (it 1 500).
+  `changed` was ≤ 1 per iteration from it 300 on, while `committed` climbed to 557 (all saturated). Greedy return stayed at
+  649, with every episode lost (lost 100 %). The flown 5 000-it memory has the same shape: 2 752 cells, max level 7 in both
+  halves, 77-83 % TRUE.
+
+### E1.2 The fix (ABI 112)
+
+1. **QUAD eligibility from cell weights** (`movable_eligibility`; `ram_core::learn::can_move`, which reads
+   `neuron_memory::cell_to_weight`). Each bank's E cells are credited +σ and its I cells −σ. A cell is credited only if one
+   commit can still move it that way, so cells saturated in that direction get 0. When the perturbed decode is clamped (the coin
+   moved nothing), the whole bank gets 0. Why this option: the antagonist decode is linear in every cell weight
+   (∂d/∂w = ±1/levels at every level), so the coin's directional evidence belongs to every movable cell. The other option was
+   to place the window at the weight position ΣE − ΣI. That reduces to the shipped rule, because d already is that weight
+   position. The replay above is the evidence against it. BINARY keeps the window, which is the set of 1-bit flips that
+   realises the shift from a thermometer state, and stays bit-identical.
+2. **`saturated` reported separately.** Passing cells already at their commit value are counted `saturated` (stats, dict and
+   log). `committed` now counts passing cells that would change. Old committed = committed + saturated, and the pins hash
+   that sum. No cell or ledger value moves.
+3. **What a QUAD intermediate step does to the evidence** (`ram_core::learn::StepEvidence`, a typed field of
+   `EvidenceParams`; Python `RewardWriteConfig.step_evidence`, CLI `--step-evidence`). There are two values:
+   - `reset` (the default) is the declared R2 rule: every change drops S, Q and n.
+   - `keep` lets an intermediate lattice step keep the accumulator. A step that reaches the end of the lattice still resets.
+   Both are defensible a priori, so both are available. **Proposal: `reset` stays the rule.** In the exploratory s1 runs below,
+   `keep` climbed and then collapsed: greedy 4 441 at it 400, then 740 at it 700 with every episode lost. That is the
+   predicted overshoot, from old evidence pushing a cell across the whole lattice in consecutive iterations. `reset` climbed
+   monotonically. BINARY is unaffected, because every BINARY change reaches the end of its lattice.
+4. **Logs.** R3's eps shows as `n/a` in the header and rows (history: eps null). The E-I asym diagnostic is logged for QUAD
+   only.
+5. **Flag-off identity.** `controller/ctrl170_r3q_fix_pins.rs` holds three digests: BINARY R3 (memory, ledger and statistics
+   over 4 iterations) and route 1 QUAD and BINARY-vote (3 rounds). All three were taken on main e0622ccb5 BEFORE any edit.
+   `ctrl170_flag_off_pins.rs` (R2 both modes, DAgger, greedy flight) holds unchanged; its R2 digest hashes
+   committed + saturated, and the pinned value was not re-pinned. New tests: `core/learn/r3q_fix_tests.rs` (can_move ≡ the
+   commit lattice; saturated count; reset vs keep; moot on BINARY) and `ctrl170_r3_tests.rs`
+   `ctrl170_r3q_movable_eligibility_skips_saturated_cells` / `ctrl170_r3q_untrained_quad_credits_every_level`.
+
+### E1.3 Exploratory confirmation (NOT a result: the official number is the re-flight below)
+
+R3-Q s1 used the fixed code, the same budget (5 000 it), the HOLD VAL cell and `val_gate`, with `step_evidence reset`. The run
+used the scratch ABI-112 site at nice 15 with 2 threads and wrote nothing to `logs/`.
+
+| | flown (defective) | fixed, `reset` (exploratory) |
+|---|---|---|
+| HOLD gate | FAIL | PASS |
+| VAL succ | 5.7 % | 99.9 % |
+| VAL pos median | 4.120 m | 0.113 m |
+| VAL sf_return | 1 285.25 | 5 441.95 |
+| greedy return on the TRAIN draws (it 5 000) | 654.49 | 5 453.25 |
+| written cells (E / I), max level | 1 485 / 1 267, level 7 | 7 807 / 7 803, level 31 (76 % / 79 % past level 7) |
+| `changed` | 0-2 per it after it 300 | 349 (it 100), 148 (200), 23 (300), then 0-28, falling to 0 by it 5 000 |
+
+The EMPTY bar is 884.87 (5 replicates, identical to the flown run's). In the fixed run, err 25.35° and stable 7.3 % are
+teacher-referenced and not gated.
+
+### E1.4 Declared deviation: the R3-Q re-flight
+
+Approved by Luiz on 21/12/2026. One official re-flight:
+
+- **What flies:** R3-Q s1 on the same HOLD VAL cell with the same declared budget (5 000 it), the same knobs as §4, and
+  `step_evidence reset`. It runs through the CTRL-170 driver from main after the fix is merged (spec
+  `experiments/controller/ctrl170_e1.toml`, log tag `C170E`, run `ctrl170r3qe1_s1`). Its artifacts go under
+  `logs/controller/ctrl170/data/e1/`, so the flown defective artifact is kept.
+- **Reference row:** right after it, R2L-B, the BINARY twin of the R2L-Q reference (CTRL-147 r2lb s1, 100k it), is scored on
+  the same HOLD VAL cell (`ref_score --ref r2lb`).
+- **Scoring:** CPU while IDS flow 7775 runs (the driver's child env sets `WNN_CONTROLLER_GPU_EVAL=0`). One controller run at a
+  time.
+- **Reporting:** the re-flight's verdict is reported as "R3-Q (erratum E1 re-flight)" next to the original FAIL, never in
+  place of it.

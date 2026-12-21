@@ -40,11 +40,12 @@ impl EvidenceLedger
 		cand
 	}
 
-	/// Apply a commit's bookkeeping: a CHANGED cell drops its commit accumulator; the withheld
-	/// cells become next iteration's extra candidates.
+	/// Apply a commit's bookkeeping: a CHANGED cell drops its commit accumulator (the plan's
+	/// `reset_keys`: every change under the declared `StepEvidence::Reset`); the withheld cells become
+	/// next iteration's extra candidates.
 	pub fn settle(&mut self, commit: &EvidenceCommit)
 	{
-		for &(n, a, _) in &commit.plan.changes
+		for &(n, a) in &commit.reset_keys
 		{
 			if let Some(c) = self.cells.get_mut(&(n, a))
 			{

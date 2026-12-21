@@ -1,4 +1,4 @@
-"""CTRL-170: the Python half of the teacher-free arms R3 and route 1 (needs the ABI-103 controller wheel).
+"""CTRL-170: the Python half of the teacher-free arms R3 and route 1 (needs the ABI-112 controller wheel).
 
   1. the HOLD gate (hold_gate.py): the three criteria and their edges, err / stable never gated;
   2. RewardWriteConfig R3 arms (r3q / r3b): perturb on, declared 5,000 iterations, refusals; R / R2 arms unchanged;
@@ -58,6 +58,25 @@ def test_r3_config():
 		except ValueError:
 			pass
 
+
+
+def test_r3q_fix_config_and_log_text():
+	"""R3-Q fix (controller ABI 112): step_evidence default "reset" (the declared rule), "keep" accepted, anything else
+	refused; R3 reads no eps (logged n/a), R / R2 do; the commit phrase carries `saturated` only when the row has it."""
+	from wnn.control.reward_write_trainer import RewardWriteTrainer as T
+	q = RewardWriteConfig.for_arm("r3q")
+	assert q.step_evidence == "reset" and RewardWriteConfig.for_arm("r3q", step_evidence="keep").step_evidence == "keep"
+	try:
+		RewardWriteConfig.for_arm("r3q", step_evidence="decay")
+		raise AssertionError("accepted step_evidence decay")
+	except ValueError:
+		pass
+	assert not q.reads_eps and not RewardWriteConfig.for_arm("r3b").reads_eps
+	assert RewardWriteConfig.for_arm("r2b").reads_eps and RewardWriteConfig.for_arm("rq").reads_eps
+	assert T.eps_text(dict(eps=None)) == "n/a" and T.eps_text(dict(eps=0.05)) == "0.050"
+	row = dict(committed=3, changed=2, cap=10, capped=1)
+	assert T.commit_text(row) == "committed 3 changed 2 (cap 10, withheld 1)"
+	assert T.commit_text(dict(row, saturated=7)) == "committed 3 saturated 7 changed 2 (cap 10, withheld 1)"
 
 def test_rpi_config():
 	q = RolloutImprovementConfig.for_arm("rpiq")
@@ -126,7 +145,10 @@ def test_ref_score_plumbing():
 	from wnn.control_bench.teacher_free.scoring_cell import ScoringCell
 	o = RS.parse(["--ref", "r2lq", "--seed", "1"])
 	assert (o.ref, o.replicates, o.val_units) == ("r2lq", 5, None)
-	assert RS.r2lq_artifact(1).endswith("/ctrl147/data/ctrl147r2lq_s1_m100000.npz")
+	assert RS.r2l_artifact("r2lq", 1).endswith("/ctrl147/data/ctrl147r2lq_s1_m100000.npz")
+	# R2L-B (Luiz 21/12): the BINARY twin, on the r2b setup
+	assert RS.parse(["--ref", "r2lb"]).ref == "r2lb" and RS.R2L_ARMS["r2lb"] == "r2b"
+	assert RS.r2l_artifact("r2lb", 1).endswith("/ctrl147/data/ctrl147r2lb_s1_m100000.npz")
 	# a ScoringCell carries every field val_gate.score_units / replicate_units read from a TeacherFreeRun
 	need = {"tag", "a", "ec0", "seeds", "spec", "genome", "thresholds"}
 	assert need <= {f.name for f in fields(ScoringCell)} and need <= {f.name for f in fields(TeacherFreeRun)}

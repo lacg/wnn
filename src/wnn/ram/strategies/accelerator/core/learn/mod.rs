@@ -48,9 +48,12 @@
 //!
 //!   evidence          [`SignedEpisodeEvidence`] → [`IterationEvidence::from_signed`] (centred by the coin)
 //!   the iteration     [`perturb_write_iteration`] (shares R2's commit, `commit_iteration`)
+//!   R3-Q fix          [`can_move`] (the QUAD eligibility's saturation test), [`StepEvidence`] (what
+//!                     a change does to the accumulator), `saturated` beside `committed`
 
 mod address_universe;
 mod cell_evidence;
+mod cell_headroom;
 mod cell_store;
 mod centered_eligibility;
 mod commit_plan;
@@ -85,6 +88,7 @@ mod reward_write_stats;
 mod signed_episode_evidence;
 mod variation_key;
 mod split_half_agreement;
+mod step_evidence;
 mod twin_batch;
 mod visit_batch;
 mod visit_counts;
@@ -92,6 +96,7 @@ mod visit_sampler;
 
 pub use address_universe::AddressUniverse;
 pub use cell_evidence::CellEvidence;
+pub use cell_headroom::can_move;
 pub use cell_store::CellStore;
 pub use centered_eligibility::{centered_evidence, scaled_fire_prob, ELIGIBILITY_SCALE};
 pub use commit_plan::CommitPlan;
@@ -126,6 +131,7 @@ pub use reward_write_stats::RewardWriteStats;
 pub use signed_episode_evidence::SignedEpisodeEvidence;
 pub use variation_key::VariationKey;
 pub use split_half_agreement::SplitHalfAgreement;
+pub use step_evidence::StepEvidence;
 pub use twin_batch::TwinBatch;
 pub use visit_batch::VisitBatch;
 pub use visit_counts::VisitCounts;
@@ -139,3 +145,5 @@ mod memory_ga_tests;
 mod evidence_tests;
 #[cfg(test)]
 mod perturb_tests;
+#[cfg(test)]
+mod r3q_fix_tests;

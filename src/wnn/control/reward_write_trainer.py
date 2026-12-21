@@ -13,7 +13,10 @@ passes the handle). Every diag_every iterations (and at the last) the split-half
 
 Arm R3 (config.perturb; CTRL-170, docs/ctrl170_prereg.md): the same ledger handle, each iteration is
 ram_controller.reward_write_iteration_bank (greedy cells + the antithetic bank coin); the diagnostic rows also log the
-per-bank E - I asymmetry of the written cells (ram_controller.output_bank_asymmetry).
+per-bank E - I asymmetry of the written cells (ram_controller.output_bank_asymmetry) — QUAD only: a BINARY memory
+exports only its TRUE cells, so the written-cell mean is 1.0 in both halves and the asymmetry is +0.000 by construction.
+R3 reads no eps: its rows log eps as n/a (history: eps None). The evidence rows log `saturated` (passing cells already at
+their commit value, R3-Q fix, controller ABI 112) beside committed / changed.
 
 The deployed memory is the controller as it stands after the last iteration (the CTRL-110 final-checkpoint rule).
 """
@@ -56,7 +59,7 @@ class RewardWriteTrainer:
 
 	def step(self, it: int) -> dict:
 		k = self.config
-		eps = k.eps_at(it)
+		eps = k.eps_at(it) if k.reads_eps else None
 		t0 = time.time()
 		st = self._accumulate(it, eps) if k.accumulate else self._ra().reward_write_iteration(
 			self.c, self.cfg, int(it), int(k.seed), n_ics=int(k.n_ics), eps=float(eps), gamma=float(k.gamma),
@@ -75,8 +78,8 @@ class RewardWriteTrainer:
 				self.c, self.cfg, self.ledger, int(it), int(k.seed), n_ics=int(k.n_ics), bank_delta=float(k.bank_delta),
 				gamma=float(k.gamma), w_scale=float(k.w_scale), w_max=int(k.w_max), episode_steps=self.steps,
 				tilt_deg=k.tilt_deg, threads=int(k.threads), write_cap=float(k.write_cap), z_commit=float(k.z_commit),
-				min_iters=int(k.min_iters), diag_z=float(k.diag_z), diag=bool(diag)))
-			if diag:
+				min_iters=int(k.min_iters), diag_z=float(k.diag_z), diag=bool(diag), step_evidence=str(k.step_evidence)))
+			if diag and k.memory_mode != "BINARY":
 				st["bank_asym"] = list(self._ra().output_bank_asymmetry(self.c))
 			return st
 		return self._ra().reward_write_iteration_accumulate(
@@ -84,6 +87,17 @@ class RewardWriteTrainer:
 			w_scale=float(k.w_scale), w_max=int(k.w_max), episode_steps=self.steps, tilt_deg=k.tilt_deg,
 			threads=int(k.threads), write_cap=float(k.write_cap), z_commit=float(k.z_commit), min_iters=int(k.min_iters),
 			diag_z=float(k.diag_z), diag=bool(diag))
+
+	@staticmethod
+	def eps_text(row: dict) -> str:
+		"""The row's eps, or n/a for a rule that reads none (R3)."""
+		return "n/a" if row.get("eps") is None else f"{row['eps']:.3f}"
+
+	@staticmethod
+	def commit_text(row: dict) -> str:
+		"""committed / saturated (evidence rules) / changed and the cap, in one phrase."""
+		sat = f" saturated {row['saturated']}" if "saturated" in row else ""
+		return f"committed {row['committed']}{sat} changed {row['changed']} (cap {row['cap']}, withheld {row['capped']})"
 
 	@staticmethod
 	def split_line(row: dict) -> str:
@@ -106,8 +120,8 @@ class RewardWriteTrainer:
 				g = self.greedy(it + 1)
 				row.update(g)
 				self.log(f"[rw] it {it + 1}: explore return {row['mean_return']:.2f} lost {100 * row['lost_frac']:.0f}% | "
-				         f"greedy {g['greedy_return']:.2f} lost {100 * g['greedy_lost']:.0f}% | eps {row['eps']:.3f} | "
-				         f"A sd {row['adv_sd']:.2f} | keys {row['keys']} committed {row['committed']} changed {row['changed']} (cap {row['cap']}, withheld {row['capped']}) | "
+				         f"greedy {g['greedy_return']:.2f} lost {100 * g['greedy_lost']:.0f}% | eps {self.eps_text(row)} | "
+				         f"A sd {row['adv_sd']:.2f} | keys {row['keys']} {self.commit_text(row)} | "
 				         f"{row['secs']:.1f} s/it{self.split_line(row)}")
 			elif "split_tests" in row:
 				self.log(f"[rw] it {it + 1}: changed {row['changed']}{self.split_line(row)}")

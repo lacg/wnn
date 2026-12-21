@@ -298,6 +298,8 @@ mod ctrl170_flag_off_pins;
 #[cfg(test)]
 mod ctrl170_r3_tests;
 #[cfg(test)]
+mod ctrl170_r3q_fix_pins;
+#[cfg(test)]
 mod ctrl170_rpi_tests; // CTRL-170 route 1 (ABI 103): snapshot = greedy suffix, round thread invariance (QUAD nudge / BINARY vote), guard = 0, refusals // CTRL-170 R3 (ABI 103): bank-perturbed evidence writes — thread invariance (both modes), coherent antithetic eligibility, guard = 0 // CTRL-170 (ABI 103): flag-off identity pins (DAgger QUAD + BINARY vote, R2, greedy flight) taken on the ABI-102 tree
 #[cfg(test)]
 mod ctrl147_flag_off_pins; // CTRL-147 (ABI 91): sf_out measurement only (CPU), student-episode start = the ABI-90 PPO env body
@@ -1233,7 +1235,15 @@ mod metal_controller;
 ///   decision), AttitudeSim::sensing_head / noise_tail (step()'s sensor head and noise tail), trace_score (the
 ///   CTRL-103 trace reducer promoted). Default behaviour of every export is ABI 109 bit-identical (every identity
 ///   pin and parity sweep holds).
-pub const ABI_VERSION: u32 = 110;
+/// ABI 112 (21/12/2026, CTRL-170 R3-Q fix; 110 = CTRL-172 Crazyflow, 111 = CTRL-173 GPU strict-FP physics):
+///   arm R3's QUAD eligibility credits every output cell that can still move its bank's way (E +σ, I −σ, by
+///   cell weight; ram_core::learn::can_move), replacing the boolean antagonist window that assumed untouched
+///   cells are FALSE (docs/ctrl170_prereg.md erratum E1). The evidence rules (R2 / R2L / R3) report passing
+///   cells already at their commit value as `saturated` (dict key), no longer inside `committed`.
+///   reward_write_iteration_bank(..., step_evidence="reset"|"keep"): what a QUAD change does to the cell's
+///   accumulator (ram_core::learn::StepEvidence; "reset" = the declared rule). Flag-off identity: BINARY R3,
+///   R2 and route 1 bit-identical to ABI 109 (ctrl170_r3q_fix_pins.rs, ctrl170_flag_off_pins.rs).
+pub const ABI_VERSION: u32 = 112;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

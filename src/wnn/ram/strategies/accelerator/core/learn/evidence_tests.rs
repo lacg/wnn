@@ -8,7 +8,7 @@ use crate::neuron_memory::{BINARY, EMPTY_U8, FALSE_U8, QUAD_WEIGHTED, TRUE_U8};
 use rustc_hash::FxHashMap;
 use std::sync::Mutex;
 
-struct MapStore
+pub(super) struct MapStore
 {
 	cells: FxHashMap<(u32, u64), u8>,
 	default: u8,
@@ -33,13 +33,13 @@ impl CellStore for MapStore
 	}
 }
 
-fn store(mode: u8, default: u8) -> MapStore
+pub(super) fn store(mode: u8, default: u8) -> MapStore
 {
 	MapStore { cells: FxHashMap::default(), default, mode }
 }
 
 /// An iteration's evidence with one cell per entry: (unit, addr, [s0, s1], [q0, q1]).
-fn iteration(cells: &[(u32, u64, [i64; 2], [u128; 2])]) -> IterationEvidence
+pub(super) fn iteration(cells: &[(u32, u64, [i64; 2], [u128; 2])]) -> IterationEvidence
 {
 	let mut it = IterationEvidence::default();
 	for &(n, a, half_sum, half_sq) in cells
@@ -138,7 +138,8 @@ fn r2_z_commit_both_modes()
 		assert_eq!(c.plan.committed, 0, "mode {mode}");
 		let cand = l.absorb(&iteration(&[(0, 1, [20, 0], [25, 0]), (0, 2, [-20, 0], [25, 0])]));
 		let c = evidence_commit_plan(&l, &cand, &s, &p, usize::MAX); // z = 50 / √150 = 4.08
-		assert_eq!(c.plan.committed, 2, "mode {mode}");
+		// BINARY's −S on FALSE passes but is already there: saturated, not committed (R3-Q fix)
+		assert_eq!((c.plan.committed, c.saturated), if mode == BINARY { (1, 1) } else { (2, 0) }, "mode {mode}");
 		let mut want = vec![(0u32, 1u64, up)];
 		if mode == QUAD_WEIGHTED
 		{
@@ -297,7 +298,7 @@ fn toy_run(mode: u8, start: u8, threads: usize, iterations: u64) -> ToyRun
 {
 	let m = Mutex::new(store(mode, start));
 	let env = SurvivalEnv { store: &m, rows: 12 };
-	let e = EvidenceParams { z_commit: 3.0, min_iters: 5, diag_z: 2.0, diag: true };
+	let e = EvidenceParams { z_commit: 3.0, min_iters: 5, diag_z: 2.0, diag: true, ..DECL };
 	let mut ledger = EvidenceLedger::new();
 	let mut stats = Vec::new();
 	let mut uncentred = (0i64, 0i64);

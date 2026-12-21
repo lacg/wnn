@@ -23,8 +23,11 @@ Arm R3 (R3-Q / R3-B, CTRL-170, docs/ctrl170_teacher_free_design.md Rank 2, docs/
 R2's ledger, z commit, cap and split-half diagnostic, but a different NOISE SOURCE — the output cells are read greedily
 and each BANK's raw decode gets an antithetic +-bank_delta coin per decision (ram_controller.reward_write_iteration_bank;
 4 noise sources per decision instead of 256 cell coins); a cell is credited with its bank's direction through the
-antagonist target, so the E and I cells of a bank move coherently. eps is not read. Declared budget 5,000 iterations
-(design §3 P2), also its VAL gate budget; flown in the HOLD regime (run_setup.HOLD_ARMS).
+antagonist target, so the E and I cells of a bank move coherently. eps is not read (logged n/a). Declared budget 5,000
+iterations (design §3 P2), also its VAL gate budget; flown in the HOLD regime (run_setup.HOLD_ARMS).
+R3-Q fix (21/12/2026, controller ABI 112, docs/ctrl170_prereg.md erratum E1): on QUAD the eligibility credits every cell
+that can still move its bank's way (the boolean window credited saturated cells only); step_evidence = what a QUAD change
+does to the cell's accumulator: "reset" (the declared R2 rule, default) or "keep" (an intermediate lattice step keeps it).
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ DECLARED_ITERATIONS = 2000      # ruling D4
 GATE_ITERATIONS = 300           # design §4 feasibility gate budget
 R2_DECLARED_ITERATIONS = 20000  # R2 prereg §3: the declared budget AND the VAL gate budget
 R3_DECLARED_ITERATIONS = 5000   # CTRL-170 prereg: the declared budget AND the VAL gate budget (design §3 P2)
+STEP_EVIDENCE = ("reset", "keep")   # R3-Q fix: ram_core::learn::StepEvidence wire names
 
 
 def gate_iterations(arm: str) -> int:
@@ -74,6 +78,7 @@ class RewardWriteConfig:
 	# arm R3 (CTRL-170): the antithetic bank coin; off = arm R / R2 bit-identical
 	perturb: bool = False
 	bank_delta: float = 0.0625      # raw decode units (1/16 of a bank's span = 4 of 64 levels; design §3)
+	step_evidence: str = "reset"    # R3-Q fix: "reset" (declared) | "keep" (a QUAD intermediate step keeps its evidence)
 
 	def __post_init__(self):
 		if self.arm not in ARMS:
@@ -91,6 +96,8 @@ class RewardWriteConfig:
 			raise ValueError(f"reward writes: perturb={self.perturb} contradicts arm {self.arm!r} (R3 arms: {PERTURB_ARMS})")
 		if not 0.0 < float(self.bank_delta) <= 0.5:
 			raise ValueError(f"reward writes: bank_delta {self.bank_delta} must be in (0, 0.5]")
+		if self.step_evidence not in STEP_EVIDENCE:
+			raise ValueError(f"reward writes: step_evidence {self.step_evidence!r} — one of {STEP_EVIDENCE}")
 		if float(self.z_commit) <= 0.0 or float(self.diag_z) <= 0.0 or int(self.min_iters) < 1 or int(self.diag_every) < 1:
 			raise ValueError("reward writes: z_commit, diag_z > 0 and min_iters, diag_every >= 1")
 
@@ -108,6 +115,11 @@ class RewardWriteConfig:
 	def memory_mode(self) -> str:
 		return ARMS[self.arm]
 
+	@property
+	def reads_eps(self) -> bool:
+		"""Whether the rule reads eps (arms R / R2); R3 reads none (its noise is the bank coin), so its logs show n/a."""
+		return not self.perturb
+
 	def eps_at(self, it: int) -> float:
 		"""Linear anneal eps_start -> eps_end over the declared iterations."""
 		n = max(int(self.iterations) - 1, 1)
@@ -119,4 +131,4 @@ class RewardWriteConfig:
 
 
 __all__ = ["RewardWriteConfig", "ARMS", "ACCUMULATE_ARMS", "PERTURB_ARMS", "R3_DECLARED_ITERATIONS", "DECLARED_ITERATIONS", "GATE_ITERATIONS", "R2_DECLARED_ITERATIONS",
-           "gate_iterations"]
+           "STEP_EVIDENCE", "gate_iterations"]

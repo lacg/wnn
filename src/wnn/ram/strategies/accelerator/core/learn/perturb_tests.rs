@@ -133,7 +133,7 @@ fn split_half_of(ledger: &EvidenceLedger, units: &[u32], diag_z: f64) -> SplitHa
 	s
 }
 
-const E: EvidenceParams = EvidenceParams { z_commit: 3.0, min_iters: 3, diag_z: 2.0, diag: true };
+const E: EvidenceParams = EvidenceParams { z_commit: 3.0, min_iters: 3, diag_z: 2.0, diag: true, ..EvidenceParams::DECLARED };
 
 /// The signed eligibility of one row folds as Σ sw·e (integers), every visited cell is a key.
 #[test]

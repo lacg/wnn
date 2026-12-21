@@ -2,7 +2,7 @@
 
   python -m wnn.control_bench.teacher_free.rw_train --arm rq|rb|r2q|r2b|r3q|r3b --seed N --iterations I [--n-ics K]
             [--threads T] [--eval-every E] [--eval-episodes V] [--episode-s S] [--kappa K] [--z-commit Z] [--min-iters M]
-            [--diag-z D] [--diag-every N] [--bank-delta D] [--out-dir DIR] [--dry-run]
+            [--diag-z D] [--diag-every N] [--bank-delta D] [--step-evidence reset|keep] [--out-dir DIR] [--dry-run]
 
 Arms r2q / r2b are CTRL-147 arm R2 (docs/ctrl147_r2_prereg.md): evidence accumulates across iterations (kappa unused;
 commit at |z| >= --z-commit after --min-iters visited iterations; split-half diagnostic every --diag-every). Every
@@ -38,7 +38,7 @@ def data_dir(arm: str) -> str:
 # The trainer knobs settable from the command line (name, type); None = the arm's default.
 KNOBS = (("n_ics", int), ("threads", int), ("eval_every", int), ("eval_episodes", int), ("episode_s", float),
          ("kappa", int), ("gamma", float), ("write_cap", float), ("z_commit", float), ("min_iters", int),
-         ("diag_z", float), ("diag_every", int), ("bank_delta", float))
+         ("diag_z", float), ("diag_every", int), ("bank_delta", float), ("step_evidence", str))
 
 
 def log(msg):
@@ -84,10 +84,15 @@ def save(path: str, run, cfg, trainer, c, train_s: float, budget: str | None = N
 	                    output_cells=np.asarray(out, dtype=np.int64).reshape(-1, 3))
 
 
+def eps_tag(cfg) -> str:
+	"""The exploration eps in one phrase: R / R2 its anneal, R3 n/a (the bank coin is its only noise)."""
+	return f"eps {cfg.eps_start:g}->{cfg.eps_end:g}" if cfg.reads_eps else "eps n/a (R3 reads none)"
+
+
 def rule_tag(cfg) -> str:
 	"""The commit rule in one phrase: R's kappa, or R2's / R3's accumulated z test."""
 	if cfg.perturb:
-		return (f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "
+		return (f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells, step evidence {cfg.step_evidence}; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "
 		        f"after >= {cfg.min_iters} visited it, cap by |z|, split-half every {cfg.diag_every} (|z_half| >= {cfg.diag_z:g})")
 	if cfg.accumulate:
 		return (f"R2 accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} after >= {cfg.min_iters} visited it, cap by |z|, "
@@ -109,7 +114,7 @@ def train(o, log=log):
 		log(f"{cid(o.arm, o.seed)}: paired {run.tag} | {run.spec.memory_mode} + antagonist | "
 		    f"{run.spec.num_motors * run.spec.levels_per_motor} output neurons x {run.spec.output_bits_per_neuron} bits, sn 0 "
 		    f"(frozen base shape, fresh RF connections, seed {run.seeds.train}) | ladder: calibration regime self | "
-		    f"{cfg.iterations} it x {cfg.n_ics} ICs x 2 twins x {cfg.episode_s:g} s | eps {cfg.eps_start:g}->{cfg.eps_end:g} | "
+		    f"{cfg.iterations} it x {cfg.n_ics} ICs x 2 twins x {cfg.episode_s:g} s | {eps_tag(cfg)} | "
 		    f"{rule_tag(cfg)} | write cap {100 * cfg.write_cap:g}% | gamma {cfg.gamma:g} | threads {cfg.threads} | teacher none")
 		if o.dry_run:
 			log("dry run: nothing trained")

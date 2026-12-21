@@ -1,5 +1,9 @@
 //! `EvidenceParams` — the R2 knobs on top of the shared `RewardWriteParams` (whose κ R2 does not
-//! read). Declared values (docs/ctrl147_r2_prereg.md §2): z 3, min_iters 100, diag_z 2.
+//! read). Declared values (docs/ctrl147_r2_prereg.md §2): z 3, min_iters 100, diag_z 2, every change
+//! resets the cell's accumulator (`StepEvidence::Reset`; the CTRL-170 R3-Q fix adds the QUAD option
+//! `KeepIntermediate`, step_evidence.rs).
+
+use super::step_evidence::StepEvidence;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EvidenceParams
@@ -12,11 +16,13 @@ pub struct EvidenceParams
 	pub diag_z: f64,
 	/// Compute the split-half diagnostic this iteration (a full ledger scan).
 	pub diag: bool,
+	/// What a commit that changes a cell does to its accumulator (step_evidence.rs).
+	pub step: StepEvidence,
 }
 
 impl EvidenceParams
 {
-	pub const DECLARED: EvidenceParams = EvidenceParams { z_commit: 3.0, min_iters: 100, diag_z: 2.0, diag: false };
+	pub const DECLARED: EvidenceParams = EvidenceParams { z_commit: 3.0, min_iters: 100, diag_z: 2.0, diag: false, step: StepEvidence::Reset };
 
 	pub fn validate(&self) -> Result<(), String>
 	{

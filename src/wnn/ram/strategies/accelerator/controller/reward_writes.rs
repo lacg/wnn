@@ -51,6 +51,7 @@ use crate::sf_reward::{SfEpisode, SfSample, SF_RESET_THRES_M};
 use crate::student_reward_env::StudentRewardEnv;
 use pyo3::prelude::*;
 use ram_core::counter_rng::draw_u64;
+use ram_core::neuron_memory::BINARY;
 use ram_core::learn::{map_indexed, EpisodeOutcome, ExploreRead, RewardTrace, RewardWriteParams, RewardWriteStats};
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
@@ -327,27 +328,60 @@ fn record_decision(c: &WnnController, sink: &mut FlightSink<'_>, num_out: usize)
 }
 
 /// CTRL-170 R3: the LAST decision's signed eligibility per output cell (bank-major, level-minor) under
-/// the armed bank perturbation. Bank b with greedy raw decode d, perturbation direction σ (±1) and
-/// magnitude δ: e = σ · (target(d + δ) − target(d − δ)) per level — the antagonist-target vote toward
-/// the label d + σδ minus the vote toward the antithetic label d − σδ. It is non-zero only for the
-/// cells between the two labels' thermometer boundaries (E: +σ, I: −σ, so a bank's E and I cells
-/// move in coherent opposite directions), and its mean is 0 under the null (σ is the coin).
+/// the armed bank perturbation (direction σ = ±1, magnitude δ, bank greedy raw decode d). The E cells of
+/// a bank are credited +σ and its I cells −σ (coherent opposite directions), mean 0 under the null (σ is
+/// the coin). Which cells, per mode:
+///   * BINARY (`window_eligibility`): e = σ · (target(d + δ) − target(d − δ)) — the antagonist-target
+///     vote toward d + σδ minus the vote toward d − σδ: the cells between the two labels' thermometer
+///     boundaries, i.e. the 1-bit flips that realise the shift from a thermometer state.
+///   * the QUAD family (`movable_eligibility`, CTRL-170 R3-Q fix 21/12/2026): every cell of the bank
+///     that one commit can still move its credited way (ram_core::learn::can_move, by cell WEIGHT), 0 for
+///     cells saturated that way, and 0 for the whole bank when the perturbed decode is clamped (the coin
+///     moved nothing). The antagonist decode is linear in every cell weight (∂d/∂w = ±1/levels for all
+///     levels), so the coin's directional evidence belongs to every movable cell; the boolean window
+///     assumed untouched cells are FALSE (QUAD's are WEAK_FALSE, 0.25) and, with the decode pinned near
+///     neutral, credited only levels 0–7, already saturated (docs/ctrl170_prereg.md erratum E1).
 pub(crate) fn bank_eligibility(c: &WnnController, elig: &mut Vec<i8>)
 {
 	let p = c.bank_perturb_ref().expect("a bank-traced flight arms the bank perturbation");
-	let step = c.last_decision_cells().1;
-	let levels = c.levels_per_motor();
+	let (cells, step) = c.last_decision_cells();
+	let (levels, mode) = (c.levels_per_motor(), c.memory_mode_u8());
 	for m in 0..c.num_motors()
 	{
 		let d = c.greedy_bank_decode(m);
-		let dir = p.direction(m, step);
-		let delta = p.offset(m, step).abs();
-		for l in 0..levels
+		let (dir, delta) = (p.direction(m, step), p.offset(m, step).abs());
+		if mode == BINARY
 		{
-			let up = c.output_target_bit_for((d + delta).clamp(0.0, 1.0), l) as i8;
-			let dn = c.output_target_bit_for((d - delta).clamp(0.0, 1.0), l) as i8;
-			elig.push(dir * (up - dn));
+			window_eligibility(c, d, dir, delta, elig);
 		}
+		else
+		{
+			let moved = (d + dir as f32 * delta).clamp(0.0, 1.0) != d;
+			movable_eligibility(&cells[m * levels..(m + 1) * levels], mode, if moved { dir } else { 0 }, elig);
+		}
+	}
+}
+
+/// BINARY: the antagonist-target window of one bank (`bank_eligibility`), pushed level by level.
+fn window_eligibility(c: &WnnController, d: f32, dir: i8, delta: f32, elig: &mut Vec<i8>)
+{
+	for l in 0..c.levels_per_motor()
+	{
+		let up = c.output_target_bit_for((d + delta).clamp(0.0, 1.0), l) as i8;
+		let dn = c.output_target_bit_for((d - delta).clamp(0.0, 1.0), l) as i8;
+		elig.push(dir * (up - dn));
+	}
+}
+
+/// The QUAD family: one bank's cells credited E +`dir`, I −`dir`, each only if it can still move that
+/// way (`bank_eligibility`); `dir` 0 credits nothing.
+pub(crate) fn movable_eligibility(bank: &[u8], mode: u8, dir: i8, elig: &mut Vec<i8>)
+{
+	let half = bank.len() / 2;
+	for (l, &cell) in bank.iter().enumerate()
+	{
+		let s = if l < half { dir } else { -dir };
+		elig.push(if ram_core::learn::can_move(cell, mode, s) { s } else { 0 });
 	}
 }
 

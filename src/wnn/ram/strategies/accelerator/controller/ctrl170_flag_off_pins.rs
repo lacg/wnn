@@ -14,7 +14,7 @@
 use crate::controller::WnnController;
 use crate::ctrl147_tests::{rw_cfg, rw_student};
 use crate::reward_evidence::evidence_write_iteration_core;
-use crate::reward_writes::{greedy_eval_core, RwParams};
+use crate::reward_writes::{greedy_eval_core, RwParams, RwStats};
 use crate::wnn15_learn_pins::{hash_memory, hash_stats, Fnv};
 use ram_core::learn::{EvidenceLedger, EvidenceParams};
 use ram_core::neuron_memory::{BINARY, QUAD_WEIGHTED};
@@ -45,13 +45,14 @@ fn r2_digest(mode: u8) -> u64
 {
 	let c = rw_student(mode, 0x170e);
 	let mut ledger = EvidenceLedger::new();
-	let e = EvidenceParams { z_commit: 1.0, min_iters: 1, diag_z: 1.0, diag: true };
+	let e = EvidenceParams { z_commit: 1.0, min_iters: 1, diag_z: 1.0, diag: true, ..EvidenceParams::DECLARED };
 	let mut h = Fnv::new();
 	for it in 0..4u64
 	{
 		let p = RwParams { iteration: it, seed: 0x170e, n_ics: 3, eps: 0.25, gamma: 0.99, kappa: 1, w_scale: 4.0, w_max: 8, write_cap: 1.0, steps: 600, tilt_rad: 10f64.to_radians(), threads: 2 };
 		let (st, ev) = evidence_write_iteration_core(&c, &rw_cfg(), &p, &e, &mut ledger).expect("R2 iteration");
-		hash_stats(&mut h, &st);
+		// the pre-R3-Q-fix `committed` = committed + saturated (ctrl170_r3q_fix_pins.rs), so the pin is unchanged
+		hash_stats(&mut h, &RwStats { committed: st.committed + st.saturated, ..st.clone() });
 		h.word(ev.ledger_cells as u64);
 		h.word(ev.candidates as u64);
 		h.word(ev.max_z.to_bits());
