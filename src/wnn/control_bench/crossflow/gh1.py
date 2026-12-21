@@ -31,13 +31,31 @@ def hold_gate(k: str, seconds: float) -> str:
 	cache = AL.base(k, seconds) + ".npz"
 	if not os.path.exists(cache):
 		return f"no standard cache {cache}"
-	old = np.load(cache, allow_pickle=True)["units"]
+	z = np.load(cache, allow_pickle=True)
+	old = legacy_degrees(z["units"], z["meta"])
 	_, _, _, new = L.score(k, "all", seconds)
 	new = np.asarray(new, dtype=np.float64)
 	if new.shape[0] != old.shape[0] or not np.array_equal(new[:, : old.shape[1]], old, equal_nan=True):
 		bad = np.argwhere(~((new[:, : old.shape[1]] == old) | (np.isnan(old) & np.isnan(new[:, : old.shape[1]]))))
 		return f"hold re-score != {os.path.basename(cache)} at (unit row, column) {bad[:3].tolist()}"
 	return ""
+
+
+# long_score.py column of the yaw error; caches written before err_yaw_units = "deg" stored it in the scorer's radians.
+ERR_YAW_COL = 7
+
+
+def legacy_degrees(units, meta):
+	"""A pre-'deg' cache (meta err_yaw_units = 'scorer-native', e.g. the ABI-75 pid / lqi caches) holds err_yaw in
+	radians; today's long_score writes math.degrees of the same value. Convert the CACHE the same way (math.degrees,
+	element by element), so the comparison stays bit for bit on every column."""
+	import math
+	m = ry.loads(str(meta)) if not isinstance(meta, dict) else meta
+	if (m or {}).get("err_yaw_units", "deg") == "deg" or units.shape[1] <= ERR_YAW_COL:
+		return units
+	out = np.array(units, dtype=np.float64, copy=True)
+	out[:, ERR_YAW_COL] = [math.degrees(float(v)) for v in out[:, ERR_YAW_COL]]
+	return out
 
 
 def track_gate(k: str, T: float, laps: float, ai: str) -> str:

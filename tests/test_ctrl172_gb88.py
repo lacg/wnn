@@ -40,3 +40,14 @@ def test_probe_venv_guard(monkeypatch):
 	monkeypatch.setenv("WNN_CTRL_PYTHON", "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python")
 	with pytest.raises(SystemExit, match="WNN_CTRL_PYTHON"):
 		gb88.require_probe_python()
+
+
+def test_gh1_legacy_radian_yaw_cache_is_converted_exactly():
+	import math
+	from wnn.control_bench.crossflow.gh1 import ERR_YAW_COL, legacy_degrees
+	u = np.random.default_rng(1).random((3, 9))
+	meta = np.array('{"controller": "pid", "err_yaw_units": "scorer-native"}')
+	got = legacy_degrees(u, meta)
+	assert [got[i, ERR_YAW_COL] for i in range(3)] == [math.degrees(u[i, ERR_YAW_COL]) for i in range(3)]
+	assert np.array_equal(np.delete(got, ERR_YAW_COL, 1), np.delete(u, ERR_YAW_COL, 1))
+	assert legacy_degrees(u, np.array('{"err_yaw_units": "deg"}')) is u
