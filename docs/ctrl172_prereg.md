@@ -38,6 +38,7 @@ What the claim covers, and what it does not:
 | scoring position sensor | `ALLIN_POS_SENSOR=mocap` (the standard all-in read, cache suffix `+pos-mocap-087307d6`); the clean cells X0 / H0 drop it |
 | T/W census | `experiments/controller/ctrl172_tw_census.yaml` (§6.2), computed before any controller flew |
 | δ | **1.0 pp on every task** (§5.1; Luiz 21/12/2026) |
+| flown commit (appended 21/12/2026 before the first pilot unit) | `10ba02046042a31e5afd55d534fc310b4f70169f` on main (code merged as 9a369faba; controller ABI 110, the Crazyflow venv wheel built from it). Lineage gate PASS vs main's ABI 109 on TWTMMG s1 (logs/controller/ctrl172/gate_abi110_ref109). The pilot re-runs G-H1a / G-B88 (gh1) and the M10 determinism unit on this commit before any matrix unit; every record and gate marker carries it (`score.commit()` = the last commit on the flown paths src / experiments/controller / the runbook) |
 | home gate | must pass on the freeze commit: cargo `ctrl172_flight_stack_tests`; `tests/test_ctrl172_flight_stack.py` (bit-exact, mocap); `tests/test_ctrl172_crazyflow_signs.py` |
 
 ## 3. Cells, controllers, tasks, episodes, seeds
