@@ -181,7 +181,7 @@ class ExperimentDriver:
 		self.R.ensure_seed(a.registry_arm, s, tag, src)
 
 	def wait_host(self, tag: str) -> None:
-		while H.phased_ga_alive():
+		while H.controller_run_alive():
 			time.sleep(30)
 		warned = False
 		while H.avail_gb() < self.spec.need_gb:
@@ -216,6 +216,9 @@ class ExperimentDriver:
 		self.log(f"END {tag} rc={rc} maxrss={rss_of(out)} wall={wall_of(out)} [{self.spec.end_note}] {row(out)}")
 		return rc
 
+	def done_marker(self, tag: str) -> Path:
+		return self.P.runs / f"{tag}.done"
+
 	def stopped(self, s: int) -> str:
 		if (self.out_dir / "stop").exists():
 			return "stop"
@@ -231,7 +234,7 @@ class ExperimentDriver:
 		         f"ABI {self.spec.abi} (.so {so_sha}), lineage {self.spec.lineage.mode}")
 		for arm_id, s in self.spec.queue:
 			tag = self.tag(arm_id, s)
-			if (self.P.runs / f"{tag}.done").exists():
+			if self.done_marker(tag).exists():
 				continue
 			why = self.stopped(s)
 			if why:
@@ -239,7 +242,7 @@ class ExperimentDriver:
 				break
 			toks = self.build(arm_id, s)
 			if self.fly(arm_id, s, toks, so_sha) == 0:
-				(self.P.runs / f"{tag}.done").touch()
+				self.done_marker(tag).touch()
 				self.spawn_scoring(arm_id, s)
 		for p in self.scorers:
 			p.wait()

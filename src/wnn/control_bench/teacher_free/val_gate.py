@@ -92,6 +92,19 @@ def replicate_units(run, units: list, r: int) -> list:
 	return out
 
 
+def score_empties(run, units: list, episodes: int, replicates: int) -> list:
+	"""The EMPTY controller (the run's connections and ladder, no cells) on `replicates` IC replicates of the units."""
+	empty = run.genome.clone()
+	empty.cells = None
+	empties = []
+	for r in range(replicates):
+		e = score_units(run, empty, replicate_units(run, units, r), episodes)
+		empties.append(e)
+		log(f"EMPTY replicate {r}: sf_return {e['sf_return']:.2f} | track-fail {100 * e['track_fail']:.1f}% | "
+		    f"stable {100 * e['stable']:.1f}%")
+	return empties
+
+
 def trained_genome(run, artifact: str):
 	"""The artifact's memory on the run's genome (the connections must be the artifact's, else refuse)."""
 	import numpy as np
@@ -202,14 +215,7 @@ def main():
 		log(f"trained ({budget}): VAL sf_return {trained['sf_return']:.2f} | track-fail "
 		    f"{100 * trained['track_fail']:.1f}% | stable {100 * trained['stable']:.1f}% (teacher-referenced) | "
 		    f"err {trained['err']:.2f} | pos {trained['pos']:.3f} m | {time.time() - t0:.0f} s")
-		empty = run.genome.clone()
-		empty.cells = None
-		empties = []
-		for r in range(int(o.replicates)):
-			e = score_units(run, empty, replicate_units(run, units, r), eps)
-			empties.append(e)
-			log(f"EMPTY replicate {r}: sf_return {e['sf_return']:.2f} | track-fail {100 * e['track_fail']:.1f}% | "
-			    f"stable {100 * e['stable']:.1f}%")
+		empties = score_empties(run, units, eps, int(o.replicates))
 		if guard.calls:
 			sys.exit(f"CTRL-147: teacher paths were called: {guard.calls}")
 	tag = "SMOKE " if smoke else ""

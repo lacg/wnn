@@ -1,0 +1,67 @@
+# CTRL-170 (Luiz 20/12/2026: build R3 and route 1; prereg rulings Q1-Q4 20/12 evening): the teacher-free HOLD probes at s1,
+# VAL only — docs/ctrl170_prereg.md (FROZEN). Queue order:
+#   1. the two REFERENCE rows on the HOLD VAL cell (score-only, minutes): R2L-Q s1 (CTRL-147, 100k it) and the DAgger base s1;
+#   2. P2  R3: r3q then r3b (QUAD and BINARY+vote fly together as paired arms), 5,000 iterations each;
+#   3. P1  route 1: rpiq then rpib, 20 rounds x 2,000 branch points, W 10 / H 50 with the declared HOLD SWITCH.
+# Each run is ONE command (kind teacher_free): val_gate trains at the DECLARED budget, scores the FINAL memory on the paired
+# run's 20 VAL units and prints the HOLD-gate verdict (PASS / FAIL); ref_score prints a REFERENCE row. Nothing reads TEST.
+# The wheel is ABI 107 (ctrl171-dedupe + CTRL-170), flown from an UNPACKED site (WNN_CTRL_SITE) — the live venv keeps the
+# ABI the phased_ga queues fly. Stop before the next run: touch logs/controller/ctrl170/stop.
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl170.toml [--dry-run]
+
+[experiment]
+story = "CTRL-170"
+log_tag = "C170T"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 107
+queue = ["ref_r2lq:1", "ref_base:1", "r3q:1", "r3b:1", "rpiq:1", "rpib:1"]
+need_gb = 6
+est_hours = 0.7       # per run, upper estimate (prereg §4: R3 20-40 min, route 1 15-40 min at 2 threads; refs minutes) — NOT measured
+nice = 15             # light: the IDS worker keeps priority
+end_note = "VAL only, s1 feasibility probe"
+
+[lineage]
+parent_abi = 107
+mode = "tree"
+tree = "369307ae950c45560f9738c82ebd06181fbdb516"   # HEAD:src/wnn/control of the commit the probes fly (re-pin if launched from another checkout)
+
+[[arm]]
+id = "ref_r2lq"
+registry_arm = "ctrl170ref_r2lq"
+what = "REFERENCE (not a gate): CTRL-147 R2L-Q s1 (100k it, the best teacher-free memory so far) on the HOLD VAL cell"
+command = ["wnn.control_bench.teacher_free.ref_score", "--ref", "r2lq", "--seed", "{seed}", "--threads", "2"]
+
+[[arm]]
+id = "ref_base"
+registry_arm = "ctrl170ref_base"
+what = "REFERENCE (not a gate): the DAgger base TRPL2H5OTB10 s1 (teacher-trained, the pairing) on the HOLD VAL cell"
+command = ["wnn.control_bench.teacher_free.ref_score", "--ref", "base", "--seed", "{seed}", "--threads", "2"]
+
+[[arm]]
+id = "r3q"
+registry_arm = "ctrl170r3q"
+what = "P2 R3-Q: one antithetic coin per output bank (delta 1/16) instead of 256 cell coins gives the per-cell credit SNR R2 lacked (split-half z >= 3 by ~1k it), so a QUAD memory hovers with no teacher (HOLD gate)"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "2"]
+
+[[arm]]
+id = "r3b"
+registry_arm = "ctrl170r3b"
+what = "P2 R3-B: the same bank-level perturbation writes on a BINARY memory (the paired arm: cell granularity only)"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "2"]
+
+[[arm]]
+id = "rpiq"
+registry_arm = "ctrl170rpiq"
+what = "P1 RPI-Q: the student as its own teacher — CRN branches at visited states (one bank held +-1/16), the best branch written through the DAgger nudge — improves the greedy policy round over round until it hovers (HOLD gate)"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "rpiq", "--seed", "{seed}", "--threads", "2"]
+
+[[arm]]
+id = "rpib"
+registry_arm = "ctrl170rpib"
+what = "P1 RPI-B: the same self-rollout labels written through the CTRL-46 vote round (share 0.1) on a BINARY memory (the paired arm)"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "rpib", "--seed", "{seed}", "--threads", "2"]
+
+[invariants]
+require = []
+forbid = ["--val-units", "--val-episodes", "--artifact", "--iterations", "--rounds", "--generations"]   # declared budgets and the full VAL read only

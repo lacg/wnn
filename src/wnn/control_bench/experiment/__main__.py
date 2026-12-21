@@ -17,13 +17,14 @@ from wnn.control_bench.experiment import lineage_gate as LG
 from wnn.control_bench.experiment import resolve_check as RC
 from wnn.control_bench.experiment.driver import ExperimentDriver
 from wnn.control_bench.experiment.spec import load
+from wnn.control_bench.experiment.teacher_free_driver import TeacherFreeDriver
 
 
 def dry_run(d: ExperimentDriver) -> None:
 	sp, env = d.spec, d.child_env()
 	so = H.so_sha(d.P.python, env)
 	for arm_id, s in sp.queue:
-		dry_one(d, arm_id, s)
+		d.describe(arm_id, s) if sp.kind == "teacher_free" else dry_one(d, arm_id, s)
 	for e in sp.controllers:
 		print(f"DRY score {e.id}" + (f" (after '{e.wait_for}')" if e.wait_for else ""))
 		for st in d.run_steps(e.id, "", e.stages, e.threads, e.env):
@@ -87,7 +88,11 @@ def main(argv) -> None:
 	ap.add_argument("--flow-id", type=int, default=None, help="CTRL-124: mirror the driver log lines to this dashboard flow")
 	ap.add_argument("--dashboard-url", default="https://127.0.0.1:3000")
 	o = ap.parse_args(argv)
-	d = ExperimentDriver(load(o.spec), dry=o.dry_run, sink=dashboard_sink(o.flow_id, o.dashboard_url))
+	sp = load(o.spec)
+	cls = TeacherFreeDriver if sp.kind == "teacher_free" else ExperimentDriver
+	d = cls(sp, dry=o.dry_run, sink=dashboard_sink(o.flow_id, o.dashboard_url))
+	if sp.kind == "teacher_free" and (o.gate or o.score_run or o.score_only):
+		raise SystemExit("a teacher_free spec has no --gate / --score-run / --score-only: each run scores itself")
 	if o.dry_run:
 		dry_run(d)
 	elif o.gate:

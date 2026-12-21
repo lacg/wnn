@@ -62,7 +62,8 @@ def train(o, log=None):
 		log(f"{R.cid(o.arm, o.seed)}: paired {run.tag} | HOLD regime | {run.spec.memory_mode} + antagonist | "
 		    f"{run.spec.num_motors * run.spec.levels_per_motor} output neurons x {run.spec.output_bits_per_neuron} bits, sn 0 | "
 		    f"{cfg.rounds} rounds x {cfg.points} branch points | delta {cfg.delta:g} hold {cfg.hold} horizon {cfg.horizon} "
-		    f"draws {cfg.draws} dead band {cfg.dead_band:g} | banks written: {'all' if cfg.write_all_banks else 'the branched'} | "
+		    f"draws {cfg.draws} dead band {cfg.dead_band:g} | HOLD SWITCH to W = H if acceptance < {100 * cfg.switch_acceptance:g}% "
+		    f"over rounds 1..{cfg.switch_after} | banks written: {'all' if cfg.write_all_banks else 'the branched'} | "
 		    f"writer: {writer} | threads {cfg.threads} | teacher none")
 		if o.dry_run:
 			log("dry run: nothing trained")

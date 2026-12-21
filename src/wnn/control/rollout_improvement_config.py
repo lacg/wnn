@@ -11,6 +11,12 @@ the branch state's addresses through the DAgger output writer (QUAD: the nudge; 
   RPI-B  BINARY (the antagonist decode is forced) with the vote writer at vote_share 0.1 (the design's `vote:0.1`).
 The deployed memory is the FINAL one at the declared budget (the CTRL-110 rule); the run flies the HOLD regime
 (control_bench/teacher_free/run_setup.HOLD_ARMS).
+
+THE HOLD SWITCH (Luiz 20/12, prereg §4 P1): W = 10 / H = 50 as designed, with ONE train-side switch — after round
+`switch_after` (2), if the label acceptance over rounds 1..switch_after (labels / branched, pooled) is below
+`switch_acceptance` (5 %), every later round holds the bank for the whole horizon (W = H = 50: one action jump, no
+release; the smoothness-term kink, prereg §5.2). The rounds already written stay; the budget stays `rounds`. TRAIN-only
+(it reads the rounds' own branch statistics), so it never touches VAL. switch_acceptance 0 disables it.
 """
 
 from __future__ import annotations
@@ -38,6 +44,8 @@ class RolloutImprovementConfig:
 	threads: int = 2
 	eval_episodes: int = 32
 	seed: int = 0
+	switch_after: int = 2            # the HOLD SWITCH (module doc)
+	switch_acceptance: float = 0.05
 
 	def __post_init__(self):
 		if self.arm not in ARMS:
@@ -46,6 +54,8 @@ class RolloutImprovementConfig:
 			raise ValueError("rollout improvement: rounds, points, hold, eval_episodes >= 1 and horizon >= hold")
 		if int(self.draws) not in (1, 2) or not 0.0 < float(self.delta) <= 0.5 or float(self.dead_band) < 0.0:
 			raise ValueError("rollout improvement: draws in (1, 2), delta in (0, 0.5], dead_band >= 0")
+		if int(self.switch_after) < 1 or not 0.0 <= float(self.switch_acceptance) < 1.0:
+			raise ValueError("rollout improvement: switch_after >= 1 and switch_acceptance in [0, 1)")
 		if (self.vote_share is not None) and ARMS[self.arm] == "QUAD_WEIGHTED":
 			raise ValueError("rollout improvement: QUAD has no vote writer (its nudge lattice tallies) — vote_share must be None")
 
@@ -58,6 +68,14 @@ class RolloutImprovementConfig:
 	@property
 	def memory_mode(self) -> str:
 		return ARMS[self.arm]
+
+	def switches_hold(self, history: list, hold: int) -> bool:
+		"""The HOLD SWITCH: True exactly once, right after round switch_after, when the pooled acceptance of rounds
+		1..switch_after is below switch_acceptance and the hold is still shorter than the horizon."""
+		if len(history) != int(self.switch_after) or hold >= int(self.horizon):
+			return False
+		branched = sum(int(r["branched"]) for r in history)
+		return sum(int(r["labels"]) for r in history) < float(self.switch_acceptance) * max(branched, 1)
 
 	def episode_steps(self, dt: float) -> int:
 		return int(round(float(self.episode_s) / float(dt)))
