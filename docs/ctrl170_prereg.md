@@ -160,7 +160,8 @@ code.
 **Status of this section:** added after the freeze. §1-§7 are unchanged. **Luiz approved it on 21/12/2026 (~08:20 EST):** the fix goes
 in as an erratum, and R3-Q is **re-flown after the fix as a declared deviation**. The original R3-Q FAIL (succ 5.7 %, pos median
 4.120 m, `logs/controller/ctrl170/ctrl170r3q_s1.out`) stays on record. It measured a defective QUAD adapter, not rule R3. Fix
-commit: branch `ctrl170-r3q-fix`, merged into main (controller **ABI 112**; 110 = CTRL-172, 111 = CTRL-173). R3-B, RPI-Q/B and
+commit: `53d622856` (branch `ctrl170-r3q-fix`, fast-forwarded into main with the driver spec `9d146df04`; controller
+**ABI 112**; 110 = CTRL-172, 111 = CTRL-173). R3-B, RPI-Q/B and
 the reference rows are unaffected: BINARY R3, R2/R2L and route 1 are bit-identical to ABI 109 (pins below).
 
 ### E1.1 The defect, verified by replay
@@ -201,8 +202,9 @@ the reference rows are unaffected: BINARY R3, R2/R2L and route 1 are bit-identic
    - `reset` (the default) is the declared R2 rule: every change drops S, Q and n.
    - `keep` lets an intermediate lattice step keep the accumulator. A step that reaches the end of the lattice still resets.
    Both are defensible a priori, so both are available. **Proposal: `reset` stays the rule.** In the exploratory s1 runs below,
-   `keep` climbed and then collapsed: greedy 4 441 at it 400, then 740 at it 700 with every episode lost. That is the
-   predicted overshoot, from old evidence pushing a cell across the whole lattice in consecutive iterations. `reset` climbed
+   `keep` climbed and then collapsed: greedy 4 441 at it 400, then 740 at it 700 with every episode lost. It ended at greedy 937.87 with
+   every episode lost (it 5 000; TRAIN-side only, VAL not scored). That is the predicted overshoot, from old evidence pushing a
+   cell across the whole lattice in consecutive iterations. `reset` climbed
    monotonically. BINARY is unaffected, because every BINARY change reaches the end of its lattice.
 4. **Logs.** R3's eps shows as `n/a` in the header and rows (history: eps null). The E-I asym diagnostic is logged for QUAD
    only.
