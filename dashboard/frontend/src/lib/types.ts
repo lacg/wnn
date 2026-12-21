@@ -605,7 +605,7 @@ export interface ControllerRunParams
 	abi?: number | null
 	what?: string
 	attempt?: number
-	/** 'run' (START) or 'recalc' (a RECALC-START re-pick) */
+	/** 'run' (START), 'recalc' (a RECALC-START re-pick), or a pilot row: 'step', 'gate' (a pre-check, not a flight), 'matrix' */
 	kind?: string
 	/** a runs.log VOID line voided this attempt (status 'cancelled', the VOID line as status_message) */
 	void?: boolean

@@ -2,7 +2,7 @@
 	// Queue grid: rows = arms, columns = seeds. Clicking a cell selects its run.
 	import { createEventDispatcher } from 'svelte'
 	import type { ControllerArm, Experiment } from '$lib/types'
-	import { cellRuns } from '$lib/controller'
+	import { cellRuns, runParams } from '$lib/controller'
 	import QueueGridCell from './QueueGridCell.svelte'
 
 	export let arms: ControllerArm[] = []
@@ -10,13 +10,16 @@
 	export let runs: Experiment[] = []
 	export let selectedId: number | null = null
 
+	const FLIGHTS = 'done · failed · void (cancelled) · flying · waiting'
+	$: legend = runs.some((r) => runParams(r).kind === 'gate') ? `${FLIGHTS} · gate = pre-check (checking, then passed)` : FLIGHTS
+
 	const dispatch = createEventDispatcher<{ select: number }>()
 </script>
 
 <div class="card">
 	<div class="card-header">
 		<span class="card-title">Queue</span>
-		<span class="legend">done · failed · void (cancelled) · flying · waiting</span>
+		<span class="legend">{legend}</span>
 	</div>
 	{#if arms.length === 0 || seeds.length === 0}
 		<p class="empty">No arms or seeds recorded for this flow.</p>

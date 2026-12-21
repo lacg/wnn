@@ -63,8 +63,20 @@ export interface RunState
 	cls: string
 }
 
+/** A row that is not a flight (params.kind): a pre-check gate is checked, a pilot step runs. */
+const KIND_LABELS: Record<string, Record<string, string>> = {
+	gate: { completed: 'passed', running: 'checking' },
+	step: { running: 'running' }
+}
+
 /** Controller vocabulary for a run row's status. */
-export function runState(status: string): RunState
+export function runState(status: string, kind: string = 'run'): RunState
+{
+	const state = flightState(status)
+	return { ...state, label: KIND_LABELS[kind]?.[status] ?? state.label }
+}
+
+function flightState(status: string): RunState
 {
 	switch (status)
 	{

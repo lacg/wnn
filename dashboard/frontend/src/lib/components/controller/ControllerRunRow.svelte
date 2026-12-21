@@ -11,7 +11,7 @@
 	const dispatch = createEventDispatcher<{ select: number }>()
 
 	$: m = runMetrics(run)
-	$: state = runState(run.status)
+	$: state = runState(run.status, runParams(run).kind)
 	$: fails = m.stable_fail === null || m.stable_fail === undefined
 		? '-'
 		: `${m.stable_fail}/${m.n_eps ?? '?'}`
