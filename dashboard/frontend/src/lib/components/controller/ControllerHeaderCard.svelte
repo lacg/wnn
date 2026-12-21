@@ -1,15 +1,13 @@
 <script lang="ts">
 	// Who / what of a controller experiment: story, log tag, prereg, parent,
-	// ABI, status, and the arms with their hypotheses.
+	// ABI, and the arms (the status badge is the page title's) with their hypotheses.
 	import type { Flow } from '$lib/types'
-	import { controllerParams, displayStatus } from '$lib/controller'
-	import { getStatusColor } from '$lib/statusColors'
+	import { controllerParams } from '$lib/controller'
 	import ControllerArmsList from './ControllerArmsList.svelte'
 
 	export let flow: Flow
 
 	$: p = controllerParams(flow)
-	$: status = displayStatus(flow)
 
 	$: facts = [
 		{ label: 'Story', value: p.story || '-' },
@@ -28,7 +26,6 @@
 			{#if p.imported}
 				<span class="badge imported" title="Mirrored from runs.log / the run registry; not runnable from the dashboard">imported snapshot</span>
 			{/if}
-			<span class="badge" style="background: {getStatusColor(status)}">{status}</span>
 		</div>
 	</div>
 

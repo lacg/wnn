@@ -20,7 +20,7 @@
 	})
 </script>
 
-{#each docs as d (d.kind)}
+{#each docs.filter((d) => d.report) as d (d.kind)}
 	<div class="card">
 		<div class="card-header">
 			<span class="card-title">{d.title}</span>
@@ -28,11 +28,7 @@
 				<span class="hint">generated {formatEastern(d.report.created_at)} ET</span>
 			{/if}
 		</div>
-		{#if d.report}
-			<ReportDocument doc={d.doc} />
-		{:else}
-			<p class="hint">No {d.kind} report for this flow yet.</p>
-		{/if}
+		<ReportDocument doc={d.doc} />
 	</div>
 {/each}
 

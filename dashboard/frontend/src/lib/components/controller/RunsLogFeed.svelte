@@ -1,14 +1,12 @@
 <script lang="ts">
-	// The flow's runs.log lines (report kind 'runs_log'), optionally only the
-	// lines that mention the selected run's tag.
+	// The flow's log lines (report kind 'runs_log'); with a picked run, only the
+	// lines that mention its tag.
 	import type { FlowReport, RunsLogLine } from '$lib/types'
 	import { latestReport, reportJson } from '$lib/controller'
 	import { formatEastern } from '$lib/dateFormat'
 
 	export let reports: FlowReport[] = []
 	export let selectedTag: string | null = null
-
-	let onlySelected = false
 
 	// Eastern DD/MM/YYYY HH:MM when the ts parses, else the raw ts verbatim
 	function showTs(ts: string): string
@@ -19,18 +17,15 @@
 
 	$: report = latestReport(reports, 'runs_log')
 	$: allLines = (report ? reportJson<{ lines?: RunsLogLine[] }>(report)?.lines : null) ?? []
-	$: lines = onlySelected && selectedTag
+	$: lines = selectedTag
 		? allLines.filter((l) => l.text.includes(selectedTag as string))
 		: allLines
 </script>
 
+{#if !selectedTag || lines.length > 0}
 <div class="card">
 	<div class="card-header">
-		<span class="card-title">runs.log ({lines.length} lines)</span>
-		<label class="toggle" class:disabled={!selectedTag}>
-			<input type="checkbox" bind:checked={onlySelected} disabled={!selectedTag} />
-			only the selected run{selectedTag ? ` (${selectedTag})` : ''}
-		</label>
+		<span class="card-title">Log ({lines.length} {lines.length === 1 ? 'line' : 'lines'})</span>
 	</div>
 	{#if !report}
 		<p class="hint">No runs.log report for this flow.</p>
@@ -44,22 +39,9 @@
 		</div>
 	{/if}
 </div>
+{/if}
 
 <style>
-	.toggle {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		font-size: 1rem;
-		color: var(--text-secondary);
-		cursor: pointer;
-	}
-
-	.toggle.disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
 	.hint {
 		font-size: 1rem;
 		color: var(--text-tertiary);

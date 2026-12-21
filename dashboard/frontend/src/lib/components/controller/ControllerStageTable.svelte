@@ -21,28 +21,20 @@
 	$: lines = (payload?.lines ?? []).map((l) => (typeof l === 'string' ? l : l.text))
 </script>
 
+{#if payload}
 <div class="card">
 	<div class="card-header">
 		<span class="card-title">Stage table{runName ? ` — ${runName}` : ''}</span>
 	</div>
-	{#if experimentId === null}
-		<p class="hint">Select a run.</p>
-	{:else if !payload}
-		<p class="hint">No stage table for this run.</p>
-	{:else if Array.isArray(payload.blocks)}
+	{#if Array.isArray(payload.blocks)}
 		<ReportDocument doc={{ blocks: payload.blocks }} />
 	{:else}
 		<pre class="lines">{lines.join('\n')}</pre>
 	{/if}
 </div>
+{/if}
 
 <style>
-	.hint {
-		font-size: 1rem;
-		color: var(--text-tertiary);
-		margin: 0;
-	}
-
 	.lines {
 		font-family: 'JetBrains Mono', monospace;
 		font-size: 1rem;
