@@ -264,7 +264,7 @@ pub(crate) fn rival(teacher: u8, lag: f32) -> (f64, f64, f64, f64, f64, f64, f64
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
-		false, None, None, None, // CTRL-172 (ABI 108): no probe options, no flight stack
+		false, None, None, None, // CTRL-172 (ABI 109): no probe options, no flight stack
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")

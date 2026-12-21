@@ -1,0 +1,171 @@
+"""One TEST unit's production scorer call, captured exactly as the long scorer captures it
+(scoring/long_score.py score_wnn / score_rival), then re-issued with measurement-only extras:
+`flight_stack_out` (→ FlightStackBatch, nothing flown) or `track_trace_out` (→ the scorer's own per-step rows).
+
+Rows (the controller names of docs/ctrl172_prereg.md):
+  WNN / MLP / SF-PPO   score_controllers_cpu, via the production evaluator (MLP heads ride ev.score_mlp)
+  pid / lqi / mpcofA / mpcofC   score_classical_baseline via classical_baseline.teacher_metrics
+  mpcofB   = mpcofA + the probe's Mahony bias compensation (row B, eq-info)
+  mpcofB88 = row B + the CTRL-88 TUNED knobs (q_att, q_rate, l) and model lag T_d (THE comparator, with alt-I pi)
+"""
+import dataclasses as dc
+
+from wnn.control_bench.registry import controller_ids as ids
+from wnn.control_bench.registry import mlp_ids as M
+from wnn.control_bench.scoring.capture import Capture
+from wnn.control_bench.scoring.gates import die
+from wnn.control_bench.scoring.long_score import long_ec
+from wnn.control_bench.scoring.published import load_published, load_run, unit_evaluator
+from wnn.control_bench.scoring.rival_variant import RivalVariant
+
+# CTRL-88 TUNED (ctrl101_track_probe.rs CTRL88_TUNED): (T_d model lag s, q_att, q_rate, observer gain l).
+CTRL88_TUNED = (0.25, 100.0, 0.125, 0.02)
+# The probe rows Python can now build (ABI 109 probe_* kwargs on score_classical_baseline), on the mpcofA call.
+PROBE_ROWS = ("mpcofB", "mpcofB88")
+
+
+@dc.dataclass(frozen=True)
+class UnitCall:
+	"""A captured scorer call: the real Rust function and its (args, kwargs)."""
+	real: object
+	args: tuple
+	kwargs: dict
+
+	def reissue(self, extra: dict):
+		return self.real(*self.args, **{**self.kwargs, **extra})
+
+	def stacks(self) -> list:
+		"""The call's FlightStackBatch objects (one per controller; one for a rival). Nothing is flown."""
+		out = []
+		self.reissue({"flight_stack_out": out})
+		if not out:
+			die("flight_stack_out came back empty")
+		return out
+
+	def trace(self, episodes) -> list:
+		"""The scorer's own per-step trace rows (track_trace.rs TRACE_ROW floats per row) of `episodes`."""
+		out = []
+		self.reissue({"track_trace_out": out, "track_trace_eps": list(episodes)})
+		return out
+
+
+@dc.dataclass(frozen=True)
+class Task:
+	"""What a call flies: hold for `seconds`, or the TEST figure-8 at period `T` (scoring/track.py, `laps` laps)."""
+	kind: str = "hold"
+	seconds: float = 10.0
+	T: float = 5.5
+	laps: float = 4.0
+
+	def ec(self, ec0, cell, att="led"):
+		"""(scored EpisodeConfig, steps) through the scorers' own builders (long_ec / track.track_ec)."""
+		if self.kind == "hold":
+			return long_ec(ec0, cell, self.seconds)
+		from wnn.control_bench.scoring import track as TR
+		return TR.track_ec(ec0, cell, self.T, self.laps, att)
+
+	def rival_stable_deg(self):
+		"""The rival scorer's per-episode stable bar (track.py _rival_stable_deg on the figure-8; None = the default)."""
+		if self.kind == "hold":
+			return None
+		from wnn.control_bench.scoring import track as TR
+		return TR._rival_stable_deg(self.T)
+
+
+@dc.dataclass(frozen=True)
+class HeadRoute:
+	"""How a policy head (a non-WNN head flown in the WnnController's policy slot) reaches the production scorer: is_head(id),
+	load(id) -> payload, base_id(id) -> the paired WNN run, edit_ec(ec, payload), score(evaluator, payload). The flight
+	stack needs nothing per head: it clones the WnnController the scorer call carries, head included."""
+	is_head: object
+	load: object
+	base_id: object
+	edit_ec: object
+	score: object
+
+
+def _mlp_route() -> HeadRoute:
+	from wnn.control.mlp_payload import MlpPayload, with_preview_tail
+	return HeadRoute(M.is_mlp, lambda k: MlpPayload.load(M.payload_path(k)), M.base_id, with_preview_tail,
+	                 lambda ev, p: ev.score_mlp([p]))
+
+
+# Every policy-head kind, one route each (MLP + SF-PPO today; CTRL-168's DWC head registers its route here on rebase).
+HEAD_ROUTES = (_mlp_route,)
+
+
+def head_route(controller: str):
+	"""The route of a policy-head id, or None for a WNN genome id."""
+	for make in HEAD_ROUTES:
+		r = make()
+		if r.is_head(controller):
+			return r
+	return None
+
+
+def wnn_call(controller: str, cell: str, task: Task, unit: int) -> UnitCall:
+	"""The WNN (or policy-head) TEST-unit call of long_score.score_wnn / track.score_pc."""
+	route, head = head_route(controller), None
+	if route is not None:
+		head, controller = route.load(controller), route.base_id(controller)
+	pc = load_published(controller)
+	spec = pc.spec
+	if task.kind == "hold":
+		ec, _ = task.ec(pc.ec0, cell)
+	else:
+		from wnn.control.tracking import tilt_clamp_override
+		from wnn.control_bench.scoring import track as TR
+		spec, _ = tilt_clamp_override(pc.spec, None)
+		ec, _ = task.ec(pc.ec0, cell, TR.run_att_ref(pc.ec0))
+	if route is not None:
+		ec = route.edit_ec(ec, head)
+	cap = Capture("score_controllers_cpu", cell, "wnn")
+	try:
+		ev = unit_evaluator(pc, spec, ec, unit, cell)
+		ev.score_genomes([pc.genome]) if route is None else route.score(ev, head)
+	finally:
+		cap.restore()
+	if len(cap.calls) != 1:
+		die(f"{controller} u{unit}: {len(cap.calls)} scorer calls, expected 1")
+	return UnitCall(cap.real, *cap.calls[0])
+
+
+def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: str = "off") -> UnitCall:
+	"""A rival's TEST-unit call (long_score.score_rival / track.score_rival: the reference run's config, the rival's
+	teacher, hold and feed); mpcofB / mpcofB88 = the mpcofA call + the ABI-109 probe options."""
+	from wnn.control import classical_baseline as CB
+	from wnn.control_bench.scoring.published import pool_episodes
+	_, _, a, ec0 = load_run("l2bnm_s1")
+	ec, steps = task.ec(ec0, cell)
+	ec = RivalVariant(ai=alt_integral).edit(ec)
+	_, tid, hold, est, label = ids.rival("mpcofA" if rival in PROBE_ROWS else rival)
+	hold = int(a.action_repeat) if hold is None else hold
+	sd = task.rival_stable_deg()
+	cap = Capture("score_classical_baseline", cell, "rival")
+	try:
+		draw = CB.HoldoutDraw(seed=unit, episodes=pool_episodes(a, cell), steps=steps, eval_folds=a.num_eval_folds,
+		                      **({} if sd is None else {"stable_deg": sd}))
+		CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label)
+	finally:
+		cap.restore()
+	if len(cap.calls) != 1:
+		die(f"{rival} u{unit}: {len(cap.calls)} scorer calls, expected 1")
+	aa, kk = cap.calls[0]
+	return UnitCall(cap.real, aa, {**kk, **probe_kwargs(rival)})
+
+
+def probe_kwargs(rival: str) -> dict:
+	"""score_classical_baseline's ABI-109 probe options for the probe rows ({} for every other rival)."""
+	if rival == "mpcofB":
+		return {"probe_bias_comp": True}
+	if rival == "mpcofB88":
+		td, qa, qr, l = CTRL88_TUNED
+		return {"probe_bias_comp": True, "probe_mpc_weights": (qa, qr, 1.0), "probe_observer_gain": l, "model_motor_lag_s": td}
+	return {}
+
+
+def unit_call(controller: str, cell: str, task: Task, unit: int, alt_integral: str = "off") -> UnitCall:
+	"""Any controller id: a registry WNN id, an MLP id, a classical rival or a probe row."""
+	if controller in ids.RIVAL_IDS or controller in PROBE_ROWS:
+		return rival_unit_call(controller, cell, task, unit, alt_integral)
+	return wnn_call(controller, cell, task, unit)

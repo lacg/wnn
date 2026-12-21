@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 108): the '+'-to-X remix in front of an X-configured plant (Crazyflow cf21B_500,
+//! CTRL-172 (ABI 109): the '+'-to-X remix in front of an X-configured plant (Crazyflow cf21B_500,
 //! the Crazyflie firmware mixer). Our stack ends in a '+' mixer (controller.rs body_torque: motor 0
 //! front, 1 right, 2 rear, 3 left; roll L(T3 − T1), pitch L(T2 − T0), yaw k_d(T0 − T1 + T2 − T3)).
 //! An X plant needs the same wrench from four motors at (±a, ±a). The remix reads the wrench the '+'

@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 108): one world of a FlightStackBatch — a SHADOW sim (the scorer's plant as armed
+//! CTRL-172 (ABI 109): one world of a FlightStackBatch — a SHADOW sim (the scorer's plant as armed
 //! for the episode, whose dynamics never run: it holds the external plant's imported truth and
 //! advances only its sensor state), the controller flying it, and the measurement.
 //!
@@ -49,6 +49,9 @@ pub(crate) struct StackWorld
 	/// The command decided last step (the trace's pwm column; pre-latency, as the scorers record it).
 	cmd: [f32; 4],
 	pre: TracePre,
+	/// The BODY disturbance torque of the plant step this act() commands: the shadow's τ-bias +
+	/// gust captured BEFORE its noise tail draws the next innovation (the plant draws it after use).
+	dist_next: [f32; 3],
 	rec: FlightRecorder,
 }
 
@@ -73,6 +76,7 @@ impl StackWorld
 			phase: WorldPhase::Idle,
 			cmd: [f32::NAN; 4],
 			pre: TracePre { alt_err_obs: f32::NAN, z_meas: f32::NAN },
+			dist_next: [0.0; 3],
 			rec: FlightRecorder::new(ctrl, shared.steps, shared.stable_deg, rival),
 		})
 	}
@@ -126,6 +130,12 @@ impl StackWorld
 	}
 
 	/// This episode's drawn plant (flight_stack_shared EPISODE_PLANT layout).
+	/// The BODY disturbance torque of the step the plant flies next (the shadow's gust + bias).
+	pub(crate) fn disturbance_torque_body(&self) -> [f32; 3]
+	{
+		self.dist_next
+	}
+
 	pub(crate) fn episode_plant(&self) -> [f64; crate::flight_stack_shared::EPISODE_PLANT_LEN]
 	{
 		self.sim.episode_plant_row()
@@ -181,6 +191,7 @@ impl StackWorld
 		}
 		let cmd = self.decide(shared)?;
 		self.cmd = cmd;
+		self.dist_next = self.sim.disturbance_torque_body();
 		self.sim.advance_sensing();
 		self.t += 1;
 		Ok(self.sim.delay_only(cmd))

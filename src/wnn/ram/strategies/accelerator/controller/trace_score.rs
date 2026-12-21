@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 108): THE trace scorer — one episode's scorer values from its per-step trace rows
+//! CTRL-172 (ABI 109): THE trace scorer — one episode's scorer values from its per-step trace rows
 //! (track_trace.rs TRACE_ROW layout). Promoted from ctrl103_hold_trace_tests (CTRL-103), where it
 //! was proven to recompute the WNN scorer's err / steady / pos / hold-window pos / stable verdict
 //! bit for bit (same operands, same summation order). The flight stack (FlightStackBatch) scores a

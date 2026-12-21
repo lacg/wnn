@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 108): THE bit-exact home gate of FlightStackBatch. Driving OUR plant
+//! CTRL-172 (ABI 109): THE bit-exact home gate of FlightStackBatch. Driving OUR plant
 //! (HomePlantBatch) through the flight stack — the truth exported, imported into the stack's shadow,
 //! the command decided, the latency ring in the stack, the plant stepped outside — must reproduce the
 //! scorers' rollouts BIT FOR BIT: every per-step trace row (TRUE position, velocity, attitude, the
@@ -69,6 +69,15 @@ fn fly_home(shared: StackShared, eps: &[usize]) -> (Vec<f64>, Vec<f64>)
 		if fs.done_core().iter().all(|d| *d)
 		{
 			break;
+		}
+		// The exported disturbance is the one the plant adds next (the foreign plant's dist_t).
+		let (dw, dp) = (fs.disturbance_core(), plant.disturbance_core());
+		for (w, u4) in u.chunks(4).enumerate()
+		{
+			if u4[0].is_finite()
+			{
+				assert_eq!(dw[3 * w..3 * w + 3].iter().map(|v| v.to_bits()).collect::<Vec<_>>(), dp[3 * w..3 * w + 3].iter().map(|v| v.to_bits()).collect::<Vec<_>>(), "world {w}: exported disturbance torque");
+			}
 		}
 		plant.step_core(&u).expect("plant step");
 	}

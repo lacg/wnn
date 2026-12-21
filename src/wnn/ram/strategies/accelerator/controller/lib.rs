@@ -98,7 +98,7 @@ mod track_g5; // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking 
 mod track_att_ref; // CTRL-117 (ABI 85): --track-att-ref led|now — the G5 tracking reference's feed-forward row (a(t+lead) | a(t))
 mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference tables (TEST / VAL / randomised folds)
 mod track_trace; // CTRL-101 (ABI 79): opt-in per-physical-step diagnostic trace of selected tracking episodes (CPU scorer)
-mod episode_arm; // CTRL-172 (ABI 108): ONE episode arming of a scorer plant (WNN + rival scorers, the flight stack)
+mod episode_arm; // CTRL-172 (ABI 109): ONE episode arming of a scorer plant (WNN + rival scorers, the flight stack)
 mod wnn_pilot; // CTRL-172: the WNN's episode start + per-step decision (CPU scorer + flight stack)
 mod rival_pilot; // CTRL-172: a classical rival's episode start + per-step decision (rival scorer + flight stack)
 mod trace_score; // CTRL-172: THE trace scorer (per-episode values from trace rows; promoted from ctrl103 tests)
@@ -2235,9 +2235,9 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 		m
 	)?)?;
 	m.add_function(wrap_pyfunction!(cpu_score::score_controllers_cpu, m)?)?;
-	m.add_class::<flight_stack_batch::FlightStackBatch>()?; // ABI 108 (CTRL-172)
-	m.add_class::<home_plant_batch::HomePlantBatch>()?; // ABI 108 (CTRL-172)
-	m.add_class::<x_remix::PlusToXRemix>()?; // ABI 108 (CTRL-172)
+	m.add_class::<flight_stack_batch::FlightStackBatch>()?; // ABI 109 (CTRL-172)
+	m.add_class::<home_plant_batch::HomePlantBatch>()?; // ABI 109 (CTRL-172)
+	m.add_class::<x_remix::PlusToXRemix>()?; // ABI 109 (CTRL-172)
 	// GPU controller training (split_retrain_output port) — bit-exact parity test.
 	#[cfg(target_os = "macos")]
 	m.add_function(wrap_pyfunction!(

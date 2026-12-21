@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 108): what a flight stack shares across its worlds — the configuration a scorer
+//! CTRL-172 (ABI 109): what a flight stack shares across its worlds — the configuration a scorer
 //! call parsed (score_controllers_cpu / score_classical_baseline with `flight_stack_out=`), handed
 //! over instead of flown. Every world's shadow sim and controller are built from it, so a world
 //! flies exactly the scorer's episode e: the same plant draws, sensors, reference and controller.

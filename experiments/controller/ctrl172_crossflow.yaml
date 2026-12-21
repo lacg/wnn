@@ -1,0 +1,33 @@
+# CTRL-172 cross-simulator scoring spec (docs/ctrl172_prereg.md, DRAFT; docs/ctrl172_cross_sim_check.md §5).
+# Runner: PYTHONPATH=src /Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv-crazyflow/bin/python \
+#           -m wnn.control_bench.crossflow.score experiments/controller/ctrl172_crossflow.yaml [--dry-run]
+# Runs ONLY in the isolated Crazyflow venv on a controller wheel of the ctrl172-crossflow tree (ABI 109).
+# NOT launched: two heavy runners hold the machine (20/12). Launch after the prereg is signed and a slot frees.
+story: CTRL-172
+out: /Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172
+episodes: 100          # per TEST unit (the standard table's 35 x 100)
+width: 100             # lockstep worlds per batch (must divide episodes)
+cells:
+  X1:  {cell: all, plant: crazyflow}   # all-in on THEIR parameters (D6), our sensing + latency, nominal anchor (D4)
+  H1:  {cell: all, plant: home}        # OUR plant through the same stack: bit-identical to the standard all-in scorer (home gate),
+                                       # so H1 may be read from the existing all-in caches; flying it here re-confirms the pairing
+  X0s: {cell: nom, plant: crazyflow, units: 10}   # 10 x 100 = 1000 eps (§5.4); their nominal plant, our nominal sensing + latency (D6 "their defaults" with our sensing disclosed)
+controllers:
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s1   # TWTMMG base, s1..s5 (n = 5)
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s2
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s3
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s4
+  - l2bnmp_mocap_trpl2h5otb10twtmmg_s5
+  - mpcofB88    # THE comparator: MPCOF eq-info TUNED + alt-I (pi)
+  - mpcofA      # est-fed, no bias comp
+  - pid
+  - lqi
+  - mlptrc_s1   # the paired MLP head (payload on disk); the SF MLP payloads (mlptrsfa) are not on this machine
+  - mlptrsfr_s1 # SF-PPO
+alt_integral:
+  mpcofB88: pi
+tasks:
+  hold10:   {kind: hold, seconds: 10.0}
+  fig8_T15: {kind: fig8, T: 15.0, laps: 4}
+  fig8_T5.5: {kind: fig8, T: 5.5, laps: 4}
+  fig8_T3.5: {kind: fig8, T: 3.5, laps: 4}

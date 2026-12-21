@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 108): one flight-stack world's measurement — the scorers' own pieces, fed at the
+//! CTRL-172 (ABI 109): one flight-stack world's measurement — the scorers' own pieces, fed at the
 //! same post-step instant the scorers feed them: the per-step trace row (TrackTrace::push, the
 //! score_controllers_cpu / score_classical_baseline layout), the tracking record (TrackRecord) and
 //! the track-fail / literature accumulator (TrackFailAcc). Each finished episode is reduced by THE

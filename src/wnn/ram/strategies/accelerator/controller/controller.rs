@@ -1087,6 +1087,14 @@ impl AttitudeSim
 		if self.cmd_delay_steps > 0 { self.delay_command(cmd) } else { cmd }
 	}
 
+	/// CTRL-172: the BODY disturbance torque the NEXT physical step adds before the torque scale
+	/// (D1 τ-bias + D2 OU gust, N·m; zero without disturbances) — step()'s `base + tau_bias + gust`
+	/// minus the rotor torque, so a foreign plant flies OUR drawn gust realisation.
+	pub(crate) fn disturbance_torque_body(&self) -> [f32; 3]
+	{
+		self.dist.as_ref().map_or([0.0; 3], |d| std::array::from_fn(|a| d.tau_bias[a] + self.gust[a]))
+	}
+
 	/// CTRL-172: this episode's drawn plant, for an external plant to fly the same perturbation
 	/// on its own parameters (flight_stack_shared.rs EPISODE_PLANT layout).
 	pub(crate) fn episode_plant_row(&self) -> [f64; crate::flight_stack_shared::EPISODE_PLANT_LEN]

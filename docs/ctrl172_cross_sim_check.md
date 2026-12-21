@@ -350,3 +350,112 @@ Risks:
 | D5 | actuator map | **raw `rpm = pwm·rpm_max`** (their thrust curve untouched) |
 | D6 | perturbations | report both: their defaults (X0) and all-in on their parameters (X1), with our sensing disclosed |
 | D7 | bridge | **Rust `FlightStackBatch`** with a bit-exact identity gate on our own plant; the C-twin bridge later |
+
+---
+
+## 8. Implementation status (20/12/2026, branch `ctrl172-crossflow`, controller ABI 109)
+
+Luiz approved D1-D7 on 20/12. ABI 108 belongs to CTRL-168 (the DWC head) and merges first, so this branch is
+numbered 109. It is built on `ctrl171-dedupe` (ABI 107) and will be rebased onto the DWC branch once that lands.
+
+### 8.1 Where the code lives, and why there is no parallel stack
+
+| piece | file | what it is |
+|---|---|---|
+| episode arming | `controller/episode_arm.rs` | moved verbatim out of BOTH scorers (`cpu_score::rollout_one_sf`, `dagger_train::score_classical_baseline_core`): reset, the stage-1 plant, the sensor, the reference, the disturbance |
+| WNN decision | `controller/wnn_pilot.rs` | the scorer's per-step read-IMU → observations → `WnnController::step`, moved verbatim; the MLP / SF-PPO (and later DWC) heads ride the same `WnnController` slot |
+| rival decision | `controller/rival_pilot.rs` | the rival scorer's loop body (PID, LQI, MPCOF A/C, and B/B88 through `RivalProbe`) moved verbatim |
+| sensor head and noise tail | `AttitudeSim::sensing_head` / `noise_tail` | `step()` split into its parts, so the stack's shadow sim advances the sensor state on imported truth |
+| trace scorer | `controller/trace_score.rs` | the CTRL-103 trace reducer, promoted out of the tests: per-episode err / steady / pos / hold-pos / stable from the scorer's own trace rows |
+| the stack | `flight_stack_shared.rs`, `flight_world.rs`, `flight_recorder.rs`, `flight_stack_batch.rs` | `FlightStackBatch`: one world = a shadow `AttitudeSim` armed like the scorer's plant + the pilot + the scorer's own `TrackTrace` / `TrackRecord` / `TrackFailAcc`; the latency ring lives in the stack, while the plant owns clamp, lag and thrust; rayon over worlds |
+| our plant as a stepping plant | `home_plant_batch.rs` | `HomePlantBatch`, the home-gate plant |
+| X remix | `x_remix.rs` | `PlusToXRemix`, the '+' command's wrench re-solved on the X frame under our thrust model (unsaturated: identical thrust and torques) |
+| scorer hand-off | `score_controllers_cpu(flight_stack_out=)`, `score_classical_baseline(flight_stack_out=, probe_bias_comp=, probe_mpc_weights=, probe_observer_gain=)` | a stack exists ONLY as a production scorer call re-issued with `flight_stack_out`, so it flies the call's parsed configuration verbatim; rows B / B88 are now reachable from Python |
+| Python bridge | `src/wnn/control_bench/crossflow/` | `stack_call` (the long scorer's TEST-unit capture, re-issued), `home_loop`, `crazyflow_plant` (frames, X remix, D4-D6), `smoke`, `score` |
+
+Everything lives in `ram_controller`: it reuses that crate's controller and rollout code, and only the controller
+wheel changes, so no worker swap is needed. All defaults are ABI 107 bit-identical: the full `ram_controller` suite
+passes, 831 tests with 0 failures, every identity pin and CPU/GPU parity sweep included. The stack runs on the CPU
+path. That path is pinned to Metal by the existing `cpu_fallback_matches_gpu` sweeps, so no separate Metal stack
+was built.
+
+### 8.2 Home gate (bit-exact): PASS
+
+- **cargo** `ctrl172_flight_stack_tests` (fixtures, every all-in perturbation on: per-episode lag and inertia,
+  8-12 ms latency, mocap, gust, gyro noise + bias walk, accel noise, obs delay, dropout, torque-scale jitter).
+  Every per-step trace row (37 floats: TRUE position / velocity / attitude, the commanded pwm, the held setpoint,
+  the measured altitude input, the attitude error, the window and verdict columns) matches bit for bit:
+  - the WNN, hold and figure-8: 2000 rows each;
+  - PID, LQI and MPCOF rows A, B, B88 and C, hold and figure-8: 2400 rows each.
+
+  On the same runs:
+  - the trace scorer reproduces the WNN row's err / stable / steady / pos / hold-pos, and each rival episode's
+    err and verdict, bit for bit;
+  - the exported disturbance torque equals the one the plant applies, bit for bit.
+
+  Negative control: removing the stack's latency ring breaks the gate at row 2.
+- **Python** `tests/test_ctrl172_flight_stack.py` (production path: TEST unit 1, the floored all-in cell, the
+  run's own argv, the PyO3 surface, the Python loop): **18 of 18 bit-exact**. That is TWTMMG s1, the MLP head
+  (`mlptrc_s1`), SF-PPO (`mlptrsfr_s1`), PID, LQI and MPCOF A / B / B88 (alt-I pi) / C, each on hold 3 s and
+  figure-8 T = 5.5.
+- **Frames vs Crazyflow itself** `tests/test_ctrl172_crazyflow_signs.py`: 4 of 4. Hover does not rotate the
+  body, and a pure roll, pitch or yaw command keeps its sign and magnitude through their own dynamics function
+  with no cross-axis leak.
+
+### 8.3 Smoke (plumbing only, not a result)
+
+TEST unit 1 of the all-in cell, 4 episodes, hold 3 s and figure-8 T = 5.5 (one lap), on our plant and on
+Crazyflow through the same stacks. Every controller flew end to end and nothing diverged on Crazyflow.
+
+| controller | hold err home → Crazyflow | fig-8 err home → Crazyflow |
+|---|---|---|
+| TWTMMG s1 | 0.88° → 0.83° | 3.46° → 3.46° |
+| MPCOF B88 + alt-I | 1.00° → 2.40° | 3.53° → 4.73° |
+| MPCOF A | 1.33° → 2.87° | 16.10° → 18.23° |
+| PID | 1.94° → 1.96° | 18.62° → 20.26° |
+| LQI | 10.42° → 7.70° | 27.08° → 24.51° |
+| MLP (mlptrc) | 12.63° → 21.93° | 15.40° → 21.72° |
+| SF-PPO | 9.98° → 15.44° | 9.99° → 17.34° |
+
+Four episodes on one unit. Nothing may be read from these numbers. Raw file:
+`/Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172_smoke_all.yaml`.
+
+### 8.4 Findings while building it
+
+1. **D4 needs no extra home re-score.** Both the base run (`l2bnmp_…twtmmg`) and the rivals' reference run
+   (`l2bnm_s1`) already fly `anchor_mass = nominal` (the "nm" in the tag). H1 is therefore the standard all-in
+   read. Since the stack on our plant is bit-identical to the scorer, H1 can come from the existing caches.
+2. **EPISODE_PLANT lag encoding.** A lag-down of 0 means symmetric, and a lag-up of 0 means off. The first
+   bridge divided by the 0 and produced NaN rotor coefficients. Fixed (`crazyflow_plant.lag_ratios`).
+3. **Payload cells are refused.** The stack does not export the mid-episode mass schedule. The primary cells
+   (`nom`, `all`) have no payload.
+4. **No truth-sensor cell exists.** X0 ("their defaults": truth sensors, no latency) has no stress cell yet, so
+   the spec flies X0s (nominal plant + our nominal sensing) instead.
+5. **T/W floor on their plant.** `all` floors T/W ≥ 1.44 on OUR thrust. Their nominal T/W is 1.88 against our
+   2.08, so after relative mass scaling some accepted episodes fall below 1.44 on their plant. The spec keeps the
+   identical episodes (paired with H1) and does not resample. This is a decision for Luiz (§8.6).
+6. **MLP payloads on this machine.** The SF DAgger MLP payloads (`mlptrsfa_*`) are not on disk. The spec flies
+   `mlptrc_s1` (the paired head) and SF-PPO `mlptrsfr_s1`.
+7. **Our wear factors follow '+' motor order.** On the X frame, motor j gets wear factor j (a per-motor random
+   spread; the indices name different physical positions).
+
+### 8.5 Remaining work (agent-days)
+
+| item | days |
+|---|---|
+| row-B88 gate: the Python-built B88 rows == the cargo probe's B88 rows on one fixture unit | 0.25 |
+| table builder from the run records (the existing summarisers) + the P1-P3 readout | 0.75 |
+| H2: the sourced `cf21B_crazyflow` preset + its home read | 0.75 |
+| arm B (their Mellinger body-rate loop) + their Mellinger as the outside anchor | 0.75 |
+| X0 truth-sensor stress cell (if Luiz wants X0 beside X0s) | 0.25 |
+| runs + babysitting (X1 + X0s about 60 serial hours; about 8 h wall at 8 processes, once a slot frees) | 0.5 |
+| rebase onto the DWC branch (ABI 108) + register the DWC head route (`stack_call.HEAD_ROUTES`) | 0.25 |
+| write-up | 0.5 |
+| **total** | **about 4.0** |
+
+### 8.6 Decisions for Luiz
+
+- **T/W floor on their plant** (finding 5): keep the paired episodes (recommended, disclosed), or resample on
+  their plant (breaks the pairing with H1).
+- **X0**: fly a truth-sensor cell beside X0s (+0.25 day), or report X0s only.
+- **MLP rows**: fly `mlptrc_s1` (on disk) or first restore the `mlptrsfa` payloads.

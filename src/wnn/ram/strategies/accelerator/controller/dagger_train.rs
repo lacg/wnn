@@ -4454,12 +4454,12 @@ pub fn eval_ensemble_closed_loop(
 	// (its own loop / tracking law); pos_omega_n keeps the G5 attitude-error REFERENCE. 0.0
 	// (default) ⇒ the rival flies pos_omega_n, the ABI-96 row bit-identical.
 	teacher_pos_omega = 0.0,
-	// CTRL-172 (ABI 108): the RivalProbe options of rows B / B88 (rival_probe.rs), until now reachable
+	// CTRL-172 (ABI 109): the RivalProbe options of rows B / B88 (rival_probe.rs), until now reachable
 	// only from the cargo probe — probe_bias_comp: the est-fed MPCOF cascade with the Mahony bias
 	// compensated (row B, eq-info); probe_mpc_weights (q_att, q_rate, r) + probe_observer_gain l: the
 	// CTRL-88 TUNED knobs (row B88, with model_motor_lag_s = T_d). Off (default) ⇒ the ABI-107 row.
 	probe_bias_comp = false, probe_mpc_weights = None, probe_observer_gain = None,
-	// CTRL-172 (ABI 108), translation only: a Python list => nothing is flown; one FlightStackBatch is
+	// CTRL-172 (ABI 109), translation only: a Python list => nothing is flown; one FlightStackBatch is
 	// appended — this call's parsed configuration for an external simulator (flight_stack_batch.rs).
 	// The row comes back NaN.
 	flight_stack_out = None,
@@ -4960,7 +4960,7 @@ pub(crate) fn score_classical_baseline_core(
 	// CTRL-119 (ABI 85): OPT-IN per-physical-step trace of the selected episodes, the WNN
 	// scorer's row layout (track_trace.rs). Measurement only; None builds nothing.
 	mut track_trace: Option<&mut crate::track_trace::TrackTrace>,
-	// CTRL-172 (ABI 108): Some(slot) ⇒ the parsed configuration goes into the slot for the flight
+	// CTRL-172 (ABI 109): Some(slot) ⇒ the parsed configuration goes into the slot for the flight
 	// stack (FlightStackBatch) and nothing is flown (a NaN row). None ⇒ the scorer.
 	stack_out: Option<&mut Option<crate::flight_stack_shared::RivalStackParts>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
@@ -5854,7 +5854,7 @@ mod rival_plant_tests
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
-			false, None, None, None, // CTRL-172 (ABI 108): no probe options, no flight stack
+			false, None, None, None, // CTRL-172 (ABI 109): no probe options, no flight stack
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6704,7 +6704,7 @@ mod motor_lag_axis_f_tests
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
-			false, None, None, None, // CTRL-172 (ABI 108): no probe options, no flight stack
+			false, None, None, None, // CTRL-172 (ABI 109): no probe options, no flight stack
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

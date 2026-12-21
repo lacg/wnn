@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 108): FlightStackBatch — our full flight stack as a batched step API, so an
+//! CTRL-172 (ABI 109): FlightStackBatch — our full flight stack as a batched step API, so an
 //! EXTERNAL simulator can fly the WNN controller (and the MLP / SF-PPO heads it carries) and every
 //! classical rival (PID, LQI, MPCOF rows A / B / B88 / C, est-fed or oracle-fed) at the physics rate.
 //!
@@ -106,6 +106,11 @@ impl FlightStackBatch
 	}
 
 	/// The finished episodes' kept trace rows, world order (drained).
+	pub(crate) fn disturbance_core(&self) -> Vec<f32>
+	{
+		self.worlds.iter().flat_map(|w| w.disturbance_torque_body()).collect()
+	}
+
 	pub(crate) fn take_rows(&mut self) -> Vec<f64>
 	{
 		self.worlds.iter_mut().flat_map(|w| w.recorder().take_rows()).collect()
@@ -214,6 +219,14 @@ impl FlightStackBatch
 	{
 		let v: Vec<f64> = self.worlds.iter().flat_map(|w| w.episode_plant()).collect();
 		v.to_pyarray(py)
+	}
+
+	/// Per world, the BODY disturbance torque (N·m, 3 floats) the plant must add in the step that
+	/// follows the last act(): our D1 τ-bias + D2 OU gust, from the shadow's seeded draws (so a
+	/// foreign plant flies the scorer's gust realisation; the D7 torque scale is in episode_plant).
+	fn disturbance_torque_body<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f32>>
+	{
+		self.disturbance_core().to_pyarray(py)
 	}
 
 	/// OUR plant as a stepping plant on the current episodes (the home gate's plant).

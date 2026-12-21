@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 108): OUR plant exposed as a stepping plant for a FlightStackBatch — the home
+//! CTRL-172 (ABI 109): OUR plant exposed as a stepping plant for a FlightStackBatch — the home
 //! side of the bit-exact identity gate. Each world is the scorer's plant armed for its episode
 //! (episode_arm::arm_sim_episode) with ONE difference: the control latency is disarmed here, because
 //! the flight stack holds it in front of every plant (AttitudeSim::delay_only), as it must in front
@@ -48,6 +48,12 @@ impl HomePlantBatch
 
 	/// Step every world whose command is finite (a NaN row = the stack ended that episode): the
 	/// scorers' payload step at the start of step t, then the plant step.
+	/// Per world, the BODY disturbance torque the plant adds in its next step (3 floats per world).
+	pub(crate) fn disturbance_core(&self) -> Vec<f32>
+	{
+		self.plants.iter().flat_map(|p| p.disturbance_torque_body()).collect()
+	}
+
 	pub(crate) fn step_core(&mut self, pwm: &[f32]) -> Result<(), String>
 	{
 		if pwm.len() != 4 * self.plants.len()

@@ -363,7 +363,10 @@ import os
 # refuses). No DWC head installed = ABI 107 bit-identical (Python: wnn/control_bench/rivals/dwc/dwc_payload.py).
 # ABI 109 (21/12/2026, CTRL-168): the DWC head's Metal twin (FC_DWC) — a DWC population scores on the GPU; no Python
 # surface change; every non-DWC pipeline is the ABI-108 specialization.
-EXPECTED_ABI = 109
+# ABI 110 (21/12/2026, CTRL-172): FlightStackBatch / HomePlantBatch / PlusToXRemix (the cross-simulator step API);
+#   score_controllers_cpu / score_classical_baseline flight_stack_out=, the rival probe_* kwargs (rows B / B88).
+#   Every default is ABI 109 bit-identical.
+EXPECTED_ABI = 110
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

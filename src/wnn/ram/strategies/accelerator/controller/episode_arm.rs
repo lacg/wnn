@@ -1,4 +1,4 @@
-//! CTRL-172 (ABI 108): ONE episode arming of a scorer's plant, shared by the WNN CPU scorer
+//! CTRL-172 (ABI 109): ONE episode arming of a scorer's plant, shared by the WNN CPU scorer
 //! (cpu_score::rollout_one_sf), the classical-rival scorer (dagger_train::
 //! score_classical_baseline_core) and the flight stack (FlightStackBatch, its shadow and its home
 //! plant). Before CTRL-172 each scorer armed its sim inline, with the same calls in a slightly
