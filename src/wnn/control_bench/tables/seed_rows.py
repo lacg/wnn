@@ -7,7 +7,7 @@ from wnn.control_bench.tables.classical import classical
 from wnn.control_bench.tables.constants import (ALTI, COLUMNS, EXP_COLUMNS, MLP_ARMS, RAW_I, REF_ROW, RIVAL_ROWS, SEED_KEYS,
 	SIZE_COLS, SUMMARY_KEYS, TIEBREAK, TUNED_LABEL, TUNED_REF_ROW, UNIT, UNITS_EPS)
 from wnn.control_bench.tables.formatting import (att_fail_pct, fmt_cell, fmt_tb, mean_or_dash, mean_tb, opt, pooled_succ,
-	raw_of, stable_pct, track_fail_pct)
+	raw_of, stable_pct, succ_pct, track_fail_pct)
 from wnn.control_bench.tables.mlp_size import kb_of_cells
 from wnn.control_bench.tables.run_index import lookup
 
@@ -174,16 +174,17 @@ def single_vals(d) -> list:
 	LITERATURE block, then the blank size / cost block (cells, KB, params, min)."""
 	return ["%.2f" % stable_pct(d["fails"], d["episodes"], 2), "%.2f" % att_fail_pct(d["fails"], d["episodes"]),
 		"%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
-		"%d/%d" % (d["fails"], d["episodes"]), track_fail_pct(d.get("track_fail"), d["episodes"]),
+		"%d/%d" % (d["fails"], d["episodes"]), succ_pct(d.get("track_fail"), d["episodes"]),
+		track_fail_pct(d.get("track_fail"), d["episodes"]),
 		opt(d.get("pos_succ"), "%.3f"), opt(d.get("tilt_succ"), "%.3f")] + [""] * SIZE_COLS
 
 
 def single_row(label, d, ncols):
 	"""One controller scored once on the experiment (reference / rival) in the --wide EXP_COLUMNS layout: plain values
-	(att-fail .. tilt; the summary's stable % is not a wide column), fails with its denominator."""
+	(att-fail .. tilt; the summary's stable % and succ % are not wide columns), fails with its denominator."""
 	if d is None:
 		return [label, "pending"] + ["–"] * (ncols - 2)
-	vals = single_vals(d)[1:-SIZE_COLS]
+	vals = [v for k, v in zip(SUMMARY_KEYS, single_vals(d)) if k not in ("stable", "succ")][:-SIZE_COLS]
 	return [label] + vals + [""] * (ncols - 1 - len(vals))
 
 
@@ -224,9 +225,10 @@ def summary_cells(cells):
 	tb = lambda j: [c["tb"][j] for c in done if c.get("tb") and c["tb"][j] is not None]  # noqa: E731
 	tf = raw(5)
 	eps = UNITS_EPS * len(done)
+	lost = None if None in tf else sum(tf)
 	return [n, "%.2f" % stable_pct(fails, eps, 2), "%.2f" % att_fail_pct(fails, eps), mean_or_dash(raw(0), "%.3f"),
 		mean_or_dash(raw(1), "%.3f"), mean_or_dash(raw(2), "%.3f"), "%d/%d" % (fails, eps),
-		track_fail_pct(None if None in tf else sum(tf), eps), opt(pooled_succ([c["raw"] for c in done], 8), "%.3f"),
+		succ_pct(lost, eps), track_fail_pct(lost, eps), opt(pooled_succ([c["raw"] for c in done], 8), "%.3f"),
 		opt(pooled_succ([c["raw"] for c in done], 7), "%.3f"),
 		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash([kb_of_cells(x) for x in tb(0)], "%.0f"), "–",
 		mean_or_dash(tb(1), "%.0f")]

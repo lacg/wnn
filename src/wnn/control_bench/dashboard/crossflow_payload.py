@@ -53,16 +53,17 @@ def short_label(controller: str) -> str:
 	return R.label(R.arm_seed(controller)[0]).split(" (")[0]
 
 
-def row(name: str, tag: str, arm: str, seed: int, status: str, message: str, pilot: CrossflowPilot) -> dict:
+def row(kind: str, name: str, tag: str, arm: str, seed: int, status: str, message: str, pilot: CrossflowPilot) -> dict:
+	"""kind = 'step' | 'gate' (a pre-check, not a flight) | 'matrix': the dashboard words the state from it."""
 	return {"name": name, "experiment_type": "controller_run", "status": status, "started_at": None, "ended_at": None,
 		"status_message": message, "best_accuracy": None, "extra_metrics": None, "iterations": [], "reports": [],
-		"params": {"tag": tag, "arm": arm, "seed": seed, "log_tag": TAG, "abi": pilot.abi, "attempt": 1, "kind": "run", "void": False}}
+		"params": {"tag": tag, "arm": arm, "seed": seed, "log_tag": TAG, "abi": pilot.abi, "attempt": 1, "kind": kind, "void": False}}
 
 
 def cell_row(step: str, controller: str, task: str, status: str, message: str, pilot: CrossflowPilot) -> dict:
 	"""One controller x task row; its tag '<controller> <task>' is what the pilot's log lines name."""
 	arm, seed = "%s %s %s" % (step, short_label(controller), task), R.arm_seed(controller)[1] or 1
-	return row("%s s%d" % (arm, seed), "%s %s" % (controller, task), arm, seed, status, message, pilot)
+	return row(step, "%s s%d" % (arm, seed), "%s %s" % (controller, task), arm, seed, status, message, pilot)
 
 
 def step_message(step: str, pilot: CrossflowPilot) -> str:
@@ -78,7 +79,7 @@ def step_message(step: str, pilot: CrossflowPilot) -> str:
 
 def step_rows(pilot: CrossflowPilot) -> list:
 	states = pilot.step_states()
-	rows = [row("step %d: %s" % (i, s), "step %s" % s, "step %d: %s" % (i, s), 1, states[s], step_message(s, pilot), pilot)
+	rows = [row("step", "step %d: %s" % (i, s), "step %s" % s, "step %d: %s" % (i, s), 1, states[s], step_message(s, pilot), pilot)
 		for i, s in enumerate(STEPS, start=1)]
 	rows[0]["started_at"] = pilot.started
 	rows[0]["reports"] = [{"kind": "scoring", "json": report_doc(gate_table(pilot))}]
