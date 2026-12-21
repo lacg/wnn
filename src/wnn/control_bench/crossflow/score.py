@@ -202,7 +202,10 @@ def run(spec, o):
 
 def flies(spec, cell: str, k: str) -> bool:
 	"""A cell flies every spec controller unless it lists its own (`controllers:`, e.g. XM0 / XM1p = mellinger only)."""
-	own = spec["cells"][cell].get("controllers")
+	c = spec["cells"][cell]
+	if c.get("hold"):   # a HELD cell (e.g. XB1 pending a prereg amendment) flies nothing until the hold is lifted
+		return False
+	own = c.get("controllers")
 	return k in own if own else k != MELLINGER
 
 
@@ -257,6 +260,9 @@ def unseal(spec):
 					continue
 				have = done_units(paths(spec, cell, k, tn, is_foreign(c)))
 				missing += [(cell, k, tn, u) for u in units if u not in have]
+	held = [cell for cell, c in spec["cells"].items() if c.get("hold")]
+	if held:   # a held cell's records (none fly while held) stay sealed; it unseals in its own pass once it flies
+		print(f"[ctrl172 unseal] held cells excluded from the completeness check: {held}", flush=True)
 	if missing:
 		raise SystemExit(f"ctrl172 unseal refused: {len(missing)} records missing (first {missing[:3]})")
 	for p in glob.glob(os.path.join(spec["out"], "sealed", "*.yaml")):
