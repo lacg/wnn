@@ -22,6 +22,8 @@ from wnn.control_bench.scoring.rival_variant import RivalVariant
 CTRL88_TUNED = (0.25, 100.0, 0.125, 0.02)
 # The probe rows Python can now build (ABI 109 probe_* kwargs on score_classical_baseline), on the mpcofA call.
 PROBE_ROWS = ("mpcofB", "mpcofB88")
+# track_trace.rs TRACE_MAX_EPS: the most episodes one scorer call may trace.
+TRACE_MAX_EPS = 32
 
 
 @dc.dataclass(frozen=True)
@@ -43,10 +45,14 @@ class UnitCall:
 		return out
 
 	def trace(self, episodes) -> list:
-		"""The scorer's own per-step trace rows (track_trace.rs TRACE_ROW floats per row) of `episodes`."""
-		out = []
-		self.reissue({"track_trace_out": out, "track_trace_eps": list(episodes)})
-		return out
+		"""The scorer's own per-step trace rows (track_trace.rs TRACE_ROW floats per row) of `episodes`, in episode order.
+		One scorer call traces at most TRACE_MAX_EPS episodes, so longer lists are re-issued in chunks and concatenated."""
+		eps, rows = list(episodes), []
+		for i in range(0, len(eps), TRACE_MAX_EPS):
+			out = []
+			self.reissue({"track_trace_out": out, "track_trace_eps": eps[i:i + TRACE_MAX_EPS]})
+			rows += list(out)
+		return rows
 
 
 @dc.dataclass(frozen=True)
@@ -109,7 +115,31 @@ def clean_ec(ec):
 	return dc.replace(ec, disturbance=None, pos_sensor=None, control_latency_ms=None)
 
 
-def wnn_call(controller: str, cell: str, task: Task, unit: int, clean: bool = False) -> UnitCall:
+# The W2 fields that model SENSING (DisturbanceConfig D4-D6); every other field is physics (D1-D3, D7).
+SENSING_FIELDS = {"gyro_sigma": 0.0, "gyro_bias_walk": 0.0, "accel_sigma": 0.0, "dropout_prob": 0.0, "dropout_len_steps": 0,
+                  "obs_delay_steps": 0}
+
+
+def perfect_ec(ec):
+	"""H1p / X1p (report-only, prereg FROZEN v3 §3.1): the cell's PHYSICS kept (every plant draw: mass, inertia, torque scale,
+	wear, rotor lag, gust, tau-bias, the T/W floor) and its SENSING dropped — no gyro / accel noise, no bias walk, no
+	dropout, no observation delay, TRUTH position, zero control latency."""
+	d = ec.disturbance if ec.disturbance is None else dc.replace(ec.disturbance, **SENSING_FIELDS)
+	return dc.replace(ec, disturbance=d, pos_sensor=None, control_latency_ms=None)
+
+
+# A cell's sensing: ours (the cell as scored), perfect (physics only), clean (X0 / H0: nothing).
+SENSING = {"ours": None, "perfect": perfect_ec, "clean": clean_ec}
+
+
+def sensed_ec(ec, sensing: str):
+	if sensing not in SENSING:
+		die(f"unknown sensing {sensing!r} (one of {sorted(SENSING)})")
+	edit = SENSING[sensing]
+	return ec if edit is None else edit(ec)
+
+
+def wnn_call(controller: str, cell: str, task: Task, unit: int, sensing: str = "ours") -> UnitCall:
 	"""The WNN (or policy-head) TEST-unit call of long_score.score_wnn / track.score_pc."""
 	route, head = head_route(controller), None
 	if route is not None:
@@ -123,8 +153,7 @@ def wnn_call(controller: str, cell: str, task: Task, unit: int, clean: bool = Fa
 		from wnn.control_bench.scoring import track as TR
 		spec, _ = tilt_clamp_override(pc.spec, None)
 		ec, _ = task.ec(pc.ec0, cell, TR.run_att_ref(pc.ec0))
-	if clean:
-		ec = clean_ec(ec)
+	ec = sensed_ec(ec, sensing)
 	if route is not None:
 		ec = route.edit_ec(ec, head)
 	cap = Capture("score_controllers_cpu", cell, "wnn")
@@ -138,7 +167,7 @@ def wnn_call(controller: str, cell: str, task: Task, unit: int, clean: bool = Fa
 	return UnitCall(cap.real, *cap.calls[0])
 
 
-def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: str = "off", clean: bool = False) -> UnitCall:
+def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: str = "off", sensing: str = "ours") -> UnitCall:
 	"""A rival's TEST-unit call (long_score.score_rival / track.score_rival: the reference run's config, the rival's
 	teacher, hold and feed); mpcofB / mpcofB88 = the mpcofA call + the ABI-109 probe options."""
 	from wnn.control import classical_baseline as CB
@@ -146,8 +175,7 @@ def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: 
 	_, _, a, ec0 = load_run("l2bnm_s1")
 	ec, steps = task.ec(ec0, cell)
 	ec = RivalVariant(ai=alt_integral).edit(ec)
-	if clean:
-		ec = clean_ec(ec)
+	ec = sensed_ec(ec, sensing)
 	_, tid, hold, est, label = ids.rival("mpcofA" if rival in PROBE_ROWS else rival)
 	hold = int(a.action_repeat) if hold is None else hold
 	sd = task.rival_stable_deg()
@@ -174,11 +202,12 @@ def probe_kwargs(rival: str) -> dict:
 	return {}
 
 
-def unit_call(controller: str, cell: str, task: Task, unit: int, alt_integral: str = "off", clean: bool = False) -> UnitCall:
-	"""Any controller id: a registry WNN id, an MLP id, a classical rival or a probe row. clean = the X0 / H0 variant."""
+def unit_call(controller: str, cell: str, task: Task, unit: int, alt_integral: str = "off", sensing: str = "ours") -> UnitCall:
+	"""Any controller id: a registry WNN id, an MLP id, a classical rival or a probe row. sensing: SENSING (ours | perfect
+	= H1p / X1p | clean = X0 / H0)."""
 	if controller in ids.RIVAL_IDS or controller in PROBE_ROWS:
-		return rival_unit_call(controller, cell, task, unit, alt_integral, clean)
-	return wnn_call(controller, cell, task, unit, clean)
+		return rival_unit_call(controller, cell, task, unit, alt_integral, sensing)
+	return wnn_call(controller, cell, task, unit, sensing)
 
 
 def set_pos_sensor(spec: str) -> None:

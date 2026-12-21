@@ -4373,6 +4373,26 @@ impl AttitudeSim
 		self.rotor_drag = k_d;
 	}
 
+	/// CTRL-172 (report-only H2): multiply the plant AS ARMED for its episode by `r`
+	/// (plant_rescale.rs). The rotor-lag filter state is kept (it was seeded at the arming); a
+	/// symmetric lag (spin-down 0) becomes an explicit spin-down so the two factors may differ.
+	pub(crate) fn rescale_plant_core(&mut self, r: &crate::plant_rescale::PlantRescale)
+	{
+		debug_assert!(r.validate().is_ok());
+		self.mass *= r.mass;
+		self.inertia = std::array::from_fn(|a| self.inertia[a] * r.inertia[a]);
+		self.k_thrust *= r.thrust;
+		self.k_drag *= r.k_drag;
+		let up = self.motor_settling_time_s;
+		let down = if self.motor_settling_time_down_s > 0.0 { self.motor_settling_time_down_s } else { up };
+		if up > 0.0
+		{
+			self.motor_settling_time_s = up * r.lag_up;
+			self.motor_settling_time_down_s = down * r.lag_down;
+		}
+		self.rotor_drag *= r.rotor_drag;
+	}
+
 	/// Body-frame torque vector from 4-motor PWM. See top-of-file convention.
 	#[inline]
 	/// Molchanov eq. (7) — first-order motor lag, applied to the COMMANDED

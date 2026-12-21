@@ -38,16 +38,52 @@ def task_of(t: dict) -> Task:
 	return Task("hold", seconds=float(t["seconds"])) if t["kind"] == "hold" else Task("fig8", T=float(t["T"]), laps=float(t["laps"]))
 
 
+HOME_PLANTS = ("home", "home_h2")
+FOREIGN_PLANTS = ("crazyflow", "crazyflow_rate", "crazyflow_mellinger")
+
+
 def plant_of(kind: str, stack, call):
+	"""The stepping plant of a cell's `plant` kind (home_loop.py protocol), armed on the stack's current batch."""
+	from wnn.control_bench.crossflow.smoke import plant_constants
 	if kind == "home":
 		return HomePlant(stack)
+	if kind == "home_h2":
+		from wnn.control_bench.crossflow.h2_plant import H2Plant
+		return H2Plant(stack, plant_constants(call)[4], call_rotor_drag(call))
+	if kind not in FOREIGN_PLANTS:
+		raise SystemExit(f"ctrl172 score: unknown plant {kind!r} ({' | '.join(HOME_PLANTS + FOREIGN_PLANTS)})")
+	p = foreign_class(kind)(stack, *plant_constants(call))
+	p.arm()
+	return p
+
+
+def foreign_class(kind: str):
+	"""arm A (crazyflow), arm B (crazyflow_rate: their Mellinger rate loop), their Mellinger (crazyflow_mellinger)."""
 	if kind == "crazyflow":
 		from wnn.control_bench.crossflow.crazyflow_plant import CrazyflowPlant
-		from wnn.control_bench.crossflow.smoke import plant_constants
-		p = CrazyflowPlant(stack, *plant_constants(call))
-		p.arm()
-		return p
-	raise SystemExit(f"ctrl172 score: unknown plant {kind!r} (home | crazyflow)")
+		return CrazyflowPlant
+	if kind == "crazyflow_rate":
+		from wnn.control_bench.crossflow.crazyflow_rate_plant import CrazyflowRatePlant
+		return CrazyflowRatePlant
+	from wnn.control_bench.crossflow.crazyflow_mellinger_plant import CrazyflowMellingerPlant
+	return CrazyflowMellingerPlant
+
+
+def call_rotor_drag(call) -> float:
+	"""The rotor drag k_d (1/s) the call's plant flies (both scorers' `rotor_drag` kwarg)."""
+	from wnn.control_bench.scoring.gates import bound
+	return float(bound(call.real, call.args, call.kwargs)["rotor_drag"])
+
+
+def sensing_of(c: dict) -> str:
+	"""A spec cell's sensing: `sensing:` (ours | perfect | clean); the v2 spelling `clean: true` = clean."""
+	if "sensing" in c and "clean" in c:
+		raise SystemExit("ctrl172 score: a cell sets both `sensing` and `clean`")
+	return str(c.get("sensing", "clean" if c.get("clean") else "ours"))
+
+
+def is_foreign(c: dict) -> bool:
+	return c["plant"] not in HOME_PLANTS
 
 
 def fly_unit(call, plant_kind: str, n_eps: int, width: int, verify: bool = False) -> dict:
@@ -57,8 +93,9 @@ def fly_unit(call, plant_kind: str, n_eps: int, width: int, verify: bool = False
 	from wnn.control_bench.crossflow.smoke import plant_constants
 	(stack,) = call.stacks()
 	m_nom = plant_constants(call)[3]
-	acc = {k: [] for k in ("scores", "sinks", "tw", "crash", "alt", "terminal")}
+	acc = {k: [] for k in ("scores", "sinks", "tw", "crash", "alt", "terminal", "fail_ep", "lit_ep")}
 	for eps in batches(n_eps, width):
+		f0, l0 = per_world_sums(stack)
 		stack.reset(eps, keep_rows=verify)
 		tw = foreign_tw(stack.episode_plant(), m_nom)
 		f = fly(stack, plant_of(plant_kind, stack, call), keep_rows=verify)
@@ -71,11 +108,24 @@ def fly_unit(call, plant_kind: str, n_eps: int, width: int, verify: bool = False
 		acc["crash"] += CC.classify(f.scores, f.terminal, float(stack.target_altitude), int(stack.steps))
 		acc["alt"].append(f.alt_steady)
 		acc["terminal"].append(f.terminal)
+		f1, l1 = per_world_sums(stack)
+		acc["fail_ep"].append(f1 - (f0 if f0.shape == f1.shape else 0.0))
+		acc["lit_ep"].append(l1 - (l0 if l0.shape == l1.shape else 0.0))
 	cat = lambda k: np.concatenate(acc[k])
 	return {"episode_scores": cat("scores").tolist(), "track_sinks": cat("sinks").tolist(),
 	        "fail_flat": [float(v) for v in stack.fail_flat()], "lit_flat": [float(v) for v in stack.lit_flat()],
 	        "foreign_tw": cat("tw").tolist(), "crash": acc["crash"], "alt_steady": cat("alt").tolist(),
-	        "terminal": cat("terminal").tolist()}
+	        "terminal": cat("terminal").tolist(), "fail_episodes": cat("fail_ep").tolist(),
+	        "lit_episodes": cat("lit_ep").tolist()}
+
+
+def per_world_sums(stack):
+	"""(fail [n, 2], lit [n, LIT_FLOATS]) per world, cumulative (FlightStackBatch.fail_per_world / lit_per_world); a batch's
+	per-episode values are the difference across it (one world flies one episode per batch). Empty before the first reset."""
+	n = int(stack.num_worlds)
+	f = np.asarray(stack.fail_per_world(), dtype=np.float64).reshape(n, 2)
+	lit = np.asarray(stack.lit_per_world(), dtype=np.float64).reshape(n, int(stack.LIT_FLOATS))
+	return f, lit
 
 
 def gh1b(call, stack, f, eps, k: str) -> str:
@@ -87,6 +137,12 @@ def gh1b(call, stack, f, eps, k: str) -> str:
 	diff = np.flatnonzero(f.rows.view(np.uint64) != want.view(np.uint64))
 	tr = int(stack.TRACE_ROW)
 	return "" if diff.size == 0 else f"{k}: episodes {eps[0]}..{eps[-1]} first diff row {diff[0] // tr} col {diff[0] % tr}"
+
+
+def gh1b_applies(c: dict) -> bool:
+	"""G-H1b (stack == the scorer's own trace) runs on every cell the production scorer itself can fly: OUR plant, unscaled
+	(H1, H1p, H0s, H0). H2's rescaled plant has no scorer twin."""
+	return c["plant"] == "home"
 
 
 def paths(spec, cell, k, tn, foreign):
@@ -105,25 +161,27 @@ def gate_ok(spec, name: str) -> bool:
 
 def fly_cell(spec, cell, k, tn, units, dry):
 	c, t = spec["cells"][cell], spec["tasks"][tn]
-	foreign = c["plant"] != "home"
+	foreign = is_foreign(c)
 	units = units[: int(c.get("units", len(units)))]
 	path = paths(spec, cell, k, tn, foreign)
 	todo = [u for u in units if u not in done_units(path)]
 	print(f"[ctrl172 score] {cell} {k} {tn}: {len(todo)}/{len(units)} units to fly -> {path}", flush=True)
 	if dry or not todo:
 		return
-	if foreign and not (gate_ok(spec, f"GH1a__{k}__{tn}") and gate_ok(spec, "determinism")):
+	ck = MELLINGER_PASSENGER if k == MELLINGER else k
+	if foreign and not (gate_ok(spec, f"GH1a__{ck}__{tn}") and gate_ok(spec, "determinism")):
 		raise SystemExit(f"ctrl172 score: {cell} {k} {tn} refused — the G-H1a pass for ({k}, {tn}) and the M10 "
 		                 f"determinism pass must be in {spec['out']}/gates first (prereg §7)")
 	os.makedirs(os.path.dirname(path), exist_ok=True)
 	alt_i = spec.get("alt_integral", {}).get(k, "off")
 	for u in todo:
 		t0 = time.time()
-		call = unit_call(k, c["cell"], task_of(t), u, alt_i, bool(c.get("clean", False)))
-		rec = {"cell": cell, "stress_cell": c["cell"], "clean": bool(c.get("clean", False)), "plant": c["plant"],
+		call = unit_call(ck, c["cell"], task_of(t), u, alt_i, sensing_of(c))
+		rec = {"cell": cell, "stress_cell": c["cell"], "sensing": sensing_of(c), "plant": c["plant"],
+		       "airframe": "cf21B_crazyflow" if c["plant"] == "home_h2" else None, "commit": commit(),
 		       "controller": k, "task": tn, "unit": u, "alt_integral": alt_i,
-		       **fly_unit(call, c["plant"], int(spec["episodes"]), int(spec["width"]), verify=(cell == "H1"))}
-		if cell == "H1":
+		       **fly_unit(call, c["plant"], int(spec["episodes"]), int(spec["width"]), verify=gh1b_applies(c))}
+		if gh1b_applies(c):
 			rec["gh1b"] = "pass"
 		rec["wall_s"] = round(time.time() - t0, 1)
 		ry.append_record(path, rec, lock=True)
@@ -132,12 +190,34 @@ def fly_cell(spec, cell, k, tn, units, dry):
 def run(spec, o):
 	pick = lambda arg, all_: list(all_) if arg is None else arg.split(",")
 	units = UNITS[: o.units] if o.units else UNITS
-	home = [c for c, v in spec["cells"].items() if v["plant"] == "home"]
-	foreign = [c for c, v in spec["cells"].items() if v["plant"] != "home"]
+	home = [c for c, v in spec["cells"].items() if not is_foreign(v)]
+	foreign = [c for c, v in spec["cells"].items() if is_foreign(v)]
+	pick_cells = None if o.cells is None else set(o.cells.split(","))
 	for k in pick(o.controllers, spec["controllers"]):
 		for tn in pick(o.tasks, spec["tasks"]):
 			for cell in home + foreign:   # H first, then the sealed X (review M7)
-				fly_cell(spec, cell, k, tn, units, o.dry_run)
+				if (pick_cells is None or cell in pick_cells) and flies(spec, cell, k):
+					fly_cell(spec, cell, k, tn, units, o.dry_run)
+
+
+def flies(spec, cell: str, k: str) -> bool:
+	"""A cell flies every spec controller unless it lists its own (`controllers:`, e.g. XM0 / XM1p = mellinger only)."""
+	own = spec["cells"][cell].get("controllers")
+	return k in own if own else k != MELLINGER
+
+
+# Their Mellinger (XM0 / XM1p) is measured through a passenger stack of this rival's call (crazyflow_mellinger_plant.py).
+MELLINGER = "mellinger"
+MELLINGER_PASSENGER = "pid"
+
+
+def commit() -> str:
+	"""The code commit flying (prereg §2: the flown commit is written into every gate marker and record)."""
+	import subprocess
+	here = os.path.dirname(os.path.abspath(__file__))
+	r = subprocess.run(["git", "-C", here, "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+	dirty = subprocess.run(["git", "-C", here, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, check=True)
+	return r.stdout.strip() + ("+dirty" if dirty.stdout.strip() else "")
 
 
 def determinism(spec, cell, k, tn, unit, n_eps):
@@ -148,11 +228,11 @@ def determinism(spec, cell, k, tn, unit, n_eps):
 	alt_i = spec.get("alt_integral", {}).get(k, "off")
 	recs = []
 	for _ in range(2):
-		call = unit_call(k, c["cell"], task_of(t), int(unit), alt_i, bool(c.get("clean", False)))
+		call = unit_call(k, c["cell"], task_of(t), int(unit), alt_i, sensing_of(c))
 		recs.append(fly_unit(call, c["plant"], n_eps, n_eps))
 	diff = [key for key in recs[0] if ry.dumps(recs[0][key]) != ry.dumps(recs[1][key])]
 	verdict = {"ok": not diff, "cell": cell, "controller": k, "task": tn, "unit": int(unit), "episodes": n_eps,
-	           "differs": diff}
+	           "differs": diff, "commit": commit()}
 	print(f"[ctrl172 determinism] {cell} {k} {tn} u{unit} x{n_eps}: {'IDENTICAL' if not diff else 'DIFFERS ' + str(diff)}", flush=True)
 	return verdict
 
@@ -164,7 +244,9 @@ def unseal(spec):
 		units = UNITS[: int(c.get("units", len(UNITS)))]
 		for k in spec["controllers"]:
 			for tn in spec["tasks"]:
-				have = done_units(paths(spec, cell, k, tn, c["plant"] != "home"))
+				if not flies(spec, cell, k):
+					continue
+				have = done_units(paths(spec, cell, k, tn, is_foreign(c)))
 				missing += [(cell, k, tn, u) for u in units if u not in have]
 	if missing:
 		raise SystemExit(f"ctrl172 unseal refused: {len(missing)} records missing (first {missing[:3]})")
@@ -178,6 +260,7 @@ def main():
 	ap.add_argument("spec")
 	ap.add_argument("--controllers", default=None)
 	ap.add_argument("--tasks", default=None)
+	ap.add_argument("--cells", default=None, help="only these spec cells (comma list)")
 	ap.add_argument("--units", type=int, default=None, help="first N TEST units only (a pilot, still sealed)")
 	ap.add_argument("--dry-run", action="store_true")
 	ap.add_argument("--determinism", nargs=4, metavar=("CELL", "CONTROLLER", "TASK", "UNIT"), default=None)

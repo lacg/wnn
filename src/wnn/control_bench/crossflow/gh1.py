@@ -9,8 +9,8 @@ through the stack (score.py, gated per unit by G-H1b = stack == scorer). Togethe
   figure-8 track.compute(k, all, T, laps) == the track cache: track.reproduce_diff (every field but the timing /
            wheel stamps)
   mpcofB88 THE comparator is built in Python from the ABI-109 probe kwargs, while its caches come from the cargo probe
-           (rowb). Its G-H1a needs G-B88 (the Python B88 rows == the probe's B88 rows, same commit), which is not
-           implemented yet: no marker is written, so score.py refuses mpcofB88's foreign cells by construction.
+           (rowb). Its G-H1a IS G-B88 (gb88.py): the probe re-run reproduces the standard B88 cache AND the Python-built
+           B88 trace == the probe's B88 trace, bit for bit. Run with WNN_CTRL_PYTHON = this (Crazyflow) venv.
 
 A pass writes <out>/gates/GH1a__<k>__<task>.yaml {ok: true}; a failure writes {ok: false, why} and exits 2.
 """
@@ -20,6 +20,7 @@ import os
 os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
 import numpy as np  # noqa: E402
 
+from wnn.control_bench.crossflow.score import MELLINGER, commit  # noqa: E402
 from wnn.control_bench.crossflow.stack_call import set_pos_sensor  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
 
@@ -49,9 +50,10 @@ def track_gate(k: str, T: float, laps: float, ai: str) -> str:
 
 
 def gate(spec, k: str, tn: str) -> str:
-	if k == "mpcofB88":
-		return "G-B88 (Python-built B88 == the cargo probe's B88) not implemented: mpcofB88 stays blocked"
 	t = spec["tasks"][tn]
+	if k == "mpcofB88":
+		from wnn.control_bench.crossflow import gb88
+		return gb88.gate(t, os.path.join(spec["out"], "gates"))
 	ai = spec.get("alt_integral", {}).get(k, "off")
 	if t["kind"] == "hold":
 		return hold_gate(k, float(t["seconds"]))
@@ -71,9 +73,11 @@ def main():
 	pick = lambda arg, all_: list(all_) if arg is None else arg.split(",")
 	rc = 0
 	for k in pick(o.controllers, spec["controllers"]):
+		if k == MELLINGER:   # flies through the pid passenger stack: pid's G-H1a covers it (score.fly_cell)
+			continue
 		for tn in pick(o.tasks, spec["tasks"]):
 			why = gate(spec, k, tn)
-			ry.dump({"ok": not why, "controller": k, "task": tn, "why": why or None},
+			ry.dump({"ok": not why, "controller": k, "task": tn, "why": why or None, "commit": commit()},
 			        os.path.join(gates, f"GH1a__{k}__{tn}.yaml"))
 			print(f"[ctrl172 G-H1a] {k} {tn}: {'PASS' if not why else 'FAIL ' + why}", flush=True)
 			rc = rc or (0 if not why else 2)

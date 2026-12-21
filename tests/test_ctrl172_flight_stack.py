@@ -64,7 +64,7 @@ def test_flight_stack_reproduces_the_production_scorer(controller, task):
 @pytest.mark.parametrize("controller", (BASE, "pid"))
 def test_clean_cell_flies_home(controller):
 	"""X0 / H0 (report-only): the clean variant (no disturbance, truth, no latency) builds and flies through the stack."""
-	call = unit_call(controller, "nom", TASKS["hold3s"], UNITS[0], "off", clean=True)
+	call = unit_call(controller, "nom", TASKS["hold3s"], UNITS[0], "off", "clean")
 	(stack,) = call.stacks()
 	stack.reset(list(EPS))
 	f = fly(stack, HomePlant(stack))

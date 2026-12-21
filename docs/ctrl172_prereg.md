@@ -72,8 +72,11 @@ What the claim covers, and what it does not:
 
   - "Physics only" keeps every plant draw of `all` (mass, inertia, torque scale, wear, rotor lag, gust, τ-bias,
     the T/W floor) and the identical episode draws, and drops only the sensing model.
-  - H1p, X1p and H2 fly every controller. XB1 flies the controllers whose output stage is the firmware rate loop
-    (the WNN, the MLP heads, PID, LQI, MPCOF A / B88); XM0 / XM1p have one row (Mellinger, no seeds).
+  - H1p, X1p and H2 fly every controller. XB1 flies the controllers that emit a body-rate + collective setpoint
+    (CTBR): the WNN, the MLP heads, MPCOF A / B88. XM0 / XM1p have one row (Mellinger, no seeds).
+  - *Erratum (21/12/2026, before any data, found while building):* the freeze text listed PID and LQI for XB1. In the
+    flight stack both are motor-level (no CTBR setpoint to hand over), so they cannot fly arm B as built. They are
+    dropped from XB1; exporting the PID cascade's internal rate setpoint is raised for Luiz, not done silently.
   - For Mellinger only succ %, pos and RMSE xy are read: err / steady are defined against our controllers' own
     attitude setpoint, which Mellinger does not expose.
 - **Report-only cells (H0s, X0s, H0, X0, H1p, X1p, H2, XB1, XM0, XM1p) never enter P1-P3, and can never be promoted
@@ -253,9 +256,12 @@ The steps run in this order on the frozen commit:
    - hold: the npz per-unit array, every column;
    - figure-8: every track-yaml field except timing and wheel stamps.
 
-   A pass writes `<out>/gates/GH1a__<k>__<task>.yaml`. mpcofB88 additionally needs G-B88 (the Python-built B88 ==
-   the cargo probe's B88, same commit; still to build, cross-sim doc §8.5). Until then it has no marker and cannot
-   fly a foreign cell.
+   A pass writes `<out>/gates/GH1a__<k>__<task>.yaml` (with the flown commit). For mpcofB88, G-H1a IS **G-B88**
+   (`crossflow/gb88.py`): the cargo probe re-run on the flown commit reproduces the standard B88 cache (hold: every
+   field of the all-in `mpcofBt+ai-pi` summary; figure-8: the track `mpcofB` cache), AND the Python-built B88 call's
+   per-step trace equals the probe's B88 trace bit for bit on TEST units 1, 18 and 35, episodes 0-7.
+   G-H1b runs on every cell the production scorer itself flies (H1, H1p, H0s, H0); H2's rescaled plant has no scorer
+   twin. Their Mellinger (XM0 / XM1p) is measured through the pid call's stack, so pid's markers gate it.
 4. **The matrix** (`score`). For each (controller, task), in seed-major controller order:
    - the HOME cells first (H1, H0s, H0);
    - every H1 batch must pass **G-H1b**: the stack's per-step trace == the production scorer's own trace of the same

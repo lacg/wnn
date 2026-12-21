@@ -462,20 +462,26 @@ an off-list unit, and figure-8 T = 3.5 on TEST unit 1. THE gate is the full 100-
 7. **Our wear factors follow '+' motor order.** On the X frame, motor j gets wear factor j (a per-motor random
    spread; the indices name different physical positions).
 
-### 8.5 Remaining work (agent-days)
+### 8.5 Built 21/12/2026 (after the freeze; report-only cells, gates, readers)
 
-| item | days |
-|---|---|
-| G-B88: the Python-built B88 rows == the cargo probe's B88 rows (blocks mpcofB88's foreign cells until done) | 0.25 |
-| table builder from the run records + P1 (DiD, unit bootstrap, LB_t), §5.2 subset, P2, P3 readout | 1.0 |
-| H2: the sourced `cf21B_crazyflow` preset + its home read (diagnostic) | 0.75 |
-| arm B (their Mellinger body-rate loop) + their Mellinger as the outside anchor (report-only) | 0.75 |
-| gates G-H1a + determinism on the frozen commit, then the pilot (about 9 controller × cell blocks; about 8 h wall at 8 processes, once a slot frees) | 0.5 |
-| rebase onto the DWC branch (ABI 108) + register the DWC head route (`stack_call.HEAD_ROUTES`) + re-run the gates | 0.25 |
-| write-up | 0.5 |
-| **total** | **about 4.0** |
+The prereg froze as v3 on 21/12 (Luiz's rulings, prereg §9). Built since, all on ABI 109 (no new ABI: the branch is
+unmerged and no lineage flies 109 yet):
 
-The n = 30 confirmatory read is extra flying time once that seed set exists. It needs no new code.
+| piece | where | test |
+|---|---|---|
+| G-B88: probe re-run == the standard B88 cache, Python-built B88 trace == the probe's, bit for bit | `crossflow/gb88.py`, wired into `gh1.py` | `tests/test_ctrl172_gb88.py` (trace compare, venv guard) |
+| G-H1b over > 32 episodes: the scorer trace is re-issued in chunks of `TRACE_MAX_EPS` (the 4-episode pilots never hit the limit; a 100-episode H1 batch would have refused) | `stack_call.UnitCall.trace` | `test_ctrl172_h2_perfect.py` (40 episodes, one batch) |
+| per-episode fail / LIT sums (the §5.2 subset needs per-episode hold success) | Rust `fail_per_world` / `lit_per_world`; records `fail_episodes`, `lit_episodes` | same |
+| H1p / X1p perfect sensing: the cell's physics kept, sensing dropped (no noise, bias walk, dropout, obs delay; truth position; 0 latency) | `stack_call.perfect_ec`, spec cells | episode draws identical to `all` except the latency column; G-H1b passes on H1p |
+| H2: `cf21B_crazyflow` preset (their params at our structure, hover-fit thrust, lag τ 57 / 62 ms, drag 0.50 1/s) as factors on the armed plant | `airframe.py` (unflyable as an airframe), Rust `plant_rescale.rs` + `HomePlantBatch.rescale`, `crossflow/h2.py`, `h2_plant.py` | preset recomputed from their params; ones = identity, bit-exact |
+| arm B (XB1): the stack's held CTBR setpoint behind the control latency → their `Control.body_rate` | Rust `setpoint_delay.rs` + `FlightStackBatch.setpoint`; `crazyflow_rate_plant.py` (shared base with arm A) | arm A byte-identical to a pre-refactor golden; thrust map; hover; NaN refusal |
+| their Mellinger (XM0 / XM1p) on our reference, measured through a pid passenger stack | `FlightStackBatch.reference_now`; `crazyflow_mellinger_plant.py` | short hold stays on target |
+| results tables in the standard style + P1 / §5.2 / P2 / P3 / T/W / alt_steady, YAML document | `crossflow/table.py` (+ readers) | `tests/test_ctrl172_table.py` |
+
+Open points raised (not silently fenced): PID and LQI are motor-level in the stack, so they have no setpoint for arm
+B (prereg §3.1 erratum; the fix would export the PID cascade's internal rate setpoint). Their `Control.body_rate` keeps
+the Mellinger attitude terms (kR, ki_m) on as shipped: whether that fights our outer policy's tilt commands is a
+flight-dynamics question, so XB1 is read as "their inner loop as shipped".
 
 ### 8.6 Decisions for Luiz
 

@@ -74,7 +74,7 @@ def main():
 	eps, out = list(range(o.episodes)), []
 	for k in o.controllers.split(","):
 		for tn, task in tasks.items():
-			call = unit_call(k, o.cell, task, UNITS[0], "pi" if k == "mpcofB88" else "off", o.clean)
+			call = unit_call(k, o.cell, task, UNITS[0], "pi" if k == "mpcofB88" else "off", "clean" if o.clean else "ours")
 			sh, sf, sec = fly_both(call, eps)
 			rec = {"controller": k, "task": tn, "cell": o.cell, "clean": o.clean, "pos_sensor": o.pos_sensor, "unit": UNITS[0], "episodes": eps, "home": summary(sh),
 			       "crazyflow": summary(sf), "crazyflow_wall_s": round(sec, 1)}

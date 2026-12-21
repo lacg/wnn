@@ -276,6 +276,44 @@ impl FlightStackBatch
 		})
 	}
 
+	/// Report-only arm B: per world the held CTBR setpoint of the last act() behind the control
+	/// latency, [p_sp, q_sp, r_sp (rad/s, BODY), collective pwm] (4 floats; NaN = ended, or a
+	/// motor-level controller with no CTBR setpoint). setpoint_delay.rs.
+	fn setpoint<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>>
+	{
+		let v: Vec<f64> = self.worlds.iter().flat_map(|w| w.setpoint()).collect();
+		v.to_pyarray(py)
+	}
+
+	/// Report-only outside anchor: per world the reference row of the last act() [p_x, p_y, v_x,
+	/// v_y, a_x, a_y (WORLD), z_target] (REFERENCE_LEN floats; NaN = ended).
+	fn reference_now<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f32>>
+	{
+		let v: Vec<f32> = self.worlds.iter().flat_map(|w| w.reference_now()).collect();
+		v.to_pyarray(py)
+	}
+
+	/// Per world [lost, episodes] (track_fail.rs), cumulative since the worlds were built: the
+	/// per-episode read of fail_flat (one world flies one episode per batch).
+	fn fail_per_world<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>>
+	{
+		let v: Vec<f64> = self.worlds.iter().flat_map(|w| w.recorder_ref().fail_flat()).collect();
+		v.to_pyarray(py)
+	}
+
+	/// Per world the literature sums (LIT_FLOATS each), cumulative: the per-episode read of lit_flat.
+	fn lit_per_world<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>>
+	{
+		let v: Vec<f64> = self.worlds.iter().flat_map(|w| w.recorder_ref().lit_flat()).collect();
+		v.to_pyarray(py)
+	}
+
+	#[classattr]
+	const SETPOINT_LEN: usize = crate::setpoint_delay::SETPOINT_LEN;
+	#[classattr]
+	const REFERENCE_LEN: usize = crate::flight_world::REFERENCE_LEN;
+	#[classattr]
+	const LIT_FLOATS: usize = crate::track_fail::LIT_FLOATS;
 	#[classattr]
 	const TRUTH_LEN: usize = TRUTH_LEN;
 	#[classattr]

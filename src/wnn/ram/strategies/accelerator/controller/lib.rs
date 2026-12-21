@@ -108,6 +108,8 @@ mod flight_world; // CTRL-172: one world (shadow sim + controller + recorder)
 mod flight_stack_batch; // CTRL-172: FlightStackBatch — the batched step API for an external simulator
 mod home_plant_batch; // CTRL-172: OUR plant as a stepping plant (the home identity gate)
 mod x_remix; // CTRL-172: '+'-to-X remix in front of an X plant (Crazyflow)
+mod plant_rescale; // CTRL-172 (report-only H2): their identified parameters on OUR model structure
+mod setpoint_delay; // CTRL-172 (report-only arm B): the stack's held CTBR setpoint behind the control latency
 #[cfg(test)]
 mod ctrl172_flight_stack_tests; // CTRL-172: the bit-exact home gate (WNN + every rival) through FlightStackBatch
 mod student_records; // WNN-11 P1b (ABI 87): the trained student's (features, label) training records

@@ -14,6 +14,7 @@ use crate::flight_recorder::FlightRecorder;
 use crate::flight_stack_shared::{StackKind, StackShared};
 use crate::rival_pilot::RivalPilot;
 use crate::rival_probe::RivalProbe;
+use crate::setpoint_delay::{SetpointDelay, SETPOINT_LEN};
 use crate::track_trace::{TraceCtrl, TracePre};
 
 /// The controller a world flies.
@@ -53,7 +54,15 @@ pub(crate) struct StackWorld
 	/// gust captured BEFORE its noise tail draws the next innovation (the plant draws it after use).
 	dist_next: [f32; 3],
 	rec: FlightRecorder,
+	/// Report-only arm B: the held CTBR setpoint behind the control latency (setpoint_delay.rs).
+	sp_delay: SetpointDelay,
+	/// Report-only outside anchor: the reference row of the step this act() commands
+	/// [p_x, p_y, v_x, v_y, a_x, a_y, z_target] (WORLD; zeros + z_target on the hold task).
+	ref_now: [f32; REFERENCE_LEN],
 }
+
+/// Floats per world in FlightStackBatch.reference_now.
+pub(crate) const REFERENCE_LEN: usize = 7;
 
 impl StackWorld
 {
@@ -78,6 +87,8 @@ impl StackWorld
 			pre: TracePre { alt_err_obs: f32::NAN, z_meas: f32::NAN },
 			dist_next: [0.0; 3],
 			rec: FlightRecorder::new(ctrl, shared.steps, shared.stable_deg, rival),
+			sp_delay: SetpointDelay::default(),
+			ref_now: [f32::NAN; REFERENCE_LEN],
 		})
 	}
 
@@ -114,6 +125,8 @@ impl StackWorld
 		self.cmd = [f32::NAN; 4];
 		self.pre = TracePre { alt_err_obs: f32::NAN, z_meas: f32::NAN };
 		self.rec.begin(ep, s1, keep_rows);
+		self.sp_delay.begin(self.sim.episode_plant_row()[11] as usize);
+		self.ref_now = [f32::NAN; REFERENCE_LEN];
 		self.phase = WorldPhase::Flying;
 		Ok(())
 	}
@@ -189,8 +202,11 @@ impl StackWorld
 			self.end_episode();
 			return Ok([f32::NAN; 4]);
 		}
+		self.ref_now = self.reference_row(s1.target_altitude);
 		let cmd = self.decide(shared)?;
 		self.cmd = cmd;
+		let ctl = self.trace_ctrl(shared);
+		self.sp_delay.push(SetpointDelay::from_held(ctl.sp, ctl.anchor));
 		self.dist_next = self.sim.disturbance_torque_body();
 		self.sim.advance_sensing();
 		self.t += 1;
@@ -221,6 +237,26 @@ impl StackWorld
 			}
 			_ => unreachable!("a world's pilot always matches its stack's kind"),
 		}
+	}
+
+	/// The start-of-step reference row (the row the decision reads) + the target altitude.
+	fn reference_row(&self, z_target: f32) -> [f32; REFERENCE_LEN]
+	{
+		let r = self.sim.reference().map_or([0.0; 6], |(t, k)| t.row(k));
+		[r[0], r[1], r[2], r[3], r[4], r[5], z_target]
+	}
+
+	/// Report-only arm B: the delayed held setpoint [p, q, r, collective pwm] of the last act();
+	/// NaN once the episode has ended or for a motor-level controller (no CTBR setpoint).
+	pub(crate) fn setpoint(&self) -> [f64; SETPOINT_LEN]
+	{
+		if self.phase == WorldPhase::Done { [f64::NAN; SETPOINT_LEN] } else { self.sp_delay.current() }
+	}
+
+	/// Report-only outside anchor: the reference row of the last act() (NaN once ended).
+	pub(crate) fn reference_now(&self) -> [f32; REFERENCE_LEN]
+	{
+		if self.phase == WorldPhase::Done { [f32::NAN; REFERENCE_LEN] } else { self.ref_now }
 	}
 
 	fn end_episode(&mut self)

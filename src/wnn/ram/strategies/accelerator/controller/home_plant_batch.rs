@@ -54,6 +54,21 @@ impl HomePlantBatch
 		self.plants.iter().flat_map(|p| p.disturbance_torque_body()).collect()
 	}
 
+	/// CTRL-172 (report-only H2): every world's armed plant × `r` (plant_rescale.rs).
+	pub(crate) fn rescale_core(&mut self, r: &crate::plant_rescale::PlantRescale) -> Result<(), String>
+	{
+		r.validate()?;
+		if self.t.iter().any(|&t| t > 0)
+		{
+			return Err("HomePlantBatch.rescale: rescale before the first step (the plant is armed per episode)".into());
+		}
+		for p in self.plants.iter_mut()
+		{
+			p.rescale_plant_core(r);
+		}
+		Ok(())
+	}
+
 	pub(crate) fn step_core(&mut self, pwm: &[f32]) -> Result<(), String>
 	{
 		if pwm.len() != 4 * self.plants.len()
@@ -100,6 +115,15 @@ impl HomePlantBatch
 	{
 		let v = pwm.as_slice().map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
 		self.step_core(v).map_err(pyo3::exceptions::PyValueError::new_err)
+	}
+
+	/// CTRL-172 (report-only H2): multiply every world's armed plant (before its first step) by
+	/// these factors: mass, inertia (x, y, z), k_thrust, k_drag, lag up, lag down, rotor drag.
+	#[allow(clippy::too_many_arguments)]
+	fn rescale(&mut self, mass: f32, inertia: [f32; 3], thrust: f32, k_drag: f32, lag_up: f32, lag_down: f32, rotor_drag: f32) -> PyResult<()>
+	{
+		let r = crate::plant_rescale::PlantRescale { mass, inertia, thrust, k_drag, lag_up, lag_down, rotor_drag };
+		self.rescale_core(&r).map_err(pyo3::exceptions::PyValueError::new_err)
 	}
 
 	#[classattr]

@@ -17,6 +17,11 @@ multiplier; on their plant it becomes the equivalent inertia), per-motor rpm2thr
 wear scales k and so k_drag), rotor_dyn_coef × T_nom/T_ep (up and down separately), the pwm idle floor. A
 nominal cell's episode plant is the identity, so the same code flies their defaults (X0 / X0s) and all-in (X1).
 Payload cells (mass steps mid-episode) are refused: their mass schedule is not exported by the stack yet.
+
+Control interface: this class is ARM A (Control.rotor_vel: our firmware rate loop + mixer decide the rotor
+commands). The report-only cells reuse everything here and override only the two command hooks (`_seed_rpm`,
+`_command`) and `CONTROL`: crazyflow_rate_plant.CrazyflowRatePlant (arm B, XB1: their Mellinger body-rate loop) and
+crazyflow_mellinger_plant.CrazyflowMellingerPlant (XM0 / XM1p: their Mellinger position loop).
 """
 import numpy as np
 
@@ -68,7 +73,9 @@ def lag_ratios(ep, lag_nom: float):
 
 
 class CrazyflowPlant:
-	"""n_worlds Crazyflow cf21B_500 drones, one per stack world, stepping at the stack's dt."""
+	"""n_worlds Crazyflow cf21B_500 drones, one per stack world, stepping at the stack's dt (arm A: rotor_vel)."""
+	CONTROL = "rotor_vel"   # crazyflow.control.Control member name; subclasses override it with their hooks
+
 	def __init__(self, stack, k_thrust: float, arm_plus: float, k_drag: float, nominal_mass: float, nominal_lag_s: float):
 		from crazyflow.control import Control
 		from crazyflow.dynamics import Dynamics
@@ -77,7 +84,7 @@ class CrazyflowPlant:
 		import ram_controller as rc
 		self.n, self.dt = int(stack.num_worlds), float(stack.dt)
 		freq = int(round(1.0 / self.dt))
-		self.sim = Sim(n_worlds=self.n, drone="cf21B_500", dynamics=Dynamics.first_principles, control=Control.rotor_vel,
+		self.sim = Sim(n_worlds=self.n, drone="cf21B_500", dynamics=Dynamics.first_principles, control=Control[self.CONTROL],
 		               freq=freq, device="cpu")
 		self.nom = self.sim.data.params
 		if abs(float(self.nom.gravity_vec[-1]) + G) > 1e-6:
@@ -144,9 +151,7 @@ class CrazyflowPlant:
 		import jax.numpy as jnp
 		u = np.asarray(pwm, dtype=np.float32).reshape(self.n, 4)
 		live = np.isfinite(u).all(axis=1)
-		x = np.asarray(self.remix.remix(np.where(live[:, None], u, 0.0).ravel()), dtype=np.float64).reshape(self.n, 4)
-		x = np.maximum(x, self.pwm_min[:, None])
-		rpm = x * self.rpm_max
+		rpm = self._seed_rpm(u, live)
 		st = self.sim.data.states
 		q = np.asarray(st.quat[:, 0, :], dtype=np.float64)
 		tw = quat_rotate(q, np.asarray(dist_body, dtype=np.float64).reshape(self.n, 3))
@@ -154,9 +159,28 @@ class CrazyflowPlant:
 		self.first &= ~live
 		self.sim.data = self.sim.data.replace(states=st.replace(torque=jnp.asarray(tw[:, None, :], dtype=st.torque.dtype),
 		                                                        rotor_vel=jnp.asarray(rv[:, None, :], dtype=st.rotor_vel.dtype)))
-		self.sim.rotor_vel_control(jnp.asarray(rpm[:, None, :], dtype=st.rotor_vel.dtype))
+		self._command(rpm, live)
 		self.sim.step(1)
 		self._specific_force()
+
+	def _seed_rpm(self, u, live):
+		"""(n, 4) rpm: arm A's rotor command, also the rotor state an episode's first step starts from (D5: the '+'
+		pwm remixed onto the X frame, floored at the episode's idle floor, rpm = pwm·rpm_max)."""
+		x = np.asarray(self.remix.remix(np.where(live[:, None], u, 0.0).ravel()), dtype=np.float64).reshape(self.n, 4)
+		x = np.maximum(x, self.pwm_min[:, None])
+		return x * self.rpm_max
+
+	def _command(self, rpm, live):
+		"""Arm A: the rotor command itself (Control.rotor_vel)."""
+		import jax.numpy as jnp
+		del live
+		self.sim.rotor_vel_control(jnp.asarray(rpm[:, None, :], dtype=self.sim.data.states.rotor_vel.dtype))
+
+	def thrust_curve(self, rpm):
+		"""Their NOMINAL per-motor thrust (N) at `rpm` (cf21B_500 rpm2thrust, polynomial by index; un-worn: the D5 map
+		the controller believes, never the episode's wear)."""
+		c = np.asarray(self.nom.rpm2thrust, dtype=np.float64).ravel()[:3]
+		return c[0] + c[1] * rpm + c[2] * rpm * rpm
 
 	def _specific_force(self):
 		st = self.sim.data.states
