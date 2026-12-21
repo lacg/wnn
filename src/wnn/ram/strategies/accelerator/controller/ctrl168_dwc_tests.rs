@@ -6,11 +6,11 @@
 //! * PATH: a DWC head flies through WnnController::step (the head output IS DwcHead::forward of the
 //!   head input), through the CPU scorer (deterministic), and through dagger_train_mlp_with (a
 //!   fit closure returning DWC heads; the best-checkpoint keep restores a DWC head).
-//! * METAL: no twin — the GPU scorer REFUSES a DWC population (never flies it as a WNN lookup).
+//! * METAL (ABI 109): the twin and its parity sweeps live in ctrl168_dwc_metal_tests.rs.
 
 use crate::abi38_tests::ctbr_student;
 use crate::ctrl84_mlp_tests::{mlp_student, random_head};
-use crate::ctrl86_flag_off_pins::{cpu_rows_on, digests, gpu_score_lag, l2b_cfg, real_life_plant, stage2_with, Spelling, ABI64_CF21, LAG};
+use crate::ctrl86_flag_off_pins::{cpu_rows_on, digests, l2b_cfg, real_life_plant, stage2_with, Spelling, ABI64_CF21};
 use crate::dwc_head::{DwcHead, DwcParts};
 use crate::mlp_dagger::dagger_train_mlp_with;
 use crate::mlp_head::{MlpAct, MlpHead};
@@ -22,12 +22,19 @@ use rand::{Rng, SeedableRng};
 /// around `neutral` so a rollout survives long enough to be informative.
 pub(crate) fn random_dwc(in_dim: usize, neutral: f32, seed: u64) -> DwcHead
 {
+	random_dwc_shape(in_dim, 15, &[64, 32], neutral, seed)
+}
+
+/// random_dwc at any thermometer width / layer sizes (n 6, out 4); CTRL-168 Metal: the paper's
+/// 63 bits x [1024, 1024] too.
+pub(crate) fn random_dwc_shape(in_dim: usize, bits: usize, sizes: &[usize], neutral: f32, seed: u64) -> DwcHead
+{
 	let mut rng = SmallRng::seed_from_u64(seed);
-	let (bits, n, sizes) = (15usize, 6usize, vec![64usize, 32]);
+	let n = 6usize;
 	let mut width = in_dim * bits;
 	let mut wiring = Vec::new();
 	let mut tables = Vec::new();
-	for &s in &sizes
+	for &s in sizes
 	{
 		wiring.push((0..s * n).map(|_| rng.gen_range(0..width as u32)).collect());
 		tables.push((0..s).map(|_| rng.gen::<u64>()).collect());
@@ -35,11 +42,12 @@ pub(crate) fn random_dwc(in_dim: usize, neutral: f32, seed: u64) -> DwcHead
 	}
 	let g = sizes[sizes.len() - 1] / 4;
 	let action_table = (0..4).flat_map(|_| (0..=g).map(move |p| (neutral + 0.1 * (p as f32 / g as f32 - 0.5)).clamp(0.0, 1.0))).collect();
-	let thresholds = (0..bits).map(|b| (b as f32 - 7.0) * 0.4).collect();
+	let half = (bits as f32 - 1.0) / 2.0;
+	let thresholds = (0..bits).map(|b| (b as f32 - half) * (6.0 / bits as f32)).collect();
 	let p = DwcParts {
 		bits,
 		n,
-		sizes,
+		sizes: sizes.to_vec(),
 		mean: (0..in_dim).map(|_| rng.gen_range(-0.1f32..0.1)).collect(),
 		var: (0..in_dim).map(|_| rng.gen_range(0.05f32..2.0)).collect(),
 		clip: 10.0,
@@ -124,19 +132,6 @@ fn ctrl168_dwc_scoring_is_deterministic_and_moves_with_the_head()
 	let a = cpu_rows_on(&c, &s1, 500);
 	assert_eq!(a.map(f64::to_bits), cpu_rows_on(&c.clone(), &s1, 500).map(f64::to_bits));
 	assert_ne!(a.map(f64::to_bits), cpu_rows_on(&dwc_student(22), &s1, 500).map(f64::to_bits), "vacuous: two DWC heads score the same");
-}
-
-#[test]
-fn ctrl168_metal_refuses_a_dwc_population()
-{
-	let c = dwc_student(4);
-	assert!(c.mlp_head_ref().unwrap().gpu_fits().is_err());
-	let s1 = stage2_with(real_life_plant(Spelling::Legacy));
-	if let Some(r) = gpu_score_lag(&c, &s1, 200, LAG)
-	{
-		let e = r.expect_err("the Metal scorer flew a DWC head");
-		assert!(e.contains("DWC"), "refusal message: {e}");
-	}
 }
 
 #[test]

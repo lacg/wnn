@@ -175,6 +175,12 @@ pub(crate) fn gpu_rows_lag(c: &WnnController, s1: &Stage1Cfg, steps: usize, lag:
 /// None = no GPU / WNN_SKIP_GPU_TESTS.
 pub(crate) fn gpu_score_lag(c: &WnnController, s1: &Stage1Cfg, steps: usize, lag: f32) -> Option<Result<Vec<Vec<f64>>, String>>
 {
+	gpu_score_population(&[c], s1, steps, lag)
+}
+
+/// gpu_score_lag on a population (CTRL-168: genome g must read its own head blob).
+pub(crate) fn gpu_score_population(cs: &[&WnnController], s1: &Stage1Cfg, steps: usize, lag: f32) -> Option<Result<Vec<Vec<f64>>, String>>
+{
 	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok()
 	{
 		return None;
@@ -196,7 +202,7 @@ pub(crate) fn gpu_score_lag(c: &WnnController, s1: &Stage1Cfg, steps: usize, lag
 		seed: 777,
 	};
 	Some(ev
-		.score(&[c], &q0, &w0, crate::abi38_pins::EPS, steps, (DT, ARM, KT, INERTIA, G), KD, lag, [0.0; 3], Some(d), None, None, None, Some(s1)))
+		.score(cs, &q0, &w0, crate::abi38_pins::EPS, steps, (DT, ARM, KT, INERTIA, G), KD, lag, [0.0; 3], Some(d), None, None, None, Some(s1)))
 }
 
 /// One classical rival on the stage-2 episodes with the real-life plant.

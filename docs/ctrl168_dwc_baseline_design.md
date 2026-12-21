@@ -2,7 +2,9 @@
 
 Status 20/12/2026, ~23:00 ET: **built, smoke-tested, not flown.** Luiz's rulings D0-D4 (Section 8) are folded in.
 - The Rust `DwcHead` is built (controller ABI 108, Section 5), on top of CTRL-171 (ABI 107). Merge order: CTRL-171
-  dedupe, then CTRL-168 DWC, then CTRL-172 Crazyflow (ABI 109).
+  dedupe, then CTRL-168 DWC, then CTRL-172 Crazyflow.
+- 21/12/2026 (Luiz 07:10 ET, "a gap, fix it now"): the DWC head's **Metal twin** is built, **controller ABI 109**
+  (Section 5.1). CTRL-172's branch also used 109; it must re-bump to 110 when it rebases on this branch.
 - B1 (DAgger with the D3 grid and its pooled VAL pick) and B2 (SAC) both run end to end on the real Rust env. A DWC row
   scores through the MLP rival's path.
 - The one open piece is the **pairing with the paper set** (D1): CTRL-167 has not yet named the paper-set arm or its
@@ -218,11 +220,7 @@ it unchanged: the CPU scorers through `score_mlp`, the DAgger loop through `dagg
   - `MlpHead::new_dwc` builds it; `kind()` returns `"dwc"`; `forward` dispatches to it; `cost()` returns 0 (the DWC cost
     is `DwcPayload.cost()`).
   - A DWC head is never `same_shape` with a dense one.
-  - `gpu_fits` refuses it with a clear error, so a DWC population scores on the CPU (`WNN_CONTROLLER_GPU_EVAL=0`, which
-    the driver and the spec set).
-  - **Open item (Rule 6b): the Metal twin.** It is straightforward and bit-exact by construction (integer ops plus one
-    table read), but it is not needed for throughput: a DWC row costs about the WNN's own CPU scoring. It should get
-    its own story if GPU scoring of DWC rows is ever wanted.
+  - ABI 108: `gpu_fits` refused it (CPU only). ABI 109 closes that gap: Section 5.1.
 - **PyO3 (`controller/dwc_pyapi.rs` and `controller.rs`).**
   - `WnnController.set_dwc_head(parts, obs="feat")`, `dwc_head_export()` and `dwc_head_info()`.
   - The wire tuple is `("dwc", bits, n, sizes, mean, var, clip, thresholds, wiring, tables, action_table)`.
@@ -245,6 +243,46 @@ it unchanged: the CPU scorers through `score_mlp`, the DAgger loop through `dagg
 - **Deployment without touching the live venv:** training runs from `venv-dwc`. Scoring a DWC row needs the ABI-108
   controller wheel, which reaches the live scorers only through the normal merge (dedupe, then DWC); `WNN_CTRL_SITE`
   can prepend an unpacked wheel before then.
+
+### 5.1 The Metal twin (controller ABI 109, 21/12/2026)
+
+- **Kernel:** `controller_rollout.metal` `dwc_forward` under the function constant `FC_DWC` (17), set together with
+  `FC_MLP` (10) for a DWC population. It is the bit-for-bit twin of `DwcHead::forward`:
+  - the thermometer runs in a strict-FP scope (`math_mode(safe)`, `contract(off)`; the CTRL-171 lesson that the
+    fast-math divide is not correctly rounded), with Rust's `f32::clamp` spelled out, so a NaN sets no bit;
+  - the LUT layers run on packed 32-bit words, then a masked popcount per group and the action-table read.
+  - `sd = sqrt(var + 1e-8)` is computed on the host (`DwcHead::sd`, one source for the CPU forward and the blob), so the
+    kernel's only float ops are a subtract, a correctly rounded divide, the clamp and the compares.
+- **Blob:** `DwcHead::gpu_blob`, 32-bit words, in the MLP slot of buffer 10 (`P.mlp_off + g * P.mlp_stride`). It holds
+  `[L, bits, n, g, clip | sizes | mean | sd | thresholds | action table | per layer: wiring, tables as (lo, hi)]`.
+  There is no new `RolloutParams` word and no Python surface change.
+- **Limits** (`gpu_fits`, checked before any dispatch, refused and never approximated): a non-feature observation,
+  more than 48 inputs (`MAX_FEATURES`), more than 4096 LUTs per layer. Every legal thermometer (48 x 255 bits) fits.
+  Mixed DWC / dense populations and mixed DWC shapes are refused.
+- **Flag-off:** every non-DWC pipeline key is the ABI-108 specialization. `ram_controller` cargo: 836 pass, 36 ignored
+  (832 before, minus the retired "Metal refuses a DWC" test, plus 5 new).
+- **Parity (`ctrl168_dwc_metal_tests.rs`):**
+  - the forward is bit-identical on the paper's circuit (41 x 63 bits, 2 x 1024 LUT-6) and two small ones, on random
+    rows, on rows one ulp either side of every threshold, and on clipped, NaN and +-inf rows;
+  - rollout sweeps `cpu_fallback_matches_gpu_ctrl168_dwc_rollout` (stage 2) and `..._joint_ood` pass under the CTRL-54
+    policy (the measured relative difference is about 1e-5). The plant itself is fast-math f32 on the GPU, so
+    closed-loop parity is statistical for every head, the WNN's included;
+  - in a population, genome g reads its own blob (each head scores bit-identically to scoring it alone).
+- **Measured on one DWC seed** (the B1 smoke head `mlpdwcb1_s1`, paired TWTMMG s1, the 35 TEST units x 100 eps,
+  21/12 ~08:10 ET, with IDS flow 7775 on the GPU):
+
+  ```
+                       GPU (Metal)   CPU (rayon)
+  DWC head (ABI 109)     129-130 s       17.9 s
+  WNN winner (same)          169 s       22.2 s      <- the baseline under the same GPU load
+  ```
+
+  - The GPU is deterministic (two runs gave identical rows). Against the CPU, stable is 0.0637 vs 0.0640 (one episode of
+    3500 forks), and the per-unit err / steady / pos / alt differ by at most 1.5e-3 relative (mean about 1e-4).
+  - **One head on the GPU is slower than on the CPU for every head, not only the DWC.** One controller x 100 episodes is
+    only 100 GPU threads, and the GPU is shared with the IDS worker. The twin's own cost is not the bottleneck: the DWC
+    scores faster than the WNN on the GPU. The GPU pays off for populations (for example the DAgger round evals or a
+    GA over heads). Single-row scoring stays on the CPU (`WNN_CONTROLLER_GPU_EVAL=0`), and the scorers already pin it.
 
 ## 6. Risks
 

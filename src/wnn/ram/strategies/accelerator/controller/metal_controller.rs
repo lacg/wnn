@@ -686,7 +686,7 @@ pub struct ControllerRolloutEvaluator
 	// ABI 90: keyed (.., mis) — FC_MISSION(14) composes (it needs FC_TRACK).
 	// ABI 91: keyed (.., sf) — FC_SF_REWARD(15) composes (CTRL-147, the SimpleFlight return).
 	// ABI 98: keyed (.., wob) — FC_TILT_WOBBLE(16) composes (CTRL-151, the hold tilt wobble trace).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 15], ComputePipelineState>>,
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 16], ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -709,6 +709,8 @@ pub(crate) struct MlpPopulation
 	pub(crate) stride: u32,
 	/// every genome's blob, genome-major
 	pub(crate) blobs: Vec<f32>,
+	/// CTRL-168 (ABI 109): the heads are DWCs (FC_DWC(17); the blob is DwcHead::gpu_blob).
+	pub(crate) dwc: bool,
 }
 
 /// None when no controller carries a head; refuses a population that mixes heads and WNNs or
@@ -725,19 +727,26 @@ pub(crate) fn mlp_population(controllers: &[&WnnController]) -> Result<Option<Ml
 		return Ok(None);
 	};
 	h0.gpu_fits().map_err(|e| format!("score_controllers_metal: {e}"))?;
-	let hid = h0.hidden();
-	let dims = [h0.in_dim() as u32, hid[0] as u32, hid.get(1).copied().unwrap_or(0) as u32, h0.out_dim() as u32];
+	let dwc = h0.dwc().is_some();
 	let mut blobs = Vec::new();
 	for c in controllers
 	{
 		match c.mlp_head_ref()
 		{
-			Some(h) if h.same_shape(h0) => blobs.extend(h.gpu_blob()),
-			_ => return Err("score_controllers_metal: the MLP population is not uniform in shape (widths/activation)".into()),
+			Some(h) if if dwc { h.same_dwc_shape(h0) } else { h.same_shape(h0) } => blobs.extend(h.gpu_blob()),
+			_ => return Err("score_controllers_metal: the MLP population is not uniform in shape (widths/activation, or DWC circuit)".into()),
 		}
 	}
 	let stride = (blobs.len() / controllers.len()) as u32;
-	Ok(Some(MlpPopulation { dims, act: h0.act().code(), stride, blobs }))
+	Ok(Some(MlpPopulation { dims: mlp_dims(h0), act: h0.act().code(), stride, blobs, dwc }))
+}
+
+/// [in, h0, h1 (0 = one hidden layer), out]; a DWC head (CTRL-168) has no dense hidden layers.
+fn mlp_dims(h: &crate::mlp_head::MlpHead) -> [u32; 4]
+{
+	let hid = h.hidden();
+	let h0 = hid.first().copied().unwrap_or(0) as u32;
+	[h.in_dim() as u32, h0, hid.get(1).copied().unwrap_or(0) as u32, h.out_dim() as u32]
 }
 
 impl ControllerRolloutEvaluator
@@ -747,31 +756,45 @@ impl ControllerRolloutEvaluator
 	pub(crate) fn mlp_forward_gpu(&self, h: &crate::mlp_head::MlpHead, feats: &[f32], n: usize) -> Result<Vec<f32>, String>
 	{
 		h.gpu_fits()?;
+		let d = mlp_dims(h);
+		let dims: [u32; 6] = [n as u32, d[0], d[1], d[2], d[3], h.act().code()];
+		self.head_kernel_gpu("controller_mlp_forward", &h.gpu_blob(), feats, n * h.out_dim(), &dims)
+	}
+
+	/// CTRL-168 test hook: run `controller_dwc_forward` (the kernel's dwc_forward) on `n` inputs.
+	#[cfg(test)]
+	pub(crate) fn dwc_forward_gpu(&self, h: &crate::mlp_head::MlpHead, feats: &[f32], n: usize) -> Result<Vec<f32>, String>
+	{
+		h.dwc().ok_or("dwc_forward_gpu: not a DWC head")?;
+		h.gpu_fits()?;
+		let dims: [u32; 3] = [n as u32, h.in_dim() as u32, h.out_dim() as u32];
+		self.head_kernel_gpu("controller_dwc_forward", &h.gpu_blob(), feats, n * h.out_dim(), &dims)
+	}
+
+	/// One thread per input row: buffers (feats, blob, outs, dims) -> the `n_out` output floats.
+	#[cfg(test)]
+	fn head_kernel_gpu(&self, name: &str, blob: &[f32], feats: &[f32], n_out: usize, dims: &[u32]) -> Result<Vec<f32>, String>
+	{
 		let func = self
 			.library
-			.get_function("controller_mlp_forward", Some(ram_core::mtl::FunctionConstantValues::new()))
-			.map_err(|e| format!("controller_mlp_forward: {e}"))?;
+			.get_function(name, Some(ram_core::mtl::FunctionConstantValues::new()))
+			.map_err(|e| format!("{name}: {e}"))?;
 		let p = self.device.new_compute_pipeline_state_with_function(&func).map_err(|e| e.to_string())?;
-		let hid = h.hidden();
-		let dims: [u32; 6] = [n as u32, h.in_dim() as u32, hid[0] as u32, hid.get(1).copied().unwrap_or(0) as u32, h.out_dim() as u32, h.act().code()];
-		let b_x = self.buf(feats);
-		let b_blob = self.buf(&h.gpu_blob());
-		let b_out = self.buf(&vec![0.0f32; n * h.out_dim()]);
-		let b_dims = self.buf(&dims);
+		let (b_x, b_blob, b_out, b_dims) = (self.buf(feats), self.buf(blob), self.buf(&vec![0.0f32; n_out]), self.buf(dims));
 		let cmd = self.queue.new_command_buffer();
 		let enc = cmd.new_compute_command_encoder();
 		enc.set_compute_pipeline_state(&p);
-		enc.set_buffer(0, Some(&b_x), 0);
-		enc.set_buffer(1, Some(&b_blob), 0);
-		enc.set_buffer(2, Some(&b_out), 0);
-		enc.set_buffer(3, Some(&b_dims), 0);
+		for (i, b) in [&b_x, &b_blob, &b_out, &b_dims].into_iter().enumerate()
+		{
+			enc.set_buffer(i as u64, Some(b), 0);
+		}
 		let tg = p.max_total_threads_per_threadgroup().min(64);
-		enc.dispatch_threads(ram_core::mtl::MTLSize::new(n as u64, 1, 1), ram_core::mtl::MTLSize::new(tg, 1, 1));
+		enc.dispatch_threads(ram_core::mtl::MTLSize::new(dims[0] as u64, 1, 1), ram_core::mtl::MTLSize::new(tg, 1, 1));
 		enc.end_encoding();
 		cmd.commit();
 		cmd.wait_until_completed();
 		let ptr = b_out.contents() as *const f32;
-		Ok(unsafe { std::slice::from_raw_parts(ptr, n * h.out_dim()) }.to_vec())
+		Ok(unsafe { std::slice::from_raw_parts(ptr, n_out) }.to_vec())
 	}
 
 	pub fn new() -> Result<Self, String>
@@ -872,9 +895,10 @@ impl ControllerRolloutEvaluator
 		mis: bool,
 		sf: bool,
 		wob: bool,
+		dwc: bool,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob];
+		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc];
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -953,6 +977,11 @@ impl ControllerRolloutEvaluator
 		if wob
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 16);
+		}
+		// CTRL-168 (ABI 109): the DWC head inside the MLP slot (set ONLY when on, so every ABI-108 key is the ABI-108 pipeline).
+		if dwc
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 17);
 		}
 		let func = self
 			.library
@@ -1508,6 +1537,7 @@ impl ControllerRolloutEvaluator
 					mis_on,
 					sf_on,
 					wob_on,
+					mlp.as_ref().is_some_and(|m| m.dwc),
 				)?)
 			}
 			None => None,

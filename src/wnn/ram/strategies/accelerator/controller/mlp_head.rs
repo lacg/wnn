@@ -448,9 +448,13 @@ impl MlpHead
 		out[..self.out_dim].copy_from_slice(&cur);
 	}
 
-	/// The kernel blob: `[shift | scale | params]`.
+	/// The kernel blob: `[shift | scale | params]` (CTRL-168: a DWC head's is DwcHead::gpu_blob).
 	pub(crate) fn gpu_blob(&self) -> Vec<f32>
 	{
+		if let Some(d) = self.dwc.as_ref()
+		{
+			return d.gpu_blob();
+		}
 		let mut v = Vec::with_capacity(2 * self.in_dim + self.params.len());
 		v.extend_from_slice(&self.shift);
 		v.extend_from_slice(&self.scale);
@@ -466,11 +470,9 @@ impl MlpHead
 		// CTRL-110: the kernel implements the ABI-83 head only (ReLU, <= 2 hidden layers, no
 		// LayerNorm, the feature vector as input). Refused, never approximated — the CPU scorer
 		// flies every other head (WNN_CONTROLLER_GPU_EVAL=0).
-		if self.dwc.is_some()
+		if let Some(d) = self.dwc.as_ref()
 		{
-			return Err("mlp head: a DWC head (CTRL-168) has no Metal twin yet (open item); score it on the CPU \
-			            (WNN_CONTROLLER_GPU_EVAL=0)"
-				.into());
+			return self.dwc_gpu_fits(d);
 		}
 		if self.act != MlpAct::Relu || self.ln || self.hidden.len() > MLP_MAX_HIDDEN_LAYERS || !self.obs.is_features_only()
 		{
@@ -492,6 +494,30 @@ impl MlpHead
 			));
 		}
 		Ok(())
+	}
+
+	/// CTRL-168 (ABI 109): the DWC twin (controller_rollout.metal dwc_forward) reads the feature vector.
+	fn dwc_gpu_fits(&self, d: &crate::dwc_head::DwcHead) -> Result<(), String>
+	{
+		if !self.obs.is_features_only()
+		{
+			return Err(format!(
+				"mlp head: a DWC head on obs {:?} has no Metal twin (the kernel reads the feature vector); \
+				 score this head on the CPU (WNN_CONTROLLER_GPU_EVAL=0)",
+				self.obs.spelling()
+			));
+		}
+		d.gpu_fits().map_err(|e| format!("mlp head: {e}; score this head on the CPU (WNN_CONTROLLER_GPU_EVAL=0)"))
+	}
+
+	/// CTRL-168: both heads are DWCs of one circuit shape on one observation (one GPU specialization).
+	pub(crate) fn same_dwc_shape(&self, o: &MlpHead) -> bool
+	{
+		match (self.dwc.as_ref(), o.dwc.as_ref())
+		{
+			(Some(a), Some(b)) => self.obs == o.obs && a.same_shape(b),
+			_ => false,
+		}
 	}
 
 	/// Same widths/activation (the GPU population must be uniform in shape).

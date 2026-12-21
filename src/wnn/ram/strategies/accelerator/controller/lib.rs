@@ -260,7 +260,9 @@ mod ctrl97_mlp_width_tests; // CTRL-97 (ABI 74): CPU MLP widths to 4096, 2x1148 
 #[cfg(test)]
 mod ctrl84_mlp_tests; // CTRL-84 (ABI 71): flag-off pin, CPU/GPU forward + rollout parity, determinism, DAgger smoke, cost bench
 #[cfg(test)]
-mod ctrl168_dwc_tests; // CTRL-168 (ABI 108): DWC head flag-off pins, step/scorer/DAgger path, Metal refusal
+mod ctrl168_dwc_tests; // CTRL-168 (ABI 108): DWC head flag-off pins, step/scorer/DAgger path
+#[cfg(all(test, target_os = "macos"))]
+mod ctrl168_dwc_metal_tests; // CTRL-168 (ABI 109): the DWC Metal twin — forward bit parity, rollout sweeps, population, refusals
 #[cfg(test)]
 mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
 #[cfg(test)]
@@ -1197,7 +1199,16 @@ mod metal_controller;
 ///   ("dwc", ...; dwc_pyapi.rs). mlp_head_export() returns None for a DWC head. CPU only: MlpHead::gpu_fits refuses
 ///   a DWC head (no Metal twin yet; the head is tabulated so a twin would be exact by construction — open item).
 ///   Flag-off: with no DWC head installed every path is the ABI-107 code (the dense head carries dwc = None).
-pub const ABI_VERSION: u32 = 108;
+/// ABI 109 (21/12/2026, CTRL-168, Luiz 21/12 07:10 "a gap, fix it now"): the DWC head's METAL TWIN.
+///   controller_rollout.metal dwc_forward (thermometer in a strict-FP scope, LUT layers on packed bits,
+///   popcount, action-table read) under FC_DWC(17), set together with FC_MLP for a DWC population; the blob
+///   (DwcHead::gpu_blob, sd = sqrt(var + eps) computed on the host) rides in the MLP slot of buffer 10. A DWC
+///   population now scores on the GPU (MlpHead::gpu_fits refuses only a non-feature observation or a circuit
+///   wider than the kernel: 48 inputs, 12288 thermometer bits, 4096 LUTs per layer). No Python surface change,
+///   no RolloutParams word; every non-DWC pipeline key is the ABI-108 specialization (flag-off identical).
+///   Parity: ctrl168_dwc_metal_tests.rs (forward bit-identical incl. one-ulp threshold straddles, NaN / inf;
+///   rollout cpu_fallback_matches_gpu sweeps on stage 2 and joint-OOD).
+pub const ABI_VERSION: u32 = 109;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

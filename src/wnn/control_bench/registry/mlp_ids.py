@@ -92,7 +92,7 @@ PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (55
                                       iterations=15000)})}
 # CTRL-168 (Luiz 20/12, D1): the Differentiable Weightless Controller rival (Kresse & Lampert ICML 2026), PAIRED WITH THE
 # PAPER SET (CTRL-167 fresh-seed set), not a single development base. Arms carry kind "dwc" (payload
-# rivals/dwc/dwc_payload.DwcPayload, controller ABI 108 set_dwc_head; CPU scorer only):
+# rivals/dwc/dwc_payload.DwcPayload, controller ABI 108 set_dwc_head; ABI 109 adds the Metal twin, so CPU or GPU scorer):
 #   b1 = DAgger against the paired run's own teacher and budget (rivals/dwc_trainer.py dagger; D3: the 4-config grid on
 #        s1-s3, pooled VAL pick, then FIXED for s4-s30 — docs/ctrl168_dwc_baseline_design.md §3);
 #   b2 = SAC + EFD with float critics, the paper's learner and its 1M-step budget (rivals/dwc_trainer.py sac; D2: n = 10).

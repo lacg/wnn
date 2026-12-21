@@ -24,7 +24,7 @@ import os
 import shutil
 import time
 
-os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")   # a DWC head is CPU-scored (no Metal twin)
+os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")   # CPU scorer by default (the GPU belongs to the IDS worker); ABI 109 has the Metal twin
 from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.registry import run_log as T
 from wnn.control_bench.rivals import mlp_trainer as B

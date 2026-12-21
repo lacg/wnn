@@ -11,9 +11,12 @@
 //!   per output a: pop_a = popcount of LUTs [a * g, (a + 1) * g) of the last layer
 //!   action_a = action_table[a * (g + 1) + pop_a]                             (in [0, 1])
 //! The head's affine and squash (clamp01 for DAgger / tanh01 for SAC) are TABULATED per popcount at
-//! export (by the trainer, on the CPU): no libm call, no float arithmetic after the thresholds, so a
-//! Metal twin would be exact by construction. None exists yet: `MlpHead::gpu_fits` refuses a DWC
-//! head (CPU scorer, WNN_CONTROLLER_GPU_EVAL=0) — the Metal twin is an open item on CTRL-168.
+//! export (by the trainer, on the CPU): no libm call, no float arithmetic after the thresholds.
+//! METAL TWIN (CTRL-168, ABI 109): controller_rollout.metal `dwc_forward` under FC_DWC(17). The
+//! standard deviation sqrt(var + eps) is computed HERE (`sd`, one source for the CPU forward and the
+//! blob), so the kernel's only float ops are a subtract, a correctly rounded divide (strict-FP
+//! scope), the clamp and the compares: bit-identical by construction, pinned by
+//! ctrl168_dwc_metal_tests.rs.
 
 /// The thermometer's variance epsilon (DWC sac.py ObsNorm.norm: `sqrt(var + 1e-8)`).
 pub(crate) const DWC_VAR_EPS: f32 = 1e-8;
@@ -23,6 +26,13 @@ pub(crate) const DWC_MAX_N: usize = 6;
 pub(crate) const DWC_MAX_BITS: usize = 255;
 /// LUTs per layer bound (the paper's widest model is 16,384).
 pub(crate) const DWC_MAX_LUTS: usize = 16_384;
+/// LUTs per layer the Metal kernel holds (controller_rollout.metal DWC_GPU_MAX_WORDS x 32).
+pub(crate) const DWC_GPU_MAX_LUTS: usize = 4096;
+/// Thermometer bits (in_dim x bits) the Metal kernel holds (DWC_GPU_MAX_IN_WORDS x 32): every legal
+/// DWC_GPU_MAX_IN x DWC_MAX_BITS thermometer (12,240 bits) fits.
+pub(crate) const DWC_GPU_MAX_IN_BITS: usize = 384 * 32;
+/// Inputs the Metal kernel normalises (controller_rollout.metal MAX_FEATURES).
+pub(crate) const DWC_GPU_MAX_IN: usize = 48;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DwcHead
@@ -111,13 +121,19 @@ impl DwcHead
 		(self.in_dim * self.bits, self.sizes.iter().sum(), self.out_dim)
 	}
 
+	/// The normaliser's standard deviation of input `d` (the CPU forward and the Metal blob both read it).
+	fn sd(&self, d: usize) -> f32
+	{
+		(self.var[d] + DWC_VAR_EPS).sqrt()
+	}
+
 	/// The thermometer code of `x` (one byte per bit, feature-major).
 	fn thermometer(&self, x: &[f32]) -> Vec<u8>
 	{
 		let mut bits = vec![0u8; self.in_dim * self.bits];
 		for d in 0..self.in_dim
 		{
-			let z = ((x[d] - self.mean[d]) / (self.var[d] + DWC_VAR_EPS).sqrt()).clamp(-self.clip, self.clip);
+			let z = ((x[d] - self.mean[d]) / self.sd(d)).clamp(-self.clip, self.clip);
 			for (b, &t) in self.thresholds.iter().enumerate()
 			{
 				bits[d * self.bits + b] = (z > t) as u8;
@@ -148,12 +164,62 @@ impl DwcHead
 		{
 			h = self.layer(l, &h);
 		}
-		let g = self.sizes[self.sizes.len() - 1] / self.out_dim;
+		let g = self.group();
 		for (a, slot) in out[..self.out_dim].iter_mut().enumerate()
 		{
 			let pop: usize = h[a * g..(a + 1) * g].iter().map(|&b| b as usize).sum();
 			*slot = self.action_table[a * (g + 1) + pop];
 		}
+	}
+}
+
+impl DwcHead
+{
+	/// Same circuit shape (the GPU population is one specialization with one blob stride).
+	pub(crate) fn same_shape(&self, o: &DwcHead) -> bool
+	{
+		(self.in_dim, self.out_dim, self.bits, self.n) == (o.in_dim, o.out_dim, o.bits, o.n) && self.sizes == o.sizes
+	}
+
+	/// Ok when the Metal kernel's private buffers hold this circuit (checked BEFORE any dispatch).
+	pub(crate) fn gpu_fits(&self) -> Result<(), String>
+	{
+		if self.in_dim > DWC_GPU_MAX_IN || self.in_dim * self.bits > DWC_GPU_MAX_IN_BITS
+		{
+			return Err(format!(
+				"dwc head: {} inputs x {} bits exceed the Metal kernel's {DWC_GPU_MAX_IN} inputs / {DWC_GPU_MAX_IN_BITS} thermometer bits",
+				self.in_dim, self.bits
+			));
+		}
+		if let Some(&s) = self.sizes.iter().find(|&&s| s > DWC_GPU_MAX_LUTS)
+		{
+			return Err(format!("dwc head: a {s}-LUT layer exceeds the Metal kernel's {DWC_GPU_MAX_LUTS}"));
+		}
+		Ok(())
+	}
+
+	/// The Metal blob, 32-bit words (floats as their bits; controller_rollout.metal `dwc_forward`):
+	/// [L, bits, n, g, clip | sizes[L] | mean[in] | sd[in] | thresholds[bits] | action[out (g + 1)] |
+	///  per layer: wiring[s n], tables[s] as (lo, hi) word pairs].
+	pub(crate) fn gpu_blob(&self) -> Vec<f32>
+	{
+		let mut w: Vec<u32> = vec![self.sizes.len() as u32, self.bits as u32, self.n as u32, self.group() as u32, self.clip.to_bits()];
+		w.extend(self.sizes.iter().map(|&s| s as u32));
+		w.extend(self.mean.iter().map(|v| v.to_bits()));
+		w.extend((0..self.in_dim).map(|d| self.sd(d).to_bits()));
+		w.extend(self.thresholds.iter().chain(&self.action_table).map(|v| v.to_bits()));
+		for (wire, table) in self.wiring.iter().zip(&self.tables)
+		{
+			w.extend_from_slice(wire);
+			w.extend(table.iter().flat_map(|&t| [t as u32, (t >> 32) as u32]));
+		}
+		w.into_iter().map(f32::from_bits).collect()
+	}
+
+	/// LUTs per popcount group of the last layer.
+	fn group(&self) -> usize
+	{
+		self.sizes[self.sizes.len() - 1] / self.out_dim
 	}
 }
 

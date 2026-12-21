@@ -198,6 +198,14 @@ constant bool SF = is_function_constant_defined(FC_SF_REWARD) ? FC_SF_REWARD : f
 constant bool FC_TILT_WOBBLE [[function_constant(16)]];
 constant bool WOB = is_function_constant_defined(FC_TILT_WOBBLE) ? FC_TILT_WOBBLE : false;
 
+// CTRL-168 (ABI 109): the DWC head (dwc_head.rs, Kresse & Lampert ICML 2026) inside the MLP slot.
+// Set ONLY (together with FC_MLP) for a population of DWC heads; every other pipeline leaves it
+// undefined ⇒ false ⇒ dwc_forward is dead-stripped ⇒ the ABI-108 codegen.
+constant bool FC_DWC [[function_constant(17)]];
+constant bool DWC = is_function_constant_defined(FC_DWC) ? FC_DWC : false;
+#define DWC_GPU_MAX_IN_WORDS 384u // dwc_head.rs DWC_GPU_MAX_IN_BITS / 32
+#define DWC_GPU_MAX_WORDS 128u		// dwc_head.rs DWC_GPU_MAX_LUTS / 32
+
 // sf_reward.rs twins (SimpleFlight track.py / Track.yaml; ppo_env.rs module doc cites each).
 constant float SF_DISTANCE_SCALE = 5.0f;
 constant float SF_UP_WEIGHT = 1.0f;
@@ -597,6 +605,125 @@ inline void mlp_forward(thread const float *x, device const float *blob, uint n_
 		cur = nxt;
 		nxt = t;
 	}
+}
+
+// CTRL-168: the DWC circuit, the bit-for-bit twin of dwc_head.rs DwcHead::forward. The blob is
+// DwcHead::gpu_blob, 32-bit words: [L, bits, n, g, clip | sizes[L] | mean[in] | sd[in] |
+// thresholds[bits] | action[out (g + 1)] | per layer: wiring[s n], tables[s] as (lo, hi)].
+// sd = sqrt(var + eps) is computed on the host (one source); the thermometer runs in a STRICT-FP
+// scope (the CTRL-171 lesson: the library is fast-math, whose divide is not correctly rounded), and
+// its clamp is Rust's f32::clamp spelled out (a NaN passes through and sets no bit).
+inline void dwc_thermometer(thread const float *x, device const uint *hd, uint n_in, thread uint *bits_w)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	uint n_layers = hd[0], nb = hd[1];
+	float clip = as_type<float>(hd[4]);
+	device const float *mean = (device const float *)(hd + 5u + n_layers);
+	device const float *sd = mean + n_in;
+	device const float *thr = sd + n_in;
+	uint acc = 0u, i = 0u;
+	for (uint d = 0u; d < n_in; d++)
+	{
+		float z = (x[d] - mean[d]) / sd[d];
+		if (z < -clip)
+			z = -clip;
+		if (z > clip)
+			z = clip;
+		for (uint b = 0u; b < nb; b++, i++)
+		{
+			acc |= (z > thr[b] ? 1u : 0u) << (i & 31u);
+			if ((i & 31u) == 31u)
+			{
+				bits_w[i >> 5] = acc;
+				acc = 0u;
+			}
+		}
+	}
+	if ((i & 31u) != 0u)
+		bits_w[i >> 5] = acc;
+}
+
+inline uint dwc_bit(thread const uint *v, uint i)
+{
+	return (v[i >> 5] >> (i & 31u)) & 1u;
+}
+
+// One LUT layer: out bit j = bit `addr` of table j, addr = sum_k in(wire[j n + k]) << k.
+inline void dwc_layer(thread const uint *in, device const uint *wire, device const uint *tab, uint s, uint n,
+                      thread uint *out)
+{
+	uint acc = 0u;
+	for (uint j = 0u; j < s; j++)
+	{
+		uint addr = 0u;
+		for (uint k = 0u; k < n; k++)
+			addr |= dwc_bit(in, wire[j * n + k]) << k;
+		uint word = (addr < 32u) ? tab[2u * j] : tab[2u * j + 1u];
+		acc |= ((word >> (addr & 31u)) & 1u) << (j & 31u);
+		if ((j & 31u) == 31u || j + 1u == s)
+		{
+			out[j >> 5] = acc;
+			acc = 0u;
+		}
+	}
+}
+
+// The set bits of v in [lo, hi), a masked popcount per word.
+inline uint dwc_pop(thread const uint *v, uint lo, uint hi)
+{
+	uint c = 0u;
+	for (uint w = lo >> 5; w <= (hi - 1u) >> 5; w++)
+	{
+		uint a = max(lo, w * 32u) - w * 32u, e = min(hi, w * 32u + 32u) - w * 32u;
+		uint mask = ((e - a == 32u) ? 0xFFFFFFFFu : ((1u << (e - a)) - 1u)) << a;
+		c += popcount(v[w] & mask);
+	}
+	return c;
+}
+
+inline void dwc_forward(thread const float *x, device const float *blob, uint n_in, uint n_out, thread float *out)
+{
+	device const uint *hd = (device const uint *)blob;
+	uint n_layers = hd[0], nb = hd[1], n = hd[2], g = hd[3];
+	uint therm[DWC_GPU_MAX_IN_WORDS];
+	uint bufa[DWC_GPU_MAX_WORDS];
+	uint bufb[DWC_GPU_MAX_WORDS];
+	dwc_thermometer(x, hd, n_in, therm);
+	uint act_off = 5u + n_layers + 2u * n_in + nb;
+	device const uint *lay = hd + act_off + n_out * (g + 1u);
+	thread const uint *cur = therm;
+	thread uint *nxt = bufa;
+	for (uint l = 0u; l < n_layers; l++)
+	{
+		uint s = hd[5u + l];
+		dwc_layer(cur, lay, lay + s * n, s, n, nxt);
+		lay += s * n + 2u * s;
+		cur = nxt;
+		nxt = (nxt == bufa) ? bufb : bufa;
+	}
+	for (uint a = 0u; a < n_out; a++)
+		out[a] = blob[act_off + a * (g + 1u) + dwc_pop(cur, a * g, (a + 1u) * g)];
+}
+
+// CTRL-168 test kernel: one DWC forward per thread (feats [n * n_in] -> out [n * n_out]); the
+// CPU/GPU forward parity in ctrl168_dwc_metal_tests.rs. Not used by any scorer.
+kernel void controller_dwc_forward(
+		device const float *feats [[buffer(0)]],
+		device const float *blob [[buffer(1)]],
+		device float *outs [[buffer(2)]],
+		constant uint *dims [[buffer(3)]], // [n, n_in, n_out]
+		uint tid [[thread_position_in_grid]])
+{
+	if (tid >= dims[0])
+		return;
+	float x[MAX_FEATURES];
+	for (uint i = 0u; i < dims[1]; i++)
+		x[i] = feats[tid * dims[1] + i];
+	float o[MAX_ROTORS];
+	dwc_forward(x, blob, dims[1], dims[2], o);
+	for (uint k = 0u; k < dims[2]; k++)
+		outs[tid * dims[2] + k] = o[k];
 }
 
 // CTRL-84 test kernel: one forward per thread (feats [n * n_in] -> out [n * n_out]); the
@@ -2756,7 +2883,10 @@ kernel void controller_rollout(
 			float mono_step = 0.0f;
 			// CTRL-84: the MLP head's per-bank raw decodes on this decision's features.
 			float mlp_o[MAX_ROTORS];
-			if (MLP)
+			// CTRL-168 (ABI 109): under FC_DWC the head in the slot is a DWC circuit (same blob placement).
+			if (MLP && DWC)
+				dwc_forward(sensors, thresholds + P.mlp_off + g * P.mlp_stride, P.mlp_in, P.mlp_out, mlp_o);
+			else if (MLP)
 				mlp_forward(sensors, thresholds + P.mlp_off + g * P.mlp_stride, P.mlp_in, P.mlp_h0, P.mlp_h1,
 				            P.mlp_out, P.mlp_act, mlp_o);
 			// Antagonist halves (E | I): each half is its own thermometer run for mono;
