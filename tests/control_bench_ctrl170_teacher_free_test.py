@@ -4,7 +4,9 @@
   2. RewardWriteConfig R3 arms (r3q / r3b): perturb on, declared 5,000 iterations, refusals; R / R2 arms unchanged;
   3. RolloutImprovementConfig (rpiq / rpib): declared defaults, RPI-B writes through the vote round, QUAD refuses a vote;
   4. run_setup: the CTRL-170 arms are the HOLD arms and file under ctrl170; the HOLD argv transformation;
-  5. the wheel exports the CTRL-170 entry points and TeacherFreeGuard leaves them open.
+  5. the wheel exports the CTRL-170 entry points and TeacherFreeGuard leaves them open;
+  6. route 1's declared HOLD SWITCH (W 10 -> W = H = 50 once, after round 2, if pooled acceptance < 5 %);
+  7. the reference-row scorer's plumbing (ref_score.py / scoring_cell.py) without flying anything.
 Run: python tests/control_bench_ctrl170_teacher_free_test.py   (or pytest)
 """
 import sys
@@ -73,8 +75,8 @@ def test_run_setup_hold_arms():
 	assert set(S.HOLD_ARMS) == {"r3q", "r3b", "rpiq", "rpib"}
 	assert S.story_of("r3q") == S.story_of("rpib") == "ctrl170" and S.story_of("r2q") == "ctrl147"
 	argv = ["--track", "fig8", "--track-eval-T", "5.5", "--track-hold-frac", "0.25"]
-	held = S.strip_flags(argv, S.HOLD_DROPPED) + S.HOLD_OVERRIDES
-	assert "--track-eval-T" not in held and held[-2:] == ["--track-hold-frac", "1.0"]
+	held = S.hold_argv(argv)
+	assert held == ["--track", "fig8", "--track-hold-frac", "1.0"]
 	assert all(a in S.ARMS for a in S.HOLD_ARMS)
 
 
@@ -85,6 +87,51 @@ def test_wheel_exports_and_guard_leaves_them_open():
 		for n in names:
 			assert hasattr(A, n), n
 			assert getattr(getattr(A, n), "__name__", "") != "blocked", n
+
+
+def _rows(*pairs):
+	return [dict(labels=l, branched=b) for l, b in pairs]
+
+
+def test_rpi_hold_switch_rule():
+	k = RolloutImprovementConfig.for_arm("rpiq")
+	assert (k.switch_after, k.switch_acceptance) == (2, 0.05)
+	assert k.switches_hold(_rows((40, 2000), (50, 2000)), 10)          # 2.25 % < 5 %
+	assert not k.switches_hold(_rows((100, 2000), (100, 2000)), 10)    # exactly 5 % does not switch
+	assert not k.switches_hold(_rows((0, 2000)), 10)                   # only after round 2
+	assert not k.switches_hold(_rows((0, 2000), (0, 2000), (0, 2000)), 10)   # and only then
+	assert not k.switches_hold(_rows((0, 2000), (0, 2000)), 50)        # already W = H
+	assert not RolloutImprovementConfig(arm="rpiq", switch_acceptance=0.0).switches_hold(_rows((0, 2000), (0, 2000)), 10)
+
+
+def test_rpi_trainer_switches_once():
+	from wnn.control.rollout_improvement_trainer import RolloutImprovementTrainer
+
+	class Cfg:
+		dt = 0.001
+	logs = []
+	t = RolloutImprovementTrainer(None, Cfg(), RolloutImprovementConfig.for_arm("rpiq"), log=logs.append)
+	t.history = _rows((10, 2000), (20, 2000))
+	t.maybe_switch()
+	assert (t.hold, t.switched_at) == (50, 2) and "HOLD SWITCH" in logs[0]
+	t.history += _rows((0, 2000))
+	t.maybe_switch()
+	assert len(logs) == 1 and t.hold == 50
+
+
+def test_ref_score_plumbing():
+	from dataclasses import fields
+	from wnn.control_bench.teacher_free import ref_score as RS
+	from wnn.control_bench.teacher_free.run_setup import TeacherFreeRun
+	from wnn.control_bench.teacher_free.scoring_cell import ScoringCell
+	o = RS.parse(["--ref", "r2lq", "--seed", "1"])
+	assert (o.ref, o.replicates, o.val_units) == ("r2lq", 5, None)
+	assert RS.r2lq_artifact(1).endswith("/ctrl147/data/ctrl147r2lq_s1_m100000.npz")
+	# a ScoringCell carries every field val_gate.score_units / replicate_units read from a TeacherFreeRun
+	need = {"tag", "a", "ec0", "seeds", "spec", "genome", "thresholds"}
+	assert need <= {f.name for f in fields(ScoringCell)} and need <= {f.name for f in fields(TeacherFreeRun)}
+	held = S.hold_argv(["--steps", "5000", "--track-eval-T", "5.5", "--track-hold-frac", "0.25"])
+	assert held == ["--steps", "5000", "--track-hold-frac", "1.0"]   # replaced, never duplicated
 
 
 if __name__ == "__main__":

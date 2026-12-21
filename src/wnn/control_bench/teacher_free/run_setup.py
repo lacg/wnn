@@ -98,20 +98,30 @@ def base_argv(tag: str) -> list:
 def parse_run(arm: str, seed: int, hold: bool | None = None):
 	"""(tag, argv, args, EpisodeConfig, SeedSet) of the teacher-free run paired with the base sN run; `hold` (default:
 	the arm is a HOLD arm) applies the HOLD regime overrides."""
-	from wnn.control import phased_ga as P
 	from wnn.control_bench.registry import controller_ids as ids
-	from wnn.seeds import resolve_seed_set
 	tag = ids.wnn_tag(f"{BASE_ARM}_s{seed}")
 	argv = strip_flags(base_argv(tag), DAGGER_WRITE_FLAGS) + overrides(arm)
 	if (arm in HOLD_ARMS) if hold is None else hold:
-		argv = strip_flags(argv, HOLD_DROPPED) + HOLD_OVERRIDES
+		argv = hold_argv(argv)
+	return (tag, argv) + parse_argv(argv)
+
+
+def hold_argv(argv: list) -> list:
+	"""The HOLD regime of a phased_ga argv: every TRAIN episode a hold, the VAL / TEST pools holds (module doc)."""
+	return strip_flags(argv, HOLD_DROPPED + (HOLD_OVERRIDES[0],)) + HOLD_OVERRIDES   # replaced, never a duplicate flag
+
+
+def parse_argv(argv: list) -> tuple:
+	"""(args, EpisodeConfig, SeedSet) of a phased_ga argv, resolved as phased_ga resolves it."""
+	from wnn.control import phased_ga as P
+	from wnn.seeds import resolve_seed_set
 	a = P.build_arg_parser().parse_args(argv)
 	a.cli_argv = list(argv)
 	ec0 = P.episode_config_from_args(a)
 	P._resolve_ctbr(a, ec0)
 	P._refuse_calib_combos(a, ec0)
 	seeds = resolve_seed_set(base=a.base_seed, run_index=0, train=a.train_seed, test=a.test_seed, val=a.val_seed)
-	return tag, argv, a, ec0, seeds
+	return a, ec0, seeds
 
 
 def grid_point(a) -> tuple:
@@ -150,7 +160,9 @@ def fresh_genome(spec, sn: int, bits: int, on: int, seed: int):
 	return g
 
 
-def setup(arm: str, seed: int, log=print) -> TeacherFreeRun:
+def setup(arm: str, seed: int, log=print, hold: bool | None = None) -> TeacherFreeRun:
+	"""The run of `arm` sN; `hold` (default: the arm is a HOLD arm) flies its episodes in the HOLD regime — True on a
+	CTRL-147 arm re-scores its artifact on the CTRL-170 HOLD cell (ref_score.py; the ladder and connections do not move)."""
 	from wnn.control.controller_grid_search import grid_point_spec
 	from wnn.control.feature_layout import feature_names
 	tag, argv, a, ec0, seeds = parse_run(arm, seed, hold=False)   # the ladder flies the base TRAIN mix (module doc)
@@ -162,7 +174,7 @@ def setup(arm: str, seed: int, log=print) -> TeacherFreeRun:
 		names = feature_names(probe)
 		drop = tuple(names[f] for f in constant)
 		log(f"[ctrl147] constant at the self-flown calibration (zero spread): {list(drop) or 'none'}")
-	if arm in HOLD_ARMS:
+	if (arm in HOLD_ARMS) if hold is None else hold:
 		tag, argv, a, ec0, seeds = parse_run(arm, seed, hold=True)
 		log(f"[ctrl170] HOLD regime: {' '.join(HOLD_OVERRIDES)}, dropped {list(HOLD_DROPPED)} (ladder from the base TRAIN mix)")
 	if getattr(a, "drop_constant_features", False):
@@ -189,4 +201,4 @@ def train_evaluator(run: TeacherFreeRun):
 
 
 __all__ = ["TeacherFreeRun", "BASE_ARM", "setup", "build", "train_evaluator", "parse_run", "overrides", "HOLD_ARMS",
-           "CTRL170_ARMS", "story_of"]
+           "CTRL170_ARMS", "story_of", "hold_argv", "parse_argv", "base_argv", "strip_flags"]
