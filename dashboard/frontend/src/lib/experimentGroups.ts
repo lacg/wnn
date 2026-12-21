@@ -3,11 +3,11 @@
  * experiment = the flows whose names differ only in the seed ('IDS97-VS15-ciciot-...-r20421' .. '-r20423').
  * A seed that was flown again counts once, with its newest flow.
  */
-import type { ArmResult, Flow, ProgressPart } from '$lib/types'
+import type { ArmResult, Flow, PlannedExperiment, ProgressPart } from '$lib/types'
 import { controllerParams, displayStatus, isControllerFlow } from '$lib/controller'
 import { countStates, isDone } from '$lib/progress'
 
-export type GroupState = 'running' | 'waiting' | 'finished' | 'stopped'
+export type GroupState = 'running' | 'waiting' | 'planned' | 'finished' | 'stopped'
 
 export interface ExperimentGroup
 {
@@ -36,6 +36,15 @@ export function groupFlows(flows: Flow[]): ExperimentGroup[]
 		by.set(key, [...(by.get(key) ?? []), f])
 	}
 	return [...by].map(([key, fs]) => isControllerFlow(fs[0]) ? controllerGroup(key, fs) : idsGroup(key, fs))
+}
+
+/** An experiment nobody has launched: its counts from the spec, no flows. */
+export function plannedGroup(p: PlannedExperiment): ExperimentGroup
+{
+	return {
+		key: `planned:${p.log_tag}`, kind: 'controller', title: `${p.story} · ${p.title}`, subtitle: `after ${p.waits_for}`,
+		flows: [], parts: p.progress, results: [], note: `Starts after ${p.waits_for}.`, state: 'planned',
+	}
 }
 
 function controllerGroup(key: string, flows: Flow[]): ExperimentGroup

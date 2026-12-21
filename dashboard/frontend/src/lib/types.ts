@@ -592,6 +592,16 @@ export interface ProgressPart
 	seed_states?: Record<string, string>
 }
 
+/** An experiment decided but not launched (the global 'planned' report). */
+export interface PlannedExperiment
+{
+	story: string
+	log_tag: string
+	title: string
+	waits_for: string
+	progress: ProgressPart[]
+}
+
 /** One arm's all-in read: the table's own cells. */
 export interface ArmResult
 {

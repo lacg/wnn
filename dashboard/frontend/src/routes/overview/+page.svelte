@@ -2,9 +2,10 @@
 	// Every experiment at a glance (Luiz 21/12): flows grouped into experiments, how many of how many are done, and the result
 	// over all seeds. IDS = one group per arm and dataset; controller = one group per story.
 	import { onDestroy, onMount } from 'svelte'
-	import type { Flow } from '$lib/types'
+	import type { Flow, FlowReport, PlannedExperiment } from '$lib/types'
 	import { apiGet, makeLatestGuard } from '$lib/api'
-	import { groupFlows, type GroupState } from '$lib/experimentGroups'
+	import { latestReport, reportJson } from '$lib/controller'
+	import { groupFlows, plannedGroup, type GroupState } from '$lib/experimentGroups'
 	import ExperimentGroupCard from '$lib/components/progress/ExperimentGroupCard.svelte'
 
 	type Kind = 'all' | 'ids' | 'controller'
@@ -13,6 +14,7 @@
 	]
 	const SECTIONS: { state: GroupState, title: string }[] = [
 		{ state: 'running', title: 'Running now' }, { state: 'waiting', title: 'Waiting' },
+		{ state: 'planned', title: 'Planned, not started' },
 		{ state: 'finished', title: 'Finished' }, { state: 'stopped', title: 'Stopped before the end' },
 	]
 	const RECENT = 150          // the newest flows of each kind; older ones on request
@@ -21,12 +23,13 @@
 	let kind: Kind = 'all'
 	let limit = RECENT
 	let flows: Flow[] = []
+	let planned: PlannedExperiment[] = []
 	let more = false
 	let loading = true
 	let error: string | null = null
 	const guard = makeLatestGuard()
 
-	$: groups = groupFlows(flows).filter((g) => kind === 'all' || g.kind === kind)
+	$: groups = [...planned.map(plannedGroup), ...groupFlows(flows)].filter((g) => kind === 'all' || g.kind === kind)
 	$: sections = SECTIONS.map((s) => ({ ...s, groups: groups.filter((g) => g.state === s.state) })).filter((s) => s.groups.length > 0)
 
 	async function load()
@@ -34,9 +37,13 @@
 		const token = guard.begin()
 		try
 		{
-			const pages = await Promise.all(['ids', 'controller'].map((a) => apiGet<Flow[]>(`/api/flows?limit=${limit}&architecture=${a}`)))
+			const [plan, ...pages] = await Promise.all([
+				apiGet<FlowReport[]>('/api/reports?kind=planned'),
+				...['ids', 'controller'].map((a) => apiGet<Flow[]>(`/api/flows?limit=${limit}&architecture=${a}`)),
+			] as [Promise<FlowReport[]>, ...Promise<Flow[]>[]])
 			if (!guard.isCurrent(token)) return
 			flows = pages.flat()
+			planned = plannedOf(plan)
 			more = pages.some((p) => p.length === limit)
 			error = null
 		}
@@ -48,6 +55,12 @@
 		{
 			if (guard.isCurrent(token)) loading = false
 		}
+	}
+
+	function plannedOf(reports: FlowReport[]): PlannedExperiment[]
+	{
+		const report = latestReport(Array.isArray(reports) ? reports : [], 'planned')
+		return (report ? reportJson<{ experiments?: PlannedExperiment[] }>(report)?.experiments : null) ?? []
 	}
 
 	function older()

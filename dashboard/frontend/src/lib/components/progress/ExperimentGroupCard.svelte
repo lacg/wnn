@@ -18,12 +18,20 @@
 	$: overall = overallPart(group.parts)
 	$: headline = group.results.length === 1 ? group.results[0] : null
 
+	/** The experiment's own runs; its rivals keep their own bar below. */
+	function seedTotal(parts: ProgressPart[]): number
+	{
+		return parts.filter((p) => p.unit === 'seeds').reduce((a, p) => a + p.total, 0)
+	}
+
 	/** Seeds add up over the arms; a pilot's steps have different units, so they count as steps. */
 	function overallPart(parts: ProgressPart[]): ProgressPart
 	{
 		const sum = (f: 'done' | 'running' | 'failed' | 'total') => parts.reduce((a, p) => a + p[f], 0)
 		if (parts.every((p) => p.unit === 'seeds'))
 			return { label: group.title, unit: parts.length > 1 ? 'runs' : 'seeds', done: sum('done'), running: sum('running'), failed: sum('failed'), total: sum('total') }
+		if (group.state === 'planned')
+			return { label: group.title, unit: 'runs', done: 0, running: 0, failed: 0, total: seedTotal(parts) }
 		const next = parts.findIndex((p) => !isDone(p))
 		return { label: group.title, unit: 'steps', done: parts.filter(isDone).length, running: next >= 0 && group.state === 'running' ? 1 : 0, failed: 0, total: parts.length }
 	}
