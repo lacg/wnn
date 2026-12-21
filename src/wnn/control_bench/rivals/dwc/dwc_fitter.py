@@ -6,8 +6,8 @@ end_fold(iter_fitness, keep_best) restores the round the Rust best-checkpoint ru
 Differences, all the DWC's own (paper) mechanics: the input normaliser is the paper's RUNNING mean / variance updated
 with each round's new records (not the MLP's robust refit + refold: a thermometer cannot be refolded); the loss is MSE
 of the head's affine output y on the raw-decode target (deployed clamped to [0, 1], as the MLP's linear output).
-Today no Rust loop can fly a DWC (DwcPayload.attach raises): the fitter is exercised offline on recorded rollouts
-(tests, smoke) until the DwcHead of the design doc §5 exists."""
+It returns the DWC wire tuple (DwcPayload.rust_tuple) that dagger_train_mlp installs as the next round's head
+(controller ABI 108)."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ class DwcFitter:
 			self.n_fits += 1
 			self.fit_log.append(dict(round=int(round_idx), n=int(self.n_records), loss=float(loss)))
 		self._snapshot(round_idx)
-		return self.payload() if self.n_fits else None
+		return self.payload().rust_tuple() if self.n_fits else None
 
 	def _append(self, x: np.ndarray, y: np.ndarray) -> None:
 		self._feats = [np.concatenate(self._feats + [x])]

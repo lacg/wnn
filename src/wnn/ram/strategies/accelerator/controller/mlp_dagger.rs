@@ -198,7 +198,8 @@ fn array_f32(a: &PyReadonlyArray1<'_, f32>, what: &str) -> Result<Vec<f32>, Stri
 /// uint32 [n] = each record's rollout id, unique within the fold, records of one rollout
 /// consecutive and in decision order); it returns None (keep the head) or (hidden: list[int],
 /// kind: str ("relu" | "elu", optional "+ln"), shift, scale, params: float32 arrays) — the new
-/// head (same observation spec as the installed one), which the next round flies. Returns
+/// head (same observation spec as the installed one), which the next round flies — or, CTRL-168 /
+/// ABI 108, a DWC wire tuple ("dwc", ...; dwc_pyapi.rs), installed as a DWC head. Returns
 /// TrainStats with iter_cells_written = the round's record count (no cells are written).
 #[pyfunction]
 #[pyo3(signature = (controller, cfg, fit_callback, target_rpy = [0.0, 0.0, 0.0], seed = 0))]
@@ -244,6 +245,11 @@ pub fn dagger_train_mlp(
 			return Ok(None);
 		}
 		let r = r.bind(py);
+		// CTRL-168 (ABI 108): a DWC fitter returns the DWC wire tuple (dwc_pyapi.rs).
+		if crate::dwc_pyapi::is_dwc_tuple(r)
+		{
+			return crate::dwc_pyapi::head_from_tuple(r, out_dim).map(|net| Some(MlpHead::new_dwc(obs.clone(), net)));
+		}
 		let (hidden, kind, shift, scale, params): (Vec<usize>, String, PyReadonlyArray1<'_, f32>, PyReadonlyArray1<'_, f32>, PyReadonlyArray1<'_, f32>) =
 			r.extract().map_err(|e| format!("dagger_train_mlp: fit_callback must return None or (hidden, kind, shift, scale, params as float32 arrays): {e}"))?;
 		let (act, ln) = parse_kind(&kind)?;

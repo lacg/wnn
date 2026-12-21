@@ -6,8 +6,10 @@ per output a, pop_a = popcount of its contiguous group of g = sizes[-1] / out_di
 over pop = 0..g at export: no float arithmetic after the thresholds). The reference forward is dwc_lookup.lookup_forward.
 
 Disk: one .npz (arrays) whose `meta` entry is a one-line YAML string (the MlpPayload convention; no JSON).
-attach(): the controller has no DWC head yet (ram_controller MlpHead only) — it raises until the Rust DwcHead of
-docs/ctrl168_dwc_baseline_design.md §5 lands (Luiz's go needed before any Rust)."""
+attach(): installs it on a Rust WnnController (controller ABI 108: set_dwc_head, the DWC network in the MLP head slot,
+controller/dwc_head.rs), so the CPU scorers, dagger_train_mlp and the PPO env fly it exactly as an MLP head. The wire
+tuple (rust_tuple / from_rust) is controller/dwc_pyapi.rs's: ("dwc", bits, n, sizes, mean, var, clip, thresholds,
+wiring, tables, action_table)."""
 
 from __future__ import annotations
 
@@ -62,9 +64,33 @@ class DwcPayload:
 	def preview_tail_s(self) -> float:
 		return 0.0   # obs "feat" only (equal information to the WNN): no reference preview
 
+	def rust_tuple(self) -> tuple:
+		"""The wire tuple (WnnController.set_dwc_head; the dagger_train_mlp fit-callback return form)."""
+		return ("dwc", int(self.bits), int(self.n), list(self.sizes), self.obs_mean.tolist(), self.obs_var.tolist(), float(self.clip),
+		        self.thresholds.tolist(), [w.ravel().tolist() for w in self.wiring], [t.tolist() for t in self.tables],
+		        self.action_table.ravel().tolist())
+
 	def attach(self, controller) -> None:
-		raise RuntimeError("DwcPayload.attach: ram_controller has no DWC head yet (CTRL-168 design §5: a Rust DwcHead beside "
-		                   "MlpHead, pending Luiz's go) — DWC heads cannot be flown by the Rust scorer or DAgger loop today")
+		"""Install this head on a Rust WnnController (replaces its output-layer lookup; CPU scorer only)."""
+		controller.set_dwc_head(self.rust_tuple(), obs=self.obs)
+
+	@classmethod
+	def from_rust(cls, out_dim: int, exported: tuple, obs: str, meta: dict | None = None) -> "DwcPayload":
+		"""From WnnController.dwc_head_export() (the kept-head check of the DAgger trainer)."""
+		tag, bits, n, sizes, mean, var, clip, thr, wiring, tables, table = exported
+		if tag != "dwc":
+			raise ValueError(f"DwcPayload.from_rust: tag {tag!r}")
+		g = sizes[-1] // out_dim
+		return cls(in_dim=len(mean), out_dim=out_dim, bits=bits, n=n, sizes=tuple(sizes), obs_mean=mean, obs_var=var, clip=clip,
+		           thresholds=thr, wiring=[np.asarray(w, dtype=np.int32).reshape(s, n) for w, s in zip(wiring, sizes)],
+		           tables=[np.asarray(t, dtype=np.uint64) for t in tables],
+		           action_table=np.asarray(table, dtype=np.float32).reshape(out_dim, g + 1), squash="clamp01", obs=obs, meta=dict(meta or {}))
+
+	def same_head(self, o: "DwcPayload") -> bool:
+		"""Bit-identical deployed circuit (the squash is baked into the action table)."""
+		arrays = lambda p: [p.obs_mean, p.obs_var, p.thresholds, p.action_table, *p.wiring, *p.tables]
+		return (self.shape_key()[:6] == o.shape_key()[:6] and self.clip == o.clip
+		        and all(a.shape == b.shape and a.tobytes() == b.tobytes() for a, b in zip(arrays(self), arrays(o))))
 
 	def cost(self) -> dict:
 		"""Per-decision work and footprint of the deployed circuit."""

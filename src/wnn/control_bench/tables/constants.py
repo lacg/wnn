@@ -122,10 +122,13 @@ MLP_ARMS = (("a", "MLP (a) 2×64"), ("b", "MLP (b) 2×574 (= WNN 4 B/key size)")
 POS_MLP_ARMS = (("trc5", "MLP (c) 2×555 (= TR compact size)"),  # CTRL-108 c5 supersedes c (2×526, s1 only) — Luiz 03/12
 	# CTRL-110: the SimpleFlight rival (3×256 ELU+LN, 0.5 s preview, DAgger), same pairing — CPU-scored
 	("trsfa", "SF-MLP 3×256 (preview, DAgger)"), ("trsff28", "SF-MLP 3×256 (28 feat + preview)"),
-	("trsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"))
+	("trsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"),
+	# CTRL-168: the DWC rival (Kresse & Lampert ICML 2026), paired with the paper set (registry/mlp_ids.py PAIRS['dwc'])
+	("dwcb1", "DWC 2×1024 LUT-6 (DAgger)"), ("dwcb2", "DWC 2×1024 LUT-6 (SAC, paper)"))
 TRACK_MLP_ARMS = (("mlptrc5", "MLP (c) 2×555 (paired TR)"),
 	("mlptrsfa", "SF-MLP 3×256 (preview, DAgger)"), ("mlptrsff28", "SF-MLP 3×256 (28 feat + preview)"),
-	("mlptrsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"))
+	("mlptrsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"),
+	("mlpdwcb1", "DWC 2×1024 LUT-6 (DAgger)"), ("mlpdwcb2", "DWC 2×1024 LUT-6 (SAC, paper)"))
 
 # COMPACT experiment view (Luiz 30/11: the 10-seed arms table wrapped and was unreadable). Two narrow tables:
 #   1. SUMMARY  — one row per arm, each cell = the arm's mean over its finished seeds (fails = total / denominator);

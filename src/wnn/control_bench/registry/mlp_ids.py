@@ -90,7 +90,24 @@ PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (55
                             # SimpleFlight's 15,000 epochs). The only arm that can beat its teacher (plan §3.1 R2).
                             "r": dict(hidden=(256, 256, 256), obs="sf", kind="elu+ln", smooth=0.0, method="ppo",
                                       iterations=15000)})}
-PAIR_IDS = tuple(f"mlp{p}{a}_s{s}" for p, P in PAIRS.items() for a in P["arms"] for s in P["seeds"])
+# CTRL-168 (Luiz 20/12, D1): the Differentiable Weightless Controller rival (Kresse & Lampert ICML 2026), PAIRED WITH THE
+# PAPER SET (CTRL-167 fresh-seed set), not a single development base. Arms carry kind "dwc" (payload
+# rivals/dwc/dwc_payload.DwcPayload, controller ABI 108 set_dwc_head; CPU scorer only):
+#   b1 = DAgger against the paired run's own teacher and budget (rivals/dwc_trainer.py dagger; D3: the 4-config grid on
+#        s1-s3, pooled VAL pick, then FIXED for s4-s30 — docs/ctrl168_dwc_baseline_design.md §3);
+#   b2 = SAC + EFD with float critics, the paper's learner and its 1M-step budget (rivals/dwc_trainer.py sac; D2: n = 10).
+# PAPER_SET_ARM / PAPER_SET_SEEDS stay None until CTRL-167 names the paper-set arm and its fresh-seed tag token: until
+# then the pair has no ids (is_mlp is False for mlpdwc*), so no scorer or table reads a half-defined pairing.
+CTRL168_DATA = os.environ.get("CTRL168_DATA", os.path.join(SHARED_LOGS, "ctrl168", "data"))
+PAPER_SET_ARM = None
+PAPER_SET_SEEDS = None
+DWC_B1_SEEDS = tuple(range(1, 31))   # D2: B1 at n = 30
+DWC_B2_SEEDS = tuple(range(1, 11))   # D2: B2 at n = 10 (the DWC paper's own seed count), on MPS
+PAIRS["dwc"] = dict(base_arm=PAPER_SET_ARM, data=CTRL168_DATA, seeds=PAPER_SET_SEEDS, pos_sensor="mocap",
+                    label="DWC 2×1024 LUT-6",
+                    arms={"b1": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="dagger"),
+                          "b2": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="sac", steps=1_000_000)})
+PAIR_IDS = tuple(f"mlp{p}{a}_s{s}" for p, P in PAIRS.items() if P["base_arm"] is not None for a in P["arms"] for s in P["seeds"])
 MLP_IDS = MLP_IDS + PAIR_IDS
 
 
@@ -117,6 +134,22 @@ def pair_arm_seed(k: str) -> tuple:
 	p = pair_of(k)
 	arm, s = k[3 + len(p):].split("_s")
 	return p, arm, int(s)
+
+
+def is_dwc(k: str) -> bool:
+	"""CTRL-168: a DWC rival id (kind "dwc")."""
+	p = pair_of(k)
+	return p is not None and arm_spec(PAIRS[p]["arms"], pair_arm_seed(k)[1])["kind"] == "dwc"
+
+
+def load_head(k: str):
+	"""The scorable head of rival id k: an MlpPayload, or (CTRL-168) a DwcPayload — both install with .attach() and
+	score through ControllerEvaluator.score_mlp."""
+	if is_dwc(k):
+		from wnn.control_bench.rivals.dwc.dwc_payload import DwcPayload
+		return DwcPayload.load(payload_path(k))
+	from wnn.control.mlp_payload import MlpPayload
+	return MlpPayload.load(payload_path(k))
 
 
 def is_mlp(k: str) -> bool:

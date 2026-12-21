@@ -425,8 +425,7 @@ def compute(k, cell, t, laps, clamp, ai, att, own, tpo=None) -> dict:
 		if tpo is not None:
 			s["variant"] = tpo.tag()
 	elif M.is_mlp(k):
-		from wnn.control.mlp_payload import MlpPayload
-		tag, units, metrics, prov = score_wnn(M.base_id(k), cell, t, laps, clamp, mlp=MlpPayload.load(M.payload_path(k)), att=att)
+		tag, units, metrics, prov = score_wnn(M.base_id(k), cell, t, laps, clamp, mlp=M.load_head(k), att=att)
 		s = summary(k, None, cell, t, units, metrics, laps)
 		s["paired"], s["mlp_payload"] = tag, M.payload_path(k)
 		s["student_tilt_clamp"] = prov or "paired genome's own (the MLP head flies the paired spec's tilt-reference law)"

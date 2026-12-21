@@ -66,8 +66,7 @@ def published_for(k):
 	run's plant / episodes / spec — long_score.score_wnn's own path (ev.score_mlp: the same Rust score_controllers_cpu
 	call and per-episode err sink as a WNN), so it takes the WNN prefix-differencing branch, never the rival one."""
 	if M.is_mlp(k):
-		from wnn.control.mlp_payload import MlpPayload
-		return load_published(M.base_id(k)), MlpPayload.load(M.payload_path(k))
+		return load_published(M.base_id(k)), M.load_head(k)
 	return load_published(k), None
 
 

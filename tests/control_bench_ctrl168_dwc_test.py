@@ -6,7 +6,10 @@
   4. the frozen payload: numpy lookup forward == the torch eval forward, bit for bit; .npz save/load round trip;
   5. CPU == MPS (forward exact, gradients within float tolerance) when MPS exists;
   6. B1 fitter (DAgger contract) learns a synthetic teacher; end_fold restores the kept round;
-  7. B2 SAC trainer runs its CleanRL loop on a fake vectorised env (plumbing only).
+  7. B2 SAC trainer runs its CleanRL loop on a fake vectorised env (plumbing only);
+  8. the wire tuple (controller/dwc_pyapi.rs form) round-trips; the D3 pooled VAL pick is deterministic with its tie-breaks;
+  9. with the ABI-108 controller wheel: the Rust DwcHead flown by WnnController.step == lookup_forward bit for bit, and
+     dwc_head_export returns the installed head (skipped on an older wheel).
 Run: python tests/control_bench_ctrl168_dwc_test.py   (or pytest)
 """
 import math
@@ -151,7 +154,7 @@ def test_fitter_learns_and_end_fold_restores():
 		x = rng.normal(size=(800, 6)).astype(np.float32)
 		p = f(x.ravel(), teacher(x).astype(np.float32).ravel(), 800, 6, 4, r)
 		losses.append(f.fit_log[-1]["loss"])
-	assert isinstance(p, DwcPayload) and losses[-1] < losses[0]
+	assert p[0] == "dwc" and losses[-1] < losses[0]
 	best = f.end_fold([0.1, 0.5, 0.2], True)
 	assert best == 1 and f.n_records == 1600
 
@@ -185,6 +188,74 @@ def test_sac_loop_runs_on_vector_env():
 	assert all(math.isfinite(h["q_loss"]) for h in hist)
 	pay = tr.payload()
 	assert pay.squash == "tanh01" and pay.sizes == (32, 32)
+
+
+def test_wire_tuple_roundtrip():
+	p, _ = trained_small_policy("clamp01")
+	pay = p.payload("feat")
+	back = DwcPayload.from_rust(4, pay.rust_tuple(), "feat")
+	assert back.same_head(pay)
+	t = list(pay.rust_tuple())
+	t[10] = [0.0] * len(t[10])
+	assert not DwcPayload.from_rust(4, tuple(t), "feat").same_head(pay)
+
+
+def test_pooled_pick_rule():
+	from wnn.control_bench.rivals.dwc import dwc_hp_grid as G
+	row = lambda i, f, e, st: dict(hp=i, val=dict(fails=f, err=e, steady=st))
+	# config 2 has the fewest pooled fails although config 1 wins seed 1 alone
+	by = {1: [row(0, 5, 3.0, 1.0), row(1, 0, 2.0, 1.0), row(2, 1, 2.5, 1.0), row(3, 9, 1.0, 1.0)],
+	      2: [row(0, 5, 3.0, 1.0), row(1, 4, 2.0, 1.0), row(2, 1, 2.5, 1.0), row(3, 9, 1.0, 1.0)],
+	      3: [row(0, 5, 3.0, 1.0), row(1, 4, 2.0, 1.0), row(2, 1, 2.5, 1.0), row(3, 9, 1.0, 1.0)]}
+	assert G.pick(by) == 2
+	# full tie on fails -> lowest mean err; full tie everywhere -> lowest index (the paper's lr)
+	tie = {s: [row(i, 0, 2.0 - 0.1 * (i == 3), 1.0) for i in range(4)] for s in (1, 2, 3)}
+	assert G.pick(tie) == 3
+	flat = {s: [row(i, 0, 2.0, 1.0) for i in range(4)] for s in (1, 2, 3)}
+	assert G.pick(flat) == 0
+	try:
+		G.pick({1: by[1], 2: by[2]})
+		raise AssertionError("a pick without s3 must be refused")
+	except ValueError:
+		pass
+
+
+def _rust_controller():
+	"""A small controller (ram_controller ABI >= 108), or None on an older wheel."""
+	try:
+		import wnn.control._accel as A
+	except Exception:
+		return None
+	if not hasattr(A.WnnController, "set_dwc_head"):
+		return None
+	from wnn.control.evaluator import ControllerSpec, build_controller, ControllerGenome, random_connectivity
+	spec = ControllerSpec(state_neurons=0, levels_per_motor=16, output_bits_per_neuron=8, obs_peraxis_p=True, obs_peraxis_i=True)
+	sc, oc = random_connectivity(spec, seed=0)
+	thr = [0.0] * (spec.num_features() * spec.bits_per_feature)
+	return build_controller(ControllerGenome(spec=spec, thresholds=thr, state_connections=sc, output_connections=oc))
+
+
+def test_rust_dwc_head_equals_the_python_lookup():
+	c = _rust_controller()
+	if c is None:
+		return
+	nf, nm = int(c.mlp_obs_dim("feat")), int(c.num_motors)
+	p = DwcPolicy(DwcConfig(bits=15, sizes=(128, 64), n=6, seed=11, beta_init=0.5), nf, nm)
+	p.norm.update(torch.randn(512, nf) * 0.5)
+	pay = p.eval().payload("feat")
+	pay.attach(c)
+	assert c.mlp_head_obs() == "feat" and c.dwc_head_info()[0] == nf and c.mlp_head_export() is None
+	assert DwcPayload.from_rust(nm, c.dwc_head_export(), "feat").same_head(pay)
+	rng = np.random.default_rng(5)
+	checked, seen = 0, set()
+	for k in range(300):
+		c.step([float(v) for v in rng.normal(0, 0.3, 3)], [0.0, 0.0, 9.81], [0.0, 0.0, 0.0])
+		x = np.asarray(c.mlp_last_input(), dtype=np.float32)[None, :]
+		y = np.asarray(c.mlp_last_outputs(), dtype=np.float32)
+		assert np.array_equal(y, lookup_forward(pay, x)[0]), k
+		checked += 1
+		seen.add(y.tobytes())
+	assert checked == 300 and len(seen) > 5, f"vacuous: {len(seen)} distinct outputs"
 
 
 if __name__ == "__main__":

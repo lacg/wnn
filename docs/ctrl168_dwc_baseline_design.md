@@ -1,8 +1,13 @@
 # CTRL-168: the Differentiable Weightless Controller (DWC) as a rival on our drone task
 
-Status 20/12/2026: the torch port, both trainers and the tests are done, and the smoke tests pass (B2 on the real Rust env;
-B1 data plumbing on real DAgger records). **Scoring and B1 training are blocked on one Rust piece, the `DwcHead`
-(Section 5).** Per instruction, I stopped before writing any Rust; Luiz's go is needed.
+Status 20/12/2026, ~23:00 ET: **built, smoke-tested, not flown.** Luiz's rulings D0-D4 (Section 8) are folded in.
+- The Rust `DwcHead` is built (controller ABI 108, Section 5), on top of CTRL-171 (ABI 107). Merge order: CTRL-171
+  dedupe, then CTRL-168 DWC, then CTRL-172 Crazyflow (ABI 109).
+- B1 (DAgger with the D3 grid and its pooled VAL pick) and B2 (SAC) both run end to end on the real Rust env. A DWC row
+  scores through the MLP rival's path.
+- The one open piece is the **pairing with the paper set** (D1): CTRL-167 has not yet named the paper-set arm or its
+  fresh-seed tag. `mlp_ids.PAPER_SET_ARM` stays `None` until it does, so the pair has no ids and no table reads a
+  half-defined pairing.
 
 Sources: Kresse & Lampert, ICML 2026, arXiv:2512.01467 (our full read: `docs/papers/kresse2026_differentiable_weightless_controllers.md`);
 code `github.com/FKresse/differentiable_weightless_controllers` @ `d1110bf7843af58468057863ac1f5044955251c4`;
@@ -43,7 +48,8 @@ DWN/EFD `github.com/alanbacellar/DWN` @ `2b456acfc7f679a8c8f6ea18835f47803aa5b0d
   Bacellar). The notices ship in `src/wnn/control_bench/rivals/dwc/THIRD_PARTY_LICENSES.txt`.
 - Venv: `/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv-dwc`.
   - It holds torch 2.10.0, numpy 2.4.3, PyYAML and scipy (the same versions as the live venv).
-  - It also holds a *copy* of the installed `ram_controller` / `ram_accelerator` (ABI 102).
+  - It holds this branch's controller wheel (ABI 108, built with `maturin build`, installed into venv-dwc only) and a
+    copy of the live `ram_accelerator`, plus pytest.
   - Nothing was installed into the live venvs.
 
 ## 2. Architecture (the paper's) and equal information
@@ -88,12 +94,36 @@ decode, inner loop. So a DWC flies exactly the plant and the episodes its paired
   - Loss: MSE of y on the raw-decode target, deployed clamped. Adam with eps 1e-5 (the paper's actor optimiser),
     batch 1024 (the MLP rival's).
   - Normaliser: the paper's running mean/var, updated with each round's new records.
-- **Hyperparameters:** a VAL-selected grid of 4 configs, lr {3e-4 (paper), 1e-3} x epochs per round {4, 16}. The
-  selection rule is the MLP rival's (fewest fails, then err, then steady, on the run's 20 VAL units). The architecture
-  is the paper's, unchanged.
-- **Stated deviation:** beta starts at the decode NEUTRAL instead of 0, so the untrained head is the empty WNN's hold
-  policy, as the MLP rival's zero output layer is. The alternative (paper's 0) starts at raw decode 0 = "full negative
-  delta" on every bank.
+- **Hyperparameters (Luiz D3, option 2): the grid flies on s1-s3 only, one config is picked on VAL, then FIXED for
+  s4-s30.** The architecture is the paper's, unchanged. Code: `rivals/dwc/dwc_hp_grid.py`.
+
+  ```
+  index  lr     epochs per round
+    0    3e-4   4      (the paper's actor lr; the MLP rival's epochs)
+    1    3e-4   16
+    2    1e-3   4
+    3    1e-3   16
+  ```
+
+  - **The pick rule (deterministic, POOLED over s1-s3):** each of the 12 (config, seed) heads is scored on its run's 20
+    VAL units x the run's VAL episodes (100). Configs are ranked lexicographically on:
+    1. fewest fails, SUMMED over s1-s3 (episodes not stable, out of 3 x 20 x 100 = 6000);
+    2. lowest attitude err (deg), the mean of the three per-seed VAL means;
+    3. lowest steady err (deg), pooled the same way;
+    4. lowest config index (the paper's lr first).
+
+    This is the MLP rival's own VAL rule (`rivals/mlp_trainer.select`), pooled across seeds so that ONE config carries
+    to s4+. TEST is never read for the pick.
+  - **TEST only for the chosen config.** `dwc_trainer pick` writes `dwcb1_pick.yaml` and copies the picked config's
+    s1-s3 heads to `mlpdwcb1_s{1,2,3}.npz`, the only B1 files the scorers read. The other 9 grid heads stay on disk
+    (`__hp<i>.npz`) with their VAL rows (`__val.yaml`) and are never scored on TEST, so the reported B1 is not a best-of-4
+    on TEST.
+  - s4-s30 run `--hp fixed` (the default `auto` resolves to it), which refuses to start before `dwcb1_pick.yaml` exists.
+  - The extra cost of the grid is in Section 4.
+- **Declared deviation (Luiz, kept 20/12):** beta starts at the decode NEUTRAL instead of 0, so the untrained head is
+  the empty WNN's hold policy, as the MLP rival's zero output layer is. The paper's 0 starts at raw decode 0, which means
+  "full negative delta" on every bank. B2 keeps the paper's beta 0.
+- **Normaliser (Luiz D4):** the paper's running mean/var only. There is no robust-norm arm.
 
 ### B2: DWC trained by RL as in the paper
 
@@ -123,8 +153,8 @@ decode, inner loop. So a DWC flies exactly the plant and the episodes its paired
 - **New rows** in the existing rivals block:
   - `DWC 2x1024 LUT-6 (DAgger)`
   - `DWC 2x1024 LUT-6 (SAC, paper)`
-- **Statistics:** per CTRL-167, the paper set flies n = 30 fresh seeds from s1. The DWC paper itself used 10 seeds,
-  median [IQR].
+- **Statistics (Luiz D2):** B1 at n = 30 (the paper set's fresh seeds from s1); B2 at n = 10, which is the DWC paper's
+  own seed count (median [IQR] there), trained on MPS.
 
 ## 4. Wall time per seed (agent wall-clock estimates, from the measured step times above)
 
@@ -145,48 +175,76 @@ B2, SAC 1M steps                         ~9 h              ~35 h (measured 125 m
 B2: about 31 ms per update on MPS, about 125 ms per update on CPU. The 1M Rust env decisions add only minutes (the
 SF-PPO run flew 123M decisions in 2.9 h).
 
-**At n = 30, B2 on CPU is about 1050 h (about 44 days on one light runner).** See decision D2.
+**Ruled (D2):** B2 at n = 10 on MPS is about 90 h of GPU time; B1 at n = 30.
 
-## 5. The Rust dependency (design; NOT written, waiting for Luiz's go)
+**The extra cost of the D3 grid.** The grid adds 3 configs on 3 seeds, 2 of them at 4x the fit epochs:
+- MPS: about +1.3 h per grid seed, so **about +4 h in total**;
+- CPU: about +3.7 h per grid seed, so **about +11 h in total**.
 
-Today the only learned head the controller can fly is `MlpHead` (`controller/mlp_head.rs`). Scoring (`score_mlp`) and
-the DAgger loop (`dagger_train_mlp`) both run the head inside the Rust rollout. So a DWC cannot be scored on TEST/VAL,
-and B1 cannot fly its own rollouts, until the controller can carry a DWC.
+The grid's VAL scoring is negligible: about 11 s per config, see below. s4-s30 pay for one config only.
 
-B2 *training* does not need Rust: `PpoEnvBatch` already flies Python-chosen actions through the action-override path.
+**Scoring time for a DWC row (measured 20/12, CPU, 2 rayon threads, loaded machine, load average about 5):**
+- Rust per decision (`WnnController.step`, nf 15, 20k steps): WNN lookup 0.8 µs, DWC 63 b x 2 x 1024 LUT-6 5.4 µs, MLP
+  2 x 555 221 µs.
+- Rollout scoring (`B.score_units`, the TEST evaluator construction, TWTMMG s1 spec, 3 VAL units x 100 episodes):
+  - DWC: **0.53 s per unit**;
+  - MLP 2 x 555 on the same units: 11.9 s per unit (22x slower).
+- Extrapolated to one seed's TEST rows. The 10-s all-in horizon is about 2x the VAL episode, which is the measured
+  MLP ratio between VAL and all-in. The figure-8 stages are scaled from the WNN's own walls on TWTMMG s1:
 
-**Proposed (controller wheel only, so swap-free; ABI 102 to 103):**
-1. **`controller/dwc_head.rs`, the struct `DwcHead`:**
-   - Fields: `in_dim, bits, n, sizes, mean, var, clip, thresholds[bits], wiring[layer][L*n] u32,
-     tables[layer][L] u64, action_table[out*(g+1)] f32`, obs = `feat` only.
-   - Forward: `z = clamp((x - mean) / sqrt(var + 1e-8))` in f32 (IEEE div/sqrt, torch's CPU op order). Then
-     thermometer bits into a `u64` bitset, the layer loop `addr |= bit(w[j,l]) << l`, `out = (table[j] >> addr) & 1`,
-     popcount per group, and `action_table[a][pop]`.
-   - No libm. The Metal twin is trivial and bit-exact; it is raised as an open item (Rule 6b). Scoring is on the CPU
-     at first, as for the SF heads (`gpu_fits` refuses).
-2. **`WnnController`:** `mlp: Option<MlpHead>` becomes `head: Option<PolicyHead>` with `enum PolicyHead { Mlp(MlpHead),
-   Dwc(DwcHead) }`, dispatched at the one site that replaces `raw_bank_decode`. `mlp_head_ref()` keeps its meaning
-   (returns `Some` only for `Mlp`). The action override and the obs plumbing are unchanged.
-3. **PyO3:** `WnnController.set_dwc_head(...)` / `dwc_head_export()`. `DwcPayload.attach` calls it (today it raises).
-4. **DAgger:** `dagger_train_mlp`'s fit callback may return a DWC tuple (first element `"dwc"`). The best-round keep and
-   restore generalises from `MlpHead` to `PolicyHead`. Records are unchanged (the head input is the feature vector).
-5. **Tests:**
-   - cargo: `DwcHead` forward == golden vectors from `dwc_lookup.lookup_forward`, bit-exact (fixture in YAML).
-   - cargo: flag-off pins (no head installed gives an identical trajectory).
-   - cargo: `set_dwc_head` refusals (sn > 0, QSR/PLN, width mismatch).
-   - Python: `score_mlp([dwc_payload])` runs.
-6. **Python integration (about 5 sites):**
-   - `mlp_ids.PAIRS["dwc"]` with base arm TWTMMG and arms `b1 = dict(kind="dwc", method="dagger")`,
-     `b2 = dict(kind="dwc", method="sac", steps=1_000_000)`. The ids are `mlpdwcb1_sN` / `mlpdwcb2_sN`, so every
-     `is_mlp` path (allin, allin_pos, cell_score, long_score, track) already routes them.
-   - A `load_head(k)` dispatch replaces `MlpPayload.load(M.payload_path(k))` at the 4 load sites.
-   - Two rows each in `tables/constants.py` `POS_MLP_ARMS` / `TRACK_MLP_ARMS`.
-   - A `dagger` subcommand in `rivals/dwc_trainer.py` (the B1 driver proper: the `mlp_trainer` main loop with
-     `DwcFitter`).
-7. **Deployment without touching the live venv:** scoring already honours `WNN_CTRL_SITE` (an unpacked wheel prepended
-   to PYTHONPATH). Training runs from `venv-dwc` with the same unpacked wheel. No install is needed while queues fly.
+  ```
+  stage                                   DWC (estimate)   WNN TWTMMG s1 (measured)   SF-PPO 3x256 s1 (measured)
+  all-in 10 s, 35 units x 100 eps             ~1 min              78 s                       409 s
+  track:all fig-8 T15 / 5.5 / 3.5             ~8 min             466 s                      4129 s
+  track:nom fig-8, same three                 ~8 min              —                           —
+  ```
 
-Estimate: Rust about 1 agent-day (head, enum, PyO3, DAgger callback, cargo tests); Python integration about 0.5 day.
+  **About 15-20 min of CPU per seed for a full DWC row** (all-in plus both track reads). That is the WNN's own cost and
+  about 10x cheaper than the SF-PPO row. The head is a few compares and table reads; the plant step dominates.
+
+## 5. The Rust head (built, Luiz D0; controller ABI 108)
+
+The DWC flies in the MLP head's slot, beside the MLP and with no parallel stack. Every consumer of a learned head flies
+it unchanged: the CPU scorers through `score_mlp`, the DAgger loop through `dagger_train_mlp`, and the PPO env.
+
+- **`controller/dwc_head.rs`, `DwcHead`.**
+  - Fields: `in_dim, out_dim, bits, n, sizes, mean, var, clip, thresholds, wiring[layer] u32, tables[layer] u64,
+    action_table[out*(g+1)] f32`.
+  - Forward: `z = clamp((x - mean) / sqrt(var + 1e-8), +-clip)` in f32, which is torch's CPU op order. Then the
+    thermometer bits, `addr |= bit(w[j, l]) << l`, `out = (table[j] >> addr) & 1`, popcount per group, and
+    `action_table[a][pop]`. There is no libm.
+  - Construction refuses a bad shape, bad layers or non-finite values.
+- **`MlpHead` carries `dwc: Option<DwcHead>`.**
+  - `MlpHead::new_dwc` builds it; `kind()` returns `"dwc"`; `forward` dispatches to it; `cost()` returns 0 (the DWC cost
+    is `DwcPayload.cost()`).
+  - A DWC head is never `same_shape` with a dense one.
+  - `gpu_fits` refuses it with a clear error, so a DWC population scores on the CPU (`WNN_CONTROLLER_GPU_EVAL=0`, which
+    the driver and the spec set).
+  - **Open item (Rule 6b): the Metal twin.** It is straightforward and bit-exact by construction (integer ops plus one
+    table read), but it is not needed for throughput: a DWC row costs about the WNN's own CPU scoring. It should get
+    its own story if GPU scoring of DWC rows is ever wanted.
+- **PyO3 (`controller/dwc_pyapi.rs` and `controller.rs`).**
+  - `WnnController.set_dwc_head(parts, obs="feat")`, `dwc_head_export()` and `dwc_head_info()`.
+  - The wire tuple is `("dwc", bits, n, sizes, mean, var, clip, thresholds, wiring, tables, action_table)`.
+  - `mlp_head_export()` returns `None` for a DWC head, so no MLP code path mistakes it for a dense head.
+- **DAgger:** the `dagger_train_mlp` fit callback may return the DWC tuple. The best-round keep and restore then holds
+  DWC heads, and `DwcDaggerTrainer` checks after every fold that the fitter's restored head IS the head Rust kept,
+  bit-identical across every table.
+- **Tests.**
+  - cargo, `ram_controller` with `--no-default-features`: 832 pass, 36 ignored (the pre-existing ignores). This
+    includes 11 new tests:
+    - `dwc_head` units: forward by hand, clip, refusals, all 64 bits of a LUT-6;
+    - `ctrl168_*`: the **flag-off identity** (a cf21 trajectory digest pinned bit-identical with no DWC head; dense
+      heads carry no DWC; set-then-clear is the WNN), the step output equals the DWC forward, scoring is deterministic
+      and moves with the head, Metal refuses a DWC population, and a DAgger loop flies and keeps DWC heads.
+  - cargo, `ram_core`: 317 pass.
+  - Python (`tests/control_bench_ctrl168_dwc_test.py`, 10 tests): the Rust `DwcHead` flown by `WnnController.step`
+    equals `dwc_lookup.lookup_forward` **bit for bit** over 300 steps (more than 5 distinct outputs, so the check is not
+    vacuous); the `dwc_head_export` round trip; the wire tuple; the D3 pick rule's tie-breaks.
+  - The whole `control_bench` pytest suite passes on this branch: 83 tests.
+- **Deployment without touching the live venv:** training runs from `venv-dwc`. Scoring a DWC row needs the ABI-108
+  controller wheel, which reaches the live scorers only through the normal merge (dedupe, then DWC); `WNN_CTRL_SITE`
+  can prepend an unpacked wheel before then.
 
 ## 6. Risks
 
@@ -198,46 +256,59 @@ Estimate: Rust about 1 agent-day (head, enum, PyO3, DAgger callback, cargo tests
 - **Normaliser skew (B1 and B2):**
   - The paper's mean/var normaliser is pulled by early crash states. The MLP rival had to switch to robust stats for
     exactly this (`mlp_fitter.robust_norm`; integrator std 15 vs a flying-state std of 3).
-  - With a fixed Gaussian thermometer this compresses the flying range into a few bits. Paper-faithful is mean/var; a
-    robust-norm arm would be our deviation (decision D4).
-- **Compute:** the GPU is shared. The trainers resolve the device once per run (MPS only if the gate says idle, else
-  CPU). B2 at n = 30 is not affordable on CPU.
+  - With a fixed Gaussian thermometer this compresses the flying range into a few bits. Luiz ruled paper mean/var only
+    (D4). If the DWC rows come out weak, this is the first suspect to name in the paper, not something to tune.
+- **Compute:** the GPU is shared. The trainers resolve the device once per run (`--device auto` gives MPS only if the
+  gate says idle, else CPU). B2 is n = 10 and needs MPS windows (about 9 h each).
 - **Port fidelity:** the CUDA kernel cannot be run here. Fidelity rests on the loop-port oracle test, which pins the
   kernel's arithmetic. Float reassociation only; MPS gradients agree within 1e-4 rel.
-- **B1 beta-init deviation** (neutral, not 0): stated above. It can be flipped to 0 by config if Luiz prefers strict
-  paper init.
+- **B1 beta-init deviation** (neutral, not 0): declared, kept by Luiz (20/12).
+- **D3 grid on s1-s3:** the pick uses VAL units that s1-s3 also report VAL on, but TEST stays untouched for the pick,
+  and only the picked config is scored on TEST. s1-s3 carry a mild selection advantage on VAL that s4-s30 do not;
+  pooling the pick over three seeds keeps it small.
 - **Rival strength:** B1 uses the same teacher, so it cannot beat MPCOF by construction (as for the MLP). Only B2 can
   exceed its teacher (it has none).
 
 ## 7. Experiment spec sketch (joins the paper set's seed rounds)
 
-Training is not a phased_ga arm, so it runs as a rival campaign (like `run_mlp.sh` / SF-PPO). Scoring joins through the
-driver's existing `[[controller]]` score-only entries, gated on the trainer's `TRAIN done` line:
+Training is not a phased_ga arm, so it runs as a rival campaign (like `run_mlp.sh` / SF-PPO). Each training ends with
+the line `MLP <id> TRAIN done (<N> min)`, appended to runs.log. Scoring joins through the driver's existing
+`[[controller]]` score-only entries, gated on that line. The parent arm and the seed token come from CTRL-167:
 
 ```toml
-# experiments/controller/ctrl168.toml  (SKETCH; needs the DwcHead, ABI 103, and Luiz's D1-D4)
+# experiments/controller/ctrl168.toml  (SKETCH; the paper-set arm + seed token from CTRL-167, ABI 108 merged)
 [experiment]
 story = "CTRL-168"
 log_tag = "C168Q"
 prereg = "docs/ctrl168_dwc_baseline_design.md"
-abi = 103
-seeds = [1, 2, 3]             # first round; the paper set grows to n = 30 (CTRL-167); B2 per D2
+abi = 108
+seeds = [1, 2, 3]             # round 1 = the D3 grid seeds; then s4-s30 (B1) and s4-s10 (B2)
 order = "seed-major"
 need_gb = 6
 nice = 10
 
 [parent]
-arm = "l2bnmp_mocap_trpl2h5otb10twtmmg"   # TWTMMG, or the paper set's final base (D1)
+arm = "<paper-set arm, CTRL-167>"   # = mlp_ids.PAPER_SET_ARM
 
-# Training (rival campaign, one line per seed, before the scoring entries):
-#   python -m wnn.control_bench.rivals.dwc_trainer dagger --seed N              -> mlpdwcb1_sN  (B1, VAL-selected of 4)
-#   python -m wnn.control_bench.rivals.dwc_trainer sac --seed N --steps 1000000 -> mlpdwcb2_sN  (B2, final checkpoint)
+[dwc]                         # read by the rival campaign (a TOML table the driver ignores)
+b1_seeds = "1-30"             # D2
+b2_seeds = "1-10"             # D2, MPS
+b1_hp = "auto"                # D3: grid on s1-s3, then `pick`, then fixed for s4-s30
+b1_hp_rule = "pooled VAL over s1-s3: fewest summed fails, then lowest mean err, then lowest mean steady, then lowest index"
+b2_steps = 1000000            # the paper's budget; the final checkpoint is deployed
+
+# Training (rival campaign; WNN_CONTROLLER_GPU_EVAL=0):
+#   s1-s3:   python -m wnn.control_bench.rivals.dwc_trainer dagger --seed N          (grid: 4 heads + __val.yaml)
+#   then:    python -m wnn.control_bench.rivals.dwc_trainer pick                      (dwcb1_pick.yaml; s1-s3 deploy)
+#   s4-s30:  python -m wnn.control_bench.rivals.dwc_trainer dagger --seed N          (fixed config -> mlpdwcb1_sN)
+#   s1-s10:  python -m wnn.control_bench.rivals.dwc_trainer sac --seed N --device mps (final ckpt -> mlpdwcb2_sN)
+# The s1-s3 B1 scoring entries wait for the pick (wait_for = its line), not for the grid's TRAIN done.
 
 [[controller]]
 id = "mlpdwcb1_s1"
 stages = ["allin_pos", "track:all", "track:nom"]
 threads = 2
-wait_for = "MLP mlpdwcb1_s1 TRAIN done"
+wait_for = "picked config"
 env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
 
 [[controller]]
@@ -246,7 +317,7 @@ stages = ["allin_pos", "track:all", "track:nom"]
 threads = 2
 wait_for = "MLP mlpdwcb2_s1 TRAIN done"
 env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
-# ... one pair per seed
+# ... one entry per seed and variant; s4+ B1 entries wait for "MLP mlpdwcb1_sN TRAIN done"
 
 [scoring]
 pos_sensor = "mocap"
@@ -254,28 +325,39 @@ threads = 2
 periods = [15, 5.5, 3.5]
 ```
 
-## 8. Decisions for Luiz
+The table rows already exist and stay hidden until scored: `DWC 2x1024 LUT-6 (DAgger)` and `DWC 2x1024 LUT-6 (SAC,
+paper)` in `tables/constants.py` `POS_MLP_ARMS` / `TRACK_MLP_ARMS`.
 
-- **D0. Go for the Rust `DwcHead` (Section 5)?** Without it nothing can be scored, and B1 cannot train.
-- **D1. Pairing base.** TWTMMG (the base since 19/12), or wait for the paper set's final base?
-- **D2. B2 compute.** 1M SAC steps is about 9 h per seed on MPS and about 35 h on CPU. Options:
-  - (a) B2 at n = 10 (the DWC paper's own n) while B1 flies the full n = 30;
-  - (b) give B2 MPS windows when the IDS worker idles;
-  - (c) a shorter declared budget (a deviation from the paper).
-- **D3. B1 HP grid.** The 4-config VAL grid (about 1.5 h MPS / 4.2 h CPU per seed), or the paper's lr only with
-  4 epochs (about 11 / 27 min)?
-- **D4. Normaliser.** Paper mean/var only, or add a robust-norm B1 arm as a stated deviation?
+## 8. Rulings (Luiz, 20/12/2026)
+
+- **D0 (~22:30 ET):** yes, build the Rust DWC head now. Done (Section 5, ABI 108).
+- **D1:** pair with the PAPER SET (the CTRL-167 fresh-seed set), not a single base. Wired as `PAIRS["dwc"]`;
+  `PAPER_SET_ARM` and `PAPER_SET_SEEDS` wait for CTRL-167.
+- **D2 (a):** B2 at n = 10 on the GPU (MPS); B1 at n = 30.
+- **D3 (~22:40 ET), option 2:** the 4-config grid on s1-s3, the pooled VAL pick, then fixed for s4-s30; TEST only for
+  the chosen config (Section 3).
+- **D4:** the paper's running mean/var only.
+- **Declared deviation, kept:** B1's beta starts at the decode neutral.
+
+**Still open:** CTRL-167 must name the paper-set arm and its seed token. Until then a DWC campaign can only be smoked
+with `--base-arm`.
 
 ## Files
 
 - `src/wnn/control_bench/rivals/dwc/`:
   - `efd_function.py`, `binary_ste.py`, `learnable_mapping.py`, `lut_layer.py`, `gaussian_thermometer.py`,
     `running_obs_norm.py`, `popcount_head.py`, `dwc_config.py`, `dwc_policy.py`, `dwc_payload.py`, `dwc_lookup.py`
-  - B1: `dwc_fit_config.py`, `dwc_fitter.py`, `record_tap_fitter.py` (smoke only)
+  - B1: `dwc_fit_config.py`, `dwc_fitter.py`, `dwc_dagger_trainer.py`, `dwc_hp_grid.py` (D3 grid and pick)
   - B2: `sac_config.py`, `soft_q_network.py`, `dwc_sac_actor.py`, `replay_buffer.py`, `dwc_sac_trainer.py`
   - `THIRD_PARTY_LICENSES.txt`
-- `src/wnn/control_bench/rivals/dwc_trainer.py`: the driver (`sac`, `dagger-tap`).
-- `tests/control_bench_ctrl168_dwc_test.py`: 7 tests.
+- `src/wnn/control_bench/rivals/dwc_trainer.py`: the driver (`dagger`, `pick`, `sac`).
+- `src/wnn/control_bench/registry/mlp_ids.py`: `PAIRS["dwc"]`, `is_dwc` and `load_head` (used by allin_pos,
+  cell_score, long_score and track).
+- `src/wnn/control_bench/tables/constants.py`: the two DWC rows (hidden until scored).
+- Rust (`src/wnn/ram/strategies/accelerator/controller/`): `dwc_head.rs`, `dwc_pyapi.rs`, `ctrl168_dwc_tests.rs`, and
+  edits to `mlp_head.rs`, `controller.rs`, `mlp_dagger.rs` and `lib.rs` (ABI 108); `src/wnn/control/_accel.py`
+  (`EXPECTED_ABI = 108`).
+- `tests/control_bench_ctrl168_dwc_test.py`: 10 tests.
 
 ## Smoke log (20/12/2026, ~22:00 ET; scratch output only, nothing in the shared logs)
 
@@ -283,6 +365,13 @@ periods = [15, 5.5, 3.5]
   `..._twtmmg_full_s1` (41 features).
   - 400 updates in 51 s, finite losses, alpha autotuned 1 to 0.65.
   - The payload saved and reloaded, and `lookup_forward` runs on it.
-- **B1 tap:** `dwc_trainer dagger-tap --seed 1 --rounds 6 --episodes 12 --folds 1 --device cpu`.
+- **B1 tap (pre-ABI-108; the tap subcommand is retired):** `dwc_trainer dagger-tap --seed 1 --rounds 6 --episodes 12 --folds 1 --device cpu`.
   - 35,184 real records; the DWC fit MSE fell 0.111 to 0.054 over 6 rounds; 43 s of DWC fit.
   - Plumbing only: the MLP flew the loop.
+- **B1 with the Rust DWC flying (ABI 108, ~22:35 ET):** `dwc_trainer dagger --seed 1 --base-arm ..._twtmmg --hp paper
+  --rounds 3 --episodes 8 --folds 2 --val-units 2 --device cpu`.
+  - The round eval err fell from 78.4 to 15.9 deg across the 6 rounds; 22,000 records; last fit loss 0.054.
+  - The kept-head check passed on both folds (the fitter's state is bit-identical to the head Rust kept).
+  - 2-unit VAL: stable 0 %, err 17.4 deg. Expected at this toy budget.
+  - Training took 29 s; VAL 1 s.
+  - Plumbing only, not a result.

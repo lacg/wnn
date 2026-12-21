@@ -180,8 +180,7 @@ def gate_nominal(controller, tag, U):
 
 def score(controller, cell, rival_tail):
 	if M.is_mlp(controller):
-		from wnn.control.mlp_payload import MlpPayload
-		return score_wnn(M.base_id(controller), cell, mlp=MlpPayload.load(M.payload_path(controller)))
+		return score_wnn(M.base_id(controller), cell, mlp=M.load_head(controller))
 	if ids.is_wnn(controller):
 		return score_wnn(controller, cell)
 	return score_rival(controller, cell, rival_tail)
