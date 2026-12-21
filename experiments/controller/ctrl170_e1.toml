@@ -1,0 +1,41 @@
+# CTRL-170 erratum E1 (docs/ctrl170_prereg.md §8; Luiz 21/12/2026 ~08:20 EST: the R3-Q fix goes in as an erratum and R3-Q is
+# RE-FLOWN as a declared deviation): the official re-flight of R3-Q s1 on the SAME HOLD VAL cell with the SAME declared budget
+# (5,000 it) on the fixed code (controller ABI 112, step_evidence reset = the declared rule), then the R2L-B REFERENCE row (the
+# BINARY twin of the R2L-Q reference, CTRL-147 r2lb s1 100k it) on the same cell. The re-flight's artifacts go under
+# logs/controller/ctrl170/data/e1/ so the flown (defective) ctrl170r3q_s1.npz is kept. VAL only, nothing reads TEST.
+# CPU scoring (the driver's child env: WNN_CONTROLLER_GPU_EVAL=0) while IDS flow 7775 runs. One controller run at a time.
+# The wheel: ABI 112 from an UNPACKED site built from main (WNN_CTRL_SITE=logs/controller/ctrl170/site112).
+# Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl170_e1.toml [--dry-run]
+
+[experiment]
+story = "CTRL-170"
+log_tag = "C170E"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 112
+queue = ["r3q_e1:1", "ref_r2lb:1"]
+need_gb = 6
+est_hours = 0.5       # per run, upper estimate (the exploratory fixed run trained in 19.8 min + ~1 min VAL scoring)
+nice = 15             # light: the IDS worker keeps priority
+end_note = "VAL only, s1, erratum E1 re-flight"
+
+[lineage]
+parent_abi = 112      # mode tree: same ABI; the re-flight is a declared deviation (prereg §8 E1.4), not a lineage pair with the ABI-107 FAIL
+mode = "tree"
+tree = "e4e18045989a6384f856704d4134041a3599d15c"   # HEAD:src/wnn/control of the main commit the re-flight flies
+
+[[arm]]
+id = "r3q_e1"
+registry_arm = "ctrl170r3qe1"
+what = "R3-Q (erratum E1 re-flight): the same bank-coin perturbation writes with the QUAD eligibility fixed (every cell that can still move its bank's way is credited, saturated cells are not), so a QUAD memory hovers with no teacher (HOLD gate)"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "2", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/e1"]
+
+[[arm]]
+id = "ref_r2lb"
+registry_arm = "ctrl170ref_r2lb"
+what = "REFERENCE (not a gate): CTRL-147 R2L-B s1 (100k it, the BINARY twin of the R2L-Q reference) on the HOLD VAL cell"
+command = ["wnn.control_bench.teacher_free.ref_score", "--ref", "r2lb", "--seed", "{seed}", "--threads", "2"]
+
+[invariants]
+require = []
+forbid = ["--val-units", "--val-episodes", "--artifact", "--iterations", "--rounds", "--generations"]   # declared budgets and the full VAL read only
