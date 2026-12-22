@@ -7374,7 +7374,7 @@ impl WnnController
 	/// wnn.control.mlp_payload.MlpPayload.attach(controller).
 	/// CTRL-110 (ABI 84): `activation` is the head's kind ("relu" | "elu", optionally "+ln") and
 	/// `obs` its observation spec (mlp_obs.rs; default "feat" = the ABI-83 head, whose call is
-	/// unchanged). A non-ABI-83 head is CPU only (MlpHead::gpu_fits refuses it).
+	/// unchanged). Every head kind scores on Metal too since ABI 116 (CTRL-175, mlp_head_ext.metal).
 	#[pyo3(signature = (in_dim, hidden, activation, shift, scale, params, obs = "feat"))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn set_mlp_head(

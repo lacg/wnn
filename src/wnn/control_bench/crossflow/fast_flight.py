@@ -14,7 +14,8 @@ from wnn.control_bench.crossflow.smoke import plant_constants
 
 # The plant kinds CrossFlight flies; crazyflow_mellinger (280 units) stays on the Python loop.
 PLANTS = ("home", "home_h2", "crazyflow", "crazyflow_rate", "crazyflow_rate_shipped")
-# Episodes per Metal command buffer (~1 s of GPU on the longest task: the watchdog and the desktop stay alive).
+# Episodes per Metal command buffer: a whole 35-unit cell. The dispatch time is the episode length, not the count (200 and
+# 800 episodes both take 2.6 s), so splitting a cell only repeats it; the longest task (T15) runs about 16 s in one buffer.
 CHUNK = 3500
 
 

@@ -2457,8 +2457,10 @@ impl Teacher
 	) -> [f64; 4]
 	{
 		let base = self.step_rs(q, gyro, target_rpy);
-		let d = pd.delta(alt_err, vz) + coll_ff;
-		base.map(|b| (b + d).clamp(0.0, 1.0))
+		// CTRL-175 (ABI 116): composed in f32, as step_with_collective and the cascade's rate stage are since
+		// CTRL-173; the f64 sum here broke "PID cascade at hold 1 == motor-level PID" on the figure-8 by an ulp.
+		let d = (pd.delta(alt_err, vz) + coll_ff) as f32;
+		base.map(|b| ((b as f32) + d).clamp(0.0, 1.0) as f64)
 	}
 
 	/// CTRL-172 (ABI 113): the law that flies, for the record ("pid_fw", "lqi diag6" / "lqi lag12", ...).

@@ -288,7 +288,7 @@ mod ctrl168_dwc_tests; // CTRL-168 (ABI 108): DWC head flag-off pins, step/score
 #[cfg(all(test, target_os = "macos"))]
 mod ctrl168_dwc_metal_tests; // CTRL-168 (ABI 109): the DWC Metal twin — forward bit parity, rollout sweeps, population, refusals
 #[cfg(test)]
-mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
+mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score == Metal score
 #[cfg(test)]
 mod ctrl110_track_fail_tests; // CTRL-110 (ABI 84): TEST track-fail sink — flag-off, = D7 crash flags, hold
 #[cfg(all(test, target_os = "macos"))]
@@ -1323,6 +1323,8 @@ mod metal_controller;
 ///   * GPU FIX (moves Metal rows by an ulp of an input on some episodes, towards the CPU's bits; CPU rows untouched): the
 ///     kernel seeded the Mahony estimate and the yaw heading from the renormalised q0, the CPU from q0 verbatim.
 ///   * score_controllers_cpu / score_classical_baseline(track_trace_only=): fly only the traced episodes, in parallel.
+///   * FIX (moves the motor-level PID / LQI / MPCOF rows on the figure-8 by an ulp of pwm): step_full_state_track
+///     composes base + collective in f32, as the hold law does since ABI 114; the cascade PID == motor-level PID again.
 ///   * CrazyflowPort: the Rust Crazyflow plant beside the real one (the port gate).
 ///   * one-genome Metal dispatches use 64-thread groups (were 8); no result depends on the group shape.
 pub const ABI_VERSION: u32 = 116;
