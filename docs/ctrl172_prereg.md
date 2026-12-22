@@ -371,3 +371,8 @@ The prereg is now **v3 + A1 + A2**. No foreign result had been read: every X rec
 7. **Flown commit** (appended 22/12/2026 09:55 EST, during the gates and before any matrix unit):
    `a9d0a0c244322e4ccbbb883b147ba76c6c726960` on main, controller ABI 117, launched 09:49 EST. Every gate (G-H1a / G-B88, the
    arm-B and GPU tests, the determinism unit) is re-run on it; every marker and record carries it.
+8. **Two home cells on the per-step loop** (22/12/2026, results still sealed): the CPU twin's home gate stopped the rivals lane at
+   (H1, mpcofA, fig8_T15) on `alt_steady` alone: 2.0e-5 m apart, a rounding gap (f32 sum against f64) over a tolerance of 1.8e-5 m;
+   scores, terminal states and crash classes were identical. Of the 80 home rival cells, (H2, pid, fig8_T15) is the only other one
+   over it. The tolerance is NOT changed: these two cells fly the reference per-step loop (records say `backend: python`), the rest
+   stays on the CPU twin under the same gate (`scripts/ctrl172_rivals_resume.sh`).
