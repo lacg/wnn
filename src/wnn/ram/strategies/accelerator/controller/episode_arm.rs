@@ -29,6 +29,25 @@ pub(crate) struct DistSpec
 
 impl DistSpec
 {
+	/// CTRL-175: the Metal scorer's form of this weather (the kernel derives each episode's seed from `seed`).
+	pub(crate) fn disturbance(&self, seed: u64) -> crate::controller::Disturbance
+	{
+		crate::controller::Disturbance {
+			tau_bias: self.tau_bias,
+			gust_sigma: self.gust_sigma,
+			gust_tau_c: self.gust_tau_c,
+			motor_asym: self.motor_asym,
+			gyro_sigma: self.gyro_sigma,
+			gyro_bias_walk: self.gyro_bias_walk,
+			accel_sigma: self.accel_sigma,
+			dropout_prob: self.dropout_prob,
+			dropout_len_steps: self.dropout_len_steps,
+			obs_delay_steps: self.obs_delay_steps,
+			torque_scale_jitter: self.torque_scale_jitter,
+			seed,
+		}
+	}
+
 	/// Arm this episode's disturbance on the sim (the episode seed derives from the call's seed).
 	pub(crate) fn apply(&self, sim: &mut AttitudeSim, ep_seed: u64)
 	{

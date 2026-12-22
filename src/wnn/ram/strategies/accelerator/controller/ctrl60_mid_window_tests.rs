@@ -65,9 +65,10 @@ fn mid_window_start_is_ceil_of_15_percent()
 		assert!(mid_window_start(steps) <= tail_start(steps), "steps {steps}: the mid window starts after the hold window");
 	}
 	// The fallback rule in isolation: complete window; ended before the hold; never ran.
-	assert_eq!(mid_episode_mean(6.0, 3, 1, 100.0, 10), 2.0);
-	assert_eq!(mid_episode_mean(6.0, 3, 0, 100.0, 10), 10.0);
-	assert_eq!(mid_episode_mean(0.0, 0, 0, 0.0, 0), 0.0);
+	// CTRL-173 (ABI 114): the rule is f32 and takes the whole-episode mean (EpisodeAcc's) directly.
+	assert_eq!(mid_episode_mean(6.0, 3, 1, 10.0), 2.0);
+	assert_eq!(mid_episode_mean(6.0, 3, 0, 10.0), 10.0);
+	assert_eq!(mid_episode_mean(0.0, 0, 0, 0.0), 0.0);
 }
 
 /// Row 19 is the mid-window mean of the very errs the scorer averages, and on completed
@@ -85,11 +86,13 @@ fn mid_row_recomputes_from_the_trace_and_recomposes_err()
 		assert_eq!(trace.len(), EPS);
 		assert!(trace.iter().all(|e| e.len() == steps), "fixture: every episode must complete ({:?})", trace.iter().map(Vec::len).collect::<Vec<_>>());
 		let want = mean(&trace.iter().map(|e| mid_of_trace(e, steps)).collect::<Vec<_>>());
-		assert!((row[MID] - want).abs() <= 1e-12 * want.abs(), "steps {steps}: row 19 {} vs the trace's mid mean {want}", row[MID]);
+		// CTRL-173 (ABI 114): f32 episode sums (the kernel order) vs this f64 replica.
+		assert!((row[MID] - want).abs() <= 1e-6 * want.abs(), "steps {steps}: row 19 {} vs the trace's mid mean {want}", row[MID]);
 		let first = mean(&trace.iter().map(|e| mean(&e[..mid_window_start(steps)])).collect::<Vec<_>>());
 		let recomposed = 0.15 * first + 0.65 * row[MID] + 0.20 * row[5];
 		eprintln!("[mid] steps {steps}: err {:.6} = 0.15*{first:.6} + 0.65*{:.6} + 0.20*{:.6} (rad)", row[1], row[MID], row[5]);
-		assert!((recomposed - row[1]).abs() <= 1e-9 * row[1].abs(), "steps {steps}: 0.15*first + 0.65*mid + 0.20*steady = {recomposed} vs err {}", row[1]);
+		assert!((recomposed - row[1]).abs() <= 1e-6 * row[1].abs(), // CTRL-173: f32 window sums
+			 "steps {steps}: 0.15*first + 0.65*mid + 0.20*steady = {recomposed} vs err {}", row[1]);
 		assert!((row[MID] - row[1]).abs() > 1e-9 && (row[MID] - row[5]).abs() > 1e-9, "vacuous: mid equals err or steady");
 	}
 }
@@ -121,7 +124,8 @@ fn mid_row_diverged_episode_falls_back_to_its_whole_mean_cpu_match_gpu()
 	assert_eq!(early, vec![2, 3], "fixture: episodes 2-3 end before the hold window ({:?})", trace.iter().map(Vec::len).collect::<Vec<_>>());
 	assert!(early.iter().all(|&e| trace[e].len() > a + 20), "fixture: the diverged episodes must have ENTERED the mid window");
 	let want = mean(&trace.iter().map(|e| mid_of_trace(e, steps)).collect::<Vec<_>>());
-	assert!((row[MID] - want).abs() <= 1e-12 * want.abs(), "row 19 {} vs whole-mean fallback {want}", row[MID]);
+	// CTRL-173 (ABI 114): the scorer accumulates each episode in f32 (the kernel's order, episode_acc.rs); this f64 replica differs at the f32-sum level.
+	assert!((row[MID] - want).abs() <= 1e-6 * want.abs(), "row 19 {} vs whole-mean fallback {want}", row[MID]);
 	let partial = mean(&trace.iter().map(|e| mean(&e[a..e.len().min(b)])).collect::<Vec<_>>());
 	assert!((partial - want).abs() > 1e-6 * want.abs(), "vacuous: the partial mid-window mean equals the fallback");
 	if std::env::var("WNN_SKIP_GPU_TESTS").is_ok()

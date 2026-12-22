@@ -2954,16 +2954,13 @@ class ControllerEvaluator:
 		training (branchy QSR beam-search) stays on CPU. Falls back to CPU if Metal
 		is unavailable.
 
-		GPU↔CPU are NOT bit-identical (CTRL-54, measured 22/11/2026): same metric
-		semantics, but different f32 operations (f64 CPU Mahony vs f32 kernel,
-		libm vs Metal transcendentals, fast-math, f32 kernel sums). Per episode
-		they agree to ~1e-6 relative until an ulp lands on a threshold and that
-		episode forks (~1e-3); at production scale a batch's err/steady/reward
-		differ by ~1e-3 relative (17/11: err −0.0010..−0.0014°, steady
-		−0.0013..−0.0019°). Enough to reorder near-tied genomes, so a CPU
-		fallback, WNN_CONTROLLER_GPU_EVAL=0 or the hybrid (=2) steal mid-run can
-		fork a GA run. Each device is deterministic on its own; the tolerance is
-		enforced in Rust (ctrl54_e2e_parity_tests.rs).
+		GPU↔CPU are BIT-IDENTICAL since controller ABI 114 (CTRL-173): strict f32 on
+		both devices (no fast-math, no FMA contraction, det transcendentals from
+		ram_core::det_math / common.metal), the per-episode metrics accumulated in
+		f32 in the kernel's order on both, one f64 host fold. Pinned in Rust
+		(ctrl173_strict_fp_tests.rs, ctrl173_allin_sink_tests.rs). Before 114 they
+		differed by ~1e-3 relative (CTRL-54), so a device switch could fork a GA run;
+		the switch guard stays (an older wheel, or a path without a twin).
 		"""
 		if controllers:
 			# Pick the Rust scorer: GPU (score_controllers_metal) when enabled, else the

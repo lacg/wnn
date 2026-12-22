@@ -1223,17 +1223,17 @@ impl AllocBaseline
 	/// T = M·(τ; 0,0,F_hover) → pwm = √(max(T,0)/k) clamped [0,1].
 	pub fn pwm(&self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3], out: &mut [f32])
 	{
-		let (roll, pitch, yaw) = quat_to_euler_f64(q);
-		let e = [
-			wrap_angle_f64(target_rpy[0] as f64 - roll) as f32,
-			wrap_angle_f64(target_rpy[1] as f64 - pitch) as f32,
-			wrap_angle_f64(target_rpy[2] as f64 - yaw) as f32,
-		];
+		// CTRL-173 (ABI 114): f32 det euler + f32 wrap — the kernel alloc_step op for op (was f64 libm
+		// euler on the CPU only). Metal's clamp = min(max(x, lo), hi).
+		let [roll, pitch, yaw] = crate::pid_firmware::quat_to_euler_f32(q);
+		let wrap = crate::pid_firmware::wrap_pi;
+		let e = [wrap(target_rpy[0] - roll), wrap(target_rpy[1] - pitch), wrap(target_rpy[2] - yaw)];
 		let t = self.tau_max;
+		let cl = |x: f32, lo: f32, hi: f32| x.max(lo).min(hi);
 		let wrench = [
-			(self.k1 * e[0] - self.k2[0] * gyro[0]).clamp(-t, t),
-			(self.k1 * e[1] - self.k2[1] * gyro[1]).clamp(-t, t),
-			(self.k1 * e[2] - self.k2[2] * gyro[2]).clamp(-t, t),
+			cl(self.k1 * e[0] - self.k2[0] * gyro[0], -t, t),
+			cl(self.k1 * e[1] - self.k2[1] * gyro[1], -t, t),
+			cl(self.k1 * e[2] - self.k2[2] * gyro[2], -t, t),
 			0.0,
 			0.0,
 			self.f_hover,
@@ -1245,7 +1245,7 @@ impl AllocBaseline
 			{
 				thrust += row[j] * wrench[j];
 			}
-			out[i] = (thrust.max(0.0) / row[6]).sqrt().clamp(0.0, 1.0);
+			out[i] = cl((thrust.max(0.0) / row[6]).sqrt(), 0.0, 1.0);
 		}
 	}
 
@@ -2395,13 +2395,11 @@ impl Teacher
 	) -> [f64; 4]
 	{
 		let base = self.step_rs(q, gyro, target_rpy);
-		let d = pd.delta(alt_err, vz);
-		[
-			(base[0] + d).clamp(0.0, 1.0),
-			(base[1] + d).clamp(0.0, 1.0),
-			(base[2] + d).clamp(0.0, 1.0),
-			(base[3] + d).clamp(0.0, 1.0),
-		]
+		// CTRL-173 (ABI 114): composed in f32 — the cascade student's (and its Metal twin's)
+		// spelling, f32(base) + f32(d). Rounding the f64 sum once instead double-rounds
+		// differently and broke the ABI 38 label-replay identity by 1 ulp.
+		let d = pd.delta(alt_err, vz) as f32;
+		base.map(|b| ((b as f32) + d).clamp(0.0, 1.0) as f64)
 	}
 
 	/// SCOPE C STAGE 2: the FULL-STATE command — position and altitude loops
@@ -2459,8 +2457,10 @@ impl Teacher
 	) -> [f64; 4]
 	{
 		let base = self.step_rs(q, gyro, target_rpy);
-		let d = pd.delta(alt_err, vz) + coll_ff;
-		base.map(|b| (b + d).clamp(0.0, 1.0))
+		// CTRL-175 (ABI 116): composed in f32, as step_with_collective and the cascade's rate stage are since
+		// CTRL-173; the f64 sum here broke "PID cascade at hold 1 == motor-level PID" on the figure-8 by an ulp.
+		let d = (pd.delta(alt_err, vz) + coll_ff) as f32;
+		base.map(|b| ((b as f32) + d).clamp(0.0, 1.0) as f64)
 	}
 
 	/// CTRL-172 (ABI 113): the law that flies, for the record ("pid_fw", "lqi diag6" / "lqi lag12", ...).

@@ -5,6 +5,8 @@ REPORT-ONLY. No training, no selection: the WNN is the published winner (<runs>/
 thermometer thresholds fitted on the NOMINAL plant (the train-seed fit the run itself used), so a stressed cell never
 re-quantizes the inputs; only the plant the episodes fly is stressed.
 """
+import contextlib
+import os
 from dataclasses import dataclass
 
 from wnn.control_bench.paths import BenchPaths
@@ -60,16 +62,46 @@ def load_candidate(controller, spec, genome) -> PublishedController:
 	return PublishedController(tag, txt, a, ec0, spec, genome, train_thresholds(a, ec0, spec))
 
 
+
+# CTRL-173 (controller ABI 114/115): the WNN scorer per device. Both carry the same sinks and produce the SAME bytes
+# (rows, episode tail, axis split, track-fail, literature, tracking sink) — device_identity.py checks it.
+SCORER = {"cpu": "score_controllers_cpu", "gpu": "score_controllers_metal"}
+EVAL_MODE = {"cpu": "0", "gpu": "1"}
+
+
+def bench_device():
+	"""The device the standard scorers (long_score / track) fly WNN and MLP rows on: WNN_BENCH_DEVICE, "cpu" unless set."""
+	device = os.environ.get("WNN_BENCH_DEVICE") or "cpu"
+	if device not in SCORER:
+		raise ValueError(f"WNN_BENCH_DEVICE must be one of {sorted(SCORER)}, got {device!r}")
+	return device
+
+
+@contextlib.contextmanager
+def scoring_device(device):
+	"""Score on `device` ("cpu" | "gpu") inside the block: yields the wnn.control._accel scorer name the evaluator
+	will call, with WNN_CONTROLLER_GPU_EVAL set for it (restored after). unit_evaluator(gpu=device == "gpu")."""
+	old = os.environ.get("WNN_CONTROLLER_GPU_EVAL")
+	os.environ["WNN_CONTROLLER_GPU_EVAL"] = EVAL_MODE[device]
+	try:
+		yield SCORER[device]
+	finally:
+		if old is None:
+			os.environ.pop("WNN_CONTROLLER_GPU_EVAL", None)
+		else:
+			os.environ["WNN_CONTROLLER_GPU_EVAL"] = old
+
 def pool_episodes(a, cell):
 	"""Episodes DRAWN per unit: the floor's pool on a floored cell, else the run's TEST count."""
 	return C.FLOOR_POOL if C.floor_of(cell) is not None else int(a.test_episodes)
 
 
-def unit_evaluator(pc: PublishedController, spec, ec, unit, cell):
-	"""The production evaluator of ONE TEST unit (CPU, one train worker), drawing the cell's pool."""
+def unit_evaluator(pc: PublishedController, spec, ec, unit, cell, gpu=False):
+	"""The production evaluator of ONE TEST unit (one train worker), drawing the cell's pool. gpu (CTRL-173): score on
+	Metal (also needs WNN_CONTROLLER_GPU_EVAL != 0); the default is the CPU scorer the published caches used."""
 	from wnn.control.phased_ga import _rg_config
 	from wnn.control.evaluator import ControllerEvaluator
 	a = pc.a
 	return ControllerEvaluator(spec, num_eval_episodes=pool_episodes(a, cell), seed=unit, episode_config=ec,
 	                           thresholds=pc.thr, rg_config=_rg_config(a, ec, unit), max_train_workers=1,
-	                           num_eval_folds=a.num_eval_folds, max_eval_workers_gpu=False)
+	                           num_eval_folds=a.num_eval_folds, max_eval_workers_gpu=gpu)

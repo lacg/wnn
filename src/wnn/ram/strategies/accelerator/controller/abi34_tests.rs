@@ -9,6 +9,9 @@
 //!      augmented designs are sound (DARE residual, alpha = 1 collapses onto the
 //!      lag-free design, closed loop stable on the lagged plant).
 //!   3. The mpcof observer no longer reads actuator lag as a disturbance.
+//! RE-PINNED 21/12/2026 CTRL-173 (ABI 114): CPU and Metal now run the same strict f32 arithmetic (det euler in the
+//! legacy PID / allocator, f32 per-episode accumulation in the kernel's order), so these digests moved; each moved value
+//! keeps the main-ABI-113 value beside it as `/* main ABI 113: … */`.
 
 use crate::controller::AttitudeSim;
 use crate::dagger_train::AirframeRs;
@@ -168,7 +171,7 @@ fn blind_teacher(af: &AirframeRs, id: u8) -> Teacher
 /// ABI-33 digests of `teacher_rollout(id, 0.0, 3, 600)` for ids 0..=4, captured on
 /// the pre-change build (commit e56d6084). T = 0 must reproduce them bit-for-bit.
 const ABI33_T0_DIGESTS: [u64; 5] = [
-	0x6d56_f3dd_0a65_e7f7,
+	0xfe75_8e77_34d0_770f /* main ABI 113: 0x6d56_f3dd_0a65_e7f7 */,
 	0x8cc9_33e4_2c5a_734a,
 	0x1537_5cf8_4f72_01f2,
 	0xa206_dc22_ff9c_2e59,

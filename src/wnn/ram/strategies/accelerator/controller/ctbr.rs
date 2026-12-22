@@ -452,6 +452,8 @@ pub(crate) struct CtbrInner
 	/// an attitude-only cascade flies the inner stage at its own hover.
 	transport: f64,
 }
+// CTRL-173 (ABI 114): `transport` holds an f32 value (anchor − hover in f32, the Metal
+// ctbr_transport twin); the f64 field only widens it.
 
 impl CtbrInner
 {
@@ -474,7 +476,7 @@ impl CtbrInner
 
 	pub(crate) fn set_anchor(&mut self, anchor_pwm: f32)
 	{
-		self.transport = anchor_pwm as f64 - self.rate.hover_pwm();
+		self.transport = (anchor_pwm - self.rate.hover_pwm() as f32) as f64;
 	}
 
 	pub(crate) fn hold(&mut self, sp: [f32; CTBR_BANKS])
@@ -539,7 +541,7 @@ impl CtbrInner
 		let h = self.held;
 		// transport + deviation; the transport is exactly 0 off translation, and
 		// 0.0 + x == x, so an un-anchored cascade adds the bare deviation.
-		let p = self.rate.step([h[1], h[2], h[3]], [gyro[0] as f64, gyro[1] as f64, gyro[2] as f64], self.transport + h[0]);
+		let p = self.rate.step([h[1], h[2], h[3]], [gyro[0] as f64, gyro[1] as f64, gyro[2] as f64], (self.transport as f32 + h[0] as f32) as f64);
 		[p[0] as f32, p[1] as f32, p[2] as f32, p[3] as f32]
 	}
 }

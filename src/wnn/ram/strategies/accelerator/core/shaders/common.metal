@@ -496,3 +496,185 @@ struct WnnSlotMult
 	device const uint *m;
 	inline uint operator()(uint i) const { return m[i]; }
 };
+
+// =============================================================================
+// Deterministic f32 transcendentals — BIT-IDENTICAL twins of ram_core det_math.rs
+// (CTRL-173, controller ABI 114; atan01 / atan2 moved here from controller_rollout.metal,
+// where they were ABI 61's). IEEE basic ops only, in the CPU's order; every function carries
+// its own strict scope (math_mode(safe), contract(off), precise:: divide / sqrt) so it is the
+// same function in a fast-math library too. Metal's own sin / cos / log / atan2 / asin / acos
+// round differently from Apple's libm (neither is correctly rounded), so the controller rollout
+// never calls them. Accuracy and the exhaustive CPU == GPU sweeps: det_math.rs tests and
+// ctrl173_strict_fp_tests.rs.
+// =============================================================================
+inline float wnn_det_atan01(float a)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float base = 0.0f, t = a;
+	if (a > 0.41421357f)
+	{
+		base = 0.7853982f;
+		t = precise::divide(a - 1.0f, a + 1.0f);
+	}
+	float s = t * t;
+	float p = ((((((-0.06666667f * s + 0.07692308f) * s + -0.09090909f) * s + 0.11111111f) * s + -0.14285715f) * s + 0.2f) * s)
+		+ -0.33333334f;
+	return base + (t + (t * s) * p);
+}
+
+inline float wnn_det_atan2(float y, float x)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float ax = fabs(x), ay = fabs(y);
+	if (ax == 0.0f && ay == 0.0f)
+		return 0.0f;
+	bool swap = ay > ax;
+	float a = swap ? precise::divide(ax, ay) : precise::divide(ay, ax);
+	float r = wnn_det_atan01(a);
+	if (swap)
+		r = 1.5707964f - r;
+	if (x < 0.0f)
+		r = 3.1415927f - r;
+	if (y < 0.0f)
+		r = -r;
+	return r;
+}
+
+inline float wnn_det_asin(float s)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	return wnn_det_atan2(s, precise::sqrt((1.0f - s) * (1.0f + s)));
+}
+
+inline float wnn_det_acos(float c)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	return wnn_det_atan2(precise::sqrt((1.0f - c) * (1.0f + c)), c);
+}
+
+// ln for a positive normal finite x (fdlibm logf kernel after an exact 2^k·m split).
+inline float wnn_det_ln(float x)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	uint bits = as_type<uint>(x);
+	int k = (int)((bits >> 23) & 0xffu) - 127;
+	float m = as_type<float>((bits & 0x007fffffu) | 0x3f800000u);
+	if (m > 1.41421356f)
+	{
+		m = m * 0.5f;
+		k += 1;
+	}
+	float f = m - 1.0f;
+	float s = precise::divide(f, 2.0f + f);
+	float z = s * s;
+	float w = z * z;
+	float t1 = w * (0.40000972f + w * 0.24279079f);
+	float t2 = z * (0.6666666f + w * 0.28498787f);
+	float r = t2 + t1;
+	float hfsq = 0.5f * f * f;
+	float kf = (float)k;
+	return kf * 0.69313812f - ((hfsq - (s * (hfsq + r) + kf * 9.0580006e-6f)) - f);
+}
+
+// CTRL-173 (ABI 114): e^x, det_math.rs exp_det twin (fdlibm expf; + − × ÷ and bit moves; a result that
+// would be subnormal is flushed to 0 on BOTH sides).
+inline float wnn_det_exp(float x)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	if (isnan(x))
+		return x;
+	if (x > 88.72283f)
+		return INFINITY;
+	if (x < -87.33654f)
+		return 0.0f;
+	int k = (int)(x * 1.442695f + (x < 0.0f ? -0.5f : 0.5f));
+	float kf = (float)k;
+	float hi = x - kf * 6.9314575e-1f;
+	float lo = kf * 1.4286068e-6f;
+	float r = hi - lo;
+	float t = r * r;
+	float c = r - t * (1.6666625e-1f + t * -2.7667333e-3f);
+	float y = 1.0f - ((lo - precise::divide(r * c, 2.0f - c)) - hi);
+	int h = k / 2;
+	return y * as_type<float>((uint)(h + 127) << 23) * as_type<float>((uint)(k - h + 127) << 23);
+}
+
+// CTRL-173 (ABI 114): a^g for a ≥ 0, g > 0 — det_math.rs pow_det twin.
+inline float wnn_det_pow(float a, float g)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	if (a < 1.17549435e-38f)
+		return 0.0f;
+	if (a == 1.0f)
+		return 1.0f;
+	return wnn_det_exp(g * wnn_det_ln(a));
+}
+
+// x = j·π/2 + r (3-part Cody-Waite, |x| < 2^11); sin / cos Taylor kernels on [−π/4, π/4].
+inline float wnn_det_reduce_pio2(float x, thread int &j)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float jf = floor(x * 0.63661975f + 0.5f);
+	j = (int)jf;
+	return ((x - jf * 1.5703125f) - jf * 4.837512969970703e-4f) - jf * 7.549790126e-8f;
+}
+
+inline float wnn_det_sin_kernel(float r)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float z = r * r;
+	return r + (r * z) * (-0.16666667f + z * (8.3333335e-3f + z * (-1.984127e-4f + z * (2.7557319e-6f + z * -2.5052108e-8f))));
+}
+
+inline float wnn_det_cos_kernel(float r)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float z = r * r;
+	float hz = 0.5f * z;
+	float w = 1.0f - hz;
+	return w + (((1.0f - w) - hz) + (z * z) * (4.1666668e-2f + z * (-1.3888889e-3f + z * (2.4801588e-5f + z * -2.755732e-7f))));
+}
+
+inline float wnn_det_sin(float x)
+{
+	int j;
+	float r = wnn_det_reduce_pio2(x, j);
+	switch (j & 3)
+	{
+		case 0: return wnn_det_sin_kernel(r);
+		case 1: return wnn_det_cos_kernel(r);
+		case 2: return -wnn_det_sin_kernel(r);
+		default: return -wnn_det_cos_kernel(r);
+	}
+}
+
+inline float wnn_det_cos(float x)
+{
+	int j;
+	float r = wnn_det_reduce_pio2(x, j);
+	switch (j & 3)
+	{
+		case 0: return wnn_det_cos_kernel(r);
+		case 1: return -wnn_det_sin_kernel(r);
+		case 2: return -wnn_det_cos_kernel(r);
+		default: return wnn_det_sin_kernel(r);
+	}
+}
+
+// Box-Muller standard normal (u1 ∈ [1e-7, 1], clamped by the caller; u2 ∈ [0, 1)).
+inline float wnn_det_box_muller(float u1, float u2)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	return precise::sqrt(-2.0f * wnn_det_ln(u1)) * wnn_det_cos(6.2831855f * u2);
+}

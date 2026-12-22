@@ -111,7 +111,7 @@ fn axes_hold_policies_on_unreached_episodes()
 	let (h1, h2) = ((0.01f32).sin(), (0.03f32).sin()); // ~0.02 / 0.06 rad roll
 	let q1 = [(0.01f32).cos(), h1, 0.0, 0.0];
 	let q2 = [(0.03f32).cos(), h2, 0.0, 0.0];
-	let (v1, v2) = (rotvec_rel([1.0, 0.0, 0.0, 0.0], q1)[0], rotvec_rel([1.0, 0.0, 0.0, 0.0], q2)[0]);
+	let (v1, v2) = (rotvec_rel([1.0, 0.0, 0.0, 0.0], q1)[0] as f64, rotvec_rel([1.0, 0.0, 0.0, 0.0], q2)[0] as f64);
 	let fly = |pol: HoldPolicy| {
 		let mut a = AxisAcc::default();
 		// episode 0: 10 steps, the last 2 in the hold window at q2.
@@ -132,9 +132,10 @@ fn axes_hold_policies_on_unreached_episodes()
 	};
 	let err = ((8.0 * v1 + 2.0 * v2) / 10.0 + v1) / 2.0;
 	let (fw, ro) = (fly(HoldPolicy::FallbackWhole), fly(HoldPolicy::ReachedOnly));
-	assert!((fw.err_norm - err).abs() < 1e-12 && (ro.err_norm - err).abs() < 1e-12);
-	assert!((fw.hold_norm - (v2 + v1) / 2.0).abs() < 1e-12, "FallbackWhole steady {}", fw.hold_norm);
-	assert!((ro.hold_norm - v2).abs() < 1e-12, "ReachedOnly steady {}", ro.hold_norm);
+	// CTRL-173 (ABI 114): the episode sums are f32 (the kernel's), so 1e-7 not 1e-12.
+	assert!((fw.err_norm - err).abs() < 1e-7 && (ro.err_norm - err).abs() < 1e-7);
+	assert!((fw.hold_norm - (v2 + v1) / 2.0).abs() < 1e-7, "FallbackWhole steady {}", fw.hold_norm);
+	assert!((ro.hold_norm - v2).abs() < 1e-7, "ReachedOnly steady {}", ro.hold_norm);
 	assert_eq!((fw.episodes_all, fw.episodes_hold), (2, 1));
 }
 

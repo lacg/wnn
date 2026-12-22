@@ -8,8 +8,8 @@
 //!     and R's third row is the estimator's body "up";
 //!   * the SF DAgger loop (ELU + LayerNorm, 3 x hidden, the `seg` rollout ids) is deterministic and
 //!     its records' rollout ids are consecutive per rollout;
-//!   * the CPU scorer flies an SF head on a tracking table, deterministically; the Metal scorer
-//!     REFUSES it (gpu_fits), never approximates it;
+//!   * the CPU scorer flies an SF head on a tracking table, deterministically, and the Metal scorer
+//!     (ABI 116, mlp_head_ext.metal) returns the same bits;
 //!   * a preview head that is never fed panics instead of reading zeros;
 //!   * flag-off: a features-only ReLU head installed through the CTRL-110 path is the ABI-83 head.
 
@@ -26,6 +26,15 @@ use crate::ref_table::{RefTable, ScorerRef};
 use crate::ref_traj::{Fig8, RefTraj};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
+
+/// `c` flying an SF head: Metal must equal the CPU bit for bit in the CTRL-175 cross-simulator twin too.
+pub(crate) fn with_sf_head(mut c: WnnController, obs: &str, hidden: &[usize], seed: u64) -> WnnController
+{
+	c.enable_att_estimator(2.0, 0.1).expect("estimator");
+	let h = sf_head(&c, obs, hidden, seed);
+	c.set_mlp_head_core(h).expect("sf head");
+	c
+}
 
 /// A random head of kind ELU + LayerNorm on observation `obs` (outputs centred on `bias_out`).
 fn sf_head(c: &WnnController, obs: &str, hidden: &[usize], seed: u64) -> MlpHead
@@ -232,9 +241,9 @@ fn ctrl110_records_equal_the_live_head_input()
 }
 
 /// The CPU scorer flies an SF head on a TAILED shared table (deterministically, and differently
-/// from a features-only head); the Metal scorer refuses it.
+/// from a features-only head); the Metal scorer returns the same row.
 #[test]
-fn ctrl110_sf_scores_on_cpu_and_gpu_refuses()
+fn ctrl110_sf_scores_the_same_on_cpu_and_gpu()
 {
 	let steps = 1200usize;
 	let flat = RefTable::build_tail(&RefTraj::Fig8(Fig8::test(5.5, 0.3).unwrap()), steps, DT as f64, 150, 500).flat();
@@ -248,8 +257,8 @@ fn ctrl110_sf_scores_on_cpu_and_gpu_refuses()
 	assert_ne!(a.map(f64::to_bits), pure.map(f64::to_bits), "vacuous: uprev / anchor change nothing");
 	if let Some(r) = gpu_score_lag(&c, &s1, steps, LAG)
 	{
-		let e = r.expect_err("the Metal scorer must refuse a CTRL-110 head");
-		assert!(e.contains("no Metal twin"), "{e}");
+		let g = r.expect("the Metal scorer flies a CTRL-110 head since ABI 116 (CTRL-175)");
+		assert_eq!(g[0].iter().map(|v| v.to_bits()).collect::<Vec<_>>(), a.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), "SF head: Metal != CPU");
 	}
 }
 

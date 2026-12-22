@@ -95,6 +95,7 @@ pub(crate) fn cpu_sf(c: &WnnController, s1: &Stage1Cfg, seed: u64) -> [f64; 3]
 		&mut cc, &q0, &w0, EPS, STEPS, DT, ARM, KT, KD, INERTIA, G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, ASYM, 0.0107, 0.0, 0.0, seed,
 		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, None, None, None, Some(&mut acc), None,
+		None,
 	);
 	acc.flat()
 }
@@ -161,8 +162,9 @@ fn cpu_fallback_matches_gpu_sf_return()
 			assert_eq!(cpu[2], g[2]);
 			let rel = (cpu[0] - g[0]).abs() / cpu[0].abs().max(1.0);
 			worst = worst.max(rel);
-			assert!(rel <= 0.02, "seed {seed}: return cpu {} gpu {} (rel {rel:.4})", cpu[0], g[0]);
-			assert!((cpu[1] - g[1]).abs() <= EPS as f64, "seed {seed}: decisions cpu {} gpu {}", cpu[1], g[1]);
+			// CTRL-173 (ABI 114): bit-identical (strict FP + det exp; was rel ≤ 0.02, decisions ± EPS).
+			assert_eq!(cpu[0].to_bits(), g[0].to_bits(), "seed {seed}: return cpu {} gpu {} (rel {rel:.4})", cpu[0], g[0]);
+			assert_eq!(cpu[1].to_bits(), g[1].to_bits(), "seed {seed}: decisions cpu {} gpu {}", cpu[1], g[1]);
 		}
 	}
 	eprintln!("[ctrl147-sf-parity] worst relative |Δ return| {worst:.2e}");

@@ -579,9 +579,15 @@ fn enumerate_box_qp(h: &Mat, g: &[f64], a: f64) -> Vec<f64>
 
 // Label digests of the expert-driven (unconstrained-only) regimes, recorded on
 // the FISTA build (commit bec92960) by mpc_label_digest_print.
-const STAGE2_EXPERT_DIGEST: u64 = 0x275a32c8db2e539a;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x275a32c8db2e539a
+const STAGE2_EXPERT_DIGEST: u64 = 0xe4fd1969d432c632;
 const STAGE2_EXPERT_LABELS: usize = 8000;
-const STAGE1_EXPERT_DIGEST: u64 = 0x742d27b2b0d20431;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x742d27b2b0d20431
+const STAGE1_EXPERT_DIGEST: u64 = 0x98157b91f5e7cf16;
 const STAGE1_EXPERT_LABELS: usize = 8000;
 // The student-driven digests on that build were 0x40d37f4d641d0bc5 (stage 2,
 // 5181 labels) and 0x3260c5b8e295378e (stage 1, 5731 labels); they CHANGE with

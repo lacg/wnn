@@ -45,7 +45,7 @@ from wnn.control_bench.scoring import stress_cells as C  # noqa: E402
 from wnn.control_bench.scoring.capture import N_MET, SENT, OneCall  # noqa: E402,F401
 from wnn.control_bench.scoring.gates import bound, die, plant_identity  # noqa: E402
 from wnn.control_bench.scoring.lit import lit_summary, lit_unit  # noqa: E402
-from wnn.control_bench.scoring.published import UNITS, load_published, load_run, unit_evaluator  # noqa: E402
+from wnn.control_bench.scoring.published import SCORER, UNITS, bench_device, load_published, load_run, scoring_device, unit_evaluator  # noqa: E402
 from wnn.control_bench.scoring.rival_rows import rival_call  # noqa: E402
 from wnn.control_bench.scoring.rival_variant import RivalVariant  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
@@ -66,24 +66,30 @@ def axes_get(ax, name):
 	return float(ax[AXIS_FIELDS.index(name)])
 
 
-def score_wnn(controller, cell, seconds, mlp=None):
+def score_wnn(controller, cell, seconds, mlp=None, device=None, units=UNITS):
 	"""mlp (CTRL-84): an MlpPayload; `controller` is then the paired WNN id whose run supplies argv / plant /
-	episodes / spec / thresholds, and the scored controller is that head (ev.score_mlp), not the winner."""
+	episodes / spec / thresholds, and the scored controller is that head (ev.score_mlp), not the winner.
+	device (CTRL-173): "cpu" (the published caches' scorer) | "gpu" (the Metal scorer, ABI >= 114)."""
 	import wnn.control._accel as A
 	pc = load_published(controller)
 	ec, steps = long_ec(pc.ec0, cell, seconds)
 	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail
 		from wnn.control.mlp_payload import with_preview_tail
 		ec = with_preview_tail(ec, mlp)
-	real = A.score_controllers_cpu
+	device = device or bench_device()
+	name = SCORER[device]
+	real = getattr(A, name)
 	U = []
-	for unit in UNITS:
-		cap = OneCall("score_controllers_cpu", cell, "wnn")
+	for unit in units:
+		cap = OneCall(name, cell, "wnn")
 		try:
-			ev = unit_evaluator(pc, pc.spec, ec, unit, cell)
-			m = ev.score_genomes([pc.genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
+			with scoring_device(device):
+				ev = unit_evaluator(pc, pc.spec, ec, unit, cell, gpu=device == "gpu")
+				m = ev.score_genomes([pc.genome])[0] if mlp is None else ev.score_mlp([mlp])[0]
 		finally:
-			A.score_controllers_cpu = real
+			setattr(A, name, real)
+		if not cap.calls:
+			die(f"{pc.tag} u{unit}: the evaluator never called {name} (device {device})")
 		U.append(_wnn_row(pc, ec, cell, unit, steps, cap, m, real))
 	return pc.tag, pc.a, steps, np.array(U)
 

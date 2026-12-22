@@ -75,7 +75,9 @@ impl FlightRecorder
 		let [hx, hy] = sim.horiz_offset();
 		let ae = (target_z - sim.altitude_rs()) as f64;
 		let d = [-(hx as f64), -(hy as f64), ae];
-		self.fail.sample(d);
+		// CTRL-173 (ABI 114): the scorers' f32 track-fail sample (d in f32, ae = target − z in f32).
+		let ae32 = target_z - sim.altitude_rs();
+		self.fail.sample([-hx, -hy, ae32]);
 		match self.trk.as_mut()
 		{
 			Some((te, w0, crash_m)) =>
@@ -85,13 +87,15 @@ impl FlightRecorder
 			}
 			None => self.trace.push(self.ep, t + 1, dt, sim, ctl, target_z, d, cmd, pre, t >= TraceEpisodeScore::tail_start(self.steps), false, err),
 		}
+		// CTRL-173 (ABI 114): the WNN scorer's pos3d is f32 (episode_acc.rs EpisodeAcc::position); the rival's
+		// stays f64, handed to the f32 literature sums as the rival scorer does.
 		let pos3d = if self.rival_pos3d
 		{
-			((hx as f64).powi(2) + (hy as f64).powi(2) + ae * ae).sqrt()
+			((hx as f64).powi(2) + (hy as f64).powi(2) + ae * ae).sqrt() as f32
 		}
 		else
 		{
-			((hx * hx + hy * hy) as f64 + ae * ae).sqrt()
+			(hx * hx + hy * hy + ae32 * ae32).sqrt()
 		};
 		self.fail.pos(pos3d);
 	}
@@ -113,7 +117,14 @@ impl FlightRecorder
 		let score = {
 			let rows: Vec<f64> = trace.clone().into_rows();
 			let ep_rows: Vec<&[f64]> = rows.chunks(TRACE_ROW).collect();
-			TraceEpisodeScore::of(&ep_rows, self.steps, self.stable_deg)
+			if self.rival_pos3d
+			{
+				TraceEpisodeScore::of_rival(&ep_rows, self.steps, self.stable_deg)
+			}
+			else
+			{
+				TraceEpisodeScore::of(&ep_rows, self.steps, self.stable_deg)
+			}
 		};
 		trace.flag_from(0, !score.stable, self.trk.is_none());
 		self.fail.end_episode();
@@ -142,6 +153,14 @@ impl FlightRecorder
 	pub(crate) fn take_sinks(&mut self) -> Vec<f64>
 	{
 		std::mem::take(&mut self.sinks)
+	}
+
+	/// CTRL-175: the fail / literature sums of the episodes finished since the last take (drained).
+	pub(crate) fn take_fail(&mut self) -> ([f64; 2], [f64; crate::track_fail::LIT_FLOATS])
+	{
+		let out = (self.fail.flat(), self.fail.lit_flat());
+		self.fail = TrackFailAcc::new(crate::track_fail::TRACK_FAIL_M);
+		out
 	}
 
 	/// [lost, episodes] (track_fail.rs) over the episodes this world has finished.

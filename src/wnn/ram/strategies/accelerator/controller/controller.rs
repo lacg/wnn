@@ -89,7 +89,8 @@ fn shape_gamma(t: f32, gamma: f32) -> f32
 	}
 	else
 	{
-		t.abs().powf(gamma).copysign(t)
+		// CTRL-173 (ABI 114): the det pow (ram_core::det_math ↔ common.metal wnn_det_pow).
+		ram_core::det_math::pow_det(t.abs(), gamma).copysign(t)
 	}
 }
 
@@ -299,10 +300,6 @@ pub const DIST_CH_POS_SENSOR: u32 = 11;
 // ABI 91: the reward-write trainer's exploration coin, host-side only). Never renumber.
 pub const DIST_CH_EP_SEED: u32 = 15;
 
-// 2π as the SAME f32 literal used in the Metal twin (DIST_TWO_PI) so Box-Muller
-// is computed from identical constants on both paths.
-const DIST_TWO_PI: f32 = 6.283_185_5;
-
 /// Fold the u64 disturbance seed into the u32 the counter hash consumes.
 /// Hosts that pre-fold (metal_controller) and the sim itself must agree.
 #[inline]
@@ -346,7 +343,9 @@ pub fn dist_gauss(seed: u32, step: u32, axis: u32, channel: u32) -> f32
 {
 	let u1 = dist_uniform(seed, step, axis, channel, 0).max(1e-7);
 	let u2 = dist_uniform(seed, step, axis, channel, 1);
-	(-2.0 * u1.ln()).sqrt() * (DIST_TWO_PI * u2).cos()
+	// CTRL-173 (ABI 114): basic-op ln / cos (ram_core::det_math), bit-identical to the kernel's
+	// wnn_det_box_muller — libm's f32 ln / cos are not reproducible on Metal.
+	ram_core::det_math::box_muller_det(u1, u2)
 }
 
 /// ABI 38: the motor asymmetry a TRAINING episode flies — the fixed per-motor
@@ -1130,6 +1129,28 @@ impl AttitudeSim
 		]
 	}
 
+	/// CTRL-175: the call's plant constants (read from the un-armed sim a scorer call built).
+	pub(crate) fn call_constants(&self) -> crate::call_constants::CallConstants
+	{
+		crate::call_constants::CallConstants {
+			dt: self.dt,
+			arm: self.arm_length,
+			k_thrust: self.k_thrust,
+			k_drag: self.k_drag,
+			inertia: self.inertia_nominal,
+			gravity: self.gravity,
+			motor_lag_s: self.motor_settling_time_s,
+		}
+	}
+
+	/// CTRL-175: OUR armed plant as the kernel's XP_HOME record: [mass, Ix, Iy, Iz, k_thrust, k_drag, lag up,
+	/// lag down (0 = symmetric), rotor drag].
+	pub(crate) fn home_record(&self) -> Vec<f32>
+	{
+		let i = self.inertia;
+		vec![self.mass, i[0], i[1], i[2], self.k_thrust, self.k_drag, self.motor_settling_time_s, self.motor_settling_time_down_s, self.rotor_drag]
+	}
+
 	/// CTRL-172: disarm the control latency (the flight stack holds it in front of the plant).
 	pub(crate) fn disarm_latency(&mut self)
 	{
@@ -1750,16 +1771,13 @@ impl AttitudeSim
 	}
 
 	/// Geodesic angle (rad) between current attitude and target attitude.
-	/// Target defaults to identity (level). Uses 2·acos(|q·t|) on the
-	/// quaternion dot product (the standard geodesic metric on SO(3)).
+	/// Target defaults to identity (level). The standard geodesic metric on SO(3), accurate down to
+	/// zero (axis_split::angle_rel, CTRL-176).
 	#[pyo3(signature = (target = None))]
 	pub fn attitude_error(&self, target: Option<[f32; 4]>) -> f32
 	{
 		let t = q_normalize(target.unwrap_or([1.0, 0.0, 0.0, 0.0]));
-		let dot = self.q[0] * t[0] + self.q[1] * t[1] + self.q[2] * t[2] + self.q[3] * t[3];
-		// Clamp for numerical safety; acos domain is [-1, 1].
-		let dot_abs = dot.abs().min(1.0);
-		2.0 * dot_abs.acos()
+		crate::axis_split::angle_rel(t, self.q)
 	}
 
 	/// True if the simulator state has diverged (omega above safety threshold
@@ -7352,7 +7370,7 @@ impl WnnController
 	/// wnn.control.mlp_payload.MlpPayload.attach(controller).
 	/// CTRL-110 (ABI 84): `activation` is the head's kind ("relu" | "elu", optionally "+ln") and
 	/// `obs` its observation spec (mlp_obs.rs; default "feat" = the ABI-83 head, whose call is
-	/// unchanged). A non-ABI-83 head is CPU only (MlpHead::gpu_fits refuses it).
+	/// unchanged). Every head kind scores on Metal too since ABI 116 (CTRL-175, mlp_head_ext.metal).
 	#[pyo3(signature = (in_dim, hidden, activation, shift, scale, params, obs = "feat"))]
 	#[allow(clippy::too_many_arguments)]
 	pub fn set_mlp_head(
@@ -7758,9 +7776,12 @@ impl WnnController
 			None => accel,
 		};
 		let (ax, ay, az) = (src[0], src[1], src[2]);
-		let tilt = (ax * ax + ay * ay).sqrt().atan2(az); // angle-to-up, 0 at level
-		let roll_est = ay.atan2(az);
-		let pitch_est = (-ax).atan2((ay * ay + az * az).sqrt());
+		// CTRL-173 (ABI 114): basic-op atan2 (det_math), the kernel's wnn_det_atan2 bit for bit
+		// (and the MCU's atan2_det) — libm's f32 atan2 is reproducible on neither.
+		let atan2 = ram_core::det_math::atan2_det;
+		let tilt = atan2((ax * ax + ay * ay).sqrt(), az); // angle-to-up, 0 at level
+		let roll_est = atan2(ay, az);
+		let pitch_est = atan2(-ax, (ay * ay + az * az).sqrt());
 		// Yaw-anchored: integrate gyro-z with the REAL dt (yaw_heading was seeded to
 		// the episode's true initial yaw in reset) → an ABSOLUTE yaw estimate.
 		// Un-anchored: legacy gyro-z sum (constant dt absorbed) feeding only the
@@ -9213,8 +9234,8 @@ impl WnnController
 /// Python). The #[pyfunction] yaw_from_quat below just wraps this.
 pub(crate) fn yaw_from_quat_rs(q: [f32; 4]) -> f32
 {
-	let (w, x, y, z) = (q[0], q[1], q[2], q[3]);
-	(2.0 * (w * z + x * y)).atan2(1.0 - 2.0 * (y * y + z * z))
+	// CTRL-173 (ABI 114): through atan2_det (det_math), the kernel's yaw_from_quat bit for bit.
+	crate::mahony_f32::yaw_det(q)
 }
 
 #[pyfunction]
@@ -9680,24 +9701,27 @@ pub(crate) fn quat_to_euler_f64(q: [f32; 4]) -> (f64, f64, f64)
 /// 3-axis attitude PID teacher. See pid.py for the design rationale (D-term on
 /// gyro for damping, anti-windup I-clamp, '+' quad mixing).
 #[pyclass]
+#[derive(Clone)]
 pub struct AttitudePidRs
 {
+	// CTRL-173 (ABI 114): f32, the kernel pid_step's precision (its Params are f32; Metal has no f64).
+	// The public API stays f64 (constructor args, step_rs's widened return).
 	// Per-axis gains (roll/pitch share by symmetry; yaw weaker).
-	kp_rp: f64,
-	ki_rp: f64,
-	kd_rp: f64,
-	i_clamp_rp: f64,
-	kp_yaw: f64,
-	ki_yaw: f64,
-	kd_yaw: f64,
-	i_clamp_yaw: f64,
-	hover_throttle: f64,
-	max_axis_authority: f64,
-	dt: f64,
+	kp_rp: f32,
+	ki_rp: f32,
+	kd_rp: f32,
+	i_clamp_rp: f32,
+	kp_yaw: f32,
+	ki_yaw: f32,
+	kd_yaw: f32,
+	i_clamp_yaw: f32,
+	hover_throttle: f32,
+	max_axis_authority: f32,
+	dt: f32,
 	// Mutable I-term accumulators.
-	integral_roll: f64,
-	integral_pitch: f64,
-	integral_yaw: f64,
+	integral_roll: f32,
+	integral_pitch: f32,
+	integral_yaw: f32,
 }
 
 impl AttitudePidRs
@@ -9705,7 +9729,7 @@ impl AttitudePidRs
 	/// The collective this PID was built at (D0: the label re-base point).
 	pub(crate) fn hover_throttle(&self) -> f64
 	{
-		self.hover_throttle
+		self.hover_throttle as f64
 	}
 }
 
@@ -9733,17 +9757,17 @@ impl AttitudePidRs
 	) -> Self
 	{
 		AttitudePidRs {
-			kp_rp,
-			ki_rp,
-			kd_rp,
-			i_clamp_rp,
-			kp_yaw,
-			ki_yaw,
-			kd_yaw,
-			i_clamp_yaw,
-			hover_throttle,
-			max_axis_authority,
-			dt,
+			kp_rp: kp_rp as f32,
+			ki_rp: ki_rp as f32,
+			kd_rp: kd_rp as f32,
+			i_clamp_rp: i_clamp_rp as f32,
+			kp_yaw: kp_yaw as f32,
+			ki_yaw: ki_yaw as f32,
+			kd_yaw: kd_yaw as f32,
+			i_clamp_yaw: i_clamp_yaw as f32,
+			hover_throttle: hover_throttle as f32,
+			max_axis_authority: max_axis_authority as f32,
+			dt: dt as f32,
 			integral_roll: 0.0,
 			integral_pitch: 0.0,
 			integral_yaw: 0.0,
@@ -9807,46 +9831,28 @@ impl AttitudePidRs
 	/// Native f64 step used by the in-crate DAGGER loop (no PyO3 conversion).
 	pub fn step_rs(&mut self, q: [f32; 4], gyro: [f32; 3], target_rpy: [f32; 3]) -> [f64; 4]
 	{
-		let (roll, pitch, yaw) = quat_to_euler_f64(q);
-		let err_roll = wrap_angle_f64(target_rpy[0] as f64 - roll);
-		let err_pitch = wrap_angle_f64(target_rpy[1] as f64 - pitch);
-		let err_yaw = wrap_angle_f64(target_rpy[2] as f64 - yaw);
-
-		self.integral_roll = clamp_f64(
-			self.integral_roll + err_roll * self.dt,
-			-self.i_clamp_rp,
-			self.i_clamp_rp,
-		);
-		self.integral_pitch = clamp_f64(
-			self.integral_pitch + err_pitch * self.dt,
-			-self.i_clamp_rp,
-			self.i_clamp_rp,
-		);
-		self.integral_yaw = clamp_f64(
-			self.integral_yaw + err_yaw * self.dt,
-			-self.i_clamp_yaw,
-			self.i_clamp_yaw,
-		);
-
-		let gx = gyro[0] as f64;
-		let gy = gyro[1] as f64;
-		let gz = gyro[2] as f64;
-
-		let mut u_roll = self.kp_rp * err_roll + self.ki_rp * self.integral_roll - self.kd_rp * gx;
-		let mut u_pitch = self.kp_rp * err_pitch + self.ki_rp * self.integral_pitch - self.kd_rp * gy;
-		let mut u_yaw = self.kp_yaw * err_yaw + self.ki_yaw * self.integral_yaw - self.kd_yaw * gz;
-
+		// CTRL-173 (ABI 114): STRICT f32, the kernel pid_step op for op (det euler, f32 wrap, Metal's
+		// clamp = min(max(x, lo), hi)). Was f64 + libm on the CPU, so the E5 residual baseline and the
+		// PID rival flew a different command on each device.
+		let [roll, pitch, yaw] = crate::pid_firmware::quat_to_euler_f32(q);
+		let wrap = crate::pid_firmware::wrap_pi;
+		let cl = |x: f32, lo: f32, hi: f32| x.max(lo).min(hi);
+		let err_roll = wrap(target_rpy[0] - roll);
+		let err_pitch = wrap(target_rpy[1] - pitch);
+		let err_yaw = wrap(target_rpy[2] - yaw);
+		self.integral_roll = cl(self.integral_roll + err_roll * self.dt, -self.i_clamp_rp, self.i_clamp_rp);
+		self.integral_pitch = cl(self.integral_pitch + err_pitch * self.dt, -self.i_clamp_rp, self.i_clamp_rp);
+		self.integral_yaw = cl(self.integral_yaw + err_yaw * self.dt, -self.i_clamp_yaw, self.i_clamp_yaw);
 		let a = self.max_axis_authority;
-		u_roll = clamp_f64(u_roll, -a, a);
-		u_pitch = clamp_f64(u_pitch, -a, a);
-		u_yaw = clamp_f64(u_yaw, -a, a);
-
+		let u_roll = cl(self.kp_rp * err_roll + self.ki_rp * self.integral_roll - self.kd_rp * gyro[0], -a, a);
+		let u_pitch = cl(self.kp_rp * err_pitch + self.ki_rp * self.integral_pitch - self.kd_rp * gyro[1], -a, a);
+		let u_yaw = cl(self.kp_yaw * err_yaw + self.ki_yaw * self.integral_yaw - self.kd_yaw * gyro[2], -a, a);
 		let base = self.hover_throttle;
 		[
-			clamp_f64(base - u_pitch + u_yaw, 0.0, 1.0), // M0 front
-			clamp_f64(base - u_roll - u_yaw, 0.0, 1.0),  // M1 right
-			clamp_f64(base + u_pitch + u_yaw, 0.0, 1.0), // M2 rear
-			clamp_f64(base + u_roll - u_yaw, 0.0, 1.0),  // M3 left
+			cl(base - u_pitch + u_yaw, 0.0, 1.0) as f64, // M0 front
+			cl(base - u_roll - u_yaw, 0.0, 1.0) as f64,  // M1 right
+			cl(base + u_pitch + u_yaw, 0.0, 1.0) as f64, // M2 rear
+			cl(base + u_roll - u_yaw, 0.0, 1.0) as f64,  // M3 left
 		]
 	}
 }
@@ -11388,10 +11394,15 @@ mod sn0_tests
 			"sinking below target must add thrust, got {:?}",
 			deltas
 		);
-		for m in 1..4
+		// CTRL-173 (ABI 114): the collective is added in f32 (the cascade student's and the
+		// Metal twin's spelling) — exactly f32(base) + f32(d) per motor, so measured against the
+		// f64 base it is uniform up to one f32 rounding of that base.
+		let d = pd.delta(0.10, -0.2) as f32;
+		for m in 0..4
 		{
+			assert_eq!(with_c[m].to_bits(), ((plain[m] as f32 + d).clamp(0.0, 1.0) as f64).to_bits(), "motor {m}: not f32(base) + f32(d)");
 			assert!(
-				(deltas[m] - deltas[0]).abs() < 1e-12,
+				(deltas[m] - deltas[0]).abs() < 1e-7,
 				"the collective must be uniform across motors: {deltas:?}"
 			);
 		}

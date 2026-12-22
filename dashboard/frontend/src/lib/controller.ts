@@ -63,8 +63,20 @@ export interface RunState
 	cls: string
 }
 
+/** A row that is not a flight (params.kind): a pre-check gate is checked, a pilot step runs. */
+const KIND_LABELS: Record<string, Record<string, string>> = {
+	gate: { completed: 'passed', running: 'checking' },
+	step: { running: 'running' }
+}
+
 /** Controller vocabulary for a run row's status. */
-export function runState(status: string): RunState
+export function runState(status: string, kind: string = 'run'): RunState
+{
+	const state = flightState(status)
+	return { ...state, label: KIND_LABELS[kind]?.[status] ?? state.label }
+}
+
+function flightState(status: string): RunState
 {
 	switch (status)
 	{
@@ -75,6 +87,46 @@ export function runState(status: string): RunState
 		case 'paused': return { label: 'paused', cls: 'waiting' }
 		default: return { label: 'waiting', cls: 'waiting' }
 	}
+}
+
+export interface RunResult
+{
+	label: string
+	value: string
+}
+
+const RESULT_LABELS: [string, string, number][] = [
+	['gate_verdict', 'verdict', 0], ['stable', 'stable %', 1], ['succ', 'succ %', 1], ['err', 'err °', 3], ['steady', 'steady °', 3],
+	['pos', 'pos m', 3], ['pos_median', 'pos median m', 3], ['alt', 'alt m', 3], ['pos_hold', 'pos_hold m', 3], ['dz_hold', 'dz_hold m', 3],
+	['stable_ref', 'stable % vs teacher', 1], ['err_ref', 'err ° vs teacher', 2], ['sf_return', 'return', 1], ['sf_bar', 'return bar', 1],
+	['genome', 'genome', 0], ['wall_min', 'wall min', 0], ['maxrss_gb', 'maxrss GB', 1]
+]
+
+/** The run's recorded numbers in reading order (mean ± SD where an SD exists); absent fields are left out. */
+export function runResults(run: Experiment): RunResult[]
+{
+	const m = runMetrics(run) as Record<string, unknown>
+	const out: RunResult[] = []
+	for (const [key, label, digits] of RESULT_LABELS)
+	{
+		const v = m[key], sd = m[`${key}_sd`]
+		if (typeof v === 'number') out.push({ label, value: fmtNum(v, digits) + (typeof sd === 'number' ? ` ± ${fmtNum(sd, digits)}` : '') })
+		else if (typeof v === 'string' && v) out.push({ label, value: v })
+	}
+	if (typeof m.stable_fail === 'number') out.push({ label: 'fails', value: `${m.stable_fail}/${m.n_eps ?? '?'}` })
+	return out
+}
+
+/** "5 done · 10 checking · 146 waiting": how many runs are in each state. */
+export function stateSummary(runs: Experiment[]): string
+{
+	const n = new Map<string, number>()
+	for (const r of runs)
+	{
+		const label = runState(r.status, runParams(r).kind).label
+		n.set(label, (n.get(label) ?? 0) + 1)
+	}
+	return [...n].map(([label, count]) => `${count} ${label}`).join(' · ')
 }
 
 /** The label of the END-number block: params.end_note, else the first run's. */

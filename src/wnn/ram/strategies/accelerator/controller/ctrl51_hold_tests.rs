@@ -86,7 +86,7 @@ fn rival_first_eight_values_are_the_pinned_row()
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 			0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
-			false, None, None, None, // CTRL-172 (ABI 110): no probe options, no flight stack
+			false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 		)
 		.expect("rival must score");
 		assert_eq!(format!("{:?}", crate::dagger_train::rival_first8(now)), format!("{pinned:?}"), "teacher {teacher}");
@@ -218,10 +218,11 @@ fn wnn_hold_rows_equal_direct_recomputation()
 		s_hold_dz += tail[1] / n_tail as f64;
 	}
 	let n = EPS as f64;
-	rel_close(rows[13], s_pos / n, 1e-12, "the replica is not the scorer's rollout (pos)");
-	rel_close(rows[14], s_alt / n, 1e-12, "the replica is not the scorer's rollout (alt)");
-	rel_close(rows[17], s_hold / n, 1e-12, "row 17: hold position error");
-	rel_close(rows[18], s_hold_dz / n, 1e-12, "row 18: hold |dz|");
+	// CTRL-173 (ABI 114): the WNN scorer accumulates each episode in f32 (the kernel order); the replica is f64.
+	rel_close(rows[13], s_pos / n, 1e-6, "the replica is not the scorer's rollout (pos)");
+	rel_close(rows[14], s_alt / n, 1e-6, "the replica is not the scorer's rollout (alt)");
+	rel_close(rows[17], s_hold / n, 1e-6, "row 17: hold position error");
+	rel_close(rows[18], s_hold_dz / n, 1e-6, "row 18: hold |dz|");
 	assert!((rows[17] - rows[13]).abs() > 1e-6 && rows[18] > 0.0 && rows[18] <= rows[17], "vacuous hold rows: {rows:?}");
 	// Translation off: the rows exist and are 0, like pos / alt.
 	let mut cc = c.clone();

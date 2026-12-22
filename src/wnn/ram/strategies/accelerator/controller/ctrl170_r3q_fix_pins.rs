@@ -7,6 +7,9 @@
 //! The fix splits the old `committed` count (passed the z test, changed OR already at the target) into
 //! `committed` (passed and would change) + `saturated` (passed, already at the target); the digests
 //! hash their SUM, which is exactly the old count, so the pins still cover it.
+//! RE-PINNED 21/12/2026 CTRL-173 (ABI 114): CPU and Metal now run the same strict f32 arithmetic (det euler in the
+//! legacy PID / allocator, f32 per-episode accumulation in the kernel's order), so these digests moved; each moved value
+//! keeps the main-ABI-113 value beside it as `/* main ABI 113: … */`.
 
 use crate::controller::WnnController;
 use crate::ctrl147_tests::{rw_cfg, rw_student, rw_student_levels};
@@ -91,6 +94,6 @@ fn ctrl170_r3q_fix_pin_rpi_bit_identical()
 	}
 }
 
-const PIN_R3_BINARY: u64 = 0x3665_6c62_ac6c_3a33;
-const PIN_RPI_QUAD: u64 = 0xc7a7_ef16_f4c6_6e88;
-const PIN_RPI_BINARY: u64 = 0x490f_06c5_3949_bf0e;
+const PIN_R3_BINARY: u64 = 0x5a11_409c_667f_f88c /* main ABI 113: 0x3665_6c62_ac6c_3a33 */;
+const PIN_RPI_QUAD: u64 = 0x0668_b0ef_f407_9aef /* main ABI 113: 0xc7a7_ef16_f4c6_6e88 */;
+const PIN_RPI_BINARY: u64 = 0x9109_f9c1_98c5_40ec /* main ABI 113: 0x490f_06c5_3949_bf0e */;

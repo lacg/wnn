@@ -28,21 +28,8 @@
 // attitude information (pinned: ctrl61_f32_estimator_tests rival_* tests). The f64
 // MahonyFilter (estimator.rs) survives only as the test-only twin of the Python reference.
 
-/// f32 π, π/2, π/4 and 2π (the values Metal's M_PI_F family round to).
-const PI_F: f32 = 3.1415927;
-const PI_2_F: f32 = 1.5707964;
-const PI_4_F: f32 = 0.7853982;
-const TWO_PI_F: f32 = 6.2831855;
-/// tan(π/8): above it the argument is reduced through atan(a) = π/4 + atan((a−1)/(a+1)).
-const TAN_PI_8_F: f32 = 0.41421357;
-/// Odd Taylor coefficients of atan: (−1)^k / (2k+1), k = 1..7 (f32-rounded).
-const ATAN_C3: f32 = -0.33333334;
-const ATAN_C5: f32 = 0.2;
-const ATAN_C7: f32 = -0.14285715;
-const ATAN_C9: f32 = 0.11111111;
-const ATAN_C11: f32 = -0.09090909;
-const ATAN_C13: f32 = 0.07692308;
-const ATAN_C15: f32 = -0.06666667;
+/// f32 π and 2π (the values Metal's M_PI_F family round to).
+use ram_core::det_math::{PI_F, TWO_PI_F};
 
 #[derive(Clone)]
 pub struct MahonyF32
@@ -127,43 +114,9 @@ pub fn rival_estimator(use_estimator: bool, dt: f32, kp: f64, ki: f64) -> Option
 	use_estimator.then(|| MahonyF32::new(dt, kp as f32, ki as f32))
 }
 
-/// atan on [0, 1] (see the file header): Taylor to t^15 in Horner form, after one
-/// tan(π/8) reduction. Twin of controller_rollout.metal atan01_det.
-fn atan01_det(a: f32) -> f32
-{
-	let (base, t) = if a > TAN_PI_8_F { (PI_4_F, (a - 1.0) / (a + 1.0)) } else { (0.0, a) };
-	let s = t * t;
-	let p = ((((((ATAN_C15 * s + ATAN_C13) * s + ATAN_C11) * s + ATAN_C9) * s + ATAN_C7) * s + ATAN_C5) * s)
-		+ ATAN_C3;
-	base + (t + (t * s) * p)
-}
-
-/// Deterministic f32 atan2(y, x) from IEEE basic ops only (bit-identical on CPU, Metal
-/// and the M4). atan2(±0, ±0) = 0; atan2(±0, x < 0) = +π (the heading wrap folds ±π).
-pub fn atan2_det(y: f32, x: f32) -> f32
-{
-	let (ax, ay) = (x.abs(), y.abs());
-	if ax == 0.0 && ay == 0.0
-	{
-		return 0.0;
-	}
-	let swap = ay > ax;
-	let a = if swap { ax / ay } else { ay / ax };
-	let mut r = atan01_det(a);
-	if swap
-	{
-		r = PI_2_F - r;
-	}
-	if x < 0.0
-	{
-		r = PI_F - r;
-	}
-	if y < 0.0
-	{
-		r = -r;
-	}
-	r
-}
+/// ABI 61's deterministic atan2 — since CTRL-173 (ABI 114) in ram_core::det_math beside the other
+/// basic-op transcendentals (Metal twin: common.metal wnn_det_atan2).
+pub use ram_core::det_math::atan2_det;
 
 /// Wrap into (−π, π], f32 (twin of the kernel's heading_wrap).
 pub fn wrap_angle_f32(a: f32) -> f32
@@ -200,38 +153,6 @@ pub fn mahony_heading_f32(h: f32, q: [f32; 4]) -> f32
 mod tests
 {
 	use super::*;
-
-	/// atan2_det against f64 atan2 over a dense grid incl. axes and octant edges:
-	/// within 3e-7 rad (≈ 1.25 f32 ulps at π; measured 2.64e-7).
-	#[test]
-	fn atan2_det_accuracy()
-	{
-		let mut worst = 0.0f64;
-		for i in -200..=200
-		{
-			for j in -200..=200
-			{
-				let (y, x) = (i as f32 * 0.013, j as f32 * 0.011);
-				if x == 0.0 && y == 0.0
-				{
-					continue;
-				}
-				let got = atan2_det(y, x) as f64;
-				let want = (y as f64).atan2(x as f64);
-				let mut d = (got - want).abs();
-				if (d - 2.0 * std::f64::consts::PI).abs() < 1e-5
-				{
-					d = 0.0; // ±π branch on y = ±0, x < 0
-				}
-				worst = worst.max(d);
-			}
-		}
-		assert!(worst < 3.0e-7, "atan2_det worst error {worst:e} rad");
-		assert_eq!(atan2_det(0.0, 0.0), 0.0);
-		assert_eq!(atan2_det(0.0, 1.0), 0.0);
-		assert_eq!(atan2_det(1.0, 0.0), PI_2_F);
-		assert_eq!(atan2_det(-1.0, 0.0), -PI_2_F);
-	}
 
 	/// The f32 filter tracks the f64 reference filter (estimator.rs) on the golden
 	/// sinusoid stream: same algorithm, different precision — within 1e-5 per component.

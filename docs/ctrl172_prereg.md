@@ -38,7 +38,7 @@ What the claim covers, and what it does not:
 | scoring position sensor | `ALLIN_POS_SENSOR=mocap` (the standard all-in read, cache suffix `+pos-mocap-087307d6`); the clean cells X0 / H0 drop it |
 | T/W census | `experiments/controller/ctrl172_tw_census.yaml` (§6.2), computed before any controller flew |
 | δ | **1.0 pp on every task** (§5.1; Luiz 21/12/2026) |
-| flown commit (appended 21/12/2026 before the first pilot unit) | `5f6200254c969759e673fbeff26203f49b96ad03` on main (launch 09:38 EST, controller ABI 113, amendment A1). Earlier launches flew gates only, no matrix unit: 08:39 on `10ba02046` (stopped to hold XB1), 08:58 on `9b5b7ab07` (XB1 held; stopped to switch to A1's arm B). ABI 113 lineage gate PASS vs main's ABI 112 on TWTMMG s1 (logs/controller/ctrl172/gate_abi113_ref112); ABI 110 vs 109 PASS before it (gate_abi110_ref109). The pilot re-runs, on this commit, G-H1a / G-B88 (gh1), the arm-B gate (tests/test_ctrl172_arm_b_pid_lqi.py; the LQI rate identity = cargo ctrl172_lqi_rate_tests, 857 passed on it) and the M10 determinism unit before any matrix unit; every record and gate marker carries the commit (`score.commit()`) |
+| flown commit (appended 21/12/2026 before the first pilot unit) | `23cbc3d535f75fa46424af4a602dc38c99e6c631` on main (launch 15:10 EST, controller ABI 113, amendment A1; = 5f6200254 + gh1 `--jobs`, a gate-runner change only: the G-H1a cells run in a pool of 10, every gate re-run on this commit). Earlier launches flew gates only, no matrix unit: 09:38 on `5f6200254` (serial gates, 34 of 76 cells PASS; stopped 15:03 to run the gates in parallel, Luiz ~15:05; its markers kept in `<out>/gates_seq_5f6200254`), 08:39 on `10ba02046` (stopped to hold XB1), 08:58 on `9b5b7ab07` (XB1 held; stopped to switch to A1's arm B). ABI 113 lineage gate PASS vs main's ABI 112 on TWTMMG s1 (logs/controller/ctrl172/gate_abi113_ref112); ABI 110 vs 109 PASS before it (gate_abi110_ref109). The pilot re-runs, on this commit, G-H1a / G-B88 (gh1), the arm-B gate (tests/test_ctrl172_arm_b_pid_lqi.py; the LQI rate identity = cargo ctrl172_lqi_rate_tests, 857 passed on it) and the M10 determinism unit before any matrix unit; every record and gate marker carries the commit (`score.commit()`) |
 | home gate | must pass on the freeze commit: cargo `ctrl172_flight_stack_tests`; `tests/test_ctrl172_flight_stack.py` (bit-exact, mocap); `tests/test_ctrl172_crazyflow_signs.py` |
 
 ## 3. Cells, controllers, tasks, episodes, seeds
@@ -346,3 +346,33 @@ the attitude itself) is hurt most.
 4. Nothing else moves: P1–P3, δ, the H / X cells, the units, the seeds and the sealing are as frozen in v3. XB1 and
    XB1s are report-only and never enter P1–P3. They fly in the pilot on the commit whose gates (§7, re-run on it)
    pass; that commit is appended to §2.
+
+## 11. Amendment A2 — 22/12/2026 (Luiz approved ~08:05 EST: "ok, fix the angle formula, re-score, then switch to gpu")
+
+The prereg is now **v3 + A1 + A2**. No foreign result had been read: every X record of the CPU pilot is still sealed.
+
+1. **Controller ABI 117 (CTRL-176).** The scorers read small attitude errors low (PID on hover, steady, 0.070° for a true
+   0.082°). The angle is now exact, every controller's hover error is read against the same exact reference, and the tilt
+   clamp is 40° for every controller (the rivals had 30° on hover; Luiz approved both the same morning). On the flights
+   compared (7 controllers, hover and T = 3.5 s) only the attitude error moved: every position, tracking error and crash is
+   the same.
+2. **G-H1a's reference** is the ABI-117 re-score in `logs/controller/ctrl176` (`scripts/ctrl176_rescore.sh`), not the older
+   standard caches (ABI ≤ 113), which ABI ≥ 114 cannot reproduce bit for bit (CTRL-173 made CPU and GPU arithmetic equal).
+   The old caches are kept, and every old → new difference is reported.
+3. **The matrix flies on the GPU (CTRL-175)**: `score.py --backend metal` for the trained controllers, the Rust CPU twin
+   for B88, MPCOF A, PID and LQI, the per-step loop for Crazyflow's Mellinger. CPU twin and Metal are bit-identical.
+   Against the real Crazyflow the port differs by rounding; over whole flights that flipped 0 of the success verdicts of
+   TWTMMG, SF-PPO, PID and LQI, and 21 of 500 (net 1) of the MLP's at T = 3.5 s.
+4. **G-H1b becomes a check per cell**: the first 4 episodes of the first unit of every home cell must equal the per-step
+   loop, which is itself held to the production scorer's trace. Before, every unit was checked.
+5. **A new output folder**, `crossflow_runs/ctrl172_gpu`. The stopped CPU pilot (ABI 113, 140 of 844 cells) stays in
+   `crossflow_runs/ctrl172`, sealed, and is never mixed in.
+6. P1–P3, δ, the cells, the units, the seeds and the sealing do not change.
+7. **Flown commit** (appended 22/12/2026 09:55 EST, during the gates and before any matrix unit):
+   `a9d0a0c244322e4ccbbb883b147ba76c6c726960` on main, controller ABI 117, launched 09:49 EST. Every gate (G-H1a / G-B88, the
+   arm-B and GPU tests, the determinism unit) is re-run on it; every marker and record carries it.
+8. **Two home cells on the per-step loop** (22/12/2026, results still sealed): the CPU twin's home gate stopped the rivals lane at
+   (H1, mpcofA, fig8_T15) on `alt_steady` alone: 2.0e-5 m apart, a rounding gap (f32 sum against f64) over a tolerance of 1.8e-5 m;
+   scores, terminal states and crash classes were identical. Of the 80 home rival cells, (H2, pid, fig8_T15) is the only other one
+   over it. The tolerance is NOT changed: these two cells fly the reference per-step loop (records say `backend: python`), the rest
+   stays on the CPU twin under the same gate (`scripts/ctrl172_rivals_resume.sh`).

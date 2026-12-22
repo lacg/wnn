@@ -241,7 +241,7 @@ fn rival_ctbr_res(teacher: u8, lag: f32, hold: usize) -> pyo3::PyResult<(f64, f6
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
-		false, None, None, None, // CTRL-172 (ABI 110): no probe options, no flight stack
+		false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 	)
 	.map(crate::dagger_train::rival_first8)
 }
@@ -309,7 +309,10 @@ fn dagger_teacher_plans_from_the_flown_inner_loop()
 			}
 		}
 		assert!(size > 1e-3, "lag {lag}: the inner integrators never moved");
-		assert!(worst < 1e-9, "lag {lag} ar {ar}: the teacher planned from a loop that is not the flown one (excess {worst:.3e})");
+		// CTRL-173 (ABI 114): the integrators are f32 (firmware precision), so the bound holds up
+		// to the f32 rounding of one integrator step (measured 5e-9); a loop that is NOT the
+		// flown one misses by the whole episode's integral, decades above this.
+		assert!(worst < 1e-7, "lag {lag} ar {ar}: the teacher planned from a loop that is not the flown one (excess {worst:.3e})");
 	}
 }
 

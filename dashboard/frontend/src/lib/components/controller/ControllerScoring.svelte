@@ -14,23 +14,11 @@
 	$: doc = report ? reportJson<ReportDocumentData>(report) : null
 </script>
 
+{#if doc}
 <div class="card">
 	<div class="card-header">
 		<span class="card-title">Scoring{runName ? ` — ${runName}` : ''}</span>
 	</div>
-	{#if experimentId === null}
-		<p class="hint">Select a run.</p>
-	{:else if !doc}
-		<p class="hint">No scoring lines for this run in runs.log.</p>
-	{:else}
-		<ReportDocument {doc} />
-	{/if}
+	<ReportDocument {doc} />
 </div>
-
-<style>
-	.hint {
-		font-size: 1rem;
-		color: var(--text-tertiary);
-		margin: 0;
-	}
-</style>
+{/if}

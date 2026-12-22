@@ -63,7 +63,9 @@ fn run(c: &WnnController, s1: &Stage1Cfg, trace_eps: Option<&[usize]>) -> (Vec<f
 /// The sink row recomputed from one episode's trace rows, in the sink's own op order.
 pub(crate) fn recompute(rows: &[&[f64]], steps: usize) -> [f64; TRACK_SINK]
 {
-	let (mut s3, mut sxy2, mut sxy, mut mx, mut n, mut se3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0usize, 0.0f64);
+	// CTRL-173 (ABI 115): the sink is f32 (the kernel's trk_s, ref_table.rs TrackEpisode); the trace's d columns are
+	// its f32 operands widened, so the f32 recompute is exact.
+	let (mut s3, mut sxy2, mut sxy, mut mx, mut n, mut se3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0usize, 0.0f32);
 	let mut crash: Option<usize> = None;
 	for r in rows
 	{
@@ -74,8 +76,9 @@ pub(crate) fn recompute(rows: &[&[f64]], steps: usize) -> [f64; TRACK_SINK]
 		}
 		if r[33] == 1.0
 		{
-			let dxy2 = r[13] * r[13] + r[14] * r[14];
-			let e3 = (dxy2 + r[15] * r[15]).sqrt();
+			let (dx, dy, dz) = (r[13] as f32, r[14] as f32, r[15] as f32);
+			let dxy2 = dx * dx + dy * dy;
+			let e3 = (dxy2 + dz * dz).sqrt();
 			sxy2 += dxy2;
 			s3 += e3 * e3;
 			sxy += dxy2.sqrt();
@@ -89,7 +92,7 @@ pub(crate) fn recompute(rows: &[&[f64]], steps: usize) -> [f64; TRACK_SINK]
 	{
 		crash = rows.last().map(|r| r[2] as usize);
 	}
-	[s3, sxy2, sxy, mx, crash.is_some() as u8 as f64, crash.map_or(-1.0, |s| s as f64), n as f64, se3]
+	[s3 as f64, sxy2 as f64, sxy as f64, mx as f64, crash.is_some() as u8 as f64, crash.map_or(-1.0, |s| s as f64), n as f64, se3 as f64]
 }
 
 fn check_recompute(rows: &[f64], sink: &[f64], eps: &[usize], what: &str) -> usize

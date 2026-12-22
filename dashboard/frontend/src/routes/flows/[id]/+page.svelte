@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { dumpYaml, readYaml, YAML_HEADERS } from '$lib/yamlApi'
 	import { onDestroy } from 'svelte'
+	import { browser } from '$app/environment'
 	import { page } from '$app/stores'
 	import type { Flow, Experiment, Checkpoint, TestSummary, CombinedTestSummary } from '$lib/types'
 	import { makeLatestGuard } from '$lib/api'
@@ -190,7 +191,7 @@
   // no onMount load is needed (it would double-load). Local state is reset so
   // the previous flow's data never shows under the new flow's URL.
 	let _loadedFlowId: string | null = null
-	$: if (flowId && flowId !== _loadedFlowId)
+	$: if (browser && flowId && flowId !== _loadedFlowId)   // no relative fetch while server-rendering
 	{
 		_loadedFlowId = flowId
 		flow = null

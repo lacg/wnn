@@ -15,7 +15,8 @@ Run order (prereg §7, review M7):
 
 A record holds the stack's raw per-episode outputs (Rust reductions) plus measurement-only fields: episode_scores
 (trace_score.rs), track_sinks, fail_flat, lit_flat, foreign_tw (the episode's T/W on THEIR plant, controller-independent),
-crash (crash_classes.py), alt_steady (signed tail altitude error, m), terminal (truth at the ending act).
+crash (crash_classes.py), alt_steady (signed tail altitude error, m), terminal (truth at the ending act), backend (what
+flew it: python | metal | cpu).
 """
 import argparse
 import glob
@@ -27,8 +28,9 @@ os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
 import numpy as np  # noqa: E402
 
 from wnn.control_bench.crossflow import crash_classes as CC  # noqa: E402
+from wnn.control_bench.crossflow.fast_cell import GATE_EPS, FastCell, gate_diffs  # noqa: E402
 from wnn.control_bench.crossflow.home_loop import HomePlant, batches, fly  # noqa: E402
-from wnn.control_bench.crossflow.stack_call import Task, set_pos_sensor, unit_call  # noqa: E402
+from wnn.control_bench.crossflow.stack_call import PROBE_ROWS, Task, ids, set_pos_sensor, unit_call  # noqa: E402
 from wnn.control_bench.scoring.published import UNITS  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
 
@@ -178,7 +180,7 @@ def gate_ok(spec, name: str) -> bool:
 	return ry.exists(p) and bool(ry.load(p).get("ok"))
 
 
-def fly_cell(spec, cell, k, tn, units, dry):
+def fly_cell(spec, cell, k, tn, units, dry, fast=None):
 	c, t = spec["cells"][cell], spec["tasks"][tn]
 	foreign = is_foreign(c)
 	units = units[: int(c.get("units", len(units)))]
@@ -193,12 +195,12 @@ def fly_cell(spec, cell, k, tn, units, dry):
 		                 f"determinism pass must be in {spec['out']}/gates first (prereg §7)")
 	os.makedirs(os.path.dirname(path), exist_ok=True)
 	alt_i = spec.get("alt_integral", {}).get(k, "off")
+	if fast is not None and fast.flies(c["plant"]):
+		return fly_cell_fast(cell, c, k, ck, tn, task_of(t), todo, alt_i, path, fast)
 	for u in todo:
 		t0 = time.time()
 		call = unit_call(ck, c["cell"], task_of(t), u, alt_i, sensing_of(c), arm_b=is_arm_b(c))
-		rec = {"rival_law": rival_law(call), "cell": cell, "stress_cell": c["cell"], "sensing": sensing_of(c), "plant": c["plant"],
-		       "airframe": "cf21B_crazyflow" if c["plant"] == "home_h2" else None, "commit": commit(),
-		       "controller": k, "task": tn, "unit": u, "alt_integral": alt_i,
+		rec = {**record_head(call, cell, c, k, tn, u, alt_i), "backend": "python",
 		       **fly_unit(call, c["plant"], int(spec["episodes"]), int(spec["width"]), verify=gh1b_applies(c))}
 		if gh1b_applies(c):
 			rec["gh1b"] = "pass"
@@ -206,17 +208,46 @@ def fly_cell(spec, cell, k, tn, units, dry):
 		ry.append_record(path, rec, lock=True)
 
 
+def record_head(call, cell: str, c: dict, k: str, tn: str, u: int, alt_i: str) -> dict:
+	"""What identifies one unit's record."""
+	return {"rival_law": rival_law(call), "cell": cell, "stress_cell": c["cell"], "sensing": sensing_of(c), "plant": c["plant"],
+	        "airframe": "cf21B_crazyflow" if c["plant"] == "home_h2" else None, "commit": commit(),
+	        "controller": k, "task": tn, "unit": u, "alt_integral": alt_i}
+
+
+def fly_cell_fast(cell, c, k, ck, tn, task, todo, alt_i, path, fast):
+	"""fly_cell through fast_cell.py (CTRL-175): all the units in one go, the home gate on the first, the same records."""
+	t0 = time.time()
+	calls = [unit_call(ck, c["cell"], task, u, alt_i, sensing_of(c), arm_b=is_arm_b(c), published=fast.published) for u in todo]
+	flown = fast.fly(ck, c["plant"], calls, call_rotor_drag)
+	if not is_foreign(c):
+		home_gate(calls[0], c, flown[0], f"{cell} {k} {tn} u{todo[0]}")
+	wall = round((time.time() - t0) / len(todo), 1)
+	for u, call, f in zip(todo, calls, flown):
+		gate = {"gh1b": f"cell gate: u{todo[0]}, first {GATE_EPS} episodes == the per-step loop"} if gh1b_applies(c) else {}
+		ry.append_record(path, {**record_head(call, cell, c, k, tn, u, alt_i), **f, **gate, "wall_s": wall}, lock=True)
+
+
+def home_gate(call, c, fast: dict, what: str):
+	"""The fast record's first GATE_EPS episodes == the per-step loop's (itself under G-H1b where it applies), or stop."""
+	loop = fly_unit(call, c["plant"], GATE_EPS, GATE_EPS, verify=gh1b_applies(c))
+	bad = gate_diffs(fast, loop)
+	if bad:
+		raise SystemExit(f"ctrl172 score: {what}: the fast path differs from the per-step loop in {bad}; nothing recorded")
+
+
 def run(spec, o):
 	pick = lambda arg, all_: list(all_) if arg is None else arg.split(",")
 	units = UNITS[: o.units] if o.units else UNITS
 	home = [c for c, v in spec["cells"].items() if not is_foreign(v)]
 	foreign = [c for c, v in spec["cells"].items() if is_foreign(v)]
+	fast = None if o.backend == "python" else FastCell(o.backend, (*ids.RIVAL_IDS, *PROBE_ROWS))
 	pick_cells = None if o.cells is None else set(o.cells.split(","))
 	for k in pick(o.controllers, spec["controllers"]):
 		for tn in pick(o.tasks, spec["tasks"]):
 			for cell in home + foreign:   # H first, then the sealed X (review M7)
 				if (pick_cells is None or cell in pick_cells) and flies(spec, cell, k):
-					fly_cell(spec, cell, k, tn, units, o.dry_run)
+					fly_cell(spec, cell, k, tn, units, o.dry_run, fast)
 
 
 def flies(spec, cell: str, k: str) -> bool:
@@ -233,7 +264,7 @@ MELLINGER = "mellinger"
 MELLINGER_PASSENGER = "pid"
 
 
-FLOWN_PATHS = (":/src", ":/experiments/controller", ":/scripts/ctrl172_pilot.sh")
+FLOWN_PATHS = (":/src", ":/experiments/controller", ":/scripts/ctrl172_pilot_gpu.sh")
 
 
 def commit() -> str:
@@ -245,7 +276,7 @@ def commit() -> str:
 	r = subprocess.run(["git", "-C", here, "log", "-1", "--format=%H", "--", *FLOWN_PATHS], capture_output=True, text=True,
 		check=True)
 	# dirty = the FLOWN paths only (src, the specs, the runbook): an unrelated local edit elsewhere in the checkout does
-	# not change what flies (the same scope as scripts/ctrl172_pilot.sh's clean-tree check)
+	# not change what flies (the same scope as scripts/ctrl172_pilot_gpu.sh's clean-tree check)
 	dirty = subprocess.run(["git", "-C", here, "status", "--porcelain", "--untracked-files=no", "--", *FLOWN_PATHS],
 		capture_output=True, text=True, check=True)
 	return r.stdout.strip() + ("+dirty" if dirty.stdout.strip() else "")
@@ -296,6 +327,8 @@ def main():
 	ap.add_argument("--tasks", default=None)
 	ap.add_argument("--cells", default=None, help="only these spec cells (comma list)")
 	ap.add_argument("--units", type=int, default=None, help="first N TEST units only (a pilot, still sealed)")
+	ap.add_argument("--backend", choices=("python", "metal", "cpu"), default="python",
+		help="python: the per-step loop (JAX plant). metal | cpu: whole units inside Rust (CTRL-175, fast_cell.py)")
 	ap.add_argument("--dry-run", action="store_true")
 	ap.add_argument("--determinism", nargs=4, metavar=("CELL", "CONTROLLER", "TASK", "UNIT"), default=None)
 	ap.add_argument("--episodes", type=int, default=None, help="--determinism: episodes (default: the spec's)")

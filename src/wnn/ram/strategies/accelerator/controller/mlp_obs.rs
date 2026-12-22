@@ -144,6 +144,12 @@ impl MlpObsSpec
 		Ok(Self { blocks })
 	}
 
+	/// The blocks in head-input order (the kernel's description, mlp_gpu_spec.rs).
+	pub(crate) fn blocks(&self) -> &[ObsBlock]
+	{
+		&self.blocks
+	}
+
 	/// Canonical spelling (round-trips through `parse`).
 	pub(crate) fn spelling(&self) -> String
 	{

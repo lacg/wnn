@@ -146,8 +146,9 @@ fn gpu_with_sink(c: &WnnController, s1: &Stage1Cfg, steps: usize) -> (Vec<f64>, 
 	(rows.swap_remove(0), sink)
 }
 
-/// CPU == GPU on the aggregate row (the ctrl100 policy) and on the tracking sink (f32 sums on
-/// the GPU: relative tolerance; crash flags and window counts equal).
+/// CPU == GPU on the aggregate row and on the tracking sink. CTRL-173 (ABI 115): BIT FOR BIT — the
+/// rollouts are identical (ABI 114), the row is the shared RowAgg fold and the sink is the kernel's f32
+/// reduction on both devices (ref_table.rs TrackEpisode). Was a relative tolerance (f64 CPU sums).
 pub(crate) fn assert_track_parity(c: &WnnController, s1: &Stage1Cfg, steps: usize, what: &str) -> (Vec<f64>, Vec<f64>)
 {
 	let (cr, cs) = cpu_with_sink(c, s1, steps);
@@ -157,21 +158,13 @@ pub(crate) fn assert_track_parity(c: &WnnController, s1: &Stage1Cfg, steps: usiz
 		return (cr, cs);
 	}
 	let (gr, gs) = gpu_with_sink(c, s1, steps);
-	close(gr[1], cr[1], 2e-2, 1e-4, &format!("{what} err"));
-	close(gr[0], cr[0], 5e-2, 1e-3, &format!("{what} reward"));
-	for (i, name) in [(13, "pos"), (14, "alt"), (15, "dx"), (16, "dy")]
+	let bits = |v: &[f64]| v.iter().map(|x| if x.is_nan() { u64::MAX } else { x.to_bits() }).collect::<Vec<_>>();
+	assert_eq!(bits(&cr), bits(&gr), "{what}: CPU row {cr:?} vs Metal row {gr:?}");
+	for (e, (c8, g8)) in cs.chunks(TRACK_SINK).zip(gs.chunks(TRACK_SINK)).enumerate()
 	{
-		close(gr[i], cr[i], 5e-2, 1e-3, &format!("{what} {name}"));
+		assert_eq!(bits(c8), bits(g8), "{what} ep {e}: tracking sink cpu {c8:?} gpu {g8:?}");
 	}
-	close(gr[19], cr[19], 2e-2, 1e-4, &format!("{what} mid"));
-	for (e, (c7, g7)) in cs.chunks(TRACK_SINK).zip(gs.chunks(TRACK_SINK)).enumerate()
-	{
-		assert_eq!((c7[4], c7[6]), (g7[4], g7[6]), "{what} ep {e}: crash flag / window count differ: cpu {c7:?} gpu {g7:?}");
-		for (j, name) in [(0, "Σe3²"), (1, "Σexy²"), (2, "Σexy"), (3, "max e3"), (7, "Σe3")]
-		{
-			close(g7[j], c7[j], 5e-2, 1e-4, &format!("{what} ep {e} {name}"));
-		}
-	}
+	let _ = close;
 	eprintln!("[ctrl101-parity] {what}: cpu err {:.6} gpu err {:.6} | cpu pos {:.5} gpu pos {:.5} | cpu Σe3² ep0 {:.5} gpu {:.5}", cr[1], gr[1], cr[13], gr[13], cs[0], gs[0]);
 	(cr, cs)
 }

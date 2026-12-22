@@ -12,7 +12,7 @@ import dataclasses as dc
 
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.registry import mlp_ids as M
-from wnn.control_bench.scoring.capture import Capture
+from wnn.control_bench.scoring.capture import RecordCall
 from wnn.control_bench.scoring.gates import die
 from wnn.control_bench.scoring.long_score import long_ec
 from wnn.control_bench.scoring.published import load_published, load_run, unit_evaluator
@@ -46,11 +46,12 @@ class UnitCall:
 
 	def trace(self, episodes) -> list:
 		"""The scorer's own per-step trace rows (track_trace.rs TRACE_ROW floats per row) of `episodes`, in episode order.
-		One scorer call traces at most TRACE_MAX_EPS episodes, so longer lists are re-issued in chunks and concatenated."""
+		One scorer call traces at most TRACE_MAX_EPS episodes, so longer lists are re-issued in chunks and concatenated.
+		track_trace_only (ABI 116): each re-issue flies only its own episodes, in parallel, for the same bytes."""
 		eps, rows = list(episodes), []
 		for i in range(0, len(eps), TRACE_MAX_EPS):
 			out = []
-			self.reissue({"track_trace_out": out, "track_trace_eps": eps[i:i + TRACE_MAX_EPS]})
+			self.reissue({"track_trace_out": out, "track_trace_eps": eps[i:i + TRACE_MAX_EPS], "track_trace_only": True})
 			rows += list(out)
 		return rows
 
@@ -139,12 +140,13 @@ def sensed_ec(ec, sensing: str):
 	return ec if edit is None else edit(ec)
 
 
-def wnn_call(controller: str, cell: str, task: Task, unit: int, sensing: str = "ours") -> UnitCall:
-	"""The WNN (or policy-head) TEST-unit call of long_score.score_wnn / track.score_pc."""
+def wnn_call(controller: str, cell: str, task: Task, unit: int, sensing: str = "ours", published=load_published) -> UnitCall:
+	"""The WNN (or policy-head) TEST-unit call of long_score.score_wnn / track.score_pc. published(id): the run's loader (a
+	PublishedShelf keeps one load per run: ~13 s of YAML + threshold fit, the same for every unit)."""
 	route, head = head_route(controller), None
 	if route is not None:
 		head, controller = route.load(controller), route.base_id(controller)
-	pc = load_published(controller)
+	pc = published(controller)
 	spec = pc.spec
 	if task.kind == "hold":
 		ec, _ = task.ec(pc.ec0, cell)
@@ -156,7 +158,7 @@ def wnn_call(controller: str, cell: str, task: Task, unit: int, sensing: str = "
 	ec = sensed_ec(ec, sensing)
 	if route is not None:
 		ec = route.edit_ec(ec, head)
-	cap = Capture("score_controllers_cpu", cell, "wnn")
+	cap = RecordCall("score_controllers_cpu", cell, "wnn")
 	try:
 		ev = unit_evaluator(pc, spec, ec, unit, cell)
 		ev.score_genomes([pc.genome]) if route is None else route.score(ev, head)
@@ -190,7 +192,7 @@ def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: 
 			die(f"{rival}: a motor-level rival with no arm-B rate decision")
 		hold = ARM_B_HOLD[rival]
 	sd = task.rival_stable_deg()
-	cap = Capture("score_classical_baseline", cell, "rival")
+	cap = RecordCall("score_classical_baseline", cell, "rival")
 	try:
 		draw = CB.HoldoutDraw(seed=unit, episodes=pool_episodes(a, cell), steps=steps, eval_folds=a.num_eval_folds,
 		                      **({} if sd is None else {"stable_deg": sd}))
@@ -214,13 +216,13 @@ def probe_kwargs(rival: str) -> dict:
 
 
 def unit_call(controller: str, cell: str, task: Task, unit: int, alt_integral: str = "off", sensing: str = "ours",
-		arm_b: bool = False) -> UnitCall:
+		arm_b: bool = False, published=load_published) -> UnitCall:
 	"""Any controller id: a registry WNN id, an MLP id, a classical rival or a probe row. sensing: SENSING (ours | perfect
 	= H1p / X1p | clean = X0 / H0). arm_b: a motor-level rival flies its CTBR cascade (ARM_B_HOLD) so the stack
 	carries a rate setpoint; every other controller is unchanged (WNN / MLP / mpcof rows are CTBR already)."""
 	if controller in ids.RIVAL_IDS or controller in PROBE_ROWS:
 		return rival_unit_call(controller, cell, task, unit, alt_integral, sensing, arm_b)
-	return wnn_call(controller, cell, task, unit, sensing)
+	return wnn_call(controller, cell, task, unit, sensing, published)
 
 
 def set_pos_sensor(spec: str) -> None:

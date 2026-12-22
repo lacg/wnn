@@ -336,13 +336,15 @@ pub(crate) struct TrackEpisode
 {
 	pub(crate) crashed: bool,
 	pub(crate) crash_step: Option<usize>,
-	pub(crate) sum_e3_sq: f64,
-	pub(crate) sum_exy_sq: f64,
-	pub(crate) sum_exy: f64,
-	pub(crate) max_e3: f64,
+	// CTRL-173 (ABI 115): f32, the kernel's trk_s accumulation op for op (controller_rollout.metal, the CTRL-101
+	// sink), so a tracking record is the same bytes on either device. Was f64 on the CPU only.
+	pub(crate) sum_e3_sq: f32,
+	pub(crate) sum_exy_sq: f32,
+	pub(crate) sum_exy: f32,
+	pub(crate) max_e3: f32,
 	pub(crate) n_w: usize,
 	/// ABI 94 (MEDxyz): Σ‖e‖ over the window.
-	pub(crate) sum_e3: f64,
+	pub(crate) sum_e3: f32,
 }
 
 /// Floats per episode in the flat sink (`TrackEpisode::flat`).
@@ -353,19 +355,19 @@ impl TrackEpisode
 	#[cfg(test)]
 	pub(crate) fn rmse3(&self) -> f64
 	{
-		(self.sum_e3_sq / self.n_w.max(1) as f64).sqrt()
+		(self.sum_e3_sq as f64 / self.n_w.max(1) as f64).sqrt()
 	}
 
 	#[cfg(test)]
 	pub(crate) fn med3(&self) -> f64
 	{
-		self.sum_e3 / self.n_w.max(1) as f64
+		self.sum_e3 as f64 / self.n_w.max(1) as f64
 	}
 
 	#[cfg(test)]
 	pub(crate) fn rmse_xy(&self) -> f64
 	{
-		(self.sum_exy_sq / self.n_w.max(1) as f64).sqrt()
+		(self.sum_exy_sq as f64 / self.n_w.max(1) as f64).sqrt()
 	}
 
 	pub(crate) fn crash(&mut self, step: usize)
@@ -385,9 +387,12 @@ impl TrackEpisode
 		{
 			return false;
 		}
-		let dxy2 = d[0] * d[0] + d[1] * d[1];
-		let e3 = (dxy2 + d[2] * d[2]).sqrt();
-		if !e3.is_finite() || e3 > crash_m
+		// CTRL-173 (ABI 115): the kernel's f32 operands and order (dxy2 = hx² + hy², e3 = √(dxy2 + ae²)); a
+		// WNN scorer's d is f32 widened, so the cast is exact there.
+		let (dx, dy, dz) = (d[0] as f32, d[1] as f32, d[2] as f32);
+		let dxy2 = dx * dx + dy * dy;
+		let e3 = (dxy2 + dz * dz).sqrt();
+		if !e3.is_finite() || e3 > crash_m as f32
 		{
 			self.crash(step);
 			return false;
@@ -408,7 +413,7 @@ impl TrackEpisode
 	pub(crate) fn flat(&self) -> [f64; TRACK_SINK]
 	{
 		let cs = self.crash_step.map_or(-1.0, |s| s as f64);
-		[self.sum_e3_sq, self.sum_exy_sq, self.sum_exy, self.max_e3, self.crashed as u8 as f64, cs, self.n_w as f64, self.sum_e3]
+		[self.sum_e3_sq as f64, self.sum_exy_sq as f64, self.sum_exy as f64, self.max_e3 as f64, self.crashed as u8 as f64, cs, self.n_w as f64, self.sum_e3 as f64]
 	}
 }
 
@@ -525,12 +530,12 @@ mod tests
 		assert!(s.sample(1, [0.3, 0.4, 0.0], false, 1.0));
 		assert_eq!(s.n_w, 0);
 		assert!(s.sample(2, [0.3, 0.4, 0.0], true, 1.0));
-		assert!((s.sum_exy - 0.5).abs() < 1e-15 && (s.sum_e3_sq - 0.25).abs() < 1e-15 && s.n_w == 1);
+		assert!((s.sum_exy - 0.5).abs() < 1e-7 && (s.sum_e3_sq - 0.25).abs() < 1e-7 && s.n_w == 1);
 		assert!(!s.sample(3, [1.0, 0.1, 0.0], true, 1.0));
 		assert!(!s.sample(4, [0.0, 0.0, 0.0], true, 1.0), "nothing after a crash");
 		assert_eq!((s.crashed, s.crash_step, s.n_w), (true, Some(3), 1));
 		assert_eq!(s.flat()[4..7], [1.0, 3.0, 1.0]);
-		assert_eq!(s.flat()[7], 0.5, "Σe3 holds the one window sample, nothing at / after the crash");
+		assert_eq!(s.flat()[7], 0.5f32 as f64, "Σe3 holds the one window sample, nothing at / after the crash");
 	}
 
 	/// ABI 94 (MEDxyz): the 8th float is Σ‖e‖ (3-D) over the window, the SAME e3 the other floats read;
@@ -542,12 +547,15 @@ mod tests
 		assert!(s.sample(1, [9.0, 0.0, 0.0], false, 10.0), "ramp sample");
 		assert!(s.sample(2, [0.3, 0.4, 1.2], true, 10.0));
 		assert!(s.sample(3, [0.0, 0.0, -0.5], true, 10.0));
-		assert_eq!(s.sum_e3, 1.3 + 0.5);
-		assert_eq!(s.med3(), (1.3 + 0.5) / 2.0);
-		assert_eq!(s.flat()[7].to_bits(), s.sum_e3.to_bits());
-		assert!(s.med3() >= (s.sum_exy / s.n_w as f64), "MEDxyz >= MEDxy");
+		// CTRL-173 (ABI 115): f32 sums (the kernel's) — the two window distances, summed in f32.
+		let (e_a, e_b) = ((0.3f32 * 0.3 + 0.4 * 0.4 + 1.2 * 1.2).sqrt(), 0.5f32);
+		assert_eq!(s.sum_e3, e_a + e_b);
+		assert!((s.sum_e3 - 1.8).abs() < 1e-6);
+		assert_eq!(s.med3(), (e_a + e_b) as f64 / 2.0);
+		assert_eq!(s.flat()[7].to_bits(), (s.sum_e3 as f64).to_bits());
+		assert!(s.med3() >= (s.sum_exy as f64 / s.n_w as f64), "MEDxyz >= MEDxy");
 		assert!(!s.sample(4, [20.0, 0.0, 0.0], true, 10.0));
 		assert!(!s.sample(5, [0.1, 0.0, 0.0], true, 10.0));
-		assert_eq!((s.sum_e3, s.n_w), (1.8, 2));
+		assert_eq!((s.sum_e3, s.n_w), (e_a + e_b, 2));
 	}
 }

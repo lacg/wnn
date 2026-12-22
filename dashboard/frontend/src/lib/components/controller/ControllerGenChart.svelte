@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Per-gen chart of one run: err ° (left axis) and stable % (right axis)
 	// vs the global gen counter, one colour per phased_ga stage.
-	// No iterations (gen-line parse miss / not flown yet) = "no gen lines".
+	// No iterations (gen-line parse miss / not flown yet) = no card.
 	import { onDestroy } from 'svelte'
 	import {
 		Chart,
@@ -23,7 +23,6 @@
 	export let runName: string = ''
 
 	let iterations: Iteration[] = []
-	let loading = false
 	let error: string | null = null
 	let canvas: HTMLCanvasElement | undefined
 	let chart: Chart<'line', { x: number, y: number }[]> | null = null
@@ -53,7 +52,6 @@
 			error = null
 		}
 		if (id === null) return
-		loading = reset
 		try
 		{
 			const data = await apiGet<Iteration[]>(`/api/experiments/${id}/iterations?limit=100000`)
@@ -63,10 +61,6 @@
 		catch (e)
 		{
 			if (guard.isCurrent(token)) error = e instanceof Error ? e.message : 'Failed to load iterations'
-		}
-		finally
-		{
-			if (guard.isCurrent(token)) loading = false
 		}
 	}
 
@@ -126,19 +120,13 @@
 	})
 </script>
 
-<div class="card">
+<div class="card" class:hidden={!error && iterations.length === 0}>
 	<div class="card-header">
 		<span class="card-title">Gens{runName ? ` — ${runName}` : ''}</span>
 		<span class="hint">solid = err °, dashed = stable %, colour = stage</span>
 	</div>
-	{#if experimentId === null}
-		<p class="hint">Select a run in the queue or the runs table.</p>
-	{:else if loading}
-		<p class="hint">Loading gens...</p>
-	{:else if error}
+	{#if error}
 		<p class="error">{error}</p>
-	{:else if iterations.length === 0}
-		<p class="hint">no gen lines</p>
 	{/if}
 	<div class="chart" class:hidden={iterations.length === 0}>
 		<canvas bind:this={canvas}></canvas>
@@ -162,7 +150,7 @@
 		height: 360px;
 	}
 
-	.chart.hidden {
+	.card.hidden, .chart.hidden {
 		display: none;
 	}
 </style>

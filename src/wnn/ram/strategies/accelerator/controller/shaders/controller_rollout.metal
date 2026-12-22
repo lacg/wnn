@@ -1,6 +1,11 @@
 #include <metal_stdlib>
 using namespace metal;
 
+// CTRL-173 (ABI 114): STRICT FP for the whole file — no FMA contraction (Rust never contracts an
+// f32 `a * b + c`). The library compiles with fast-math OFF (metal_controller.rs
+// rollout_compile_options), so divide / sqrt are correctly rounded IEEE ops.
+#pragma METAL fp contract(off)
+
 // =============================================================================
 // controller_rollout.metal — GPU-batched closed-loop drone-attitude eval.
 //
@@ -14,9 +19,11 @@ using namespace metal;
 // substrate. Memory cells default to QSR EMPTY=2 (→ weight 0.75) when an address
 // was never trained, matching read_cell.
 //
-// Parity note: closed-loop dynamics are chaotic, so GPU↔CPU parity is STATISTICAL
-// (aggregate mean_err / stable_rate / reward), not bit-exact per-step over 2000
-// steps — tiny f32 op-order/transcendental differences compound through feedback.
+// Parity note: since CTRL-173 (ABI 114) the closed-loop rollout is BIT-IDENTICAL to the
+// CPU scorer per step (ctrl173_strict_fp_tests.rs): strict compile (no fast-math, no FP
+// contraction), the shared wnn_det_* transcendentals, and the CPU's op order. Keep it so:
+// never call a metal:: transcendental or vector builtin on the flown path without its CPU twin.
+// (Before ABI 114 parity was only statistical, and rare episodes forked.)
 // =============================================================================
 
 constant uint NUM_FEATURES = 9u;	// base raw sensors (gyro+accel+target)
@@ -187,7 +194,7 @@ constant bool FC_SF_REWARD [[function_constant(15)]];
 constant bool SF = is_function_constant_defined(FC_SF_REWARD) ? FC_SF_REWARD : false;
 // CTRL-151 (ABI 98): the HOLD tilt WOBBLE trace (tilt_wobble.rs). Per steady-window step
 // (t >= tail_start) the kernel writes [roll − roll_ref, pitch − pitch_ref] (TRUE xyz Tait-Bryan
-// angles minus the G5 hold reference tilt_ref_rp on the TRUE post-step state; level when
+// angles minus the G5 hold reference tilt_ref_quat on the TRUE post-step state; level when
 // att_ref_on == 0) into a per-(genome, episode) region of out_effort AFTER the effort block, the
 // tracking sinks, the mission traces and the SimpleFlight slots. The host replays each region
 // through tilt_wobble::band_rms (ONE band implementation on both scorers). HOLD only: no reference,
@@ -197,6 +204,125 @@ constant bool SF = is_function_constant_defined(FC_SF_REWARD) ? FC_SF_REWARD : f
 // away (the pre-CTRL-151 text). MEASUREMENT ONLY: nothing reads it back in the rollout.
 constant bool FC_TILT_WOBBLE [[function_constant(16)]];
 constant bool WOB = is_function_constant_defined(FC_TILT_WOBBLE) ? FC_TILT_WOBBLE : false;
+// CTRL-173 (ABI 114): the TRAJECTORY trace — TEST ONLY (the cfg(test) hook
+// ControllerRolloutEvaluator::test_traj_traces sets it). Per physical step t the kernel writes
+// TRAJ_FLOATS (20) floats into a per-(genome, episode) region of out_effort AFTER the effort
+// block and the tracking sinks: the post-step state [q (w,x,y,z), omega, x, y, z, vx, vy, vz]
+// then the OBSERVED gyro of that step (noise, latency and dropout applied) and the controller's
+// final command of that step (before latency, floor and lag; motors 0..3). The CPU twin is
+// traj_trace.rs (cpu_score rollout_one_sf's traj sink) — the bit-identity parity reads both.
+// Undefined ⇒ false ⇒ every TRJ expression folds away. MEASUREMENT ONLY.
+constant bool FC_TRAJ [[function_constant(18)]];
+constant bool TRJ = is_function_constant_defined(FC_TRAJ) ? FC_TRAJ : false;
+constant uint TRAJ_NAMED = 27u;
+constant uint TRAJ_FLOATS = 75u;
+// CTRL-173 (ABI 114): the ALL-IN measurement sinks — axis_out / fail_out / lit_out (axis_split.rs,
+// track_fail.rs). Per (genome, episode) the kernel writes AIN_FLOATS (23) floats into a region of
+// out_effort AFTER every other region: the axis sums [|v| x3, |v|, signed x3, |fed yaw|] over the
+// episode (0..8) and the hold window (8..16), their two step counts, then [lost, Σtilt, n_tilt, Σpos,
+// n_pos]. The host folds them through the CPU scorer's own AxisAcc / TrackFailAcc aggregation
+// (allin_sinks.rs), so the all-in record is byte-identical on both devices. STRICT f32, op for op
+// with the CPU twins (rotvec_rel, tilt_angle, AxisEp::record, TrackFailAcc). Undefined ⇒ false ⇒
+// every AIN expression folds away. MEASUREMENT ONLY: nothing reads it back in the rollout.
+constant bool FC_ALLIN [[function_constant(19)]];
+constant bool AIN = is_function_constant_defined(FC_ALLIN) ? FC_ALLIN : false;
+// CTRL-175 (ABI 116): the cross-simulator plant (xp_batch.rs XP_*): 0 = off (undefined in every other pipeline
+// => the ABI-115 kernel), 1 = OUR plant with every constant read per episode (home cells of many TEST units in
+// one dispatch, and the H2 rescale), 2 = Crazyflow cf21B_500 under our motor commands (arm A), 3 = the same
+// behind its Mellinger body-rate loop with the attitude terms off (arm B, XB1), 4 = that loop as shipped (XB1s).
+// The host appends [CfNominal | one XP_STRIDE record per GLOBAL episode] to buffer 30 at P.xp_off, and the
+// kernel writes XP_OUT floats per (genome, episode) after every other out_effort region: the 16-float truth the
+// episode ended on (AttitudeSim::export_truth layout), then the sum and count of z - target over the hold window.
+// The record carries the episode's noise seed, so episodes of different calls (seeds) share one dispatch.
+constant uint FC_XPLANT [[function_constant(20)]];
+constant uint XPK = is_function_constant_defined(FC_XPLANT) ? FC_XPLANT : 0u;
+constant bool XP = XPK != 0u;
+constant bool XP_HOME = XPK == 1u;
+constant bool XP_CF = XPK >= 2u;
+constant bool XP_RATE = XPK >= 3u;
+constant uint XP_NOMINAL = 39u; // cf_nominal.rs CF_NOMINAL_LEN
+constant uint XP_STRIDE = 44u;	 // xp_batch.rs: [seed, tau bias x3, wear x4 | plant record (36)]
+constant uint XP_OUT = 18u;
+constant uint AIN_FLOATS = 23u;
+
+// axis_split.rs rotvec_rel twin: Log(q_ref⁻¹ ⊗ q), shortest rotation; both (w, x, y, z) in .xyzw.
+// axis_split.rs rel_quat twin: r^-1 * q, shortest rotation (w >= 0).
+inline float4 ain_rel_quat(float4 r, float4 q)
+{
+	float w1 = r.x, x1 = -r.y, y1 = -r.z, z1 = -r.w;
+	float w2 = q.x, x2 = q.y, y2 = q.z, z2 = q.w;
+	float d0 = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2;
+	float d1 = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2;
+	float d2 = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2;
+	float d3 = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2;
+	if (d0 < 0.0f)
+	{
+		d0 = -d0;
+		d1 = -d1;
+		d2 = -d2;
+		d3 = -d3;
+	}
+	return float4(d0, d1, d2, d3);
+}
+
+// axis_split.rs angle_rel twin: the geodesic angle, accurate down to zero (CTRL-176).
+inline float ain_angle(float4 r, float4 q)
+{
+	float4 d = ain_rel_quat(r, q);
+	float n = sqrt(d.y * d.y + d.z * d.z + d.w * d.w);
+	if (!isfinite(n + d.x))
+		return 0.0f;
+	return 2.0f * wnn_det_atan2(n, d.x);
+}
+
+// axis_split.rs rotvec_rel twin.
+inline float3 ain_rotvec(float4 r, float4 q)
+{
+	float4 d = ain_rel_quat(r, q);
+	float n = sqrt(d.y * d.y + d.z * d.z + d.w * d.w);
+	if (n < 1e-12f)
+		return float3(0.0f, 0.0f, 0.0f);
+	float a = 2.0f * wnn_det_atan2(n, d.x) / n;
+	return float3(a * d.y, a * d.z, a * d.w);
+}
+
+// track_fail.rs thrust_axis twin: body z in world of an unnormalised (w, x, y, z) quaternion.
+inline float3 ain_thrust_axis(float4 q)
+{
+	float w = q.x, x = q.y, y = q.z, z = q.w;
+	float n2 = w * w + x * x + y * y + z * z;
+	float s = n2 > 0.0f ? 2.0f / n2 : 0.0f;
+	return float3(s * (x * z + w * y), s * (y * z - w * x), 1.0f - s * (x * x + y * y));
+}
+
+// track_fail.rs tilt_angle twin: atan2(|a × b|, a · b) of the two thrust axes.
+inline float ain_tilt(float4 r, float4 q)
+{
+	float3 a = ain_thrust_axis(r);
+	float3 b = ain_thrust_axis(q);
+	float cx = a.y * b.z - a.z * b.y;
+	float cy = a.z * b.x - a.x * b.z;
+	float cz = a.x * b.y - a.y * b.x;
+	float dot = a.x * b.x + a.y * b.y + a.z * b.z;
+	return wnn_det_atan2(sqrt(cx * cx + cy * cy + cz * cz), dot);
+}
+
+// axis_split.rs AxisEp::record twin: one step's sample into the 16 sums + 2 counts.
+inline void ain_axis_record(thread float *ax, thread uint *cnt, bool in_hold, float4 r, float4 q, float fed_yaw)
+{
+	float3 v = ain_rotvec(r, q);
+	float norm = sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+	float vals[8] = {fabs(v.x), fabs(v.y), fabs(v.z), norm, v.x, v.y, v.z, fabs(fed_yaw)};
+	for (uint i = 0u; i < 8u; i++)
+		ax[i] += vals[i];
+	cnt[0] += 1u;
+	if (in_hold)
+	{
+		for (uint i = 0u; i < 8u; i++)
+			ax[8u + i] += vals[i];
+		cnt[1] += 1u;
+	}
+}
 
 // CTRL-168 (ABI 109): the DWC head (dwc_head.rs, Kresse & Lampert ICML 2026) inside the MLP slot.
 // Set ONLY (together with FC_MLP) for a population of DWC heads; every other pipeline leaves it
@@ -216,12 +342,12 @@ constant float SF_RESET_THRES_M = 1.0f;
 // sf_reward.rs sf_reward twin: d (m), up_z, body yaw rate (rad/s), du = ‖a_t − a_{t−1}‖₂.
 inline float sf_reward(float d, float up_z, float yaw_rate, float du, bool first)
 {
-	float r_pos = SF_DISTANCE_SCALE * exp(-d);
+	float r_pos = SF_DISTANCE_SCALE * wnn_det_exp(-d); // CTRL-173: sf_reward.rs exp_det twin
 	float tiltage = fabs(1.0f - up_z);
 	float r_up = SF_UP_WEIGHT * 0.5f / (1.0f + tiltage * tiltage);
 	float spin = yaw_rate * yaw_rate;
 	float r_spin = SF_SPIN_WEIGHT * 0.5f / (1.0f + spin * spin);
-	float r_smooth = first ? 0.0f : SF_SMOOTH_WEIGHT * exp(-du);
+	float r_smooth = first ? 0.0f : SF_SMOOTH_WEIGHT * wnn_det_exp(-du);
 	return r_pos + r_pos * (r_up + r_spin) + r_smooth;
 }
 
@@ -563,6 +689,17 @@ struct Params
 	// CTRL-155 A2 (ABI 101), appended in lockstep with RolloutParams, read under FC_CASCADE_OBS: 1 =>
 	// the cascade block a5 — the previous setpoint per bank / the bank range, FIRST in the block.
 	uint cas_sp_prev;
+	// CTRL-173 (ABI 114), appended in lockstep with RolloutParams, read only under FC_ALLIN(19): the
+	// track-fail distance (m, TrackFailAcc's f32 fail_m).
+	float ain_fail_m;
+	// CTRL-173 (ABI 115), appended in lockstep with RolloutParams: the firmware cascade's own timestep (s) —
+	// the CPU stage's f32 (1 / attitude_hz), not dt · decimation (an ulp apart off 500 Hz).
+	float pidfw_dt;
+	// CTRL-175 (ABI 116), appended in lockstep with RolloutParams, read only under FC_XPLANT(20): the float
+	// offset of [CfNominal | per-episode records] in buffer 30.
+	uint xp_off;
+	// CTRL-175 (ABI 116), read only under FC_MLPX(21): the CTRL-110 head's description (mlp_gpu_spec.rs words).
+	uint mlpx[16];
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -588,19 +725,14 @@ inline void mlp_forward(thread const float *x, device const float *blob, uint n_
 	{
 		uint ni = widths[l], no = widths[l + 1u];
 		bool last = (l + 1u == n_layers);
-		device const float *bias = w + ni * no;
+		w += mlp_dense(w, cur, ni, no, nxt); // CTRL-175: mlp_head_ext.metal, the CPU's block layout
 		for (uint o = 0u; o < no; o++)
 		{
-			device const float *row = w + o * ni;
-			float acc = bias[o];
-			for (uint i = 0u; i < ni; i++)
-				acc = fma(row[i], cur[i], acc);
 			if (last)
-				out[o] = clamp(acc, 0.0f, 1.0f);
+				out[o] = clamp(nxt[o], 0.0f, 1.0f);
 			else
-				nxt[o] = max(acc, 0.0f); // act 0 = relu (mlp_head.rs refuses any other)
+				nxt[o] = max(nxt[o], 0.0f); // act 0 = relu
 		}
-		w = bias + no;
 		thread float *t = cur;
 		cur = nxt;
 		nxt = t;
@@ -795,7 +927,7 @@ inline float dist_gauss(uint seed, uint step, uint axis, uint channel)
 {
 	float u1 = fmax(dist_uniform(seed, step, axis, channel, 0u), 1e-7f);
 	float u2 = dist_uniform(seed, step, axis, channel, 1u);
-	return sqrt(-2.0f * log(u1)) * cos(DIST_TWO_PI * u2);
+	return wnn_det_box_muller(u1, u2); // CTRL-173: controller.rs dist_gauss bit for bit
 }
 
 // ---- CTRL-100 (ABI 75): the position sensor — bit-for-bit twin of pos_sensor.rs ---------
@@ -839,7 +971,7 @@ inline float ps_gauss(uint seed, uint t)
 {
 	float u1 = fmax(ps_uniform(seed, t, 0u), 1e-7f);
 	float u2 = ps_uniform(seed, t, 1u);
-	return sqrt(-2.0f * log(u1)) * cos(DIST_TWO_PI * u2);
+	return wnn_det_box_muller(u1, u2); // CTRL-173: pos_sensor.rs ps_gauss bit for bit
 }
 
 // pos_sensor::pos_seed — the episode seed is the channel-15 coin seed (< 2^32, so
@@ -948,7 +1080,7 @@ inline float shape_gamma(float t, float gamma)
 {
 	if (gamma == 1.0f)
 		return t; // exact no-op, matches Rust
-	return copysign(pow(fabs(t), gamma), t);
+	return copysign(wnn_det_pow(fabs(t), gamma), t); // CTRL-173: controller.rs shape_gamma twin
 }
 
 inline float decoded_to_delta(float decoded, float delta_max, float n, float gamma)
@@ -959,6 +1091,13 @@ inline float decoded_to_delta(float decoded, float delta_max, float n, float gam
 }
 
 // ---- quaternion / vector helpers (mirror controller.rs) ---------------------
+
+// CTRL-173 (ABI 114): the CPU's cross3 spelled out — metal::cross is a library routine whose
+// rounding (measured: the z component of ω × Iω) is not the CPU's two products and a subtract.
+inline float3 cross3(float3 a, float3 b)
+{
+	return float3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+}
 
 inline float4 q_mul(float4 a, float4 b)
 {
@@ -993,13 +1132,9 @@ inline float3 rotate_body_to_world(float4 q, float3 v)
 	return float3(r.y, r.z, r.w);
 }
 
-// CTRL-17 G5: the position loop's tilt reference as a quaternion (w,x,y,z) in
-// .xyzw — twin of PositionLoop::tilt_ref + att_err_ref.rs rp_to_quat (yaw 0).
-// Target is the origin ⇒ e = −position. f32 here, f64 on the CPU.
 // The position loop's tilt reference (roll, pitch) in .xy from the horizontal error
-// (target − position) and velocity — twin of PositionLoop::tilt_ref. ONE function
-// for the G5 scorer reference (tilt_ref_quat) and the L1 student feature
-// (tilt_ref_err_target), so the two cannot drift.
+// (target − position) and velocity — twin of PositionLoop::tilt_ref: the L1 student
+// feature's law (tilt_ref_err_target). The scorer's reference is the exact map (tilt_ref_quat, CTRL-176).
 inline float2 tilt_ref_rp(float ex, float vx, float ey, float vy, float bxy, float omega, float zeta, float max_tilt)
 {
 	float w2 = omega * omega;
@@ -1009,13 +1144,29 @@ inline float2 tilt_ref_rp(float ex, float vx, float ey, float vy, float bxy, flo
 	return float2(roll, pitch);
 }
 
-inline float4 tilt_ref_quat(float xp, float yp, float vxp, float vyp, constant Params &P)
+// The yaw-0 quaternion whose thrust axis points along (a_x, a_y, g) — BIT-IDENTICAL twin of
+// track_g5.rs thrust_quat (strict FP).
+inline float4 g5_thrust_quat(float ax, float ay, float g, float cm, float sm)
 {
-	float2 rp = tilt_ref_rp(-xp, vxp, -yp, vyp, P.att_ref_bxy, P.att_ref_omega, P.att_ref_zeta, P.att_ref_max_tilt);
-	float roll = rp.x, pitch = rp.y;
-	float cr = cos(roll * 0.5f), sr = sin(roll * 0.5f);
-	float cp = cos(pitch * 0.5f), sp = sin(pitch * 0.5f);
-	return float4(cr * cp, sr * cp, cr * sp, -sr * sp);
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float hp = precise::sqrt(ax * ax + g * g);
+	float cp = precise::divide(g, hp), sp = precise::divide(ax, hp);
+	if (cp < cm)
+	{
+		cp = cm;
+		sp = copysign(sm, ax);
+	}
+	float n = precise::sqrt(ax * ax + ay * ay + g * g);
+	float cr = precise::divide(hp, n), sr = precise::divide(-ay, n);
+	if (cr < cm)
+	{
+		cr = cm;
+		sr = copysign(sm, -ay);
+	}
+	float chr = precise::sqrt(precise::divide(1.0f + cr, 2.0f)), shr = precise::divide(sr, 2.0f * chr); // CTRL-176: track_g5.rs half
+	float chp = precise::sqrt(precise::divide(1.0f + cp, 2.0f)), shp = precise::divide(sp, 2.0f * chp);
+	return float4(chr * chp, shr * chp, chr * shp, -shr * shp);
 }
 
 // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking by the EXACT thrust-vector map
@@ -1031,23 +1182,20 @@ inline float4 track_g5_quat(device const float *tab, uint r, uint l, float4 s, f
 #pragma METAL fp contract(off)
 	float ax = ((tab[l + 4u] + kd * tab[l + 2u]) + w2 * (tab[r + 0u] - s.x)) + c2 * (tab[r + 2u] - s.z);
 	float ay = ((tab[l + 5u] + kd * tab[l + 3u]) + w2 * (tab[r + 1u] - s.y)) + c2 * (tab[r + 3u] - s.w);
-	float hp = precise::sqrt(ax * ax + g * g);
-	float cp = precise::divide(g, hp), sp = precise::divide(ax, hp);
-	if (cp < cm)
-	{
-		cp = cm;
-		sp = copysign(sm, ax);
-	}
-	float n = precise::sqrt(ax * ax + ay * ay + g * g);
-	float cr = precise::divide(hp, n), sr = precise::divide(-ay, n);
-	if (cr < cm)
-	{
-		cr = cm;
-		sr = copysign(sm, -ay);
-	}
-	float chr = precise::sqrt(precise::divide(1.0f + cr, 2.0f)), shr = copysign(precise::sqrt(precise::divide(1.0f - cr, 2.0f)), sr);
-	float chp = precise::sqrt(precise::divide(1.0f + cp, 2.0f)), shp = copysign(precise::sqrt(precise::divide(1.0f - cp, 2.0f)), sp);
-	return float4(chr * chp, shr * chp, chr * shp, -shr * shp);
+	return g5_thrust_quat(ax, ay, g, cm, sm);
+}
+
+// CTRL-176 (ABI 117): the HOLD reference, the same exact map on a target at rest at the origin —
+// twin of track_g5.rs hold_g5_quat.
+inline float4 tilt_ref_quat(float xp, float yp, float vxp, float vyp, constant Params &P)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float w2 = P.att_ref_omega * P.att_ref_omega;
+	float c2 = 2.0f * P.att_ref_zeta * P.att_ref_omega;
+	float ax = w2 * (0.0f - xp) + c2 * (0.0f - vxp);
+	float ay = w2 * (0.0f - yp) + c2 * (0.0f - vyp);
+	return g5_thrust_quat(ax, ay, P.att_ref_bxy, P.trk_g5_cos, P.trk_g5_sin);
 }
 
 inline float4 tilt_ref_quat_track(float xp, float yp, float vxp, float vyp, device const float *tab, uint base, uint k,
@@ -1128,8 +1276,8 @@ inline float3 mahony_up(float4 mq)
 // .xyzw ⇒ w=q.x, x=q.y, y=q.z, z=q.w. Seeds the GPU yaw heading from q0.
 inline float yaw_from_quat(float4 q)
 {
-	return atan2(2.0f * (q.x * q.w + q.y * q.z),
-							 1.0f - 2.0f * (q.z * q.z + q.w * q.w));
+	return wnn_det_atan2(2.0f * (q.x * q.w + q.y * q.z),
+	                     1.0f - 2.0f * (q.z * q.z + q.w * q.w)); // CTRL-173: mahony_f32::yaw_det
 }
 
 // ---- E5 residual baseline: analytic PID (mirror AttitudePidRs::step_rs, f32) ---
@@ -1141,6 +1289,19 @@ inline float pid_wrap(float a)
 	while (a <= -M_PI_F)
 		a += 2.0f * M_PI_F;
 	return a;
+}
+// CTRL-173 (ABI 114): THE det xyz Tait-Bryan euler of a (w, x, y, z) quaternion in .xyzw —
+// pid_firmware.rs quat_to_euler_f32 twin; the legacy PID, the firmware cascade and the wobble read it.
+inline float3 det_euler(float4 q)
+{
+	float w = q.x, x = q.y, y = q.z, z = q.w;
+	float roll = wnn_det_atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
+	float sinp = 2.0f * (w * y - z * x);
+	float pitch = (sinp >= 1.0f)		? (M_PI_F * 0.5f)
+								: (sinp <= -1.0f) ? (-M_PI_F * 0.5f)
+																	: wnn_det_asin(sinp);
+	float yaw = wnn_det_atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
+	return float3(roll, pitch, yaw);
 }
 // One PID cycle from (q, gyro, target) → out_pwm[4]; mutates the per-thread
 // integral state pid_i[3] (roll,pitch,yaw). q stored (w,x,y,z) in .xyzw.
@@ -1195,9 +1356,9 @@ inline float pidfw_pid(thread float *st, uint i_integ, uint i_prev, float sp,
 // baseline's pidfw_step below keeps its ABI-37 fused text.
 inline float pidfw_cascade_dt(constant Params &P)
 {
-	// dt of the CASCADE, not the physical step: it runs at attitude_hz, so its
-	// timestep is decimation * P.dt.
-	return P.dt * (float)max(P.pidfw_decimation, 1u);
+	// dt of the CASCADE, not the physical step: it runs at attitude_hz. CTRL-173 (ABI 115): the host's
+	// f32 (1 / attitude_hz), the CPU PidCh's dt (was decimation * P.dt, an ulp off at 100 Hz).
+	return P.pidfw_dt;
 }
 
 // Attitude half: euler error -> body-rate setpoint (rad/s) per axis. Measured is
@@ -1206,14 +1367,8 @@ inline float pidfw_cascade_dt(constant Params &P)
 inline void pidfw_att_half(float4 q, thread const float *target, constant Params &P,
 													 thread float *st, bool first, thread float *rate_sp)
 {
-	float w = q.x, x = q.y, y = q.z, z = q.w;
-	float rpy[3];
-	rpy[0] = atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
-	float sinp = 2.0f * (w * y - z * x);
-	rpy[1] = (sinp >= 1.0f)		 ? (M_PI_F * 0.5f)
-					 : (sinp <= -1.0f) ? (-M_PI_F * 0.5f)
-														 : asin(sinp);
-	rpy[2] = atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
+	float3 e3_ = det_euler(q);
+	float rpy[3] = {e3_.x, e3_.y, e3_.z};
 	float dt = pidfw_cascade_dt(P);
 	for (uint i = 0u; i < 3u; i++)
 		rate_sp[i] = pidfw_pid(st, i, 6u + i, target[i], rpy[i], i == 2u,
@@ -1260,17 +1415,17 @@ inline void pidfw_step(float4 q, thread const float *gyro, constant Params &P,
 	{
 		float w = q.x, x = q.y, y = q.z, z = q.w;
 		float rpy[3];
-		rpy[0] = atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
+		rpy[0] = wnn_det_atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
 		float sinp = 2.0f * (w * y - z * x);
 		rpy[1] = (sinp >= 1.0f)		 ? (M_PI_F * 0.5f)
 						 : (sinp <= -1.0f) ? (-M_PI_F * 0.5f)
-															 : asin(sinp);
-		rpy[2] = atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
+															 : wnn_det_asin(sinp);
+		rpy[2] = wnn_det_atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
 		float target[3] = {P.target0, P.target1, P.target2};
 		bool first = st[22] == 0.0f;
 		// dt of the CASCADE, not the physical step: it runs at attitude_hz, so its
 		// timestep is decimation * P.dt.
-		float dt = P.dt * (float)max(P.pidfw_decimation, 1u);
+		float dt = pidfw_cascade_dt(P);
 		for (uint i = 0u; i < 3u; i++)
 		{
 			// Attitude loop: measured is the ANGLE (so its D-term differentiates the
@@ -1332,14 +1487,9 @@ inline void pid_step(float4 q, thread const float *gyro, constant Params &P,
 		pidfw_step(q, gyro, P, pid_i, out_pwm);
 		return;
 	}
-	// quat → euler (mirror quat_to_euler_f64)
-	float w = q.x, x = q.y, y = q.z, z = q.w;
-	float roll = atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
-	float sinp = 2.0f * (w * y - z * x);
-	float pitch = (sinp >= 1.0f)		? (M_PI_F * 0.5f)
-								: (sinp <= -1.0f) ? (-M_PI_F * 0.5f)
-																	: asin(sinp);
-	float yaw = atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
+	// quat → euler: CTRL-173 (ABI 114) the det twin (controller.rs AttitudePidRs::step_rs, f32).
+	float3 rpy_ = det_euler(q);
+	float roll = rpy_.x, pitch = rpy_.y, yaw = rpy_.z;
 
 	float e_roll = pid_wrap(P.target0 - roll);
 	float e_pitch = pid_wrap(P.target1 - pitch);
@@ -1369,13 +1519,9 @@ inline void pid_step(float4 q, thread const float *gyro, constant Params &P,
 inline void alloc_step(float4 q, thread const float *gyro, constant Params &P,
 											 device const float *tab, thread float *out_pwm)
 {
-	float w = q.x, x = q.y, y = q.z, z = q.w;
-	float roll = atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
-	float sinp = 2.0f * (w * y - z * x);
-	float pitch = (sinp >= 1.0f)		? (M_PI_F * 0.5f)
-								: (sinp <= -1.0f) ? (-M_PI_F * 0.5f)
-																	: asin(sinp);
-	float yaw = atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
+	// CTRL-173 (ABI 114): the det euler (optimal.rs AllocBaseline::pwm twin, f32).
+	float3 rpy_ = det_euler(q);
+	float roll = rpy_.x, pitch = rpy_.y, yaw = rpy_.z;
 
 	float k1 = tab[0], tmax = tab[4];
 	float e0 = pid_wrap(P.target0 - roll);
@@ -1421,12 +1567,11 @@ inline uint bsearch_cell(device const ulong *keys, device const uchar *vals,
 }
 
 // derivatives: (dω, dq) from Euler's eqn + quaternion kinematics
-inline void derivatives(float3 omega, float4 q, float3 torque, constant Params &P,
+inline void derivatives(float3 omega, float4 q, float3 torque, float3 I,
 												thread float3 &d_omega, thread float4 &d_q)
 {
-	float3 I = float3(P.inertia0, P.inertia1, P.inertia2);
 	float3 Iw = omega * I;
-	float3 cor = cross(omega, Iw);
+	float3 cor = cross3(omega, Iw);
 	float3 net = torque - cor;
 	d_omega = net / I;
 	float4 omega_q = float4(0.0f, omega.x, omega.y, omega.z);
@@ -1510,43 +1655,7 @@ struct FwdParams
 	float xt_fz_zeta;
 };
 
-// ABI 61: deterministic f32 atan2 from IEEE basic ops — BIT-IDENTICAL twin of
-// mahony_f32.rs atan01_det / atan2_det (Metal's atan2 rounds differently from libm, so
-// the heading cannot use it and stay CPU == GPU). Strict FP scope as mahony_update.
-inline float atan01_det(float a)
-{
-#pragma METAL fp math_mode(safe)
-#pragma METAL fp contract(off)
-	float base = 0.0f, t = a;
-	if (a > 0.41421357f)
-	{
-		base = 0.7853982f;
-		t = precise::divide(a - 1.0f, a + 1.0f);
-	}
-	float s = t * t;
-	float p = ((((((-0.06666667f * s + 0.07692308f) * s + -0.09090909f) * s + 0.11111111f) * s + -0.14285715f) * s + 0.2f) * s)
-		+ -0.33333334f;
-	return base + (t + (t * s) * p);
-}
-
-inline float atan2_det(float y, float x)
-{
-#pragma METAL fp math_mode(safe)
-#pragma METAL fp contract(off)
-	float ax = fabs(x), ay = fabs(y);
-	if (ax == 0.0f && ay == 0.0f)
-		return 0.0f;
-	bool swap = ay > ax;
-	float a = swap ? precise::divide(ax, ay) : precise::divide(ay, ax);
-	float r = atan01_det(a);
-	if (swap)
-		r = 1.5707964f - r;
-	if (x < 0.0f)
-		r = 3.1415927f - r;
-	if (y < 0.0f)
-		r = -r;
-	return r;
-}
+// ABI 61's atan01_det / atan2_det live in common.metal since CTRL-173 (wnn_det_atan01 / wnn_det_atan2).
 
 // Lever 1 (ABI 55): the Mahony quaternion's Euler yaw unwrapped onto the running heading
 // h. ABI 61: BIT-IDENTICAL twin of mahony_f32.rs mahony_heading_f32 (yaw through
@@ -1558,7 +1667,7 @@ inline float mahony_heading(float h, float4 mq)
 	float w = mq.x, x = mq.y, y = mq.z, z = mq.w;
 	float siny_cosp = 2.0f * (w * z + x * y);
 	float cosy_cosp = 1.0f - 2.0f * (y * y + z * z);
-	float d = atan2_det(siny_cosp, cosy_cosp) - h;
+	float d = wnn_det_atan2(siny_cosp, cosy_cosp) - h;
 	while (d > 3.1415927f)
 		d -= 6.2831855f;
 	while (d <= -3.1415927f)
@@ -1664,9 +1773,9 @@ inline void derive_features(
 		float ax = est ? P.att_up_x : sensors[3];
 		float ay = est ? P.att_up_y : sensors[4];
 		float az = est ? P.att_up_z : sensors[5];
-		float tilt = atan2(sqrt(ax * ax + ay * ay), az);
-		float roll_est = atan2(ay, az);
-		float pitch_est = atan2(-ax, sqrt(ay * ay + az * az));
+		float tilt = wnn_det_atan2(sqrt(ax * ax + ay * ay), az); // CTRL-173: det_math atan2_det
+		float roll_est = wnn_det_atan2(ay, az);
+		float pitch_est = wnn_det_atan2(-ax, sqrt(ay * ay + az * az));
 		// Yaw-anchored: integrate gyro-z (sensors[2]) with the real dt (heading was
 		// seeded to init_yaw at episode reset) → absolute yaw. Else legacy gyro-z sum
 		// (constant dt absorbed). Mirrors controller.rs compute_features bit-for-bit.
@@ -1795,7 +1904,7 @@ inline void derive_features(
 // L1 of block 10 (ABI 51, --obs-tilt-ref-err): the targets derive_features measures
 // roll_err / pitch_err against — (target + tilt reference) + predicted bias — twin
 // of tilt_ref_err.rs TiltRefErr::effective_target. The tilt reference is the
-// position law (tilt_ref_rp, the one function the G5 scorer reference uses too) on
+// position law (tilt_ref_rp) on
 // the student's horizontal observation; the bias prediction is this step's value in
 // the sensors' last two slots (abp_step live, abp_rec in a replay). Call AFTER the
 // horizontal observation and the bias prediction of the step are in place and
@@ -1814,8 +1923,8 @@ inline float2 tilt_ref_rp_track(float ex, float ey, float evx, float evy, float 
 	float ay = use_ar ? ((ary + w2 * ey) + c2 * evy) : (w2 * ey + c2 * evy);
 	// Amendment 2: the EXACT map — pitch = atan2(a_x, g), roll = atan2(−a_y, √(a_x² + g²)).
 	float h = precise::sqrt(ax * ax + bxy * bxy);
-	float pitch = clamp(atan2_det(ax, bxy), -max_tilt, max_tilt);
-	float roll = clamp(atan2_det(-ay, h), -max_tilt, max_tilt);
+	float pitch = clamp(wnn_det_atan2(ax, bxy), -max_tilt, max_tilt);
+	float roll = clamp(wnn_det_atan2(-ay, h), -max_tilt, max_tilt);
 	return float2(roll, pitch);
 }
 
@@ -2290,7 +2399,10 @@ kernel void controller_rollout(
 	float integ[MAX_INTEGRALS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 	// Yaw-anchored ⇒ seed heading to the episode's true initial yaw from q0 (in-shader,
 	// GPU-derived, mirrors controller.rs yaw_from_quat). Else legacy 0.0 (dead-reckon).
-	float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u) ? yaw_from_quat(q) : 0.0f;
+	// CTRL-175: from the VERBATIM q0, as the CPU hosts seed WnnController::reset(yaw(init_q)) (the renormalised q until
+	// ABI 115, an ulp off on some episodes).
+	float4 q_raw = float4(q0[e * 4 + 0], q0[e * 4 + 1], q0[e * 4 + 2], q0[e * 4 + 3]);
+	float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u) ? yaw_from_quat(q_raw) : 0.0f;
 
 	// L1 d̂ observer — per-episode state, zeroed exactly like integ[] (controller.rs reset()).
 	float dhat[3] = {0.0f, 0.0f, 0.0f};
@@ -2419,7 +2531,9 @@ kernel void controller_rollout(
 	float3 sf_body = float3(0.0f, 0.0f, P.gravity);
 	// ABI 32: the WNN's Mahony attitude estimator, warm-started from the
 	// episode's initial attitude (the rivals' converged-filter assumption).
-	float4 mq = q;
+	// VERBATIM q0, as MahonyF32::reset takes it (CTRL-175: this read the plant's RENORMALISED q until ABI 115, an ulp
+	// off on some episodes; a thermometer hides that, an MLP head flies it).
+	float4 mq = q_raw;
 	float mint[3] = {0.0f, 0.0f, 0.0f};
 	// Per-episode PLANT draw (never a feature) and commanded collective.
 	float ep_mass_kg = (P.translation_on != 0u) ? ep_vert[ep_v + 2u] : P.mass;
@@ -2476,6 +2590,54 @@ kernel void controller_rollout(
 	// channel 15 gives the per-episode coin seed used DIRECTLY as the counter-hash
 	// seed for the per-timestep decode coin (channel DIST_CH_MEM_COIN) below.
 	uint coin_seed = dist_hash(P.dist_seed, P.dist_ep_offset + e, 0u, DIST_CH_EP_SEED, 0u);
+	// CTRL-175: the episode's own record — its seed (the call it came from), D1 bias and wear.
+	device const float *xp_n = ep_vert + (XP ? P.xp_off : 0u);
+	device const float *xp_e = xp_n + (XP ? (XP_NOMINAL + (P.dist_ep_offset + e) * XP_STRIDE) : 0u);
+	device const float *xp_p = xp_e + (XP ? 8u : 0u);
+	float3 d_tau = float3(P.dist_tau_bias0, P.dist_tau_bias1, P.dist_tau_bias2);
+	float d_asym[4] = {P.dist_motor_asym0, P.dist_motor_asym1, P.dist_motor_asym2, P.dist_motor_asym3};
+	CfState cf_s;
+	CfRate cf_c;
+	float cf_ring[MAX_LAT_STEPS * 4u]; // arm B: the held setpoint behind the control latency
+	float xp_alt_s = 0.0f;
+	uint xp_alt_n = 0u;
+	if (XP)
+	{
+		coin_seed = as_type<uint>(xp_e[0]);
+		ep_seed = dist_on ? coin_seed : 0u;
+		d_tau = float3(xp_e[1], xp_e[2], xp_e[3]);
+		for (uint m = 0u; m < 4u; m++)
+			d_asym[m] = xp_e[4u + m];
+	}
+	if (XP_HOME) // the plant's own mass (H2: rescaled); the anchor above rode the call's draw
+		ep_mass_kg = xp_p[0];
+	if (XP_CF)
+	{
+		cf_s.q[0] = q.y;
+		cf_s.q[1] = q.z;
+		cf_s.q[2] = q.w;
+		cf_s.q[3] = q.x;
+		float p0_[3] = {xpos, ypos, zpos + xp_n[CFN_Z_OFF]};
+		float v0_[3] = {vxh, vyh, vz};
+		for (uint a = 0u; a < 3u; a++)
+		{
+			cf_s.w[a] = omega[a];
+			cf_s.p[a] = p0_[a];
+			cf_s.v[a] = v0_[a];
+			cf_s.sf[a] = sf_body[a];
+			cf_c.prev_sp[a] = 0.0f;
+			cf_c.prev_w[a] = 0.0f;
+			cf_c.integ[a] = 0.0f;
+		}
+		for (uint m = 0u; m < 4u; m++)
+		{
+			cf_s.r[m] = 0.0f;
+			cf_c.held[m] = 0.0f;
+		}
+		cf_c.age = 0u;
+		cf_s.seeded = false;
+		zpos = cf_s.p[2] - xp_n[CFN_Z_OFF]; // CfPlant::truth: step 0 reads the lifted z back too
+	}
 	// CTRL-100: this episode's position sensor, keyed on the same per-episode seed the CPU
 	// scorers and the rivals arm it with (disturbance_episode_seed(dist_seed, e)).
 	PsState ps_s;
@@ -2571,6 +2733,29 @@ kernel void controller_rollout(
 	uint wob_base = WOB ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
 	                       + (SF ? sf_n_all * 2u : 0u) + (g * P.num_episodes + e) * wob_len * 2u)
 	                    : 0u;
+	// CTRL-173: this (genome, episode)'s trajectory trace (host refuses TRJ with MIS / SF / WOB).
+	uint trj_base = TRJ ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (g * P.num_episodes + e) * P.steps * TRAJ_FLOATS) : 0u;
+	// CTRL-173 (ABI 114): this (genome, episode)'s all-in record, after every other region.
+	uint ain_base = AIN ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
+	                       + (SF ? sf_n_all * 2u : 0u) + (WOB ? sf_n_all * wob_len * 2u : 0u)
+	                       + (TRJ ? sf_n_all * P.steps * TRAJ_FLOATS : 0u) + (g * P.num_episodes + e) * AIN_FLOATS)
+	                    : 0u;
+	// CTRL-175 (ABI 116): this (genome, episode)'s cross-plant record, after every other region.
+	uint xp_base = XP ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
+	                     + (SF ? sf_n_all * 2u : 0u) + (WOB ? sf_n_all * wob_len * 2u : 0u)
+	                     + (TRJ ? sf_n_all * P.steps * TRAJ_FLOATS : 0u) + (AIN ? sf_n_all * AIN_FLOATS : 0u)
+	                     + (g * P.num_episodes + e) * XP_OUT)
+	                  : 0u;
+	float ain_ax[16];
+	for (uint j = 0u; j < 16u; j++)
+		ain_ax[j] = 0.0f;
+	uint ain_cnt[2] = {0u, 0u};
+	float ain_fed = 0.0f;
+	bool ain_lost = false;
+	float ain_tilt_s = 0.0f, ain_pos_s = 0.0f;
+	uint ain_tilt_n = 0u, ain_pos_n = 0u;
+	float trj_gyro[3] = {0.0f, 0.0f, 0.0f}, trj_acc[3] = {0.0f, 0.0f, 0.0f};
+	float trj_cmd[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	float sf_ret = 0.0f;
 	uint sf_paid = 0u;
 	bool sf_alive = true, sf_pending = false, sf_first = false;
@@ -2634,6 +2819,11 @@ kernel void controller_rollout(
 					out_effort[mis_base + t * 3u] = as_type<float>(MIS_END_BITS);
 			}
 			break;
+		}
+		if (XP && t >= tail_start) // CTRL-175: the signed altitude error the decision of step t starts from
+		{
+			xp_alt_s += zpos - P.target_altitude;
+			xp_alt_n += 1u;
 		}
 		// ABI 66 (CTRL-83 D3): the payload step, at the START of its step — twin of
 		// cpu_score.rs PayloadStep::mass_at (the same f32 product). Off ⇒ never equal.
@@ -2734,6 +2924,14 @@ kernel void controller_rollout(
 			}
 		}
 
+		if (TRJ)
+			for (uint a3 = 0u; a3 < 3u; a3++)
+			{
+				trj_gyro[a3] = sensors[a3];
+				trj_acc[a3] = sensors[3u + a3];
+			}
+		// CTRL-175: what a CTRL-110 head's observation reads of the measured state (zeros off translation).
+		float mlpx_m[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 		// SCOPE C STAGE 1: refresh the vertical observation for THIS step, twin of
 		// the host calling set_vertical_obs() before step(). Read from the state
 		// as it stands at step start — the same snapshot the sensors come from.
@@ -2751,6 +2949,9 @@ kernel void controller_rollout(
 			float ps_io[6] = {xpos, ypos, zpos, vxh, vyh, vz};
 			if (PSENS)
 				ps_step(P, ps_s, ps_ring, t, ps_io);
+			if (MLPX)
+				for (uint i = 0u; i < 6u; i++)
+					mlpx_m[i] = ps_io[i];
 			F.vert_collective_cmd = coll_anchor;
 			F.vert_alt_err = P.target_altitude - ps_io[2];
 			// L3 of block 10: the student reads the altitude law's INPUT — the error
@@ -2886,6 +3087,24 @@ kernel void controller_rollout(
 			// CTRL-168 (ABI 109): under FC_DWC the head in the slot is a DWC circuit (same blob placement).
 			if (MLP && DWC)
 				dwc_forward(sensors, thresholds + P.mlp_off + g * P.mlp_stride, P.mlp_in, P.mlp_out, mlp_o);
+			else if (MLP && MLPX)
+			{
+				// CTRL-175: the CTRL-110 heads (controller.rs mlp_obs_step, then MlpHead::forward).
+				MlpxObs ob;
+				for (uint i = 0u; i < 6u; i++)
+					ob.m[i] = mlpx_m[i];
+				ob.z_ref = P.target_altitude;
+				ob.q = mq;
+				for (uint m = 0u; m < 4u; m++)
+					ob.uprev[m] = pwm_acc[m] - ((P.ctbr_on != 0u || (P.decouple_outputs != 0u && m >= 1u)) ? 0.0f : coll_anchor);
+				ob.anchor = F.vert_collective_cmd;
+				ob.row = t;
+				ob.base = TRK ? trk_base : 0u;
+				ob.rows = TRK ? P.trk_rows : 0u;
+				float mlpx_x[MLPX_MAX_IN];
+				mlpx_input(P.mlpx, ob, sensors, P.num_features, P.num_motors, ep_vert, mlpx_x);
+				mlpx_forward(mlpx_x, thresholds + P.mlp_off + g * P.mlp_stride, P.mlp_in, P.mlp_out, P.mlpx, mlp_o);
+			}
 			else if (MLP)
 				mlp_forward(sensors, thresholds + P.mlp_off + g * P.mlp_stride, P.mlp_in, P.mlp_h0, P.mlp_h1,
 				            P.mlp_out, P.mlp_act, mlp_o);
@@ -3148,7 +3367,7 @@ kernel void controller_rollout(
 					float t = r.k_thrust * pcl * pcl;
 					sum_t2 += t * t;
 					float3 ax = float3(r.ax, r.ay, r.az);
-					float3 tau_col = cross(float3(r.px, r.py, r.pz), ax) + r.spin * r.k_drag * ax;
+					float3 tau_col = cross3(float3(r.px, r.py, r.pz), ax) + r.spin * r.k_drag * ax;
 					w6[0] += tau_col.x * t;
 					w6[1] += tau_col.y * t;
 					w6[2] += tau_col.z * t;
@@ -3189,6 +3408,9 @@ kernel void controller_rollout(
 		// filter, so the order swap is bit-identical there.
 		for (uint m = 0u; m < P.num_motors; m++)
 			pwm_applied[m] = pwm[m];
+		if (TRJ)
+			for (uint m = 0u; m < 4u; m++)
+				trj_cmd[m] = pwm[m];
 		// ABI 35: advance the observer's actuator twin with this command (the CPU
 		// advances it lazily at the next compute_features — the same update).
 		if (act_twin_on && !ACT_EXT)
@@ -3257,14 +3479,17 @@ kernel void controller_rollout(
 			}
 			// The armed-idle floor, where the plant consumes the command and BEFORE the lag
 			// (twin of AttitudeSim::step's clamp(pwm_min, 1)).
-			for (uint m = 0u; m < P.num_motors; m++)
-				pwm[m] = clamp(pwm[m], P.pwm_min, 1.0f);
+			if (!XP_CF) // CTRL-175: Crazyflow's floor applies to the X motors (cf_step_rotor)
+				for (uint m = 0u; m < P.num_motors; m++)
+					pwm[m] = clamp(pwm[m], P.pwm_min, 1.0f);
 		}
 		// MOTOR LAG (Molchanov eq. 7), applied to the FINAL command before the
 		// plant sees it — twin of AttitudeSim::apply_motor_lag. T<=0 => skipped
 		// entirely (bit-identical legacy path). T is the 2% SETTLING time, so
 		// the coefficient carries the 4 (4dt/T == dt/tau).
-		if (plant_settling_s > 0.0f)
+		if (XP_HOME)
+			plant_settling_s = xp_p[6];
+		if (plant_settling_s > 0.0f && !XP_CF)
 		{
 			float t_eff = max(plant_settling_s, 4.0f * P.dt);
 			float a_lag = 4.0f * P.dt / t_eff;
@@ -3274,11 +3499,11 @@ kernel void controller_rollout(
 					motor_filt[m] = pwm[m];
 				motor_filt_init = true;
 			}
-			if (ACT_EXT)
+			if (ACT_EXT || XP_HOME)
 			{
 				// CTRL-86 S1: per motor, the spin-up coefficient above the filter, spin-down
 				// below (twin of actuator_spec::lag_step).
-				float a_dn = lag_alpha_down(P);
+				float a_dn = XP_HOME ? (4.0f * P.dt / max(xp_p[7] > 0.0f ? xp_p[7] : xp_p[6], 4.0f * P.dt)) : lag_alpha_down(P);
 				for (uint m = 0u; m < P.num_motors; m++)
 				{
 					float a_m = (pwm[m] > motor_filt[m]) ? a_lag : a_dn;
@@ -3295,7 +3520,59 @@ kernel void controller_rollout(
 				}
 			}
 		}
+		// CTRL-173 (ABI 114): the axis sink's fed yaw — the student's anchored heading (after this
+		// step's forward) minus the TRUE pre-step heading (cpu_score's yaw_true_feed); NaN unanchored.
+		if (AIN)
+			ain_fed = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u) ? pid_wrap(yaw_heading - yaw_from_quat(q)) : NAN;
 		// ---- sim.step (RK4) --------------------------------------------------
+		float dt = P.dt;
+		if (XP_CF)
+		{
+			// CTRL-175: the foreign plant under the delayed command (arm A) or the delayed held setpoint (arm B),
+			// with OUR body disturbance (D7's torque scale is in its inertia record).
+			float dist_b[3] = {0.0f, 0.0f, 0.0f};
+			if (dist_on)
+				for (uint a3 = 0u; a3 < 3u; a3++)
+					dist_b[a3] = d_tau[a3] + gust[a3];
+			if (XP_RATE)
+			{
+				float sp_[4] = {ctbr_held[1], ctbr_held[2], ctbr_held[3], coll_anchor + ctbr_held[0]};
+				if (lat_n > 0u)
+				{
+					uint slot = t % lat_n;
+					for (uint m = 0u; m < 4u; m++)
+					{
+						if (t == 0u)
+							for (uint k = 0u; k < lat_n; k++)
+								cf_ring[k * 4u + m] = sp_[m];
+						float c_ = sp_[m];
+						sp_[m] = cf_ring[slot * 4u + m];
+						cf_ring[slot * 4u + m] = c_;
+					}
+				}
+				cf_step_rate(xp_n, xp_p, XPK == 4u, cf_s, cf_c, sp_, dist_b);
+			}
+			else
+			{
+				float u_[4] = {pwm[0], pwm[1], pwm[2], pwm[3]};
+				cf_step_rotor(xp_n, xp_p, cf_s, u_, dist_b);
+			}
+			q = float4(cf_s.q[3], cf_s.q[0], cf_s.q[1], cf_s.q[2]);
+			omega = float3(cf_s.w[0], cf_s.w[1], cf_s.w[2]);
+			xpos = cf_s.p[0];
+			ypos = cf_s.p[1];
+			zpos = cf_s.p[2] - xp_n[CFN_Z_OFF];
+			vxh = cf_s.v[0];
+			vyh = cf_s.v[1];
+			vz = cf_s.v[2];
+			sf_body = float3(cf_s.sf[0], cf_s.sf[1], cf_s.sf[2]);
+		}
+		else
+		{
+		// CTRL-175: OUR plant's constants — the call's, or this episode's record (XP_HOME).
+		float pl_kt = XP_HOME ? xp_p[4] : P.k_thrust;
+		float pl_kd = XP_HOME ? xp_p[5] : P.k_drag;
+		float pl_drag = XP_HOME ? xp_p[8] : P.rotor_drag;
 		float3 torque;
 		if (USE_GEOMETRY)
 		{
@@ -3309,7 +3586,7 @@ kernel void controller_rollout(
 				float p = clamp(pwm[i], 0.0f, 1.0f);
 				float t = r.k_thrust * p * p;
 				float3 ax = float3(r.ax, r.ay, r.az);
-				float3 arm_tau = cross(float3(r.px, r.py, r.pz), ax * t);
+				float3 arm_tau = cross3(float3(r.px, r.py, r.pz), ax * t);
 				float drag = r.spin * r.k_drag * t;
 				tq += arm_tau + drag * ax;
 			}
@@ -3324,29 +3601,29 @@ kernel void controller_rollout(
 			float th0, th1, th2, th3;
 			if (dist_on)
 			{
-				th0 = P.k_thrust * P.dist_motor_asym0 * p0 * p0;
-				th1 = P.k_thrust * P.dist_motor_asym1 * p1 * p1;
-				th2 = P.k_thrust * P.dist_motor_asym2 * p2 * p2;
-				th3 = P.k_thrust * P.dist_motor_asym3 * p3 * p3;
+				th0 = pl_kt * d_asym[0] * p0 * p0;
+				th1 = pl_kt * d_asym[1] * p1 * p1;
+				th2 = pl_kt * d_asym[2] * p2 * p2;
+				th3 = pl_kt * d_asym[3] * p3 * p3;
 			}
 			else
 			{
-				th0 = P.k_thrust * p0 * p0;
-				th1 = P.k_thrust * p1 * p1;
-				th2 = P.k_thrust * p2 * p2;
-				th3 = P.k_thrust * p3 * p3;
+				th0 = pl_kt * p0 * p0;
+				th1 = pl_kt * p1 * p1;
+				th2 = pl_kt * p2 * p2;
+				th3 = pl_kt * p3 * p3;
 			}
 			torque = float3(P.arm_length * (-th1 + th3),
 											P.arm_length * (-th0 + th2),
-											P.k_drag * (th0 - th1 + th2 - th3));
+											pl_kd * (th0 - th1 + th2 - th3));
 		}
 		// W2 D1+D2: constant bias + OU gust, held constant over the RK4 step
 		// (same add order as controller.rs: (base + bias) + gust).
 		if (dist_on)
 		{
-			torque.x = torque.x + P.dist_tau_bias0 + gust[0];
-			torque.y = torque.y + P.dist_tau_bias1 + gust[1];
-			torque.z = torque.z + P.dist_tau_bias2 + gust[2];
+			torque.x = torque.x + d_tau.x + gust[0];
+			torque.y = torque.y + d_tau.y + gust[1];
+			torque.z = torque.z + d_tau.z + gust[2];
 		}
 		// W2.4 D7: per-episode torque scale multiplies the TOTAL torque
 		// (base+bias+gust) — inertia/mass mismatch (controller.rs step() twin).
@@ -3370,12 +3647,12 @@ kernel void controller_rollout(
 			float a0 = 1.0f, a1 = 1.0f, a2 = 1.0f, a3 = 1.0f;
 			if (dist_on)
 			{
-				a0 = P.dist_motor_asym0;
-				a1 = P.dist_motor_asym1;
-				a2 = P.dist_motor_asym2;
-				a3 = P.dist_motor_asym3;
+				a0 = d_asym[0];
+				a1 = d_asym[1];
+				a2 = d_asym[2];
+				a3 = d_asym[3];
 			}
-			float total_thrust = P.k_thrust * (a0 * p0 * p0 + a1 * p1 * p1 + a2 * p2 * p2 + a3 * p3 * p3);
+			float total_thrust = pl_kt * (a0 * p0 * p0 + a1 * p1 * p1 + a2 * p2 * p2 + a3 * p3 * p3);
 			// cos θ = R33 = 1 − 2(qx² + qy²). NOTE THE COMPONENT ORDER: this
 			// shader stores the quaternion (w,x,y,z) in float4 (x,y,z,w), so
 			// the quaternion's x,y are q.y,q.z — see yaw_from_quat. Using
@@ -3390,14 +3667,14 @@ kernel void controller_rollout(
 			// (w,x,y,z) = (q.x, q.y, q.z, q.w).
 			float r13 = 2.0f * (q.y * q.w + q.x * q.z);
 			float r23 = 2.0f * (q.z * q.w - q.x * q.y);
-			if (P.rotor_drag != 0.0f)
+			if (pl_drag != 0.0f)
 			{
 				// ABI 32 rotor drag — twin of step_translation's guarded branch:
 				// f_body = −k_d·(v_bx, v_by, 0) per unit mass on the PRE-step
 				// velocity, rotated back to world. k_d = 0 never enters here, so
 				// the legacy float ops below stay bit-identical.
 				float3 vb = rotate_world_to_body(q, float3(vxh, vyh, vz));
-				float3 db = float3(-P.rotor_drag * vb.x, -P.rotor_drag * vb.y, 0.0f);
+				float3 db = float3(-pl_drag * vb.x, -pl_drag * vb.y, 0.0f);
 				float3 dw = rotate_body_to_world(q, db);
 				sf_body = float3(db.x, db.y, a_over_m);
 				float azd = a_over_m * cos_tilt + dw.z - P.gravity;
@@ -3420,21 +3697,26 @@ kernel void controller_rollout(
 				ypos += vyh * P.dt;
 			}
 		}
-		float dt = P.dt;
 		float3 k1o, k2o, k3o, k4o;
 		float4 k1q, k2q, k3q, k4q;
 		// CTRL-89 (ABI 70): the plant's JOINT inertia scale s_e, in the algebraically identical
 		// torque form: with I' = s·I, I'⁻¹(τ − ω×I'ω) = I⁻¹(τ/s − ω×Iω) — the gyroscopic term is
 		// invariant to a joint scale. (A second derivatives() on I' moved the flag-off codegen;
 		// the CPU plant flies I' literally, AttitudeSim::set_inertia_scale_core.) Off: untouched.
+		// CTRL-173 (ABI 114): the CPU's I' = s·I literally (the torque form above was the
+		// algebraic, not the bitwise, twin), and the CPU's RK4 sum order ((k1 + 2k2) + (2k3 + k4)).
+		float3 I_ep = float3(P.inertia0, P.inertia1, P.inertia2);
 		if (EP_JIT)
-			torque = torque / ep_iscale;
-		derivatives(omega, q, torque, P, k1o, k1q);
-		derivatives(omega + k1o * (dt * 0.5f), q + k1q * (dt * 0.5f), torque, P, k2o, k2q);
-		derivatives(omega + k2o * (dt * 0.5f), q + k2q * (dt * 0.5f), torque, P, k3o, k3q);
-		derivatives(omega + k3o * dt, q + k3q * dt, torque, P, k4o, k4q);
-		omega = omega + (k1o + k2o * 2.0f + k3o * 2.0f + k4o) * (dt / 6.0f);
-		q = q_norm(q + (k1q + k2q * 2.0f + k3q * 2.0f + k4q) * (dt / 6.0f));
+			I_ep = I_ep * ep_iscale;
+		if (XP_HOME) // drawn (and, on H2, rescaled) by the host
+			I_ep = float3(xp_p[1], xp_p[2], xp_p[3]);
+		derivatives(omega, q, torque, I_ep, k1o, k1q);
+		derivatives(omega + k1o * (dt * 0.5f), q + k1q * (dt * 0.5f), torque, I_ep, k2o, k2q);
+		derivatives(omega + k2o * (dt * 0.5f), q + k2q * (dt * 0.5f), torque, I_ep, k3o, k3q);
+		derivatives(omega + k3o * dt, q + k3q * dt, torque, I_ep, k4o, k4q);
+		omega = omega + ((k1o + k2o * 2.0f) + (k3o * 2.0f + k4o)) * (dt / 6.0f);
+		q = q_norm(q + ((k1q + k2q * 2.0f) + (k3q * 2.0f + k4q)) * (dt / 6.0f));
+		}
 
 		// W2 post-step state updates (mirror controller.rs step(): once per
 		// physical step, AFTER the gust was used): OU innovation + bias walk.
@@ -3456,6 +3738,18 @@ kernel void controller_rollout(
 			}
 		}
 
+		if (TRJ)
+		{
+			uint tb = trj_base + t * TRAJ_FLOATS;
+			float4 trj_e = (P.att_est_on != 0u) ? mq : float4(0.0f);
+			float trj_v[TRAJ_NAMED] = {q.x, q.y, q.z, q.w, omega.x, omega.y, omega.z, xpos, ypos, zpos, vxh, vyh, vz,
+			                            trj_gyro[0], trj_gyro[1], trj_gyro[2], trj_cmd[0], trj_cmd[1], trj_cmd[2], trj_cmd[3], trj_acc[0], trj_acc[1], trj_acc[2],
+			                            trj_e.x, trj_e.y, trj_e.z, trj_e.w};
+			for (uint j = 0u; j < TRAJ_NAMED; j++)
+				out_effort[tb + j] = trj_v[j];
+			for (uint j = 0u; j < TRAJ_FLOATS - TRAJ_NAMED; j++)
+				out_effort[tb + TRAJ_NAMED + j] = (j < P.num_features) ? sensors[j] : 0.0f;
+		}
 		// attitude_error (post-step) + reward (lambdas 0 in the eval path).
 		// G5 (ABI 32): vs the position loop's tilt reference at the post-step
 		// state when att_ref_on (q_norm = attitude_error's normalize); identity
@@ -3469,21 +3763,30 @@ kernel void controller_rollout(
 			pref_x = ep_vert[rp1 + 0u];
 			pref_y = ep_vert[rp1 + 1u];
 		}
+		// CTRL-173: the raw (unnormalised) reference the measurement sinks read (att_err_ref.rs ref_quat;
+		// identity on the LEVEL reference).
+		float4 ref_raw = float4(1.0f, 0.0f, 0.0f, 0.0f);
 		if (P.att_ref_on != 0u)
-			tgt = q_norm(TRK ? tilt_ref_quat_track(xpos, ypos, vxh, vyh, ep_vert, trk_base, t + 1u, P)
-											 : tilt_ref_quat(xpos, ypos, vxh, vyh, P));
-		float dot = q.x * tgt.x + q.y * tgt.y + q.z * tgt.z + q.w * tgt.w;
-		float dot_abs = min(fabs(dot), 1.0f);
-		float err = 2.0f * acos(dot_abs);
+		{
+			ref_raw = TRK ? tilt_ref_quat_track(xpos, ypos, vxh, vyh, ep_vert, trk_base, t + 1u, P)
+			              : tilt_ref_quat(xpos, ypos, vxh, vyh, P);
+			tgt = q_norm(ref_raw);
+		}
+		if (AIN)
+		{
+			ain_tilt_s += ain_tilt(ref_raw, q);
+			ain_tilt_n += 1u;
+			ain_axis_record(ain_ax, ain_cnt, t >= tail_start, ref_raw, q, ain_fed);
+		}
+		float err = ain_angle(tgt, q); // CTRL-176: attitude_error's angle_rel
 		// CTRL-151: the hold wobble's window sample — controller::quat_to_euler_f64 (q = (w, x, y, z)
-		// in .xyzw) minus the G5 hold reference (tilt_ref_rp, the one the err reference is built from).
+		// in .xyzw) minus the G5 hold reference.
 		if (WOB && t >= tail_start)
 		{
-			float2 rp_ref = (P.att_ref_on != 0u)
-			                  ? tilt_ref_rp(-xpos, vxh, -ypos, vyh, P.att_ref_bxy, P.att_ref_omega, P.att_ref_zeta, P.att_ref_max_tilt)
-			                  : float2(0.0f, 0.0f);
-			float roll_t = atan2(2.0f * (q.x * q.y + q.z * q.w), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
-			float pitch_t = asin(clamp(2.0f * (q.x * q.z - q.w * q.y), -1.0f, 1.0f));
+			float2 rp_ref = (P.att_ref_on != 0u) ? det_euler(ref_raw).xy : float2(0.0f, 0.0f); // CTRL-176: the err reference's own angles
+			// CTRL-173 (ABI 114): the det euler (cpu_score's wobble sample twin, f32).
+			float3 eu_ = det_euler(q);
+			float roll_t = eu_.x, pitch_t = eu_.y;
 			uint wi = wob_base + (t - tail_start) * 2u;
 			out_effort[wi] = roll_t - rp_ref.x;
 			out_effort[wi + 1u] = pitch_t - rp_ref.y;
@@ -3534,6 +3837,16 @@ kernel void controller_rollout(
 		{
 			float ae_ = P.target_altitude - zpos;
 			float pos3d_ = sqrt(hx_ * hx_ + hy_ * hy_ + ae_ * ae_);
+			// CTRL-173: the track-fail sample (TrackFailAcc::sample on d = (−hx, −hy, ae)) and pos (succ).
+			if (AIN)
+			{
+				float fx = -hx_, fy = -hy_;
+				float e3 = sqrt(fx * fx + fy * fy + ae_ * ae_);
+				if (!isfinite(e3) || e3 > P.ain_fail_m)
+					ain_lost = true;
+				ain_pos_s += pos3d_;
+				ain_pos_n += 1u;
+			}
 			// CTRL-101: the per-episode tracking sink (ref_table.rs TrackEpisode::sample, f32).
 			if (TRK && trk_alive)
 			{
@@ -3648,6 +3961,25 @@ kernel void controller_rollout(
 	if (TRK)
 		for (uint j = 0u; j < TRK_SINK; j++)
 			out_effort[P.num_genomes * P.num_episodes * 8u + idx * TRK_SINK + j] = trk_s[j];
+	if (AIN)
+	{
+		for (uint j = 0u; j < 16u; j++)
+			out_effort[ain_base + j] = ain_ax[j];
+		out_effort[ain_base + 16u] = (float)ain_cnt[0];
+		out_effort[ain_base + 17u] = (float)ain_cnt[1];
+		out_effort[ain_base + 18u] = (ain_lost || diverged != 0u) ? 1.0f : 0.0f;
+		out_effort[ain_base + 19u] = ain_tilt_s;
+		out_effort[ain_base + 20u] = (float)ain_tilt_n;
+		out_effort[ain_base + 21u] = ain_pos_s;
+		out_effort[ain_base + 22u] = (float)ain_pos_n;
+	}
+	if (XP)
+	{
+		float xo[XP_OUT] = {q.x, q.y, q.z, q.w, omega.x, omega.y, omega.z, xpos, ypos, zpos, vxh, vyh, vz,
+		                    sf_body.x, sf_body.y, sf_body.z, xp_alt_s, (float)xp_alt_n};
+		for (uint j = 0u; j < XP_OUT; j++)
+			out_effort[xp_base + j] = xo[j];
+	}
 	out_mono[idx] = mono_last;
 	// Diverged before reaching the tail window → no settled samples; fall back to
 	// the whole-episode mean (already a failing episode, just keep it finite).
@@ -3984,7 +4316,7 @@ kernel void controller_train(
 		// Yaw-anchored ⇒ seed heading to this episode's true initial yaw from init_q
 		// (train/record have no live q0; they replay traces). Same yaw_from_quat as score.
 		float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u)
-														? yaw_from_quat(q_norm(float4(init_q[ep * 4 + 0], init_q[ep * 4 + 1], init_q[ep * 4 + 2], init_q[ep * 4 + 3])))
+														? yaw_from_quat(float4(init_q[ep * 4 + 0], init_q[ep * 4 + 1], init_q[ep * 4 + 2], init_q[ep * 4 + 3]))
 														: 0.0f;
 
 		// L1 d̂ observer — per-episode state, zeroed exactly like integ[] (controller.rs reset()).
@@ -4245,9 +4577,10 @@ kernel void controller_record(
 	uint pushes = 0u; // frame-stride tick source (twin of controller.rs frame_pushes)
 	for (uint k = 0u; k < MAX_INTEGRALS; k++)
 		integ[k] = 0.0f;
-	// Yaw-anchored ⇒ seed heading to this episode's true initial yaw from init_q.
+	// Yaw-anchored ⇒ seed heading to this episode's true initial yaw from init_q (VERBATIM, as the CPU
+	// replay's reset takes it; CTRL-175).
 	float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u)
-													? yaw_from_quat(q_norm(float4(init_q[ep * 4 + 0], init_q[ep * 4 + 1], init_q[ep * 4 + 2], init_q[ep * 4 + 3])))
+													? yaw_from_quat(float4(init_q[ep * 4 + 0], init_q[ep * 4 + 1], init_q[ep * 4 + 2], init_q[ep * 4 + 3]))
 													: 0.0f;
 
 	// L1 d̂ observer — per-episode state, zeroed exactly like integ[] (controller.rs reset()).
@@ -5123,5 +5456,5 @@ kernel void controller_atan2_det_probe(
 {
 	if (i >= n)
 		return;
-	out[i] = atan2_det(yx[i].x, yx[i].y);
+	out[i] = wnn_det_atan2(yx[i].x, yx[i].y);
 }

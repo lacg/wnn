@@ -67,6 +67,8 @@ pub struct PidFwCfg
 	pub k_thrust: f32,
 	/// main_loop_hz / attitude_hz — the cascade updates every Nth physical step.
 	pub decimation: u32,
+	/// CTRL-173 (ABI 115): the cascade's timestep (s) as the CPU stage holds it (RateStageFw::dt_rate).
+	pub dt: f32,
 	/// b0, b1, b2, a1, a2 from filter.c's lpf2pSetCutoffFreq.
 	pub lpf: [f32; 5],
 	pub filter_on: u32,
@@ -484,6 +486,18 @@ struct RolloutParams
 	// + 1 (CTRL-155 A2, ABI 101), appended in lockstep with the shader twin, FC_CASCADE_OBS only:
 	// 1 ⇒ the cascade block a5 (previous setpoint / range per bank, first in the block).
 	cas_sp_prev: u32,
+	// + 1 (CTRL-173, ABI 114), appended in lockstep with the shader twin, FC_ALLIN only: the track-fail
+	// distance (m).
+	ain_fail_m: f32,
+	// + 1 (CTRL-173, ABI 115), appended in lockstep with the shader twin: the firmware cascade's OWN timestep
+	// (s, f32) — the CPU PidCh's dt = (1 / attitude_hz) as f32. The kernel used dt · decimation in f32, which
+	// differs by an ulp off 500 Hz (0.010000001 vs 0.01 at 100 Hz) and forked the residual / CTBR cascade.
+	pidfw_dt: f32,
+	// + 1 (CTRL-175, ABI 116), appended in lockstep with the shader twin, FC_XPLANT only: the float offset of
+	// [CfNominal | per-episode records] in buffer 30 (xp_batch.rs).
+	xp_off: u32,
+	/// CTRL-175: the CTRL-110 head's description (mlp_gpu_spec.rs), zeros without one.
+	mlpx: [u32; crate::mlp_gpu_spec::WORDS],
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -602,6 +616,7 @@ impl CtbrGpu
 				hover_n: rs.hover_thrust_n() as f32,
 				k_thrust: rs.k_thrust() as f32,
 				decimation: rs.decimation(),
+				dt: rs.dt_rate() as f32,
 				lpf: lpf.map_or([0.0; 5], |l| std::array::from_fn(|i| l[i] as f32)),
 				filter_on: lpf.is_some() as u32,
 			},
@@ -651,11 +666,26 @@ pub(crate) fn kernel_feature_dims_ok(site: &str, num_features: usize, window: us
 impl ControllerRolloutEvaluator
 {
 	/// TEST-ONLY (ABI 61 estimator probe): the rollout library exactly as compiled for
-	/// scoring (fast-math options), with its device and queue.
+	/// scoring (rollout_compile_options: strict since ABI 114), with its device and queue.
 	pub(crate) fn test_parts(&self) -> (&Device, &CommandQueue, &Library)
 	{
 		(&self.device, &self.queue, &self.library)
 	}
+}
+
+/// CTRL-173 (ABI 114): THE compile options of every library built from controller_rollout.metal (the
+/// scorer, the trainer, the BPTT walker). STRICT IEEE f32: fast-math OFF, so divide, sqrt and the
+/// transcendentals' namespace are the precise ones; the file's `#pragma METAL fp contract(off)` keeps
+/// every multiply and add separately rounded (no FMA fusion). Together with the shared basic-op
+/// transcendentals (core/shaders/common.metal wnn_det_*, ram_core::det_math) the kernel performs the
+/// CPU scorer's f32 operations in the CPU's order, so a closed-loop episode is the same trajectory bit
+/// for bit (ctrl173_strict_fp_tests.rs). Before ABI 114 the libraries compiled with the default
+/// (fast-math) options.
+pub(crate) fn rollout_compile_options() -> CompileOptions
+{
+	let opts = CompileOptions::new();
+	opts.set_fast_math_enabled(false);
+	opts
 }
 
 pub struct ControllerRolloutEvaluator
@@ -668,7 +698,7 @@ pub struct ControllerRolloutEvaluator
 	// (HAS_GEOMETRY=true is implied — the legacy quad is `pipeline` above).
 	// RefCell: score() is &self and the evaluator is single-threaded per call.
 	// CTRL-46: keyed (N, abp) — the bias-predictor constant composes with geometry.
-	geom_pipelines: std::cell::RefCell<std::collections::HashMap<(u32, bool), ComputePipelineState>>,
+	geom_pipelines: std::cell::RefCell<std::collections::HashMap<(u32, bool, bool), ComputePipelineState>>,
 	// CTRL-38: the FC_CASCADE_OBS=true specialization (cascade input blocks on),
 	// built on first use. The default pipeline above dead-strips the blocks.
 	// CTRL-46: keyed (cascade, abp) — FC_ATT_BIAS_PRED(3) composes with it.
@@ -686,7 +716,8 @@ pub struct ControllerRolloutEvaluator
 	// ABI 90: keyed (.., mis) — FC_MISSION(14) composes (it needs FC_TRACK).
 	// ABI 91: keyed (.., sf) — FC_SF_REWARD(15) composes (CTRL-147, the SimpleFlight return).
 	// ABI 98: keyed (.., wob) — FC_TILT_WOBBLE(16) composes (CTRL-151, the hold tilt wobble trace).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 16], ComputePipelineState>>,
+	// ABI 114: keyed (.., trj) — FC_TRAJ(18) composes (CTRL-173, the test-only trajectory trace).
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<([bool; 19], u32), ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -697,6 +728,11 @@ pub struct ControllerRolloutEvaluator
 	/// tests can pin the trace against the kernel's own 7-float sink.
 	#[cfg(test)]
 	pub(crate) test_mission_traces: std::cell::RefCell<Option<Vec<Vec<f32>>>>,
+	/// TEST-ONLY (CTRL-173): Some ⇒ every dispatch runs FC_TRAJ(18) and appends each (genome,
+	/// episode)'s per-step trajectory trace (crate::traj_trace layout) as (genome, global episode,
+	/// trace). The CPU/GPU bit-identity parity (ctrl173_strict_fp_tests.rs) reads it.
+	#[cfg(test)]
+	pub(crate) test_traj_traces: std::cell::RefCell<Option<Vec<(usize, usize, Vec<f32>)>>>,
 }
 
 /// CTRL-84 (ABI 71): the population's MLP heads as the score kernel needs them.
@@ -705,12 +741,14 @@ pub(crate) struct MlpPopulation
 	/// [in, h0, h1 (0 = one hidden layer), out]
 	pub(crate) dims: [u32; 4],
 	pub(crate) act: u32,
-	/// floats per genome blob ([shift | scale | params])
+	/// floats per genome blob (MlpHead::gpu_blob)
 	pub(crate) stride: u32,
 	/// every genome's blob, genome-major
 	pub(crate) blobs: Vec<f32>,
 	/// CTRL-168 (ABI 109): the heads are DWCs (FC_DWC(17); the blob is DwcHead::gpu_blob).
 	pub(crate) dwc: bool,
+	/// CTRL-175 (ABI 116): the CTRL-110 head's description (FC_MLPX(21)); None = the ABI-83 head's own pipeline.
+	pub(crate) ext: Option<[u32; crate::mlp_gpu_spec::WORDS]>,
 }
 
 /// None when no controller carries a head; refuses a population that mixes heads and WNNs or
@@ -738,7 +776,8 @@ pub(crate) fn mlp_population(controllers: &[&WnnController]) -> Result<Option<Ml
 		}
 	}
 	let stride = (blobs.len() / controllers.len()) as u32;
-	Ok(Some(MlpPopulation { dims: mlp_dims(h0), act: h0.act().code(), stride, blobs, dwc }))
+	let ext = if h0.is_abi83() { None } else { Some(crate::mlp_gpu_spec::words(h0, controllers[0].physical_dt())?) };
+	Ok(Some(MlpPopulation { dims: mlp_dims(h0), act: h0.act().code(), stride, blobs, dwc, ext }))
 }
 
 /// [in, h0, h1 (0 = one hidden layer), out]; a DWC head (CTRL-168) has no dense hidden layers.
@@ -759,6 +798,15 @@ impl ControllerRolloutEvaluator
 		let d = mlp_dims(h);
 		let dims: [u32; 6] = [n as u32, d[0], d[1], d[2], d[3], h.act().code()];
 		self.head_kernel_gpu("controller_mlp_forward", &h.gpu_blob(), feats, n * h.out_dim(), &dims)
+	}
+
+	/// CTRL-175 test hook: run `controller_mlpx_forward` on `n` inputs -> per input the outputs, then expm1(-|x0|).
+	#[cfg(test)]
+	pub(crate) fn mlpx_forward_gpu(&self, h: &crate::mlp_head::MlpHead, feats: &[f32], n: usize) -> Result<Vec<f32>, String>
+	{
+		let mut dims = vec![n as u32, h.in_dim() as u32, h.out_dim() as u32];
+		dims.extend(crate::mlp_gpu_spec::words(h, 0.001)?);
+		self.head_kernel_gpu("controller_mlpx_forward", &h.gpu_blob(), feats, n * (h.out_dim() + 1), &dims)
 	}
 
 	/// CTRL-168 test hook: run `controller_dwc_forward` (the kernel's dwc_forward) on `n` inputs.
@@ -797,19 +845,32 @@ impl ControllerRolloutEvaluator
 		Ok(unsafe { std::slice::from_raw_parts(ptr, n_out) }.to_vec())
 	}
 
+	/// The rollout library's full source: common.metal + marker_slots + controller_rollout.
+	pub(crate) const ROLLOUT_SRC: &'static str = concat!(
+		include_str!("../core/shaders/common.metal"),
+		"\n",
+		include_str!("../core/shaders/marker_slots.metal"),
+		"\n", // GPU cell-write primitives (controller_train)
+		include_str!("shaders/crazyflow.metal"),
+		"\n",
+		include_str!("shaders/mlp_head_ext.metal"),
+		"\n", // CTRL-175: the foreign plant (FC_XPLANT)
+		include_str!("shaders/controller_rollout.metal"),
+	);
+
 	pub fn new() -> Result<Self, String>
+	{
+		Self::new_with(Self::ROLLOUT_SRC, &rollout_compile_options())
+	}
+
+	/// The evaluator on an explicit source + options: `new` is the production pair; the CTRL-173
+	/// speed bench builds the pre-ABI-111 fast-math library beside it.
+	pub(crate) fn new_with(src: &str, opts: &CompileOptions) -> Result<Self, String>
 	{
 		let device = Device::system_default().ok_or("No Metal device found")?;
 		let queue = device.new_command_queue();
-		let src = concat!(
-			include_str!("../core/shaders/common.metal"),
-			"\n",
-			include_str!("../core/shaders/marker_slots.metal"),
-			"\n", // GPU cell-write primitives (controller_train)
-			include_str!("shaders/controller_rollout.metal"),
-		);
 		let library = device
-			.new_library_with_source(src, &CompileOptions::new())
+			.new_library_with_source(src, opts)
 			.map_err(|e| format!("controller_rollout.metal compile failed: {e}"))?;
 		// controller_rollout declares function constants (overactuated Phase 1:
 		// FC_HAS_GEOMETRY/FC_NUM_ROTORS) — Metal then REQUIRES specialized
@@ -835,6 +896,8 @@ impl ControllerRolloutEvaluator
 			test_ctbr_outer_pid: std::cell::Cell::new(None),
 			#[cfg(test)]
 			test_mission_traces: std::cell::RefCell::new(None),
+			#[cfg(test)]
+			test_traj_traces: std::cell::RefCell::new(None),
 		})
 	}
 
@@ -843,9 +906,9 @@ impl ControllerRolloutEvaluator
 	/// the quad torque block and unrolls the generic loop at N. Cached per
 	/// evaluator (ComputePipelineState clones are ObjC retains — cheap).
 	/// CTRL-46: `abp` additionally defines FC_ATT_BIAS_PRED(3)=true.
-	fn geometry_pipeline(&self, n: u32, abp: bool) -> Result<ComputePipelineState, String>
+	fn geometry_pipeline(&self, n: u32, abp: bool, ain: bool) -> Result<ComputePipelineState, String>
 	{
-		if let Some(p) = self.geom_pipelines.borrow().get(&(n, abp))
+		if let Some(p) = self.geom_pipelines.borrow().get(&(n, abp, ain))
 		{
 			return Ok(p.clone());
 		}
@@ -861,6 +924,11 @@ impl ControllerRolloutEvaluator
 		{
 			fcv.set_constant_value_at_index(&abp as *const bool as *const _, MTLDataType::Bool, 3);
 		}
+		// CTRL-173 (ABI 114): the all-in sinks (set ONLY when on, so every ABI-111 key is its pipeline).
+		if ain
+		{
+			fcv.set_constant_value_at_index(&ain as *const bool as *const _, MTLDataType::Bool, 19);
+		}
 		let func = self
 			.library
 			.get_function("controller_rollout", Some(fcv))
@@ -869,7 +937,7 @@ impl ControllerRolloutEvaluator
 			.device
 			.new_compute_pipeline_state_with_function(&func)
 			.map_err(|e| format!("geometry pipeline creation (N={n}, abp={abp}) failed: {e}"))?;
-		self.geom_pipelines.borrow_mut().insert((n, abp), p.clone());
+		self.geom_pipelines.borrow_mut().insert((n, abp, ain), p.clone());
 		Ok(p)
 	}
 
@@ -896,9 +964,13 @@ impl ControllerRolloutEvaluator
 		sf: bool,
 		wob: bool,
 		dwc: bool,
+		trj: bool,
+		ain: bool,
+		mlpx: bool,
+		xp: u32,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc];
+		let key = ([cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc, trj, ain, mlpx], xp);
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -983,6 +1055,26 @@ impl ControllerRolloutEvaluator
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 17);
 		}
+		// CTRL-173 (ABI 114): the test-only trajectory trace (set ONLY when on).
+		if trj
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 18);
+		}
+		// CTRL-173 (ABI 114): the all-in sinks (set ONLY when on).
+		if ain
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 19);
+		}
+		// CTRL-175 (ABI 116): the CTRL-110 MLP heads (set ONLY when on, so a ReLU head's key is the ABI-115 pipeline).
+		if mlpx
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 21);
+		}
+		// CTRL-175 (ABI 116): the cross-simulator plant (set ONLY when on).
+		if xp != 0
+		{
+			fcv.set_constant_value_at_index(&xp as *const u32 as *const _, MTLDataType::UInt, 20);
+		}
 		let func = self
 			.library
 			.get_function("controller_rollout", Some(fcv))
@@ -1055,8 +1147,64 @@ impl ControllerRolloutEvaluator
 	{
 		self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, None, None, None,
+			residual, geometry, alloc_baseline, stage1, None, None, None, None, None,
 		)
+	}
+
+	/// CTRL-173 (ABI 114): `score_with_episodes` + the all-in sinks (axis_out / fail_out / lit_out,
+	/// allin_sinks.rs) folded into `ain`. Measurement only: the aggregate and episode rows are those of
+	/// the same call without it (pinned: ctrl173_strict_fp_tests).
+	#[allow(clippy::too_many_arguments)]
+	pub fn score_with_allin(
+		&self,
+		controllers: &[&WnnController],
+		q0: &[f32],
+		omega0: &[f32],
+		num_episodes: usize,
+		steps: usize,
+		sim: (f32, f32, f32, [f32; 3], f32),
+		k_drag: f32,
+		motor_lag_s: f32,
+		target: [f32; 3],
+		dist: Option<crate::controller::Disturbance>,
+		residual: Option<ResidualCfg>,
+		geometry: Option<&[RotorGpu]>,
+		alloc_baseline: Option<&crate::optimal::AllocBaseline>,
+		stage1: Option<&crate::stage1::Stage1Cfg>,
+		ain: &mut crate::allin_sinks::AllinSinks,
+	) -> Result<(Vec<Vec<f64>>, Vec<Vec<f64>>), String>
+	{
+		let mut episodes: Vec<Vec<f64>> = Vec::with_capacity(controllers.len() * num_episodes);
+		let agg = self.score_impl(
+			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
+			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, None, Some(ain), None,
+		)?;
+		Ok((agg, episodes))
+	}
+
+	/// CTRL-175 (ABI 116): one controller on a cross-simulator plant (xp_batch.rs, FC_XPLANT), with the
+	/// per-episode rows, the all-in sinks and the cross-plant records.
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn score_cross(
+		&self,
+		controller: &WnnController,
+		q0: &[f32],
+		omega0: &[f32],
+		steps: usize,
+		k: &crate::call_constants::CallConstants,
+		target: [f32; 3],
+		dist: Option<crate::controller::Disturbance>,
+		s1: &crate::stage1::Stage1Cfg,
+		episodes: &mut Vec<Vec<f64>>,
+		ain: &mut crate::allin_sinks::AllinSinks,
+		xp: &mut crate::xp_batch::XpBatch,
+	) -> Result<(), String>
+	{
+		self.score_impl(
+			&[controller], q0, omega0, q0.len() / 4, steps, (k.dt, k.arm, k.k_thrust, k.inertia, k.gravity), k.k_drag, k.motor_lag_s, target, dist,
+			None, None, None, Some(s1), Some(episodes), None, None, Some(ain), Some(xp),
+		)
+		.map(|_| ())
 	}
 
 	/// Same dispatch as `score`, but ALSO hands back every episode the kernel
@@ -1091,7 +1239,7 @@ impl ControllerRolloutEvaluator
 		let mut episodes: Vec<Vec<f64>> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, None,
+			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, None, None, None,
 		)?;
 		Ok((agg, episodes))
 	}
@@ -1123,7 +1271,7 @@ impl ControllerRolloutEvaluator
 		let mut wob: Vec<[f64; 3]> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, Some(&mut wob),
+			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, Some(&mut wob), None, None,
 		)?;
 		Ok((agg, episodes, wob))
 	}
@@ -1154,7 +1302,7 @@ impl ControllerRolloutEvaluator
 		let mut sf_rows: Vec<[f64; 4]> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			None, None, None, stage1, Some(&mut episodes), Some(&mut sf_rows), None,
+			None, None, None, stage1, Some(&mut episodes), Some(&mut sf_rows), None, None, None,
 		)?;
 		let mut sums = vec![crate::sf_reward::SfSum::new(crate::sf_reward::SF_RESET_THRES_M); controllers.len()];
 		for r in &sf_rows
@@ -1211,6 +1359,12 @@ impl ControllerRolloutEvaluator
 		// CTRL-151 (ABI 98): per-episode hold tilt wobble [genome, episode, rad] (score_with_wobble).
 		// None = FC_TILT_WOBBLE undefined (the ABI-97 pipeline); Some never moves a row.
 		mut wob_sink: Option<&mut Vec<[f64; 3]>>,
+		// CTRL-173 (ABI 114): the all-in sinks (allin_sinks.rs). None = FC_ALLIN undefined (the ABI-111
+		// pipeline); Some never moves a row.
+		mut ain: Option<&mut crate::allin_sinks::AllinSinks>,
+		// CTRL-175 (ABI 116): the cross-simulator plant (xp_batch.rs). None = FC_XPLANT undefined (the ABI-115
+		// pipeline).
+		mut xp: Option<&mut crate::xp_batch::XpBatch>,
 	) -> Result<Vec<Vec<f64>>, String>
 	{
 		let g = controllers.len();
@@ -1516,10 +1670,31 @@ impl ControllerRolloutEvaluator
 				return Err(format!("score_controllers_metal: the tilt wobble trace ({steps} steps) exceeds the kernel's u32 indexing — lower WNN_CONTROLLER_CHUNK"));
 			}
 		}
+		// CTRL-173 (ABI 114): the test-only trajectory trace (quad pipeline; not with the other traces).
+		#[cfg(test)]
+		let trj_on = self.test_traj_traces.borrow().is_some();
+		#[cfg(not(test))]
+		let trj_on = false;
+		if trj_on && (geometry.is_some() || mis_on || sf_on || wob_on)
+		{
+			return Err("score_controllers_metal: the trajectory trace rides the quad pipeline alone (no geometry / mission / SF / wobble)".into());
+		}
+		// CTRL-173 (ABI 114): the all-in sinks ride every pipeline.
+		let ain_on = ain.is_some();
+		if let Some(a) = ain.as_deref_mut()
+		{
+			a.reset(g);
+		}
+		// CTRL-175 (ABI 116): the cross-simulator plant rides the quad translation pipeline.
+		let xp_kind = xp.as_deref().map_or(0, |x| x.kind);
+		if let Some(x) = xp.as_deref()
+		{
+			x.check(num_episodes, stage1, geometry.is_some() || residual.is_some(), ctbr.is_some())?;
+		}
 		let geom_pipeline = match geometry
 		{
-			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on)?),
-			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on || wob_on =>
+			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on, ain_on)?),
+			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on || wob_on || trj_on || ain_on || xp_kind != 0 =>
 			{
 				Some(self.cascade_obs_pipeline(
 					cas_on,
@@ -1538,6 +1713,10 @@ impl ControllerRolloutEvaluator
 					sf_on,
 					wob_on,
 					mlp.as_ref().is_some_and(|m| m.dwc),
+					trj_on,
+					ain_on,
+					mlp.as_ref().is_some_and(|m| m.ext.is_some()),
+					xp_kind,
 				)?)
 			}
 			None => None,
@@ -1565,6 +1744,11 @@ impl ControllerRolloutEvaluator
 		if let Some(t) = trk
 		{
 			vert_blob.extend(t.flat());
+		}
+		let xp_off = vert_blob.len() as u32;
+		if let Some(x) = xp.as_deref()
+		{
+			vert_blob.extend_from_slice(&x.blob);
 		}
 		let b_vert = self.buf(&vert_blob);
 		let b_sc = self.buf(&state_conns);
@@ -1595,34 +1779,11 @@ impl ControllerRolloutEvaluator
 		// Per-genome aggregators (initialised to "no data yet"). When a chunk
 		// completes we accumulate; when cancellation hits we return the
 		// aggregate over `completed_episodes` only.
-		let mut sum_reward_per_g = vec![0.0f64; g];
-		let mut sum_mean_err_per_g = vec![0.0f64; g];
-		let mut stable_count_per_g = vec![0usize; g];
-		let mut sum_jerk_per_g = vec![0.0f64; g]; // mean |Δpwm| per episode, summed
-		let mut sum_mono_per_g = vec![0.0f64; g]; // last-step thermometer violations, summed
-		let mut sum_steady_per_g = vec![0.0f64; g]; // mean attitude err over last-20% window, summed
-																							// Transient-speed metrics (rise/settle/ITAE), summed over episodes per genome.
-		let mut sum_rise_per_g = vec![0.0f64; g];
-		let mut sum_settleab_per_g = vec![0.0f64; g];
-		let mut sum_settlere_per_g = vec![0.0f64; g];
-		let mut sum_itae_per_g = vec![0.0f64; g];
-		let mut sum_iae_per_g = vec![0.0f64; g];
-		let mut sum_ise_per_g = vec![0.0f64; g];
-		// Allocation-effort (Phase 3): per-episode mean Σ_m pwm², summed.
-		let mut sum_effort_per_g = vec![0.0f64; g];
-		let mut sum_poserr_per_g = vec![0.0f64; g]; // stage 1+2: mean 3D pos err (m), summed
-		let mut sum_alterr_per_g = vec![0.0f64; g]; // stage 1+2: mean |alt err| (m), summed
-		let mut sum_dx_per_g = vec![0.0f64; g]; // ABI 32: mean |dx| (m), summed
-		let mut sum_dy_per_g = vec![0.0f64; g]; // ABI 32: mean |dy| (m), summed
-		// ABI 51: the hold-window position column (pos, |dz|), summed per genome.
-		let mut sum_hold_pos_per_g = vec![0.0f64; g];
-		let mut sum_hold_dz_per_g = vec![0.0f64; g];
-		let mut sum_mid_per_g = vec![0.0f64; g]; // ABI 60: mid-window mean err (row 19)
-		// … over the episodes that reached the window (cpu_score::hold_mean).
-		let mut hold_eps_per_g = vec![0usize; g];
-		let stable_thresh = (5.0_f64).to_radians();
+		// CTRL-173 (ABI 112): the per-genome aggregation is row_agg.rs RowAgg — the SAME f64 host code the
+		// CPU scorer runs on its f32 episode accumulator, so both devices produce byte-identical rows.
+		let mut agg_per_g = vec![crate::row_agg::RowAgg::default(); g];
 
-		let chunk_size = episodes_per_chunk();
+		let chunk_size = xp.as_deref().map_or_else(episodes_per_chunk, |x| x.chunk);
 		let mut completed_episodes: usize = 0;
 		let mut chunk_start: usize = 0;
 		while chunk_start < num_episodes
@@ -1866,6 +2027,10 @@ impl ControllerRolloutEvaluator
 				xt_fz: xt.fz,
 				ctbr_abs_mask: ctbr.map_or(0, |c| c.abs_mask as u32), // ABI 101
 				cas_sp_prev: ctbr.is_some_and(|c| c.cas.sp_prev) as u32, // ABI 101 (CTRL-155 A2)
+				ain_fail_m: ain.as_deref().map_or(crate::track_fail::TRACK_FAIL_M as f32, |a| a.fail_m_f32()), // ABI 113
+				pidfw_dt: fw.map_or(0.0, |c| c.dt), // ABI 115
+				xp_off,																// ABI 116
+				mlpx: mlp.as_ref().and_then(|m| m.ext).unwrap_or_default(),
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -1914,7 +2079,13 @@ impl ControllerRolloutEvaluator
 			let sf_slots = if sf_on { crate::sf_reward::SF_KERNEL_SLOTS } else { 0 };
 			// CTRL-151: + the hold tilt wobble trace (window steps × [d_roll, d_pitch]) per idx after the SF slots.
 			let wob_slots = if wob_on { crate::tilt_wobble::kernel_window_len(steps) * crate::tilt_wobble::WOB_FLOATS } else { 0 };
-			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots) * mem::size_of::<f32>());
+			// CTRL-173: + the test-only trajectory trace (steps × TRAJ_FLOATS) per idx after the tracking sinks.
+			let trj_slots = if trj_on { steps * crate::traj_trace::TRAJ_FLOATS } else { 0 };
+			// CTRL-173 (ABI 114): + the all-in record (AIN_FLOATS) per idx after every other region.
+			let ain_slots = if ain_on { crate::allin_sinks::AIN_FLOATS } else { 0 };
+			// CTRL-175 (ABI 116): + the cross-plant record (XP_OUT) per idx after every other region.
+			let xp_slots = if xp_kind != 0 { crate::xp_batch::XP_OUT } else { 0 };
+			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots + ain_slots + xp_slots) * mem::size_of::<f32>());
 
 			let cmd = self.queue.new_command_buffer();
 			let enc = cmd.new_compute_command_encoder();
@@ -1957,7 +2128,10 @@ impl ControllerRolloutEvaluator
 				enc.set_buffer(i as u64, Some(b), 0);
 			}
 			let grid = MTLSize::new(g as u64, chunk_ep_count as u64, 1);
-			let tg = MTLSize::new(8.min(g as u64), 8.min(chunk_ep_count as u64), 1);
+			// CTRL-175: 64 threads per group whatever the population (g >= 8: the 8 × 8 of before); one
+			// genome used to run 1 × 8 = a quarter of a SIMD group. The shape moves no result.
+			let tg_g = 8.min(g as u64);
+			let tg = MTLSize::new(tg_g, (64 / tg_g).min(chunk_ep_count as u64), 1);
 			enc.dispatch_threads(grid, tg);
 			enc.end_encoding();
 			cmd.commit();
@@ -2008,8 +2182,19 @@ impl ControllerRolloutEvaluator
 			let iaev = unsafe { std::slice::from_raw_parts(b_iae.contents() as *const f32, n_out_chunk) };
 			let isev = unsafe { std::slice::from_raw_parts(b_ise.contents() as *const f32, n_out_chunk) };
 			let effortv = unsafe {
-				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots))
+				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots + ain_slots + xp_slots))
 			};
+			#[cfg(test)]
+			if let (true, Some(v)) = (trj_on, self.test_traj_traces.borrow_mut().as_mut())
+			{
+				let base = n_out_chunk * (EFFORT_SLOTS + trk_slots);
+				for idx in 0..n_out_chunk
+				{
+					let n = stepsv[idx] as usize * crate::traj_trace::TRAJ_FLOATS;
+					let row = &effortv[base + idx * trj_slots..base + idx * trj_slots + n];
+					v.push((idx / chunk_ep_count, chunk_start + idx % chunk_ep_count, row.to_vec()));
+				}
+			}
 			// CTRL-151: each episode's wobble, replayed from its window trace through the CPU's band
 			// (tilt_wobble::replay), in the episode rows' (genome, episode) order.
 			if let Some(sink) = wob_sink.as_deref_mut()
@@ -2065,40 +2250,38 @@ impl ControllerRolloutEvaluator
 				for ce in 0..chunk_ep_count
 				{
 					let idx = gi * chunk_ep_count + ce;
-					let st = stepsv[idx].max(1) as f64;
-					let mean_err = sumerr[idx] as f64 / st;
-					sum_reward_per_g[gi] += reward[idx] as f64;
-					sum_mean_err_per_g[gi] += mean_err;
-					sum_jerk_per_g[gi] += jerkv[idx] as f64;
-					sum_mono_per_g[gi] += monov[idx] as f64;
-					sum_steady_per_g[gi] += steadyv[idx] as f64;
-					sum_rise_per_g[gi] += risev[idx] as f64;
-					sum_settleab_per_g[gi] += settleabv[idx] as f64;
-					sum_settlere_per_g[gi] += settlerev[idx] as f64;
-					sum_itae_per_g[gi] += itaev[idx] as f64;
-					sum_iae_per_g[gi] += iaev[idx] as f64;
-					sum_ise_per_g[gi] += isev[idx] as f64;
-					sum_effort_per_g[gi] += effortv[idx * EFFORT_SLOTS] as f64;
-					sum_poserr_per_g[gi] += effortv[idx * EFFORT_SLOTS + 1] as f64;
-					sum_alterr_per_g[gi] += effortv[idx * EFFORT_SLOTS + 2] as f64;
-					sum_dx_per_g[gi] += effortv[idx * EFFORT_SLOTS + 3] as f64;
-					sum_dy_per_g[gi] += effortv[idx * EFFORT_SLOTS + 4] as f64;
-					sum_mid_per_g[gi] += effortv[idx * EFFORT_SLOTS + 7] as f64; // ABI 60 (fallback applied in-kernel)
-					// ABI 51 hold window: an episode that never reached it carries the
-					// kernel's HOLD_NOT_REACHED and is left out (rival convention).
-					let hold_reached = effortv[idx * EFFORT_SLOTS + 5] != crate::cpu_score::HOLD_NOT_REACHED;
-					let hold_slot = |k: usize| if hold_reached { effortv[idx * EFFORT_SLOTS + k] as f64 } else { f64::NAN };
-					if hold_reached
+					let ef = &effortv[idx * EFFORT_SLOTS..idx * EFFORT_SLOTS + 8];
+					let o = crate::episode_acc::EpisodeOut {
+						reward: reward[idx],
+						sum_err: sumerr[idx],
+						steps: stepsv[idx],
+						diverged: divv[idx] != 0,
+						jerk: jerkv[idx],
+						mono: monov[idx],
+						steady: steadyv[idx],
+						rise: risev[idx],
+						settle_abs: settleabv[idx],
+						settle_rel: settlerev[idx],
+						itae: itaev[idx],
+						iae: iaev[idx],
+						ise: isev[idx],
+						effort: [ef[0], ef[1], ef[2], ef[3], ef[4], ef[5], ef[6], ef[7]],
+					};
+					agg_per_g[gi].push(&o);
+					if let Some(a) = ain.as_deref_mut()
 					{
-						sum_hold_pos_per_g[gi] += effortv[idx * EFFORT_SLOTS + 5] as f64;
-						sum_hold_dz_per_g[gi] += effortv[idx * EFFORT_SLOTS + 6] as f64;
-						hold_eps_per_g[gi] += 1;
+						let b = n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots) + idx * ain_slots;
+						a.push(gi, &effortv[b..b + ain_slots]);
+						if let Some(x) = xp.as_deref_mut()
+						{
+							let c = n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots + ain_slots) + idx * xp_slots;
+							x.push(&effortv[c..c + xp_slots], &effortv[b..b + ain_slots]);
+						}
 					}
-					let is_stable = divv[idx] == 0 && mean_err <= stable_thresh;
-					if is_stable
-					{
-						stable_count_per_g[gi] += 1;
-					}
+					let mean_err = crate::row_agg::mean_err(&o);
+					let hold_reached = ef[5] != crate::cpu_score::HOLD_NOT_REACHED;
+					let hold_slot = |k: usize| if hold_reached { ef[k] as f64 } else { f64::NAN };
+					let is_stable = crate::row_agg::is_stable(&o);
 					if let Some(sink) = per_episode.as_deref_mut()
 					{
 						sink.push(vec![
@@ -2147,46 +2330,9 @@ impl ControllerRolloutEvaluator
 		// pos_err_m (14/08/2026) = mean 3D Euclidean position error in METRES —
 		// |alt err| on a vertical-only stage-1 run, 0.0 with translation off.
 		// If none completed (cancellation before the first chunk) → all-zero sentinel.
-		let mut out = Vec::with_capacity(g);
-		if completed_episodes == 0
-		{
-			for _ in 0..g
-			{
-				out.push(vec![0.0_f64; crate::cpu_score::ROW_METRICS]);
-			}
-		}
-		else
-		{
-			let n = completed_episodes as f64;
-			for gi in 0..g
-			{
-				out.push(vec![
-					sum_reward_per_g[gi] / n,
-					sum_mean_err_per_g[gi] / n,
-					stable_count_per_g[gi] as f64 / n,
-					sum_jerk_per_g[gi] / n,
-					sum_mono_per_g[gi] / n,
-					sum_steady_per_g[gi] / n,
-					sum_rise_per_g[gi] / n,
-					sum_settleab_per_g[gi] / n,
-					sum_settlere_per_g[gi] / n,
-					sum_itae_per_g[gi] / n,
-					sum_iae_per_g[gi] / n,
-					sum_ise_per_g[gi] / n,
-					sum_effort_per_g[gi] / n,
-					sum_poserr_per_g[gi] / n,
-					sum_alterr_per_g[gi] / n,
-					// ABI 32 (Luiz 31/10): appended — mean |dx|, mean |dy| (m).
-					sum_dx_per_g[gi] / n,
-					sum_dy_per_g[gi] / n,
-					// ABI 51: appended — the hold-window position column (m).
-					crate::cpu_score::hold_mean(sum_hold_pos_per_g[gi], hold_eps_per_g[gi]),
-					crate::cpu_score::hold_mean(sum_hold_dz_per_g[gi], hold_eps_per_g[gi]),
-					// ABI 60: appended — row 19 = the mid-window mean attitude err (rad).
-					sum_mid_per_g[gi] / n,
-				]);
-			}
-		}
+		// If none completed (cancellation before the first chunk) RowAgg gives the all-zero sentinel.
+		let out: Vec<Vec<f64>> = agg_per_g.iter().map(|a| a.row().to_vec()).collect();
+		let _ = completed_episodes;
 		Ok(out)
 	}
 }
@@ -2203,6 +2349,65 @@ impl ControllerRolloutEvaluator
 /// in f32. An episode agrees to ~1e-6 relative until an ulp lands on a threshold and it
 /// forks (~1e-3); a production batch differs by ~1e-3 relative. Fast-math off does not
 /// remove the forks. Tolerance pinned in ctrl54_e2e_parity_tests.rs.
+/// The E5 residual hybrid's kernel config from score_controllers_metal's arguments. CTRL-173 (ABI 115): one
+/// builder, so the CPU twin (residual_baseline.rs ResidualBaseline::e5, the same arguments) and the parity
+/// tests (ctrl173_residual_tests.rs) hand both devices the same baseline.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn e5_residual_cfg(residual_scale: f32, residual_clamp: f32, pid_gains: [f32; 10], dt: f32, k_thrust: f32, af_pid_att: [f64; 12], af_pid_rate: [f64; 12], af_pid_out_limit_n: f64, af_pid_hover_n: f64, af_pid_attitude_hz: f64, af_pid_lpf_hz: f64) -> ResidualCfg
+{
+	let cascade = if af_pid_attitude_hz > 0.0
+	{
+		crate::pid_firmware::AttitudePidFirmwareRs::from_si_arrays(
+			af_pid_att,
+			af_pid_rate,
+			af_pid_out_limit_n,
+			af_pid_hover_n,
+			k_thrust as f64,
+			(1.0 / dt.max(1e-9)).round() as u32,
+			af_pid_attitude_hz,
+			af_pid_lpf_hz,
+		)
+		.map(|fw| {
+			let lpf = fw.rate_lpf_coeffs().unwrap_or([0.0; 5]);
+			let f32x12 = |a: [f64; 12]| {
+				let mut o = [0.0f32; 12];
+				for i in 0..12
+				{
+					o[i] = a[i] as f32;
+				}
+				o
+			};
+			PidFwCfg {
+				att: f32x12(af_pid_att),
+				rate: f32x12(af_pid_rate),
+				out_limit_n: af_pid_out_limit_n as f32,
+				hover_n: af_pid_hover_n as f32,
+				k_thrust,
+				decimation: fw.decimation(),
+				dt: fw.rate_stage().dt_rate() as f32,
+				lpf: [
+					lpf[0] as f32,
+					lpf[1] as f32,
+					lpf[2] as f32,
+					lpf[3] as f32,
+					lpf[4] as f32,
+				],
+				filter_on: if af_pid_lpf_hz > 0.0 { 1 } else { 0 },
+			}
+		})
+	}
+	else
+	{
+		None
+	};
+	ResidualCfg {
+		scale: residual_scale,
+		clamp: residual_clamp,
+		pid: pid_gains,
+		cascade,
+	}
+}
+
 #[pyfunction]
 #[pyo3(signature = (
 	controllers, q0, omega0, num_episodes, steps,
@@ -2332,6 +2537,12 @@ impl ControllerRolloutEvaluator
 	// tilt wobble in rad (tilt_wobble.rs, replayed host-side from the kernel's FC_TILT_WOBBLE trace;
 	// NaN = diverged). Measurement only. None ⇒ the ABI-97 pipeline.
 	tilt_wobble_out = None,
+	// CTRL-173 (ABI 114): twins of score_controllers_cpu's all-in sinks — axis_out (the 14-float per-axis
+	// split per controller, HoldPolicy::FallbackWhole), fail_out ([lost, episodes] per controller at
+	// fail_m), lit_out (the LIT_FLOATS literature record per controller). FC_ALLIN(19): the kernel writes
+	// the f32 per-episode sums, the host folds them with the CPU's own aggregation — byte-identical to
+	// score_controllers_cpu on the same episodes. Measurement only. None ⇒ the ABI-111 pipeline.
+	axis_out = None, fail_out = None, fail_m = crate::track_fail::TRACK_FAIL_M, lit_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_metal(
@@ -2423,6 +2634,10 @@ pub fn score_controllers_metal(
 	track_att_ref: &str,
 	sf_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	tilt_wobble_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	axis_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	fail_m: f64,
+	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	let verr = pyo3::exceptions::PyValueError::new_err;
@@ -2589,67 +2804,7 @@ pub fn score_controllers_metal(
 			None
 		}
 	};
-	let residual = if residual_enabled
-	{
-		// L2: the cascade is derived HERE from the SI gains, and its filter coefficients
-		// come from the Rust filter itself (rate_lpf_coeffs) — never a hardcoded copy —
-		// so the GPU baseline cannot drift from the CPU AttitudePidFirmwareRs the way
-		// the (now-lifted) dagger.py guard warned about.
-		let cascade = if af_pid_attitude_hz > 0.0
-		{
-			crate::pid_firmware::AttitudePidFirmwareRs::from_si_arrays(
-				af_pid_att,
-				af_pid_rate,
-				af_pid_out_limit_n,
-				af_pid_hover_n,
-				k_thrust as f64,
-				(1.0 / dt.max(1e-9)).round() as u32,
-				af_pid_attitude_hz,
-				af_pid_lpf_hz,
-			)
-			.map(|fw| {
-				let lpf = fw.rate_lpf_coeffs().unwrap_or([0.0; 5]);
-				let f32x12 = |a: [f64; 12]| {
-					let mut o = [0.0f32; 12];
-					for i in 0..12
-					{
-						o[i] = a[i] as f32;
-					}
-					o
-				};
-				PidFwCfg {
-					att: f32x12(af_pid_att),
-					rate: f32x12(af_pid_rate),
-					out_limit_n: af_pid_out_limit_n as f32,
-					hover_n: af_pid_hover_n as f32,
-					k_thrust,
-					decimation: fw.decimation(),
-					lpf: [
-						lpf[0] as f32,
-						lpf[1] as f32,
-						lpf[2] as f32,
-						lpf[3] as f32,
-						lpf[4] as f32,
-					],
-					filter_on: if af_pid_lpf_hz > 0.0 { 1 } else { 0 },
-				}
-			})
-		}
-		else
-		{
-			None
-		};
-		Some(ResidualCfg {
-			scale: residual_scale,
-			clamp: residual_clamp,
-			pid: pid_gains,
-			cascade,
-		})
-	}
-	else
-	{
-		None
-	};
+	let residual = residual_enabled.then(|| e5_residual_cfg(residual_scale, residual_clamp, pid_gains, dt, k_thrust, af_pid_att, af_pid_rate, af_pid_out_limit_n, af_pid_hover_n, af_pid_attitude_hz, af_pid_lpf_hz));
 	let dist = if dist_enabled
 	{
 		Some(crate::controller::Disturbance {
@@ -2686,78 +2841,78 @@ pub fn score_controllers_metal(
 		return Err(pyo3::exceptions::PyValueError::new_err(
 			"score_controllers_metal: tilt_wobble_out and sf_out are not combined in one call (CTRL-151 §Raised) — score them separately"));
 	}
-	if per_episode || episode_errs || track_out.is_some() || sf_out.is_some() || tilt_wobble_out.is_some()
+	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_controllers_metal").map_err(verr)?;
+	let want_ain = axis_out.is_some() || fail_out.is_some() || lit_out.is_some();
+	if per_episode || episode_errs || track_out.is_some() || sf_out.is_some() || tilt_wobble_out.is_some() || want_ain
 	{
-		let mut wob_rows: Vec<[f64; 3]> = Vec::new();
-		let (mut agg, episodes) = match sf_out
+		if sf_out.is_some()
 		{
-			// CTRL-147: the same dispatch with FC_SF_REWARD — rows identical, + the return per genome.
-			Some(list) =>
+			crate::sf_reward::require_sf(stage1_cfg.is_some(), refs.iter().all(|c| c.ctbr_ref().is_some()), "score_controllers_metal").map_err(verr)?;
+		}
+		// ONE dispatch carrying every requested sink (CTRL-173: was one branch per sink).
+		let mut episodes: Vec<Vec<f64>> = Vec::with_capacity(refs.len() * num_episodes);
+		let mut sf_rows: Vec<[f64; 4]> = Vec::new();
+		let mut wob_rows: Vec<[f64; 3]> = Vec::new();
+		let mut ain = crate::allin_sinks::AllinSinks::new(fail_m);
+		let mut agg = evaluator
+			.score_impl(
+				&refs,
+				&q0,
+				&omega0,
+				num_episodes,
+				steps,
+				(dt, arm_length, k_thrust, inertia, gravity),
+				k_drag,
+				motor_lag_s,
+				target,
+				dist,
+				residual,
+				rotor_table.as_deref(),
+				alloc.as_ref(),
+				stage1_cfg.as_ref(),
+				Some(&mut episodes),
+				sf_out.is_some().then_some(&mut sf_rows),
+				tilt_wobble_out.is_some().then_some(&mut wob_rows),
+				want_ain.then_some(&mut ain),
+				None,
+			)
+			.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?;
+		if let Some(list) = sf_out
+		{
+			let mut sums = vec![crate::sf_reward::SfSum::new(crate::sf_reward::SF_RESET_THRES_M); refs.len()];
+			for r in &sf_rows
 			{
-				let (agg, eps, sums, _) = evaluator
-					.score_with_sf(
-						&refs,
-						&q0,
-						&omega0,
-						num_episodes,
-						steps,
-						(dt, arm_length, k_thrust, inertia, gravity),
-						k_drag,
-						motor_lag_s,
-						target,
-						dist,
-						stage1_cfg.as_ref(),
-					)
-					.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?;
-				for v in sums.iter().flatten()
+				sums[r[0] as usize].add(r[2], r[3] as u32);
+			}
+			for v in sums.iter().flat_map(|s| s.flat())
+			{
+				list.append(v)?;
+			}
+		}
+		for gi in 0..if want_ain { ain.genomes() } else { 0 }
+		{
+			if let Some(list) = axis_out
+			{
+				for v in ain.axis_flat(gi)
 				{
-					list.append(*v)?;
+					list.append(v)?;
 				}
-				(agg, eps)
 			}
-			// CTRL-151: the same dispatch with FC_TILT_WOBBLE — rows identical, + the wobble per episode.
-			None if tilt_wobble_out.is_some() =>
+			if let Some(list) = fail_out
 			{
-				let (agg, eps, wob) = evaluator
-					.score_with_wobble(
-						&refs,
-						&q0,
-						&omega0,
-						num_episodes,
-						steps,
-						(dt, arm_length, k_thrust, inertia, gravity),
-						k_drag,
-						motor_lag_s,
-						target,
-						dist,
-						residual,
-						rotor_table.as_deref(),
-						alloc.as_ref(),
-						stage1_cfg.as_ref(),
-					)
-					.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?;
-				wob_rows = wob;
-				(agg, eps)
+				for v in ain.fail_flat(gi)
+				{
+					list.append(v)?;
+				}
 			}
-			None => evaluator
-				.score_with_episodes(
-					&refs,
-					&q0,
-					&omega0,
-					num_episodes,
-					steps,
-					(dt, arm_length, k_thrust, inertia, gravity),
-					k_drag,
-					motor_lag_s,
-					target,
-					dist,
-					residual,
-					rotor_table.as_deref(),
-					alloc.as_ref(),
-					stage1_cfg.as_ref(),
-				)
-				.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?,
-		};
+			if let Some(list) = lit_out
+			{
+				for v in ain.lit_flat(gi)
+				{
+					list.append(v)?;
+				}
+			}
+		}
 		if let Some(list) = tilt_wobble_out
 		{
 			// genome-major, episode order (the chunks interleave genomes): the CPU scorer's layout.
@@ -3411,10 +3566,14 @@ impl ControllerTrainer
 			"\n",
 			include_str!("../core/shaders/marker_slots.metal"),
 			"\n",
+			include_str!("shaders/crazyflow.metal"),
+		"\n",
+		include_str!("shaders/mlp_head_ext.metal"),
+			"\n",
 			include_str!("shaders/controller_rollout.metal"),
 		);
 		let library = device
-			.new_library_with_source(src, &CompileOptions::new())
+			.new_library_with_source(src, &rollout_compile_options())
 			.map_err(|e| format!("controller_train shader compile failed: {e}"))?;
 		let mk = |name: &str| -> Result<ComputePipelineState, String> {
 			// Empty constant set: these kernels don't reference the Phase-1
@@ -9512,7 +9671,8 @@ mod tests
 		// + 4 (ABI 101, CTRL-157): xt_src[12] -> xt_src[16] (MAX_TWINS) = 259.
 		// + 1 (ABI 101, CTRL-155 A1): ctbr_abs_mask = 260.
 		// + 1 (ABI 101, CTRL-155 A2): cas_sp_prev = 261.
-		assert_eq!(mem::size_of::<RolloutParams>(), 261 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		// + 1 (ABI 114, CTRL-173): ain_fail_m = 262. + 1 (ABI 115, CTRL-173): pidfw_dt = 263.
+		assert_eq!(mem::size_of::<RolloutParams>(), 280 * 4); // 263 + 17 (ABI 116, CTRL-175): xp_off, mlpx // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============
@@ -9848,6 +10008,7 @@ mod tests
 			hover_n: BL_HOVER_N,
 			k_thrust: BL_KT,
 			decimation, // 1 kHz sim / ATTITUDE_RATE
+			dt: bl_pidfw_rs(decimation).rate_stage().dt_rate() as f32, // CTRL-173 (ABI 115)
 			lpf: [
 				lpf[0] as f32,
 				lpf[1] as f32,
@@ -10106,7 +10267,10 @@ mod tests
 	/// splits into an attitude half and a rate half for the cascade controller) at
 	/// decimation 2 and 10, captured on the ABI-37 kernel (15d5bbf0) before the
 	/// split. Not a bit may move.
-	const ABI37_GPU_PIDFW_ROWS: [u64; 2] = [0x3c0f_f20c_e3de_b130, 0x7d9c_76ce_bc6b_6ebb];
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x3c0f_f20c_e3de_b130, 0x7d9c_76ce_bc6b_6ebb
+	const ABI37_GPU_PIDFW_ROWS: [u64; 2] = [0x5fda_4d06_0a15_fd10 /* ABI 116: 0x577c_dea7_ab2c_414e */, 0xa262_7957_c033_9ae0 /* ABI 116: 0x549c_006c_167d_9665 */ /* ABI 114: 0x87ac_39f7_3cde_76d3 */];
 
 	#[test]
 	fn abi38_gpu_pidfw_residual_rows_bit_identical_to_abi37()
@@ -10639,7 +10803,7 @@ mod tests
 		assert_rel_close(
 			cpu_row[1],
 			oracle[1],
-			1e-9,
+			1e-6, // CTRL-173 (ABI 114): f32 episode sums (kernel order) vs the f64 oracle
 			1e-12,
 			"rollout_one vs oracle err",
 		);
@@ -10889,7 +11053,7 @@ mod tests
 		let oracle = cpu_oracle_quad(&mut c, &q0, &w0, num_eps, steps);
 		for (i, name) in ["reward", "err", "stable", "jerk", "mono"].iter().enumerate()
 		{
-			assert_rel_close(off[i], oracle[i], 1e-9, 1e-12, &format!("lag-off cpu_score {name}"));
+			assert_rel_close(off[i], oracle[i], 1e-6, 1e-12, &format!("lag-off cpu_score {name}")); // CTRL-173: f32 episode sums vs f64 oracle
 		}
 		for lag in [0.0375f32, 0.15]
 		{
@@ -10903,7 +11067,7 @@ mod tests
 			let oracle_lag = cpu_oracle_quad_lag(&mut c, &q0, &w0, num_eps, steps, lag);
 			for (i, name) in ["reward", "err", "stable", "jerk", "mono"].iter().enumerate()
 			{
-				assert_rel_close(on[i], oracle_lag[i], 1e-9, 1e-12, &format!("lag={lag} cpu_score {name}"));
+				assert_rel_close(on[i], oracle_lag[i], 1e-6, 1e-12, &format!("lag={lag} cpu_score {name}"));
 			}
 		}
 	}
@@ -12273,7 +12437,10 @@ mod tests
 	/// captured on the pre-change build (commit e56d6084). ABI 34 moved the
 	/// kernel's pwm_applied store ABOVE the lag filter; at T = 0 the filter is
 	/// skipped, so the rows must not move by a single bit.
-	const ABI33_T0_GPU_DIGESTS: [u64; 2] = [0xd1a0_5f5c_c870_4b19, 0x8c3c_cc0c_784d_df9c];
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xd1a0_5f5c_c870_4b19, 0x8c3c_cc0c_784d_df9c
+	const ABI33_T0_GPU_DIGESTS: [u64; 2] = [0xaac8_d4b1_f1e4_71ac /* ABI 116: 0x241e_d704_50e2_6bd4 */, 0x0ad6_b660_b315_494e /* ABI 116: 0x2f1b_77c2_ad90_0109 */];
 
 	#[test]
 	fn t0_gpu_lag_obs_rows_bit_identical_to_abi33()
@@ -12387,7 +12554,9 @@ mod tests
 					"obs_pwm={obs_pwm} T={lag}: observer convention unreached (aware {} == blind {})",
 					aware[1], blind[1]
 				);
-				assert_eq!(scorer[1], aware[1], "obs_pwm={obs_pwm} T={lag}: CPU scorer did not arm the observer lag");
+				// CTRL-173 (ABI 114): the scorer accumulates in f32 (the kernel's order), the oracle in f64 — equal to
+				// 1e-6, far below the aware/blind gap the test separates.
+				assert!((scorer[1] - aware[1]).abs() <= 1e-6 * aware[1].abs() && (aware[1] - blind[1]).abs() > 1e-4 * aware[1].abs(), "obs_pwm={obs_pwm} T={lag}: CPU scorer did not arm the observer lag: scorer {} aware {} blind {}", scorer[1], aware[1], blind[1]);
 				let mut separating = 0;
 				for i in 0..5
 				{
@@ -12704,7 +12873,7 @@ mod tests
 			8,
 			Some(&rows),
 			Some(&asym),
-			Some(&ab),
+			Some(&crate::residual_baseline::ResidualBaseline::Alloc(ab.clone())),
 			1.0,
 			0.4,
 			None,
@@ -12811,7 +12980,7 @@ mod tests
 			8,
 			Some(&rows),
 			Some(&asym),
-			Some(&ab),
+			Some(&crate::residual_baseline::ResidualBaseline::Alloc(ab.clone())),
 			0.5,
 			0.15,
 			None,
@@ -12829,6 +12998,9 @@ mod tests
 				&format!("alloc-residual {name}"),
 			);
 		}
+		// CTRL-173 (ABI 114): the whole row bit-identical (det euler in alloc_step / AllocBaseline::pwm).
+		let bits = |r: &[f64]| r.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+		assert_eq!(bits(&gpu[0]), bits(&cpu[..]), "alloc-residual rows: gpu {:?} cpu {:?}", gpu[0], cpu);
 		assert!(
 			cpu[3] > 1e-4,
 			"residual never moved the PWM (jerk={})",
@@ -12920,7 +13092,10 @@ mod tests
 	/// ABI-35 digests [CPU ×3, GPU ×3] of the cases in the test below (T = 0
 	/// obs_pwm with d̂ off/on; d̂-only at T = 0.20), captured on the pre-change build (ABI 35, commit 0c693ef0) by
 	/// running this test there. T = 0 never writes the twin ⇒ not a bit may move.
-	const ABI35_T0_OBS_PWM_DIGESTS: [u64; 6] = [0xdb19_219c_4c0b_0602, 0x4b46_5573_8f4e_2598, 0xcf7e_5176_8f8c_3cd6, 0xe8c6_12ec_82dd_e3ed, 0x69a5_5d2e_e49e_10d5, 0x5e1d_d89a_355a_61c3];
+	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
+	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xdb19_219c_4c0b_0602, 0x4b46_5573_8f4e_2598, 0xcf7e_5176_8f8c_3cd6, 0xe8c6_12ec_82dd_e3ed, 0x69a5_5d2e_e49e_10d5, 0x5e1d_d89a_355a_61c3
+	const ABI35_T0_OBS_PWM_DIGESTS: [u64; 6] = [0xca96_83cc_b2ab_f41a /* ABI 116: 0x8589_133c_3dd7_01cc */ /* main ABI 113: 0x4772_cc73_f736_ba60 */, 0xe5e3_bbf5_e3be_597b /* ABI 116: 0x2a25_b2aa_3a23_ae68 */ /* main ABI 113: 0x324d_88d1_5491_2586 */, 0xc0b7_75a7_9b01_c137 /* ABI 116: 0xad34_f410_cf79_9edb */ /* main ABI 113: 0xb3f7_a1e3_2517_120c */, 0xca96_83cc_b2ab_f41a /* ABI 116: 0x8589_133c_3dd7_01cc */, 0xe5e3_bbf5_e3be_597b /* ABI 116: 0x2a25_b2aa_3a23_ae68 */, 0xc0b7_75a7_9b01_c137 /* ABI 116: 0xad34_f410_cf79_9edb */];
 
 	#[test]
 	fn abi36_t0_obs_pwm_rows_bit_identical_to_abi35()
@@ -13048,7 +13223,9 @@ mod tests
 				let scorer = cpu_scorer_row(&mut c, &q0, &w0, num_eps, steps, lag);
 				let gpu = lag_obs_gpu_rows(&ev, &c, &q0, &w0, num_eps, steps, lag);
 				eprintln!("[abi36] dhat={dhat_on} T={lag}: err delivered {:.6} command {:.6} scorer {:.6} gpu {:.6}", aware[1], blind[1], scorer[1], gpu[1]);
-				assert_eq!(scorer[1], aware[1], "dhat={dhat_on} T={lag}: CPU scorer did not arm the actuator twin");
+				// CTRL-173 (ABI 114): the scorer accumulates in f32 (the kernel's order), the oracle in f64 — equal to
+				// 1e-6, far below the aware/blind gap the test separates.
+				assert!((scorer[1] - aware[1]).abs() <= 1e-6 * aware[1].abs() && (aware[1] - blind[1]).abs() > 1e-4 * aware[1].abs(), "dhat={dhat_on} T={lag}: CPU scorer did not arm the actuator twin: scorer {} aware {} blind {}", scorer[1], aware[1], blind[1]);
 				for (i, name) in ["reward", "err", "stable", "jerk", "mono"].iter().enumerate()
 				{
 					assert_rel_close(gpu[i], scorer[i], 2e-2, 1e-4, &format!("abi36 dhat={dhat_on} T={lag} {name}"));

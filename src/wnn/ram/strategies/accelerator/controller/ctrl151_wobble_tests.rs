@@ -75,6 +75,7 @@ fn cpu(c: &WnnController, s1: &Stage1Cfg, seed: u64, wob: bool, trace: bool) -> 
 		&mut cc, &q0, &w0, EPS, STEPS, DT, ARM, KT, KD, INERTIA, G, LAG, [0.0; 3],
 		true, [0.0; 3], 0.0, 0.1, ASYM, 0.0107, 0.0, 0.0, seed,
 		0.0, 0, 0, 0.2, levels, 4, None, None, None, 1.0, 0.4, None, Some(s1), None, None, None, tr.as_mut(), None, None, sink.as_mut(),
+		None,
 	);
 	(row.to_vec(), sink.map(|s| s.into_values()).unwrap_or_default(), tr.map(|t| t.into_rows()).unwrap_or_default())
 }
@@ -95,9 +96,10 @@ fn from_trace(rows: &[f64]) -> Vec<f64>
 			n += 1;
 			if r[2] as usize - 1 >= tail_start
 			{
-				let (rr, rp) = pl.tilt_ref(-r[4], r[7], -r[5], r[8]);
-				dr.push(r[28] - rr);
-				dp.push(r[29] - rp);
+				// CTRL-176: the exact map, on a target at rest at the origin
+				let t = pl.tilt_ref_track([-r[4], -r[5]], [-r[7], -r[8]], [0.0; 2], 0.0);
+				dr.push(r[28] - t.roll);
+				dp.push(r[29] - t.pitch);
 			}
 		}
 		out.push(if n < STEPS { f64::NAN } else { band_rms(&dr, &dp, DT as f64) });
@@ -124,7 +126,8 @@ fn ctrl151_cpu_wobble_measurement_only_and_exact()
 			if g.is_finite()
 			{
 				assert!(*g > 0.0, "seed {seed} ep {ep}: vacuous wobble");
-				assert!((g - w).abs() <= 1e-12 * w.abs().max(1e-9), "seed {seed} ep {ep}: {g} vs trace {w}");
+				// CTRL-173 (ABI 114): the scorer accumulates each episode in f32 (the kernel's order, episode_acc.rs); this f64 replica differs at the f32-sum level (f32 euler samples).
+				assert!((g - w).abs() <= 1e-5 * w.abs().max(1e-9), "seed {seed} ep {ep}: {g} vs trace {w}");
 				seen += 1;
 			}
 		}
@@ -188,6 +191,9 @@ fn ctrl151_metal_wobble_measurement_only_and_cpu_parity()
 			assert_eq!(a[2].to_bits(), b[2].to_bits());
 		}
 		let (_, wc, _) = cpu(&c, s1, seed, true, false);
+		// CTRL-173 (ABI 114): every episode's wobble bit-identical (det euler, f32 hold reference).
+		let canon = |v: f64| if v.is_nan() { f64::NAN.to_bits() } else { v.to_bits() };
+		assert_eq!(wc.iter().map(|v| canon(*v)).collect::<Vec<_>>(), g0.iter().map(|w| canon(w[2])).collect::<Vec<_>>(), "seed {seed}: per-episode wobble");
 		let (mc, mg) = (finite_mean(wc.iter().copied()), finite_mean(g0.iter().map(|w| w[2])));
 		let rel = (mc - mg).abs() / mc.abs().max(1e-9);
 		worst = worst.max(rel);

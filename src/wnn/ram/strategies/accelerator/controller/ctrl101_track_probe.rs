@@ -398,7 +398,7 @@ impl CellSummary
 		let ok: Vec<&EpisodeOut> = eps.iter().filter(|e| !e.crashed).collect();
 		let n = ok.len().max(1) as f64;
 		let mean = |f: &dyn Fn(&EpisodeOut) -> f64| ok.iter().map(|e| f(e)).sum::<f64>() / n;
-		let (sq, cnt) = ok.iter().fold((0.0, 0usize), |(s, c), e| (s + e.sum_exy_sq, c + e.n_w));
+		let (sq, cnt) = ok.iter().fold((0.0, 0usize), |(s, c), e| (s + e.sum_exy_sq as f64, c + e.n_w));
 		let nan_if_none = |v: f64| if ok.is_empty() { f64::NAN } else { v };
 		CellSummary {
 			episodes: eps.len(),
@@ -406,10 +406,10 @@ impl CellSummary
 			rmse_xy: nan_if_none(mean(&|e| e.rmse_xy())),
 			rmse3: nan_if_none(mean(&|e| e.rmse3())),
 			rmse_xy_pooled: nan_if_none((sq / cnt.max(1) as f64).sqrt()),
-			med_xy: nan_if_none(mean(&|e| e.sum_exy / (e.n_w.max(1) as f64))),
+			med_xy: nan_if_none(mean(&|e| e.sum_exy as f64 / (e.n_w.max(1) as f64))),
 			med3: nan_if_none(mean(&|e| e.med3())),
-			max_e3: nan_if_none(mean(&|e| e.max_e3)),
-			max_e3_worst: nan_if_none(ok.iter().map(|e| e.max_e3).fold(0.0, f64::max)),
+			max_e3: nan_if_none(mean(&|e| e.max_e3 as f64)),
+			max_e3_worst: nan_if_none(ok.iter().map(|e| e.max_e3 as f64).fold(0.0, f64::max)),
 		}
 	}
 

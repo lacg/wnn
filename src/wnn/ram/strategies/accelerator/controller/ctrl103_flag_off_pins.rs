@@ -145,13 +145,17 @@ pub(crate) const FLAG_OFF_COMBOS: [Combo; 6] = [
 
 /// Captured on ABI 79 (a24a5c91) with this file verbatim (`ctrl103_print_flag_off_digests`),
 /// in FLAG_OFF_COMBOS order: [trainer, calib, recorder, CPU scorer, Metal scorer].
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). the whole table is re-pinned;
+// the pre-ABI-111 one is `git show b470b385a:src/wnn/ram/strategies/accelerator/controller/ctrl103_flag_off_pins.rs`.
 pub(crate) const ABI79_PINS: [[u64; 5]; 6] = [
-	[0xc34578a2fdf6dd61, 0xebb9b47e4c33ef36, 0x079cdba61cb5cc81, 0x0cfbf3ebce255cdb, 0x7ac556c070ac73f3], // Combo { track: false, alt_integral: 0, sensor: None }
-	[0xbd949e6824d09bec, 0xc1e37361f36f808d, 0x0a5da4d891ae88d1, 0xb7392436fbb7aeaa, 0x3dfbc5bc5bec50eb], // Combo { track: false, alt_integral: 0, sensor: Some(&MOCAP) }
-	[0x9efc3a550447d5bb, 0x746aa14f2b86cf09, 0xa9363ed8c38f9b0d, 0x75447f44860887f1, 0x63e5ea1be2ce3981], // Combo { track: false, alt_integral: 2, sensor: None }
-	[0x0a499b959efa1451, 0xb163edec13938aef, 0x27f0c3dd2da951ea, 0x072e2492d5d703c7, 0xe7ef1e75f90e9914], // Combo { track: true, alt_integral: 0, sensor: None }
-	[0x715865296e8e9d4e, 0x4275f55ab3c0fe54, 0x28e9f648f1966a34, 0xcda90197a7d7a015, 0x1cc82c76e23c7d16], // Combo { track: true, alt_integral: 0, sensor: Some(&MOCAP) }
-	[0xb6f16e88bde607a3, 0x796feaf068e27515, 0xa12f56c4ccedbdba, 0x8d4e021997ac2a59, 0xed9140717f7c2b3e], // Combo { track: true, alt_integral: 2, sensor: None }
+	[0xa1c85ada0d747cf8 /* ABI 116: 0x6ca641457bf7bfec */ /* main ABI 113: 0xe53c9c522522a114 */, 0xacde56a5f0e31946, 0x079cdba61cb5cc81, 0x2abe6494243411b3 /* ABI 116: 0x3d887cd872de830a */ /* main ABI 113: 0xafab9ca8a2a44d92 */, 0x2abe6494243411b3 /* ABI 116: 0x3d887cd872de830a */ /* main ABI 113: 0x678da3fc3978c68b */], // Combo { track: false, alt_integral: 0, sensor: None }
+	[0x97d8132a3156a70b /* ABI 116: 0x02dbff29a74e0874 */ /* main ABI 113: 0x17b100056e56ead2 */, 0x6920419bb9efb63b, 0x0a5da4d891ae88d1, 0x0d2529a55fefc7a4 /* ABI 116: 0xc756462bb785341a */ /* main ABI 113: 0xcfa0a9c34bd70e1b */, 0x0d2529a55fefc7a4 /* ABI 116: 0xc756462bb785341a */ /* main ABI 113: 0x68e87eee73fac46c */], // Combo { track: false, alt_integral: 0, sensor: Some(&MOCAP) }
+	[0xf0ca12d8b6f7ef7c /* ABI 116: 0x12ff3cfda6adde73 */ /* main ABI 113: 0xd2b5a9151f0b1dee */, 0x4f8c2d418bf4e7bc, 0xa9363ed8c38f9b0d, 0xc4103506f6a91105 /* ABI 116: 0x1b3a618e27f177ec */ /* main ABI 113: 0x353a07780d7a8477 */, 0xc4103506f6a91105 /* ABI 116: 0x1b3a618e27f177ec */ /* main ABI 113: 0x4a1eab4a5d5b88da */], // Combo { track: false, alt_integral: 2, sensor: None }
+	[0x6a4879eee5368f8f /* ABI 116: 0xeea386247760bb8a */, 0xd75fa1c2c4a9d6b3, 0x27f0c3dd2da951ea, 0x6c63d63aca40a468 /* ABI 116: 0x40424fd925352fcb */ /* main ABI 113: 0xc00acce09d247a52 */, 0x6c63d63aca40a468 /* ABI 116: 0x40424fd925352fcb */], // Combo { track: true, alt_integral: 0, sensor: None }
+	[0xcf2fa4571fe21fbc /* ABI 116: 0x314f2fd68239cf5a */, 0xf0ba7b7f978041cb, 0x28e9f648f1966a34, 0xe31c71e58cba8d11 /* ABI 116: 0xd7eec9e4210ef9bf */ /* main ABI 113: 0xf5741ccf0b5cdfdf */, 0xe31c71e58cba8d11 /* ABI 116: 0xd7eec9e4210ef9bf */], // Combo { track: true, alt_integral: 0, sensor: Some(&MOCAP) }
+	[0xacd702cc050fa768 /* ABI 116: 0x5d892d71af3dfaa7 */, 0x4ea3fb52d9a8bda2, 0xa12f56c4ccedbdba, 0x17b4e26de97eb199 /* ABI 116: 0x83dad20748fa4947 */ /* main ABI 113: 0x89628390cae05b34 */, 0x17b4e26de97eb199 /* ABI 116: 0x83dad20748fa4947 */], // Combo { track: true, alt_integral: 2, sensor: None }
 ];
 
 /// Prints FLAG_OFF_COMBOS' digests in the ABI79_PINS layout (the capture used on ABI 79).

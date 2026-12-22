@@ -112,5 +112,11 @@ fn wnn15_pin_rb_memory_bit_identical()
 	check(BINARY, PIN_RB);
 }
 
-const PIN_RQ: u64 = 0x6865_f819_df0d_f217;
-const PIN_RB: u64 = 0x34b7_5e86_ef5b_a0ad;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x6865_f819_df0d_f217
+const PIN_RQ: u64 = 0xd9b3_b444_ea09_9205 /* main ABI 113: 0xb513_31a0_a706_72a3 */;
+// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
+// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
+// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x34b7_5e86_ef5b_a0ad
+const PIN_RB: u64 = 0x3d6d_0397_734a_8087 /* main ABI 113: 0xfb4d_b43b_6bda_ec27 */;

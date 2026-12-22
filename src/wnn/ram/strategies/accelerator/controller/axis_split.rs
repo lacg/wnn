@@ -3,7 +3,7 @@
 //! v = Log(q_ref⁻¹ ⊗ q_true): the rotation vector of the true attitude relative to the
 //! scorer's own reference (G5 tilt reference, yaw 0; identity under LEVEL), components in
 //! the BODY frame (x roll, y pitch, z yaw). |v| is the scorer's geodesic angle
-//! (2·acos|q·q_ref|) up to f32-vs-f64 rounding, so the per-axis means DECOMPOSE the printed
+//! (`angle_rel`) up to f32-vs-f64 rounding, so the per-axis means DECOMPOSE the printed
 //! err / steady — they are not a different metric.
 //!
 //! MEASUREMENT ONLY: reads the sim after it stepped; never feeds back. The two scorers
@@ -60,43 +60,112 @@ pub(crate) enum HoldPolicy
 	FallbackWhole,
 }
 
-/// Rotation vector (rad, body frame) of q relative to q_ref: Log(q_ref⁻¹ ⊗ q), shortest
-/// rotation (w ≥ 0). f64 throughout; measurement only.
-pub(crate) fn rotvec_rel(q_ref: [f32; 4], q: [f32; 4]) -> [f64; 3]
+/// q_ref⁻¹ ⊗ q as (w, x, y, z), the shortest rotation (w ≥ 0). Twin: the kernel's `ain_rel_quat`.
+fn rel_quat(q_ref: [f32; 4], q: [f32; 4]) -> [f32; 4]
 {
-	let r = q_ref.map(|v| v as f64);
-	let b = q.map(|v| v as f64);
-	let (w1, x1, y1, z1) = (r[0], -r[1], -r[2], -r[3]);
-	let (w2, x2, y2, z2) = (b[0], b[1], b[2], b[3]);
-	let mut d = [
+	let (w1, x1, y1, z1) = (q_ref[0], -q_ref[1], -q_ref[2], -q_ref[3]);
+	let (w2, x2, y2, z2) = (q[0], q[1], q[2], q[3]);
+	let d = [
 		w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
 		w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
 		w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
 		w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
 	];
-	if d[0] < 0.0
+	if d[0] < 0.0 { d.map(|v| -v) } else { d }
+}
+
+/// Length of a relative quaternion's vector part = sin(angle / 2).
+fn vec_len(d: [f32; 4]) -> f32
+{
+	(d[1] * d[1] + d[2] * d[2] + d[3] * d[3]).sqrt()
+}
+
+/// Geodesic angle (rad, 0..=π) of q relative to q_ref: 2·atan2(|vec|, w).
+///
+/// CTRL-176 (ABI 117): 2·acos(dot) read low near zero. cos is flat there, so the f32 dot could not
+/// express an angle below 0.0396° and rounded small ones down; sin(angle / 2) keeps its precision.
+/// A non-finite attitude (the step that ends a diverged episode) reads 0, as it did under acos(min(dot, 1)): one NaN
+/// step would void the episode's mean. Twin: the kernel's `ain_angle`.
+pub(crate) fn angle_rel(q_ref: [f32; 4], q: [f32; 4]) -> f32
+{
+	let d = rel_quat(q_ref, q);
+	let n = vec_len(d);
+	if !(n + d[0]).is_finite()
 	{
-		d = d.map(|v| -v);
+		return 0.0;
 	}
-	let n = (d[1] * d[1] + d[2] * d[2] + d[3] * d[3]).sqrt();
+	2.0 * ram_core::det_math::atan2_det(n, d[0])
+}
+
+/// Rotation vector (rad, body frame) of q relative to q_ref: Log(q_ref⁻¹ ⊗ q), shortest
+/// rotation (w ≥ 0). Measurement only.
+///
+/// CTRL-173 (ABI 114): STRICT f32 through atan2_det — the kernel's `ain_rotvec` twin, op for op
+/// (it was f64 + libm atan2 on the CPU only, so the Metal scorer could not produce axis_out).
+pub(crate) fn rotvec_rel(q_ref: [f32; 4], q: [f32; 4]) -> [f32; 3]
+{
+	let d = rel_quat(q_ref, q);
+	let n = vec_len(d);
 	if n < 1e-12
 	{
 		return [0.0; 3];
 	}
-	let a = 2.0 * n.atan2(d[0]) / n;
+	let a = 2.0 * ram_core::det_math::atan2_det(n, d[0]) / n;
 	[a * d[1], a * d[2], a * d[3]]
 }
 
 const ID: [f32; 4] = [1.0, 0.0, 0.0, 0.0];
 
-/// The accumulator. Per-episode slots: [|v| x3, |v|, signed x3, |fed yaw|] for the whole
-/// episode (0..8) and the hold window (8..16).
+/// Floats per (genome, episode) of the kernel's axis record (`AxisEp::from_kernel`).
+pub(crate) const AXIS_EP_FLOATS: usize = 18;
+
+/// ONE episode's axis sums, f32 in the kernel's order: [|v| x3, |v|, signed x3, |fed yaw|] over the
+/// whole episode (0..8) and the hold window (8..16), and the two step counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct AxisEp
+{
+	pub(crate) sums: [f32; 16],
+	pub(crate) cnt: [u32; 2],
+}
+
+impl AxisEp
+{
+	/// One step's sample (the kernel's per-step block).
+	pub(crate) fn record(&mut self, in_hold: bool, q_ref: Option<[f32; 4]>, q: [f32; 4], fed_yaw: f32)
+	{
+		let v = rotvec_rel(q_ref.unwrap_or(ID), q);
+		let norm = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+		let vals = [v[0].abs(), v[1].abs(), v[2].abs(), norm, v[0], v[1], v[2], fed_yaw.abs()];
+		for (i, x) in vals.iter().enumerate()
+		{
+			self.sums[i] += x;
+		}
+		self.cnt[0] += 1;
+		if in_hold
+		{
+			for (i, x) in vals.iter().enumerate()
+			{
+				self.sums[8 + i] += x;
+			}
+			self.cnt[1] += 1;
+		}
+	}
+
+	/// The kernel's per-episode record: the 16 sums then the 2 counts (exact in f32: steps < 2^24).
+	pub(crate) fn from_kernel(v: &[f32]) -> Self
+	{
+		let mut sums = [0.0f32; 16];
+		sums.copy_from_slice(&v[..16]);
+		AxisEp { sums, cnt: [v[16] as u32, v[17] as u32] }
+	}
+}
+
+/// The run accumulator: the episodes' AxisEp folded in f64 (the ONE host aggregation both scorers use).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct AxisAcc
 {
-	fed_yaw: f64,
-	ep: [f64; 16],
-	cnt: [usize; 2],
+	fed_yaw: f32,
+	ep: AxisEp,
 	sum_all: [f64; 4],
 	sum_hold: [f64; 8],
 	eps_hold: usize,
@@ -108,61 +177,50 @@ impl AxisAcc
 	pub(crate) fn begin_episode(&mut self)
 	{
 		self.fed_yaw = 0.0;
-		self.ep = [0.0; 16];
-		self.cnt = [0; 2];
-		self.begun += 1;
+		self.ep = AxisEp::default();
 	}
 
-	/// The heading drift (rad, wrapped) of what the controller steers on, this step.
-	pub(crate) fn set_fed_yaw(&mut self, drift: f64)
+	/// The student's anchored heading drift this step (NaN without an anchored yaw input).
+	pub(crate) fn set_fed_yaw(&mut self, drift: f32)
 	{
 		self.fed_yaw = drift;
 	}
 
-	/// One step, after the plant stepped. `q_ref` None ⇒ LEVEL (identity).
 	pub(crate) fn record(&mut self, in_hold: bool, q_ref: Option<[f32; 4]>, q: [f32; 4])
 	{
-		let v = rotvec_rel(q_ref.unwrap_or(ID), q);
-		let norm = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-		let vals = [v[0].abs(), v[1].abs(), v[2].abs(), norm, v[0], v[1], v[2], self.fed_yaw.abs()];
-		for (i, x) in vals.iter().enumerate()
-		{
-			self.ep[i] += x;
-		}
-		self.cnt[0] += 1;
-		if in_hold
-		{
-			for (i, x) in vals.iter().enumerate()
-			{
-				self.ep[8 + i] += x;
-			}
-			self.cnt[1] += 1;
-		}
+		let fy = self.fed_yaw;
+		self.ep.record(in_hold, q_ref, q, fy);
 	}
 
-	/// Close the episode under `policy` (module doc).
 	pub(crate) fn end_episode(&mut self, policy: HoldPolicy)
 	{
-		let c0 = self.cnt[0].max(1) as f64;
+		let ep = self.ep;
+		self.push_episode(&ep, policy);
+	}
+
+	/// Fold one episode (CPU: its own AxisEp; Metal: the kernel's record).
+	pub(crate) fn push_episode(&mut self, ep: &AxisEp, policy: HoldPolicy)
+	{
+		self.begun += 1;
+		let c0 = ep.cnt[0].max(1) as f64;
 		for i in 0..4
 		{
-			self.sum_all[i] += self.ep[i] / c0;
+			self.sum_all[i] += ep.sums[i] as f64 / c0;
 		}
-		// hold slots in the ABI-53 order: [|v| x3, |v|, signed x3, |fed yaw|]
-		if self.cnt[1] > 0
+		if ep.cnt[1] > 0
 		{
-			let c1 = self.cnt[1] as f64;
+			let c1 = ep.cnt[1] as f64;
 			for i in 0..8
 			{
-				self.sum_hold[i] += self.ep[8 + i] / c1;
+				self.sum_hold[i] += ep.sums[8 + i] as f64 / c1;
 			}
 			self.eps_hold += 1;
 		}
-		else if policy == HoldPolicy::FallbackWhole && self.cnt[0] > 0
+		else if policy == HoldPolicy::FallbackWhole && ep.cnt[0] > 0
 		{
 			for i in 0..8
 			{
-				self.sum_hold[i] += self.ep[i] / c0;
+				self.sum_hold[i] += ep.sums[i] as f64 / c0;
 			}
 		}
 	}
@@ -189,3 +247,4 @@ impl AxisAcc
 		}
 	}
 }
+

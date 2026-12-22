@@ -6,6 +6,7 @@ measurement-only sinks the flown call carries. One file on purpose: the classes 
 mechanism (CLAUDE.md's one-class-per-file exception).
 
   Capture      record the call; on a floored cell, first reduce it to the cell's accepted episodes
+  RecordCall   record the call, fly nothing (the caller discards the row)
   LitCapture   + the CTRL-114 literature sinks (fail_out, lit_out) on the flown call
   FailCall     LitCapture under the name the long scorer's rival path used (CTRL-110 track-fail + CTRL-114)
   OneCall      the WNN long-scorer call: + the per-episode sink, the axis split and both literature sinks
@@ -18,6 +19,7 @@ from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring.gates import bound
 
 N_MET = 20          # the scorer row's metric count (the per-episode sink follows it)
+RIVAL_ROW = 10      # score_classical_baseline's value count
 SENT = 1.0e6        # diverged-episode sentinel (deg) in the WNN episode-tail sink
 
 
@@ -53,6 +55,19 @@ class Capture:
 		return tuple(out[names[i]] for i in range(len(aa))), {k: out[k] for k in kk}
 
 
+class RecordCall(Capture):
+	"""Capture that flies NOTHING (CTRL-175): it records the (floored) call and hands the evaluator zero rows of the scorer's
+	shape, which the caller must discard. For callers that only want the call to re-issue it (crossflow/stack_call.py):
+	flying it there cost one full single-thread scoring per TEST unit."""
+	def __call__(self, *aa, **kk):
+		if self.floor is not None:
+			aa, kk = self._select(aa, kk)
+		self.calls.append((aa, kk))
+		if self.role == "rival":
+			return (0.0,) * RIVAL_ROW
+		return [[0.0] * N_MET for _ in bound(self.real, aa, kk)["controllers"]]
+
+
 class LitCapture(Capture):
 	"""Capture whose flown call carries the CTRL-114 literature sinks (the recorded call stays the plain one)."""
 	def __call__(self, *aa, **kk):
@@ -81,7 +96,8 @@ class OneCall(Capture):
 		return [list(r[:N_MET]) for r in self.rows]
 
 
-WNN_SCORER = "score_controllers_cpu"
+# The WNN scorers (CTRL-173: either device; the same sinks, the same bytes since controller ABI 115).
+WNN_SCORERS = ("score_controllers_cpu", "score_controllers_metal")
 
 
 class SinkCall:
@@ -105,7 +121,7 @@ class SinkCall:
 		return self._rows(self.cap.real(*aa, **{**kk, **self.sinks()}))
 
 	def _wnn(self) -> bool:
-		return self.cap.name == WNN_SCORER
+		return self.cap.name in WNN_SCORERS
 
 	def sinks(self) -> dict:
 		"""The measurement-only kwargs the flown call carries on top of the recorded one."""

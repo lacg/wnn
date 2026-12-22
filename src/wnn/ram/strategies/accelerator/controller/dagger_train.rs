@@ -4463,6 +4463,8 @@ pub fn eval_ensemble_closed_loop(
 	// appended — this call's parsed configuration for an external simulator (flight_stack_batch.rs).
 	// The row comes back NaN.
 	flight_stack_out = None,
+	// CTRL-175 (ABI 116): fly ONLY the traced episodes, in parallel (score_controllers_cpu's twin); the row is NaN.
+	track_trace_only = false,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4544,6 +4546,7 @@ pub fn score_classical_baseline(
 	probe_mpc_weights: Option<(f64, f64, f64)>,
 	probe_observer_gain: Option<f64>,
 	flight_stack_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	track_trace_only: bool,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -4573,10 +4576,12 @@ pub fn score_classical_baseline(
 	let mut eps: Option<Vec<[f64; 2]>> = episode_out.map(|_| Vec::new());
 	let mut tsink: Option<Vec<f64>> = track_out.map(|_| Vec::new());
 	let stress_kw = crate::stress_opts::StressKwargs { model_motor_lag_s, payload_step_s, payload_mass_scale };
-	let row = score_classical_baseline_core(
+	let track_att_ref = crate::stage1::parse_track_att_ref(track_att_ref, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?;
+	// One spelling of the core call: the whole call, or (CTRL-175) one traced episode of it per rayon task.
+	let fly = |probe: Option<&mut crate::rival_probe::RivalProbe>, eps: Option<&mut Vec<[f64; 2]>>, tsink: Option<&mut Vec<f64>>, tfail: Option<&mut crate::track_fail::TrackFailAcc>, ttrace: Option<&mut crate::track_trace::TrackTrace>, slot: Option<&mut Option<crate::flight_stack_shared::RivalStackParts>>| score_classical_baseline_core(
 		teacher_id,
-		init_qs,
-		init_omegas,
+		init_qs.clone(),
+		init_omegas.clone(),
 		steps,
 		stable_deg,
 		dist_enabled,
@@ -4609,15 +4614,15 @@ pub fn score_classical_baseline(
 		est_ki,
 		translation,
 		s1_target_altitude,
-		s1_init_z,
-		s1_init_vz,
-		s1_mass,
-		s1_collective_frac,
+		s1_init_z.clone(),
+		s1_init_vz.clone(),
+		s1_mass.clone(),
+		s1_collective_frac.clone(),
 		alt_pd_omega,
 		alt_pd_zeta,
 		alt_pd_max_delta,
-		s2_init_x,
-		s2_init_y,
+		s2_init_x.clone(),
+		s2_init_y.clone(),
 		pos_omega_n,
 		pos_zeta,
 		pos_max_tilt_rad,
@@ -4633,16 +4638,33 @@ pub fn score_classical_baseline(
 		train_motor_lag_range,
 		(inertia_jitter, control_latency_ms),
 		pos_sensor.as_deref(),
-		probe.as_mut(),
+		probe,
 		teacher_privileged,
-		eps.as_mut(),
+		eps,
 		&track,
-		crate::stage1::parse_track_att_ref(track_att_ref, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?,
-		tsink.as_mut(),
-		tfail.as_mut(),
-		ttrace.as_mut(),
-		flight_stack_out.is_some().then_some(&mut stack_slot),
-	)?;
+		track_att_ref,
+		tsink,
+		tfail,
+		ttrace,
+		slot,
+	);
+	if track_trace_only
+	{
+		let (Some(list), Some(eps)) = (track_trace_out, track_trace_eps.as_deref())
+		else
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err("score_classical_baseline: track_trace_only needs track_trace_out and track_trace_eps"));
+		};
+		crate::track_trace::TrackTrace::validate_eps(eps, init_qs.len() / 4, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?;
+		let rows = list
+			.py()
+			.allow_threads(|| crate::track_trace::TrackTrace::fly_only(0, eps, |tr| fly(probe.clone().as_mut(), None, None, None, Some(tr), None).map(|_| ()).map_err(|e| e.to_string())))
+			.map_err(pyo3::exceptions::PyValueError::new_err)?;
+		list.call_method1("extend", (numpy::PyArray1::from_vec(list.py(), rows).call_method0("tolist")?,))?;
+		let nan = f64::NAN;
+		return Ok((nan, nan, nan, nan, nan, nan, nan, nan, nan, nan));
+	}
+	let row = fly(probe.as_mut(), eps.as_mut(), tsink.as_mut(), tfail.as_mut(), ttrace.as_mut(), flight_stack_out.is_some().then_some(&mut stack_slot))?;
 	if let Some(list) = flight_stack_out
 	{
 		let parts = stack_slot.expect("stack_out set ⇒ the core filled it");
@@ -5288,6 +5310,10 @@ pub(crate) fn score_classical_baseline_core(
 	{
 		// CTRL-172: the episode start — the rival (rival_pilot) and the plant (episode_arm), one
 		// code path with the flight stack.
+		if track_trace.as_ref().is_some_and(|tr| tr.skips(ep))
+		{
+			continue;
+		}
 		let (init_q, init_omega) = crate::episode_arm::episode_ic(&init_qs, &init_omegas, ep);
 		pilot.begin_episode(init_q);
 		crate::episode_arm::arm_sim_episode(&mut sim, s1.as_ref(), ep, init_q, init_omega, dist.as_ref(), dist_seed);
@@ -5399,7 +5425,7 @@ pub(crate) fn score_classical_baseline_core(
 				// CTRL-110: the track-fail sample — the same d as the tracking record.
 				if let Some(f) = track_fail.as_deref_mut()
 				{
-					f.sample([-(x as f64), -(y as f64), dz]);
+					f.sample([-x, -y, dz as f32]);
 				}
 				// CTRL-119: the trace row (the WNN scorer's post-step instant and operands).
 				if trace_ep
@@ -5420,7 +5446,7 @@ pub(crate) fn score_classical_baseline_core(
 				// CTRL-114: pos (succ) reads the SAME per-step value.
 				if let Some(f) = track_fail.as_deref_mut()
 				{
-					f.pos(pos3d);
+					f.pos(pos3d as f32);
 				}
 				ep_sum_dx += (x as f64).abs();
 				ep_sum_dy += (y as f64).abs();
@@ -5854,7 +5880,7 @@ mod rival_plant_tests
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
-			false, None, None, None, // CTRL-172 (ABI 110): no probe options, no flight stack
+			false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6172,7 +6198,8 @@ mod d0_hover_anchor_tests
 		let t = bank.get_mut(0);
 		assert_eq!(kind(t), "pidfw", "cascade gains supplied ⇒ id 0 is PidFw");
 		let h = t.hover();
-		assert!((h - (CF21_HOVER_N / CF21_K_THRUST as f64).sqrt()).abs() < 1e-12);
+		// CTRL-173 (ABI 114): the firmware cascade's hover is f32 (its mixer's own clamp-and-sqrt).
+		assert!((h - (CF21_HOVER_N / CF21_K_THRUST as f64).sqrt()).abs() < 1e-7);
 		let p = level_command(t, &cfg);
 		let raw = teacher_label_f32(p, None);
 		let label = teacher_label_f32(p, Some(LabelRebase { hover_teacher: h, neutral: 0.5 }));
@@ -6704,7 +6731,7 @@ mod motor_lag_axis_f_tests
 			0.0, None, // CTRL-89: jitter off
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
-			false, None, None, None, // CTRL-172 (ABI 110): no probe options, no flight stack
+			false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

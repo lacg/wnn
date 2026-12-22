@@ -121,13 +121,42 @@ pub(crate) struct TrackTrace
 	ctrl: usize,
 	eps: Vec<usize>,
 	rows: Vec<f64>,
+	/// CTRL-175: the call flies ONLY the traced episodes (its other outputs are discarded).
+	only: bool,
 }
 
 impl TrackTrace
 {
 	pub(crate) fn new(ctrl: usize, eps: &[usize]) -> Self
 	{
-		Self { ctrl, eps: eps.to_vec(), rows: Vec::new() }
+		Self { ctrl, eps: eps.to_vec(), rows: Vec::new(), only: false }
+	}
+
+	/// CTRL-175: the trace of `eps`, episodes flown independently (rayon) and ONLY those: `fly` runs the scorer's
+	/// own rollout with the trace it is handed. Rows in ascending episode order, the bytes of the call that flies
+	/// every episode (an episode reads nothing of the one before it; pinned by ctrl175_trace_tests).
+	pub(crate) fn fly_only<F>(ctrl: usize, eps: &[usize], fly: F) -> Result<Vec<f64>, String>
+	where
+		F: Fn(&mut TrackTrace) -> Result<(), String> + Sync,
+	{
+		use rayon::prelude::*;
+		let mut sorted = eps.to_vec();
+		sorted.sort_unstable();
+		let rows: Vec<Vec<f64>> = sorted
+			.par_iter()
+			.map(|&ep| {
+				let mut tr = TrackTrace { only: true, ..TrackTrace::new(ctrl, &[ep]) };
+				fly(&mut tr)?;
+				Ok(tr.into_rows())
+			})
+			.collect::<Result<_, String>>()?;
+		Ok(rows.concat())
+	}
+
+	/// A trace-only call skips every episode it does not trace.
+	pub(crate) fn skips(&self, ep: usize) -> bool
+	{
+		self.only && !self.wants(ep)
 	}
 
 	/// Validate the episode selection against the call (non-empty, in range, unique, bounded).

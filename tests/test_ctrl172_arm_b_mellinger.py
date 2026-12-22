@@ -36,8 +36,8 @@ TASKS = {"hold2": Task("hold", seconds=2.0), "fig8_T5.5_half": Task("fig8", T=5.
 S_POS, S_ROWS = 3, 7
 
 
-def flown(cls, controller, cell, task, eps, sensing="ours"):
-	call = unit_call(controller, cell, task, UNITS[0], "off", sensing)
+def flown(cls, controller, cell, task, eps, sensing="ours", unit=UNITS[0]):
+	call = unit_call(controller, cell, task, unit, "off", sensing)
 	(st,) = call.stacks()
 	st.reset(list(eps))
 	p = cls(st, *plant_constants(call))
@@ -56,7 +56,7 @@ def _mocap():
 
 def test_arm_a_identity_with_the_pre_refactor_golden():
 	for g in ry.load(str(GOLDEN))["runs"]:
-		_, _, f = flown(CrazyflowPlant, g["controller"], "all", TASKS[g["task"]], g["episodes"])
+		_, _, f = flown(CrazyflowPlant, g["controller"], "all", TASKS[g["task"]], g["episodes"], unit=g["unit"])
 		assert hexes(f.scores) == g["scores_hex"], (g["controller"], g["task"], "scores")
 		assert hexes(f.terminal) == g["terminal_hex"], (g["controller"], g["task"], "terminal")
 		assert hexes(f.alt_steady) == g["alt_hex"], (g["controller"], g["task"], "alt_steady")

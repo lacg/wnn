@@ -13,9 +13,15 @@ through the stack (score.py, gated per unit by G-H1b = stack == scorer). Togethe
            B88 trace == the probe's B88 trace, bit for bit. Run with WNN_CTRL_PYTHON = this (Crazyflow) venv.
 
 A pass writes <out>/gates/GH1a__<k>__<task>.yaml {ok: true}; a failure writes {ok: false, why} and exits 2.
+
+--jobs N (default 1 = one cell after the other, in spec order) runs the (controller, task) cells in a pool of N
+processes, one fresh process per cell, the costliest controllers first (the MLP rows dominate). Each cell writes its own
+marker; the printed lines may interleave. The gate itself is unchanged: a cell's verdict does not depend on N.
 """
 import argparse
+import multiprocessing as mp
 import os
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
 import numpy as np  # noqa: E402
@@ -78,27 +84,70 @@ def gate(spec, k: str, tn: str) -> str:
 	return track_gate(k, float(t["T"]), float(t["laps"]), ai)
 
 
-def main():
+# Relative cell cost by controller prefix (measured 21/12 on one core: mlptrc5 ~2 h per controller, mlptrsfr ~1 h, the
+# WNN rows ~7 min, the classical rows ~1 min). Only orders the pool's queue, longest first.
+COST_RANK = (("mlptrc5", 3), ("mlptrsfr", 2))
+
+
+def cost_rank(k: str) -> int:
+	return next((r for prefix, r in COST_RANK if k.startswith(prefix)), 1)
+
+
+def cells(controllers: list, tasks: list, jobs: int) -> list:
+	"""The (controller, task) cells; MELLINGER flies through the pid passenger stack, so pid's G-H1a covers it
+	(score.fly_cell). jobs == 1 keeps the spec order; a pool takes the costliest first."""
+	pairs = [(k, tn) for k in controllers if k != MELLINGER for tn in tasks]
+	return pairs if jobs == 1 else sorted(pairs, key=lambda p: -cost_rank(p[0]))
+
+
+def run_cell(spec, k: str, tn: str) -> int:
+	"""One cell: the gate, its marker, its line. 0 = PASS, 2 = FAIL."""
+	why = gate(spec, k, tn)
+	ry.dump({"ok": not why, "controller": k, "task": tn, "why": why or None, "commit": commit()},
+	        os.path.join(spec["out"], "gates", f"GH1a__{k}__{tn}.yaml"))
+	print(f"[ctrl172 G-H1a] {k} {tn}: {'PASS' if not why else 'FAIL ' + why}", flush=True)
+	return 0 if not why else 2
+
+
+def run_serial(spec, todo: list) -> int:
+	rc = 0
+	for k, tn in todo:
+		rc = run_cell(spec, k, tn) or rc
+	return rc
+
+
+def run_pool(spec, todo: list, jobs: int) -> int:
+	"""A spawn pool, one fresh process per cell (max_tasks_per_child=1): no state carries from one cell to the next.
+	The children inherit this process's environment (WNN_CONTROLLER_GPU_EVAL, ALLIN_POS_SENSOR, WNN_CTRL_PYTHON)."""
+	rc = 0
+	ctx = mp.get_context("spawn")
+	with ProcessPoolExecutor(max_workers=jobs, mp_context=ctx, max_tasks_per_child=1) as pool:
+		futures = [pool.submit(run_cell, spec, k, tn) for k, tn in todo]
+		for f in as_completed(futures):
+			rc = f.result() or rc
+	return rc
+
+
+def parse_args():
 	ap = argparse.ArgumentParser(prog="crossflow.gh1")
 	ap.add_argument("spec")
 	ap.add_argument("--controllers", default=None)
 	ap.add_argument("--tasks", default=None)
+	ap.add_argument("--jobs", type=int, default=1, help="cells in parallel (1 = serial, the spec order)")
 	o = ap.parse_args()
+	if o.jobs < 1:
+		ap.error("--jobs must be >= 1")
+	return o
+
+
+def main():
+	o = parse_args()
 	spec = ry.load(o.spec)
 	set_pos_sensor(str(spec.get("pos_sensor", "")))
-	gates = os.path.join(spec["out"], "gates")
-	os.makedirs(gates, exist_ok=True)
+	os.makedirs(os.path.join(spec["out"], "gates"), exist_ok=True)
 	pick = lambda arg, all_: list(all_) if arg is None else arg.split(",")
-	rc = 0
-	for k in pick(o.controllers, spec["controllers"]):
-		if k == MELLINGER:   # flies through the pid passenger stack: pid's G-H1a covers it (score.fly_cell)
-			continue
-		for tn in pick(o.tasks, spec["tasks"]):
-			why = gate(spec, k, tn)
-			ry.dump({"ok": not why, "controller": k, "task": tn, "why": why or None, "commit": commit()},
-			        os.path.join(gates, f"GH1a__{k}__{tn}.yaml"))
-			print(f"[ctrl172 G-H1a] {k} {tn}: {'PASS' if not why else 'FAIL ' + why}", flush=True)
-			rc = rc or (0 if not why else 2)
+	todo = cells(pick(o.controllers, spec["controllers"]), pick(o.tasks, spec["tasks"]), o.jobs)
+	rc = run_serial(spec, todo) if o.jobs == 1 else run_pool(spec, todo, o.jobs)
 	raise SystemExit(rc)
 
 

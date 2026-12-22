@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte'
 	import type { Flow } from '$lib/types'
+	import { displayStatus } from '$lib/controller'
 
 	export let flow: Flow
 	export let editMode: boolean = false
@@ -76,8 +77,8 @@
 				<h1>{flow.name}</h1>
 			</button>
 		{/if}
-		<span class="status-badge" style="background: {getStatusColor(flow.status)}">
-			{flow.status}
+		<span class="status-badge" style="background: {getStatusColor(displayStatus(flow))}">
+			{displayStatus(flow)}
 		</span>
 		{#if flow.status_message && (flow.status === 'running' || flow.status === 'queued')}
 			<span class="flow-status-message">{flow.status_message}</span>

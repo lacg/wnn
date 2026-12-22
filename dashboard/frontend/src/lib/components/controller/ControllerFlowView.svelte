@@ -1,12 +1,19 @@
 <script lang="ts">
-	// Controller flow page body (CTRL-124 P1, read-only mirror): header, queue
-	// grid, runs table, the selected run's gens + stage table, the standard
-	// tables and the runs.log feed. Nothing here can start or change a run.
+	// Controller flow page body (CTRL-124 P1, read-only mirror). The whole flow: how far it is, the results over all seeds,
+	// then the details per seed (queue grid, runs table, facts, log). A picked run: only that run's results, gens, stage table, scoring and log lines.
+	// Nothing here can start or change a run.
+	import { goto } from '$app/navigation'
+	import { page } from '$app/stores'
 	import type { Experiment, Flow, FlowReport } from '$lib/types'
 	import { apiGet, makeLatestGuard } from '$lib/api'
-	import { endNote, flowArms, flowSeeds, runParams, sortedRuns } from '$lib/controller'
+	import { controllerParams, endNote, flowArms, flowSeeds, runParams, sortedRuns } from '$lib/controller'
+	import { doneSummary, pilotControllerRows, pilotSeedRows } from '$lib/progress'
+	import ProgressMatrix from '$lib/components/progress/ProgressMatrix.svelte'
+	import ProgressParts from '$lib/components/progress/ProgressParts.svelte'
+	import CollapsibleCard from './CollapsibleCard.svelte'
 	import ControllerHeaderCard from './ControllerHeaderCard.svelte'
 	import ControllerQueueGrid from './ControllerQueueGrid.svelte'
+	import ControllerRunDetail from './ControllerRunDetail.svelte'
 	import ControllerRunsTable from './ControllerRunsTable.svelte'
 	import ControllerGenChart from './ControllerGenChart.svelte'
 	import ControllerStageTable from './ControllerStageTable.svelte'
@@ -19,26 +26,23 @@
 
 	let reports: FlowReport[] = []
 	let reportsError: string | null = null
-	let pickedId: number | null = null
+	// Kept here so that coming back from a run finds the lists as they were left.
+	let queueToggled: boolean | null = null
+	let runsToggled: boolean | null = null
+	let seedsToggled: boolean | null = null
+	let controllersToggled: boolean | null = null
 	const reportsGuard = makeLatestGuard()
 
 	$: runs = sortedRuns(experiments)
 	$: arms = flowArms(flow, runs)
 	$: seeds = flowSeeds(flow, runs)
 	$: note = endNote(flow, runs)
-	// The user's pick wins while it exists; otherwise the default run.
-	$: selected = runs.find((r) => r.id === pickedId) ?? defaultRun(runs)
-	$: selectedId = selected?.id ?? null
-	$: selectedTag = selected ? (runParams(selected).tag ?? null) : null
-
-	// Default selection: the flying run, else the last finished one, else the first.
-	function defaultRun(rs: Experiment[]): Experiment | null
-	{
-		const flying = rs.find((r) => r.status === 'running')
-		if (flying) return flying
-		const done = rs.filter((r) => r.status === 'completed')
-		return done.length > 0 ? done[done.length - 1] : (rs[0] ?? null)
-	}
+	$: parts = controllerParams(flow).progress ?? []
+	$: pilot = runs.some((r) => runParams(r).kind === 'gate')
+	$: seedRows = pilotSeedRows(runs, seeds)
+	$: controllerRows = pilotControllerRows(runs)
+	// The picked run lives in the URL (?run=<id>), so the browser's Back returns to the whole flow.
+	$: picked = runs.find((r) => String(r.id) === $page.url.searchParams.get('run')) ?? null
 
 	// Reports change when a run ends or is scored: reload on any run-state change.
 	$: runsSignature = `${flow.id}|${flow.status}|` + runs.map((r) => `${r.id}:${r.status}:${r.ended_at ?? ''}`).join(',')
@@ -60,33 +64,55 @@
 		}
 	}
 
-	function select(e: CustomEvent<number>)
+	function show(id: number | null)
 	{
-		pickedId = e.detail
+		goto(id === null ? $page.url.pathname : `?run=${id}`, { keepFocus: true })
 	}
 </script>
 
-<ControllerHeaderCard {flow} />
-
-<ControllerQueueGrid {arms} {seeds} {runs} {selectedId} on:select={select} />
-
-<ControllerRunsTable {runs} {selectedId} endNote={note} on:select={select} />
-
-<ControllerGenChart experimentId={selectedId} runName={selected?.name ?? ''} live={selected?.status === 'running'} />
-
-<ControllerStageTable {reports} experimentId={selectedId} runName={selected?.name ?? ''} />
-
-<ControllerScoring {reports} experimentId={selectedId} runName={selected?.name ?? ''} />
+{#if picked}
+	<ControllerRunDetail run={picked} endNote={note} on:close={() => show(null)} />
+	<ControllerGenChart experimentId={picked.id} runName={picked.name} live={picked.status === 'running'} />
+	<ControllerStageTable {reports} experimentId={picked.id} runName={picked.name} />
+	<ControllerScoring {reports} experimentId={picked.id} runName={picked.name} />
+{:else}
+	{#if parts.length > 0}
+		<div class="card">
+			<div class="card-header"><span class="card-title">Progress</span></div>
+			<ProgressParts {parts} />
+			{#if controllerParams(flow).note}
+				<p class="hint">{controllerParams(flow).note}</p>
+			{/if}
+		</div>
+	{/if}
+	{#if pilot}
+		<CollapsibleCard bind:toggled={seedsToggled} title="By seed" summary={doneSummary(seedRows.slice(1), 'seeds')} startOpen={false}>
+			<ProgressMatrix rows={seedRows} totalFirst />
+			<p class="hint">s1 also carries the controllers that are not trained per seed (MPCOF, est-fed, PID, LQI, Mellinger).</p>
+		</CollapsibleCard>
+		<CollapsibleCard bind:toggled={controllersToggled} title="By controller, all seeds together" summary={doneSummary(controllerRows, 'controllers')} startOpen={false}>
+			<ProgressMatrix rows={controllerRows} />
+		</CollapsibleCard>
+	{/if}
+	<ControllerReports {reports} />
+	<ControllerQueueGrid {arms} {seeds} {runs} startOpen={!pilot && parts.length === 0} bind:toggled={queueToggled} on:select={(e) => show(e.detail)} />
+	<ControllerRunsTable {runs} endNote={note} bind:toggled={runsToggled} on:select={(e) => show(e.detail)} />
+	<ControllerHeaderCard {flow} />
+{/if}
 
 {#if reportsError}
 	<p class="error">Reports: {reportsError}</p>
 {/if}
 
-<ControllerReports {reports} />
-
-<RunsLogFeed {reports} {selectedTag} />
+<RunsLogFeed {reports} selectedTag={picked ? (runParams(picked).tag ?? picked.name) : null} />
 
 <style>
+	.hint {
+		font-size: 1rem;
+		color: var(--text-secondary);
+		margin: 0.75rem 0 0;
+	}
+
 	.error {
 		font-size: 1rem;
 		color: var(--accent-red);

@@ -134,35 +134,20 @@ impl AttErrRef
 	/// for LEVEL. Hold: target is the origin, so e = −position. CTRL-101 (ABI 78, Amendment 2):
 	/// with a reference armed it is the TRACKING tilt by the EXACT thrust-vector map with the
 	/// Amendment-1 feed-forward (k_d = the sim's rotor drag) — track_g5::track_g5_quat, the
-	/// f32 quaternion the Metal kernel builds bit for bit. The hold reference is untouched.
+	/// f32 quaternion the Metal kernel builds bit for bit. CTRL-176 (ABI 117): hold is
+	/// the same map on a target at rest at the origin (hold_g5_quat).
 	/// CTRL-117 (ABI 85): the feed-forward row is k + lead (Led) or k (Now): track_quat.
 	pub fn ref_quat(&self, sim: &AttitudeSim) -> Option<[f32; 4]>
 	{
 		let pl = self.pos.as_ref()?;
+		let [x, y, _, vx, vy, _] = sim.pos_truth();
 		if let Some((tab, k)) = sim.reference()
 		{
-			let [x, y, _, vx, vy, _] = sim.pos_truth();
 			return Some(self.track_quat(pl, tab, k, [x, y, vx, vy], sim.rotor_drag_rs()));
 		}
-		let [x, y] = sim.position_xy_rs();
-		let [vx, vy] = sim.velocity_xy_rs();
-		let (roll, pitch) = pl.tilt_ref(-(x as f64), vx as f64, -(y as f64), vy as f64);
-		Some(rp_to_quat(roll, pitch))
-	}
-
-	/// CTRL-151 (ABI 98): the HOLD reference as (roll, pitch) rad — the angles `ref_quat` builds its
-	/// quaternion from on the hold task; (0, 0) for LEVEL. The tilt wobble (tilt_wobble.rs) reads it;
-	/// the caller has refused a tracking dispatch (tilt_wobble::require_hold).
-	pub fn ref_tilt_hold(&self, sim: &AttitudeSim) -> (f64, f64)
-	{
-		let Some(pl) = self.pos.as_ref()
-		else
-		{
-			return (0.0, 0.0);
-		};
-		let [x, y] = sim.position_xy_rs();
-		let [vx, vy] = sim.velocity_xy_rs();
-		pl.tilt_ref(-(x as f64), vx as f64, -(y as f64), vy as f64)
+		let (b, w, z, m) = pl.shape();
+		let kc = crate::track_g5::g5_consts([b as f32, w as f32, z as f32, m as f32], sim.rotor_drag_rs());
+		Some(crate::track_g5::hold_g5_quat([x, y, vx, vy], &kc))
 	}
 
 	/// The TRACKING reference quaternion at row k of `tab` against the TRUE state
@@ -182,16 +167,6 @@ impl AttErrRef
 	{
 		sim.attitude_error(self.ref_quat(sim))
 	}
-}
-
-/// xyz Tait-Bryan (roll, pitch, yaw = 0) → quaternion (w, x, y, z). The yaw = 0
-/// specialization of dagger_train::euler_to_quat_xyz; the Metal twin
-/// (controller_rollout.metal tilt_ref_quat) computes the same four products.
-fn rp_to_quat(roll: f64, pitch: f64) -> [f32; 4]
-{
-	let (cr, sr) = ((roll * 0.5).cos(), (roll * 0.5).sin());
-	let (cp, sp) = ((pitch * 0.5).cos(), (pitch * 0.5).sin());
-	[(cr * cp) as f32, (sr * cp) as f32, (cr * sp) as f32, (-sr * sp) as f32]
 }
 
 #[cfg(test)]
@@ -224,9 +199,9 @@ mod tests
 	fn displaced_level_vehicle_carries_the_commanded_tilt()
 	{
 		let t = AttErrRef::tilt(9.81, 1.0, 1.0, 0.5236).unwrap();
-		let s = sim_at(0.5, 0.0); // target at −x ⇒ pitch −ω²·0.5/g
-		let want = (1.0f64 * 0.5 / 9.81) as f32;
-		assert!((t.error(&s) - want).abs() < 1e-4, "got {} want {}", t.error(&s), want);
+		let s = sim_at(0.5, 0.0); // target at −x ⇒ pitch −atan(ω²·0.5/g)
+		let want = (1.0f64 * 0.5).atan2(9.81) as f32;
+		assert!((t.error(&s) - want).abs() < 1e-6, "got {} want {}", t.error(&s), want);
 		assert!(t.require_horizontal(false, "t").is_err());
 		assert!(AttErrRef::LEVEL.require_horizontal(false, "t").is_ok());
 	}

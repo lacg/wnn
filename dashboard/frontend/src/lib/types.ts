@@ -576,6 +576,43 @@ export interface ControllerArm
 	what?: string
 }
 
+/** 'x of y': one arm over its seeds, one step of a pilot, or one IDS experiment over its seeds. */
+export interface ProgressPart
+{
+	label: string
+	unit: string
+	done: number
+	running: number
+	failed: number
+	total: number
+	started_at?: string | null
+	/** The longest items ran first, so an estimate from the pace so far is an upper bound */
+	longest_first?: boolean
+	/** seed -> status, when the part is counted in seeds */
+	seed_states?: Record<string, string>
+}
+
+/** An experiment decided but not launched (the global 'planned' report). */
+export interface PlannedExperiment
+{
+	story: string
+	log_tag: string
+	title: string
+	waits_for: string
+	progress: ProgressPart[]
+}
+
+/** One arm's all-in read: the table's own cells. */
+export interface ArmResult
+{
+	arm: string
+	n: string
+	stable?: string
+	err?: string
+	pos?: string
+	succ?: string
+}
+
 /** flow.config.params of a controller flow (all fields optional on the wire). */
 export interface ControllerFlowParams
 {
@@ -590,6 +627,12 @@ export interface ControllerFlowParams
 	seeds?: number[]
 	end_note?: string
 	arms?: ControllerArm[]
+	/** Seed-aggregated progress: one part per arm (or per pilot step) */
+	progress?: ProgressPart[]
+	/** The arms' rows of the standard all-in table, mean over every finished seed of the story (cells as printed) */
+	results?: ArmResult[]
+	/** One line the page shows where the results would be (e.g. a sealed pilot) */
+	note?: string
 	controller_spec?: Record<string, unknown>
 	/** The experiment's status as runs.log reads it ('running' while a run flies); flow.status stays terminal */
 	log_status?: FlowStatus
@@ -605,7 +648,7 @@ export interface ControllerRunParams
 	abi?: number | null
 	what?: string
 	attempt?: number
-	/** 'run' (START) or 'recalc' (a RECALC-START re-pick) */
+	/** 'run' (START), 'recalc' (a RECALC-START re-pick), or a pilot row: 'step', 'gate' (a pre-check, not a flight), 'matrix' */
 	kind?: string
 	/** a runs.log VOID line voided this attempt (status 'cancelled', the VOID line as status_message) */
 	void?: boolean

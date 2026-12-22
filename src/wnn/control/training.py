@@ -1052,7 +1052,10 @@ class EpisodeConfig:
 			raise ValueError("att_err_ref='tilt' needs translation with max_initial_xy_offset_m > 0 "
 			                 "(the stage-2 horizontal channel)")
 		w = self.err_ref_omega()   # CTRL-152 option B: absent when fixed (byte-identical)
-		return {"att_err_tilt_ref": True} if w is None else {"att_err_tilt_ref": True, "pos_omega": w}
+		out = {"att_err_tilt_ref": True} if w is None else {"att_err_tilt_ref": True, "pos_omega": w}
+		if self.track is None and float(self.pos_max_tilt_rad) != 0.5236:   # CTRL-176: a tracking call carries it in track_scorer_kwargs
+			out["pos_max_tilt_rad"] = float(self.pos_max_tilt_rad)
+		return out
 
 	def airframe_kwargs(self) -> dict:
 		"""The af_* kwargs the Rust scorers/trainer take. Empty when no airframe

@@ -102,12 +102,16 @@ impl BpttWalker
 			"\n",
 			include_str!("../core/shaders/marker_slots.metal"),
 			"\n",
+			include_str!("shaders/crazyflow.metal"),
+			"\n",
+			include_str!("shaders/mlp_head_ext.metal"),
+			"\n",
 			include_str!("shaders/controller_rollout.metal"),
 			"\n",
 			include_str!("shaders/controller_bptt.metal"),
 		);
 		let library = device
-			.new_library_with_source(src, &CompileOptions::new())
+			.new_library_with_source(src, &crate::metal_controller::rollout_compile_options())
 			.map_err(|e| format!("controller_bptt shader compile failed: {e}"))?;
 		let func = library
 			.get_function("controller_bptt_walk", Some(FunctionConstantValues::new()))

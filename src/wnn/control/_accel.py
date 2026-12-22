@@ -371,7 +371,16 @@ import os
 # reward_write_iteration_bank(step_evidence="reset"|"keep"). BINARY R3 / R2 / route 1 bit-identical to 110.
 # ABI 113 (21/12/2026, CTRL-172 arm B): AttitudeLqiRs::rate_setpoint (the LQI's body-rate identity; Teacher::Lqi
 #   answers ctbr_label at hold 1) + FlightStackBatch.rival_law(); every default is ABI 112 bit-identical.
-EXPECTED_ABI = 113
+# ABI 114 (21/12/2026, CTRL-173; drafted as 111 on its branch): CPU and Metal rollouts BIT-IDENTICAL —
+# strict-FP rollout library, shared deterministic transcendentals (ram_core::det_math / common.metal wnn_det_*),
+# f32 firmware PID on the CPU. No surface change; every CPU trajectory moves at the ulp level (lineage move).
+#   + score_controllers_metal(axis_out=, fail_out=, fail_m=, lit_out=) — the all-in sinks on the GPU; every
+#   scorer record (rows, episode tail, axes, fail, lit) byte-identical on CPU and Metal.
+# ABI 115 (21/12/2026, CTRL-173 follow-up): score_controllers_cpu gains the E5 residual kwargs (residual_enabled,
+#   pid_gains, af_pid_*); the tracking sink is byte-identical on CPU and Metal.
+# ABI 117 (22/12/2026, CTRL-176): the attitude error (err / steady / reward) is accurate down to zero, and its hold
+#   reference is the exact map for every controller; no trajectory moves.
+EXPECTED_ABI = 117
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

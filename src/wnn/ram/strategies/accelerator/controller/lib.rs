@@ -185,6 +185,12 @@ mod ctrl62_rate_err_tests; // ABI 62 (CTRL-69): rate-loop inputs — rate error 
 #[cfg(test)]
 mod ctrl54_e2e_parity_tests; // CTRL-54: end-to-end CPU/GPU scorer parity on trained genomes
 #[cfg(test)]
+mod ctrl173_strict_fp_tests;
+#[cfg(test)]
+mod ctrl173_residual_tests; // CTRL-173 (ABI 115): the E5 PID residual, CPU == Metal bit for bit
+#[cfg(test)]
+mod ctrl173_allin_sink_tests; // CTRL-173 (ABI 114): CPU == Metal closed-loop trajectories bit for bit (strict FP)
+#[cfg(test)]
 mod ctrl60_mid_window_tests; // ABI 60: the `mid` scorer row — window definition, err decomposition, diverged fallback, CPU/GPU parity
 #[cfg(test)]
 mod ctrl59_tail_gate_tests; // ABI 59 (CTRL-58): tail sink inert + capped + CPU==GPU; gate tests in ram_core::fitness
@@ -257,6 +263,8 @@ mod yaw_lead; // CTRL-80 (ABI 64): the yaw LEAD input yaw_err − τ·gyro_z (--
 mod tilt_ref_err; // L1 (ABI 51): roll/pitch error vs the tilt reference, bias-corrected (--obs-tilt-ref-err)
 mod att_bias_pred; // CTRL-46 (ABI 46): onboard predictor of the Mahony specific-force bias (--obs-att-bias-pred)
 mod episode_tail; // ABI 59 (CTRL-58): the GA's near-fail tail (p99 of per-episode err, inverted_cdf)
+#[cfg(test)]
+mod ctrl176_att_err_tests; // ABI 117: the attitude error is the exact angle, down to zero
 mod axis_split; // ABI 53/56: per-axis split of a scorer's attitude error (rival + WNN scorers)
 mod rival_probe; // opt-in probe on the classical-rival scorer (INDI spec §10: observer gain, bias compensation)
 #[cfg(test)]
@@ -267,6 +275,8 @@ mod att_estimator; // ABI 32: the WNN's Mahony attitude estimate (obs_att_estima
 mod mahony_f32; // ABI 61: the WNN's Mahony filter + heading in f32, bit-identical to the Metal kernel
 mod att_err_ref; // CTRL-17 G5 (ABI 32): attitude error vs the position loop tilt reference
 mod plant_opts; // ABI 32: specific-force IMU + rotor drag as ONE value every sim host applies
+mod mlp_dense; // CTRL-175: one dense layer's CPU forward, SIMD across neurons, bit-identical to the scalar chain
+mod mlp_gpu_spec; // CTRL-175: the CTRL-110 heads' description for the Metal kernel (mlp_head_ext.metal)
 mod mlp_head; // CTRL-84 (ABI 71): the MLP baseline head (dense net in place of the output-layer lookup)
 mod dwc_head; // CTRL-168 (ABI 108): the DWC rival's deployed circuit (thermometer, LUT layers, popcount table) in the MLP head slot
 mod dwc_pyapi; // CTRL-168 (ABI 108): the DWC head's Python wire tuple (set_dwc_head / dwc_head_export / the DAgger fit callback)
@@ -280,7 +290,7 @@ mod ctrl168_dwc_tests; // CTRL-168 (ABI 108): DWC head flag-off pins, step/score
 #[cfg(all(test, target_os = "macos"))]
 mod ctrl168_dwc_metal_tests; // CTRL-168 (ABI 109): the DWC Metal twin — forward bit parity, rollout sweeps, population, refusals
 #[cfg(test)]
-mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score / GPU refusal
+mod ctrl110_tests; // CTRL-110 (ABI 84): SimpleFlight rival — train = deploy extras, preview rows, SF DAgger, CPU score == Metal score
 #[cfg(test)]
 mod ctrl110_track_fail_tests; // CTRL-110 (ABI 84): TEST track-fail sink — flag-off, = D7 crash flags, hold
 #[cfg(all(test, target_os = "macos"))]
@@ -310,6 +320,31 @@ mod ctrl147_metal_sf_tests; // CTRL-147 (ABI 91): FC_SF_REWARD measurement only,
 #[cfg(all(test, target_os = "macos"))]
 mod med3_pins; // MEDxyz (ABI 94): the ABI-93 rows / 7 tracking floats / mission records pinned on CPU + Metal (Σe3 is the 8th float)
 mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stage-select hold term), both scorers
+mod traj_trace;
+mod episode_acc;
+mod row_agg;
+mod call_constants; // CTRL-175 (ABI 116): a scorer call's plant constants, read back from its sim
+mod cf_nominal; // CTRL-175: Crazyflow cf21B_500's constants (one copy, host and kernel)
+mod cf_episode; // CTRL-175: one episode's Crazyflow parameters (our draws relative to nominal)
+mod cf_plant; // CTRL-175: Crazyflow's first-principles plant in strict f32, twin of crazyflow.metal
+mod cf_rate_loop; // CTRL-175: its Mellinger body-rate loop (arm B)
+mod xplant_kind; // CTRL-175: which plant a cross-simulator flight flies on
+mod xp_plant; // CTRL-175: that plant, one episode, on the CPU
+mod xp_episode; // CTRL-175: one cross-simulator episode's measurement
+mod xp_cpu; // CTRL-175: whole-episode CPU flights (the Metal twin; the rivals' path)
+mod xp_batch; // CTRL-175: the FC_XPLANT blob and its per-episode records
+mod xp_merge; // CTRL-175: many TEST units as one dispatch
+mod xp_gpu; // CTRL-175: the Metal path
+mod cross_flight; // CTRL-175: the Python entry
+mod crazyflow_port; // CTRL-175: the Rust Crazyflow plant beside the real simulator (the port gate)
+#[cfg(test)]
+mod ctrl175_twin_tests; // CTRL-175: CPU twin == Metal bit for bit; home plant == the CTRL-172 stack; merged == solo
+#[cfg(test)]
+mod ctrl175_head_tests; // CTRL-175: the CTRL-110 heads, CPU == Metal
+#[cfg(test)]
+mod ctrl175_trace_tests; // CTRL-175: track_trace_only returns the full call's trace
+mod residual_baseline; // CTRL-173 (ABI 115): the residual baselines (alloc / E5 PID / E5 firmware) for the CPU scorer
+mod allin_sinks; // CTRL-173 (ABI 114): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
 #[cfg(test)]
 mod ctrl151_wobble_tests; // CTRL-151 (ABI 98): tilt_wobble_out measurement only (CPU + Metal), CPU/GPU parity, refusals
 #[cfg(test)]
@@ -1253,7 +1288,56 @@ mod metal_controller;
 ///   verbatim into axis_torque_rs (bit-identical). NEW: FlightStackBatch.rival_law() -> (law, ctbr hold) | None.
 ///   PID needs no change: its arm-B row is the C2 cascade rival at hold 1 (bit-equal to the motor-level PID row,
 ///   abi38_tests::c2_rival_hold1_equals_the_pid_row). Every default is ABI 112 bit-identical.
-pub const ABI_VERSION: u32 = 113;
+/// ABI 114 (21/12/2026, CTRL-173; drafted as 111 on its branch, 112/113 landed first on main): the CPU and
+///   Metal closed-loop rollouts are BIT-IDENTICAL. The rollout library compiles with fast-math off and
+///   `fp contract(off)`; every transcendental on the flown path (Box-Muller noise, feature/estimator atan2, attitude
+///   acos, the firmware cascade's euler atan2/asin) is a shared basic-op function (ram_core::det_math ↔ common.metal
+///   wnn_det_*: Apple libm is not correctly rounded, so neither side may call it); metal::cross is spelled out; the
+///   RK4 sums and the per-episode inertia follow the CPU's op order; the firmware PID (Lpf2p / PidCh / mixer / hover,
+///   the cascade's inner loop) is f32 on the CPU, as in pid.c and the only precision Metal has, and the teacher's
+///   collective is composed in f32 (the ABI 38 label-replay identity). CPU trajectories move at the ulp level (every
+///   lineage pin re-pinned, pending Luiz's ruling); no surface change. Pinned by ctrl173_strict_fp_tests.
+///   Part 2 (same ABI): scorer RECORDS byte-identical on both devices — the per-episode metrics accumulate in
+///   f32 in the kernel's order on the CPU too (episode_acc.rs) and ONE f64 host fold (row_agg.rs) serves both;
+///   score_controllers_metal gains axis_out / fail_out / fail_m / lit_out (FC_ALLIN(19), allin_sinks.rs, the CPU's
+///   own AxisAcc / TrackFailAcc folds) and carries every sink in ONE dispatch (sf + wobble + all-in combine);
+///   det exp / pow (sf_reward, shape_gamma), det euler in the legacy PID (AttitudePidRs f32), the allocator
+///   baseline and the wobble; the flight stack's trace scorer reduces through EpisodeAcc (the CTRL-172 home
+///   gate). Pinned by ctrl173_allin_sink_tests. Open item: the quad E5 PID residual has no CPU scorer path.
+/// ABI 115 (21/12/2026, CTRL-173 follow-up; every default ABI 114 bit-identical on the rows it already had):
+///   * score_controllers_cpu(residual_enabled=, pid_gains=, af_pid_att=, af_pid_rate=, af_pid_out_limit_n=,
+///     af_pid_hover_n=, af_pid_attitude_hz=, af_pid_lpf_hz=): the quad E5 residual hybrid's CPU path — the single-
+///     loop PID or the firmware cascade (residual_baseline.rs, the kernel's pid_step / pidfw_step), compose-then-hold
+///     at action_repeat > 1 (the allocator residual's action_repeat == 1 refusal is lifted: same twin). The CPU scorer
+///     refuses what Metal refuses (residual + CTBR / track / sf_out). Pin: ctrl173_residual_tests.rs.
+///   * the firmware cascade's timestep reaches the kernel from the host (RolloutParams.pidfw_dt = the CPU stage's
+///     f32 1/attitude_hz; was dt·decimation in f32, an ulp off at 100 Hz): the residual / CTBR cascade off 500 Hz.
+///   * the tracking sink (TrackEpisode, track_out) is the kernel's f32 trk_s reduction on the CPU too: tracking
+///     records byte-identical on either device (ctrl101_metal_tests::assert_track_parity is now bit-exact).
+/// ABI 116 (21/12/2026, CTRL-175; everything of ABI 115 bit-identical when CrossFlight is not used):
+///   * CrossFlight(backend).fly(stacks, plant, nominal, rescale=, chunk=): whole TEST units of the CTRL-172 cross-
+///     simulator matrix flown inside Metal (FC_XPLANT(20), shaders/crazyflow.metal) or the bit-identical Rust twin —
+///     OUR plant (with the H2 rescale), Crazyflow cf21B_500 under motor commands, or behind its Mellinger body-rate
+///     loop. RolloutParams.xp_off appended. Pinned by ctrl175_twin_tests.
+///   * the CTRL-110 MLP heads (ELU, LayerNorm, 3 to 4 hidden layers, an observation spec) score on Metal
+///     (mlp_head_ext.metal, FC_MLPX(21); RolloutParams.mlpx appended). Every dense layer runs 32 neurons side by side
+///     on both devices (mlp_dense.rs), same bits.
+///   * GPU FIX (moves Metal rows by an ulp of an input on some episodes, towards the CPU's bits; CPU rows untouched): the
+///     kernel seeded the Mahony estimate and the yaw heading from the renormalised q0, the CPU from q0 verbatim.
+///   * score_controllers_cpu / score_classical_baseline(track_trace_only=): fly only the traced episodes, in parallel.
+///   * FIX (moves the motor-level PID / LQI / MPCOF rows on the figure-8 by an ulp of pwm): step_full_state_track
+///     composes base + collective in f32, as the hold law does since ABI 114; the cascade PID == motor-level PID again.
+///   * CrazyflowPort: the Rust Crazyflow plant beside the real one (the port gate).
+///   * one-genome Metal dispatches use 64-thread groups (were 8); no result depends on the group shape.
+/// ABI 117 (22/12/2026, CTRL-176): the scorers' attitude error is 2·atan2(|vec|, w) of the relative quaternion
+///   (axis_split::angle_rel, the kernel's ain_angle) instead of 2·acos(dot): the f32 dot could not express an angle
+///   below 0.0396° and read small ones low (steady 0.070° for a true 0.082°). Every err / steady / reward value moves.
+///   HOLD: the reference of a scorer without a table is the exact map too (was the linearised tilt = a/g), so rivals and
+///   learned controllers read one formula (Luiz 22/12/2026); the tilt wobble reads that reference's own angles.
+///   The tracking reference's half angle (track_g5.rs half) had the same loss and is exact too.
+///   A stable verdict moves only within that error of its bar; no trajectory, position or tracking value moves.
+///   Pin: ctrl176_att_err_tests.rs.
+pub const ABI_VERSION: u32 = 117;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2260,6 +2344,8 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_class::<flight_stack_batch::FlightStackBatch>()?; // ABI 109 (CTRL-172)
 	m.add_class::<home_plant_batch::HomePlantBatch>()?; // ABI 109 (CTRL-172)
 	m.add_class::<x_remix::PlusToXRemix>()?; // ABI 109 (CTRL-172)
+	m.add_class::<cross_flight::CrossFlight>()?; // ABI 116 (CTRL-175)
+	m.add_class::<crazyflow_port::CrazyflowPort>()?; // ABI 116 (CTRL-175)
 	// GPU controller training (split_retrain_output port) — bit-exact parity test.
 	#[cfg(target_os = "macos")]
 	m.add_function(wrap_pyfunction!(
