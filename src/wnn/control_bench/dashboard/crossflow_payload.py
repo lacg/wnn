@@ -219,7 +219,8 @@ def params(pilot: CrossflowPilot) -> dict:
 	seeds = sorted({R.arm_seed(k)[1] or 1 for k in pilot.spec["controllers"]})
 	arms = [{"id": "step %d: %s" % (i, s), "registry_arm": "step %d: %s" % (i, s), "what": STEP_WHAT[s]} for i, s in enumerate(STEPS, start=1)]
 	states = pilot.step_states()
-	return {"progress": [step_part(s, states[s], pilot) for s in STEPS], "results": [], "note": note(pilot), "import_key": TAG, "log_tag": TAG, "story": STORY, "prereg": "docs/ctrl172_prereg.md", "parent_arm": "", "abi": pilot.abi,
+	waiting = pilot.waits_for() is not None
+	return {"progress": [{**step_part(s, states[s], pilot), "waiting": waiting} for s in STEPS], "results": [], "note": note(pilot), "import_key": TAG, "log_tag": TAG, "story": STORY, "prereg": "docs/ctrl172_prereg.md", "parent_arm": "", "abi": pilot.abi,
 		"seeds": seeds, "end_note": "", "arms": arms, "spec_path": SPEC, "flown_commit": pilot.commit, "log_status": pilot.log_status()}
 
 

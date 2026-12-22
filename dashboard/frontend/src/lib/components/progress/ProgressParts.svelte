@@ -13,7 +13,7 @@
 		if (p.running) bits.push(p.total === 1 ? 'running' : `${p.running} running`)
 		const left = hoursLeft(p, Date.now())
 		if (left !== null) bits.push(p.longest_first ? `at most ${fmtHours(left)} left` : `about ${fmtHours(left)} left at this pace`)
-		if (bits.length === 0) bits.push(isDone(p) ? 'done' : p.done > 0 ? 'under way' : 'waiting')
+		if (bits.length === 0) bits.push(isDone(p) ? 'done' : p.done > 0 && !p.waiting ? 'under way' : 'waiting')
 		return bits.join(' · ')
 	}
 </script>

@@ -163,6 +163,7 @@ def test_waiting_for_training_is_not_running():
 		p = _payload(d, files, second, commands=["zsh -c while pgrep -f '[c]rossflow.gh1'", "/bin/bash pilot.sh"])
 		gates = p["config"]["params"]["progress"][0]
 		assert (gates["done"], gates["running"], gates["total"], gates["started_at"]) == (2, 0, 4, None), gates
+		assert all(x["waiting"] for x in p["config"]["params"]["progress"])
 		assert p["config"]["params"]["note"].startswith("Nothing is flying now: waiting for PID to finish training."), p["config"]["params"]["note"]
 		assert "step 1 of 4 (gates) waiting for PID" in p["status_message"], p["status_message"]
 		for c in GATES[2:]:
@@ -171,7 +172,7 @@ def test_waiting_for_training_is_not_running():
 		for c in GATES[2:]:
 			(d / "gates" / ("GH1a__%s__%s.yaml" % c)).unlink()
 		only_mlp = _payload(d, files, second, commands=["python -m wnn.control_bench.crossflow.gh1 s --controllers mlptrc5_s1 --jobs 2"])
-		assert only_mlp["config"]["params"]["progress"][0]["running"] == 0   # PID is undecided but not being checked
+		assert only_mlp["config"]["params"]["progress"][0]["running"] == 0 and not only_mlp["config"]["params"]["progress"][0]["waiting"]   # PID is undecided but not being checked
 		assert only_mlp["config"]["params"]["note"].startswith("One unit")
 		assert _payload(d, files, second)["config"]["params"]["progress"][0]["running"] == 2
 

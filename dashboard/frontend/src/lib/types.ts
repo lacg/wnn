@@ -588,6 +588,8 @@ export interface ProgressPart
 	started_at?: string | null
 	/** The longest items ran first, so an estimate from the pace so far is an upper bound */
 	longest_first?: boolean
+	/** Nothing works on this part now: the experiment waits for something else (a training) */
+	waiting?: boolean
 	/** seed -> status, when the part is counted in seeds */
 	seed_states?: Record<string, string>
 }
