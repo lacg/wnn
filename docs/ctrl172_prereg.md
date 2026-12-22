@@ -368,3 +368,6 @@ The prereg is now **v3 + A1 + A2**. No foreign result had been read: every X rec
 5. **A new output folder**, `crossflow_runs/ctrl172_gpu`. The stopped CPU pilot (ABI 113, 140 of 844 cells) stays in
    `crossflow_runs/ctrl172`, sealed, and is never mixed in.
 6. P1–P3, δ, the cells, the units, the seeds and the sealing do not change.
+7. **Flown commit** (appended 22/12/2026 09:55 EST, during the gates and before any matrix unit):
+   `a9d0a0c244322e4ccbbb883b147ba76c6c726960` on main, controller ABI 117, launched 09:49 EST. Every gate (G-H1a / G-B88, the
+   arm-B and GPU tests, the determinism unit) is re-run on it; every marker and record carries it.
