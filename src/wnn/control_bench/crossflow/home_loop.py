@@ -9,7 +9,9 @@ fly_home (ctrl172_flight_stack_tests.rs), so the home Python gate exercises exac
 Two measurement-only observations ride the loop (they never feed the stack):
   terminal     each world's truth at the act that ended its episode (crash_classes.py classes crashes from it)
   alt_steady   each world's signed mean altitude error z − z_target over the scorers' tail window
-               (steps ≥ ceil(0.8·steps)): the D4 nominal-anchor hover deficit, read per controller
+               (steps ≥ ceil(0.8·steps)): the D4 nominal-anchor hover deficit, read per controller. CTRL-178: summed in
+               f32 step by step and divided in f64, the arithmetic of both kernels (xp_cpu.rs, xp_episode.rs alt_mean),
+               so the home gate compares it exactly
 """
 import dataclasses as dc
 import math
@@ -28,9 +30,9 @@ class Flight:
 def fly(stack, plant, keep_rows: bool = False) -> Flight:
 	"""Fly the stack's current batch (stack.reset already called, plant armed on it) to the end."""
 	steps, n = int(stack.steps), int(stack.num_worlds)
-	tail, zt = int(math.ceil(0.8 * steps)), float(stack.target_altitude)
+	tail, zt = int(math.ceil(0.8 * steps)), np.float32(stack.target_altitude)
 	terminal = np.full((n, int(stack.TRUTH_LEN)), np.nan)
-	alt_sum, alt_n = np.zeros(n), np.zeros(n)
+	alt_sum, alt_n = np.zeros(n, dtype=np.float32), np.zeros(n)
 	done = np.zeros(n, dtype=bool)
 	for t in range(steps + 1):
 		x = np.asarray(plant.truth(), dtype=np.float32)
@@ -41,7 +43,7 @@ def fly(stack, plant, keep_rows: bool = False) -> Flight:
 		terminal[ended] = xs[ended]
 		if t >= tail:
 			live = ~now
-			alt_sum[live] += xs[live, 9] - zt
+			alt_sum[live] += x.reshape(n, -1)[live, 9] - zt
 			alt_n[live] += 1
 		done = now
 		if done.all():
@@ -51,7 +53,7 @@ def fly(stack, plant, keep_rows: bool = False) -> Flight:
 		raise RuntimeError("flight stack: an episode did not end within steps + 1 acts")
 	rows = np.asarray(stack.trace_rows(), dtype=np.float64) if keep_rows else None
 	scores = np.asarray(stack.episode_scores(), dtype=np.float64).reshape(n, -1)
-	return Flight(rows, scores, terminal, np.where(alt_n > 0, alt_sum / np.maximum(alt_n, 1), np.nan))
+	return Flight(rows, scores, terminal, np.where(alt_n > 0, alt_sum.astype(np.float64) / np.maximum(alt_n, 1), np.nan))
 
 
 class HomePlant:

@@ -1,5 +1,6 @@
 note: 'arm-A golden (rotor_vel) on a unit that is not a TEST unit; recorded at ABI 117 (CTRL-176): only the attitude-error
-  columns 1 and 2 moved from the ABI 116 rows (exact angle, exact hold reference)'
+  columns 1 and 2 moved from the ABI 116 rows (exact angle, exact hold reference).
+  alt_hex re-recorded for CTRL-178 (f32 sum): at most 4.5e-7 m from before'
 runs:
 - controller: pid
   task: hold2
@@ -22,7 +23,7 @@ runs:
     0x1.3c332e0000000p+3, 0x1.ffd9100000000p-1, 0x1.b573e60000000p-9, -0x1.e8cca40000000p-9, -0x1.86dbd20000000p-6, -0x1.1952d80000000p-4,
     0x1.71cf760000000p-8, 0x1.0a63b80000000p-6, -0x1.2ed03e0000000p-4, -0x1.6921ca0000000p-7, -0x1.93e6800000000p-3, 0x1.00025a0000000p-6,
     -0x1.03ed300000000p-3, -0x1.73a02e0000000p-14, -0x1.cb65820000000p-7, 0x1.48b4580000000p-4, 0x1.39dc280000000p+3]
-  alt_hex: [0x1.222f6e147ae14p-5, 0x1.4e1bca8f5c28fp-3, -0x1.f138b2e147ae1p-2, -0x1.93823f5c28f5cp-3]
+  alt_hex: [0x1.222f6e147ae14p-5, 0x1.4e1bdc28f5c29p-3, -0x1.f138b851eb852p-2, -0x1.93827ae147ae1p-3]
 - controller: pid
   task: fig8_T5.5_half
   unit: 55550101
@@ -43,7 +44,7 @@ runs:
     0x1.5d80820000000p+3, 0x1.f4b64a0000000p-1, 0x1.90b97a0000000p-3, 0x1.188d940000000p-4, -0x1.9b73a40000000p-6, 0x1.23c6940000000p+0,
     -0x1.3a0ec20000000p-3, 0x1.691e760000000p-4, -0x1.ad59580000000p+0, 0x1.fff6360000000p-1, -0x1.32fcc00000000p-2, 0x1.722e260000000p+0,
     0x1.a9f97a0000000p+0, 0x1.20f94e0000000p-2, -0x1.bbb0ae0000000p-1, -0x1.1d83000000000p+0, 0x1.585b560000000p+3]
-  alt_hex: [-0x1.6da1d867c3ecep-5, 0x1.b32fbc6a7ef9ep-4, -0x1.667138d4fdf3bp-1, -0x1.59abc2d0e5604p-2]
+  alt_hex: [-0x1.6da1d0369d037p-5, 0x1.b32fbbbbbbbbcp-4, -0x1.66713f7ced917p-1, -0x1.59abc131d5acbp-2]
 - controller: l2bnmp_mocap_trpl2h5otb10twtmmg_s1
   task: hold2
   unit: 55550101
@@ -65,7 +66,7 @@ runs:
     0x1.3a053c0000000p+3, 0x1.ffff120000000p-1, 0x1.5fd2320000000p-11, 0x1.36971e0000000p-10, 0x1.cbc1f40000000p-9, -0x1.53ef400000000p-4,
     -0x1.470af20000000p-5, 0x1.1d3c160000000p-6, -0x1.0f15ac0000000p-3, -0x1.4cebcc0000000p-6, 0x1.2a25000000000p-4, 0x1.0fe66a0000000p-5,
     0x1.688ff80000000p-7, 0x1.a0e8000000000p-5, -0x1.5609500000000p-6, -0x1.fd73dc0000000p-8, 0x1.3e79f20000000p+3]
-  alt_hex: [-0x1.c4956eb851eb8p-3, 0x1.093046b851eb8p-3, -0x1.e5673851eb852p-6, 0x1.1d2c7e147ae14p-4]
+  alt_hex: [-0x1.c4956b851eb85p-3, 0x1.093047ae147aep-3, -0x1.e5673851eb852p-6, 0x1.1d2c7851eb852p-4]
 - controller: l2bnmp_mocap_trpl2h5otb10twtmmg_s1
   task: fig8_T5.5_half
   unit: 55550101
@@ -87,4 +88,4 @@ runs:
     0x1.3e626a0000000p+3, 0x1.fd48520000000p-1, 0x1.5efea00000000p-4, 0x1.d0f3060000000p-5, -0x1.377bca0000000p-8, 0x1.0138cc0000000p-1,
     0x1.72cae60000000p-5, -0x1.db51c60000000p-10, -0x1.a63b2e0000000p+0, 0x1.6f8f480000000p-2, 0x1.b26e000000000p-5, 0x1.ec9a8a0000000p-2,
     0x1.64c9240000000p-3, -0x1.6165f00000000p-6, -0x1.3bc9c20000000p-2, -0x1.c201ac0000000p-4, 0x1.4280ac0000000p+3]
-  alt_hex: [-0x1.1cc37258bf259p-4, 0x1.90104189374bcp-6, 0x1.a5f90b9af7201p-7, 0x1.0ad7ea7ef9db2p-4]
+  alt_hex: [-0x1.1cc37fa89e60fp-4, 0x1.90103c131d5adp-6, 0x1.a5f90b9af7201p-7, 0x1.0ad7ea27983c1p-4]

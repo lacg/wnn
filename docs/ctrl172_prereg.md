@@ -376,6 +376,8 @@ The prereg is now **v3 + A1 + A2**. No foreign result had been read: every X rec
    scores, terminal states and crash classes were identical. Of the 80 home rival cells, (H2, pid, fig8_T15) is the only other one
    over it. The tolerance is NOT changed: these two cells fly the reference per-step loop (records say `backend: python`), the rest
    stays on the CPU twin under the same gate (`scripts/ctrl172_rivals_resume.sh`).
+   **CTRL-178 (22/12/2026, for the groups flown after its merge):** the per-step loop now sums `alt_steady` in f32 like both
+   kernels, and the gate compares it exactly, with no tolerance. Both cells then agree bit for bit. No flown record changes.
 
 ## 12. Amendment A3 — 22/12/2026 (Luiz ~12:50 EST: fly TWTMMW2 now, "AND let's also add the DWC B1 and B2 as well on the pilot, so we can compare")
 
