@@ -3,7 +3,7 @@
 `flight_stack_out` (→ FlightStackBatch, nothing flown) or `track_trace_out` (→ the scorer's own per-step rows).
 
 Rows (the controller names of docs/ctrl172_prereg.md):
-  WNN / MLP / SF-PPO   score_controllers_cpu, via the production evaluator (MLP heads ride ev.score_mlp)
+  WNN / MLP / SF-PPO / DWC   score_controllers_cpu, via the production evaluator (MLP heads ride ev.score_mlp)
   pid / lqi / mpcofA / mpcofC   score_classical_baseline via classical_baseline.teacher_metrics
   mpcofB   = mpcofA + the probe's Mahony bias compensation (row B, eq-info)
   mpcofB88 = row B + the CTRL-88 TUNED knobs (q_att, q_rate, l) and model lag T_d (THE comparator, with alt-I pi)
@@ -92,12 +92,13 @@ class HeadRoute:
 
 
 def _mlp_route() -> HeadRoute:
-	from wnn.control.mlp_payload import MlpPayload, with_preview_tail
-	return HeadRoute(M.is_mlp, lambda k: MlpPayload.load(M.payload_path(k)), M.base_id, with_preview_tail,
+	from wnn.control.mlp_payload import with_preview_tail
+	return HeadRoute(M.is_mlp, M.load_head, M.base_id, with_preview_tail,
 	                 lambda ev, p: ev.score_mlp([p]))
 
 
-# Every policy-head kind, one route each (MLP + SF-PPO today; CTRL-168's DWC head registers its route here on rebase).
+# Every policy-head kind, one route each. MLP, SF-PPO and the CTRL-168 DWC share one: the DWC rides the MLP head slot and
+# M.load_head opens either payload.
 HEAD_ROUTES = (_mlp_route,)
 
 

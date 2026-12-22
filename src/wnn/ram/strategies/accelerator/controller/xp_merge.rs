@@ -62,7 +62,8 @@ fn uniform_key(s: &StackShared) -> Result<String, String>
 
 fn same_controller(a: &WnnController, b: &WnnController) -> bool
 {
-	let head = |c: &WnnController| c.mlp_head_ref().map(|h| h.gpu_blob());
+	// As bits: a DWC blob carries wiring and LUT words, and those that read as NaN never equal themselves.
+	let head = |c: &WnnController| c.mlp_head_ref().map(|h| h.gpu_blob().iter().map(|v| v.to_bits()).collect::<Vec<u32>>());
 	let ((sa, oa, ka, va), (sb, ob, kb, vb)) = (a.gpu_export(), b.gpu_export());
 	a.thresholds_ref() == b.thresholds_ref() && head(a) == head(b) && sa == sb && oa == ob
 		&& (&ka.keys, &ka.values, &ka.counts) == (&kb.keys, &kb.values, &kb.counts)

@@ -34,6 +34,20 @@ fn cpu_fallback_matches_gpu_ctrl175_mixed_observation_head_bit_identical()
 	twin(&c, "body preview + features, 4 hidden", true, STEPS);
 }
 
+/// CTRL-168: a DWC circuit in the same slot, the small test shape and the paper's (63 bits, 2 x 1024 LUT-6).
+#[test]
+fn cpu_fallback_matches_gpu_ctrl175_dwc_head_bit_identical()
+{
+	for (name, bits, sizes) in [("dwc small", 7usize, vec![32usize, 32]), ("dwc 2x1024", 63, vec![1024, 1024])]
+	{
+		let mut c = student();
+		let net = crate::ctrl168_dwc_tests::random_dwc_shape(c.num_features(), bits, &sizes, c.neutral_pub(), 3);
+		c.set_mlp_head_core(crate::mlp_head::MlpHead::new_dwc(Default::default(), net)).expect("dwc head");
+		twin(&c, name, false, STEPS);
+		twin(&c, name, true, STEPS);
+	}
+}
+
 /// The forward alone on random inputs (all kinds), and expm1 over its whole negative range.
 #[test]
 fn ctrl175_ext_forward_cpu_gpu_bit_identical()

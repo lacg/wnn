@@ -2,7 +2,7 @@
 JAX per physics step. The scorer calls, their stacks, the draws and the reductions are fly_unit's; the plant is the port of
 Crazyflow's cf21B_500 (cf_plant.rs / crazyflow.metal) or OUR plant, bit-identical between the two backends.
 
-  metal   the WNN and its MLP / SF-PPO heads; many units per dispatch
+  metal   the WNN and its MLP / SF-PPO / DWC heads; many units per dispatch
   cpu     the same episodes on the CPU, rayon over episodes; also the classical rivals (no kernel)
 """
 import numpy as np

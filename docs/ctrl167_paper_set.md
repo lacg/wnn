@@ -126,7 +126,8 @@ position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin
   check that every row of the standard table has its cache, and score only what is missing.
 - **Crazyflow (CTRL-172's bench):** the 4 arms, MLP, SF-PPO and the classical rivals fly it after their own-simulator read, on
   the GPU (rivals on the CPU twin). Cells, rules and sealing come from CTRL-172's prereg; what the pilot teaches goes in before the
-  freeze. DWC has no Crazyflow path yet: open.
+  freeze. DWC flies it like the MLP
+  (CTRL-168, 22/12: same head slot, Metal == CPU on every plant, `tests/test_ctrl168_dwc_crossflow.py`).
 
 ## 7. Stop and report rules
 
@@ -164,4 +165,4 @@ position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin
 ## 9. Raised (not fixed here)
 
 
-DWC in Crazyflow (§6): no head for it in the cross-simulator bench yet. To decide before the freeze.
+None open.
