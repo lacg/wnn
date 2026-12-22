@@ -22,6 +22,7 @@ from wnn.control_bench.crossflow.port_gap import step_gap  # noqa: E402
 from wnn.control_bench.crossflow.published_shelf import PublishedShelf  # noqa: E402
 from wnn.control_bench.scoring.published import load_published  # noqa: E402
 from wnn.control_bench.crossflow.stack_call import Task, set_pos_sensor, unit_call  # noqa: E402
+from wnn.control_bench.scoring.published import UNITS  # noqa: E402
 
 SEED = 55550201
 WNN = "l2bnmp_mocap_trpl2h5otb10twtmmg_s1"
@@ -52,6 +53,13 @@ def test_the_home_record_is_the_per_step_loops(controller, alt_i, backend, plant
 	loop = S.fly_unit(call, plant, 4, 4)
 	assert gate_diffs(fast, loop) == []
 	assert set(fast) == set(loop) | {"backend"} and fast["backend"] == backend
+
+
+@pytest.mark.parametrize("controller,plant", [("mpcofA", "home"), ("pid", "home_h2")])
+def test_the_longest_task_passes_the_exact_gate(controller, plant):
+	"""CTRL-178: the two T=15 cells whose f64 alt_steady sum tripped the first pilot's gate."""
+	call = unit_call(controller, "all", Task("fig8", T=15.0, laps=4), UNITS[0], "off", "ours")
+	assert gate_diffs(FastFlight("cpu").fly([call], plant, S.call_rotor_drag)[0], S.fly_unit(call, plant, 4, 4)) == []
 
 
 def test_the_gate_sees_a_moved_score():

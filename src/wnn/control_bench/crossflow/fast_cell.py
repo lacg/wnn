@@ -14,9 +14,8 @@ from wnn.control_bench.crossflow.fast_flight import PLANTS, FastFlight
 from wnn.control_bench.crossflow.published_shelf import PublishedShelf
 
 GATE_EPS = 4
-# The per-episode fields the gate compares exactly. alt_steady: the loop averages in f64, the kernel in f32.
-GATE_FIELDS = ("episode_scores", "terminal", "crash", "foreign_tw", "fail_episodes", "lit_episodes")
-ALT_RTOL, ALT_ATOL_M = 1e-5, 1e-5
+# The per-episode fields the gate compares, all exactly (CTRL-178: the loop sums alt_steady in f32 like the kernels).
+GATE_FIELDS = ("episode_scores", "terminal", "crash", "foreign_tw", "fail_episodes", "lit_episodes", "alt_steady")
 
 
 class FastCell:
@@ -43,8 +42,7 @@ def gate_diffs(fast: dict, loop: dict) -> list:
 	bad = [k for k in GATE_FIELDS if not same(fast[k][:n], loop[k])]
 	if not same(fast["track_sinks"][:len(loop["track_sinks"])], loop["track_sinks"]):
 		bad.append("track_sinks")
-	close = np.allclose(fast["alt_steady"][:n], loop["alt_steady"], rtol=ALT_RTOL, atol=ALT_ATOL_M, equal_nan=True)
-	return bad + ([] if close else ["alt_steady"])
+	return bad
 
 
 def same(a: list, b: list) -> bool:
