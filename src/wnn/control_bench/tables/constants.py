@@ -138,12 +138,12 @@ TRACK_MLP_ARMS = (("mlptrc5", "MLP (c) 2×555 (paired TR)"),
 #   2. PER SEED — only for the arms in the current read (--focus, default: the arms flying or with the most seeds),
 #      one row per arm x metric (err, steady, pos, fails), columns = seeds. The wide table stays under --wide.
 # CTRL-114: two blocks side by side (OURS | LITERATURE), then the tie-breakers; "│" columns separate the blocks.
-# Luiz 11/12: stable % back in the OURS block, beside att-fail %.
-SUMMARY_KEYS = ("stable", "att_fail", "err", "steady", "pos", "fails", "track_fail", "pos_succ", "tilt", "cells", "kb", "params", "min")
+# Luiz 11/12: stable % back in the OURS block, beside att-fail %. Luiz 21/12: succ % in the LITERATURE block, beside track-fail %.
+SUMMARY_KEYS = ("stable", "att_fail", "err", "steady", "pos", "fails", "succ", "track_fail", "pos_succ", "tilt", "cells", "kb", "params", "min")
 SUMMARY_HEAD = {"stable": "stable %", "att_fail": "att-fail %", "err": "err °", "steady": "steady °", "pos": "pos m", "fails": "fails",
-	"track_fail": "track-fail %", "pos_succ": "pos m", "tilt": "tilt °", "cells": "cells M", "kb": "KB", "params": "params",
+	"succ": "succ %", "track_fail": "track-fail %", "pos_succ": "pos m", "tilt": "tilt °", "cells": "cells M", "kb": "KB", "params": "params",
 	"min": "min"}
-SUMMARY_BLOCKS = (("OURS (strict) — every episode", "stable", "fails"), ("LITERATURE — succ eps", "track_fail", "tilt"),
+SUMMARY_BLOCKS = (("OURS (strict) — every episode", "stable", "fails"), ("LITERATURE — succ eps", "succ", "tilt"),
 	("size / cost (tie-break)", "cells", "min"))
 SIZE_COLS = 4   # the size / cost block's columns at the end of a summary row (cells M, KB, params, min)
 # 12/12 (CTRL-145 ruling, Luiz): sizes side by side. WNN KB = TRUE cells x 2 bits (the QUAD cell) / 8 / 1024; MLP KB =

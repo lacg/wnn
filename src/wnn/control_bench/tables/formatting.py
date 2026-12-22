@@ -11,6 +11,11 @@ def track_fail_pct(lost, episodes) -> str:
 	return "?" if lost is None or not episodes else "%.2f" % (100.0 * lost / episodes)
 
 
+def succ_pct(lost, episodes) -> str:
+	"""Luiz 21/12: 100 - the PRINTED track-fail %, so the two columns always add up to 100 ('?' when the cache predates it)."""
+	return "?" if lost is None or not episodes else "%.2f" % (100.0 - float(track_fail_pct(lost, episodes)))
+
+
 def att_fail_pct(fails, episodes, digits=2) -> float:
 	"""CTRL-114: the old stable % as a FAIL rate, CEILED (the mirror of stable's floor: one fail never prints 0)."""
 	f = 10 ** digits

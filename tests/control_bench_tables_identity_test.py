@@ -85,6 +85,20 @@ def _run(cmd, env) -> bytes:
 	return r.stdout + b"\n[rc=%d]\n" % r.returncode + r.stderr.split(b"\n")[-2:][0]
 
 
+def _drop_succ(text: bytes) -> bytes:
+	"""Luiz 21/12: the summary gained succ % beside track-fail %, which BASE lacks. Cut that one column (8 characters) out
+	of the package's text, so every other byte is still compared."""
+	out, at = text.decode().split("\n"), None
+	for i, line in enumerate(out):
+		if "│  succ %  track-fail %" in line and line.startswith("arm "):
+			at = line.index("  succ %")
+			out[i - 1] = out[i - 1].replace("LITERATURE — succ eps" + " " * 8, "LITERATURE — succ eps").rstrip()
+		at = None if not line else at
+		if at is not None:
+			out[i] = line[:at] + line[at + 8:]
+	return "\n".join(out).encode()
+
+
 def _envs():
 	base = {k: v for k, v in os.environ.items() if k not in ("CTRL114_LIT_DATA", "ALLIN_DATA", "TRACK_DATA")}
 	return (("default", base), ("data2", {**base, "CTRL114_LIT_DATA": LIT2}))
@@ -97,12 +111,12 @@ def test_text_identity():
 		for tag, env in _envs():
 			for args in CASES:
 				a = _run(["python3", str(old / "scripts/ctrl_seed_table.py"), *args], env)
-				b = _run(["python3", str(ROOT / "scripts/ctrl_seed_table.py"), *args], env)
+				b = _drop_succ(_run(["python3", str(ROOT / "scripts/ctrl_seed_table.py"), *args], env))
 				if a != b and args not in POST_PROMOTION:
 					bad.append((tag, args))
 			for args in TICKS:
 				a = _run(["bash", str(old / "scripts/ctrl_tick_table.sh"), *args], env)
-				b = _run(["bash", str(ROOT / "scripts/ctrl_tick_table.sh"), *args], env)
+				b = _drop_succ(_run(["bash", str(ROOT / "scripts/ctrl_tick_table.sh"), *args], env))
 				if a != b and ("tick", args) not in POST_PROMOTION:
 					bad.append((tag, "tick", args))
 		assert not bad, bad

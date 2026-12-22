@@ -9,7 +9,7 @@ import re
 import time
 import tomllib
 
-from wnn.control_bench.dashboard import out_tail
+from wnn.control_bench.dashboard import out_tail, progress
 from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.allin_read import build_allin
@@ -99,11 +99,12 @@ def arm_pattern(arm: str) -> str:
 	return r"_a[0-9]+_.*_gt_%s_full_s{s}$" % re.escape(arm)
 
 
-def table_reports(h: TagHistory, arms: list, parent: str, paths: BenchPaths) -> list:
-	"""The standard reads for this flow's arms (+ the parent): hold all-in at 10 s (mocap when the arms flew it), and
+def table_reports(h: TagHistory, arms: list, parent: str, story_seeds: set, paths: BenchPaths) -> list:
+	"""The standard reads for this flow's arms (+ the parent) over every seed the STORY flew (s1-s3 and their s4, s5 extension
+	are two log tags of one experiment; the read is the mean over all of them): hold all-in at 10 s (mocap when the arms flew it), and
 	the figure-8 track read under mocap. ONE compute path (wnn.control_bench.tables)."""
 	mocap = any("_mocap" in r.tag for r in h.runs)
-	seeds = sorted({r.seed for r in h.runs})
+	seeds = sorted(story_seeds | {r.seed for r in h.runs})
 	labels = [(a["registry_arm"], arm_pattern(a["registry_arm"])) for a in arms]
 	if parent and parent not in [a["registry_arm"] for a in arms]:
 		labels.append((parent + " (parent)", arm_pattern(parent)))
@@ -155,21 +156,28 @@ def flow_params(h: TagHistory, spec_entry, arms: list) -> dict:
 	exp = (spec or {}).get("experiment", {})
 	prereg = exp.get("prereg") or next((m.group(1) for _, t in h.lines for m in [PREREG.search(t)] if m), "")
 	abis = [r.abi for r in h.runs]
-	return {"import_key": h.log_tag, "log_tag": h.log_tag, "story": exp.get("story") or h.story, "prereg": prereg,
+	return {"import_key": h.log_tag, "log_tag": h.log_tag, "story": story_of(h, spec_entry), "prereg": prereg,
 		"parent_arm": (spec or {}).get("parent", {}).get("arm", ""), "abi": exp.get("abi") or max(set(abis), key=abis.count),
 		"seeds": sorted({r.seed for r in h.runs}), "end_note": end_note(h, exp),
 		"arms": arms, "spec_path": spec_path, **({"controller_spec": spec} if spec else {})}
 
 
-def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: BenchPaths) -> dict:
-	"""gens = parse the .out gen lines of each run tag's final attempt (Q99 on, D6); tables = the standard reads."""
+def story_of(h: TagHistory, spec_entry) -> str:
+	return (spec_entry[1] if spec_entry else {}).get("experiment", {}).get("story") or h.story
+
+
+def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: BenchPaths, story_seeds: set = frozenset()) -> dict:
+	"""story_seeds = every seed flown under this story (all its log tags). gens = parse the .out gen lines of each run tag's final attempt (Q99 on, D6); tables = the standard reads."""
 	spec = spec_entry[1] if spec_entry else None
 	arms = arms_of(h, spec)
 	final = {r.tag: r for r in h.runs}
 	rows = [run_row(r, final[r.tag] is r, gens, paths) for r in h.runs]
 	params = {**flow_params(h, spec_entry, arms), "log_status": log_status(h, rows)}
 	reports = [{"kind": "runs_log", "json": {"lines": [{"ts": ts, "text": t} for ts, t in h.lines]}}]
-	reports += table_reports(h, arms, params["parent_arm"], paths) if tables else []
+	reads = table_reports(h, arms, params["parent_arm"], story_seeds, paths) if tables else []
+	params["progress"] = progress.run_parts(rows, arms, spec, params["log_status"] == "running")
+	params["results"] = progress.headline(reads[0]["json"], arms) if reads else []
+	reports += reads
 	name = "%s %s" % (params["story"], h.log_tag) if params["story"] else h.log_tag
 	return {"name": name, "description": "controller experiment imported from ctrl48/runs.log (log tag %s)" % h.log_tag,
 		"config": {"template": "controller-import", "params": params}, "status": flow_status(params["log_status"]),
