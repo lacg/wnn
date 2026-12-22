@@ -25,7 +25,7 @@ from wnn.io import research_yaml as ry
 TAG = "C172P"
 STORY = "CTRL-172"
 SPEC = "experiments/controller/ctrl172_crossflow.yaml"
-SCRIPT = "scripts/ctrl172_pilot.sh"
+SCRIPT = "scripts/ctrl172_pilot_gpu.sh"
 READOUT = "readout_pilot.yaml"
 STEP_LABEL = {"arm-B": "PID / LQI check", "determinism": "repeat check", "unseal": "open the results"}   # plain names for the progress bars
 SHOW = {"pending": "queued", "running": "running", "completed": "done", "failed": "FAIL", "cancelled": "stopped"}
@@ -37,7 +37,7 @@ STEP_WHAT = {
 	"unseal": "every record present, then the sealed results are released",
 }
 FEED = (   # (allowlisted log line, what the feed shows): nothing else of pilot.log is posted
-	(re.compile(r"^(\[ctrl172 pilot\] (?:flown commit|done) .*)$"), r"\1"),
+	(re.compile(r"^(\[ctrl172 gpu\] (?:flown commit|done|gates PASS|lane \S+ rc=\d+) .*)$"), r"\1"),
 	(re.compile(r"^(\[ctrl172 G-H1a\] \S+ \S+: (?:PASS|FAIL)).*$"), r"\1"),
 	(PYTEST, r"[arm-B gate] \1"),
 	(re.compile(r"^(\[ctrl172 determinism\] .*?: (?:IDENTICAL|DIFFERS)).*$"), r"\1"),
@@ -47,7 +47,7 @@ FEED = (   # (allowlisted log line, what the feed shows): nothing else of pilot.
 
 
 def pilot_alive() -> bool:
-	return subprocess.run(["pgrep", "-f", r"[c]trl172_pilot(_split)?\.sh"], capture_output=True).returncode == 0
+	return subprocess.run(["pgrep", "-f", r"[c]trl172_pilot_gpu\.sh"], capture_output=True).returncode == 0
 
 
 def row(kind: str, name: str, tag: str, arm: str, seed: int, status: str, message: str, pilot: CrossflowPilot) -> dict:
