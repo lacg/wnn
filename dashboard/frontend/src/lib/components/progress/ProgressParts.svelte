@@ -1,7 +1,7 @@
 <script lang="ts">
-	// One line per part: label, bar, 'x of y', what is happening now.
+	// One line per part: label, bar, percentage, 'x of y', what is happening now.
 	import type { ProgressPart } from '$lib/types'
-	import { fmtHours, hoursLeft, isDone } from '$lib/progress'
+	import { fmtHours, fmtPercent, hoursLeft, isDone } from '$lib/progress'
 	import ProgressBar from './ProgressBar.svelte'
 
 	export let parts: ProgressPart[] = []
@@ -22,6 +22,7 @@
 	{#each parts as p (p.label)}
 		<span class="label">{p.label}</span>
 		<ProgressBar part={p} />
+		<span class="percent">{fmtPercent(p)}</span>
 		<span class="count">{p.done.toLocaleString('en-US')} of {p.total.toLocaleString('en-US')} {p.unit}</span>
 		<span class="now" class:bad={p.failed > 0}>{now(p)}</span>
 	{/each}
@@ -30,14 +31,15 @@
 <style>
 	.parts {
 		display: grid;
-		grid-template-columns: minmax(6rem, max-content) minmax(8rem, 1fr) max-content minmax(6rem, max-content);
+		grid-template-columns: minmax(6rem, max-content) minmax(8rem, 1fr) max-content max-content minmax(6rem, max-content);
 		align-items: center;
 		gap: 0.6rem 1rem;
 		font-size: 1rem;
 	}
 
 	.label { font-weight: 600; }
-	.count { font-variant-numeric: tabular-nums; }
+	.percent { font-weight: 600; text-align: right; }
+	.percent, .count { font-variant-numeric: tabular-nums; }
 	.now { color: var(--text-secondary); }
 	.now.bad { color: var(--accent-red); }
 

@@ -21,6 +21,15 @@ export function percent(p: ProgressPart): number
 	return p.total === 0 ? 0 : Math.floor((100 * p.done) / p.total)
 }
 
+/** The share done for display: one decimal once a part has 1,000 items or more, so a long part visibly moves; never 100 % early. */
+export function fmtPercent(p: ProgressPart): string
+{
+	const digits = p.total >= 1000 ? 1 : 0
+	const step = 10 ** digits
+	const share = p.total > 0 ? Math.floor(100 * step * p.done / p.total) / step : 0
+	return `${share.toFixed(digits)} %`
+}
+
 const MIN_DONE_FOR_ETA = 5
 
 /** Hours left at the average pace so far; null when there is too little to go by. */
