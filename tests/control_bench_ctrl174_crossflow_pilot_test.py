@@ -47,9 +47,12 @@ def _lane(d: Path, name: str, *cells: tuple) -> None:
 	(d / "lanes" / (name + ".log")).write_text("".join(FLY % c for c in cells))
 
 
-def _payload(d: Path, files: tuple, log: str, alive: bool = True) -> dict:
+CHECKING = ["python -m wnn.control_bench.crossflow.gh1 spec.yaml --jobs 2"]
+
+
+def _payload(d: Path, files: tuple, log: str, alive: bool = True, commands: list = CHECKING) -> dict:
 	(d / "pilot.log").write_text(HEAD + log)
-	return build_pilot_payload(CrossflowPilot(*files, alive))
+	return build_pilot_payload(CrossflowPilot(*files, alive, commands))
 
 
 def _states(p: dict, prefix: str) -> dict:
@@ -150,7 +153,45 @@ def test_a_later_group_on_another_commit():
 		assert set(_states(p, "gate").values()) == {"completed"} and p["config"]["params"]["log_status"] == "completed"
 
 
+def test_waiting_for_training_is_not_running():
+	"""CTRL-179: the launcher is alive but no check or flight process is: nothing runs, no time left, and the page says why."""
+	with tempfile.TemporaryDirectory() as t:
+		d = Path(t)
+		files, second = _tree(d), HEAD.replace(COMMIT, "b" * 40)
+		for c in GATES[:2]:
+			_gate(d, "GH1a__%s__%s" % c)
+		p = _payload(d, files, second, commands=["zsh -c while pgrep -f '[c]rossflow.gh1'", "/bin/bash pilot.sh"])
+		gates = p["config"]["params"]["progress"][0]
+		assert (gates["done"], gates["running"], gates["total"], gates["started_at"]) == (2, 0, 4, None), gates
+		assert p["config"]["params"]["note"].startswith("Nothing is flying now: waiting for PID to finish training."), p["config"]["params"]["note"]
+		assert "step 1 of 4 (gates) waiting for PID" in p["status_message"], p["status_message"]
+		for c in GATES[2:]:
+			_gate(d, "GH1a__%s__%s" % c)
+		assert _payload(d, files, second, commands=[])["config"]["params"]["note"].startswith("One unit")   # Mellinger has no pre-check
+		for c in GATES[2:]:
+			(d / "gates" / ("GH1a__%s__%s.yaml" % c)).unlink()
+		only_mlp = _payload(d, files, second, commands=["python -m wnn.control_bench.crossflow.gh1 s --controllers mlptrc5_s1 --jobs 2"])
+		assert only_mlp["config"]["params"]["progress"][0]["running"] == 0   # PID is undecided but not being checked
+		assert only_mlp["config"]["params"]["note"].startswith("One unit")
+		assert _payload(d, files, second)["config"]["params"]["progress"][0]["running"] == 2
+
+
+def test_only_the_launchers_own_processes_count():
+	from wnn.control_bench.dashboard.crossflow_payload import descendants
+	gh1 = "python -m wnn.control_bench.crossflow.gh1 s"
+	procs = [(1, 0, "launchd"), (5, 1, "/bin/bash scripts/ctrl172_pilot_gpu.sh a b"), (6, 5, "nice " + gh1), (7, 6, gh1), (8, 1, "zsh -c grep " + gh1)]
+	assert descendants(procs) == ["nice " + gh1, gh1]
+
+
+def test_the_two_dwc_arms_have_their_own_names():
+	from wnn.control_bench.dashboard.crossflow_payload import arm_name
+	assert [arm_name("mlpdwcpb1").split()[-1], arm_name("mlpdwcpb2").split()[-1]] == ["DAgger", "SAC"]
+
+
 if __name__ == "__main__":
+	test_waiting_for_training_is_not_running()
+	test_only_the_launchers_own_processes_count()
+	test_the_two_dwc_arms_have_their_own_names()
 	test_gate_cells()
 	test_steps_and_matrix_progress()
 	test_lanes_matrix_progress()

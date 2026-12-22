@@ -14,6 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from wnn.control_bench.crossflow import gh1
+from wnn.control_bench.crossflow import roster as R
 from wnn.control_bench.crossflow import score as S
 from wnn.io import research_yaml as ry
 
@@ -26,6 +27,9 @@ PYTEST = re.compile(r"^(?:=+ )?(\d+ (?:passed|failed|error)[^=\n]*? in [\d.]+s)"
 FLY = re.compile(r"^\[ctrl172 score\] (\S+) (\S+) (\S+): (\d+)/(\d+) units to fly", re.M)
 JOBS = re.compile(r"crossflow\.gh1 .*--jobs (\d+)")
 ABI = re.compile(r"ABI_VERSION == (\d+)")
+# the processes the launcher starts for a group; when none is alive it only waits for the next group's training
+WORK = re.compile(r"-m wnn\.control_bench\.crossflow\.(?:gh1|score|table)\b|ctrl176_rescore\.sh|test_ctrl172_arm_b")
+GH1 = re.compile(r"-m wnn\.control_bench\.crossflow\.gh1\b(?:.*? --controllers (\S+))?")
 
 
 def eastern_to_utc(text: str) -> str:
@@ -37,9 +41,13 @@ def mtime_utc(path: Path) -> str:
 
 
 class CrossflowPilot:
-	def __init__(self, spec_path: Path, script: Path, alive: bool):
+	def __init__(self, spec_path: Path, script: Path, alive: bool, commands: list):
+		"""commands = the command lines of the launcher's child processes: what it is really doing now."""
 		self.spec = ry.load(str(spec_path))
 		self.alive = alive                        # the pilot process exists
+		self.busy = alive and any(WORK.search(c) for c in commands)
+		gh1_runs = [m for c in commands for m in [GH1.search(c)] if m] if alive else []
+		self.checking = {k for m in gh1_runs for k in (m.group(1).split(",") if m.group(1) else self.spec["controllers"])}
 		self.out = Path(self.spec["out"])
 		self.log_path = self.out / "pilot.log"
 		self.log = self.log_path.read_text(errors="replace") if self.log_path.exists() else ""
@@ -105,10 +113,18 @@ class CrossflowPilot:
 	# --- gate cells ---
 
 	def gate_states(self) -> dict:
-		"""{(controller, task): status}; the pool is first-in first-out, so the first `jobs` undecided cells are running."""
-		todo = [c for c, g in self.gates.items() if g is None]
-		live = set(todo[: self.jobs]) if self.alive and self.commit else set()
+		"""{(controller, task): status}; the pool is first-in first-out, so the first `jobs` undecided cells of the controllers
+		being checked right now are running; without a check process none is (CTRL-179)."""
+		todo = [c for c, g in self.gates.items() if g is None and c[0] in self.checking]
+		live = set(todo[: self.jobs])
 		return {c: ("completed" if g[0] else "failed") if g else "running" if c in live else "pending" for c, g in self.gates.items()}
+
+	def waits_for(self):
+		"""The arm whose training the launcher waits for: the first one with no check on record, while nothing works; else None."""
+		if not self.alive or self.busy or self.finished:
+			return None
+		checked = {c for (c, _), g in self.gates.items() if g}
+		return next((R.arm_seed(c)[0] for c in self.spec["controllers"] if c not in checked and any(k == c for k, _ in self.gates)), None)
 
 	# --- matrix ---
 

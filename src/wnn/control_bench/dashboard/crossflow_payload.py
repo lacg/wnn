@@ -48,6 +48,30 @@ def pilot_alive() -> bool:
 	return subprocess.run(["pgrep", "-f", r"[c]trl172_pilot_gpu\.sh"], capture_output=True).returncode == 0
 
 
+LAUNCHER = re.compile(r"^\S*bash (?:\S*/)?scripts/ctrl172_pilot_gpu\.sh\b")
+
+
+def commands() -> list:
+	"""The command lines of the launcher's descendants (never another shell that only mentions the same words)."""
+	ps = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True).stdout.splitlines()
+	return descendants([(int(pid), int(ppid), cmd) for pid, ppid, cmd in (line.split(None, 2) for line in ps if len(line.split(None, 2)) == 3)])
+
+
+def descendants(procs: list) -> list:
+	"""procs = [(pid, ppid, command)]"""
+	seen, out = {pid for pid, _, cmd in procs if LAUNCHER.match(cmd)}, []
+	while new := [(pid, cmd) for pid, ppid, cmd in procs if ppid in seen and pid not in seen]:
+		seen |= {pid for pid, _ in new}
+		out += [cmd for _, cmd in new]
+	return out
+
+
+def arm_name(arm: str) -> str:
+	"""short_label, plus the method where two arms share it ('DWC 2×1024 LUT-6 DAgger' | '... SAC')."""
+	method = re.search(r"\((DAgger|SAC)\b", R.label(arm)) if "dwc" in arm else None
+	return short_label(arm) + (" " + method.group(1) if method else "")
+
+
 def row(kind: str, name: str, tag: str, arm: str, seed: int, status: str, message: str, pilot: CrossflowPilot) -> dict:
 	"""kind = 'step' | 'gate' (a pre-check, not a flight) | 'matrix': the dashboard words the state from it."""
 	return {"name": name, "experiment_type": "controller_run", "status": status, "started_at": None, "ended_at": None,
@@ -57,7 +81,7 @@ def row(kind: str, name: str, tag: str, arm: str, seed: int, status: str, messag
 
 def cell_row(step: str, controller: str, task: str, status: str, message: str, pilot: CrossflowPilot) -> dict:
 	"""One controller x task row; its tag '<controller> <task>' is what the pilot's log lines name."""
-	arm, seed = "%s %s %s" % (step, short_label(R.arm_seed(controller)[0]), task), R.arm_seed(controller)[1] or 1
+	arm, seed = "%s %s %s" % (step, arm_name(R.arm_seed(controller)[0]), task), R.arm_seed(controller)[1] or 1
 	return row(step, "%s s%d" % (arm, seed), "%s %s" % (controller, task), arm, seed, status, message, pilot)
 
 
@@ -76,7 +100,8 @@ def step_part(step: str, status: str, pilot: CrossflowPilot) -> dict:
 	"""The step as a progress part: gates in checks, the matrix in units flown, the others as one step."""
 	if step == "gates":
 		got = list(pilot.gate_states().values())
-		p = part("pre-checks", "checks", got.count("completed"), got.count("running"), got.count("failed"), len(got), pilot.started)
+		p = part("pre-checks", "checks", got.count("completed"), got.count("running"), got.count("failed"), len(got),
+			pilot.started if pilot.one_flight else None)   # separate groups wait for training in between: no pace estimate
 		return {**p, "longest_first": pilot.jobs > 1}   # the pool takes the costliest cells first: a pace estimate is an upper bound
 	if step == "matrix":
 		p = list(pilot.matrix_progress().values())
@@ -141,7 +166,7 @@ def gate_table(pilot: CrossflowPilot) -> Report:
 	"""Controllers on rows, tasks on columns: PASS / FAIL / running / queued."""
 	states, tasks = pilot.gate_states(), list(pilot.spec["tasks"])
 	ks = list(dict.fromkeys(k for k, _ in ordered(pilot, states)))
-	rows = tuple((short_label(R.arm_seed(k)[0]), str(R.arm_seed(k)[1] or "–"), *(gate_word(states[(k, t)]) for t in tasks)) for k in ks)
+	rows = tuple((arm_name(R.arm_seed(k)[0]), str(R.arm_seed(k)[1] or "–"), *(gate_word(states[(k, t)]) for t in tasks)) for k in ks)
 	rep = Report("scoring")
 	rep.table(TableBlock(style="plain", header=("controller", "seed", *tasks), rows=rows, title="G-H1a gates — " + step_message("gates", pilot)))
 	return rep
@@ -184,12 +209,17 @@ def result_reports(pilot: CrossflowPilot) -> list:
 NOTE = "One unit = 100 episodes on one drone. The results are updated after every seed."
 
 
+def note(pilot: CrossflowPilot) -> str:
+	waits = pilot.waits_for()
+	return NOTE if waits is None else "Nothing is flying now: waiting for %s to finish training. %s" % (arm_name(waits), NOTE)
+
+
 def params(pilot: CrossflowPilot) -> dict:
 	"""The header lists the 4 steps as arms; the grid adds the gate / matrix arms from the rows."""
 	seeds = sorted({R.arm_seed(k)[1] or 1 for k in pilot.spec["controllers"]})
 	arms = [{"id": "step %d: %s" % (i, s), "registry_arm": "step %d: %s" % (i, s), "what": STEP_WHAT[s]} for i, s in enumerate(STEPS, start=1)]
 	states = pilot.step_states()
-	return {"progress": [step_part(s, states[s], pilot) for s in STEPS], "results": [], "note": NOTE, "import_key": TAG, "log_tag": TAG, "story": STORY, "prereg": "docs/ctrl172_prereg.md", "parent_arm": "", "abi": pilot.abi,
+	return {"progress": [step_part(s, states[s], pilot) for s in STEPS], "results": [], "note": note(pilot), "import_key": TAG, "log_tag": TAG, "story": STORY, "prereg": "docs/ctrl172_prereg.md", "parent_arm": "", "abi": pilot.abi,
 		"seeds": seeds, "end_note": "", "arms": arms, "spec_path": SPEC, "flown_commit": pilot.commit, "log_status": pilot.log_status()}
 
 
@@ -197,8 +227,9 @@ def flow_message(pilot: CrossflowPilot) -> str:
 	states = pilot.step_states()
 	now = next((s for s in STEPS if states[s] != "completed"), None)
 	if now is None:
-		return "Crazyflow pilot: all 5 steps done"
-	return "Crazyflow pilot (EXPLORATORY, s1-s5): step %d of 5 (%s) %s — %s" % (STEPS.index(now) + 1, now, SHOW[states[now]], step_message(now, pilot))
+		return "Crazyflow pilot: all %d steps done" % len(STEPS)
+	doing = "waiting for %s to finish training" % arm_name(w) if (w := pilot.waits_for()) else SHOW[states[now]]
+	return "Crazyflow pilot (EXPLORATORY, s1-s5): step %d of %d (%s) %s — %s" % (STEPS.index(now) + 1, len(STEPS), now, doing, step_message(now, pilot))
 
 
 def build_pilot_payload(pilot: CrossflowPilot) -> dict:
@@ -215,5 +246,5 @@ def pilot_payloads(paths: BenchPaths) -> list:
 	spec, script = paths.live_repo / SPEC, paths.live_repo / SCRIPT
 	if not spec.exists() or not script.exists():
 		return []
-	pilot = CrossflowPilot(spec, script, pilot_alive())
+	pilot = CrossflowPilot(spec, script, pilot_alive(), commands())
 	return [build_pilot_payload(pilot)] if pilot.log else []

@@ -166,6 +166,18 @@ def story_of(h: TagHistory, spec_entry) -> str:
 	return (spec_entry[1] if spec_entry else {}).get("experiment", {}).get("story") or h.story
 
 
+def flying_note(rows: list, paths: BenchPaths) -> str:
+	"""How far the runs flying now are ('TWTMMG BINARY s1: generation 9 of 15 done'): the bars count whole seeds only (CTRL-179)."""
+	return " · ".join("%s s%d: %s" % (progress.short_label(r["params"]["arm"]), r["params"]["seed"], generation(r["params"]["tag"], paths))
+		for r in rows if r["status"] == "running")
+
+
+def generation(tag: str, paths: BenchPaths) -> str:
+	out = paths.run_out(tag)
+	gens = out_tail.gen_rows(out.read_text(errors="replace")) if out.exists() else []
+	return "generation %d of %d done" % (gens[-1]["gen"], gens[-1]["gens"]) if gens else "no generation done yet"
+
+
 def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: BenchPaths, story_seeds: set = frozenset()) -> dict:
 	"""story_seeds = every seed flown under this story (all its log tags). gens = parse the .out gen lines of each run tag's final attempt (Q99 on, D6); tables = the standard reads."""
 	spec = spec_entry[1] if spec_entry else None
@@ -176,6 +188,9 @@ def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: Be
 	reports = [{"kind": "runs_log", "json": {"lines": [{"ts": ts, "text": t} for ts, t in h.lines]}}]
 	reads = table_reports(h, arms, params["parent_arm"], story_seeds, paths) if tables else []
 	params["progress"] = progress.run_parts(rows, arms, spec, params["log_status"] == "running")
+	flying = flying_note(rows, paths)
+	if flying:
+		params["note"] = "Flying now: %s. A seed counts as done when its run ends." % flying
 	params["results"] = progress.headline(reads[0]["json"], arms) if reads else []
 	reports += reads
 	name = "%s %s" % (params["story"], h.log_tag) if params["story"] else h.log_tag
