@@ -1,7 +1,7 @@
 # CTRL-167: the paper set (ICML 2027, sim only)
 
-**Status: DRAFT (22/12/2026), not frozen.** Luiz's rulings of 22/12/2026 are in: two recipes, no main comparison named, QUAD s1
-first, and as many runs at once as gives the most runs per day. The live driver refuses to start until this line says FROZEN (§8).
+**Status: FROZEN** by Luiz, 22/12/2026 (~15:50 EST). Changes from here on are dated amendments. Luiz's rulings of 22/12/2026 are in: two recipes, no main comparison named, QUAD s1
+first, and as many runs at once as gives the most runs per day. The live driver starts only while this line says FROZEN (§8).
 
 Spec: `experiments/controller/ctrl167_paper.toml` (log tag `C167P`). Driver:
 `python -m wnn.control_bench.experiment experiments/controller/ctrl167_paper.toml [--dry-run | --score-only]`.
@@ -157,18 +157,21 @@ position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin
   reported side by side against every rival, never only the winner.
 - **No arm changes after launch:** Luiz fixed the arms before any fresh seed flew.
 
-## 8. Launch checklist (TODO; nothing launches before every item holds)
+## 8. Launch checklist (checked 22/12/2026 at the freeze)
 
-1. The CTRL-172 pilot is read and shows no problem; the three CTRL-170 re-flights are done.
+1. The CTRL-172 pilot is read for the WNN arms, MLP, SF-PPO and the classical rivals, and the three CTRL-170 re-flights are done.
+   The pilot's DWC B1 / B2 heads are still training: they share the GPU with the first runs of the set. That changes speed only, so
+   the slot measurement of §3 counts only walls taken after they finish (the set stays at one slot until then).
 2. CTRL-174, CTRL-177 (one tilt formula, no result change) and this branch are merged into main.
 3. In the spec: `lineage.tree` = `git rev-parse HEAD:src/wnn/control` of that main; `abi` and `parent_abi` = its `EXPECTED_ABI`.
-   Pinned 22/12: 355feb44, ABI 118. Check it again on the launch day.
+   355feb44, ABI 118: checked again at the freeze.
 4. DONE 22/12: the ABI-118 wheel is in the live venv (the old one is kept in `wnn7/site102_live_backup`); §6 has no missing
    reference row.
 5. DONE 22/12: the smoke. Both QUAD arms (pop 2, 1000 steps, 32 neurons, seed 5550001, units outside the TEST set) ran grid, GA,
    stage-select and the winner save, rc=0. The MLP trainer (`--pair tr`, shrunk) trained, selected on VAL and saved, rc=0.
-   Not covered: SF-PPO and DWC under the driver's lane (DWC's trainer is running for the CTRL-172 pilot).
-6. Luiz freezes this doc. Then commit, and fly the spec from the main checkout with `ALLIN_DATA` / `TRACK_DATA` set (§6).
+   The SF-PPO trainer (`--pair trsf`, 6 iterations, 64 envs) trained, ran its VAL check and saved, rc=0.
+   Not covered: the trainers under the driver's own lane (DWC's trainer is running for the CTRL-172 pilot).
+6. DONE 22/12: Luiz froze this doc. Then commit, and fly the spec from the main checkout with `ALLIN_DATA` / `TRACK_DATA` set (§6).
 
 ## 9. Raised (not fixed here)
 
