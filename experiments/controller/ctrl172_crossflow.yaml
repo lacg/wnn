@@ -5,7 +5,7 @@
 # Runs ONLY in the isolated Crazyflow venv on a controller wheel of the frozen ctrl172-crossflow commit (ABI 110).
 # Prereg FROZEN v3 (Luiz 21/12/2026). The pilot (s1-s5, EXPLORATORY) flies from main once a heavy-runner slot is free.
 story: CTRL-172
-out: /Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172
+out: /Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172_gpu   # amendment A2 (ABI 117, GPU); the stopped ABI-113 CPU pilot stays in .../ctrl172
 pos_sensor: mocap      # ALLIN_POS_SENSOR: the standard all-in read (cache suffix +pos-mocap-087307d6); clean cells drop it
 episodes: 100          # per TEST unit (the standard table's 35 x 100)
 width: 100             # lockstep worlds per batch (must divide episodes)

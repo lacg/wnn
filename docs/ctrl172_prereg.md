@@ -346,3 +346,25 @@ the attitude itself) is hurt most.
 4. Nothing else moves: P1–P3, δ, the H / X cells, the units, the seeds and the sealing are as frozen in v3. XB1 and
    XB1s are report-only and never enter P1–P3. They fly in the pilot on the commit whose gates (§7, re-run on it)
    pass; that commit is appended to §2.
+
+## 11. Amendment A2 — 22/12/2026 (Luiz approved ~08:05 EST: "ok, fix the angle formula, re-score, then switch to gpu")
+
+The prereg is now **v3 + A1 + A2**. No foreign result had been read: every X record of the CPU pilot is still sealed.
+
+1. **Controller ABI 117 (CTRL-176).** The scorers read small attitude errors low (PID on hover, steady, 0.070° for a true
+   0.082°). The angle is now exact, every controller's hover error is read against the same exact reference, and the tilt
+   clamp is 40° for every controller (the rivals had 30° on hover; Luiz approved both the same morning). On the flights
+   compared (7 controllers, hover and T = 3.5 s) only the attitude error moved: every position, tracking error and crash is
+   the same.
+2. **G-H1a's reference** is the ABI-117 re-score in `logs/controller/ctrl176` (`scripts/ctrl176_rescore.sh`), not the older
+   standard caches (ABI ≤ 113), which ABI ≥ 114 cannot reproduce bit for bit (CTRL-173 made CPU and GPU arithmetic equal).
+   The old caches are kept, and every old → new difference is reported.
+3. **The matrix flies on the GPU (CTRL-175)**: `score.py --backend metal` for the trained controllers, the Rust CPU twin
+   for B88, MPCOF A, PID and LQI, the per-step loop for Crazyflow's Mellinger. CPU twin and Metal are bit-identical.
+   Against the real Crazyflow the port differs by rounding; over whole flights that flipped 0 of the success verdicts of
+   TWTMMG, SF-PPO, PID and LQI, and 21 of 500 (net 1) of the MLP's at T = 3.5 s.
+4. **G-H1b becomes a check per cell**: the first 4 episodes of the first unit of every home cell must equal the per-step
+   loop, which is itself held to the production scorer's trace. Before, every unit was checked.
+5. **A new output folder**, `crossflow_runs/ctrl172_gpu`. The stopped CPU pilot (ABI 113, 140 of 844 cells) stays in
+   `crossflow_runs/ctrl172`, sealed, and is never mixed in.
+6. P1–P3, δ, the cells, the units, the seeds and the sealing do not change.
