@@ -1,0 +1,51 @@
+# CTRL-170 erratum E1, revision R118 (22/12/2026; supersedes ctrl170_e1.toml, which is KEPT as the ABI-112 spec that never
+# launched: its pinned control tree e4e18045 was overtaken on main by the CTRL-172 ABI-113 merge before C172P ended).
+# Same declared re-flight as ctrl170_e1.toml (docs/ctrl170_prereg.md §8 E1.4, Luiz 21/12/2026 ~08:20 EST): R3-Q s1 on the
+# SAME HOLD VAL cell with the SAME declared budget (5,000 it), the fixed QUAD eligibility from 53d622856 (step_evidence reset),
+# then the R2L-B REFERENCE row; PLUS a re-fly of R3-B s1 on the same ABI so the Q-vs-B pairing sits on one lineage (the
+# original R3-B s1, ctrl170r3b_s1, flew on ABI 107 and stays on record). All flown on controller ABI 118 = main after the
+# CTRL-177 merge (ABI 114-118: strict-FP GPU physics, the CTRL-176 exact attitude error, the shared tilt), from the unpacked site
+# /Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site118_main (WNN_CTRL_SITE; the live venv is never touched).
+# Artifacts of both re-flights go under logs/controller/ctrl170/data/e1/ (the flown ctrl170r3q_s1 / ctrl170r3b_s1 npz are kept).
+# VAL only, nothing reads TEST. Scoring: the teacher-free driver's CPU child env (WNN_CONTROLLER_GPU_EVAL=0), as the original
+# pair. One controller run at a time.
+# Driver: WNN_CTRL_SITE=<site118_main> python -m wnn.control_bench.experiment experiments/controller/ctrl170_e1_r118.toml [--dry-run]
+
+[experiment]
+story = "CTRL-170"
+log_tag = "C170E"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+queue = ["r3q_e1:1", "ref_r2lb:1", "r3b_e1:1"]
+need_gb = 6
+est_hours = 0.5       # per run, upper estimate (not measured on 118)
+nice = 15             # light: the IDS worker keeps priority
+end_note = "VAL only, s1, erratum E1 re-flight on ABI 118"
+
+[lineage]
+parent_abi = 118      # mode tree: same ABI; the re-flight is a declared deviation (prereg §8 E1.4), not a lineage pair
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control of the main commit the re-flight flies (ABI 118)
+
+[[arm]]
+id = "r3q_e1"
+registry_arm = "ctrl170r3qe1"
+what = "R3-Q (erratum E1 re-flight): the same bank-coin perturbation writes with the QUAD eligibility fixed (every cell that can still move its bank's way is credited, saturated cells are not), so a QUAD memory hovers with no teacher (HOLD gate)"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "2", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/e1"]
+
+[[arm]]
+id = "ref_r2lb"
+registry_arm = "ctrl170ref_r2lb"
+what = "REFERENCE (not a gate): CTRL-147 R2L-B s1 (100k it, the BINARY twin of the R2L-Q reference) on the HOLD VAL cell"
+command = ["wnn.control_bench.teacher_free.ref_score", "--ref", "r2lb", "--seed", "{seed}", "--threads", "2"]
+
+[[arm]]
+id = "r3b_e1"
+registry_arm = "ctrl170r3be1"
+what = "R3-B re-fly on ABI 118 (the paired arm of the E1 re-flight, so Q vs B sits on one lineage): the same bank-level perturbation writes on a BINARY memory (cell granularity only)"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "2", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/e1"]
+
+[invariants]
+require = []
+forbid = ["--val-units", "--val-episodes", "--artifact", "--iterations", "--rounds", "--generations"]   # declared budgets and the full VAL read only
