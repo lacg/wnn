@@ -93,7 +93,7 @@ def test_tags_carry_the_token():
 		old = AA.arm_tag(PTAG, PARENT, "l2bnmp_mocap_trpl2h5otb10twtmmg", 113, s)
 		assert tag != old and "ps167" not in old
 	d = _driver(load(str(SPEC)))
-	assert d.cid("twtmmg_bin", 1) == "ps167_twtmmg_bin_s1" and d.cid("twtmw2_quad", 30) == "ps167_twtmw2_quad_s30"
+	assert d.cid("twtmmg_bin", 1) == "ps167_twtmmg_bin_s1" and d.cid("twtmmw2_quad", 30) == "ps167_twtmmw2_quad_s30"
 	assert d.declared_seeds("twtmmg_bin") == list(range(1, 31))   # the registry arm declares every queued seed
 
 
@@ -116,17 +116,17 @@ def test_unsafe_fresh_sets_are_refused():
 	assert _refused("seed_base = 167000000\n", "")                      # token without base
 	assert _refused("\nseed = 1\n", "\n")                               # no pinned parent seed
 	assert _refused('seed_token = "ps167"', 'seed_token = "ps168"')     # the arms lack the token
-	assert _refused("slots = 2", "slots = 3")                           # above the heavy-runner ceiling
-	assert not _refused("slots = 2", "slots = 1")
+	assert _refused("slots = 1", "slots = 3")                           # above the heavy-runner ceiling
+	assert not _refused("slots = 1", "slots = 2")
 
 
 def test_paper_spec():
 	from wnn.control_bench.registry import mlp_ids as M
 	s = load(str(SPEC))
-	assert s.slots == 2 and s.seed_token == "ps167" and s.parent_seed == 1 and s.parent_arm == PARENT
-	assert len(s.arms) == 8 and len(s.queue) == 8 * 30
-	assert [a for a, _ in s.queue[:8]] == [f"{n}_{m}" for n in ("twtmmg", "twtmm", "twtmmw2", "twtmw2") for m in ("bin", "quad")]
-	assert [x for _, x in s.queue] == [n for n in range(1, 31) for _ in range(8)]   # seed-major
+	assert s.slots == 1 and s.seed_token == "ps167" and s.parent_seed == 1 and s.parent_arm == PARENT
+	assert len(s.arms) == 4 and len(s.queue) == 4 * 30
+	assert [a for a, _ in s.queue[:4]] == [f"{n}_{m}" for n in ("twtmmg", "twtmmw2") for m in ("bin", "quad")]
+	assert [x for _, x in s.queue] == [n for n in range(1, 31) for _ in range(4)]   # seed-major
 	for a in s.arms:
 		if a.id.endswith("_quad"):
 			bin_ = s.arm(a.id.replace("_quad", "_bin"))

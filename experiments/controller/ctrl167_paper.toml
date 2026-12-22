@@ -1,36 +1,33 @@
-# CTRL-167: THE PAPER SET (ICML 2027, sim only). Luiz confirmed the arms 21/12/2026 ~09:20 EST:
-#   attitude-strong  TWTMMG (the base, CTRL-159) and TWTMM (the previous base, CTRL-157);
-#   position-strong  TWTMMW2 (the contender, CTRL-161) and TWTMW2 (the earlier W2 contender, CTRL-152).
+# CTRL-167: THE PAPER SET (ICML 2027, sim only). TWO recipes (Luiz 22/12/2026; four until then):
+#   attitude-strong  TWTMMG (the base, CTRL-159);   position-strong  TWTMMW2 (the contender, CTRL-161).
 # Every arm flies as a QUAD + BINARY(+vote) PAIR (Luiz 20/12): _bin = the recipe AS FLOWN (BINARY, --write-rule vote
 # --vote-share 0.1); _quad = the same recipe with QUAD_WEIGHTED + --output-decode antagonist and no vote (the CTRL-170 pair:
 # cell granularity only, the decode topology unchanged).
 # Flag sets: NOT reconstructed. The parent is the flown TWTM s1 argv (registry l2bnmp_mocap_trpl2h5otb10twtm s1, a89); each
-# arm adds exactly the flags its own flown s1 argv carries beyond TWTM s1 (checked 21/12 against the four flown .out argvs:
-# TWTMM +mid twins; TWTMMG +mid twins +select-hold gate; TWTMMW2 +mid twins +omega 2 +err-ref teacher; TWTMW2 +omega 2
-# +err-ref teacher; nothing removed, nothing changed), which are the deltas of ctrl157 / ctrl159 / ctrl161 / ctrl152.toml.
+# arm adds exactly the flags its own flown s1 argv carries beyond TWTM s1 (checked 21/12 against the flown .out argvs:
+# TWTMMG +mid twins +select-hold gate; TWTMMW2 +mid twins +omega 2 +err-ref teacher; nothing removed, nothing changed),
+# which are the deltas of ctrl159 / ctrl161.toml.
 # Seeds: a FRESH set from s1 (seed_base): run sN flies --base-seed 167000000 + N, never 31337000 + N; the token 'ps167' heads
 # every registry arm, so tags, controller ids and caches never meet an old sN. n = 30 here (the submission); the n = 10 read is
 # reported when s10 of every arm is scored; n = 100 later = extend `seeds` (done runs are skipped).
-# Slots: 2 heavy runners on the box (phased_ga + teacher-free + running IDS flows counted): while IDS flow 7775 runs the queue
-# flies one run, after it two (the IDS queue is held for this set, Luiz 20/12).
+# Slots: 1 or 2 heavy runners, whichever finishes more runs per day: measured on s1 / s2, doc §3 (Luiz 22/12). QUAD s1 is read
+# for memory and wall time before the other QUAD seeds.
 # Doc / prereg: docs/ctrl167_paper_set.md. Stop before the next run: touch logs/controller/ctrl167/stop (after seed N:
 # stop_after_s<N>). Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl167_paper.toml [--dry-run]
 #
-# TODO(CTRL-173, before ANY launch): the GPU strict-FP fix is NOT in main yet (main = controller ABI 113 since 8355714cf,
-# CTRL-172 arm B, which took 113; CTRL-173 must re-bump, expected 114). When it merges: (1) set lineage.tree =
-# `git rev-parse HEAD:src/wnn/control` of that main; (2) set abi / lineage.parent_abi = the merged EXPECTED_ABI; (3) re-score the reference / rival rows on that code (doc §6); (4) Luiz
-# freezes the doc. The live driver refuses every run until all four hold (ABI, tree, FROZEN prereg).
+# TODO before ANY launch: lineage.tree = `git rev-parse HEAD:src/wnn/control` of the main it flies from; abi / parent_abi = that
+# main's EXPECTED_ABI (117 on 22/12, CTRL-173 + CTRL-176); Luiz freezes the doc. The live driver refuses every run until then.
 
 [experiment]
 story = "CTRL-167"
 log_tag = "C167P"
 prereg = "docs/ctrl167_paper_set.md"
-abi = 114             # TODO(CTRL-173): the ABI the strict-FP merge lands (113 is CTRL-172 arm B; expected 114)
+abi = 117             # main 22/12 (CTRL-176); re-check at the freeze
 seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
 order = "seed-major"
 seed_base = 167000000
 seed_token = "ps167"
-slots = 2
+slots = 1             # the first runs are timed alone; 2 only if the s2 pair shows more runs per day (doc §3)
 need_gb = 16
 est_hours = 2.7       # TWTMMG s1..s3 walls 155 / ~160 / 164 min (one slot); QUAD arms never flown on this lineage
 nice = 5
@@ -41,9 +38,9 @@ arm = "l2bnmp_mocap_trpl2h5otb10twtm"
 seed = 1
 
 [lineage]
-parent_abi = 114      # TODO(CTRL-173) = abi. mode tree: the paper set flies ONE pinned tree; there is no ABI move inside the set
+parent_abi = 117      # = abi. mode tree: the paper set flies ONE pinned tree; there is no ABI move inside the set
 mode = "tree"
-tree = "TODO-CTRL173-pin-HEAD:src/wnn/control-after-the-strict-FP-merge"
+tree = "TODO-pin-HEAD:src/wnn/control-at-the-freeze"
 
 [[arm]]
 id = "twtmmg_bin"
@@ -61,21 +58,6 @@ remove = ["--write-rule", "--vote-share"]
 pair = "ps167_twtmmg_bin"
 
 [[arm]]
-id = "twtmm_bin"
-registry_arm = "ps167_twtmm_bin"
-what = "CTRL-167 paper set: ATTITUDE-STRONG, the previous base (CTRL-157 TWTMM, adopted 16/12 n=5), BINARY + vote as flown (flown TWTM s1 recipe + the arm's own flown flags), fresh seed"
-add = [["--obs-mid-twins", "gyro=0.026:0.8,att=0.00785:0.0436"]]
-
-[[arm]]
-id = "twtmm_quad"
-registry_arm = "ps167_twtmm_quad"
-what = "CTRL-167 paper set: ATTITUDE-STRONG, the previous base (CTRL-157 TWTMM, adopted 16/12 n=5), the QUAD pair (QUAD_WEIGHTED + --output-decode antagonist, no vote: cell granularity only), fresh seed"
-replace = [["--memory-mode", "QUAD_WEIGHTED"]]
-add = [["--obs-mid-twins", "gyro=0.026:0.8,att=0.00785:0.0436"], ["--output-decode", "antagonist"]]
-remove = ["--write-rule", "--vote-share"]
-pair = "ps167_twtmm_bin"
-
-[[arm]]
 id = "twtmmw2_bin"
 registry_arm = "ps167_twtmmw2_bin"
 what = "CTRL-167 paper set: POSITION-STRONG, THE CONTENDER (CTRL-161 TWTMMW2, 19/12 n=5), BINARY + vote as flown (flown TWTM s1 recipe + the arm's own flown flags), fresh seed"
@@ -90,23 +72,6 @@ replace = [["--memory-mode", "QUAD_WEIGHTED"]]
 add = [["--obs-mid-twins", "gyro=0.026:0.8,att=0.00785:0.0436"], ["--teacher-pos-omega", "2"], ["--train-err-ref", "teacher"], ["--output-decode", "antagonist"]]
 remove = ["--write-rule", "--vote-share"]
 pair = "ps167_twtmmw2_bin"
-allow_ec = ["teacher_pos_omega", "train_err_ref"]
-
-[[arm]]
-id = "twtmw2_bin"
-registry_arm = "ps167_twtmw2_bin"
-what = "CTRL-167 paper set: POSITION-STRONG, the earlier W2 contender (CTRL-152 TWTMW2), BINARY + vote as flown (flown TWTM s1 recipe + the arm's own flown flags), fresh seed"
-add = [["--teacher-pos-omega", "2"], ["--train-err-ref", "teacher"]]
-allow_ec = ["teacher_pos_omega", "train_err_ref"]
-
-[[arm]]
-id = "twtmw2_quad"
-registry_arm = "ps167_twtmw2_quad"
-what = "CTRL-167 paper set: POSITION-STRONG, the earlier W2 contender (CTRL-152 TWTMW2), the QUAD pair (QUAD_WEIGHTED + --output-decode antagonist, no vote: cell granularity only), fresh seed"
-replace = [["--memory-mode", "QUAD_WEIGHTED"]]
-add = [["--teacher-pos-omega", "2"], ["--train-err-ref", "teacher"], ["--output-decode", "antagonist"]]
-remove = ["--write-rule", "--vote-share"]
-pair = "ps167_twtmw2_bin"
 allow_ec = ["teacher_pos_omega", "train_err_ref"]
 
 [invariants]

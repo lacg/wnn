@@ -1,34 +1,31 @@
 # CTRL-167: the paper set (ICML 2027, sim only)
 
-**Status: DRAFT (21/12/2026), not frozen.** Luiz confirmed the arms on 21/12/2026 ~09:20 EST. The live driver refuses
-to start until this status line says FROZEN. Before that, two things must happen (§8): the CTRL-173 GPU strict-FP fix
-must merge into main (expected controller ABI 114; 113 went to CTRL-172 arm B, 8355714cf), and the reference and rival rows must be re-scored on that code (§6).
+**Status: DRAFT (22/12/2026), not frozen.** Luiz's rulings of 22/12/2026 are in: two recipes, no main comparison named, QUAD s1
+first, and as many runs at once as gives the most runs per day. The live driver refuses to start until this line says FROZEN (§8).
 
 Spec: `experiments/controller/ctrl167_paper.toml` (log tag `C167P`). Driver:
 `python -m wnn.control_bench.experiment experiments/controller/ctrl167_paper.toml [--dry-run | --score-only]`.
 
 ## 1. Arms and pairs
 
-The paper set has four recipes. Each one flies as a QUAD + BINARY(+vote) pair (Luiz, 20/12), so there are 8 arms.
+The paper set has two recipes (Luiz, 22/12/2026; four before). Each one flies as a QUAD + BINARY(+vote) pair (Luiz, 20/12),
+so there are 4 arms and 120 runs. TWTMM and TWTMW2 are older versions of these two: their development-seed results stand, and
+the per-step evidence at n = 30 is given up knowingly.
 
 ```
 class            recipe     story      role                    registry arms (BINARY | QUAD)
 attitude-strong  TWTMMG     CTRL-159   THE base                ps167_twtmmg_bin  | ps167_twtmmg_quad
-attitude-strong  TWTMM      CTRL-157   the previous base       ps167_twtmm_bin   | ps167_twtmm_quad
 position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin | ps167_twtmmw2_quad
-position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin  | ps167_twtmw2_quad
 ```
 
 **The flag sets are the flown ones. None was reconstructed by hand.**
 
 - Every arm is built from ONE parent: the flown TWTM s1 argv (registry `l2bnmp_mocap_trpl2h5otb10twtm` s1, ABI 89).
 - On top of that, each arm adds exactly the flags its own flown s1 argv carries beyond TWTM s1. This was checked on
-  21/12 against the four flown `.out` argvs: nothing is removed and nothing changes. These deltas are the ones in
-  ctrl157, ctrl159, ctrl161 and ctrl152.toml:
-  - TWTMM adds `--obs-mid-twins gyro=0.026:0.8,att=0.00785:0.0436`.
-  - TWTMMG adds the same mid twins and `--select-hold gate`.
+  21/12 against the flown `.out` argvs: nothing is removed and nothing changes. These deltas are the ones in
+  ctrl159.toml and ctrl161.toml:
+  - TWTMMG adds `--obs-mid-twins gyro=0.026:0.8,att=0.00785:0.0436` and `--select-hold gate`.
   - TWTMMW2 adds the same mid twins, `--teacher-pos-omega 2` and `--train-err-ref teacher`.
-  - TWTMW2 adds `--teacher-pos-omega 2` and `--train-err-ref teacher`.
 - Verified with the driver's own builder: each `_bin` arm's s1 argv equals its recipe's flown s1 argv in every
   segment except `--base-seed` (the fresh seed) and the save paths.
 - **BINARY (`_bin`)** is the recipe as flown: `--memory-mode BINARY --write-rule vote --vote-share 0.1`. The decode
@@ -36,7 +33,7 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
 - **QUAD (`_quad`)** is the same recipe plus `--memory-mode QUAD_WEIGHTED` and `--output-decode antagonist`, with
   `--write-rule` and `--vote-share` removed (QUAD refuses the vote, because its nudge already tallies). This is the
   CTRL-170 pairing: only the cell granularity differs, and the decode topology stays the same.
-- **The QUAD arms have never flown on this lineage.** The dry run resolves all 240 runs with only the arm flags
+- **The QUAD arms have never flown on this lineage.** The dry run resolves all 120 runs with only the arm flags
   differing from the parent. Feasibility (memory, wall time, stage-select) is unknown until QUAD s1 flies.
 
 ## 2. Seeds: a fresh set from s1
@@ -58,26 +55,27 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
 ## 3. Counts, order and slots
 
 - **n = 30** is the submission (spec `seeds = 1..30`).
-- **n = 10** is reported early, as soon as s1..s10 of all 8 arms are scored.
+- **n = 10** is reported early, as soon as s1..s10 of all 4 arms are scored.
 - **n = 100** comes later. Extend `seeds` in the spec (an amendment of this doc). Runs already done are skipped, and the
   pinned tree must be the same (§8).
-- **Order:** seed-major. Within each seed the order is TWTMMG bin, quad, TWTMM bin, quad, TWTMMW2 bin, quad, TWTMW2 bin,
-  quad, so each QUAD/BINARY pair flies side by side.
-- **Slots:** `slots = 2`.
-  - The driver keeps up to 2 runs in the air. It counts heavy runners on the box: phased_ga, teacher-free, and running
-    IDS flows (one `flow_runner` per flow).
-  - While IDS flow 7775 runs, only one controller run flies. After 7775 ends, two fly, because the IDS queue is held
-    for this set (Luiz 20/12; release only on his word, with `/resume` in id order).
-  - With `slots = 1` (every spec before this one), the driver behaves exactly as before.
-- **Runtime per run:** taken from the TWTMMG s1..s3 walls (155-164 min with one slot). Two concurrent runs share the
-  CPU, so per-run wall time will be longer.
+- **Order:** seed-major. Within each seed the order is TWTMMG bin, quad, TWTMMW2 bin, quad, so each QUAD/BINARY pair flies side by side.
+- **QUAD s1 first** (Luiz, 22/12): `ps167_twtmmg_quad` s1 is read for memory, wall time and stage-select before any other QUAD
+  seed flies. It is a plumbing read; its scores decide nothing.
+- **Slots: measured, not assumed** (Luiz, 22/12: whatever gives the best performance). The s1 pair flies one at a time and the s2
+  pair flies side by side. With T1 the mean wall of a run alone and T2 the mean wall of a run in the pair, two slots win only if
+  T2 < 2 x T1 and memory holds; otherwise the set stays at one. All four are real runs of the set. The slot count changes speed
+  only, never a result. Two is the ceiling (the box rule).
+- **The light lane counts too:** rival trainers share the CPU at nice 19. If they slow the runs, they wait.
+- **Runtime:** the only measured walls are TWTMMG s1..s3, 155-164 min alone. One at a time, 120 runs are about 13 days; two at a
+  time without any slowdown would be 6 to 7. QUAD is not timed yet.
 
 ## 4. Device
 
 - **WNN arms (phased_ga): the GPU scorer is required.** `--select-tail p99` reads per-episode rows that only the Metal
   scorer exports. With `WNN_CONTROLLER_GPU_EVAL=0`, stage-select raises a `HoldoutScoringError`. Every flown parent
   trained with the GPU scorer. Luiz's IDS hold was conditional on the controllers using the GPU.
-- **Post-run scorers (all-in, track): CPU** (`WNN_CONTROLLER_GPU_EVAL=0`, which the driver's child env sets).
+- **Post-run scorers (all-in, track): Metal and CPU give identical records** (CTRL-173 / CTRL-176). The device is whichever
+  finishes the set sooner, given that training holds the GPU; decided with the slot measurement (§3).
 - **DWC trainers: `--device auto`.** The gpu_gate uses MPS only while the GPU is idle, and the CPU otherwise.
 - **Settled (21/12 ~10:05 EST):** IDS flow 7775 has ended and the worker is idle (held), so the WNN arms train on the
   GPU scorer.
@@ -87,7 +85,7 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
 - **References:**
   - MPCOF eq-info TUNED + alt-I (pi). This is THE comparator.
   - est-fed (mpcofA), PID and LQI, each with `--alt-integral pi`.
-  - All four are scored on the standard reads after the CTRL-173 merge (§6).
+  - All four are scored on the standard reads on ABI 117 (§6).
 - **MLP and SF-PPO: RETRAINED on the fresh seeds** (Luiz 21/12 ~10:05 EST). They run s1..s30 on the same seeds as the
   WNN arms, so every comparison is paired. A re-score on the old 5 seeds is not enough.
   - Ids: `mlppsc5_sN` and `mlppssfr_sN` (`registry/mlp_ids.py` pairs `ps` and `pssf`, data in `ctrl167/data`). Each is
@@ -104,7 +102,7 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
     - seed-major, one at a time, nice 19, not counted against the 2 heavy slots;
     - on rc=0 the lane writes `MLP <id> TRAIN done (<N> min)` to runs.log and scores the id (all-in + mocap, pos
       non-failed, track all / nom).
-  - The old TR-paired rows (`mlptrc5`, `mlptrsfr`, s1..s5) stay in the plan (b) re-score as history and a continuity
+  - The old TR-paired rows (`mlptrc5`, `mlptrsfr`, s1..s5) stay in the ABI-117 re-score as history and a continuity
     check. The paper's rival rows are the retrained ones.
 - **DWC (CTRL-168):** paired with the base arm `ps167_twtmmg_bin`.
   - Wiring: `registry/mlp_ids.py`, with `PAPER_SET_ARM = "ps167_twtmmg_bin"`, `PAPER_SET_SEED_TOKEN = "ps167"`,
@@ -119,37 +117,16 @@ position-strong  TWTMW2     CTRL-152   the earlier contender   ps167_twtmw2_bin 
     - `dwcb1`, s4..s30: `--hp fixed`. It starts only after the pick step is done AND `dwcb1_pick.yaml` exists.
     - `dwcb2`, s1..s10: `dwc_trainer sac --device mps`, the GPU job. It starts only while no IDS flow runs.
   - Tested in `tests/control_bench_ctrl167_seed_base_test.py::test_dwc_gates_grid_pick_fixed_gpu`.
-  - The trainers run from the live venv (torch 2.10) once the post-CTRL-173 wheel is installed.
+  - The trainers run from the live venv (torch 2.10) once the freeze's controller wheel is installed (§8).
 
-## 6. Re-score plan (b): the reference and rival rows on the CTRL-173 code
+## 6. Reference rows and Crazyflow
 
-- **When:** after the CTRL-173 merge, and before the first paper-set run.
-- **Where it runs:** from the merged main checkout, with the post-CTRL-173 wheel unpacked (never installed into the live
-  venv).
-- **Output:** scratch caches only. The live caches stay untouched until the comparison below.
-
-```
-R=/Volumes/20260401-WDBlack-SN850X-2TB/src/ctrl/167/rescore ; SITE=<unpacked post-CTRL-173 site>
-E="ALLIN_DATA=$R/allin TRACK_DATA=$R/track ALLIN_POS_SENSOR=mocap WNN_CONTROLLER_GPU_EVAL=0 RAYON_NUM_THREADS=2 WNN_CTRL_SITE=$SITE PYTHONPATH=$SITE:<main>/src"
-# 1. references, all-in 10 s + mocap (mpcofBt = row B TUNED, the cargo probe)
-for k in mpcofBt mpcofA pid lqi: env $E nice -n 15 python -m wnn.control_bench.scoring.allin score $k --pos-sensor mocap --alt-integral pi
-# 2. references, figure-8 track (mpcofB = row B88 TUNED in the track probe)
-for k in mpcofB mpcofA pid lqi; for c in all nom: env $E nice -n 15 python -m wnn.control_bench.scoring.track score $k --T 15,5.5,3.5 --cell $c --alt-integral pi
-# 3. MLP (c) 2x555 and SF-PPO 3x256, the old TR-paired s1-s5 (history / continuity; the paper rows are retrained, §5)
-for k in mlptrc5_s{1..5} mlptrsfr_s{1..5}:
-	env $E nice -n 15 python -m wnn.control_bench.scoring.allin score $k --pos-sensor mocap
-	env $E nice -n 15 python -m wnn.control_bench.scoring.allin_pos $k --horizon 10
-	for c in all nom: env $E nice -n 15 python -m wnn.control_bench.scoring.track score $k --T 15,5.5,3.5 --cell $c
-```
-
-- **Comparison:** each scratch summary `.yaml` against the live cache of the same name in `ctrl83/data` and
-  `ctrl101/data`, on stable, err, steady, pos, fails and the track RMSE.
-  - Expectation, NOT a result: these rows are CPU-scored and CTRL-173 changes the Metal path, so the rows should
-    reproduce bit for bit.
-  - If they are identical, the live rows stand, labelled "re-scored on the CTRL-173 ABI, identical".
-  - Any difference is reported in full. The scratch cache replaces the live one only on Luiz's word.
-- **Gap that stays a gap:** the rival `+ai-pi` all-in rows have no pos-over-non-failed, because `allin_pos` has no
-  `--alt-integral`. The tables show `?` there today.
+- **References:** re-scored on controller ABI 117 on 22/12/2026 (CTRL-176; `logs/controller/ctrl176/{allin,track}`, 80 / 80 jobs):
+  MPCOF tuned + alt-I, MPCOF A, PID, LQI, and MLP / SF-PPO s1-s5 as history. The paper uses the ABI-117 rows. Before the freeze:
+  check that every row of the standard table has its cache, and score only what is missing.
+- **Crazyflow (CTRL-172's bench):** the 4 arms, MLP, SF-PPO and the classical rivals fly it after their own-simulator read, on
+  the GPU (rivals on the CPU twin). Cells, rules and sealing come from CTRL-172's prereg; what the pilot teaches goes in before the
+  freeze. DWC has no Crazyflow path yet: open.
 
 ## 7. Stop and report rules
 
@@ -171,25 +148,20 @@ for k in mlptrc5_s{1..5} mlptrsfr_s{1..5}:
   - The attempt-3 rule: a run that fails 3 times with the same failure is DEFERRED and reported as missing. It is never
     replaced by another seed.
   - Memory: the controller is the sacrifice, never the IDS worker.
-- **No selection on TEST:** the arms were fixed by Luiz before any fresh seed flew.
+- **No main comparison is named** (Luiz, 22/12): the set is there to find out which version is best. All 4 arms are therefore
+  reported side by side against every rival, never only the winner.
+- **No arm changes after launch:** Luiz fixed the arms before any fresh seed flew.
 
 ## 8. Launch checklist (TODO; nothing launches before every item holds)
 
-1. **The box is free:** no `ctrl172_pilot` and no `e1_launcher`. Then merge in this order:
-   1. CTRL-173 (ABI 114);
-   2. CTRL-174 (the teacher-free importer, already rebased under this branch);
-   3. this branch.
-2. After CTRL-173 is in main:
-   - set `lineage.tree` in the spec to `git rev-parse HEAD:src/wnn/control` of that main;
-   - check that `abi` and `lineage.parent_abi` (114) equal the merged `EXPECTED_ABI`.
-3. Re-score plan (b) run and compared (§6).
-4. The post-CTRL-173 controller wheel is installed in the live venv at a quiet point. The driver checks the installed
-   ABI and .so sha before every run.
+1. The CTRL-172 pilot is read and shows no problem; the three CTRL-170 re-flights are done.
+2. CTRL-174, CTRL-177 (one tilt formula, no result change) and this branch are merged into main.
+3. In the spec: `lineage.tree` = `git rev-parse HEAD:src/wnn/control` of that main; `abi` and `parent_abi` = its `EXPECTED_ABI`.
+4. That controller wheel is installed in the live venv at a quiet point, and §6 has no missing reference row.
 5. A plumbing smoke of one QUAD arm and one rival trainer at a tiny budget. It is not a run and not a result.
 6. Luiz freezes this doc. Then commit, and fly the spec from the main checkout.
 
 ## 9. Raised (not fixed here)
 
 
-None open. The GPU question was settled 21/12 (§4), MLP / SF-PPO are retrained (§5), the DWC rows fly in the driver (§5),
-and the importer failure was fixed by CTRL-174.
+DWC in Crazyflow (§6): no head for it in the cross-simulator bench yet. To decide before the freeze.
