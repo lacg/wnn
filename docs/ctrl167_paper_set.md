@@ -34,7 +34,8 @@ position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin
   `--write-rule` and `--vote-share` removed (QUAD refuses the vote, because its nudge already tallies). This is the
   CTRL-170 pairing: only the cell granularity differs, and the decode topology stays the same.
 - **The QUAD arms have never flown on this lineage.** The dry run resolves all 120 runs with only the arm flags
-  differing from the parent. Feasibility (memory, wall time, stage-select) is unknown until QUAD s1 flies.
+  differing from the parent. A tiny smoke of both QUAD arms
+  ran every stage on 22/12 (§8). Memory and wall time at full size are unknown until QUAD s1 flies.
 
 ## 2. Seeds: a fresh set from s1
 
@@ -121,9 +122,12 @@ position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin
 
 ## 6. Reference rows and Crazyflow
 
-- **References:** re-scored on controller ABI 117 on 22/12/2026 (CTRL-176; `logs/controller/ctrl176/{allin,track}`, 80 / 80 jobs):
-  MPCOF tuned + alt-I, MPCOF A, PID, LQI, and MLP / SF-PPO s1-s5 as history. The paper uses the ABI-117 rows. ABI 118 (CTRL-177) moves no result, so they stand. Before the freeze:
-  check that every row of the standard table has its cache, and score only what is missing.
+- **References:** one folder, `logs/controller/ctrl176/{allin,track}`, controller ABI 117 / 118 (the same results: CTRL-177).
+  - CTRL-176 scored the all-in and track `all` rows. Two gaps were found and scored on ABI 118 on 22/12: track `nom` for the four
+    references, and PID / LQI with `--alt-integral pi` (`paper-refs` lines of `rescore.log`).
+  - The s1-s5 MLP / SF-PPO rows are history; they have no track `nom` row on this ABI, and the paper does not use them.
+- **The set is flown and read with `ALLIN_DATA` and `TRACK_DATA` pointing at that folder.** Without them the scorers and tables use
+  `ctrl83` / `ctrl101`, which hold older-ABI reference rows, and would show those without a warning.
 - **Crazyflow (CTRL-172's bench):** the 4 arms, MLP, SF-PPO and the classical rivals fly it after their own-simulator read, on
   the GPU (rivals on the CPU twin). Cells and rules come from CTRL-172's prereg (no sealing: results are read as they land, amendment A3); what the pilot teaches goes in before the
   freeze. DWC flies it like the MLP
@@ -158,9 +162,13 @@ position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin
 1. The CTRL-172 pilot is read and shows no problem; the three CTRL-170 re-flights are done.
 2. CTRL-174, CTRL-177 (one tilt formula, no result change) and this branch are merged into main.
 3. In the spec: `lineage.tree` = `git rev-parse HEAD:src/wnn/control` of that main; `abi` and `parent_abi` = its `EXPECTED_ABI`.
-4. That controller wheel is installed in the live venv at a quiet point, and §6 has no missing reference row.
-5. A plumbing smoke of one QUAD arm and one rival trainer at a tiny budget. It is not a run and not a result.
-6. Luiz freezes this doc. Then commit, and fly the spec from the main checkout.
+   Pinned 22/12: 355feb44, ABI 118. Check it again on the launch day.
+4. DONE 22/12: the ABI-118 wheel is in the live venv (the old one is kept in `wnn7/site102_live_backup`); §6 has no missing
+   reference row.
+5. DONE 22/12: the smoke. Both QUAD arms (pop 2, 1000 steps, 32 neurons, seed 5550001, units outside the TEST set) ran grid, GA,
+   stage-select and the winner save, rc=0. The MLP trainer (`--pair tr`, shrunk) trained, selected on VAL and saved, rc=0.
+   Not covered: SF-PPO and DWC under the driver's lane (DWC's trainer is running for the CTRL-172 pilot).
+6. Luiz freezes this doc. Then commit, and fly the spec from the main checkout with `ALLIN_DATA` / `TRACK_DATA` set (§6).
 
 ## 9. Raised (not fixed here)
 
