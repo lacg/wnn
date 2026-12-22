@@ -2,7 +2,7 @@
 # CTRL-172 EXPLORATORY pilot (s1-s5) on the GPU (prereg FROZEN v3 + A1 + A2): the gates, then the matrix in parallel
 # lanes, then the unseal. Controller ABI 117; a NEW output folder (the spec's `out`), the CPU pilot's records stay where they are.
 #   (nohup scripts/ctrl172_pilot_gpu.sh >> <out>/pilot.log 2>&1 < /dev/null &)   # subshell: reparents to PPID 1
-# Lanes: the 15 trained controllers on Metal (1 process); B88 / MPCOF A / PID / LQI on the Rust CPU twin (3 threads);
+# Lanes: the 15 trained controllers on Metal (3 processes, one per kind); B88 / MPCOF A / PID / LQI on the Rust CPU twin (6 threads);
 # Crazyflow's Mellinger on the per-step loop, one process per task. Resumable: units on record are skipped.
 set -uo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -38,8 +38,8 @@ lane() {   # name, then the score.py arguments
 	say "lane $n rc=$rc"; return $rc
 }
 PIDS=()
-WNN_CONTROLLER_GPU_EVAL=0 lane metal --backend metal --controllers "$(names l2bnmp,mlptr)" & PIDS+=($!)
-RAYON_NUM_THREADS=3 lane rivals --backend cpu --controllers "$(names mpcof,pid,lqi)" & PIDS+=($!)
+for a in l2bnmp mlptrc5 mlptrsfr; do lane "metal_$a" --backend metal --controllers "$(names $a)" & PIDS+=($!); done
+RAYON_NUM_THREADS=6 lane rivals --backend cpu --controllers "$(names mpcof,pid,lqi)" & PIDS+=($!)
 for t in hold10 fig8_T15 fig8_T5.5 fig8_T3.5; do RAYON_NUM_THREADS=1 lane "mellinger_$t" --controllers mellinger --tasks "$t" & PIDS+=($!); done
 rc=0; for p in "${PIDS[@]}"; do wait "$p" || rc=1; done
 [ $rc -eq 0 ] || die "a lane failed (see $OUT/lanes)" 3

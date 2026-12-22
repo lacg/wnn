@@ -264,7 +264,7 @@ MELLINGER = "mellinger"
 MELLINGER_PASSENGER = "pid"
 
 
-FLOWN_PATHS = (":/src", ":/experiments/controller", ":/scripts/ctrl172_pilot.sh")
+FLOWN_PATHS = (":/src", ":/experiments/controller", ":/scripts/ctrl172_pilot_gpu.sh")
 
 
 def commit() -> str:
@@ -276,7 +276,7 @@ def commit() -> str:
 	r = subprocess.run(["git", "-C", here, "log", "-1", "--format=%H", "--", *FLOWN_PATHS], capture_output=True, text=True,
 		check=True)
 	# dirty = the FLOWN paths only (src, the specs, the runbook): an unrelated local edit elsewhere in the checkout does
-	# not change what flies (the same scope as scripts/ctrl172_pilot.sh's clean-tree check)
+	# not change what flies (the same scope as scripts/ctrl172_pilot_gpu.sh's clean-tree check)
 	dirty = subprocess.run(["git", "-C", here, "status", "--porcelain", "--untracked-files=no", "--", *FLOWN_PATHS],
 		capture_output=True, text=True, check=True)
 	return r.stdout.strip() + ("+dirty" if dirty.stdout.strip() else "")
