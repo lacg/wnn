@@ -15,7 +15,7 @@ from wnn.control_bench.crossflow.smoke import plant_constants
 # The plant kinds CrossFlight flies; crazyflow_mellinger (280 units) stays on the Python loop.
 PLANTS = ("home", "home_h2", "crazyflow", "crazyflow_rate", "crazyflow_rate_shipped")
 # Episodes per Metal command buffer (~1 s of GPU on the longest task: the watchdog and the desktop stay alive).
-CHUNK = 1000
+CHUNK = 3500
 
 
 class FastFlight:

@@ -240,7 +240,7 @@ constant bool XP = XPK != 0u;
 constant bool XP_HOME = XPK == 1u;
 constant bool XP_CF = XPK >= 2u;
 constant bool XP_RATE = XPK >= 3u;
-constant uint XP_NOMINAL = 37u; // cf_nominal.rs CF_NOMINAL_LEN
+constant uint XP_NOMINAL = 39u; // cf_nominal.rs CF_NOMINAL_LEN
 constant uint XP_STRIDE = 44u;	 // xp_batch.rs: [seed, tau bias x3, wear x4 | plant record (36)]
 constant uint XP_OUT = 18u;
 constant uint AIN_FLOATS = 23u;
@@ -2604,7 +2604,11 @@ kernel void controller_rollout(
 			cf_c.integ[a] = 0.0f;
 		}
 		for (uint m = 0u; m < 4u; m++)
+		{
 			cf_s.r[m] = 0.0f;
+			cf_c.held[m] = 0.0f;
+		}
+		cf_c.age = 0u;
 		cf_s.seeded = false;
 		zpos = cf_s.p[2] - xp_n[CFN_Z_OFF]; // CfPlant::truth: step 0 reads the lifted z back too
 	}

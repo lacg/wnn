@@ -57,6 +57,12 @@ impl FlightStackBatch
 		Self { shared, worlds: Vec::new(), eps: Vec::new() }
 	}
 
+	/// CTRL-175: the current batch's worlds (CrazyflowPort arms on them).
+	pub(crate) fn worlds(&self) -> &[StackWorld]
+	{
+		&self.worlds
+	}
+
 	/// CTRL-175: the shared configuration (CrossFlight flies it without worlds of its own here).
 	pub(crate) fn shared_arc(&self) -> Arc<StackShared>
 	{

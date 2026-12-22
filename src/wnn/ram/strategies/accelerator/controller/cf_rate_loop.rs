@@ -1,4 +1,4 @@
-//! CTRL-175 (ABI 116): Crazyflow's Mellinger body-rate loop at the physics rate (control/mellinger/control.py
+//! CTRL-175 (ABI 116): Crazyflow's Mellinger body-rate loop at its own 500 Hz, the command held between ticks (control/mellinger/control.py
 //! `_attitude2force_torque` + `force_torque2rotor_vel`), the inner loop of the report-only arm B:
 //! PURE (XB1, amendment A1: kR = ki_m = 0) or as SHIPPED (XB1s: the attitude terms level the vehicle at its
 //! current yaw). STRICT f32, twin of shaders/crazyflow.metal cf_rate_command.
@@ -16,6 +16,9 @@ pub(crate) struct CfRateLoop
 	prev_sp: [f32; 3],
 	prev_w: [f32; 3],
 	int: [f32; 3],
+	/// Physics steps since the last tick (0 = tick now) and the rotor command it holds (rpm).
+	age: u32,
+	held: [f32; 4],
 }
 
 /// `torque @ mixing_matrix`: one value per motor.
@@ -53,11 +56,22 @@ impl CfRateLoop
 	/// Episode start: integrators and previous values zero (Sim.reset).
 	pub(crate) fn new(leveller: bool) -> Self
 	{
-		Self { leveller, prev_sp: [0.0; 3], prev_w: [0.0; 3], int: [0.0; 3] }
+		Self { leveller, prev_sp: [0.0; 3], prev_w: [0.0; 3], int: [0.0; 3], age: 0, held: [0.0; 4] }
 	}
 
-	/// The rotor command (rpm) for the body rates `sp` and the collective `thrust` (N).
+	/// The rotor command (rpm) of this physics step: a new one on the loop's tick, else the held one.
 	pub(crate) fn command(&mut self, n: &CfNominal, q: [f32; 4], w: [f32; 3], sp: [f32; 3], thrust: f32) -> [f32; 4]
+	{
+		if self.age == 0
+		{
+			self.held = self.tick(n, q, w, sp, thrust);
+		}
+		self.age = (self.age + 1) % n.rate_every;
+		self.held
+	}
+
+	/// One tick for the body rates `sp` and the collective `thrust` (N).
+	fn tick(&mut self, n: &CfNominal, q: [f32; 4], w: [f32; 3], sp: [f32; 3], thrust: f32) -> [f32; 4]
 	{
 		let mut t = self.torque_pwm(n, q, w, sp);
 		if !(thrust > 0.0)
@@ -77,11 +91,11 @@ impl CfRateLoop
 		self.prev_sp = sp;
 		self.prev_w = w;
 		std::array::from_fn(|a| {
-			let d = if a == 2 { 0.0 } else { ((sp[a] - ps[a]) - (w[a] - pw[a])) / n.dt };
+			let d = if a == 2 { 0.0 } else { ((sp[a] - ps[a]) - (w[a] - pw[a])) / n.rate_dt };
 			let mut u = n.k_w[a] * (sp[a] - w[a]);
 			if self.leveller
 			{
-				self.int[a] = clip(self.int[a] - e_r[a] * n.dt, -n.int_max[a], n.int_max[a]);
+				self.int[a] = clip(self.int[a] - e_r[a] * n.rate_dt, -n.int_max[a], n.int_max[a]);
 				u = -n.k_r[a] * e_r[a] + u + n.k_i[a] * self.int[a];
 			}
 			clip(u + n.k_d[a] * d, -n.torque_pwm_max, n.torque_pwm_max)

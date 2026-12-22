@@ -334,12 +334,13 @@ mod xp_batch; // CTRL-175: the FC_XPLANT blob and its per-episode records
 mod xp_merge; // CTRL-175: many TEST units as one dispatch
 mod xp_gpu; // CTRL-175: the Metal path
 mod cross_flight; // CTRL-175: the Python entry
+mod crazyflow_port; // CTRL-175: the Rust Crazyflow plant beside the real simulator (the port gate)
 #[cfg(test)]
-mod ctrl175_twin_tests;
+mod ctrl175_twin_tests; // CTRL-175: CPU twin == Metal bit for bit; home plant == the CTRL-172 stack; merged == solo
 #[cfg(test)]
-mod ctrl175_head_tests;
+mod ctrl175_head_tests; // CTRL-175: the CTRL-110 heads, CPU == Metal
 #[cfg(test)]
-mod ctrl175_trace_tests; // CTRL-175: CPU twin == Metal bit for bit; home plant == the CTRL-172 stack; merged == solo
+mod ctrl175_trace_tests; // CTRL-175: track_trace_only returns the full call's trace
 mod residual_baseline; // CTRL-173 (ABI 115): the residual baselines (alloc / E5 PID / E5 firmware) for the CPU scorer
 mod allin_sinks; // CTRL-173 (ABI 114): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
 #[cfg(test)]
@@ -1316,6 +1317,13 @@ mod metal_controller;
 ///     simulator matrix flown inside Metal (FC_XPLANT(20), shaders/crazyflow.metal) or the bit-identical Rust twin —
 ///     OUR plant (with the H2 rescale), Crazyflow cf21B_500 under motor commands, or behind its Mellinger body-rate
 ///     loop. RolloutParams.xp_off appended. Pinned by ctrl175_twin_tests.
+///   * the CTRL-110 MLP heads (ELU, LayerNorm, 3 to 4 hidden layers, an observation spec) score on Metal
+///     (mlp_head_ext.metal, FC_MLPX(21); RolloutParams.mlpx appended). Every dense layer runs 32 neurons side by side
+///     on both devices (mlp_dense.rs), same bits.
+///   * GPU FIX (moves Metal rows by an ulp of an input on some episodes, towards the CPU's bits; CPU rows untouched): the
+///     kernel seeded the Mahony estimate and the yaw heading from the renormalised q0, the CPU from q0 verbatim.
+///   * score_controllers_cpu / score_classical_baseline(track_trace_only=): fly only the traced episodes, in parallel.
+///   * CrazyflowPort: the Rust Crazyflow plant beside the real one (the port gate).
 ///   * one-genome Metal dispatches use 64-thread groups (were 8); no result depends on the group shape.
 pub const ABI_VERSION: u32 = 116;
 
@@ -2325,6 +2333,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_class::<home_plant_batch::HomePlantBatch>()?; // ABI 109 (CTRL-172)
 	m.add_class::<x_remix::PlusToXRemix>()?; // ABI 109 (CTRL-172)
 	m.add_class::<cross_flight::CrossFlight>()?; // ABI 116 (CTRL-175)
+	m.add_class::<crazyflow_port::CrazyflowPort>()?; // ABI 116 (CTRL-175)
 	// GPU controller training (split_retrain_output port) — bit-exact parity test.
 	#[cfg(target_os = "macos")]
 	m.add_function(wrap_pyfunction!(

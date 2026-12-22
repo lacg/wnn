@@ -3,12 +3,12 @@
 //! the Metal plant (shaders/crazyflow.metal) reads `flat()` from the tail of buffer 30, so the two cannot
 //! hold different numbers. Values: crazyflow/dynamics/first_principles/params.toml and
 //! control/mellinger/params.toml, as the simulator holds them (f32). tests/test_ctrl175_crossflow_gpu.py
-//! compares them with the installed package.
+//! steps the plant built from them beside the installed package.
 
 use crate::controller::AttitudeSim;
 
 /// Floats of `CfNominal::flat` (shaders/crazyflow.metal CFN_LEN).
-pub(crate) const CF_NOMINAL_LEN: usize = 37;
+pub(crate) const CF_NOMINAL_LEN: usize = 39;
 /// Metres the foreign world is lifted, so its floor clip (z < -0.001) never touches a normal episode
 /// (crazyflow_plant.py Z_OFFSET).
 pub(crate) const Z_OFFSET: f32 = 10.0;
@@ -19,6 +19,9 @@ pub(crate) const RPM2THRUST: [f32; 3] = [0.0, -3.133427287299859e-7, 4.407354891
 pub(crate) const RPM2TORQUE: [f32; 3] = [0.0, 1.65886356219615e-9, 2.4693477924534137e-12];
 /// Spin-up viscous / drag, spin-down viscous / drag.
 pub(crate) const ROTOR_DYN: [f32; 4] = [13.996001897562685, 0.00011093207920685363, 5.933168530682111, 0.00031951312393561264];
+
+/// Crazyflow's Mellinger body-rate and force / torque stages (Hz, sim.py defaults).
+const RATE_HZ: f64 = 500.0;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CfNominal
@@ -50,6 +53,9 @@ pub(crate) struct CfNominal
 	pub(crate) dt: f32,
 	/// 2π / 60.
 	pub(crate) rpm_to_rad: f32,
+	/// The rate loop's own period (sim.py body_rate_freq 500 Hz) and the physics steps it holds a command.
+	pub(crate) rate_dt: f32,
+	pub(crate) rate_every: u32,
 }
 
 impl CfNominal
@@ -80,6 +86,9 @@ impl CfNominal
 			gravity: c.gravity,
 			dt: c.dt,
 			rpm_to_rad: (2.0 * std::f64::consts::PI / 60.0) as f32,
+			rate_dt: (1.0 / RATE_HZ) as f32,
+			// core.py controllable: a tick once (step - last) >= freq / rate freq.
+			rate_every: ((1.0 / c.dt as f64).round() / RATE_HZ).ceil().max(1.0) as u32,
 		}
 	}
 
@@ -95,7 +104,7 @@ impl CfNominal
 		{
 			v.extend(g);
 		}
-		v.extend([self.k_thrust, self.arm_plus, self.k_drag, self.arm, self.gravity, self.dt, self.rpm_to_rad, Z_OFFSET]);
+		v.extend([self.k_thrust, self.arm_plus, self.k_drag, self.arm, self.gravity, self.dt, self.rpm_to_rad, Z_OFFSET, self.rate_dt, self.rate_every as f32]);
 		debug_assert_eq!(v.len(), CF_NOMINAL_LEN);
 		v
 	}

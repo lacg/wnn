@@ -12,7 +12,7 @@ constant uint CFN_ARM = 0u, CFN_PROP_J = 1u, CFN_DRAG = 2u, CFN_RPM_MAX = 5u, CF
 constant uint CFN_T_MIN = 9u, CFN_T_MAX = 10u, CFN_T2T = 11u, CFN_PWM_MAX = 12u, CFN_TQ_MAX = 13u;
 constant uint CFN_KR = 14u, CFN_KW = 17u, CFN_KI = 20u, CFN_KD = 23u, CFN_INT_MAX = 26u;
 constant uint CFN_K_THRUST = 29u, CFN_ARM_PLUS = 30u, CFN_K_DRAG = 31u, CFN_ARM_X = 32u;
-constant uint CFN_G = 33u, CFN_DT = 34u, CFN_RPM_RAD = 35u, CFN_Z_OFF = 36u;
+constant uint CFN_G = 33u, CFN_DT = 34u, CFN_RPM_RAD = 35u, CFN_Z_OFF = 36u, CFN_RATE_DT = 37u, CFN_RATE_EVERY = 38u;
 // CfEpisode::flat indices (cf_episode.rs).
 constant uint CFE_MASS = 0u, CFE_J = 1u, CFE_JINV = 4u, CFE_THRUST = 7u, CFE_TORQUE = 19u, CFE_ROTOR = 31u, CFE_PWM_MIN = 35u;
 
@@ -32,6 +32,8 @@ struct CfRate
 	float prev_sp[3];
 	float prev_w[3];
 	float integ[3];
+	uint age; // physics steps since the last 500 Hz tick (0 = tick now)
+	float held[4]; // rpm
 };
 
 inline float cf_clip(float v, float lo, float hi)
@@ -271,11 +273,11 @@ inline void cf_torque_pwm(device const float *N, bool leveller, thread const CfS
 		cf_attitude_error(s.q, e);
 	for (uint a = 0u; a < 3u; a++)
 	{
-		float d = (a == 2u) ? 0.0f : (((sp[a] - c.prev_sp[a]) - (s.w[a] - c.prev_w[a])) / N[CFN_DT]);
+		float d = (a == 2u) ? 0.0f : (((sp[a] - c.prev_sp[a]) - (s.w[a] - c.prev_w[a])) / N[CFN_RATE_DT]);
 		float u = N[CFN_KW + a] * (sp[a] - s.w[a]);
 		if (leveller)
 		{
-			c.integ[a] = cf_clip(c.integ[a] - e[a] * N[CFN_DT], -N[CFN_INT_MAX + a], N[CFN_INT_MAX + a]);
+			c.integ[a] = cf_clip(c.integ[a] - e[a] * N[CFN_RATE_DT], -N[CFN_INT_MAX + a], N[CFN_INT_MAX + a]);
 			u = -N[CFN_KR + a] * e[a] + u + N[CFN_KI + a] * c.integ[a];
 		}
 		t[a] = cf_clip(u + N[CFN_KD + a] * d, -N[CFN_TQ_MAX], N[CFN_TQ_MAX]);
@@ -313,12 +315,10 @@ inline void cf_rotor_command(device const float *N, thread const float *f, threa
 	}
 }
 
-/// CfPlant::step_rate: sp = [p, q, r (rad/s), collective pwm] after the latency.
-inline void cf_step_rate(device const float *N, device const float *E, bool leveller, thread CfState &s, thread CfRate &c, thread const float *sp, thread const float *dist_body)
+/// CfRateLoop::tick: the rotor command (c.held) for body rates sp[0..3] and the collective thrust (N).
+inline void cf_rate_tick(device const float *N, bool leveller, thread const CfState &s, thread CfRate &c, thread const float *sp, float thrust)
 {
-	float rpm = cf_clip(sp[3], E[CFE_PWM_MIN], 1.0f) * N[CFN_RPM_MAX];
-	float thrust = 4.0f * cf_poly(N[CFN_CURVE], N[CFN_CURVE + 1u], N[CFN_CURVE + 2u], rpm);
-	float t[3], m[4], f[4], cmd[4];
+	float t[3], m[4], f[4];
 	cf_torque_pwm(N, leveller, s, c, sp, t);
 	if (!(thrust > 0.0f))
 		for (uint a = 0u; a < 3u; a++)
@@ -330,7 +330,17 @@ inline void cf_step_rate(device const float *N, device const float *E, bool leve
 	cf_mix(t[0] / 2.0f, t[1] / 2.0f, t[2], m);
 	for (uint j = 0u; j < 4u; j++)
 		f[j] = (base + m[j]) / N[CFN_PWM_MAX] * N[CFN_T_MAX];
-	cf_rotor_command(N, f, cmd);
+	cf_rotor_command(N, f, c.held);
+}
+
+/// CfPlant::step_rate: sp = [p, q, r (rad/s), collective pwm] after the latency.
+inline void cf_step_rate(device const float *N, device const float *E, bool leveller, thread CfState &s, thread CfRate &c, thread const float *sp, thread const float *dist_body)
+{
+	float rpm = cf_clip(sp[3], E[CFE_PWM_MIN], 1.0f) * N[CFN_RPM_MAX];
+	float thrust = 4.0f * cf_poly(N[CFN_CURVE], N[CFN_CURVE + 1u], N[CFN_CURVE + 2u], rpm);
+	if (c.age == 0u)
+		cf_rate_tick(N, leveller, s, c, sp, thrust);
+	c.age = (c.age + 1u) % uint(N[CFN_RATE_EVERY]);
 	float seed[4] = {rpm, rpm, rpm, rpm};
-	cf_advance(N, E, s, seed, cmd, dist_body);
+	cf_advance(N, E, s, seed, c.held, dist_body);
 }
