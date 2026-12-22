@@ -6,7 +6,7 @@ table from the .out files for Q99 onward; the runs.log feed and the standard tab
 report. Idempotent (keyed on the log tag; run rows on their queue position): re-running it changes nothing unless
 runs.log / the caches moved. runs.log, the registry and the caches stay the source of truth; this never writes them.
 
-C172P (the CTRL-172 Crazyflow pilot) has no runs.log lines: its flow comes from crossflow_payload (progress only, sealed).
+C172P (the CTRL-172 Crazyflow pilot) has no runs.log lines: its flow comes from crossflow_payload (progress + the rendered readout).
 --live = the refresh of the hourly tick (scripts/dashboard_ctrl_refresh.sh): the runs.log tags with a line in the last
 LIVE_HOURS or a run still flying, plus C172P; no catalog.
 

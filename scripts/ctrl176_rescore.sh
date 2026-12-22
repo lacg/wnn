@@ -3,6 +3,7 @@
 # error, one exact hold reference, one 40 deg clamp) into a SEPARATE folder; the old caches are never touched.
 #   scripts/ctrl176_rescore.sh <site dir with the ABI-117 wheel> <python> <out dir>   (detach: nohup ... &)
 # 10 workers share one queue (a claim = mkdir): 8 on the CPU, 2 on the GPU (WNN_BENCH_DEVICE; both give the same bytes).
+# ALLIN_ONLY="id1 id2 .." scores only those WNN / head ids (CTRL-172 amendment A3; ABI 118 reproduces 117 bit for bit).
 # The comparator (cargo probe) goes last, one at a time, so its row-A gate finds the MPCOF A results. Resumable.
 set -u
 SITE=$1 V=$2 OUT=$3
@@ -11,11 +12,12 @@ mkdir -p "$OUT"/{allin,track,claims,logs}; rm -rf "$OUT"/claims/*
 export WNN_CTRL_SITE=$SITE WNN_CTRL_PYTHON=$V PYTHONPATH=$SITE:$R/src PYTHONDONTWRITEBYTECODE=1
 export ALLIN_DATA=$OUT/allin TRACK_DATA=$OUT/track ALLIN_POS_SENSOR=mocap
 cd "$R" || exit 2
-$V -c "import ram_controller as c, sys; sys.exit(0 if c.ABI_VERSION == 117 else 2)" || { echo "wheel is not ABI 117"; exit 2; }
+$V -c "import ram_controller as c, sys; sys.exit(0 if c.ABI_VERSION in (117, 118) else 2)" || { echo "wheel is not ABI 117 / 118"; exit 2; }
 say() { echo "$(date '+%d/%m/%Y %H:%M:%S') $*" >> "$OUT/rescore.log"; }
 JOBS=()
 for t in 15 5.5 3.5 hold; do for a in mlptrc5 mlptrsfr l2bnmp_mocap_trpl2h5otb10twtmmg; do for s in 1 2 3 4 5; do JOBS+=("${a}_s$s $t off"); done; done; done
 for t in 15 5.5 3.5 hold; do for k in mpcofA pid lqi; do JOBS+=("$k $t off"); done; JOBS+=("mpcofA $t pi"); done
+if [ -n "${ALLIN_ONLY:-}" ]; then JOBS=(); for t in 15 5.5 3.5 hold; do for k in $ALLIN_ONLY; do JOBS+=("$k $t off"); done; done; fi
 fly() {   # controller, task, altitude integral
 	local ai=(); [ "$3" = off ] || ai=(--alt-integral "$3")
 	if [ "$2" = hold ]; then "$V" -m wnn.control_bench.scoring.allin score "$1" --horizon 10 ${ai[@]+"${ai[@]}"}
@@ -37,8 +39,8 @@ worker() {   # device
 		job "$k" "$t" "$ai"
 	done
 }
-rm -f "$OUT/FAILED"; say "start $(cat "$R/COMMIT" 2>/dev/null || git -C "$R" rev-parse --short HEAD) jobs ${#JOBS[@]} + 4 comparator"
+rm -f "$OUT/FAILED"; say "start $(cat "$R/COMMIT" 2>/dev/null || git -C "$R" rev-parse --short HEAD) jobs ${#JOBS[@]}${ALLIN_ONLY:- + 4 comparator}"
 for d in gpu gpu cpu cpu cpu cpu cpu cpu cpu cpu; do worker $d & done; wait
 export RAYON_NUM_THREADS=10
-job mpcofBt hold pi; for t in 15 5.5 3.5; do job mpcofB $t pi; done
-if [ -e "$OUT/FAILED" ]; then say "END with failures"; else say "END ok"; fi
+[ -n "${ALLIN_ONLY:-}" ] || { job mpcofBt hold pi; for t in 15 5.5 3.5; do job mpcofB $t pi; done; }
+if [ -e "$OUT/FAILED" ]; then say "END with failures"; exit 1; else say "END ok"; fi

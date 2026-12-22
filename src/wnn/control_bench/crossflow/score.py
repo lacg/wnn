@@ -2,16 +2,15 @@
 resumable YAML record per (cell, controller, task, unit). REPORT-ONLY; the rules are docs/ctrl172_prereg.md (DRAFT v2).
 
   PYTHONPATH=src <venv-crazyflow>/bin/python -m wnn.control_bench.crossflow.score <spec> [--controllers k1,k2]
-      [--tasks t1,t2] [--units N] [--dry-run]                  fly the matrix (home cells first, then the sealed foreign)
+      [--tasks t1,t2] [--units N] [--dry-run]                  fly the matrix (home cells first, then the foreign ones)
   ... score <spec> --determinism CELL CONTROLLER TASK UNIT [--episodes N]   M10: fly one unit twice, require identity
-  ... score <spec> --unseal                                     move the sealed foreign records out, ONLY when complete
 
 Run order (prereg §7, review M7):
   for each (controller, task): every HOME cell (H1, H0s, H0) first; on H1 each unit must pass G-H1b (the stack's
   per-episode outputs == the production scorer's own, re-issued on the same commit); then the FOREIGN cells (X1, X0s,
   X0), which refuse to start unless <out>/gates holds the G-H1a pass for that (controller, task) (gh1.py: the frozen-
-  commit production re-score == the standard caches) and the M10 determinism pass. Foreign records are written under
-  <out>/sealed/ and only --unseal (every record of the matrix present) moves them where readers look.
+  commit production re-score == the standard caches) and the M10 determinism pass. Every record is readable as soon as it
+  is written (Luiz 22/12/2026, prereg amendment A3: no sealing).
 
 A record holds the stack's raw per-episode outputs (Rust reductions) plus measurement-only fields: episode_scores
 (trace_score.rs), track_sinks, fail_flat, lit_flat, foreign_tw (the episode's T/W on THEIR plant, controller-independent),
@@ -19,9 +18,7 @@ crash (crash_classes.py), alt_steady (signed tail altitude error, m), terminal (
 flew it: python | metal | cpu).
 """
 import argparse
-import glob
 import os
-import shutil
 import time
 
 os.environ["WNN_CONTROLLER_GPU_EVAL"] = "0"
@@ -166,9 +163,8 @@ def gh1b_applies(c: dict) -> bool:
 	return c["plant"] == "home"
 
 
-def paths(spec, cell, k, tn, foreign):
-	d = os.path.join(spec["out"], "sealed") if foreign else spec["out"]
-	return os.path.join(d, f"{cell}__{k}__{tn}.yaml")
+def path_of(spec, cell, k, tn):
+	return os.path.join(spec["out"], f"{cell}__{k}__{tn}.yaml")
 
 
 def done_units(path: str) -> set:
@@ -184,7 +180,7 @@ def fly_cell(spec, cell, k, tn, units, dry, fast=None):
 	c, t = spec["cells"][cell], spec["tasks"][tn]
 	foreign = is_foreign(c)
 	units = units[: int(c.get("units", len(units)))]
-	path = paths(spec, cell, k, tn, foreign)
+	path = path_of(spec, cell, k, tn)
 	todo = [u for u in units if u not in done_units(path)]
 	print(f"[ctrl172 score] {cell} {k} {tn}: {len(todo)}/{len(units)} units to fly -> {path}", flush=True)
 	if dry or not todo:
@@ -245,7 +241,7 @@ def run(spec, o):
 	pick_cells = None if o.cells is None else set(o.cells.split(","))
 	for k in pick(o.controllers, spec["controllers"]):
 		for tn in pick(o.tasks, spec["tasks"]):
-			for cell in home + foreign:   # H first, then the sealed X (review M7)
+			for cell in home + foreign:   # H first, then X (review M7)
 				if (pick_cells is None or cell in pick_cells) and flies(spec, cell, k):
 					fly_cell(spec, cell, k, tn, units, o.dry_run, fast)
 
@@ -299,40 +295,18 @@ def determinism(spec, cell, k, tn, unit, n_eps):
 	return verdict
 
 
-def unseal(spec):
-	"""Move <out>/sealed/* to <out> only when every (cell, controller, task, unit) record of the matrix is present."""
-	missing = []
-	for cell, c in spec["cells"].items():
-		units = UNITS[: int(c.get("units", len(UNITS)))]
-		for k in spec["controllers"]:
-			for tn in spec["tasks"]:
-				if not flies(spec, cell, k):
-					continue
-				have = done_units(paths(spec, cell, k, tn, is_foreign(c)))
-				missing += [(cell, k, tn, u) for u in units if u not in have]
-	held = [cell for cell, c in spec["cells"].items() if c.get("hold")]
-	if held:   # a held cell's records (none fly while held) stay sealed; it unseals in its own pass once it flies
-		print(f"[ctrl172 unseal] held cells excluded from the completeness check: {held}", flush=True)
-	if missing:
-		raise SystemExit(f"ctrl172 unseal refused: {len(missing)} records missing (first {missing[:3]})")
-	for p in glob.glob(os.path.join(spec["out"], "sealed", "*.yaml")):
-		shutil.move(p, os.path.join(spec["out"], os.path.basename(p)))
-	print("[ctrl172 unseal] the matrix is complete; foreign records unsealed", flush=True)
-
-
 def main():
 	ap = argparse.ArgumentParser(prog="crossflow.score")
 	ap.add_argument("spec")
 	ap.add_argument("--controllers", default=None)
 	ap.add_argument("--tasks", default=None)
 	ap.add_argument("--cells", default=None, help="only these spec cells (comma list)")
-	ap.add_argument("--units", type=int, default=None, help="first N TEST units only (a pilot, still sealed)")
+	ap.add_argument("--units", type=int, default=None, help="first N TEST units only")
 	ap.add_argument("--backend", choices=("python", "metal", "cpu"), default="python",
 		help="python: the per-step loop (JAX plant). metal | cpu: whole units inside Rust (CTRL-175, fast_cell.py)")
 	ap.add_argument("--dry-run", action="store_true")
 	ap.add_argument("--determinism", nargs=4, metavar=("CELL", "CONTROLLER", "TASK", "UNIT"), default=None)
 	ap.add_argument("--episodes", type=int, default=None, help="--determinism: episodes (default: the spec's)")
-	ap.add_argument("--unseal", action="store_true")
 	o = ap.parse_args()
 	spec = ry.load(o.spec)
 	if int(spec["episodes"]) % int(spec["width"]):
@@ -340,8 +314,6 @@ def main():
 		                 "the cumulative fail / lit sinks)")
 	set_pos_sensor(str(spec.get("pos_sensor", "")))
 	os.makedirs(os.path.join(spec["out"], "gates"), exist_ok=True)
-	if o.unseal:
-		return unseal(spec)
 	if o.determinism:
 		v = determinism(spec, *o.determinism, o.episodes or int(spec["episodes"]))
 		if (o.episodes or int(spec["episodes"])) == int(spec["episodes"]):   # only the full-unit check is THE gate

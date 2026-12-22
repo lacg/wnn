@@ -31,7 +31,7 @@ from wnn.control_bench.rivals import mlp_trainer as B
 from wnn.control_bench.rivals.dwc import dwc_hp_grid as G
 from wnn.io import research_yaml as ry
 
-PAIR = "dwc"
+PAIRS = ("dwc", "dwcp")                         # the paper set (default) | the CTRL-172 pilot seeds (amendment A3)
 DECLARED_SAC_STEPS = 1_000_000                  # the paper's budget (Kresse & Lampert 2026 Sec. 4, CleanRL SAC)
 PICK_FILE = "dwcb1_pick.yaml"
 
@@ -41,7 +41,7 @@ def log(msg):
 
 
 def base_arm(o) -> str:
-	arm = o.base_arm or M.PAIRS[PAIR]["base_arm"]
+	arm = o.base_arm or M.PAIRS[o.pair]["base_arm"]
 	if arm is None:
 		raise SystemExit("[ctrl168] the paper-set arm is not defined yet (mlp_ids.PAPER_SET_ARM, CTRL-167): pass --base-arm "
 		                 "explicitly (smoke) or set it once CTRL-167 names it")
@@ -95,7 +95,7 @@ def decode_neutral(ev, spec) -> float:
 
 
 def run_dagger(o):
-	cid, arm = f"mlp{PAIR}b1_s{o.seed}", base_arm(o)
+	cid, arm = f"mlp{o.pair}b1_s{o.seed}", base_arm(o)
 	hps = hp_plan(o)
 	smoke = any(v is not None for v in (o.rounds, o.episodes, o.folds, o.val_units, o.val_episodes))
 	log(f"{cid}: B1 DAgger-DWC paired with {arm}_s{o.seed} | HP configs {hps} of {G.GRID}" + (" | SMOKE (not a cohort result)" if smoke else ""))
@@ -140,7 +140,7 @@ def train_one(o, cid, tag, i, cfgs, ev, folds, val_ctx, smoke) -> dict:
 
 
 def run_pick(o):
-	cid = lambda s: f"mlp{PAIR}b1_s{s}"
+	cid = lambda s: f"mlp{o.pair}b1_s{s}"
 	by_seed = {s: ry.load(os.path.join(o.out_dir, f"{cid(s)}__val.yaml"))["rows"] for s in G.GRID_SEEDS}
 	table = G.pooled(by_seed)
 	best = G.pick(by_seed)
@@ -171,7 +171,7 @@ def run_sac(o):
 	from wnn.control_bench.rivals.dwc.dwc_config import DwcConfig
 	from wnn.control_bench.rivals.dwc.dwc_sac_trainer import DwcSacTrainer
 	from wnn.control_bench.rivals.dwc.sac_config import SacConfig
-	cid, smoke, arm = f"mlp{PAIR}b2_s{o.seed}", o.steps != DECLARED_SAC_STEPS, base_arm(o)
+	cid, smoke, arm = f"mlp{o.pair}b2_s{o.seed}", o.steps != DECLARED_SAC_STEPS, base_arm(o)
 	sac = SacConfig(total_steps=o.steps, n_envs=o.n_envs, episode_s=o.episode_s, threads=o.threads, torch_threads=o.torch_threads,
 	                seed=o.seed, ckpt_every=min(SacConfig.ckpt_every, o.steps), learning_starts=min(SacConfig.learning_starts, o.steps // 2))
 	arch = DwcConfig(squash="tanh01", seed=o.seed)
@@ -206,7 +206,8 @@ def parser():
 	sub = ap.add_subparsers(dest="cmd", required=True)
 	for name in ("dagger", "pick", "sac"):
 		p = sub.add_parser(name)
-		p.add_argument("--out-dir", default=M.CTRL168_DATA)
+		p.add_argument("--pair", choices=PAIRS, default=PAIRS[0])
+		p.add_argument("--out-dir", default=None, help="default: the pair's data folder")
 		if name == "pick":
 			continue
 		p.add_argument("--seed", type=int, required=True)
@@ -228,6 +229,7 @@ def parser():
 
 def main():
 	o = parser().parse_args()
+	o.out_dir = o.out_dir or M.PAIRS[o.pair]["data"]
 	{"dagger": run_dagger, "pick": run_pick, "sac": run_sac}[o.cmd](o)
 
 

@@ -7,7 +7,7 @@ Prints, in the standard tables' layout (control_bench.tables: Report / TableBloc
 every cell (primary H1 / X1 first, the report-only cells labelled), P1 (§5.1), the T/W subset (§5.2) with its
 reading, P2 (§5.3), P3 (§5.4), the T/W strata (§6.2) and alt_steady per controller (§4). The pilot seed set labels
 every table EXPLORATORY and every verdict PROVISIONAL (prereg §3.2). --yaml writes the numbers + the rendered
-document (YAML only). Never reads <out>/sealed/ (record_store.py).
+document (YAML only). P1, P2 and P3 are read once per WNN arm: two recipes are never pooled into one verdict.
 """
 import argparse
 import os
@@ -97,7 +97,7 @@ def build(spec: dict, cells: list, seed_set: str) -> tuple:
 	fig8 = [t for t in tasks if store.kind(t) == "fig8"]
 	tag, vtag = tags(seed_set)
 	rep, doc = Report("ctrl172"), {"story": spec.get("story"), "seed_set": seed_set, "label": tag, "cells": {}}
-	rep.text(f"CTRL-172 cross-simulator read — {tag}; {store.sealed_count()} record files still sealed (not read)")
+	rep.text(f"CTRL-172 cross-simulator read — {tag}; '–' = not flown yet")
 	sums, ids = {}, {cell: cell_controllers(spec, store, cell) for cell in cells}
 	store.preload([(cell, k, t) for cell in cells for k in ids[cell] for t in tasks])
 	for cell in cells:
@@ -108,13 +108,16 @@ def build(spec: dict, cells: list, seed_set: str) -> tuple:
 		rep.text("")
 		doc["cells"][cell] = sums[cell]
 	if all(c in sums for c in PRIMARY):
-		readouts(rep, doc, store, R.arms(list(spec["controllers"])), sums, tasks, (tag, vtag))
+		roster = R.arms(list(spec["controllers"]))
+		doc["readouts"] = {arm: readouts(rep, store, {**roster, "wnn": {arm: seeds}}, tasks, (tag, vtag)) for arm, seeds in roster["wnn"].items()}
+		strata(rep, doc, store, roster, sums, tasks)
 	return rep, doc
 
 
-def readouts(rep, doc, store, roster: dict, sums: dict, tasks: list, tg: tuple) -> None:
-	tag, vtag = tg
-	wnn = [p for seeds in roster["wnn"].values() for p in seeds]
+def readouts(rep, store, roster: dict, tasks: list, tg: tuple) -> dict:
+	"""P1-P3 of the roster's one WNN arm."""
+	((arm, wnn),) = roster["wnn"].items()
+	tag, vtag = tg[0], f"{tg[1]} — {R.label(arm)}"
 	prim, sub = P1.read(store, wnn, tasks), P1.read(store, wnn, tasks, floor=TW_FLOOR)
 	note = (f"δ = {prim['delta']:g} pp; bootstrap: {10000} unit resamples, percentile 95 %, PCG64 seed (172, seed, task, subset)",)
 	rep.table(RT.p1_block(prim, tasks, f"P1 (§5.1) — {tag} — {vtag}: P1 = {prim['p1']}", note))
@@ -123,17 +126,21 @@ def readouts(rep, doc, store, roster: dict, sums: dict, tasks: list, tg: tuple) 
 	rep.text(f"§5.2 reading: {P1.reading(prim['p1'], sub['p1'])}")
 	rep.text("")
 	p2, p3 = P2.read(store, roster, tasks), P3.read(store, roster, tasks)
-	rep.table(RT.p2_block(p2, f"P2 (§5.3) ranking preserved — {tag}"))
+	rep.table(RT.p2_block(p2, f"P2 (§5.3) ranking preserved — {tag} — {R.label(arm)}"))
 	rep.text("")
 	for t, v in p3["tasks"].items():
-		rep.table(RT.p3_block(t, v, f"P3 (§5.4) crash classes — {tag} — P3 = {p3['p3']}"))
+		rep.table(RT.p3_block(t, v, f"P3 (§5.4) crash classes — {tag} — {R.label(arm)} — P3 = {p3['p3']}"))
 		rep.text("")
+	return {"p1": prim, "p1_subset": sub, "p1_reading": P1.reading(prim["p1"], sub["p1"]), "p2": p2, "p3": p3}
+
+
+def strata(rep, doc, store, roster: dict, sums: dict, tasks: list) -> None:
+	"""The reads that carry no verdict: T/W strata and the steady altitude error, every controller."""
 	tw, alt = tw_strata(store, roster, tasks), alt_read(sums, roster, tasks)
 	rep.table(RT.tw_block(tw, f"T/W strata (§6.2): X1 episodes below {TW_FLOOR} on Crazyflow's plant"))
 	rep.text("")
 	rep.table(RT.alt_block(alt, tasks, "alt_steady (§4): signed steady altitude error z − z_target, m"))
-	doc.update({"p1": prim, "p1_subset": sub, "p1_reading": P1.reading(prim["p1"], sub["p1"]), "p2": p2, "p3": p3,
-		"tw": tw, "alt_steady": alt})
+	doc.update({"tw": tw, "alt_steady": alt})
 
 
 def main():

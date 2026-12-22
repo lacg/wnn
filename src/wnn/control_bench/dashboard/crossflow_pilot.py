@@ -1,14 +1,13 @@
 """CrossflowPilot (CTRL-174): how far the CTRL-172 cross-simulator pilot (scripts/ctrl172_pilot_gpu.sh) is, for the dashboard.
 
-PROGRESS ONLY. The cross-sim results are SEALED until the pilot's unseal step, so this never opens a run record: not
-<out>/sealed/, not the home cells in <out>. It reads the spec, the pilot script (--jobs, ABI), pilot.log, and the gate
+PROGRESS ONLY: this never opens a run record (they are large; the results come from the rendered readout). It reads the spec, the pilot script (--jobs, ABI), pilot.log, and the gate
 markers' ok / commit fields; the matrix progress comes from score.py's 'N/M units to fly' lines alone: each lane log
 (<out>/lanes/*.log) is one process flying its cells one after the other, so a cell is flown once a later line of the same
-lane exists or the lane ended with rc=0.
+lane exists or the lane ended with rc=0. Controllers may fly group by group (prereg amendment A3): each group logs its own
+flown commit, and a gate marker counts when any flown commit wrote it.
 
 States are the dashboard's row statuses: pending | running | completed | failed | cancelled (= the pilot stopped there).
 """
-import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,13 +18,12 @@ from wnn.control_bench.crossflow import score as S
 from wnn.io import research_yaml as ry
 
 TS_FMT = "%Y-%m-%dT%H:%M:%SZ"
-STEPS = ("gates", "arm-B", "determinism", "matrix", "unseal")   # scripts/ctrl172_pilot_gpu.sh, in order
+STEPS = ("gates", "arm-B", "determinism", "matrix")   # scripts/ctrl172_pilot_gpu.sh, in order
 HEAD = re.compile(r"^\[ctrl172 gpu\] flown commit (\w+) .*?(\d\d/\d\d/\d{4} \d\d:\d\d):\d\d E[SD]T", re.M)
 DONE = re.compile(r"^\[ctrl172 gpu\] done (\d\d/\d\d/\d{4} \d\d:\d\d):\d\d E[SD]T", re.M)
 LANE_DONE = re.compile(r"^\[ctrl172 gpu\] lane (\S+) rc=0 ", re.M)
 PYTEST = re.compile(r"^(?:=+ )?(\d+ (?:passed|failed|error)[^=\n]*? in [\d.]+s)", re.M)
 FLY = re.compile(r"^\[ctrl172 score\] (\S+) (\S+) (\S+): (\d+)/(\d+) units to fly", re.M)
-UNSEALED = re.compile(r"^\[ctrl172 unseal\] the matrix is complete; foreign records unsealed", re.M)
 JOBS = re.compile(r"crossflow\.gh1 .*--jobs (\d+)")
 ABI = re.compile(r"ABI_VERSION == (\d+)")
 
@@ -48,15 +46,17 @@ class CrossflowPilot:
 		text = script.read_text()
 		self.jobs = int(m.group(1)) if (m := JOBS.search(text)) else 1
 		self.abi = int(m.group(1)) if (m := ABI.search(text)) else None
-		head = HEAD.search(self.log)
-		self.commit = head.group(1) if head else ""
-		self.started = eastern_to_utc(head.group(2)) if head else None
+		heads = list(HEAD.finditer(self.log))
+		self.commits = {h.group(1) for h in heads}
+		self.commit = heads[-1].group(1) if heads else ""
+		self.started = eastern_to_utc(heads[0].group(2)) if heads else None
+		self.one_flight = len(heads) == 1
 		self.gate_order = gh1.cells(self.spec["controllers"], list(self.spec["tasks"]), self.jobs)
 		self.gates = {c: self._marker("GH1a__%s__%s" % c) for c in self.gate_order}
 		self.determinism = self._marker("determinism")
 		self.flights = self._lane_flights()
-		self.unseal_logged = bool(UNSEALED.search(self.log))
-		self.finished = eastern_to_utc(m.group(1)) if (m := DONE.search(self.log)) else None
+		done = DONE.search(self.log, heads[-1].end()) if heads else None   # of the newest flight
+		self.finished = eastern_to_utc(done.group(1)) if done else None
 
 	def _marker(self, name: str):
 		"""(ok, written at) of a gate marker of THIS flight, else None (absent, half-written or another commit's)."""
@@ -64,7 +64,7 @@ class CrossflowPilot:
 		if not p.exists():
 			return None
 		d = ry.load(str(p))
-		if not isinstance(d, dict) or not self.commit or d.get("commit") != self.commit:
+		if not isinstance(d, dict) or d.get("commit") not in self.commits:
 			return None
 		return bool(d.get("ok")), mtime_utc(p)
 
@@ -89,16 +89,16 @@ class CrossflowPilot:
 			return None if m is None else not re.search(r"failed|error", m.group(1))
 		if step == "determinism":
 			return None if self.determinism is None else self.determinism[0]
-		if step == "matrix":
-			return True if self.unseal_logged or self.finished else None
-		return True if self.unseal_logged else None
+		return True if self.finished else None
 
 	def step_states(self) -> dict:
-		"""{step: status}: the first undecided step is where the pilot is; everything after it waits."""
-		out, open_step = {}, True
+		"""{step: status}: the first undecided step is where the pilot is, and so is the matrix once a cell has flown (a later
+		group's gates run while earlier groups are on record); other undecided steps wait."""
+		out, open_step, here = {}, True, "running" if self.alive else "cancelled"
 		for s in STEPS:
-			v = self.step_verdict(s) if open_step else None
-			out[s] = "pending" if not open_step else {True: "completed", False: "failed"}.get(v, "running" if self.alive else "cancelled")
+			v = self.step_verdict(s)
+			at = here if open_step or (s == "matrix" and self.flights) else "pending"
+			out[s] = {True: "completed", False: "failed"}.get(v, at)
 			open_step = open_step and v is True
 		return out
 
@@ -113,20 +113,19 @@ class CrossflowPilot:
 	# --- matrix ---
 
 	def matrix_cells(self) -> list:
-		"""[(cell, controller, task, units)] in flying order (score.run: home cells first, then the sealed foreign ones)."""
+		"""[(cell, controller, task, units)] in flying order (score.run: home cells first, then the foreign ones)."""
 		cells = self.spec["cells"]
 		order = sorted(cells, key=lambda c: S.is_foreign(cells[c]))
 		return [(c, k, t, min(int(cells[c].get("units", len(S.UNITS))), len(S.UNITS)))
 			for k in self.spec["controllers"] for t in self.spec["tasks"] for c in order if S.flies(self.spec, c, k)]
 
 	def matrix_started(self):
-		"""When the matrix began: the determinism marker (the step before it), once a cell has started; else None."""
-		return self.determinism[1] if self.determinism and self.flights else None
+		"""When the matrix began: the determinism marker (the step before it), once a cell has started; else None. None too
+		when groups flew separately: their waits for training would make any pace estimate wrong."""
+		return self.determinism[1] if self.determinism and self.flights and self.one_flight else None
 
 	def matrix_progress(self) -> dict:
 		"""{(cell, controller, task): (status, units known done, units)}."""
-		if self.unseal_logged:   # score.unseal refuses unless every record of the matrix is present
-			return {tuple(key): ("completed", units, units) for *key, units in self.matrix_cells()}
 		return {tuple(key): self._cell_progress(self.flights.get(tuple(key)), units) for *key, units in self.matrix_cells()}
 
 	def _cell_progress(self, flight, units: int) -> tuple:
@@ -139,11 +138,6 @@ class CrossflowPilot:
 		return "running" if self.alive else "cancelled", logged_units - todo, units
 
 	# --- the flow ---
-
-	def unsealed(self) -> bool:
-		"""The unseal step ran AND nothing is left under sealed/: only then may a result be shown."""
-		sealed = self.out / "sealed"
-		return self.unseal_logged and not (sealed.is_dir() and any(n.endswith(".yaml") for n in os.listdir(sealed)))
 
 	def log_status(self) -> str:
 		if self.finished:

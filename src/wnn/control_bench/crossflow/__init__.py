@@ -7,7 +7,7 @@ the plant draws, episodes, sensors, reference, anchor, latency and decision code
   home_loop.py        drive a stack against any stepping plant (OUR HomePlantBatch, or a foreign one)
   crazyflow_plant.py  Crazyflow first-principles cf21B_500 as a stepping plant (frames, X remix, D4-D6)
   smoke.py            the plumbing smoke (a few episodes per controller and task)
-  score.py            the prereg runner: home cells first (G-H1b per batch), sealed foreign cells, determinism, unseal
+  score.py            the prereg runner: home cells first (G-H1b per batch), foreign cells, determinism
   gh1.py              gate G-H1a: the frozen-commit production re-score == the standard caches
   tw_census.py        the controller-independent foreign T/W census (prereg §6.2)
   crash_classes.py    the fixed P3 crash taxonomy (measurement only, from the terminal truth)

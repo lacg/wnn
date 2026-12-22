@@ -1,6 +1,6 @@
 #!/bin/bash
 # CTRL-174: mirror the LIVE controller experiments into the dashboard (called by the hourly tick; no cron, no daemon).
-# Imports only the current runs.log tag(s) and the CTRL-172 Crazyflow pilot (C172P, progress only while sealed) through
+# Imports only the current runs.log tag(s) and the CTRL-172 Crazyflow pilot (C172P) through
 # POST /api/flows/import; an unchanged experiment changes nothing. Reads the flights' logs and markers, never writes them.
 # Best effort: lowest priority, killed after REFRESH_TIMEOUT s (default 60), always exits 0.
 #   scripts/dashboard_ctrl_refresh.sh [--dry-run | any other importer option]

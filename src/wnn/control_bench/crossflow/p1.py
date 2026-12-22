@@ -65,7 +65,7 @@ def reading(primary: str, subset: str) -> str:
 	if primary == "PASS":
 		return "the claim holds"
 	if primary == "FAIL" and subset == "PASS":
-		return "the loss sits in the extrapolated T/W region (outside the training support); NOT a pass"
+		return "the loss sits below the test cell's T/W floor (low thrust); NOT a pass"
 	if primary == "FAIL" and subset == "FAIL":
 		return "a simulator-transfer finding"
 	return "incomplete (a read is not complete)"

@@ -376,3 +376,21 @@ The prereg is now **v3 + A1 + A2**. No foreign result had been read: every X rec
    scores, terminal states and crash classes were identical. Of the 80 home rival cells, (H2, pid, fig8_T15) is the only other one
    over it. The tolerance is NOT changed: these two cells fly the reference per-step loop (records say `backend: python`), the rest
    stays on the CPU twin under the same gate (`scripts/ctrl172_rivals_resume.sh`).
+
+## 12. Amendment A3 — 22/12/2026 (Luiz ~12:50 EST: fly TWTMMW2 now, "AND let's also add the DWC B1 and B2 as well on the pilot, so we can compare")
+
+The prereg is now **v3 + A1 + A2 + A3**. **The pilot's results had been read when this was written.** The additions below are
+therefore exploratory by construction; P1-P3, δ, the cells, the units and the tasks do not change.
+
+1. **Three arms join the pilot, s1-s5 each:** TWTMMW2 (`l2bnmp_mocap_trpl2h5otb10twtmmw2`, CTRL-161, the contender, already
+   trained), DWC B1 (`mlpdwcpb1`, DAgger) and DWC B2 (`mlpdwcpb2`, SAC at the paper's 1M steps). The DWC recipes and the B1
+   grid rule are CTRL-168's, unchanged; here they are paired with TWTMMG s1-s5 because the paper set's fresh runs do not exist.
+2. **P1, P2 and P3 are read once per WNN arm.** Two recipes are never pooled. The DWC arms are rivals (P2 rows), not P1 arms.
+3. **No sealing any more** (Luiz ~13:00 EST: "let's just have the experiment and update the results right away"). Records are
+   readable as they land and the tables are rebuilt after every seed, here and in the paper set's read. §3.2's other rules stand:
+   no recipe, margin, cell or adoption changes on these numbers, and pilot seeds are never pooled with the fresh seeds.
+4. **The pilot's B1 grid pick is not the paper set's.** The paper-set DWC flies its own grid on its own s1-s3 (CTRL-168 D3).
+5. **Controller ABI 118.** 28 units of the first flight were re-flown on it and matched in every field (CTRL-177). Gates per
+   group: its reference re-scored on our simulator, G-H1a, the determinism unit.
+6. **Correction to §5.2's wording.** T/W 1.44 is the TEST cell's floor, not the limit of TWTMMG's training: training reaches
+   T/W 1.20, and about 11 % of its episodes are below 1.44. The subset read itself is unchanged.

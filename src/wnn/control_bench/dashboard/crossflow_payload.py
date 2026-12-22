@@ -1,13 +1,13 @@
 """The CTRL-172 Crazyflow pilot (C172P) as a POST /api/flows/import payload (CTRL-174): it has no runs.log lines, so its
 flow is built from CrossflowPilot. Rows, in this fixed order (the import keys a row on its position):
 
-  the 5 pilot steps  |  one row per G-H1a gate cell (controller x task)  |  one matrix row per controller x task
+  the 4 pilot steps  |  one row per G-H1a gate cell (controller x task)  |  one matrix row per controller x task
 
 A row's arm is '<step> <controller> <task>' and its seed the controller's, so the dashboard's queue grid shows one line
 per arm x task and one column per seed (an untrained rival sits in s1, the round it flies in; so do the steps).
 
-SEALED: progress and gate PASS / FAIL only. The results document (crossflow.table --yaml <out>/readout_pilot.yaml) is
-opened only once CrossflowPilot.unsealed() holds. pilot.log lines are rebuilt from an allowlist, never copied whole.
+Results: the rendered readout (crossflow.table --yaml <out>/readout_pilot.yaml), rebuilt by the pilot script after every
+seed, as soon as it exists (Luiz 22/12/2026: no sealing). pilot.log lines are rebuilt from an allowlist, never copied whole.
 """
 import re
 import subprocess
@@ -27,14 +27,13 @@ STORY = "CTRL-172"
 SPEC = "experiments/controller/ctrl172_crossflow.yaml"
 SCRIPT = "scripts/ctrl172_pilot_gpu.sh"
 READOUT = "readout_pilot.yaml"
-STEP_LABEL = {"arm-B": "PID / LQI check", "determinism": "repeat check", "unseal": "open the results"}   # plain names for the progress bars
+STEP_LABEL = {"arm-B": "PID / LQI check", "determinism": "repeat check"}   # plain names for the progress bars
 SHOW = {"pending": "queued", "running": "running", "completed": "done", "failed": "FAIL", "cancelled": "stopped"}
 STEP_WHAT = {
 	"gates": "G-H1a: the production scorer reproduces the standard caches bit for bit, per controller x task",
 	"arm-B": "the arm-B gate (amendment A1): PID / LQI through the body-rate path",
 	"determinism": "M10: one X1 unit flown twice, every field identical",
-	"matrix": "the (cell x controller x task) matrix, 35 TEST units x 100 episodes; results SEALED",
-	"unseal": "every record present, then the sealed results are released",
+	"matrix": "the (cell x controller x task) matrix, 35 TEST units x 100 episodes",
 }
 FEED = (   # (allowlisted log line, what the feed shows): nothing else of pilot.log is posted
 	(re.compile(r"^(\[ctrl172 gpu\] (?:flown commit|done|gates PASS|lane \S+ rc=\d+) .*)$"), r"\1"),
@@ -42,7 +41,6 @@ FEED = (   # (allowlisted log line, what the feed shows): nothing else of pilot.
 	(PYTEST, r"[arm-B gate] \1"),
 	(re.compile(r"^(\[ctrl172 determinism\] .*?: (?:IDENTICAL|DIFFERS)).*$"), r"\1"),
 	(re.compile(r"^(\[ctrl172 score\] \S+ \S+ \S+: \d+/\d+ units to fly).*$"), r"\1"),
-	(re.compile(r"^(\[ctrl172 unseal\] the matrix is complete; foreign records unsealed)$"), r"\1"),
 )
 
 
@@ -69,7 +67,7 @@ def step_message(step: str, pilot: CrossflowPilot) -> str:
 		return "%d of %d gate cells decided, %d PASS, %d FAIL" % (len(got), len(pilot.gates), sum(g[0] for g in got), sum(not g[0] for g in got))
 	if step == "matrix":
 		p = list(pilot.matrix_progress().values())
-		return "%d of %d cells flown, %d of %d units (sealed until the unseal step)" % (
+		return "%d of %d cells flown, %d of %d units" % (
 			sum(s == "completed" for s, _, _ in p), len(p), sum(d for _, d, _ in p), sum(u for _, _, u in p))
 	return STEP_WHAT[step]
 
@@ -132,7 +130,7 @@ def matrix_row(k: str, t: str, cells: list, pilot: CrossflowPilot) -> dict:
 	now = [(c, s) for c, s, _, _ in cells if s in ("running", "cancelled")]
 	begun = "running" if pilot.alive else "cancelled"
 	status = "completed" if len(flown) == len(cells) else now[0][1] if now else begun if flown else "pending"
-	msg = "%d of %d cells flown, %d of %d units%s (sealed)" % (len(flown), len(cells), sum(c[2] for c in cells),
+	msg = "%d of %d cells flown, %d of %d units%s" % (len(flown), len(cells), sum(c[2] for c in cells),
 		sum(c[3] for c in cells), "; now %s" % now[0][0] if now and pilot.alive else "")
 	r = cell_row("matrix", k, t, status, msg, pilot)
 	r["extra_metrics"] = {"units_done": sum(c[2] for c in cells), "units": sum(c[3] for c in cells)}
@@ -158,7 +156,7 @@ def matrix_table(pilot: CrossflowPilot) -> Report:
 			"%d / %d" % (sum(d for _, d, _ in p), sum(u for _, _, u in p))))
 	rep = Report("scoring")
 	rep.table(TableBlock(style="plain", header=("cell", "plant", "controller x task flown", "units flown"), rows=tuple(rows),
-		title="Matrix progress", notes=("results sealed until the unseal step; the cell flying now counts when it ends",)))
+		title="Matrix progress", notes=("the cell flying now counts when it ends",)))
 	return rep
 
 
@@ -176,23 +174,22 @@ def feed(pilot: CrossflowPilot) -> list:
 
 
 def result_reports(pilot: CrossflowPilot) -> list:
-	"""The rendered readout, ONLY after the unseal; nothing is computed here."""
+	"""The rendered readout; nothing is computed here."""
 	path = pilot.out / READOUT
-	if not pilot.unsealed() or not path.exists():
+	if not path.exists():
 		return []
 	return [{"kind": "allin", "json": ry.load(str(path))["report"]}]
 
 
-def sealed_note(pilot: CrossflowPilot) -> str:
-	return "" if pilot.unsealed() else "No results yet: they stay sealed until every flight is done. One unit = 100 episodes on one drone."
+NOTE = "One unit = 100 episodes on one drone. The results are updated after every seed."
 
 
 def params(pilot: CrossflowPilot) -> dict:
-	"""The header lists the 5 steps as arms; the grid adds the gate / matrix arms from the rows."""
+	"""The header lists the 4 steps as arms; the grid adds the gate / matrix arms from the rows."""
 	seeds = sorted({R.arm_seed(k)[1] or 1 for k in pilot.spec["controllers"]})
 	arms = [{"id": "step %d: %s" % (i, s), "registry_arm": "step %d: %s" % (i, s), "what": STEP_WHAT[s]} for i, s in enumerate(STEPS, start=1)]
 	states = pilot.step_states()
-	return {"progress": [step_part(s, states[s], pilot) for s in STEPS], "results": [], "note": sealed_note(pilot), "import_key": TAG, "log_tag": TAG, "story": STORY, "prereg": "docs/ctrl172_prereg.md", "parent_arm": "", "abi": pilot.abi,
+	return {"progress": [step_part(s, states[s], pilot) for s in STEPS], "results": [], "note": NOTE, "import_key": TAG, "log_tag": TAG, "story": STORY, "prereg": "docs/ctrl172_prereg.md", "parent_arm": "", "abi": pilot.abi,
 		"seeds": seeds, "end_note": "", "arms": arms, "spec_path": SPEC, "flown_commit": pilot.commit, "log_status": pilot.log_status()}
 
 

@@ -164,13 +164,6 @@ def test_p3_new_class_and_attribution(tmp_path):
 	assert set(CC.CLASSES) >= {"alt_down", "none"}
 
 
-def test_store_refuses_sealed(tmp_path):
-	spec = make_spec(tmp_path)
-	store = RecordStore(spec)
-	with pytest.raises(SystemExit):
-		store.path("../" + os.path.basename(str(tmp_path)) + "/sealed/X1", "pid", "hold10")
-
-
 def test_full_build_renders_and_dumps_yaml(tmp_path):
 	spec = make_spec(tmp_path)
 	rep, doc = TB.build(spec, ["H1", "X1"], "pilot")
@@ -180,4 +173,20 @@ def test_full_build_renders_and_dumps_yaml(tmp_path):
 	out = tmp_path / "t.yaml"
 	ry.dump({**doc, "report": TB.report_doc(rep)}, str(out))
 	back = ry.load(str(out))
-	assert back["p1"]["p1"] == "FAIL" and back["cells"]["X1"]["pid"]["hold10"]["succ_pct"] == 100.0
+	assert back["readouts"]["l2bnmp_mocap_trpl2h5otb10twtmmg"]["p1"]["p1"] == "FAIL" and back["cells"]["X1"]["pid"]["hold10"]["succ_pct"] == 100.0
+
+
+def test_two_wnn_arms_get_their_own_verdict(tmp_path):
+	"""A second recipe never moves the first one's P1 (prereg amendment A3)."""
+	spec = make_spec(tmp_path)
+	alone = TB.build(spec, ["H1", "X1"], "pilot")[1]["readouts"]
+	second = [k.replace("twtmmg", "twtmmw2") for k in WNN]
+	for cell in ("H1", "X1"):
+		for k in second:
+			for t in TASKS:
+				write(spec, cell, k, t, lambda u: np.zeros(N, bool))
+	spec["controllers"] = spec["controllers"] + second
+	both = TB.build(spec, ["H1", "X1"], "pilot")[1]["readouts"]
+	assert set(both) == {"l2bnmp_mocap_trpl2h5otb10twtmmg", "l2bnmp_mocap_trpl2h5otb10twtmmw2"}
+	assert both["l2bnmp_mocap_trpl2h5otb10twtmmg"]["p1"] == alone["l2bnmp_mocap_trpl2h5otb10twtmmg"]["p1"]
+	assert both["l2bnmp_mocap_trpl2h5otb10twtmmw2"]["p1"]["p1"] == "PASS"

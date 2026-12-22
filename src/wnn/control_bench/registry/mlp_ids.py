@@ -110,6 +110,11 @@ PAIRS["dwc"] = dict(base_arm=PAPER_SET_ARM, data=CTRL168_DATA, seeds=PAPER_SET_S
                     arms={"b1": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="dagger"),
                           "b2": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="sac", steps=1_000_000,
                                      seeds=DWC_B2_SEEDS)})
+# CTRL-172 amendment A3 (Luiz 22/12/2026): the SAME two DWC recipes on the PILOT's seeds, paired with TWTMMG s1-s5 (the
+# paper set's fresh runs do not exist yet). Development seeds: never pooled with, nor a source for, the paper-set DWC.
+PAIRS["dwcp"] = {**PAIRS["dwc"], "base_arm": "l2bnmp_mocap_trpl2h5otb10twtmmg", "data": os.path.join(CTRL168_DATA, "pilot"),
+                 "seeds": SEEDS, "label": "DWC 2×1024 LUT-6 (pilot)",
+                 "arms": {a: {k: v for k, v in d.items() if k != "seeds"} for a, d in PAIRS["dwc"]["arms"].items()}}
 # CTRL-167 (Luiz 21/12 ~10:05 EST): the MLP and SF-PPO rows RETRAINED on the paper set's fresh seeds, paired with the same
 # base run sN as the DWC (every comparison paired), to n = 30. The recipes their s1-s5 TR rows flew, unchanged:
 #   ps   c5 = MLP (c) 2x555 relu on the feature vector, DAgger, the HP grid + VAL rule (mlp_trainer --pair ps --arm c5)

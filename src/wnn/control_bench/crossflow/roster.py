@@ -12,7 +12,8 @@ from wnn.control_bench.tables import constants as C
 
 REF = "mpcofB88"
 SEED_RE = re.compile(r"^(.*)_s(\d+)$")
-RIVAL_LABEL = {"mpcofA": "est-fed", "pid": "PID", "lqi": "LQI", "mellinger": "Mellinger (theirs, outside anchor)"}
+RIVAL_LABEL = {"mpcofA": "est-fed", "pid": "PID", "lqi": "LQI", "mellinger": "Mellinger (theirs, outside anchor)",
+	"mlpdwcpb1": "DWC 2×1024 LUT-6 (DAgger, pilot)", "mlpdwcpb2": "DWC 2×1024 LUT-6 (SAC, pilot)"}
 
 
 def arm_seed(k: str) -> tuple:
