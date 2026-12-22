@@ -155,6 +155,14 @@ impl FlightRecorder
 		std::mem::take(&mut self.sinks)
 	}
 
+	/// CTRL-175: the fail / literature sums of the episodes finished since the last take (drained).
+	pub(crate) fn take_fail(&mut self) -> ([f64; 2], [f64; crate::track_fail::LIT_FLOATS])
+	{
+		let out = (self.fail.flat(), self.fail.lit_flat());
+		self.fail = TrackFailAcc::new(crate::track_fail::TRACK_FAIL_M);
+		out
+	}
+
 	/// [lost, episodes] (track_fail.rs) over the episodes this world has finished.
 	pub(crate) fn fail_flat(&self) -> [f64; 2]
 	{

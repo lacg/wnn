@@ -493,6 +493,9 @@ struct RolloutParams
 	// (s, f32) — the CPU PidCh's dt = (1 / attitude_hz) as f32. The kernel used dt · decimation in f32, which
 	// differs by an ulp off 500 Hz (0.010000001 vs 0.01 at 100 Hz) and forked the residual / CTBR cascade.
 	pidfw_dt: f32,
+	// + 1 (CTRL-175, ABI 116), appended in lockstep with the shader twin, FC_XPLANT only: the float offset of
+	// [CfNominal | per-episode records] in buffer 30 (xp_batch.rs).
+	xp_off: u32,
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -712,7 +715,7 @@ pub struct ControllerRolloutEvaluator
 	// ABI 91: keyed (.., sf) — FC_SF_REWARD(15) composes (CTRL-147, the SimpleFlight return).
 	// ABI 98: keyed (.., wob) — FC_TILT_WOBBLE(16) composes (CTRL-151, the hold tilt wobble trace).
 	// ABI 114: keyed (.., trj) — FC_TRAJ(18) composes (CTRL-173, the test-only trajectory trace).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<[bool; 18], ComputePipelineState>>,
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<([bool; 18], u32), ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -834,6 +837,8 @@ impl ControllerRolloutEvaluator
 		"\n",
 		include_str!("../core/shaders/marker_slots.metal"),
 		"\n", // GPU cell-write primitives (controller_train)
+		include_str!("shaders/crazyflow.metal"),
+		"\n", // CTRL-175: the foreign plant (FC_XPLANT)
 		include_str!("shaders/controller_rollout.metal"),
 	);
 
@@ -945,9 +950,10 @@ impl ControllerRolloutEvaluator
 		dwc: bool,
 		trj: bool,
 		ain: bool,
+		xp: u32,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = [cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc, trj, ain];
+		let key = ([cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc, trj, ain], xp);
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -1042,6 +1048,11 @@ impl ControllerRolloutEvaluator
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 19);
 		}
+		// CTRL-175 (ABI 116): the cross-simulator plant (set ONLY when on).
+		if xp != 0
+		{
+			fcv.set_constant_value_at_index(&xp as *const u32 as *const _, MTLDataType::UInt, 20);
+		}
 		let func = self
 			.library
 			.get_function("controller_rollout", Some(fcv))
@@ -1114,7 +1125,7 @@ impl ControllerRolloutEvaluator
 	{
 		self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, None, None, None, None,
+			residual, geometry, alloc_baseline, stage1, None, None, None, None, None,
 		)
 	}
 
@@ -1144,9 +1155,34 @@ impl ControllerRolloutEvaluator
 		let mut episodes: Vec<Vec<f64>> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, None, Some(ain),
+			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, None, Some(ain), None,
 		)?;
 		Ok((agg, episodes))
+	}
+
+	/// CTRL-175 (ABI 116): one controller on a cross-simulator plant (xp_batch.rs, FC_XPLANT), with the
+	/// per-episode rows, the all-in sinks and the cross-plant records.
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn score_cross(
+		&self,
+		controller: &WnnController,
+		q0: &[f32],
+		omega0: &[f32],
+		steps: usize,
+		k: &crate::call_constants::CallConstants,
+		target: [f32; 3],
+		dist: Option<crate::controller::Disturbance>,
+		s1: &crate::stage1::Stage1Cfg,
+		episodes: &mut Vec<Vec<f64>>,
+		ain: &mut crate::allin_sinks::AllinSinks,
+		xp: &mut crate::xp_batch::XpBatch,
+	) -> Result<(), String>
+	{
+		self.score_impl(
+			&[controller], q0, omega0, q0.len() / 4, steps, (k.dt, k.arm, k.k_thrust, k.inertia, k.gravity), k.k_drag, k.motor_lag_s, target, dist,
+			None, None, None, Some(s1), Some(episodes), None, None, Some(ain), Some(xp),
+		)
+		.map(|_| ())
 	}
 
 	/// Same dispatch as `score`, but ALSO hands back every episode the kernel
@@ -1181,7 +1217,7 @@ impl ControllerRolloutEvaluator
 		let mut episodes: Vec<Vec<f64>> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, None, None,
+			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, None, None, None,
 		)?;
 		Ok((agg, episodes))
 	}
@@ -1213,7 +1249,7 @@ impl ControllerRolloutEvaluator
 		let mut wob: Vec<[f64; 3]> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, Some(&mut wob), None,
+			residual, geometry, alloc_baseline, stage1, Some(&mut episodes), None, Some(&mut wob), None, None,
 		)?;
 		Ok((agg, episodes, wob))
 	}
@@ -1244,7 +1280,7 @@ impl ControllerRolloutEvaluator
 		let mut sf_rows: Vec<[f64; 4]> = Vec::with_capacity(controllers.len() * num_episodes);
 		let agg = self.score_impl(
 			controllers, q0, omega0, num_episodes, steps, sim, k_drag, motor_lag_s, target, dist,
-			None, None, None, stage1, Some(&mut episodes), Some(&mut sf_rows), None, None,
+			None, None, None, stage1, Some(&mut episodes), Some(&mut sf_rows), None, None, None,
 		)?;
 		let mut sums = vec![crate::sf_reward::SfSum::new(crate::sf_reward::SF_RESET_THRES_M); controllers.len()];
 		for r in &sf_rows
@@ -1304,6 +1340,9 @@ impl ControllerRolloutEvaluator
 		// CTRL-173 (ABI 114): the all-in sinks (allin_sinks.rs). None = FC_ALLIN undefined (the ABI-111
 		// pipeline); Some never moves a row.
 		mut ain: Option<&mut crate::allin_sinks::AllinSinks>,
+		// CTRL-175 (ABI 116): the cross-simulator plant (xp_batch.rs). None = FC_XPLANT undefined (the ABI-115
+		// pipeline).
+		mut xp: Option<&mut crate::xp_batch::XpBatch>,
 	) -> Result<Vec<Vec<f64>>, String>
 	{
 		let g = controllers.len();
@@ -1624,10 +1663,16 @@ impl ControllerRolloutEvaluator
 		{
 			a.reset(g);
 		}
+		// CTRL-175 (ABI 116): the cross-simulator plant rides the quad translation pipeline.
+		let xp_kind = xp.as_deref().map_or(0, |x| x.kind);
+		if let Some(x) = xp.as_deref()
+		{
+			x.check(num_episodes, stage1, geometry.is_some() || residual.is_some(), ctbr.is_some())?;
+		}
 		let geom_pipeline = match geometry
 		{
 			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on, ain_on)?),
-			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on || wob_on || trj_on || ain_on =>
+			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on || wob_on || trj_on || ain_on || xp_kind != 0 =>
 			{
 				Some(self.cascade_obs_pipeline(
 					cas_on,
@@ -1648,6 +1693,7 @@ impl ControllerRolloutEvaluator
 					mlp.as_ref().is_some_and(|m| m.dwc),
 					trj_on,
 					ain_on,
+					xp_kind,
 				)?)
 			}
 			None => None,
@@ -1675,6 +1721,11 @@ impl ControllerRolloutEvaluator
 		if let Some(t) = trk
 		{
 			vert_blob.extend(t.flat());
+		}
+		let xp_off = vert_blob.len() as u32;
+		if let Some(x) = xp.as_deref()
+		{
+			vert_blob.extend_from_slice(&x.blob);
 		}
 		let b_vert = self.buf(&vert_blob);
 		let b_sc = self.buf(&state_conns);
@@ -1709,7 +1760,7 @@ impl ControllerRolloutEvaluator
 		// CPU scorer runs on its f32 episode accumulator, so both devices produce byte-identical rows.
 		let mut agg_per_g = vec![crate::row_agg::RowAgg::default(); g];
 
-		let chunk_size = episodes_per_chunk();
+		let chunk_size = xp.as_deref().map_or_else(episodes_per_chunk, |x| x.chunk);
 		let mut completed_episodes: usize = 0;
 		let mut chunk_start: usize = 0;
 		while chunk_start < num_episodes
@@ -1955,6 +2006,7 @@ impl ControllerRolloutEvaluator
 				cas_sp_prev: ctbr.is_some_and(|c| c.cas.sp_prev) as u32, // ABI 101 (CTRL-155 A2)
 				ain_fail_m: ain.as_deref().map_or(crate::track_fail::TRACK_FAIL_M as f32, |a| a.fail_m_f32()), // ABI 113
 				pidfw_dt: fw.map_or(0.0, |c| c.dt), // ABI 115
+				xp_off,																// ABI 116
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -2007,7 +2059,9 @@ impl ControllerRolloutEvaluator
 			let trj_slots = if trj_on { steps * crate::traj_trace::TRAJ_FLOATS } else { 0 };
 			// CTRL-173 (ABI 114): + the all-in record (AIN_FLOATS) per idx after every other region.
 			let ain_slots = if ain_on { crate::allin_sinks::AIN_FLOATS } else { 0 };
-			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots + ain_slots) * mem::size_of::<f32>());
+			// CTRL-175 (ABI 116): + the cross-plant record (XP_OUT) per idx after every other region.
+			let xp_slots = if xp_kind != 0 { crate::xp_batch::XP_OUT } else { 0 };
+			let b_effort = mk_out(n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots + ain_slots + xp_slots) * mem::size_of::<f32>());
 
 			let cmd = self.queue.new_command_buffer();
 			let enc = cmd.new_compute_command_encoder();
@@ -2050,7 +2104,10 @@ impl ControllerRolloutEvaluator
 				enc.set_buffer(i as u64, Some(b), 0);
 			}
 			let grid = MTLSize::new(g as u64, chunk_ep_count as u64, 1);
-			let tg = MTLSize::new(8.min(g as u64), 8.min(chunk_ep_count as u64), 1);
+			// CTRL-175: 64 threads per group whatever the population (g >= 8: the 8 × 8 of before); one
+			// genome used to run 1 × 8 = a quarter of a SIMD group. The shape moves no result.
+			let tg_g = 8.min(g as u64);
+			let tg = MTLSize::new(tg_g, (64 / tg_g).min(chunk_ep_count as u64), 1);
 			enc.dispatch_threads(grid, tg);
 			enc.end_encoding();
 			cmd.commit();
@@ -2101,7 +2158,7 @@ impl ControllerRolloutEvaluator
 			let iaev = unsafe { std::slice::from_raw_parts(b_iae.contents() as *const f32, n_out_chunk) };
 			let isev = unsafe { std::slice::from_raw_parts(b_ise.contents() as *const f32, n_out_chunk) };
 			let effortv = unsafe {
-				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots + ain_slots))
+				std::slice::from_raw_parts(b_effort.contents() as *const f32, n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots + ain_slots + xp_slots))
 			};
 			#[cfg(test)]
 			if let (true, Some(v)) = (trj_on, self.test_traj_traces.borrow_mut().as_mut())
@@ -2191,6 +2248,11 @@ impl ControllerRolloutEvaluator
 					{
 						let b = n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots) + idx * ain_slots;
 						a.push(gi, &effortv[b..b + ain_slots]);
+						if let Some(x) = xp.as_deref_mut()
+						{
+							let c = n_out_chunk * (EFFORT_SLOTS + trk_slots + mis_slots + sf_slots + wob_slots + trj_slots + ain_slots) + idx * xp_slots;
+							x.push(&effortv[c..c + xp_slots], &effortv[b..b + ain_slots]);
+						}
 					}
 					let mean_err = crate::row_agg::mean_err(&o);
 					let hold_reached = ef[5] != crate::cpu_score::HOLD_NOT_REACHED;
@@ -2788,6 +2850,7 @@ pub fn score_controllers_metal(
 				sf_out.is_some().then_some(&mut sf_rows),
 				tilt_wobble_out.is_some().then_some(&mut wob_rows),
 				want_ain.then_some(&mut ain),
+				None,
 			)
 			.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e))?;
 		if let Some(list) = sf_out
@@ -3478,6 +3541,8 @@ impl ControllerTrainer
 			include_str!("../core/shaders/common.metal"),
 			"\n",
 			include_str!("../core/shaders/marker_slots.metal"),
+			"\n",
+			include_str!("shaders/crazyflow.metal"),
 			"\n",
 			include_str!("shaders/controller_rollout.metal"),
 		);
@@ -9581,7 +9646,7 @@ mod tests
 		// + 1 (ABI 101, CTRL-155 A1): ctbr_abs_mask = 260.
 		// + 1 (ABI 101, CTRL-155 A2): cas_sp_prev = 261.
 		// + 1 (ABI 114, CTRL-173): ain_fail_m = 262. + 1 (ABI 115, CTRL-173): pidfw_dt = 263.
-		assert_eq!(mem::size_of::<RolloutParams>(), 263 * 4); // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		assert_eq!(mem::size_of::<RolloutParams>(), 264 * 4); // 263 + 1 (ABI 116, CTRL-175): xp_off // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============

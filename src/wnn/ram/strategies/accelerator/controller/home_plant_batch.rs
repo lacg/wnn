@@ -18,8 +18,9 @@ pub struct HomePlantBatch
 {
 	shared: Arc<StackShared>,
 	plants: Vec<AttitudeSim>,
-	eps: Vec<usize>,
 	t: Vec<usize>,
+	/// Per world the armed mass (kg; × the H2 factor once rescaled): what the payload step multiplies.
+	mass0: Vec<f32>,
 }
 
 impl HomePlantBatch
@@ -38,7 +39,8 @@ impl HomePlantBatch
 				sim
 			})
 			.collect();
-		Self { shared, plants, eps: eps.to_vec(), t: vec![0; eps.len()] }
+		let mass0 = eps.iter().map(|&ep| s1.mass[ep]).collect();
+		Self { shared: shared.clone(), plants, t: vec![0; eps.len()], mass0 }
 	}
 
 	pub(crate) fn truth_core(&self) -> Vec<f32>
@@ -62,9 +64,10 @@ impl HomePlantBatch
 		{
 			return Err("HomePlantBatch.rescale: rescale before the first step (the plant is armed per episode)".into());
 		}
-		for p in self.plants.iter_mut()
+		for (p, m) in self.plants.iter_mut().zip(self.mass0.iter_mut())
 		{
 			p.rescale_plant_core(r);
+			*m *= r.mass; // CTRL-175: the payload step used to drop the rescale
 		}
 		Ok(())
 	}
@@ -83,8 +86,7 @@ impl HomePlantBatch
 			{
 				continue;
 			}
-			let ep = self.eps[w];
-			if let Some(m) = s1.stress.payload.mass_at(self.t[w], s1.mass[ep])
+			if let Some(m) = s1.stress.payload.mass_at(self.t[w], self.mass0[w])
 			{
 				p.set_mass_core(m);
 			}

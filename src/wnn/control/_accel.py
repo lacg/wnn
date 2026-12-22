@@ -378,7 +378,7 @@ import os
 #   scorer record (rows, episode tail, axes, fail, lit) byte-identical on CPU and Metal.
 # ABI 115 (21/12/2026, CTRL-173 follow-up): score_controllers_cpu gains the E5 residual kwargs (residual_enabled,
 #   pid_gains, af_pid_*); the tracking sink is byte-identical on CPU and Metal.
-EXPECTED_ABI = 115
+EXPECTED_ABI = 116
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

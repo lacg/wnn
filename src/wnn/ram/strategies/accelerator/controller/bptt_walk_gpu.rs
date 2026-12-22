@@ -102,6 +102,8 @@ impl BpttWalker
 			"\n",
 			include_str!("../core/shaders/marker_slots.metal"),
 			"\n",
+			include_str!("shaders/crazyflow.metal"),
+			"\n",
 			include_str!("shaders/controller_rollout.metal"),
 			"\n",
 			include_str!("shaders/controller_bptt.metal"),

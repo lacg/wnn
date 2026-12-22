@@ -1129,6 +1129,28 @@ impl AttitudeSim
 		]
 	}
 
+	/// CTRL-175: the call's plant constants (read from the un-armed sim a scorer call built).
+	pub(crate) fn call_constants(&self) -> crate::call_constants::CallConstants
+	{
+		crate::call_constants::CallConstants {
+			dt: self.dt,
+			arm: self.arm_length,
+			k_thrust: self.k_thrust,
+			k_drag: self.k_drag,
+			inertia: self.inertia_nominal,
+			gravity: self.gravity,
+			motor_lag_s: self.motor_settling_time_s,
+		}
+	}
+
+	/// CTRL-175: OUR armed plant as the kernel's XP_HOME record: [mass, Ix, Iy, Iz, k_thrust, k_drag, lag up,
+	/// lag down (0 = symmetric), rotor drag].
+	pub(crate) fn home_record(&self) -> Vec<f32>
+	{
+		let i = self.inertia;
+		vec![self.mass, i[0], i[1], i[2], self.k_thrust, self.k_drag, self.motor_settling_time_s, self.motor_settling_time_down_s, self.rotor_drag]
+	}
+
 	/// CTRL-172: disarm the control latency (the flight stack holds it in front of the plant).
 	pub(crate) fn disarm_latency(&mut self)
 	{

@@ -225,6 +225,23 @@ constant uint TRAJ_FLOATS = 20u;
 // every AIN expression folds away. MEASUREMENT ONLY: nothing reads it back in the rollout.
 constant bool FC_ALLIN [[function_constant(19)]];
 constant bool AIN = is_function_constant_defined(FC_ALLIN) ? FC_ALLIN : false;
+// CTRL-175 (ABI 116): the cross-simulator plant (xp_batch.rs XP_*): 0 = off (undefined in every other pipeline
+// => the ABI-115 kernel), 1 = OUR plant with every constant read per episode (home cells of many TEST units in
+// one dispatch, and the H2 rescale), 2 = Crazyflow cf21B_500 under our motor commands (arm A), 3 = the same
+// behind its Mellinger body-rate loop with the attitude terms off (arm B, XB1), 4 = that loop as shipped (XB1s).
+// The host appends [CfNominal | one XP_STRIDE record per GLOBAL episode] to buffer 30 at P.xp_off, and the
+// kernel writes XP_OUT floats per (genome, episode) after every other out_effort region: the 16-float truth the
+// episode ended on (AttitudeSim::export_truth layout), then the sum and count of z - target over the hold window.
+// The record carries the episode's noise seed, so episodes of different calls (seeds) share one dispatch.
+constant uint FC_XPLANT [[function_constant(20)]];
+constant uint XPK = is_function_constant_defined(FC_XPLANT) ? FC_XPLANT : 0u;
+constant bool XP = XPK != 0u;
+constant bool XP_HOME = XPK == 1u;
+constant bool XP_CF = XPK >= 2u;
+constant bool XP_RATE = XPK >= 3u;
+constant uint XP_NOMINAL = 37u; // cf_nominal.rs CF_NOMINAL_LEN
+constant uint XP_STRIDE = 44u;	 // xp_batch.rs: [seed, tau bias x3, wear x4 | plant record (36)]
+constant uint XP_OUT = 18u;
 constant uint AIN_FLOATS = 23u;
 
 // axis_split.rs rotvec_rel twin: Log(q_ref⁻¹ ⊗ q), shortest rotation; both (w, x, y, z) in .xyzw.
@@ -659,6 +676,9 @@ struct Params
 	// CTRL-173 (ABI 115), appended in lockstep with RolloutParams: the firmware cascade's own timestep (s) —
 	// the CPU stage's f32 (1 / attitude_hz), not dt · decimation (an ulp apart off 500 Hz).
 	float pidfw_dt;
+	// CTRL-175 (ABI 116), appended in lockstep with RolloutParams, read only under FC_XPLANT(20): the float
+	// offset of [CfNominal | per-episode records] in buffer 30.
+	uint xp_off;
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -2541,6 +2561,49 @@ kernel void controller_rollout(
 	// channel 15 gives the per-episode coin seed used DIRECTLY as the counter-hash
 	// seed for the per-timestep decode coin (channel DIST_CH_MEM_COIN) below.
 	uint coin_seed = dist_hash(P.dist_seed, P.dist_ep_offset + e, 0u, DIST_CH_EP_SEED, 0u);
+	// CTRL-175: the episode's own record — its seed (the call it came from), D1 bias and wear.
+	device const float *xp_n = ep_vert + (XP ? P.xp_off : 0u);
+	device const float *xp_e = xp_n + (XP ? (XP_NOMINAL + (P.dist_ep_offset + e) * XP_STRIDE) : 0u);
+	device const float *xp_p = xp_e + (XP ? 8u : 0u);
+	float3 d_tau = float3(P.dist_tau_bias0, P.dist_tau_bias1, P.dist_tau_bias2);
+	float d_asym[4] = {P.dist_motor_asym0, P.dist_motor_asym1, P.dist_motor_asym2, P.dist_motor_asym3};
+	CfState cf_s;
+	CfRate cf_c;
+	float cf_ring[MAX_LAT_STEPS * 4u]; // arm B: the held setpoint behind the control latency
+	float xp_alt_s = 0.0f;
+	uint xp_alt_n = 0u;
+	if (XP)
+	{
+		coin_seed = as_type<uint>(xp_e[0]);
+		ep_seed = dist_on ? coin_seed : 0u;
+		d_tau = float3(xp_e[1], xp_e[2], xp_e[3]);
+		for (uint m = 0u; m < 4u; m++)
+			d_asym[m] = xp_e[4u + m];
+	}
+	if (XP_HOME) // the plant's own mass (H2: rescaled); the anchor above rode the call's draw
+		ep_mass_kg = xp_p[0];
+	if (XP_CF)
+	{
+		cf_s.q[0] = q.y;
+		cf_s.q[1] = q.z;
+		cf_s.q[2] = q.w;
+		cf_s.q[3] = q.x;
+		float p0_[3] = {xpos, ypos, zpos + xp_n[CFN_Z_OFF]};
+		float v0_[3] = {vxh, vyh, vz};
+		for (uint a = 0u; a < 3u; a++)
+		{
+			cf_s.w[a] = omega[a];
+			cf_s.p[a] = p0_[a];
+			cf_s.v[a] = v0_[a];
+			cf_s.sf[a] = sf_body[a];
+			cf_c.prev_sp[a] = 0.0f;
+			cf_c.prev_w[a] = 0.0f;
+			cf_c.integ[a] = 0.0f;
+		}
+		for (uint m = 0u; m < 4u; m++)
+			cf_s.r[m] = 0.0f;
+		cf_s.seeded = false;
+	}
 	// CTRL-100: this episode's position sensor, keyed on the same per-episode seed the CPU
 	// scorers and the rivals arm it with (disturbance_episode_seed(dist_seed, e)).
 	PsState ps_s;
@@ -2643,6 +2706,12 @@ kernel void controller_rollout(
 	                       + (SF ? sf_n_all * 2u : 0u) + (WOB ? sf_n_all * wob_len * 2u : 0u)
 	                       + (TRJ ? sf_n_all * P.steps * TRAJ_FLOATS : 0u) + (g * P.num_episodes + e) * AIN_FLOATS)
 	                    : 0u;
+	// CTRL-175 (ABI 116): this (genome, episode)'s cross-plant record, after every other region.
+	uint xp_base = XP ? (sf_n_all * 8u + (TRK ? sf_n_all * TRK_SINK : 0u) + (MIS ? sf_n_all * P.steps * 3u : 0u)
+	                     + (SF ? sf_n_all * 2u : 0u) + (WOB ? sf_n_all * wob_len * 2u : 0u)
+	                     + (TRJ ? sf_n_all * P.steps * TRAJ_FLOATS : 0u) + (AIN ? sf_n_all * AIN_FLOATS : 0u)
+	                     + (g * P.num_episodes + e) * XP_OUT)
+	                  : 0u;
 	float ain_ax[16];
 	for (uint j = 0u; j < 16u; j++)
 		ain_ax[j] = 0.0f;
@@ -2716,6 +2785,11 @@ kernel void controller_rollout(
 					out_effort[mis_base + t * 3u] = as_type<float>(MIS_END_BITS);
 			}
 			break;
+		}
+		if (XP && t >= tail_start) // CTRL-175: the signed altitude error the decision of step t starts from
+		{
+			xp_alt_s += zpos - P.target_altitude;
+			xp_alt_n += 1u;
 		}
 		// ABI 66 (CTRL-83 D3): the payload step, at the START of its step — twin of
 		// cpu_score.rs PayloadStep::mass_at (the same f32 product). Off ⇒ never equal.
@@ -3345,14 +3419,17 @@ kernel void controller_rollout(
 			}
 			// The armed-idle floor, where the plant consumes the command and BEFORE the lag
 			// (twin of AttitudeSim::step's clamp(pwm_min, 1)).
-			for (uint m = 0u; m < P.num_motors; m++)
-				pwm[m] = clamp(pwm[m], P.pwm_min, 1.0f);
+			if (!XP_CF) // CTRL-175: Crazyflow's floor applies to the X motors (cf_step_rotor)
+				for (uint m = 0u; m < P.num_motors; m++)
+					pwm[m] = clamp(pwm[m], P.pwm_min, 1.0f);
 		}
 		// MOTOR LAG (Molchanov eq. 7), applied to the FINAL command before the
 		// plant sees it — twin of AttitudeSim::apply_motor_lag. T<=0 => skipped
 		// entirely (bit-identical legacy path). T is the 2% SETTLING time, so
 		// the coefficient carries the 4 (4dt/T == dt/tau).
-		if (plant_settling_s > 0.0f)
+		if (XP_HOME)
+			plant_settling_s = xp_p[6];
+		if (plant_settling_s > 0.0f && !XP_CF)
 		{
 			float t_eff = max(plant_settling_s, 4.0f * P.dt);
 			float a_lag = 4.0f * P.dt / t_eff;
@@ -3362,11 +3439,11 @@ kernel void controller_rollout(
 					motor_filt[m] = pwm[m];
 				motor_filt_init = true;
 			}
-			if (ACT_EXT)
+			if (ACT_EXT || XP_HOME)
 			{
 				// CTRL-86 S1: per motor, the spin-up coefficient above the filter, spin-down
 				// below (twin of actuator_spec::lag_step).
-				float a_dn = lag_alpha_down(P);
+				float a_dn = XP_HOME ? (4.0f * P.dt / max(xp_p[7] > 0.0f ? xp_p[7] : xp_p[6], 4.0f * P.dt)) : lag_alpha_down(P);
 				for (uint m = 0u; m < P.num_motors; m++)
 				{
 					float a_m = (pwm[m] > motor_filt[m]) ? a_lag : a_dn;
@@ -3388,6 +3465,54 @@ kernel void controller_rollout(
 		if (AIN)
 			ain_fed = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u) ? pid_wrap(yaw_heading - yaw_from_quat(q)) : NAN;
 		// ---- sim.step (RK4) --------------------------------------------------
+		float dt = P.dt;
+		if (XP_CF)
+		{
+			// CTRL-175: the foreign plant under the delayed command (arm A) or the delayed held setpoint (arm B),
+			// with OUR body disturbance (D7's torque scale is in its inertia record).
+			float dist_b[3] = {0.0f, 0.0f, 0.0f};
+			if (dist_on)
+				for (uint a3 = 0u; a3 < 3u; a3++)
+					dist_b[a3] = d_tau[a3] + gust[a3];
+			if (XP_RATE)
+			{
+				float sp_[4] = {ctbr_held[1], ctbr_held[2], ctbr_held[3], coll_anchor + ctbr_held[0]};
+				if (lat_n > 0u)
+				{
+					uint slot = t % lat_n;
+					for (uint m = 0u; m < 4u; m++)
+					{
+						if (t == 0u)
+							for (uint k = 0u; k < lat_n; k++)
+								cf_ring[k * 4u + m] = sp_[m];
+						float c_ = sp_[m];
+						sp_[m] = cf_ring[slot * 4u + m];
+						cf_ring[slot * 4u + m] = c_;
+					}
+				}
+				cf_step_rate(xp_n, xp_p, XPK == 4u, cf_s, cf_c, sp_, dist_b);
+			}
+			else
+			{
+				float u_[4] = {pwm[0], pwm[1], pwm[2], pwm[3]};
+				cf_step_rotor(xp_n, xp_p, cf_s, u_, dist_b);
+			}
+			q = float4(cf_s.q[3], cf_s.q[0], cf_s.q[1], cf_s.q[2]);
+			omega = float3(cf_s.w[0], cf_s.w[1], cf_s.w[2]);
+			xpos = cf_s.p[0];
+			ypos = cf_s.p[1];
+			zpos = cf_s.p[2] - xp_n[CFN_Z_OFF];
+			vxh = cf_s.v[0];
+			vyh = cf_s.v[1];
+			vz = cf_s.v[2];
+			sf_body = float3(cf_s.sf[0], cf_s.sf[1], cf_s.sf[2]);
+		}
+		else
+		{
+		// CTRL-175: OUR plant's constants — the call's, or this episode's record (XP_HOME).
+		float pl_kt = XP_HOME ? xp_p[4] : P.k_thrust;
+		float pl_kd = XP_HOME ? xp_p[5] : P.k_drag;
+		float pl_drag = XP_HOME ? xp_p[8] : P.rotor_drag;
 		float3 torque;
 		if (USE_GEOMETRY)
 		{
@@ -3416,29 +3541,29 @@ kernel void controller_rollout(
 			float th0, th1, th2, th3;
 			if (dist_on)
 			{
-				th0 = P.k_thrust * P.dist_motor_asym0 * p0 * p0;
-				th1 = P.k_thrust * P.dist_motor_asym1 * p1 * p1;
-				th2 = P.k_thrust * P.dist_motor_asym2 * p2 * p2;
-				th3 = P.k_thrust * P.dist_motor_asym3 * p3 * p3;
+				th0 = pl_kt * d_asym[0] * p0 * p0;
+				th1 = pl_kt * d_asym[1] * p1 * p1;
+				th2 = pl_kt * d_asym[2] * p2 * p2;
+				th3 = pl_kt * d_asym[3] * p3 * p3;
 			}
 			else
 			{
-				th0 = P.k_thrust * p0 * p0;
-				th1 = P.k_thrust * p1 * p1;
-				th2 = P.k_thrust * p2 * p2;
-				th3 = P.k_thrust * p3 * p3;
+				th0 = pl_kt * p0 * p0;
+				th1 = pl_kt * p1 * p1;
+				th2 = pl_kt * p2 * p2;
+				th3 = pl_kt * p3 * p3;
 			}
 			torque = float3(P.arm_length * (-th1 + th3),
 											P.arm_length * (-th0 + th2),
-											P.k_drag * (th0 - th1 + th2 - th3));
+											pl_kd * (th0 - th1 + th2 - th3));
 		}
 		// W2 D1+D2: constant bias + OU gust, held constant over the RK4 step
 		// (same add order as controller.rs: (base + bias) + gust).
 		if (dist_on)
 		{
-			torque.x = torque.x + P.dist_tau_bias0 + gust[0];
-			torque.y = torque.y + P.dist_tau_bias1 + gust[1];
-			torque.z = torque.z + P.dist_tau_bias2 + gust[2];
+			torque.x = torque.x + d_tau.x + gust[0];
+			torque.y = torque.y + d_tau.y + gust[1];
+			torque.z = torque.z + d_tau.z + gust[2];
 		}
 		// W2.4 D7: per-episode torque scale multiplies the TOTAL torque
 		// (base+bias+gust) — inertia/mass mismatch (controller.rs step() twin).
@@ -3462,12 +3587,12 @@ kernel void controller_rollout(
 			float a0 = 1.0f, a1 = 1.0f, a2 = 1.0f, a3 = 1.0f;
 			if (dist_on)
 			{
-				a0 = P.dist_motor_asym0;
-				a1 = P.dist_motor_asym1;
-				a2 = P.dist_motor_asym2;
-				a3 = P.dist_motor_asym3;
+				a0 = d_asym[0];
+				a1 = d_asym[1];
+				a2 = d_asym[2];
+				a3 = d_asym[3];
 			}
-			float total_thrust = P.k_thrust * (a0 * p0 * p0 + a1 * p1 * p1 + a2 * p2 * p2 + a3 * p3 * p3);
+			float total_thrust = pl_kt * (a0 * p0 * p0 + a1 * p1 * p1 + a2 * p2 * p2 + a3 * p3 * p3);
 			// cos θ = R33 = 1 − 2(qx² + qy²). NOTE THE COMPONENT ORDER: this
 			// shader stores the quaternion (w,x,y,z) in float4 (x,y,z,w), so
 			// the quaternion's x,y are q.y,q.z — see yaw_from_quat. Using
@@ -3482,14 +3607,14 @@ kernel void controller_rollout(
 			// (w,x,y,z) = (q.x, q.y, q.z, q.w).
 			float r13 = 2.0f * (q.y * q.w + q.x * q.z);
 			float r23 = 2.0f * (q.z * q.w - q.x * q.y);
-			if (P.rotor_drag != 0.0f)
+			if (pl_drag != 0.0f)
 			{
 				// ABI 32 rotor drag — twin of step_translation's guarded branch:
 				// f_body = −k_d·(v_bx, v_by, 0) per unit mass on the PRE-step
 				// velocity, rotated back to world. k_d = 0 never enters here, so
 				// the legacy float ops below stay bit-identical.
 				float3 vb = rotate_world_to_body(q, float3(vxh, vyh, vz));
-				float3 db = float3(-P.rotor_drag * vb.x, -P.rotor_drag * vb.y, 0.0f);
+				float3 db = float3(-pl_drag * vb.x, -pl_drag * vb.y, 0.0f);
 				float3 dw = rotate_body_to_world(q, db);
 				sf_body = float3(db.x, db.y, a_over_m);
 				float azd = a_over_m * cos_tilt + dw.z - P.gravity;
@@ -3512,7 +3637,6 @@ kernel void controller_rollout(
 				ypos += vyh * P.dt;
 			}
 		}
-		float dt = P.dt;
 		float3 k1o, k2o, k3o, k4o;
 		float4 k1q, k2q, k3q, k4q;
 		// CTRL-89 (ABI 70): the plant's JOINT inertia scale s_e, in the algebraically identical
@@ -3524,12 +3648,15 @@ kernel void controller_rollout(
 		float3 I_ep = float3(P.inertia0, P.inertia1, P.inertia2);
 		if (EP_JIT)
 			I_ep = I_ep * ep_iscale;
+		if (XP_HOME) // drawn (and, on H2, rescaled) by the host
+			I_ep = float3(xp_p[1], xp_p[2], xp_p[3]);
 		derivatives(omega, q, torque, I_ep, k1o, k1q);
 		derivatives(omega + k1o * (dt * 0.5f), q + k1q * (dt * 0.5f), torque, I_ep, k2o, k2q);
 		derivatives(omega + k2o * (dt * 0.5f), q + k2q * (dt * 0.5f), torque, I_ep, k3o, k3q);
 		derivatives(omega + k3o * dt, q + k3q * dt, torque, I_ep, k4o, k4q);
 		omega = omega + ((k1o + k2o * 2.0f) + (k3o * 2.0f + k4o)) * (dt / 6.0f);
 		q = q_norm(q + ((k1q + k2q * 2.0f) + (k3q * 2.0f + k4q)) * (dt / 6.0f));
+		}
 
 		// W2 post-step state updates (mirror controller.rs step(): once per
 		// physical step, AFTER the gust was used): OU innovation + bias walk.
@@ -3785,6 +3912,13 @@ kernel void controller_rollout(
 		out_effort[ain_base + 20u] = (float)ain_tilt_n;
 		out_effort[ain_base + 21u] = ain_pos_s;
 		out_effort[ain_base + 22u] = (float)ain_pos_n;
+	}
+	if (XP)
+	{
+		float xo[XP_OUT] = {q.x, q.y, q.z, q.w, omega.x, omega.y, omega.z, xpos, ypos, zpos, vxh, vyh, vz,
+		                    sf_body.x, sf_body.y, sf_body.z, xp_alt_s, (float)xp_alt_n};
+		for (uint j = 0u; j < XP_OUT; j++)
+			out_effort[xp_base + j] = xo[j];
 	}
 	out_mono[idx] = mono_last;
 	// Diverged before reaching the tail window → no settled samples; fall back to

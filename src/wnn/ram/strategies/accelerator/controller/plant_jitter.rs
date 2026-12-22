@@ -227,6 +227,13 @@ impl EpisodePlant
 		(self.inertia_scale.get(ep).copied().unwrap_or(1.0), self.latency_steps.get(ep).copied().unwrap_or(0))
 	}
 
+	/// CTRL-175: append another call's draws (both calls carry the same perturbations: xp_merge.rs).
+	pub(crate) fn extend(&mut self, other: &EpisodePlant)
+	{
+		self.inertia_scale.extend_from_slice(&other.inertia_scale);
+		self.latency_steps.extend_from_slice(&other.latency_steps);
+	}
+
 	/// Arm episode `ep` on a scorer's sim (after its reset). Off calls nothing.
 	pub fn apply(&self, sim: &mut AttitudeSim, ep: usize)
 	{

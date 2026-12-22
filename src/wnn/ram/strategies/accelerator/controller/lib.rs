@@ -319,6 +319,21 @@ mod tilt_wobble; // CTRL-151 (ABI 98): the HOLD 1-10 Hz steady tilt wobble (stag
 mod traj_trace;
 mod episode_acc;
 mod row_agg;
+mod call_constants; // CTRL-175 (ABI 116): a scorer call's plant constants, read back from its sim
+mod cf_nominal; // CTRL-175: Crazyflow cf21B_500's constants (one copy, host and kernel)
+mod cf_episode; // CTRL-175: one episode's Crazyflow parameters (our draws relative to nominal)
+mod cf_plant; // CTRL-175: Crazyflow's first-principles plant in strict f32, twin of crazyflow.metal
+mod cf_rate_loop; // CTRL-175: its Mellinger body-rate loop (arm B)
+mod xplant_kind; // CTRL-175: which plant a cross-simulator flight flies on
+mod xp_plant; // CTRL-175: that plant, one episode, on the CPU
+mod xp_episode; // CTRL-175: one cross-simulator episode's measurement
+mod xp_cpu; // CTRL-175: whole-episode CPU flights (the Metal twin; the rivals' path)
+mod xp_batch; // CTRL-175: the FC_XPLANT blob and its per-episode records
+mod xp_merge; // CTRL-175: many TEST units as one dispatch
+mod xp_gpu; // CTRL-175: the Metal path
+mod cross_flight; // CTRL-175: the Python entry
+#[cfg(test)]
+mod ctrl175_twin_tests; // CTRL-175: CPU twin == Metal bit for bit; home plant == the CTRL-172 stack; merged == solo
 mod residual_baseline; // CTRL-173 (ABI 115): the residual baselines (alloc / E5 PID / E5 firmware) for the CPU scorer
 mod allin_sinks; // CTRL-173 (ABI 114): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
 #[cfg(test)]
@@ -1290,7 +1305,13 @@ mod metal_controller;
 ///     f32 1/attitude_hz; was dt·decimation in f32, an ulp off at 100 Hz): the residual / CTBR cascade off 500 Hz.
 ///   * the tracking sink (TrackEpisode, track_out) is the kernel's f32 trk_s reduction on the CPU too: tracking
 ///     records byte-identical on either device (ctrl101_metal_tests::assert_track_parity is now bit-exact).
-pub const ABI_VERSION: u32 = 115;
+/// ABI 116 (21/12/2026, CTRL-175; everything of ABI 115 bit-identical when CrossFlight is not used):
+///   * CrossFlight(backend).fly(stacks, plant, nominal, rescale=, chunk=): whole TEST units of the CTRL-172 cross-
+///     simulator matrix flown inside Metal (FC_XPLANT(20), shaders/crazyflow.metal) or the bit-identical Rust twin —
+///     OUR plant (with the H2 rescale), Crazyflow cf21B_500 under motor commands, or behind its Mellinger body-rate
+///     loop. RolloutParams.xp_off appended. Pinned by ctrl175_twin_tests.
+///   * one-genome Metal dispatches use 64-thread groups (were 8); no result depends on the group shape.
+pub const ABI_VERSION: u32 = 116;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2297,6 +2318,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_class::<flight_stack_batch::FlightStackBatch>()?; // ABI 109 (CTRL-172)
 	m.add_class::<home_plant_batch::HomePlantBatch>()?; // ABI 109 (CTRL-172)
 	m.add_class::<x_remix::PlusToXRemix>()?; // ABI 109 (CTRL-172)
+	m.add_class::<cross_flight::CrossFlight>()?; // ABI 116 (CTRL-175)
 	// GPU controller training (split_retrain_output port) — bit-exact parity test.
 	#[cfg(target_os = "macos")]
 	m.add_function(wrap_pyfunction!(
