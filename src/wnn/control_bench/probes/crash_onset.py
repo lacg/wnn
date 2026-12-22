@@ -22,6 +22,7 @@ import time
 
 import numpy as np
 
+from wnn.control._accel import require_accel
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.probes import fail_probe as FP
 from wnn.control_bench.probes import sat_probe as SP
@@ -83,8 +84,7 @@ def thrust_gain(fm, pwm, t, dt):
 def tilt_law(e, ev, ar, wn, zeta, mt):
 	ax = ar[:, 0] + wn * wn * e[:, 0] + 2 * zeta * wn * ev[:, 0]
 	ay = ar[:, 1] + wn * wn * e[:, 1] + 2 * zeta * wn * ev[:, 1]
-	pitch = np.clip(np.arctan2(ax, G), -mt, mt)
-	roll = np.clip(np.arctan2(-ay, np.sqrt(ax * ax + G * G)), -mt, mt)
+	roll, pitch = (np.asarray(v) for v in require_accel().ideal_tilt("exact", ax.tolist(), ay.tolist(), G, mt))
 	return roll, pitch, ax, ay
 
 

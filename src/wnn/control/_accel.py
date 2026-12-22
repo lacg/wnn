@@ -380,7 +380,9 @@ import os
 #   pid_gains, af_pid_*); the tracking sink is byte-identical on CPU and Metal.
 # ABI 117 (22/12/2026, CTRL-176): the attitude error (err / steady / reward) is accurate down to zero, and its hold
 #   reference is the exact map for every controller; no trajectory moves.
-EXPECTED_ABI = 117
+# ABI 118 (22/12/2026, CTRL-177): one shared ideal-tilt formula in Rust + Metal (+ ideal_tilt() for the probes); no
+#   result moves.
+EXPECTED_ABI = 118
 
 BUILD_HINT = (
 	"Build the controller wheel: cd src/wnn/ram/strategies/accelerator && "

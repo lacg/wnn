@@ -122,7 +122,7 @@ position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin
 ## 6. Reference rows and Crazyflow
 
 - **References:** re-scored on controller ABI 117 on 22/12/2026 (CTRL-176; `logs/controller/ctrl176/{allin,track}`, 80 / 80 jobs):
-  MPCOF tuned + alt-I, MPCOF A, PID, LQI, and MLP / SF-PPO s1-s5 as history. The paper uses the ABI-117 rows. Before the freeze:
+  MPCOF tuned + alt-I, MPCOF A, PID, LQI, and MLP / SF-PPO s1-s5 as history. The paper uses the ABI-117 rows. ABI 118 (CTRL-177) moves no result, so they stand. Before the freeze:
   check that every row of the standard table has its cache, and score only what is missing.
 - **Crazyflow (CTRL-172's bench):** the 4 arms, MLP, SF-PPO and the classical rivals fly it after their own-simulator read, on
   the GPU (rivals on the CPU twin). Cells, rules and sealing come from CTRL-172's prereg; what the pilot teaches goes in before the

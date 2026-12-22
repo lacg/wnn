@@ -57,6 +57,9 @@ mod privileged; // CTRL-92 (ABI 72): the privileged DAgger teacher — true plan
 #[cfg(test)]
 mod ctrl92_privileged_tests; // CTRL-92: priority allocation, governor, flag-off identity, host arming, drop-infeasible
 mod pid_firmware; // firmware-sourced cascaded attitude PID (twin of wnn/control/pid_firmware.py)
+mod ideal_tilt; // CTRL-177 (ABI 118): THE ideal tilt (simple | exact), one formula for scoring, teacher and student input
+#[cfg(test)]
+mod ideal_tilt_tests;
 mod position_loop; // scope C stage 2: outermost position loop handing a TILT REF to a teacher
 mod position_score; // scope C stage 2: score the full-state cascade in METRES
 mod ref_traj; // CTRL-101 §1.1: THE reference definition (figure-8 / hold), f64
@@ -1337,7 +1340,11 @@ mod metal_controller;
 ///   The tracking reference's half angle (track_g5.rs half) had the same loss and is exact too.
 ///   A stable verdict moves only within that error of its bar; no trajectory, position or tracking value moves.
 ///   Pin: ctrl176_att_err_tests.rs.
-pub const ABI_VERSION: u32 = 117;
+/// ABI 118 (22/12/2026, CTRL-177): one shared ideal-tilt formula (ideal_tilt.rs, law simple | exact) behind the scorers'
+///   reference, the teacher / rival position loop, the student's tilt input and one Metal twin. NO result moves: every
+///   caller keeps its law, precision and bits (ideal_tilt_tests.rs + every flag-off pin). New: ideal_tilt(law, ax, ay,
+///   gravity, max_tilt_rad) for the analysis probes, which had their own copies.
+pub const ABI_VERSION: u32 = 118;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.
@@ -2455,6 +2462,8 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 		controller_training::solve_partial_qsr_reachable_py,
 		m
 	)?)?;
+
+	m.add_function(wrap_pyfunction!(ideal_tilt::ideal_tilt, m)?)?;
 
 	// Cooperative cancellation — the controller's OWN flag (separate process from
 	// the worker, so ram_core::cancel's static is an independent copy here).

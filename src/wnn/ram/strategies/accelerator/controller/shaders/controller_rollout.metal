@@ -1132,21 +1132,30 @@ inline float3 rotate_body_to_world(float4 q, float3 v)
 	return float3(r.y, r.z, r.w);
 }
 
-// The position loop's tilt reference (roll, pitch) in .xy from the horizontal error
-// (target − position) and velocity — twin of PositionLoop::tilt_ref: the L1 student
-// feature's law (tilt_ref_err_target). The scorer's reference is the exact map (tilt_ref_quat, CTRL-176).
-inline float2 tilt_ref_rp(float ex, float vx, float ey, float vy, float bxy, float omega, float zeta, float max_tilt)
+// =============================================================================
+// THE ideal tilt (CTRL-177, ABI 118) — BIT-IDENTICAL twin of ideal_tilt.rs, the only copy of the law on the GPU
+// (controller_ideal_tilt_probe pins it).
+// One axis of the wanted acceleration: (ff + ωn²·e) + 2ζωn·ev, or ωn²·e + 2ζωn·ev without a feed-forward.
+inline float tilt_accel(float w2, float c2, float e, float ev, float ff, bool use_ff)
 {
-	float w2 = omega * omega;
-	float c2 = 2.0f * zeta * omega;
-	float pitch = clamp((w2 * ex - c2 * vx) / bxy, -max_tilt, max_tilt);
-	float roll = clamp(-(w2 * ey - c2 * vy) / bxy, -max_tilt, max_tilt);
-	return float2(roll, pitch);
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	return use_ff ? ((ff + w2 * e) + c2 * ev) : (w2 * e + c2 * ev);
 }
 
-// The yaw-0 quaternion whose thrust axis points along (a_x, a_y, g) — BIT-IDENTICAL twin of
-// track_g5.rs thrust_quat (strict FP).
-inline float4 g5_thrust_quat(float ax, float ay, float g, float cm, float sm)
+// (roll, pitch) in .xy, each clamped to ±max_tilt. exact: pitch = atan2(a_x, g), roll = atan2(−a_y, √(a_x² + g²));
+// simple: pitch = a_x / g, roll = −a_y / g.
+inline float2 ideal_tilt(bool exact, float ax, float ay, float g, float max_tilt)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float2 rp = exact ? float2(wnn_det_atan2(-ay, precise::sqrt(ax * ax + g * g)), wnn_det_atan2(ax, g))
+	                  : float2(precise::divide(-ay, g), precise::divide(ax, g));
+	return float2(clamp(rp.x, -max_tilt, max_tilt), clamp(rp.y, -max_tilt, max_tilt));
+}
+
+// The exact tilt as the yaw-0 quaternion whose thrust axis points along (a_x, a_y, g) — ideal_tilt.rs exact_quat.
+inline float4 ideal_tilt_quat(float ax, float ay, float g, float cm, float sm)
 {
 #pragma METAL fp math_mode(safe)
 #pragma METAL fp contract(off)
@@ -1164,9 +1173,20 @@ inline float4 g5_thrust_quat(float ax, float ay, float g, float cm, float sm)
 		cr = cm;
 		sr = copysign(sm, -ay);
 	}
-	float chr = precise::sqrt(precise::divide(1.0f + cr, 2.0f)), shr = precise::divide(sr, 2.0f * chr); // CTRL-176: track_g5.rs half
+	float chr = precise::sqrt(precise::divide(1.0f + cr, 2.0f)), shr = precise::divide(sr, 2.0f * chr); // CTRL-176: ideal_tilt.rs half
 	float chp = precise::sqrt(precise::divide(1.0f + cp, 2.0f)), shp = precise::divide(sp, 2.0f * chp);
 	return float4(chr * chp, shr * chp, chr * shp, -shr * shp);
+}
+
+// =============================================================================
+
+// The position loop's HOLD tilt (roll, pitch) in .xy from the horizontal error (target − position) and velocity, the
+// SIMPLE law — twin of PositionLoop::tilt_ref / TiltRefErr::tilt_ref, the L1 student feature (tilt_ref_err_target).
+inline float2 tilt_ref_rp(float ex, float vx, float ey, float vy, float bxy, float omega, float zeta, float max_tilt)
+{
+	float w2 = omega * omega;
+	float c2 = 2.0f * zeta * omega;
+	return ideal_tilt(false, tilt_accel(w2, c2, ex, -vx, 0.0f, false), tilt_accel(w2, c2, ey, -vy, 0.0f, false), bxy, max_tilt);
 }
 
 // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking by the EXACT thrust-vector map
@@ -1180,9 +1200,9 @@ inline float4 track_g5_quat(device const float *tab, uint r, uint l, float4 s, f
 {
 #pragma METAL fp math_mode(safe)
 #pragma METAL fp contract(off)
-	float ax = ((tab[l + 4u] + kd * tab[l + 2u]) + w2 * (tab[r + 0u] - s.x)) + c2 * (tab[r + 2u] - s.z);
-	float ay = ((tab[l + 5u] + kd * tab[l + 3u]) + w2 * (tab[r + 1u] - s.y)) + c2 * (tab[r + 3u] - s.w);
-	return g5_thrust_quat(ax, ay, g, cm, sm);
+	float ax = tilt_accel(w2, c2, tab[r + 0u] - s.x, tab[r + 2u] - s.z, tab[l + 4u] + kd * tab[l + 2u], true);
+	float ay = tilt_accel(w2, c2, tab[r + 1u] - s.y, tab[r + 3u] - s.w, tab[l + 5u] + kd * tab[l + 3u], true);
+	return ideal_tilt_quat(ax, ay, g, cm, sm);
 }
 
 // CTRL-176 (ABI 117): the HOLD reference, the same exact map on a target at rest at the origin —
@@ -1193,9 +1213,9 @@ inline float4 tilt_ref_quat(float xp, float yp, float vxp, float vyp, constant P
 #pragma METAL fp contract(off)
 	float w2 = P.att_ref_omega * P.att_ref_omega;
 	float c2 = 2.0f * P.att_ref_zeta * P.att_ref_omega;
-	float ax = w2 * (0.0f - xp) + c2 * (0.0f - vxp);
-	float ay = w2 * (0.0f - yp) + c2 * (0.0f - vyp);
-	return g5_thrust_quat(ax, ay, P.att_ref_bxy, P.trk_g5_cos, P.trk_g5_sin);
+	float ax = tilt_accel(w2, c2, 0.0f - xp, 0.0f - vxp, 0.0f, false);
+	float ay = tilt_accel(w2, c2, 0.0f - yp, 0.0f - vyp, 0.0f, false);
+	return ideal_tilt_quat(ax, ay, P.att_ref_bxy, P.trk_g5_cos, P.trk_g5_sin);
 }
 
 inline float4 tilt_ref_quat_track(float xp, float yp, float vxp, float vyp, device const float *tab, uint base, uint k,
@@ -1713,8 +1733,8 @@ inline float xt_fz_ref(thread const FwdParams &P)
 	float w2 = P.xt_fz_omega * P.xt_fz_omega;
 	float c2 = 2.0f * P.xt_fz_zeta * P.xt_fz_omega;
 	bool use_ar = P.trk_ar != 0u;
-	float ax = use_ar ? ((P.trk_arx + w2 * P.horiz_err_x) + c2 * P.trk_evx) : (w2 * P.horiz_err_x + c2 * P.trk_evx);
-	float ay = use_ar ? ((P.trk_ary + w2 * P.horiz_err_y) + c2 * P.trk_evy) : (w2 * P.horiz_err_y + c2 * P.trk_evy);
+	float ax = tilt_accel(w2, c2, P.horiz_err_x, P.trk_evx, P.trk_arx, use_ar);
+	float ay = tilt_accel(w2, c2, P.horiz_err_y, P.trk_evy, P.trk_ary, use_ar);
 	float s = ax * ax + ay * ay;
 	return precise::sqrt(s + P.xt_fz_bxy * P.xt_fz_bxy);
 }
@@ -1919,13 +1939,7 @@ inline float2 tilt_ref_rp_track(float ex, float ey, float evx, float evy, float 
 #pragma METAL fp contract(off)
 	float w2 = omega * omega;
 	float c2 = 2.0f * zeta * omega;
-	float ax = use_ar ? ((arx + w2 * ex) + c2 * evx) : (w2 * ex + c2 * evx);
-	float ay = use_ar ? ((ary + w2 * ey) + c2 * evy) : (w2 * ey + c2 * evy);
-	// Amendment 2: the EXACT map — pitch = atan2(a_x, g), roll = atan2(−a_y, √(a_x² + g²)).
-	float h = precise::sqrt(ax * ax + bxy * bxy);
-	float pitch = clamp(wnn_det_atan2(ax, bxy), -max_tilt, max_tilt);
-	float roll = clamp(wnn_det_atan2(-ay, h), -max_tilt, max_tilt);
-	return float2(roll, pitch);
+	return ideal_tilt(true, tilt_accel(w2, c2, ex, evx, arx, use_ar), tilt_accel(w2, c2, ey, evy, ary, use_ar), bxy, max_tilt);
 }
 
 // CTRL-101: the slot every tail-relative block (cascade, bias predictor) counts back from —
@@ -5446,6 +5460,18 @@ kernel void controller_track_probe(
 	float o[12] = {ex, ey, r.x, r.y, r.z, r.w, rp.x, rp.y, qg.x, qg.y, qg.z, qg.w};
 	for (uint j = 0u; j < 12u; j++)
 		out[i * 12u + j] = o[j];
+}
+
+// CTRL-177 TEST-ONLY probe: the shared tilt on [a_x, a_y] rows; law = [g, max_tilt, cos max, sin max];
+// out[i] = [simple roll, pitch, exact roll, pitch, quat w, x, y, z].
+kernel void controller_ideal_tilt_probe(
+		device const float2 *a [[buffer(0)]],
+		constant float4 &law [[buffer(1)]],
+		device float4 *out [[buffer(2)]],
+		uint i [[thread_position_in_grid]])
+{
+	out[2u * i] = float4(ideal_tilt(false, a[i].x, a[i].y, law.x, law.y), ideal_tilt(true, a[i].x, a[i].y, law.x, law.y));
+	out[2u * i + 1u] = ideal_tilt_quat(a[i].x, a[i].y, law.x, law.z, law.w);
 }
 
 kernel void controller_atan2_det_probe(

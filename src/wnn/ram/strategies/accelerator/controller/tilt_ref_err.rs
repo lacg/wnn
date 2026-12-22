@@ -16,6 +16,7 @@
 //! live rollout, the replay kernels and this type agree. `PositionLoop::tilt_ref`
 //! (f64) is the definition; `matches_the_position_loop` pins the two together.
 
+use crate::ideal_tilt::{accel, TiltLaw};
 use crate::position_loop::PositionLoop;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,11 +52,8 @@ impl TiltRefErr
 	#[inline]
 	pub(crate) fn tilt_ref(&self, horiz: [f32; 4]) -> (f32, f32)
 	{
-		let w2 = self.omega_n * self.omega_n;
-		let c2 = 2.0 * self.zeta * self.omega_n;
-		let pitch = ((w2 * horiz[0] - c2 * horiz[2]) / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
-		let roll = (-(w2 * horiz[1] - c2 * horiz[3]) / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
-		(roll, pitch)
+		let (ax, ay) = self.track_command(horiz, [-horiz[2], -horiz[3]], None);
+		TiltLaw::Simple.tilt(ax, ay, self.b_xy, self.max_tilt)
 	}
 
 	/// The (roll, pitch) targets the error is measured against this step:
@@ -80,11 +78,7 @@ impl TiltRefErr
 	pub(crate) fn tilt_ref_track(&self, horiz: [f32; 4], ev: [f32; 2], ar: Option<[f32; 2]>) -> (f32, f32)
 	{
 		let (ax, ay) = self.track_command(horiz, ev, ar);
-		let atan2 = crate::mahony_f32::atan2_det;
-		let h = (ax * ax + self.b_xy * self.b_xy).sqrt();
-		let pitch = atan2(ax, self.b_xy).clamp(-self.max_tilt, self.max_tilt);
-		let roll = atan2(-ay, h).clamp(-self.max_tilt, self.max_tilt);
-		(roll, pitch)
+		TiltLaw::Exact.tilt(ax, ay, self.b_xy, self.max_tilt)
 	}
 
 	/// The tracking law's horizontal acceleration command a_cmd (WORLD xy, m/s²) on the student's
@@ -95,16 +89,8 @@ impl TiltRefErr
 	{
 		let w2 = self.omega_n * self.omega_n;
 		let c2 = 2.0 * self.zeta * self.omega_n;
-		let ax = match ar
-		{
-			Some(a) => (a[0] + w2 * horiz[0]) + c2 * ev[0],
-			None => w2 * horiz[0] + c2 * ev[0],
-		};
-		let ay = match ar
-		{
-			Some(a) => (a[1] + w2 * horiz[1]) + c2 * ev[1],
-			None => w2 * horiz[1] + c2 * ev[1],
-		};
+		let ax = accel(w2, c2, horiz[0], ev[0], ar.map(|a| a[0]));
+		let ay = accel(w2, c2, horiz[1], ev[1], ar.map(|a| a[1]));
 		(ax, ay)
 	}
 

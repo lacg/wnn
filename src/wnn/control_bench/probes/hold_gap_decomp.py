@@ -19,6 +19,7 @@ import math
 
 import numpy as np
 
+from wnn.control._accel import require_accel
 from wnn.io import research_yaml as ry
 
 G, ZETA, MAX_TILT = 9.81, 1.0, 0.5236   # PositionLoop::tilt_ref constants (position_loop.rs)
@@ -48,11 +49,11 @@ def geodesic(qr, q):
 
 
 def ref_tilt(r, omega):
-	"""G5 hold reference (roll, pitch) from the TRUE state, e = -p (the hold target is the origin)."""
+	"""Hold reference (roll, pitch) from the TRUE state, e = -p (the hold target is the origin). The SIMPLE law: the
+	scorer's own when these traces were flown (since ABI 117 it scores hold with "exact")."""
 	ex, ey, vx, vy = -r[:, C_X], -r[:, C_Y], r[:, C_VX], r[:, C_VY]
-	pitch = np.clip((omega * omega * ex - 2 * ZETA * omega * vx) / G, -MAX_TILT, MAX_TILT)
-	roll = np.clip(-(omega * omega * ey - 2 * ZETA * omega * vy) / G, -MAX_TILT, MAX_TILT)
-	return np.stack([roll, pitch], 1)
+	ax, ay = omega * omega * ex - 2 * ZETA * omega * vx, omega * omega * ey - 2 * ZETA * omega * vy
+	return np.stack(require_accel().ideal_tilt("simple", ax.tolist(), ay.tolist(), G, MAX_TILT), 1)
 
 
 def movavg(x, n):

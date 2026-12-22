@@ -35,6 +35,8 @@
 // the wrong way. Clamping is what makes large errors CONVERGE, and every real
 // autopilot does it.
 
+use crate::ideal_tilt::{accel, TiltLaw};
+
 /// Outer-loop horizontal position controller producing a tilt reference.
 #[derive(Clone, Copy, Debug)]
 pub struct PositionLoop
@@ -87,11 +89,11 @@ impl PositionLoop
 		(self.b_xy, self.omega_n, self.zeta, self.max_tilt)
 	}
 
-	/// Desired horizontal acceleration for one axis, from its error and velocity.
+	/// (ωn², 2ζωn), the law's error gains.
 	#[inline]
-	fn accel_des(&self, err: f64, vel: f64) -> f64
+	fn gains(&self) -> (f64, f64)
 	{
-		self.omega_n * self.omega_n * err - 2.0 * self.zeta * self.omega_n * vel
+		(self.omega_n * self.omega_n, 2.0 * self.zeta * self.omega_n)
 	}
 
 	/// (roll_ref, pitch_ref) in radians for this step.
@@ -103,17 +105,9 @@ impl PositionLoop
 	#[inline]
 	pub fn tilt_ref(&self, err_x: f64, vx: f64, err_y: f64, vy: f64) -> (f64, f64)
 	{
-		let pitch = (self.accel_des(err_x, vx) / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
-		let roll = (-self.accel_des(err_y, vy) / self.b_xy).clamp(-self.max_tilt, self.max_tilt);
-		(roll, pitch)
-	}
-
-	/// CTRL-101 TT-0: the desired horizontal acceleration for one axis on a MOVING
-	/// reference — feed-forward + position error + VELOCITY error (not −v).
-	#[inline]
-	fn accel_des_track(&self, err: f64, vel_err: f64, a_ref: f64) -> f64
-	{
-		a_ref + self.omega_n * self.omega_n * err + 2.0 * self.zeta * self.omega_n * vel_err
+		let (w2, c2) = self.gains();
+		let (ax, ay) = (accel(w2, c2, err_x, -vx, None), accel(w2, c2, err_y, -vy, None));
+		TiltLaw::Simple.tilt(ax, ay, self.b_xy, self.max_tilt)
 	}
 
 	/// CTRL-101 TT-0 (docs/ctrl101_trajectory_tracking_design.md §3): the tracking tilt
@@ -133,12 +127,11 @@ impl PositionLoop
 	/// untouched and stays the linearisation of this one.
 	pub fn tilt_ref_track(&self, e: [f64; 2], ev: [f64; 2], a_ref: [f64; 2], az: f64) -> TrackTilt
 	{
-		let ax = self.accel_des_track(e[0], ev[0], a_ref[0]);
-		let ay = self.accel_des_track(e[1], ev[1], a_ref[1]);
+		let (w2, c2) = self.gains();
+		let ax = accel(w2, c2, e[0], ev[0], Some(a_ref[0]));
+		let ay = accel(w2, c2, e[1], ev[1], Some(a_ref[1]));
 		let gz = self.b_xy + az;
-		let n_raw = (ax * ax + ay * ay + gz * gz).sqrt();
-		let pitch = ax.atan2(gz).clamp(-self.max_tilt, self.max_tilt);
-		let roll = (-ay / n_raw).asin().clamp(-self.max_tilt, self.max_tilt);
+		let (roll, pitch) = TiltLaw::Exact.tilt(ax, ay, gz, self.max_tilt);
 		TrackTilt { roll, pitch, n: gz / (roll.cos() * pitch.cos()) }
 	}
 

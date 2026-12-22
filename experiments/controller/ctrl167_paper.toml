@@ -16,13 +16,13 @@
 # stop_after_s<N>). Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl167_paper.toml [--dry-run]
 #
 # TODO before ANY launch: lineage.tree = `git rev-parse HEAD:src/wnn/control` of the main it flies from; abi / parent_abi = that
-# main's EXPECTED_ABI (117 on 22/12, CTRL-173 + CTRL-176); Luiz freezes the doc. The live driver refuses every run until then.
+# main's EXPECTED_ABI (118 on 22/12, CTRL-177); Luiz freezes the doc. The live driver refuses every run until then.
 
 [experiment]
 story = "CTRL-167"
 log_tag = "C167P"
 prereg = "docs/ctrl167_paper_set.md"
-abi = 117             # main 22/12 (CTRL-176); re-check at the freeze
+abi = 118             # main 22/12 (CTRL-177: no result moves, the ABI-117 reference rows stand); re-check at the freeze
 seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
 order = "seed-major"
 seed_base = 167000000
@@ -38,7 +38,7 @@ arm = "l2bnmp_mocap_trpl2h5otb10twtm"
 seed = 1
 
 [lineage]
-parent_abi = 117      # = abi. mode tree: the paper set flies ONE pinned tree; there is no ABI move inside the set
+parent_abi = 118      # = abi. mode tree: the paper set flies ONE pinned tree; there is no ABI move inside the set
 mode = "tree"
 tree = "TODO-pin-HEAD:src/wnn/control-at-the-freeze"
 

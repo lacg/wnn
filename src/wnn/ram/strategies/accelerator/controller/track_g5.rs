@@ -17,6 +17,10 @@
 //! CTRL-117 (ABI 85): which row `l` is — k + lead (`led`, the teacher's feed-forward, ABI ≤ 84)
 //! or k itself (`now`) — is the caller's (AttErrRef::track_quat / the kernel's trk_att_lead;
 //! track_att_ref.rs). This function is unchanged.
+//!
+//! CTRL-177 (ABI 118): the acceleration and the map live in ideal_tilt.rs (law Exact).
+
+use crate::ideal_tilt::{accel, exact_quat};
 
 /// [ωn², 2ζωn, k_d, g, cos max_tilt, sin max_tilt] — every value the kernel holds as f32.
 pub(crate) type G5Consts = [f32; 6];
@@ -30,30 +34,14 @@ pub(crate) fn g5_consts(shape: [f32; 4], k_d: f32) -> G5Consts
 	[w * w, 2.0 * z * w, k_d, g, (m as f64).cos() as f32, (m as f64).sin() as f32]
 }
 
-/// (cos, sin) of a clamped angle given its unclamped (cos, sin) — `sin_src` carries the sign.
-#[inline]
-fn clamp_cs(c: f32, s: f32, cos_m: f32, sin_m: f32) -> (f32, f32)
-{
-	if c < cos_m { (cos_m, sin_m.copysign(s)) } else { (c, s) }
-}
-
-/// (cos, sin) of HALF the angle whose (cos, sin) is given, for |angle| < π/2 (the clamp keeps it there).
-/// CTRL-176 (ABI 117): sin(a/2) = sin a / (2·cos(a/2)); √((1 − c)/2) lost every digit near zero, where c rounds to 1.
-#[inline]
-fn half(c: f32, s: f32) -> (f32, f32)
-{
-	let ch = ((1.0 + c) / 2.0).sqrt();
-	(ch, s / (2.0 * ch))
-}
-
 /// The G5 reference quaternion (w, x, y, z) at row `r` / lead row `l` of the table against the
 /// TRUE state s = [x, y, vx, vy].
 pub(crate) fn track_g5_quat(r: &[f32; 6], l: &[f32; 6], s: [f32; 4], k: &G5Consts) -> [f32; 4]
 {
 	let [w2, c2, kd, g, cm, sm] = *k;
-	let ax = ((l[4] + kd * l[2]) + w2 * (r[0] - s[0])) + c2 * (r[2] - s[2]);
-	let ay = ((l[5] + kd * l[3]) + w2 * (r[1] - s[1])) + c2 * (r[3] - s[3]);
-	thrust_quat(ax, ay, g, cm, sm)
+	let ax = accel(w2, c2, r[0] - s[0], r[2] - s[2], Some(l[4] + kd * l[2]));
+	let ay = accel(w2, c2, r[1] - s[1], r[3] - s[3], Some(l[5] + kd * l[3]));
+	exact_quat(ax, ay, g, cm, sm)
 }
 
 /// CTRL-176 (ABI 117, Luiz 22/12/2026): the HOLD reference is the same exact map with the target at
@@ -62,18 +50,6 @@ pub(crate) fn track_g5_quat(r: &[f32; 6], l: &[f32; 6], s: [f32; 4], k: &G5Const
 pub(crate) fn hold_g5_quat(s: [f32; 4], k: &G5Consts) -> [f32; 4]
 {
 	track_g5_quat(&[0.0; 6], &[0.0; 6], s, k)
-}
-
-/// The yaw-0 quaternion whose thrust axis points along (a_x, a_y, g), each tilt clamped.
-#[inline]
-fn thrust_quat(ax: f32, ay: f32, g: f32, cm: f32, sm: f32) -> [f32; 4]
-{
-	let hp = (ax * ax + g * g).sqrt();
-	let (cp, sp) = clamp_cs(g / hp, ax / hp, cm, sm);
-	let n = (ax * ax + ay * ay + g * g).sqrt();
-	let (cr, sr) = clamp_cs(hp / n, -ay / n, cm, sm);
-	let ((chr, shr), (chp, shp)) = (half(cr, sr), half(cp, sp));
-	[chr * chp, shr * chp, chr * shp, -shr * shp]
 }
 
 #[cfg(test)]
