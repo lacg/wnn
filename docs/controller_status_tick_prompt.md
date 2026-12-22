@@ -96,6 +96,10 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 22/12/2026 15:15 EST (supersedes the 13:10 entry's TWTMMW2, "next" and GPU WORKERS number lines; everything else in it stands) — TWTMMW2 s1-s5 FLOWN AND
+SCORED 14:50 EST (readout sent to Luiz, do not repeat it): runs 5/15. The launcher now WAITS for the DWC B1 heads (no scorer alive is by design), then flies B1, then
+B2. GPU WORKERS = 2 since 13:47 (Luiz left the Mac): two DWC trainers run, the third is paused (state T, by design). CTRL-178 (per-step loop sums
+alt_steady in f32, home gate exact) is merged and closed, main bc8371f5a. The paper set (CTRL-167) is ready to freeze and waits for Luiz's word "freeze".
 AS OF 22/12/2026 13:10 EST (supersedes the 12:45 entry's C170E / next-step lines; everything else in it stands) — C172P ADD-ON FLYING
 (prereg amendment A3, Luiz 22/12): TWTMMW2 s1-s5, then DWC B1 s1-s5, then DWC B2 s1-s5, group by group as each finishes training.
 Launcher scripts/ctrl172_pilot_gpu.sh (log <out>/pilot.log, <out> = /Volumes/20260401-WDBlack-SN850X-2TB/wnn/crossflow_runs/ctrl172_gpu); NO SEALING: the
