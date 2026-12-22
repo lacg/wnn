@@ -98,9 +98,10 @@ def build(spec: dict, cells: list, seed_set: str) -> tuple:
 	tag, vtag = tags(seed_set)
 	rep, doc = Report("ctrl172"), {"story": spec.get("story"), "seed_set": seed_set, "label": tag, "cells": {}}
 	rep.text(f"CTRL-172 cross-simulator read — {tag}; {store.sealed_count()} record files still sealed (not read)")
-	sums = {}
+	sums, ids = {}, {cell: cell_controllers(spec, store, cell) for cell in cells}
+	store.preload([(cell, k, t) for cell in cells for k in ids[cell] for t in tasks])
 	for cell in cells:
-		ks = cell_controllers(spec, store, cell)
+		ks = ids[cell]
 		sums[cell] = summaries(store, cell, ks, tasks)
 		role = "PRIMARY" if cell in PRIMARY else "REPORT-ONLY, never in P1-P3"
 		rep.table(block(cell, role, R.arms(ks), sums[cell], hold, fig8, spec, tag))
