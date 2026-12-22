@@ -80,6 +80,7 @@ import numpy as np
 # Training values of the adopted base (l2b, argv of every *_l2b_full_s{1..5}.out):
 #   --disturbance L4C  -> motor_asym_mag 0.20, torque_scale_jitter 0.20, ADIS16448 noise
 #   --mass-jitter default 0.15, --motor-lag-s 0.20 (2% settling time T; tau = T/4)
+TILT_CLAMP_DEG = 40.0   # the one tilt clamp of every controller, hold and tracking (CTRL-101 D5, CTRL-176)
 NOMINAL = dict(wear=0.20, mass=0.15, lag_T=0.20, noise=1.0)
 
 
@@ -326,7 +327,7 @@ def jitter_levels(cell_id):
 def apply(cell_id, ec):
 	# CTRL-100: the scoring position sensor comes ONLY from ALLIN_POS_SENSOR, never from the run's
 	# training argv (a sensor-trained arm is scored like every other controller of the cell).
-	return read_err_ref(with_pos_sensor(hold_reference(CELL[cell_id][4](ec))))
+	return read_err_ref(with_pos_sensor(hold_reference(common_tilt_clamp(CELL[cell_id][4](ec)))))
 
 
 def err_ref_mode():
@@ -366,6 +367,14 @@ def pos_sensor_spec():
 	"""CTRL-100 (ABI 75): ALLIN_POS_SENSOR = a preset of wnn.control.pos_sensor_config.PRESETS
 	(mocap | flow) or the 11 comma-separated Rust-layout values; unset/empty = no sensor."""
 	return os.environ.get("ALLIN_POS_SENSOR", "").strip()
+
+
+def common_tilt_clamp(ec):
+	"""CTRL-176 (Luiz 22/12/2026): every controller's position-loop / reference tilt is clamped at TILT_CLAMP_DEG on hold
+	too. A tracking-trained run's hold read already carried 40 deg; the rivals and the hold-only runs kept the 0.5236 rad
+	default. The clamp is also the rivals' flight-law limit: over 300 hold flights each, PID and both MPCOFs fly the
+	same bits at 30 and 40 deg, and LQI differs only on 5 flights that crash either way."""
+	return dc.replace(ec, pos_max_tilt_rad=float(np.radians(TILT_CLAMP_DEG)))
 
 
 def with_pos_sensor(ec):

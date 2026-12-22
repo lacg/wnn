@@ -10270,7 +10270,7 @@ mod tests
 	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x3c0f_f20c_e3de_b130, 0x7d9c_76ce_bc6b_6ebb
-	const ABI37_GPU_PIDFW_ROWS: [u64; 2] = [0x577c_dea7_ab2c_414e, 0x549c_006c_167d_9665 /* ABI 114: 0x87ac_39f7_3cde_76d3 */];
+	const ABI37_GPU_PIDFW_ROWS: [u64; 2] = [0x5fda_4d06_0a15_fd10 /* ABI 116: 0x577c_dea7_ab2c_414e */, 0xa262_7957_c033_9ae0 /* ABI 116: 0x549c_006c_167d_9665 */ /* ABI 114: 0x87ac_39f7_3cde_76d3 */];
 
 	#[test]
 	fn abi38_gpu_pidfw_residual_rows_bit_identical_to_abi37()
@@ -12440,7 +12440,7 @@ mod tests
 	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xd1a0_5f5c_c870_4b19, 0x8c3c_cc0c_784d_df9c
-	const ABI33_T0_GPU_DIGESTS: [u64; 2] = [0x241e_d704_50e2_6bd4, 0x2f1b_77c2_ad90_0109];
+	const ABI33_T0_GPU_DIGESTS: [u64; 2] = [0xaac8_d4b1_f1e4_71ac /* ABI 116: 0x241e_d704_50e2_6bd4 */, 0x0ad6_b660_b315_494e /* ABI 116: 0x2f1b_77c2_ad90_0109 */];
 
 	#[test]
 	fn t0_gpu_lag_obs_rows_bit_identical_to_abi33()
@@ -13095,7 +13095,7 @@ mod tests
 	// RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 	// shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 	// at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xdb19_219c_4c0b_0602, 0x4b46_5573_8f4e_2598, 0xcf7e_5176_8f8c_3cd6, 0xe8c6_12ec_82dd_e3ed, 0x69a5_5d2e_e49e_10d5, 0x5e1d_d89a_355a_61c3
-	const ABI35_T0_OBS_PWM_DIGESTS: [u64; 6] = [0x8589_133c_3dd7_01cc /* main ABI 113: 0x4772_cc73_f736_ba60 */, 0x2a25_b2aa_3a23_ae68 /* main ABI 113: 0x324d_88d1_5491_2586 */, 0xad34_f410_cf79_9edb /* main ABI 113: 0xb3f7_a1e3_2517_120c */, 0x8589_133c_3dd7_01cc, 0x2a25_b2aa_3a23_ae68, 0xad34_f410_cf79_9edb];
+	const ABI35_T0_OBS_PWM_DIGESTS: [u64; 6] = [0xca96_83cc_b2ab_f41a /* ABI 116: 0x8589_133c_3dd7_01cc */ /* main ABI 113: 0x4772_cc73_f736_ba60 */, 0xe5e3_bbf5_e3be_597b /* ABI 116: 0x2a25_b2aa_3a23_ae68 */ /* main ABI 113: 0x324d_88d1_5491_2586 */, 0xc0b7_75a7_9b01_c137 /* ABI 116: 0xad34_f410_cf79_9edb */ /* main ABI 113: 0xb3f7_a1e3_2517_120c */, 0xca96_83cc_b2ab_f41a /* ABI 116: 0x8589_133c_3dd7_01cc */, 0xe5e3_bbf5_e3be_597b /* ABI 116: 0x2a25_b2aa_3a23_ae68 */, 0xc0b7_75a7_9b01_c137 /* ABI 116: 0xad34_f410_cf79_9edb */];
 
 	#[test]
 	fn abi36_t0_obs_pwm_rows_bit_identical_to_abi35()

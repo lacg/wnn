@@ -96,9 +96,10 @@ fn from_trace(rows: &[f64]) -> Vec<f64>
 			n += 1;
 			if r[2] as usize - 1 >= tail_start
 			{
-				let (rr, rp) = pl.tilt_ref(-r[4], r[7], -r[5], r[8]);
-				dr.push(r[28] - rr);
-				dp.push(r[29] - rp);
+				// CTRL-176: the exact map, on a target at rest at the origin
+				let t = pl.tilt_ref_track([-r[4], -r[5]], [-r[7], -r[8]], [0.0; 2], 0.0);
+				dr.push(r[28] - t.roll);
+				dp.push(r[29] - t.pitch);
 			}
 		}
 		out.push(if n < STEPS { f64::NAN } else { band_rms(&dr, &dp, DT as f64) });

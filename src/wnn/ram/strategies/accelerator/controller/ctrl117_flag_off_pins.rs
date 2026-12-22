@@ -106,7 +106,7 @@ use crate::track_att_ref::TrackAttRef;
 // RE-PINNED 21/12/2026 CTRL-173 (ABI 114), pending Luiz's lineage ruling: the strict-FP rollout, the
 // shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 // at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0x8c5f8ff3c3e24a77, 0x9aa9d0229a048b00, 0x0f541e4b03dd5eee
-pub(crate) const ABI84_PINS: [u64; 3] = [0xa4c972b5a271c509, 0x7c92ef042ce2985a /* ABI 114: 0xbb2feef083668ecc */ /* main ABI 113: 0x1e4de10a1a9abc91 */, 0xbb4d198a3e752f46];
+pub(crate) const ABI84_PINS: [u64; 3] = [0x47075828ae7f6382 /* ABI 116: 0xa4c972b5a271c509 */, 0xe83d311fefe893f4 /* ABI 116: 0x7c92ef042ce2985a */ /* ABI 114: 0xbb2feef083668ecc */ /* main ABI 113: 0x1e4de10a1a9abc91 */, 0xd8ef9ba3780c89a5 /* ABI 116: 0xbb4d198a3e752f46 */];
 
 /// `s1` with the G5 tracking reference's feed-forward row set to `m`, re-validated.
 pub(crate) fn with_att(mut s1: Stage1Cfg, m: TrackAttRef) -> Stage1Cfg

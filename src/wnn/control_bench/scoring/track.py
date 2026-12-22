@@ -82,7 +82,7 @@ from wnn.control_bench.scoring.capture import SinkCall, TraceCall
 from wnn.control_bench.scoring.published import SCORER, UNITS, load_published, load_run, pool_episodes, scoring_device, unit_evaluator
 from wnn.io import research_yaml as ry
 
-RAMP_S, LEAD_S, CRASH_M, TILT_DEG = 1.0, 0.15, 1.0, 40.0
+RAMP_S, LEAD_S, CRASH_M, TILT_DEG = 1.0, 0.15, 1.0, C.TILT_CLAMP_DEG
 RIVAL_IDS = ("mpcofB", "mpcofA", "pid", "lqi")
 # Frozen 11/12/2026 (Luiz, CTRL-114): the track-stable bar per TEST period, 5° + the perfect tracker's led-reference cost.
 TRK_BAR_DEG = {15.0: 5.25, 5.5: 8.63, 3.5: 17.14}

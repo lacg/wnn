@@ -194,7 +194,7 @@ constant bool FC_SF_REWARD [[function_constant(15)]];
 constant bool SF = is_function_constant_defined(FC_SF_REWARD) ? FC_SF_REWARD : false;
 // CTRL-151 (ABI 98): the HOLD tilt WOBBLE trace (tilt_wobble.rs). Per steady-window step
 // (t >= tail_start) the kernel writes [roll − roll_ref, pitch − pitch_ref] (TRUE xyz Tait-Bryan
-// angles minus the G5 hold reference tilt_ref_rp on the TRUE post-step state; level when
+// angles minus the G5 hold reference tilt_ref_quat on the TRUE post-step state; level when
 // att_ref_on == 0) into a per-(genome, episode) region of out_effort AFTER the effort block, the
 // tracking sinks, the mission traces and the SimpleFlight slots. The host replays each region
 // through tilt_wobble::band_rms (ONE band implementation on both scorers). HOLD only: no reference,
@@ -246,7 +246,8 @@ constant uint XP_OUT = 18u;
 constant uint AIN_FLOATS = 23u;
 
 // axis_split.rs rotvec_rel twin: Log(q_ref⁻¹ ⊗ q), shortest rotation; both (w, x, y, z) in .xyzw.
-inline float3 ain_rotvec(float4 r, float4 q)
+// axis_split.rs rel_quat twin: r^-1 * q, shortest rotation (w >= 0).
+inline float4 ain_rel_quat(float4 r, float4 q)
 {
 	float w1 = r.x, x1 = -r.y, y1 = -r.z, z1 = -r.w;
 	float w2 = q.x, x2 = q.y, y2 = q.z, z2 = q.w;
@@ -261,11 +262,28 @@ inline float3 ain_rotvec(float4 r, float4 q)
 		d2 = -d2;
 		d3 = -d3;
 	}
-	float n = sqrt(d1 * d1 + d2 * d2 + d3 * d3);
+	return float4(d0, d1, d2, d3);
+}
+
+// axis_split.rs angle_rel twin: the geodesic angle, accurate down to zero (CTRL-176).
+inline float ain_angle(float4 r, float4 q)
+{
+	float4 d = ain_rel_quat(r, q);
+	float n = sqrt(d.y * d.y + d.z * d.z + d.w * d.w);
+	if (!isfinite(n + d.x))
+		return 0.0f;
+	return 2.0f * wnn_det_atan2(n, d.x);
+}
+
+// axis_split.rs rotvec_rel twin.
+inline float3 ain_rotvec(float4 r, float4 q)
+{
+	float4 d = ain_rel_quat(r, q);
+	float n = sqrt(d.y * d.y + d.z * d.z + d.w * d.w);
 	if (n < 1e-12f)
 		return float3(0.0f, 0.0f, 0.0f);
-	float a = 2.0f * wnn_det_atan2(n, d0) / n;
-	return float3(a * d1, a * d2, a * d3);
+	float a = 2.0f * wnn_det_atan2(n, d.x) / n;
+	return float3(a * d.y, a * d.z, a * d.w);
 }
 
 // track_fail.rs thrust_axis twin: body z in world of an unnormalised (w, x, y, z) quaternion.
@@ -1114,13 +1132,9 @@ inline float3 rotate_body_to_world(float4 q, float3 v)
 	return float3(r.y, r.z, r.w);
 }
 
-// CTRL-17 G5: the position loop's tilt reference as a quaternion (w,x,y,z) in
-// .xyzw — twin of PositionLoop::tilt_ref + att_err_ref.rs rp_to_quat (yaw 0).
-// Target is the origin ⇒ e = −position. f32 here, f64 on the CPU.
 // The position loop's tilt reference (roll, pitch) in .xy from the horizontal error
-// (target − position) and velocity — twin of PositionLoop::tilt_ref. ONE function
-// for the G5 scorer reference (tilt_ref_quat) and the L1 student feature
-// (tilt_ref_err_target), so the two cannot drift.
+// (target − position) and velocity — twin of PositionLoop::tilt_ref: the L1 student
+// feature's law (tilt_ref_err_target). The scorer's reference is the exact map (tilt_ref_quat, CTRL-176).
 inline float2 tilt_ref_rp(float ex, float vx, float ey, float vy, float bxy, float omega, float zeta, float max_tilt)
 {
 	float w2 = omega * omega;
@@ -1130,14 +1144,29 @@ inline float2 tilt_ref_rp(float ex, float vx, float ey, float vy, float bxy, flo
 	return float2(roll, pitch);
 }
 
-inline float4 tilt_ref_quat(float xp, float yp, float vxp, float vyp, constant Params &P)
+// The yaw-0 quaternion whose thrust axis points along (a_x, a_y, g) — BIT-IDENTICAL twin of
+// track_g5.rs thrust_quat (strict FP).
+inline float4 g5_thrust_quat(float ax, float ay, float g, float cm, float sm)
 {
-	float2 rp = tilt_ref_rp(-xp, vxp, -yp, vyp, P.att_ref_bxy, P.att_ref_omega, P.att_ref_zeta, P.att_ref_max_tilt);
-	float roll = rp.x, pitch = rp.y;
-	// CTRL-173 (ABI 112): the shared deterministic sin/cos (att_err_ref.rs rp_to_quat twin).
-	float cr = wnn_det_cos(roll * 0.5f), sr = wnn_det_sin(roll * 0.5f);
-	float cp = wnn_det_cos(pitch * 0.5f), sp = wnn_det_sin(pitch * 0.5f);
-	return float4(cr * cp, sr * cp, cr * sp, -sr * sp);
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float hp = precise::sqrt(ax * ax + g * g);
+	float cp = precise::divide(g, hp), sp = precise::divide(ax, hp);
+	if (cp < cm)
+	{
+		cp = cm;
+		sp = copysign(sm, ax);
+	}
+	float n = precise::sqrt(ax * ax + ay * ay + g * g);
+	float cr = precise::divide(hp, n), sr = precise::divide(-ay, n);
+	if (cr < cm)
+	{
+		cr = cm;
+		sr = copysign(sm, -ay);
+	}
+	float chr = precise::sqrt(precise::divide(1.0f + cr, 2.0f)), shr = precise::divide(sr, 2.0f * chr); // CTRL-176: track_g5.rs half
+	float chp = precise::sqrt(precise::divide(1.0f + cp, 2.0f)), shp = precise::divide(sp, 2.0f * chp);
+	return float4(chr * chp, shr * chp, chr * shp, -shr * shp);
 }
 
 // CTRL-101 Amendment 2 (ABI 78): the G5 reference under tracking by the EXACT thrust-vector map
@@ -1153,23 +1182,20 @@ inline float4 track_g5_quat(device const float *tab, uint r, uint l, float4 s, f
 #pragma METAL fp contract(off)
 	float ax = ((tab[l + 4u] + kd * tab[l + 2u]) + w2 * (tab[r + 0u] - s.x)) + c2 * (tab[r + 2u] - s.z);
 	float ay = ((tab[l + 5u] + kd * tab[l + 3u]) + w2 * (tab[r + 1u] - s.y)) + c2 * (tab[r + 3u] - s.w);
-	float hp = precise::sqrt(ax * ax + g * g);
-	float cp = precise::divide(g, hp), sp = precise::divide(ax, hp);
-	if (cp < cm)
-	{
-		cp = cm;
-		sp = copysign(sm, ax);
-	}
-	float n = precise::sqrt(ax * ax + ay * ay + g * g);
-	float cr = precise::divide(hp, n), sr = precise::divide(-ay, n);
-	if (cr < cm)
-	{
-		cr = cm;
-		sr = copysign(sm, -ay);
-	}
-	float chr = precise::sqrt(precise::divide(1.0f + cr, 2.0f)), shr = copysign(precise::sqrt(precise::divide(1.0f - cr, 2.0f)), sr);
-	float chp = precise::sqrt(precise::divide(1.0f + cp, 2.0f)), shp = copysign(precise::sqrt(precise::divide(1.0f - cp, 2.0f)), sp);
-	return float4(chr * chp, shr * chp, chr * shp, -shr * shp);
+	return g5_thrust_quat(ax, ay, g, cm, sm);
+}
+
+// CTRL-176 (ABI 117): the HOLD reference, the same exact map on a target at rest at the origin —
+// twin of track_g5.rs hold_g5_quat.
+inline float4 tilt_ref_quat(float xp, float yp, float vxp, float vyp, constant Params &P)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float w2 = P.att_ref_omega * P.att_ref_omega;
+	float c2 = 2.0f * P.att_ref_zeta * P.att_ref_omega;
+	float ax = w2 * (0.0f - xp) + c2 * (0.0f - vxp);
+	float ay = w2 * (0.0f - yp) + c2 * (0.0f - vyp);
+	return g5_thrust_quat(ax, ay, P.att_ref_bxy, P.trk_g5_cos, P.trk_g5_sin);
 }
 
 inline float4 tilt_ref_quat_track(float xp, float yp, float vxp, float vyp, device const float *tab, uint base, uint k,
@@ -1878,7 +1904,7 @@ inline void derive_features(
 // L1 of block 10 (ABI 51, --obs-tilt-ref-err): the targets derive_features measures
 // roll_err / pitch_err against — (target + tilt reference) + predicted bias — twin
 // of tilt_ref_err.rs TiltRefErr::effective_target. The tilt reference is the
-// position law (tilt_ref_rp, the one function the G5 scorer reference uses too) on
+// position law (tilt_ref_rp) on
 // the student's horizontal observation; the bias prediction is this step's value in
 // the sensors' last two slots (abp_step live, abp_rec in a replay). Call AFTER the
 // horizontal observation and the bias prediction of the step are in place and
@@ -3752,16 +3778,12 @@ kernel void controller_rollout(
 			ain_tilt_n += 1u;
 			ain_axis_record(ain_ax, ain_cnt, t >= tail_start, ref_raw, q, ain_fed);
 		}
-		float dot = q.x * tgt.x + q.y * tgt.y + q.z * tgt.z + q.w * tgt.w;
-		float dot_abs = min(fabs(dot), 1.0f);
-		float err = 2.0f * wnn_det_acos(dot_abs); // CTRL-173: attitude_error's acos_det
+		float err = ain_angle(tgt, q); // CTRL-176: attitude_error's angle_rel
 		// CTRL-151: the hold wobble's window sample — controller::quat_to_euler_f64 (q = (w, x, y, z)
-		// in .xyzw) minus the G5 hold reference (tilt_ref_rp, the one the err reference is built from).
+		// in .xyzw) minus the G5 hold reference.
 		if (WOB && t >= tail_start)
 		{
-			float2 rp_ref = (P.att_ref_on != 0u)
-			                  ? tilt_ref_rp(-xpos, vxh, -ypos, vyh, P.att_ref_bxy, P.att_ref_omega, P.att_ref_zeta, P.att_ref_max_tilt)
-			                  : float2(0.0f, 0.0f);
+			float2 rp_ref = (P.att_ref_on != 0u) ? det_euler(ref_raw).xy : float2(0.0f, 0.0f); // CTRL-176: the err reference's own angles
 			// CTRL-173 (ABI 114): the det euler (cpu_score's wobble sample twin, f32).
 			float3 eu_ = det_euler(q);
 			float roll_t = eu_.x, pitch_t = eu_.y;

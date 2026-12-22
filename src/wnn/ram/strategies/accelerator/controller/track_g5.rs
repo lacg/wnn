@@ -10,7 +10,7 @@
 //!   pitch: (cos, sin) = (g, a_x)/√(a_x² + g²)          = atan2(a_x, g)
 //!   roll:  (cos, sin) = (√(a_x² + g²), −a_y)/‖(a, g)‖   = asin(−a_y/‖a + g ẑ‖)
 //! each clamped to ±max_tilt (cos below cos(max) ⇒ (cos max, ±sin max)), then the half angles
-//! √((1 ± cos)/2) and the ZYX yaw-0 product (att_err_ref.rs rp_to_quat). Only + − × ÷ √ and
+//! (√((1 + cos)/2), sin / (2·cos½)) and the ZYX yaw-0 product. Only + − × ÷ √ and
 //! copysign: the Metal twin (controller_rollout.metal tilt_ref_quat_track, strict FP) is
 //! BIT-IDENTICAL (ctrl101_metal_tests). The tilt it encodes is PositionLoop::tilt_ref_track's.
 //!
@@ -37,11 +37,13 @@ fn clamp_cs(c: f32, s: f32, cos_m: f32, sin_m: f32) -> (f32, f32)
 	if c < cos_m { (cos_m, sin_m.copysign(s)) } else { (c, s) }
 }
 
-/// (cos, sin) of HALF the angle whose (cos, sin) is given.
+/// (cos, sin) of HALF the angle whose (cos, sin) is given, for |angle| < π/2 (the clamp keeps it there).
+/// CTRL-176 (ABI 117): sin(a/2) = sin a / (2·cos(a/2)); √((1 − c)/2) lost every digit near zero, where c rounds to 1.
 #[inline]
 fn half(c: f32, s: f32) -> (f32, f32)
 {
-	(((1.0 + c) / 2.0).sqrt(), (((1.0 - c) / 2.0).sqrt()).copysign(s))
+	let ch = ((1.0 + c) / 2.0).sqrt();
+	(ch, s / (2.0 * ch))
 }
 
 /// The G5 reference quaternion (w, x, y, z) at row `r` / lead row `l` of the table against the
@@ -51,6 +53,21 @@ pub(crate) fn track_g5_quat(r: &[f32; 6], l: &[f32; 6], s: [f32; 4], k: &G5Const
 	let [w2, c2, kd, g, cm, sm] = *k;
 	let ax = ((l[4] + kd * l[2]) + w2 * (r[0] - s[0])) + c2 * (r[2] - s[2]);
 	let ay = ((l[5] + kd * l[3]) + w2 * (r[1] - s[1])) + c2 * (r[3] - s[3]);
+	thrust_quat(ax, ay, g, cm, sm)
+}
+
+/// CTRL-176 (ABI 117, Luiz 22/12/2026): the HOLD reference is the same exact map with the target at
+/// the origin at rest, so every controller's hover error is read against ONE formula (before, a
+/// scorer without a reference table used the linearised tilt = a/g).
+pub(crate) fn hold_g5_quat(s: [f32; 4], k: &G5Consts) -> [f32; 4]
+{
+	track_g5_quat(&[0.0; 6], &[0.0; 6], s, k)
+}
+
+/// The yaw-0 quaternion whose thrust axis points along (a_x, a_y, g), each tilt clamped.
+#[inline]
+fn thrust_quat(ax: f32, ay: f32, g: f32, cm: f32, sm: f32) -> [f32; 4]
+{
 	let hp = (ax * ax + g * g).sqrt();
 	let (cp, sp) = clamp_cs(g / hp, ax / hp, cm, sm);
 	let n = (ax * ax + ay * ay + g * g).sqrt();
@@ -64,6 +81,33 @@ mod tests
 {
 	use super::*;
 	use crate::position_loop::PositionLoop;
+
+	/// CTRL-176: the hold reference IS the tracking reference on an all-zero table, bit for bit, so a
+	/// rival scored without a table and a learned controller scored on the zero table read one formula.
+	#[test]
+	fn hold_is_the_zero_table()
+	{
+		let k = g5_consts([9.81, 1.0, 1.0, 40f32.to_radians()], 0.78);
+		for s in [[0.0f32; 4], [0.4, -0.3, 0.1, 0.9], [-3.0, 9.0, 2.0, -7.0]]
+		{
+			let (a, b) = (hold_g5_quat(s, &k), track_g5_quat(&[0.0; 6], &[0.0; 6], s, &g5_consts([9.81, 1.0, 1.0, 40f32.to_radians()], 0.0)));
+			assert_eq!(a.map(f32::to_bits), b.map(f32::to_bits), "{s:?}");
+		}
+	}
+
+	/// CTRL-176: a tilt of 1e-4° to 1° keeps its digits (√((1 − cos)/2) read it as 0 or 0.0198°).
+	#[test]
+	fn small_tilts_are_encoded()
+	{
+		let k = g5_consts([9.81, 1.0, 1.0, 0.7], 0.0);
+		for deg in [1e-4f64, 1e-3, 1e-2, 0.1, 1.0]
+		{
+			let ax = 9.81 * deg.to_radians().tan();
+			let q = track_g5_quat(&[0.0; 6], &[0.0, 0.0, 0.0, 0.0, ax as f32, 0.0], [0.0; 4], &k);
+			let got = (2.0 * (q[2] as f64).asin()).to_degrees();
+			assert!((got - deg).abs() < 1e-6 * deg.max(1e-3), "{deg} deg encoded as {got}");
+		}
+	}
 
 	/// The quaternion encodes PositionLoop::tilt_ref_track's (roll, pitch) — the exact map — to
 	/// f32 rounding, clamped and unclamped; at rest on the reference it is the flatness tilt.

@@ -3,7 +3,7 @@
 //! v = Log(q_ref⁻¹ ⊗ q_true): the rotation vector of the true attitude relative to the
 //! scorer's own reference (G5 tilt reference, yaw 0; identity under LEVEL), components in
 //! the BODY frame (x roll, y pitch, z yaw). |v| is the scorer's geodesic angle
-//! (2·acos|q·q_ref|) up to f32-vs-f64 rounding, so the per-axis means DECOMPOSE the printed
+//! (`angle_rel`) up to f32-vs-f64 rounding, so the per-axis means DECOMPOSE the printed
 //! err / steady — they are not a different metric.
 //!
 //! MEASUREMENT ONLY: reads the sim after it stepped; never feeds back. The two scorers
@@ -60,6 +60,43 @@ pub(crate) enum HoldPolicy
 	FallbackWhole,
 }
 
+/// q_ref⁻¹ ⊗ q as (w, x, y, z), the shortest rotation (w ≥ 0). Twin: the kernel's `ain_rel_quat`.
+fn rel_quat(q_ref: [f32; 4], q: [f32; 4]) -> [f32; 4]
+{
+	let (w1, x1, y1, z1) = (q_ref[0], -q_ref[1], -q_ref[2], -q_ref[3]);
+	let (w2, x2, y2, z2) = (q[0], q[1], q[2], q[3]);
+	let d = [
+		w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+		w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+		w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+		w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+	];
+	if d[0] < 0.0 { d.map(|v| -v) } else { d }
+}
+
+/// Length of a relative quaternion's vector part = sin(angle / 2).
+fn vec_len(d: [f32; 4]) -> f32
+{
+	(d[1] * d[1] + d[2] * d[2] + d[3] * d[3]).sqrt()
+}
+
+/// Geodesic angle (rad, 0..=π) of q relative to q_ref: 2·atan2(|vec|, w).
+///
+/// CTRL-176 (ABI 117): 2·acos(dot) read low near zero. cos is flat there, so the f32 dot could not
+/// express an angle below 0.0396° and rounded small ones down; sin(angle / 2) keeps its precision.
+/// A non-finite attitude (the step that ends a diverged episode) reads 0, as it did under acos(min(dot, 1)): one NaN
+/// step would void the episode's mean. Twin: the kernel's `ain_angle`.
+pub(crate) fn angle_rel(q_ref: [f32; 4], q: [f32; 4]) -> f32
+{
+	let d = rel_quat(q_ref, q);
+	let n = vec_len(d);
+	if !(n + d[0]).is_finite()
+	{
+		return 0.0;
+	}
+	2.0 * ram_core::det_math::atan2_det(n, d[0])
+}
+
 /// Rotation vector (rad, body frame) of q relative to q_ref: Log(q_ref⁻¹ ⊗ q), shortest
 /// rotation (w ≥ 0). Measurement only.
 ///
@@ -67,19 +104,8 @@ pub(crate) enum HoldPolicy
 /// (it was f64 + libm atan2 on the CPU only, so the Metal scorer could not produce axis_out).
 pub(crate) fn rotvec_rel(q_ref: [f32; 4], q: [f32; 4]) -> [f32; 3]
 {
-	let (w1, x1, y1, z1) = (q_ref[0], -q_ref[1], -q_ref[2], -q_ref[3]);
-	let (w2, x2, y2, z2) = (q[0], q[1], q[2], q[3]);
-	let mut d = [
-		w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
-		w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
-		w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
-		w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
-	];
-	if d[0] < 0.0
-	{
-		d = d.map(|v| -v);
-	}
-	let n = (d[1] * d[1] + d[2] * d[2] + d[3] * d[3]).sqrt();
+	let d = rel_quat(q_ref, q);
+	let n = vec_len(d);
 	if n < 1e-12
 	{
 		return [0.0; 3];

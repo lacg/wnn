@@ -263,6 +263,8 @@ mod yaw_lead; // CTRL-80 (ABI 64): the yaw LEAD input yaw_err − τ·gyro_z (--
 mod tilt_ref_err; // L1 (ABI 51): roll/pitch error vs the tilt reference, bias-corrected (--obs-tilt-ref-err)
 mod att_bias_pred; // CTRL-46 (ABI 46): onboard predictor of the Mahony specific-force bias (--obs-att-bias-pred)
 mod episode_tail; // ABI 59 (CTRL-58): the GA's near-fail tail (p99 of per-episode err, inverted_cdf)
+#[cfg(test)]
+mod ctrl176_att_err_tests; // ABI 117: the attitude error is the exact angle, down to zero
 mod axis_split; // ABI 53/56: per-axis split of a scorer's attitude error (rival + WNN scorers)
 mod rival_probe; // opt-in probe on the classical-rival scorer (INDI spec §10: observer gain, bias compensation)
 #[cfg(test)]
@@ -1327,7 +1329,15 @@ mod metal_controller;
 ///     composes base + collective in f32, as the hold law does since ABI 114; the cascade PID == motor-level PID again.
 ///   * CrazyflowPort: the Rust Crazyflow plant beside the real one (the port gate).
 ///   * one-genome Metal dispatches use 64-thread groups (were 8); no result depends on the group shape.
-pub const ABI_VERSION: u32 = 116;
+/// ABI 117 (22/12/2026, CTRL-176): the scorers' attitude error is 2·atan2(|vec|, w) of the relative quaternion
+///   (axis_split::angle_rel, the kernel's ain_angle) instead of 2·acos(dot): the f32 dot could not express an angle
+///   below 0.0396° and read small ones low (steady 0.070° for a true 0.082°). Every err / steady / reward value moves.
+///   HOLD: the reference of a scorer without a table is the exact map too (was the linearised tilt = a/g), so rivals and
+///   learned controllers read one formula (Luiz 22/12/2026); the tilt wobble reads that reference's own angles.
+///   The tracking reference's half angle (track_g5.rs half) had the same loss and is exact too.
+///   A stable verdict moves only within that error of its bar; no trajectory, position or tracking value moves.
+///   Pin: ctrl176_att_err_tests.rs.
+pub const ABI_VERSION: u32 = 117;
 
 /// ABI 61: the precision of the WNN's own attitude estimator + heading ("f32"; a wheel
 /// without this constant runs the f64 estimator). Read by scripts/export_controller_c.py.

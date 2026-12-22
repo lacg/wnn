@@ -740,10 +740,10 @@ pub(crate) fn rollout_one_sf(
 			{
 				if let Some(w) = wob.as_deref_mut()
 				{
-					// CTRL-173 (ABI 114): f32 det euler minus the f32 hold reference — the kernel's sample.
+					// f32 det euler of the attitude minus that of the reference (CTRL-176) — the kernel's sample.
 					let [roll, pitch, _] = crate::pid_firmware::quat_to_euler_f32(sim.quaternion());
-					let (rr, rp) = att_ref.ref_tilt_hold(&sim);
-					w.record((roll - rr as f32) as f64, (pitch - rp as f32) as f64);
+					let [rr, rp, _] = att_ref.ref_quat(&sim).map_or([0.0; 3], crate::pid_firmware::quat_to_euler_f32);
+					w.record((roll - rr) as f64, (pitch - rp) as f64);
 				}
 			}
 			// CTRL-114: the tilt-only error on exactly err's steps (same reference). Measurement only.

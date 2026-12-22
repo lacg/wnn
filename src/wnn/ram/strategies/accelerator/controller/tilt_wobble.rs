@@ -7,8 +7,8 @@
 //!                behind `steady`);
 //!   * d(t)     = (roll, pitch)_TRUE − (roll, pitch)_REF at the post-step state: TRUE = the xyz
 //!                Tait-Bryan angles of the TRUE quaternion (controller::quat_to_euler_f64), REF = the
-//!                G5 hold reference PositionLoop::tilt_ref(−x, vx, −y, vy) on the TRUE position and
-//!                velocity (att_err_ref.rs; level (0, 0) when the run scores against LEVEL);
+//!                G5 hold reference on the TRUE position and velocity, by the exact map since CTRL-176
+//!                (track_g5.rs hold_g5_quat; att_err_ref.rs; level (0, 0) when the run scores against LEVEL);
 //!   * band     = MA_n01(d) − MA_n1(d), MA_n = the CENTRED boxcar of n samples with edge padding
 //!                (numpy: convolve(pad(x, (n//2, n−1−n//2), 'edge'), ones(n)/n, 'valid')),
 //!                n1 = round(1.0 s / dt), n01 = round(0.1 s / dt) (dt = the PHYSICAL step);

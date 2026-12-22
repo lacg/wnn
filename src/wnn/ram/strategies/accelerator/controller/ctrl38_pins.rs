@@ -84,8 +84,8 @@ fn rows_digest(r: &[f64]) -> u64
 // shared det transcendentals (ram_core::det_math) and the f32 firmware PID move every CPU trajectory
 // at the ulp level (docs/ctrl173_gpu_strict_fp.md). Pre-ABI-111 value(s): 0xbdf2_ab6c_1cc2_e7ca, 0x505b_6b49_9425_7f16, 0xc562_13c5_2e45_9f07, 0x58f4_b328_7119_b9fe, 0xd9e7_e9d4_455a_432a, 0x9356_96e7_8530_fb91
 const ABI40_CASCADE: [u64; 6] = [
-	0x0d5a_935f_9889_6942 /* main ABI 113: 0x28cf_d8ee_33a6_233f */, 0x5cd0_81b3_80a5_d70d /* main ABI 113: 0xa331_9783_17b4_ae73 */, 0xe1d4_3ced_9191_5050,
-	0x70d2_b0f5_da0b_00cb /* main ABI 113: 0xc7d6_f37d_5cfa_19fc */, 0x70d2_b0f5_da0b_00cb /* main ABI 113: 0xfa97_b42d_c032_f5fb */, 0xcfb7_3d87_1986_8a69,
+	0x5463_44eb_3826_3103 /* ABI 116: 0x0d5a_935f_9889_6942 */ /* main ABI 113: 0x28cf_d8ee_33a6_233f */, 0xc412_bbcb_1da4_0461 /* ABI 116: 0x5cd0_81b3_80a5_d70d */ /* main ABI 113: 0xa331_9783_17b4_ae73 */, 0xe1d4_3ced_9191_5050,
+	0xe711_905c_b774_2f8a /* ABI 116: 0x70d2_b0f5_da0b_00cb */ /* main ABI 113: 0xc7d6_f37d_5cfa_19fc */, 0xe711_905c_b774_2f8a /* ABI 116: 0x70d2_b0f5_da0b_00cb */ /* main ABI 113: 0xfa97_b42d_c032_f5fb */, 0xcfb7_3d87_1986_8a69,
 ];
 
 #[test]

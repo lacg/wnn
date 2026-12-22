@@ -1771,17 +1771,13 @@ impl AttitudeSim
 	}
 
 	/// Geodesic angle (rad) between current attitude and target attitude.
-	/// Target defaults to identity (level). Uses 2·acos(|q·t|) on the
-	/// quaternion dot product (the standard geodesic metric on SO(3)).
+	/// Target defaults to identity (level). The standard geodesic metric on SO(3), accurate down to
+	/// zero (axis_split::angle_rel, CTRL-176).
 	#[pyo3(signature = (target = None))]
 	pub fn attitude_error(&self, target: Option<[f32; 4]>) -> f32
 	{
 		let t = q_normalize(target.unwrap_or([1.0, 0.0, 0.0, 0.0]));
-		let dot = self.q[0] * t[0] + self.q[1] * t[1] + self.q[2] * t[2] + self.q[3] * t[3];
-		// Clamp for numerical safety; acos domain is [-1, 1].
-		let dot_abs = dot.abs().min(1.0);
-		// CTRL-173 (ABI 114): basic-op acos (det_math), the kernel's wnn_det_acos bit for bit.
-		2.0 * ram_core::det_math::acos_det(dot_abs)
+		crate::axis_split::angle_rel(t, self.q)
 	}
 
 	/// True if the simulator state has diverged (omega above safety threshold
