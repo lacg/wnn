@@ -15,8 +15,8 @@
 # Doc / prereg: docs/ctrl167_paper_set.md. Stop before the next run: touch logs/controller/ctrl167/stop (after seed N:
 # stop_after_s<N>). Driver: python -m wnn.control_bench.experiment experiments/controller/ctrl167_paper.toml [--dry-run]
 #
-# TODO before ANY launch: lineage.tree = `git rev-parse HEAD:src/wnn/control` of the main it flies from; abi / parent_abi = that
-# main's EXPECTED_ABI (118 on 22/12, CTRL-177); Luiz freezes the doc. The live driver refuses every run until then.
+# Before ANY launch: check lineage.tree = `git rev-parse HEAD:src/wnn/control` and abi / parent_abi = EXPECTED_ABI of the main it
+# flies from; set ALLIN_DATA / TRACK_DATA (doc §6); Luiz freezes the doc. The live driver refuses every run until then.
 
 [experiment]
 story = "CTRL-167"
@@ -40,7 +40,7 @@ seed = 1
 [lineage]
 parent_abi = 118      # = abi. mode tree: the paper set flies ONE pinned tree; there is no ABI move inside the set
 mode = "tree"
-tree = "TODO-pin-HEAD:src/wnn/control-at-the-freeze"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # main 22/12 (afeebab8f); re-check at the launch
 
 [[arm]]
 id = "twtmmg_bin"
