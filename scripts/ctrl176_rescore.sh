@@ -40,7 +40,8 @@ worker() {   # device
 	done
 }
 rm -f "$OUT/FAILED"; say "start $(cat "$R/COMMIT" 2>/dev/null || git -C "$R" rev-parse --short HEAD) jobs ${#JOBS[@]}${ALLIN_ONLY:- + 4 comparator}"
-for d in gpu gpu cpu cpu cpu cpu cpu cpu cpu cpu; do worker $d & done; wait
+G=${RESCORE_GPU:-2}   # how many of the 10 workers use the GPU (0 = it is busy)
+for ((i = 0; i < 10; i++)); do if [ $i -lt "$G" ]; then worker gpu & else worker cpu & fi; done; wait
 export RAYON_NUM_THREADS=10
 [ -n "${ALLIN_ONLY:-}" ] || { job mpcofBt hold pi; for t in 15 5.5 3.5; do job mpcofB $t pi; done; }
 if [ -e "$OUT/FAILED" ]; then say "END with failures"; exit 1; else say "END ok"; fi

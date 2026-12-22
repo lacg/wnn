@@ -4,7 +4,7 @@
 #   1. wait until every seed's payload exists (the DWC heads: scripts/ctrl168_dwc_pilot_train.sh);
 #   2. the group's reference on OUR simulator (scripts/ctrl176_rescore.sh), then the gates: G-H1a, the arm-B / GPU tests
 #      (first group only), the determinism unit;
-#   3. fly seed by seed on Metal (the CPU twin, bit-identical, while an IDS flow runs), and rebuild the readout
+#   3. fly seed by seed on Metal (the CPU twin, bit-identical, while an IDS flow or the DWC training holds the GPU), and rebuild the readout
 #      (<out>/readout_pilot.{txt,yaml}) after every seed.
 #   (nohup scripts/ctrl172_pilot_gpu.sh GROUP... >> <out>/pilot.log 2>&1 < /dev/null &)   # subshell: reparents to PPID 1
 # Resumable: units on record are skipped. The first flight (22/12/2026, ABI 117: TWTMMG, MLP, SF-PPO, the rivals, Mellinger)
@@ -27,6 +27,7 @@ score() { nice -n 10 "$V" -m wnn.control_bench.crossflow.score "$SPEC" "$@"; }
 flown() { git log -1 --format=%H -- "${FLOWNPATHS[@]}"; }
 clean() { [ -z "$(git status --porcelain --untracked-files=no -- "${FLOWNPATHS[@]}")" ]; }
 ids_idle() { [ "$(curl -sk 'https://localhost:3000/api/flows' | "$V" -c "import sys, yaml; d = yaml.safe_load(sys.stdin); print(sum(f['status'] == 'running' and f['name'].startswith('CTRL') is False for f in d))")" = 0 ]; }
+gpu_free() { ids_idle && ! pgrep -f "[c]trl168_dwc_pilot_train" > /dev/null; }
 seeds_of() { "$V" -c "import sys; from wnn.io import research_yaml as ry; print(' '.join(k for k in ry.load(sys.argv[1])['controllers'] if k.startswith(sys.argv[2] + '_s')))" "$SPEC" "$1"; }
 missing() { "$V" -c "import os, sys; from wnn.control_bench.registry import mlp_ids as M; print(sum(M.is_mlp(k) and not os.path.exists(M.payload_path(k)) for k in sys.argv[1:]))" "$@"; }
 lane() {   # name, then the score.py arguments
@@ -46,6 +47,7 @@ fly_group() {
 	"$V" -c "from wnn.control import _accel; import ram_controller as c, sys; sys.exit(0 if c.ABI_VERSION == 118 else 2)" || die "venv wheel != ABI 118"
 	pgrep -f '[c]rossflow.score' > /dev/null && die "another crossflow.score is alive"
 	f=$(flown); say "flown commit $f (HEAD $(git rev-parse --short HEAD))"
+	gpu_free && export RESCORE_GPU=2 || export RESCORE_GPU=0
 	ALLIN_ONLY="$ks" scripts/ctrl176_rescore.sh "$SITE" "$V" "$REF" || die "reference re-score of $g"
 	nice -n 10 "$V" -m wnn.control_bench.crossflow.gh1 "$SPEC" --controllers "${ks// /,}" --jobs 10 || die "G-H1a"
 	[ -n "$TESTED" ] || nice -n 10 "$V" -m pytest -q -p no:cacheprovider tests/test_ctrl172_arm_b_pid_lqi.py tests/test_ctrl175_crossflow_gpu.py || die "arm-B / GPU gates"
@@ -53,7 +55,7 @@ fly_group() {
 	score --determinism X1 "${ks%% *}" fig8_T3.5 99990101 || die "determinism"
 	say "gates PASS, matrix start"
 	for k in $ks; do
-		backend=metal; ids_idle || backend=cpu
+		backend=metal; gpu_free || backend=cpu
 		lane "${backend}_$k" --backend "$backend" --controllers "$k" || die "a lane failed (see $OUT/lanes)" 3
 		[ "$(flown)" = "$f" ] && clean || die "the flown tree moved during $k" 3
 		readout
