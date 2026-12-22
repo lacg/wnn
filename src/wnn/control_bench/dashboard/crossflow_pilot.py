@@ -23,6 +23,8 @@ HEAD = re.compile(r"^\[ctrl172 pilot\] flown commit (\w+) .*?(\d\d/\d\d/\d{4} \d
 DONE = re.compile(r"^\[ctrl172 pilot\] done (\d\d/\d\d/\d{4} \d\d:\d\d) E[SD]T", re.M)
 PYTEST = re.compile(r"^(?:=+ )?(\d+ (?:passed|failed|error)[^=\n]*? in [\d.]+s)", re.M)
 FLY = re.compile(r"^\[ctrl172 score\] (\S+) (\S+) (\S+): (\d+)/(\d+) units to fly", re.M)
+SPLIT = "[ctrl172 split] start:"   # scripts/ctrl172_pilot_split.sh: from this line on, several (controller, task) jobs fly at once
+JOB_DONE = re.compile(r"^\[ctrl172 split\] job (\S+) (\S+) done ", re.M)
 UNSEALED = re.compile(r"^\[ctrl172 unseal\] the matrix is complete; foreign records unsealed", re.M)
 JOBS = re.compile(r"crossflow\.gh1 .*--jobs (\d+)")
 ABI = re.compile(r"ABI_VERSION == (\d+)")
@@ -53,6 +55,9 @@ class CrossflowPilot:
 		self.gates = {c: self._marker("GH1a__%s__%s" % c) for c in self.gate_order}
 		self.determinism = self._marker("determinism")
 		self.fly_lines = [(m.group(1), m.group(2), m.group(3), int(m.group(4)), int(m.group(5))) for m in FLY.finditer(self.log)]
+		at = self.log.find(SPLIT)
+		self.serial_lines = len(self.fly_lines) if at < 0 else len(FLY.findall(self.log[:at]))   # fly lines before the split
+		self.jobs_done = {m.groups() for m in JOB_DONE.finditer(self.log)}
 		self.unseal_logged = bool(UNSEALED.search(self.log))
 		self.finished = eastern_to_utc(m.group(1)) if (m := DONE.search(self.log)) else None
 
@@ -116,14 +121,21 @@ class CrossflowPilot:
 		"""{(cell, controller, task): (status, units known done, units)}."""
 		if self.unseal_logged:   # score.unseal refuses unless every record of the matrix is present
 			return {tuple(key): ("completed", units, units) for *key, units in self.matrix_cells()}
-		logged = {f[:3]: f for f in self.fly_lines}
+		logged = {f[:3]: i for i, f in enumerate(self.fly_lines)}
 		return {tuple(key): self._cell_progress(logged.get(tuple(key)), units) for *key, units in self.matrix_cells()}
 
-	def _cell_progress(self, f: tuple, units: int) -> tuple:
-		"""One cell from its own fly line f (cell, controller, task, to fly, units); flown = a later line exists."""
-		if f is None:
+	def _flown(self, i: int) -> bool:
+		"""The cell of fly line i has ended: its (controller, task) job is done or moved on to its next cell; before the
+		split one process flew everything, so any later line of that process ends it too."""
+		job = self.fly_lines[i][1:3]
+		return job in self.jobs_done or i + 1 < self.serial_lines or any(f[1:3] == job for f in self.fly_lines[i + 1:])
+
+	def _cell_progress(self, i, units: int) -> tuple:
+		"""One cell from its newest fly line's index i: (cell, controller, task, to fly, units)."""
+		if i is None:
 			return "pending", 0, units
-		if f[3] == 0 or f is not self.fly_lines[-1]:
+		f = self.fly_lines[i]
+		if f[3] == 0 or self._flown(i):
 			return "completed", units, units
 		return "running" if self.alive else "cancelled", f[4] - f[3], units
 

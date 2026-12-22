@@ -47,7 +47,7 @@ FEED = (   # (allowlisted log line, what the feed shows): nothing else of pilot.
 
 
 def pilot_alive() -> bool:
-	return subprocess.run(["pgrep", "-f", "[c]trl172_pilot.sh"], capture_output=True).returncode == 0
+	return subprocess.run(["pgrep", "-f", r"[c]trl172_pilot(_split)?\.sh"], capture_output=True).returncode == 0
 
 
 def row(kind: str, name: str, tag: str, arm: str, seed: int, status: str, message: str, pilot: CrossflowPilot) -> dict:

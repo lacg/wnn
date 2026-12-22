@@ -89,6 +89,25 @@ def test_steps_and_matrix_progress():
 		assert _states(_payload(d, files, log, alive=False), "matrix")["matrix MLP hold10 s1"] == "cancelled"
 
 
+def test_split_matrix_progress():
+	"""scripts/ctrl172_pilot_split.sh flies several jobs at once: another job's later line never ends a cell."""
+	with tempfile.TemporaryDirectory() as t:
+		d = Path(t)
+		files = _tree(d)
+		_all_gates(d)
+		_gate(d, "determinism")
+		job = "[ctrl172 split] job %s %s %s 21/12/2026 20:52:47 EST\n"
+		log = ARM_B + FLY % ("H1", "mlptrc5_s1", "hold10", 10, 10, "a") + FLY % ("X1", "mlptrc5_s1", "hold10", 35, 35, "b")
+		log += "[ctrl172 split] start: 6 jobs, flown commit %s 21/12/2026 20:52:47 EST\n" % COMMIT
+		log += FLY % ("H1", "mlptrc5_s1", "hold10", 0, 10, "a") + FLY % ("H1", "pid", "hold10", 10, 10, "c") + FLY % ("X1", "mlptrc5_s1", "hold10", 30, 35, "b")
+		log += FLY % ("H1", "pid", "fig8_T5.5", 10, 10, "d")
+		s = {e["name"]: (e["status"], e["status_message"]) for e in _payload(d, files, log)["experiments"]}
+		assert s["matrix MLP hold10 s1"] == ("running", "1 of 2 cells flown, 15 of 45 units; now X1 (sealed)"), s
+		assert s["matrix PID hold10 s1"] == ("running", "0 of 2 cells flown, 0 of 45 units; now H1 (sealed)"), s
+		s = _states(_payload(d, files, log + job % ("mlptrc5_s1", "hold10", "done")), "matrix")
+		assert s["matrix MLP hold10 s1"] == "completed" and s["matrix PID hold10 s1"] == "running", s
+
+
 def test_nothing_sealed_is_read_or_posted():
 	"""Records are opened by nobody, a stray value in the log is not posted, and the readout waits for the unseal."""
 	with tempfile.TemporaryDirectory() as t:
@@ -114,5 +133,6 @@ def test_nothing_sealed_is_read_or_posted():
 if __name__ == "__main__":
 	test_gate_cells()
 	test_steps_and_matrix_progress()
+	test_split_matrix_progress()
 	test_nothing_sealed_is_read_or_posted()
 	print("CTRL-174 Crazyflow pilot on the dashboard: OK")
