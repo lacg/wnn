@@ -23,10 +23,12 @@ import numpy as np
 from wnn.control.tracking import SINK
 from wnn.control_bench.crossflow.missing_episode_field import MissingEpisodeField
 
+KEPT = ("fail_episodes", "lit_flat")   # the record fields read after __init__
+
 
 class UnitRead:
 	def __init__(self, rec: dict, kind: str):
-		self.rec, self.kind = rec, kind
+		self.rec, self.kind = {k: rec[k] for k in KEPT if k in rec}, kind   # the rest is parsed below or never read
 		self.unit, self.controller, self.cell = int(rec["unit"]), str(rec["controller"]), str(rec["cell"])
 		self.scores = np.asarray(rec["episode_scores"], dtype=np.float64).reshape(-1, 8)
 		self.n = self.scores.shape[0]
