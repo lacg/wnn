@@ -17,8 +17,9 @@
 <header class="header">
 	<div class="container header-content">
 		<div class="header-left">
-			<a href="/flows" class="logo">WNN Dashboard</a>
+			<a href="/overview" class="logo">WNN Dashboard</a>
 			<nav class="nav">
+				<a href="/overview" class="nav-link">Overview</a>
 				<a href="/flows" class="nav-link">Flows</a>
 				<a href="/experiments" class="nav-link">History</a>
 				<a href="/checkpoints" class="nav-link">Checkpoints</a>

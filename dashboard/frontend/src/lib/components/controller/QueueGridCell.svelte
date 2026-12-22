@@ -12,8 +12,9 @@
 	const dispatch = createEventDispatcher<{ select: number }>()
 
 	$: run = attempts.length > 0 ? attempts[attempts.length - 1] : null
-	$: state = run ? runState(run.status) : { label: 'not queued', cls: 'none' }
+	$: state = run ? runState(run.status, runParams(run).kind) : { label: 'not queued', cls: 'none' }
 	$: m = run ? runMetrics(run) : {}
+	$: scored = Number.isFinite(m.stable) || Number.isFinite(m.err)
 	$: selected = run !== null && run.id === selectedId
 </script>
 
@@ -25,7 +26,7 @@
 		on:click={() => run && dispatch('select', run.id)}
 	>
 		<span class="state">{state.label}</span>
-		{#if run.status === 'completed'}
+		{#if run.status === 'completed' && scored}
 			<span class="metric">{fmtNum(m.stable, 1)} % · {fmtNum(m.err, 3)} °</span>
 		{/if}
 		{#if m.wall_min !== null && m.wall_min !== undefined}
