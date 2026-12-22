@@ -96,6 +96,13 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 22/12/2026 16:00 EST (the 15:15 and 13:10 entries below stand for the C172P add-on, except GPU WORKERS) — C167P FLYING since 15:54 EST: THE PAPER SET
+(CTRL-167, FROZEN by Luiz 22/12, docs/ctrl167_paper_set.md), 120 WNN runs (seed-major: TWTMMG bin, quad, TWTMMW2 bin, quad; s1-s30, fresh seeds 167000000 + N)
++ 101 rival trainings in the light lane (nice 19, after ps167_twtmmg_bin sN is .done). It is THE controller run line. Driver `pgrep -lf '[c]ontrol_bench.experiment.*ctrl167'`
+(pid 66798, PPID 1) from the MAIN checkout, ABI 118, log logs/controller/ctrl167/driver.out, tag C167P in ctrl48/runs.log, run .out files ctrl48/*ps167_*. ONE slot.
+QUAD s1: report its memory and wall time as soon as it ends. In-run END lines are VAL figures: a run is reported when SCORED. Reads need
+ALLIN_DATA / TRACK_DATA = logs/controller/ctrl176/{allin,track}. src/wnn/control on main is PINNED (tree 355feb44) while the set flies: commit nothing there.
+GPU WORKERS = 1 again since 15:54 (Luiz is back at the Mac). A paper-set DWC trainer also matches that limit: it waits paused behind the pilot's trainers, by design.
 AS OF 22/12/2026 15:15 EST (supersedes the 13:10 entry's TWTMMW2, "next" and GPU WORKERS number lines; everything else in it stands) — TWTMMW2 s1-s5 FLOWN AND
 SCORED 14:50 EST (readout sent to Luiz, do not repeat it): runs 5/15. The launcher now WAITS for the DWC B1 heads (no scorer alive is by design), then flies B1, then
 B2. GPU WORKERS = 2 since 13:47 (Luiz left the Mac): two DWC trainers run, the third is paused (state T, by design). CTRL-178 (per-step loop sums
