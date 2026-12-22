@@ -79,7 +79,7 @@ from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.scoring import stress_cells as C
 from wnn.control_bench.scoring.allin import floor_pct
 from wnn.control_bench.scoring.capture import SinkCall, TraceCall
-from wnn.control_bench.scoring.published import SCORER, UNITS, load_published, load_run, pool_episodes, scoring_device, unit_evaluator
+from wnn.control_bench.scoring.published import SCORER, UNITS, bench_device, load_published, load_run, pool_episodes, scoring_device, unit_evaluator
 from wnn.io import research_yaml as ry
 
 RAMP_S, LEAD_S, CRASH_M, TILT_DEG = 1.0, 0.15, 1.0, C.TILT_CLAMP_DEG
@@ -183,7 +183,7 @@ def track_ec(ec0, cell, t, laps, att="led"):
 	return dc.replace(ec, steps_per_episode=steps, track=tr, pos_max_tilt_rad=tr.max_tilt_rad()), steps
 
 
-def score_wnn(k, cell, t, laps, clamp=None, mlp=None, att=None, device="cpu", unit_seeds=None):
+def score_wnn(k, cell, t, laps, clamp=None, mlp=None, att=None, device=None, unit_seeds=None):
 	"""mlp (CTRL-108): an MlpPayload; k is then the paired WNN id whose run supplies everything, and the scored
 	controller is that head on the same spec (ev.score_mlp) — the WNN path otherwise unchanged. att (CTRL-123): the
 	G5 yardstick override (None = the run's own). device (CTRL-173): "cpu" (the published caches' scorer) | "gpu"
@@ -193,7 +193,7 @@ def score_wnn(k, cell, t, laps, clamp=None, mlp=None, att=None, device="cpu", un
 	return pc.tag, units, metrics, prov
 
 
-def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, att=None, device="cpu"):
+def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, att=None, device=None):
 	"""score_wnn's body on an already-loaded PublishedController over `unit_seeds` (the TEST units for every read;
 	a run's VAL units for the CTRL-116 #0 selection probe). tracer (CTRL-116 #0): an object with `.eps` (episodes to
 	trace, <= 32) and `.take(unit, rows, sink)`, handed each unit's trace rows right after its call (capture.TraceCall)
@@ -206,6 +206,7 @@ def score_pc(pc, cell, t, laps, unit_seeds, clamp=None, mlp=None, tracer=None, a
 		ec = with_preview_tail(ec, mlp)
 	units, metrics = [], []
 	for unit in unit_seeds:
+		device = device or bench_device()
 		name = SCORER[device]
 		call = SinkCall(name, cell, "wnn") if tracer is None else TraceCall(name, cell, "wnn", tracer.eps)
 		try:

@@ -45,7 +45,7 @@ from wnn.control_bench.scoring import stress_cells as C  # noqa: E402
 from wnn.control_bench.scoring.capture import N_MET, SENT, OneCall  # noqa: E402,F401
 from wnn.control_bench.scoring.gates import bound, die, plant_identity  # noqa: E402
 from wnn.control_bench.scoring.lit import lit_summary, lit_unit  # noqa: E402
-from wnn.control_bench.scoring.published import SCORER, UNITS, load_published, load_run, scoring_device, unit_evaluator  # noqa: E402
+from wnn.control_bench.scoring.published import SCORER, UNITS, bench_device, load_published, load_run, scoring_device, unit_evaluator  # noqa: E402
 from wnn.control_bench.scoring.rival_rows import rival_call  # noqa: E402
 from wnn.control_bench.scoring.rival_variant import RivalVariant  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
@@ -66,7 +66,7 @@ def axes_get(ax, name):
 	return float(ax[AXIS_FIELDS.index(name)])
 
 
-def score_wnn(controller, cell, seconds, mlp=None, device="cpu", units=UNITS):
+def score_wnn(controller, cell, seconds, mlp=None, device=None, units=UNITS):
 	"""mlp (CTRL-84): an MlpPayload; `controller` is then the paired WNN id whose run supplies argv / plant /
 	episodes / spec / thresholds, and the scored controller is that head (ev.score_mlp), not the winner.
 	device (CTRL-173): "cpu" (the published caches' scorer) | "gpu" (the Metal scorer, ABI >= 114)."""
@@ -76,6 +76,7 @@ def score_wnn(controller, cell, seconds, mlp=None, device="cpu", units=UNITS):
 	if mlp is not None:   # CTRL-110: a preview head's tables carry its preview tail
 		from wnn.control.mlp_payload import with_preview_tail
 		ec = with_preview_tail(ec, mlp)
+	device = device or bench_device()
 	name = SCORER[device]
 	real = getattr(A, name)
 	U = []

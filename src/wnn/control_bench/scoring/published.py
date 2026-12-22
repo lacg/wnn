@@ -69,6 +69,14 @@ SCORER = {"cpu": "score_controllers_cpu", "gpu": "score_controllers_metal"}
 EVAL_MODE = {"cpu": "0", "gpu": "1"}
 
 
+def bench_device():
+	"""The device the standard scorers (long_score / track) fly WNN and MLP rows on: WNN_BENCH_DEVICE, "cpu" unless set."""
+	device = os.environ.get("WNN_BENCH_DEVICE") or "cpu"
+	if device not in SCORER:
+		raise ValueError(f"WNN_BENCH_DEVICE must be one of {sorted(SCORER)}, got {device!r}")
+	return device
+
+
 @contextlib.contextmanager
 def scoring_device(device):
 	"""Score on `device` ("cpu" | "gpu") inside the block: yields the wnn.control._accel scorer name the evaluator
