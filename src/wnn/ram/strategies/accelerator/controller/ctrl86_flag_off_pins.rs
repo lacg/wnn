@@ -253,7 +253,7 @@ pub(crate) fn rival_kw_lag(
 		kw.model_motor_lag_s, kw.payload_step_s, kw.payload_mass_scale, range, 0.0, None, false, None, None,
 		None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
-		false, None, None, None, // CTRL-172 (ABI 110): no probe options, no flight stack
+		false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 	)
 	.map(crate::dagger_train::rival_first8)
 }

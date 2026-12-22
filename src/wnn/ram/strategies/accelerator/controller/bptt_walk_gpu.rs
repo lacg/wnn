@@ -104,6 +104,8 @@ impl BpttWalker
 			"\n",
 			include_str!("shaders/crazyflow.metal"),
 			"\n",
+			include_str!("shaders/mlp_head_ext.metal"),
+			"\n",
 			include_str!("shaders/controller_rollout.metal"),
 			"\n",
 			include_str!("shaders/controller_bptt.metal"),

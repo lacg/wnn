@@ -273,6 +273,8 @@ mod att_estimator; // ABI 32: the WNN's Mahony attitude estimate (obs_att_estima
 mod mahony_f32; // ABI 61: the WNN's Mahony filter + heading in f32, bit-identical to the Metal kernel
 mod att_err_ref; // CTRL-17 G5 (ABI 32): attitude error vs the position loop tilt reference
 mod plant_opts; // ABI 32: specific-force IMU + rotor drag as ONE value every sim host applies
+mod mlp_dense; // CTRL-175: one dense layer's CPU forward, SIMD across neurons, bit-identical to the scalar chain
+mod mlp_gpu_spec; // CTRL-175: the CTRL-110 heads' description for the Metal kernel (mlp_head_ext.metal)
 mod mlp_head; // CTRL-84 (ABI 71): the MLP baseline head (dense net in place of the output-layer lookup)
 mod dwc_head; // CTRL-168 (ABI 108): the DWC rival's deployed circuit (thermometer, LUT layers, popcount table) in the MLP head slot
 mod dwc_pyapi; // CTRL-168 (ABI 108): the DWC head's Python wire tuple (set_dwc_head / dwc_head_export / the DAgger fit callback)
@@ -333,7 +335,11 @@ mod xp_merge; // CTRL-175: many TEST units as one dispatch
 mod xp_gpu; // CTRL-175: the Metal path
 mod cross_flight; // CTRL-175: the Python entry
 #[cfg(test)]
-mod ctrl175_twin_tests; // CTRL-175: CPU twin == Metal bit for bit; home plant == the CTRL-172 stack; merged == solo
+mod ctrl175_twin_tests;
+#[cfg(test)]
+mod ctrl175_head_tests;
+#[cfg(test)]
+mod ctrl175_trace_tests; // CTRL-175: CPU twin == Metal bit for bit; home plant == the CTRL-172 stack; merged == solo
 mod residual_baseline; // CTRL-173 (ABI 115): the residual baselines (alloc / E5 PID / E5 firmware) for the CPU scorer
 mod allin_sinks; // CTRL-173 (ABI 114): the per-step trajectory trace of both scorers (CPU/GPU bit-identity parity)
 #[cfg(test)]

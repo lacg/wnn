@@ -41,7 +41,7 @@
 //!   * up to MLP_MAX_HIDDEN_LAYERS_CPU hidden layers (SimpleFlight: three).
 //!   * an observation spec (mlp_obs.rs): what the input vector is (the WNN features, or the
 //!     SimpleFlight blocks). The input standardisation applies to it unchanged.
-//! The Metal kernel implements none of these: `gpu_fits` REFUSES such a head (score it with
+//! CTRL-175 (ABI 116): the Metal twin of all of these is shaders/mlp_head_ext.metal. (Until ABI 115: refused, score with
 //! WNN_CONTROLLER_GPU_EVAL=0, the CTRL-108 campaign's CPU scorer). The GPU twin is raised as an
 //! open item on CTRL-110 (Rule 6b), not silently approximated.
 
@@ -80,7 +80,7 @@ impl MlpAct
 		}
 	}
 
-	/// The kernel's `P.mlp_act` code (ReLU only reaches the kernel: gpu_fits refuses ELU).
+	/// The kernel's activation code (P.mlp_act; ELU flies through mlp_head_ext.metal).
 	pub(crate) fn code(self) -> u32
 	{
 		match self
@@ -236,6 +236,8 @@ pub(crate) struct MlpHead
 	shift: Vec<f32>,
 	scale: Vec<f32>,
 	params: Vec<f32>,
+	/// CTRL-175: each dense layer's weights in the CPU forward's block layout (mlp_dense.rs), layer order.
+	dense: Vec<crate::mlp_dense::DenseBlocks>,
 	/// CTRL-168 (ABI 108): Some = the head's network is a Differentiable Weightless Controller
 	/// (dwc_head.rs) instead of the dense net; the dense fields are then empty (hidden [], params
 	/// []). None for every MLP head = the pre-ABI-108 struct, forward and checks unchanged.
@@ -337,7 +339,14 @@ impl MlpHead
 		{
 			return Err("mlp head: non-finite shift/scale/params".into());
 		}
-		Ok(Self { in_dim, hidden, out_dim, act, ln, obs, shift, scale, params, dwc: None })
+		let mut base = 0usize;
+		let mut dense = Vec::new();
+		for (l, (n_in, n_out)) in layer_dims(in_dim, &hidden, out_dim).into_iter().enumerate()
+		{
+			dense.push(crate::mlp_dense::DenseBlocks::new(&params[base..base + n_in * n_out + n_out], n_in, n_out));
+			base += n_in * n_out + n_out + if ln && l < hidden.len() { 2 * n_out } else { 0 };
+		}
+		Ok(Self { in_dim, hidden, out_dim, act, ln, obs, shift, scale, params, dense, dwc: None })
 	}
 
 	/// CTRL-168 (ABI 108): a head whose network is the DWC `net` (dwc_head.rs), reading observation
@@ -354,6 +363,7 @@ impl MlpHead
 			shift: Vec::new(),
 			scale: Vec::new(),
 			params: Vec::new(),
+			dense: Vec::new(),
 			dwc: Some(net),
 		}
 	}
@@ -422,18 +432,12 @@ impl MlpHead
 		let mut base = 0usize;
 		for (l, &(n_in, n_out)) in dims.iter().enumerate()
 		{
-			let w = &self.params[base..base + n_in * n_out];
-			let b = &self.params[base + n_in * n_out..base + n_in * n_out + n_out];
+			// Each neuron's own fma chain (module doc), 32 neurons side by side (mlp_dense.rs).
 			let mut next = vec![0.0f32; n_out];
-			for (o, slot) in next.iter_mut().enumerate()
+			self.dense[l].forward(&cur, &mut next);
+			for slot in next.iter_mut()
 			{
-				let row = &w[o * n_in..(o + 1) * n_in];
-				let mut acc = b[o];
-				for i in 0..n_in
-				{
-					acc = row[i].mul_add(cur[i], acc);
-				}
-				*slot = if l == last { acc.clamp(0.0, 1.0) } else { self.act.apply(acc) };
+				*slot = if l == last { slot.clamp(0.0, 1.0) } else { self.act.apply(*slot) };
 			}
 			base += n_in * n_out + n_out;
 			// CTRL-110: the hidden layer's LayerNorm (γ, β stored right after its biases).
@@ -448,17 +452,26 @@ impl MlpHead
 		out[..self.out_dim].copy_from_slice(&cur);
 	}
 
-	/// The kernel blob: `[shift | scale | params]` (CTRL-168: a DWC head's is DwcHead::gpu_blob).
+	/// The kernel blob: `[shift | scale | per layer: DenseBlocks, (LayerNorm: γ, β)]` (CTRL-168: a DWC head's is DwcHead::gpu_blob).
 	pub(crate) fn gpu_blob(&self) -> Vec<f32>
 	{
 		if let Some(d) = self.dwc.as_ref()
 		{
 			return d.gpu_blob();
 		}
-		let mut v = Vec::with_capacity(2 * self.in_dim + self.params.len());
-		v.extend_from_slice(&self.shift);
+		let mut v = self.shift.clone();
 		v.extend_from_slice(&self.scale);
-		v.extend_from_slice(&self.params);
+		let mut base = 0usize;
+		for (l, (n_in, n_out)) in layer_dims(self.in_dim, &self.hidden, self.out_dim).into_iter().enumerate()
+		{
+			v.extend_from_slice(self.dense[l].blocks());
+			base += n_in * n_out + n_out;
+			if self.ln && l < self.hidden.len()
+			{
+				v.extend_from_slice(&self.params[base..base + 2 * n_out]);
+				base += 2 * n_out;
+			}
+		}
 		v
 	}
 
@@ -467,22 +480,19 @@ impl MlpHead
 	/// dispatch, so a head wider than the kernel fails loudly instead of overrunning `bufa`.
 	pub(crate) fn gpu_fits(&self) -> Result<(), String>
 	{
-		// CTRL-110: the kernel implements the ABI-83 head only (ReLU, <= 2 hidden layers, no
-		// LayerNorm, the feature vector as input). Refused, never approximated — the CPU scorer
-		// flies every other head (WNN_CONTROLLER_GPU_EVAL=0).
+		// CTRL-175 (ABI 116): the CTRL-110 heads (ELU, LayerNorm, up to 4 hidden layers, any observation spec) fly in
+		// the kernel too (mlp_head_ext.metal), so only a buffer width can refuse one.
 		if let Some(d) = self.dwc.as_ref()
 		{
 			return self.dwc_gpu_fits(d);
 		}
-		if self.act != MlpAct::Relu || self.ln || self.hidden.len() > MLP_MAX_HIDDEN_LAYERS || !self.obs.is_features_only()
+		if !self.obs.is_features_only() && self.in_dim > crate::mlp_gpu_spec::MAX_OBS_IN
 		{
 			return Err(format!(
-				"mlp head: kind {} / {} hidden layers / obs {:?} has no Metal twin (CTRL-110: ELU, LayerNorm, \
-				 > {MLP_MAX_HIDDEN_LAYERS} hidden layers and non-feature observations are CPU only); \
-				 score this head on the CPU (WNN_CONTROLLER_GPU_EVAL=0)",
-				self.kind(),
-				self.hidden.len(),
-				self.obs.spelling()
+				"mlp head: observation {:?} is {} floats > the Metal kernel's {} (mlp_head_ext.metal MLPX_MAX_IN); score this head on the CPU (WNN_CONTROLLER_GPU_EVAL=0)",
+				self.obs.spelling(),
+				self.in_dim,
+				crate::mlp_gpu_spec::MAX_OBS_IN
 			));
 		}
 		let widest = self.hidden.iter().copied().chain(std::iter::once(self.in_dim)).max().unwrap_or(0);
@@ -494,6 +504,18 @@ impl MlpHead
 			));
 		}
 		Ok(())
+	}
+
+	/// The head the kernel's mlp_forward flies (ReLU, <= 2 hidden layers, no LayerNorm, the feature vector), or a DWC;
+	/// any other goes through mlp_head_ext.metal.
+	pub(crate) fn is_abi83(&self) -> bool
+	{
+		self.dwc.is_some() || (self.act == MlpAct::Relu && !self.ln && self.hidden.len() <= MLP_MAX_HIDDEN_LAYERS && self.obs.is_features_only())
+	}
+
+	pub(crate) fn ln(&self) -> bool
+	{
+		self.ln
 	}
 
 	/// CTRL-168 (ABI 109): the DWC twin (controller_rollout.metal dwc_forward) reads the feature vector.
@@ -734,7 +756,7 @@ mod tests
 	/// CTRL-110: the kinds parse / print; the GPU refuses every CPU-only head; the ABI-83
 	/// constructor keeps its 2-layer bound.
 	#[test]
-	fn ctrl110_kinds_and_gpu_refusals()
+	fn ctrl110_kinds_and_gpu_fit()
 	{
 		assert_eq!(parse_kind("elu+ln").unwrap(), (MlpAct::Elu, true));
 		assert_eq!(parse_kind("relu").unwrap(), (MlpAct::Relu, false));
@@ -746,11 +768,11 @@ mod tests
 			MlpHead::new_full(5, hidden, 4, act, ln, obs, vec![0.0; 5], vec![1.0; 5], vec![0.0; n]).unwrap()
 		};
 		assert!(mk(MlpAct::Relu, false, vec![8, 8], obs.clone()).gpu_fits().is_ok(), "the ABI-83 head still fits");
-		assert!(mk(MlpAct::Elu, false, vec![8], obs.clone()).gpu_fits().is_err());
-		assert!(mk(MlpAct::Relu, true, vec![8], obs.clone()).gpu_fits().is_err());
-		assert!(mk(MlpAct::Relu, false, vec![8, 8, 8], obs.clone()).gpu_fits().is_err());
+		assert!(mk(MlpAct::Elu, false, vec![8], obs.clone()).gpu_fits().is_ok());
+		assert!(mk(MlpAct::Relu, true, vec![8], obs.clone()).gpu_fits().is_ok());
+		assert!(mk(MlpAct::Relu, false, vec![8, 8, 8], obs.clone()).gpu_fits().is_ok());
 		let sf = crate::mlp_obs::MlpObsSpec::parse("vel,rot").unwrap();
-		assert!(mk(MlpAct::Relu, false, vec![8], sf.clone()).gpu_fits().is_err());
+		assert!(mk(MlpAct::Relu, false, vec![8], sf.clone()).gpu_fits().is_ok());
 		assert!(!mk(MlpAct::Relu, false, vec![8], sf).same_shape(&mk(MlpAct::Relu, false, vec![8], obs.clone())));
 		assert!(MlpHead::new(5, vec![8, 8, 8], 4, MlpAct::Relu, vec![0.0; 5], vec![1.0; 5], vec![0.0; param_count(5, &[8, 8, 8], 4)]).is_err());
 		let n5 = param_count_ln(5, &[2; 5], 4, false);

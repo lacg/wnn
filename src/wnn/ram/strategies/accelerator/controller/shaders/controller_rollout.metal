@@ -214,7 +214,8 @@ constant bool WOB = is_function_constant_defined(FC_TILT_WOBBLE) ? FC_TILT_WOBBL
 // Undefined ⇒ false ⇒ every TRJ expression folds away. MEASUREMENT ONLY.
 constant bool FC_TRAJ [[function_constant(18)]];
 constant bool TRJ = is_function_constant_defined(FC_TRAJ) ? FC_TRAJ : false;
-constant uint TRAJ_FLOATS = 20u;
+constant uint TRAJ_NAMED = 27u;
+constant uint TRAJ_FLOATS = 75u;
 // CTRL-173 (ABI 114): the ALL-IN measurement sinks — axis_out / fail_out / lit_out (axis_split.rs,
 // track_fail.rs). Per (genome, episode) the kernel writes AIN_FLOATS (23) floats into a region of
 // out_effort AFTER every other region: the axis sums [|v| x3, |v|, signed x3, |fed yaw|] over the
@@ -679,6 +680,8 @@ struct Params
 	// CTRL-175 (ABI 116), appended in lockstep with RolloutParams, read only under FC_XPLANT(20): the float
 	// offset of [CfNominal | per-episode records] in buffer 30.
 	uint xp_off;
+	// CTRL-175 (ABI 116), read only under FC_MLPX(21): the CTRL-110 head's description (mlp_gpu_spec.rs words).
+	uint mlpx[16];
 };
 
 // CTRL-84: the MLP head's forward — the bit-for-bit twin of mlp_head.rs MlpHead::forward
@@ -704,19 +707,14 @@ inline void mlp_forward(thread const float *x, device const float *blob, uint n_
 	{
 		uint ni = widths[l], no = widths[l + 1u];
 		bool last = (l + 1u == n_layers);
-		device const float *bias = w + ni * no;
+		w += mlp_dense(w, cur, ni, no, nxt); // CTRL-175: mlp_head_ext.metal, the CPU's block layout
 		for (uint o = 0u; o < no; o++)
 		{
-			device const float *row = w + o * ni;
-			float acc = bias[o];
-			for (uint i = 0u; i < ni; i++)
-				acc = fma(row[i], cur[i], acc);
 			if (last)
-				out[o] = clamp(acc, 0.0f, 1.0f);
+				out[o] = clamp(nxt[o], 0.0f, 1.0f);
 			else
-				nxt[o] = max(acc, 0.0f); // act 0 = relu (mlp_head.rs refuses any other)
+				nxt[o] = max(nxt[o], 0.0f); // act 0 = relu
 		}
-		w = bias + no;
 		thread float *t = cur;
 		cur = nxt;
 		nxt = t;
@@ -2375,7 +2373,10 @@ kernel void controller_rollout(
 	float integ[MAX_INTEGRALS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 	// Yaw-anchored ⇒ seed heading to the episode's true initial yaw from q0 (in-shader,
 	// GPU-derived, mirrors controller.rs yaw_from_quat). Else legacy 0.0 (dead-reckon).
-	float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u) ? yaw_from_quat(q) : 0.0f;
+	// CTRL-175: from the VERBATIM q0, as the CPU hosts seed WnnController::reset(yaw(init_q)) (the renormalised q until
+	// ABI 115, an ulp off on some episodes).
+	float4 q_raw = float4(q0[e * 4 + 0], q0[e * 4 + 1], q0[e * 4 + 2], q0[e * 4 + 3]);
+	float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u) ? yaw_from_quat(q_raw) : 0.0f;
 
 	// L1 d̂ observer — per-episode state, zeroed exactly like integ[] (controller.rs reset()).
 	float dhat[3] = {0.0f, 0.0f, 0.0f};
@@ -2504,7 +2505,9 @@ kernel void controller_rollout(
 	float3 sf_body = float3(0.0f, 0.0f, P.gravity);
 	// ABI 32: the WNN's Mahony attitude estimator, warm-started from the
 	// episode's initial attitude (the rivals' converged-filter assumption).
-	float4 mq = q;
+	// VERBATIM q0, as MahonyF32::reset takes it (CTRL-175: this read the plant's RENORMALISED q until ABI 115, an ulp
+	// off on some episodes; a thermometer hides that, an MLP head flies it).
+	float4 mq = q_raw;
 	float mint[3] = {0.0f, 0.0f, 0.0f};
 	// Per-episode PLANT draw (never a feature) and commanded collective.
 	float ep_mass_kg = (P.translation_on != 0u) ? ep_vert[ep_v + 2u] : P.mass;
@@ -2603,6 +2606,7 @@ kernel void controller_rollout(
 		for (uint m = 0u; m < 4u; m++)
 			cf_s.r[m] = 0.0f;
 		cf_s.seeded = false;
+		zpos = cf_s.p[2] - xp_n[CFN_Z_OFF]; // CfPlant::truth: step 0 reads the lifted z back too
 	}
 	// CTRL-100: this episode's position sensor, keyed on the same per-episode seed the CPU
 	// scorers and the rivals arm it with (disturbance_episode_seed(dist_seed, e)).
@@ -2720,7 +2724,7 @@ kernel void controller_rollout(
 	bool ain_lost = false;
 	float ain_tilt_s = 0.0f, ain_pos_s = 0.0f;
 	uint ain_tilt_n = 0u, ain_pos_n = 0u;
-	float trj_gyro[3] = {0.0f, 0.0f, 0.0f};
+	float trj_gyro[3] = {0.0f, 0.0f, 0.0f}, trj_acc[3] = {0.0f, 0.0f, 0.0f};
 	float trj_cmd[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	float sf_ret = 0.0f;
 	uint sf_paid = 0u;
@@ -2892,7 +2896,12 @@ kernel void controller_rollout(
 
 		if (TRJ)
 			for (uint a3 = 0u; a3 < 3u; a3++)
+			{
 				trj_gyro[a3] = sensors[a3];
+				trj_acc[a3] = sensors[3u + a3];
+			}
+		// CTRL-175: what a CTRL-110 head's observation reads of the measured state (zeros off translation).
+		float mlpx_m[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 		// SCOPE C STAGE 1: refresh the vertical observation for THIS step, twin of
 		// the host calling set_vertical_obs() before step(). Read from the state
 		// as it stands at step start — the same snapshot the sensors come from.
@@ -2910,6 +2919,9 @@ kernel void controller_rollout(
 			float ps_io[6] = {xpos, ypos, zpos, vxh, vyh, vz};
 			if (PSENS)
 				ps_step(P, ps_s, ps_ring, t, ps_io);
+			if (MLPX)
+				for (uint i = 0u; i < 6u; i++)
+					mlpx_m[i] = ps_io[i];
 			F.vert_collective_cmd = coll_anchor;
 			F.vert_alt_err = P.target_altitude - ps_io[2];
 			// L3 of block 10: the student reads the altitude law's INPUT — the error
@@ -3045,6 +3057,24 @@ kernel void controller_rollout(
 			// CTRL-168 (ABI 109): under FC_DWC the head in the slot is a DWC circuit (same blob placement).
 			if (MLP && DWC)
 				dwc_forward(sensors, thresholds + P.mlp_off + g * P.mlp_stride, P.mlp_in, P.mlp_out, mlp_o);
+			else if (MLP && MLPX)
+			{
+				// CTRL-175: the CTRL-110 heads (controller.rs mlp_obs_step, then MlpHead::forward).
+				MlpxObs ob;
+				for (uint i = 0u; i < 6u; i++)
+					ob.m[i] = mlpx_m[i];
+				ob.z_ref = P.target_altitude;
+				ob.q = mq;
+				for (uint m = 0u; m < 4u; m++)
+					ob.uprev[m] = pwm_acc[m] - ((P.ctbr_on != 0u || (P.decouple_outputs != 0u && m >= 1u)) ? 0.0f : coll_anchor);
+				ob.anchor = F.vert_collective_cmd;
+				ob.row = t;
+				ob.base = TRK ? trk_base : 0u;
+				ob.rows = TRK ? P.trk_rows : 0u;
+				float mlpx_x[MLPX_MAX_IN];
+				mlpx_input(P.mlpx, ob, sensors, P.num_features, P.num_motors, ep_vert, mlpx_x);
+				mlpx_forward(mlpx_x, thresholds + P.mlp_off + g * P.mlp_stride, P.mlp_in, P.mlp_out, P.mlpx, mlp_o);
+			}
 			else if (MLP)
 				mlp_forward(sensors, thresholds + P.mlp_off + g * P.mlp_stride, P.mlp_in, P.mlp_h0, P.mlp_h1,
 				            P.mlp_out, P.mlp_act, mlp_o);
@@ -3681,10 +3711,14 @@ kernel void controller_rollout(
 		if (TRJ)
 		{
 			uint tb = trj_base + t * TRAJ_FLOATS;
-			float trj_v[TRAJ_FLOATS] = {q.x, q.y, q.z, q.w, omega.x, omega.y, omega.z, xpos, ypos, zpos, vxh, vyh, vz,
-			                            trj_gyro[0], trj_gyro[1], trj_gyro[2], trj_cmd[0], trj_cmd[1], trj_cmd[2], trj_cmd[3]};
-			for (uint j = 0u; j < TRAJ_FLOATS; j++)
+			float4 trj_e = (P.att_est_on != 0u) ? mq : float4(0.0f);
+			float trj_v[TRAJ_NAMED] = {q.x, q.y, q.z, q.w, omega.x, omega.y, omega.z, xpos, ypos, zpos, vxh, vyh, vz,
+			                            trj_gyro[0], trj_gyro[1], trj_gyro[2], trj_cmd[0], trj_cmd[1], trj_cmd[2], trj_cmd[3], trj_acc[0], trj_acc[1], trj_acc[2],
+			                            trj_e.x, trj_e.y, trj_e.z, trj_e.w};
+			for (uint j = 0u; j < TRAJ_NAMED; j++)
 				out_effort[tb + j] = trj_v[j];
+			for (uint j = 0u; j < TRAJ_FLOATS - TRAJ_NAMED; j++)
+				out_effort[tb + TRAJ_NAMED + j] = (j < P.num_features) ? sensors[j] : 0.0f;
 		}
 		// attitude_error (post-step) + reward (lambdas 0 in the eval path).
 		// G5 (ABI 32): vs the position loop's tilt reference at the post-step
@@ -4256,7 +4290,7 @@ kernel void controller_train(
 		// Yaw-anchored ⇒ seed heading to this episode's true initial yaw from init_q
 		// (train/record have no live q0; they replay traces). Same yaw_from_quat as score.
 		float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u)
-														? yaw_from_quat(q_norm(float4(init_q[ep * 4 + 0], init_q[ep * 4 + 1], init_q[ep * 4 + 2], init_q[ep * 4 + 3])))
+														? yaw_from_quat(float4(init_q[ep * 4 + 0], init_q[ep * 4 + 1], init_q[ep * 4 + 2], init_q[ep * 4 + 3]))
 														: 0.0f;
 
 		// L1 d̂ observer — per-episode state, zeroed exactly like integ[] (controller.rs reset()).
@@ -4517,9 +4551,10 @@ kernel void controller_record(
 	uint pushes = 0u; // frame-stride tick source (twin of controller.rs frame_pushes)
 	for (uint k = 0u; k < MAX_INTEGRALS; k++)
 		integ[k] = 0.0f;
-	// Yaw-anchored ⇒ seed heading to this episode's true initial yaw from init_q.
+	// Yaw-anchored ⇒ seed heading to this episode's true initial yaw from init_q (VERBATIM, as the CPU
+	// replay's reset takes it; CTRL-175).
 	float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u)
-													? yaw_from_quat(q_norm(float4(init_q[ep * 4 + 0], init_q[ep * 4 + 1], init_q[ep * 4 + 2], init_q[ep * 4 + 3])))
+													? yaw_from_quat(float4(init_q[ep * 4 + 0], init_q[ep * 4 + 1], init_q[ep * 4 + 2], init_q[ep * 4 + 3]))
 													: 0.0f;
 
 	// L1 d̂ observer — per-episode state, zeroed exactly like integ[] (controller.rs reset()).

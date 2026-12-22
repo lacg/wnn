@@ -496,6 +496,8 @@ struct RolloutParams
 	// + 1 (CTRL-175, ABI 116), appended in lockstep with the shader twin, FC_XPLANT only: the float offset of
 	// [CfNominal | per-episode records] in buffer 30 (xp_batch.rs).
 	xp_off: u32,
+	/// CTRL-175: the CTRL-110 head's description (mlp_gpu_spec.rs), zeros without one.
+	mlpx: [u32; crate::mlp_gpu_spec::WORDS],
 }
 
 /// CTRL-38: the cascade feature blocks as the score kernel needs them, read off the
@@ -715,7 +717,7 @@ pub struct ControllerRolloutEvaluator
 	// ABI 91: keyed (.., sf) — FC_SF_REWARD(15) composes (CTRL-147, the SimpleFlight return).
 	// ABI 98: keyed (.., wob) — FC_TILT_WOBBLE(16) composes (CTRL-151, the hold tilt wobble trace).
 	// ABI 114: keyed (.., trj) — FC_TRAJ(18) composes (CTRL-173, the test-only trajectory trace).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<([bool; 18], u32), ComputePipelineState>>,
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<([bool; 19], u32), ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -739,12 +741,14 @@ pub(crate) struct MlpPopulation
 	/// [in, h0, h1 (0 = one hidden layer), out]
 	pub(crate) dims: [u32; 4],
 	pub(crate) act: u32,
-	/// floats per genome blob ([shift | scale | params])
+	/// floats per genome blob (MlpHead::gpu_blob)
 	pub(crate) stride: u32,
 	/// every genome's blob, genome-major
 	pub(crate) blobs: Vec<f32>,
 	/// CTRL-168 (ABI 109): the heads are DWCs (FC_DWC(17); the blob is DwcHead::gpu_blob).
 	pub(crate) dwc: bool,
+	/// CTRL-175 (ABI 116): the CTRL-110 head's description (FC_MLPX(21)); None = the ABI-83 head's own pipeline.
+	pub(crate) ext: Option<[u32; crate::mlp_gpu_spec::WORDS]>,
 }
 
 /// None when no controller carries a head; refuses a population that mixes heads and WNNs or
@@ -772,7 +776,8 @@ pub(crate) fn mlp_population(controllers: &[&WnnController]) -> Result<Option<Ml
 		}
 	}
 	let stride = (blobs.len() / controllers.len()) as u32;
-	Ok(Some(MlpPopulation { dims: mlp_dims(h0), act: h0.act().code(), stride, blobs, dwc }))
+	let ext = if h0.is_abi83() { None } else { Some(crate::mlp_gpu_spec::words(h0, controllers[0].physical_dt())?) };
+	Ok(Some(MlpPopulation { dims: mlp_dims(h0), act: h0.act().code(), stride, blobs, dwc, ext }))
 }
 
 /// [in, h0, h1 (0 = one hidden layer), out]; a DWC head (CTRL-168) has no dense hidden layers.
@@ -793,6 +798,15 @@ impl ControllerRolloutEvaluator
 		let d = mlp_dims(h);
 		let dims: [u32; 6] = [n as u32, d[0], d[1], d[2], d[3], h.act().code()];
 		self.head_kernel_gpu("controller_mlp_forward", &h.gpu_blob(), feats, n * h.out_dim(), &dims)
+	}
+
+	/// CTRL-175 test hook: run `controller_mlpx_forward` on `n` inputs -> per input the outputs, then expm1(-|x0|).
+	#[cfg(test)]
+	pub(crate) fn mlpx_forward_gpu(&self, h: &crate::mlp_head::MlpHead, feats: &[f32], n: usize) -> Result<Vec<f32>, String>
+	{
+		let mut dims = vec![n as u32, h.in_dim() as u32, h.out_dim() as u32];
+		dims.extend(crate::mlp_gpu_spec::words(h, 0.001)?);
+		self.head_kernel_gpu("controller_mlpx_forward", &h.gpu_blob(), feats, n * (h.out_dim() + 1), &dims)
 	}
 
 	/// CTRL-168 test hook: run `controller_dwc_forward` (the kernel's dwc_forward) on `n` inputs.
@@ -838,6 +852,8 @@ impl ControllerRolloutEvaluator
 		include_str!("../core/shaders/marker_slots.metal"),
 		"\n", // GPU cell-write primitives (controller_train)
 		include_str!("shaders/crazyflow.metal"),
+		"\n",
+		include_str!("shaders/mlp_head_ext.metal"),
 		"\n", // CTRL-175: the foreign plant (FC_XPLANT)
 		include_str!("shaders/controller_rollout.metal"),
 	);
@@ -950,10 +966,11 @@ impl ControllerRolloutEvaluator
 		dwc: bool,
 		trj: bool,
 		ain: bool,
+		mlpx: bool,
 		xp: u32,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = ([cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc, trj, ain], xp);
+		let key = ([cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc, trj, ain, mlpx], xp);
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -1047,6 +1064,11 @@ impl ControllerRolloutEvaluator
 		if ain
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 19);
+		}
+		// CTRL-175 (ABI 116): the CTRL-110 MLP heads (set ONLY when on, so a ReLU head's key is the ABI-115 pipeline).
+		if mlpx
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 21);
 		}
 		// CTRL-175 (ABI 116): the cross-simulator plant (set ONLY when on).
 		if xp != 0
@@ -1693,6 +1715,7 @@ impl ControllerRolloutEvaluator
 					mlp.as_ref().is_some_and(|m| m.dwc),
 					trj_on,
 					ain_on,
+					mlp.as_ref().is_some_and(|m| m.ext.is_some()),
 					xp_kind,
 				)?)
 			}
@@ -2007,6 +2030,7 @@ impl ControllerRolloutEvaluator
 				ain_fail_m: ain.as_deref().map_or(crate::track_fail::TRACK_FAIL_M as f32, |a| a.fail_m_f32()), // ABI 113
 				pidfw_dt: fw.map_or(0.0, |c| c.dt), // ABI 115
 				xp_off,																// ABI 116
+				mlpx: mlp.as_ref().and_then(|m| m.ext).unwrap_or_default(),
 			};
 
 			let b_q0 = self.buf(q0_chunk);
@@ -3543,6 +3567,8 @@ impl ControllerTrainer
 			include_str!("../core/shaders/marker_slots.metal"),
 			"\n",
 			include_str!("shaders/crazyflow.metal"),
+		"\n",
+		include_str!("shaders/mlp_head_ext.metal"),
 			"\n",
 			include_str!("shaders/controller_rollout.metal"),
 		);
@@ -9646,7 +9672,7 @@ mod tests
 		// + 1 (ABI 101, CTRL-155 A1): ctbr_abs_mask = 260.
 		// + 1 (ABI 101, CTRL-155 A2): cas_sp_prev = 261.
 		// + 1 (ABI 114, CTRL-173): ain_fail_m = 262. + 1 (ABI 115, CTRL-173): pidfw_dt = 263.
-		assert_eq!(mem::size_of::<RolloutParams>(), 264 * 4); // 263 + 1 (ABI 116, CTRL-175): xp_off // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
+		assert_eq!(mem::size_of::<RolloutParams>(), 280 * 4); // 263 + 17 (ABI 116, CTRL-175): xp_off, mlpx // +1 frame_stride (15/08/2026)  // +1 out_full_window (14/08/2026 arm D)
 	}
 
 	// ===== Overactuated Phase 1 (step 2): geometry rollout parity ============

@@ -18,11 +18,11 @@ use crate::controller::{Disturbance, WnnController};
 use crate::ctrl86_flag_off_pins::{l2b_cfg, real_life_plant, stage2_with, trained_on, Spelling, LAG};
 use crate::metal_controller::ControllerRolloutEvaluator;
 use crate::stage1::Stage1Cfg;
-use crate::traj_trace::{TrajTrace, TRAJ_FLOATS};
+use crate::traj_trace::{TrajTrace, TRAJ_FLOATS, TRAJ_NAMED};
 
 const STEPS: usize = 2000;
-const FIELDS: [&str; TRAJ_FLOATS] =
-	["qw", "qx", "qy", "qz", "wx", "wy", "wz", "x", "y", "z", "vx", "vy", "vz", "gyro_x", "gyro_y", "gyro_z", "cmd0", "cmd1", "cmd2", "cmd3"];
+const FIELDS: [&str; TRAJ_NAMED] =
+	["qw", "qx", "qy", "qz", "wx", "wy", "wz", "x", "y", "z", "vx", "vy", "vz", "gyro_x", "gyro_y", "gyro_z", "cmd0", "cmd1", "cmd2", "cmd3", "acc_x", "acc_y", "acc_z", "est_w", "est_x", "est_y", "est_z"];
 
 /// Every weather channel the scorers carry, on at once.
 pub(crate) fn all_weather(seed: u64) -> Disturbance
@@ -146,7 +146,7 @@ pub(crate) fn report(name: &str, cpu: &[Vec<f32>], gpu: &[Vec<f32>]) -> usize
 			let fields: Vec<String> = (0..TRAJ_FLOATS)
 				.filter_map(|f| {
 					let (cv, gv) = (c.get(t * TRAJ_FLOATS + f)?, g.get(t * TRAJ_FLOATS + f)?);
-					(cv.to_bits() != gv.to_bits()).then(|| format!("{} cpu {cv:e} gpu {gv:e}", FIELDS[f]))
+					(cv.to_bits() != gv.to_bits()).then(|| format!("{} cpu {cv:e} gpu {gv:e}", FIELDS.get(f).map_or_else(|| format!("feature {}", f - TRAJ_NAMED), |s| s.to_string())))
 				})
 				.collect();
 			eprintln!("[ctrl173] {name} ep {e}: first diff step {t} (steps cpu {nc} gpu {ng}): {}", fields.join("; "));
@@ -161,7 +161,7 @@ fn trained_l2b() -> WnnController
 	trained_on(&l2b_cfg(4, Spelling::Legacy)).0
 }
 
-fn assert_identical(name: &str, c: &WnnController, f: &Fixture)
+pub(crate) fn assert_identical(name: &str, c: &WnnController, f: &Fixture)
 {
 	let (cpu, cpu_row) = cpu_traces(c, f);
 	let Some((gpu, gpu_row)) = gpu_traces(c, f)

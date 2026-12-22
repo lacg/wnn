@@ -510,6 +510,10 @@ pub(crate) fn rollout_one_sf(
 		{
 			break;
 		}
+		if track_trace.as_ref().is_some_and(|tr| tr.skips(ep))
+		{
+			continue;
+		}
 		// CTRL-172: the episode start — the controller (wnn_pilot) and the plant (episode_arm),
 		// one code path with the flight stack (FlightStackBatch).
 		let (q, om) = crate::episode_arm::episode_ic(q0, omega0, ep);
@@ -589,8 +593,8 @@ pub(crate) fn rollout_one_sf(
 			// MEASURED vertical / horizontal observations (L3: alt_err integrator-shaped when on;
 			// CTRL-101: the armed reference's row), then the controller step.
 			// The step's observed gyro (read_imu is a pure read of the delayed IMU): the allocator baseline's
-			// input and the CTRL-173 trajectory trace's gyro column.
-			let gyro = if alloc.is_some() || traj.is_some() { sim.read_imu().0 } else { [0.0; 3] };
+			// input and the CTRL-173 trajectory trace's IMU columns.
+			let (gyro, accel) = if alloc.is_some() || traj.is_some() { sim.read_imu() } else { ([0.0; 3], [0.0; 3]) };
 			let (mut pwm, pre) = crate::wnn_pilot::wnn_decide(c, &sim, stage1, ep, &mut alt_int, target, anchor);
 			if trace_ep
 			{
@@ -728,7 +732,7 @@ pub(crate) fn rollout_one_sf(
 			}
 			if let Some(tr) = traj.as_deref_mut()
 			{
-				tr.push(&sim, gyro, &pwm);
+				tr.push(&sim, [gyro, accel], &pwm, c.att_est_quat(), c.last_feature_vector_ref());
 			}
 			let err = att_ref.error(&sim);
 			// CTRL-151: the hold tilt wobble's window sample (TRUE minus reference roll/pitch). Measurement only.
@@ -1009,6 +1013,9 @@ pub(crate) fn rollout_one_sf(
 	// the episode's not-stable verdict (track_trace.rs). ABI 82: col 36 = the not-stable verdict
 	// on BOTH tasks. Both None ⇒ nothing built.
 	track_trace_out = None, track_trace_eps = None,
+	// CTRL-175 (ABI 116): fly ONLY the traced episodes, in parallel, and return no rows: the same trace bytes at a
+	// fraction of the cost (a plain traced call flies every episode of the call, one thread per controller).
+	track_trace_only = false,
 	// CTRL-110 (ABI 84), OPT-IN: a Python list => per controller, [lost, episodes] appended in
 	// controller order — lost = sim diverged, or the TRUE 3-D distance from the reference (the
 	// track row, or the hold setpoint) non-finite or > fail_m at any step (track_fail.rs; = the D7
@@ -1119,6 +1126,7 @@ pub fn score_controllers_cpu(
 	track_att_ref: &str,
 	track_trace_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_trace_eps: Option<Vec<usize>>,
+	track_trace_only: bool,
 	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	fail_m: f64,
 	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
@@ -1406,6 +1414,33 @@ pub fn score_controllers_cpu(
 	if let Some(eps) = track_trace_eps.as_deref()
 	{
 		crate::track_trace::TrackTrace::validate_eps(eps, num_episodes, "score_controllers_cpu").map_err(verr)?;
+	}
+	if track_trace_only
+	{
+		let (Some(list), Some(eps)) = (track_trace_out, track_trace_eps.as_deref())
+		else
+		{
+			return Err(verr("score_controllers_cpu: track_trace_only needs track_trace_out and track_trace_eps".to_string()));
+		};
+		let owned: Vec<WnnController> = controllers.iter().map(|c| (**c).clone()).collect();
+		let rows = py
+			.allow_threads(|| {
+				let one = |(i, c): (usize, &WnnController)| {
+					crate::track_trace::TrackTrace::fly_only(i, eps, |tr| {
+						rollout_one_sf(
+							&mut c.clone(), &q0, &omega0, num_episodes, steps, dt, arm_length, k_thrust, k_drag, inertia, gravity, motor_lag_s, target,
+							dist_enabled, dist_tau_bias, dist_gust_sigma, dist_gust_tau_c, dist_motor_asym, dist_gyro_sigma, dist_gyro_bias_walk, dist_accel_sigma, dist_seed,
+							dist_dropout_prob, dist_dropout_len_steps, dist_obs_delay_steps, dist_torque_scale_jitter, levels, num_motors, geometry.as_deref(), rotor_asym.as_deref(),
+							alloc.as_ref(), residual_scale, residual_clamp, None, stage1_cfg.as_ref(), None, None, None, Some(tr), None, None, None, None,
+						);
+						Ok(())
+					})
+				};
+				owned.iter().enumerate().map(one).collect::<Result<Vec<_>, String>>()
+			})
+			.map_err(verr)?;
+		list.call_method1("extend", (numpy::PyArray1::from_vec(py, rows.concat()).call_method0("tolist")?,))?;
+		return Ok(vec![]);
 	}
 	let mut trace_rows: Vec<f64> = Vec::new();
 	if want_wob

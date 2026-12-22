@@ -53,6 +53,8 @@ pub(crate) fn unit(c: &WnnController, track: bool, seed: u64, steps: usize) -> A
 	let (q0, w0) = ics();
 	let mut s1 = allin_episodes(track, steps);
 	s1.mass.iter_mut().for_each(|m| *m *= 1.0 + k);
+	// Start altitudes that do not survive the foreign world's lift ((z + 10) - 10) unrounded, so step 0 is tested.
+	s1.init_z.iter_mut().enumerate().for_each(|(e, z)| *z += 0.012_345_67 * (e as f32 + 1.3) + k);
 	let parts = crate::cpu_score::wnn_stack_parts(c.clone(), 0, &q0, &w0, EPS, steps, DT, [ARM, KT, KD], INERTIA, G, LAG, [0.0; 3], Some(spec), seed, Some(s1));
 	Arc::new(StackShared::from_wnn(parts).unwrap())
 }
