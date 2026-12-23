@@ -12,6 +12,7 @@ from .dwc_payload import DwcPayload
 from .gaussian_thermometer import GaussianThermometer
 from .lut_layer import LutLayer
 from .popcount_head import PopcountHead
+from .robust_obs_norm import RobustObsNorm
 from .running_obs_norm import RunningObsNorm
 
 
@@ -20,10 +21,10 @@ class DwcPolicy(torch.nn.Module):
 		super().__init__()
 		torch.manual_seed(int(cfg.seed))
 		self.cfg, self.in_dim, self.out_dim = cfg, int(in_dim), int(out_dim)
-		self.norm = RunningObsNorm(in_dim, cfg.clip)
+		self.norm = (RobustObsNorm if cfg.norm == "robust" else RunningObsNorm)(in_dim, cfg.clip)
 		self.thermo = GaussianThermometer(cfg.bits, cfg.clip)
 		widths = (in_dim * cfg.bits,) + cfg.sizes
-		self.layers = torch.nn.ModuleList(LutLayer(widths[i], widths[i + 1], cfg.n, cfg.tau) for i in range(len(cfg.sizes)))
+		self.layers = torch.nn.ModuleList(LutLayer(widths[i], widths[i + 1], cfg.n, cfg.tau, i in cfg.fixed_layers) for i in range(len(cfg.sizes)))
 		self.head = PopcountHead(cfg.sizes[-1], out_dim, cfg.init_log_alpha, cfg.beta_init)
 
 	def forward(self, x: torch.Tensor) -> torch.Tensor:

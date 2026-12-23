@@ -220,6 +220,63 @@ def test_pooled_pick_rule():
 		pass
 
 
+def test_first_layer_skips_only_the_unused_input_gradient():
+	"""CTRL-181: the weight gradient is the same whether or not the input asks for one."""
+	torch.manual_seed(1)
+	x, w, g = (torch.rand(8, 20) > 0.5).float(), torch.rand(20, 12), torch.randn(8, 12)
+	grads = []
+	for wants_input in (False, True):
+		xi, wi = x.clone().requires_grad_(wants_input), w.clone().requires_grad_(True)
+		LearnableMappingFunction.apply(xi, wi, wi.detach().argmax(0), 0.001).backward(g)
+		grads.append(wi.grad)
+		assert (xi.grad is not None) == wants_input
+	assert torch.equal(*grads)
+
+
+def test_robust_norm_is_the_mlp_rivals_scaling():
+	from wnn.control.mlp_fitter import robust_norm
+	rng = np.random.default_rng(4)
+	x = rng.normal(2.0, 0.5, size=(4000, 5)).astype(np.float32)
+	x[:800] *= 60.0          # the crash states of the early rounds
+	x[:, 4] = 3.0            # never varies: unread
+	p = DwcPolicy(DwcConfig(bits=15, sizes=(32, 16), norm="robust", seed=2), 5, 4)
+	p.norm.refit(x)
+	shift, scale = robust_norm(x, np.zeros(5, np.float32), np.zeros(5, np.float32))
+	z = p.norm(torch.from_numpy(x)).numpy()
+	assert np.allclose(z[:, :4], np.clip((x - shift) * scale, -10, 10)[:, :4], atol=1e-4)
+	moved = torch.from_numpy(x[:3]).clone()
+	moved[:, 4] = torch.tensor([-5.0, 0.0, 700.0])          # an unread input gives the same bits, whatever its sign
+	assert np.all(z[:, 4] == z[0, 4]) and torch.all(p.norm(moved)[:, 4] == float(z[0, 4]))
+	assert z[800:, :4].std() > 0.5
+	pay = p.eval().payload("feat")
+	with torch.no_grad():
+		assert np.array_equal(lookup_forward(pay, x), p.act(torch.from_numpy(x)).numpy())
+
+
+def test_strong_configs_fit_restore_and_fly_in_rust():
+	"""Robust scaling and a fixed second interconnect: fitted, restored to the kept round, bit-identical in Rust."""
+	from wnn.control_bench.rivals.dwc import dwc_hp_grid as G
+	assert G.GRIDS["b1"] is G.GRID and all("norm" not in c and "sizes" not in c for c in G.GRID)
+	c = _rust_controller()
+	nf, nm = (int(c.mlp_obs_dim("feat")), int(c.num_motors)) if c is not None else (6, 4)
+	arch = DwcConfig(bits=15, sizes=(128, 128), beta_init=0.5, seed=1, norm="robust", fixed_layers=(1,))
+	f, rng, kept = DwcFitter(arch, DwcFitConfig(lr=3e-3, epochs=6, batch_size=128), nf, nm, "feat"), np.random.default_rng(2), {}
+	wiring1 = f.model.layers[1].wiring().clone()
+	for r in range(3):
+		x = rng.normal(size=(800, nf)).astype(np.float32)
+		f(x.ravel(), (1 / (1 + np.exp(-x[:, :nm]))).ravel(), 800, nf, nm, r)
+		kept[r] = f.payload()
+	assert f.fit_log[-1]["loss"] < f.fit_log[0]["loss"] and f.end_fold([0.1, 0.5, 0.2], True) == 1
+	assert f.payload().same_head(kept[1]) and not f.payload().same_head(kept[2])
+	assert torch.equal(f.model.layers[1].wiring(), wiring1)
+	if c is not None:
+		kept[1].attach(c)
+		assert DwcPayload.from_rust(nm, c.dwc_head_export(), "feat").same_head(kept[1])
+		c.step([0.1, -0.2, 0.05], [0.0, 0.0, 9.81], [0.0, 0.0, 0.0])
+		x = np.asarray(c.mlp_last_input(), dtype=np.float32)[None, :]
+		assert np.array_equal(np.asarray(c.mlp_last_outputs(), dtype=np.float32), lookup_forward(kept[1], x)[0])
+
+
 def _rust_controller():
 	"""A small controller (ram_controller ABI >= 108), or None on an older wheel."""
 	try:

@@ -4,7 +4,7 @@ Same call: __call__(feats, targets, n, in_dim, out_dim, round_idx, seg=None) app
 AGGREGATED dataset (DAgger data aggregation across rounds AND folds), fits on all of it, snapshots, returns the head;
 end_fold(iter_fitness, keep_best) restores the round the Rust best-checkpoint rule kept (MlpFitter.best_round, reused).
 Differences, all the DWC's own (paper) mechanics: the input normaliser is the paper's RUNNING mean / variance updated
-with each round's new records (not the MLP's robust refit + refold: a thermometer cannot be refolded); the loss is MSE
+with each round's new records, or (CTRL-181, arch.norm "robust") the MLP's median / IQR refit on all of them (not the MLP's robust refit + refold: a thermometer cannot be refolded); the loss is MSE
 of the head's affine output y on the raw-decode target (deployed clamped to [0, 1], as the MLP's linear output).
 It returns the DWC wire tuple (DwcPayload.rust_tuple) that dagger_train_mlp installs as the next round's head
 (controller ABI 108)."""
@@ -41,8 +41,11 @@ class DwcFitter:
 			raise ValueError(f"DwcFitter: dims ({in_dim}, {out_dim}) != fitter ({self.in_dim}, {self.out_dim})")
 		if n > 0:
 			x = np.asarray(feats, dtype=np.float32).reshape(n, self.in_dim)
-			self.model.norm.update(torch.from_numpy(x).to(self.device))
 			self._append(x, np.asarray(targets, dtype=np.float32).reshape(n, self.out_dim))
+			if self.arch.norm == "robust":
+				self.model.norm.refit(self._feats[0])
+			else:
+				self.model.norm.update(torch.from_numpy(x).to(self.device))
 		if self.n_records > 0:
 			loss = self._fit()
 			self.n_fits += 1

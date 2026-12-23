@@ -20,7 +20,8 @@ class LearnableMappingFunction(torch.autograd.Function):
 	def backward(ctx, g):
 		x, weights = ctx.saved_tensors
 		weights_grad = (2 * x - 1).T @ g
-		input_grad = g @ torch.softmax(weights / ctx.tau, dim=0).T
+		# the first layer reads the thermometer bits, which need no gradient: skip the softmax over its whole weight matrix
+		input_grad = g @ torch.softmax(weights / ctx.tau, dim=0).T if ctx.needs_input_grad[0] else None
 		return input_grad, weights_grad, None, None
 
 

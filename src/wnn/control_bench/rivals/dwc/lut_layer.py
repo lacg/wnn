@@ -8,14 +8,15 @@ import torch
 
 from .binary_ste import BinarySte
 from .efd_function import EfdFunction, efd_kernel
+from .fixed_mapping import FixedMapping
 from .learnable_mapping import LearnableMapping
 
 
 class LutLayer(torch.nn.Module):
-	def __init__(self, in_size: int, out_size: int, n: int, tau: float):
+	def __init__(self, in_size: int, out_size: int, n: int, tau: float, fixed: bool = False):
 		super().__init__()
 		self.in_size, self.out_size, self.n = int(in_size), int(out_size), int(n)
-		self.mapping = LearnableMapping(in_size, out_size * n, tau)
+		self.mapping = FixedMapping(in_size, out_size * n) if fixed else LearnableMapping(in_size, out_size * n, tau)
 		self.luts = torch.nn.Parameter(torch.rand(out_size, 1 << n, dtype=torch.float32) * 2 - 1)
 		self.alpha = 0.5 * 0.75 ** (n - 1)
 		self.beta = 0.25 / 0.75

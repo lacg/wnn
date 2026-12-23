@@ -95,6 +95,8 @@ PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (55
 # rivals/dwc/dwc_payload.DwcPayload, controller ABI 108 set_dwc_head; ABI 109 adds the Metal twin, so CPU or GPU scorer):
 #   b1 = DAgger against the paired run's own teacher and budget (rivals/dwc_trainer.py dagger; D3: the 4-config grid on
 #        s1-s3, pooled VAL pick, then FIXED for s4-s30 — docs/ctrl168_dwc_baseline_design.md §3);
+#   b1x = b1 over larger circuits and the MLP rival's robust input scaling (CTRL-181, Luiz 23/12; its own grid and pick;
+#        `hidden` = its largest config, the payload carries the picked one);
 #   b2 = SAC + EFD with float critics, the paper's learner and its 1M-step budget (rivals/dwc_trainer.py sac; D2: n = 10).
 # CTRL-167 (Luiz 21/12/2026 ~09:20 EST, the paper arms confirmed): the DWC pairs with the paper set's BASE arm, TWTMMG
 # BINARY + vote as flown, on the FRESH seed set (experiments/controller/ctrl167_paper.toml: --base-seed 167000000 + N,
@@ -108,6 +110,7 @@ PAPER_SET_SEEDS = DWC_B1_SEEDS
 PAIRS["dwc"] = dict(base_arm=PAPER_SET_ARM, data=CTRL168_DATA, seeds=PAPER_SET_SEEDS, pos_sensor="mocap",
                     label="DWC 2×1024 LUT-6",
                     arms={"b1": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="dagger"),
+                          "b1x": dict(hidden=(16384, 16384), kind="dwc", obs="feat", method="dagger"),
                           "b2": dict(hidden=(1024, 1024), kind="dwc", obs="feat", method="sac", steps=1_000_000,
                                      seeds=DWC_B2_SEEDS)})
 # CTRL-172 amendment A3 (Luiz 22/12/2026): the SAME two DWC recipes on the PILOT's seeds, paired with TWTMMG s1-s5 (the

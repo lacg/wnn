@@ -8,7 +8,9 @@ with the paper set's run sN (registry/mlp_ids.py PAIRS['dwc']; Luiz D1), under i
         grid  = the 4 configs, each scored on the run's 20 VAL units; writes mlpdwcb1_sN__hp<i>.npz + __val.yaml (s1-s3);
         fixed = the config `pick` chose (dwcb1_pick.yaml; refused before it exists), deployed as mlpdwcb1_sN.npz;
         paper = config 0 (lr 3e-4, 4 epochs); auto (default) = grid on s1-s3, fixed on s4+.
-  python -m wnn.control_bench.rivals.dwc_trainer pick
+        --arm b1x (CTRL-181) = the same protocol over STRONG_GRID (larger circuits, the MLP rival's robust input scaling):
+        ids mlpdwcb1x_sN, pick file dwcb1x_pick.yaml; b1 (default) is the paper's circuit, unchanged.
+  python -m wnn.control_bench.rivals.dwc_trainer pick [--arm b1x]
       the POOLED VAL pick over s1-s3 -> dwcb1_pick.yaml, and mlpdwcb1_s{1,2,3}.npz = the picked config's heads.
   python -m wnn.control_bench.rivals.dwc_trainer sac --seed N [--steps S] [--n-envs E] [--device mps|cpu|auto] ...
       B2: SAC + EFD with float critics (the paper's learner, CleanRL HPs, 1M steps) on the Rust RL env (PpoEnvBatch, the
@@ -33,7 +35,11 @@ from wnn.io import research_yaml as ry
 
 PAIRS = ("dwc", "dwcp")                         # the paper set (default) | the CTRL-172 pilot seeds (amendment A3)
 DECLARED_SAC_STEPS = 1_000_000                  # the paper's budget (Kresse & Lampert 2026 Sec. 4, CleanRL SAC)
-PICK_FILE = "dwcb1_pick.yaml"
+
+
+def pick_file(arm: str) -> str:
+	"""The pick of one DAgger arm: dwcb1_pick.yaml (the paper's default size), dwcb1x_pick.yaml (CTRL-181)."""
+	return f"dwc{arm}_pick.yaml"
 
 
 def log(msg):
@@ -71,10 +77,12 @@ def train_done(cid: str, t0: float) -> None:
 def hp_plan(o) -> list:
 	mode = o.hp if o.hp != "auto" else ("grid" if o.seed in G.GRID_SEEDS else "fixed")
 	if mode == "grid":
-		return list(range(len(G.GRID)))
+		return list(range(len(G.GRIDS[o.arm])))
 	if mode == "paper":
+		if o.arm != "b1":
+			raise SystemExit("[ctrl168] --hp paper is the default circuit: --arm b1 only")
 		return [G.PAPER]
-	path = os.path.join(o.out_dir, PICK_FILE)
+	path = os.path.join(o.out_dir, pick_file(o.arm))
 	if not os.path.exists(path):
 		raise SystemExit(f"[ctrl168] --hp fixed: {path} does not exist (fly the grid on s1-s3, then `pick`)")
 	return [int(ry.load(path)["picked"])]
@@ -83,8 +91,9 @@ def hp_plan(o) -> list:
 def b1_config(o, arm, i: int, dev: str, neutral: float):
 	from wnn.control_bench.rivals.dwc.dwc_config import DwcConfig
 	from wnn.control_bench.rivals.dwc.dwc_fit_config import DwcFitConfig
-	hp = G.GRID[i]
-	arch = DwcConfig(squash="clamp01", beta_init=neutral, seed=o.seed * 1000 + i)
+	hp = G.GRIDS[o.arm][i]
+	circuit = {k: v for k, v in hp.items() if k not in G.FIT_KEYS}
+	arch = DwcConfig(squash="clamp01", beta_init=neutral, seed=o.seed * 1000 + i, **circuit)
 	return arch, DwcFitConfig(lr=hp["lr"], epochs=hp["epochs"], seed=o.seed * 1000 + i, device=dev)
 
 
@@ -95,10 +104,11 @@ def decode_neutral(ev, spec) -> float:
 
 
 def run_dagger(o):
-	cid, arm = f"mlp{o.pair}b1_s{o.seed}", base_arm(o)
+	cid, arm = f"mlp{o.pair}{o.arm}_s{o.seed}", base_arm(o)
+	grid = G.GRIDS[o.arm]
 	hps = hp_plan(o)
 	smoke = any(v is not None for v in (o.rounds, o.episodes, o.folds, o.val_units, o.val_episodes))
-	log(f"{cid}: B1 DAgger-DWC paired with {arm}_s{o.seed} | HP configs {hps} of {G.GRID}" + (" | SMOKE (not a cohort result)" if smoke else ""))
+	log(f"{cid}: B1 DAgger-DWC paired with {arm}_s{o.seed} | HP configs {hps} of {grid}" + (" | SMOKE (not a cohort result)" if smoke else ""))
 	if o.dry_run:
 		return
 	t0 = time.time()
@@ -112,7 +122,7 @@ def run_dagger(o):
 	rows = []
 	for i in hps:
 		rows.append(train_one(o, cid, tag, i, b1_config(o, arm, i, dev, neutral), ev, folds, (a, ec0, spec, thr, units, v_eps), smoke))
-	ry.dump(dict(cid=cid, paired=tag, val_units=units, val_episodes=v_eps, smoke=smoke, rows=rows, grid=list(G.GRID), rule=G.RULE),
+	ry.dump(dict(cid=cid, paired=tag, val_units=units, val_episodes=v_eps, smoke=smoke, rows=rows, grid=list(grid), rule=G.RULE),
 	        os.path.join(o.out_dir, f"{cid}__val.yaml"), default=float)
 	if len(hps) == 1:
 		shutil.copyfile(os.path.join(o.out_dir, f"{cid}__hp{hps[0]}.npz"), os.path.join(o.out_dir, f"{cid}.npz"))
@@ -133,24 +143,24 @@ def train_one(o, cid, tag, i, cfgs, ev, folds, val_ctx, smoke) -> dict:
 	t1 = time.time()
 	val = B.summary(B.score_units(a, ec0, spec, thr, payload, units, v_eps))
 	n = len(units) * v_eps
-	log(f"  hp{i} {G.GRID[i]}: VAL stable {val['stable']:.2f} err {val['err']:.3f} steady {val['steady']:.3f} pos {val['pos']:.4f} "
+	log(f"  hp{i} {G.GRIDS[o.arm][i]}: VAL stable {val['stable']:.2f} err {val['err']:.3f} steady {val['steady']:.3f} pos {val['pos']:.4f} "
 	    f"fails {val['fails']}/{n} track-fail {val['track_fail']}/{n} | train {t_train:.0f}s val {time.time() - t1:.0f}s")
-	return dict(hp=i, cfg=G.GRID[i], val=val, train_s=round(t_train, 1), val_s=round(time.time() - t1, 1), records=fitter.n_records,
+	return dict(hp=i, cfg=G.GRIDS[o.arm][i], val=val, train_s=round(t_train, 1), val_s=round(time.time() - t1, 1), records=fitter.n_records,
 	            fit_log=fitter.fit_log[-3:], folds=stats)
 
 
 def run_pick(o):
-	cid = lambda s: f"mlp{o.pair}b1_s{s}"
+	cid, grid = (lambda s: f"mlp{o.pair}{o.arm}_s{s}"), G.GRIDS[o.arm]
 	by_seed = {s: ry.load(os.path.join(o.out_dir, f"{cid(s)}__val.yaml"))["rows"] for s in G.GRID_SEEDS}
-	table = G.pooled(by_seed)
-	best = G.pick(by_seed)
-	ry.dump(dict(picked=best, cfg=G.GRID[best], rule=G.RULE, pooled=[dict(hp=i, fails=f, err=e, steady=st) for i, f, e, st in table],
-	             seeds=list(G.GRID_SEEDS)), os.path.join(o.out_dir, PICK_FILE), default=float)
+	table = G.pooled(by_seed, grid)
+	best = G.pick(by_seed, grid)
+	ry.dump(dict(picked=best, cfg=grid[best], rule=G.RULE, pooled=[dict(hp=i, fails=f, err=e, steady=st) for i, f, e, st in table],
+	             seeds=list(G.GRID_SEEDS)), os.path.join(o.out_dir, pick_file(o.arm)), default=float)
 	for s in G.GRID_SEEDS:
 		shutil.copyfile(os.path.join(o.out_dir, f"{cid(s)}__hp{best}.npz"), os.path.join(o.out_dir, f"{cid(s)}.npz"))
 	for i, f, e, st in table:
-		log(f"  hp{i} {G.GRID[i]}: pooled VAL fails {f} err {e:.3f} steady {st:.3f}" + ("  <- PICKED" if i == best else ""))
-	log(f"picked config {best} {G.GRID[best]} ({G.RULE}); s1-s3 deploy it, s4-s30 train it alone (--hp fixed)")
+		log(f"  hp{i} {grid[i]}: pooled VAL fails {f} err {e:.3f} steady {st:.3f}" + ("  <- PICKED" if i == best else ""))
+	log(f"picked config {best} {grid[best]} ({G.RULE}); s1-s3 deploy it, s4-s30 train it alone (--hp fixed)")
 
 
 # ---- B2 ------------------------------------------------------------------------------------------------------------
@@ -208,6 +218,8 @@ def parser():
 		p = sub.add_parser(name)
 		p.add_argument("--pair", choices=PAIRS, default=PAIRS[0])
 		p.add_argument("--out-dir", default=None, help="default: the pair's data folder")
+		if name != "sac":
+			p.add_argument("--arm", choices=tuple(G.GRIDS), default="b1", help="b1x = CTRL-181: larger circuits + robust scaling")
 		if name == "pick":
 			continue
 		p.add_argument("--seed", type=int, required=True)

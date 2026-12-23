@@ -134,7 +134,8 @@ def test_paper_spec():
 			assert a.replace == (("--memory-mode", ("QUAD_WEIGHTED",)),)
 			assert a.add == bin_.add + (("--output-decode", ("antagonist",)),)   # the pair differs in the cells only
 	assert M.PAPER_SET_ARM == s.arm("twtmmg_bin").registry_arm and M.PAPER_SET_ARM.startswith(M.PAPER_SET_SEED_TOKEN + "_")
-	ids = [k for k in M.PAIR_IDS if k.startswith("mlpdwcb")]   # the paper set's; mlpdwcp* = the CTRL-172 pilot seeds
+	ids = [k for k in M.PAIR_IDS if k.startswith(("mlpdwcb1_", "mlpdwcb2_"))]   # the queued DWC rows; mlpdwcp* = the CTRL-172
+	# pilot seeds, mlpdwcb1x_* = the CTRL-181 stronger DWC: registered, not queued yet (it needs its grid ruling first)
 	assert len([k for k in ids if k.startswith("mlpdwcb1_")]) == 30 and len([k for k in ids if k.startswith("mlpdwcb2_")]) == 10
 	assert M.base_id("mlpdwcb2_s7") == "ps167_twtmmg_bin_s7" and M.is_dwc("mlpdwcb1_s30") and not M.is_mlp("mlpdwcb2_s11")
 	dwc = {k for r in s.rivals for n in r.seeds for k in r.scored_ids(n) if k.startswith("mlpdwc")}
