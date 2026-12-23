@@ -96,6 +96,10 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 22/12/2026 21:15 EST (the 16:00 entry below stands, except as noted here) — GPU WORKERS = 3 since 21:13 (Luiz went to sleep: "add more workers to speed
+up"); back to 1 when Luiz is at the Mac again. The paper set's own DWC trainers count in that limit; state T beyond it is by design. TWTMMG quad s1 trained
+21:06 (9.58 GB, 158.8 min; reported). DWC pilot: B1 pick = config 1 (lr 3e-4, 16 epochs); s1-s4 trained, s5 training, then the five B2, then the launcher flies B1.
+An MLP rival's position pass (allin_pos) takes hours on one core: by design, not a hang. Per-seed regexes: `_gt_ps167_<twtmmg|twtmmw2>_<bin|quad>_full_s{s}$`.
 AS OF 22/12/2026 16:00 EST (the 15:15 and 13:10 entries below stand for the C172P add-on, except GPU WORKERS) — C167P FLYING since 15:54 EST: THE PAPER SET
 (CTRL-167, FROZEN by Luiz 22/12, docs/ctrl167_paper_set.md), 120 WNN runs (seed-major: TWTMMG bin, quad, TWTMMW2 bin, quad; s1-s30, fresh seeds 167000000 + N)
 + 101 rival trainings in the light lane (nice 19, after ps167_twtmmg_bin sN is .done). It is THE controller run line. Driver `pgrep -lf '[c]ontrol_bench.experiment.*ctrl167'`
