@@ -17,7 +17,7 @@ from wnn.control_bench.tables.table_options import TableOptions
 SUMMARY_TITLE = ("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; LITERATURE succ "
 	"means pooled over the seeds' successful episodes; cells, min = tie-breakers; cells = stored cells (BINARY: TRUE; QUAD: all but WEAK_TRUE, "
 	"the unwritten value); KB = WNN cells x 2 bits, addresses not included, "
-	"MLP params x 4 B (fp32); params = MLP parameter count; min = wall training minutes")
+	"MLP params x 4 B (fp32), DWC its whole circuit (truth tables, wiring, thresholds, action table); params = MLP parameter count; min = wall training minutes")
 PER_SEED_TITLE = "PER SEED — arms in the current read (--focus to change); f = flying, p = score pending, – = not flown"
 
 

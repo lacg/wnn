@@ -102,7 +102,8 @@ def _drop_succ(text: bytes) -> bytes:
 # 23/12 (Luiz): the size column counts the STORED cells (QUAD: all but WEAK_TRUE); BINARY numbers are the same, so only
 # the captions differ from BASE.
 CAPTIONS = ((b"cells = stored cells (BINARY: TRUE; QUAD: all but WEAK_TRUE, the unwritten value); KB = WNN cells x 2 bits, "
-	b"addresses not included, ", b"KB = WNN TRUE cells x 2 bits, "), (b"cells = stored cells of", b"cells = TRUE keys of"))
+	b"addresses not included, ", b"KB = WNN TRUE cells x 2 bits, "),
+	(b"(fp32), DWC its whole circuit (truth tables, wiring, thresholds, action table);", b"(fp32);"), (b"cells = stored cells of", b"cells = TRUE keys of"))
 
 
 def _as_base(text: bytes) -> bytes:

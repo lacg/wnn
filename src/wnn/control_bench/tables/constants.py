@@ -124,6 +124,7 @@ POS_MLP_ARMS = (("trc5", "MLP (c) 2×555 (= TR compact size)"),  # CTRL-108 c5 s
 	("trsfa", "SF-MLP 3×256 (preview, DAgger)"), ("trsff28", "SF-MLP 3×256 (28 feat + preview)"),
 	("trsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"),
 	# CTRL-168: the DWC rival (Kresse & Lampert ICML 2026), paired with the paper set (registry/mlp_ids.py PAIRS['dwc'])
+	("dwcpb1", "DWC 2×1024 LUT-6 (DAgger, pilot)"), ("dwcpb2", "DWC 2×1024 LUT-6 (SAC, pilot)"),
 	("dwcb1", "DWC 2×1024 LUT-6 (DAgger)"), ("dwcb2", "DWC 2×1024 LUT-6 (SAC, paper)"),
 	# CTRL-167: the MLP (c) and SF-PPO recipes RETRAINED on the paper set's fresh seeds (paired with ps167_twtmmg_bin sN)
 	("psc5", "MLP (c) 2×555 (paper set)"), ("pssfr", "SF-PPO 3×256 (paper set)"))
