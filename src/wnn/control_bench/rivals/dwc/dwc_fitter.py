@@ -18,6 +18,7 @@ import torch
 
 from wnn.control.mlp_fitter import MlpFitter
 
+from .disk_snapshots import DiskSnapshots
 from .dwc_config import DwcConfig
 from .dwc_fit_config import DwcFitConfig
 from .dwc_payload import DwcPayload
@@ -30,7 +31,8 @@ class DwcFitter:
 		self.in_dim, self.out_dim = int(in_dim), int(out_dim)
 		self.device = torch.device(fit.device)
 		self.model = DwcPolicy(arch, in_dim, out_dim).to(self.device)
-		self.opt = torch.optim.Adam(self.model.parameters(), lr=fit.lr, eps=fit.adam_eps)
+		self.opt = torch.optim.Adam(self.model.parameters(), lr=fit.lr, eps=fit.adam_eps, **({"fused": True} if fit.fused else {}))
+		self._disk = DiskSnapshots(fit.snapshot_dir) if fit.snapshot_dir else None
 		self._feats, self._targets = [], []
 		self._snaps: dict = {}
 		self.n_records = self.n_fits = 0
@@ -73,12 +75,27 @@ class DwcFitter:
 				loss = torch.nn.functional.mse_loss(self.model(X[idx]), Y[idx])
 				self.opt.zero_grad(set_to_none=True)
 				loss.backward()
-				self.opt.step()
+				self._step()
 				tot = tot + loss.detach() * idx.numel()
 			last = float(tot) / X.shape[0]
 		return last
 
+	def _step(self) -> None:
+		"""One Adam step. The fused kernel writes the weights without bumping their version counter, which the interconnect's
+		argmax cache keys on (learnable_mapping.py): bump it here, or the wiring would stay at its random start."""
+		self.opt.step()
+		if self.fit_cfg.fused:
+			for p in self.model.parameters():
+				torch.autograd.graph.increment_version(p)
+
 	def _snapshot(self, round_idx: int) -> None:
+		if self._disk is not None:
+			self.opt.zero_grad(set_to_none=True)   # the gradients and the allocator's cache are as large as the weights
+			if self.device.type == "mps":
+				torch.mps.empty_cache()
+			self._disk.save(round_idx, self.model, self.opt)
+			self._snaps[int(round_idx)] = dict(n=self.n_records)
+			return
 		self._snaps[int(round_idx)] = dict(n=self.n_records, model=copy.deepcopy(self.model.state_dict()),
 		                                   opt=copy.deepcopy(self.opt.state_dict()))
 
@@ -88,10 +105,18 @@ class DwcFitter:
 			s = self._snaps[best]
 			self._feats, self._targets = [self._feats[0][:s["n"]]], [self._targets[0][:s["n"]]]
 			self.n_records = s["n"]
-			self.model.load_state_dict(s["model"])
-			self.opt.load_state_dict(s["opt"])
+			self._restore(best, s)
 		self._snaps = {}
+		if self._disk is not None:
+			self._disk.clear()
 		return best
+
+	def _restore(self, best: int, s: dict) -> None:
+		if self._disk is not None:
+			self._disk.restore(best, self.model, self.opt)
+			return
+		self.model.load_state_dict(s["model"])
+		self.opt.load_state_dict(s["opt"])
 
 	def payload(self, meta: dict | None = None) -> DwcPayload:
 		self.model.eval()

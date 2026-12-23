@@ -397,28 +397,21 @@ with `--base-arm`.
   (`EXPECTED_ABI = 108`).
 - `tests/control_bench_ctrl168_dwc_test.py`: 10 tests.
 
-## 9. CTRL-181: the stronger DWC (Luiz, 23/12/2026)
+## 9. CTRL-181: the largest DWC, and n = 5 (Luiz, 23/12/2026)
 
 Two holes to close before a DWC row goes in the paper: only the default size was tried, and the MLP rival got a robust input
-scaling that the DWC did not. This replaces D4 for the new row only. The default rows (B1, B2) keep flying unchanged.
+scaling that the DWC did not. Luiz: "just the standard and the largest", and few seeds, because the DWC is a comparison row.
 
-- **New arm `b1x`** (`mlpdwcb1x_sN`, `--arm b1x`): B1's teacher, budget, seeds and pooled VAL rule, over its own grid:
-
-  ```
-  index  LUTs per layer  bits  scaling   lr    epochs  second wiring
-    0         1,024        63  robust    3e-4    16    learned
-    1         4,096       255  mean/var  1e-3     4    learned
-    2         4,096       255  robust    1e-3     4    learned
-    3        16,384       255  robust    1e-3     4    random, fixed (the DWC paper's own rule at this size, Sec. 5.1)
-  ```
-
-- **Robust scaling** = the MLP rival's `robust_norm` itself (median, IQR / 1.349, refit on all records each round).
-- **Declared after** the pilot's TEST rows were seen (hold stable 83.86 %, n = 5); the paper must say so. Choice on VAL only.
+- **Every DWC row is n = 5** (s1-s5), replacing D2's 30 / 10. The WNN arms stay at 30.
+- **New row `b1x`** (`mlpdwcb1x_sN`, `--arm b1x`): B1's teacher, budget and seeds, ONE declared config, no search:
+  - the DWC paper's largest circuit: 2 x 16,384 LUT-6, 255 bits, second wiring random and fixed (their Sec. 5.1);
+  - the MLP rival's `robust_norm` itself (median, IQR / 1.349, refit on all records each round);
+  - lr 1e-3, 4 epochs: level with the pilot's VAL pick at a quarter of its steps.
+- **Declared after** the pilot's TEST rows were seen (hold stable 83.86 %, n = 5); the paper must say so.
 - **Not covered:** B2 (SAC) keeps the paper's size and scaling. The robust refit needs all records, which RL does not keep.
-- **Measured cost** (MPS, shared with 2-3 trainings): about 0.4-0.75 s per step at 4,096 and 2.0 s at 16,384 (31 GB of memory);
-  4 epochs are about 26,000-36,000 steps per seed (pilot).
-- **Smoke, 23/12/2026:** all four configs train, fly in Rust and score on VAL (2 rounds x 2 episodes, plumbing only).
-- **Open:** whether config 3 flies at once or only if 4,096 beats 1,024 on VAL; it is not queued until that is ruled.
+- **Memory and time** (MPS): 19 GB with the fused Adam and the per-round snapshots on disk (in memory they would need about
+  12 GB per round, 8 rounds); 1.3 s per step, 26,000-36,000 steps per seed: about 11 h per seed (estimate).
+- **Flown by** `scripts/ctrl181_dwc_large.sh`, after the CTRL-172 pilot, one seed at a time, only with 40 GB available.
 - **Later (Luiz: after n = 30, or n = 100):** reproduce a published score with our port (e.g. Hopper, about 3.1k).
 
 ## Smoke log (20/12/2026, ~22:00 ET; scratch output only, nothing in the shared logs)

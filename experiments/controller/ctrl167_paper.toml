@@ -122,8 +122,9 @@ env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
 # ---- the DWC rival (CTRL-168), paired with ps167_twtmmg_bin sN, in the same light lane (Luiz D2 / D3) -------------------
 # B1 grid (s1-s3): the 4 configs of dwc/dwc_hp_grid.py (lr 3e-4 / 1e-3 x 4 / 16 epochs), VAL only, NOTHING scored on TEST;
 # B1 pick (once every grid seed is done): the pooled-VAL rule -> dwcb1_pick.yaml + mlpdwcb1_s1..3 = the picked heads, which
-# are then scored; B1 fixed (s4-s30): only after the pick ran AND the pick file exists; B2 SAC (s1-s10): the GPU job (MPS),
-# started only while no IDS flow runs.
+# are then scored; B1 fixed (s4, s5): only after the pick ran AND the pick file exists; B2 SAC (s1-s5): the GPU job (MPS),
+# started only while no IDS flow runs. n = 5 for every DWC row (Luiz 23/12/2026; was 30 / 10): a comparison row, not our
+# architecture. The largest DWC (CTRL-181, mlpdwcb1x_s1..5) is flown and scored by scripts/ctrl181_dwc_large.sh, not by this lane.
 [[rival]]
 id = "dwcb1grid"
 cid = "mlpdwcb1_s{seed}"
@@ -150,7 +151,7 @@ env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
 id = "dwcb1"
 cid = "mlpdwcb1_s{seed}"
 after = "twtmmg_bin"
-seeds = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+seeds = [4, 5]
 after_rivals = ["dwcb1pick"]
 requires = ["dwcb1_pick.yaml"]
 what = "DWC B1 2x1024 LUT-6, DAgger with the picked config FIXED (--hp fixed)"
@@ -162,7 +163,7 @@ env = { WNN_CONTROLLER_GPU_EVAL = "0", OMP_NUM_THREADS = "2" }
 id = "dwcb2"
 cid = "mlpdwcb2_s{seed}"
 after = "twtmmg_bin"
-seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+seeds = [1, 2, 3, 4, 5]
 gpu = true
 what = "DWC B2 2x1024 LUT-6, SAC + EFD, the paper's 1M steps, FINAL checkpoint (the GPU job: MPS while IDS is idle)"
 command = ["wnn.control_bench.rivals.dwc_trainer", "sac", "--seed", "{seed}", "--device", "mps"]

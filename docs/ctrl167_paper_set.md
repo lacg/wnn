@@ -108,15 +108,17 @@ position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin
 - **DWC (CTRL-168):** paired with the base arm `ps167_twtmmg_bin`.
   - Wiring: `registry/mlp_ids.py`, with `PAPER_SET_ARM = "ps167_twtmmg_bin"`, `PAPER_SET_SEED_TOKEN = "ps167"`,
     `PAPER_SET_SEEDS = 1..30`. B2 carries its own `seeds = 1..10`.
-  - Ids: `mlpdwcb1_s1..30` and `mlpdwcb2_s1..10`.
+  - Ids: `mlpdwcb1_s1..5` and `mlpdwcb2_s1..5`. **Amendment 23/12/2026 (Luiz): n = 5 for every DWC row** (was 30 / 10), decided
+    before any paper-set DWC was scored. The WNN arms, MLP and SF-PPO stay at n = 30.
+  - The largest DWC, `mlpdwcb1x_s1..5` (CTRL-181): one declared config, flown by `scripts/ctrl181_dwc_large.sh`.
   - **They fly in the same light lane as `[[rival]]` rows** (one training at a time, each waiting on its paired
     `ps167_twtmmg_bin` sN, each scored as it finishes):
     - `dwcb1grid`, s1..s3: `dwc_trainer dagger --hp grid`, the 4 configs of `dwc/dwc_hp_grid.py` (lr 3e-4 / 1e-3 x
       4 / 16 epochs). VAL only: nothing is scored (`score_ids = []`).
     - `dwcb1pick`: runs once every grid seed is done. `dwc_trainer pick` applies the pooled-VAL rule, writes
       `dwcb1_pick.yaml` and deploys the picked config as `mlpdwcb1_s1..3`. Only those three heads are then scored on TEST.
-    - `dwcb1`, s4..s30: `--hp fixed`. It starts only after the pick step is done AND `dwcb1_pick.yaml` exists.
-    - `dwcb2`, s1..s10: `dwc_trainer sac --device mps`, the GPU job. It starts only while no IDS flow runs.
+    - `dwcb1`, s4, s5: `--hp fixed`. It starts only after the pick step is done AND `dwcb1_pick.yaml` exists.
+    - `dwcb2`, s1..s5: `dwc_trainer sac --device mps`, the GPU job. It starts only while no IDS flow runs.
   - Tested in `tests/control_bench_ctrl167_seed_base_test.py::test_dwc_gates_grid_pick_fixed_gpu`.
   - The trainers run from the live venv (torch 2.10) once the freeze's controller wheel is installed (§8).
 

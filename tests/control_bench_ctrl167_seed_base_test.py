@@ -135,9 +135,9 @@ def test_paper_spec():
 			assert a.add == bin_.add + (("--output-decode", ("antagonist",)),)   # the pair differs in the cells only
 	assert M.PAPER_SET_ARM == s.arm("twtmmg_bin").registry_arm and M.PAPER_SET_ARM.startswith(M.PAPER_SET_SEED_TOKEN + "_")
 	ids = [k for k in M.PAIR_IDS if k.startswith(("mlpdwcb1_", "mlpdwcb2_"))]   # the queued DWC rows; mlpdwcp* = the CTRL-172
-	# pilot seeds, mlpdwcb1x_* = the CTRL-181 stronger DWC: registered, not queued yet (it needs its grid ruling first)
-	assert len([k for k in ids if k.startswith("mlpdwcb1_")]) == 30 and len([k for k in ids if k.startswith("mlpdwcb2_")]) == 10
-	assert M.base_id("mlpdwcb2_s7") == "ps167_twtmmg_bin_s7" and M.is_dwc("mlpdwcb1_s30") and not M.is_mlp("mlpdwcb2_s11")
+	# pilot seeds, mlpdwcb1x_* = the largest DWC, flown and scored by scripts/ctrl181_dwc_large.sh, not by this lane
+	assert len([k for k in ids if k.startswith("mlpdwcb1_")]) == 5 and len([k for k in ids if k.startswith("mlpdwcb2_")]) == 5
+	assert M.base_id("mlpdwcb2_s4") == "ps167_twtmmg_bin_s4" and M.is_dwc("mlpdwcb1x_s5") and not M.is_mlp("mlpdwcb1_s6")
 	dwc = {k for r in s.rivals for n in r.seeds for k in r.scored_ids(n) if k.startswith("mlpdwc")}
 	assert dwc == set(ids) and not s.controllers   # every DWC id is scored by the rival lane, none by hand
 
@@ -238,7 +238,7 @@ def test_dwc_gates_grid_pick_fixed_gpu():
 	rv = {r.id: r for r in s.rivals}
 	assert [dict(x) for x in G.GRID] == [dict(lr=lr, epochs=e) for lr in (3e-4, 1e-3) for e in (4, 16)]
 	assert rv["dwcb1grid"].seeds == G.GRID_SEEDS and "grid" in rv["dwcb1grid"].command
-	assert rv["dwcb1"].seeds == tuple(range(4, 31)) and "fixed" in rv["dwcb1"].command and rv["dwcb2"].seeds == tuple(range(1, 11))
+	assert rv["dwcb1"].seeds == (4, 5) and "fixed" in rv["dwcb1"].command and rv["dwcb2"].seeds == (1, 2, 3, 4, 5)
 	with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as data:
 		import os
 		os.environ["CTRL168_DATA"] = data
@@ -261,7 +261,7 @@ def test_dwc_gates_grid_pick_fixed_gpu():
 		assert d.scored == ["dwcb1pick_s3"] and rv["dwcb1pick"].scored_ids(3) == ("mlpdwcb1_s1", "mlpdwcb1_s2", "mlpdwcb1_s3")
 		assert not lane.ready(rv["dwcb1"], 4), "B1 s4 started before the pick file exists"
 		Path(data, "dwcb1_pick.yaml").write_text("picked: 0\n")
-		assert lane.ready(rv["dwcb1"], 4) and lane.ready(rv["dwcb1"], 30)
+		assert lane.ready(rv["dwcb1"], 4) and lane.ready(rv["dwcb1"], 5)
 		del os.environ["CTRL168_DATA"]
 		importlib.reload(M)
 

@@ -269,12 +269,33 @@ def test_strong_configs_fit_restore_and_fly_in_rust():
 	assert f.fit_log[-1]["loss"] < f.fit_log[0]["loss"] and f.end_fold([0.1, 0.5, 0.2], True) == 1
 	assert f.payload().same_head(kept[1]) and not f.payload().same_head(kept[2])
 	assert torch.equal(f.model.layers[1].wiring(), wiring1)
+	with tempfile.TemporaryDirectory() as d:      # the large circuit's snapshots live on disk: the same head, the same next fit
+		g, rng = DwcFitter(arch, DwcFitConfig(lr=3e-3, epochs=6, batch_size=128, snapshot_dir=os.path.join(d, "s")), nf, nm, "feat"), np.random.default_rng(2)
+		for r in range(3):
+			x = rng.normal(size=(800, nf)).astype(np.float32)
+			g(x.ravel(), (1 / (1 + np.exp(-x[:, :nm]))).ravel(), 800, nf, nm, r)
+		assert g.end_fold([0.1, 0.5, 0.2], True) == 1 and g.payload().same_head(kept[1]) and not os.path.exists(os.path.join(d, "s"))
+	x = rng.normal(size=(800, nf)).astype(np.float32)
+	for h in (f, g):
+		h(x.ravel(), (1 / (1 + np.exp(-x[:, :nm]))).ravel(), 800, nf, nm, 0)
+	assert g.payload().same_head(f.payload()) and g.fit_log[-1]["loss"] == f.fit_log[-1]["loss"]
 	if c is not None:
 		kept[1].attach(c)
 		assert DwcPayload.from_rust(nm, c.dwc_head_export(), "feat").same_head(kept[1])
 		c.step([0.1, -0.2, 0.05], [0.0, 0.0, 9.81], [0.0, 0.0, 0.0])
 		x = np.asarray(c.mlp_last_input(), dtype=np.float32)[None, :]
 		assert np.array_equal(np.asarray(c.mlp_last_outputs(), dtype=np.float32), lookup_forward(kept[1], x)[0])
+
+
+def test_fused_adam_moves_the_wiring():
+	"""CTRL-181: the fused kernel does not bump the weights' version; the cached argmax must follow the weights anyway."""
+	rng = np.random.default_rng(3)
+	x = rng.normal(size=(600, 6)).astype(np.float32)
+	f = DwcFitter(DwcConfig(bits=15, sizes=(64, 64), seed=1), DwcFitConfig(lr=1e-2, epochs=4, batch_size=64, fused=True), 6, 4, "feat")
+	before = [l.wiring().clone() for l in f.model.layers]
+	f(x.ravel(), (1 / (1 + np.exp(-x[:, :4]))).ravel(), 600, 6, 4, 0)
+	for l, w in zip(f.model.layers, before):
+		assert torch.equal(l.wiring().ravel(), l.mapping.weights.detach().argmax(0)) and not torch.equal(l.wiring(), w)
 
 
 def _rust_controller():

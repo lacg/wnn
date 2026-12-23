@@ -95,8 +95,7 @@ PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (55
 # rivals/dwc/dwc_payload.DwcPayload, controller ABI 108 set_dwc_head; ABI 109 adds the Metal twin, so CPU or GPU scorer):
 #   b1 = DAgger against the paired run's own teacher and budget (rivals/dwc_trainer.py dagger; D3: the 4-config grid on
 #        s1-s3, pooled VAL pick, then FIXED for s4-s30 — docs/ctrl168_dwc_baseline_design.md §3);
-#   b1x = b1 over larger circuits and the MLP rival's robust input scaling (CTRL-181, Luiz 23/12; its own grid and pick;
-#        `hidden` = its largest config, the payload carries the picked one);
+#   b1x = b1 on the DWC paper's largest circuit with the MLP rival's robust input scaling (CTRL-181; one declared config);
 #   b2 = SAC + EFD with float critics, the paper's learner and its 1M-step budget (rivals/dwc_trainer.py sac; D2: n = 10).
 # CTRL-167 (Luiz 21/12/2026 ~09:20 EST, the paper arms confirmed): the DWC pairs with the paper set's BASE arm, TWTMMG
 # BINARY + vote as flown, on the FRESH seed set (experiments/controller/ctrl167_paper.toml: --base-seed 167000000 + N,
@@ -104,8 +103,8 @@ PAIRS = {"tr": dict(base_arm="l2bnmp_mocap_tr", arms={"c": (526, 526), "c5": (55
 CTRL168_DATA = os.environ.get("CTRL168_DATA", os.path.join(SHARED_LOGS, "ctrl168", "data"))
 PAPER_SET_SEED_TOKEN = "ps167"
 PAPER_SET_ARM = f"{PAPER_SET_SEED_TOKEN}_twtmmg_bin"
-DWC_B1_SEEDS = tuple(range(1, 31))   # D2: B1 at n = 30
-DWC_B2_SEEDS = tuple(range(1, 11))   # D2: B2 at n = 10 (the DWC paper's own seed count), on MPS
+DWC_B1_SEEDS = tuple(range(1, 6))    # n = 5 for every DWC row (Luiz 23/12/2026; D2 had B1 at 30, B2 at 10)
+DWC_B2_SEEDS = DWC_B1_SEEDS          # on MPS
 PAPER_SET_SEEDS = DWC_B1_SEEDS
 PAIRS["dwc"] = dict(base_arm=PAPER_SET_ARM, data=CTRL168_DATA, seeds=PAPER_SET_SEEDS, pos_sensor="mocap",
                     label="DWC 2×1024 LUT-6",
