@@ -71,6 +71,10 @@ from pef_encoder import PefEncoder
 
 # neuron_memory.rs: FALSE=0, TRUE=1, EMPTY=2. BINARY weighs TRUE 1.0, all else 0.0.
 TRUE_CELL = 1
+# QUAD cells: FALSE 0, WEAK_FALSE 1, WEAK_TRUE 2, TRUE 3. The controller reads an unwritten address as WEAK_TRUE, so
+# every OTHER value carries information and must be stored (value 1 is WEAK_FALSE there, not TRUE).
+QUAD_TRUE_CELL = 3
+QUAD_UNWRITTEN_CELL = 2
 # The C keys are uint32 and the address is built in a uint32.
 MAX_C_BITS = 32
 KEY_FORMATS = ("uint32", "pef64")
@@ -133,20 +137,34 @@ def _feature_geometry(spec) -> tuple:
 	return int(nf), int(bpf)
 
 
-def _onsets_by_neuron(cells) -> tuple:
-	"""TRUE-only (02/09/2026): output_universe is every POPULATED cell, the value
-	lives in output_values; a stored FALSE weighs what a miss weighs."""
+def is_quad(memory_mode) -> bool:
+	return str(memory_mode).upper().startswith("QUAD")
+
+
+def _must_store(value: int, quad: bool) -> bool:
+	"""Whether a cell reads differently from a miss, so the deployed memory has to hold it."""
+	return value != QUAD_UNWRITTEN_CELL if quad else value == TRUE_CELL
+
+
+def _onsets_by_neuron(cells, quad: bool = False) -> tuple:
+	"""The keys a deployed memory stores, and how many populated cells were kept / dropped. BINARY: TRUE-only
+	(02/09/2026), a stored FALSE weighs what a miss weighs. QUAD (23/12/2026): every cell but WEAK_TRUE."""
 	universe, values = cells.output_universe, cells.output_values
 	if len(values) != len(universe):
 		raise SystemExit(f"output_values {len(values)} != output_universe {len(universe)}")
 	onsets, n_true, n_false = defaultdict(list), 0, 0
 	for (n, addr), v in zip(universe, values):
-		if int(v) == TRUE_CELL:
+		if _must_store(int(v), quad):
 			onsets[int(n)].append(int(addr))
 			n_true += 1
 		else:
 			n_false += 1
 	return onsets, n_true, n_false
+
+
+def _count_true(cells, quad: bool) -> int:
+	true = QUAD_TRUE_CELL if quad else TRUE_CELL
+	return sum(1 for v in cells.output_values if int(v) == true)
 
 
 def _concat_onsets(onsets, neurons: int) -> tuple:
@@ -189,7 +207,8 @@ def true_onset_genome(genome, base_spec) -> dict:
 	_, out_conn = genome.to_connections()
 	if len(out_conn) != neurons * bits:
 		raise SystemExit(f"connection count {len(out_conn)} != {neurons}x{bits}")
-	onsets, n_true, n_false = _onsets_by_neuron(genome.cells)
+	quad = is_quad(spec.memory_mode)
+	onsets, n_true, n_false = _onsets_by_neuron(genome.cells, quad)
 	keys, off = _concat_onsets(onsets, neurons)
 	nf, bpf = _feature_geometry(spec)
 	conn = [int(c) for c in out_conn]
@@ -197,7 +216,8 @@ def true_onset_genome(genome, base_spec) -> dict:
 	check_key_widths(keys, off, widths)
 	return dict(neurons=neurons, bits=bits, motors=motors, levels=levels,
 	            features=nf, bits_per_feature=bpf, in_bits=nf * bpf,
-	            conn=conn, keys=keys, off=off, n_true=n_true, n_false=n_false, widths=widths)
+	            conn=conn, keys=keys, off=off, n_true=n_true, n_false=n_false, widths=widths,
+	            quad=quad, n_value_true=_count_true(genome.cells, quad))
 
 
 def variable_width(o: dict) -> bool:

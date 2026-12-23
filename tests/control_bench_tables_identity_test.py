@@ -99,8 +99,25 @@ def _drop_succ(text: bytes) -> bytes:
 	return "\n".join(out).encode()
 
 
+# 23/12 (Luiz): the size column counts the STORED cells (QUAD: all but WEAK_TRUE); BINARY numbers are the same, so only
+# the captions differ from BASE.
+CAPTIONS = ((b"cells = stored cells (BINARY: TRUE; QUAD: all but WEAK_TRUE, the unwritten value); KB = WNN cells x 2 bits, "
+	b"addresses not included, ", b"KB = WNN TRUE cells x 2 bits, "), (b"cells = stored cells of", b"cells = TRUE keys of"))
+
+
+def _as_base(text: bytes) -> bytes:
+	"""The package's text with its deliberate changes since BASE undone, for the byte comparison."""
+	for new, old in CAPTIONS:
+		text = text.replace(new, old)
+	return _drop_succ(text)
+
+
 def _envs():
-	base = {k: v for k, v in os.environ.items() if k not in ("CTRL114_LIT_DATA", "ALLIN_DATA", "TRACK_DATA")}
+	"""Both sides read the SAME caches: the tick wrapper's own default (the CTRL-176 re-score) is relative to its tree."""
+	from wnn.control_bench.paths import BenchPaths
+	paths = BenchPaths.from_env()
+	base = {k: v for k, v in os.environ.items() if k != "CTRL114_LIT_DATA"}
+	base |= {"ALLIN_DATA": str(paths.allin_data), "TRACK_DATA": str(paths.track_data)}
 	return (("default", base), ("data2", {**base, "CTRL114_LIT_DATA": LIT2}))
 
 
@@ -111,12 +128,12 @@ def test_text_identity():
 		for tag, env in _envs():
 			for args in CASES:
 				a = _run(["python3", str(old / "scripts/ctrl_seed_table.py"), *args], env)
-				b = _drop_succ(_run(["python3", str(ROOT / "scripts/ctrl_seed_table.py"), *args], env))
+				b = _as_base(_run(["python3", str(ROOT / "scripts/ctrl_seed_table.py"), *args], env))
 				if a != b and args not in POST_PROMOTION:
 					bad.append((tag, args))
 			for args in TICKS:
 				a = _run(["bash", str(old / "scripts/ctrl_tick_table.sh"), *args], env)
-				b = _drop_succ(_run(["bash", str(ROOT / "scripts/ctrl_tick_table.sh"), *args], env))
+				b = _as_base(_run(["bash", str(ROOT / "scripts/ctrl_tick_table.sh"), *args], env))
 				if a != b and ("tick", args) not in POST_PROMOTION:
 					bad.append((tag, "tick", args))
 		assert not bad, bad

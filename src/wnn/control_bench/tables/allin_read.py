@@ -15,7 +15,8 @@ from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.table_options import TableOptions
 
 SUMMARY_TITLE = ("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; LITERATURE succ "
-	"means pooled over the seeds' successful episodes; cells, min = tie-breakers; KB = WNN TRUE cells x 2 bits, "
+	"means pooled over the seeds' successful episodes; cells, min = tie-breakers; cells = stored cells (BINARY: TRUE; QUAD: all but WEAK_TRUE, "
+	"the unwritten value); KB = WNN cells x 2 bits, addresses not included, "
 	"MLP params x 4 B (fp32); params = MLP parameter count; min = wall training minutes")
 PER_SEED_TITLE = "PER SEED — arms in the current read (--focus to change); f = flying, p = score pending, – = not flown"
 
@@ -76,7 +77,7 @@ def wide(o: TableOptions, arms, seeds, log, by_k, horizon, report: Report) -> Re
 	report.text(experiment_header(o.experiment, horizon))
 	title = ("seeds: " + " | ".join("s%d" % x for x in seeds) + "   (WNN cells list the seeds in this order, then the arm's own"
 		" mean μ / total Σ with its denominator; fails /3500 per seed; reference and rival rows = one score each;"
-		" (tb) = tie-breakers only, from runs.log: cells = TRUE keys of the published winner, min = wall minutes)")
+		" (tb) = tie-breakers only, from runs.log: cells = stored cells of the published winner, min = wall minutes)")
 	legend = ("f = flying (START logged, no END yet) · v = voided (stopped, .out moved to ctrl48/void) · p = END logged, %s score pending (python -m "
 		"wnn.control_bench.scoring.allin after-end <tag>) · – = not flown" % experiment_label(o.experiment, horizon))
 	report.table(TableBlock(style="box", header=tuple(h), rows=tuple(rows), title=title, refs=tuple(refs), tail=tuple(tail),

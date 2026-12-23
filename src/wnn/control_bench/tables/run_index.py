@@ -60,11 +60,12 @@ def count_missing(tags, cache: dict) -> None:
 
 
 def load_cells(tags) -> dict:
-	"""{tag: TRUE keys} for the published winners of the given finished runs."""
+	"""{tag: stored cells} for the published winners of the given finished runs: BINARY = its TRUE keys, QUAD = every cell
+	but WEAK_TRUE (the unwritten read). An entry from before `stored_cells` (23/12/2026) is BINARY: its TRUE keys."""
 	keys = BenchPaths.from_env().keys_cache
 	read = lambda: ry.load_or(keys, {})  # noqa: E731
 	cache = read()
 	if any(t not in cache for t in tags):
 		count_missing(tags, cache)
 		cache = read()
-	return {t: cache[t]["true_keys"] for t in tags if t in cache}
+	return {t: cache[t].get("stored_cells", cache[t]["true_keys"]) for t in tags if t in cache}

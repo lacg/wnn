@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Count a controller winner's TRUE-only keys and record them for the leaderboard.
+"""Count a controller winner's stored keys and record them for the leaderboard.
+
+BINARY stores its TRUE cells only. QUAD stores every cell that is not WEAK_TRUE (what an unwritten address reads), so a
+QUAD entry carries `stored_cells` (the size) beside `true_keys` (its value-3 cells) and its byte columns include the
+2-bit values (23/12/2026: before, value 1 was counted in both modes, which in QUAD is WEAK_FALSE).
 
 WHY A CACHE. The deployability rule (docs/chip_selection.md, "Recipe constraint") is
 "fits the STM32H743's 2 MB internal flash as TRUE-only sorted keys". The key count
@@ -72,6 +76,11 @@ def conn_bytes(m: dict) -> int:
 	return len(m['conn'])
 
 
+def value_bytes(m: dict) -> int:
+	"""A QUAD key needs its 2-bit value beside it; a BINARY key IS the value (present = TRUE)."""
+	return (len(m['keys']) * 2 + 7) // 8 if m.get('quad') else 0
+
+
 def packed_key_bits(m: dict) -> int:
 	"""Tight packing: each key at its OWN neuron's width (== bits everywhere when uniform)."""
 	widths = m.get('widths') or [m['bits']] * m['neurons']
@@ -87,9 +96,11 @@ def width_fields(m: dict) -> dict:
 
 
 def entry_from_onset(m: dict, source: str) -> dict:
-	keys, conn = len(m['keys']), conn_bytes(m)
+	keys, conn = len(m['keys']), conn_bytes(m) + value_bytes(m)
 	return dict(
-		true_keys=keys,
+		true_keys=m.get('n_value_true', keys),
+		stored_cells=keys,
+		memory='QUAD' if m.get('quad') else 'BINARY',
 		populated=m['n_true'] + m['n_false'],
 		neurons=m['neurons'],
 		bits=m['bits'],
@@ -172,7 +183,7 @@ def record(cache: dict, path: str, key: str, e: dict) -> None:
 	cache.update(load_cache(path))
 	cache[key] = e
 	save_cache(path, cache)  # after EVERY entry: a crash mid-list loses nothing
-	print(f"{key}: TRUE keys={e['true_keys']} (populated {e['populated']}, "
+	print(f"{key}: stored cells={e['stored_cells']} (TRUE {e['true_keys']}, populated {e['populated']}, "
 	      f"{e['neurons']}n x {e['bits']}b)  uint32 {e['bytes_uint32'] / 1024:.0f} KB  "
 	      f"packed {e['bytes_packed'] / 1024:.0f} KB  pef64 {e['bytes_pef64'] / 1024:.0f} KB")
 

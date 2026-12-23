@@ -130,6 +130,7 @@ POS_MLP_ARMS = (("trc5", "MLP (c) 2×555 (= TR compact size)"),  # CTRL-108 c5 s
 TRACK_MLP_ARMS = (("mlptrc5", "MLP (c) 2×555 (paired TR)"),
 	("mlptrsfa", "SF-MLP 3×256 (preview, DAgger)"), ("mlptrsff28", "SF-MLP 3×256 (28 feat + preview)"),
 	("mlptrsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"),
+	("mlpdwcpb1", "DWC 2×1024 LUT-6 (DAgger, pilot)"), ("mlpdwcpb2", "DWC 2×1024 LUT-6 (SAC, pilot)"),
 	("mlpdwcb1", "DWC 2×1024 LUT-6 (DAgger)"), ("mlpdwcb2", "DWC 2×1024 LUT-6 (SAC, paper)"),
 	("mlppsc5", "MLP (c) 2×555 (paper set)"), ("mlppssfr", "SF-PPO 3×256 (paper set)"))
 
@@ -146,7 +147,7 @@ SUMMARY_HEAD = {"stable": "stable %", "att_fail": "att-fail %", "err": "err °",
 SUMMARY_BLOCKS = (("OURS (strict) — every episode", "stable", "fails"), ("LITERATURE — succ eps", "succ", "tilt"),
 	("size / cost (tie-break)", "cells", "min"))
 SIZE_COLS = 4   # the size / cost block's columns at the end of a summary row (cells M, KB, params, min)
-# 12/12 (CTRL-145 ruling, Luiz): sizes side by side. WNN KB = TRUE cells x 2 bits (the QUAD cell) / 8 / 1024; MLP KB =
+# 12/12 (CTRL-145 ruling, Luiz): sizes side by side. WNN KB = stored cells x 2 bits (the QUAD cell) / 8 / 1024; MLP KB =
 # params x 4 B (fp32) / 1024, params = the payload's parameter count; min = wall training minutes (WNN: runs.log
 # START..END; MLP: the trainer's 'TRAIN done (N min)' / 'train <id> END rc=0 (N min)' line) — '–' where unknown.
 CELL_BITS = 2
@@ -224,14 +225,19 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 	# 0.0035:0.0262, A3 --delta-max-yaw 0.3.
 	("l2bnmp_mocap_trpl2h5otb10twtmmgh", "TWTMMGH (CTRL-166 A1 hover)"),
 	("l2bnmp_mocap_trpl2h5otb10twtmmga", "TWTMMGA (CTRL-166 A2 att twins)"),
-	("l2bnmp_mocap_trpl2h5otb10twtmmgy", "TWTMMGY (CTRL-166 A3 yaw cap)"))
+	("l2bnmp_mocap_trpl2h5otb10twtmmgy", "TWTMMGY (CTRL-166 A3 yaw cap)"),
+	# 23/12 (Luiz): CTRL-167 the paper set, the same labels as in the hold table (ctrl_tick_table.sh CURRENT_ARMS).
+	("ps167_twtmmg_bin", "PAPER TWTMMG BINARY (CTRL-167)"), ("ps167_twtmmg_quad", "PAPER TWTMMG QUAD (CTRL-167)"),
+	("ps167_twtmmw2_bin", "PAPER TWTMMW2 BINARY (CTRL-167)"), ("ps167_twtmmw2_quad", "PAPER TWTMMW2 QUAD (CTRL-167)"))
 # CTRL-148 (Luiz 13/12 07:00): every classical track row is the pi re-score ('+ai-pi' cache) under its plain label;
 # a read without one shows the no-integral cache + NO_ALTI (see classical).
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
 TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "med3", "max3", "trk_fail", "err", "steady", "fails", "track_fail_pct")
 # Display order of the WNN arms; unknown arms sort last by name. 12/12: the base first, the previous
 # base next, then the history (each lever after its parent).
-TRACK_ARM_ORDER = ("TWTMMG (base)", "TWTMM (prev base)", "OTB10TWTM (prev base)", "TRPL2H5OTB10 (OT+b10)", "OTB10TWT (2a, T/W tail)",
+TRACK_ARM_ORDER = ("TWTMMG (base)", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)",
+	"PAPER TWTMMG BINARY (CTRL-167)", "PAPER TWTMMG QUAD (CTRL-167)", "PAPER TWTMMW2 BINARY (CTRL-167)", "PAPER TWTMMW2 QUAD (CTRL-167)",
+	"TWTMM (prev base)", "OTB10TWTM (prev base)", "TRPL2H5OTB10 (OT+b10)", "OTB10TWT (2a, T/W tail)",
 	"TWTMD (CTRL-148 A1 deadband)", "TWTMI (CTRL-148 A2 xy-I)", "TWTMC (CTRL-149 A1 inner cuts)",
 	"TWTMH (CTRL-151 A3 hold select)", "T0 hold (clamp 40°)", "TR (tracking)", "TR-a (no ff)", "TRP (TR+pi)", "TRI (TR+pole3)",
 	"TRL (TR+range)", "TRPL (TRP+range)", "TRL2 (TRL+Tdist)", "TRL2R (TRL2+ar17)", "TRPL2 (TRL2+pi)", "TRPL2H5 (TRPL2+5s)",

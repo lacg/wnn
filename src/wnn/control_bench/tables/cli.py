@@ -29,7 +29,7 @@ eq-info reference on top, the WNN arms (default l2bnmp (base), l2bnmi, l2bnmpi, 
 overrides), then the rivals as single rows (est-fed MPCOF, PID, LQI) and the MLP slot. A finished run whose all-in
 score is not cached yet prints "p" (run python -m wnn.control_bench.scoring.allin after-end <tag>).
 
-TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = TRUE keys of the published winner (experiments/h743_keys.yaml, a
+TIE-BREAKER columns (Luiz 23/11): `cells M (tb)` = stored cells of the published winner (experiments/h743_keys.yaml, a
 missing finished winner is counted once via scripts/count_true_keys.py) and `min (tb)` = START→END wall minutes from
 runs.log. They help decide between arms that TIE on the main metrics; they never outvote stable/err/steady/pos/fails.
 """

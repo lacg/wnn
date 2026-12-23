@@ -14,7 +14,7 @@ LEGEND = "f = flying (START logged, no END yet) · v = voided (stopped, .out mov
 
 def order_line(style: str, seeds: list, labels: list) -> str:
 	order = ("seeds: " + " | ".join("s%d" % x for x in seeds) + "   (every cell lists the seeds in this order, then the arm's own mean μ / total Σ;") if style == "arms" else ("arms: " + " | ".join(labels) + "   (every cell lists the arms in this order;")
-	return order + " fails = count, /3500 per seed; (tb) = tie-breakers only: cells = TRUE keys of the published winner, min = wall minutes)"
+	return order + " fails = count, /3500 per seed; (tb) = tie-breakers only: cells = stored cells of the published winner, min = wall minutes)"
 
 
 def build_seeds(o: TableOptions) -> Report:
