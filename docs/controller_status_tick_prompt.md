@@ -96,6 +96,11 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 22/12/2026 23:00 EST (the 21:15 and 16:00 entries below stand, except as noted here) — DWC B1 FLOWN on Crazyflow 22:53 and reported to Luiz (do not repeat);
+the launcher waits for the B2 heads (no scorer alive is by design). SCORING BACKLOG: one shared scoring slot (registry/scoring.lock) and an MLP's position pass holds
+it for hours, known, not a new `!!`. The main session scores the waiting reads early with the driver's own commands (logs/controller/ctrl167/early_*.out; caches in
+logs/controller/ctrl176/{allin,track}): a run whose track all, allin and track nom caches exist is SCORED even without its runs.log lines.
+TWTMMG quad s1 SCORED 22:14 that way, reported, its per-seed file sent (do not repeat). mlppssfr_s1 and mlppsc5_s1 reads are being scored the same way.
 AS OF 22/12/2026 21:15 EST (the 16:00 entry below stands, except as noted here) — GPU WORKERS = 3 since 21:13 (Luiz went to sleep: "add more workers to speed
 up"); back to 1 when Luiz is at the Mac again. The paper set's own DWC trainers count in that limit; state T beyond it is by design. TWTMMG quad s1 trained
 21:06 (9.58 GB, 158.8 min; reported). DWC pilot: B1 pick = config 1 (lr 3e-4, 16 epochs); s1-s4 trained, s5 training, then the five B2, then the launcher flies B1.
