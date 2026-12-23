@@ -15,7 +15,9 @@
 # block (the pairing), not a closed block. UPDATE CURRENT_ARMS / CURRENT_SEEDS WHENEVER THE LIVE
 # EXPERIMENT CHANGES. Now: CTRL-102 training-horizon ladder (base h2 a75 | h2 control a76 | h10).
 cd "$(dirname "$0")/.." || exit 1
-CURRENT_SEEDS="${CTRL_TICK_SEEDS:-1-5}"
+CURRENT_SEEDS="${CTRL_TICK_SEEDS:-1-30}"
+# CTRL-176 / CTRL-167: every row (WNN, rivals, paper set) reads the ABI 117+ re-score caches.
+export ALLIN_DATA="${ALLIN_DATA:-$PWD/logs/controller/ctrl176/allin}" TRACK_DATA="${TRACK_DATA:-$PWD/logs/controller/ctrl176/track}"
 # CTRL-114 (05/12/2026): the literature columns of the hold all-in come from the re-score overlay (20 + 6 rows, identity-gated).
 export CTRL114_LIT_DATA="${CTRL114_LIT_DATA:-/Volumes/20260401-WDBlack-SN850X-2TB/ctrl114-rescore/data2}"
 # LIVE since 02/12 09:10 EST: CTRL-101 figure-8 tracking (prereg docs/ctrl101_trajectory_tracking_prereg.md, FROZEN b25ce876;
@@ -79,13 +81,12 @@ CURRENT_ARMS=(
 	# 18/12 07:00 (Luiz): TWTMMW2 replaces TWTMW2 as the contender; base ruling deferred to n=5 (C161X s4/s5 after C159Q).
 	# 18/12 07:30 (Luiz: "as it is a contender, please remove the old one from the table"): TWTMW2 out of the tick (hold + track).
 	--arm 'TWTMMG (base)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$'
-	# 19/12 ~18:30 (Luiz): CTRL-164 TWTMMGW2 (the CTRL-161 W2 delta on the base TWTMMG), C164Q after the macOS restart.
-	--arm 'TWTMMGW2 (CTRL-164 base + W2)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmgw2_full_s{s}$'
-	# 19/12 ~20:00 (Luiz): CTRL-166 hold-precision levers on TWTMMG, C166Q after C164Q (hidden until flying: n=0 rows dropped).
-	--arm 'TWTMMGH (CTRL-166 A1 hover)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmgh_full_s{s}$'
-	--arm 'TWTMMGA (CTRL-166 A2 att twins)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmga_full_s{s}$'
-	--arm 'TWTMMGY (CTRL-166 A3 yaw cap)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmgy_full_s{s}$'
+	# 22/12 (CTRL-167): the ruled-out CTRL-164 / CTRL-166 arms are out; the paper set's arms fly (fresh seeds s1-s30, rows appear once scored).
 	--arm 'TWTMMW2 (CTRL-161 W2 + mid twins; contender)=_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$'
+	--arm 'PAPER TWTMMG BINARY (CTRL-167)=_gt_ps167_twtmmg_bin_full_s{s}$'
+	--arm 'PAPER TWTMMG QUAD (CTRL-167)=_gt_ps167_twtmmg_quad_full_s{s}$'
+	--arm 'PAPER TWTMMW2 BINARY (CTRL-167)=_gt_ps167_twtmmw2_bin_full_s{s}$'
+	--arm 'PAPER TWTMMW2 QUAD (CTRL-167)=_gt_ps167_twtmmw2_quad_full_s{s}$'
 	# 19/12 ~10:30 (Luiz): CTRL-159 A2 TWTMMF NOT ADOPTED at n=3 -> out of the tick (hold + track).
 )
 case " $* " in
@@ -97,7 +98,7 @@ case " $* " in
 		# re-score under the plain label; the no-integral rows left the tables ('(no alt-I)' marks a read not re-scored yet).
 		{
 			python3 scripts/ctrl_seed_table.py --experiment all-in "$@" --seeds "$CURRENT_SEEDS" "${CURRENT_ARMS[@]}" \
-				--focus 'TWTMMG (base),TWTMMGW2 (CTRL-164 base + W2),TWTMMGH (CTRL-166 A1 hover),TWTMMGA (CTRL-166 A2 att twins),TWTMMGY (CTRL-166 A3 yaw cap),TWTMMW2 (CTRL-161 W2 + mid twins; contender)'
+				--focus 'TWTMMG (base)'
 			echo
 			python3 scripts/ctrl_seed_table.py --experiment track "$@"
 		} | awk '
@@ -106,7 +107,7 @@ skip && /^experiment:/ { skip = 0 }
 /^LITERATURE \(real flight/ { exit }
 skip { next }
 /^MPCOF untuned/ { next }
-/^(W2P|TWTMM[A-Z0-9]*) \(.*\) +0 +–/ { next }   # queued, not flying yet (19/12: [A-Z0-9]* so TWTMMGW2 matches)
+/^(PAPER TWTMM[A-Z0-9 ]*|W2P|TWTMM[A-Z0-9]*) \(.*\) +0 +–/ { next }   # queued, not flying yet (19/12: [A-Z0-9]* so TWTMMGW2 matches)
 /│ (OTB10TWTM \(|OTB10TWT \(|TWTMS \(|TWTMA \(|TWTMU \(|TWTML \(|TWTMMV \(|W2P \(|TWTMMP \(|TWTMW2 \(|TWTMMF \(|TWTMM \(prev base)/ { next }   # 16/12 (Luiz): only contending arms; 18/12: TWTMW2 (prev contender) out; 19/12: TWTMMF out
 /│ (T0 hold|TR \(|TR-a |TRP \(|TRI \(|TRL \(|TRPL \(|TRL2 \(|TRL2R |TRPL2 \(|TRPL2H5V |TRPL2H5B10 |TRPL2H5OF |TRPL2H5OI |TRPL2H5OTB28 |OTB10N384 \(|OTB10N512 \(|OTB10B26 \(|OTB10N384B26 \(|TRPL2H5O \(|TRPL2H5OT \(|TRPL2H5OTB10 \(|TRPL2H5 \(|l2bnmp_mocap_trpl2h5a |OTB10AZ \(|OTB10AZF \(|OTB10AZFC \(|OTB10FS \(|OTB10FSDF \(|OTB10FSM12 \(|TWTMD \(|TWTMI \(|TWTMH \(|TWTMC \()/ { next }   # 08/12 + 11/12 (Luiz): discarded arms out of the tick (CTRL-144 A/B, W11Q FSN NOT ADOPTED)
 /\+pole3|\+pi / { next }
