@@ -392,3 +392,18 @@ the TEST episodes are longer (10 s) and carry the TEST units and perturbation ce
   zero. The yaw bank did not grow (stored cells 1765 / 1323 / 2015 against 1647 / 2286 / 2449).
 - **Reading (a hypothesis, not tested):** the same budget is spread over more headings, so each one gets less evidence.
 - **R3-B** still flies as declared (its pair); it cannot change the R3-Q verdict.
+
+## 12. Heading weight 3 (added 24/12/2026, before any of its runs; Luiz: yes, 24/12)
+
+- **Hypothesis:** the yaw memory is short of evidence, so a stronger heading term in the training reward teaches it to correct on both
+  sides and fewer units run away.
+- **The change:** `--heading-weight 3` instead of 1. The start heading is back at +-5 deg (section 11 did not improve). Memory, ladder,
+  connections, coins, commit rule, 5 000 it, the HOLD VAL cell and the HOLD gate do not change. 3 is declared, not tuned.
+- **What flies:** R3-Q s1 to s3, then R3-B s1 to s3, VAL only. Specs `experiments/controller/ctrl170_heading_w3.toml` and
+  `ctrl170_heading_w3_b.toml`, log tag `C170W`.
+- **Rule:** that of 11.2, against section 10's w = 1 runs of the same arm, seed by seed: improved = the 3-seed mean VAL err goes down and
+  mean stable % goes up, neither is worse on more than one seed, and every seed passes the HOLD gate. succ, pos, the tilt / heading
+  split and the number of units above 5 deg are reported beside it.
+- **Not comparable across weights:** the training return (the weight is in it). The VAL sf_return has no heading term and stays comparable.
+- **Risk:** position or tilt may get worse, because heading takes a larger share of the reward.
+- **TEST:** not read here; a TEST read needs its own section and Luiz's word.

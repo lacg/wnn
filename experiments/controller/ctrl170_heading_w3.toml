@@ -1,0 +1,32 @@
+# CTRL-170 heading weight 3 (docs/ctrl170_prereg.md section 12): the heading arm with w = 3 instead of 1 in the training reward.
+# Everything else is ctrl170_heading.toml / ctrl170_heading_n3.toml (recipe, wheel, lineage, connections, ladder, +-5 deg start, VAL
+# cell). R3-Q, s1-s3, VAL only; its BINARY pair R3-B in ctrl170_heading_w3_b.toml, right after.
+# slots = 2: it flies BESIDE the paper set, started by scripts/ctrl170_beside_paper.sh.
+
+[experiment]
+story = "CTRL-170"
+log_tag = "C170W"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3qw:1", "r3qw:2", "r3qw:3"]
+need_gb = 6
+est_hours = 0.4
+nice = 15
+end_note = "VAL only, heading weight 3 in the training reward, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the heading arm flew
+
+[[arm]]
+id = "r3qw"
+registry_arm = "ctrl170r3qw"
+what = "R3-Q + heading weight 3: does a stronger heading signal give the yaw memory enough evidence to correct on BOTH sides?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "2", "--heading-weight", "3", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/heading_w3"]
+
+[invariants]
+require = ["--heading-weight 3"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--iterations", "--rounds", "--generations", "--start-yaw-deg"]
