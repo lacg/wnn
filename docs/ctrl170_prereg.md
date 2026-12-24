@@ -321,3 +321,22 @@ Reader `control_bench/teacher_free/test_read.py`: the standard scorer (`scoring/
 supplied in place of a winner file; it refuses a second read. Checks before the read, no TEST episode of these arms: the DAgger
 base under the HOLD argv gives the rows of its own argv bit for bit (s1, s2, s3), and the R3-Q memory flies on VAL units.
 No figure-8 read: it needs its own section first.
+
+### 10.3 The TEST read (23/12/2026 23:28 EST, commit 21d18ff62, ABI 118; read once)
+
+Standard all-in hold, 10 s, mocap, 35 TEST units x 100 episodes per seed. Files: `logs/controller/ctrl170/data/test/`.
+
+| arm | stable % | err ° | heading ° | pos m (every episode) | succ % | pos m (succ episodes) | tilt ° (succ episodes) |
+|---|---|---|---|---|---|---|---|
+| R3-Q s1 | 49.25 | 12.91 | 11.18 | 0.514 | 93.66 | 0.103 | 2.44 |
+| R3-Q s2 | 95.17 | 6.67 | 5.17 | 0.497 | 95.54 | 0.076 | 1.87 |
+| R3-Q s3 | 39.60 | 19.22 | 17.96 | 0.244 | 98.97 | 0.094 | 2.26 |
+| R3-Q mean | 61.34 | 12.93 | 11.44 | 0.418 | 96.06 | 0.091 | 2.19 |
+| R3-B s1 | 4.68 | 47.36 | 46.47 | 2.801 | 62.77 | 0.144 | 1.76 |
+| R3-B s2 | 4.02 | 47.92 | 46.79 | 1.192 | 79.11 | 0.159 | 3.21 |
+| R3-B s3 | 4.48 | 48.24 | 46.87 | 2.998 | 79.74 | 0.126 | 2.54 |
+| R3-B mean | 4.40 | 47.84 | 46.71 | 2.330 | 73.88 | 0.143 | 2.56 |
+
+R3-Q keeps the setpoint on 96.06 % of the TEST episodes with about 16.6 k written cells and no teacher; its heading is held on one seed
+of three (s2). R3-B loses the setpoint on a quarter of the episodes and never holds its heading. Both are below their VAL numbers;
+the TEST episodes are longer (10 s) and carry the TEST units and perturbation cell, and the cause of the drop is not measured here.
