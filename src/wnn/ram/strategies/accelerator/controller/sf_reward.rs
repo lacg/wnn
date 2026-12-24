@@ -56,6 +56,23 @@ pub(crate) fn sf_reward(d: f32, up_z: f32, yaw_rate: f32, du: f32, first: bool) 
 	r_pos + r_pos * (r_up + r_spin) + r_smooth
 }
 
+/// CTRL-170 heading arm (23/12/2026, OPT-IN, training reward only): the term SimpleFlight's reward does not have.
+/// `weight` · e^{−|ψ|}, gated by the position term like r_up and r_spin (ψ = the heading error in rad, the target heading
+/// is 0): the same e^{−x} shape as the position term, so at weight 1 near the setpoint 0.17 rad (10°) of heading costs
+/// about what 0.1 m of position costs. Added to `sf_reward`, never inside it: the scorers' `sf_out` stays SimpleFlight's.
+pub(crate) fn heading_reward(d: f32, heading: f32, weight: f32) -> f32
+{
+	SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d) * weight * ram_core::det_math::exp_det(-heading.abs())
+}
+
+/// The heading (yaw, rad, in (−π, π]) of a (w, x, y, z) quaternion.
+#[inline]
+pub(crate) fn heading(q: [f32; 4]) -> f32
+{
+	let [w, x, y, z] = q;
+	ram_core::det_math::atan2_det(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+}
+
 /// World z of the body z axis of a (w, x, y, z) quaternion (OmniDrones drone.up[..., 2]).
 #[inline]
 pub(crate) fn up_z(q: [f32; 4]) -> f32
@@ -80,6 +97,8 @@ pub(crate) struct SfSample
 	pub(crate) up_z: f32,
 	/// Body z rate (rad/s).
 	pub(crate) yaw_rate: f32,
+	/// The heading error (rad); read only by the CTRL-170 heading arm (0 = not measured).
+	pub(crate) heading: f32,
 	/// The sim's own instability verdict on this post-step state.
 	pub(crate) unstable: bool,
 	/// The next physical step is a decision, or this was the episode's last step.
@@ -91,6 +110,8 @@ pub(crate) struct SfSample
 pub(crate) struct SfEpisode
 {
 	crash_m: f32,
+	/// CTRL-170 heading arm: the weight of `heading_reward`; 0 = SimpleFlight's reward, bit-identical.
+	heading_w: f32,
 	// CTRL-173 (ABI 114): f32, the kernel's sf_ret (the episode return was f64 on the CPU only).
 	ret: f32,
 	paid: u32,
@@ -105,7 +126,13 @@ impl SfEpisode
 {
 	pub(crate) fn new(crash_m: f32) -> Self
 	{
-		SfEpisode { crash_m, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
+		SfEpisode::with_heading(crash_m, 0.0)
+	}
+
+	/// The episode of the heading arm (`heading_reward` at weight `heading_w`; 0 = `new`).
+	pub(crate) fn with_heading(crash_m: f32, heading_w: f32) -> Self
+	{
+		SfEpisode { crash_m, heading_w, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
 	}
 
 	/// A decision with normalised setpoint `u` (ctbr_setpoint_norm) was just made.
@@ -140,6 +167,7 @@ impl SfEpisode
 			return None;
 		}
 		let r = sf_reward(s.d, s.up_z, s.yaw_rate, self.du, self.pending_first);
+		let r = if self.heading_w > 0.0 { r + heading_reward(s.d, s.heading, self.heading_w) } else { r };
 		let r = if r.is_finite() { r } else { 0.0 };
 		self.ret += r;
 		self.paid += 1;
@@ -240,7 +268,7 @@ mod tests
 
 	fn s(d: f32, boundary: bool) -> SfSample
 	{
-		SfSample { d, up_z: 1.0, yaw_rate: 0.0, unstable: false, boundary }
+		SfSample { d, up_z: 1.0, yaw_rate: 0.0, heading: 0.0, unstable: false, boundary }
 	}
 
 	/// The hand values of the reward (CTRL-110's pins, kept with the definition).

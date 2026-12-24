@@ -29,6 +29,17 @@ use ram_core::learn::{perturb_write_iteration, EvidenceLedger, EvidenceParams, E
 /// = the bank perturbation in raw decode units.
 pub(crate) fn bank_write_iteration_core(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams, delta: f32, e: &EvidenceParams, ledger: &mut EvidenceLedger) -> Result<(RwStats, EvidenceStats), String>
 {
+	bank_write_iteration_heading(c, cfg, p, delta, 0.0, e, ledger)
+}
+
+/// `bank_write_iteration_core` with the heading term in the paid reward (sf_reward.rs `heading_reward` at weight
+/// `heading_w`; 0 = the declared R3, bit-identical).
+pub(crate) fn bank_write_iteration_heading(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams, delta: f32, heading_w: f32, e: &EvidenceParams, ledger: &mut EvidenceLedger) -> Result<(RwStats, EvidenceStats), String>
+{
+	if !(heading_w.is_finite() && heading_w >= 0.0)
+	{
+		return Err(format!("R3: heading_weight {heading_w} must be finite and >= 0"));
+	}
 	checked_output_trainer(c, p)?;
 	if c.output_decode_u8() != ram_core::bank_decode::DECODE_ANTAGONIST
 	{
@@ -44,7 +55,7 @@ pub(crate) fn bank_write_iteration_core(c: &WnnController, cfg: &RewardGatedConf
 	let free = teacher_free_regime(c, cfg, p.steps)?;
 	let env = BankRewardEnv {
 		c,
-		flight: StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true },
+		flight: StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true, heading_w },
 		num_out: c.num_motors() * c.levels_per_motor(),
 		delta,
 	};
@@ -80,8 +91,9 @@ pub fn output_bank_asymmetry(controller: PyRef<'_, WnnController>) -> Vec<f64>
 /// ARM R3: one perturbation reward-write iteration on `controller`, carrying `ledger`. Returns the
 /// same dict as `reward_write_iteration_accumulate` (arm R2). `step_evidence` (`reset` | `keep`,
 /// CTRL-170 R3-Q fix, ABI 112): what a QUAD change does to the cell's accumulator (StepEvidence).
+/// `heading_weight` (CTRL-170 heading arm, wheel capability `R3_HEADING`): the heading term's weight; 0 = off.
 #[pyfunction]
-#[pyo3(signature = (controller, cfg, ledger, iteration, seed, n_ics = 32, bank_delta = 0.0625, gamma = 0.99, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2, write_cap = 0.01, z_commit = 3.0, min_iters = 100, diag_z = 2.0, diag = false, step_evidence = "reset"))]
+#[pyo3(signature = (controller, cfg, ledger, iteration, seed, n_ics = 32, bank_delta = 0.0625, gamma = 0.99, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2, write_cap = 0.01, z_commit = 3.0, min_iters = 100, diag_z = 2.0, diag = false, step_evidence = "reset", heading_weight = 0.0))]
 #[allow(clippy::too_many_arguments)]
 pub fn reward_write_iteration_bank<'py>(
 	py: Python<'py>,
@@ -104,6 +116,7 @@ pub fn reward_write_iteration_bank<'py>(
 	diag_z: f64,
 	diag: bool,
 	step_evidence: &str,
+	heading_weight: f32,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>>
 {
 	let tilt_rad = tilt_deg.unwrap_or(cfg.full_tilt_deg).to_radians();
@@ -113,6 +126,6 @@ pub fn reward_write_iteration_bank<'py>(
 	let e = EvidenceParams { z_commit, min_iters, diag_z, diag, step };
 	let c: &WnnController = &controller;
 	let l: &mut EvidenceLedger = &mut ledger.ledger;
-	let (st, ev) = py.allow_threads(|| bank_write_iteration_core(c, &cfg, &p, bank_delta, &e, l)).map_err(pyo3::exceptions::PyValueError::new_err)?;
+	let (st, ev) = py.allow_threads(|| bank_write_iteration_heading(c, &cfg, &p, bank_delta, heading_weight, &e, l)).map_err(pyo3::exceptions::PyValueError::new_err)?;
 	evidence_dict(py, &st, &ev)
 }

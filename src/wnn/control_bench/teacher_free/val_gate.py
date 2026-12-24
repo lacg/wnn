@@ -145,6 +145,7 @@ def parse():
 	ap.add_argument("--threads", type=int, default=2)
 	ap.add_argument("--n-ics", type=int, default=None, help="default: the arm's")
 	ap.add_argument("--eval-every", type=int, default=None, help="default: the arm's")
+	ap.add_argument("--heading-weight", type=float, default=0.0, help="R3 only: rw_train --heading-weight (0 = off)")
 	ap.add_argument("--out-dir", default=None)
 	return ap.parse_args()
 
@@ -190,6 +191,8 @@ def main():
 	gate = o.gate or ("hold" if o.arm in S.HOLD_ARMS else "d4")
 	smoke = o.val_units is not None or o.val_episodes is not None
 	smoke = smoke or any(v is not None for v in (o.mga_population, o.mga_eval_episodes, o.mga_grow_every))
+	if o.heading_weight and not o.arm.startswith("r3"):
+		sys.exit("--heading-weight: R3 arms only")
 	path = o.artifact
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)
@@ -198,7 +201,8 @@ def main():
 	elif path is None:
 		from wnn.control.reward_write_config import gate_iterations
 		iterations = o.iterations if o.iterations is not None else gate_iterations(o.arm)
-		argv = ["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(iterations), "--threads", str(o.threads), "--out-dir", out_dir]
+		argv = ["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(iterations), "--threads", str(o.threads), "--out-dir", out_dir,
+		        "--heading-weight", str(o.heading_weight)]
 		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every)):
 			if v is not None:
 				argv += [flag, str(v)]

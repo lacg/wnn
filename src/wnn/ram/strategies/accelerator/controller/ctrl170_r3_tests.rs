@@ -88,7 +88,7 @@ fn ctrl170_r3_eligibility_is_coherent_and_antithetic()
 {
 	let c = rw_student(QUAD_WEIGHTED, 0x1704);
 	let free = teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
-	let env = BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true }, num_out: 4 * c.levels_per_motor(), delta: DELTA };
+	let env = BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading_w: 0.0 }, num_out: 4 * c.levels_per_motor(), delta: DELTA };
 	let (oa, ta) = env.rollout(11, 22, 1);
 	let (ob, tb) = env.rollout(11, 22, -1);
 	let levels = c.levels_per_motor();
@@ -154,7 +154,7 @@ fn ctrl170_r3q_untrained_quad_credits_every_level()
 {
 	let c = rw_student(QUAD_WEIGHTED, 0x1712);
 	let free = teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
-	let env = BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true }, num_out: 4 * c.levels_per_motor(), delta: DELTA };
+	let env = BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading_w: 0.0 }, num_out: 4 * c.levels_per_motor(), delta: DELTA };
 	let (_, tr) = env.rollout(11, 22, 1);
 	let levels = c.levels_per_motor();
 	let first = &tr.visits.elig[..4 * levels];

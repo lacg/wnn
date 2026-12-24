@@ -111,7 +111,7 @@ fn ctrl147_explore_decode_matches_greedy()
 	let c = crate::ctrl101_track_trace_tests::trained_student();
 	assert!(!c.export_cells().1.is_empty());
 	let cfg = crate::reward_writes::teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
-	let flight = StudentFlight { cfg: &cfg, tilt_rad: 0.1, steps: STEPS, stop_at_loss: false };
+	let flight = StudentFlight { cfg: &cfg, tilt_rad: 0.1, steps: STEPS, stop_at_loss: false, heading_w: 0.0 };
 	let (mut g, mut x) = (c.clone(), c.clone());
 	x.set_explore(Some(ExploreDecode::new(0.0, 99))).unwrap();
 	let og = flight.fly(&mut g, 5, FlightSink::None);

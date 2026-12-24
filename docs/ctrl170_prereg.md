@@ -269,3 +269,23 @@ Approved by Luiz on 21/12/2026. One official re-flight:
   The large err of the teacher-free arms is heading. The SimpleFlight reward pays position, uprightness and a low yaw
   rate, and does not contain the heading (`controller/sf_reward.rs`). A heading term in the reward would be a new arm with its
   own declaration, not a change to this read.
+
+## 10. The heading arm (added 23/12/2026, before any of its runs; replaces §9's queue)
+
+**Luiz, 23/12/2026 evening:** the arm with the heading in the reward flies first, and the plain R3 does not fly s2 / s3. If the
+heading improves it, the heading arm goes to n = 3. §9's plain queue was disarmed before any run; its diagnostic stands.
+
+- **The change, training reward only:** SimpleFlight's reward + 5·e^(−d) · w · e^(−|ψ|), ψ = the heading error in rad (target
+  heading 0), **w = 1** (`--heading-weight 1`, `controller/sf_reward.rs` `heading_reward`). It has the position term's own
+  shape, gated by position like the uprightness and spin terms. Near the setpoint 10° of heading costs about what 0.1 m
+  costs. w is declared, not tuned.
+- **What does not change:** memory, ladder, connections, coins, commit rule, 5 000 it, the HOLD VAL cell, the HOLD gate. VAL
+  sf_return stays SimpleFlight's (no heading term), so it compares with the plain rows. Weight 0 is bit-identical to the
+  plain R3.
+- **What flies:** R3-Q and R3-B, s1, VAL only. Spec `experiments/controller/ctrl170_heading.toml`, log tag `C170H`.
+- **Rule, against the plain s1 run of the same arm:** the heading **improves** an arm if VAL err goes down and stable % goes
+  up while the HOLD gate still passes. succ, pos, sf_return and the tilt / heading split are reported beside it.
+- **Then:** if at least one arm improves, both fly s2 and s3 (QUAD and BINARY stay paired) at the same weight, and an arm
+  holds at n = 3 if every seed passes the HOLD gate. TEST is read once, only for an arm that holds.
+- **Where the code lives:** the config and trainer are in `control_bench/teacher_free/heading_reward_*.py`, because
+  `src/wnn/control` is pinned while the paper set flies. They move into `wnn.control` with the next ABI after it.

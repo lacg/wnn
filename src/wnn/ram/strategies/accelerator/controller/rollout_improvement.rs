@@ -227,7 +227,7 @@ pub(crate) fn rollout_improvement_round_core(c: &mut WnnController, cfg: &Reward
 {
 	checked_round(c, p)?;
 	let free = teacher_free_regime(c, cfg, p.steps)?;
-	let flight = StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true };
+	let flight = StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true, heading_w: 0.0 };
 	let frozen: &WnnController = c;
 	let pts = map_indexed(p.threads, p.points, |i| rpi_point(frozen, &flight, p, i))?;
 	let mut st = round_stats(&pts, p);

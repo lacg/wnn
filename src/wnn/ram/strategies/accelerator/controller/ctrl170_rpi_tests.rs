@@ -34,7 +34,7 @@ fn ctrl170_rpi_snapshot_branch_zero_is_the_greedy_suffix()
 {
 	let c = rw_student(QUAD_WEIGHTED, 0x1707);
 	let free = teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
-	let flight = StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true };
+	let flight = StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading_w: 0.0 };
 	let mut checked = 0;
 	for ep in [3u64, 5, 9]
 	{

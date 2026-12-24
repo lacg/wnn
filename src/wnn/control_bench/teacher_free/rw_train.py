@@ -2,7 +2,7 @@
 
   python -m wnn.control_bench.teacher_free.rw_train --arm rq|rb|r2q|r2b|r3q|r3b --seed N --iterations I [--n-ics K]
             [--threads T] [--eval-every E] [--eval-episodes V] [--episode-s S] [--kappa K] [--z-commit Z] [--min-iters M]
-            [--diag-z D] [--diag-every N] [--bank-delta D] [--step-evidence reset|keep] [--out-dir DIR] [--dry-run]
+            [--diag-z D] [--diag-every N] [--bank-delta D] [--step-evidence reset|keep] [--heading-weight W] [--out-dir DIR] [--dry-run]
 
 Arms r2q / r2b are CTRL-147 arm R2 (docs/ctrl147_r2_prereg.md): evidence accumulates across iterations (kappa unused;
 commit at |z| >= --z-commit after --min-iters visited iterations; split-half diagnostic every --diag-every). Every
@@ -59,6 +59,7 @@ def parse(argv=None):
 	ap.add_argument("--iterations", type=int, required=True, help="the DECLARED budget (R: D4 2000, VAL gate 300; R2: 20000 = its VAL gate)")
 	for name, typ in KNOBS:
 		ap.add_argument("--" + name.replace("_", "-"), type=typ, default=None, help="default: the arm's (RewardWriteConfig.for_arm)")
+	ap.add_argument("--heading-weight", type=float, default=0.0, help="R3 only: the heading term of the TRAINING reward (heading_reward_config.py); 0 = off")
 	ap.add_argument("--out-dir", default=None, help="default: logs/controller/<story>/data")
 	ap.add_argument("--dry-run", action="store_true")
 	return ap.parse_args(argv)
@@ -68,7 +69,19 @@ def config_of(o):
 	"""The arm's config with every knob the command line set (unset knobs keep the arm's defaults)."""
 	from wnn.control.reward_write_config import RewardWriteConfig
 	over = {name: getattr(o, name) for name, _ in KNOBS if getattr(o, name, None) is not None}
+	if o.heading_weight:
+		from wnn.control_bench.teacher_free.heading_reward_config import HeadingRewardConfig
+		return HeadingRewardConfig.for_arm(o.arm, iterations=o.iterations, seed=o.seed, heading_weight=o.heading_weight, **over)
 	return RewardWriteConfig.for_arm(o.arm, iterations=o.iterations, seed=o.seed, **over)
+
+
+def trainer_of(cfg):
+	"""The trainer class of the config: the heading arm's, or R / R2 / R3's."""
+	if getattr(cfg, "heading_weight", 0.0):
+		from wnn.control_bench.teacher_free.heading_reward_trainer import HeadingRewardTrainer
+		return HeadingRewardTrainer
+	from wnn.control.reward_write_trainer import RewardWriteTrainer
+	return RewardWriteTrainer
 
 
 def save(path: str, run, cfg, trainer, c, train_s: float, budget: str | None = None) -> None:
@@ -92,7 +105,8 @@ def eps_tag(cfg) -> str:
 def rule_tag(cfg) -> str:
 	"""The commit rule in one phrase: R's kappa, or R2's / R3's accumulated z test."""
 	if cfg.perturb:
-		return (f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells, step evidence {cfg.step_evidence}; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "
+		head = f"heading weight {cfg.heading_weight:g} in the training reward; " if getattr(cfg, "heading_weight", 0.0) else ""
+		return (head + f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells, step evidence {cfg.step_evidence}; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "
 		        f"after >= {cfg.min_iters} visited it, cap by |z|, split-half every {cfg.diag_every} (|z_half| >= {cfg.diag_z:g})")
 	if cfg.accumulate:
 		return (f"R2 accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} after >= {cfg.min_iters} visited it, cap by |z|, "
@@ -102,7 +116,6 @@ def rule_tag(cfg) -> str:
 
 def train(o, log=log):
 	"""Set up, train, save. Returns (run, controller, trainer, path)."""
-	from wnn.control.reward_write_trainer import RewardWriteTrainer
 	from wnn.control.teacher_free_guard import TeacherFreeGuard
 	from wnn.control_bench.teacher_free import run_setup as S
 	cfg = config_of(o)
@@ -110,7 +123,7 @@ def train(o, log=log):
 		run = S.setup(o.arm, o.seed, log=log)
 		c = S.build(run)
 		packed = S.train_evaluator(run).packed_train_config()
-		tr = RewardWriteTrainer(c, packed, cfg, log=log)
+		tr = trainer_of(cfg)(c, packed, cfg, log=log)
 		log(f"{cid(o.arm, o.seed)}: paired {run.tag} | {run.spec.memory_mode} + antagonist | "
 		    f"{run.spec.num_motors * run.spec.levels_per_motor} output neurons x {run.spec.output_bits_per_neuron} bits, sn 0 "
 		    f"(frozen base shape, fresh RF connections, seed {run.seeds.train}) | ladder: calibration regime self | "

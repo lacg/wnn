@@ -49,7 +49,7 @@ impl MemoryGaPopulation
 	{
 		StudentFitnessEnv {
 			template: &self.template,
-			flight: StudentFlight { cfg: &self.cfg, tilt_rad: self.tilt_rad, steps: self.steps, stop_at_loss: true },
+			flight: StudentFlight { cfg: &self.cfg, tilt_rad: self.tilt_rad, steps: self.steps, stop_at_loss: true, heading_w: 0.0 },
 			unwritten,
 			score_seed,
 			score_episodes,
@@ -124,7 +124,7 @@ impl MemoryGaPopulation
 	{
 		let env = StudentFitnessEnv {
 			template: &self.template,
-			flight: StudentFlight { cfg: &self.cfg, tilt_rad: self.tilt_rad, steps: self.steps, stop_at_loss: true },
+			flight: StudentFlight { cfg: &self.cfg, tilt_rad: self.tilt_rad, steps: self.steps, stop_at_loss: true, heading_w: 0.0 },
 			unwritten: self.ga.unwritten_value(),
 			score_seed: 0,
 			score_episodes: 1,
