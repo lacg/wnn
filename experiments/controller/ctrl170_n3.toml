@@ -1,0 +1,39 @@
+# CTRL-170 n = 3 read of R3 (docs/ctrl170_prereg.md §9; Luiz 23/12/2026): R3-Q and R3-B on seeds 2 and 3, the SAME declared
+# budget (5,000 it), HOLD VAL cell, gate, ABI and code as the s1 runs of ctrl170_e1_r118.toml, so s1-s3 pool. VAL only.
+# slots = 2: it flies BESIDE the paper set (CTRL-167, slots 1). The paper driver starts no run while a teacher-free run is
+# alive, so scripts/ctrl170_n3.sh starts this queue just after a paper run has started.
+# Driver: WNN_CTRL_SITE=<site118_main> python -m wnn.control_bench.experiment experiments/controller/ctrl170_n3.toml [--dry-run]
+
+[experiment]
+story = "CTRL-170"
+log_tag = "C170N"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3q_n3:2", "r3b_n3:2", "r3q_n3:3", "r3b_n3:3"]
+need_gb = 6
+est_hours = 0.5
+nice = 15
+end_note = "VAL only, n = 3 read of R3, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree s1 flew
+
+[[arm]]
+id = "r3q_n3"
+registry_arm = "ctrl170r3qe1"
+what = "R3-Q, n = 3 read: does the QUAD memory that learned to hover from the reward alone (s1) do it again on fresh seeds?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "2", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/e1"]
+
+[[arm]]
+id = "r3b_n3"
+registry_arm = "ctrl170r3be1"
+what = "R3-B, n = 3 read: the BINARY pair (cell granularity only)"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "2", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/e1"]
+
+[invariants]
+require = []
+forbid = ["--val-units", "--val-episodes", "--artifact", "--iterations", "--rounds", "--generations"]

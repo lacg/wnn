@@ -247,3 +247,25 @@ Approved by Luiz on 21/12/2026. One official re-flight:
   time.
 - **Reporting:** the re-flight's verdict is reported as "R3-Q (erratum E1 re-flight)" next to the original FAIL, never in
   place of it.
+
+## 9. The n = 3 read of R3 (added 23/12/2026, before any s2 / s3 run; Luiz approved it the same evening)
+
+- **What flies:** R3-Q and R3-B on s2 and s3, exactly as the s1 runs on ABI 118 (§8 E1.4 and the R3-B re-flight): 5 000 it,
+  `step_evidence reset`, the HOLD VAL cell, the HOLD gate of §3. Spec `experiments/controller/ctrl170_n3.toml`, log tag
+  `C170N`. s1-s3 pool into the n = 3 row.
+- **Rule, per arm:** the arm holds at n = 3 if **every one of its three seeds passes the HOLD gate**. No re-tuning on VAL.
+- **Then:** an arm that holds is read **once** on TEST (hold, the 35 TEST units x 100 episodes, all three seeds), and a
+  figure-8 probe gets its own section here before it flies. An arm that does not hold is reported and not read on TEST.
+- **Attitude diagnostic** (`teacher_free/attitude_split.py`, never a gate): s1 on VAL, whole-episode degrees.
+
+| row (s1, VAL) | err | tilt | heading | heading, hold window |
+|---|---|---|---|---|
+| R3-Q | 26.78 | 3.22 | 25.14 | 41.82 |
+| R3-B | 25.95 | 2.15 | 25.12 | 41.84 |
+| R2L-Q | 25.84 | 2.18 | 25.02 | 41.69 |
+| R2L-B | 25.60 | 1.26 | 25.19 | 41.96 |
+| DAgger base | 1.31 | 1.10 | 0.52 | 0.22 |
+
+  The large err of the teacher-free arms is heading. The SimpleFlight reward pays position, uprightness and a low yaw
+  rate, and does not contain the heading (`controller/sf_reward.rs`). A heading term in the reward would be a new arm with its
+  own declaration, not a change to this read.
