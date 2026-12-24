@@ -424,3 +424,27 @@ the TEST episodes are longer (10 s) and carry the TEST units and perturbation ce
 - **Not comparable across weights:** the training return (the weight is in it). The VAL sf_return has no heading term and stays comparable.
 - **Risk:** position or tilt may get worse, because heading takes a larger share of the reward.
 - **TEST:** not read here; a TEST read needs its own section and Luiz's word.
+
+### 12.1 R3-Q read (24/12/2026, VAL only): IMPROVED on 3 of 3 seeds
+
+| seed | arm | stable % | err deg | tilt deg | heading deg | heading, hold window deg | units above 5 deg (of 20) | succ % | pos m |
+|---|---|---|---|---|---|---|---|---|---|
+| s1 | w = 1 | 22.45 | 10.66 | 3.39 | 8.80 | 9.85 | 10.0 | 99.95 | 0.123 |
+| s1 | w = 3 | 96.70 | 3.19 | 2.90 | 0.84 | 0.42 | 0.0 | 100.00 | 0.113 |
+| s2 | w = 1 | 87.25 | 3.86 | 2.85 | 1.89 | 0.84 | 1.0 | 99.95 | 0.120 |
+| s2 | w = 3 | 96.65 | 3.38 | 2.99 | 1.09 | 0.50 | 0.0 | 100.00 | 0.121 |
+| s3 | w = 1 | 43.95 | 11.82 | 3.42 | 9.78 | 12.29 | 10.0 | 99.55 | 0.115 |
+| s3 | w = 3 | 94.00 | 5.02 | 2.89 | 2.73 | 4.27 | 1.0 | 99.95 | 0.103 |
+| mean | w = 1 | 51.22 | 8.78 | 3.22 | 6.82 | 7.66 | 7.0 | 99.82 | 0.119 |
+| mean | w = 3 | 95.78 | 3.86 | 2.93 | 1.55 | 1.73 | 0.3 | 99.98 | 0.113 |
+
+- **Verdict by the rule of 11.2:** improved: mean err 3.86 against 8.78 deg and mean stable 95.78 against 51.22 %, both better on 3 of 3
+  seeds, and every seed passes the HOLD gate.
+- **Where the gain is:** heading, 1.55 against 6.82 deg. The declared risk did not show in the means: tilt 2.93 against 3.22 deg, pos
+  0.113 against 0.119 m, succ 99.98 against 99.82 %. Seed by seed, s2's tilt is 0.14 deg higher and its pos 0.001 m higher.
+- **What is left:** one unit of 60 is still above 5 deg (s3; against 21 of 60).
+- **What the memories show (same sweep as 11.1):** at about 4 deg, with the integral on the same side, all three seeds now command yaw on
+  both sides (positive side 0.270 / 0.112 / 0.251 against 0.074 / 0.178 / 0.020). It is not even further out: at about 13 deg s2 and s3
+  are weak on their positive side (-0.010 and 0.048), and beyond about 50 deg all stay near zero. So a unit pushed far out may still not
+  come back; the gain is that fewer units get that far.
+- VAL numbers, for tuning only. **R3-B** flies next as declared.
