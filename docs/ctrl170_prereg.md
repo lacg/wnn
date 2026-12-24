@@ -489,3 +489,33 @@ the TEST episodes are longer (10 s) and carry the TEST units and perturbation ce
 - **Checks before the read:** the DAgger base under the HOLD argv equals its own argv bit for bit, and the weight 3 memories fly on VAL units.
   Both done 24/12 10:22 EST: base s1 IDENTICAL (2 units); R3-Q s1 to s3 fly (2 VAL units each).
 - No figure-8 read: it needs its own section first.
+
+### 13.1 The TEST read (24/12/2026 10:34 EST, commit ffa91d5d2, ABI 118; read once)
+
+Standard all-in hold, 10 s, mocap, 35 TEST units x 100 episodes per seed. Files: `logs/controller/ctrl170/data/test/ctrl170r3{q,b}w_s*`. The w = 1
+rows are those of 10.3 (means here are means of the three seeds, which moves two of 10.3's rounded means slightly).
+
+| arm | weight | stable % | err deg | heading deg | pos m (every episode) | succ % | pos m (succ episodes) | tilt deg (succ episodes) | units with mean heading above 5 deg (of 35) |
+|---|---|---|---|---|---|---|---|---|---|
+| R3-Q s1 | 1 | 49.25 | 12.91 | 11.18 | 0.514 | 93.66 | 0.103 | 2.44 | 14 |
+| R3-Q s1 | 3 | 99.82 | 2.39 | 0.80 | 0.385 | 99.29 | 0.086 | 2.05 | 0 |
+| R3-Q s2 | 1 | 95.17 | 6.67 | 5.17 | 0.497 | 95.54 | 0.076 | 1.87 | 2 |
+| R3-Q s2 | 3 | 99.80 | 2.56 | 0.97 | 0.319 | 99.37 | 0.082 | 2.14 | 0 |
+| R3-Q s3 | 1 | 39.60 | 19.22 | 17.96 | 0.244 | 98.97 | 0.094 | 2.26 | 21 |
+| R3-Q s3 | 3 | 94.54 | 5.74 | 4.05 | 0.199 | 98.46 | 0.069 | 2.15 | 4 |
+| **R3-Q mean** | 1 | 61.34 | 12.93 | 11.44 | 0.418 | 96.06 | 0.091 | 2.19 | 12.3 |
+| **R3-Q mean** | 3 | 98.05 | 3.56 | 1.94 | 0.301 | 99.04 | 0.079 | 2.11 | 1.3 |
+| R3-B s1 | 1 | 4.68 | 47.36 | 46.47 | 2.801 | 62.77 | 0.144 | 1.76 | 33 |
+| R3-B s1 | 3 | 3.91 | 48.01 | 46.78 | 2.806 | 61.26 | 0.147 | 2.49 | 33 |
+| R3-B s2 | 1 | 4.02 | 47.92 | 46.79 | 1.192 | 79.11 | 0.159 | 3.21 | 33 |
+| R3-B s2 | 3 | 52.65 | 11.58 | 10.28 | 1.002 | 91.31 | 0.127 | 2.32 | 15 |
+| R3-B s3 | 1 | 4.48 | 48.24 | 46.87 | 2.998 | 79.74 | 0.126 | 2.54 | 33 |
+| R3-B s3 | 3 | 4.51 | 48.22 | 46.68 | 2.864 | 77.14 | 0.127 | 2.35 | 33 |
+| **R3-B mean** | 1 | 4.39 | 47.84 | 46.71 | 2.330 | 73.88 | 0.143 | 2.50 | 33.0 |
+| **R3-B mean** | 3 | 20.36 | 35.93 | 34.58 | 2.224 | 76.57 | 0.134 | 2.39 | 27.0 |
+
+- **R3-Q: the VAL gain carries over,** stable and err better on 3 of 3 seeds. succ is better on s1 and s2 and 0.5 points lower on s3.
+- **R3-B: it carries over by the rule, through s2 alone,** as on VAL. s1 and s3 do not hold their heading at either weight.
+- **What is left on R3-Q:** pos over every episode (0.301 m) is far above pos over the succ episodes (0.079 m), so the 1 % of episodes that lose
+  the setpoint go far. s3 still has 4 of 35 units with a heading error above 5 deg.
+- n = 3. The cell is the one of the standard all-in table, so the rows can stand beside it; that table has other seed counts.
