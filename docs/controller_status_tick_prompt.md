@@ -96,6 +96,13 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 23/12/2026 20:45 EST (the 23:00 and 16:00 entries below stand for the paper set, except what this one replaces) — C167P FLYING, driver pid 66798, ONE slot.
+RIVALS: every DWC row is n = 5 (Luiz 23/12), so the light lane has fewer trainings than the 101 below; the largest DWC (b1x, CTRL-181) is flown by
+`pgrep -lf '[c]trl181_dwc_large'`, log ctrl168/data/b1x.log, after the Crazyflow launcher (pid 5502, which waits for DWC B2 s4, s5: ctrl168/data/pilot/b2_s{4,5}.log).
+C170N ARMED (CTRL-170, prereg §9): teacher-free R3-Q and R3-B on s2, s3 (ctrl170r3qe1_s2, ctrl170r3be1_s2, then s3), VAL only, NEVER quote as a result against TEST rows.
+Launcher `pgrep -lf '[c]trl170_n3.sh'`, log logs/controller/ctrl170/n3_launcher.log: starts after DWC B2 (pid 86849) ends, just after a paper run starts; then driver log
+ctrl170/driver_n3.out, one 20-min run at a time BESIDE the paper run (two controllers are then expected). RUN EVENTS: give the PASS / FAIL line (succ %, pos median, return).
+LOGS: logs/ is one link to the WD drive (CTRL-182). IDS: held by Luiz (7776-7785 paused), never resume.
 AS OF 22/12/2026 23:00 EST (the 21:15 and 16:00 entries below stand, except as noted here) — DWC B1 FLOWN on Crazyflow 22:53 and reported to Luiz (do not repeat);
 the launcher waits for the B2 heads (no scorer alive is by design). SCORING BACKLOG: one shared scoring slot (registry/scoring.lock) and an MLP's position pass holds
 it for hours, known, not a new `!!`. The main session scores the waiting reads early with the driver's own commands (logs/controller/ctrl167/early_*.out; caches in
