@@ -301,3 +301,23 @@ heading improves it, the heading arm goes to n = 3. §9's plain queue was disarm
 
 Rule: **R3-Q improves** (err down, stable % up, gate passes). **R3-B does not** (err down, stable % down, gate passes). One arm
 is enough, so both fly s2 and s3 at the same weight: `experiments/controller/ctrl170_heading_n3.toml`.
+
+### 10.2 The n = 3 read and the TEST plan (23/12/2026 23:30 EST, written before any TEST episode of these arms)
+
+HOLD VAL cell, heading arm (w = 1), tuning numbers:
+
+| arm | seed | succ % | pos median (m) | sf_return | err (°) | tilt (°) | heading (°) | stable % | HOLD gate |
+|---|---|---|---|---|---|---|---|---|---|
+| R3-Q | s1 | 100.0 | 0.122 | 5393.1 | 10.66 | 3.39 | 8.80 | 22.4 | PASS |
+| R3-Q | s2 | 100.0 | 0.119 | 5412.5 | 3.86 | 2.85 | 1.89 | 87.2 | PASS |
+| R3-Q | s3 | 99.6 | 0.111 | 5438.5 | 11.82 | 3.42 | 9.78 | 43.9 | PASS |
+| R3-B | s1 | 96.5 | 0.214 | 5008.9 | 25.28 | 2.08 | 24.52 | 9.6 | PASS |
+| R3-B | s2 | 99.9 | 0.166 | 5204.0 | 24.55 | 2.96 | 23.56 | 8.1 | PASS |
+| R3-B | s3 | 99.4 | 0.148 | 5282.9 | 24.98 | 2.69 | 24.00 | 7.1 | PASS |
+
+Both arms hold at n = 3 (every seed passes the gate), so both are read **once** on TEST: the standard all-in hold (10 s, every
+perturbation, mocap position sensor, 35 TEST units x 100 episodes), all three seeds, the final memories above, no choice left.
+Reader `control_bench/teacher_free/test_read.py`: the standard scorer (`scoring/long_score.py`) with the teacher-free controller
+supplied in place of a winner file; it refuses a second read. Checks before the read, no TEST episode of these arms: the DAgger
+base under the HOLD argv gives the rows of its own argv bit for bit (s1, s2, s3), and the R3-Q memory flies on VAL units.
+No figure-8 read: it needs its own section first.
