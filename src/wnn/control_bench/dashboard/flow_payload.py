@@ -5,10 +5,13 @@ the runs.log feed and the standard tables (all-in, + track under mocap) for this
 Imported flows are TERMINAL (completed / failed / cancelled): a run still flying shows as a 'running' run row inside
 a terminal flow, with the snapshot time in the status message; re-run the importer to refresh (idempotent).
 """
+import os
 import re
 import time
 import tomllib
+from contextlib import contextmanager
 
+from wnn.control_bench.crossflow import roster as R
 from wnn.control_bench.dashboard import out_tail, progress
 from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
 from wnn.control_bench.paths import BenchPaths
@@ -18,6 +21,11 @@ from wnn.control_bench.tables.table_options import TableOptions
 from wnn.control_bench.tables.track_read import build_track
 
 FLYING_FRESH_S = 1800        # a run with no END is flying only if its .out was written in the last 30 min
+RESCORE_ABI = 117             # CTRL-176: from this ABI on every read (WNN, references, rivals) lives in the re-score caches the tick reads
+TEACHER_FREE_TAG = re.compile(r"^ctrl(\d{3})[a-z]")
+RW_ITERATION = re.compile(r"\[rw\] it (\d+):")
+VAL_ONLY_NOTE = ("These runs are VAL only: they have no standard all-in or figure-8 TEST read. Each run's gate result (succ, position, "
+	"attitude error, stable) is in the runs table below; the reads are in the preregistration.")
 PREREG = re.compile(r"\b(docs/\S+?_prereg\.md)")
 
 
@@ -30,6 +38,12 @@ def load_specs(paths: BenchPaths) -> dict:
 		if tag:
 			out[tag] = (str(p.relative_to(paths.repo)), d)
 	return out
+
+
+def run_out(tag: str, paths: BenchPaths):
+	"""A run's .out: ctrl48/ for the phased_ga runs, the story's own dir for the teacher-free ones ('ctrl170r3q_s1')."""
+	m = TEACHER_FREE_TAG.match(tag)
+	return paths.story_dir("CTRL-" + m.group(1)) / f"{tag}.out" if m else paths.run_out(tag)
 
 
 def _void_out(paths: BenchPaths, tag: str) -> bool:
@@ -54,7 +68,7 @@ def run_status(run: RunAttempt, last: bool, paths: BenchPaths) -> tuple:
 def _open_status(run: RunAttempt, paths: BenchPaths) -> tuple:
 	"""The latest attempt without an END: flying while its .out is fresh (the .out.void of an EARLIER attempt of the same
 	tag says nothing about this one), else voided / stopped."""
-	out = paths.run_out(run.tag)
+	out = run_out(run.tag, paths)
 	if out.exists() and time.time() - out.stat().st_mtime < FLYING_FRESH_S:
 		return "running", "flying (no END yet; .out written in the last 30 min)"
 	if _void_out(paths, run.tag) or not out.exists():
@@ -95,25 +109,70 @@ def arms_of(h: TagHistory, spec: dict) -> list:
 	return list(out.values())
 
 
+PARENT = " (parent)"
+
+
 def arm_pattern(arm: str) -> str:
 	return r"_a[0-9]+_.*_gt_%s_full_s{s}$" % re.escape(arm)
 
 
-def table_reports(h: TagHistory, arms: list, parent: str, story_seeds: set, paths: BenchPaths) -> list:
+def pos_sensor_of(h: TagHistory, spec: dict) -> str:
+	"""The position sensor of the standard reads: the spec's own [scoring] pos_sensor, else mocap when a run tag says so."""
+	return (spec or {}).get("scoring", {}).get("pos_sensor", "") or ("mocap" if any("_mocap" in r.tag for r in h.runs) else "")
+
+
+@contextmanager
+def score_caches(abi: int, paths: BenchPaths):
+	"""The score caches of this flow's ABI while its tables are built (scripts/ctrl_tick_table.sh reads the same ones); a caller's
+	own ALLIN_DATA / TRACK_DATA wins."""
+	new = {} if (abi or 0) < RESCORE_ABI else {k: str(paths.logs / "ctrl176" / d) for k, d in (("ALLIN_DATA", "allin"), ("TRACK_DATA", "track"))
+		if not os.environ.get(k)}
+	os.environ.update(new)
+	try:
+		yield
+	finally:
+		for k in new:
+			del os.environ[k]
+
+
+def without_unread_parent(doc: dict) -> dict:
+	"""The hold read without the parent's row when that arm has no score in these caches (the paper set's recipe parent)."""
+	for b in doc["blocks"]:
+		if b["type"] == "table" and b["title"].startswith("SUMMARY"):
+			gone = [i for i, r in enumerate(b["rows"]) if r[0].endswith(PARENT) and r[1] == "0"]
+			b["rows"] = [r for i, r in enumerate(b["rows"]) if i not in gone]
+			b["row_kinds"] = [k for i, k in enumerate(b["row_kinds"]) if i not in gone]
+			b["rules"] = [s - sum(1 for i in gone if i < s) for s in b["rules"]]
+	return doc
+
+
+def named_like_the_hold_table(doc: dict, arms: list) -> dict:
+	"""The track read with this flow's own arms under the hold table's labels ('PAPER TWTMMG QUAD (CTRL-167) μn=4' -> 'TWTMMG QUAD μn=4')."""
+	short = {R.label(a["registry_arm"]): progress.short_label(a["registry_arm"]) for a in arms if progress.PAPER_ARM.match(a["registry_arm"])}
+	for b in doc["blocks"]:
+		for r in b.get("rows", ()):
+			lab, mu, n = r[0].partition(" μn=")
+			r[0] = short.get(lab, lab) + mu + n
+	return doc
+
+
+def table_reports(h: TagHistory, arms: list, parent: str, story_seeds: set, paths: BenchPaths, spec: dict = None) -> list:
 	"""The standard reads for this flow's arms (+ the parent) over every seed the STORY flew (s1-s3 and their s4, s5 extension
 	are two log tags of one experiment; the read is the mean over all of them): hold all-in at 10 s (mocap when the arms flew it), and
 	the figure-8 track read under mocap. ONE compute path (wnn.control_bench.tables)."""
-	mocap = any("_mocap" in r.tag for r in h.runs)
+	if h.runs and all(TEACHER_FREE_TAG.match(r.tag) for r in h.runs):
+		return [{"kind": "allin", "json": {"kind": "all-in", "blocks": [{"type": "text", "text": VAL_ONLY_NOTE}]}}]
+	sensor = pos_sensor_of(h, spec)
 	seeds = sorted(story_seeds | {r.seed for r in h.runs})
-	labels = [(a["registry_arm"], arm_pattern(a["registry_arm"])) for a in arms]
+	labels = [(progress.short_label(a["registry_arm"]), arm_pattern(a["registry_arm"])) for a in arms]
 	if parent and parent not in [a["registry_arm"] for a in arms]:
-		labels.append((parent + " (parent)", arm_pattern(parent)))
-	o = TableOptions(log=str(paths.runs_log), experiment="all-in", pos_sensor="mocap" if mocap else "",
+		labels.append((progress.short_label(parent) + PARENT, arm_pattern(parent)))
+	o = TableOptions(log=str(paths.runs_log), experiment="all-in", pos_sensor=sensor,
 		arm=tuple("%s=%s" % x for x in labels), seeds=",".join(map(str, seeds)))
-	out = [{"kind": "allin", "json": report_doc(build_allin(o))}]
-	if mocap:
-		out.append({"kind": "track", "json": report_doc(build_track(TableOptions(log=str(paths.runs_log), experiment="track",
-			pos_sensor="mocap")))})
+	out = [{"kind": "allin", "json": without_unread_parent(report_doc(build_allin(o)))}]
+	if sensor:
+		out.append({"kind": "track", "json": named_like_the_hold_table(report_doc(build_track(TableOptions(log=str(paths.runs_log),
+			experiment="track", pos_sensor=sensor))), arms)})
 	return out
 
 
@@ -173,8 +232,12 @@ def flying_note(rows: list, paths: BenchPaths) -> str:
 
 
 def generation(tag: str, paths: BenchPaths) -> str:
-	out = paths.run_out(tag)
-	gens = out_tail.gen_rows(out.read_text(errors="replace")) if out.exists() else []
+	out = run_out(tag, paths)
+	text = out.read_text(errors="replace") if out.exists() else ""
+	if TEACHER_FREE_TAG.match(tag):
+		its = RW_ITERATION.findall(text)
+		return "iteration %s done" % its[-1] if its else "no iteration done yet"
+	gens = out_tail.gen_rows(text)
 	return "generation %d of %d done" % (gens[-1]["gen"], gens[-1]["gens"]) if gens else "no generation done yet"
 
 
@@ -186,7 +249,8 @@ def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: Be
 	rows = [run_row(r, final[r.tag] is r, gens, paths) for r in h.runs]
 	params = {**flow_params(h, spec_entry, arms), "log_status": log_status(h, rows)}
 	reports = [{"kind": "runs_log", "json": {"lines": [{"ts": ts, "text": t} for ts, t in h.lines]}}]
-	reads = table_reports(h, arms, params["parent_arm"], story_seeds, paths) if tables else []
+	with score_caches(params["abi"], paths):
+		reads = table_reports(h, arms, params["parent_arm"], story_seeds, paths, spec) if tables else []
 	params["progress"] = progress.run_parts(rows, arms, spec, params["log_status"] == "running")
 	flying = flying_note(rows, paths)
 	if flying:

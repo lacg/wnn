@@ -63,6 +63,6 @@ def headline(doc: dict, arms: list) -> list:
 	if table is None:
 		return []
 	at = {f: table["header"].index(c) for c, f in HEADLINE.items() if c in table["header"]}
-	mine = {a["registry_arm"] for a in arms}
-	rows = [r for r in table["rows"] if r[0].split(" ")[0] in mine and r[at["n"]] != "0"]   # n 0 = no all-in read (VAL probes)
-	return [{"arm": short_label(r[0].split(" ")[0]), **{f: r[i] for f, i in at.items()}} for r in rows]
+	mine = {short_label(a["registry_arm"]) for a in arms}   # the table's own row labels
+	rows = [r for r in table["rows"] if r[0] in mine and r[at["n"]] != "0"]   # n 0 = no all-in read (VAL probes)
+	return [{"arm": r[0], **{f: r[i] for f, i in at.items()}} for r in rows]
