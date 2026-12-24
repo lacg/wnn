@@ -24,8 +24,8 @@ FLYING_FRESH_S = 1800        # a run with no END is flying only if its .out was 
 RESCORE_ABI = 117             # CTRL-176: from this ABI on every read (WNN, references, rivals) lives in the re-score caches the tick reads
 TEACHER_FREE_TAG = re.compile(r"^ctrl(\d{3})[a-z]")
 RW_ITERATION = re.compile(r"\[rw\] it (\d+):")
-VAL_ONLY_NOTE = ("These runs are VAL only: they have no standard all-in or figure-8 TEST read. Each run's gate result (succ, position, "
-	"attitude error, stable) is in the runs table below; the reads are in the preregistration.")
+VAL_ONLY_NOTE = ("VAL only: these runs are not in the standard TEST tables. Each run's gate result (succ, position, attitude error, "
+	"stable) is in the runs table below; the per-seed reads, and the TEST read where one was declared, are in the preregistration.")
 PREREG = re.compile(r"\b(docs/\S+?_prereg\.md)")
 
 
