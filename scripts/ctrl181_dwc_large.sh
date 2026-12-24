@@ -1,8 +1,8 @@
 #!/bin/bash
 # CTRL-181: the largest DWC (dwc_trainer --arm b1x) on the paper seeds s1-s5, one at a time on the GPU, each scored on TEST
 # right after its training. Starts after the CTRL-172 Crazyflow launcher (PID argument) has ended; each seed waits for its
-# paired run, no IDS flow, and 40 GB available (it needs about 20 to 28; the
-# memory watchdog acts below 10). Finished seeds are skipped. Stop before the next seed:
+# paired run, no IDS flow, and 40 GB available (it needs about 20 to 28; the memory watchdog acts below 10) AFTER the memory a
+# paper run still takes up to its 11 GB peak: in the gap between two runs the box shows 40 to 44 GB that the next run needs. Finished seeds are skipped. Stop before the next seed:
 # touch logs/controller/ctrl168/data/stop_b1x.
 #   (nohup scripts/ctrl181_dwc_large.sh PID > logs/controller/ctrl168/data/b1x.log 2>&1 < /dev/null &)
 set -uo pipefail
@@ -14,7 +14,11 @@ export PYTHONPATH=$REPO/src WNN_CONTROLLER_GPU_EVAL=0
 say() { echo "[ctrl181] $* $(date '+%d/%m/%Y %H:%M:%S %Z')"; }
 ready() {   # the paired run is finished, IDS idle, memory free
 	ls "$RUNS"/*_ps167_twtmmg_bin_full_s"$1".done > /dev/null 2>&1 && ! pgrep -f '[-]m wnn.ram.experiments.flow_runne[r] ' > /dev/null &&
-		"$V" -c 'import sys; from wnn.control_bench.experiment import host_guard as H; sys.exit(H.avail_gb() < 40)'
+		"$V" -c 'import sys
+from wnn.control_bench.experiment import host_guard as H
+rss = [float(l) / 1048576 for l in sys.argv[1].split()]                    # the flying paper run, GB
+grow = max(0.0, 11.0 - sum(rss)) if H._count("[c]ontrol_bench.experiment ") else 0.0   # what it (or the next one) still takes
+sys.exit(H.avail_gb() - grow < 40)' "$(pgrep -f 'Python -u -m wnn.control.phased_g[a]' | xargs -I{} ps -o rss= -p {})"
 }
 score() {   # the paper set's reads and caches, in the one shared scoring slot
 	ALLIN_DATA=$LOGS/ctrl176/allin TRACK_DATA=$LOGS/ctrl176/track ALLIN_POS_SENSOR=mocap RAYON_NUM_THREADS=2 nice -n 10 "$V" - "$1" "$LOGS/registry/scoring.lock" <<'PY'
