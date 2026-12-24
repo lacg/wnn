@@ -393,6 +393,23 @@ the TEST episodes are longer (10 s) and carry the TEST units and perturbation ce
 - **Reading (a hypothesis, not tested):** the same budget is spread over more headings, so each one gets less evidence.
 - **R3-B** still flies as declared (its pair); it cannot change the R3-Q verdict.
 
+### 11.4 R3-B read (24/12/2026, VAL only): not improved, about the same
+
+| seed | arm | stable % | err deg | tilt deg | heading deg | heading, hold window deg | units above 5 deg (of 20) | succ % | pos m |
+|---|---|---|---|---|---|---|---|---|---|
+| s1 | +-5 deg | 9.60 | 25.28 | 2.08 | 24.52 | 40.73 | 18.0 | 96.45 | 0.235 |
+| s1 | +-30 deg | 9.60 | 25.91 | 2.46 | 25.09 | 41.82 | 18.0 | 97.25 | 0.211 |
+| s2 | +-5 deg | 8.10 | 24.55 | 2.96 | 23.56 | 39.25 | 19.0 | 99.90 | 0.172 |
+| s2 | +-30 deg | 8.90 | 24.49 | 2.62 | 23.62 | 39.40 | 19.0 | 100.00 | 0.156 |
+| s3 | +-5 deg | 7.10 | 24.98 | 2.69 | 24.00 | 40.09 | 19.0 | 99.40 | 0.214 |
+| s3 | +-30 deg | 8.95 | 24.79 | 2.19 | 24.05 | 40.16 | 19.0 | 99.25 | 0.247 |
+| mean | +-5 deg | 8.27 | 24.94 | 2.58 | 24.03 | 40.02 | 18.7 | 98.58 | 0.207 |
+| mean | +-30 deg | 9.15 | 25.07 | 2.42 | 24.25 | 40.46 | 18.7 | 98.83 | 0.205 |
+
+- **Verdict by the rule of 11.2:** not improved: mean stable is up 0.9 points, but mean err is not down (25.07 against 24.94 deg). Every
+  seed passes the HOLD gate. Heading still runs away on 18 to 19 of 20 units with either start.
+- **The start-heading arm is closed:** not improved on R3-Q (11.3) or R3-B.
+
 ## 12. Heading weight 3 (added 24/12/2026, before any of its runs; Luiz: yes, 24/12)
 
 - **Hypothesis:** the yaw memory is short of evidence, so a stronger heading term in the training reward teaches it to correct on both
