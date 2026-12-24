@@ -372,3 +372,23 @@ the TEST episodes are longer (10 s) and carry the TEST units and perturbation ce
   tilt / heading split and the number of units above 5 deg of heading in the hold window are reported beside it.
 - **Risk:** the wide start spends evidence on heading, so succ or pos may get worse. Reported, not gated beyond the HOLD gate.
 - **TEST:** not read here. The heading arm's TEST read (10.3) stands as read; a TEST read of this arm needs its own section and Luiz's word.
+
+### 11.3 R3-Q read (24/12/2026, VAL only): the wide start does NOT improve; it makes heading worse on every seed
+
+| seed | training start | stable % | err deg | tilt deg | heading deg | heading, hold window deg | units above 5 deg (of 20) | succ % | pos m |
+|---|---|---|---|---|---|---|---|---|---|
+| s1 | +-5 deg | 22.45 | 10.66 | 3.39 | 8.80 | 9.85 | 10.0 | 99.95 | 0.123 |
+| s1 | +-30 deg | 6.50 | 16.01 | 3.79 | 14.03 | 21.05 | 17.0 | 99.95 | 0.121 |
+| s2 | +-5 deg | 87.25 | 3.86 | 2.85 | 1.89 | 0.84 | 1.0 | 99.95 | 0.120 |
+| s2 | +-30 deg | 5.00 | 19.74 | 3.56 | 17.98 | 28.49 | 19.0 | 99.95 | 0.125 |
+| s3 | +-5 deg | 43.95 | 11.82 | 3.42 | 9.78 | 12.29 | 10.0 | 99.55 | 0.115 |
+| s3 | +-30 deg | 16.25 | 14.71 | 4.07 | 12.47 | 18.01 | 8.0 | 99.05 | 0.111 |
+| mean | +-5 deg | 51.22 | 8.78 | 3.22 | 6.82 | 7.66 | 7.0 | 99.82 | 0.119 |
+| mean | +-30 deg | 9.25 | 16.82 | 3.81 | 14.83 | 22.52 | 14.7 | 99.65 | 0.119 |
+
+- **Verdict by the rule of 11.2:** not improved: err is higher and stable lower on 3 of 3 seeds. Every seed still passes the HOLD gate.
+- **What the memories show (same sweep as 11.1):** the wide start did not teach both sides. s1 and s2 lost most of the command they
+  had at about 4 deg, on both sides; s3 is still one-sided (now weak above about 14 deg on its positive side). Beyond +-50 deg all stay near
+  zero. The yaw bank did not grow (stored cells 1765 / 1323 / 2015 against 1647 / 2286 / 2449).
+- **Reading (a hypothesis, not tested):** the same budget is spread over more headings, so each one gets less evidence.
+- **R3-B** still flies as declared (its pair); it cannot change the R3-Q verdict.
