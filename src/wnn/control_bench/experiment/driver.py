@@ -295,6 +295,10 @@ class ExperimentDriver:
 			p.wait()
 		self.log(f"{self.spec.log_tag} DONE queue [{q}]")
 
+	def overlaps(self) -> bool:
+		"""Whether this queue keeps several of its OWN runs in the air (slots N); slots also bounds the box (wait_host)."""
+		return self.spec.slots > 1
+
 	def fly_queue(self, q: str, so_sha: str, flying: list) -> list:
 		"""Every queued run in order; slots 1 flies each to its END, slots N keeps up to N in the air."""
 		for arm_id, s in self.spec.queue:
@@ -307,7 +311,7 @@ class ExperimentDriver:
 				self.log(f"{self.spec.log_tag} STOPPED before {tag} ({why}); queue [{q}]")
 				break
 			toks = self.build(arm_id, s)
-			if self.spec.slots == 1:
+			if not self.overlaps():
 				self.fly(arm_id, s, toks, so_sha)
 				continue
 			flying[:] = self.wait_slot(flying)

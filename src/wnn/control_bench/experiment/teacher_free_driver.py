@@ -33,6 +33,9 @@ class TeacherFreeDriver(ExperimentDriver):
 	def done_marker(self, tag: str):
 		return self.out_dir / f"{tag}.done"
 
+	def overlaps(self) -> bool:
+		return False   # slots = 2 flies the queue BESIDE another heavy runner (wait_host), its own runs one at a time
+
 	def spawn_scoring(self, arm_id: str, s: int) -> None:
 		return None   # the command scored itself
 

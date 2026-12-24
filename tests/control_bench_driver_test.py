@@ -203,6 +203,20 @@ def test_ctrl170_teacher_free_spec():
 			pass
 
 
+def test_ctrl170_heading_queue_beside_the_paper_set():
+	"""slots = 2 on a teacher-free spec: it flies beside another heavy runner, its own runs one at a time (23/12: the
+	slots > 1 path called parent_tag, which a teacher-free arm does not have)."""
+	from wnn.control_bench.experiment.teacher_free_driver import TeacherFreeDriver
+	sp = load(str(ROOT / "experiments/controller/ctrl170_heading.toml"))
+	assert sp.slots == 2 and [a for a, _ in sp.queue] == ["r3qh", "r3bh"]
+	with tempfile.TemporaryDirectory() as d:
+		drv = TeacherFreeDriver(sp, paths=BenchPaths(logs=Path(d), repo=ROOT, python="python"), dry=True)
+		flown = []
+		drv.fly = lambda arm, s, toks, so: flown.append((arm, s, toks[-3])) or 0
+		assert drv.fly_queue("q", "sha", []) == [] and [f[:2] for f in flown] == [("r3qh", 1), ("r3bh", 1)]
+		assert drv.build("r3bh", 1)[-4:-2] == ["--heading-weight", "1"]
+
+
 def test_spec_kind_refusals():
 	with tempfile.TemporaryDirectory() as d:
 		for body in ('kind = "teacher_free"\n[[arm]]\nid = "a"\nregistry_arm = "x"\n',
