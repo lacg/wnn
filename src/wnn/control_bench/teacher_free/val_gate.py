@@ -146,6 +146,7 @@ def parse():
 	ap.add_argument("--n-ics", type=int, default=None, help="default: the arm's")
 	ap.add_argument("--eval-every", type=int, default=None, help="default: the arm's")
 	ap.add_argument("--heading-weight", type=float, default=0.0, help="R3 only: rw_train --heading-weight (0 = off)")
+	ap.add_argument("--start-yaw-deg", type=float, default=None, help="heading arm only: rw_train --start-yaw-deg")
 	ap.add_argument("--out-dir", default=None)
 	return ap.parse_args()
 
@@ -193,6 +194,8 @@ def main():
 	smoke = smoke or any(v is not None for v in (o.mga_population, o.mga_eval_episodes, o.mga_grow_every))
 	if o.heading_weight and not o.arm.startswith("r3"):
 		sys.exit("--heading-weight: R3 arms only")
+	if o.start_yaw_deg is not None and not o.heading_weight:
+		sys.exit("--start-yaw-deg: the heading arm only (needs --heading-weight > 0)")
 	path = o.artifact
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)
@@ -203,7 +206,7 @@ def main():
 		iterations = o.iterations if o.iterations is not None else gate_iterations(o.arm)
 		argv = ["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(iterations), "--threads", str(o.threads), "--out-dir", out_dir,
 		        "--heading-weight", str(o.heading_weight)]
-		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every)):
+		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every), ("--start-yaw-deg", o.start_yaw_deg)):
 			if v is not None:
 				argv += [flag, str(v)]
 		targs = R.parse(argv)

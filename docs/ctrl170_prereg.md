@@ -340,3 +340,35 @@ Standard all-in hold, 10 s, mocap, 35 TEST units x 100 episodes per seed. Files:
 R3-Q keeps the setpoint on 96.06 % of the TEST episodes with about 16.6 k written cells and no teacher; its heading is held on one seed
 of three (s2). R3-B loses the setpoint on a quarter of the episodes and never holds its heading. Both are below their VAL numbers;
 the TEST episodes are longer (10 s) and carry the TEST units and perturbation cell, and the cause of the drop is not measured here.
+
+## 11. The start-heading arm (added 24/12/2026, before any of its runs)
+
+**Luiz, 24/12/2026 morning:** find out why the heading varies between seeds, VAL only, and whether stability can be improved.
+
+### 11.1 The diagnosis (heading arm of section 10, HOLD VAL cell, 20 units per seed, no TEST episode)
+
+- **It is a runaway of some units, not a general wobble.** Tilt is 2.9 to 3.4 deg on every seed. In the hold window R3-Q's heading
+  is within about 2 deg on most units and 5 to 54 deg on the others: more than 5 deg on 10, 1 and 10 of 20 units (s1, s2, s3).
+- **The wiring is not the cause.** All 64 yaw neurons read yaw_err, yaw_err_i and gyro_z on every seed, with near-equal wire counts.
+- **The yaw memory is one-sided or empty.** Sweeping yaw_err (integral on the same side, the rest at hover) through the trained
+  memories: s2 commands yaw on both sides up to about 13 deg, s1 is weak on its negative side, s3 on its positive side; beyond about
+  30 deg every seed commands almost nothing. R3-B s1's yaw bank commands almost nothing anywhere (s2, s3 not swept).
+- **The runaways go to the weak side:** all 10 of s3's, 8 of s1's 10 (signed heading per unit; one s1 unit goes 52 deg the other way).
+- **Training rarely shows a large heading error:** its episodes start within +-5 deg, so which side is learned is left to chance.
+- **The horizon is not the cause of the VAL to TEST drop:** on VAL, 30 episodes per unit, R3-Q at 10 s against 5 s has stable
+  50.0 / 99.5 / 50.3 against 22.0 / 87.7 / 43.8 %.
+
+### 11.2 The arm
+
+- **The change:** the TRAINING episodes start with a heading drawn within **+-30 deg** instead of +-5 (`--start-yaw-deg 30`). 30 deg is
+  declared, not tuned: it is the evaluator's own default start range and lies inside the yaw_err ladder (outer cuts +-40 to 44 deg).
+- **What does not change:** the heading term (w = 1), memory, ladder, connections, coins, commit rule, 5 000 it, the HOLD VAL cell (its
+  episodes start within +-5 deg) and the HOLD gate. Option off = the heading arm, iteration for iteration (checked over 60).
+- **What flies:** R3-Q and R3-B, s1 to s3, VAL only. Specs `experiments/controller/ctrl170_start_yaw.toml`
+  (R3-Q) and `ctrl170_start_yaw_b.toml` (R3-B, right after), log tag `C170Y`. All three
+  seeds at once, because the effect under test is the spread between seeds.
+- **Rule, against section 10's runs of the same arm, seed by seed:** the start heading **improves** an arm if the 3-seed mean VAL err
+  goes down and mean stable % goes up, neither is worse on more than one seed, and every seed passes the HOLD gate. succ, pos, the
+  tilt / heading split and the number of units above 5 deg of heading in the hold window are reported beside it.
+- **Risk:** the wide start spends evidence on heading, so succ or pos may get worse. Reported, not gated beyond the HOLD gate.
+- **TEST:** not read here. The heading arm's TEST read (10.3) stands as read; a TEST read of this arm needs its own section and Luiz's word.

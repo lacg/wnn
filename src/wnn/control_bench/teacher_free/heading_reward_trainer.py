@@ -3,6 +3,7 @@
 Only the TRAINING reward moves. The greedy learning curve and the VAL sf_return stay SimpleFlight's return, so they compare
 with the plain R3 runs number for number.
 """
+import math
 from functools import partial
 from types import SimpleNamespace
 
@@ -10,6 +11,11 @@ from wnn.control.reward_write_trainer import RewardWriteTrainer
 
 
 class HeadingRewardTrainer(RewardWriteTrainer):
+	def __init__(self, controller, packed_cfg, config, log=print):
+		if config.start_yaw_deg is not None:
+			packed_cfg.max_initial_yaw_rad = math.radians(float(config.start_yaw_deg))
+		super().__init__(controller, packed_cfg, config, log=log)
+
 	def _ra(self):
 		ra = super()._ra()
 		if not getattr(ra, "R3_HEADING", False):

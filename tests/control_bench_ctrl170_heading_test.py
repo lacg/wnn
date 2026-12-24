@@ -22,7 +22,7 @@ def test_the_heading_arm_changes_only_the_weight():
 	plain, cfg = R.config_of(R.parse(BASE)), R.config_of(R.parse(BASE + ["--heading-weight", "1"]))
 	assert R.trainer_of(cfg) is HeadingRewardTrainer and "heading weight 1" in R.rule_tag(cfg)
 	d = dc.asdict(cfg)
-	assert d.pop("heading_weight") == 1.0 and d == dc.asdict(plain)
+	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d == dc.asdict(plain)
 
 
 def test_refusals():
@@ -46,3 +46,25 @@ def test_a_wheel_without_the_term_is_refused(monkeypatch):
 	monkeypatch.setattr(A, "R3_HEADING", False, raising=False)
 	with pytest.raises(SystemExit):
 		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), HeadingRewardConfig.for_arm("r3q", heading_weight=1.0))
+
+
+def test_the_start_heading_moves_only_the_training_start(monkeypatch):
+	import math
+	import wnn.control._accel as A
+	monkeypatch.setattr(A, "R3_HEADING", True, raising=False)
+	wide = R.config_of(R.parse(BASE + ["--heading-weight", "1", "--start-yaw-deg", "30"]))
+	own = R.config_of(R.parse(BASE + ["--heading-weight", "1"]))
+	assert dc.replace(wide, start_yaw_deg=None) == own
+	assert "+-30 deg" in R.rule_tag(wide) and "deg of heading" not in R.rule_tag(own)
+	for cfg, rad in ((wide, math.radians(30)), (own, 0.0873)):
+		packed = type("P", (), dict(dt=0.001, max_initial_yaw_rad=0.0873, max_initial_yaw_rate=0.3))()
+		HeadingRewardTrainer(None, packed, cfg)
+		assert packed.max_initial_yaw_rad == rad and packed.max_initial_yaw_rate == 0.3
+
+
+def test_the_start_heading_refusals():
+	for bad in (0.0, -5.0, 181.0, float("nan")):
+		with pytest.raises(ValueError):
+			HeadingRewardConfig.for_arm("r3q", heading_weight=1.0, start_yaw_deg=bad)
+	with pytest.raises(SystemExit):
+		R.config_of(R.parse(BASE + ["--start-yaw-deg", "30"]))
