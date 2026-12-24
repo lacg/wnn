@@ -448,3 +448,22 @@ the TEST episodes are longer (10 s) and carry the TEST units and perturbation ce
   are weak on their positive side (-0.010 and 0.048), and beyond about 50 deg all stay near zero. So a unit pushed far out may still not
   come back; the gain is that fewer units get that far.
 - VAL numbers, for tuning only. **R3-B** flies next as declared.
+
+## 13. The one TEST read of heading weight 3 (added 24/12/2026 10:22 EST, before any TEST episode of these arms; Luiz: yes, 24/12)
+
+- **State when written:** R3-Q read on VAL (12.1, improved); R3-B s1 seen on VAL (stable 8.5 %, err 25.95 deg), s2 finished but not looked at,
+  s3 training. No weight 3 memory has flown a TEST episode.
+- **What is read:** R3-Q and R3-B stay paired, as in section 10. An arm is read if it holds at n = 3 (every seed passes the HOLD gate), improved
+  or not. All three seeds, the final memories in `logs/controller/ctrl170/data/heading_w3/`, no choice left.
+- **When:** after R3-B s3 has ended and its VAL read is recorded in 12.2, all seeds together.
+- **The cell:** that of 10.2, unchanged: the standard all-in hold (10 s, every perturbation, mocap position sensor, 35 TEST units x 100
+  episodes), reader `control_bench/teacher_free/test_read.py`, output `logs/controller/ctrl170/data/test/ctrl170r3{q,b}w_s*`. It refuses a second read.
+- **What is reported:** the table of 10.3, with the weight 1 TEST rows beside it, per seed and mean, whatever the result.
+- **What it answers:** does the VAL gain carry over to TEST? It does for an arm if its 3-seed mean stable % is above and mean err below weight
+  1's TEST means (R3-Q 61.34 % and 12.93 deg; R3-B 4.40 % and 47.84 deg), neither worse on more than one seed.
+- **What it does not do:** the weight was chosen on VAL and does not change on this read; no tuning follows from TEST numbers.
+- **Expected (R3-Q):** succ and err worse than on VAL, as at weight 1 (succ 99.82 % on VAL, 96.06 % on TEST; err 8.78 and 12.93 deg). The two cells
+  differ: TEST episodes are 10 s, not 5 s, on the TEST units.
+- **Checks before the read:** the DAgger base under the HOLD argv equals its own argv bit for bit, and the weight 3 memories fly on VAL units.
+  Both done 24/12 10:22 EST: base s1 IDENTICAL (2 units); R3-Q s1 to s3 fly (2 VAL units each).
+- No figure-8 read: it needs its own section first.
