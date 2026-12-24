@@ -1,0 +1,37 @@
+# CTRL-170 heading arm at n = 3 (docs/ctrl170_prereg.md §10): s2 and s3 of R3-Q and R3-B with the heading term, same weight,
+# recipe, wheel and lineage as the s1 runs of ctrl170_heading.toml. Flies because the heading improved R3-Q on s1 (rule of §10).
+# VAL only. slots = 2: it flies BESIDE the paper set, started by scripts/ctrl170_beside_paper.sh.
+
+[experiment]
+story = "CTRL-170"
+log_tag = "C170H"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3qh:2", "r3bh:2", "r3qh:3", "r3bh:3"]
+need_gb = 6
+est_hours = 0.5
+nice = 15
+end_note = "VAL only, heading term in the training reward, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the plain R3 s1 flew
+
+[[arm]]
+id = "r3qh"
+registry_arm = "ctrl170r3qh"
+what = "R3-Q + heading: does paying the heading in the reward make the teacher-free QUAD memory hold its heading (err down, stable % up) without losing the hover?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "2", "--heading-weight", "1", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/heading"]
+
+[[arm]]
+id = "r3bh"
+registry_arm = "ctrl170r3bh"
+what = "R3-B + heading: the BINARY pair (cell granularity only)"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "2", "--heading-weight", "1", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/heading"]
+
+[invariants]
+require = ["--heading-weight 1"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--iterations", "--rounds", "--generations"]

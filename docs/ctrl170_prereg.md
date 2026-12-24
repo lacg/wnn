@@ -289,3 +289,15 @@ heading improves it, the heading arm goes to n = 3. §9's plain queue was disarm
   holds at n = 3 if every seed passes the HOLD gate. TEST is read once, only for an arm that holds.
 - **Where the code lives:** the config and trainer are in `control_bench/teacher_free/heading_reward_*.py`, because
   `src/wnn/control` is pinned while the paper set flies. They move into `wnn.control` with the next ABI after it.
+
+### 10.1 The s1 read (23/12/2026 21:33 EST; HOLD VAL cell, tuning numbers, never reported)
+
+| arm | reward | succ % | pos median (m) | sf_return | err (°) | tilt (°) | heading (°) | stable % |
+|---|---|---|---|---|---|---|---|---|
+| R3-Q | plain | 99.8 | 0.112 | 5442.5 | 26.78 | 3.22 | 25.14 | 6.6 |
+| R3-Q | + heading | 100.0 | 0.122 | 5393.1 | 10.66 | 3.39 | 8.80 | 22.4 |
+| R3-B | plain | 94.5 | 0.241 | 4952.2 | 25.95 | 2.15 | 25.12 | 10.1 |
+| R3-B | + heading | 96.5 | 0.214 | 5008.9 | 25.28 | 2.08 | 24.52 | 9.6 |
+
+Rule: **R3-Q improves** (err down, stable % up, gate passes). **R3-B does not** (err down, stable % down, gate passes). One arm
+is enough, so both fly s2 and s3 at the same weight: `experiments/controller/ctrl170_heading_n3.toml`.
