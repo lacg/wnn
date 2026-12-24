@@ -449,6 +449,28 @@ the TEST episodes are longer (10 s) and carry the TEST units and perturbation ce
   come back; the gain is that fewer units get that far.
 - VAL numbers, for tuning only. **R3-B** flies next as declared.
 
+### 12.2 R3-B read (24/12/2026, VAL only): improved by the rule, but one seed carries it
+
+| seed | arm | stable % | err deg | tilt deg | heading deg | heading, hold window deg | units above 5 deg (of 20) | succ % | pos m |
+|---|---|---|---|---|---|---|---|---|---|
+| s1 | w = 1 | 9.60 | 25.28 | 2.08 | 24.52 | 40.73 | 18.0 | 96.45 | 0.235 |
+| s1 | w = 3 | 8.50 | 25.95 | 2.72 | 24.97 | 41.62 | 18.0 | 95.25 | 0.242 |
+| s2 | w = 1 | 8.10 | 24.55 | 2.96 | 23.56 | 39.25 | 19.0 | 99.90 | 0.172 |
+| s2 | w = 3 | 67.50 | 7.37 | 2.50 | 5.90 | 7.72 | 6.0 | 99.90 | 0.161 |
+| s3 | w = 1 | 7.10 | 24.98 | 2.69 | 24.00 | 40.09 | 19.0 | 99.40 | 0.214 |
+| s3 | w = 3 | 8.00 | 24.87 | 2.66 | 23.91 | 39.94 | 19.0 | 99.10 | 0.212 |
+| mean | w = 1 | 8.27 | 24.94 | 2.58 | 24.03 | 40.02 | 18.7 | 98.58 | 0.207 |
+| mean | w = 3 | 28.00 | 19.40 | 2.62 | 18.26 | 29.76 | 14.3 | 98.08 | 0.205 |
+
+- **Verdict by the rule of 11.2:** improved: mean err 19.40 against 24.94 deg, mean stable 28.00 against 8.27 %; s1 is a little worse on both, s2 and
+  s3 are better, and every seed passes the HOLD gate.
+- **It is s2 alone:** stable 67.50 against 8.10 %. s3 moves by 0.9 points and 0.1 deg, s1 by -1.1 points and +0.7 deg: both still run away on 18 to 19
+  of 20 units. Two of three BINARY seeds do not learn heading at weight 3.
+- **What the memories show (same sweep as 11.1):** s2's yaw memory now commands on both sides at about 4 deg (-0.146 / +0.093, integral on the same
+  side; about 0 at weight 1). Those of s1 and s3 stay almost empty (at most 0.03 there).
+- succ 98.08 against 98.58 %, pos 0.205 against 0.207 m, tilt 2.62 against 2.58 deg: about the same.
+- Both arms hold at n = 3, so both are read on TEST (section 13).
+
 ## 13. The one TEST read of heading weight 3 (added 24/12/2026 10:22 EST, before any TEST episode of these arms; Luiz: yes, 24/12)
 
 - **State when written:** R3-Q read on VAL (12.1, improved); R3-B s1 seen on VAL (stable 8.5 %, err 25.95 deg), s2 finished but not looked at,
