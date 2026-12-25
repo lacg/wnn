@@ -603,7 +603,7 @@ stored output cells saved every 50 iterations. Scripts and snapshots: `logs/cont
 "8 of 64" = the flown credit window (12.2's w = 3 runs), "whole bank" = this section. Same VAL units, same training budget. Files:
 `logs/controller/ctrl170/data/binary_credit/` and `.../split_binary_credit/`. Steady err = the whole attitude error over the hold window.
 
-| seed | credit | stable % | err deg | steady err deg | tilt deg | heading deg | heading, hold window deg | units with mean heading above 5 deg (of 20) | succ % | pos m | yaw neurons used (of 64) | TRUE cells |
+| seed | credit | stable % | err deg | steady err deg | tilt deg | heading deg | heading, hold window deg | units above 5 deg of heading, hold window (of 20) | succ % | pos m | yaw neurons used (of 64) | TRUE cells |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | s1 | 8 of 64 | 8.50 | 25.95 | 41.73 | 2.72 | 24.97 | 41.62 | 18 | 95.25 | 0.242 | 10 | 4572 |
 | s1 | whole bank | 98.20 | 2.95 | 0.97 | 2.67 | 0.79 | 0.43 | 0 | 100.00 | 0.114 | 64 | 8066 |
