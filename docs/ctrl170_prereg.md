@@ -670,3 +670,29 @@ are the weight 3 rows of 13.1; steady err (the whole attitude error over the hol
 - **What is left:** 0.73 % of episodes lose the setpoint and then go far, so pos over every episode (0.377 m) is far above pos over the succ episodes
   (0.097 m), as for R3-Q (0.96 %, 0.301 and 0.079 m).
 - n = 3, HOLD only, no figure-8 flown on TEST. Both arms now have a row in the standard all-in table (`tables/teacher_free_rows.py`).
+
+## 18. Training on holds and figure-8s (added 25/12/2026 12:53 EST, before any of its runs; Luiz: yes, 25/12)
+
+- **Question:** can the same reward rule, with no teacher, learn to follow a moving reference when it is trained on one, and does it keep the hold?
+  Trained on holds only, R3-Q does not track (14.1).
+- **The change:** `--train-mix base`: the TRAINING episodes are drawn from the paired base run's own mix instead of holds only: 25 % holds, 75 %
+  figure-8s, period 3.5 to 20 s (30 % of them drawn from 3.5 to 4.5 s), 25 % of episodes ramping from hover. It is the mix the paired
+  teacher-trained base run flew, not a tuned one. On s1, one number of the 101 in the packed training setup changes: the hold share, 1.0 to 0.25.
+- **What does not change:** heading weight 3 (R3-B: credit on the whole bank), memory, ladder, connections, coins, commit rule, 5 000 it, 5 s episodes,
+  the HOLD VAL cell and the HOLD gate. No teacher.
+- **What flies:** R3-Q s1 to s3, then R3-B s1 to s3, VAL only. Specs `experiments/controller/ctrl170_train_mix_{q,b}.toml`, log tag `C170M`, wheel
+  `wnn7/site118_credit`, output `logs/controller/ctrl170/data/train_mix/`.
+- **Two reads per arm, both on the 20 VAL units:** (1) the HOLD gate cell of every arm so far; (2) the figure-8 of section 14, reader
+  `teacher_free/track_read.py`, T = 15 / 5.5 / 3.5 s, output `logs/controller/ctrl170/data/track_mix/`.
+- **Beside them:** the hold-only runs of the same arm and seed (12.1, 16.1, 14.1) and the teacher-trained base (14.1). R3-B with the whole bank
+  has no figure-8 read, so its three hold-only memories are flown on the same VAL figure-8 first (`.../data/track_binary_credit/`); nothing is trained for that.
+- **Rules, per arm:**
+  - It **tracks** at a period by section 14's rule: 3-seed mean succ at least 90 % and no seed below 80 %.
+  - It **learned from the figure-8s** if mean succ at T = 15 and at 5.5 s is above the hold-only runs' and no seed is worse at either.
+  - It **keeps the hold** if every seed passes the HOLD gate, mean stable is at least 90 % and no seed is below 80 %.
+- **Expected:** it learns something at 15 s; 5.5 and 3.5 s are open. The hold gets a little worse: it has a quarter of the hold episodes.
+- **Risk:** the same 5 000 it now cover a wider task. If the training curve still rises at the end, a fail says "not at this budget", not "cannot"; a
+  longer budget would be its own section.
+- **Seen before this section was written:** a 150-iteration training of R3-B s1 with the option on, to see that it runs (452 cells written, every greedy
+  training flight still lost); and that the option off gives the committed code's memory cell for cell (R3-Q and R3-B s1, 300 it). No VAL or TEST episode.
+- **TEST:** not read here. If an arm tracks at 15 and 5.5 s and keeps the hold, a TEST read is proposed to Luiz in its own section.

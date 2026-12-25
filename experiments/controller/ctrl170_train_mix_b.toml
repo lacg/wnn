@@ -1,0 +1,32 @@
+# CTRL-170 training on holds AND figure-8s (docs/ctrl170_prereg.md section 18): R3-B at heading weight 3 and the whole bank credited, every TRAIN
+# episode drawn from the paired base run's own mix (25 % holds) instead of holds only. Everything else is the hold-only run's.
+# s1-s3, VAL only: the HOLD gate here, then the VAL figure-8 (teacher_free/track_read.py).
+# Wheel: wnn7/site118_credit. slots = 2: it flies BESIDE the paper set, started by scripts/ctrl170_beside_paper.sh.
+
+[experiment]
+story = "CTRL-170"
+log_tag = "C170M"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bm:1", "r3bm:2", "r3bm:3"]
+need_gb = 6
+est_hours = 0.4
+nice = 15
+end_note = "VAL only, heading weight 3, trained on holds and figure-8s, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the hold-only runs flew
+
+[[arm]]
+id = "r3bm"
+registry_arm = "ctrl170r3bm"
+what = "R3-B at heading weight 3 and the whole bank credited, trained on the paired run's mix of holds and figure-8s: does it learn to track, and does it keep the hold?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "2", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/train_mix"]
+
+[invariants]
+require = ["--heading-weight 3", "--train-mix base", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--iterations", "--rounds", "--generations", "--start-yaw-deg"]

@@ -22,7 +22,7 @@ def test_the_heading_arm_changes_only_the_weight():
 	plain, cfg = R.config_of(R.parse(BASE)), R.config_of(R.parse(BASE + ["--heading-weight", "1"]))
 	assert R.trainer_of(cfg) is HeadingRewardTrainer and "heading weight 1" in R.rule_tag(cfg)
 	d = dc.asdict(cfg)
-	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d.pop("binary_credit") == "window" and d == dc.asdict(plain)
+	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d.pop("binary_credit") == "window" and d.pop("train_mix") == "hold" and d == dc.asdict(plain)
 
 
 def test_refusals():
@@ -96,3 +96,22 @@ def test_the_binary_credit_refusals(monkeypatch):
 		R.config_of(R.parse(["--arm", "r3b", "--seed", "1", "--iterations", "9", "--binary-credit", "bank"]))
 	with pytest.raises(SystemExit):
 		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), HeadingRewardConfig.for_arm("r3b", heading_weight=1.0, binary_credit="bank"))
+
+
+def test_the_train_mix_moves_only_the_training_references(monkeypatch):
+	"""base = the paired run's own argv for the TRAINING flights; hold (default) = the HOLD regime, as before."""
+	from wnn.control_bench.teacher_free import run_setup as S
+	w3 = BASE + ["--heading-weight", "3"]
+	mix, own = R.config_of(R.parse(w3 + ["--train-mix", "base"])), R.config_of(R.parse(w3))
+	assert dc.replace(mix, train_mix="hold") == own
+	assert "holds and figure-8s" in R.rule_tag(mix) and "figure-8" not in R.rule_tag(own)
+	seen = []
+	monkeypatch.setattr(S, "setup", lambda arm, seed, log=print, hold=None: seen.append(hold) or (_ for _ in ()).throw(KeyboardInterrupt))
+	for extra in (["--train-mix", "base"], []):
+		with pytest.raises(KeyboardInterrupt):
+			R.train(R.parse(w3 + extra), log=lambda m: None)
+	assert seen == [False, None]
+	with pytest.raises(SystemExit):
+		R.config_of(R.parse(BASE + ["--train-mix", "base"]))
+	with pytest.raises(ValueError):
+		HeadingRewardConfig.for_arm("r3q", heading_weight=3.0, train_mix="fig8")
