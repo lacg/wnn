@@ -597,3 +597,28 @@ stored output cells saved every 50 iterations. Scripts and snapshots: `logs/cont
   and one 400-iteration training of s1 with the option on, to see that it runs: 49 yaw neurons used against 4, greedy training flights lost 0 % against 97 %.
   No VAL or TEST episode.
 - **TEST:** not read here; a TEST read needs its own section and Luiz's word.
+
+### 16.1 The read (24/12/2026 23:41 EST, VAL only): IMPROVED on 3 of 3 seeds, and the hypothesis holds
+
+"8 of 64" = the flown credit window (12.2's w = 3 runs), "whole bank" = this section. Same VAL units, same training budget. Files:
+`logs/controller/ctrl170/data/binary_credit/` and `.../split_binary_credit/`. Steady err = the whole attitude error over the hold window.
+
+| seed | credit | stable % | err deg | steady err deg | tilt deg | heading deg | heading, hold window deg | units with mean heading above 5 deg (of 20) | succ % | pos m | yaw neurons used (of 64) | TRUE cells |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| s1 | 8 of 64 | 8.50 | 25.95 | 41.73 | 2.72 | 24.97 | 41.62 | 18 | 95.25 | 0.242 | 10 | 4572 |
+| s1 | whole bank | 98.20 | 2.95 | 0.97 | 2.67 | 0.79 | 0.43 | 0 | 100.00 | 0.114 | 64 | 8066 |
+| s2 | 8 of 64 | 67.50 | 7.37 | 8.25 | 2.50 | 5.90 | 7.72 | 6 | 99.90 | 0.161 | 55 | 5413 |
+| s2 | whole bank | 96.25 | 3.18 | 1.11 | 2.89 | 0.88 | 0.45 | 0 | 100.00 | 0.127 | 64 | 9105 |
+| s3 | 8 of 64 | 8.00 | 24.87 | 40.09 | 2.66 | 23.91 | 39.94 | 19 | 99.10 | 0.212 | 14 | 5017 |
+| s3 | whole bank | 98.70 | 2.88 | 0.75 | 2.55 | 0.84 | 0.43 | 0 | 100.00 | 0.100 | 64 | 8522 |
+| mean | 8 of 64 | 28.00 | 19.40 | 30.03 | 2.62 | 18.26 | 29.76 | 14.3 | 98.08 | 0.205 | 26.3 | 5001 |
+| mean | whole bank | 97.72 | 3.00 | 0.95 | 2.71 | 0.84 | 0.44 | 0.0 | 100.00 | 0.114 | 64.0 | 8564 |
+
+- **Verdict by the rule:** improved: err and stable are better on 3 of 3 seeds, and every seed passes the HOLD gate.
+- **The hypothesis holds:** all 64 yaw neurons are used on all three seeds (bar: 32) and the lowest seed is 96.25 % stable (bar: 50 %).
+- **The other banks fill too:** all 64 neurons on every bank and seed, where the window used 32 to 60 on the first three. pos is better on 3 of 3
+  seeds, so part of the gain may not be yaw; this arm changes all four banks at once and cannot split it.
+- **The declared risk:** the mean tilt is 0.08 deg higher, from s2 alone (2.89 against 2.50); s1 and s3 are lower. Stored cells go up by about 1.7 times.
+- **Beside R3-Q at weight 3 (12.1, VAL means):** stable 97.72 against 95.78 %, err 3.00 against 3.86 deg, pos 0.114 against 0.113 m. BINARY is now at
+  QUAD's level; R3-Q s3 (94.00 %, 5.02 deg) makes most of the difference, so at n = 3 this is not a claim that BINARY is better.
+- VAL numbers, for tuning only; HOLD only, no figure-8 flown. TEST not read.
