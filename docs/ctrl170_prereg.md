@@ -622,3 +622,23 @@ stored output cells saved every 50 iterations. Scripts and snapshots: `logs/cont
 - **Beside R3-Q at weight 3 (12.1, VAL means):** stable 97.72 against 95.78 %, err 3.00 against 3.86 deg, pos 0.114 against 0.113 m. BINARY is now at
   QUAD's level; R3-Q s3 (94.00 %, 5.02 deg) makes most of the difference, so at n = 3 this is not a claim that BINARY is better.
 - VAL numbers, for tuning only; HOLD only, no figure-8 flown. TEST not read.
+
+## 17. The one TEST read of the whole-bank BINARY credit (added 25/12/2026 11:42 EST, before any TEST episode of this arm; Luiz: yes, 25/12)
+
+- **State when written:** the arm is read on VAL (16.1, improved on 3 of 3 seeds, every seed passes the HOLD gate). No memory of it has flown a TEST episode.
+- **What is read:** R3-B with `--binary-credit bank` at heading weight 3, s1 to s3, the final memories in `logs/controller/ctrl170/data/binary_credit/`,
+  no choice left. R3-Q does not change with this option, so its TEST read is that of 13.1.
+- **The cell:** that of 10.2 and 13, unchanged: the standard all-in hold (10 s, every perturbation, mocap position sensor, 35 TEST units x 100
+  episodes), reader `control_bench/teacher_free/test_read.py`, wheel `wnn7/site118_credit`, output
+  `logs/controller/ctrl170/data/test/ctrl170r3bc_s*`. It refuses a second read.
+- **What is reported:** the columns of 13.1, per seed and mean, beside R3-B and R3-Q at weight 3 from 13.1, whatever the result. R3-Q (weight 3) and
+  R3-B (whole bank) also get a row each in the standard all-in table (Luiz, 25/12), as teacher-free arms, n = 3.
+- **What it answers:** does the VAL gain carry over to TEST? It does if the 3-seed mean stable % is above and mean err below R3-B's TEST means with
+  the 8 of 64 window (20.36 % and 35.93 deg), neither worse on more than one seed.
+- **What it does not do:** the credit rule was chosen on VAL and does not change on this read; no tuning follows from TEST numbers. BINARY against
+  QUAD at n = 3 is shown, not claimed.
+- **Expected:** stable and err close to VAL (R3-Q at weight 3: 95.78 % and 3.86 deg on VAL, 98.05 % and 3.56 deg on TEST), and succ a little below
+  VAL's 100 % (R3-Q: 99.04 % on TEST), because a TEST episode is 10 s, not 5 s.
+- **Checks before the read:** on this wheel the DAgger base under the HOLD argv equals its own argv bit for bit (s1, 2 units: IDENTICAL), and the three
+  memories fly on VAL units (2 each). Both done 25/12 11:42 EST.
+- No figure-8 read: it needs its own section first.
