@@ -709,3 +709,36 @@ are the weight 3 rows of 13.1; steady err (the whole attitude error over the hol
 | R3-Q w = 3 (14.1) | 3.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 63.60 | 0.00 |
 
 - These are the numbers the "learned from the figure-8s" rule compares with. R3-B is like R3-Q: about half the episodes at 15 s, none at 5.5 and 3.5 s.
+
+### 18.2 R3-Q read (25/12/2026 15:33 EST, VAL only): it learns from the figure-8s, does not reach the "tracks" bar, and loses the hold's heading
+
+VAL figure-8:
+
+| trained on | T s | succ % s1 / s2 / s3 | succ % mean | RMSExy m (succ episodes) | RMSE3 m (succ episodes) | err deg | trk-stbl % |
+|---|---|---|---|---|---|---|---|
+| mixed | 15 | 89.35 / 98.40 / 78.90 | 88.88 | 0.083 | 0.093 | 17.20 | 51.82 |
+| hold only | 15 | 43.55 / 63.55 / 61.70 | 56.27 | 0.179 | 0.210 | 18.13 | 58.10 |
+| mixed | 5.5 | 87.80 / 91.65 / 78.50 | 85.98 | 0.106 | 0.121 | 19.52 | 58.88 |
+| hold only | 5.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 55.81 | 0.00 |
+| mixed | 3.5 | 10.75 / 24.75 / 0.05 | 11.85 | 0.378 | 0.408 | 45.11 | 0.00 |
+| hold only | 3.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 63.60 | 0.00 |
+
+VAL hold cell (split by `attitude_split.py`):
+
+| seed | trained on | stable % | err deg | tilt deg | heading deg | heading, hold window deg | units above 5 deg (of 20) | succ % | pos m |
+|---|---|---|---|---|---|---|---|---|---|
+| s1 | hold only | 96.70 | 3.19 | 2.90 | 0.84 | 0.42 | 0.0 | 100.00 | 0.113 |
+| s1 | mixed | 38.80 | 7.98 | 3.60 | 5.87 | 7.37 | 13.0 | 99.45 | 0.135 |
+| s2 | hold only | 96.65 | 3.38 | 2.99 | 1.09 | 0.50 | 0.0 | 100.00 | 0.121 |
+| s2 | mixed | 33.65 | 6.82 | 3.98 | 4.50 | 4.00 | 13.0 | 100.00 | 0.134 |
+| s3 | hold only | 94.00 | 5.02 | 2.89 | 2.73 | 4.27 | 1.0 | 99.95 | 0.103 |
+| s3 | mixed | 17.50 | 14.04 | 3.92 | 12.14 | 17.25 | 18.0 | 97.80 | 0.134 |
+| mean | hold only | 95.78 | 3.86 | 2.93 | 1.55 | 1.73 | 0.3 | 99.98 | 0.113 |
+| mean | mixed | 29.98 | 9.61 | 3.83 | 7.50 | 9.54 | 14.7 | 99.08 | 0.134 |
+
+- **Tracks? No, by the rule.** Mean succ 88.88 % at 15 s and 85.98 % at 5.5 s, against at least 90 %, and s3 is below 80 % at both. At 3.5 s: 11.85 %.
+- **Learned from the figure-8s? Yes.** Better at 15 and 5.5 s on 3 of 3 seeds.
+- **Keeps the hold? No.** Every seed passes the HOLD gate, but mean stable is far below 90 %. The loss is mostly heading; position and succ move little.
+- **Budget:** the training curve still rises at 5 000 it on all three seeds (greedy return from it 4000 to 5000: 5020 to 5160, 4759 to 4852, 4534 to
+  4883). As declared, this says "not at this budget", not "cannot".
+- TEST not read. R3-B flies next as declared.
