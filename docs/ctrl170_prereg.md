@@ -776,3 +776,21 @@ VAL hold cell (split by `attitude_split.py`):
 - **Budget:** from it 4000 to 5000 the greedy training return still rises on s1 (5105 to 5181) and s3 (5026 to 5159) and is flat on s2 (4868 to 4866).
 - **TEST:** by the declared rule no TEST read is proposed, since the hold is not kept. R3-B against R3-Q (18.2) is not a declared comparison; on these
   three seeds R3-B's mean succ is higher at all three periods.
+
+## 19. The mixed training for 15 000 iterations (added 25/12/2026 16:46 EST, before any of its runs; Luiz: yes, 25/12)
+
+- **Question:** does more training bring the hold back, and does R3-Q then track? In section 18 the training return was still rising on 5 of 6 seeds at
+  5 000 it; the one flat seed (R3-B s2) is the one that both tracks and keeps the hold.
+- **The change:** 15 000 it instead of 5 000. Everything else is section 18's: the mix (25 % holds), heading weight 3, whole-bank credit on
+  R3-B, memory, ladder, connections, coins, commit rule. From scratch, s1 to s3, both arms. The length is one choice, not a sweep. The FINAL memory is read, never a better earlier one.
+- **What flies:** specs `experiments/controller/ctrl170_long_{b1,q1,b2,q2,b3,q3}.toml` in that order, launcher `scripts/ctrl170_long.sh`, log tag `C170L`,
+  wheel `wnn7/site118_credit`, output `logs/controller/ctrl170/data/{train_mix_15k,track_mix_15k,split_train_mix_15k}/`. One run per paper run, so the paper set is not held up.
+- **Check:** same seed and same code, so the training log of each run must repeat the 5 000 it run's lines up to it 5 000. If it does not, the comparison is not clean and 19.1 says so.
+- **Reads, VAL only, as in 18:** the HOLD gate cell (with the tilt / heading split) and the figure-8 at T = 15 / 5.5 / 3.5 s, beside the hold-only and the 5 000 it runs.
+- **Rules, per arm:**
+  - **Tracks** at a period: 3-seed mean succ at least 90 %, no seed below 80 % (section 14).
+  - **Keeps the hold:** every seed passes the HOLD gate, mean stable at least 90 %, no seed below 80 % (section 18).
+  - **More training helped the hold:** stable is higher on every seed that was below 80 % at 5 000 it, and R3-B s2 stays at or above 80 %.
+- **Expected:** the hold improves on both arms; whether it reaches 90 % is open. T = 3.5 s improves and stays below the bar.
+- **If the hold still fails:** more iterations are not the answer, and the next thing to try is a larger hold share, in its own section.
+- **TEST:** not read. If an arm tracks at 15 and 5.5 s and keeps the hold, a TEST read is proposed to Luiz in its own section.

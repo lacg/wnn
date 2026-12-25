@@ -1,0 +1,31 @@
+# CTRL-170 longer mixed training (docs/ctrl170_prereg.md section 19): the section 18 run of R3-B s1, from scratch, at 15 000
+# iterations instead of 5 000. Nothing else changes. VAL only. One spec per run: about 65 min fits beside ONE paper run, not three.
+# Flown by scripts/ctrl170_long.sh. Wheel: wnn7/site118_credit.
+
+[experiment]
+story = "CTRL-170"
+log_tag = "C170L"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bl:1"]
+need_gb = 6
+est_hours = 1.1
+nice = 15
+end_note = "VAL only, heading weight 3, trained on holds and figure-8s for 15 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the 5 000 it runs flew
+
+[[arm]]
+id = "r3bl"
+registry_arm = "ctrl170r3bl"
+what = "R3-B at heading weight 3, whole bank credited, trained on holds and figure-8s for 15 000 it instead of 5 000: does more training bring the hold back and does it track?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "2", "--iterations", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/train_mix_15k"]
+
+[invariants]
+require = ["--heading-weight 3", "--train-mix base", "--iterations 15000", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg"]
