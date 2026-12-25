@@ -92,3 +92,29 @@ def scoring_slot(path):
 			yield
 		finally:
 			fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def _runs_waiting(path):
+	return path.with_name(path.name + ".runs_waiting")
+
+
+@contextlib.contextmanager
+def run_slot(path):
+	"""CTRL-183: the scoring slot for a finished RUN. While it waits it holds a shared lock rivals look at (rival_slot)."""
+	path.parent.mkdir(parents=True, exist_ok=True)
+	with open(_runs_waiting(path), "a") as w:
+		fcntl.flock(w, fcntl.LOCK_SH)
+		with scoring_slot(path):
+			fcntl.flock(w, fcntl.LOCK_UN)
+			yield
+
+
+@contextlib.contextmanager
+def rival_slot(path):
+	"""CTRL-183: the scoring slot for ONE rival stage: every run already waiting goes first."""
+	path.parent.mkdir(parents=True, exist_ok=True)
+	with open(_runs_waiting(path), "a") as w:
+		fcntl.flock(w, fcntl.LOCK_EX)
+		fcntl.flock(w, fcntl.LOCK_UN)
+	with scoring_slot(path):
+		yield

@@ -5,18 +5,21 @@ mean). REPORT-ONLY. Adds `pos_ok` (+ `episodes_ok`) to data/<k>__all__<H>s.yaml;
   python -m wnn.control_bench.scoring.allin_pos <controller> --merge [--horizon 10]
 WNN-7: moved from logs/controller/ctrl83/allin_pos.py.
 
-No scorer has a per-episode pos output, and a single-episode re-issue would fly another weather (the weather is keyed
-on the SLOT index, dist_seed + e). So: PREFIX DIFFERENCING on the scored call (the rival_rows.rival_episodes method).
-Both scorers aggregate pos as sum over episodes of the episode's step-mean / n (cpu_score.rs sum_poserr / n), so
-pos_e = e*P_e - (e-1)*P_(e-1) exactly, P_k = the call's pos on its first k slots.
-  WNN    the failed set is known from the per-episode err sink (episode_errs: diverged = sentinel, else mean err >
-         stable_deg) — only failed episodes need pos: two prefix calls each, only on units with fails.
-         pos_ok_u = (n*pos_u - sum_failed pos_e) / (n - f_u).
-         Gates: |failed set| == the cached unit fails; every prefix call's per-episode err == the full call's prefix
-         (prefix exactness); the full call's err / pos == the cached unit row.
-  rival  no per-episode output at all: the full prefix series 1..n (O(n^2), the --rival-tail cost) gives per-episode
+No scorer has a per-episode pos output. Two ways to it:
+  WNN    (and MLP / DWC heads) the failed set is known from the one scored call's per-episode err sink (episode_errs:
+         diverged = sentinel, else mean err > stable_deg). CTRL-183: the SMALLER side of the unit (failed or not) is
+         re-flown alone, by index, with the per-step trace (track_trace_only, ABI 116: only the listed episodes fly, the
+         bytes of the full call), and pos_e = the scorer's own f32 step sum / steps flown. Before, every prefix of every failed
+         episode was re-flown (O(n^2)): 3 to 4 h of the shared scoring slot on a rival that fails often.
+         Gates: |failed set| == the cached unit fails; the full call's err / pos == the cached unit row; each re-flown
+         episode's mean err == the full call's (1e-9 deg), and its not-stable flag == its side.
+  rival  (classical) PREFIX DIFFERENCING on the scored call (the rival_rows.rival_episodes method): the scorer aggregates
+         pos as sum over episodes of the episode's step-mean / n, so pos_e = e*P_e - (e-1)*P_(e-1), P_k = the call's pos
+         on its first k slots (slot index, hence weather, unchanged).
+         No per-episode output at all: the full prefix series 1..n (O(n^2), the --rival-tail cost) gives per-episode
          stable, err and pos. Gates: per-episode stable in {0, 1}; sum == the cached unit fails, err, pos.
-A controller with 0 fails needs nothing: pos_ok == pos exactly (written as such).
+A controller with 0 fails needs nothing: pos_ok == pos exactly (written as such). With no non-failed episode there is
+no mean: pos_ok is null, episodes_ok 0.
 """
 import argparse
 import inspect
@@ -37,6 +40,9 @@ from wnn.control_bench.scoring.gates import die
 from wnn.control_bench.scoring.published import UNITS, load_published, load_run, unit_evaluator
 from wnn.control_bench.scoring.rival_rows import rival_call
 from wnn.io import research_yaml as ry
+
+TRACE_ROW = 37     # ram_controller.TRACK_TRACE_ROW: 1 episode, 13..15 the position error, 35 att err, 36 not stable
+TRACE_EPS = 8      # episodes per trace call (the scorer takes at most 32); bounds the row buffer
 
 
 def base(k, h):
@@ -98,20 +104,38 @@ def wnn_unit(k, unit, Urow, pc, ec, mlp=None):
 	failed = [i for i, e in enumerate(ep) if e >= SENT or e > stable_deg]
 	if len(failed) != int(Urow[4]):
 		die(f"{k} u{unit}: failed set {len(failed)} != cached fails {int(Urow[4])}")
-	P = prefix_pos(k, unit, real, named, failed, ep)
-	pos_f = sum((i + 1) * P[i + 1] - i * P[i] for i in failed)
-	return n * float(row[13]) - pos_f, n - len(failed)
+	ok = sorted(set(range(n)) - set(failed))
+	if len(failed) <= len(ok):
+		return n * float(row[13]) - sum(episode_pos(k, unit, real, named, failed, ep, True)), len(ok)
+	return float(sum(episode_pos(k, unit, real, named, ok, ep, False))), len(ok)
 
 
-def prefix_pos(k, unit, real, named, failed, ep):
-	"""{k: the call's pos on its first k slots} for every prefix a failed episode's differencing needs."""
-	P = {0: 0.0}
-	for kk in sorted({j for i in failed for j in (i, i + 1)} - {0}):
-		r = real(**{**prefix(named, kk), "episode_errs": True, "tail_diverged_err_deg": SENT})[0]
-		if int(r[N_MET]) != kk or not np.array_equal(np.array(r[N_MET + 1:N_MET + 1 + kk]), ep[:kk]):
-			die(f"{k} u{unit}: prefix {kk} does not reproduce the full call's first {kk} episodes")
-		P[kk] = float(r[13])
-	return P
+def episode_pos(k, unit, real, named, eps, ep, failed):
+	"""Each listed episode's pos (m), from its own trace; `failed` = the side of the unit the list is."""
+	out = []
+	for i in range(0, len(eps), TRACE_EPS):
+		part, rows = eps[i:i + TRACE_EPS], []
+		real(**{**named, "track_trace_out": rows, "track_trace_eps": part, "track_trace_only": True})
+		T = np.array(rows).reshape(-1, TRACE_ROW)
+		del rows
+		for e in part:
+			out.append(traced_pos(f"{k} u{unit} e{e}", T[T[:, 1] == e], ep[e], failed))
+	return out
+
+
+def traced_pos(who, R, err_deg, failed):
+	"""The scorer's episode mean of the 3-D position error (episode_acc.rs: f32 step sum / f32 steps FLOWN, so a diverged
+	episode divides by its own length), gated on its err."""
+	if len(R) == 0:
+		die(f"{who}: the trace has no step")
+	total = lambda v: np.add.accumulate(v.astype(np.float32))[-1]  # noqa: E731   (the scorer's sequential f32 sum)
+	err = math.degrees(float(total(R[:, 35])) / len(R))   # row_agg.rs mean_err: divided in f64, the position in f32
+	if err_deg < SENT and abs(err - err_deg) > 1e-9:
+		die(f"{who}: the traced episode's err {err} != the full call's {err_deg}")
+	if bool(R[0, 36]) != failed:
+		die(f"{who}: the traced episode is on the wrong side of the stable limit")
+	x, y, z = (R[:, c].astype(np.float32) for c in (13, 14, 15))
+	return float(total(np.sqrt(x * x + y * y + z * z)) / np.float32(len(R)))
 
 
 def score_wnn(k, h, units):
@@ -164,6 +188,10 @@ def score_rival(k, h, units):
 	return out
 
 
+def method(k) -> str:
+	return "traced episodes" if uses_wnn_path(k) else "prefix differencing"
+
+
 def merge(k, h):
 	js = base(k, h) + ".yaml"
 	d = ry.load(js)
@@ -178,9 +206,9 @@ def merge(k, h):
 		s, n = sum(r[1] for r in rows), sum(r[2] for r in rows)
 		if n != d["episodes"] - d["fails"]:
 			die(f"{k}: {n} non-failed episodes != {d['episodes']} - {d['fails']}")
-		d["pos_ok"], d["episodes_ok"], d["pos_ok_method"] = s / n, n, "prefix differencing (allin_pos.py)"
+		d["pos_ok"], d["episodes_ok"], d["pos_ok_method"] = (s / n if n else None), n, f"{method(k)} (allin_pos.py)"
 	ry.dump(d, js)
-	print(f"[allin-pos] {k:10s} {h:g}s pos(all) {d['pos']:.3f} pos(non-failed) {d['pos_ok']:.3f} over {d['episodes_ok']}/{d['episodes']}")
+	print(f"[allin-pos] {k:10s} {h:g}s pos(all) {d['pos']:.3f} pos(non-failed) {'none' if d['pos_ok'] is None else format(d['pos_ok'], '.3f')} over {d['episodes_ok']}/{d['episodes']}")
 
 
 def main():

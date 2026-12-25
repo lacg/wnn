@@ -149,13 +149,21 @@ class ExperimentDriver:
 
 	def score(self, k: str, pair: str, tag: str, stages: tuple, threads: int, env: tuple = ()) -> None:
 		"""Every stage of one controller, in order, inside the shared scoring slot; one runs.log line per step."""
-		with H.scoring_slot(self.P.scoring_lock):
+		with H.run_slot(self.P.scoring_lock):
 			for st in self.run_steps(k, pair, stages, threads, env):
-				if st.label == "HOLDTRACE":
-					for ht in SP.hold_trace_steps(k, self.hold_fail_units(k), self.spec.scoring, threads):
-						self.log(f"{self.spec.log_tag} HOLDTRACE {ht.note}: {self.execute(ht)}")
-					continue
-				self.log(f"{self.spec.log_tag} {st.label} {tag} {st.note}: {self.execute(st)}")
+				self.score_step(k, tag, st, threads)
+
+	def score_step(self, k: str, tag: str, st, threads: int) -> None:
+		if st.label != "HOLDTRACE":
+			return self.log(f"{self.spec.log_tag} {st.label} {tag} {st.note}: {self.execute(st)}")
+		for ht in SP.hold_trace_steps(k, self.hold_fail_units(k), self.spec.scoring, threads):
+			self.log(f"{self.spec.log_tag} HOLDTRACE {ht.note}: {self.execute(ht)}")
+
+	def score_stagewise(self, k: str, stages: tuple, threads: int, env: tuple) -> None:
+		"""A rival: the slot is taken stage by stage, so a run that finished meanwhile is scored first (CTRL-183)."""
+		for st in self.run_steps(k, "", stages, threads, env):
+			with H.rival_slot(self.P.scoring_lock):
+				self.score_step(k, k, st, threads)
 
 	def score_run(self, arm_id: str, s: int) -> None:
 		self.score(self.cid(arm_id, s), self.pair_cid(arm_id, s), self.tag(arm_id, s), self.spec.scoring.stages,
@@ -171,7 +179,7 @@ class ExperimentDriver:
 	def score_rival(self, rival_id: str, s: int) -> None:
 		r = {x.id: x for x in self.spec.rivals}[rival_id]
 		for k in r.scored_ids(s):
-			self.score(k, "", k, r.stages, r.threads, r.env)
+			self.score_stagewise(k, r.stages, r.threads, r.env)
 
 	def spawn_rival_scoring(self, r, s: int) -> None:
 		self.spawn(["--score-rival", f"{r.id}:{s}"], f"score_{r.controller_id(s)}.out")
