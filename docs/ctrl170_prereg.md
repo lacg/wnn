@@ -696,3 +696,16 @@ are the weight 3 rows of 13.1; steady err (the whole attitude error over the hol
 - **Seen before this section was written:** a 150-iteration training of R3-B s1 with the option on, to see that it runs (452 cells written, every greedy
   training flight still lost); and that the option off gives the committed code's memory cell for cell (R3-Q and R3-B s1, 300 it). No VAL or TEST episode.
 - **TEST:** not read here. If an arm tracks at 15 and 5.5 s and keeps the hold, a TEST read is proposed to Luiz in its own section.
+
+### 18.1 The hold-only reference on the VAL figure-8 (25/12/2026 12:58 EST, before any run of section 18): neither arm tracks
+
+| arm (trained on holds only) | T s | succ % s1 / s2 / s3 | succ % mean | RMSExy m (succ episodes) | RMSE3 m (succ episodes) | err deg | trk-stbl % |
+|---|---|---|---|---|---|---|---|
+| R3-B, whole bank | 15 | 43.80 / 54.15 / 62.60 | 53.52 | 0.167 | 0.216 | 16.34 | 58.63 |
+| R3-Q w = 3 (14.1) | 15 | 43.55 / 63.55 / 61.70 | 56.27 | 0.179 | 0.210 | 18.13 | 58.10 |
+| R3-B, whole bank | 5.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 55.05 | 0.00 |
+| R3-Q w = 3 (14.1) | 5.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 55.81 | 0.00 |
+| R3-B, whole bank | 3.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 62.85 | 0.00 |
+| R3-Q w = 3 (14.1) | 3.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 63.60 | 0.00 |
+
+- These are the numbers the "learned from the figure-8s" rule compares with. R3-B is like R3-Q: about half the episodes at 15 s, none at 5.5 and 3.5 s.
