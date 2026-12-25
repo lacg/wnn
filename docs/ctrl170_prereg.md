@@ -576,3 +576,24 @@ stored output cells saved every 50 iterations. Scripts and snapshots: `logs/cont
 - **s2 fits this:** its yaw bank stayed small until about iteration 2500, passed level 6, then grew to 408 cells. s1 and s3 were still
   growing slowly when the 5 000 iterations ended.
 - **What is not shown:** that changing the rule repairs it. That needs an arm of its own, with its own section and Luiz's word.
+
+## 16. BINARY credit on the whole bank (added 24/12/2026, before any of its runs; Luiz: yes, 24/12)
+
+- **Hypothesis:** BINARY's yaw memory does not start because a decision credits only 8 of a bank's 64 cells (section 15). Credit all 64 and it starts
+  on every seed, so heading is held.
+- **The change:** `--binary-credit bank` (`controller/binary_credit.rs`): every cell of the bank is credited with the coin, E one way and I the other.
+  The heading weight stays 3. Memory, ladder, connections, coins, commit rule, 5 000 it, the HOLD VAL cell and the HOLD gate do not change. The
+  rule applies to all four banks, not to yaw alone.
+- **Not quite QUAD's rule, on purpose:** QUAD skips a cell that cannot move further. An unwritten BINARY cell can only move up, so skipping would
+  credit it on one side of the coin only, and the z test needs both (a cell visited in good moments would fill whatever the coin said). So every
+  cell is credited both ways; one already at its commit value is not written.
+- **What flies:** R3-B s1 to s3, VAL only. Spec `experiments/controller/ctrl170_binary_credit.toml`, log tag `C170B`, wheel `wnn7/site118_credit`.
+- **Rule:** that of 11.2, against 12.2's w = 3 runs, seed by seed: improved = the 3-seed mean VAL err goes down and mean stable % goes up, neither is
+  worse on more than one seed, and every seed passes the HOLD gate. Beside it: succ, pos, steady err, the tilt / heading split, units above 5 deg, and
+  the yaw neurons used (of 64) per seed.
+- **The hypothesis itself holds** only if the yaw bank uses at least 32 of its 64 neurons on all three seeds AND no seed stays below 50 % stable.
+- **Risk:** many cells flip on the same evidence, so the command may be coarser (err, steady err and tilt would show it); more cells are stored.
+- **Seen before this section was written:** the option-off check (400 it: the new wheel gives the flown wheel's memories cell for cell, R3-B and R3-Q s1)
+  and one 400-iteration training of s1 with the option on, to see that it runs: 49 yaw neurons used against 4, greedy training flights lost 0 % against 97 %.
+  No VAL or TEST episode.
+- **TEST:** not read here; a TEST read needs its own section and Luiz's word.

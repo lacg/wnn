@@ -22,7 +22,7 @@ def test_the_heading_arm_changes_only_the_weight():
 	plain, cfg = R.config_of(R.parse(BASE)), R.config_of(R.parse(BASE + ["--heading-weight", "1"]))
 	assert R.trainer_of(cfg) is HeadingRewardTrainer and "heading weight 1" in R.rule_tag(cfg)
 	d = dc.asdict(cfg)
-	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d == dc.asdict(plain)
+	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d.pop("binary_credit") == "window" and d == dc.asdict(plain)
 
 
 def test_refusals():
@@ -68,3 +68,31 @@ def test_the_start_heading_refusals():
 			HeadingRewardConfig.for_arm("r3q", heading_weight=1.0, start_yaw_deg=bad)
 	with pytest.raises(SystemExit):
 		R.config_of(R.parse(BASE + ["--start-yaw-deg", "30"]))
+
+
+def test_the_binary_credit_moves_only_itself_and_reaches_the_rust_call(monkeypatch):
+	import wnn.control._accel as A
+	b = ["--arm", "r3b", "--seed", "1", "--iterations", "5000", "--heading-weight", "3"]
+	own, bank = R.config_of(R.parse(b)), R.config_of(R.parse(b + ["--binary-credit", "bank"]))
+	assert dc.replace(bank, binary_credit="window") == own
+	assert "BINARY credit bank" in R.rule_tag(bank) and "credit" not in R.rule_tag(own)
+	monkeypatch.setattr(A, "R3_HEADING", True, raising=False)
+	monkeypatch.setattr(A, "R3_BINARY_CREDIT", True, raising=False)
+	for cfg, want in ((bank, "bank"), (own, None)):
+		seen = {}
+		monkeypatch.setattr(A, "reward_write_iteration_bank", lambda *a, **k: seen.update(k) or {})
+		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), cfg).step(0)
+		assert seen.get("binary_credit") == want and seen["heading_weight"] == 3.0
+
+
+def test_the_binary_credit_refusals(monkeypatch):
+	import wnn.control._accel as A
+	monkeypatch.setattr(A, "R3_HEADING", True, raising=False)
+	monkeypatch.setattr(A, "R3_BINARY_CREDIT", False, raising=False)
+	for bad in (dict(arm="r3q", binary_credit="bank"), dict(arm="r3b", binary_credit="movable")):
+		with pytest.raises(ValueError):
+			HeadingRewardConfig.for_arm(heading_weight=1.0, **bad)
+	with pytest.raises(SystemExit):
+		R.config_of(R.parse(["--arm", "r3b", "--seed", "1", "--iterations", "9", "--binary-credit", "bank"]))
+	with pytest.raises(SystemExit):
+		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), HeadingRewardConfig.for_arm("r3b", heading_weight=1.0, binary_credit="bank"))

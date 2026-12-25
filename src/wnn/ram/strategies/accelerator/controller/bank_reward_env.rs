@@ -5,6 +5,7 @@
 //! output addresses and signed eligibilities (reward_writes.rs `bank_eligibility`).
 
 use crate::bank_perturb::BankPerturb;
+use crate::binary_credit::BinaryCredit;
 use crate::controller::WnnController;
 use crate::reward_writes::{FlightSink, StudentFlight};
 use ram_core::learn::{EpisodeOutcome, PerturbEnv, RewardTrace};
@@ -17,6 +18,8 @@ pub(crate) struct BankRewardEnv<'a>
 	pub(crate) num_out: usize,
 	/// The perturbation magnitude δ (raw decode units).
 	pub(crate) delta: f32,
+	/// The cells a BINARY decision credits (QUAD reads none of it).
+	pub(crate) credit: BinaryCredit,
 }
 
 impl PerturbEnv for BankRewardEnv<'_>
@@ -26,7 +29,7 @@ impl PerturbEnv for BankRewardEnv<'_>
 		let mut cc = self.c.clone();
 		cc.set_bank_perturb(Some(BankPerturb::Coin { delta: self.delta, seed: coin_seed, sign })).expect("validated by the trainer");
 		let mut tr = RewardTrace::new(self.num_out);
-		let out = self.flight.fly(&mut cc, episode_seed, FlightSink::BankTrace(&mut tr));
+		let out = self.flight.fly(&mut cc, episode_seed, FlightSink::BankTrace(&mut tr, self.credit));
 		(out, tr)
 	}
 }

@@ -147,6 +147,7 @@ def parse():
 	ap.add_argument("--eval-every", type=int, default=None, help="default: the arm's")
 	ap.add_argument("--heading-weight", type=float, default=0.0, help="R3 only: rw_train --heading-weight (0 = off)")
 	ap.add_argument("--start-yaw-deg", type=float, default=None, help="heading arm only: rw_train --start-yaw-deg")
+	ap.add_argument("--binary-credit", choices=("window", "bank"), default="window", help="heading arm on BINARY only: rw_train --binary-credit")
 	ap.add_argument("--out-dir", default=None)
 	return ap.parse_args()
 
@@ -196,6 +197,8 @@ def main():
 		sys.exit("--heading-weight: R3 arms only")
 	if o.start_yaw_deg is not None and not o.heading_weight:
 		sys.exit("--start-yaw-deg: the heading arm only (needs --heading-weight > 0)")
+	if o.binary_credit != "window" and not (o.heading_weight and o.arm == "r3b"):
+		sys.exit("--binary-credit: the BINARY heading arm only (r3b with --heading-weight > 0)")
 	path = o.artifact
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)
@@ -205,7 +208,7 @@ def main():
 		from wnn.control.reward_write_config import gate_iterations
 		iterations = o.iterations if o.iterations is not None else gate_iterations(o.arm)
 		argv = ["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(iterations), "--threads", str(o.threads), "--out-dir", out_dir,
-		        "--heading-weight", str(o.heading_weight)]
+		        "--heading-weight", str(o.heading_weight), "--binary-credit", o.binary_credit]
 		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every), ("--start-yaw-deg", o.start_yaw_deg)):
 			if v is not None:
 				argv += [flag, str(v)]

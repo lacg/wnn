@@ -2,7 +2,7 @@
 
   python -m wnn.control_bench.teacher_free.rw_train --arm rq|rb|r2q|r2b|r3q|r3b --seed N --iterations I [--n-ics K]
             [--threads T] [--eval-every E] [--eval-episodes V] [--episode-s S] [--kappa K] [--z-commit Z] [--min-iters M]
-            [--diag-z D] [--diag-every N] [--bank-delta D] [--step-evidence reset|keep] [--heading-weight W] [--start-yaw-deg A] [--out-dir DIR] [--dry-run]
+            [--diag-z D] [--diag-every N] [--bank-delta D] [--step-evidence reset|keep] [--heading-weight W] [--start-yaw-deg A] [--binary-credit window|bank] [--out-dir DIR] [--dry-run]
 
 Arms r2q / r2b are CTRL-147 arm R2 (docs/ctrl147_r2_prereg.md): evidence accumulates across iterations (kappa unused;
 commit at |z| >= --z-commit after --min-iters visited iterations; split-half diagnostic every --diag-every). Every
@@ -61,6 +61,7 @@ def parse(argv=None):
 		ap.add_argument("--" + name.replace("_", "-"), type=typ, default=None, help="default: the arm's (RewardWriteConfig.for_arm)")
 	ap.add_argument("--heading-weight", type=float, default=0.0, help="R3 only: the heading term of the TRAINING reward (heading_reward_config.py); 0 = off")
 	ap.add_argument("--start-yaw-deg", type=float, default=None, help="heading arm only: TRAINING episodes start within +- this heading (default: the paired run's own, 5)")
+	ap.add_argument("--binary-credit", choices=("window", "bank"), default="window", help="heading arm on BINARY only: the cells a decision credits")
 	ap.add_argument("--out-dir", default=None, help="default: logs/controller/<story>/data")
 	ap.add_argument("--dry-run", action="store_true")
 	return ap.parse_args(argv)
@@ -73,9 +74,11 @@ def config_of(o):
 	if o.heading_weight:
 		from wnn.control_bench.teacher_free.heading_reward_config import HeadingRewardConfig
 		return HeadingRewardConfig.for_arm(o.arm, iterations=o.iterations, seed=o.seed, heading_weight=o.heading_weight,
-		                                  start_yaw_deg=o.start_yaw_deg, **over)
+		                                  start_yaw_deg=o.start_yaw_deg, binary_credit=o.binary_credit, **over)
 	if o.start_yaw_deg is not None:
 		raise SystemExit("--start-yaw-deg: the heading arm only (needs --heading-weight > 0)")
+	if o.binary_credit != "window":
+		raise SystemExit("--binary-credit: the heading arm only (needs --heading-weight > 0)")
 	return RewardWriteConfig.for_arm(o.arm, iterations=o.iterations, seed=o.seed, **over)
 
 
@@ -112,6 +115,8 @@ def rule_tag(cfg) -> str:
 		head = f"heading weight {cfg.heading_weight:g} in the training reward; " if getattr(cfg, "heading_weight", 0.0) else ""
 		if getattr(cfg, "start_yaw_deg", None) is not None:
 			head += f"training starts within +-{cfg.start_yaw_deg:g} deg of heading; "
+		if getattr(cfg, "binary_credit", "window") != "window":
+			head += f"BINARY credit {cfg.binary_credit}; "
 		return (head + f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells, step evidence {cfg.step_evidence}; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "
 		        f"after >= {cfg.min_iters} visited it, cap by |z|, split-half every {cfg.diag_every} (|z_half| >= {cfg.diag_z:g})")
 	if cfg.accumulate:

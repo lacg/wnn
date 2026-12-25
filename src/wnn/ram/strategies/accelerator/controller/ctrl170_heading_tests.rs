@@ -3,6 +3,7 @@
 //! ctrl170_flag_off_pins.rs, which this change must not move); a weight pays more the closer the heading is to 0.
 
 use crate::bank_reward_env::BankRewardEnv;
+use crate::binary_credit::BinaryCredit;
 use crate::ctrl147_tests::{rw_cfg, rw_student};
 use crate::reward_bank::{bank_write_iteration_core, bank_write_iteration_heading};
 use crate::reward_writes::{teacher_free_regime, RwParams, StudentFlight};
@@ -69,7 +70,7 @@ fn run(mode: u8, weight: Option<f32>) -> (Vec<(usize, u64, u8)>, Vec<u64>)
 		let (st, _) = match weight
 		{
 			None => bank_write_iteration_core(&c, &rw_cfg(), &p, 0.25, &e, &mut ledger),
-			Some(w) => bank_write_iteration_heading(&c, &rw_cfg(), &p, 0.25, w, &e, &mut ledger),
+			Some(w) => bank_write_iteration_heading(&c, &rw_cfg(), &p, 0.25, w, BinaryCredit::Window, &e, &mut ledger),
 		}
 		.expect("R3 iteration");
 		bits.extend([st.mean_return.to_bits(), st.adv_sd.to_bits(), st.changed as u64]);
@@ -85,7 +86,7 @@ fn ctrl170_heading_weight_zero_is_the_declared_r3()
 		assert_eq!(run(mode, Some(0.0)), run(mode, None), "mode {mode}");
 		assert_ne!(run(mode, Some(1.0)).1, run(mode, None).1, "mode {mode}: vacuous, the term changed nothing");
 	}
-	let err = bank_write_iteration_heading(&rw_student(BINARY, 1), &rw_cfg(), &RwParams { iteration: 0, seed: 1, n_ics: 1, eps: 0.0, gamma: 0.99, kappa: 1, w_scale: 4.0, w_max: 8, write_cap: 1.0, steps: 10, tilt_rad: 0.1, threads: 1 }, 0.25, -1.0, &EvidenceParams::DECLARED, &mut EvidenceLedger::new()).unwrap_err();
+	let err = bank_write_iteration_heading(&rw_student(BINARY, 1), &rw_cfg(), &RwParams { iteration: 0, seed: 1, n_ics: 1, eps: 0.0, gamma: 0.99, kappa: 1, w_scale: 4.0, w_max: 8, write_cap: 1.0, steps: 10, tilt_rad: 0.1, threads: 1 }, 0.25, -1.0, BinaryCredit::Window, &EvidenceParams::DECLARED, &mut EvidenceLedger::new()).unwrap_err();
 	assert!(err.contains("heading_weight"), "{err}");
 }
 
@@ -95,7 +96,7 @@ fn ctrl170_heading_flight_pays_the_term()
 {
 	let c = rw_student(QUAD_WEIGHTED, 0x1721);
 	let free = teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
-	let fly = |heading_w: f32| BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading_w }, num_out: 4 * c.levels_per_motor(), delta: 0.25 }.rollout(11, 22, 1).0;
+	let fly = |heading_w: f32| BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading_w }, num_out: 4 * c.levels_per_motor(), delta: 0.25, credit: BinaryCredit::Window }.rollout(11, 22, 1).0;
 	let (off, on) = (fly(0.0), fly(1.0));
 	assert_eq!((off.decisions, off.lost), (on.decisions, on.lost), "the reward moved the flight");
 	assert!(on.ret > off.ret && on.ret - off.ret <= 5.0 * on.decisions as f64 + 1e-3);

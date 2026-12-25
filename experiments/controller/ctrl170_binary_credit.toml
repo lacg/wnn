@@ -1,0 +1,32 @@
+# CTRL-170 BINARY whole-bank credit (docs/ctrl170_prereg.md section 16): R3-B at heading weight 3 with --binary-credit bank.
+# Everything else is ctrl170_heading_w3_b.toml (recipe, lineage, connections, ladder, start, VAL cell). s1-s3, VAL only.
+# Wheel: wnn7/site118_credit (ABI 118 + the opt-in binary_credit; option off = site118_heading's memories, checked).
+# slots = 2: it flies BESIDE the paper set, started by scripts/ctrl170_beside_paper.sh.
+
+[experiment]
+story = "CTRL-170"
+log_tag = "C170B"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bc:1", "r3bc:2", "r3bc:3"]
+need_gb = 6
+est_hours = 0.4
+nice = 15
+end_note = "VAL only, heading weight 3, BINARY credit on the whole bank, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the heading arm flew
+
+[[arm]]
+id = "r3bc"
+registry_arm = "ctrl170r3bc"
+what = "R3-B at heading weight 3, every cell of a bank credited (not only the 8 at the command): does BINARY's yaw memory start on every seed?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "2", "--heading-weight", "3", "--binary-credit", "bank", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl170/data/binary_credit"]
+
+[invariants]
+require = ["--heading-weight 3", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--iterations", "--rounds", "--generations", "--start-yaw-deg"]

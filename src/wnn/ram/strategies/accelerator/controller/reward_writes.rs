@@ -43,6 +43,7 @@
 //! production decode with each cell's weight replaced by its fired bit. ε = 0 on BINARY is the
 //! greedy read bit for bit; on QUAD E[decode] = the greedy decode while no cell is clamped.
 
+use crate::binary_credit::{whole_bank_eligibility, BinaryCredit};
 use crate::controller::{AttitudeSim, StepBegin, WnnController};
 use crate::dagger_train::{sim_default, validate_train_regime, RewardGatedConfigPacked};
 use crate::episode_regime::{feed_live_obs, start_student_episode, AltitudeSensing};
@@ -138,7 +139,8 @@ pub(crate) enum FlightSink<'a>
 	Rewards(&'a mut Vec<f32>),
 	/// CTRL-170 R3: per decision the output addresses + each output cell's SIGNED eligibility under
 	/// the armed bank perturbation (`bank_eligibility`) and the paid reward.
-	BankTrace(&'a mut RewardTrace),
+	/// The second field = the cells a BINARY decision credits.
+	BankTrace(&'a mut RewardTrace, BinaryCredit),
 }
 
 /// One student-driven training episode (module doc). `stop_at_loss` ends the flight when the
@@ -262,7 +264,7 @@ impl FlightState
 		{
 			match sink
 			{
-				FlightSink::Trace(tr) | FlightSink::BankTrace(tr) => tr.rewards.push(r),
+				FlightSink::Trace(tr) | FlightSink::BankTrace(tr, _) => tr.rewards.push(r),
 				FlightSink::Rewards(v) => v.push(r),
 				_ => (),
 			}
@@ -289,7 +291,7 @@ impl FlightState
 	/// The flight's outcome (settles a trace sink).
 	pub(crate) fn finish(&self, sink: &mut FlightSink<'_>) -> FlightOut
 	{
-		if let FlightSink::Trace(tr) | FlightSink::BankTrace(tr) = sink
+		if let FlightSink::Trace(tr) | FlightSink::BankTrace(tr, _) = sink
 		{
 			tr.settle();
 		}
@@ -321,10 +323,10 @@ fn record_decision(c: &WnnController, sink: &mut FlightSink<'_>, num_out: usize)
 				*v.entry((n as u32, a)).or_insert(0) += 1;
 			}
 		}
-		FlightSink::BankTrace(tr) =>
+		FlightSink::BankTrace(tr, credit) =>
 		{
 			tr.visits.addrs.extend(c.diag_output_addresses());
-			bank_eligibility(c, &mut tr.visits.elig);
+			bank_eligibility(c, *credit, &mut tr.visits.elig);
 		}
 		FlightSink::None | FlightSink::Features(_) | FlightSink::Rewards(_) => (),
 	}
@@ -336,7 +338,8 @@ fn record_decision(c: &WnnController, sink: &mut FlightSink<'_>, num_out: usize)
 /// the coin). Which cells, per mode:
 ///   * BINARY (`window_eligibility`): e = σ · (target(d + δ) − target(d − δ)) — the antagonist-target
 ///     vote toward d + σδ minus the vote toward d − σδ: the cells between the two labels' thermometer
-///     boundaries, i.e. the 1-bit flips that realise the shift from a thermometer state.
+///     boundaries, i.e. the 1-bit flips that realise the shift from a thermometer state. Opt-in
+///     `BinaryCredit::Bank` (binary_credit.rs): every cell of the bank instead.
 ///   * the QUAD family (`movable_eligibility`, CTRL-170 R3-Q fix 21/12/2026): every cell of the bank
 ///     that one commit can still move its credited way (ram_core::learn::can_move, by cell WEIGHT), 0 for
 ///     cells saturated that way, and 0 for the whole bank when the perturbed decode is clamped (the coin
@@ -344,7 +347,7 @@ fn record_decision(c: &WnnController, sink: &mut FlightSink<'_>, num_out: usize)
 ///     levels), so the coin's directional evidence belongs to every movable cell; the boolean window
 ///     assumed untouched cells are FALSE (QUAD's are WEAK_FALSE, 0.25) and, with the decode pinned near
 ///     neutral, credited only levels 0–7, already saturated (docs/ctrl170_prereg.md erratum E1).
-pub(crate) fn bank_eligibility(c: &WnnController, elig: &mut Vec<i8>)
+pub(crate) fn bank_eligibility(c: &WnnController, credit: BinaryCredit, elig: &mut Vec<i8>)
 {
 	let p = c.bank_perturb_ref().expect("a bank-traced flight arms the bank perturbation");
 	let (cells, step) = c.last_decision_cells();
@@ -353,7 +356,11 @@ pub(crate) fn bank_eligibility(c: &WnnController, elig: &mut Vec<i8>)
 	{
 		let d = c.greedy_bank_decode(m);
 		let (dir, delta) = (p.direction(m, step), p.offset(m, step).abs());
-		if mode == BINARY
+		if mode == BINARY && credit == BinaryCredit::Bank
+		{
+			whole_bank_eligibility(levels, dir, elig);
+		}
+		else if mode == BINARY
 		{
 			window_eligibility(c, d, dir, delta, elig);
 		}
