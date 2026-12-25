@@ -742,3 +742,37 @@ VAL hold cell (split by `attitude_split.py`):
 - **Budget:** the training curve still rises at 5 000 it on all three seeds (greedy return from it 4000 to 5000: 5020 to 5160, 4759 to 4852, 4534 to
   4883). As declared, this says "not at this budget", not "cannot".
 - TEST not read. R3-B flies next as declared.
+
+### 18.3 R3-B read (25/12/2026 16:22 EST, VAL only): it TRACKS at 15 and 5.5 s, and does not keep the hold
+
+VAL figure-8:
+
+| trained on | T s | succ % s1 / s2 / s3 | succ % mean | RMSExy m (succ episodes) | RMSE3 m (succ episodes) | err deg | trk-stbl % |
+|---|---|---|---|---|---|---|---|
+| mixed | 15 | 98.45 / 99.80 / 94.35 | 97.53 | 0.073 | 0.083 | 7.79 | 50.08 |
+| hold only | 15 | 43.80 / 54.15 / 62.60 | 53.52 | 0.167 | 0.216 | 16.34 | 58.63 |
+| mixed | 5.5 | 88.20 / 98.00 / 93.70 | 93.30 | 0.097 | 0.110 | 11.93 | 71.58 |
+| hold only | 5.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 55.05 | 0.00 |
+| mixed | 3.5 | 48.15 / 40.10 / 6.15 | 31.47 | 0.205 | 0.244 | 34.20 | 27.67 |
+| hold only | 3.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 62.85 | 0.00 |
+
+VAL hold cell (split by `attitude_split.py`):
+
+| seed | trained on | stable % | err deg | tilt deg | heading deg | heading, hold window deg | units above 5 deg (of 20) | succ % | pos m |
+|---|---|---|---|---|---|---|---|---|---|
+| s1 | hold only | 98.20 | 2.95 | 2.67 | 0.79 | 0.43 | 0.0 | 100.00 | 0.114 |
+| s1 | mixed | 9.95 | 9.26 | 8.20 | 3.03 | 2.43 | 20.0 | 100.00 | 0.134 |
+| s2 | hold only | 96.25 | 3.18 | 2.89 | 0.88 | 0.45 | 0.0 | 100.00 | 0.127 |
+| s2 | mixed | 94.25 | 3.42 | 2.84 | 1.34 | 1.06 | 0.0 | 100.00 | 0.128 |
+| s3 | hold only | 98.70 | 2.88 | 2.55 | 0.84 | 0.43 | 0.0 | 100.00 | 0.100 |
+| s3 | mixed | 51.75 | 8.60 | 3.54 | 6.63 | 8.71 | 10.0 | 97.75 | 0.127 |
+| mean | hold only | 97.72 | 3.00 | 2.71 | 0.84 | 0.44 | 0.0 | 100.00 | 0.114 |
+| mean | mixed | 51.98 | 7.09 | 4.86 | 3.66 | 4.07 | 10.0 | 99.25 | 0.130 |
+
+- **Tracks? Yes at 15 s and at 5.5 s** (mean 97.53 and 93.30 %, lowest seed 94.35 and 88.20 %). No at 3.5 s (31.47 %).
+- **Learned from the figure-8s? Yes**, better on 3 of 3 seeds at both periods.
+- **Keeps the hold? No.** Every seed passes the HOLD gate, but mean stable is 51.98 % and two seeds are below 80 %. The cause differs: s1 is tilt
+  (8.20 deg, on all 20 units), s3 is heading. s2 keeps the hold (94.25 %) and tracks at both periods: one memory can do both.
+- **Budget:** from it 4000 to 5000 the greedy training return still rises on s1 (5105 to 5181) and s3 (5026 to 5159) and is flat on s2 (4868 to 4866).
+- **TEST:** by the declared rule no TEST read is proposed, since the hold is not kept. R3-B against R3-Q (18.2) is not a declared comparison; on these
+  three seeds R3-B's mean succ is higher at all three periods.
