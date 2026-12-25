@@ -794,3 +794,20 @@ VAL hold cell (split by `attitude_split.py`):
 - **Expected:** the hold improves on both arms; whether it reaches 90 % is open. T = 3.5 s improves and stays below the bar.
 - **If the hold still fails:** more iterations are not the answer, and the next thing to try is a larger hold share, in its own section.
 - **TEST:** not read. If an arm tracks at 15 and 5.5 s and keeps the hold, a TEST read is proposed to Luiz in its own section.
+
+## 20. The TEST figure-8 read of the hold-only memories, as a baseline (added 25/12/2026 17:11 EST, before any TEST figure-8 episode of these arms; Luiz: yes, 25/12)
+
+- **Why now:** R3-Q and R3-B have a hold row in the standard all-in table and no row in the figure-8 table. Section 14 proposed no TEST read because
+  R3-Q does not track on VAL; Luiz asks for it as the baseline that the mixed training (18, 19) is later compared with.
+- **State when written:** both arms are read on the VAL figure-8 (14.1, 18.1) and neither tracks. No teacher-free memory has flown a TEST figure-8.
+- **What is read:** the same six memories as the all-in rows (13.1, 17.1), no choice left: R3-Q at heading weight 3 (`data/heading_w3/ctrl170r3q_s{1,2,3}.npz`)
+  and R3-B with whole-bank credit (`data/binary_credit/ctrl170r3b_s{1,2,3}.npz`), trained on holds only.
+- **The cell:** the paper arms' figure-8 (`scoring/track.py`): 2 m x 1 m, T = 15 / 5.5 / 3.5 s, 1 s ramp + 4 laps, every perturbation, mocap position
+  sensor, 35 TEST units x 100 episodes. Reader `control_bench/teacher_free/track_test_read.py`, wheel `wnn7/site118_credit` (ABI 118), output
+  `logs/controller/ctrl170/data/test/ctrl170r3{qw,bc}_s*__track_*`. It refuses a second read.
+- **What is reported:** every column of the figure-8 table, per seed and mean, for the three periods, whatever the result. Both arms get a row in the
+  standard figure-8 table, labelled hold only, n = 3.
+- **Rule:** none is decided here; the "tracks" bar of 14 (mean succ at least 90 %, no seed below 80 %) is printed beside the numbers.
+- **Expected:** as on VAL: succ about 55 % at 15 s and 0 % at 5.5 and 3.5 s.
+- **What it does not do:** it changes nothing in section 19, whose arms, rules and VAL reads stay as declared; no tuning follows from TEST numbers.
+- **Check before the read:** the reader re-flies the stored VAL reads of R3-Q s1 and R3-B s1 at T = 3.5 s (20 units each): IDENTICAL in every field (25/12/2026 17:11 EST).
