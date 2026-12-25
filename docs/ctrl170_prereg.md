@@ -519,3 +519,20 @@ rows are those of 10.3 (means here are means of the three seeds, which moves two
 - **What is left on R3-Q:** pos over every episode (0.301 m) is far above pos over the succ episodes (0.079 m), so the 1 % of episodes that lose
   the setpoint go far. s3 still has 4 of 35 units with a heading error above 5 deg.
 - n = 3. The cell is the one of the standard all-in table, so the rows can stand beside it; that table has other seed counts.
+
+## 14. Figure-8 probe of R3-Q at heading weight 3 (added 24/12/2026, before any figure-8 episode of these arms; Luiz: yes, 24/12)
+
+- **Question:** can a memory trained only on HOLD episodes follow a moving reference? The paper arms are judged on the figure-8 too; R3-Q has only
+  been read on hold.
+- **What is read:** the final R3-Q weight 3 memories, s1 to s3 (`logs/controller/ctrl170/data/heading_w3/`), as they are. Nothing is trained.
+- **The cell:** the paper arms' figure-8 (`scoring/track.py`): 2 m x 1 m, T = 15 / 5.5 / 3.5 s, 1 s ramp + 4 laps, every perturbation, mocap position
+  sensor, 100 episodes per unit, but on each run's **20 VAL units**, not the TEST units. Reader
+  `control_bench/teacher_free/track_read.py`, output `logs/controller/ctrl170/data/track_w3/`.
+- **Beside it, on the same units:** the paired teacher-trained base run sN (it was trained on the figure-8). It gives the scale; it is not a rival here.
+- **Reported:** succ %, RMSExy, RMSE3, err and trk-stbl % per seed and mean, for the three periods, whatever the result.
+- **Rule:** R3-Q **tracks** at a period if its 3-seed mean succ is at least 90 % and no seed is below 80 %.
+- **TEST:** not read here. If R3-Q tracks at T = 15 and 5.5 s, a TEST read is proposed to Luiz in its own section.
+- **R3-B** is not flown: two of its three seeds do not hold their heading (13.1).
+- **Expected:** worse than the base at every period, most at 3.5 s: training never showed it a moving reference.
+- **Check before the read:** the base under the HOLD argv flies the same figure-8 as under its own argv, bit for bit (24/12, s1, 1 VAL unit, three
+  periods: IDENTICAL).
