@@ -536,3 +536,20 @@ rows are those of 10.3 (means here are means of the three seeds, which moves two
 - **Expected:** worse than the base at every period, most at 3.5 s: training never showed it a moving reference.
 - **Check before the read:** the base under the HOLD argv flies the same figure-8 as under its own argv, bit for bit (24/12, s1, 1 VAL unit, three
   periods: IDENTICAL).
+
+### 14.1 The probe read (24/12/2026 19:21 EST, VAL only): R3-Q does not track at any period
+
+| arm | T s | succ % s1 / s2 / s3 | succ % mean | RMSExy m (succ episodes) | RMSE3 m (succ episodes) | err deg | trk-stbl % |
+|---|---|---|---|---|---|---|---|
+| R3-Q w = 3 | 15 | 43.55 / 63.55 / 61.70 | 56.27 | 0.179 | 0.210 | 18.13 | 58.10 |
+| base (teacher-trained) | 15 | 98.60 / 100.00 / 98.45 | 99.02 | 0.167 | 0.176 | 1.77 | 99.97 |
+| R3-Q w = 3 | 5.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 55.81 | 0.00 |
+| base (teacher-trained) | 5.5 | 95.75 / 99.75 / 96.80 | 97.43 | 0.240 | 0.252 | 3.17 | 99.85 |
+| R3-Q w = 3 | 3.5 | 0.00 / 0.00 / 0.00 | 0.00 | none | none | 63.60 | 0.00 |
+| base (teacher-trained) | 3.5 | 94.25 / 98.70 / 96.95 | 96.63 | 0.286 | 0.300 | 8.11 | 99.45 |
+
+- **Verdict by the rule of section 14:** does not track at 15, 5.5 or 3.5 s. No TEST read is proposed.
+- At 15 s the episodes that do not lose the figure fly it about as closely as the base (RMSExy 0.179 against 0.167 m); at 5.5 and 3.5 s every
+  episode loses it.
+- **What it says:** the hold result (13.1) does not carry over to a moving reference. The memory never saw one in training. Whether the same
+  rule can learn the figure-8 when trained on it is a separate question, not answered here.
