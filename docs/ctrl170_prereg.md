@@ -811,3 +811,22 @@ VAL hold cell (split by `attitude_split.py`):
 - **Expected:** as on VAL: succ about 55 % at 15 s and 0 % at 5.5 and 3.5 s.
 - **What it does not do:** it changes nothing in section 19, whose arms, rules and VAL reads stay as declared; no tuning follows from TEST numbers.
 - **Check before the read:** the reader re-flies the stored VAL reads of R3-Q s1 and R3-B s1 at T = 3.5 s (20 units each): IDENTICAL in every field (25/12/2026 17:11 EST).
+
+### 20.1 The TEST read (25/12/2026 17:18 EST, commit 327da2a51, ABI 118; read once): as on VAL, neither hold-only arm tracks
+
+35 TEST units x 100 episodes per seed and period, mocap. Files: `logs/controller/ctrl170/data/test/ctrl170r3{qw,bc}_s*__track_*`.
+
+| arm (hold only) | T s | succ % s1 / s2 / s3 | succ % mean | VAL succ % mean | RMSExy m (succ episodes) | RMSExyz m (succ episodes) | err deg | steady err deg | trk-stbl % |
+|---|---|---|---|---|---|---|---|---|---|
+| R3-Q | 15 | 41.29 / 62.00 / 61.23 | 54.84 | 56.27 | 0.179 | 0.211 | 18.52 | 23.69 | 57.41 |
+| R3-B | 15 | 42.26 / 55.37 / 63.89 | 53.84 | 53.52 | 0.167 | 0.217 | 16.90 | 22.17 | 57.91 |
+| R3-Q | 5.5 | 0.00 / 0.00 / 0.00 | 0.00 | 0.00 | none | none | 59.13 | 72.85 | 0.00 |
+| R3-B | 5.5 | 0.00 / 0.00 / 0.00 | 0.00 | 0.00 | none | none | 55.65 | 67.38 | 0.00 |
+| R3-Q | 3.5 | 0.00 / 0.00 / 0.00 | 0.00 | 0.00 | none | none | 66.32 | 82.02 | 0.00 |
+| R3-B | 3.5 | 0.00 / 0.00 / 0.00 | 0.00 | 0.00 | none | none | 63.01 | 76.64 | 0.00 |
+
+- **Against the bar of section 14** (mean succ at least 90 %, no seed below 80 %): not reached at any period, by either arm, as expected.
+- **TEST agrees with VAL:** within 1.5 points of succ at 15 s, and 0 % at 5.5 and 3.5 s on every seed.
+- **This is the baseline** for the mixed training: hold-only memories fly about half of the slow figure-8s and none of the faster ones. n = 3, no claim
+  between R3-Q and R3-B.
+- Both arms now have a row in the standard figure-8 table (`tables/track_read.py`), labelled hold only.

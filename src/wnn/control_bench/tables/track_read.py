@@ -5,7 +5,8 @@ import re
 from pathlib import Path
 
 from wnn.control_bench.paths import BenchPaths
-from wnn.control_bench.tables.constants import (ALTI, ALTI_LEGEND, EXPERIMENTS, NO_ALTI, REF_TAG, TRACK_ARM_LABEL, TRACK_ARM_ORDER, TRACK_COLS,
+from wnn.control_bench.tables.constants import (ALTI, ALTI_LEGEND, EXPERIMENTS, NO_ALTI, REF_TAG, TEACHER_FREE_ARMS,
+	TEACHER_FREE_SENSOR, TEACHER_FREE_TRACK_NOTE, TRACK_ARM_LABEL, TRACK_ARM_ORDER, TRACK_COLS,
 	TRACK_FAILS_I, TRACK_LIT_NOTE, TRACK_LITERATURE, TRACK_MEAN_KEYS, TRACK_MERGED_COLS, TRACK_MLP_ARMS, TRACK_OURS_NOTE,
 	TRACK_RIVALS, TRACK_SHORT, TRACK_SUCC_NOTE, TRK_STBL_NOTE)
 from wnn.control_bench.tables.formatting import stable_pct
@@ -151,6 +152,21 @@ def _track_mlp_rows(o: TableOptions, sfx: str, t: float, seeds: list) -> list:
 	return rows
 
 
+def _teacher_free_rows(o: TableOptions, t: float, seeds: list) -> list:
+	"""CTRL-170 (Luiz 25/12): one row per teacher-free arm with a figure-8 TEST read (teacher_free/track_test_read.py), on
+	that read's own cell only; the same mean / per-seed layout as a WNN arm."""
+	cell = o.cell or EXPERIMENTS["track"]["cell"]
+	if o.pos_sensor != TEACHER_FREE_SENSOR or cell != "all":
+		return []
+	rows, data = [], BenchPaths.from_env().teacher_free_test
+	for arm, lab in TEACHER_FREE_ARMS:
+		files = {s: data / f"{arm}_s{s}__track_{cell}+pos-{TEACHER_FREE_SENSOR}_fig8_T{t:g}.yaml" for s in seeds}
+		per_seed = {s: _track_load(p) for s, p in files.items() if ry.exists(p)}
+		if per_seed:
+			rows.append((_track_seed_row if o.track_seeds else _track_mean_row)(lab, per_seed, seeds))
+	return rows
+
+
 def _track_wnn_arms(sfx: str, t: float, rivals: set) -> tuple:
 	"""label -> {seed: cache} for every WNN arm scored at this T, plus the labels in display order."""
 	data = track_data()
@@ -184,6 +200,7 @@ def _track_rows(o: TableOptions, sfx: str, t: float, rivals: set) -> tuple:
 	# the no-integral and +pole3 variants left the standard table.
 	rows = [_classical_row("mpcofB", sfx, TRACK_SHORT["mpcofB"], t)]
 	rows += [(_track_seed_row if o.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
+	rows += _teacher_free_rows(o, t, seeds)
 	rows += [_classical_row(k, sfx, TRACK_SHORT.get(k, lab), t) for k, lab in TRACK_RIVALS]
 	# CTRL-117: the rivals read on the unled G5 reference (track.py --track-att-ref now) — the err / steady a `now`
 	# arm is compared against (its position columns equal the led row's: only the metric reference moves).
@@ -269,6 +286,8 @@ def build_track(o: TableOptions) -> Report:
 	report.text(_track_head(o, sfx, rivals, split))
 	per_t = [_track_rows(o, sfx, t, rivals) for t in periods]
 	(_split_tables if split else _merged_tables)(periods, per_t, sfx, report)
+	if any(_teacher_free_rows(o, t, seeds) for t, (_, seeds) in zip(periods, per_t)):
+		report.text(TEACHER_FREE_TRACK_NOTE)
 	for line in (ALTI_LEGEND, TRACK_SUCC_NOTE, TRACK_LIT_NOTE, TRACK_OURS_NOTE, TRK_STBL_NOTE + "; ? = cached before the column (track.py backfill)", "",
 		"LITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):"):
 		report.text(line)

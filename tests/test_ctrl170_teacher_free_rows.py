@@ -37,3 +37,34 @@ def test_row_is_the_mean_of_the_read_seeds(logs):
 @pytest.mark.parametrize("sensor,horizon", [(None, 10.0), ("", 10.0), ("mocap", 50.0), ("flowdeck", 10.0)])
 def test_no_row_on_another_cell(logs, sensor, horizon):
 	assert teacher_free_summaries([1, 2], sensor, horizon) == []
+
+
+def _track_options(**changed):
+	from wnn.control_bench.tables.cli import parser
+	from wnn.control_bench.tables.table_options import TableOptions
+	args = ["--experiment", "track", "--pos-sensor", changed.get("sensor", "mocap"), "--cell", changed.get("cell", "all")]
+	return TableOptions.from_args(parser().parse_args(args))
+
+
+def test_track_row_is_the_mean_of_the_read_seeds(logs):
+	from wnn.control_bench.tables.track_read import _teacher_free_rows
+	arm, label = TEACHER_FREE_ARMS[0]
+	for s, succ in ((1, 50.0), (2, 60.0)):
+		ry.dump(dict(success_pct=succ, rmse3=0.2, rmse_xy=0.1, med_xy=0.1, med3=0.1, max3=0.5, err=10.0, steady=9.0, fails=1000, episodes=3500,
+			track_fail_pct=100 - succ, trk_fail=1750), str(logs / "ctrl170" / "data" / "test" / f"{arm}_s{s}__track_all+pos-mocap_fig8_T5.5.yaml"))
+	rows = _teacher_free_rows(_track_options(), 5.5, [1, 2, 3])
+	assert [r[0] for r in rows] == [f"{label} μn=2"] and rows[0][1] == "55.0"
+	assert _teacher_free_rows(_track_options(), 15.0, [1, 2, 3]) == []   # that period is not read
+	assert _teacher_free_rows(_track_options(cell="nom"), 5.5, [1, 2]) == []
+	assert _teacher_free_rows(_track_options(sensor="flowdeck"), 5.5, [1, 2]) == []
+
+
+def test_track_test_is_read_once(logs, monkeypatch):
+	import argparse
+	from wnn.control_bench.teacher_free import track_test_read as R
+	monkeypatch.setenv("ALLIN_POS_SENSOR", "mocap")
+	o = argparse.Namespace(name="x_s1", out_dir=str(logs))
+	R.refuse_second_read(o, (15.0, 5.5))
+	ry.dump(dict(a=1), R.out_path(o, 5.5))
+	with pytest.raises(SystemExit, match="read once"):
+		R.refuse_second_read(o, (15.0, 5.5))
