@@ -553,3 +553,26 @@ rows are those of 10.3 (means here are means of the three seeds, which moves two
   episode loses it.
 - **What it says:** the hold result (13.1) does not carry over to a moving reference. The memory never saw one in training. Whether the same
   rule can learn the figure-8 when trained on it is a separate question, not answered here.
+
+## 15. Why BINARY's yaw memory stays empty (diagnosis, 24/12/2026; Luiz: yes, 24/12; no new arm)
+
+R3-B at heading weight 3, s1 to s3, trained again exactly as flown (final cells identical to the flown memories on 3 of 3 seeds), with the
+stored output cells saved every 50 iterations. Scripts and snapshots: `logs/controller/ctrl170/data/diag/yaw_replay/`.
+
+| seed | yaw cells at it 500 | 1000 | 2000 | 3000 | 4000 | 5000 | yaw neurons used (of 64) at 5000 | cells per other bank at 5000 | VAL stable % (12.2) |
+|---|---|---|---|---|---|---|---|---|---|
+| s1 | 8 | 11 | 24 | 40 | 52 | 64 | 10 | 1318 to 1596 | 8.50 |
+| s2 | 11 | 19 | 48 | 85 | 239 | 408 | 55 | 1531 to 1794 | 67.50 |
+| s3 | 7 | 14 | 25 | 36 | 44 | 57 | 14 | 1628 to 1699 | 8.00 |
+
+- **It is not erased, it does not start.** Of the yaw cells ever gained, 1 of 65, 0 of 408 and 1 of 58 were lost again.
+- **Where the few cells are:** 95 % (s1) and 88 % (s3) of the yaw neurons' stored cells sit in the first 4 levels of each half. On s2, 25 %.
+- **The likely cause is the BINARY credit rule** (`reward_writes.rs` `window_eligibility`): a decision credits only the levels within +-delta (4 of 64)
+  of the bank's present command, so an untrained bank can learn on 8 of its 64 neurons, and the next levels open only after the first are filled
+  for that input. QUAD credits every cell that can still move, all 64 at the start (its own window defect was fixed in erratum E1); its yaw bank
+  holds 3481 to 4093 cells at weight 3.
+- **Why yaw and not the other banks (a reading, not tested):** the same window applies to all four; thrust, roll and pitch decide whether the drone
+  survives, so their evidence is strong enough to climb the levels. The heading evidence is weak.
+- **s2 fits this:** its yaw bank stayed small until about iteration 2500, passed level 6, then grew to 408 cells. s1 and s3 were still
+  growing slowly when the 5 000 iterations ended.
+- **What is not shown:** that changing the rule repairs it. That needs an arm of its own, with its own section and Luiz's word.
