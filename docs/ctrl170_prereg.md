@@ -642,3 +642,31 @@ stored output cells saved every 50 iterations. Scripts and snapshots: `logs/cont
 - **Checks before the read:** on this wheel the DAgger base under the HOLD argv equals its own argv bit for bit (s1, 2 units: IDENTICAL), and the three
   memories fly on VAL units (2 each). Both done 25/12 11:42 EST.
 - No figure-8 read: it needs its own section first.
+
+### 17.1 The TEST read (25/12/2026 11:44 EST, commit 65ef3ba07, ABI 118; read once): the VAL gain carries over on 3 of 3 seeds
+
+Standard all-in hold, 10 s, mocap, 35 TEST units x 100 episodes per seed. Files: `logs/controller/ctrl170/data/test/ctrl170r3bc_s*`. "8 of 64" and R3-Q
+are the weight 3 rows of 13.1; steady err (the whole attitude error over the hold window) is added from the same files.
+
+| arm | credit | stable % | err deg | steady err deg | heading deg | pos m (every episode) | succ % | pos m (succ episodes) | tilt deg (succ episodes) | units with mean heading above 5 deg (of 35) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R3-B s1 | 8 of 64 | 3.91 | 48.01 | 74.02 | 46.78 | 2.806 | 61.26 | 0.147 | 2.49 | 33 |
+| R3-B s1 | whole bank | 99.48 | 2.90 | 1.99 | 0.86 | 0.257 | 99.14 | 0.100 | 2.51 | 0 |
+| R3-B s2 | 8 of 64 | 52.65 | 11.58 | 15.17 | 10.28 | 1.002 | 91.31 | 0.127 | 2.32 | 15 |
+| R3-B s2 | whole bank | 99.05 | 3.14 | 2.25 | 0.95 | 0.275 | 99.54 | 0.116 | 2.71 | 0 |
+| R3-B s3 | 8 of 64 | 4.51 | 48.22 | 74.16 | 46.68 | 2.864 | 77.14 | 0.127 | 2.35 | 33 |
+| R3-B s3 | whole bank | 99.17 | 2.71 | 1.67 | 0.81 | 0.600 | 99.11 | 0.074 | 2.25 | 0 |
+| **R3-B mean** | 8 of 64 | 20.36 | 35.93 | 54.45 | 34.58 | 2.224 | 76.57 | 0.134 | 2.39 | 27.0 |
+| **R3-B mean** | whole bank | 99.23 | 2.92 | 1.97 | 0.87 | 0.377 | 99.27 | 0.097 | 2.49 | 0.0 |
+| R3-Q s1 | QUAD | 99.82 | 2.39 | 1.14 | 0.80 | 0.385 | 99.29 | 0.086 | 2.05 | 0 |
+| R3-Q s2 | QUAD | 99.80 | 2.56 | 1.38 | 0.97 | 0.319 | 99.37 | 0.082 | 2.14 | 0 |
+| R3-Q s3 | QUAD | 94.54 | 5.74 | 7.27 | 4.05 | 0.199 | 98.46 | 0.069 | 2.15 | 4 |
+| **R3-Q mean** | QUAD | 98.05 | 3.56 | 3.26 | 1.94 | 0.301 | 99.04 | 0.079 | 2.11 | 1.3 |
+
+- **Verdict by the rule of 17:** it carries over: mean stable 99.23 against 20.36 %, mean err 2.92 against 35.93 deg, both better on 3 of 3 seeds.
+- **Heading is held on every unit of every seed** (0 of 35 above 5 deg, against 27.0). succ and pos are better on 3 of 3 seeds too; tilt is 0.10 deg higher.
+- **Beside R3-Q:** the BINARY mean is ahead on stable, err and heading, through R3-Q s3 alone; on s1 and s2 QUAD is ahead on stable and err. QUAD is
+  ahead on pos and tilt over the succ episodes on every seed. At n = 3 this is not a claim that either is better.
+- **What is left:** 0.73 % of episodes lose the setpoint and then go far, so pos over every episode (0.377 m) is far above pos over the succ episodes
+  (0.097 m), as for R3-Q (0.96 %, 0.301 and 0.079 m).
+- n = 3, HOLD only, no figure-8 flown on TEST. Both arms now have a row in the standard all-in table (`tables/teacher_free_rows.py`).

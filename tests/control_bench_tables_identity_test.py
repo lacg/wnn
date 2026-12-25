@@ -106,11 +106,24 @@ CAPTIONS = ((b"cells = stored cells (BINARY: TRUE; QUAD: all but WEAK_TRUE, the 
 	(b"(fp32), DWC its whole circuit (truth tables, wiring, thresholds, action table);", b"(fp32);"), (b"cells = stored cells of", b"cells = TRUE keys of"))
 
 
+def _drop_teacher_free(text: bytes) -> bytes:
+	"""Luiz 25/12 (CTRL-170): the summary gained the teacher-free block (its rows, the rule that closes it, one caption
+	line), which BASE lacks. Cut exactly those lines."""
+	from wnn.control_bench.tables.constants import TEACHER_FREE_ARMS, TEACHER_FREE_NOTE
+	out, in_block = [], False
+	for line in text.decode().split("\n"):
+		row = line.startswith(tuple(label for _, label in TEACHER_FREE_ARMS))
+		if not (row or line == TEACHER_FREE_NOTE or (in_block and line.startswith("─"))):
+			out.append(line)
+		in_block = row
+	return "\n".join(out).encode()
+
+
 def _as_base(text: bytes) -> bytes:
 	"""The package's text with its deliberate changes since BASE undone, for the byte comparison."""
 	for new, old in CAPTIONS:
 		text = text.replace(new, old)
-	return _drop_succ(text)
+	return _drop_succ(_drop_teacher_free(text))
 
 
 def _envs():

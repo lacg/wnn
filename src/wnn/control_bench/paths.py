@@ -59,6 +59,11 @@ class BenchPaths:
 		return Path(os.environ.get("ALLIN_DATA") or self.logs / "ctrl83" / "data")
 
 	@property
+	def teacher_free_test(self) -> Path:
+		"""CTRL-170: the teacher-free arms' one TEST read (written by teacher_free/test_read.py)."""
+		return self.logs / "ctrl170" / "data" / "test"
+
+	@property
 	def long_data(self) -> Path:
 		"""The CTRL-93 long-horizon probe caches (allin.py's reproduction gate reads them)."""
 		return self.logs / "ctrl93" / "data"
