@@ -96,15 +96,17 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
-AS OF 26/12/2026 15:15 EST (self-contained; supersedes every entry below) — THE PAPER SET (C167P, CTRL-167) IS STOPPED by Luiz at 42/120 scored: the paper's direction
+AS OF 26/12/2026 15:45 EST (self-contained; supersedes every entry below) — THE PAPER SET (C167P, CTRL-167) IS STOPPED by Luiz at 42/120 scored: the paper's direction
 is now the teacher-free R3 (CTRL-170). Run 43 (TWTMMW2 BINARY s11) `END rc=143` at 15:07 EST and the `C167P STOPPED` line are INTENDED: never `!!` them.
-CONTROLLER LINES: lever = `R3 gap to MPCOF (CTRL-170, first priority) · DWC 16k (CTRL-181, second)`. No phased_ga run is expected; "0 controller" is by design.
-Line 2 = what is in the air, from these two:
- (1) DWC SAC s3 (`pgrep -lf '[d]wc_trainer sac'`), the paper driver's last rival: log ctrl167/train_mlpdwcb2_s3.out (step N of 1000000). The driver
-     (pid 66798, `pgrep -lf '[c]ontrol_bench.experiment.*ctrl167'`) waits for it, spawns its scoring, then exits: both ends are intended.
+CONTROLLER LINES: lever = `R3 gap to MPCOF (CTRL-170, first priority) · DWC 16k (CTRL-181, second)`. No phased_ga run is expected; count the teacher-free runs as the controllers.
+Also in the air:
+ (1) DWC SAC s3 trained 15:35 EST, being scored by the paper driver (pid 66798), which then exits: intended. Log ctrl167/score_mlpdwcb2_s3.out.
  (2) DWC 16k `mlpdwcb1x_s1..5`: launcher `pgrep -lf '[c]trl181_dwc_large'` (pid 94859), log ctrl168/data/b1x.log, training logs ctrl168/data/b1x_s<N>.log, `.scored` markers
      beside them. It starts when 40 GB are available (51 GB while the paper driver lives): report avail and `waiting for memory` until then.
-R3 trainings, when they fly: `pgrep -lf '[c]ontrol_bench.teacher_free'`, logs ctrl170/*.out. Their numbers are VAL, NEVER quote them beside TEST rows.
+CTRL-184 FLYING since 15:43 EST (prereg docs/ctrl170_prereg.md section 22): R3 trained on mass +-38 %, two queues side by side, C184Q (r3qm s1-s3) and C184B (r3bm s1-s3):
+     THE controller lines (6 runs, 2 in the air). `pgrep -lf '[c]ontrol_bench.teacher_free.val_gate'`, logs ctrl184/ctrl184r3{q,b}m_s<N>.out (`[rw] it N:` lines; give N, greedy
+     return and lost %), cap 25 000 it, earliest stop 15 000 (patience, CTRL-186). VAL reads per seed land in ctrl184/data/val/*.yaml and driver_{q,b}.out (`VAL ...` lines):
+     report them as RUN EVENTS, labelled VAL, NEVER beside TEST rows. `another C184B driver holds` at 15:43 is known and handled.
 RUN EVENTS: a DWC training done or scored. Caches: ALLIN_DATA / TRACK_DATA = logs/controller/ctrl176/{allin,track}. Base for pairs: TWTMMG.
 IDS: held by Luiz (7776-7785 paused, worker 77327 idle on purpose), never resume. LOGS: logs/ is one link to the WD drive.
 AS OF 23/12/2026 20:45 EST (the 23:00 and 16:00 entries below stand for the paper set, except what this one replaces) — C167P FLYING, driver pid 66798, ONE slot.
