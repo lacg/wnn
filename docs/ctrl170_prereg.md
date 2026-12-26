@@ -903,3 +903,21 @@ comparison is clean and only the length differs.
 - **This is the baseline** for the mixed training: hold-only memories fly about half of the slow figure-8s and none of the faster ones. n = 3, no claim
   between R3-Q and R3-B.
 - Both arms now have a row in the standard figure-8 table (`tables/track_read.py`), labelled hold only.
+
+## 21. The one TEST read of the 15 000 it mixed training (added 26/12/2026 14:16 EST, before any TEST episode of these arms; Luiz: yes to both arms, 26/12)
+
+- **State when written:** both arms are read on VAL (19.1). R3-Q tracks at 15 and 5.5 s and keeps the hold, so it meets section 19's condition for a TEST
+  read. R3-B tracks and misses the hold rule on s1; it is read too because Luiz asks for both rows, not because it met the condition.
+- **What is read:** the six final memories of section 19, no choice left: `logs/controller/ctrl170/data/train_mix_15k/ctrl170r3{q,b}_s{1,2,3}.npz`.
+- **The cells:** the standard all-in hold (section 13: 10 s) and the paper arms' figure-8 (section 20: T = 15 / 5.5 / 3.5 s), every perturbation, mocap,
+  35 TEST units x 100 episodes. Readers `test_read.py` and `track_test_read.py`, wheel `wnn7/site118_credit` (ABI 118), output
+  `logs/controller/ctrl170/data/test/ctrl170r3{ql,bl}_s*`. They refuse a second read.
+- **What is reported:** every column of both standard tables, per seed and mean, whatever the result. Each arm gets a "15k" row in the standard tables,
+  n = 3; the hold-only 5 000 it rows stay beside them.
+- **Rules, those of 19 applied to TEST:** *tracks* at a period = mean succ at least 90 %, no seed below 80 %; *keeps the hold* = mean stable at
+  least 90 %, no seed below 80 % (the HOLD gate is a VAL rule and is not repeated).
+- **Expected:** close to VAL. Hold stable a little higher, because a TEST episode is 10 s, not 5 s (as in 13.1 and 17.1).
+- **What it does not do:** the 15k and the hold-only rows differ in both length and task, so their difference is not credited to either. No tuning follows from TEST
+  numbers: if a larger hold share is tried on R3-B, the reason is 19.1 (VAL) and it gets its own section. QUAD against BINARY at n = 3 is shown, not claimed.
+- **Checks before the read** (26/12/2026 14:16 EST, VAL only): the base under the HOLD argv equals its own argv (IDENTICAL); all six memories fly on 2 VAL units; the
+  figure-8 reader re-flies the stored VAL reads of R3-Q s1 and R3-B s1 at T = 3.5 s: IDENTICAL in every field.
