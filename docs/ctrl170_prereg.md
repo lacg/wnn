@@ -795,6 +795,79 @@ VAL hold cell (split by `attitude_split.py`):
 - **If the hold still fails:** more iterations are not the answer, and the next thing to try is a larger hold share, in its own section.
 - **TEST:** not read. If an arm tracks at 15 and 5.5 s and keeps the hold, a TEST read is proposed to Luiz in its own section.
 
+### 19.1 The read (26/12/2026 04:10 EST, VAL only): R3-Q TRACKS at 15 and 5.5 s and KEEPS THE HOLD; R3-B tracks, and misses the hold rule on one seed
+
+All six runs ended with rc = 0 on ABI 118. **Check:** every run repeats its 5 000 it run's training log up to it 5 000 (50 of 50 lines identical on all six), so the
+comparison is clean and only the length differs.
+
+**R3-Q, VAL figure-8:**
+
+| it | T s | succ % s1 / s2 / s3 | succ % mean | RMSExy m (succ episodes) | RMSE3 m (succ episodes) | err deg | trk-stbl % |
+|---|---|---|---|---|---|---|---|
+| 15 000 | 15 | 99.90 / 99.25 / 99.65 | 99.60 | 0.072 | 0.080 | 2.71 | 99.52 |
+| 5 000 | 15 | 89.35 / 98.40 / 78.90 | 88.88 | 0.083 | 0.093 | 17.20 | 51.82 |
+| 15 000 | 5.5 | 99.70 / 98.85 / 99.70 | 99.42 | 0.077 | 0.088 | 6.35 | 99.58 |
+| 5 000 | 5.5 | 87.80 / 91.65 / 78.50 | 85.98 | 0.106 | 0.121 | 19.52 | 58.88 |
+| 15 000 | 3.5 | 97.25 / 95.35 / 79.60 | 90.73 | 0.115 | 0.137 | 16.62 | 86.78 |
+| 5 000 | 3.5 | 10.75 / 24.75 / 0.05 | 11.85 | 0.378 | 0.408 | 45.11 | 0.00 |
+
+**R3-Q, VAL hold cell** (split by `attitude_split.py`):
+
+| seed | it | stable % | err deg | tilt deg | heading deg | heading, hold window deg | units above 5 deg (of 20) | succ % | pos m |
+|---|---|---|---|---|---|---|---|---|---|
+| s1 | 5 000 | 38.80 | 7.98 | 3.60 | 5.87 | 7.37 | 13.0 | 99.45 | 0.135 |
+| s1 | 15 000 | 92.80 | 3.52 | 3.28 | 0.80 | 0.45 | 0.0 | 100.00 | 0.112 |
+| s2 | 5 000 | 33.65 | 6.82 | 3.98 | 4.50 | 4.00 | 13.0 | 100.00 | 0.134 |
+| s2 | 15 000 | 91.40 | 3.63 | 3.42 | 0.82 | 0.43 | 0.0 | 100.00 | 0.113 |
+| s3 | 5 000 | 17.50 | 14.04 | 3.92 | 12.14 | 17.25 | 18.0 | 97.80 | 0.134 |
+| s3 | 15 000 | 92.80 | 3.65 | 3.39 | 0.88 | 0.47 | 0.0 | 100.00 | 0.098 |
+| mean | 5 000 | 29.98 | 9.61 | 3.83 | 7.50 | 9.54 | 14.7 | 99.08 | 0.134 |
+| mean | 15 000 | 92.33 | 3.60 | 3.36 | 0.83 | 0.45 | 0.0 | 100.00 | 0.108 |
+
+**R3-B, VAL figure-8:**
+
+| it | T s | succ % s1 / s2 / s3 | succ % mean | RMSExy m (succ episodes) | RMSE3 m (succ episodes) | err deg | trk-stbl % |
+|---|---|---|---|---|---|---|---|
+| 15 000 | 15 | 99.60 / 99.90 / 99.30 | 99.60 | 0.071 | 0.078 | 3.56 | 97.42 |
+| 5 000 | 15 | 98.45 / 99.80 / 94.35 | 97.53 | 0.073 | 0.083 | 7.79 | 50.08 |
+| 15 000 | 5.5 | 99.65 / 99.70 / 99.30 | 99.55 | 0.075 | 0.086 | 6.32 | 99.60 |
+| 5 000 | 5.5 | 88.20 / 98.00 / 93.70 | 93.30 | 0.097 | 0.110 | 11.93 | 71.58 |
+| 15 000 | 3.5 | 93.75 / 90.90 / 76.00 | 86.88 | 0.114 | 0.133 | 16.33 | 86.92 |
+| 5 000 | 3.5 | 48.15 / 40.10 / 6.15 | 31.47 | 0.205 | 0.244 | 34.20 | 27.67 |
+
+**R3-B, VAL hold cell** (split by `attitude_split.py`):
+
+| seed | it | stable % | err deg | tilt deg | heading deg | heading, hold window deg | units above 5 deg (of 20) | succ % | pos m |
+|---|---|---|---|---|---|---|---|---|---|
+| s1 | 5 000 | 9.95 | 9.26 | 8.20 | 3.03 | 2.43 | 20.0 | 100.00 | 0.134 |
+| s1 | 15 000 | 64.65 | 4.64 | 4.45 | 0.89 | 0.52 | 2.0 | 100.00 | 0.114 |
+| s2 | 5 000 | 94.25 | 3.42 | 2.84 | 1.34 | 1.06 | 0.0 | 100.00 | 0.128 |
+| s2 | 15 000 | 95.30 | 3.33 | 3.11 | 0.79 | 0.51 | 0.0 | 100.00 | 0.113 |
+| s3 | 5 000 | 51.75 | 8.60 | 3.54 | 6.63 | 8.71 | 10.0 | 97.75 | 0.127 |
+| s3 | 15 000 | 94.70 | 3.63 | 3.33 | 0.94 | 0.57 | 0.0 | 100.00 | 0.096 |
+| mean | 5 000 | 51.98 | 7.09 | 4.86 | 3.66 | 4.07 | 10.0 | 99.25 | 0.130 |
+| mean | 15 000 | 84.88 | 3.87 | 3.63 | 0.87 | 0.53 | 0.7 | 100.00 | 0.108 |
+
+**Verdicts, by the rules above:**
+
+| rule | R3-Q | R3-B |
+|---|---|---|
+| tracks at 15 s | **yes** (mean 99.60 %, lowest seed 99.25 %) | **yes** (99.60 %, 99.30 %) |
+| tracks at 5.5 s | **yes** (99.42 %, 98.85 %) | **yes** (99.55 %, 99.30 %) |
+| tracks at 3.5 s | no (90.73 %, but s3 is 79.60 %, under the 80 % floor) | no (86.88 %, s3 76.00 %) |
+| keeps the hold | **yes** (gate 3 of 3, mean stable 92.33 %, lowest seed 91.40 %) | **no** (gate 3 of 3, but mean stable 84.88 % and s1 64.65 %) |
+| more training helped the hold | **yes** (3 of 3 seeds) | **yes** (s1 and s3 up, s2 stays at 95.30 %) |
+
+- **The heading error the mix had brought is gone:** in the hold cell its mean falls from 7.50 to 0.83 deg on R3-Q and from 3.66 to 0.87 deg on R3-B. On R3-Q that was
+  the main cause of the lost hold; on R3-B s1 the cause was tilt, which falls from 8.20 to 4.45 deg.
+- **Beside the hold-only memories (18.1 to 18.3):** hold stable was 95.78 % (R3-Q) and 97.72 % (R3-B), so the mix still costs R3-Q about 3 points of hold, and buys the
+  figure-8: 56.27 to 99.60 % at 15 s and 0 to 99.42 % at 5.5 s. This compares 5 000 it (hold only) with 15 000 it (mixed), so length and task differ together.
+- **What is left on R3-B is one seed's tilt:** s1 still flies the hold at 4.45 deg of tilt (the other two: 3.11 and 3.33), with 2 of 20 units above 5 deg.
+- **T = 3.5 s** went up a lot on both arms (R3-Q 11.85 to 90.73 %, R3-B 31.47 to 86.88 %) and stays below the bar, as expected; on R3-Q one seed misses the floor by 0.40 points.
+- **R3-Q against R3-B** is not a declared comparison. R3-B is worse on the hold on one seed of three; with n = 3 this does not say that BINARY is worse in general.
+- **TEST: not read.** R3-Q meets the condition, so a TEST read of R3-Q (hold cell and figure-8) is proposed to Luiz, in its own section, before any TEST episode.
+- **R3-B:** the declared next step where the hold still fails is a larger hold share, in its own section. Not started; it needs Luiz's word.
+
 ## 20. The TEST figure-8 read of the hold-only memories, as a baseline (added 25/12/2026 17:11 EST, before any TEST figure-8 episode of these arms; Luiz: yes, 25/12)
 
 - **Why now:** R3-Q and R3-B have a hold row in the standard all-in table and no row in the figure-8 table. Section 14 proposed no TEST read because
