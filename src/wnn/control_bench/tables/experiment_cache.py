@@ -14,13 +14,16 @@ def experiment_label(name: str, horizon: float, pos: str = None) -> str:
 	return lab + (" + pos sensor %s" % pos if pos else "")
 
 
-def experiment_header(name, horizon, pos=None):
+def experiment_header(name, horizon, pos=None, split=""):
 	e = EXPERIMENTS[name]
 	role = {e["horizon"]: "THE standard", ENDURANCE_H: "ENDURANCE check, final winners only",
 		120.0: "history: the 28/11 120 s caches"}.get(horizon, "variant")
 	if pos:
 		role += "; '<arm> mocap' rows + reference + rivals scored under the %s position sensor, '<arm> perfect' rows = the" \
 			" same arm's perfect-sensing run from the standard cache, paired by seed" % pos
+	if split:
+		return "experiment: %s, %g s, split VAL (R3's 20 VAL units × %d eps per seed, CF2.1; tuning, never reported); %s" % (
+			experiment_label(name, horizon, pos), horizon, e["eps"], e["desc"])
 	return "experiment: %s, %g s (%s), %d units × %d eps = %d eps per controller (TEST, CF2.1); %s" % (
 		experiment_label(name, horizon, pos), horizon, role, e["units"], e["eps"], e["units"] * e["eps"], e["desc"])
 

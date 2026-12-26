@@ -5,8 +5,8 @@ import re
 from pathlib import Path
 
 from wnn.control_bench.paths import BenchPaths
-from wnn.control_bench.tables.constants import (ALTI, ALTI_LEGEND, EXPERIMENTS, NO_ALTI, REF_TAG, TEACHER_FREE_ARMS,
-	TEACHER_FREE_SENSOR, TEACHER_FREE_TRACK_NOTE, TRACK_ARM_LABEL, TRACK_ARM_ORDER, TRACK_COLS,
+from wnn.control_bench.tables.constants import (ALTI, ALTI_LEGEND, EXPERIMENTS, NO_ALTI, REF_TAG,
+	TEACHER_FREE_SENSOR, TEACHER_FREE_TRACK_NOTE, TEACHER_FREE_VAL_NOTE, TRACK_ARM_LABEL, TRACK_ARM_ORDER, TRACK_COLS,
 	TRACK_FAILS_I, TRACK_LIT_NOTE, TRACK_LITERATURE, TRACK_MEAN_KEYS, TRACK_MERGED_COLS, TRACK_MLP_ARMS, TRACK_OURS_NOTE,
 	TRACK_RIVALS, TRACK_SHORT, TRACK_SUCC_NOTE, TRK_STBL_NOTE)
 from wnn.control_bench.tables.formatting import stable_pct
@@ -14,6 +14,7 @@ from wnn.io import research_yaml as ry
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.table_options import TableOptions
+from wnn.control_bench.tables.teacher_free_source import TeacherFreeSource
 
 
 def track_data() -> Path:
@@ -158,9 +159,9 @@ def _teacher_free_rows(o: TableOptions, t: float, seeds: list) -> list:
 	cell = o.cell or EXPERIMENTS["track"]["cell"]
 	if o.pos_sensor != TEACHER_FREE_SENSOR or cell != "all":
 		return []
-	rows, data = [], BenchPaths.from_env().teacher_free_test
-	for arm, lab in TEACHER_FREE_ARMS:
-		files = {s: data / f"{arm}_s{s}__track_{cell}+pos-{TEACHER_FREE_SENSOR}_fig8_T{t:g}.yaml" for s in seeds}
+	rows, source = [], TeacherFreeSource(o.split)
+	for arm, lab in source.arms():
+		files = {s: source.track_file(arm.format(s=s), cell, t) for s in seeds}
 		per_seed = {s: _track_load(p) for s, p in files.items() if ry.exists(p)}
 		if per_seed:
 			rows.append((_track_seed_row if o.track_seeds else _track_mean_row)(lab, per_seed, seeds))
@@ -195,7 +196,7 @@ def _classical_row(k: str, sfx: str, lab: str, t: float) -> list:
 def _track_rows(o: TableOptions, sfx: str, t: float, rivals: set) -> tuple:
 	"""The rows of one T (reference, WNN arms, rivals, [alt-integral] rival rows, MLP slot) and the seeds pooled."""
 	arms, order = _track_wnn_arms(sfx, t, rivals)
-	seeds = sorted({s for d in arms.values() for s in d}) or [1]
+	seeds = TeacherFreeSource(o.split).track_seeds(sorted({s for d in arms.values() for s in d}) or [1])
 	# CTRL-148 (Luiz 13/12 07:00): ONE row per classical controller, the pi re-score (the TWTM teacher's altitude law);
 	# the no-integral and +pole3 variants left the standard table.
 	rows = [_classical_row("mpcofB", sfx, TRACK_SHORT["mpcofB"], t)]
@@ -246,7 +247,7 @@ def _track_merged_rows(per_t: list) -> list:
 
 def _track_head(o: TableOptions, sfx: str, rivals: set, split: bool) -> str:
 	return (f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or sim diverged, "
-	      "out of 3500 episodes per seed; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if o.track_seeds
+	      f"out of {TeacherFreeSource(o.split).seed_episodes} episodes per seed{' (VAL)' if o.split else ''}; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if o.track_seeds
 	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)")
 	      + ("" if split else "; metres for RMSExy / RMSExyz / MEDxy / MEDxyz (RMSExyz = the 3-D RMSE, RMSE3 of --track-split; MEDxyz = "
 	        "the mean 3-D distance, '?' = a cache scored before it); "
@@ -287,7 +288,7 @@ def build_track(o: TableOptions) -> Report:
 	per_t = [_track_rows(o, sfx, t, rivals) for t in periods]
 	(_split_tables if split else _merged_tables)(periods, per_t, sfx, report)
 	if any(_teacher_free_rows(o, t, seeds) for t, (_, seeds) in zip(periods, per_t)):
-		report.text(TEACHER_FREE_TRACK_NOTE)
+		report.text(TEACHER_FREE_VAL_NOTE if o.split else TEACHER_FREE_TRACK_NOTE)
 	for line in (ALTI_LEGEND, TRACK_SUCC_NOTE, TRACK_LIT_NOTE, TRACK_OURS_NOTE, TRK_STBL_NOTE + "; ? = cached before the column (track.py backfill)", "",
 		"LITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):"):
 		report.text(line)

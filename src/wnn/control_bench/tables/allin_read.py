@@ -4,7 +4,7 @@ from pathlib import Path
 
 from wnn.control_bench.tables.constants import (ALTI_LEGEND, DEFAULT_ARMS, EXP_COLUMNS, EXP_HEAD, EXPERIMENTS, LEGACY_ARM, LIT_NOTE,
 	MLP_ARMS, OURS_NOTE, POS_ARMS, POS_MLP_ARMS, REF_ROW, RIVAL_ROWS, SEED_KEYS, SIZE_COLS, SUMMARY_BLOCKS, SUMMARY_HEAD, SUMMARY_KEYS,
-	TEACHER_FREE_NOTE, UNIT)
+	TEACHER_FREE_NOTE, TEACHER_FREE_VAL_NOTE, UNIT)
 from wnn.control_bench.tables.experiment_cache import experiment_header, experiment_label, load_experiment
 from wnn.control_bench.tables.formatting import parse_seeds
 from wnn.control_bench.tables.mlp_size import mlp_size_cells, mlp_train_minutes
@@ -15,6 +15,7 @@ from wnn.control_bench.tables.seed_rows import (build_rows_arms, focus_arms, mlp
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.table_options import TableOptions
 from wnn.control_bench.tables.teacher_free_rows import teacher_free_summaries
+from wnn.control_bench.tables.teacher_free_source import TeacherFreeSource
 
 SUMMARY_TITLE = ("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; LITERATURE succ "
 	"means pooled over the seeds' successful episodes; cells, min = tie-breakers; cells = stored cells (BINARY: TRUE; QUAD: all but WEAK_TRUE, "
@@ -41,14 +42,14 @@ def summary_table(o: TableOptions, arms, seeds, per_arm, by_k, horizon) -> Table
 	rows = ref_summaries(by_k)
 	nref = len(rows)
 	rows += [[lab] + summary_cells(per_arm[i]) for i, (lab, _) in enumerate(arms)]
-	free = teacher_free_summaries(seeds, o.pos_sensor, horizon)
+	free = teacher_free_summaries(seeds, o.pos_sensor, horizon, TeacherFreeSource(o.split))
 	rows += free + rival_summaries(by_k)
 	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if o.pos_sensor else MLP_ARMS
 	rows += mlp_summaries(mlp_arms, seeds, by_k, mlp_train_minutes(o.log))
 	groups = tuple((b[0], SUMMARY_KEYS.index(b[1])) for b in SUMMARY_BLOCKS)
-	return TableBlock(style="plain", header=tuple(h), rows=tuple(rows), title=SUMMARY_TITLE, caption=(OURS_NOTE, LIT_NOTE, ALTI_LEGEND) + ((TEACHER_FREE_NOTE,) if free else ()),
+	return TableBlock(style="plain", header=tuple(h), rows=tuple(rows), title=SUMMARY_TITLE, caption=(OURS_NOTE, LIT_NOTE, ALTI_LEGEND) + ((TEACHER_FREE_VAL_NOTE if o.split else TEACHER_FREE_NOTE,) if free else ()),
 		seps=tuple(dict.fromkeys((nref, nref + len(arms), nref + len(arms) + len(free)))), groups=groups, lead=2)
 
 
@@ -65,8 +66,10 @@ def per_seed_table(o: TableOptions, arms, seeds, per_arm) -> TableBlock:
 def compact(o: TableOptions, arms, seeds, log, by_k, horizon, report: Report) -> Report:
 	per_seed = [seed_values(arms, s, log) for s in seeds]
 	per_arm = [[ps[i] for ps in per_seed] for i in range(len(arms))]
-	report.text(experiment_header(o.experiment, horizon, o.pos_sensor))
+	report.text(experiment_header(o.experiment, horizon, o.pos_sensor, o.split))
 	report.table(summary_table(o, arms, seeds, per_arm, by_k, horizon))
+	if o.split:
+		return report   # VAL: teacher-free and classical rows only, no paired WNN arm to list per seed
 	report.text("")
 	report.table(per_seed_table(o, arms, seeds, per_arm))
 	return report
@@ -90,7 +93,7 @@ def wide(o: TableOptions, arms, seeds, log, by_k, horizon, report: Report) -> Re
 
 def build_allin(o: TableOptions) -> Report:
 	report = Report("all-in")
-	default = list(POS_ARMS) if o.pos_sensor else list(DEFAULT_ARMS) + ([LEGACY_ARM] if o.legacy_l2b else [])
+	default = [] if o.split else list(POS_ARMS) if o.pos_sensor else list(DEFAULT_ARMS) + ([LEGACY_ARM] if o.legacy_l2b else [])
 	arms = [tuple(x.split("=", 1)) for x in o.arm] if o.arm else default
 	ends, starts, minutes = parse_log(Path(o.log).read_text(errors="replace").splitlines())
 	seeds = parse_seeds(o.seeds or ("1-5" if o.pos_sensor else "1-10"))  # CTRL-99 (was 1-5, CTRL-98: l2bnmi / l2bnmp / l2bnmpi to n=5 (Luiz 29/11)

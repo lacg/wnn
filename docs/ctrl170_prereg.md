@@ -981,3 +981,26 @@ comparison is clean and only the length differs.
 - **Checks done:** without the new flags, R3-Q s1 repeats its section 19 log line for line at it 100 and 200.
 - **What flies:** `experiments/controller/ctrl184_mass_{q,b}.toml`, one run per arm at a time, launcher `scripts/ctrl184_mass.sh`, log tags C184Q / C184B, wheel `wnn7/site118_credit`,
   output `logs/controller/ctrl184/data/`. **TEST: not read.**
+
+- **How the reads are shown (Luiz, 26/12: the respective standard tables, no new layout):** `scripts/ctrl_seed_table.py --experiment all-in|track --pos-sensor mocap --split val`: the
+  standard tables on the VAL reads, with the classical rows flown on the same VAL units (`scoring/val_reference.py`; on the TEST units it reproduces MPCOF's published losses, 0 / 0 / 5 / 18,
+  positions within 1 mm, err about 1 % lower). MPCOF on VAL: hold succ 100, err 0.421 deg; figure-8 succ 100 / 100 / 99.9.
+
+## 23. Paying R3 for a calm roll and pitch (CTRL-185; added 26/12/2026, before any of its runs; Luiz: yes, and ahead of the DWC 16k, 26/12)
+
+- **Why:** in the last part of a hold R3 still shakes (tilt 2.5 to 3.3 deg on VAL, MPCOF 0.36) and nothing in the training reward pays for stopping: the attitude part of the reward changes by
+  almost nothing at these angles.
+- **The change:** `--rate-weight 1 --rate-half 0.3`: the training reward gains `5 e^(-d) * 1 * 2^(-|roll/pitch rate| / 0.3 rad/s)`. The curve is the GA fitness's own (one definition,
+  `ram_core::half_life_shape`, used by both). It is gated by position like the other terms, and it needs no teacher. TRAINING only; the learning curve, VAL and TEST do not move.
+- **Values, chosen on a flight of the reference R3-Q s1 (VAL, before any run):** its rate in holds is 0.34 rad/s rms, so half pay sits at its present shake; at T = 3.5 s (1.83 rad/s) the term pays
+  about 15 % of its maximum and hardly pulls. A half of 0.2 pays only 22 % of the maximum on training holds (0.3: 33 %). One setting, not a sweep.
+- **Parent, per arm:** section 22's recipe if the arm passes the first and the third rule there, else section 19's. Everything else is the parent's; the comparison is at 15 000 it, same seed.
+  Both arms, s1 to s3, same length and patience as section 22.
+- **Rules, per arm, at 15 000 it:**
+  - **Calms the hold:** hold tilt (succ episodes) and steady err are lower than the parent's on 3 of 3 seeds.
+  - **Costs nothing that matters:** hold lost episodes, three seeds together, do not rise; succ at 15 and 5.5 s stays at least 98 % on every seed; succ at 3.5 s falls by at most 1 point on the mean.
+  - Taken into R3 when both hold; Luiz reads the whole vector and rules.
+- **A known limit:** the teacher-trained base s1 has MORE of this rate in the same holds (0.40 rad/s rms, R3-Q s1 0.34). Part of it can be the answer to noise and disturbances, or common to this
+  controller design, so this term may win less than the gap to MPCOF suggests.
+- **Checks done:** GA fitness bit-identical after the split (2 000 pools); with the weight at 0, R3-Q and R3-B s1 repeat their logs at it 100 and 200; 330 + 905 Rust tests. Wheel `wnn7/site118_rate`,
+  branch `ctrl185-rate-reward`, merged into main before the first seed and after CTRL-184's last one (its later seeds import the live tree). **TEST: not read.**

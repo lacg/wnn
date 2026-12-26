@@ -137,6 +137,13 @@ TEACHER_FREE_ARMS = (("ctrl170r3qw", "R3-Q (CTRL-170; teacher-free, hold only)")
 	("ctrl170r3ql", "R3-Q 15k (CTRL-170; teacher-free, hold+fig-8)"),
 	("ctrl170r3bl", "R3-B 15k (CTRL-170; teacher-free, hold+fig-8)"))
 TEACHER_FREE_SENSOR, TEACHER_FREE_HORIZON = "mocap", 10.0
+# --split val (Luiz 26/12): the reads on R3's VAL units while its gap to MPCOF is closed (file stem with the seed, label)
+TEACHER_FREE_VAL_SEEDS, TEACHER_FREE_VAL_EPISODES = (1, 2, 3), 2000   # episodes = 20 VAL units × 100, per seed
+TEACHER_FREE_VAL_ARMS = (("ctrl170r3ql_s{s}", "R3-Q 15k (reference)"), ("ctrl170r3bl_s{s}", "R3-B 15k (reference)"),
+	("ctrl184r3qm_s{s}_15k", "R3-Q 15k + mass ±38 % (CTRL-184)"), ("ctrl184r3bm_s{s}_15k", "R3-B 15k + mass ±38 % (CTRL-184)"),
+	("ctrl184r3qm_s{s}_final", "R3-Q patience + mass ±38 % (CTRL-184)"), ("ctrl184r3bm_s{s}_final", "R3-B patience + mass ±38 % (CTRL-184)"))
+TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
+	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
 TEACHER_FREE_NOTE = ("R3-Q / R3-B (CTRL-170): trained from the reward alone, no teacher, at heading weight 3; 'hold only' = 5 000 it on "
 	"the HOLD task, '15k' = 15 000 it on holds and figure-8s, as the arms above; R3-B credits every cell of a bank; one TEST read each "
 	"(docs/ctrl170_prereg.md 13.1, 17.1, 21.1)")

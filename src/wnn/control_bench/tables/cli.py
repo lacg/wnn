@@ -34,11 +34,12 @@ missing finished winner is counted once via scripts/count_true_keys.py) and `min
 runs.log. They help decide between arms that TIE on the main metrics; they never outvote stable/err/steady/pos/fails.
 """
 import argparse
+import os
 import sys
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.allin_read import build_allin
-from wnn.control_bench.tables.constants import EXPERIMENTS
+from wnn.control_bench.tables.constants import EXPERIMENTS, TEACHER_FREE_SENSOR
 from wnn.control_bench.tables.legacy_read import build_seeds
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.shape_read import build_shapes
@@ -70,6 +71,8 @@ def parser() -> argparse.ArgumentParser:
 	ap.add_argument("--track-seeds", action="store_true", help="with --experiment track: per-seed cells (s1 | s2 | ...) instead of the mean (Luiz 03/12: mean by default)")
 	ap.add_argument("--track-shapes", metavar="S1,S2,..", help="with --experiment track (CTRL-146): ADD the path-task block "
 		"after the figure tables, one table per shape read (e.g. pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
+	ap.add_argument("--split", choices=("val",), help="with --experiment and --pos-sensor mocap: the teacher-free arms and the classical rows on R3's VAL "
+		"units (tuning numbers; default: the TEST read)")
 	ap.add_argument("--yaml", action="store_true", help="CTRL-124 / WNN-17: print the report as the dashboard YAML document instead of text")
 	return ap
 
@@ -91,6 +94,11 @@ def main(argv=None) -> None:
 		ap.error("--arm and --seeds are required without --experiment")
 	if a.delta and a.style == "arms":
 		ap.error("--delta does not apply to --style arms (the old script printed the legend, then crashed on the header)")
+	if a.split:
+		if not a.experiment or a.pos_sensor != TEACHER_FREE_SENSOR or a.arm or a.wide:
+			ap.error("--split val: --experiment all-in | track with --pos-sensor mocap, no --arm / --wide")
+		# this process reads the VAL caches only, so a TEST row cannot enter the table
+		os.environ["ALLIN_DATA"] = os.environ["TRACK_DATA"] = str(BenchPaths.from_env().r3_val_classical)
 	report = build_report(TableOptions.from_args(a))
 	sys.stdout.write(render_yaml(report) if a.yaml else render_text(report))
 
