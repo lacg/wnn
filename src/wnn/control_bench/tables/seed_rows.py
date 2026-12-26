@@ -213,8 +213,8 @@ def rival_summaries(by_k):
 	return out
 
 
-def summary_cells(cells):
-	"""One arm's compact summary: n, then the mean of each metric over its finished seeds."""
+def summary_cells(cells, seed_eps: int = UNITS_EPS):
+	"""One arm's compact summary: n, then the mean of each metric over its finished seeds (seed_eps episodes each)."""
 	done = [c for c in cells if "raw" in c]
 	fly = sum(1 for c in cells if c.get("state") == "f")
 	n = "%d%s" % (len(done), "+f" if fly else "")
@@ -224,7 +224,7 @@ def summary_cells(cells):
 	raw = lambda i: [c["raw"][i] if len(c["raw"]) > i else None for c in done]  # noqa: E731
 	tb = lambda j: [c["tb"][j] for c in done if c.get("tb") and c["tb"][j] is not None]  # noqa: E731
 	tf = raw(5)
-	eps = UNITS_EPS * len(done)
+	eps = seed_eps * len(done)
 	lost = None if None in tf else sum(tf)
 	return [n, "%.2f" % stable_pct(fails, eps, 2), "%.2f" % att_fail_pct(fails, eps), mean_or_dash(raw(0), "%.3f"),
 		mean_or_dash(raw(1), "%.3f"), mean_or_dash(raw(2), "%.3f"), "%d/%d" % (fails, eps),

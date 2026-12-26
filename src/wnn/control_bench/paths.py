@@ -64,6 +64,11 @@ class BenchPaths:
 		return self.logs / "ctrl170" / "data" / "test"
 
 	@property
+	def r3_val_classical(self) -> Path:
+		"""The classical rows on R3's VAL units (written by scoring/val_reference.py; tables --split val)."""
+		return self.logs / "r3_val" / "classical"
+
+	@property
 	def long_data(self) -> Path:
 		"""The CTRL-93 long-horizon probe caches (allin.py's reproduction gate reads them)."""
 		return self.logs / "ctrl93" / "data"

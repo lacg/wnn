@@ -6,9 +6,10 @@ from pathlib import Path
 import numpy as np
 
 from wnn.control_bench.paths import BenchPaths
-from wnn.control_bench.tables.constants import TEACHER_FREE_ARMS, TEACHER_FREE_HORIZON, TEACHER_FREE_SENSOR
+from wnn.control_bench.tables.constants import TEACHER_FREE_HORIZON, TEACHER_FREE_SENSOR
 from wnn.control_bench.tables.formatting import fmt_cell, fmt_tb, raw_of
 from wnn.control_bench.tables.seed_rows import summary_cells
+from wnn.control_bench.tables.teacher_free_source import TeacherFreeSource
 from wnn.io import research_yaml as ry
 
 
@@ -18,22 +19,22 @@ def _artifact_size(path: Path) -> tuple:
 		return len(z["output_cells"]), ry.loads(str(z["meta"]))["train_s"] / 60
 
 
-def _seed_cell(paths: BenchPaths, name: str) -> "dict | None":
-	"""One seed's TEST read as a seed_values cell; None when it was not read."""
-	p = paths.teacher_free_test / f"{name}__all+pos-{TEACHER_FREE_SENSOR}__{TEACHER_FREE_HORIZON:g}s.yaml"
+def _seed_cell(source: TeacherFreeSource, name: str) -> "dict | None":
+	"""One seed's read as a seed_values cell; None when it was not read."""
+	p = source.hold_file(name)
 	if not ry.exists(p):
 		return None
 	d = ry.load(p)
-	return {**fmt_cell(raw_of(d)), **fmt_tb(*_artifact_size(paths.live_repo / d["artifact"]))}
+	return {**fmt_cell(raw_of(d)), **fmt_tb(*_artifact_size(BenchPaths.from_env().live_repo / d["artifact"]))}
 
 
-def teacher_free_summaries(seeds, sensor: "str | None", horizon: float) -> list:
+def teacher_free_summaries(seeds, sensor: "str | None", horizon: float, source: TeacherFreeSource = TeacherFreeSource()) -> list:
 	"""One summary row per teacher-free arm read on this experiment (its own sensor and horizon only)."""
 	if sensor != TEACHER_FREE_SENSOR or horizon != TEACHER_FREE_HORIZON:
 		return []
-	paths, rows = BenchPaths.from_env(), []
-	for arm, label in TEACHER_FREE_ARMS:
-		cells = [c for c in (_seed_cell(paths, f"{arm}_s{s}") for s in seeds) if c is not None]
+	rows = []
+	for arm, label in source.arms():
+		cells = [c for c in (_seed_cell(source, arm.format(s=s)) for s in seeds) if c is not None]
 		if cells:
-			rows.append([label] + summary_cells(cells))
+			rows.append([label] + summary_cells(cells, source.seed_episodes))
 	return rows

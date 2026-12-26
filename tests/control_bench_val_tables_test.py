@@ -1,0 +1,45 @@
+"""The VAL split of the standard tables (Luiz 26/12/2026): its rates come from the files' own counts, and no TEST row enters."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from wnn.control_bench.tables.constants import TEACHER_FREE_VAL_ARMS, TEACHER_FREE_VAL_EPISODES, TEACHER_FREE_VAL_SEEDS
+from wnn.control_bench.tables.teacher_free_rows import teacher_free_summaries
+from wnn.control_bench.tables.teacher_free_source import VAL, TeacherFreeSource
+from wnn.io import research_yaml as ry
+
+ROOT, SOURCE = Path(__file__).resolve().parents[1], TeacherFreeSource(VAL)
+
+
+def reads(stem):
+	files = [SOURCE.hold_file(stem.format(s=s)) for s in TEACHER_FREE_VAL_SEEDS]
+	return [ry.load(p) for p in files if ry.exists(p)]
+
+
+@pytest.mark.parametrize("stem,label", TEACHER_FREE_VAL_ARMS)
+def test_hold_row_counts_its_own_episodes(stem, label):
+	have = reads(stem)
+	if not have:
+		pytest.skip("not read yet")
+	assert {d["episodes"] for d in have} == {TEACHER_FREE_VAL_EPISODES}
+	row = next(r for r in teacher_free_summaries([1, 2, 3], "mocap", 10.0, SOURCE) if r[0] == label)
+	assert row[1] == str(len(have))
+	assert row[7] == f"{sum(d['fails'] for d in have)}/{TEACHER_FREE_VAL_EPISODES * len(have)}"
+	assert abs(float(row[2]) - sum(d["stable"] for d in have) / len(have)) < 0.02
+
+
+def test_labels_fit_the_column():
+	assert all(len(label) <= 46 for _, label in TEACHER_FREE_VAL_ARMS)
+
+
+@pytest.mark.parametrize("experiment", ("all-in", "track"))
+def test_val_table_has_no_test_row(experiment):
+	run = lambda *a: subprocess.run([sys.executable, "scripts/ctrl_seed_table.py", "--experiment", experiment, "--split", "val", *a], cwd=ROOT,  # noqa: E731
+		env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, capture_output=True, text=True)
+	out = run("--pos-sensor", "mocap")
+	assert out.returncode == 0, out.stderr
+	assert "TWTMMG" not in out.stdout and "MLP (c)" not in out.stdout and "MPCOF" in out.stdout
+	assert run().returncode != 0   # the VAL reads exist under the mocap sensor only

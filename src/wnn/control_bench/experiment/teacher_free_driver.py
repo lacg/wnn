@@ -60,6 +60,8 @@ class TeacherFreeDriver(ExperimentDriver):
 		with open(out, "w") as f:
 			rc = subprocess.run(self.argv(toks), cwd="/tmp", env=self.child_env(), stdout=f, stderr=subprocess.STDOUT).returncode
 		self.log(f"END {tag} rc={rc} [{self.spec.end_note}] {verdict_line(out)}")
+		if rc == 0:   # the launcher reads a seed on it, and a re-armed queue skips the run
+			self.done_marker(tag).touch()
 		return rc
 
 

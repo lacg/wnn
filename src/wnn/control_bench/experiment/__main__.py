@@ -67,11 +67,13 @@ def dry_one(d: ExperimentDriver, arm_id: str, s: int) -> None:
 
 def live(d: ExperimentDriver) -> None:
 	d.out_dir.mkdir(parents=True, exist_ok=True)
-	lock = open(d.out_dir / "driver.lock", "a")
+	# One driver per log tag: a story may fly two queues side by side (CTRL-184: one per arm), never the same queue twice.
+	path = d.out_dir / f"driver_{d.spec.log_tag}.lock"
+	lock = open(path, "a")
 	try:
 		fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 	except BlockingIOError:
-		raise SystemExit(f"another {d.spec.log_tag} driver holds {d.out_dir / 'driver.lock'}")
+		raise SystemExit(f"another {d.spec.log_tag} driver holds {path}")
 	d.preflight()
 	for arm_id, s in d.spec.queue:
 		why = d.resolve_problem(arm_id, s, d.build(arm_id, s))
