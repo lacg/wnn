@@ -1,0 +1,30 @@
+# CTRL-184 (docs/ctrl170_prereg.md section 22): R3-Q trained on mass +-38 % instead of +-15 %, with patience (CTRL-186). VAL only.
+# Flown by scripts/ctrl184_mass.sh q. Wheel: wnn7/site118_credit.
+
+[experiment]
+story = "CTRL-184"
+log_tag = "C184Q"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3qm:1", "r3qm:2", "r3qm:3"]
+need_gb = 6
+est_hours = 1.5
+nice = 15
+end_note = "VAL only, training mass +-38 %, patience 6, cap 25 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3qm"
+registry_arm = "ctrl184r3qm"
+what = "R3-Q trained on mass +-38 % instead of +-15 %: do the lost holds of light aircraft go away?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--train-mix", "base", "--train-mass-jitter", "0.38", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl184/data"]
+
+[invariants]
+require = ["--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--binary-credit"]

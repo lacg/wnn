@@ -959,3 +959,25 @@ comparison is clean and only the length differs.
 - **Inheritance:** no teacher, random receptive-field wiring from the train seed, empty memory and a self-flown ladder. The SHAPE (256 neurons, 24 bits, the
   inputs) is the frozen base's, which was found on teacher-trained runs; the estimator and the classical rate loop stay. A paper must say so.
 - n = 3 on the seeds of this story, not the paper set's fresh seeds. Both arms have a "15k" row in the standard all-in and figure-8 tables.
+
+## 22. Training on lighter and heavier aircraft (CTRL-184; added 26/12/2026 15:42 EST, before any of its runs; Luiz: yes, 26/12)
+
+- **Why:** the 26/12 gap diagnosis on VAL. Training flies mass 0.85 to 1.15 of nominal; the standard cell goes down to 0.62. Every lost hold it traced was a light aircraft climbing
+  away, and with the mass floored at 0.85 the hold losses went to 0; at T = 3.5 s they went from 586 to 217 of 6 000 (R3-Q).
+- **The change:** `--train-mass-jitter 0.38` (the paper arms' own training spread) instead of the paired run's 0.15. TRAINING episodes and the learning curve only; the ladder,
+  connections, VAL and TEST do not move. Everything else is section 19's: `--heading-weight 3`, `--train-mix base`, `--binary-credit bank` on R3-B, s1 to s3, both arms, from scratch.
+- **Length, with patience (CTRL-186; Luiz, 26/12):** `--iterations 25000` is a cap. `--patience 6`: the run stops after 6 checks of 500 it without 0.2 % more greedy return (mean of the
+  last 5 curve points, TRAIN draws; the GA's own EarlyStoppingTracker). `--compare-at 15000`: the memory at it 15 000 is saved, and patience cannot stop a run before it.
+  Chosen on the six logs of section 19 (in sample): four runs would have stopped at 13 000 to 14 000 it, giving up at most 0.28 % of return, and the two that still improved would have gone on.
+- **The comparison is the memory at 15 000 it** against section 19's memory of the same seed: only the training mass differs. The final memory is read beside it, to see what the extra iterations buy.
+- **Reads, VAL only:** the all-in hold (`hold_read.py`: 10 s, every perturbation; val_gate's own cell flies mass +-15 % and cannot show this) and the figure-8 at T = 15 / 5.5 / 3.5 s.
+- **Reference, read before any run:** all-in hold, lost of 2 000, s1 / s2 / s3: R3-Q 4 / 4 / 3 (succ 99.82 %), R3-B 4 / 1 / 16 (99.65 %). Figure-8: section 19.1.
+- **Rules, per arm, at 15 000 it:**
+  - **Fixes the lost holds:** no seed loses more holds than its reference, and the three together lose at most half.
+  - **Helps the fast figure-8:** succ at T = 3.5 s is higher on 3 of 3 seeds.
+  - **Costs nothing that matters:** succ at 15 and 5.5 s stays at least 98 % on every seed, and hold stable falls by at most 3 points on the 3-seed mean.
+  - Taken into R3 when the first and the third hold; Luiz reads the whole vector and rules.
+- **Expected:** lost holds close to 0 on both arms; T = 3.5 s better, still short of MPCOF. The possible cost: a wider task on the same memory may loosen the hold.
+- **Checks done:** without the new flags, R3-Q s1 repeats its section 19 log line for line at it 100 and 200.
+- **What flies:** `experiments/controller/ctrl184_mass_{q,b}.toml`, one run per arm at a time, launcher `scripts/ctrl184_mass.sh`, log tags C184Q / C184B, wheel `wnn7/site118_credit`,
+  output `logs/controller/ctrl184/data/`. **TEST: not read.**

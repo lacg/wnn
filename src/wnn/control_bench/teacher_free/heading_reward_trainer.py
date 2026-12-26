@@ -2,12 +2,20 @@
 
 Only the TRAINING reward moves. The greedy learning curve and the VAL sf_return stay SimpleFlight's return, so they compare
 with the plain R3 runs number for number.
+
+CTRL-186: with config.patience the run may stop before config.iterations (return_patience.py); `on_compare` is called once, at
+config.compare_at, with the memory as it then stands. Neither touches the iterations themselves.
 """
 import math
 from functools import partial
 from types import SimpleNamespace
 
 from wnn.control.reward_write_trainer import RewardWriteTrainer
+from wnn.control_bench.teacher_free.return_patience import ReturnPatience
+
+
+class _PatienceOut(Exception):
+	"""Ends the base trainer's loop between two iterations."""
 
 
 class HeadingRewardTrainer(RewardWriteTrainer):
@@ -15,6 +23,29 @@ class HeadingRewardTrainer(RewardWriteTrainer):
 		if config.start_yaw_deg is not None:
 			packed_cfg.max_initial_yaw_rad = math.radians(float(config.start_yaw_deg))
 		super().__init__(controller, packed_cfg, config, log=log)
+		self.patience = ReturnPatience(config.patience, config.patience_gain_pct, log=log) if config.patience else None
+		self.on_compare = None
+		self.out_of_patience = False
+
+	def greedy(self, label: int) -> dict:
+		row = super().greedy(label)
+		if label == self.config.compare_at and self.on_compare is not None:
+			self.on_compare()
+		if self.patience is not None and self.patience.stop_after(label, row["greedy_return"]):
+			self.out_of_patience = True
+		return row
+
+	def step(self, it: int) -> dict:
+		if self.out_of_patience and it >= int(self.config.compare_at or 0):
+			raise _PatienceOut
+		return super().step(it)
+
+	def train(self) -> list:
+		try:
+			return super().train()
+		except _PatienceOut:
+			self.log(f"[rw] out of patience: stopped after {len(self.history)} of at most {self.config.iterations} it")
+			return self.history
 
 	def _ra(self):
 		ra = super()._ra()

@@ -50,6 +50,13 @@ def cid(arm: str, seed: int) -> str:
 	return f"{story_of(arm)}{arm}_s{seed}"
 
 
+def add_length_and_mass(ap) -> None:
+	"""CTRL-184 / CTRL-186, heading arm only (heading_reward_config.py); val_gate passes them through."""
+	ap.add_argument("--train-mass-jitter", type=float, default=None, help="heading arm only: TRAINING mass x (1 + U(-M, M)) (default: the paired run's own)")
+	ap.add_argument("--patience", type=int, default=0, help="heading arm only: stop after this many checks of 500 it without a gain; --iterations is then a cap (0 = off)")
+	ap.add_argument("--compare-at", type=int, default=None, help="heading arm only: also save the memory at this iteration, and do not stop before it")
+
+
 def parse(argv=None):
 	from wnn.control.reward_write_config import ARMS
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -63,6 +70,7 @@ def parse(argv=None):
 	ap.add_argument("--start-yaw-deg", type=float, default=None, help="heading arm only: TRAINING episodes start within +- this heading (default: the paired run's own, 5)")
 	ap.add_argument("--binary-credit", choices=("window", "bank"), default="window", help="heading arm on BINARY only: the cells a decision credits")
 	ap.add_argument("--train-mix", choices=("hold", "base"), default="hold", help="heading arm only: TRAINING episodes all holds, or the paired run's own mix of holds and figure-8s")
+	add_length_and_mass(ap)
 	ap.add_argument("--out-dir", default=None, help="default: logs/controller/<story>/data")
 	ap.add_argument("--dry-run", action="store_true")
 	return ap.parse_args(argv)
@@ -76,7 +84,10 @@ def config_of(o):
 		from wnn.control_bench.teacher_free.heading_reward_config import HeadingRewardConfig
 		return HeadingRewardConfig.for_arm(o.arm, iterations=o.iterations, seed=o.seed, heading_weight=o.heading_weight,
 		                                  start_yaw_deg=o.start_yaw_deg, binary_credit=o.binary_credit,
-		                                  train_mix=o.train_mix, **over)
+		                                  train_mix=o.train_mix, train_mass_jitter=o.train_mass_jitter, patience=o.patience,
+		                                  compare_at=o.compare_at, **over)
+	if o.train_mass_jitter is not None or o.patience or o.compare_at is not None:
+		raise SystemExit("--train-mass-jitter / --patience / --compare-at: the heading arm only (needs --heading-weight > 0)")
 	if o.start_yaw_deg is not None:
 		raise SystemExit("--start-yaw-deg: the heading arm only (needs --heading-weight > 0)")
 	if o.binary_credit != "window":
@@ -101,7 +112,7 @@ def save(path: str, run, cfg, trainer, c, train_s: float, budget: str | None = N
 	sc, oc = run.genome.to_connections()
 	meta = dict(cid=os.path.basename(path)[:-4], paired=run.tag, arm=run.arm, seed=run.seed, argv=run.argv,
 	            drop_auto=list(getattr(run.a, "_drop_auto", ()) or ()), constant=list(run.constant), config=dc.asdict(cfg),
-	            train_s=round(train_s, 1), history=trainer.history, curve=trainer.curve,
+	            trained_iterations=len(trainer.history), train_s=round(train_s, 1), history=trainer.history, curve=trainer.curve,
 	            selection=f"FINAL memory at the declared budget ({budget or f'{cfg.iterations} iterations'}; CTRL-110 rule)")
 	np.savez_compressed(path, meta=ry.dumps(meta, default=float), thresholds=np.asarray(run.thresholds, dtype=np.float32),
 	                    state_conns=np.asarray(sc, dtype=np.int64), output_conns=np.asarray(oc, dtype=np.int64),
@@ -123,6 +134,10 @@ def rule_tag(cfg) -> str:
 			head += f"BINARY credit {cfg.binary_credit}; "
 		if getattr(cfg, "train_mix", "hold") != "hold":
 			head += "training on the paired run's mix of holds and figure-8s; "
+		if getattr(cfg, "train_mass_jitter", None) is not None:
+			head += f"training mass +-{100 * cfg.train_mass_jitter:g} %; "
+		if getattr(cfg, "patience", 0):
+			head += f"patience {cfg.patience} checks of 500 it at {cfg.patience_gain_pct:g} % more return; "
 		return (head + f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells, step evidence {cfg.step_evidence}; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "
 		        f"after >= {cfg.min_iters} visited it, cap by |z|, split-half every {cfg.diag_every} (|z_half| >= {cfg.diag_z:g})")
 	if cfg.accumulate:
@@ -138,6 +153,8 @@ def train(o, log=log):
 	cfg = config_of(o)
 	with TeacherFreeGuard() as guard:
 		run = S.setup(o.arm, o.seed, log=log, hold=False if getattr(cfg, "train_mix", "hold") == "base" else None)
+		if getattr(cfg, "train_mass_jitter", None) is not None:
+			run.ec0 = dc.replace(run.ec0, train_mass_jitter=float(cfg.train_mass_jitter))   # after setup: the ladder does not move
 		c = S.build(run)
 		packed = S.train_evaluator(run).packed_train_config()
 		tr = trainer_of(cfg)(c, packed, cfg, log=log)
@@ -149,16 +166,18 @@ def train(o, log=log):
 		if o.dry_run:
 			log("dry run: nothing trained")
 			return run, c, tr, None
-		t0 = time.time()
+		out_dir = o.out_dir or data_dir(o.arm)
+		os.makedirs(out_dir, exist_ok=True)
+		path, t0 = os.path.join(out_dir, cid(o.arm, o.seed) + ".npz"), time.time()
+		if getattr(cfg, "compare_at", None):
+			at = f"{path[:-4]}__it{cfg.compare_at}.npz"
+			tr.on_compare = lambda: save(at, run, cfg, tr, c, time.time() - t0, budget=f"{cfg.compare_at} iterations")
 		tr.train()
-		train_s = time.time() - t0
+		train_s, done = time.time() - t0, len(tr.history)
 		if guard.calls:
 			sys.exit(f"CTRL-147: teacher paths were called: {guard.calls}")
-	out_dir = o.out_dir or data_dir(o.arm)
-	os.makedirs(out_dir, exist_ok=True)
-	path = os.path.join(out_dir, cid(o.arm, o.seed) + ".npz")
-	save(path, run, cfg, tr, c, train_s)
-	log(f"{cid(o.arm, o.seed)}: trained {train_s / 60:.1f} min ({train_s / cfg.iterations:.1f} s/it); "
+	save(path, run, cfg, tr, c, train_s, budget=f"{done} iterations" if done != int(cfg.iterations) else None)
+	log(f"{cid(o.arm, o.seed)}: trained {train_s / 60:.1f} min ({train_s / max(done, 1):.1f} s/it); "
 	    f"{len(c.export_cells()[1])} output cells -> {path}")
 	return run, c, tr, path
 

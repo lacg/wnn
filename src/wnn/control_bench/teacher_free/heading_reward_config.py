@@ -12,6 +12,13 @@ bank = every cell of the bank (controller/binary_credit.rs).
 
 train_mix (section 18): the task of the TRAINING episodes; hold = every episode a hold (the declared R3), base = the paired
 run's own mix of holds and figure-8s (run_setup.setup hold=False). Learning curve too; the ladder, VAL and TEST do not move.
+
+train_mass_jitter (CTRL-184, section 22): the mass spread of the TRAINING episodes; None = the paired run's (+-15 %). Learning curve
+too; the ladder, VAL and TEST do not move.
+
+patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
+without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
+(it equals the memory of a run of exactly that length), and patience does not stop the run before it.
 """
 from dataclasses import dataclass
 
@@ -24,6 +31,10 @@ class HeadingRewardConfig(RewardWriteConfig):
 	start_yaw_deg: float | None = None
 	binary_credit: str = "window"
 	train_mix: str = "hold"
+	train_mass_jitter: float | None = None
+	patience: int = 0
+	patience_gain_pct: float = 0.2
+	compare_at: int | None = None
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -37,6 +48,12 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: binary_credit is BINARY's, not arm {self.arm!r}'s")
 		if self.train_mix not in ("hold", "base"):
 			raise ValueError(f"heading arm: train_mix {self.train_mix!r} must be hold or base")
+		if self.train_mass_jitter is not None and not 0.0 < float(self.train_mass_jitter) < 1.0:
+			raise ValueError(f"heading arm: train_mass_jitter {self.train_mass_jitter} must be in (0, 1) (None = the paired run's own)")
+		if int(self.patience) < 0 or not float(self.patience_gain_pct) > 0.0:
+			raise ValueError(f"heading arm: patience {self.patience} must be >= 0 and its gain {self.patience_gain_pct} % > 0")
+		if self.compare_at is not None and not (0 < int(self.compare_at) <= int(self.iterations) and int(self.compare_at) % int(self.eval_every) == 0):
+			raise ValueError(f"heading arm: compare_at {self.compare_at} must be a learning-curve iteration within the {self.iterations}")
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
 

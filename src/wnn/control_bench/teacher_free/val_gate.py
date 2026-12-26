@@ -149,6 +149,8 @@ def parse():
 	ap.add_argument("--start-yaw-deg", type=float, default=None, help="heading arm only: rw_train --start-yaw-deg")
 	ap.add_argument("--binary-credit", choices=("window", "bank"), default="window", help="heading arm on BINARY only: rw_train --binary-credit")
 	ap.add_argument("--train-mix", choices=("hold", "base"), default="hold", help="heading arm only: rw_train --train-mix (the gate cell stays HOLD)")
+	from wnn.control_bench.teacher_free.rw_train import add_length_and_mass
+	add_length_and_mass(ap)
 	ap.add_argument("--out-dir", default=None)
 	return ap.parse_args()
 
@@ -212,7 +214,8 @@ def main():
 		iterations = o.iterations if o.iterations is not None else gate_iterations(o.arm)
 		argv = ["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(iterations), "--threads", str(o.threads), "--out-dir", out_dir,
 		        "--heading-weight", str(o.heading_weight), "--binary-credit", o.binary_credit, "--train-mix", o.train_mix]
-		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every), ("--start-yaw-deg", o.start_yaw_deg)):
+		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every), ("--start-yaw-deg", o.start_yaw_deg),
+		                ("--train-mass-jitter", o.train_mass_jitter), ("--patience", o.patience or None), ("--compare-at", o.compare_at)):
 			if v is not None:
 				argv += [flag, str(v)]
 		targs = R.parse(argv)
@@ -224,7 +227,7 @@ def main():
 		eps = int(o.val_episodes or run.a.test_episodes)
 		t0 = time.time()
 		trained = score_units(run, genome, units, eps)
-		budget = budget_of(meta["config"])
+		budget = f"{meta['trained_iterations']} it" if "trained_iterations" in meta and "iterations" in meta["config"] else budget_of(meta["config"])
 		log(f"trained ({budget}): VAL sf_return {trained['sf_return']:.2f} | track-fail "
 		    f"{100 * trained['track_fail']:.1f}% | stable {100 * trained['stable']:.1f}% (teacher-referenced) | "
 		    f"err {trained['err']:.2f} | pos {trained['pos']:.3f} m | {time.time() - t0:.0f} s")

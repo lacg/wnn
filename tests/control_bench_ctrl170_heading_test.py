@@ -22,7 +22,8 @@ def test_the_heading_arm_changes_only_the_weight():
 	plain, cfg = R.config_of(R.parse(BASE)), R.config_of(R.parse(BASE + ["--heading-weight", "1"]))
 	assert R.trainer_of(cfg) is HeadingRewardTrainer and "heading weight 1" in R.rule_tag(cfg)
 	d = dc.asdict(cfg)
-	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d.pop("binary_credit") == "window" and d.pop("train_mix") == "hold" and d == dc.asdict(plain)
+	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d.pop("binary_credit") == "window" and d.pop("train_mix") == "hold"
+	assert d.pop("train_mass_jitter") is None and d.pop("patience") == 0 and d.pop("patience_gain_pct") == 0.2 and d.pop("compare_at") is None and d == dc.asdict(plain)
 
 
 def test_refusals():
@@ -115,3 +116,43 @@ def test_the_train_mix_moves_only_the_training_references(monkeypatch):
 		R.config_of(R.parse(BASE + ["--train-mix", "base"]))
 	with pytest.raises(ValueError):
 		HeadingRewardConfig.for_arm("r3q", heading_weight=3.0, train_mix="fig8")
+
+
+HEAD = BASE + ["--heading-weight", "3"]
+
+
+def test_length_and_mass_are_the_heading_arms():
+	for extra in (["--train-mass-jitter", "0.38"], ["--patience", "6"], ["--compare-at", "1000"]):
+		R.config_of(R.parse(HEAD + extra))
+		with pytest.raises(SystemExit):
+			R.config_of(R.parse(BASE + extra))
+	for bad in (dict(train_mass_jitter=1.0), dict(patience=-1), dict(compare_at=150), dict(compare_at=9000)):
+		with pytest.raises(ValueError):
+			HeadingRewardConfig.for_arm("r3q", iterations=5000, heading_weight=3.0, **bad)
+
+
+def fake_run(monkeypatch, returns, **knobs):
+	"""A training whose greedy return at the k-th learning-curve point is returns(k); (iterations flown, compare calls)."""
+	import wnn.control._accel as A
+	monkeypatch.setattr(A, "R3_HEADING", True, raising=False)
+	st = dict(mean_return=0.0, lost_frac=0.0, adv_sd=0.0, keys=0, committed=0, changed=0, cap=0, capped=0)
+	monkeypatch.setattr(A, "reward_write_iteration_bank", lambda *a, **k: dict(st))
+	monkeypatch.setattr(A, "output_bank_asymmetry", lambda c: [], raising=False)
+	points = iter(range(10 ** 6))
+	monkeypatch.setattr(A, "reward_write_greedy_eval", lambda *a, **k: ([returns(next(points))], [500], [0]))
+	cfg = HeadingRewardConfig.for_arm("r3q", heading_weight=3.0, **knobs)
+	t, seen = HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), cfg, log=lambda *_: None), []
+	t.on_compare = lambda: seen.append(len(t.history))
+	t.train()
+	return len(t.history), seen
+
+
+def test_patience_stops_a_flat_run_and_not_a_rising_one(monkeypatch):
+	assert fake_run(monkeypatch, lambda k: 5000.0, iterations=9000, patience=6) == (3500, [])
+	assert fake_run(monkeypatch, lambda k: 5000.0 * 1.001 ** k, iterations=9000, patience=6) == (9000, [])
+	assert fake_run(monkeypatch, lambda k: 5000.0, iterations=9000) == (9000, [])
+
+
+def test_the_compare_point_is_reached_before_patience_may_stop(monkeypatch):
+	assert fake_run(monkeypatch, lambda k: 5000.0, iterations=9000, patience=6, compare_at=5000) == (5000, [5000])
+	assert fake_run(monkeypatch, lambda k: 5000.0, iterations=9000, patience=6, compare_at=2000) == (3500, [2000])
