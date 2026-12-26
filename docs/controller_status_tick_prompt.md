@@ -101,8 +101,8 @@ is now the teacher-free R3 (CTRL-170). Run 43 (TWTMMW2 BINARY s11) `END rc=143` 
 CONTROLLER LINES: lever = `R3 gap to MPCOF (CTRL-170, first priority) · DWC 16k (CTRL-181, second)`. No phased_ga run is expected; count the teacher-free runs as the controllers.
 Also in the air:
  (1) DWC SAC s3 trained 15:35 EST, being scored by the paper driver (pid 66798), which then exits: intended. Log ctrl167/score_mlpdwcb2_s3.out.
- (2) DWC 16k `mlpdwcb1x_s1..5`: launcher `pgrep -lf '[c]trl181_dwc_large'` (pid 94859), log ctrl168/data/b1x.log, training logs ctrl168/data/b1x_s<N>.log, `.scored` markers
-     beside them. It starts when 40 GB are available (51 GB while the paper driver lives): report avail and `waiting for memory` until then.
+ (2) DWC 16k `mlpdwcb1x_s1..5` WAITS FOR R3 (Luiz 26/12: "let's run the r3 first"): launcher pid 83869 (`pgrep -lf '[c]trl181_dwc_large'`), re-armed to start after both
+     CTRL-184 queues end (waiter pid 83868) and 40 GB are free. Log ctrl168/data/b1x.log. Say `DWC 16k: queued behind R3`, not a problem.
 CTRL-184 FLYING since 15:43 EST (prereg docs/ctrl170_prereg.md section 22): R3 trained on mass +-38 %, two queues side by side, C184Q (r3qm s1-s3) and C184B (r3bm s1-s3):
      THE controller lines (6 runs, 2 in the air). `pgrep -lf '[c]ontrol_bench.teacher_free.val_gate'`, logs ctrl184/ctrl184r3{q,b}m_s<N>.out (`[rw] it N:` lines; give N, greedy
      return and lost %), cap 25 000 it, earliest stop 15 000 (patience, CTRL-186). VAL reads per seed land in ctrl184/data/val/*.yaml and driver_{q,b}.out (`VAL ...` lines):
