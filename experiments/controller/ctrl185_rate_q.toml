@@ -1,0 +1,30 @@
+# CTRL-185 (docs/ctrl170_prereg.md section 23): R3-Q on the 15 000 it recipe (mass +-15 %) + the roll/pitch-rate term of the training reward. VAL only.
+# Flown by scripts/ctrl185_rate.sh q. Wheel: wnn7/site118_rate.
+
+[experiment]
+story = "CTRL-185"
+log_tag = "C185Q"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3qs:1", "r3qs:2", "r3qs:3"]
+need_gb = 6
+est_hours = 1.5
+nice = 15
+end_note = "VAL only, rate term weight 1 half 0.3, mass +-15 %, patience 6, cap 25 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3qs"
+registry_arm = "ctrl185r3qs"
+what = "R3-Q paid for a low roll/pitch rate (weight 1, half 0.3 rad/s) on the 15 000 it recipe (mass +-15 %): does the hold stop shaking?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--train-mix", "base", "--rate-weight", "1", "--rate-half", "0.3", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl185/data"]
+
+[invariants]
+require = ["--rate-weight 1", "--rate-half 0.3", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--patience 6", "--compare-at 15000"]
+forbid = ["--train-mass-jitter", "--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--binary-credit"]

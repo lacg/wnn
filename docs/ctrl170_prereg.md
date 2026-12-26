@@ -986,6 +986,25 @@ comparison is clean and only the length differs.
   standard tables on the VAL reads, with the classical rows flown on the same VAL units (`scoring/val_reference.py`; on the TEST units it reproduces MPCOF's published losses, 0 / 0 / 5 / 18,
   positions within 1 mm, err about 1 % lower). MPCOF on VAL: hold succ 100, err 0.421 deg; figure-8 succ 100 / 100 / 99.9.
 
+### 22.1 Result (26/12/2026, VAL; written before any CTRL-185 run)
+
+At 15 000 it, s1 / s2 / s3, against section 19's memory of the same seed:
+
+| arm | lost holds of 2 000 | hold stable % | succ T = 15 s | succ T = 5.5 s | succ T = 3.5 s |
+|---|---|---|---|---|---|
+| R3-Q reference | 4 / 4 / 3 | 99.95 / 99.50 / 99.75 | 99.90 / 99.25 / 99.65 | 99.70 / 98.85 / 99.70 | 97.25 / 95.35 / 79.60 |
+| R3-Q mass +-38 % | 0 / 0 / 0 | 99.30 / 94.95 / 99.55 | 100 / 99.85 / 100 | 100 / 96.15 / 100 | 97.60 / 94.45 / 79.50 |
+| R3-B reference | 4 / 1 / 16 | 75.95 / 98.85 / 98.60 | 99.60 / 99.90 / 99.30 | 99.65 / 99.70 / 99.30 | 93.75 / 90.90 / 76.00 |
+| R3-B mass +-38 % | 0 / 0 / 0 | 78.20 / 98.40 / 99.85 | 100 / 100 / 99.90 | 100 / 100 / 99.90 | 99.65 / 97.05 / 80.10 |
+
+- **R3-B: all three rules hold.** Taken as its recipe for section 23; Luiz rules on adoption.
+- **R3-Q: only the first holds.** T = 3.5 s is better on 1 of 3 seeds, and s2 falls below 98 % at T = 5.5 s. Section 23 flies it on section 19's recipe.
+- **Both arms:** no hold lost on any seed (reference 11 and 21 of 6 000). The diagnosis of the lost holds was right.
+- **The final memories (patience; more iterations than the reference, so not a like-for-like comparison):** R3-Q stopped at 15 000 / 22 000 / 15 500 it: T = 3.5 s 97.60 / 99.85 / 81.60, T = 5.5 s 100 on every seed,
+  hold stable 99.30 / 99.70 / 99.00. R3-B 15 000 / 16 000 / 15 000 it: 99.65 / 98.00 / 80.10. R3-Q s2's dip at 15 000 it was gone at 22 000. To know what length alone buys, the reference would need the same patience.
+- **Open:** s3 stays near 80 % at T = 3.5 s on both arms and under both masses, so its limit there is not the aircraft mass.
+- **Operations:** the reads of s1 started 37 min late and R3-Q s3's were started by hand (the driver wrote no finished marker; fixed). The numbers are not affected.
+
 ## 23. Paying R3 for a calm roll and pitch (CTRL-185; added 26/12/2026, before any of its runs; Luiz: yes, and ahead of the DWC 16k, 26/12)
 
 - **Why:** in the last part of a hold R3 still shakes (tilt 2.5 to 3.3 deg on VAL, MPCOF 0.36) and nothing in the training reward pays for stopping: the attitude part of the reward changes by
@@ -995,7 +1014,7 @@ comparison is clean and only the length differs.
 - **Values, chosen on a flight of the reference R3-Q s1 (VAL, before any run):** its rate in holds is 0.34 rad/s rms, so half pay sits at its present shake; at T = 3.5 s (1.83 rad/s) the term pays
   about 15 % of its maximum and hardly pulls. A half of 0.2 pays only 22 % of the maximum on training holds (0.3: 33 %). One setting, not a sweep.
 - **Parent, per arm:** section 22's recipe if the arm passes the first and the third rule there, else section 19's. Everything else is the parent's; the comparison is at 15 000 it, same seed.
-  Both arms, s1 to s3, same length and patience as section 22.
+  Both arms, s1 to s3, same length and patience as section 22. **By 22.1:** R3-B flies on section 22's recipe (mass +-38 %), R3-Q on section 19's (mass +-15 %).
 - **Rules, per arm, at 15 000 it:**
   - **Calms the hold:** hold tilt (succ episodes) and steady err are lower than the parent's on 3 of 3 seeds.
   - **Costs nothing that matters:** hold lost episodes, three seeds together, do not rise; succ at 15 and 5.5 s stays at least 98 % on every seed; succ at 3.5 s falls by at most 1 point on the mean.
@@ -1004,3 +1023,5 @@ comparison is clean and only the length differs.
   controller design, so this term may win less than the gap to MPCOF suggests.
 - **Checks done:** GA fitness bit-identical after the split (2 000 pools); with the weight at 0, R3-Q and R3-B s1 repeat their logs at it 100 and 200; 330 + 905 Rust tests. Wheel `wnn7/site118_rate`,
   branch `ctrl185-rate-reward`, merged into main before the first seed and after CTRL-184's last one (its later seeds import the live tree). **TEST: not read.**
+- **What flies:** `experiments/controller/ctrl185_rate_{q,b}.toml`, launcher `scripts/ctrl185_rate.sh`, log tags C185Q / C185B, output `logs/controller/ctrl185/data/`. When both queues end, the launcher
+  releases the DWC 16k (CTRL-181).
