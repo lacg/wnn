@@ -1,6 +1,6 @@
 # CTRL-167: the paper set (ICML 2027, sim only)
 
-**Status: FROZEN** by Luiz, 22/12/2026 (~15:50 EST). Changes from here on are dated amendments. Luiz's rulings of 22/12/2026 are in: two recipes, no main comparison named, QUAD s1
+**Status: STOPPED** by Luiz, 26/12/2026 (15:07 EST), at 42 of 120 runs scored: see §10. Until then: **FROZEN** by Luiz, 22/12/2026 (~15:50 EST). Changes from here on are dated amendments. Luiz's rulings of 22/12/2026 are in: two recipes, no main comparison named, QUAD s1
 first, and as many runs at once as gives the most runs per day. The live driver starts only while this line says FROZEN (§8).
 
 Spec: `experiments/controller/ctrl167_paper.toml` (log tag `C167P`). Driver:
@@ -179,3 +179,16 @@ position-strong  TWTMMW2    CTRL-161   THE contender           ps167_twtmmw2_bin
 
 
 None open.
+
+## 10. Amendment, 26/12/2026 (~15:05 EST): the set is stopped
+
+Luiz's ruling: the paper's direction is now the teacher-free controller R3 (CTRL-170), so these teacher-trained runs will not be
+part of the paper. ICML 2027 is no longer the target for now; if R3 closes its gap to MPCOF in time, it is a bonus.
+
+- **How it stopped:** the stop file `logs/controller/ctrl167/stop` was set, then run 43 (TWTMMW2 BINARY s11) was ended with
+  SIGTERM (`END rc=143`, 50 minutes in, no result). No other run was cut.
+- **What stands:** 42 of 120 WNN runs are scored: s1-s10 of all four arms, plus TWTMMG BINARY and QUAD s11. All files are kept.
+- **Rivals:** the DWC SAC training s3 was already in the air. It finishes and is scored, because SAC has no teacher and is
+  therefore a fair rival of R3. No MLP or SF-PPO seed starts after it.
+- **Still flying, on its own launcher:** the largest DWC (`mlpdwcb1x_s1..5`, CTRL-181), second priority behind the R3 gap.
+- **The stop was not made on a comparison between the arms of this set.** No arm was picked or dropped by it.
