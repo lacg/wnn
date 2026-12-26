@@ -20,6 +20,8 @@
 //!   rank_combine      weighted rank mean — Harmonic (legacy) or Arithmetic
 //!   zrank_combine     winsorized robust z — magnitude-aware (19/08 decision)
 
+use crate::half_life_shape::HalfLifeShape;
+
 /// One metric column: the raw per-candidate values plus which direction wins.
 ///
 /// `higher_is_better` exists so callers never pre-negate values — a silent
@@ -646,7 +648,7 @@ fn check_parsimony_inputs(
 /// 0/686 feasible samples across the 32n ladder, i.e. whole searches ranked
 /// without the weights ever applying).
 ///
-/// Two shapes, chosen per column by `shapes[c]`:
+/// Two shapes, chosen per column by `shapes[c]` (defined once, in half_life_shape.rs):
 ///   "power" — higher-is-better FRACTION in [0,1] (stable_rate, f1, recall).
 ///             u = x^k with k = ln(0.5)/ln(anchor)  =>  u(anchor) = 0.5.
 ///             h = k * (-log2(x)); x <= 0 caps at H_CAP.
@@ -688,37 +690,16 @@ pub fn desirability_combine_flat(
 	{
 		return Err(format!("desirability_combine_flat: bad weight {}", bad));
 	}
-	// Per-column half-life exponents, validated up front so a bad anchor fails
-	// loudly at call time rather than producing a silently-flat column.
-	let mut k = vec![0.0_f64; cols];
+	// Every column's curve, validated up front so a bad anchor fails loudly at
+	// call time rather than producing a silently-flat column.
+	let mut curves = Vec::with_capacity(cols);
 	for c in 0..cols
 	{
-		let a = half_anchors[c];
-		match shapes[c]
-		{
-			"power" =>
-			{
-				if !(a > 0.0 && a < 1.0)
-				{
-					return Err(format!(
-						"desirability_combine_flat: power anchor {} not in (0,1) (col {})", a, c));
-				}
-				k[c] = 0.5_f64.ln() / a.ln(); // > 0
-			}
-			"exp" =>
-			{
-				if !(a > 0.0 && a.is_finite())
-				{
-					return Err(format!(
-						"desirability_combine_flat: exp anchor {} not positive finite (col {})", a, c));
-				}
-			}
-			other => return Err(format!(
-				"desirability_combine_flat: unknown shape {:?} (power|exp) (col {})", other, c)),
-		}
+		curves.push(HalfLifeShape::new(shapes[c], half_anchors[c])
+			.map_err(|e| format!("desirability_combine_flat: {e} (col {c})"))?);
 	}
 	let mut out = vec![0.0_f64; num_candidates];
-	for c in 0..cols
+	for (c, curve) in curves.iter().enumerate()
 	{
 		let vals = &values_flat[c * num_candidates..(c + 1) * num_candidates];
 		if let Some(bad) = vals.iter().find(|v| !v.is_finite())
@@ -728,19 +709,7 @@ pub fn desirability_combine_flat(
 		}
 		for (i, &x) in vals.iter().enumerate()
 		{
-			let h = match shapes[c]
-			{
-				// h = k * (-log2 x); x<=0 -> cap. x>1 clamps to 1 (h=0): a
-				// fraction above 1 is caller error but must not go negative.
-				"power" =>
-				{
-					if x <= 0.0 { DESIRABILITY_H_CAP }
-					else { (k[c] * -(x.min(1.0)).log2()).min(DESIRABILITY_H_CAP) }
-				}
-				// h = x / anchor; negative cost clamps to 0 (ideal).
-				_ => (x.max(0.0) / half_anchors[c]).min(DESIRABILITY_H_CAP),
-			};
-			out[i] += weights[c] * h;
+			out[i] += weights[c] * curve.half_lives(x);
 		}
 	}
 	Ok(out)
@@ -1313,6 +1282,69 @@ mod tests
 			&[0.5, 0.5], 1, &[1.0], &["exp"], &[8.0]).is_err()); // shape mismatch
 	}
 
+	/// The goldens' deterministic stream and their FNV-1a step.
+	struct Lcg(u64);
+
+	impl Lcg
+	{
+		fn next(&mut self) -> u64 { self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); self.0 >> 11 }
+		fn unit(&mut self) -> f64 { (self.next() as f64) / ((1u64 << 53) as f64) }
+		fn below(&mut self, n: u64) -> u64 { self.next() % n }
+	}
+
+	fn eat(h: &mut u64, x: u64)
+	{
+		for b in x.to_le_bytes()
+		{
+			*h ^= b as u64;
+			*h = h.wrapping_mul(0x100000001b3);
+		}
+	}
+
+	fn eat_result(h: &mut u64, r: Result<Vec<f64>, String>)
+	{
+		match r
+		{
+			Ok(v) => v.iter().for_each(|x| eat(h, x.to_bits())),
+			Err(e) => e.bytes().for_each(|b| eat(h, b as u64)),
+		}
+	}
+
+	// ---- CTRL-185 (26/12/2026): desirability_combine_flat's GOLDEN over 2000 deterministic pools (both shapes, values
+	// below 0, above 1 and past the cap) and every anchor / shape / value refusal. Captured from commit 369fbef14, before
+	// the per-term shape moved to half_life_shape.rs.
+	fn desirability_pools_digest() -> u64
+	{
+		let mut r = Lcg(0xC7_18_5F17);
+		let mut h: u64 = 0xcbf29ce484222325;
+		for _ in 0..2000
+		{
+			let (n, cols) = (1 + r.below(24) as usize, 1 + r.below(6) as usize);
+			let shapes: Vec<&str> = (0..cols).map(|_| ["power", "exp"][r.below(2) as usize]).collect();
+			let anchors: Vec<f64> = shapes.iter().map(|s| if *s == "power" { 0.01 + 0.98 * r.unit() } else { 0.001 + 10.0 * r.unit() }).collect();
+			let w: Vec<f64> = (0..cols).map(|_| r.unit()).collect();
+			let span = [1.0, 1.5, 40.0][r.below(3) as usize];
+			let vals: Vec<f64> = (0..n * cols).map(|_| if r.below(9) == 0 { 0.0 } else { (r.unit() * 1.1 - 0.1) * span }).collect();
+			eat_result(&mut h, desirability_combine_flat(&vals, n, &w, &shapes, &anchors));
+		}
+		for (x, shape, a) in [(0.5, "power", 1.0), (0.5, "power", 0.0), (0.5, "power", f64::NAN), (0.5, "exp", 0.0), (0.5, "exp", -1.0),
+		                      (0.5, "exp", f64::INFINITY), (0.5, "nope", 0.5), (f64::NAN, "exp", 1.0), (f64::INFINITY, "power", 0.5)]
+		{
+			eat_result(&mut h, desirability_combine_flat(&[0.1, x], 1, &[1.0, 1.0], &["exp", shape], &[1.0, a]));
+		}
+		h
+	}
+
+	#[test]
+	fn desirability_golden_over_random_pools()
+	{
+		let d = desirability_pools_digest();
+		eprintln!("[desirability-golden] digest {d:#018x}");
+		assert_eq!(d, DESIRABILITY_GOLDEN, "the GA fitness's desirability output moved (golden from 369fbef14)");
+	}
+
+	const DESIRABILITY_GOLDEN: u64 = 0x5a7fca8dc7f000a3;
+
 	// ---- CTRL-58 (18/11/2026): the two-input gate's GOLDEN — its output bits over 2000
 	// deterministic random pools (mixed / all / none feasible, ties, boundary values, every
 	// mode, clamps, scale floors), FNV-1a over every f64's bits and every Err message. The
@@ -1320,16 +1352,8 @@ mod tests
 	// the one-implementation gate must reproduce it exactly.
 	fn golden_pools_digest() -> u64
 	{
-		struct Lcg(u64);
-		impl Lcg
-		{
-			fn next(&mut self) -> u64 { self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); self.0 >> 11 }
-			fn unit(&mut self) -> f64 { (self.next() as f64) / ((1u64 << 53) as f64) }
-			fn below(&mut self, n: u64) -> u64 { self.next() % n }
-		}
 		let mut r = Lcg(0xC7_58_6A7E);
 		let mut h: u64 = 0xcbf29ce484222325;
-		let eat = |h: &mut u64, x: u64| { for b in x.to_le_bytes() { *h ^= b as u64; *h = h.wrapping_mul(0x100000001b3); } };
 		let modes = ["zscore", "harmonic", "arithmetic"];
 		for _ in 0..2000
 		{

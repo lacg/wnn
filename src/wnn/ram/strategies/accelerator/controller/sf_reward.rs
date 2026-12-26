@@ -23,6 +23,8 @@
 //! The scorers fly their episodes on regardless (every other metric reads the whole episode):
 //! the return is MEASUREMENT ONLY and never feeds back.
 
+use crate::rate_term::RateTerm;
+
 /// SimpleFlight's code reward constants (see the ppo_env.rs module doc for each citation).
 /// reward_distance_scale (track.py L479; Track.yaml L56).
 pub(crate) const SF_DISTANCE_SCALE: f32 = 5.0;
@@ -65,6 +67,26 @@ pub(crate) fn heading_reward(d: f32, heading: f32, weight: f32) -> f32
 	SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d) * weight * ram_core::det_math::exp_det(-heading.abs())
 }
 
+/// CTRL-185 (26/12/2026, OPT-IN, training reward only): pay for a low roll/pitch rate, which SimpleFlight's reward does not
+/// have. `weight` · 2^(−|ω_rp| / half), gated by the position term like `heading_reward` (`rate` = ω_rp, the norm of the TRUE
+/// body roll and pitch rates, rad/s; the curve is the GA fitness's, ram_core half_life_shape.rs). A bounded utility, never a
+/// cost: a crash never earns more than flying on. Added to `sf_reward`, never inside it. A non-finite rate earns nothing.
+pub(crate) fn rate_reward(d: f32, rate: f32, term: &RateTerm) -> f32
+{
+	if !rate.is_finite()
+	{
+		return 0.0;
+	}
+	SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d) * term.weight * term.curve.utility(rate)
+}
+
+/// ω_rp: the norm of the body roll and pitch rates (rad/s).
+#[inline]
+pub(crate) fn roll_pitch_rate(omega: [f32; 3]) -> f32
+{
+	(omega[0] * omega[0] + omega[1] * omega[1]).sqrt()
+}
+
 /// The heading (yaw, rad, in (−π, π]) of a (w, x, y, z) quaternion.
 #[inline]
 pub(crate) fn heading(q: [f32; 4]) -> f32
@@ -99,6 +121,8 @@ pub(crate) struct SfSample
 	pub(crate) yaw_rate: f32,
 	/// The heading error (rad); read only by the CTRL-170 heading arm (0 = not measured).
 	pub(crate) heading: f32,
+	/// `roll_pitch_rate` (rad/s); read only by the CTRL-185 rate term (0 = not measured).
+	pub(crate) rp_rate: f32,
 	/// The sim's own instability verdict on this post-step state.
 	pub(crate) unstable: bool,
 	/// The next physical step is a decision, or this was the episode's last step.
@@ -112,6 +136,8 @@ pub(crate) struct SfEpisode
 	crash_m: f32,
 	/// CTRL-170 heading arm: the weight of `heading_reward`; 0 = SimpleFlight's reward, bit-identical.
 	heading_w: f32,
+	/// CTRL-185: the rate term; None = no term, bit-identical.
+	rate: Option<RateTerm>,
 	// CTRL-173 (ABI 114): f32, the kernel's sf_ret (the episode return was f64 on the CPU only).
 	ret: f32,
 	paid: u32,
@@ -126,13 +152,14 @@ impl SfEpisode
 {
 	pub(crate) fn new(crash_m: f32) -> Self
 	{
-		SfEpisode::with_heading(crash_m, 0.0)
+		SfEpisode::with_terms(crash_m, 0.0, None)
 	}
 
-	/// The episode of the heading arm (`heading_reward` at weight `heading_w`; 0 = `new`).
-	pub(crate) fn with_heading(crash_m: f32, heading_w: f32) -> Self
+	/// The episode of a training reward with the opt-in terms (`heading_reward` at weight `heading_w`, `rate_reward`);
+	/// 0 and None = `new`.
+	pub(crate) fn with_terms(crash_m: f32, heading_w: f32, rate: Option<RateTerm>) -> Self
 	{
-		SfEpisode { crash_m, heading_w, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
+		SfEpisode { crash_m, heading_w, rate, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
 	}
 
 	/// A decision with normalised setpoint `u` (ctbr_setpoint_norm) was just made.
@@ -168,6 +195,7 @@ impl SfEpisode
 		}
 		let r = sf_reward(s.d, s.up_z, s.yaw_rate, self.du, self.pending_first);
 		let r = if self.heading_w > 0.0 { r + heading_reward(s.d, s.heading, self.heading_w) } else { r };
+		let r = match &self.rate { Some(t) => r + rate_reward(s.d, s.rp_rate, t), None => r };
 		let r = if r.is_finite() { r } else { 0.0 };
 		self.ret += r;
 		self.paid += 1;
@@ -268,7 +296,7 @@ mod tests
 
 	fn s(d: f32, boundary: bool) -> SfSample
 	{
-		SfSample { d, up_z: 1.0, yaw_rate: 0.0, heading: 0.0, unstable: false, boundary }
+		SfSample { d, up_z: 1.0, yaw_rate: 0.0, heading: 0.0, rp_rate: 0.0, unstable: false, boundary }
 	}
 
 	/// The hand values of the reward (CTRL-110's pins, kept with the definition).

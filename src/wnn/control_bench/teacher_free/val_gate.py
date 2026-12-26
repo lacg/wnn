@@ -149,8 +149,9 @@ def parse():
 	ap.add_argument("--start-yaw-deg", type=float, default=None, help="heading arm only: rw_train --start-yaw-deg")
 	ap.add_argument("--binary-credit", choices=("window", "bank"), default="window", help="heading arm on BINARY only: rw_train --binary-credit")
 	ap.add_argument("--train-mix", choices=("hold", "base"), default="hold", help="heading arm only: rw_train --train-mix (the gate cell stays HOLD)")
-	from wnn.control_bench.teacher_free.rw_train import add_length_and_mass
+	from wnn.control_bench.teacher_free.rw_train import add_length_and_mass, add_rate
 	add_length_and_mass(ap)
+	add_rate(ap)
 	ap.add_argument("--out-dir", default=None)
 	return ap.parse_args()
 
@@ -204,6 +205,8 @@ def main():
 		sys.exit("--binary-credit: the BINARY heading arm only (r3b with --heading-weight > 0)")
 	if o.train_mix != "hold" and not o.heading_weight:
 		sys.exit("--train-mix: the heading arm only (needs --heading-weight > 0)")
+	if (o.rate_weight or o.rate_half is not None) and not o.heading_weight:
+		sys.exit("--rate-weight / --rate-half: the heading arm only (needs --heading-weight > 0)")
 	path = o.artifact
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)
@@ -215,7 +218,8 @@ def main():
 		argv = ["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(iterations), "--threads", str(o.threads), "--out-dir", out_dir,
 		        "--heading-weight", str(o.heading_weight), "--binary-credit", o.binary_credit, "--train-mix", o.train_mix]
 		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every), ("--start-yaw-deg", o.start_yaw_deg),
-		                ("--train-mass-jitter", o.train_mass_jitter), ("--patience", o.patience or None), ("--compare-at", o.compare_at)):
+		                ("--train-mass-jitter", o.train_mass_jitter), ("--patience", o.patience or None), ("--compare-at", o.compare_at),
+		                ("--rate-weight", o.rate_weight or None), ("--rate-half", o.rate_half)):
 			if v is not None:
 				argv += [flag, str(v)]
 		targs = R.parse(argv)

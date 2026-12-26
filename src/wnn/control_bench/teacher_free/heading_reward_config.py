@@ -16,6 +16,10 @@ run's own mix of holds and figure-8s (run_setup.setup hold=False). Learning curv
 train_mass_jitter (CTRL-184, section 22): the mass spread of the TRAINING episodes; None = the paired run's (+-15 %). Learning curve
 too; the ladder, VAL and TEST do not move.
 
+rate_weight, rate_half (CTRL-185): a second term of the TRAINING reward, rate_weight * 2^(-|roll/pitch rate| / rate_half), gated by
+the position term like the heading's (sf_reward.rs `rate_reward`; the curve is the GA fitness's). rate_half in rad/s = where the term
+pays half, needed with a weight; weight 0 = off. The learning curve, VAL and TEST do not move.
+
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
 without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
 (it equals the memory of a run of exactly that length), and patience does not stop the run before it.
@@ -35,6 +39,8 @@ class HeadingRewardConfig(RewardWriteConfig):
 	patience: int = 0
 	patience_gain_pct: float = 0.2
 	compare_at: int | None = None
+	rate_weight: float = 0.0
+	rate_half: float | None = None
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -54,6 +60,12 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: patience {self.patience} must be >= 0 and its gain {self.patience_gain_pct} % > 0")
 		if self.compare_at is not None and not (0 < int(self.compare_at) <= int(self.iterations) and int(self.compare_at) % int(self.eval_every) == 0):
 			raise ValueError(f"heading arm: compare_at {self.compare_at} must be a learning-curve iteration within the {self.iterations}")
+		if not 0.0 <= float(self.rate_weight) < float("inf"):
+			raise ValueError(f"heading arm: rate_weight {self.rate_weight} must be finite and >= 0 (0 = no rate term)")
+		if self.rate_weight and not (self.rate_half is not None and 0.0 < float(self.rate_half) < float("inf")):
+			raise ValueError(f"heading arm: rate_half {self.rate_half} rad/s must be finite and > 0 with a rate_weight")
+		if self.rate_half is not None and not self.rate_weight:
+			raise ValueError("heading arm: rate_half needs a rate_weight > 0")
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
 

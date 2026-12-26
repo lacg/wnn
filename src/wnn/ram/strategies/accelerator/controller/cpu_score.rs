@@ -811,6 +811,7 @@ pub(crate) fn rollout_one_sf(
 						up_z: crate::sf_reward::up_z(sim.quaternion()),
 						yaw_rate: sim.omega_rs()[2],
 						heading: 0.0, // the sf_out return is SimpleFlight's: no heading term
+						rp_rate: 0.0, // nor the CTRL-185 rate term
 						unstable: sim.is_unstable(),
 						boundary: ar <= 1 || (_t + 1) % ar == 0 || _t + 1 == steps,
 					});

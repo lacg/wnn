@@ -57,6 +57,12 @@ def add_length_and_mass(ap) -> None:
 	ap.add_argument("--compare-at", type=int, default=None, help="heading arm only: also save the memory at this iteration, and do not stop before it")
 
 
+def add_rate(ap) -> None:
+	"""CTRL-185, heading arm only (heading_reward_config.py); val_gate passes them through."""
+	ap.add_argument("--rate-weight", type=float, default=0.0, help="heading arm only: the roll/pitch-rate term of the TRAINING reward; 0 = off")
+	ap.add_argument("--rate-half", type=float, default=None, help="heading arm only: the roll/pitch rate (rad/s) where the rate term pays half (needed with --rate-weight)")
+
+
 def parse(argv=None):
 	from wnn.control.reward_write_config import ARMS
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -71,6 +77,7 @@ def parse(argv=None):
 	ap.add_argument("--binary-credit", choices=("window", "bank"), default="window", help="heading arm on BINARY only: the cells a decision credits")
 	ap.add_argument("--train-mix", choices=("hold", "base"), default="hold", help="heading arm only: TRAINING episodes all holds, or the paired run's own mix of holds and figure-8s")
 	add_length_and_mass(ap)
+	add_rate(ap)
 	ap.add_argument("--out-dir", default=None, help="default: logs/controller/<story>/data")
 	ap.add_argument("--dry-run", action="store_true")
 	return ap.parse_args(argv)
@@ -85,9 +92,11 @@ def config_of(o):
 		return HeadingRewardConfig.for_arm(o.arm, iterations=o.iterations, seed=o.seed, heading_weight=o.heading_weight,
 		                                  start_yaw_deg=o.start_yaw_deg, binary_credit=o.binary_credit,
 		                                  train_mix=o.train_mix, train_mass_jitter=o.train_mass_jitter, patience=o.patience,
-		                                  compare_at=o.compare_at, **over)
+		                                  compare_at=o.compare_at, rate_weight=o.rate_weight, rate_half=o.rate_half, **over)
 	if o.train_mass_jitter is not None or o.patience or o.compare_at is not None:
 		raise SystemExit("--train-mass-jitter / --patience / --compare-at: the heading arm only (needs --heading-weight > 0)")
+	if o.rate_weight or o.rate_half is not None:
+		raise SystemExit("--rate-weight / --rate-half: the heading arm only (needs --heading-weight > 0)")
 	if o.start_yaw_deg is not None:
 		raise SystemExit("--start-yaw-deg: the heading arm only (needs --heading-weight > 0)")
 	if o.binary_credit != "window":
@@ -128,6 +137,8 @@ def rule_tag(cfg) -> str:
 	"""The commit rule in one phrase: R's kappa, or R2's / R3's accumulated z test."""
 	if cfg.perturb:
 		head = f"heading weight {cfg.heading_weight:g} in the training reward; " if getattr(cfg, "heading_weight", 0.0) else ""
+		if getattr(cfg, "rate_weight", 0.0):
+			head += f"roll/pitch-rate weight {cfg.rate_weight:g}, half at {cfg.rate_half:g} rad/s; "
 		if getattr(cfg, "start_yaw_deg", None) is not None:
 			head += f"training starts within +-{cfg.start_yaw_deg:g} deg of heading; "
 		if getattr(cfg, "binary_credit", "window") != "window":

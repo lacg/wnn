@@ -47,6 +47,9 @@ pub mod wgpu_forward;
 // Moved from Python 19/08/2026 — the combine is results-determining logic and
 // belongs in the ABI-gated wheel, not the editable layer (Luiz).
 pub mod fitness;
+// CTRL-185: the per-term utility curve (exp / power, u(anchor) = 0.5), one definition for the GA fitness (f64) and
+// the R3 training reward's rate term (f32, det_math).
+pub mod half_life_shape;
 // GA/TS search operators (mutation, 8 crossovers, tournament, offspring/
 // neighbour drivers). Promoted from ram_accelerator 20/07/2026: it was
 // worker-only, so the CONTROLLER could not reach it and grew a parallel

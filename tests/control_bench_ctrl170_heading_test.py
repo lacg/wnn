@@ -23,7 +23,8 @@ def test_the_heading_arm_changes_only_the_weight():
 	assert R.trainer_of(cfg) is HeadingRewardTrainer and "heading weight 1" in R.rule_tag(cfg)
 	d = dc.asdict(cfg)
 	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d.pop("binary_credit") == "window" and d.pop("train_mix") == "hold"
-	assert d.pop("train_mass_jitter") is None and d.pop("patience") == 0 and d.pop("patience_gain_pct") == 0.2 and d.pop("compare_at") is None and d == dc.asdict(plain)
+	assert d.pop("train_mass_jitter") is None and d.pop("patience") == 0 and d.pop("patience_gain_pct") == 0.2 and d.pop("compare_at") is None
+	assert d.pop("rate_weight") == 0.0 and d.pop("rate_half") is None and d == dc.asdict(plain)
 
 
 def test_refusals():
@@ -156,3 +157,50 @@ def test_patience_stops_a_flat_run_and_not_a_rising_one(monkeypatch):
 def test_the_compare_point_is_reached_before_patience_may_stop(monkeypatch):
 	assert fake_run(monkeypatch, lambda k: 5000.0, iterations=9000, patience=6, compare_at=5000) == (5000, [5000])
 	assert fake_run(monkeypatch, lambda k: 5000.0, iterations=9000, patience=6, compare_at=2000) == (3500, [2000])
+
+
+RATE = HEAD + ["--rate-weight", "1", "--rate-half", "0.35"]
+
+
+def test_the_rate_term_moves_only_itself_and_reaches_the_rust_call(monkeypatch):
+	import wnn.control._accel as A
+	own, rate = R.config_of(R.parse(HEAD)), R.config_of(R.parse(RATE))
+	assert dc.replace(rate, rate_weight=0.0, rate_half=None) == own
+	assert "roll/pitch-rate weight 1, half at 0.35 rad/s" in R.rule_tag(rate) and "rate weight" not in R.rule_tag(own)
+	monkeypatch.setattr(A, "R3_HEADING", True, raising=False)
+	monkeypatch.setattr(A, "R3_RATE", True, raising=False)
+	for cfg, want in ((rate, (1.0, 0.35)), (own, (None, None))):
+		seen = {}
+		monkeypatch.setattr(A, "reward_write_iteration_bank", lambda *a, **k: seen.update(k) or {})
+		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), cfg).step(0)
+		assert (seen.get("rate_weight"), seen.get("rate_half")) == want and seen["heading_weight"] == 3.0
+
+
+def test_the_rate_term_refusals(monkeypatch):
+	import wnn.control._accel as A
+	for bad in (dict(rate_weight=1.0), dict(rate_weight=1.0, rate_half=0.0), dict(rate_weight=1.0, rate_half=float("nan")),
+	            dict(rate_weight=-1.0, rate_half=0.35), dict(rate_weight=float("inf"), rate_half=0.35), dict(rate_half=0.35)):
+		with pytest.raises(ValueError):
+			HeadingRewardConfig.for_arm("r3q", heading_weight=3.0, **bad)
+	for extra in (["--rate-weight", "1", "--rate-half", "0.35"], ["--rate-half", "0.35"]):
+		with pytest.raises(SystemExit):
+			R.config_of(R.parse(BASE + extra))
+	monkeypatch.setattr(A, "R3_HEADING", True, raising=False)
+	monkeypatch.setattr(A, "R3_RATE", False, raising=False)
+	with pytest.raises(SystemExit):   # a wheel without the term
+		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), R.config_of(R.parse(RATE)))
+
+
+def test_val_gate_hands_the_rate_term_to_the_trainer(monkeypatch):
+	import sys
+	from wnn.control_bench.teacher_free import val_gate as V
+	seen = []
+	monkeypatch.setattr(R, "train", lambda o, log=None: seen.append(o) or (_ for _ in ()).throw(KeyboardInterrupt))
+	for extra, want in ((RATE[4:], (1.0, 0.35)), (HEAD[4:], (0.0, None))):
+		monkeypatch.setattr(sys, "argv", ["val_gate", "--arm", "r3q", "--seed", "1", "--out-dir", "/nonexistent"] + extra)
+		with pytest.raises(KeyboardInterrupt):
+			V.main()
+		assert (seen[-1].rate_weight, seen[-1].rate_half) == want
+	monkeypatch.setattr(sys, "argv", ["val_gate", "--arm", "r3q", "--seed", "1", "--rate-weight", "1", "--rate-half", "0.35"])
+	with pytest.raises(SystemExit):
+		V.main()

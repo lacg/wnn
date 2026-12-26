@@ -85,6 +85,7 @@ mod memory_ga_env; // WNN-15 a2: the controller's ram_core::learn::FitnessEnv (a
 mod memory_ga_population; // WNN-15 a2 (ABI 92): arm G's population (ram_core::learn::MemoryGa) as a Python object
 mod bank_reward_env; // CTRL-170 R3 (ABI 103): the controller's ram_core::learn::PerturbEnv (one bank-perturbed StudentFlight per episode)
 mod binary_credit; // CTRL-170 section 16: which cells a BINARY R3 decision credits (window | bank)
+mod rate_term; // CTRL-185: the opt-in roll/pitch-rate term of the R3 training reward (weight + the GA fitness's curve)
 mod reward_bank; // CTRL-170 R3 (ABI 103): perturbation reward writes (ram_core::learn::perturb_write_iteration adapter)
 mod output_visit_write; // CTRL-170 (ABI 103): ONE DAgger output-cell visit (vote tally or nudge), shared by the DAgger walk and route 1
 mod rpi_params; // CTRL-170 route 1 (ABI 103): rollout policy improvement parameters
@@ -315,6 +316,8 @@ mod ctrl170_flag_off_pins;
 mod ctrl170_r3_tests;
 #[cfg(test)]
 mod ctrl170_heading_tests; // CTRL-170 heading arm: the opt-in heading term, weight 0 = the declared R3
+#[cfg(test)]
+mod ctrl185_rate_tests; // CTRL-185: the opt-in roll/pitch-rate term, weight 0 = the declared R3
 #[cfg(test)]
 mod ctrl170_binary_credit_tests; // CTRL-170 section 16: the opt-in BINARY credit rule, window = the declared R3
 #[cfg(test)]
@@ -2222,6 +2225,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add("METAL_MAX_RING_FLOATS", crate::metal_controller::GPU_MAX_RING_FLOATS)?; // ABI 102
 	m.add("R3_HEADING", true)?; // CTRL-170 heading arm: reward_write_iteration_bank(heading_weight=), opt-in; no ABI move (default bit-identical)
 	m.add("R3_BINARY_CREDIT", true)?; // CTRL-170 section 16: reward_write_iteration_bank(binary_credit=), opt-in; no ABI move (default bit-identical)
+	m.add("R3_RATE", true)?; // CTRL-185: reward_write_iteration_bank(rate_weight=, rate_half=), opt-in; no ABI move (default bit-identical)
 	m.add("TRACK_SINK", crate::ref_table::TRACK_SINK)?; // ABI 94: floats per episode of track_out (before any mission record)
 	m.add("TRACK_TRACE_ROW", crate::track_trace::TRACE_ROW)?; // ABI 79 (37 since ABI 82)
 	m.add("ATT_EST_PRECISION", ATT_EST_PRECISION)?;
