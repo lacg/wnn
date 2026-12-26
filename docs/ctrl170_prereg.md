@@ -921,3 +921,41 @@ comparison is clean and only the length differs.
   numbers: if a larger hold share is tried on R3-B, the reason is 19.1 (VAL) and it gets its own section. QUAD against BINARY at n = 3 is shown, not claimed.
 - **Checks before the read** (26/12/2026 14:16 EST, VAL only): the base under the HOLD argv equals its own argv (IDENTICAL); all six memories fly on 2 VAL units; the
   figure-8 reader re-flies the stored VAL reads of R3-Q s1 and R3-B s1 at T = 3.5 s: IDENTICAL in every field.
+
+### 21.1 The TEST read (26/12/2026 14:24 EST, commit 995ee70e9, ABI 118; read once): VAL carries over; R3-Q tracks and keeps the hold, R3-B tracks and misses the hold on s1
+
+35 TEST units x 100 episodes per seed and cell, mocap. Files: `logs/controller/ctrl170/data/test/ctrl170r3{ql,bl}_s*`.
+
+**Hold, 10 s:**
+
+| arm | stable % s1 / s2 / s3 | stable % mean | VAL stable % mean | succ % s1 / s2 / s3 | succ % mean | err deg | heading deg | steady err deg | pos m (every episode) | pos m (succ episodes) | tilt deg (succ episodes) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| R3-Q 15k | 99.40 / 99.37 / 99.43 | 99.40 | 92.33 | 99.54 / 99.46 / 99.71 | 99.57 | 2.75 | 0.78 | 1.43 | 0.265 | 0.076 | 2.47 |
+| R3-B 15k | 78.00 / 99.11 / 98.66 | 91.92 | 84.88 | 99.54 / 99.94 / 99.14 | 99.54 | 3.57 | 0.92 | 2.54 | 0.268 | 0.079 | 3.26 |
+
+**Figure-8:**
+
+| arm | T s | succ % s1 / s2 / s3 | succ % mean | VAL succ % mean | RMSExy m (succ episodes) | RMSExyz m (succ episodes) | err deg | steady err deg | trk-stbl % |
+|---|---|---|---|---|---|---|---|---|---|
+| R3-Q 15k | 15 | 99.40 / 98.91 / 99.77 | 99.36 | 99.60 | 0.072 | 0.080 | 2.79 | 2.79 | 99.38 |
+| R3-B 15k | 15 | 98.66 / 99.54 / 99.26 | 99.15 | 99.60 | 0.070 | 0.078 | 3.62 | 3.59 | 97.11 |
+| R3-Q 15k | 5.5 | 98.89 / 96.94 / 99.63 | 98.49 | 99.42 | 0.076 | 0.088 | 6.51 | 6.55 | 98.86 |
+| R3-B 15k | 5.5 | 98.71 / 98.40 / 99.23 | 98.78 | 99.55 | 0.076 | 0.087 | 6.44 | 6.30 | 99.18 |
+| R3-Q 15k | 3.5 | 95.20 / 94.91 / 77.43 | 89.18 | 90.73 | 0.113 | 0.135 | 16.89 | 17.08 | 85.54 |
+| R3-B 15k | 3.5 | 93.17 / 89.06 / 75.57 | 85.93 | 86.88 | 0.112 | 0.131 | 16.68 | 18.45 | 85.69 |
+
+**Verdicts by the rules of 21:**
+
+| rule | R3-Q 15k | R3-B 15k |
+|---|---|---|
+| tracks at 15 s | **yes** | **yes** |
+| tracks at 5.5 s | **yes** | **yes** |
+| tracks at 3.5 s | no (mean 89.18 %, s3 77.43 %) | no (mean 85.93 %, s3 75.57 %) |
+| keeps the hold | **yes** (mean 99.40 %, lowest seed 99.37 %) | **no** (mean 91.92 %, but s1 78.00 % is under the 80 % floor) |
+
+- **Every verdict is the one of VAL (19.1).** Figure-8 succ is within 1.6 points of VAL at every period; hold stable is about 7 points higher, as expected for 10 s episodes.
+- **Heading is held:** no unit of any seed has a mean heading error above 5 deg. R3-B s1's lost hold is tilt, as on VAL.
+- **Position over every episode** (0.27 m) stays far above position over the succ episodes (0.08 m): the 0.4 to 0.5 % of episodes that lose the setpoint go far.
+- **Inheritance:** no teacher, random receptive-field wiring from the train seed, empty memory and a self-flown ladder. The SHAPE (256 neurons, 24 bits, the
+  inputs) is the frozen base's, which was found on teacher-trained runs; the estimator and the classical rate loop stay. A paper must say so.
+- n = 3 on the seeds of this story, not the paper set's fresh seeds. Both arms have a "15k" row in the standard all-in and figure-8 tables.

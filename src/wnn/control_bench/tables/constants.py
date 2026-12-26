@@ -129,15 +129,19 @@ POS_MLP_ARMS = (("trc5", "MLP (c) 2×555 (= TR compact size)"),  # CTRL-108 c5 s
 	("dwcb2", "DWC 2×1024 LUT-6 (SAC, paper)"),
 	# CTRL-167: the MLP (c) and SF-PPO recipes RETRAINED on the paper set's fresh seeds (paired with ps167_twtmmg_bin sN)
 	("psc5", "MLP (c) 2×555 (paper set)"), ("pssfr", "SF-PPO 3×256 (paper set)"))
-# CTRL-170 (Luiz 25/12): the teacher-free reward arms, trained on HOLD only. All-in rows: tables/teacher_free_rows.py; figure-8 rows
+# CTRL-170 (Luiz 25/12): the teacher-free reward arms. All-in rows: tables/teacher_free_rows.py; figure-8 rows
 # (the baseline read, prereg section 20): tables/track_read.py.
 TEACHER_FREE_ARMS = (("ctrl170r3qw", "R3-Q (CTRL-170; teacher-free, hold only)"),
-	("ctrl170r3bc", "R3-B (CTRL-170; teacher-free, hold only)"))
+	("ctrl170r3bc", "R3-B (CTRL-170; teacher-free, hold only)"),
+	# Luiz 26/12: the 15 000 it runs trained on holds AND figure-8s (prereg 19, TEST read 21.1), beside the hold-only 5 000 it rows
+	("ctrl170r3ql", "R3-Q 15k (CTRL-170; teacher-free, hold+fig-8)"),
+	("ctrl170r3bl", "R3-B 15k (CTRL-170; teacher-free, hold+fig-8)"))
 TEACHER_FREE_SENSOR, TEACHER_FREE_HORIZON = "mocap", 10.0
-TEACHER_FREE_NOTE = ("R3-Q / R3-B (CTRL-170): trained from the reward alone, no teacher, at heading weight 3, on the HOLD task only (the arms "
-	"above also train on figure-8s); R3-B credits every cell of a bank; one TEST read (docs/ctrl170_prereg.md 13.1, 17.1)")
-TEACHER_FREE_TRACK_NOTE = ("R3-Q / R3-B (CTRL-170): trained from the reward alone, no teacher, on the HOLD task only: they never saw a figure-8 in "
-	"training (the arms above did); a baseline, one TEST read (docs/ctrl170_prereg.md 20.1)")
+TEACHER_FREE_NOTE = ("R3-Q / R3-B (CTRL-170): trained from the reward alone, no teacher, at heading weight 3; 'hold only' = 5 000 it on "
+	"the HOLD task, '15k' = 15 000 it on holds and figure-8s, as the arms above; R3-B credits every cell of a bank; one TEST read each "
+	"(docs/ctrl170_prereg.md 13.1, 17.1, 21.1)")
+TEACHER_FREE_TRACK_NOTE = ("R3-Q / R3-B (CTRL-170): trained from the reward alone, no teacher; the 'hold only' rows (5 000 it) "
+	"never saw a figure-8 in training, the '15k' rows (15 000 it) did, as the arms above; one TEST read each (docs/ctrl170_prereg.md 20.1, 21.1)")
 TRACK_MLP_ARMS = (("mlptrc5", "MLP (c) 2×555 (paired TR)"),
 	("mlptrsfa", "SF-MLP 3×256 (preview, DAgger)"), ("mlptrsff28", "SF-MLP 3×256 (28 feat + preview)"),
 	("mlptrsfr", "SF-PPO 3×256 (SimpleFlight reward, final ckpt)"),
