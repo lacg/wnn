@@ -124,3 +124,7 @@ eq-info TUNED ref row on top, arms on rows, per seed + mean, absolute values onl
 PRIMARY, the rest REPORT-ONLY), then P1 (§5.1, DiD vs B88 per seed, unit bootstrap, LB_t, δ 1 pp), the T/W ≥ 1.44
 subset (§5.2) with its fixed reading, P2, P3 crash classes, T/W strata, alt_steady. Pilot = every table EXPLORATORY,
 every verdict PROVISIONAL. It never reads `<out>/sealed/`. Paste VERBATIM like every other table.
+
+## R3 (teacher-free) VAL reads (Luiz 26/12/2026)
+`scripts/ctrl_seed_table.py --experiment all-in|track --pos-sensor mocap --split val`: the same two standard tables on R3's VAL units, classical rows flown
+on the same units. Tuning numbers: never reported, never beside TEST rows. A new R3 arm = one line in `tables/constants.py` `TEACHER_FREE_VAL_ARMS`. Never invent another layout for R3 results.

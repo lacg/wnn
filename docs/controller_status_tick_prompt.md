@@ -103,6 +103,8 @@ Also in the air:
  (1) DWC SAC s3 trained 15:35 EST, being scored by the paper driver (pid 66798), which then exits: intended. Log ctrl167/score_mlpdwcb2_s3.out.
  (2) DWC 16k `mlpdwcb1x_s1..5` WAITS FOR R3 (Luiz 26/12: "let's run the r3 first"): launcher pid 85498 (`pgrep -lf '[c]trl181_dwc_large'`), re-armed to start after both
      CTRL-184 queues AND the CTRL-185 shake-reward runs (hold file ctrl185/hold_dwc; waiter pid 85497) and 40 GB are free. Log ctrl168/data/b1x.log. Say `DWC 16k: queued behind R3`, not a problem.
+R3 VAL TABLES (Luiz 26/12: R3 results in the respective standard tables): when a seed's VAL reads land, the MAIN session prints `scripts/ctrl_seed_table.py --experiment all-in
+     --pos-sensor mocap --split val` and the same with `--experiment track`, verbatim. VAL never beside TEST rows. CTRL-185 (shake reward) is built, prereg section 23, flies after CTRL-184.
 CTRL-184 FLYING since 15:43 EST (prereg docs/ctrl170_prereg.md section 22): R3 trained on mass +-38 %, two queues side by side, C184Q (r3qm s1-s3) and C184B (r3bm s1-s3):
      THE controller lines (6 runs, 2 in the air). `pgrep -lf '[c]ontrol_bench.teacher_free.val_gate'`, logs ctrl184/ctrl184r3{q,b}m_s<N>.out (`[rw] it N:` lines; give N, greedy
      return and lost %), cap 25 000 it, earliest stop 15 000 (patience, CTRL-186). VAL reads per seed land in ctrl184/data/val/*.yaml and driver_{q,b}.out (`VAL ...` lines):
