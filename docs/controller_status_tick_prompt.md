@@ -105,7 +105,7 @@ Also in the air:
      CTRL-184 queues AND the CTRL-185 shake-reward runs (hold file ctrl185/hold_dwc; waiter pid 85497) and 40 GB are free. Log ctrl168/data/b1x.log. Say `DWC 16k: queued behind R3`, not a problem.
 R3 VAL TABLES (Luiz 26/12: R3 results in the respective standard tables): when a seed's VAL reads land, the MAIN session prints `scripts/ctrl_seed_table.py --experiment all-in
      --pos-sensor mocap --split val` and the same with `--experiment track`, verbatim. VAL never beside TEST rows. CTRL-185 (shake reward) is built, prereg section 23, flies after CTRL-184.
-27/12 01:05 EST: CTRL-187 R3-Q DONE (prereg 25.2: calmer, T = 3.5 s better, misses the lost-hold rule by 3 episodes) and CTRL-189 DONE (26.1: NOT passed, s1). NO R3 run is in the air. THE controller line is now the DWC 16k
+27/12 01:06 EST (DWC 16k s1 TRAINING since 01:06): CTRL-187 R3-Q DONE (prereg 25.2: calmer, T = 3.5 s better, misses the lost-hold rule by 3 episodes) and CTRL-189 DONE (26.1: NOT passed, s1). NO R3 run is in the air. THE controller line is now the DWC 16k
      (CTRL-181, launcher `pgrep -lf '[c]trl181_dwc_large'`, 5 seeds one at a time on the GPU): logs ctrl168/data/b1x.log and ctrl168/data/b1x_s<N>.log, then score_mlpdwcb1x_s<N>.out (TEST). What the next lines say about R3 flying is HISTORY.
 26/12 22:50 EST: CTRL-186 DONE (R3-Q on mass +-38 % passes with patience, prereg 24.1) and CTRL-187 R3-B DONE (corrected calm passes every rule, 25.1); both wait for Luiz's ruling. FLYING: C187Q (r3qp, mass +-15 % + path calm)
      and C189Q (CTRL-189, r3qb s1-s3, mass +-38 % + path calm, logs ctrl189/ctrl189r3qb_s<N>.out, driver_q.out, reads ctrl189/data/val/). The DWC 16k starts when both are done: intended.
