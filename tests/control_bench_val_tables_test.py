@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from wnn.control_bench.tables.constants import TEACHER_FREE_VAL_ARMS, TEACHER_FREE_VAL_EPISODES, TEACHER_FREE_VAL_SEEDS
-from wnn.control_bench.tables.teacher_free_rows import teacher_free_summaries
+from wnn.control_bench.tables.teacher_free_rows import artifact_path, teacher_free_summaries
 from wnn.control_bench.tables.teacher_free_source import VAL, TeacherFreeSource
 from wnn.io import research_yaml as ry
 
@@ -19,16 +19,28 @@ def reads(stem):
 	return [ry.load(p) for p in files if ry.exists(p)]
 
 
+@pytest.fixture(scope="module")
+def rows():
+	"""Every arm's row, rendered once: it loads each arm's reads."""
+	return {r[0]: r for r in teacher_free_summaries([1, 2, 3], "mocap", 10.0, SOURCE)}
+
+
 @pytest.mark.parametrize("stem,label", TEACHER_FREE_VAL_ARMS)
-def test_hold_row_counts_its_own_episodes(stem, label):
+def test_hold_row_counts_its_own_episodes(stem, label, rows):
 	have = reads(stem)
 	if not have:
 		pytest.skip("not read yet")
 	assert {d["episodes"] for d in have} == {TEACHER_FREE_VAL_EPISODES}
-	row = next(r for r in teacher_free_summaries([1, 2, 3], "mocap", 10.0, SOURCE) if r[0] == label)
+	row = rows[label]
 	assert row[1] == str(len(have))
 	assert row[7] == f"{sum(d['fails'] for d in have)}/{TEACHER_FREE_VAL_EPISODES * len(have)}"
 	assert abs(float(row[2]) - sum(d["stable"] for d in have) / len(have)) < 0.02
+
+
+@pytest.mark.parametrize("recorded, want", [("/gone/wnn-copy/logs/controller/a/m.npz", "/live/logs/controller/a/m.npz"), ("/live/logs/controller/a/m.npz", "/live/logs/controller/a/m.npz"),
+                                            ("logs/controller/a/m.npz", "/live/logs/controller/a/m.npz"), ("/elsewhere/m.npz", "/elsewhere/m.npz")])
+def test_a_memory_is_found_after_its_checkout_is_gone(recorded, want):
+	assert artifact_path(Path("/live"), recorded) == Path(want)
 
 
 def test_labels_fit_the_column():

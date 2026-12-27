@@ -19,13 +19,20 @@ def _artifact_size(path: Path) -> tuple:
 		return len(z["output_cells"]), ry.loads(str(z["meta"]))["train_s"] / 60
 
 
+def artifact_path(live_repo: Path, recorded: str) -> Path:
+	"""Where a read's memory is now. Every checkout's logs/ is the same folder (WD drive), so the path is taken from logs/ on:
+	the checkout that flew the run may be gone (CTRL-186's frozen copy)."""
+	parts = Path(recorded).parts
+	return live_repo.joinpath(*parts[parts.index("logs"):]) if "logs" in parts else live_repo / recorded
+
+
 def _seed_cell(source: TeacherFreeSource, name: str) -> "dict | None":
 	"""One seed's read as a seed_values cell; None when it was not read."""
 	p = source.hold_file(name)
 	if not ry.exists(p):
 		return None
 	d = ry.load(p)
-	return {**fmt_cell(raw_of(d)), **fmt_tb(*_artifact_size(BenchPaths.from_env().live_repo / d["artifact"]))}
+	return {**fmt_cell(raw_of(d)), **fmt_tb(*_artifact_size(artifact_path(BenchPaths.from_env().live_repo, d["artifact"])))}
 
 
 def teacher_free_summaries(seeds, sensor: "str | None", horizon: float, source: TeacherFreeSource = TeacherFreeSource()) -> list:
