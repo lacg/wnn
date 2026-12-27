@@ -23,6 +23,9 @@ pays half, needed with a weight; weight 0 = off. The learning curve, VAL and TES
 rate_against (CTRL-187, section 25): what that rate is measured against; rest = zero, so every rotation costs (CTRL-185), path = the
 rate the target path itself needs (controller/path_rate.rs: the path's geometry, no controller). The same on a hold.
 
+tilt_inputs (CTRL-188, section 27): what the roll / pitch error inputs and their integrals are measured against; law = the tilt
+the classical 1 rad/s position law asks for (the paired run's own), level = level flight. The scorers read it from the artifact.
+
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
 without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
 (it equals the memory of a run of exactly that length), and patience does not stop the run before it.
@@ -45,6 +48,7 @@ class HeadingRewardConfig(RewardWriteConfig):
 	rate_weight: float = 0.0
 	rate_half: float | None = None
 	rate_against: str = "rest"
+	tilt_inputs: str = "law"
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -74,6 +78,8 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: rate_against {self.rate_against!r} must be rest or path")
 		if self.rate_against != "rest" and not self.rate_weight:
 			raise ValueError("heading arm: rate_against needs a rate_weight > 0")
+		if self.tilt_inputs not in ("law", "level"):
+			raise ValueError(f"heading arm: tilt_inputs {self.tilt_inputs!r} must be law or level")
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
 

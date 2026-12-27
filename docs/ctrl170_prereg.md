@@ -1137,3 +1137,22 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 
 - **Fails:** steady err is lower on 2 of 3 seeds only, lost holds rise from 0 to 9, and s1 is under 98 % at 15 and 5.5 s. T = 3.5 s passes on the mean (93.02 to 93.63 %), but not above section 25's R3-Q (95.53 %).
 - **Read:** s2 and s3 do what R3-B did; s1 is one bad training. Three seeds cannot say how often that happens. For R3-Q the choice is between the calm term alone (25.2) and the wider mass alone (24.1); Luiz rules.
+
+### Rulings (Luiz, 27/12/2026): the calm term against the path is adopted for both arms
+
+- **R3-B:** mass +-38 % + calm against the path (section 25.1). **R3-Q:** calm against the path alone, mass +-15 % (section 25.2; the 3 episodes of 6 000 are not read as a loss). These two are the parents from here on.
+
+## 27. The attitude inputs without the classical position law (CTRL-188; added 27/12/2026, before any of its runs; Luiz: yes, 27/12)
+
+- **Why:** Luiz wants no teacher anywhere. Two inputs still carry one: the roll and pitch errors are measured against the tilt a classical 1 rad/s position law would ask for (`--obs-tilt-ref-err`), and the two attitude integrals add up
+  those errors. A reader can say part of the controller was designed by hand.
+- **The change, one:** `--tilt-inputs level`: the same four inputs measured against level flight. Number and order of the inputs, the connections of each seed, the fixed cuts near zero, the reward and the training are the parent's.
+  The outer cuts of those four inputs are fitted again on the untrained student's own flights, because the signal is smaller (outermost roll error cut 0.90 to 0.22 rad on s1). The position, speed and path-acceleration errors stay, so the
+  information the law used is still there; the memory has to combine it itself.
+- **Not changed, and still open:** the altitude-error input is the error plus an integral whose weight comes from the classical altitude law (`--alt-integral pi`, k_i = w^3/4). It is a third, weaker trace, found while building this.
+- **Parents:** CTRL-187's runs of the same arm and seed, at 15 000 it. Patience 6, cap 25 000 it, `--compare-at 15000`, s1 to s3, both arms, wheel `wnn7/site118_path`.
+- **Rules, per arm, against the parent.** Taken when it costs nothing that matters: hold lost episodes, three seeds together, do not rise by more than 3 of 6 000; succ at least 98 % at 15 and 5.5 s on every seed; succ at 3.5 s falls by at most
+  1 point on the mean; the mean steady err rises by at most 0.1 deg. Luiz reads the whole vector and rules.
+- **Expected:** a harder problem, since one address now has to hold tilt AND position error to know what tilt is right; a loss at T = 3.5 s is the likely cost. A gain would mean the law was holding R3 back.
+- **Checks done:** with the default, the ladder equals the one CTRL-187's R3-B memories were trained on (s1 to s3); with `level`, exactly those four inputs move and the connections are identical (s1 to s3).
+- **What flies:** `experiments/controller/ctrl188_level_{q,b}.toml`, launcher `scripts/ctrl188_level.sh`, log tags C188Q / C188B, output `logs/controller/ctrl188/data/`, beside the DWC 16k. **TEST: not read.**

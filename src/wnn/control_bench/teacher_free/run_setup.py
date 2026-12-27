@@ -41,6 +41,8 @@ ARMS = {**R_ARMS, **G_ARMS, **RPI_ARMS}   # rq / rb (arm R), gq / gb (arm G, WNN
 CTRL170_ARMS = tuple(PERTURB_ARMS) + tuple(RPI_ARMS)   # flown in the HOLD regime
 HOLD_ARMS = CTRL170_ARMS
 HOLD_OVERRIDES = ["--track-hold-frac", "1.0"]   # every TRAIN episode a hold
+TILT_INPUTS = ("law", "level")   # CTRL-188: what roll_err / pitch_err (and their integrals) are measured against
+LAW_FLAG = "--obs-tilt-ref-err"  # law: the classical 1 rad/s position law's tilt; without it: level flight
 HOLD_DROPPED = ("--track-eval-T",)              # VAL / TEST pools: "unset = hold episodes" (tracking.py)
 
 
@@ -95,12 +97,31 @@ def base_argv(tag: str) -> list:
 	return shlex.split(line)
 
 
-def parse_run(arm: str, seed: int, hold: bool | None = None):
+def level_argv(argv: list, tilt_inputs: str) -> list:
+	"""argv with the attitude-error inputs measured as `tilt_inputs` says (CTRL-188); law = argv unchanged."""
+	if tilt_inputs not in TILT_INPUTS:
+		raise ValueError(f"tilt_inputs {tilt_inputs!r} must be one of {TILT_INPUTS}")
+	if tilt_inputs == "law":
+		return list(argv)
+	if LAW_FLAG not in argv:
+		raise SystemExit(f"CTRL-188: the paired run does not carry {LAW_FLAG}: nothing to replace")
+	return [tok for tok in argv if tok != LAW_FLAG]
+
+
+def tilt_inputs_of(artifact: str) -> str:
+	"""The setting a trained memory was trained with (its saved config; law when saved before CTRL-188)."""
+	import numpy as np
+	from wnn.io import research_yaml as ry
+	with np.load(artifact, allow_pickle=False) as z:
+		return (ry.loads(str(z["meta"])).get("config") or {}).get("tilt_inputs", "law")
+
+
+def parse_run(arm: str, seed: int, hold: bool | None = None, tilt_inputs: str = "law"):
 	"""(tag, argv, args, EpisodeConfig, SeedSet) of the teacher-free run paired with the base sN run; `hold` (default:
-	the arm is a HOLD arm) applies the HOLD regime overrides."""
+	the arm is a HOLD arm) applies the HOLD regime overrides, `tilt_inputs` level_argv."""
 	from wnn.control_bench.registry import controller_ids as ids
 	tag = ids.wnn_tag(f"{BASE_ARM}_s{seed}")
-	argv = strip_flags(base_argv(tag), DAGGER_WRITE_FLAGS) + overrides(arm)
+	argv = level_argv(strip_flags(base_argv(tag), DAGGER_WRITE_FLAGS), tilt_inputs) + overrides(arm)
 	if (arm in HOLD_ARMS) if hold is None else hold:
 		argv = hold_argv(argv)
 	return (tag, argv) + parse_argv(argv)
@@ -135,10 +156,12 @@ def grid_point(a) -> tuple:
 
 
 def self_ladder(a, ec0, seeds, probe_spec):
-	"""Calibration regime `self` (D2) on the probe spec: (thresholds, constant feature indices)."""
+	"""Calibration regime `self` (D2) on the probe spec: (thresholds, constant feature indices). The attitude-error inputs
+	keep their fixed cuts near zero whatever they are measured against (CTRL-188 changes the reference, not the ladder rule)."""
+	import dataclasses
 	from wnn.control.evaluator import calib_episode_config, fit_calibration
 	from wnn.control.threshold_calibration import calibration_from_args
-	cal = calibration_from_args(a)
+	cal = dataclasses.replace(calibration_from_args(a), tilt_dense=getattr(a, "tilt_err_ladder", "dense") == "dense")
 	if cal.regime != "self":
 		raise SystemExit(f"CTRL-147: calibration regime {cal.regime!r}, expected 'self' (ruling D2)")
 	fit = fit_calibration(probe_spec, calibration=cal, seed=seeds.train, geometry=getattr(ec0, "geometry", None),
@@ -160,12 +183,12 @@ def fresh_genome(spec, sn: int, bits: int, on: int, seed: int):
 	return g
 
 
-def setup(arm: str, seed: int, log=print, hold: bool | None = None) -> TeacherFreeRun:
+def setup(arm: str, seed: int, log=print, hold: bool | None = None, tilt_inputs: str = "law") -> TeacherFreeRun:
 	"""The run of `arm` sN; `hold` (default: the arm is a HOLD arm) flies its episodes in the HOLD regime — True on a
-	CTRL-147 arm re-scores its artifact on the CTRL-170 HOLD cell (ref_score.py; the ladder and connections do not move)."""
+	CTRL-147 arm re-scores its artifact on the CTRL-170 HOLD cell (ref_score.py; the ladder and connections do not move). `tilt_inputs`: level_argv."""
 	from wnn.control.controller_grid_search import grid_point_spec
 	from wnn.control.feature_layout import feature_names
-	tag, argv, a, ec0, seeds = parse_run(arm, seed, hold=False)   # the ladder flies the base TRAIN mix (module doc)
+	tag, argv, a, ec0, seeds = parse_run(arm, seed, hold=False, tilt_inputs=tilt_inputs)   # the ladder flies the base TRAIN mix (module doc)
 	sn, bits, on = grid_point(a)
 	probe = grid_point_spec(a, ec0, sn, bits, bits, on)
 	thr, constant = self_ladder(a, ec0, seeds, probe)
@@ -175,7 +198,7 @@ def setup(arm: str, seed: int, log=print, hold: bool | None = None) -> TeacherFr
 		drop = tuple(names[f] for f in constant)
 		log(f"[ctrl147] constant at the self-flown calibration (zero spread): {list(drop) or 'none'}")
 	if (arm in HOLD_ARMS) if hold is None else hold:
-		tag, argv, a, ec0, seeds = parse_run(arm, seed, hold=True)
+		tag, argv, a, ec0, seeds = parse_run(arm, seed, hold=True, tilt_inputs=tilt_inputs)
 		log(f"[ctrl170] HOLD regime: {' '.join(HOLD_OVERRIDES)}, dropped {list(HOLD_DROPPED)} (ladder from the base TRAIN mix)")
 	if getattr(a, "drop_constant_features", False):
 		a._drop_auto = drop

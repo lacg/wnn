@@ -1,0 +1,30 @@
+# CTRL-188 (docs/ctrl170_prereg.md section 27): R3-B's adopted recipe (CTRL-187, mass +-38 %) with the roll/pitch error inputs measured against level flight. VAL only.
+# Flown by scripts/ctrl188_level.sh b. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-188"
+log_tag = "C188B"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bl:1", "r3bl:2", "r3bl:3"]
+need_gb = 6
+est_hours = 1.5
+nice = 15
+end_note = "VAL only, inputs against level flight, calm against the path, mass +-38 %, patience 6, cap 25 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bl"
+registry_arm = "ctrl188r3bl"
+what = "R3-B without the classical position law in its inputs: roll/pitch error and their integrals against level flight; does it cost anything?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--tilt-inputs", "level", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl188/data"]
+
+[invariants]
+require = ["--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--tilt-inputs level", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg"]
