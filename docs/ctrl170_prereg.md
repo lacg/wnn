@@ -1102,6 +1102,19 @@ All three seeds stopped at 15 000 it, so the final memory is the compared one. s
 - **Calms the hold:** 3 of 3 on both measures. **Costs nothing that matters:** no lost hold, 100 % at 15 and 5.5 s, and T = 3.5 s rises from 92.27 to 97.30 % on the mean.
 - **Against it:** the hold position error is 6 to 10 mm larger on every seed (mean 0.079 to 0.087 m). Luiz reads the whole vector and rules. R3-Q: flying.
 
+### 25.2 Result, R3-Q (27/12/2026 00:53 EST, VAL): calms the hold and repairs T = 3.5 s, but misses the lost-hold rule by 3 episodes
+
+At 15 000 it, s1 / s2 / s3 (they stopped at 15 500 / 16 500 / 15 000 it):
+
+| R3-Q on mass +-15 % | steady err (deg) | hold tilt, succ (deg) | lost holds of 2 000 | succ T = 15 s | succ T = 5.5 s | succ T = 3.5 s |
+|---|---|---|---|---|---|---|
+| parent (section 19) | 1.136 / 1.521 / 1.394 | 2.338 / 2.639 / 2.445 | 4 / 4 / 3 | 99.95 / 99.25 / 99.65 | 99.70 / 98.85 / 99.70 | 97.25 / 95.35 / 79.60 |
+| calm against the path (these) | 0.726 / 0.807 / 0.675 | 1.680 / 1.664 / 1.540 | 4 / 7 / 3 | 99.35 / 99.75 / 99.70 | 99.45 / 99.20 / 99.65 | 97.35 / 94.30 / 95.00 |
+
+- **Calms the hold:** 3 of 3 on both measures. **T = 3.5 s:** mean 90.73 to 95.55 %, nearly all of it from s3; s2 is 1.05 points lower. At least 98 % at 15 and 5.5 s on every seed.
+- **The rule it misses:** lost holds, three seeds together, rise from 11 to 14 of 6 000, all on s2. By the rule as written it does NOT pass. Three episodes in 6 000 are too few to call a real loss; that reading is for Luiz.
+- **Also against it:** the hold position error of the succ episodes is 14 to 17 mm larger on every seed. The final memories read the same (lost 13, T = 3.5 s mean 95.53 %; CTRL-186's 10 and 90.88 %).
+
 ## 26. R3-Q with both changes: mass +-38 % and the calm term against the path (CTRL-189; added 26/12/2026, before any of its runs)
 
 - **Why:** by 24.1 mass +-38 % passes on R3-Q with patience, and by 25.1 the corrected calm term passes on R3-B, whose recipe already has that mass. Section 25 flies R3-Q on mass +-15 % by its own rule, so this combination would be
@@ -1112,3 +1125,15 @@ All three seeds stopped at 15 000 it, so the final memory is the compared one. s
 - **Expected:** a calm hold and T = 3.5 s above 93.02 % (the parent's mean).
 - **What flies:** `experiments/controller/ctrl189_both_q.toml`, launcher `scripts/ctrl189_both.sh`, log tag C189Q, output `logs/controller/ctrl189/data/`. The DWC 16k (CTRL-181) starts when these and section 25's runs are done.
   **TEST: not read.**
+
+### 26.1 Result (27/12/2026 01:00 EST, VAL): NOT passed
+
+Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
+
+| R3-Q on mass +-38 %, patience | steady err (deg) | hold tilt, succ (deg) | lost holds of 2 000 | succ T = 15 s | succ T = 5.5 s | succ T = 3.5 s |
+|---|---|---|---|---|---|---|
+| parent (CTRL-184) | 1.634 / 1.341 / 1.509 | 2.687 / 2.437 / 2.602 | 0 / 0 / 0 | 100 / 100 / 100 | 100 / 100 / 100 | 97.60 / 99.85 / 81.60 |
+| with the calm term (these) | 2.185 / 0.627 / 0.726 | 1.600 / 1.590 / 1.638 | 9 / 0 / 0 | 97.65 / 100 / 100 | 96.05 / 100 / 100 | 89.60 / 98.85 / 92.45 |
+
+- **Fails:** steady err is lower on 2 of 3 seeds only, lost holds rise from 0 to 9, and s1 is under 98 % at 15 and 5.5 s. T = 3.5 s passes on the mean (93.02 to 93.63 %), but not above section 25's R3-Q (95.53 %).
+- **Read:** s2 and s3 do what R3-B did; s1 is one bad training. Three seeds cannot say how often that happens. For R3-Q the choice is between the calm term alone (25.2) and the wider mass alone (24.1); Luiz rules.
