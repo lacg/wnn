@@ -1,0 +1,30 @@
+# CTRL-186 (docs/ctrl170_prereg.md section 24): R3-Q's section 19 recipe (mass +-15 %) with patience: what does length alone buy? VAL only.
+# Flown by scripts/ctrl186_patience.sh. Wheel: wnn7/site118_credit.
+
+[experiment]
+story = "CTRL-186"
+log_tag = "C186Q"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3qp:1", "r3qp:2", "r3qp:3"]
+need_gb = 6
+est_hours = 1.5
+nice = 15
+end_note = "VAL only, training mass +-15 % (section 19), patience 6, cap 25 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3qp"
+registry_arm = "ctrl186r3qp"
+what = "R3-Q on its original recipe (mass +-15 %) with patience: is CTRL-184's gain the wider mass or the longer training?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--train-mix", "base", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl186/data"]
+
+[invariants]
+require = ["--heading-weight 3", "--train-mix base", "--iterations 25000", "--patience 6", "--compare-at 15000"]
+forbid = ["--train-mass-jitter", "--rate-weight", "--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--binary-credit"]

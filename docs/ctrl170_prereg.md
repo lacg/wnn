@@ -997,7 +997,7 @@ At 15 000 it, s1 / s2 / s3, against section 19's memory of the same seed:
 | R3-B reference | 4 / 1 / 16 | 75.95 / 98.85 / 98.60 | 99.60 / 99.90 / 99.30 | 99.65 / 99.70 / 99.30 | 93.75 / 90.90 / 76.00 |
 | R3-B mass +-38 % | 0 / 0 / 0 | 78.20 / 98.40 / 99.85 | 100 / 100 / 99.90 | 100 / 100 / 99.90 | 99.65 / 97.05 / 80.10 |
 
-- **R3-B: all three rules hold.** Taken as its recipe for section 23; Luiz rules on adoption.
+- **R3-B: all three rules hold.** Taken as its recipe for section 23. **ADOPTED for R3-B (Luiz, 26/12/2026): mass +-38 % is part of its recipe from here on.**
 - **R3-Q: only the first holds.** T = 3.5 s is better on 1 of 3 seeds, and s2 falls below 98 % at T = 5.5 s. Section 23 flies it on section 19's recipe.
 - **Both arms:** no hold lost on any seed (reference 11 and 21 of 6 000). The diagnosis of the lost holds was right.
 - **The final memories (patience; more iterations than the reference, so not a like-for-like comparison):** R3-Q stopped at 15 000 / 22 000 / 15 500 it: T = 3.5 s 97.60 / 99.85 / 81.60, T = 5.5 s 100 on every seed,
@@ -1025,3 +1025,19 @@ At 15 000 it, s1 / s2 / s3, against section 19's memory of the same seed:
   branch `ctrl185-rate-reward`, merged into main before the first seed and after CTRL-184's last one (its later seeds import the live tree). **TEST: not read.**
 - **What flies:** `experiments/controller/ctrl185_rate_{q,b}.toml`, launcher `scripts/ctrl185_rate.sh`, log tags C185Q / C185B, output `logs/controller/ctrl185/data/`. When both queues end, the launcher
   releases the DWC 16k (CTRL-181).
+
+## 24. R3-Q's reference with the same patience (CTRL-186; added 26/12/2026, before any of its runs; Luiz: yes, 26/12)
+
+- **Why:** in 22.1, R3-Q on mass +-38 % misses its rules at 15 000 it, but its final memories (15 000 / 22 000 / 15 500 it) are better: succ at T = 3.5 s 97.60 / 99.85 / 81.60, at T = 5.5 s 100 on every seed.
+  The reference stopped at 15 000 it by order, so that gain mixes the wider mass with the extra training.
+- **The runs:** section 19's R3-Q recipe (mass +-15 %) with CTRL-184's length rule and nothing else: cap 25 000 it, `--patience 6`, `--compare-at 15000`; s1 to s3, from scratch, wheel `wnn7/site118_credit`.
+- **Check:** the memory at 15 000 it must equal section 19's of the same seed, cell for cell. If it does not, the comparison stops there. A seed that stops at 15 000 it is the reference itself.
+- **The comparison:** final memory against final memory of the same seed, mass +-15 % (these) against mass +-38 % (CTRL-184's, already read and known when this was written). VAL only: all-in hold, figure-8 at 15 / 5.5 / 3.5 s.
+- **Rules, for mass +-38 % on R3-Q with patience (section 22's, on the final memories):**
+  - **Fixes the lost holds:** no seed loses more holds than these runs, and the three together lose at most half. If these runs lose none either, the wider mass has shown nothing here.
+  - **Helps the fast figure-8:** succ at T = 3.5 s is higher on 3 of 3 seeds.
+  - **Costs nothing that matters:** succ at 15 and 5.5 s at least 98 % on every seed, hold stable at most 3 points lower on the mean.
+  - Taken into R3-Q when the first and the third hold; Luiz reads the whole vector and rules.
+- **What length alone buys** is these final memories against section 19's, same seed: reported beside it, no rule.
+- **What flies:** `experiments/controller/ctrl186_patience_q.toml`, launcher `scripts/ctrl186_patience.sh`, log tag C186Q, output `logs/controller/ctrl186/data/`. It starts when the first CTRL-185 queue ends (two runs in the
+  air at most). The DWC 16k (CTRL-181) starts when CTRL-185 and these runs are done, no longer after CTRL-185 alone. **TEST: not read.**

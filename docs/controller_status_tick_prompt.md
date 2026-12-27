@@ -105,10 +105,13 @@ Also in the air:
      CTRL-184 queues AND the CTRL-185 shake-reward runs (hold file ctrl185/hold_dwc; waiter pid 85497) and 40 GB are free. Log ctrl168/data/b1x.log. Say `DWC 16k: queued behind R3`, not a problem.
 R3 VAL TABLES (Luiz 26/12: R3 results in the respective standard tables): when a seed's VAL reads land, the MAIN session prints `scripts/ctrl_seed_table.py --experiment all-in
      --pos-sensor mocap --split val` and the same with `--experiment track`, verbatim. VAL never beside TEST rows. CTRL-185 (shake reward) is built, prereg section 23, flies after CTRL-184.
+CTRL-186 ARMED 26/12 (Luiz: yes; prereg section 24): R3-Q's original recipe (mass +-15 %) with patience, queue C186Q (r3qp s1-s3), starts when the first CTRL-185 queue ends. Logs
+     ctrl186/ctrl186r3qp_s<N>.out, driver_q.out, reads ctrl186/data/val/*_final. Compare with: R3-Q patience + mass (CTRL-184). When it and CTRL-185 are done the DWC 16k starts: intended.
+     R3-B mass +-38 % ADOPTED by Luiz 26/12.
 CTRL-185 FLYING since 18:18 EST (prereg section 23): the shake reward (rate term weight 1, half 0.3 rad/s), queues C185Q (r3qs s1-s3, mass +-15 %) and C185B (r3bs s1-s3, mass +-38 %): THE
-     controller lines now (6 runs, 2 in the air). Logs ctrl185/ctrl185r3{q,b}s_s<N>.out, driver_{q,b}.out, reads ctrl185/data/val/. When both queues end their launcher removes ctrl185/hold_dwc
-     and the DWC 16k starts: intended. Compare with: R3-Q 15k (reference), R3-B 15k + mass (CTRL-184).
-CTRL-184 DONE 18:15 EST (result: prereg 22.1; R3-B passes, R3-Q does not at 15 000 it; adoption waits for Luiz). Everything in the next lines about it flying is HISTORY.
+     controller lines now (6 runs, 2 in the air). Logs ctrl185/ctrl185r3{q,b}s_s<N>.out, driver_{q,b}.out, reads ctrl185/data/val/. The DWC 16k no longer starts after
+     them: ctrl185/hold_dwc is now a DIRECTORY that only the CTRL-186 launcher removes (a "unlink ... is a directory" line in ctrl185's driver logs is expected). Compare with: R3-Q 15k (reference), R3-B 15k + mass (CTRL-184).
+CTRL-184 DONE 18:15 EST (result: prereg 22.1; R3-B passes, R3-Q does not at 15 000 it; R3-B ADOPTED by Luiz 26/12; R3-Q waits for CTRL-186). Everything in the next lines about it flying is HISTORY.
 CTRL-184 FLYING since 15:43 EST (prereg docs/ctrl170_prereg.md section 22): R3 trained on mass +-38 %, two queues side by side, C184Q (r3qm s1-s3) and C184B (r3bm s1-s3):
      THE controller lines (6 runs, 2 in the air). `pgrep -lf '[c]ontrol_bench.teacher_free.val_gate'`, logs ctrl184/ctrl184r3{q,b}m_s<N>.out (`[rw] it N:` lines; give N, greedy
      return and lost %), cap 25 000 it, earliest stop 15 000 (patience, CTRL-186). VAL reads per seed land in ctrl184/data/val/*.yaml and driver_{q,b}.out (`VAL ...` lines):
