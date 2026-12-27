@@ -1156,3 +1156,13 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **Expected:** a harder problem, since one address now has to hold tilt AND position error to know what tilt is right; a loss at T = 3.5 s is the likely cost. A gain would mean the law was holding R3 back.
 - **Checks done:** with the default, the ladder equals the one CTRL-187's R3-B memories were trained on (s1 to s3); with `level`, exactly those four inputs move and the connections are identical (s1 to s3).
 - **What flies:** `experiments/controller/ctrl188_level_{q,b}.toml`, launcher `scripts/ctrl188_level.sh`, log tags C188Q / C188B, output `logs/controller/ctrl188/data/`, beside the DWC 16k. **TEST: not read.**
+
+### 27.0 What is left between R3-B and MPCOF (diagnosis on VAL, 27/12/2026; CTRL-187's R3-B memories at 15 000 it, no new training)
+
+- **Even or better already:** hold succ 100 / 100 %, succ 100 / 100 % at 15 and 5.5 s, 3-D path error 0.074 / 0.098 / 0.128 m against MPCOF's 0.075 / 0.115 / 0.167 m, hold position 0.087 against 0.149 m.
+- **Succ at T = 3.5 s, 97.33 % (these replays) against 99.98 %:** 139 of the 160 lost episodes are s3's; s1 and s2 are at 99.50 and 99.45 %. s3 loses light aircraft (80.4 % succ under 0.7 of nominal mass, 98.5 % above 0.8), 135 of 139
+  sideways, and 114 of 139 after 5 s, which a 5 s training episode never shows. Replays of s3 with one factor changed: mass floored at 0.85: 23 lost; no latency and no motor lag: 29; thrust anchor at nominal: 54.
+  s3 was the weakest seed before the calm term too (80.10 %).
+- **Hold attitude, 1.91 against 0.42 deg:** about 70 % of the gap is in the first 3 s, against the classical law's tilt: R3-B leans 5.9 deg in the first second to go to the target (MPCOF 1.6 deg) and ends closer to it.
+  After 8 s the error is 0.72 against 0.30 deg: heading 0.48 against 0.12 deg, tilt 0.37 against 0.13 deg, a 0.4 to 0.6 deg wobble at 1.2 to 1.5 Hz.
+- Scripts and outputs: `logs/controller/ctrl170/data/diag/gap_2712`.
