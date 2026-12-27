@@ -68,8 +68,8 @@ pub(crate) fn heading_reward(d: f32, heading: f32, weight: f32) -> f32
 }
 
 /// CTRL-185 (26/12/2026, OPT-IN, training reward only): pay for a low roll/pitch rate, which SimpleFlight's reward does not
-/// have. `weight` · 2^(−|ω_rp| / half), gated by the position term like `heading_reward` (`rate` = ω_rp, the norm of the TRUE
-/// body roll and pitch rates, rad/s; the curve is the GA fitness's, ram_core half_life_shape.rs). A bounded utility, never a
+/// have. `weight` · 2^(−rate / half), gated by the position term like `heading_reward` (`rate` = `RateTerm::measure`, rad/s: ω_rp, the
+/// norm of the TRUE body roll and pitch rates, or CTRL-187's distance from the rate the path needs; the curve is the GA fitness's, ram_core half_life_shape.rs). A bounded utility, never a
 /// cost: a crash never earns more than flying on. Added to `sf_reward`, never inside it. A non-finite rate earns nothing.
 pub(crate) fn rate_reward(d: f32, rate: f32, term: &RateTerm) -> f32
 {
@@ -121,7 +121,7 @@ pub(crate) struct SfSample
 	pub(crate) yaw_rate: f32,
 	/// The heading error (rad); read only by the CTRL-170 heading arm (0 = not measured).
 	pub(crate) heading: f32,
-	/// `roll_pitch_rate` (rad/s); read only by the CTRL-185 rate term (0 = not measured).
+	/// `RateTerm::measure` (rad/s); read only by the CTRL-185 rate term (0 = not measured).
 	pub(crate) rp_rate: f32,
 	/// The sim's own instability verdict on this post-step state.
 	pub(crate) unstable: bool,

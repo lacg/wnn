@@ -5,7 +5,7 @@
 use crate::bank_reward_env::BankRewardEnv;
 use crate::binary_credit::BinaryCredit;
 use crate::ctrl147_tests::{rw_cfg, rw_student};
-use crate::rate_term::RateTerm;
+use crate::rate_term::{RateAgainst, RateTerm};
 use crate::reward_bank::bank_write_iteration_heading;
 use crate::reward_writes::{teacher_free_regime, RwParams, StudentFlight};
 use crate::sf_reward::{heading_reward, rate_reward, roll_pitch_rate, SfEpisode, SfSample};
@@ -17,7 +17,7 @@ const STEPS: usize = 600;
 
 fn term(weight: f32, half: f32) -> Option<RateTerm>
 {
-	RateTerm::new(weight, half).expect("a valid term")
+	RateTerm::new(weight, half, RateAgainst::Rest).expect("a valid term")
 }
 
 #[test]
@@ -52,10 +52,10 @@ fn ctrl185_the_curve_is_the_ga_fitness_curve()
 #[test]
 fn ctrl185_rate_term_refusals()
 {
-	assert!(RateTerm::new(0.0, 0.0).unwrap().is_none() && RateTerm::new(0.0, f32::NAN).unwrap().is_none());
+	assert!(RateTerm::new(0.0, 0.0, RateAgainst::Rest).unwrap().is_none() && RateTerm::new(0.0, f32::NAN, RateAgainst::Rest).unwrap().is_none());
 	for (w, h, what) in [(1.0, 0.0, "rate_half"), (1.0, -1.0, "rate_half"), (1.0, f32::NAN, "rate_half"), (1.0, f32::INFINITY, "rate_half"), (-1.0, 0.35, "rate_weight"), (f32::NAN, 0.35, "rate_weight")]
 	{
-		let err = RateTerm::new(w, h).unwrap_err();
+		let err = RateTerm::new(w, h, RateAgainst::Rest).unwrap_err();
 		assert!(err.contains(what), "{w} {h}: {err}");
 	}
 }

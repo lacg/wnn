@@ -61,6 +61,7 @@ def add_rate(ap) -> None:
 	"""CTRL-185, heading arm only (heading_reward_config.py); val_gate passes them through."""
 	ap.add_argument("--rate-weight", type=float, default=0.0, help="heading arm only: the roll/pitch-rate term of the TRAINING reward; 0 = off")
 	ap.add_argument("--rate-half", type=float, default=None, help="heading arm only: the roll/pitch rate (rad/s) where the rate term pays half (needed with --rate-weight)")
+	ap.add_argument("--rate-against", choices=("rest", "path"), default="rest", help="with --rate-weight: the rate itself, or its distance from the rate the target path needs")
 
 
 def parse(argv=None):
@@ -92,11 +93,12 @@ def config_of(o):
 		return HeadingRewardConfig.for_arm(o.arm, iterations=o.iterations, seed=o.seed, heading_weight=o.heading_weight,
 		                                  start_yaw_deg=o.start_yaw_deg, binary_credit=o.binary_credit,
 		                                  train_mix=o.train_mix, train_mass_jitter=o.train_mass_jitter, patience=o.patience,
-		                                  compare_at=o.compare_at, rate_weight=o.rate_weight, rate_half=o.rate_half, **over)
+		                                  compare_at=o.compare_at, rate_weight=o.rate_weight, rate_half=o.rate_half,
+		                                  rate_against=o.rate_against, **over)
 	if o.train_mass_jitter is not None or o.patience or o.compare_at is not None:
 		raise SystemExit("--train-mass-jitter / --patience / --compare-at: the heading arm only (needs --heading-weight > 0)")
-	if o.rate_weight or o.rate_half is not None:
-		raise SystemExit("--rate-weight / --rate-half: the heading arm only (needs --heading-weight > 0)")
+	if o.rate_weight or o.rate_half is not None or o.rate_against != "rest":
+		raise SystemExit("--rate-weight / --rate-half / --rate-against: the heading arm only (needs --heading-weight > 0)")
 	if o.start_yaw_deg is not None:
 		raise SystemExit("--start-yaw-deg: the heading arm only (needs --heading-weight > 0)")
 	if o.binary_credit != "window":
@@ -138,7 +140,7 @@ def rule_tag(cfg) -> str:
 	if cfg.perturb:
 		head = f"heading weight {cfg.heading_weight:g} in the training reward; " if getattr(cfg, "heading_weight", 0.0) else ""
 		if getattr(cfg, "rate_weight", 0.0):
-			head += f"roll/pitch-rate weight {cfg.rate_weight:g}, half at {cfg.rate_half:g} rad/s; "
+			head += f"roll/pitch-rate weight {cfg.rate_weight:g}, half at {cfg.rate_half:g} rad/s{" from the rate the path needs" if cfg.rate_against == "path" else ""}; "
 		if getattr(cfg, "start_yaw_deg", None) is not None:
 			head += f"training starts within +-{cfg.start_yaw_deg:g} deg of heading; "
 		if getattr(cfg, "binary_credit", "window") != "window":

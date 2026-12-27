@@ -661,6 +661,20 @@ impl AttitudeSim
 		self.z
 	}
 
+	/// The physics timestep (s) of this plant.
+	#[inline]
+	pub(crate) fn dt_rs(&self) -> f32
+	{
+		self.dt
+	}
+
+	/// The gravity (m/s²) of this plant.
+	#[inline]
+	pub(crate) fn gravity_rs(&self) -> f32
+	{
+		self.gravity
+	}
+
 	/// CTRL-110: the TRUE body-frame angular rate (rad/s) — the PPO reward's yaw-rate term.
 	#[inline]
 	pub(crate) fn omega_rs(&self) -> [f32; 3]

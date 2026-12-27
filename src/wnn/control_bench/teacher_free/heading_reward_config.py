@@ -20,6 +20,9 @@ rate_weight, rate_half (CTRL-185): a second term of the TRAINING reward, rate_we
 the position term like the heading's (sf_reward.rs `rate_reward`; the curve is the GA fitness's). rate_half in rad/s = where the term
 pays half, needed with a weight; weight 0 = off. The learning curve, VAL and TEST do not move.
 
+rate_against (CTRL-187, section 25): what that rate is measured against; rest = zero, so every rotation costs (CTRL-185), path = the
+rate the target path itself needs (controller/path_rate.rs: the path's geometry, no controller). The same on a hold.
+
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
 without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
 (it equals the memory of a run of exactly that length), and patience does not stop the run before it.
@@ -41,6 +44,7 @@ class HeadingRewardConfig(RewardWriteConfig):
 	compare_at: int | None = None
 	rate_weight: float = 0.0
 	rate_half: float | None = None
+	rate_against: str = "rest"
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -66,6 +70,10 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: rate_half {self.rate_half} rad/s must be finite and > 0 with a rate_weight")
 		if self.rate_half is not None and not self.rate_weight:
 			raise ValueError("heading arm: rate_half needs a rate_weight > 0")
+		if self.rate_against not in ("rest", "path"):
+			raise ValueError(f"heading arm: rate_against {self.rate_against!r} must be rest or path")
+		if self.rate_against != "rest" and not self.rate_weight:
+			raise ValueError("heading arm: rate_against needs a rate_weight > 0")
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
 

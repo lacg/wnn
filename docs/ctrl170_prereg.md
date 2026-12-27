@@ -1041,3 +1041,21 @@ At 15 000 it, s1 / s2 / s3, against section 19's memory of the same seed:
 - **What length alone buys** is these final memories against section 19's, same seed: reported beside it, no rule.
 - **What flies:** `experiments/controller/ctrl186_patience_q.toml`, launcher `scripts/ctrl186_patience.sh`, log tag C186Q, output `logs/controller/ctrl186/data/`. It starts when the first CTRL-185 queue ends (two runs in the
   air at most). The DWC 16k (CTRL-181) starts when CTRL-185 and these runs are done, no longer after CTRL-185 alone. **TEST: not read.**
+
+## 25. Calm measured against the rate the path needs (CTRL-187; added 26/12/2026, before any of its runs; Luiz: yes, and ahead of the DWC 16k, 26/12)
+
+- **Why:** CTRL-185's term calms the hold but pays for a low ABSOLUTE roll/pitch rate. On two seeds (s1, s2; VAL) succ at T = 3.5 s fell 97.25 / 95.35 to 89.20 / 88.40 (R3-Q) and 99.65 / 97.05 to 74.95 / 92.60 (R3-B).
+  That figure needs 1.38 rad/s on average. Replayed on VAL traces, the term pays MPCOF 0.112 of 1 there and the calm memories 0.327 / 0.283, which glide and then snap (95th percentile of the rate 3.9 / 4.4 rad/s, MPCOF 2.2).
+- **The change, one:** `--rate-against path`: the same weight (1), half (0.3 rad/s), curve and position gate, but the rate is |dz/dt - dz_path/dt|: z = the aircraft's thrust axis, z_path = the direction of a_ref + g of the
+  target path (controller/path_rate.rs). Geometry of the target only: no controller, gain, drag or teacher. On a hold it equals CTRL-185's term bit for bit.
+- **Replay, before any run:** at T = 3.5 s this pays MPCOF 0.461, the R3 memories without calm 0.170 to 0.206, the calm ones 0.152 / 0.145. A replay ranks flights already flown; it does not show what training will find.
+- **Parents and lengths: CTRL-185's.** R3-B on mass +-38 % (adopted), R3-Q on section 19's recipe (mass +-15 %, whatever CTRL-186 finds); patience 6, cap 25 000 it, compare at 15 000 it; s1 to s3, both arms.
+- **Rules, per arm, at 15 000 it, against the parent without calm (section 23's, unchanged):**
+  - **Calms the hold:** hold tilt (succ episodes) and steady err are lower than the parent's on 3 of 3 seeds.
+  - **Costs nothing that matters:** hold lost episodes, three seeds together, do not rise; succ at 15 and 5.5 s at least 98 % on every seed; succ at 3.5 s falls by at most 1 point on the mean.
+  - Taken into R3 when both hold; Luiz reads the whole vector and rules. CTRL-185's runs are shown beside it.
+- **Expected:** the hold as calm as CTRL-185's; T = 3.5 s back to the parent's level or better. **A known limit:** closing a position error also needs rotation the path does not ask for, and the term charges for it.
+- **Checks done:** the path's rate equals the derivative of the f64 path definition (three periods, ramp included); an aircraft turning exactly as the path needs costs nothing at any attitude and heading; on a hold both
+  terms pay the same bits; with the default (`rest`) R3-Q and R3-B s1 repeat CTRL-185's logs at it 100 and 200. Wheel `wnn7/site118_path`, ABI 118.
+- **What flies:** `experiments/controller/ctrl187_path_{q,b}.toml`, launcher `scripts/ctrl187_path.sh`, log tags C187Q / C187B, output `logs/controller/ctrl187/data/`. R3-B starts when CTRL-185 is done, R3-Q when CTRL-186
+  is done (two runs in the air at most); then the launcher releases the DWC 16k (CTRL-181). CTRL-186 flies from a frozen copy of main (`/Users/lacg/wnn-ctrl186`, commit eda52e2a2). **TEST: not read.**

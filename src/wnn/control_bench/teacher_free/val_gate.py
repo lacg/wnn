@@ -205,8 +205,8 @@ def main():
 		sys.exit("--binary-credit: the BINARY heading arm only (r3b with --heading-weight > 0)")
 	if o.train_mix != "hold" and not o.heading_weight:
 		sys.exit("--train-mix: the heading arm only (needs --heading-weight > 0)")
-	if (o.rate_weight or o.rate_half is not None) and not o.heading_weight:
-		sys.exit("--rate-weight / --rate-half: the heading arm only (needs --heading-weight > 0)")
+	if (o.rate_weight or o.rate_half is not None or o.rate_against != "rest") and not o.heading_weight:
+		sys.exit("--rate-weight / --rate-half / --rate-against: the heading arm only (needs --heading-weight > 0)")
 	path = o.artifact
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)
@@ -219,7 +219,8 @@ def main():
 		        "--heading-weight", str(o.heading_weight), "--binary-credit", o.binary_credit, "--train-mix", o.train_mix]
 		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every), ("--start-yaw-deg", o.start_yaw_deg),
 		                ("--train-mass-jitter", o.train_mass_jitter), ("--patience", o.patience or None), ("--compare-at", o.compare_at),
-		                ("--rate-weight", o.rate_weight or None), ("--rate-half", o.rate_half)):
+		                ("--rate-weight", o.rate_weight or None), ("--rate-half", o.rate_half),
+		                ("--rate-against", None if o.rate_against == "rest" else o.rate_against)):
 			if v is not None:
 				argv += [flag, str(v)]
 		targs = R.parse(argv)

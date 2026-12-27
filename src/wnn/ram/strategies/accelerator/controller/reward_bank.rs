@@ -20,7 +20,7 @@ use crate::binary_credit::BinaryCredit;
 use crate::controller::WnnController;
 use crate::dagger_train::RewardGatedConfigPacked;
 use crate::output_cell_store::OutputCellStore;
-use crate::rate_term::RateTerm;
+use crate::rate_term::{RateAgainst, RateTerm};
 use crate::reward_evidence::evidence_dict;
 use crate::reward_evidence_ledger::RewardEvidenceLedger;
 use crate::reward_writes::{checked_output_trainer, teacher_free_regime, RwParams, RwStats, StudentFlight};
@@ -102,8 +102,10 @@ pub fn output_bank_asymmetry(controller: PyRef<'_, WnnController>) -> Vec<f64>
 /// `binary_credit` (`window` | `bank`, wheel capability `R3_BINARY_CREDIT`): the cells a BINARY decision credits.
 /// `rate_weight`, `rate_half` (CTRL-185, wheel capability `R3_RATE`): the roll/pitch-rate term's weight and its half-anchor in
 /// rad/s (needed > 0 with a weight); weight 0 = off.
+/// `rate_against` (`rest` | `path`, CTRL-187, wheel capability `R3_RATE_PATH`): the rate itself, or its distance from the rate the
+/// target path needs (path_rate.rs).
 #[pyfunction]
-#[pyo3(signature = (controller, cfg, ledger, iteration, seed, n_ics = 32, bank_delta = 0.0625, gamma = 0.99, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2, write_cap = 0.01, z_commit = 3.0, min_iters = 100, diag_z = 2.0, diag = false, step_evidence = "reset", heading_weight = 0.0, binary_credit = "window", rate_weight = 0.0, rate_half = 0.0))]
+#[pyo3(signature = (controller, cfg, ledger, iteration, seed, n_ics = 32, bank_delta = 0.0625, gamma = 0.99, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2, write_cap = 0.01, z_commit = 3.0, min_iters = 100, diag_z = 2.0, diag = false, step_evidence = "reset", heading_weight = 0.0, binary_credit = "window", rate_weight = 0.0, rate_half = 0.0, rate_against = "rest"))]
 #[allow(clippy::too_many_arguments)]
 pub fn reward_write_iteration_bank<'py>(
 	py: Python<'py>,
@@ -130,6 +132,7 @@ pub fn reward_write_iteration_bank<'py>(
 	binary_credit: &str,
 	rate_weight: f32,
 	rate_half: f32,
+	rate_against: &str,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>>
 {
 	let tilt_rad = tilt_deg.unwrap_or(cfg.full_tilt_deg).to_radians();
@@ -137,7 +140,7 @@ pub fn reward_write_iteration_bank<'py>(
 	let p = RwParams { iteration, seed, n_ics, eps: 0.0, gamma, kappa: 1, w_scale, w_max, write_cap, steps: episode_steps, tilt_rad, threads };
 	let step = StepEvidence::parse(step_evidence).map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let credit = BinaryCredit::parse(binary_credit).map_err(pyo3::exceptions::PyValueError::new_err)?;
-	let rate = RateTerm::new(rate_weight, rate_half).map_err(pyo3::exceptions::PyValueError::new_err)?;
+	let rate = RateAgainst::parse(rate_against).and_then(|a| RateTerm::new(rate_weight, rate_half, a)).map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let e = EvidenceParams { z_commit, min_iters, diag_z, diag, step };
 	let c: &WnnController = &controller;
 	let l: &mut EvidenceLedger = &mut ledger.ledger;

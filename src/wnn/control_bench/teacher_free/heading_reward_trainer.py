@@ -60,6 +60,10 @@ class HeadingRewardTrainer(RewardWriteTrainer):
 			if not getattr(ra, "R3_RATE", False):
 				raise SystemExit("heading arm: this ram_controller wheel has no roll/pitch-rate term (R3_RATE)")
 			extra.update(rate_weight=float(self.config.rate_weight), rate_half=float(self.config.rate_half))
+			if self.config.rate_against != "rest":
+				if not getattr(ra, "R3_RATE_PATH", False):
+					raise SystemExit("heading arm: this ram_controller wheel cannot measure the rate against the path (R3_RATE_PATH)")
+				extra["rate_against"] = self.config.rate_against
 		names = ("RewardEvidenceLedger", "output_bank_asymmetry")
 		return SimpleNamespace(**{n: getattr(ra, n) for n in names},
 		                       reward_write_iteration_bank=partial(ra.reward_write_iteration_bank, **extra))

@@ -1,0 +1,30 @@
+# CTRL-187 (docs/ctrl170_prereg.md section 25): R3-Q on the 15 000 it recipe (mass +-15 %) + the calm term measured against the rate the path needs. VAL only.
+# Flown by scripts/ctrl187_path.sh q. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-187"
+log_tag = "C187Q"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3qp:1", "r3qp:2", "r3qp:3"]
+need_gb = 6
+est_hours = 1.5
+nice = 15
+end_note = "VAL only, calm against the path weight 1 half 0.3, mass +-15 %, patience 6, cap 25 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3qp"
+registry_arm = "ctrl187r3qp"
+what = "R3-Q paid for a roll/pitch rate close to the one the path needs (weight 1, half 0.3 rad/s) on the 15 000 it recipe (mass +-15 %): does the hold stay calm without losing the fast figure-8?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--train-mix", "base", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl187/data"]
+
+[invariants]
+require = ["--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--patience 6", "--compare-at 15000"]
+forbid = ["--train-mass-jitter", "--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--binary-credit"]

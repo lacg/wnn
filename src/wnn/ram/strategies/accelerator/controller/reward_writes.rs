@@ -259,7 +259,7 @@ impl FlightState
 			up_z: crate::sf_reward::up_z(sim.quaternion()),
 			yaw_rate: sim.omega_rs()[2],
 			heading: if f.heading_w > 0.0 { crate::sf_reward::heading(sim.quaternion()) } else { 0.0 },
-			rp_rate: if f.rate.is_some() { crate::sf_reward::roll_pitch_rate(sim.omega_rs()) } else { 0.0 },
+			rp_rate: f.rate.map_or(0.0, |t| t.measure(sim)),
 			unstable: sim.is_unstable(),
 			boundary: ar <= 1 || (t + 1) % ar == 0 || t + 1 == f.steps,
 		};

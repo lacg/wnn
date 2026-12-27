@@ -24,7 +24,7 @@ def test_the_heading_arm_changes_only_the_weight():
 	d = dc.asdict(cfg)
 	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d.pop("binary_credit") == "window" and d.pop("train_mix") == "hold"
 	assert d.pop("train_mass_jitter") is None and d.pop("patience") == 0 and d.pop("patience_gain_pct") == 0.2 and d.pop("compare_at") is None
-	assert d.pop("rate_weight") == 0.0 and d.pop("rate_half") is None and d == dc.asdict(plain)
+	assert d.pop("rate_weight") == 0.0 and d.pop("rate_half") is None and d.pop("rate_against") == "rest" and d == dc.asdict(plain)
 
 
 def test_refusals():
@@ -176,6 +176,30 @@ def test_the_rate_term_moves_only_itself_and_reaches_the_rust_call(monkeypatch):
 		assert (seen.get("rate_weight"), seen.get("rate_half")) == want and seen["heading_weight"] == 3.0
 
 
+def test_the_rate_against_the_path_moves_only_itself_and_reaches_the_rust_call(monkeypatch):
+	import wnn.control._accel as A
+	rest, path = R.config_of(R.parse(RATE)), R.config_of(R.parse(RATE + ["--rate-against", "path"]))
+	assert dc.replace(path, rate_against="rest") == rest
+	assert "from the rate the path needs" in R.rule_tag(path) and "the path needs" not in R.rule_tag(rest)
+	monkeypatch.setattr(A, "R3_HEADING", True, raising=False)
+	monkeypatch.setattr(A, "R3_RATE", True, raising=False)
+	monkeypatch.setattr(A, "R3_RATE_PATH", True, raising=False)
+	for cfg, want in ((path, "path"), (rest, None)):   # rest is not sent: an older wheel still flies CTRL-185
+		seen = {}
+		monkeypatch.setattr(A, "reward_write_iteration_bank", lambda *a, **k: seen.update(k) or {})
+		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), cfg).step(0)
+		assert seen.get("rate_against") == want and seen["rate_weight"] == 1.0
+	monkeypatch.setattr(A, "R3_RATE_PATH", False, raising=False)
+	with pytest.raises(SystemExit):   # a wheel that cannot measure it
+		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), path)
+	with pytest.raises(ValueError):
+		HeadingRewardConfig.for_arm("r3q", heading_weight=3.0, rate_against="path")
+	with pytest.raises(ValueError):
+		HeadingRewardConfig.for_arm("r3q", heading_weight=3.0, rate_weight=1.0, rate_half=0.3, rate_against="teacher")
+	with pytest.raises(SystemExit):
+		R.config_of(R.parse(BASE + ["--rate-against", "path"]))
+
+
 def test_the_rate_term_refusals(monkeypatch):
 	import wnn.control._accel as A
 	for bad in (dict(rate_weight=1.0), dict(rate_weight=1.0, rate_half=0.0), dict(rate_weight=1.0, rate_half=float("nan")),
@@ -196,11 +220,11 @@ def test_val_gate_hands_the_rate_term_to_the_trainer(monkeypatch):
 	from wnn.control_bench.teacher_free import val_gate as V
 	seen = []
 	monkeypatch.setattr(R, "train", lambda o, log=None: seen.append(o) or (_ for _ in ()).throw(KeyboardInterrupt))
-	for extra, want in ((RATE[4:], (1.0, 0.35)), (HEAD[4:], (0.0, None))):
+	for extra, want in ((RATE[4:], (1.0, 0.35, "rest")), (RATE[4:] + ["--rate-against", "path"], (1.0, 0.35, "path")), (HEAD[4:], (0.0, None, "rest"))):
 		monkeypatch.setattr(sys, "argv", ["val_gate", "--arm", "r3q", "--seed", "1", "--out-dir", "/nonexistent"] + extra)
 		with pytest.raises(KeyboardInterrupt):
 			V.main()
-		assert (seen[-1].rate_weight, seen[-1].rate_half) == want
+		assert (seen[-1].rate_weight, seen[-1].rate_half, seen[-1].rate_against) == want
 	monkeypatch.setattr(sys, "argv", ["val_gate", "--arm", "r3q", "--seed", "1", "--rate-weight", "1", "--rate-half", "0.35"])
 	with pytest.raises(SystemExit):
 		V.main()
