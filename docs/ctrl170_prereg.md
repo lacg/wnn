@@ -1026,6 +1026,22 @@ At 15 000 it, s1 / s2 / s3, against section 19's memory of the same seed:
 - **What flies:** `experiments/controller/ctrl185_rate_{q,b}.toml`, launcher `scripts/ctrl185_rate.sh`, log tags C185Q / C185B, output `logs/controller/ctrl185/data/`. When both queues end, the launcher
   releases the DWC 16k (CTRL-181).
 
+### 23.1 Result (26/12/2026 20:40 EST, VAL; section 25 was written after s1 and s2, before s3): not taken, on either arm
+
+At 15 000 it, s1 / s2 / s3, against the parent's memory of the same seed:
+
+| arm | steady err (deg) | hold tilt, succ (deg) | lost holds of 2 000 | succ T = 15 s | succ T = 5.5 s | succ T = 3.5 s |
+|---|---|---|---|---|---|---|
+| R3-Q parent | 1.136 / 1.521 / 1.394 | 2.338 / 2.639 / 2.445 | 4 / 4 / 3 | 99.90 / 99.25 / 99.65 | 99.70 / 98.85 / 99.70 | 97.25 / 95.35 / 79.60 |
+| R3-Q calm | 0.651 / 0.746 / 2.819 | 1.644 / 1.654 / 1.657 | 4 / 4 / 30 | 99.85 / 99.70 / 98.40 | 99.70 / 99.05 / 97.85 | 89.20 / 88.40 / 55.20 |
+| R3-B parent | 3.583 / 1.898 / 1.919 | 4.201 / 2.782 / 2.713 | 0 / 0 / 0 | 100 / 100 / 99.90 | 100 / 100 / 99.90 | 99.65 / 97.05 / 80.10 |
+| R3-B calm | 0.633 / 0.850 / 0.924 | 1.562 / 1.608 / 1.536 | 0 / 0 / 0 | 100 / 99.90 / 99.90 | 100 / 99.55 / 99.70 | 74.95 / 92.60 / 46.85 |
+
+- **R3-B calms the hold on 3 of 3 seeds and fails the cost rule:** the mean at T = 3.5 s falls from 92.27 to 71.47 %.
+- **R3-Q fails both:** s3's steady err rises, its lost holds go from 3 to 30, its T = 5.5 s is below 98 %, and the mean at T = 3.5 s falls from 90.73 to 77.60 %. s3's final memory (19 000 it) holds well again
+  (steady 0.608, 2 lost) and still has 59.30 % at T = 3.5 s.
+- **Diagnosis:** section 25. It came from s1 and s2; s3 shows the same loss at T = 3.5 s, larger.
+
 ## 24. R3-Q's reference with the same patience (CTRL-186; added 26/12/2026, before any of its runs; Luiz: yes, 26/12)
 
 - **Why:** in 22.1, R3-Q on mass +-38 % misses its rules at 15 000 it, but its final memories (15 000 / 22 000 / 15 500 it) are better: succ at T = 3.5 s 97.60 / 99.85 / 81.60, at T = 5.5 s 100 on every seed.

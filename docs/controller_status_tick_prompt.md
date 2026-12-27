@@ -111,6 +111,7 @@ CTRL-187 ARMED 26/12 (Luiz: yes, ahead of the DWC 16k; prereg section 25): the c
 CTRL-186 ARMED 26/12 (Luiz: yes; prereg section 24): R3-Q's original recipe (mass +-15 %) with patience, queue C186Q (r3qp s1-s3), starts when the first CTRL-185 queue ends. Logs
      ctrl186/ctrl186r3qp_s<N>.out, driver_q.out, reads ctrl186/data/val/*_final. Compare with: R3-Q patience + mass (CTRL-184). 
      R3-B mass +-38 % ADOPTED by Luiz 26/12.
+CTRL-185 DONE 20:36 EST: NOT TAKEN on either arm (prereg 23.1: the hold is calmer, T = 3.5 s much worse). What the next lines say about it flying is HISTORY.
 CTRL-185 FLYING since 18:18 EST (prereg section 23): the shake reward (rate term weight 1, half 0.3 rad/s), queues C185Q (r3qs s1-s3, mass +-15 %) and C185B (r3bs s1-s3, mass +-38 %): THE
      controller lines now (6 runs, 2 in the air). Logs ctrl185/ctrl185r3{q,b}s_s<N>.out, driver_{q,b}.out, reads ctrl185/data/val/. The DWC 16k no longer starts after
      them: ctrl185/hold_dwc is now a DIRECTORY that only the CTRL-186 launcher removes (a "unlink ... is a directory" line in ctrl185's driver logs is expected). Compare with: R3-Q 15k (reference), R3-B 15k + mass (CTRL-184).
