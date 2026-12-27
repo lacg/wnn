@@ -1058,6 +1058,19 @@ At 15 000 it, s1 / s2 / s3, against the parent's memory of the same seed:
 - **What flies:** `experiments/controller/ctrl186_patience_q.toml`, launcher `scripts/ctrl186_patience.sh`, log tag C186Q, output `logs/controller/ctrl186/data/`. It starts when the first CTRL-185 queue ends (two runs in the
   air at most). The DWC 16k (CTRL-181) starts when CTRL-185 and these runs are done, no longer after CTRL-185 alone. **TEST: not read.**
 
+### 24.1 Result (26/12/2026 22:41 EST, VAL): mass +-38 % passes on R3-Q with patience
+
+Final memory against final memory, s1 / s2 / s3. The memories at 15 000 it equal section 19's cell for cell on 3 of 3 seeds; s1 and s3 stopped there, s2 at 16 500 it.
+
+| R3-Q with patience | lost holds of 2 000 | hold stable % | steady err (deg) | succ T = 15 s | succ T = 5.5 s | succ T = 3.5 s |
+|---|---|---|---|---|---|---|
+| mass +-15 % (these runs) | 4 / 3 / 3 | 99.95 / 99.85 / 99.75 | 1.136 / 1.404 / 1.394 | 99.90 / 99.65 / 99.65 | 99.70 / 99.15 / 99.70 | 97.25 / 95.80 / 79.60 |
+| mass +-38 % (CTRL-184) | 0 / 0 / 0 | 99.30 / 99.70 / 99.00 | 1.634 / 1.341 / 1.509 | 100 / 100 / 100 | 100 / 100 / 100 | 97.60 / 99.85 / 81.60 |
+
+- **Lost holds:** 10 to 0, holds. **T = 3.5 s:** higher on 3 of 3, holds. **Costs:** 100 % at 15 and 5.5 s, stable 0.5 points lower on the mean, holds.
+- **Against it:** at T = 3.5 s the mean RMSExy is larger (0.113 to 0.138 m) and trk-stbl lower (87.15 to 79.81 %). Luiz reads the whole vector and rules.
+- **Length alone** changes one seed, s2: 95.35 to 95.80 % at T = 3.5 s.
+
 ## 25. Calm measured against the rate the path needs (CTRL-187; added 26/12/2026, before any of its runs; Luiz: yes, and ahead of the DWC 16k, 26/12)
 
 - **Why:** CTRL-185's term calms the hold but pays for a low ABSOLUTE roll/pitch rate. On two seeds (s1, s2; VAL) succ at T = 3.5 s fell 97.25 / 95.35 to 89.20 / 88.40 (R3-Q) and 99.65 / 97.05 to 74.95 / 92.60 (R3-B).
@@ -1075,3 +1088,27 @@ At 15 000 it, s1 / s2 / s3, against the parent's memory of the same seed:
   terms pay the same bits; with the default (`rest`) R3-Q and R3-B s1 repeat CTRL-185's logs at it 100 and 200. Wheel `wnn7/site118_path`, ABI 118.
 - **What flies:** `experiments/controller/ctrl187_path_{q,b}.toml`, launcher `scripts/ctrl187_path.sh`, log tags C187Q / C187B, output `logs/controller/ctrl187/data/`. R3-B starts when CTRL-185 is done, R3-Q when CTRL-186
   is done (two runs in the air at most); then the launcher releases the DWC 16k (CTRL-181). CTRL-186 flies from a frozen copy of main (`/Users/lacg/wnn-ctrl186`, commit eda52e2a2). **TEST: not read.**
+
+### 25.1 Result, R3-B (26/12/2026 22:33 EST, VAL): passes every rule
+
+All three seeds stopped at 15 000 it, so the final memory is the compared one. s1 / s2 / s3:
+
+| R3-B on mass +-38 % | steady err (deg) | hold tilt, succ (deg) | lost holds of 2 000 | succ T = 15 s | succ T = 5.5 s | succ T = 3.5 s |
+|---|---|---|---|---|---|---|
+| parent (CTRL-184) | 3.583 / 1.898 / 1.919 | 4.201 / 2.782 / 2.713 | 0 / 0 / 0 | 100 / 100 / 99.90 | 100 / 100 / 99.90 | 99.65 / 97.05 / 80.10 |
+| calm against zero (CTRL-185) | 0.633 / 0.850 / 0.924 | 1.562 / 1.608 / 1.536 | 0 / 0 / 0 | 100 / 99.90 / 99.90 | 100 / 99.55 / 99.70 | 74.95 / 92.60 / 46.85 |
+| calm against the path (these) | 0.828 / 0.672 / 0.684 | 1.643 / 1.653 / 1.461 | 0 / 0 / 0 | 100 / 100 / 100 | 100 / 100 / 100 | 99.50 / 99.20 / 93.20 |
+
+- **Calms the hold:** 3 of 3 on both measures. **Costs nothing that matters:** no lost hold, 100 % at 15 and 5.5 s, and T = 3.5 s rises from 92.27 to 97.30 % on the mean.
+- **Against it:** the hold position error is 6 to 10 mm larger on every seed (mean 0.079 to 0.087 m). Luiz reads the whole vector and rules. R3-Q: flying.
+
+## 26. R3-Q with both changes: mass +-38 % and the calm term against the path (CTRL-189; added 26/12/2026, before any of its runs)
+
+- **Why:** by 24.1 mass +-38 % passes on R3-Q with patience, and by 25.1 the corrected calm term passes on R3-B, whose recipe already has that mass. Section 25 flies R3-Q on mass +-15 % by its own rule, so this combination would be
+  missing. Flown overnight on Andrew's recommendation, in the slot the R3-B queue left free; Luiz has not ruled on 24.1 or 25.1.
+- **The runs:** CTRL-184's R3-Q recipe + `--rate-weight 1 --rate-half 0.3 --rate-against path`, nothing else; patience 6, cap 25 000 it, `--compare-at 15000`, s1 to s3, wheel `wnn7/site118_path`.
+- **The comparison:** final memory against CTRL-184's R3-Q final memory of the same seed, because that recipe passes only with patience. The 15 000 it memories and section 25's R3-Q runs are shown beside it, no rule.
+- **Rules: section 25's two,** on the final memories: the hold is calmer (tilt and steady err) on 3 of 3 seeds; no more lost holds, at least 98 % at 15 and 5.5 s on every seed, T = 3.5 s at most 1 point lower on the mean.
+- **Expected:** a calm hold and T = 3.5 s above 93.02 % (the parent's mean).
+- **What flies:** `experiments/controller/ctrl189_both_q.toml`, launcher `scripts/ctrl189_both.sh`, log tag C189Q, output `logs/controller/ctrl189/data/`. The DWC 16k (CTRL-181) starts when these and section 25's runs are done.
+  **TEST: not read.**

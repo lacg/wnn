@@ -105,6 +105,8 @@ Also in the air:
      CTRL-184 queues AND the CTRL-185 shake-reward runs (hold file ctrl185/hold_dwc; waiter pid 85497) and 40 GB are free. Log ctrl168/data/b1x.log. Say `DWC 16k: queued behind R3`, not a problem.
 R3 VAL TABLES (Luiz 26/12: R3 results in the respective standard tables): when a seed's VAL reads land, the MAIN session prints `scripts/ctrl_seed_table.py --experiment all-in
      --pos-sensor mocap --split val` and the same with `--experiment track`, verbatim. VAL never beside TEST rows. CTRL-185 (shake reward) is built, prereg section 23, flies after CTRL-184.
+26/12 22:50 EST: CTRL-186 DONE (R3-Q on mass +-38 % passes with patience, prereg 24.1) and CTRL-187 R3-B DONE (corrected calm passes every rule, 25.1); both wait for Luiz's ruling. FLYING: C187Q (r3qp, mass +-15 % + path calm)
+     and C189Q (CTRL-189, r3qb s1-s3, mass +-38 % + path calm, logs ctrl189/ctrl189r3qb_s<N>.out, driver_q.out, reads ctrl189/data/val/). The DWC 16k starts when both are done: intended.
 CTRL-187 ARMED 26/12 (Luiz: yes, ahead of the DWC 16k; prereg section 25): the calm reward measured against the rate the path needs. Queue C187B (r3bp s1-s3, mass +-38 %) starts when CTRL-185 is done, C187Q (r3qp s1-s3,
      mass +-15 %) when CTRL-186 is done. Logs ctrl187/ctrl187r3{q,b}p_s<N>.out, driver_{q,b}.out, reads ctrl187/data/val/. Parents: R3-Q 15k (reference), R3-B 15k + mass (CTRL-184). The DWC 16k starts after THESE two
      queues (hold_dwc also holds the file corrected_calm): intended. CTRL-186 now flies from the frozen copy /Users/lacg/wnn-ctrl186; same logs.

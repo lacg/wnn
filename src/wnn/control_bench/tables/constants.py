@@ -145,7 +145,8 @@ TEACHER_FREE_VAL_ARMS = (("ctrl170r3ql_s{s}", "R3-Q 15k (reference)"), ("ctrl170
 	("ctrl185r3qs_s{s}_15k", "R3-Q 15k + calm (CTRL-185)"), ("ctrl185r3bs_s{s}_15k", "R3-B 15k + mass ±38 % + calm (CTRL-185)"),
 	("ctrl185r3qs_s{s}_final", "R3-Q patience + calm (CTRL-185)"), ("ctrl185r3bs_s{s}_final", "R3-B patience + mass ±38 % + calm (CTRL-185)"),
 	("ctrl187r3qp_s{s}_15k", "R3-Q 15k + path calm (CTRL-187)"), ("ctrl187r3bp_s{s}_15k", "R3-B 15k + mass ±38 % + path calm (CTRL-187)"),
-	("ctrl187r3qp_s{s}_final", "R3-Q patience + path calm (CTRL-187)"), ("ctrl187r3bp_s{s}_final", "R3-B pat. + mass ±38 % + path calm (CTRL-187)"))
+	("ctrl187r3qp_s{s}_final", "R3-Q patience + path calm (CTRL-187)"), ("ctrl187r3bp_s{s}_final", "R3-B pat. + mass ±38 % + path calm (CTRL-187)"),
+	("ctrl189r3qb_s{s}_15k", "R3-Q 15k + mass ±38 % + path calm (CTRL-189)"), ("ctrl189r3qb_s{s}_final", "R3-Q pat. + mass ±38 % + path calm (CTRL-189)"))
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
 TEACHER_FREE_NOTE = ("R3-Q / R3-B 15k (CTRL-170): trained from the reward alone, no teacher, at heading weight 3, 15 000 it on holds and "
