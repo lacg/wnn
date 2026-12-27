@@ -1165,4 +1165,20 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
   s3 was the weakest seed before the calm term too (80.10 %).
 - **Hold attitude, 1.91 against 0.42 deg:** about 70 % of the gap is in the first 3 s, against the classical law's tilt: R3-B leans 5.9 deg in the first second to go to the target (MPCOF 1.6 deg) and ends closer to it.
   After 8 s the error is 0.72 against 0.30 deg: heading 0.48 against 0.12 deg, tilt 0.37 against 0.13 deg, a 0.4 to 0.6 deg wobble at 1.2 to 1.5 Hz.
+- **Attitude on the figure-8, what the err column measures:** the tilt a classical tracking law asks for 0.15 s ahead, plus heading. An aircraft exactly on the path scores 0.25 / 3.63 / 12.14 deg at T = 15 / 5.5 / 3.5 s (the frozen bars minus 5 deg);
+  MPCOF scores 9.34 at 3.5 s because it flies that kind of law and lags the path. Against the tilt the path itself needs (geometry only, medians of 80 to 120 traced episodes): T = 5.5 s R3-B 5.5 to 5.8 deg, MPCOF 4.5; T = 3.5 s R3-B 7.3 to 7.7,
+  MPCOF 5.5. Heading: 0.6 to 0.9 against 0.2 deg, and 1.9 to 2.9 against 1.8 deg. So a real gap of about 1 and 2 deg of tilt is left, on top of the yardstick; T = 15 s was not split.
 - Scripts and outputs: `logs/controller/ctrl170/data/diag/gap_2712`.
+
+## 28. Training on 10 s episodes (CTRL-190; added 27/12/2026, before any of its runs; Luiz: yes, right after CTRL-188, 27/12)
+
+- **Why:** by 27.0, 114 of the 139 episodes R3-B's s3 loses at T = 3.5 s are lost after 5 s, and an R3 training episode lasts 5 s. The memory never practises what comes later (one lap is 3.5 s, the VAL flight has four).
+- **The change, one:** `--episode-s 10`. The path references follow the episode length (episode_regime.rs builds them from it). Same iterations and episodes per iteration, so each iteration flies up to twice the time: a gain could come from
+  the later part of the flight or from more flown time, and this test does not separate them. The learning-curve episodes that patience reads are 10 s too.
+- **Parents:** CTRL-187's runs of the same arm and seed at 15 000 it, inputs unchanged (CTRL-188's change is NOT included, whatever it finds, so that this stays one change). Patience 6, cap 25 000 it, `--compare-at 15000`, s1 to s3,
+  both arms, wheel `wnn7/site118_path`.
+- **Rules, per arm, against the parent:** helps when the mean succ at T = 3.5 s rises AND no seed falls by more than 1 point there. Costs nothing that matters when hold lost episodes, three seeds together, do not rise by more than 3 of 6 000;
+  succ is at least 98 % at 15 and 5.5 s on every seed; and the mean steady err rises by at most 0.1 deg. Taken when both hold; Luiz reads the whole vector and rules.
+- **Expected:** most of the change on s3. It should not move the attitude error much.
+- **What flies:** `experiments/controller/ctrl190_ten_{q,b}.toml`, launcher `scripts/ctrl190_ten.sh`, log tags C190Q / C190B, output `logs/controller/ctrl190/data/`; each arm starts when its CTRL-188 launcher ends. **TEST: not read.**
+- **After it:** CTRL-191, R3 without the classical altitude law in its altitude-error input (Luiz: yes, 27/12, as its own test).

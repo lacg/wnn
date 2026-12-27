@@ -1,0 +1,30 @@
+# CTRL-190 (docs/ctrl170_prereg.md section 28): R3-Q's adopted recipe (CTRL-187, mass +-15 %) trained on 10 s episodes instead of 5 s. VAL only.
+# Flown by scripts/ctrl190_ten.sh q. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-190"
+log_tag = "C190Q"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3qt:1", "r3qt:2", "r3qt:3"]
+need_gb = 6
+est_hours = 3
+nice = 15
+end_note = "VAL only, 10 s training episodes, calm against the path, mass +-15 %, patience 6, cap 25 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3qt"
+registry_arm = "ctrl190r3qt"
+what = "R3-Q trained on 10 s episodes instead of 5 s: do the late losses on the fast figure-8 go away?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--train-mix", "base", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--episode-s", "10", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl190/data"]
+
+[invariants]
+require = ["--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--episode-s 10", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--patience 6", "--compare-at 15000"]
+forbid = ["--train-mass-jitter", "--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--binary-credit"]

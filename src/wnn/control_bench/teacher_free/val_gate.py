@@ -145,6 +145,7 @@ def parse():
 	ap.add_argument("--threads", type=int, default=2)
 	ap.add_argument("--n-ics", type=int, default=None, help="default: the arm's")
 	ap.add_argument("--eval-every", type=int, default=None, help="default: the arm's")
+	ap.add_argument("--episode-s", type=float, default=None, help="R3 only: rw_train --episode-s, the length of a TRAINING episode (default: the arm's, 5 s; the gate cell does not move)")
 	ap.add_argument("--heading-weight", type=float, default=0.0, help="R3 only: rw_train --heading-weight (0 = off)")
 	ap.add_argument("--start-yaw-deg", type=float, default=None, help="heading arm only: rw_train --start-yaw-deg")
 	ap.add_argument("--binary-credit", choices=("window", "bank"), default="window", help="heading arm on BINARY only: rw_train --binary-credit")
@@ -199,6 +200,8 @@ def main():
 	smoke = smoke or any(v is not None for v in (o.mga_population, o.mga_eval_episodes, o.mga_grow_every))
 	if o.heading_weight and not o.arm.startswith("r3"):
 		sys.exit("--heading-weight: R3 arms only")
+	if o.episode_s is not None and not o.arm.startswith("r3"):
+		sys.exit("--episode-s: R3 arms only")
 	if o.start_yaw_deg is not None and not o.heading_weight:
 		sys.exit("--start-yaw-deg: the heading arm only (needs --heading-weight > 0)")
 	if o.binary_credit != "window" and not (o.heading_weight and o.arm == "r3b"):
@@ -219,7 +222,7 @@ def main():
 		iterations = o.iterations if o.iterations is not None else gate_iterations(o.arm)
 		argv = ["--arm", o.arm, "--seed", str(o.seed), "--iterations", str(iterations), "--threads", str(o.threads), "--out-dir", out_dir,
 		        "--heading-weight", str(o.heading_weight), "--binary-credit", o.binary_credit, "--train-mix", o.train_mix]
-		for flag, v in (("--n-ics", o.n_ics), ("--eval-every", o.eval_every), ("--start-yaw-deg", o.start_yaw_deg),
+		for flag, v in (("--n-ics", o.n_ics), ("--episode-s", o.episode_s), ("--eval-every", o.eval_every), ("--start-yaw-deg", o.start_yaw_deg),
 		                ("--train-mass-jitter", o.train_mass_jitter), ("--patience", o.patience or None), ("--compare-at", o.compare_at),
 		                ("--rate-weight", o.rate_weight or None), ("--rate-half", o.rate_half),
 		                ("--rate-against", None if o.rate_against == "rest" else o.rate_against),
