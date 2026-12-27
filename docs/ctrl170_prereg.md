@@ -1170,6 +1170,16 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
   Heading: 0.44 to 0.47 / 0.67 to 0.95 / 2.00 to 3.00 against 0.33 / 0.24 / 1.75 deg. So R3-B's tilt gap is real at every period. The full reads are in the standard table (tilt vs path, heading).
 - Scripts and outputs: `logs/controller/ctrl170/data/diag/gap_2712`.
 
+### 27.1 Result (27/12/2026 15:00 EST, VAL, s1 to s3 at 15 000 it against CTRL-187's runs): NOT passed, on either arm
+
+- **R3-B:** hold lost episodes 0 against 0 of 6 000 (passes); succ at least 99.9 % at 15 and 5.5 s on every seed (passes); succ at 3.5 s 90.67 against 97.30 % on the mean (80.90 / 94.45 / 96.65 against 99.50 / 99.20 / 93.20), a fall of
+  6.6 points (**fails**, 1 allowed); mean steady err 1.264 against 0.728 deg (**fails**, 0.1 allowed). s3 is the one seed whose succ at 3.5 s rose.
+- **R3-Q:** hold lost episodes 117 against 14 of 6 000 (**fails**, 3 allowed); succ 89.30 / 98.80 / 94.95 % at 15 s and 79.25 / 97.65 / 94.30 % at 5.5 s (**fails**, 98 on every seed); succ at 3.5 s 81.58 against 95.55 % (**fails**);
+  mean steady err 6.792 against 0.736 deg (**fails**).
+- **Path error at 3.5 s** more than doubles on both arms, on every seed (3-D RMSE of R3-B 0.321 against 0.128 m on the mean).
+- **Reading:** as expected before the runs, the memory loses when it has to combine tilt and position error itself. The law in those four inputs was helping R3, not holding it back. The inputs still carry a classical position law, so the
+  paper has to say so, or a replacement that is not taken from a hand-made law has to be found. Which of the two is Luiz's ruling. **TEST: not read.**
+
 ## 28. Training on 10 s episodes (CTRL-190; added 27/12/2026, before any of its runs; Luiz: yes, right after CTRL-188, 27/12)
 
 - **Why:** by 27.0, 114 of the 139 episodes R3-B's s3 loses at T = 3.5 s are lost after 5 s, and an R3 training episode lasts 5 s. The memory never practises what comes later (one lap is 3.5 s, the VAL flight has four).
