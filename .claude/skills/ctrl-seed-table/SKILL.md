@@ -70,6 +70,8 @@ python3 scripts/ctrl_seed_table.py --style arms --seeds 1-3 \
   fails as a count per arm (denominator = n × 3500, n per arm in the row label) (Luiz 19/11: the paired mean hid fails on seeds other arms had not reached).
 - Width (Luiz 20/11): column headers carry only the metric; the arm order is printed ONCE in the `arms:` line above the table.
 - Columns: stable / err / steady / pos / fails. Never add alt, pos_hold or dz_hold (Luiz 18/11).
+- all-in compact tables (CTRL-193, Luiz 27/12): stable % / err / tilt / heading are measured from level flight, heading 0, over the last 2 s
+  (perfect = 0; `scoring/level_attitude.py`, `?` = not flown); the old err / steady stay only in the runs.log tables and --wide.
 - Pair style adds Δ (last arm − first arm) for err / steady / pos; `--delta X:Y` adds any pair instead.
 - Name arms by recipe (D, D+F, Y, Y+F) — never a generic "B".
 

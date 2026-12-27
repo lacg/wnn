@@ -2,7 +2,7 @@
 box (moved from scripts/ctrl_seed_table.py main_experiment, CTRL-124)."""
 from pathlib import Path
 
-from wnn.control_bench.tables.constants import (ALTI_LEGEND, DEFAULT_ARMS, EXP_COLUMNS, EXP_HEAD, EXPERIMENTS, LEGACY_ARM, LIT_NOTE,
+from wnn.control_bench.tables.constants import (ALTI_LEGEND, DEFAULT_ARMS, EXP_COLUMNS, EXP_HEAD, EXPERIMENTS, LEGACY_ARM, LEVEL_NOTE, LIT_COMPACT_NOTE, LIT_NOTE,
 	MLP_ARMS, OURS_NOTE, POS_ARMS, POS_MLP_ARMS, REF_ROW, RIVAL_ROWS, SEED_KEYS, SIZE_COLS, SUMMARY_BLOCKS, SUMMARY_HEAD, SUMMARY_KEYS,
 	TEACHER_FREE_NOTE, TEACHER_FREE_VAL_NOTE, UNIT)
 from wnn.control_bench.tables.experiment_cache import experiment_header, experiment_label, load_experiment
@@ -49,7 +49,7 @@ def summary_table(o: TableOptions, arms, seeds, per_arm, by_k, horizon) -> Table
 	mlp_arms = POS_MLP_ARMS if o.pos_sensor else MLP_ARMS
 	rows += mlp_summaries(mlp_arms, seeds, by_k, mlp_train_minutes(o.log))
 	groups = tuple((b[0], SUMMARY_KEYS.index(b[1])) for b in SUMMARY_BLOCKS)
-	return TableBlock(style="plain", header=tuple(h), rows=tuple(rows), title=SUMMARY_TITLE, caption=(OURS_NOTE, LIT_NOTE, ALTI_LEGEND) + ((TEACHER_FREE_VAL_NOTE if o.split else TEACHER_FREE_NOTE,) if free else ()),
+	return TableBlock(style="plain", header=tuple(h), rows=tuple(rows), title=SUMMARY_TITLE, caption=(LEVEL_NOTE, LIT_COMPACT_NOTE, ALTI_LEGEND) + ((TEACHER_FREE_VAL_NOTE if o.split else TEACHER_FREE_NOTE,) if free else ()),
 		seps=tuple(dict.fromkeys((nref, nref + len(arms), nref + len(arms) + len(free)))), groups=groups, lead=2)
 
 

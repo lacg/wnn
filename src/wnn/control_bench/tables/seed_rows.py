@@ -169,14 +169,20 @@ def header(labels, style, pairs=()):
 	return h
 
 
+def level_vals(raws: list, eps: int) -> list:
+	"""stable % .. fails of the compact tables: the seeds' level attitude; '?' when a seed's was not flown (never a partial mean)."""
+	at = lambda k: [r[RAW_I[k]] if len(r) > RAW_I[k] else None for r in raws]  # noqa: E731
+	mean = lambda k: "?" if None in at(k) else "%.3f" % statistics.mean(at(k))  # noqa: E731
+	pos, fails = "%.3f" % statistics.mean(r[RAW_I["pos"]] for r in raws), None if None in at("fails") else sum(at("fails"))
+	share = ["?", "?"] if fails is None else ["%.2f" % stable_pct(fails, eps, 2), "%.2f" % att_fail_pct(fails, eps)]
+	return share + [mean("err"), mean("tilt"), mean("heading"), pos, "?" if fails is None else "%d/%d" % (fails, eps)]
+
+
 def single_vals(d) -> list:
-	"""One single-score row (reference / rival) in SUMMARY_KEYS order: OURS block (stable % beside att-fail %, Luiz 11/12),
-	LITERATURE block, then the blank size / cost block (cells, KB, params, min)."""
-	return ["%.2f" % stable_pct(d["fails"], d["episodes"], 2), "%.2f" % att_fail_pct(d["fails"], d["episodes"]),
-		"%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
-		"%d/%d" % (d["fails"], d["episodes"]), succ_pct(d.get("track_fail"), d["episodes"]),
-		track_fail_pct(d.get("track_fail"), d["episodes"]),
-		opt(d.get("pos_succ"), "%.3f"), opt(d.get("tilt_succ"), "%.3f")] + [""] * SIZE_COLS
+	"""One single-score row (reference / rival) in SUMMARY_KEYS order: the attitude block, the LITERATURE block, then the blank size /
+	cost block (cells, KB, params, min)."""
+	return level_vals([raw_of(d)], d["episodes"]) + [succ_pct(d.get("track_fail"), d["episodes"]), track_fail_pct(d.get("track_fail"), d["episodes"]),
+		opt(d.get("pos_succ"), "%.3f")] + [""] * SIZE_COLS
 
 
 def single_row(label, d, ncols):
@@ -184,7 +190,9 @@ def single_row(label, d, ncols):
 	(att-fail .. tilt; the summary's stable % and succ % are not wide columns), fails with its denominator."""
 	if d is None:
 		return [label, "pending"] + ["–"] * (ncols - 2)
-	vals = [v for k, v in zip(SUMMARY_KEYS, single_vals(d)) if k not in ("stable", "succ")][:-SIZE_COLS]
+	vals = ["%.2f" % att_fail_pct(d["fails"], d["episodes"]), "%.3f" % d["err"], "%.3f" % d["steady"], "%.3f" % d["pos"],
+		"%d/%d" % (d["fails"], d["episodes"]), track_fail_pct(d.get("track_fail"), d["episodes"]), opt(d.get("pos_succ"), "%.3f"),
+		opt(d.get("tilt_succ"), "%.3f")]
 	return [label] + vals + [""] * (ncols - 1 - len(vals))
 
 
@@ -220,16 +228,13 @@ def summary_cells(cells, seed_eps: int = UNITS_EPS):
 	n = "%d%s" % (len(done), "+f" if fly else "")
 	if not done:
 		return [n] + ["–"] * len(SUMMARY_KEYS)
-	fails = sum(c["raw"][3] for c in done)
 	raw = lambda i: [c["raw"][i] if len(c["raw"]) > i else None for c in done]  # noqa: E731
 	tb = lambda j: [c["tb"][j] for c in done if c.get("tb") and c["tb"][j] is not None]  # noqa: E731
 	tf = raw(5)
 	eps = seed_eps * len(done)
 	lost = None if None in tf else sum(tf)
-	return [n, "%.2f" % stable_pct(fails, eps, 2), "%.2f" % att_fail_pct(fails, eps), mean_or_dash(raw(0), "%.3f"),
-		mean_or_dash(raw(1), "%.3f"), mean_or_dash(raw(2), "%.3f"), "%d/%d" % (fails, eps),
+	return [n] + level_vals([c["raw"] for c in done], eps) + [
 		succ_pct(lost, eps), track_fail_pct(lost, eps), opt(pooled_succ([c["raw"] for c in done], 8), "%.3f"),
-		opt(pooled_succ([c["raw"] for c in done], 7), "%.3f"),
 		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash([kb_of_cells(x) for x in tb(0)], "%.0f"), "–",
 		mean_or_dash(tb(1), "%.0f")]
 
@@ -254,7 +259,7 @@ def per_seed_rows(arms, per_arm, idx, seeds):
 			done = [at(c) for c in cells if "raw" in c and at(c) is not None]
 			if key in ("fails", "track_fail"):
 				tot = "Σ%d" % sum(done)
-			elif key in ("pos_succ", "tilt"):
+			elif key == "pos_succ":
 				tot = opt(pooled_succ([c["raw"] for c in cells if "raw" in c], RAW_I[key]), "μ" + fmt)
 			else:
 				tot = mean_or_dash(done, "μ" + fmt)

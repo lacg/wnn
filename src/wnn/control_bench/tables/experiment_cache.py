@@ -4,6 +4,7 @@ from pathlib import Path
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.constants import CORE_FIELDS, ENDURANCE_H, EXPERIMENTS, LIT_FIELDS, REF_TAG
+from wnn.control_bench.tables.formatting import with_level
 from wnn.io import research_yaml as ry
 from wnn.control_bench.tables.report import Report
 
@@ -41,7 +42,7 @@ def load_experiment(name: str, horizon: float, pos: str, report: Report):
 	if len(hashes) > 1:
 		raise SystemExit("ctrl_seed_table: %d different '%s' sensor caches %s (an edited preset?) — keep one" % (len(hashes), pos, sorted(hashes)))
 	for p in files:
-		d = lit_overlay(ry.load(p), paths.lit_data / p.name, report)
+		d = with_level(lit_overlay(ry.load(p), paths.lit_data / p.name, report), p)
 		by_k[d["controller"]] = d
 		if d.get("tag"):
 			by_tag[d["tag"]] = d

@@ -23,7 +23,7 @@ NO_LAW = 1e-6   # rad/s: the scorer refuses 0; e and ev enter as 1e-12 e + 2e-6 
 SUBDIR = "path_attitude"
 SAME = ("success_pct", "fails", "episodes", "rmse3", "rmse_xy")   # the flight's own numbers, reference-free
 PRINTED = {"success_pct": 1, "rmse3": 4, "rmse_xy": 4}   # decimals of the cargo probe's line
-TUNED = {"mpcofB": "mpcofB88"}   # the table's MPCOF row B88, as scoring/val_reference.py names it
+TUNED = {"mpcofB": "mpcofB88", "mpcofBt": "mpcofB88"}   # the tables' MPCOF rows (figure-8, hold) are the tuned B88
 
 
 def out_path(stored: Path) -> Path:
@@ -46,15 +46,24 @@ def teacher_free_loader(read: dict):
 	return lambda _: pc
 
 
+def task_of(read: dict):
+	"""What a stored read flew: the hold (it has a horizon) or the figure-8 at its period."""
+	from wnn.control_bench.crossflow import stack_call as SC
+	if "horizon_s" in read:
+		return SC.Task("hold", seconds=float(read["horizon_s"]))
+	return SC.Task("fig8", T=float(read["period_s"]), laps=float(read["laps"]))
+
+
 def caller(read: dict):
 	"""unit -> the production scorer call of this stored read."""
 	from wnn.control_bench.crossflow import stack_call as SC
 	from wnn.control_bench.registry import controller_ids as ids
 	from wnn.control_bench.scoring.published import load_published
-	k, task = read["controller"], SC.Task("fig8", T=float(read["period_s"]), laps=float(read["laps"]))
-	k = TUNED.get(k, k)
+	k, _, named_ai = read["controller"].partition("+ai-")   # a hold read's name carries its altitude integral
+	k, task = TUNED.get(k, k), task_of(read)
 	if k in ids.RIVAL_IDS or k in SC.PROBE_ROWS:
-		return lambda u: SC.unit_call(k, read["cell"], task, u, alt_integral=read.get("alt_integral", "pi" if "unit_seeds" in read else "off")), True
+		ai = read.get("alt_integral") or named_ai or ("pi" if "unit_seeds" in read else "off")
+		return lambda u: SC.unit_call(k, read["cell"], task, u, alt_integral=ai), True
 	load = teacher_free_loader(read) if read.get("artifact") else functools.lru_cache(maxsize=1)(load_published)
 	return lambda u: SC.wnn_call(k, read["cell"], task, u, published=load), False
 

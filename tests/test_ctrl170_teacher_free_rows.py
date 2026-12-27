@@ -23,6 +23,8 @@ def logs(tmp_path, monkeypatch):
 		np.savez(tmp_path / f"m{s}.npz", output_cells=np.zeros((8000, 3), np.int64), meta=ry.dumps_line(dict(train_s=1200.0)))
 		ry.dump(dict(err=2.0 + s, steady=1.0, pos=0.2, fails=fails, episodes=3500, track_fail=7, n_succ=3493, tilt_succ=2.0,
 			pos_succ=0.1, artifact=f"m{s}.npz"), str(d / f"{arm}_s{s}__all+pos-mocap__10s.yaml"))
+		(d / "level_attitude").mkdir(exist_ok=True)
+		ry.dump(dict(fails=fails, err=2.0 + s, tilt=1.0, heading=0.5), str(d / "level_attitude" / f"{arm}_s{s}__all+pos-mocap__10s.yaml"))
 	return tmp_path
 
 

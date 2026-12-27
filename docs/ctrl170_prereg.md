@@ -1188,5 +1188,14 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **Out of the standard figure-8 table:** trk-stbl %, err, steady (all three rest on the led classical reference). They stay in the stored reads.
 - **In:** tilt vs path and heading (`scoring/path_attitude.py`): the angle to the thrust axis the path needs at the scored instant, a(t) + k_d v(t), no position law; every episode, whole flight. The path needs at most 36.7 deg, under the 40 deg clamp, so 0 is reachable.
 - **How:** each stored read is flown again with the reference changed, and refused unless its succ, fails and position errors reproduce. TEST: these two columns only, Luiz's word 27/12; no choice is made on them, tuning stays on VAL.
-- **Rules of sections 27 and 28 are unchanged** (they were written on steady err before these columns existed; the hold's steady err stays in the all-in table).
+- **Rules of sections 27 and 28 are unchanged** (they were written on steady err before these columns existed; the hold's steady err stays in every stored read; CTRL-193 took it out of the table).
 - **Found on the way:** MPCOF's VAL rows flew with a 0.20 s model lag instead of the tuned 0.25 s (`scoring/val_reference.py`). Fixed and flown again; old reads kept in `r3_val/classical/superseded_lag02`. Hold err 0.421 -> 0.425 deg, 3-D path error moves by less than 0.3 mm, succ unchanged. TEST was right.
+
+## 30. The hold attitude columns (CTRL-193; Luiz 27/12/2026: distance from level flight and heading 0 once the drone has arrived)
+
+- **Out of the hold table:** the old stable %, err, steady and the LITERATURE tilt. All four compare the drone with the lean a classical 1 rad/s position law asks for, so an arm that flies to the target faster was charged for it.
+- **In** (`scoring/level_attitude.py`), over the last 2 s of the 10 s hold, every episode, perfect = 0: err (angle from level with heading 0), tilt (its roll/pitch part), heading; stable % = did not diverge and err at most 5 deg (the bar of before).
+- **How:** each stored read is flown again to 10 s and to 8 s and the last 2 s are the difference; refused unless its lost episodes and position error reproduce and the difference equals the scorer's own window mean. TEST: these columns only
+  (Luiz's word covers the columns; no choice is made on them, tuning stays on VAL).
+- **Rules of sections 27 and 28 are unchanged:** they read the old steady err from the stored reads (`steady`), never from the table.
+- **First values (VAL):** MPCOF err 0.192, tilt 0.125, heading 0.121 deg; CTRL-187 R3-B s1 to s3 err 0.687 / 0.612 / 0.584, tilt 0.445 / 0.357 / 0.308, heading 0.409 / 0.406 / 0.432; stable 100 % for all.

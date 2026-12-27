@@ -7,7 +7,7 @@ import numpy as np
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.constants import TEACHER_FREE_HORIZON, TEACHER_FREE_SENSOR
-from wnn.control_bench.tables.formatting import fmt_cell, fmt_tb, raw_of
+from wnn.control_bench.tables.formatting import fmt_cell, fmt_tb, raw_of, with_level
 from wnn.control_bench.tables.seed_rows import summary_cells
 from wnn.control_bench.tables.teacher_free_source import TeacherFreeSource
 from wnn.io import research_yaml as ry
@@ -31,7 +31,7 @@ def _seed_cell(source: TeacherFreeSource, name: str) -> "dict | None":
 	p = source.hold_file(name)
 	if not ry.exists(p):
 		return None
-	d = ry.load(p)
+	d = with_level(ry.load(p), p)
 	return {**fmt_cell(raw_of(d)), **fmt_tb(*_artifact_size(artifact_path(BenchPaths.from_env().live_repo, d["artifact"])))}
 
 

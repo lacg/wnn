@@ -55,6 +55,11 @@ TRACK_FAIL_NOTE = ("track-fail % = lost track (> 1 m from the reference, D7) or 
 OURS_NOTE = ("OURS (strict): att-fail % = sim diverged OR mean attitude err > 5° vs the teacher-law reference (heading 0°) "
 	"[= the old stable / fails]; err° / steady° = geodesic incl. heading (whole episode / hold window); pos m = EVERY "
 	"episode, drifted ones fully charged. No paper we compare with is this strict.")
+LEVEL_NOTE = ("ATTITUDE after arrival: measured from level flight with heading 0 over the last 2 s of the 10 s hold; a perfect hover scores 0, lower = "
+	"better. err ° = the whole angle; tilt ° = its roll/pitch part; heading ° = its heading part. stable % = did not diverge and err ≤ 5°; att-fail % "
+	"= the rest. pos m = every episode, whole flight, drifted ones fully charged. ? = not flown yet (scoring/level_attitude.py)")
+LIT_COMPACT_NOTE = ("LITERATURE (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the setpoint by > 1 m at any step or sim diverged "
+	"(SimpleFlight's 1.0 m reset; no ground plane, so a crash trips the same rule); succ % = the rest; pos m over the episodes that did NOT track-fail")
 LIT_NOTE = ("LITERATURE (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the setpoint by > 1 m at any step "
 	"or sim diverged (SimpleFlight's 1.0 m reset; no ground plane, so a crash trips the same rule); pos m and tilt° over "
 	"the episodes that did NOT track-fail; tilt° = roll/pitch only (thrust-axis angle, heading ignored). Same rule for "
@@ -169,11 +174,13 @@ TRACK_MLP_ARMS = (("mlptrc5", "MLP (c) 2×555 (paired TR)"),
 #      one row per arm x metric (err, steady, pos, fails), columns = seeds. The wide table stays under --wide.
 # CTRL-114: two blocks side by side (OURS | LITERATURE), then the tie-breakers; "│" columns separate the blocks.
 # Luiz 11/12: stable % back in the OURS block, beside att-fail %. Luiz 21/12: succ % in the LITERATURE block, beside track-fail %.
-SUMMARY_KEYS = ("stable", "att_fail", "err", "steady", "pos", "fails", "succ", "track_fail", "pos_succ", "tilt", "cells", "kb", "params", "min")
-SUMMARY_HEAD = {"stable": "stable %", "att_fail": "att-fail %", "err": "err °", "steady": "steady °", "pos": "pos m", "fails": "fails",
+# CTRL-193 (Luiz 27/12/2026): stable %, err, tilt and heading are read against level flight in the hold window (scoring/level_attitude.py, perfect = 0);
+# the old err / steady / tilt against the classical position law left the compact tables (--wide, the history view, keeps them).
+SUMMARY_KEYS = ("stable", "att_fail", "err", "tilt", "heading", "pos", "fails", "succ", "track_fail", "pos_succ", "cells", "kb", "params", "min")
+SUMMARY_HEAD = {"stable": "stable %", "att_fail": "att-fail %", "err": "err °", "heading": "heading °", "pos": "pos m", "fails": "fails",
 	"succ": "succ %", "track_fail": "track-fail %", "pos_succ": "pos m", "tilt": "tilt °", "cells": "cells M", "kb": "KB", "params": "params",
 	"min": "min"}
-SUMMARY_BLOCKS = (("OURS (strict) — every episode", "stable", "fails"), ("LITERATURE — succ eps", "succ", "tilt"),
+SUMMARY_BLOCKS = (("ATTITUDE after arrival (perfect = 0) — every episode", "stable", "fails"), ("LITERATURE — succ eps", "succ", "pos_succ"),
 	("size / cost (tie-break)", "cells", "min"))
 SIZE_COLS = 4   # the size / cost block's columns at the end of a summary row (cells M, KB, params, min)
 # 12/12 (CTRL-145 ruling, Luiz): sizes side by side. WNN KB = stored cells x 2 bits (the QUAD cell) / 8 / 1024; MLP KB =
@@ -185,10 +192,9 @@ MLP_MIN_RE = re.compile(r"(?:MLP (mlp\S+) TRAIN done|train (mlp\S+) END rc=0) \(
 # the row's own teacher law '+ref-own'), a different experiment from the standard read: never mixed in, and not a second
 # sensor hash (stress_cells.err_ref_tag).
 REF_TAG = "+ref-"
-SEED_KEYS = (("fails", "OURS att-fails", "%d"), ("err", "OURS err °", "%.2f"), ("steady", "OURS steady °", "%.2f"),
-	("pos", "OURS pos m (all)", "%.3f"), ("track_fail", "LIT track-fails", "%d"), ("pos_succ", "LIT pos m (succ)", "%.3f"),
-	("tilt", "LIT tilt ° (succ)", "%.2f"))
-RAW_I = {"err": 0, "steady": 1, "pos": 2, "fails": 3, "pos_ok": 4, "track_fail": 5, "tilt": 7, "pos_succ": 8}
+SEED_KEYS = (("fails", "att-fails", "%d"), ("err", "err °", "%.2f"), ("tilt", "tilt °", "%.2f"), ("heading", "heading °", "%.2f"),
+	("pos", "pos m (all)", "%.3f"), ("track_fail", "LIT track-fails", "%d"), ("pos_succ", "LIT pos m (succ)", "%.3f"))
+RAW_I = {"pos": 2, "track_fail": 5, "pos_succ": 8, "fails": 9, "err": 10, "tilt": 11, "heading": 12}   # raw_of's tuple
 
 # Luiz 03/12: compact tracking table — one row per controller, seeds inline ("s1 | s2 | s3"), short labels.
 TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", "TRP (TR+pi)"), ("l2bnmp_mocap_trna", "TR-a (no ff)"),

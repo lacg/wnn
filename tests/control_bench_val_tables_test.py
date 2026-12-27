@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from wnn.control_bench.tables.constants import TEACHER_FREE_VAL_ARMS, TEACHER_FREE_VAL_EPISODES, TEACHER_FREE_VAL_SEEDS
+from wnn.control_bench.tables.constants import SUMMARY_KEYS, TEACHER_FREE_VAL_ARMS, TEACHER_FREE_VAL_EPISODES, TEACHER_FREE_VAL_SEEDS
+from wnn.control_bench.tables.formatting import with_level
 from wnn.control_bench.tables.teacher_free_rows import artifact_path, teacher_free_summaries
 from wnn.control_bench.tables.teacher_free_source import VAL, TeacherFreeSource
 from wnn.io import research_yaml as ry
@@ -16,7 +17,7 @@ ROOT, SOURCE = Path(__file__).resolve().parents[1], TeacherFreeSource(VAL)
 
 def reads(stem):
 	files = [SOURCE.hold_file(stem.format(s=s)) for s in TEACHER_FREE_VAL_SEEDS]
-	return [ry.load(p) for p in files if ry.exists(p)]
+	return [with_level(ry.load(p), p) for p in files if ry.exists(p)]
 
 
 @pytest.fixture(scope="module")
@@ -33,8 +34,13 @@ def test_hold_row_counts_its_own_episodes(stem, label, rows):
 	assert {d["episodes"] for d in have} == {TEACHER_FREE_VAL_EPISODES}
 	row = rows[label]
 	assert row[1] == str(len(have))
-	assert row[7] == f"{sum(d['fails'] for d in have)}/{TEACHER_FREE_VAL_EPISODES * len(have)}"
-	assert abs(float(row[2]) - sum(d["stable"] for d in have) / len(have)) < 0.02
+	cell = dict(zip(("arm", "n") + SUMMARY_KEYS, row, strict=True))
+	if not all("level" in d for d in have):   # CTRL-193: a seed's attitude is not flown yet
+		assert (cell["stable"], cell["fails"], cell["err"]) == ("?", "?", "?")
+		return
+	fails, eps = sum(d["level"]["fails"] for d in have), TEACHER_FREE_VAL_EPISODES * len(have)
+	assert cell["fails"] == f"{fails}/{eps}"
+	assert abs(float(cell["stable"]) - 100 * (1 - fails / eps)) < 0.02
 
 
 @pytest.mark.parametrize("recorded, want", [("/gone/wnn-copy/logs/controller/a/m.npz", "/live/logs/controller/a/m.npz"), ("/live/logs/controller/a/m.npz", "/live/logs/controller/a/m.npz"),

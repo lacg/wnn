@@ -2,8 +2,11 @@
 per-seed cell dicts (moved verbatim from scripts/ctrl_seed_table.py, CTRL-124)."""
 import math
 import statistics
+from pathlib import Path
 
+from wnn.control_bench.scoring.level_attitude import out_path as level_path
 from wnn.control_bench.tables.constants import UNITS_EPS
+from wnn.io import research_yaml as ry
 
 
 def track_fail_pct(lost, episodes) -> str:
@@ -27,9 +30,17 @@ def opt(v, fmt) -> str:
 
 
 def raw_of(d) -> tuple:
-	"""The per-row raw tuple: (err, steady, pos, fails, pos_ok, track_fail, n_succ, tilt_succ, pos_succ)."""
+	"""The per-row raw tuple: (err, steady, pos, fails, pos_ok, track_fail, n_succ, tilt_succ, pos_succ), then the CTRL-193 level
+	attitude (fails, err, tilt, heading; None = not flown). The first four are the classical-law read (runs.log, --wide)."""
+	level = d.get("level") or {}
 	return (d["err"], d["steady"], d["pos"], d["fails"], d.get("pos_ok"), d.get("track_fail"), d.get("n_succ"),
-		d.get("tilt_succ"), d.get("pos_succ"))
+		d.get("tilt_succ"), d.get("pos_succ"), *(level.get(k) for k in ("fails", "err", "tilt", "heading")))
+
+
+def with_level(d: dict, stored: Path) -> dict:
+	"""A stored hold read + its level attitude (scoring/level_attitude.py), when that was flown."""
+	p = level_path(stored)
+	return {**d, "level": ry.load(p)} if ry.exists(p) else d
 
 
 def pooled_succ(raws, i):

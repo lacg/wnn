@@ -53,7 +53,9 @@ TICKS = (("--pos-sensor", "mocap"), ())
 # shifted them one column right of the EXP_COLUMNS header (att-fail %); the package keeps them aligned.
 # CTRL-192 (Luiz 27/12/2026): every figure-8 read — trk-stbl / err / steady left the table, tilt vs path / heading came in
 # (tests/control_bench_ctrl192_path_attitude_test.py), so no figure-8 text can equal BASE any more; both ticks print that table.
-POST_PROMOTION = {("--experiment", "all-in", "--wide")} | {c for c in CASES if c[1] == "track"} | {("tick", t) for t in TICKS}
+# CTRL-193 (Luiz 27/12/2026): the hold tables too — err / steady against the position law left, attitude from level flight after arrival came in
+# (tests/control_bench_ctrl193_level_attitude_test.py).
+POST_PROMOTION = {c for c in CASES if c[1] in ("all-in", "track")} | {("tick", t) for t in TICKS}
 
 
 # The last line of each definition in the BASE script; the package's value is assigned right after it.
