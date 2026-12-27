@@ -5,11 +5,11 @@ import re
 from pathlib import Path
 
 from wnn.control_bench.paths import BenchPaths
+from wnn.control_bench.scoring.path_attitude import out_path as attitude_path
 from wnn.control_bench.tables.constants import (ALTI, ALTI_LEGEND, EXPERIMENTS, NO_ALTI, REF_TAG,
 	TEACHER_FREE_SENSOR, TEACHER_FREE_TRACK_NOTE, TEACHER_FREE_VAL_NOTE, TRACK_ARM_LABEL, TRACK_ARM_ORDER, TRACK_COLS,
 	TRACK_FAILS_I, TRACK_LIT_NOTE, TRACK_LITERATURE, TRACK_MEAN_KEYS, TRACK_MERGED_COLS, TRACK_MLP_ARMS, TRACK_OURS_NOTE,
-	TRACK_RIVALS, TRACK_SHORT, TRACK_SUCC_NOTE, TRK_STBL_NOTE)
-from wnn.control_bench.tables.formatting import stable_pct
+	TRACK_RIVALS, TRACK_SHORT, TRACK_SUCC_NOTE)
 from wnn.io import research_yaml as ry
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
@@ -56,6 +56,10 @@ def _track_load(p: Path) -> dict:
 	d = ry.load(p)
 	if d.get("track_fail_pct") is None and d.get("fails") is not None and d.get("episodes"):
 		d["track_fail_pct"] = 100.0 * d["fails"] / d["episodes"]
+	att = attitude_path(p)   # CTRL-192: the attitude read that repeats this flight
+	if ry.exists(att):
+		a = ry.load(att)
+		d["tilt_path"], d["heading"] = a["tilt_path"], a["heading"]
 	return d
 
 
@@ -66,7 +70,7 @@ def _track_cells(s, md: int = 3) -> list:
 	f = lambda v, d: "–" if v is None or v != v else f"{v:.{d}f}"   # Luiz 09/12: no "nan" — a success-conditioned mean with 0 succ eps is "–"  # noqa: E731
 	tfp = s.get("track_fail_pct")
 	return [f(s.get("success_pct"), 1), f(s.get("rmse3"), md), f(s.get("rmse_xy"), md), f(s.get("med_xy"), md),
-	        med3_cell(s, md), f(s.get("max3"), md), _track_trk_stable(s), f(s.get("err"), 3), f(s.get("steady"), 3),
+	        med3_cell(s, md), f(s.get("max3"), md), _attitude_cell(s, "tilt_path"), _attitude_cell(s, "heading"),
 	        f"{s.get('fails', '–')}/{s.get('episodes', '–')}", "?" if tfp is None else f(tfp, 2)]
 
 
@@ -78,11 +82,9 @@ def med3_cell(s, md: int = 3) -> str:
 	return "–" if v is None or v != v else f"{v:.{md}f}"
 
 
-def _track_trk_stable(s) -> str:
-	"""OURS trk-stbl % from the trk_fail count (floored: one fail never prints 100.00); '?' = a pre-column cache. A mean
-	row's trk_fail is the per-seed mean, so this is the seeds' pooled rate."""
-	af, n = s.get("trk_fail"), s.get("episodes")
-	return "?" if af is None or not isinstance(n, int) else "%.2f" % stable_pct(af, n, 2)
+def _attitude_cell(s, key: str) -> str:
+	"""CTRL-192: '?' = the attitude read of this flight is missing (in a mean row: of one of the seeds)."""
+	return "?" if s.get(key) is None else f"{s[key]:.2f}"
 
 
 def _track_arm(name: str):
@@ -106,7 +108,7 @@ def _track_mean_row(label: str, per_seed: dict, seeds: list) -> list:
 		v = [d.get(k) for d in have if d.get(k) is not None and d.get(k) == d.get(k)]
 		mean[k] = sum(v) / len(v) if v else None
 	mean["episodes"] = have[0].get("episodes", "–")
-	for k in ("track_fail_pct", "trk_fail"):
+	for k in ("track_fail_pct", "tilt_path", "heading"):
 		if any(d.get(k) is None for d in have):
 			mean[k] = None   # one seed cache without the column: the mean is unknown, not partial
 	if any("med3" not in d for d in have):
@@ -203,16 +205,6 @@ def _track_rows(o: TableOptions, sfx: str, t: float, rivals: set) -> tuple:
 	rows += [(_track_seed_row if o.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
 	rows += _teacher_free_rows(o, t, seeds)
 	rows += [_classical_row(k, sfx, TRACK_SHORT.get(k, lab), t) for k, lab in TRACK_RIVALS]
-	# CTRL-117: the rivals read on the unled G5 reference (track.py --track-att-ref now) — the err / steady a `now`
-	# arm is compared against (its position columns equal the led row's: only the metric reference moves).
-	rows += [_one_row(k, f"{sfx}+att-now", f"{TRACK_SHORT.get(k, lab)} att-now", t) for k, lab in TRACK_RIVALS
-	         if _track_cache(k, f"{sfx}+att-now", t) is not None]
-	# CTRL-123: WNN arms read under the OTHER G5 yardstick (track.py --track-att-ref on a WNN: a led parent under now,
-	# a now arm under led) — same flight, so only err / steady differ from the arm's own row.
-	for ref in ("now", "led"):
-		xarms, xorder = _track_wnn_arms(f"{sfx}+att-{ref}", t, rivals)
-		rows += [(_track_seed_row if o.track_seeds else _track_mean_row)(f"{lab} att-{ref}", xarms[lab], seeds)
-		         for lab in xorder]
 	rows += _track_mlp_rows(o, sfx, t, seeds)
 	return rows, seeds
 
@@ -251,7 +243,7 @@ def _track_head(o: TableOptions, sfx: str, rivals: set, split: bool) -> str:
 	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)")
 	      + ("" if split else "; metres for RMSExy / RMSExyz / MEDxy / MEDxyz (RMSExyz = the 3-D RMSE, RMSE3 of --track-split; MEDxyz = "
 	        "the mean 3-D distance, '?' = a cache scored before it); "
-	        "--track-split for one table per T with all columns (RMSE3, max, err, steady)"))
+	        "--track-split for one table per T with all columns (RMSE3, max)"))
 
 
 def _split_tables(periods, per_t, sfx, report: Report) -> None:
@@ -271,7 +263,7 @@ def _merged_tables(periods, per_t, sfx, report: Report) -> None:
 	report.table(TableBlock(style="box", header=tuple(["controller"] + [c[4:] for c, _ in TRACK_MERGED_COLS[:nlit]]),
 		rows=tuple(r[:1 + nlit] for r in merged), title="LITERATURE block"))
 	report.table(TableBlock(style="box", header=tuple(["controller"] + [c[5:] for c, _ in TRACK_MERGED_COLS[nlit:]]),
-		rows=tuple(r[:1] + r[1 + nlit:] for r in merged), title="OURS (strict) block"))
+		rows=tuple(r[:1] + r[1 + nlit:] for r in merged), title="ATTITUDE block (perfect = 0)"))
 
 
 def build_track(o: TableOptions) -> Report:
@@ -289,7 +281,7 @@ def build_track(o: TableOptions) -> Report:
 	(_split_tables if split else _merged_tables)(periods, per_t, sfx, report)
 	if any(_teacher_free_rows(o, t, seeds) for t, (_, seeds) in zip(periods, per_t)):
 		report.text(TEACHER_FREE_VAL_NOTE if o.split else TEACHER_FREE_TRACK_NOTE)
-	for line in (ALTI_LEGEND, TRACK_SUCC_NOTE, TRACK_LIT_NOTE, TRACK_OURS_NOTE, TRK_STBL_NOTE + "; ? = cached before the column (track.py backfill)", "",
+	for line in (ALTI_LEGEND, TRACK_SUCC_NOTE, TRACK_LIT_NOTE, TRACK_OURS_NOTE, "",
 		"LITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):"):
 		report.text(line)
 	for lab, v in TRACK_LITERATURE:

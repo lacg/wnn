@@ -36,14 +36,12 @@ TRACK_RIVALS = (("mpcofA", "row A: MPCOF est-fed"), ("pid", "PID (derived-outer 
 	("lqi", "LQI est-fed"))
 # CTRL-140 (Luiz 08/12): no tilt° on the track read (the literature tracking metrics are succ % / RMSExy / MEDxy; the
 # all-in read keeps tilt, the attitude comparison across rivals); OURS err° / steady° carry attitude on the figure-8.
-# Luiz 11/12/2026 (bar frozen ~16:20 EST, CTRL-114): + OURS trk-stbl % per T = 100 − the episodes that diverged OR whose
-# whole-episode mean err° > bar(T) = 5° + the perfect tracker's led-reference cost (track.py TRK_BAR_DEG), floored; ADDED
-# before err °; '?' = a cache scored before it (track.py backfill). Never mixed with the hold's 5° stable %.
+# CTRL-192 (Luiz 27/12/2026): tilt vs path ° and heading ° REPLACE trk-stbl %, err ° and steady ° on the figure-8. Those three compared
+# the drone with the tilt a classical law asks for 0.15 s ahead (a drone exactly on the path read 0.25 / 3.63 / 12.14°), so they did not
+# rank controllers. The new two read 0 on a perfect flight (scoring/path_attitude.py); '?' = that read has not been flown yet.
 # Luiz 12/12/2026 (ABI 94): + MEDxyz m (mean 3-D distance, success-conditioned like MEDxy) BESIDE MEDxy; '?' = a cache
 # scored before the sink carried Σe3 (never back-filled from other floats).
-TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "MEDxyz m", "max m", "trk-stbl %", "err °", "steady °", "fails", "track-fail %")
-TRK_STBL_NOTE = ("trk-stbl % = not diverged and mean err ≤ 5° + perfect-tracker cost: 5.25 / 8.63 / 17.14° at T = 15 / 5.5 / "
-	"3.5 s (frozen 11/12, CTRL-114); the all-in hold stable % uses 5°")
+TRACK_COLS = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "MEDxyz m", "max m", "tilt vs path °", "heading °", "fails", "track-fail %")
 TRACK_FAILS_I = TRACK_COLS.index("fails")
 # CTRL-110 (experiment-design ruling 04/12/2026, docs/ctrl110_ppo_selection_ruling.md §3.4): ONE extra column for EVERY
 # row (WNN, MLP, PPO, rivals): track-fail % = episodes that lost the track (> 1 m from the reference / hold setpoint at
@@ -147,10 +145,10 @@ TEACHER_FREE_VAL_ARMS = (("ctrl170r3ql_s{s}", "R3-Q 15k (reference)"), ("ctrl170
 	("ctrl187r3qp_s{s}_15k", "R3-Q 15k + path calm (CTRL-187)"), ("ctrl187r3bp_s{s}_15k", "R3-B 15k + mass ±38 % + path calm (CTRL-187)"),
 	("ctrl187r3qp_s{s}_final", "R3-Q patience + path calm (CTRL-187)"), ("ctrl187r3bp_s{s}_final", "R3-B pat. + mass ±38 % + path calm (CTRL-187)"),
 	("ctrl189r3qb_s{s}_15k", "R3-Q 15k + mass ±38 % + path calm (CTRL-189)"), ("ctrl189r3qb_s{s}_final", "R3-Q pat. + mass ±38 % + path calm (CTRL-189)"),
-	("ctrl188r3ql_s{s}_15k", "R3-Q 15k + path calm, level inputs (CTRL-188)"), ("ctrl188r3bl_s{s}_15k", "R3-B 15k + mass ±38 % + path calm, level inputs (CTRL-188)"),
-	("ctrl188r3ql_s{s}_final", "R3-Q patience + path calm, level inputs (CTRL-188)"), ("ctrl188r3bl_s{s}_final", "R3-B pat. + mass ±38 % + path calm, level inputs (CTRL-188)"),
-	("ctrl190r3qt_s{s}_15k", "R3-Q 15k + path calm, 10 s episodes (CTRL-190)"), ("ctrl190r3bt_s{s}_15k", "R3-B 15k + mass ±38 % + path calm, 10 s episodes (CTRL-190)"),
-	("ctrl190r3qt_s{s}_final", "R3-Q patience + path calm, 10 s episodes (CTRL-190)"), ("ctrl190r3bt_s{s}_final", "R3-B pat. + mass ±38 % + path calm, 10 s episodes (CTRL-190)"))
+	("ctrl188r3ql_s{s}_15k", "R3-Q 15k + path calm, level (CTRL-188)"), ("ctrl188r3bl_s{s}_15k", "R3-B 15k + mass + calm, level (CTRL-188)"),
+	("ctrl188r3ql_s{s}_final", "R3-Q patience + path calm, level (CTRL-188)"), ("ctrl188r3bl_s{s}_final", "R3-B pat. + mass + calm, level (CTRL-188)"),
+	("ctrl190r3qt_s{s}_15k", "R3-Q 15k + path calm, 10 s (CTRL-190)"), ("ctrl190r3bt_s{s}_15k", "R3-B 15k + mass + calm, 10 s (CTRL-190)"),
+	("ctrl190r3qt_s{s}_final", "R3-Q patience + path calm, 10 s (CTRL-190)"), ("ctrl190r3bt_s{s}_final", "R3-B pat. + mass + calm, 10 s (CTRL-190)"))
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
 TEACHER_FREE_NOTE = ("R3-Q / R3-B 15k (CTRL-170): trained from the reward alone, no teacher, at heading weight 3, 15 000 it on holds and "
@@ -263,7 +261,7 @@ TRACK_ARM_LABEL = (("l2bnmp_mocap_tri", "TRI (TR+pole3)"), ("l2bnmp_mocap_trp", 
 # CTRL-148 (Luiz 13/12 07:00): every classical track row is the pi re-score ('+ai-pi' cache) under its plain label;
 # a read without one shows the no-integral cache + NO_ALTI (see classical).
 TRACK_SHORT = {"mpcofB": "B88 MPCOF tuned", "mpcofA": "A MPCOF est-fed", "pid": "PID (diag)", "lqi": "LQI est-fed"}
-TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "med3", "max3", "trk_fail", "err", "steady", "fails", "track_fail_pct")
+TRACK_MEAN_KEYS = ("success_pct", "rmse3", "rmse_xy", "med_xy", "med3", "max3", "tilt_path", "heading", "fails", "track_fail_pct")
 # Display order of the WNN arms; unknown arms sort last by name. 12/12: the base first, the previous
 # base next, then the history (each lever after its parent).
 TRACK_ARM_ORDER = ("TWTMMG (base)", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)",
@@ -284,15 +282,16 @@ TRACK_ARM_ORDER = ("TWTMMG (base)", "TWTMMW2 (CTRL-161 W2 + mid twins; contender
 TRACK_MERGED_COLS = tuple((lab, TRACK_COLS.index(col)) for lab, col in (("LIT succ %", "succ %"),
 	("LIT track-fail %", "track-fail %"), ("LIT RMSExy m", "RMSExy m"), ("LIT RMSExyz m", "RMSE3 m"), ("LIT MEDxy m", "MEDxy m"),
 	("LIT MEDxyz m", "MEDxyz m"),
-	("OURS trk-stbl %", "trk-stbl %"), ("OURS err °", "err °"), ("OURS steady °", "steady °")))
+	("OURS tilt vs path °", "tilt vs path °"), ("OURS heading °", "heading °")))
 TRACK_SUCC_NOTE = ("succ % = the share of episodes that flew the whole figure-8 without ever drifting more than 1 m off the line "
 	"(higher = better, MPCOF ~100). track-fail % = the rest, the episodes that did drift > 1 m or crashed "
 	"(lower = better). They always add up to 100.")
 TRACK_LIT_NOTE = ("LIT (SimpleFlight / Eschmann 2024 conventions): track-fail % = lost the track (> 1 m from the reference at any "
 	"step, D7) or sim diverged — on this read it equals the old fails count (a pre-CTRL-110 cache shows fails); RMSExy / "
 	"MEDxy / MEDxyz over the episodes that did NOT track-fail (– = no successful episode at that T, e.g. succ 0.0 %)")
-TRACK_OURS_NOTE = ("OURS (strict): err° / steady° = geodesic attitude error incl. heading vs the teacher's tracking law, EVERY episode "
-	"(whole episode / hold window). No paper we compare with reports this.")
+TRACK_OURS_NOTE = ("ATTITUDE: a perfect flight scores 0 in both columns, lower = better. tilt vs path ° = mean angle between the drone's thrust axis and "
+	"the one the path needs at that same moment (its acceleration + the drone's air drag; no controller's law in it); heading ° = mean "
+	"heading error. Whole flight, EVERY episode, lost ones included; ? = not flown yet (scoring/path_attitude.py)")
 # CTRL-146 (docs/ctrl146_path_tasks_prereg.md): the PATH-TASK block — an OPTIONAL block after the figure tables
 # (--track-shapes), never a change to them. One table per shape read (track.py --shape caches, grouped by their own
 # 'shape' key: no tag is re-derived here). Every column is a SUCCESS % (higher = better; Luiz 11/12/2026): succ % (no D7

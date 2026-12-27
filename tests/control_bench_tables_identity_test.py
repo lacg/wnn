@@ -51,7 +51,9 @@ TICKS = (("--pos-sensor", "mocap"), ())
 # than BASE. They are excluded from byte identity here and covered by test_recalc_end_counts_as_end instead.
 # WNN-17: --wide only — the monolithic script put the summary's new stable % into the wide reference / rival rows, which
 # shifted them one column right of the EXP_COLUMNS header (att-fail %); the package keeps them aligned.
-POST_PROMOTION = {("--experiment", "all-in", "--wide")}
+# CTRL-192 (Luiz 27/12/2026): every figure-8 read — trk-stbl / err / steady left the table, tilt vs path / heading came in
+# (tests/control_bench_ctrl192_path_attitude_test.py), so no figure-8 text can equal BASE any more; both ticks print that table.
+POST_PROMOTION = {("--experiment", "all-in", "--wide")} | {c for c in CASES if c[1] == "track"} | {("tick", t) for t in TICKS}
 
 
 # The last line of each definition in the BASE script; the package's value is assigned right after it.

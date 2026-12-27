@@ -29,7 +29,8 @@ def tuned(on: bool):
 	from wnn.control_bench.crossflow.stack_call import probe_kwargs
 	if on:
 		real = A.score_classical_baseline
-		A.score_classical_baseline = functools.wraps(real)(functools.partial(real, **probe_kwargs("mpcofB88")))
+		# CTRL-192: the tuned options win over the call's own (the untuned mpcofA call carries model_motor_lag_s = 0.2)
+		A.score_classical_baseline = functools.wraps(real)(lambda *aa, **kk: real(*aa, **{**kk, **probe_kwargs("mpcofB88")}))
 
 
 def hold(row: str, scorer: str, units: list, out: str) -> dict:

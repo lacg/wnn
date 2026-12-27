@@ -134,22 +134,9 @@ def test_backfill_refuses_a_non_reproduction(tmp_path, monkeypatch):
 	assert "trk_fail" not in ry.load(out)
 
 
-def test_table_column_old_and_new_cache():
-	i = C.TRACK_COLS.index("trk-stbl %")
-	assert C.TRACK_COLS[i + 1] == "err °"   # added beside err, never replacing it
-	assert TR._track_cells(dict(episodes=3500, err=1.0))[i] == "?"
-	assert TR._track_cells(dict(episodes=3500, att_fail=1))[i] == "?"   # a hold-style 5° key is never read as trk
-	assert TR._track_cells(dict(episodes=3500, trk_fail=1))[i] == "99.97"
-	assert TR._track_cells(dict(episodes=3500, trk_fail=0))[i] == "100.00"
-	assert "5.25 / 8.63 / 17.14°" in C.TRK_STBL_NOTE and "hold stable % uses 5°" in C.TRK_STBL_NOTE
-
-
-def test_table_mean_row_pools_and_unknown():
-	i = 1 + C.TRACK_COLS.index("trk-stbl %")
-	both = {1: dict(episodes=3500, trk_fail=10), 2: dict(episodes=3500, trk_fail=20)}
-	assert TR._track_mean_row("x", both, [1, 2])[i] == "%.2f" % stable_pct(15, 3500, 2)
-	part = {1: dict(episodes=3500, trk_fail=10), 2: dict(episodes=3500)}
-	assert TR._track_mean_row("x", part, [1, 2])[i] == "?"   # one seed without the column: unknown, never partial
+def test_the_column_left_the_table():
+	"""CTRL-192 (Luiz 27/12/2026): the bar rides on the led reference, so the count stays in the caches and is no longer shown."""
+	assert not {"trk-stbl %", "err °", "steady °"} & set(C.TRACK_COLS)
 
 
 class RecountCall(SinkCall):

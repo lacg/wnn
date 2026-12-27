@@ -1165,9 +1165,9 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
   s3 was the weakest seed before the calm term too (80.10 %).
 - **Hold attitude, 1.91 against 0.42 deg:** about 70 % of the gap is in the first 3 s, against the classical law's tilt: R3-B leans 5.9 deg in the first second to go to the target (MPCOF 1.6 deg) and ends closer to it.
   After 8 s the error is 0.72 against 0.30 deg: heading 0.48 against 0.12 deg, tilt 0.37 against 0.13 deg, a 0.4 to 0.6 deg wobble at 1.2 to 1.5 Hz.
-- **Attitude on the figure-8, what the err column measures:** the tilt a classical tracking law asks for 0.15 s ahead, plus heading. An aircraft exactly on the path scores 0.25 / 3.63 / 12.14 deg at T = 15 / 5.5 / 3.5 s (the frozen bars minus 5 deg);
-  MPCOF scores 9.34 at 3.5 s because it flies that kind of law and lags the path. Against the tilt the path itself needs (geometry only, medians of 80 to 120 traced episodes): T = 5.5 s R3-B 5.5 to 5.8 deg, MPCOF 4.5; T = 3.5 s R3-B 7.3 to 7.7,
-  MPCOF 5.5. Heading: 0.6 to 0.9 against 0.2 deg, and 1.9 to 2.9 against 1.8 deg. So a real gap of about 1 and 2 deg of tilt is left, on top of the yardstick; T = 15 s was not split.
+- **Attitude on the figure-8 (CORRECTED 27/12 12:30 EST, CTRL-192; the first version left out the air drag):** the err column asks for the tilt a classical law wants 0.15 s ahead, so a drone exactly on the path reads 0.25 / 3.63 / 12.14 deg.
+  Against the tilt the path needs at the same moment, drag included (perfect = 0; means of 40 to 120 traced VAL episodes), R3-B s1 to s3: 0.72 to 0.95 deg at T = 15 s, 2.30 to 2.56 at 5.5 s, 3.90 to 4.46 at 3.5 s; MPCOF 0.14 / 0.58 / 2.51.
+  Heading: 0.44 to 0.47 / 0.67 to 0.95 / 2.00 to 3.00 against 0.33 / 0.24 / 1.75 deg. So R3-B's tilt gap is real at every period. The full reads are in the standard table (tilt vs path, heading).
 - Scripts and outputs: `logs/controller/ctrl170/data/diag/gap_2712`.
 
 ## 28. Training on 10 s episodes (CTRL-190; added 27/12/2026, before any of its runs; Luiz: yes, right after CTRL-188, 27/12)
@@ -1182,3 +1182,11 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **Expected:** most of the change on s3. It should not move the attitude error much.
 - **What flies:** `experiments/controller/ctrl190_ten_{q,b}.toml`, launcher `scripts/ctrl190_ten.sh`, log tags C190Q / C190B, output `logs/controller/ctrl190/data/`; each arm starts when its CTRL-188 launcher ends. **TEST: not read.**
 - **After it:** CTRL-191, R3 without the classical altitude law in its altitude-error input (Luiz: yes, 27/12, as its own test).
+
+## 29. The figure-8 attitude columns (CTRL-192; Luiz 27/12/2026: fix them so that perfect is 0, and remove the misleading ones)
+
+- **Out of the standard figure-8 table:** trk-stbl %, err, steady (all three rest on the led classical reference). They stay in the stored reads.
+- **In:** tilt vs path and heading (`scoring/path_attitude.py`): the angle to the thrust axis the path needs at the scored instant, a(t) + k_d v(t), no position law; every episode, whole flight. The path needs at most 36.7 deg, under the 40 deg clamp, so 0 is reachable.
+- **How:** each stored read is flown again with the reference changed, and refused unless its succ, fails and position errors reproduce. TEST: these two columns only, Luiz's word 27/12; no choice is made on them, tuning stays on VAL.
+- **Rules of sections 27 and 28 are unchanged** (they were written on steady err before these columns existed; the hold's steady err stays in the all-in table).
+- **Found on the way:** MPCOF's VAL rows flew with a 0.20 s model lag instead of the tuned 0.25 s (`scoring/val_reference.py`). Fixed and flown again; old reads kept in `r3_val/classical/superseded_lag02`. Hold err 0.421 -> 0.425 deg, 3-D path error moves by less than 0.3 mm, succ unchanged. TEST was right.
