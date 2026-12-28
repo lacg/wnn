@@ -1408,3 +1408,16 @@ Match = the share of the variation of MPCOF's command that is reproduced (R2; 1 
   share is read beside the count of cells. **If neither the match nor the succ rises, the amount of evidence was not the limit and the suspicion moves to the credit sharing** (one coin per bank, shared by its 64 neurons).
 - **Files:** `experiments/controller/ctrl196_starts_{a,b}.toml` (a = s1, 3, 5, 7, 9; b = s2, 4, 6, 8), launcher `scripts/ctrl196_starts.sh {a,b}`, attitude columns `scripts/ctrl196_attitude.sh`, log tags C196A / C196B, runs `ctrl196r3bn_s1` to `s9`,
   output `logs/controller/ctrl196/data/`. Each lane starts when a CTRL-190 launcher ends. **TEST: not read.**
+
+## 38. TEST reads of the R3 contenders (added 28/12/2026 10:03 EST, before any of these reads; Luiz, 28/12: calculate TEST results and use them)
+
+- **What changes:** from now on R3's variants are compared on TEST, the 35 drones the standard tables use, no longer on VAL. This ends the "TEST: not read" of sections 25 to 35 for the memories below. Their VAL results are known, so nothing
+  here is a fresh prediction; no memory is trained or changed.
+- **The read:** the standard one. All-in hold, 10 s (`test_read.py`), and the figure-8 at T = 15 / 5.5 / 3.5 s (`track_test_read.py`), every perturbation, mocap, 35 TEST units x 100 episodes; then the attitude columns by repeating the same flights
+  (`level_attitude.py`, `path_attitude.py`). Each memory is read once; the readers refuse a second read, and a failed read is reported, not repeated.
+- **Which memories, in this order:** R3-B at 15 000 it: CTRL-187 s1 to s9, CTRL-191 s1 to s3 (and the final memory of s3, the only one there that differs from its 15 000 it one), CTRL-190 s1 to s6, CTRL-194 s1 to s3. Then R3-Q at 15 000 it: the same
+  four stories and seeds. CTRL-190 s7 to s9 of both arms as soon as they are trained. CTRL-188 is not in the list.
+- **Read as:** the paired comparisons of the stories' own sections, on TEST numbers, the whole row side by side with MPCOF's. n is 3 to 9 seeds, written beside every number. Luiz rules; no variant is taken by this section.
+- **The price, plainly:** variants are now chosen on these 35 drones, so the chosen one's TEST number is no longer an untouched one. For the paper it needs fresh drones that nobody looked at.
+- **Checks before the first read:** the hold cell equals the published one bit for bit on two units (`--check base`, s1), and a stored figure-8 flight of CTRL-187 R3-B s1 repeats identically (`--check`).
+- **Files:** `scripts/ctrl170_test_reads.sh` (three reads at once, one core each, nice 15) and `scripts/ctrl170_test_attitude.sh`; output `logs/controller/<story>/data/test/<registry arm>_s<N>_<15k|final>__...`, logs `logs/controller/ctrl170/test_reads/`.
