@@ -1356,3 +1356,40 @@ Every term of R3's training reward worked out on recorded flights, R3-B s1 to s3
 - **Read as:** inputs are the limit if the cuts alone predict clearly worse than the values; commands if the step is not small against the change MPCOF asks for; memory if most reads hit unwritten cells while the cuts carry the information.
   More than one can hold; the largest is named, with what would overturn it, and ONE change is recommended to Luiz (more than three seeds, Luiz's ruling 28/12). Nothing is built from this section.
 - **Files:** `logs/controller/ctrl170/data/diag/learner_2812`.
+
+### 36.1 Result (28/12/2026 08:45 EST; n = 9 seeds per arm unless said; mean over seeds): the memory limits R3 most, because the evidence to write it comes too slowly
+
+Match = the share of the variation of MPCOF's command that is reproduced (R2; 1 = all of it, 0 or less = none). Flights: 64 figure-8s at T = 3.5 s and 32 holds per memory. The rebuilt decode equals the flown one exactly on the four memories checked.
+
+| match with MPCOF's command, T = 3.5 s | thrust | roll rate | pitch rate | heading rate |
+|---|---|---|---|---|
+| predicted from the real input values (R3-B's flights) | 0.76 | 0.97 | 0.97 | 0.76 |
+| predicted from R3-B's cuts only | 0.68 | 0.93 | 0.92 | 0.63 |
+| what R3-B commands | 0.81 | 0.62 | 0.65 | 0.15 |
+| what R3-Q commands (its own flights; its cuts give 0.85 / 0.94 / 0.94 / 0.65) | 0.62 | 0.62 | 0.63 | 0.18 |
+
+- **(a) Inputs: a real but smaller loss.** On the fast figure-8 the cuts lose 0.04 of the match on roll and pitch and 0.13 on heading; R3-B is another 0.31 / 0.28 / 0.48 below what its cuts carry. The wide gaps are there: near level the attitude
+  input has one gap from 0.0079 to 0.201 rad (0.45 to 11.5 deg), the rate input one from 0.026 to 0.8 rad/s, the heading input about 7 deg; position has one gap of 0.33 m that holds 69 to 72 % of the figure-8 decisions and 86 to 92 % of the hold's.
+  The tilt columns are the most costly ones: their real values alone win back most of the roll and pitch loss (0.93 to 0.96). Ten more cuts per input win back about half or more.
+  **On the hold the cuts matter more:** roll / pitch 0.88 / 0.91 from values, 0.76 / 0.78 from cuts, R3-B 0.03 / 0.00. Heading on the hold is the one place where the cuts lose more (0.66 to 0.31) than R3-B then loses itself (0.11), on 8 held-out
+  episodes per seed and with a wide spread (SD 0.23).
+- **(b) Commands: not the limit.** Smallest step on roll and pitch rate 0.0025 rad/s (R3-B) and 0.0002 (R3-Q); MPCOF changes them by 0.049 (T = 3.5 s) and 0.036 rad/s (hold) per 10 ms (median, VAL traces). Rounding MPCOF's wish to R3-B's
+  steps costs 0.023 rad/s, against R3-B's distance to MPCOF of 0.8 rad/s. Thrust is the coarse one: R3-B's step 0.0047 is larger than MPCOF's usual change (0.0018), but its rounding is also about 2 % of the distance. MPCOF's wish is
+  out of R3-B's reach in 1 % of the decisions on roll and pitch, 4 % on thrust and heading. R3-B simply asks for too little: 0.20 rad/s of correction where 0.58 to 0.61 is wanted (median).
+- **(c) Memory: the limit.** Written cells are 21 % of the reads for R3-B and 34 % for R3-Q (hold 24 and 35 %). Lost flights read fewer than kept ones on 9 of 9 seeds in both arms: 17.8 against 21.2 % (R3-B), 30.2 against 34.9 % (R3-Q), and 14.9 and
+  21.7 % in the last second before the loss. Of the 2.1 million cells ever visited, 1.8 % (R3-B) and 3.6 % (R3-Q) are stored. In the last 1 000 it 8.8 % (R3-B) and 5.9 % (R3-Q) of the visited cells pass |z| >= 3; **91 to 94 % do not**.
+  Nearly all that pass already hold the right value: R3-B changes 1.2 to 1.4 cells per iteration there, of about 137 000 visited.
+  - **For R3-B a low written share is not itself the fault:** an unwritten BINARY cell reads as FALSE, which is often right. So a second check, added after the first results: the same neurons, wiring, cuts and one-bit cells, filled by majority vote
+    from what MPCOF asked on 48 of the 64 flights, judged on the other 16. That fill also has 22 % of its reads on, but the right ones: match of the asked output 0.84 / 0.82 on roll / pitch against 0.70 / 0.70 for what R3-B wrote (better on 9 of 9
+    seeds), heading 0.43 against 0.26 (8 of 9), thrust worse (0.49 against 0.56). So the memory CAN hold clearly more with today's inputs and commands.
+  - On roll and pitch R3-B has 42 % of that fill's TRUE reads, and it depends on how often a cell is read: 27 % in the least read third, 43 %, 55 % in the most read third. That is what too little evidence looks like.
+  - Flying on the same way does not fix it: the runs that went past 15 000 it (R3-B s6 to 15 500, R3-Q five seeds, to 15 500 to 19 500) gained at most 0.02 on thrust, 0.03 on heading and 0.005 on roll and pitch.
+- **What would overturn this:** (1) more evidence per iteration that neither raises this match nor the succ: then the fault is the credit (one coin per bank, shared by its 64 neurons), not the amount; (2) denser tilt and heading cuts that, on the
+  same seeds, gain more than more evidence does: then it was the inputs.
+- **Limits:** agreeing with MPCOF is not the same as flying well, MPCOF knows the true plant and other good answers exist; its command is a ruler here, never a target. The states are R3's own, on the training simulator. The ledger is not saved, so
+  how close the other cells are to |z| = 3 is not known. MPCOF cannot fly the recorder (it refuses a privileged teacher as pilot), so its own flights come from the VAL traces of 34.2 only, and input gaps on MPCOF's flights were not measured
+  per input.
+- **Recommended, ONE change (not built, not launched; Luiz rules):** four times the flights per iteration, 128 start conditions instead of 32 (`--n-ics 128`, an existing flag, no new code), R3-B, everything else CTRL-187's recipe at 15 000 it.
+  Four times the evidence per iteration doubles each cell's z for the same effect, without lowering the bar of 3. Paired with CTRL-187 on s1 to s9, never on three seeds. Cost: a run trained for about 36 min at 32, so up to about 2.4 h each.
+  Second, if that does not help: extra tilt and heading cuts inside the gaps above.
+- **Files:** `ana.py`, `agg.py`, `traces.py`, `onebit.py`, `agree.py`, `longer.py`; `out/summary.yaml` and one YAML per memory. **Nothing trained, TEST not read.**
