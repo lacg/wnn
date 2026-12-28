@@ -1,0 +1,29 @@
+#!/bin/bash
+# CTRL-205 (docs/ctrl205_model_mismatch_prereg.md): MPCOF tuned and the R3-B memories on drones that differ from the model. No training, no GPU, four reads at
+# most at once with one core each, nice 15. Runs from a frozen copy of the committed code, so no checkout has to stay as it is:
+#   git archive COMMIT src scripts experiments | tar -x -C $W/wnn7/src_ctrl205 ; the MPCOF test binary next to it as $W/wnn7/src_ctrl205/b88_probe
+#   python scripts/detach_launch.py LOG $W/wnn7/src_ctrl205 -- /bin/bash scripts/ctrl205_mismatch.sh
+# A read on disk is skipped, so the same command resumes. Stop before the next read: touch /Users/lacg/wnn/logs/controller/ctrl205/stop
+set -uo pipefail
+REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO" || exit 2
+W=/Volumes/20260401-WDBlack-SN850X-2TB SITE=/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site118_path
+C=/Users/lacg/wnn/logs/controller; L=$C/ctrl205; mkdir -p "$L/data"
+export PYTHONPATH=$SITE:$REPO/src WNN_CTRL_SITE=$SITE WNN_CONTROLLER_GPU_EVAL=0 ALLIN_POS_SENSOR=mocap RAYON_NUM_THREADS=1 OMP_NUM_THREADS=1
+M=wnn.control_bench.mismatch
+say() { echo "[ctrl205] $* $(date '+%d/%m/%Y %H:%M:%S %Z')"; }
+run() { (cd /tmp && exec nice -n 15 "$W/wnn/venv/bin/python" -m "$@" 2>&1) | grep -vE '^\[CTBR\]|^\[ctrl170-test'; return "${PIPESTATUS[0]}"; }
+one() { run "$@" || { echo "$*" >> "$L/failed"; say "FAILED $*"; }; }
+[ "${1:-}" = one ] && { shift; one "$@"; exit 0; }
+fly() { xargs -P 4 -L 1 "$REPO/scripts/ctrl205_mismatch.sh" one; }
+say "started, pid $$, from $REPO"; rm -f "$L/failed"
+printf '%s\n' "$M.mpcof_read --probe $REPO/b88_probe --parity" "$M.r3_read --story ctrl190 --seed 1 --parity" "$M.r3_read --story ctrl196 --seed 1 --parity" "$M.r3_read --story ctrl187 --seed 9 --parity" | fly
+[ -e "$L/failed" ] && { say "PARITY FAILED, nothing flown"; exit 2; }
+say "parity passed"
+{
+	echo "$M.mpcof_read --probe $REPO/b88_probe"
+	for s in 1 2 3 4 5 6 7 8 9; do for a in ctrl190 ctrl187; do echo "$M.r3_read --story $a --seed $s"; done; [ "$s" = 3 ] && echo "$M.r3_read --story ctrl196 --seed 1"; done
+	for s in 1 2 3 4 5 6 7 8 9; do echo "$M.r3_read --story ctrl190 --seed $s --steady-command"; done
+} | fly
+for s in 2 3; do [ -e "$C/ctrl196/data/hints/ctrl170r3b_s${s}__it15000.npz" ] && [ -e "$C/ctrl196/data/test/ctrl196r3bn_s${s}_15k__track_all+pos-mocap_fig8_T5.5.yaml" ] && echo "$M.r3_read --story ctrl196 --seed $s"; done | fly
+run $M.report > "$L/tables.txt"; run $M.chart "$L/curves.png"
+say "done, failed: $(cat "$L/failed" 2> /dev/null | wc -l | tr -d ' ')"

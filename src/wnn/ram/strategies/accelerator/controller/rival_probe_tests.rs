@@ -523,8 +523,13 @@ pub(crate) fn units() -> Vec<Unit>
 fn units_from(var: &str, allow_test: bool) -> Vec<Unit>
 {
 	let dir = std::env::var(var).unwrap_or_else(|_| panic!("set {var} to the fixture directory"));
-	let mut paths: Vec<_> = std::fs::read_dir(&dir)
-		.unwrap_or_else(|e| panic!("{dir}: {e}"))
+	units_in(std::path::Path::new(&dir), allow_test)
+}
+
+fn units_in(dir: &std::path::Path, allow_test: bool) -> Vec<Unit>
+{
+	let mut paths: Vec<_> = std::fs::read_dir(dir)
+		.unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
 		.map(|e| e.unwrap().path())
 		.filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("unit_")))
 		.collect();
@@ -950,6 +955,40 @@ fn test_units_rival_rows_track()
 			"[track] row {row}: succ {:.1} RMSE3 {:.4} RMSExy {:.4} RMSExy_pooled {:.4} MEDxy {:.4} max {:.4} fails {}/{} err {:.6} steady {:.6} trk_fail {} MEDxyz {:.4}",
 			c.success_pct(), c.rmse3, c.rmse_xy, c.rmse_xy_pooled, c.med_xy, c.max_e3, c.crashes(), c.episodes, err, steady, trk_fail, c.med3
 		);
+	}
+}
+
+/// CTRL-205 (docs/ctrl205_model_mismatch_prereg.md): row B88 (the TUNED eq-info MPCOF, THE comparator) alone, on every
+/// fixture directory under WNN_CTRL205_FIXTURES (one per cell and task, any number of episodes per unit), hold or
+/// figure-8. REPORT-ONLY. One line per directory: each unit's flights that left the reference by more than 1 m.
+#[test]
+#[ignore = "REPORT-ONLY mismatch read on the 35 test units: needs WNN_CTRL205_FIXTURES"]
+fn test_units_b88_mismatch_rows()
+{
+	use rayon::prelude::*;
+	let root = std::env::var("WNN_CTRL205_FIXTURES").expect("set WNN_CTRL205_FIXTURES to the fixture root");
+	let mut dirs: Vec<_> = std::fs::read_dir(&root).expect("fixture root").map(|e| e.unwrap().path()).filter(|p| p.is_dir()).collect();
+	dirs.sort();
+	for dir in dirs
+	{
+		let units = units_in(&dir, true);
+		assert_eq!(units.iter().map(|u| u.seed).collect::<Vec<u64>>(), (99990101..=99990135).collect::<Vec<u64>>());
+		let (td, qa, qr, l) = tuned_knobs(&units);
+		let units = ctrl88_units_at(&units, td);
+		let per: Vec<(usize, f64, f64)> = units
+			.par_iter()
+			.map(|u| {
+				let mut p = ctrl88_probe('B', qa, qr, l, true);
+				let mut fail = crate::track_fail::TrackFailAcc::new(crate::track_fail::TRACK_FAIL_M);
+				let r = u.score_full(true, Tweak::default(), Some(&mut p), &u.track(), None, Some(&mut fail), None);
+				let f = fail.flat();
+				assert_eq!(f[1] as usize, u.episodes(), "every flight is counted");
+				(f[0] as usize, r.1, r.4)
+			})
+			.collect();
+		let lost: Vec<String> = per.iter().map(|x| x.0.to_string()).collect();
+		println!("[ctrl205] {} episodes {} err {:.6} pos {:.6} lost {}", dir.file_name().unwrap().to_string_lossy(), units[0].episodes(),
+			mean(per.iter().map(|x| x.1)), mean(per.iter().map(|x| x.2)), lost.join(","));
 	}
 }
 
