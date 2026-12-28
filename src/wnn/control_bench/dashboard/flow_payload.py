@@ -3,7 +3,7 @@ run row per START attempt with its END metrics, the gen-line iterations and stag
 the runs.log feed and the standard tables (all-in, + track under mocap) for this flow's arms plus the spec's parent.
 
 Imported flows are TERMINAL (completed / failed / cancelled): a run still flying shows as a 'running' run row inside
-a terminal flow, with the snapshot time in the status message; re-run the importer to refresh (idempotent).
+a terminal flow, and the flow has no completed time until its queue ends; re-run the importer to refresh (idempotent).
 """
 import os
 import re
@@ -13,6 +13,7 @@ from contextlib import contextmanager
 
 from wnn.control_bench.crossflow import roster as R
 from wnn.control_bench.dashboard import out_tail, progress
+from wnn.control_bench.dashboard.queue_driver import driver_alive
 from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.allin_read import build_allin
@@ -176,13 +177,16 @@ def table_reports(h: TagHistory, arms: list, parent: str, story_seeds: set, path
 	return out
 
 
-def log_status(h: TagHistory, rows: list) -> str:
-	"""The experiment's status as runs.log reads it: running while a run flies; voided attempts never decide it."""
+def log_status(h: TagHistory, rows: list, alive: bool) -> str:
+	"""The experiment's status as runs.log reads it: running while a run flies or its driver is alive (between two runs, or
+	scoring the last one); voided attempts never decide it."""
 	live = [r for r in rows if not r["params"]["void"]]
-	if h.stopped() or (rows and not live):
+	if h.stopped():
 		return "cancelled"
-	if any(r["status"] == "running" for r in live):
+	if alive or any(r["status"] == "running" for r in live):
 		return "running"
+	if rows and not live:
+		return "cancelled"
 	return "completed" if not live or any(r["status"] == "completed" for r in live) else "failed"
 
 
@@ -191,6 +195,11 @@ def flow_status(log: str) -> str:
 	re-queued by the stale-flow reapers and block worker_swap.py's idle check. A flying experiment is stored 'completed'
 	and the dashboard shows params.log_status."""
 	return "completed" if log == "running" else log
+
+
+def completed_at(h: TagHistory, log: str, alive: bool):
+	"""The queue's last runs.log line once it ended; None while it is open (a stopped queue's driver may still be finishing a run)."""
+	return None if alive or log == "running" else h.lines[-1][0]
 
 
 def status_message(rows: list) -> str:
@@ -247,7 +256,8 @@ def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: Be
 	arms = arms_of(h, spec)
 	final = {r.tag: r for r in h.runs}
 	rows = [run_row(r, final[r.tag] is r, gens, paths) for r in h.runs]
-	params = {**flow_params(h, spec_entry, arms), "log_status": log_status(h, rows)}
+	alive = driver_alive(h)
+	params = {**flow_params(h, spec_entry, arms), "log_status": log_status(h, rows, alive)}
 	reports = [{"kind": "runs_log", "json": {"lines": [{"ts": ts, "text": t} for ts, t in h.lines]}}]
 	with score_caches(params["abi"], paths):
 		reads = table_reports(h, arms, params["parent_arm"], story_seeds, paths, spec) if tables else []
@@ -260,5 +270,5 @@ def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: Be
 	name = "%s %s" % (params["story"], h.log_tag) if params["story"] else h.log_tag
 	return {"name": name, "description": "controller experiment imported from ctrl48/runs.log (log tag %s)" % h.log_tag,
 		"config": {"template": "controller-import", "params": params}, "status": flow_status(params["log_status"]),
-		"created_at": h.lines[0][0], "started_at": h.runs[0].started if h.runs else None, "completed_at": h.lines[-1][0],
+		"created_at": h.lines[0][0], "started_at": h.runs[0].started if h.runs else None, "completed_at": completed_at(h, params["log_status"], alive),
 		"status_message": status_message(rows), "experiments": rows, "reports": reports}

@@ -442,6 +442,25 @@ status_message: DONE
 		assert_eq!(reports.len(), 3);
 	}
 
+	/// A queue still flying is stored terminal without a completed time; its end sets it, in the same row
+	#[tokio::test]
+	async fn completed_time_is_cleared_while_flying_and_set_at_the_end()
+	{
+		let pool = test_pool("completed").await;
+		let ended = request(99.9, 1);
+		let mut flying = request(99.9, 1);
+		flying.completed_at = None;
+		let id = import_flow(&pool, &ended).await.unwrap().flow_id;
+		for (req, changed) in [(&flying, 1), (&flying, 0), (&ended, 1)]
+		{
+			let out = import_flow(&pool, req).await.unwrap();
+			assert_eq!((out.flow_id, out.changed_rows), (id, changed));
+			let flow = get_flow(&pool, id).await.unwrap().unwrap();
+			assert_eq!(flow.completed_at.is_some(), req.completed_at.is_some());
+			assert_eq!(flow.status, FlowStatus::Completed);
+		}
+	}
+
 	#[tokio::test]
 	async fn runnable_status_is_refused_and_architecture_filters()
 	{

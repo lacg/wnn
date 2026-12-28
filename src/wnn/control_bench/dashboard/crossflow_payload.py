@@ -233,11 +233,16 @@ def flow_message(pilot: CrossflowPilot) -> str:
 	return "Crazyflow pilot (EXPLORATORY, s1-s5): step %d of %d (%s) %s — %s" % (STEPS.index(now) + 1, len(STEPS), now, doing, step_message(now, pilot))
 
 
+def completed_at(pilot: CrossflowPilot):
+	"""None while the pilot runs; else its done line's time, or its newest evidence when it stopped without one."""
+	return None if pilot.log_status() == "running" else pilot.finished or pilot.last_event()
+
+
 def build_pilot_payload(pilot: CrossflowPilot) -> dict:
 	p = params(pilot)
 	return {"name": "%s %s" % (STORY, TAG), "description": "Crazyflow pilot: our trained controllers flown in another simulator (a rehearsal; the paper's numbers come later, on fresh seeds)",
 		"config": {"template": "controller-import", "params": p}, "status": flow_status(p["log_status"]),
-		"created_at": pilot.started or pilot.last_event(), "started_at": pilot.started, "completed_at": pilot.finished or pilot.last_event(),
+		"created_at": pilot.started or pilot.last_event(), "started_at": pilot.started, "completed_at": completed_at(pilot),
 		"status_message": flow_message(pilot), "experiments": step_rows(pilot) + gate_rows(pilot) + matrix_rows(pilot),
 		"reports": [{"kind": "runs_log", "json": {"lines": feed(pilot)}}] + result_reports(pilot)}
 
