@@ -96,6 +96,8 @@ R3-B has no disturbance observer.
 
 ## Limits
 
+- **The PID measured here is the old one**, without the tilt-sensor-error correction and untuned. With the correction PID keeps every flight at T = 3.5 s (CTRL-204,
+  `docs/ctrl204_fair_pid_prereg.md`). The corrected PID, the tuned PID and the geometric controller have not been measured on the chip; the correction adds the attitude-bias predictor.
 - QEMU counts instructions, not cycles. Flash wait states, cache and branch cost are not in these numbers. No energy claim is made.
 - R3-B was not flown from the 60° upset, so its upset cells hold a made-up test. It shows what the lookup can cost, not that R3-B recovers.
 - MPCOF's worst case is the worst seen, not a proven bound.
