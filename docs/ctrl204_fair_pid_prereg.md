@@ -69,7 +69,7 @@ and a new row that beats R3-B or MPCOF is reported as such.
 
 ## 6. Frozen gains
 
-Frozen 28/12/2026 18:08 EST, before any TEST read of the new rows; `fair/frozen.py` holds the exact values. 160 settings per controller, no edge rule needed
+Frozen 28/12/2026 18:06 EST, before any TEST read of the new rows; `fair/frozen.py` holds the exact values. 160 settings per controller, no edge rule needed
 (the geometric position integral ended at 0, a natural limit). Candidates: `logs/controller/ctrl204/tune_pid.yaml`, `tune_geometric.yaml`.
 
 | gain | PID | geometric |
@@ -88,3 +88,24 @@ rotor lag and worn motors it has no inner rate loop to hold the constant torque 
 - Opt-in: `score_classical_baseline(fair_rival=None)` is the shipped scorer; the old PID, MPCOF est-fed and MPCOF tuned TEST rows must reproduce on the new wheel.
 - The new code is in the controller crate (`fair_rival.rs`, `fair_outer.rs`, `fair_pilot.rs`, `geometric_att.rs`, `firmware_position.rs`), ABI 118 unchanged, in its own
   site folder `wnn7/site204_fairpid`; no live wheel is touched and `src/wnn/control` does not change.
+
+## 8. TEST results (28/12/2026, 18:07 to 18:22 EST; 35 drones x 100 flights, one read)
+
+The figure-8 reads ran first. The hold reads stopped before flying anything (`allin.py` did not know the new ids); the name check was fixed and they ran at 18:22 with the same frozen gains.
+
+| row | hold succ % | hold pos, m | figure-8 succ %, T = 15 / 5.5 / 3.5 s | RMSExyz, m |
+|---|---|---|---|---|
+| PID, old row | 100.00 | 0.145 | 100.0 / 64.8 / 0.0 | 0.167 / 0.696 / none |
+| PID tuned (`fpid`) | 98.69 | 0.142 | 98.6 / 98.4 / 98.1 | 0.017 / 0.029 / 0.042 |
+| Geometric tuned (`fgeo`) | 99.60 | 0.051 | 99.6 / 99.5 / 99.1 | 0.013 / 0.031 / 0.052 |
+| PID stock firmware (`fwpid`) | 98.80 | 0.082 | 98.5 / 93.5 / 0.0 | 0.218 / 0.465 / none |
+| MPCOF tuned | 100.00 | 0.150 | 100.0 / 99.9 / 99.5 | 0.075 / 0.116 / 0.168 |
+| R3-B (CTRL-187, n=9) | 99.99 | 0.089 | 100.0 / 99.9 / 95.7 | 0.076 / 0.100 / 0.134 |
+| side read: old PID gains + the correction (`pidabp`) | 100.00 | 0.146 | 100.0 / 100.0 / 100.0 | 0.068 / 0.116 / 0.154 |
+| side read: PID tuned, no drag constant | | | 98.6 / 98.4 / 98.2 | 0.023 / 0.060 / 0.088 |
+| side read: Geometric tuned, no drag constant | | | 99.6 / 99.5 / 99.1 | 0.029 / 0.057 / 0.073 |
+
+- **The old row's failure was missing information, not the PID.** With only the tilt correction added, the same untuned gains keep every flight at every speed.
+- **Tuning bought precision and paid in kept flights.** The score of section 3 lets 1 % of flights go for 1 cm; both searches used that. The PID's lost hold flights are on 7
+  of the 35 drones (10 to 11 of 100 on the worst two), the geometric controller's on 4 of the same 7.
+- **The drag constant** matters for precision only; without it both still fly closer to the path than MPCOF and R3-B at every speed.

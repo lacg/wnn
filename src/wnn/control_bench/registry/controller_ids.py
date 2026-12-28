@@ -84,7 +84,7 @@ def rival(k: str) -> tuple:
 def controller_id(x: str) -> str:
 	"""A controller id from a controller id or a full run tag (allin.py tag / after-end)."""
 	from wnn.control_bench.registry import mlp_ids as M
-	if x in all_controllers() or M.is_mlp(x):
+	if x in all_controllers() + FAIR_IDS or M.is_mlp(x):
 		return x
 	for k in wnn_ids():
 		if wnn_tag(k) == x:

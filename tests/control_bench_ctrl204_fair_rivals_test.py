@@ -8,7 +8,7 @@ from wnn.control_bench.fair.recipe import FairRecipe
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.scoring.published import UNITS
 from wnn.control_bench.tables import fair_rows
-from wnn.control_bench.tables.constants import ONE_FAIR_ROWS, ONE_LABELS, TRACK_COLS
+from wnn.control_bench.tables.constants import ONE_FAIR_ROWS, ONE_LABELS
 from wnn.io import research_yaml as ry
 
 needs_wheel = pytest.mark.skipif(not hasattr(A, "FairRival"), reason="a controller wheel without CTRL-204 (site204_fairpid has it)")
@@ -48,7 +48,7 @@ def test_the_labels_are_new_and_the_ids_never_scored_by_default():
 	assert not {lab for _, lab in ONE_FAIR_ROWS} & set(ONE_LABELS.values())
 	assert set(k for k, _ in ONE_FAIR_ROWS) <= set(ids.FAIR_IDS) and not set(ids.FAIR_IDS) & set(ids.RIVAL_IDS)
 	assert not set(ids.FAIR_IDS) & set(ids.all_controllers()) and ids.rival("fpid")[1:4] == (0, 0, True)
-	assert len(TRACK_COLS) > 0
+	assert [ids.controller_id(k) for k in ids.FAIR_IDS] == list(ids.FAIR_IDS)   # allin.py score finds them
 
 
 def test_no_test_drone_is_tuned_on():
