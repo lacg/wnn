@@ -1509,3 +1509,12 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **Read as:** as section 39: succ at T = 3.5 s and failed holds, seed by seed, then the whole row. No pass mark; Luiz rules. Three seeds are few against the spread between seeds. No VAL read.
 - **Files:** `experiments/controller/ctrl200_cuts_starts_{a,b}.toml`; launcher `scripts/ctrl200_cuts_starts.sh {a,b}` (a = s1, s3, after CTRL-198's lane a; b = s2, after its lane b); log tags C200A / C200B; runs `ctrl200r3bfn_s1` to `s3`;
   memories `logs/controller/ctrl200/data/cuts_starts/`, reads `logs/controller/ctrl200/data/test/`; stop file `logs/controller/ctrl200/stop`.
+
+## 41. Luiz's rulings on CTRL-188, 190, 191 and 194 (28/12/2026, on the TEST numbers of section 38)
+
+- **CTRL-190, 10 s flights:** R3-Q: ADOPTED (n = 9; succ at 3.5 s 96.84 against 92.54 %, hold err 0.604 against 0.799 deg); new R3-Q runs train on 10 s flights. R3-B: open until CTRL-196 is read (succ at 3.5 s 98.82 against 95.73 %, but a looser
+  hold: err 1.023 against 0.667 deg, position 0.137 against 0.089 m).
+- **CTRL-191, no height hint:** NOT ADOPTED on either arm (n = 3; 3-D RMSE at 3.5 s 0.156 against 0.127 m on R3-B, 0.180 against 0.143 m on R3-Q). CTRL-196's arm without both hints answers the question.
+- **CTRL-194, sharper heading reward:** R3-Q: NOT ADOPTED (succ at 3.5 s 92.58 against 95.19 %). R3-B: not yet; on TEST the fast heading is better on 3 of 3 seeds (1.97 against 2.53 deg) at no visible cost, which VAL did not show (section 32.1).
+  To be tried again on top of the winning recipe.
+- **CTRL-188, no lean hint:** NOT ADOPTED, agreed on the first TEST seed (R3-B s1, succ at 3.5 s 76.49 against 98.60 %). The other TEST reads go on and are added here; if they contradict s1, the ruling goes back to Luiz.
