@@ -14,7 +14,7 @@ from wnn.control_bench.tables.track_read import _teacher_free_rows
 from wnn.io import research_yaml as ry
 
 BASE, OTHER = "R3-B (CTRL-187)", "R3-B no height hint (CTRL-191)"
-FLYING = ("R3-B 128 starts (CTRL-196)", "R3-B 128 starts, no hints (CTRL-196)", "R3-B finer cuts (CTRL-198)")
+FLYING = ("R3-B 128 starts (CTRL-196)", "R3-B 128 starts, no hints (CTRL-196)", "R3-B finer cuts (CTRL-198)", "R3-B finer cuts, 128 starts (CTRL-200)")
 
 
 def hold_doc(*rows):

@@ -1,0 +1,30 @@
+# CTRL-200 (docs/ctrl170_prereg.md section 40), lane a: R3-B with ten more cuts on the roll, pitch and heading error inputs, s1 and s3, AND 128 start positions per iteration; the rest is ctrl198_cuts_a.toml's recipe.
+# rw_train, not val_gate: no VAL read. The launcher, scripts/ctrl200_cuts_starts.sh a, reads the 15 000 it memory on TEST. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-200"
+log_tag = "C200A"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bfn:1", "r3bfn:3"]
+need_gb = 6
+est_hours = 5
+nice = 15
+end_note = "128 start positions, ten more cuts on the roll, pitch and heading error inputs, 10 s training episodes, calm against the path, mass +-38 %, patience 6, cap 25 000 it, scored on TEST by the launcher, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bfn"
+registry_arm = "ctrl200r3bfn"
+what = "R3-B on 10 s flights with the ten finer cuts and 128 start positions per iteration: does four times the evidence fill the extra cells the finer cuts open?"
+command = ["wnn.control_bench.teacher_free.rw_train", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--episode-s", "10", "--finer-cuts", "tilt_heading", "--n-ics", "128", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl200/data/cuts_starts"]
+
+[invariants]
+require = ["--n-ics 128", "--finer-cuts tilt_heading", "--episode-s 10", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--tilt-inputs", "--alt-inputs", "--heading-half-deg"]

@@ -1496,3 +1496,15 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **Next possible steps, not part of this:** the position input (one gap of 0.33 m) and the roll / pitch rate input (0.026 to 0.8 rad/s).
 - **Files:** `finer_cuts.py`; `experiments/controller/ctrl198_cuts_{a,b}.toml`; launcher `scripts/ctrl198_cuts.sh {a,b}` (a = s1, s3, after CTRL-196's lane a; b = s2, after its lane b; the attitude columns follow each read); log tags C198A / C198B; runs
   `ctrl198r3bf_s1` to `s3`; memories `logs/controller/ctrl198/data/cuts/`, reads `logs/controller/ctrl198/data/test/`; the cut comparison `logs/controller/ctrl198/diag/`.
+
+## 40. Finer cuts with 128 start positions (CTRL-200, R3-B, s1 to s3; added 28/12/2026 16:10 EST, before any run of CTRL-198 or of this; Luiz: queue it after CTRL-198, 28/12)
+
+- **Why:** section 39's risk. Finer cuts split the same flights over more cells, and 36.1 found that cells already get too little evidence. Four times the start positions per iteration give four times the evidence. CTRL-196's first pair (s1)
+  shows 128 starts can lift the fast figure-8 on their own.
+- **The change, one against CTRL-198:** `--n-ics 128` instead of 32. Everything else is section 39's recipe: the ten finer cuts, 10 s training episodes, both hints, patience 6, cap 25 000 it, `--compare-at 15000`. No new code.
+- **It flies whatever CTRL-198 shows,** so the two together answer: cuts alone (198 against 190), then starts on top of the cuts (200 against 198).
+- **Compared, same seed, 15 000 it, on TEST:** CTRL-198 (what the starts add) first, then CTRL-190 (both changes together). Against CTRL-196's lane a two things differ, the cuts and the 10 s flights, so that is a comparison of recipes, not of one change.
+- **Expected:** tilt vs path, hold err and hold pos better than CTRL-198; succ at T = 3.5 s at least as good.
+- **Read as:** as section 39: succ at T = 3.5 s and failed holds, seed by seed, then the whole row. No pass mark; Luiz rules. Three seeds are few against the spread between seeds. No VAL read.
+- **Files:** `experiments/controller/ctrl200_cuts_starts_{a,b}.toml`; launcher `scripts/ctrl200_cuts_starts.sh {a,b}` (a = s1, s3, after CTRL-198's lane a; b = s2, after its lane b); log tags C200A / C200B; runs `ctrl200r3bfn_s1` to `s3`;
+  memories `logs/controller/ctrl200/data/cuts_starts/`, reads `logs/controller/ctrl200/data/test/`; stop file `logs/controller/ctrl200/stop`.
