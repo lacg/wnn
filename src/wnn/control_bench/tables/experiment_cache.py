@@ -22,7 +22,7 @@ def experiment_header(name, horizon, pos=None, split=""):
 	if pos:
 		role += "; '<arm> mocap' rows + reference + rivals scored under the %s position sensor, '<arm> perfect' rows = the" \
 			" same arm's perfect-sensing run from the standard cache, paired by seed" % pos
-	if split:
+	if split == "val":
 		return "experiment: %s, %g s, split VAL (R3's 20 VAL units × %d eps per seed, CF2.1; tuning, never reported); %s" % (
 			experiment_label(name, horizon, pos), horizon, e["eps"], e["desc"])
 	return "experiment: %s, %g s (%s), %d units × %d eps = %d eps per controller (TEST, CF2.1); %s" % (

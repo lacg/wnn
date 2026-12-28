@@ -22,7 +22,7 @@ class TableOptions:
 	track_split: bool = False
 	track_seeds: bool = False
 	track_shapes: str = ""        # track (CTRL-146): comma list of path-task shape reads, appended after the figure tables
-	split: str = ""               # "" = TEST | "val" = the teacher-free arms and classical rows on R3's VAL units (tuning)
+	split: str = ""               # which teacher-free reads (teacher_free_source.py): "" = the first TEST read | "r3-test" | "val" (tuning, internal)
 
 	@classmethod
 	def from_args(cls, a) -> "TableOptions":

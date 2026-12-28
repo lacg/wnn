@@ -166,6 +166,16 @@ TEACHER_FREE_VAL_ARMS = (("ctrl170r3ql_s{s}", "R3-Q 15k (reference)"), ("ctrl170
 	("ctrl191r3qa_s{s}_final", "R3-Q pat. + path calm, plain alt (CTRL-191)"), ("ctrl191r3ba_s{s}_final", "R3-B pat. + mass + calm, plain alt (CTRL-191)"),
 	("ctrl194r3qh_s{s}_15k", "R3-Q 15k + path calm, head 10° (CTRL-194)"), ("ctrl194r3bh_s{s}_15k", "R3-B 15k + mass + calm, head 10° (CTRL-194)"),
 	("ctrl194r3qh_s{s}_final", "R3-Q pat. + path calm, head 10° (CTRL-194)"), ("ctrl194r3bh_s{s}_final", "R3-B pat. + mass + calm, head 10° (CTRL-194)"))
+# --split r3-test (Luiz 28/12: only TEST numbers are shown): one row per arm over ALL its seeds read (docs/ctrl170_prereg.md section 38). Stem
+# _15k = the 15 000 it memory, _final = the one patience stopped. "height hint" = the altitude input with the classical law's integral.
+R3_TEST_SEEDS, R3_TEST_PERIODS = tuple(range(1, 31)), (15.0, 5.5, 3.5)
+R3_TEST_RUNS = (("ctrl187r3bp", "R3-B", "(CTRL-187)"), ("ctrl187r3qp", "R3-Q", "(CTRL-187)"),
+	("ctrl190r3bt", "R3-B 10 s flights", "(CTRL-190)"), ("ctrl190r3qt", "R3-Q 10 s flights", "(CTRL-190)"),
+	("ctrl191r3ba", "R3-B no height hint", "(CTRL-191)"), ("ctrl191r3qa", "R3-Q no height hint", "(CTRL-191)"),
+	("ctrl194r3bh", "R3-B sharper heading", "(CTRL-194)"), ("ctrl194r3qh", "R3-Q sharper heading", "(CTRL-194)"),
+	("ctrl196r3bn", "R3-B 128 starts", "(CTRL-196)"))
+R3_TEST_ARMS = tuple((f"{run}_s{{s}}_{end}", f"{name}{more} {story}") for run, name, story in R3_TEST_RUNS for end, more in (("15k", ""), ("final", ", patience")))
+R3_TEST_NOTE = "R3 rows: trained from the reward alone, no teacher; one TEST read per seed (docs/ctrl170_prereg.md section 38)"
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
 TEACHER_FREE_NOTE = ("R3-Q / R3-B 15k (CTRL-170): trained from the reward alone, no teacher, at heading weight 3, 15 000 it on holds and "
@@ -329,19 +339,17 @@ ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10tw
 	("TWTMMW2 (contender)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$"),
 	("PAPER TWTMMG BINARY (CTRL-167)", r"_gt_ps167_twtmmg_bin_full_s{s}$"), ("PAPER TWTMMG QUAD (CTRL-167)", r"_gt_ps167_twtmmg_quad_full_s{s}$"),
 	("PAPER TWTMMW2 BINARY (CTRL-167)", r"_gt_ps167_twtmmw2_bin_full_s{s}$"), ("PAPER TWTMMW2 QUAD (CTRL-167)", r"_gt_ps167_twtmmw2_quad_full_s{s}$"))
-ONE_TEST_DROP = tuple(lab for _, lab in TEACHER_FREE_ARMS)   # R3's first recipe: its one TEST read stays in the prereg, it is no contender
-ONE_R3_STORIES, ONE_R3_MIN_SEEDS = ("CTRL-187", "CTRL-190", "CTRL-191", "CTRL-194"), 3
-ONE_REFERENCE = "MPCOF tuned"   # the one classical row of the VAL part
+ONE_REFERENCE = "MPCOF tuned"
+# Of the R3 arms (R3_TEST_ARMS): the base and the experiment flying now always show, the others with 0 failed holds on at least three seeds.
+ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)",), "(CTRL-196)", 3
 ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, TRACK_SHORT["mpcofA"]: "MPCOF est-fed", "est-fed": "MPCOF est-fed",
 	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
 	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",
 	"SF-PPO 3×256 (SimpleFlight reward, final ckpt)": "SF-PPO 3×256 (final ckpt)"}
-# An R3 label drops the recipe every contender shares (the note under the table names it); the story number keeps the rows apart.
-ONE_R3_SHORTER = ((" + mass ±38 %", ""), (" + mass", ""), (" + path calm", ""), (" + calm", ""), ("patience", "pat."))
-ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together; every perturbation at once, mocap sensing; a cell is the mean over the arm's n seeds",
-	"TEST = the final numbers, 35 drones x 100 flights per seed. VAL = tuning numbers of R3, 20 other drones x 100 flights per seed, never reported: compare a "
-	"VAL row with the VAL MPCOF row only, never with a TEST row.",
+ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together; every perturbation at once, mocap sensing; a cell is the mean over the arm's n seeds, "
+	"35 drones x 100 flights per seed",
 	"succ % = never more than 1 m off. stable % = ended the hold within 5° of level; fails = the flights that did not. err / tilt / heading: a perfect hover is 0. "
-	"tilt vs path / heading on the figure-8: a perfect drone is 0. pos m = hold, every flight. RMSExyz = figure-8 distance from the path, flights that succeeded.",
-	"R3 rows: only CTRL-187 / 190 / 191 / 194 with 0 failed holds on at least three seeds (Luiz 28/12); the others are still printed by "
-	"scripts/ctrl_seed_table.py --split val. All train with the calm-flight reward, R3-B also with the mass varied ±38 %; 15k / pat. = training stopped at 15 000 it / by patience.")
+	"tilt vs path / heading on the figure-8: a perfect drone is 0. pos m = hold, every flight. RMSExyz = figure-8 distance from the path, flights that succeeded. "
+	"? = not measured yet.",
+	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-196 the current experiment; any other R3 arm shows only with 0 failed holds on at "
+	"least three seeds.")

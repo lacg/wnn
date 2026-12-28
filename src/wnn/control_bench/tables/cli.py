@@ -44,6 +44,7 @@ from wnn.control_bench.tables.legacy_read import build_seeds
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.shape_read import build_shapes
 from wnn.control_bench.tables.table_options import TableOptions
+from wnn.control_bench.tables.teacher_free_source import R3_TEST, VAL
 from wnn.control_bench.tables.text_renderer import render_text
 from wnn.control_bench.tables.track_read import build_track
 from wnn.control_bench.tables.yaml_renderer import render_yaml
@@ -71,8 +72,8 @@ def parser() -> argparse.ArgumentParser:
 	ap.add_argument("--track-seeds", action="store_true", help="with --experiment track: per-seed cells (s1 | s2 | ...) instead of the mean (Luiz 03/12: mean by default)")
 	ap.add_argument("--track-shapes", metavar="S1,S2,..", help="with --experiment track (CTRL-146): ADD the path-task block "
 		"after the figure tables, one table per shape read (e.g. pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
-	ap.add_argument("--split", choices=("val",), help="with --experiment and --pos-sensor mocap: the teacher-free arms and the classical rows on R3's VAL "
-		"units (tuning numbers; default: the TEST read)")
+	ap.add_argument("--split", choices=(VAL, R3_TEST), help="with --experiment and --pos-sensor mocap: val = the teacher-free arms and the classical rows on "
+		"R3's VAL units (tuning numbers, internal); r3-test = the TEST table with the later R3 arms' TEST reads (what one_table.py joins)")
 	ap.add_argument("--yaml", action="store_true", help="CTRL-124 / WNN-17: print the report as the dashboard YAML document instead of text")
 	return ap
 
@@ -94,9 +95,9 @@ def main(argv=None) -> None:
 		ap.error("--arm and --seeds are required without --experiment")
 	if a.delta and a.style == "arms":
 		ap.error("--delta does not apply to --style arms (the old script printed the legend, then crashed on the header)")
-	if a.split:
-		if not a.experiment or a.pos_sensor != TEACHER_FREE_SENSOR or a.arm or a.wide:
-			ap.error("--split val: --experiment all-in | track with --pos-sensor mocap, no --arm / --wide")
+	if a.split and (not a.experiment or a.pos_sensor != TEACHER_FREE_SENSOR or a.wide or (a.arm and a.split == VAL)):
+		ap.error("--split: --experiment all-in | track with --pos-sensor mocap, no --wide (val: no --arm either)")
+	if a.split == VAL:
 		# this process reads the VAL caches only, so a TEST row cannot enter the table
 		os.environ["ALLIN_DATA"] = os.environ["TRACK_DATA"] = str(BenchPaths.from_env().r3_val_classical)
 	report = build_report(TableOptions.from_args(a))

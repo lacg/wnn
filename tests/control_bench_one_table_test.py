@@ -1,12 +1,19 @@
-"""THE one controller table (Luiz 28/12/2026): the join of the four standard reads, its labels, and which R3 rows get in. Made-up numbers, no cache read."""
+"""THE one controller table (Luiz 28/12/2026): the join of the two standard TEST reads, its labels, which R3 rows get in, and where their files are.
+Made-up numbers, no cache read."""
+import numpy as np
 import pytest
 
 from wnn.control_bench.tables import one_table as T
-from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_R3_STORIES, ONE_REFERENCE, ONE_TEST_ARMS, RIVAL_ROWS,
-	TEACHER_FREE_ARMS, TEACHER_FREE_VAL_ARMS, TRACK_MLP_ARMS, TRACK_SHORT, TUNED_LABEL)
+from wnn.control_bench.tables.cli import parser
+from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOTES, ONE_R3_KEPT, ONE_REFERENCE, ONE_TEST_ARMS, R3_TEST_ARMS,
+	RIVAL_ROWS, TEACHER_FREE_ARMS, TRACK_MLP_ARMS, TRACK_SHORT, TUNED_LABEL)
+from wnn.control_bench.tables.table_options import TableOptions
+from wnn.control_bench.tables.teacher_free_rows import teacher_free_summaries
+from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSource
+from wnn.control_bench.tables.track_read import _teacher_free_rows
 from wnn.io import research_yaml as ry
 
-R3 = "R3-B 15k + mass ±38 % + path calm (CTRL-187)"
+BASE, OTHER, FLYING = "R3-B (CTRL-187)", "R3-B no height hint (CTRL-191)", "R3-B 128 starts (CTRL-196)"
 
 
 def hold_doc(*rows):
@@ -23,26 +30,30 @@ def fig8_doc(*labels):
 	return {"blocks": [lit, att, other]}
 
 
-def table(hold, fig8, hold_val, fig8_val):
-	return T.one_table(T.cells_by_label(hold, ONE_HOLD_COLS, 1), T.cells_by_label(fig8, ONE_FIG8_COLS, 2),
-		T.cells_by_label(hold_val, ONE_HOLD_COLS, 1), T.cells_by_label(fig8_val, ONE_FIG8_COLS, 2))
+def table(hold, fig8):
+	return T.one_table(T.cells_by_label(hold, ONE_HOLD_COLS, 1), T.cells_by_label(fig8, ONE_FIG8_COLS, 2))
 
 
-def val_labels(*rows):
-	"""The VAL rows printed for these hold rows (the reference is always read)."""
-	t = table(hold_doc((TUNED_LABEL, "1", "0/3500", "0.1")), fig8_doc(TRACK_SHORT["mpcofB"]), hold_doc((TUNED_LABEL, "1", "0/6000", "0.1"), *rows), fig8_doc())
-	return [r[0] for r in t.rows if r[0].startswith("VAL  ")][1:]
+def labels(*rows):
+	"""The rows printed under the reference for these hold rows."""
+	return [r[0] for r in table(hold_doc((TUNED_LABEL, "1", "0/3500", "0.1"), *rows), fig8_doc()).rows][1:]
 
 
 def test_hold_and_figure8_stand_on_one_row():
-	t = table(hold_doc((TUNED_LABEL, "1", "0/3500", "0.150"), ("PID", "1", "3/3500", "0.2")), fig8_doc(TRACK_SHORT["mpcofB"]),
-		hold_doc((TUNED_LABEL, "1", "0/6000", "0.1"), (R3, "3", "0/6000", "0.087")), fig8_doc(TRACK_SHORT["mpcofB"], R3 + " μn=3"))
+	t = table(hold_doc((TUNED_LABEL, "1", "0/3500", "0.150"), (BASE, "9", "5/31500", "0.087"), ("PID", "1", "3/3500", "0.2")),
+		fig8_doc(TRACK_SHORT["mpcofB"], BASE + " μn=9"))
 	cell = {r[0]: dict(zip(t.header[1:10], r[1:10])) | {"fig8": r[10:]} for r in t.rows}
-	assert list(cell) == ["TEST MPCOF tuned", "TEST PID", "VAL  MPCOF tuned", "VAL  R3-B 15k (CTRL-187)"]
-	assert cell["TEST MPCOF tuned"]["pos m"] == "0.150"   # the first of the two pos columns
-	assert cell["TEST PID"]["fig8"] == ("–",) * len(ONE_FIG8_COLS)
-	assert cell["VAL  R3-B 15k (CTRL-187)"]["fig8"] == (f"s {R3} μn=3", "r", "t", "h")
+	assert list(cell) == ["MPCOF tuned", BASE, "PID"] and t.seps == (1, 1, 2)
+	assert cell["MPCOF tuned"]["pos m"] == "0.150"   # the first of the two pos columns
+	assert cell["PID"]["fig8"] == ("–",) * len(ONE_FIG8_COLS)
+	assert cell[BASE]["fig8"] == (f"s {BASE} μn=9", "r", "t", "h")
 	assert all(len(r) == len(t.header) for r in t.rows)
+
+
+def test_nothing_of_val_is_read_or_printed():
+	assert all("val" not in T.read_command(e) for e in ("all-in", "track"))
+	assert "VAL" not in " ".join(ONE_NOTES)
+	assert not any("__val" in str(TeacherFreeSource(R3_TEST).hold_file(stem.format(s=1))) for stem, _ in R3_TEST_ARMS)
 
 
 def test_both_reads_name_a_classical_row_the_same():
@@ -52,40 +63,38 @@ def test_both_reads_name_a_classical_row_the_same():
 
 
 def test_every_label_is_short_and_names_one_row():
-	printed = [lab for _, lab in (*TEACHER_FREE_VAL_ARMS, *TRACK_MLP_ARMS)] + [lab for lab, _ in ONE_TEST_ARMS]
-	short = [T._label(lab) for lab in printed]
-	assert len(set(short)) == len(set(printed))
-	assert all(len(s) <= 32 for s in short if not s.startswith("R3-") or any(f"({n})" in s for n in ONE_R3_STORIES))
+	printed = [lab for _, lab in (*R3_TEST_ARMS, *TRACK_MLP_ARMS)] + [lab for lab, _ in ONE_TEST_ARMS]
+	assert len({T._label(lab) for lab in printed}) == len(printed)
+	assert all(len(T._label(lab)) <= 41 for lab in printed) and set(ONE_R3_KEPT) <= set(printed)
 
 
-@pytest.mark.parametrize("n, fails, shown", [("3", "0/6000", True), ("9", "0/18000", True), ("3+f", "0/6000", True), ("3", "1/6000", False), ("3", "10/6000", False),
-                                             ("2", "0/4000", False), ("2+f", "0/4000", False), ("3", "?", False), ("3", "–", False), ("0", "–", False), ("?", "0/6000", False)])
-@pytest.mark.parametrize("label", (R3, "R3-B 15k + mass + calm, s1-s9 (CTRL-187)"))
-def test_contender_rule(label, n, fails, shown):
-	assert len(val_labels((label, n, fails, "0.1"))) == shown
+@pytest.mark.parametrize("n, fails, shown", [("3", "0/10500", True), ("9", "0/31500", True), ("3", "1/10500", False), ("3", "10/10500", False), ("2", "0/7000", False),
+                                             ("3", "?", False), ("3", "–", False), ("0", "–", False), ("?", "0/10500", False)])
+def test_contender_rule(n, fails, shown):
+	assert len(labels((OTHER, n, fails, "0.1"))) == shown
+
+
+@pytest.mark.parametrize("label", (BASE, FLYING))
+@pytest.mark.parametrize("n, fails", [("9", "5/31500"), ("1", "3/3500"), ("1", "?")])
+def test_the_base_and_the_flying_arm_always_show(label, n, fails):
+	assert labels((label, n, fails, "0.1")) == [label]
 
 
 def test_a_row_without_a_cell_is_no_contender():
-	row = T.join({"R3-B 15k (CTRL-187)": {"n": "3"}}, {})[0]
+	row = T.join({OTHER: {"n": "3"}}, {})[0]
 	assert row[1:] == ("3",) + ("–",) * (len(ONE_HOLD_COLS) + len(ONE_FIG8_COLS) - 1)
 	assert not T.is_contender(row)
 
 
-def test_only_the_named_stories_and_the_tuned_mpcof_enter_val():
-	assert val_labels(("est-fed", "1", "0/6000", "0.1"), ("PID", "1", "0/6000", "0.1"), ("R3-Q patience (CTRL-186)", "3", "0/6000", "0.1"),
-		("R3-B 15k (reference)", "3", "0/6000", "0.1")) == []
+def test_identical_r3_rows_are_printed_once():
+	pat = "R3-B, patience (CTRL-187)"
+	assert labels((BASE, "3", "0/10500", "0.1"), (pat, "3", "0/10500", "0.1"), (OTHER, "3", "0/10500", "0.2")) == [BASE, OTHER]
+	assert labels(("PID", "1", "0/3500", "0.1"), ("LQI", "1", "0/3500", "0.1")) == ["PID", "LQI"]   # only R3 rows are merged
 
 
-def test_identical_rows_are_printed_once():
-	pat, other = "R3-B pat. + mass ±38 % + path calm (CTRL-187)", "R3-B 15k + mass + calm, plain alt (CTRL-191)"
-	assert val_labels((R3, "3", "0/6000", "0.1"), (pat, "3", "0/6000", "0.1"), (other, "3", "0/6000", "0.2")) == [
-		"VAL  R3-B 15k (CTRL-187)", "VAL  R3-B 15k, plain alt (CTRL-191)"]
-
-
-def test_r3s_first_recipe_has_no_test_row():
-	hold = hold_doc((TUNED_LABEL, "1", "0/3500", "0.1"), *((lab, "3", "0/10500", "0.1") for _, lab in TEACHER_FREE_ARMS), ("queued arm", "0", "–", "–"))
-	t = table(hold, fig8_doc(), hold_doc((TUNED_LABEL, "1", "0/6000", "0.1")), fig8_doc())
-	assert [r[0] for r in t.rows] == ["TEST MPCOF tuned", "VAL  MPCOF tuned"]
+def test_r3s_first_recipe_and_an_unscored_arm_have_no_row():
+	assert not {lab for _, lab in TEACHER_FREE_ARMS} & {lab for _, lab in TeacherFreeSource(R3_TEST).arms()}
+	assert labels(("queued arm", "0", "–", "–")) == []
 
 
 def test_a_renamed_column_is_an_error():
@@ -96,6 +105,44 @@ def test_a_renamed_column_is_an_error():
 def test_the_label_map_has_no_dead_entry():
 	known = {TUNED_LABEL, *TRACK_SHORT.values(), *(lab for _, lab in (*RIVAL_ROWS, *TRACK_MLP_ARMS))}
 	assert {k for k in ONE_LABELS if k not in known} <= {"TWTMMW2 (CTRL-161 W2 + mid twins; contender)", "MLP (c) 2×555 (= TR compact size)"}
+
+
+@pytest.fixture
+def reads(tmp_path, monkeypatch):
+	"""TEST reads of CTRL-187 R3-B: s1 and s7 complete (s7 without its attitude), s2 without its 3.5 s figure-8."""
+	monkeypatch.setenv("WNN_CTRL_LOGS", str(tmp_path))
+	monkeypatch.setenv("WNN_REPO_ROOT", str(tmp_path))
+	d = tmp_path / "ctrl187" / "data" / "test"
+	np.savez(tmp_path / "m.npz", output_cells=np.zeros((8000, 3), np.int64), meta=ry.dumps(dict(train_s=1200.0, history=[])))
+	(d / "level_attitude").mkdir(parents=True)
+	for s, periods in ((1, ("15", "5.5", "3.5")), (2, ("15", "5.5")), (7, ("15", "5.5", "3.5"))):
+		name = f"ctrl187r3bp_s{s}_15k"
+		ry.dump(dict(err=2.0, steady=1.0, pos=0.2, fails=9, episodes=3500, track_fail=7, n_succ=3493, tilt_succ=2.0, pos_succ=0.1, artifact="m.npz"),
+			str(d / f"{name}__all+pos-mocap__10s.yaml"))
+		for t in periods:
+			ry.dump(dict(success_pct=90.0 + s, rmse3=0.2, fails=10, episodes=3500, track_fail_pct=1.0), str(d / f"{name}__track_all+pos-mocap_fig8_T{t}.yaml"))
+	return d
+
+
+def _attitude(d, *seeds):
+	for s in seeds:
+		ry.dump(dict(fails=s, err=0.5, tilt=0.4, heading=0.3), str(d / "level_attitude" / f"ctrl187r3bp_s{s}_15k__all+pos-mocap__10s.yaml"))
+
+
+def test_a_row_pools_every_seed_read_in_full(reads):
+	source = TeacherFreeSource(R3_TEST)
+	assert source.row_seeds(BASE, (1, 2, 3)) == (1, 7)
+	_attitude(reads, 1)
+	row = teacher_free_summaries([1], "mocap", 10.0, source)
+	assert [r[:2] for r in row] == [[BASE, "2"]] and "?" in row[0] and not any("/7000" in c for c in row[0])   # s7's attitude is missing: unknown, not partial
+	_attitude(reads, 7)
+	assert "8/7000" in teacher_free_summaries([1], "mocap", 10.0, source)[0]
+
+
+def test_the_figure8_row_pools_the_same_seeds(reads):
+	o = TableOptions.from_args(parser().parse_args(["--experiment", "track", "--pos-sensor", "mocap", "--split", R3_TEST]))
+	row = _teacher_free_rows(o, 5.5, [1])
+	assert row[0][:2] == [f"{BASE} μn=2", "94.0"] and "?" in row[0]   # the mean of s1 and s7; no attitude read
 
 
 @pytest.mark.parametrize("value", (1254.4, 7, "a word", None, True, 1e-07))

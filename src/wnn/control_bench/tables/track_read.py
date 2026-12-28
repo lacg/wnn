@@ -7,7 +7,7 @@ from pathlib import Path
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.scoring.path_attitude import out_path as attitude_path
 from wnn.control_bench.tables.constants import (ALTI, ALTI_LEGEND, EXPERIMENTS, NO_ALTI, REF_TAG,
-	TEACHER_FREE_SENSOR, TEACHER_FREE_TRACK_NOTE, TEACHER_FREE_VAL_NOTE, TRACK_ARM_LABEL, TRACK_ARM_ORDER, TRACK_COLS,
+	TEACHER_FREE_SENSOR, TRACK_ARM_LABEL, TRACK_ARM_ORDER, TRACK_COLS,
 	TRACK_FAILS_I, TRACK_LIT_NOTE, TRACK_LITERATURE, TRACK_MEAN_KEYS, TRACK_MERGED_COLS, TRACK_MLP_ARMS, TRACK_OURS_NOTE,
 	TRACK_RIVALS, TRACK_SHORT, TRACK_SUCC_NOTE)
 from wnn.io import research_yaml as ry
@@ -240,7 +240,7 @@ def _track_merged_rows(per_t: list) -> list:
 
 def _track_head(o: TableOptions, sfx: str, rivals: set, split: bool) -> str:
 	return (f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or sim diverged, "
-	      f"out of {TeacherFreeSource(o.split).seed_episodes} episodes per seed{' (VAL)' if o.split else ''}; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if o.track_seeds
+	      f"out of {TeacherFreeSource(o.split).seed_episodes} episodes per seed{' (VAL)' if TeacherFreeSource(o.split).is_val else ''}; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if o.track_seeds
 	      else "WNN rows = MEAN over the arm's scored seeds (μn=N; fails = mean per seed; --track-seeds for the per-seed view)")
 	      + ("" if split else "; metres for RMSExy / RMSExyz / MEDxy / MEDxyz (RMSExyz = the 3-D RMSE, RMSE3 of --track-split; MEDxyz = "
 	        "the mean 3-D distance, '?' = a cache scored before it); "
@@ -281,7 +281,7 @@ def build_track(o: TableOptions) -> Report:
 	per_t = [_track_rows(o, sfx, t, rivals) for t in periods]
 	(_split_tables if split else _merged_tables)(periods, per_t, sfx, report)
 	if any(_teacher_free_rows(o, t, seeds) for t, (_, seeds) in zip(periods, per_t)):
-		report.text(TEACHER_FREE_VAL_NOTE if o.split else TEACHER_FREE_TRACK_NOTE)
+		report.text(TeacherFreeSource(o.split).track_note)
 	for line in (ALTI_LEGEND, TRACK_SUCC_NOTE, TRACK_LIT_NOTE, TRACK_OURS_NOTE, "",
 		"LITERATURE (real flight, different hardware / sensing — context, not a comparison; T = 15 / 5.5 / 3.5):"):
 		report.text(line)
