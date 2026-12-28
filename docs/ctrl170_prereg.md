@@ -1234,7 +1234,7 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **Checks done (s1 to s3):** with the default, the ladder equals the one CTRL-187's R3-B memories were trained on; with `plain`, only the altitude-error input's cuts move and the connections are identical.
 - **What flies:** `experiments/controller/ctrl191_alt_{q,b}.toml`, launcher `scripts/ctrl191_alt.sh`, log tags C191Q / C191B, output `logs/controller/ctrl191/data/`. **TEST: not read.**
 
-### 31.1 Result (27/12/2026 22:10 EST, VAL, s1 to s3 at 15 000 it against CTRL-187's runs): R3-B passes every rule, R3-Q does not
+### 31.1 Result (27/12/2026 22:05 EST, VAL, s1 to s3 at 15 000 it against CTRL-187's runs): R3-B passes every rule, R3-Q does not
 
 | at 15 000 it, s1 / s2 / s3 | lost holds of 6 000 | succ T = 15 s | succ T = 5.5 s | succ T = 3.5 s | hold err (deg) | hold position, succ (m) |
 |---|---|---|---|---|---|---|
@@ -1248,7 +1248,7 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **What it costs, on both arms:** height. The x-y RMSE hardly moves, the 3-D one rises: R3-B 0.093 / 0.117 / 0.159 against 0.074 / 0.098 / 0.128 m, R3-Q 0.103 / 0.132 / 0.186 against 0.088 / 0.116 / 0.145 m (T = 15 / 5.5 / 3.5 s).
 - **Reading:** passing means the cost is inside the allowance, not that there is none. The rules had no 3-D RMSE line, so Luiz should weigh that loss. **Luiz rules. TEST: not read.**
 
-## 32. A sharper heading reward (CTRL-194; added 27/12/2026 22:10 EST, before any of its runs; recommended to Luiz 27/12, not yet answered: flown so the machine does not idle, VAL only)
+## 32. A sharper heading reward (CTRL-194; added 27/12/2026 22:05 EST, before any of its runs; recommended to Luiz 27/12, not yet answered: flown so the machine does not idle, VAL only)
 
 - **Why:** the heading term pays 3 e^(-|heading|), half only at 40 deg. At R3's own errors (hold 0.42 deg, T = 3.5 s 2.6 to 3.7 deg) it hardly tells better from good: 1 deg is worth 1.7 % of the term. MPCOF: 0.12 and 1.44 deg.
 - **The change, one:** `--heading-half-deg 10`: the same weight and position gate, the curve 2^(-|heading| / 10 deg), the GA fitness's own (ram_core half_life_shape.rs). About four times the slope near 0; the most it can pay does not move.
