@@ -1288,6 +1288,18 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
   Checked: s2 and s3 rebuilt this way equal the flown ones exactly; the 20 VAL units of every seed s1 to s6 are disjoint from each other and from TEST; a 200 it smoke of s4 trains and reads on both arms.
 - **Files:** `experiments/controller/ctrl187_more_seeds_{q,b}.toml`, launcher `scripts/ctrl187_more_seeds.sh`, log tags C187Q2 / C187B2, output `logs/controller/ctrl187/data/`. **TEST: not read.**
 
+### 33.1 Result (VAL, 28/12/2026 04:00 EST; 15 000 it memories)
+
+| T = 3.5 s succ % | s1 to s3 (range, mean) | s4 | s5 | s6 | mean s1 to s6 | MPCOF |
+|---|---|---|---|---|---|---|
+| R3-B | 93.20 to 99.50, 97.30 | 84.15 | 96.45 | 96.75 | 94.9 | 99.9 |
+| R3-Q | 94.30 to 97.35, 95.55 | 94.80 | 88.55 | 93.30 | 93.9 | 99.9 |
+
+- **R3-B over six seeds:** hold succ 100.00 %, stable 99.98 %, err 0.644°, tilt 0.390°, heading 0.420°, pos 0.087 m (s1 to s3: 0.628 / 0.370 / 0.416 / 0.087). T = 3.5 s tilt vs path 4.90°, heading 3.21° (4.68, 2.56).
+- **R3-Q over six seeds:** hold succ 99.60 %, stable 99.93 %, err 0.660°, tilt 0.384°, heading 0.443°, pos 0.227 m over every episode, 0.092 m over the ones that held (s1 to s3: 0.175, 0.090). T = 3.5 s tilt vs path 4.91°, heading 4.25° (4.66, 3.75).
+- **Reading:** the calm hold repeats on every new seed. The fast figure-8 does not: one of three new seeds per arm falls well below the earlier range, so s1 to s3 flattered it by 2.4 points (R3-B) and 1.7 (R3-Q).
+  Three-seed tests of sections 27 to 32 cannot resolve an effect of a few points at T = 3.5 s; they stay as written (paired, s1 to s3).
+
 ## 34. Three more seeds again (CTRL-187, s7 to s9; added 28/12/2026 03:10 EST, before any of these runs; not yet asked of Luiz: flown so the machine does not idle, VAL only)
 
 - **Why:** section 33's seeds widened the T = 3.5 s spread (R3-B s4 84.15 %, R3-Q s5 88.55 %, both below their arm's s1 to s3 range), so three seeds flattered the recipe. Nine seeds give a steadier mean and spread, and count toward the paper's seeds.
