@@ -259,6 +259,7 @@ def _unit_sink(call, unit, episodes, steps, width=7):
 
 def score_rival(k, cell, t, laps, ai="off", att="led", tpo=None):
 	from wnn.control import classical_baseline as CB
+	from wnn.control_bench.fair.hook import armed
 	tag, _, a, ec0 = load_run("l2bnm_s1")
 	ec, steps = track_ec(ec0, cell, t, laps, att)
 	if ai != "off":
@@ -272,7 +273,8 @@ def score_rival(k, cell, t, laps, ai="off", att="led", tpo=None):
 		try:
 			draw = CB.HoldoutDraw(seed=unit, episodes=pool_episodes(a, cell), steps=steps, eval_folds=a.num_eval_folds,
 			                      stable_deg=_rival_stable_deg(t))
-			r = CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label)
+			with armed(k):
+				r = CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label)
 		finally:
 			call.restore()
 		units.append(_unit_sink(call, unit, a.test_episodes, steps, sink_width(t)))

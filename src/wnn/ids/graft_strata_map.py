@@ -121,7 +121,8 @@ class GraftStrataMap:
 		return tuple(sorted({col for s in self.strata for col, _ in s.rule}))
 
 	def check_dataset(self, dataset) -> None:
-		"""Refuse a dataset this map cannot be read on (unknown category / missing columns)."""
+		"""Refuse a dataset this map cannot be read on (unknown category / missing columns / features the
+		flow does not encode). Checked when the evaluator is built, so before any search hour is spent."""
 		for s in self.strata:
 			if s.positive not in list(dataset.category_names):
 				raise ValueError(f"stratum {s.name}: unknown positive category {s.positive!r}")
@@ -129,6 +130,16 @@ class GraftStrataMap:
 		missing = [c for c in self.rule_columns() if c not in cols]
 		if missing:
 			raise ValueError(f"graft strata map needs the retained TRAIN columns {missing}")
+		self._check_features(dataset.encoder)
+
+	def _check_features(self, encoder) -> None:
+		"""Every anchor and separating feature must be one the flow encodes (the feature list decides that)."""
+		encoded = encoder.feature_bit_ranges()
+		used = set(self.anchor_features) | {f for s in self.strata for fs in s.feature_sets for f in fs}
+		missing = sorted(used - set(encoded))
+		if missing:
+			raise ValueError(f"graft strata map {self.version!r} reads {missing}, which this flow's feature list does not "
+				"encode (check ids_feature_ranking / ids_feature_selection)")
 
 	def member_mask(self, dataset, k: int) -> np.ndarray:
 		"""TRAIN rows in stratum k (the raw-column rule, every condition ANDed)."""

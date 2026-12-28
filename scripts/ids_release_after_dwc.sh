@@ -1,6 +1,6 @@
 #!/bin/bash
 # Luiz 28/12/2026: the last CIC-IoT choice, P against P48 (third run of each: flows 7777 and 7778), flies after the DWC 16k and once the
-# box is idle. Waits for the DWC launcher (PID argument) to end with all five seeds scored and for no teacher-free training to run on
+# box is idle. Waits for the DWC launcher (PID argument) to end with all five seeds scored and for no controller training or launcher to run on
 # two looks 5 minutes apart, then releases exactly these two flows with POST /resume, in id order. The other paused flows stay paused.
 # If the DWC ends without its five seeds it releases nothing. Stop: touch logs/ids/stop_release.
 #   python3 scripts/detach_launch.py logs/ids/release_after_dwc.log "$PWD" -- /bin/bash scripts/ids_release_after_dwc.sh PID
@@ -9,7 +9,10 @@ DWC=$1; FLOWS="7777 7778"; ROOT=/Users/lacg/wnn; DATA=$ROOT/logs/controller/ctrl
 DB="file:/Volumes/20260401-WDBlack-SN850X-2TB/wnn/db/wnn.db?mode=ro"; API=https://localhost:3000/api/flows
 say() { echo "[ids-release] $* $(date '+%d/%m/%Y %H:%M:%S %Z')"; }
 halt() { [ -e "$STOP" ] && { say "stopped by request, nothing released"; exit 0; }; }
-training() { pgrep -f 'teacher_free.rw_trai[n]' > /dev/null; }
+# Luiz 28/12: IDS gets no core until the controller is done, so an armed controller launcher counts as busy too, also between two of its runs.
+# The attitude lanes (ctrl170, ctrl192, ctrl193) never end by themselves and are left out.
+launchers() { pgrep -lf 'scripts/ctrl[0-9]+_' | grep -vE 'attitude' ; }
+training() { pgrep -f 'teacher_free.rw_trai[n]' > /dev/null || [ -n "$(launchers)" ]; }
 status() { sqlite3 "$DB" "select status || ' ' || coalesce(pause_requested, 0) from flows where id = $1"; }
 say "armed, after DWC pid $DWC"
 while kill -0 "$DWC" 2> /dev/null; do halt; sleep 60; done

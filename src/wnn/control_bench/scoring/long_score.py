@@ -50,7 +50,7 @@ from wnn.control_bench.scoring.rival_rows import rival_call  # noqa: E402
 from wnn.control_bench.scoring.rival_variant import RivalVariant  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
 
-RIVAL = {r[0]: r for r in ids.RIVALS}
+RIVAL = {r[0]: r for r in ids.RIVALS + ids.FAIR_RIVALS}
 COLUMNS = ["unit", "stable", "err", "steady", "fails", "diverged", "episodes_hold", "err_yaw", "pos", "track_fail",
            "n_succ", "tilt", "tilt_succ", "pos_succ", "err_roll", "err_pitch"]
 

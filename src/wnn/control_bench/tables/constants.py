@@ -336,6 +336,7 @@ SHAPE_NOTE = ("succ % = no D7 loss (> 1 m off the reference) and no divergence; 
 
 # THE one table (tables/one_table.py; Luiz 28/12/2026). Columns by the names the two standard reads print them under.
 ONE_HOLD_COLS = ("n", "succ %", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "KB")
+ONE_PRINTED = {"KB": "KB full"}   # CTRL-203: the one table reads --full-kb (tables/full_memory.py); the cell-only KB stays in the standard tables
 ONE_FIG8_COLS = ("succ %", "RMSExyz m", "tilt vs path °", "heading °")
 ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$"),
 	("TWTMMW2 (contender)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$"),
@@ -348,10 +349,15 @@ ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, 
 	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
 	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",
 	"SF-PPO 3×256 (SimpleFlight reward, final ckpt)": "SF-PPO 3×256 (final ckpt)"}
+# CTRL-204: the one table's PID / geometric rows (fair_rows.py; docs/ctrl204_fair_pid_prereg.md); they stand where the old PID row was.
+ONE_FAIR_ROWS = (("fpid", "PID tuned"), ("fgeo", "Geometric tuned"), ("fwpid", "PID stock firmware"))
 ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together; every perturbation at once, mocap sensing; a cell is the mean over the arm's n seeds, "
 	"35 drones x 100 flights per seed",
 	"succ % = never more than 1 m off. stable % = ended the hold within 5° of level; fails = the flights that did not. err / tilt / heading: a perfect hover is 0. "
 	"tilt vs path / heading on the figure-8: a perfect drone is 0. pos m = hold, every flight. RMSExyz = figure-8 distance from the path, flights that succeeded. "
-	"? = not measured yet.",
+	"? = not measured yet. KB full = the whole memory in flash: a WNN row's addresses, wiring and cuts in the plain layout, an MLP's parameters. R3-B also packs into "
+	"about 50 KB with the same commands (docs/ctrl202_203_chip_cost.md); without addresses its cells alone are about 10 KB.",
 	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-190 the same recipe on 10 s flights, CTRL-196 (more start positions), CTRL-198 (finer cuts, on 10 s flights) and CTRL-200 (both, on 10 s flights) the current experiments; any other R3 arm shows only with 0 failed holds on at "
-	"least three seeds.")
+	"least three seeds.",
+	"MPCOF, PID and Geometric tuned: gains chosen on 20 other drones (160 settings each); all three get the path ahead and the tilt-sensor-error correction, as R3 does, and the nominal "
+	"mass, thrust and drag, which R3 does not. MPCOF est-fed and LQI: untuned, without the correction. PID stock firmware: the drone's own position PID as shipped (20 deg limit, no path ahead).")
