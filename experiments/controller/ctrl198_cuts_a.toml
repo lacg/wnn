@@ -1,0 +1,30 @@
+# CTRL-198 (docs/ctrl170_prereg.md section 39), lane a: R3-B with ten more cuts on the roll, pitch and heading error inputs, s1 and s3; the rest is ctrl190_ten_b.toml's recipe.
+# rw_train, not val_gate: no VAL read. The launcher, scripts/ctrl198_cuts.sh a, reads the 15 000 it memory on TEST. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-198"
+log_tag = "C198A"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bf:1", "r3bf:3"]
+need_gb = 6
+est_hours = 3
+nice = 15
+end_note = "ten more cuts on the roll, pitch and heading error inputs, 10 s training episodes, calm against the path, mass +-38 %, patience 6, cap 25 000 it, scored on TEST by the launcher, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bf"
+registry_arm = "ctrl198r3bf"
+what = "R3-B on 10 s flights with ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero: does it hold and track closer when it can see small errors?"
+command = ["wnn.control_bench.teacher_free.rw_train", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--episode-s", "10", "--finer-cuts", "tilt_heading", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl198/data/cuts"]
+
+[invariants]
+require = ["--finer-cuts tilt_heading", "--episode-s 10", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--n-ics", "--tilt-inputs", "--alt-inputs", "--heading-half-deg"]

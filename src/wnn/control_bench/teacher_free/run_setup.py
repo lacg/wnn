@@ -119,12 +119,12 @@ def plain_alt_argv(argv: list, alt_inputs: str) -> list:
 
 
 def inputs_of(artifact: str) -> dict:
-	"""setup's input settings a trained memory was trained with (its saved config; law when saved before CTRL-188 / CTRL-191)."""
+	"""setup's input settings a trained memory was trained with (its saved config; the default when saved before the setting existed)."""
 	import numpy as np
 	from wnn.io import research_yaml as ry
 	with np.load(artifact, allow_pickle=False) as z:
 		config = ry.loads(str(z["meta"])).get("config") or {}
-	return {name: config.get(name, "law") for name in ("tilt_inputs", "alt_inputs")}
+	return {name: config.get(name, default) for name, default in (("tilt_inputs", "law"), ("alt_inputs", "law"), ("finer_cuts", "none"))}
 
 
 def parse_run(arm: str, seed: int, hold: bool | None = None, tilt_inputs: str = "law", alt_inputs: str = "law"):
@@ -195,10 +195,14 @@ def fresh_genome(spec, sn: int, bits: int, on: int, seed: int):
 
 
 def setup(arm: str, seed: int, log=print, hold: bool | None = None, tilt_inputs: str = "law",
-          alt_inputs: str = "law") -> TeacherFreeRun:
+          alt_inputs: str = "law", finer_cuts: str = "none") -> TeacherFreeRun:
 	"""The run of `arm` sN; `hold` (default: the arm is a HOLD arm) flies its episodes in the HOLD regime — True on a
-	CTRL-147 arm re-scores its artifact on the CTRL-170 HOLD cell (ref_score.py; the ladder and connections do not move). `tilt_inputs`: level_argv; `alt_inputs`: plain_alt_argv."""
+	CTRL-147 arm re-scores its artifact on the CTRL-170 HOLD cell (ref_score.py; the ladder and connections do not move). `tilt_inputs`: level_argv; `alt_inputs`: plain_alt_argv;
+	`finer_cuts` (CTRL-198): finer_cuts.refine on the finished run."""
 	from wnn.control.controller_grid_search import grid_point_spec
+	from wnn.control_bench.teacher_free.finer_cuts import FINER_CUTS, refine
+	if finer_cuts not in FINER_CUTS:
+		raise ValueError(f"finer_cuts {finer_cuts!r} must be one of {FINER_CUTS}")
 	from wnn.control.feature_layout import feature_names
 	tag, argv, a, ec0, seeds = parse_run(arm, seed, hold=False, tilt_inputs=tilt_inputs, alt_inputs=alt_inputs)   # the ladder flies the base TRAIN mix (module doc)
 	sn, bits, on = grid_point(a)
@@ -216,7 +220,8 @@ def setup(arm: str, seed: int, log=print, hold: bool | None = None, tilt_inputs:
 		a._drop_auto = drop
 	spec = grid_point_spec(a, ec0, sn, bits, bits, on)
 	genome = fresh_genome(spec, sn, bits, on, seeds.train)
-	return TeacherFreeRun(tag, arm, seed, argv, a, ec0, seeds, spec, genome, list(thr), constant)
+	run = TeacherFreeRun(tag, arm, seed, argv, a, ec0, seeds, spec, genome, list(thr), constant)
+	return run if finer_cuts == "none" else refine(run)
 
 
 def build(run: TeacherFreeRun, output_cells=None):

@@ -173,9 +173,10 @@ R3_TEST_RUNS = (("ctrl187r3bp", "R3-B", "(CTRL-187)"), ("ctrl187r3qp", "R3-Q", "
 	("ctrl190r3bt", "R3-B 10 s flights", "(CTRL-190)"), ("ctrl190r3qt", "R3-Q 10 s flights", "(CTRL-190)"),
 	("ctrl191r3ba", "R3-B no height hint", "(CTRL-191)"), ("ctrl191r3qa", "R3-Q no height hint", "(CTRL-191)"),
 	("ctrl194r3bh", "R3-B sharper heading", "(CTRL-194)"), ("ctrl194r3qh", "R3-Q sharper heading", "(CTRL-194)"),
-	("ctrl196r3bn", "R3-B 128 starts", "(CTRL-196)"), ("ctrl196r3bnh", "R3-B 128 starts, no hints", "(CTRL-196)"))
+	("ctrl196r3bn", "R3-B 128 starts", "(CTRL-196)"), ("ctrl196r3bnh", "R3-B 128 starts, no hints", "(CTRL-196)"),
+	("ctrl198r3bf", "R3-B finer cuts", "(CTRL-198)"))
 R3_TEST_ARMS = tuple((f"{run}_s{{s}}_{end}", f"{name}{more} {story}") for run, name, story in R3_TEST_RUNS for end, more in (("15k", ""), ("final", ", patience"))
-	if end == "15k" or story != "(CTRL-196)")   # CTRL-196 reads its 15 000 it memories only (section 37.1)
+	if end == "15k" or story not in ("(CTRL-196)", "(CTRL-198)"))   # these two read their 15 000 it memories only (sections 37.1, 39)
 R3_TEST_NOTE = "R3 rows: trained from the reward alone, no teacher; one TEST read per seed (docs/ctrl170_prereg.md section 38)"
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
@@ -341,8 +342,8 @@ ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10tw
 	("PAPER TWTMMG BINARY (CTRL-167)", r"_gt_ps167_twtmmg_bin_full_s{s}$"), ("PAPER TWTMMG QUAD (CTRL-167)", r"_gt_ps167_twtmmg_quad_full_s{s}$"),
 	("PAPER TWTMMW2 BINARY (CTRL-167)", r"_gt_ps167_twtmmw2_bin_full_s{s}$"), ("PAPER TWTMMW2 QUAD (CTRL-167)", r"_gt_ps167_twtmmw2_quad_full_s{s}$"))
 ONE_REFERENCE = "MPCOF tuned"
-# Of the R3 arms (R3_TEST_ARMS): the base, the 10 s flights (Luiz 28/12, 16 failed holds known) and the experiment flying now always show, the others with 0 failed holds on at least three seeds.
-ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)", "R3-B 10 s flights (CTRL-190)"), "(CTRL-196)", 3
+# Of the R3 arms (R3_TEST_ARMS): the base, the 10 s flights (Luiz 28/12, 16 failed holds known) and the experiments flying now always show, the others with 0 failed holds on at least three seeds.
+ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)", "R3-B 10 s flights (CTRL-190)"), ("(CTRL-196)", "(CTRL-198)"), 3
 ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, TRACK_SHORT["mpcofA"]: "MPCOF est-fed", "est-fed": "MPCOF est-fed",
 	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
 	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",
@@ -352,5 +353,5 @@ ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together;
 	"succ % = never more than 1 m off. stable % = ended the hold within 5° of level; fails = the flights that did not. err / tilt / heading: a perfect hover is 0. "
 	"tilt vs path / heading on the figure-8: a perfect drone is 0. pos m = hold, every flight. RMSExyz = figure-8 distance from the path, flights that succeeded. "
 	"? = not measured yet.",
-	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-190 the same recipe on 10 s flights, CTRL-196 the current experiment; any other R3 arm shows only with 0 failed holds on at "
+	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-190 the same recipe on 10 s flights, CTRL-196 (more start positions) and CTRL-198 (finer cuts, on 10 s flights) the current experiments; any other R3 arm shows only with 0 failed holds on at "
 	"least three seeds.")

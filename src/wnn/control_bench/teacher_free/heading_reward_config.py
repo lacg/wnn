@@ -32,6 +32,9 @@ the classical 1 rad/s position law asks for (the paired run's own), level = leve
 alt_inputs (CTRL-191, section 31): the altitude-error input; law = the error plus an integral weighted by the classical altitude law
 (--alt-integral pi, the paired run's own), plain = the measured error alone. The scorers read it from the artifact.
 
+finer_cuts (CTRL-198, section 39, finer_cuts.py): tilt_heading = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero;
+none = the paired run's own cuts. The scorers read it from the artifact.
+
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
 without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
 (it equals the memory of a run of exactly that length), and patience does not stop the run before it.
@@ -57,6 +60,7 @@ class HeadingRewardConfig(RewardWriteConfig):
 	tilt_inputs: str = "law"
 	alt_inputs: str = "law"
 	heading_half_deg: float | None = None
+	finer_cuts: str = "none"
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -92,6 +96,8 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: tilt_inputs {self.tilt_inputs!r} must be law or level")
 		if self.alt_inputs not in ("law", "plain"):
 			raise ValueError(f"heading arm: alt_inputs {self.alt_inputs!r} must be law or plain")
+		if self.finer_cuts not in ("none", "tilt_heading"):
+			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be none or tilt_heading")
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
 

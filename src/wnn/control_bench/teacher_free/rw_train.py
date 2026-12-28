@@ -64,6 +64,7 @@ def add_rate(ap) -> None:
 	ap.add_argument("--rate-against", choices=("rest", "path"), default="rest", help="with --rate-weight: the rate itself, or its distance from the rate the target path needs")
 	ap.add_argument("--tilt-inputs", choices=("law", "level"), default="law", help="heading arm only (CTRL-188): the roll/pitch error inputs measured against the classical position law's tilt, or level flight")
 	ap.add_argument("--alt-inputs", choices=("law", "plain"), default="law", help="heading arm only (CTRL-191): the altitude-error input with the classical altitude law's integral, or the plain error")
+	ap.add_argument("--finer-cuts", choices=("none", "tilt_heading"), default="none", help="heading arm only (CTRL-198): ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero")
 	ap.add_argument("--heading-half-deg", type=float, default=None, help="heading arm only (CTRL-194): the heading error (deg) where the heading term pays half (default: e^(-|heading|), half at 40)")
 
 
@@ -98,7 +99,7 @@ def config_of(o):
 		                                  train_mix=o.train_mix, train_mass_jitter=o.train_mass_jitter, patience=o.patience,
 		                                  compare_at=o.compare_at, rate_weight=o.rate_weight, rate_half=o.rate_half,
 		                                  rate_against=o.rate_against, tilt_inputs=o.tilt_inputs, alt_inputs=o.alt_inputs,
-		                                  heading_half_deg=o.heading_half_deg, **over)
+		                                  heading_half_deg=o.heading_half_deg, finer_cuts=o.finer_cuts, **over)
 	if o.train_mass_jitter is not None or o.patience or o.compare_at is not None:
 		raise SystemExit("--train-mass-jitter / --patience / --compare-at: the heading arm only (needs --heading-weight > 0)")
 	if o.rate_weight or o.rate_half is not None or o.rate_against != "rest":
@@ -107,6 +108,8 @@ def config_of(o):
 		raise SystemExit("--tilt-inputs: the heading arm only (needs --heading-weight > 0)")
 	if o.alt_inputs != "law":
 		raise SystemExit("--alt-inputs: the heading arm only (needs --heading-weight > 0)")
+	if o.finer_cuts != "none":
+		raise SystemExit("--finer-cuts: the heading arm only (needs --heading-weight > 0)")
 	if o.heading_half_deg is not None:
 		raise SystemExit("--heading-half-deg: the heading arm only (needs --heading-weight > 0)")
 	if o.start_yaw_deg is not None:
@@ -165,6 +168,8 @@ def rule_tag(cfg) -> str:
 			head += "roll/pitch error inputs against level flight; "
 		if getattr(cfg, "alt_inputs", "law") != "law":
 			head += "plain altitude-error input, no integral; "
+		if getattr(cfg, "finer_cuts", "none") != "none":
+			head += "ten more cuts on the roll, pitch and heading error inputs; "
 		if getattr(cfg, "patience", 0):
 			head += f"patience {cfg.patience} checks of 500 it at {cfg.patience_gain_pct:g} % more return; "
 		return (head + f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells, step evidence {cfg.step_evidence}; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "
@@ -182,7 +187,8 @@ def train(o, log=log):
 	cfg = config_of(o)
 	with TeacherFreeGuard() as guard:
 		run = S.setup(o.arm, o.seed, log=log, hold=False if getattr(cfg, "train_mix", "hold") == "base" else None,
-		              tilt_inputs=getattr(cfg, "tilt_inputs", "law"), alt_inputs=getattr(cfg, "alt_inputs", "law"))
+		              tilt_inputs=getattr(cfg, "tilt_inputs", "law"), alt_inputs=getattr(cfg, "alt_inputs", "law"),
+		              finer_cuts=getattr(cfg, "finer_cuts", "none"))
 		if getattr(cfg, "train_mass_jitter", None) is not None:
 			run.ec0 = dc.replace(run.ec0, train_mass_jitter=float(cfg.train_mass_jitter))   # after setup: the ladder does not move
 		c = S.build(run)

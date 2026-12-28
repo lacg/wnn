@@ -214,6 +214,8 @@ def main():
 		sys.exit("--tilt-inputs: the heading arm only (needs --heading-weight > 0)")
 	if o.alt_inputs != "law" and not o.heading_weight:
 		sys.exit("--alt-inputs: the heading arm only (needs --heading-weight > 0)")
+	if o.finer_cuts != "none" and not o.heading_weight:
+		sys.exit("--finer-cuts: the heading arm only (needs --heading-weight > 0)")
 	if o.heading_half_deg is not None and not o.heading_weight:
 		sys.exit("--heading-half-deg: the heading arm only (needs --heading-weight > 0)")
 	path = o.artifact
@@ -232,6 +234,7 @@ def main():
 		                ("--rate-against", None if o.rate_against == "rest" else o.rate_against),
 		                ("--tilt-inputs", None if o.tilt_inputs == "law" else o.tilt_inputs),
 		                ("--alt-inputs", None if o.alt_inputs == "law" else o.alt_inputs),
+		                ("--finer-cuts", None if o.finer_cuts == "none" else o.finer_cuts),
 		                ("--heading-half-deg", o.heading_half_deg)):
 			if v is not None:
 				argv += [flag, str(v)]

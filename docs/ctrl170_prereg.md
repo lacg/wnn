@@ -1460,3 +1460,39 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **The price, plainly:** variants are now chosen on these 35 drones, so the chosen one's TEST number is no longer an untouched one. For the paper it needs fresh drones that nobody looked at.
 - **Checks before the first read:** the hold cell equals the published one bit for bit on two units (`--check base`, s1), and a stored figure-8 flight of CTRL-187 R3-B s1 repeats identically (`--check`).
 - **Files:** `scripts/ctrl170_test_reads.sh` (three reads at once, one core each, nice 15) and `scripts/ctrl170_test_attitude.sh`; output `logs/controller/<story>/data/test/<registry arm>_s<N>_<15k|final>__...`, logs `logs/controller/ctrl170/test_reads/`.
+
+## 39. Finer cuts on the roll, pitch and heading error inputs (CTRL-198, R3-B, s1 to s3; added 28/12/2026 15:31 EST, before any of its runs; Luiz: build and runs approved, 28/12)
+
+- **Why:** by 36.1 the inputs lose part of what R3-B needs. Near level the roll and pitch error inputs have no cut between 0.45 and 11.5 deg, the heading error none between 0.25 and 7.2 deg: inside those gaps the memory sees one and the
+  same input. On 36's recordings (R3-B, s1 to s9) the tilt error is in its gap for 46 to 50 % of the decisions, on the hold and on the fast figure-8, and the heading error for 58 % (hold) and 82 % (figure-8).
+- **The change, one:** `--finer-cuts tilt_heading`, ten more cuts for each of the three inputs, five on each side of zero, inside the gap, the same numbers for every seed. In log steps between the two cuts that border the gap:
+  - roll and pitch error: +-0.0135, 0.0231, 0.0397, 0.0682, 0.1171 rad (0.77, 1.33, 2.28, 3.91, 6.71 deg);
+  - heading error: +-0.0077, 0.0135, 0.0235, 0.0412, 0.0720 rad (0.44, 0.77, 1.35, 2.36, 4.13 deg).
+  - An input has room for ten cuts only, so the extra ones sit on a second row that carries the same value, as the outer twins already do. No new input, no teacher, no observer. Every old cut stays.
+- **How the number and the places were chosen (36's recordings: the training simulator with fresh episode seeds; no VAL or TEST unit, nothing trained):** 36.1's check was repeated, the same neurons filled by majority vote of what MPCOF asked,
+  judged on held-out flights. It is a ruler for what the cells can hold, not a training target. Match, mean of nine seeds:
+
+  | cuts added | fig-8 3.5 s: roll | pitch | heading | hold: roll | pitch | heading | different cells visited, fig-8 / hold |
+  |---|---|---|---|---|---|---|---|
+  | none (the parent) | 0.836 | 0.824 | 0.425 | 0.595 | 0.600 | 0.559 | 225 000 / 34 400 |
+  | roll, pitch | 0.866 | 0.852 | 0.426 | 0.673 | 0.686 | 0.559 | 232 600 / 38 700 |
+  | **roll, pitch, heading (flown)** | 0.867 | 0.858 | 0.540 | 0.669 | 0.675 | 0.606 | 245 400 / 42 700 |
+  | the same and the heading integral | 0.865 | 0.853 | 0.544 | 0.660 | 0.682 | 0.596 | 257 000 / 43 200 |
+
+  The flown set beats the parent on 9 of 9 seeds in each of the six columns. Cuts on the heading integral add nothing clear and push out more old wires, so it gets none. Thrust does not move. Log steps against even and square-root steps
+  (s1 to s6): log is the best on the hold (pitch 0.646 against 0.612 and 0.625), and within 0.013 of the best on the figure-8.
+- **What else moves:** 256 neurons and 24 address bits per neuron stay. A neuron can therefore read a new bit only in place of an old one. Starting from the parent's wires, the new bits are let in at the rate a fresh uniform draw would give them:
+  90 % of all wires stay. Replaced per neuron, of 24: 0.4 in the thrust bank, 1.7 to 2.1 in roll and pitch, 5.1 to 5.4 in heading. **The heading neurons pay most:** their wires on the yaw rate fall from about 6.8 to 5.1, on the old
+  heading cuts from 6.6 to 5.0, on the heading integral from 6.6 to 5.0. The flag that brings the heading row also brings a copy of the integral; no neuron reads it. Untouched: the old cuts, the reward, the training episodes and their seeds.
+- **The risk, said before the runs:** finer cuts split the same flights over more cells (9 % more on the figure-8, 24 % more on the hold), and 36.1 found that cells already get too little evidence. If the memory is the only limit, this arm can be no better, or worse.
+- **Recipe and parent:** CTRL-190's R3-B, unchanged otherwise: 10 s training episodes, 32 start positions, both hints, mass +-38 %, calm against the path, heading weight 3, patience 6, cap 25 000 it, `--compare-at 15000`, wheel
+  `wnn7/site118_path`, `wnn.control` as pinned. Paired with CTRL-190's R3-B of the same seed at 15 000 it, on TEST. The parent, s1 / s2 / s3: succ at T = 3.5 s 99.31 / 99.51 / 96.89 %, failed holds 0 / 0 / 0, hold err 0.80 / 0.61 / 1.39 deg,
+  hold pos 0.143 / 0.082 / 0.148 m, tilt vs path at 3.5 s 3.89 / 3.90 / 4.55 deg, heading 2.14 / 2.70 / 2.34 deg.
+- **Expected:** tilt vs path, hold err and hold pos better.
+- **Read as (TEST, n = 3, 10 500 holds and 10 500 figure-8s per period):** succ at T = 3.5 s and failed holds, seed by seed, then the whole row. No pass mark; Luiz rules. Three seeds are few against the spread between seeds (35.1). Arms are
+  chosen on these TEST drones, so the chosen one still needs the 35 new drones (38). No VAL read.
+- **Checks done before the runs:** without the flag nothing moves: the set-up of five runs (cuts, wires, every setting) is identical to main's, two short trainings (CTRL-190's recipe, and CTRL-196's arm B at 128 starts) give the same memory cell for
+  cell, and a stored CTRL-190 TEST figure-8 read repeats identically. The three second rows equal their input at every flown step. A 200 it trial of the arm trains, and both TEST readers fly its memory.
+- **Next possible steps, not part of this:** the position input (one gap of 0.33 m) and the roll / pitch rate input (0.026 to 0.8 rad/s).
+- **Files:** `finer_cuts.py`; `experiments/controller/ctrl198_cuts_{a,b}.toml`; launcher `scripts/ctrl198_cuts.sh {a,b}` (a = s1, s3, after CTRL-196's lane a; b = s2, after its lane b; the attitude columns follow each read); log tags C198A / C198B; runs
+  `ctrl198r3bf_s1` to `s3`; memories `logs/controller/ctrl198/data/cuts/`, reads `logs/controller/ctrl198/data/test/`; the cut comparison `logs/controller/ctrl198/diag/`.

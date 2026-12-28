@@ -13,7 +13,8 @@ from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSou
 from wnn.control_bench.tables.track_read import _teacher_free_rows
 from wnn.io import research_yaml as ry
 
-BASE, OTHER, FLYING = "R3-B (CTRL-187)", "R3-B no height hint (CTRL-191)", "R3-B 128 starts (CTRL-196)"
+BASE, OTHER = "R3-B (CTRL-187)", "R3-B no height hint (CTRL-191)"
+FLYING = ("R3-B 128 starts (CTRL-196)", "R3-B 128 starts, no hints (CTRL-196)", "R3-B finer cuts (CTRL-198)")
 
 
 def hold_doc(*rows):
@@ -74,9 +75,9 @@ def test_contender_rule(n, fails, shown):
 	assert len(labels((OTHER, n, fails, "0.1"))) == shown
 
 
-@pytest.mark.parametrize("label", (*ONE_R3_KEPT, FLYING))
+@pytest.mark.parametrize("label", (*ONE_R3_KEPT, *FLYING))
 @pytest.mark.parametrize("n, fails", [("9", "5/31500"), ("1", "3/3500"), ("1", "?")])
-def test_the_base_and_the_flying_arm_always_show(label, n, fails):
+def test_the_base_and_the_flying_arms_always_show(label, n, fails):
 	assert labels((label, n, fails, "0.1")) == [label]
 
 
