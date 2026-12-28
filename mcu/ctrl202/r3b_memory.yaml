@@ -1,0 +1,456 @@
+- story: CTRL-187
+  seed: 1
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 40510
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 163068
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 92484
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 90934
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 35226
+      wiring: 14562
+      cuts: 1437
+- story: CTRL-187
+  seed: 2
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 39812
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 160276
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 91616
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 89560
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 35458
+      wiring: 14586
+      cuts: 1437
+- story: CTRL-187
+  seed: 3
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 38071
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 153312
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 88504
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 86194
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 33962
+      wiring: 14590
+      cuts: 1437
+- story: CTRL-187
+  seed: 4
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 36763
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 148080
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 85128
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 83230
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 33042
+      wiring: 14606
+      cuts: 1437
+- story: CTRL-187
+  seed: 5
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 38560
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 155268
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 88228
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 86974
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 34010
+      wiring: 14662
+      cuts: 1437
+- story: CTRL-187
+  seed: 6
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 40514
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 163084
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 92824
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 91156
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 35682
+      wiring: 14606
+      cuts: 1437
+- story: CTRL-187
+  seed: 7
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 38827
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 156336
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 89360
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 87340
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 34298
+      wiring: 14586
+      cuts: 1437
+- story: CTRL-187
+  seed: 8
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 39829
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 160344
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 92204
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 89176
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 35910
+      wiring: 14694
+      cuts: 1437
+- story: CTRL-187
+  seed: 9
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 36426
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 146732
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 84780
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 82282
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 32326
+      wiring: 14602
+      cuts: 1437
+- story: CTRL-190
+  seed: 1
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 42548
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 171220
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 96912
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 95602
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 37894
+      wiring: 14562
+      cuts: 1437
+- story: CTRL-190
+  seed: 2
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 42866
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 172492
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 98168
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 96184
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 38286
+      wiring: 14562
+      cuts: 1437
+- story: CTRL-190
+  seed: 3
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 39480
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 158948
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 91744
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 89008
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 35998
+      wiring: 14590
+      cuts: 1437
+- story: CTRL-190
+  seed: 4
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 38044
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 153204
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 88084
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 85558
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 34838
+      wiring: 14598
+      cuts: 1437
+- story: CTRL-190
+  seed: 5
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 41359
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 166464
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 94248
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 93070
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 36478
+      wiring: 14634
+      cuts: 1437
+- story: CTRL-190
+  seed: 6
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 42470
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 170908
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 96396
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 95272
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 37666
+      wiring: 14578
+      cuts: 1437
+- story: CTRL-190
+  seed: 7
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 40933
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 164760
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 93792
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 91870
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 36270
+      wiring: 14566
+      cuts: 1437
+- story: CTRL-190
+  seed: 8
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 42362
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 170476
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 97320
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 94768
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 38330
+      wiring: 14690
+      cuts: 1437
+- story: CTRL-190
+  seed: 9
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 38854
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 156444
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 90012
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 87652
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 34966
+      wiring: 14598
+      cuts: 1437
+- story: CTRL-196
+  seed: 1
+  neurons: 256
+  bits: 24
+  input_bits: 370
+  stored_true: 69338
+  stored_false: 0
+  bytes:
+    plain:
+      keys: 278380
+      wiring: 12288
+      cuts: 1480
+    pef64:
+      keys: 146936
+      wiring: 12288
+      cuts: 1480
+    rank:
+      keys: 153232
+      wiring: 25258
+      cuts: 1437
+    rank_small:
+      keys: 52718
+      wiring: 14570
+      cuts: 1437
