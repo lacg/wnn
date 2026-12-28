@@ -1306,7 +1306,34 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **What flies:** section 33's recipe, rules and reads unchanged, both arms, seeds 7, 8 and 9. No pass rule, nothing to adopt; every seed is reported.
 - **Files:** `experiments/controller/ctrl187_more_seeds_{q,b}_s7.toml`, launcher `scripts/ctrl187_more_seeds.sh {q,b} 7`, log tags C187Q3 / C187B3. **TEST: not read.**
 
-## 35. 10 s training episodes on six more seeds (CTRL-190, s4 to s9; added 28/12/2026 05:45 EST, before any of these runs; not yet asked of Luiz: flown so the machine does not idle, VAL only)
+### 34.1 Result: the adopted recipe over nine seeds (VAL, 28/12/2026 05:42 EST; 15 000 it memories)
+
+| T = 3.5 s succ % | s1 | s2 | s3 | s4 | s5 | s6 | s7 | s8 | s9 | mean ± SD | MPCOF |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| R3-B | 99.50 | 99.20 | 93.20 | 84.15 | 96.45 | 96.75 | 99.60 | 96.50 | 94.80 | 95.57 ± 4.80 | 99.9 |
+| R3-Q | 97.35 | 94.30 | 95.00 | 94.80 | 88.55 | 93.30 | 94.10 | 77.70 | 90.50 | 91.73 ± 5.86 | 99.9 |
+
+- **R3-B, nine seeds:** hold succ 99.98 %, stable 99.97 %, err 0.691°, tilt 0.406°, heading 0.460°, pos 0.087 m; succ at 15 / 5.5 s 99.97 / 99.91 %; tilt vs path 1.06 / 2.81 / 4.91°, heading 0.54 / 1.03 / 3.44°.
+- **R3-Q, nine seeds:** hold succ 99.43 %, stable 99.68 %, err 0.942°, tilt 0.415°, heading 0.716°, pos 0.249 m over every episode (0.092 m over the ones that held); succ at 15 / 5.5 s 99.1 / 98.4 %; tilt vs path 1.11 / 3.06 / 5.32°, heading 0.78 / 1.42 / 5.03°.
+- **Reading:** R3-B is the steadier arm and ahead of R3-Q on nearly every column. s1 to s3 flattered both at T = 3.5 s (97.30 and 95.55 %). MPCOF stays ahead there, and on every attitude column.
+
+### 34.2 Does the training reward already prefer MPCOF's flights? (VAL replay, 28/12/2026; nothing trained)
+
+Every term of R3's training reward worked out on recorded flights, R3-B s1 to s3 against MPCOF on the SAME episodes (160 holds, 40 / 80 / 80 figure-8s per seed; episodes R3-B did not lose), before building a path-tilt term.
+
+| reward per decision, mean (R3-B s1 / s2 / s3) | hold | T = 15 s | T = 5.5 s | T = 3.5 s |
+|---|---|---|---|---|
+| MPCOF | 27.64 | 29.75 | 28.06 | 25.24 to 25.27 |
+| R3-B | 28.04 / 28.22 / 28.45 | 28.28 / 28.54 / 28.75 | 26.41 / 26.41 / 26.42 | 23.97 / 24.33 / 24.59 |
+| episodes where MPCOF earns more | 40 / 31 / 26 % | 95 / 95 / 92 % | 95 / 96 / 96 % | 90 / 88 / 81 % |
+
+- **On the figure-8 the reward already ranks MPCOF first**, by 1.0 to 1.7 per decision, most of it the calm term (98 % of the episodes). R3-B does not reach what it is already paid for, so there the reward's ranking is not what holds it back.
+- **On the hold it ranks R3-B first:** it flies to the target faster and ends closer, and heading, up and spin are paid only near the target.
+- A path-tilt term (half at 2°) would rank the two the same way as the calm term does (97 to 100 % of the episodes at every task), so little new is expected from it; CTRL-194 also changed only the reward and did not help.
+- **Consequence (recommended, Luiz rules):** path-tilt is not built now; next look is at the learner: what the inputs can tell apart, how finely the memory can command, and how much of the memory is ever written.
+- Limits: a sample of flights, only R3-B's three first seeds, and a higher-paid flight existing does not prove the memory can represent it. Script and output: `logs/controller/ctrl170/data/diag/reward_2812`.
+
+## 35. 10 s training episodes on six more seeds (CTRL-190, s4 to s9; added 28/12/2026 05:38 EST, before any of these runs; not yet asked of Luiz: flown so the machine does not idle, VAL only)
 
 - **Why:** 10 s episodes raised the succ at T = 3.5 s on both arms at n = 3 (28.1: 98.85 against 97.30 % and 97.03 against 95.55 %), an effect smaller than the seed spread sections 33 and 34 found (R3-B s4 84.15 %, R3-Q s8 77.70 %).
   CTRL-187 now has s4 to s9, so the same six seeds on 10 s episodes give nine pairs, the weak seeds included. No new code.
