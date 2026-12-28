@@ -1263,3 +1263,27 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **Expected:** a smaller heading error, most on the fast figure-8. **Known risk:** the reward is one sum, so attention paid to heading can come out of position.
 - **Checks done:** without the option the new wheel repeats CTRL-187's logs (both arms, s1) at every logged point to it 500; half 0 trains the same memory bit for bit; hand values of the curve; 53 Rust and 65 Python tests pass.
 - **What flies:** `experiments/controller/ctrl194_heading_half_{q,b}.toml`, launcher `scripts/ctrl194_heading_half.sh`, log tags C194Q / C194B, output `logs/controller/ctrl194/data/`. **TEST: not read.**
+
+### 32.1 Result (28/12/2026 01:01 EST, VAL, s1 to s3 at 15 000 it against CTRL-187's runs): not passed on either arm
+
+| at 15 000 it, s1 / s2 / s3 | hold heading (deg) | T = 3.5 s heading (deg) | lost holds of 6 000 | succ T = 3.5 s | hold tilt, mean (deg) | hold position, succ, mean (m) | 3-D RMSE, mean, T = 15 / 5.5 / 3.5 s (m) |
+|---|---|---|---|---|---|---|---|
+| R3-B parent (CTRL-187) | 0.409 / 0.406 / 0.432 | 2.99 / 2.42 / 2.26 | 0 | 99.50 / 99.20 / 93.20 | 0.370 | 0.087 | 0.074 / 0.098 / 0.128 |
+| R3-B heading half at 10 deg | 0.350 / 0.394 / 0.448 | 1.80 / 2.53 / 3.75 | 0 | 99.80 / 98.80 / 93.80 | 0.319 | 0.086 | 0.082 / 0.098 / 0.126 |
+| R3-Q parent (CTRL-187) | 0.367 / 0.516 / 0.416 | 3.05 / 4.39 / 3.79 | 14 | 97.35 / 94.30 / 95.00 | 0.340 | 0.090 | 0.088 / 0.116 / 0.145 |
+| R3-Q heading half at 10 deg | 0.695 / 0.321 / 0.575 | 2.86 / 1.97 / 5.71 | 16 | 96.85 / 96.95 / 86.35 | 0.337 | 0.092 | 0.092 / 0.115 / 0.140 |
+
+- **R3-B:** costs nothing (every cost rule holds; succ at 3.5 s 97.47 against 97.30 %), but does not help: the hold heading is lower (0.397 against 0.416 deg, 2 of 3 seeds), the T = 3.5 s heading is not (2.69 against 2.56 deg, 1 of 3 seeds).
+- **R3-Q:** does not help on the hold (0.530 against 0.433 deg, 1 of 3 seeds; T = 3.5 s 3.51 against 3.74 deg, 2 of 3) and costs succ at 3.5 s (93.38 against 95.55 %, 2.17 points, 1 allowed; s3 86.35 %).
+- **Reading:** a four times steeper reward near 0 does not bring the heading closer to 0, so the reward's slope is not shown to be what holds it back. s1 and s2 looked better on the fast figure-8 heading and s3 reversed it, on both arms:
+  the seeds differ by more than the effect. Recommended: not taken. Luiz rules. **TEST: not read.**
+
+## 33. Three more seeds of the adopted recipe (CTRL-187, s4 to s6; added 28/12/2026 01:01 EST, before any of these runs; not yet asked of Luiz: flown so the machine does not idle, VAL only)
+
+- **Why:** the tests of sections 27 to 32 are judged on three seeds, and at T = 3.5 s the parent's own seeds spread as widely as the effects being judged (R3-B 93.20 to 99.50 %, R3-Q 94.30 to 97.35 %).
+  Three more seeds measure that spread better, and they count toward the seeds a paper needs.
+- **What flies:** CTRL-187's recipe unchanged, both arms, seeds 4, 5 and 6, same wheel (`wnn7/site118_path`), patience 6, cap 25 000 it, `--compare-at 15000`. No new mechanism, so there is no pass rule and nothing to adopt.
+- **Read:** the all-in hold and the figure-8 on VAL, the 15 000 it and the final memory. Every seed is reported, also a bad one. The paired comparisons of sections 27 to 32 stay on s1 to s3.
+- **Pairing:** the paired base run (TRPL2H5OTB10) flew only s1 to s3. Its seeds differ in `--base-seed` (31337000 + N) and the save paths alone, so s4 to s6 take s1's settings with the seed moved (`run_log.seed_argv`).
+  Checked: s2 and s3 rebuilt this way equal the flown ones exactly; the 20 VAL units of every seed s1 to s6 are disjoint from each other and from TEST; a 200 it smoke of s4 trains and reads on both arms.
+- **Files:** `experiments/controller/ctrl187_more_seeds_{q,b}.toml`, launcher `scripts/ctrl187_more_seeds.sh`, log tags C187Q2 / C187B2, output `logs/controller/ctrl187/data/`. **TEST: not read.**

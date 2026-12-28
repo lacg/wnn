@@ -27,7 +27,6 @@ re-scored on the HOLD VAL cell as a reference row.
 
 from __future__ import annotations
 
-import shlex
 from dataclasses import dataclass
 
 from wnn.control.memory_ga_config import ARMS as G_ARMS
@@ -93,10 +92,8 @@ def strip_flags(argv: list, flags: tuple) -> list:
 
 
 def base_argv(tag: str) -> list:
-	from wnn.control_bench.paths import BenchPaths
-	txt = open(BenchPaths.from_env().run_out(tag), errors="replace").read()
-	line = [l for l in txt.splitlines() if l.startswith("[argv]")][0][len("[argv]"):]
-	return shlex.split(line)
+	from wnn.control_bench.registry.run_log import seed_argv
+	return seed_argv(tag)
 
 
 def level_argv(argv: list, tilt_inputs: str) -> list:

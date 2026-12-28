@@ -27,11 +27,34 @@ def run_args(tag: str, paths: BenchPaths = None):
 	return txt, a, episode_config_from_args(a)
 
 
+def logged_argv(tag: str, paths: BenchPaths = None) -> list:
+	"""A flown run's argv, from its .out `[argv]` line."""
+	txt = open((paths or BenchPaths.from_env()).run_out(tag), errors="replace").read()
+	return shlex.split([l for l in txt.splitlines() if l.startswith("[argv]")][0][len("[argv]"):])
+
+
+def seed_argv(tag: str, paths: BenchPaths = None) -> list:
+	"""logged_argv(tag); for a seed sN its arm never flew (prereg docs/ctrl170_prereg.md 33), the arm's s1 argv with s1's
+	seed and paths moved to sN: an arm's seeds differ in nothing else."""
+	from wnn.control_bench.experiment.spec import LEGACY_SEED_BASE
+	P = paths or BenchPaths.from_env()
+	stem, s = tag.rsplit("_s", 1)
+	if P.run_out(tag).exists() or not P.run_out(stem + "_s1").exists():
+		return logged_argv(tag, P)   # neither flown: the missing file is named by the error
+	argv = [tok.replace(stem + "_s1", tag) for tok in logged_argv(stem + "_s1", P)]
+	at = argv.index("--base-seed") + 1
+	if argv[at] != str(LEGACY_SEED_BASE + 1) or any(f in argv for f in ("--train-seed", "--test-seed", "--val-seed")):
+		raise SystemExit(f"{stem}_s1 does not follow the s<N> = {LEGACY_SEED_BASE} + N seed rule: {tag} cannot be derived from it")
+	argv[at] = str(LEGACY_SEED_BASE + int(s))
+	return argv
+
+
 def val_units(tag: str) -> list:
 	"""The run's stage-select VAL units (checked disjoint; any report-only unit refused)."""
+	from wnn.control.phased_ga import build_arg_parser
 	from wnn.control.val_units import checked_val_unit_seeds
 	from wnn.seeds import resolve_seed_set
-	_, a, _ = run_args(tag)
+	a = build_arg_parser().parse_args(seed_argv(tag))
 	s = resolve_seed_set(base=a.base_seed, run_index=0, train=a.train_seed, test=a.test_seed, val=a.val_seed)
 	units = checked_val_unit_seeds(a, s)
 	assert not any(99990101 <= u <= 99990400 for u in units), "report-only units refused"
