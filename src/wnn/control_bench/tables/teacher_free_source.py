@@ -5,7 +5,7 @@ from pathlib import Path
 
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.constants import (TEACHER_FREE_ARMS, TEACHER_FREE_HORIZON, TEACHER_FREE_SENSOR, TEACHER_FREE_VAL_ARMS,
-	TEACHER_FREE_VAL_EPISODES, TEACHER_FREE_VAL_SEEDS, UNITS_EPS)
+	TEACHER_FREE_VAL_EPISODES, TEACHER_FREE_VAL_ROW_SEEDS, TEACHER_FREE_VAL_SEEDS, UNITS_EPS)
 
 VAL = "val"
 
@@ -29,6 +29,10 @@ class TeacherFreeSource:
 	def track_seeds(self, seeds: list) -> list:
 		"""The figure-8 table pools the WNN arms' seeds; a VAL table has no such arm."""
 		return list(TEACHER_FREE_VAL_SEEDS) if self.is_val else seeds
+
+	def row_seeds(self, label: str, seeds) -> tuple:
+		"""The seeds one row pools, the same in the hold and the figure-8 table."""
+		return TEACHER_FREE_VAL_ROW_SEEDS.get(label, TEACHER_FREE_VAL_SEEDS) if self.is_val else tuple(seeds)
 
 	def hold_file(self, name: str) -> Path:
 		return self._file(name, f"all+pos-{TEACHER_FREE_SENSOR}__{TEACHER_FREE_HORIZON:g}s", "hold_val")

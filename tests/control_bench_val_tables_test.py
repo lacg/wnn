@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from wnn.control_bench.tables.constants import SUMMARY_KEYS, TEACHER_FREE_VAL_ARMS, TEACHER_FREE_VAL_EPISODES, TEACHER_FREE_VAL_SEEDS
+from wnn.control_bench.tables.constants import SUMMARY_KEYS, TEACHER_FREE_VAL_ARMS, TEACHER_FREE_VAL_EPISODES, TEACHER_FREE_VAL_ROW_SEEDS
 from wnn.control_bench.tables.formatting import with_level
 from wnn.control_bench.tables.teacher_free_rows import artifact_path, teacher_free_summaries
 from wnn.control_bench.tables.teacher_free_source import VAL, TeacherFreeSource
@@ -15,8 +15,8 @@ from wnn.io import research_yaml as ry
 ROOT, SOURCE = Path(__file__).resolve().parents[1], TeacherFreeSource(VAL)
 
 
-def reads(stem):
-	files = [SOURCE.hold_file(stem.format(s=s)) for s in TEACHER_FREE_VAL_SEEDS]
+def reads(stem, label):
+	files = [SOURCE.hold_file(stem.format(s=s)) for s in SOURCE.row_seeds(label, ())]
 	return [with_level(ry.load(p), p) for p in files if ry.exists(p)]
 
 
@@ -28,7 +28,7 @@ def rows():
 
 @pytest.mark.parametrize("stem,label", TEACHER_FREE_VAL_ARMS)
 def test_hold_row_counts_its_own_episodes(stem, label, rows):
-	have = reads(stem)
+	have = reads(stem, label)
 	if not have:
 		pytest.skip("not read yet")
 	assert {d["episodes"] for d in have} == {TEACHER_FREE_VAL_EPISODES}
@@ -47,6 +47,13 @@ def test_hold_row_counts_its_own_episodes(stem, label, rows):
                                             ("logs/controller/a/m.npz", "/live/logs/controller/a/m.npz"), ("/elsewhere/m.npz", "/elsewhere/m.npz")])
 def test_a_memory_is_found_after_its_checkout_is_gone(recorded, want):
 	assert artifact_path(Path("/live"), recorded) == Path(want)
+
+
+def test_only_the_named_rows_leave_the_paired_seeds():
+	labels = {label for _, label in TEACHER_FREE_VAL_ARMS}
+	assert set(TEACHER_FREE_VAL_ROW_SEEDS) <= labels
+	assert all(SOURCE.row_seeds(label, (1, 2, 3, 4)) == (1, 2, 3) for label in labels - set(TEACHER_FREE_VAL_ROW_SEEDS))
+	assert TeacherFreeSource().row_seeds("any", [1, 2]) == (1, 2)
 
 
 def test_labels_fit_the_column():

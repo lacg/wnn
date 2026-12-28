@@ -163,10 +163,11 @@ def _teacher_free_rows(o: TableOptions, t: float, seeds: list) -> list:
 		return []
 	rows, source = [], TeacherFreeSource(o.split)
 	for arm, lab in source.arms():
-		files = {s: source.track_file(arm.format(s=s), cell, t) for s in seeds}
+		own = list(source.row_seeds(lab, seeds))
+		files = {s: source.track_file(arm.format(s=s), cell, t) for s in own}
 		per_seed = {s: _track_load(p) for s, p in files.items() if ry.exists(p)}
 		if per_seed:
-			rows.append((_track_seed_row if o.track_seeds else _track_mean_row)(lab, per_seed, seeds))
+			rows.append((_track_seed_row if o.track_seeds else _track_mean_row)(lab, per_seed, own))
 	return rows
 
 

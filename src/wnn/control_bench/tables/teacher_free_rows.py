@@ -41,7 +41,7 @@ def teacher_free_summaries(seeds, sensor: "str | None", horizon: float, source: 
 		return []
 	rows = []
 	for arm, label in source.arms():
-		cells = [c for c in (_seed_cell(source, arm.format(s=s)) for s in seeds) if c is not None]
+		cells = [c for c in (_seed_cell(source, arm.format(s=s)) for s in source.row_seeds(label, seeds)) if c is not None]
 		if cells:
 			rows.append([label] + summary_cells(cells, source.seed_episodes))
 	return rows
