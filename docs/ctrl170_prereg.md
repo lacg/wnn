@@ -1342,6 +1342,27 @@ Every term of R3's training reward worked out on recorded flights, R3-B s1 to s3
   5.5 s on every seed where the parent has it; hold position (succ episodes) and the RMSE at T = 15 s, both worse at n = 3, are reported with their size. Luiz weighs a better fast figure-8 against a looser hover; nothing is taken without that word.
 - **Files:** `experiments/controller/ctrl190_more_seeds_{q,b}.toml`, launcher `scripts/ctrl190_more_seeds.sh {q,b}`, log tags C190Q2 / C190B2, output `logs/controller/ctrl190/data/`. **TEST: not read.**
 
+### 35.1 Result (28/12/2026 13:00 EST; TEST, the 35 drones x 100 flights of section 38, all at 15 000 it; n = 9 pairs, mean +- sample SD over seeds): 10 s episodes lift the fast figure-8 on both arms; R3-B pays with a looser hold
+
+Decided on TEST, not VAL as section 35 planned (Luiz, 28/12). Better / worse = seeds of nine where the 10 s run is better / worse than CTRL-187's run of the same seed.
+
+| | R3-B 10 s | R3-B 5 s (CTRL-187) | better / worse | R3-Q 10 s | R3-Q 5 s (CTRL-187) | better / worse |
+|---|---|---|---|---|---|---|
+| hold succ % | 99.96 +- 0.11 | 99.99 +- 0.01 | 2 / 2 | 99.61 +- 0.23 | 99.39 +- 0.46 | 7 / 1 |
+| hold pos m | 0.137 +- 0.037 | 0.089 +- 0.008 | 1 / 8 | 0.295 +- 0.097 | 0.308 +- 0.142 | 4 / 5 |
+| succ % T = 15 s | 99.94 +- 0.14 | 99.98 +- 0.04 | 1 / 1 | 99.37 +- 0.37 | 98.93 +- 1.00 | 5 / 3 |
+| succ % T = 5.5 s | 99.92 +- 0.18 | 99.94 +- 0.10 | 2 / 2 | 98.97 +- 0.81 | 98.14 +- 1.60 | 8 / 1 |
+| **succ % T = 3.5 s** | **98.82 +- 1.13** | 95.73 +- 5.12 | **8 / 1** | **96.84 +- 1.32** | 92.54 +- 5.07 | **9 / 0** |
+| RMSExyz m T = 15 s | 0.117 +- 0.038 | 0.076 +- 0.012 | 1 / 8 | 0.107 +- 0.037 | 0.086 +- 0.012 | 3 / 6 |
+| RMSExyz m T = 5.5 s | 0.122 +- 0.033 | 0.100 +- 0.010 | 4 / 5 | 0.116 +- 0.022 | 0.110 +- 0.015 | 4 / 5 |
+| RMSExyz m T = 3.5 s | 0.131 +- 0.011 | 0.134 +- 0.007 | 5 / 4 | 0.137 +- 0.012 | 0.147 +- 0.013 | 7 / 2 |
+
+- **Verdict by section 35's rule:** *helps* on both arms (the mean at T = 3.5 s rises, and 8 and 9 of 9 seeds do not fall). The weak seeds gain most (R3-B s4 84.46 to 98.31 %, R3-Q s8 79.80 to 97.31 %), so the seed spread at 3.5 s falls by about four times.
+- **Costs:** flights lost in the hold, of 31 500: R3-B 2 to 13 (12 of them on s4), R3-Q fewer; within the allowance of section 35 scaled to TEST. Succ at 15 and 5.5 s stays at 98 % or more wherever the parent has it.
+  R3-B holds and flies the slow figure-8 less tightly on 8 of 9 seeds.
+- **Limit:** the arms are compared on the same TEST drones that choose them, so the gain leans our way until the frozen winner flies the 35 new drones.
+- Attitude columns: still being flown. **Not adopted: Luiz weighs the faster figure-8 against the looser hold.**
+
 ## 36. What limits the learner: inputs, commands or memory (CTRL-195; added 28/12/2026, before any of its measurements; Luiz: yes, 28/12, instead of a path-tilt reward)
 
 - **Why:** the training reward already ranks MPCOF's fast figure-8 above R3-B's (34.2), so the reward's ranking is not the bottleneck there. Three places are left in the learner. Known when this was written: section 34's results and
