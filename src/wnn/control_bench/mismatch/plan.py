@@ -53,5 +53,10 @@ def result_path(controller: str, level: MismatchLevel, task: str) -> str:
 	return os.path.join(data_dir(), f"{controller}__{level.cell()}__{task}.yaml")
 
 
-def stopped() -> bool:
-	return os.path.exists(os.path.join(os.path.dirname(data_dir()), "stop"))
+STOPPED = 3   # exit code of a read that found the stop file; 1 and 2 stay real failures
+
+
+def leave_if_stopped() -> None:
+	if os.path.exists(os.path.join(os.path.dirname(data_dir()), "stop")):
+		print("[ctrl205] stopped by request before the next read", flush=True)
+		raise SystemExit(STOPPED)

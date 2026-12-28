@@ -56,8 +56,7 @@ def main():
 		raise SystemExit("classical_read: set ALLIN_POS_SENSOR=mocap (the standard read)")
 	for level in [plan.PARITY] if o.parity else plan.grid():
 		for task in plan.TASKS:
-			if plan.stopped():
-				raise SystemExit("ctrl205: stop file, stopped before the next read")
+			plan.leave_if_stopped()
 			if result.load(o.id, level, task) is None:
 				t0 = time.time()
 				lost, err = fly(ids.rival(o.id), level, task)

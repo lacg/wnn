@@ -37,8 +37,7 @@ def fly(controller, level, task: str) -> tuple:
 def read(controller, name: str, levels: list, tasks: tuple) -> None:
 	for level in levels:
 		for task in tasks:
-			if plan.stopped():
-				raise SystemExit("ctrl205: stop file, stopped before the next read")
+			plan.leave_if_stopped()
 			if result.load(name, level, task) is None:
 				t0 = time.time()
 				lost, err = fly(controller, level, task)

@@ -58,8 +58,7 @@ def run_probe(probe: str, root: str) -> dict:
 def read(probe: str, levels: list) -> None:
 	todo = [(x, t) for x in levels for t in plan.TASKS if result.load(NAME, x, t) is None]
 	for level, task in todo:
-		if plan.stopped():
-			raise SystemExit("ctrl205: stop file, stopped before the next read")
+		plan.leave_if_stopped()
 		root = tempfile.mkdtemp(prefix="ctrl205_")
 		try:
 			write_fixture(root, level, task)
@@ -71,21 +70,31 @@ def read(probe: str, levels: list) -> None:
 
 
 def published_row(task: str) -> tuple:
-	"""(lost flights, mean attitude error deg) of the table's MPCOF tuned row."""
+	"""(lost flights per drone, mean attitude error deg, decimals it was stored with) of the table's MPCOF tuned row. The hold row was read off a log line
+	(3 decimals) that holds only the total, which is 0, so every drone's count is 0; the figure-8 rows keep their flight-by-flight file."""
+	import numpy as np
+
+	from wnn.control.tracking import SINK
 	from wnn.control_bench.paths import BenchPaths
 	from wnn.io import research_yaml as ry
 	d, sensor = BenchPaths.from_env().logs / "ctrl176", "+pos-mocap-087307d6"
-	r = ry.load(str(d / "allin" / f"mpcofBt+ai-pi__all{sensor}__10s.yaml" if task == "hold" else d / "track" / f"mpcofB__track_all{sensor}+ai-pi_fig8_T{task}.yaml"))
-	return r["track_fail"], r["err"]
+	if task == "hold":
+		r = ry.load(str(d / "allin" / f"mpcofBt+ai-pi__all{sensor}__10s.yaml"))
+		if r["track_fail"] != 0:
+			raise SystemExit("mpcof_read: the published hold row has lost flights but no count per drone")
+		return [0] * len(UNITS), r["err"], 3
+	r = ry.load(str(d / "track" / f"mpcofB__track_all{sensor}+ai-pi_fig8_T{task}.yaml"))
+	sink = np.fromfile(str(d / "track" / "fixtures" / f"all_fig8_T{task}_ai-pi" / "sink_rowB88.f64")).reshape(len(UNITS), -1, SINK)
+	return [int(n) for n in (sink[:, :, 4] != 0).sum(axis=1)], r["err"], 6
 
 
 def parity() -> bool:
 	same = True
 	for task in plan.TASKS:
-		got, (lost, err) = result.load(NAME, plan.PARITY, task), published_row(task)
-		ok = sum(got["lost"]) == lost and abs(got["err"] - err) < 6e-4
+		got, (lost, err, decimals) = result.load(NAME, plan.PARITY, task), published_row(task)
+		ok = got["lost"] == lost and round(got["err"], decimals) == round(err, decimals)
 		same &= ok
-		print(f"PARITY {NAME} {task}: {'SAME' if ok else 'DIFFERENT'}, lost {sum(got['lost'])} err {got['err']:.4f} (published {lost}, {err:.4f})", flush=True)
+		print(f"PARITY {NAME} {task}: {'IDENTICAL per drone' if ok else 'DIFFERENT'}, lost {sum(got['lost'])} err {got['err']:.{decimals}f} (published {sum(lost)}, {err:.{decimals}f})", flush=True)
 	return same
 
 

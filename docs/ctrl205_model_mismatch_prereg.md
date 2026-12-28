@@ -23,6 +23,10 @@ the nominal drone than MPCOF? Either answer is a result.
 The last-but-one row is a handicap that only R3-B carries. Both may change the thrust command by at most 0.25 around their hover value (0.694). So MPCOF can balance
 0.41 to 1.85 of the nominal mass, and R3-B, in its worst flights, only 0.55 to 1.59. Section 5's secondary read removes the offset, to separate the two effects.
 
+Added 28/12/2026, after MPCOF's rows were read: those ranges are what the thrust can balance, not what stays within 1 m. MPCOF's height loop is a proportional-derivative law with a slow integral
+(`altitude_pd.rs`, `altitude_integrator.rs`), told the nominal mass. From that law, before the integral builds up, a wrong mass parks the drone 1.44 m high at x0.5 and 1.30 m low at x1.6, but only
+1.04 m at x0.62 and 0.86 m at x1.38. So its losses at x0.5 and x1.6 are expected from the height loop and say little about its attitude planning (computed from the law, not measured in flight).
+
 ## 3. Levels (fixed; chosen from the physics and the training range, not from results)
 
 Every direction but the last starts from the **exact** nominal drone (no motor wear, no mass, inertia or torque spread, lag 0.20 s, no delay, datasheet noise)
@@ -65,6 +69,15 @@ and changes one thing. Bold = outside R3-B's training.
 The all-in cell, rebuilt as "everything x1" at 100 flights per drone, must repeat the published reads before anything flies: R3-B (CTRL-190 s1, CTRL-187 s9, CTRL-196 s1) the same lost flights on every
 drone in all three tasks, MPCOF the table's lost flights and attitude error. Before this file was written MPCOF had passed (0 / 5 / 18 of 3 500), and so had the CTRL-204 slot with the
 untuned MPCOF (0 / 24 / 1 140). The launcher repeats the gate and stops if it fails.
+
+Added 28/12/2026, after the launch:
+
+- **Hold, 0.4355 against 0.4360 deg: rounding only.** The published hold row was read off a log line that prints 3 decimals (0.436); this read keeps 6 (0.435519). The published test, run again on
+  the same drones, prints 0.436 and the same position error to 6 decimals (0.149747), and its 35 input files equal the published builder's. No flight differs.
+- **How MPCOF is compared.** The copy that is running compares the total of lost flights and the attitude error within 0.0006 deg. The figure-8 rows also keep a flight-by-flight file, and against it
+  the lost flights are the same on every drone (T = 5.5 s and 3.5 s). The hold row holds only its total, which is 0, so every drone is 0 too. The next copy of the launcher compares per drone, and
+  the attitude error to every published decimal.
+- A stop file during the gate made the running copy print "PARITY FAILED" (`driver_second_start.out`, no read differed). The next copy says "stopped by request" and keeps PARITY FAILED for a difference.
 
 ## 7. Files
 
