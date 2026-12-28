@@ -54,7 +54,7 @@ def is_r3(row: tuple) -> bool:
 
 
 def is_contender(row: tuple) -> bool:
-	"""Luiz 28/12: R3's base arm and the experiment flying now always show; any other R3 arm only with 0 failed holds on at least three seeds.
+	"""Luiz 28/12: R3's base arm, the arms in ONE_R3_KEPT and the experiment flying now always show; any other R3 arm only with 0 failed holds on at least three seeds.
 	A count that is not known ('?', '–') is not 0 fails."""
 	if row[0] in ONE_R3_KEPT or ONE_R3_FLYING in row[0]:
 		return True

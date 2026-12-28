@@ -341,8 +341,8 @@ ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10tw
 	("PAPER TWTMMG BINARY (CTRL-167)", r"_gt_ps167_twtmmg_bin_full_s{s}$"), ("PAPER TWTMMG QUAD (CTRL-167)", r"_gt_ps167_twtmmg_quad_full_s{s}$"),
 	("PAPER TWTMMW2 BINARY (CTRL-167)", r"_gt_ps167_twtmmw2_bin_full_s{s}$"), ("PAPER TWTMMW2 QUAD (CTRL-167)", r"_gt_ps167_twtmmw2_quad_full_s{s}$"))
 ONE_REFERENCE = "MPCOF tuned"
-# Of the R3 arms (R3_TEST_ARMS): the base and the experiment flying now always show, the others with 0 failed holds on at least three seeds.
-ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)",), "(CTRL-196)", 3
+# Of the R3 arms (R3_TEST_ARMS): the base, the 10 s flights (Luiz 28/12, 16 failed holds known) and the experiment flying now always show, the others with 0 failed holds on at least three seeds.
+ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)", "R3-B 10 s flights (CTRL-190)"), "(CTRL-196)", 3
 ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, TRACK_SHORT["mpcofA"]: "MPCOF est-fed", "est-fed": "MPCOF est-fed",
 	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
 	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",
@@ -352,5 +352,5 @@ ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together;
 	"succ % = never more than 1 m off. stable % = ended the hold within 5° of level; fails = the flights that did not. err / tilt / heading: a perfect hover is 0. "
 	"tilt vs path / heading on the figure-8: a perfect drone is 0. pos m = hold, every flight. RMSExyz = figure-8 distance from the path, flights that succeeded. "
 	"? = not measured yet.",
-	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-196 the current experiment; any other R3 arm shows only with 0 failed holds on at "
+	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-190 the same recipe on 10 s flights, CTRL-196 the current experiment; any other R3 arm shows only with 0 failed holds on at "
 	"least three seeds.")

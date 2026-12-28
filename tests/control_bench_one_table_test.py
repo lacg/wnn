@@ -74,7 +74,7 @@ def test_contender_rule(n, fails, shown):
 	assert len(labels((OTHER, n, fails, "0.1"))) == shown
 
 
-@pytest.mark.parametrize("label", (BASE, FLYING))
+@pytest.mark.parametrize("label", (*ONE_R3_KEPT, FLYING))
 @pytest.mark.parametrize("n, fails", [("9", "5/31500"), ("1", "3/3500"), ("1", "?")])
 def test_the_base_and_the_flying_arm_always_show(label, n, fails):
 	assert labels((label, n, fails, "0.1")) == [label]

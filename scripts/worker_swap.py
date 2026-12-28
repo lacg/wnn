@@ -345,7 +345,7 @@ def main() -> int:
 	ap.add_argument("--db", type=Path, default=Path("/Users/lacg/wnn/db/wnn.db"))
 	ap.add_argument("--project", type=Path, default=Path("/Users/lacg/wnn"))
 	ap.add_argument("--venv", type=Path, default=Path("/Users/lacg/wnn/wnn"))
-	ap.add_argument("--worker-log", type=Path, default=Path("/tmp/wnn_worker.log"))
+	ap.add_argument("--worker-log", type=Path, default=Path("/Volumes/20260401-WDBlack-SN850X-2TB/wnn/logs/ids/worker.log"))
 	ap.add_argument("--marker", type=Path, default=None,
 	                help="Write a YAML completion marker here (for a monitor/cron).")
 	ap.add_argument("--poll-secs", type=int, default=30)

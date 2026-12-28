@@ -272,6 +272,8 @@ This is the same rule already adopted for the controller papers on 28/12/2026: f
 
 Five seeds is a proposal. The experiment-design agent should confirm it before the freeze.
 
+**Rulings (Luiz, 28/12/2026):** steps 1 and 2 are queued: flows 7777 and 7778 fly after the DWC 16k, once the box is idle (`scripts/ids_release_after_dwc.sh`), then one recipe per dataset is frozen. Step 3 is questioned (is TEST from old TRAIN rows a worse leak?) and not decided. For step 4 Luiz expects n = 100; the machine time is about 48 h per seed over the three datasets, so the count is still to be settled.
+
 ## 8. Not verified
 
 - The total size of the selection bias.

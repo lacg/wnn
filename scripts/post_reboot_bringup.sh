@@ -49,9 +49,9 @@ if up "release/wnn-dashboar[d]"; then log "dashboard already up"; else
 	log "dashboard launched (pid $pid, ppid $(ps -o ppid= -p "$pid" | tr -d ' '))"
 fi
 
-# ---- 2. IDS worker (rayon 13, log /private/tmp/wnn_worker.log) ---------------
+# ---- 2. IDS worker (rayon 13, log logs/ids/worker.log on the WD drive) ---------------
 if up "wnn.ram.experiments.worke[r]"; then log "worker already up"; else
-	pid=$(RAYON_NUM_THREADS=13 WNN_EVAL_IN_PLACE=1 detach /private/tmp/wnn_worker.log "$PROJ" -- \
+	pid=$(RAYON_NUM_THREADS=13 WNN_EVAL_IN_PLACE=1 detach "$VOL/wnn/logs/ids/worker.log" "$PROJ" -- \
 		"$PY" -u -B -m wnn.ram.experiments.worker --url https://localhost:3000 --no-ssl-verify)
 	log "worker launched (pid $pid, ppid $(ps -o ppid= -p "$pid" | tr -d ' ')) — it requeues the flow that was running at the reboot"
 fi
