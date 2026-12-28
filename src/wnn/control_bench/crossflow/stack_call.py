@@ -181,6 +181,7 @@ def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: 
 	"""A rival's TEST-unit call (long_score.score_rival / track.score_rival: the reference run's config, the rival's
 	teacher, hold and feed); mpcofB / mpcofB88 = the mpcofA call + the ABI-110 probe options."""
 	from wnn.control import classical_baseline as CB
+	from wnn.control_bench.fair.hook import armed
 	from wnn.control_bench.scoring.published import pool_episodes
 	_, _, a, ec0 = load_run("l2bnm_s1")
 	ec, steps = task.ec(ec0, cell)
@@ -197,7 +198,8 @@ def rival_unit_call(rival: str, cell: str, task: Task, unit: int, alt_integral: 
 	try:
 		draw = CB.HoldoutDraw(seed=unit, episodes=pool_episodes(a, cell), steps=steps, eval_folds=a.num_eval_folds,
 		                      **({} if sd is None else {"stable_deg": sd}))
-		CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label)
+		with armed(rival):
+			CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label)
 	finally:
 		cap.restore()
 	if len(cap.calls) != 1:
@@ -221,7 +223,7 @@ def unit_call(controller: str, cell: str, task: Task, unit: int, alt_integral: s
 	"""Any controller id: a registry WNN id, an MLP id, a classical rival or a probe row. sensing: SENSING (ours | perfect
 	= H1p / X1p | clean = X0 / H0). arm_b: a motor-level rival flies its CTBR cascade (ARM_B_HOLD) so the stack
 	carries a rate setpoint; every other controller is unchanged (WNN / MLP / mpcof rows are CTBR already)."""
-	if controller in ids.RIVAL_IDS or controller in PROBE_ROWS:
+	if controller in ids.RIVAL_IDS + ids.FAIR_IDS + PROBE_ROWS:
 		return rival_unit_call(controller, cell, task, unit, alt_integral, sensing, arm_b)
 	return wnn_call(controller, cell, task, unit, sensing, published)
 

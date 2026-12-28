@@ -7,6 +7,7 @@ from wnn.control_bench.tables.constants import (ALTI_LEGEND, DEFAULT_ARMS, EXP_C
 from wnn.control_bench.tables.experiment_cache import experiment_header, experiment_label, load_experiment
 from wnn.control_bench.tables.formatting import parse_seeds
 from wnn.control_bench.tables.mlp_size import mlp_size_cells, mlp_train_minutes
+from wnn.control_bench.tables import fair_rows
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.run_index import load_cells, lookup, parse_log
 from wnn.control_bench.tables.seed_rows import (build_rows_arms, focus_arms, mlp_cell, mlp_rows, per_seed_rows,
@@ -14,7 +15,7 @@ from wnn.control_bench.tables.seed_rows import (build_rows_arms, focus_arms, mlp
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.table_options import TableOptions
 from wnn.control_bench.tables.teacher_free_rows import teacher_free_summaries
-from wnn.control_bench.tables.teacher_free_source import TeacherFreeSource
+from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSource
 
 SUMMARY_TITLE = ("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; LITERATURE succ "
 	"means pooled over the seeds' successful episodes; cells, min = tie-breakers; cells = stored cells (BINARY: TRUE; QUAD: all but WEAK_TRUE, "
@@ -43,7 +44,7 @@ def summary_table(o: TableOptions, arms, seeds, per_arm, by_k, horizon) -> Table
 	rows += [[lab] + summary_cells(per_arm[i]) for i, (lab, _) in enumerate(arms)]
 	source = TeacherFreeSource(o.split)
 	free = teacher_free_summaries(seeds, o.pos_sensor, horizon, source)
-	rows += free + rival_summaries(by_k)
+	rows += free + (fair_rows.hold_rows(by_k, horizon) if o.split == R3_TEST else rival_summaries(by_k))
 	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if o.pos_sensor else MLP_ARMS

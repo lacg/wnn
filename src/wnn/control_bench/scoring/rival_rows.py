@@ -8,6 +8,7 @@ steps check holds for every caller by construction (the draw takes ec.steps_per_
 """
 import numpy as np
 
+from wnn.control_bench.fair.hook import armed
 from wnn.control_bench.scoring.capture import FailCall
 from wnn.control_bench.scoring.gates import die
 from wnn.control_bench.scoring.lit import lit_unit
@@ -24,7 +25,8 @@ def rival_call(a, ec, unit, rv, cell=None, axes=False):
 	try:
 		draw = CB.HoldoutDraw(seed=unit, episodes=pool_episodes(a, cell), steps=ec.steps_per_episode,
 		                      eval_folds=a.num_eval_folds)
-		r = CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label, axes=axes)
+		with armed(rv[0]):
+			r = CB.teacher_metrics(ec, draw, CB.TeacherFeed(use_estimator=est), tid, hold, label, axes=axes)
 	finally:
 		cap.restore()
 	if len(cap.calls) != 1:

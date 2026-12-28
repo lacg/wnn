@@ -21,6 +21,17 @@ RIVALS = (
 	("lqi", 3, 0, True, "LQI motor-level, est-fed"),
 )
 RIVAL_IDS = tuple(r[0] for r in RIVALS)
+# CTRL-204: rivals given what R3-B is given (docs/ctrl204_fair_pid_prereg.md). The PID row's call plus their own options (fair/hook.py); the last three are
+# side reads, never table rows. Kept apart from RIVALS: a default scoring list must not pick them up.
+FAIR_RIVALS = (
+	("fpid", 0, 0, True, "PID, fair: path ahead, tilt correction, tuned"),
+	("fgeo", 0, 0, True, "geometric controller (Lee / Mellinger), same information, tuned"),
+	("fwpid", 0, 0, True, "stock firmware position PID, as shipped"),
+	("pidabp", 0, 0, True, "old PID gains + the tilt correction only"),
+	("fpid_nodrag", 0, 0, True, "PID, fair, without the drag constant"),
+	("fgeo_nodrag", 0, 0, True, "geometric, without the drag constant"),
+)
+FAIR_IDS = tuple(r[0] for r in FAIR_RIVALS)
 REFERENCE_ARM = "wnn"   # wnn_sN = the original l2b reference
 
 
@@ -67,7 +78,7 @@ def wnn_tag(k: str) -> str:
 
 
 def rival(k: str) -> tuple:
-	return {r[0]: r for r in RIVALS}[k]
+	return {r[0]: r for r in RIVALS + FAIR_RIVALS}[k]
 
 
 def controller_id(x: str) -> str:
