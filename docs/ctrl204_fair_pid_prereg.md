@@ -69,7 +69,19 @@ and a new row that beats R3-B or MPCOF is reported as such.
 
 ## 6. Frozen gains
 
-To be filled by the freeze commit, before TEST.
+Frozen 28/12/2026 18:08 EST, before any TEST read of the new rows; `fair/frozen.py` holds the exact values. 160 settings per controller, no edge rule needed
+(the geometric position integral ended at 0, a natural limit). Candidates: `logs/controller/ctrl204/tune_pid.yaml`, `tune_geometric.yaml`.
+
+| gain | PID | geometric |
+|---|---|---|
+| position loop, rad/s; damping; integral (of w^3) | 3.66; 1.54; 0.28 | 3.09; 1.20; 0 |
+| lead used, s; path tilt-rate feed-forward | 0.115; 0.46 | 0.098; 0.28 |
+| altitude loop, rad/s | 5.01 | 5.73 |
+| attitude | firmware kp x0.92, ki x0.13, yaw x0.66 | 6.12 rad/s, integral 0.094, yaw 2.19 rad/s |
+| inner loop | firmware rate PID x0.63 | firmware rate PID x0.97 |
+
+The geometric search chose the rotation error over the firmware rate PID. Lee's moment straight to the motors was far worse for every setting tried: with a 0.2 s
+rotor lag and worn motors it has no inner rate loop to hold the constant torque error.
 
 ## 7. Code and proofs asked before TEST
 
