@@ -59,6 +59,10 @@ anything Java related... so, no JSON." This is a hard rule, not a preference.
 - **test** — the final report number, touched once: the IDS `_3way` test partition, the controller
   test units (`--test-seeds` / `--test-seed`), the `test_summaries` table
 
+**Controller papers: freeze the winner, then one final run on new drones (Luiz 28/12/2026).** Arms are chosen on TEST, so TEST
+is no longer untouched and its numbers lean our way; more seeds do not fix that (same 35 drones). Before publishing, freeze the winner
+and its recipe, then score it, MPCOF and every rival ONCE on 35 fresh units nobody has scored, and publish only that read.
+
 A val number is a tuning number: never report it, and never put it next to someone else's test
 number without saying which is which. Never name a tuning partition "test" or a report partition
 "validation" in new code (the pre-11/2026 names `validation_summaries`, `--report-seeds` and the
