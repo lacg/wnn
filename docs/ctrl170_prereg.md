@@ -1456,6 +1456,7 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
   (`level_attitude.py`, `path_attitude.py`). Each memory is read once; the readers refuse a second read, and a failed read is reported, not repeated.
 - **Which memories, in this order:** R3-B at 15 000 it: CTRL-187 s1 to s9, CTRL-191 s1 to s3 (and the final memory of s3, the only one there that differs from its 15 000 it one), CTRL-190 s1 to s6, CTRL-194 s1 to s3. Then R3-Q at 15 000 it: the same
   four stories and seeds. CTRL-190 s7 to s9 of both arms as soon as they are trained. CTRL-188 is not in the list.
+- **Amended 28/12/2026 17:00 EST, before these reads:** CTRL-188 joins the list, R3-B then R3-Q, s1 to s3 at 15 000 it, the same four reads and the attitude columns. Luiz asked for its numbers to rule on it, and only TEST numbers are shown.
 - **Read as:** the paired comparisons of the stories' own sections, on TEST numbers, the whole row side by side with MPCOF's. n is 3 to 9 seeds, written beside every number. Luiz rules; no variant is taken by this section.
 - **The price, plainly:** variants are now chosen on these 35 drones, so the chosen one's TEST number is no longer an untouched one. For the paper it needs fresh drones that nobody looked at.
 - **Checks before the first read:** the hold cell equals the published one bit for bit on two units (`--check base`, s1), and a stored figure-8 flight of CTRL-187 R3-B s1 repeats identically (`--check`).
