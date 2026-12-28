@@ -155,7 +155,9 @@ TEACHER_FREE_VAL_ARMS = (("ctrl170r3ql_s{s}", "R3-Q 15k (reference)"), ("ctrl170
 	("ctrl190r3qt_s{s}_15k", "R3-Q 15k + path calm, 10 s (CTRL-190)"), ("ctrl190r3bt_s{s}_15k", "R3-B 15k + mass + calm, 10 s (CTRL-190)"),
 	("ctrl190r3qt_s{s}_final", "R3-Q patience + path calm, 10 s (CTRL-190)"), ("ctrl190r3bt_s{s}_final", "R3-B pat. + mass + calm, 10 s (CTRL-190)"),
 	("ctrl191r3qa_s{s}_15k", "R3-Q 15k + path calm, plain alt (CTRL-191)"), ("ctrl191r3ba_s{s}_15k", "R3-B 15k + mass + calm, plain alt (CTRL-191)"),
-	("ctrl191r3qa_s{s}_final", "R3-Q pat. + path calm, plain alt (CTRL-191)"), ("ctrl191r3ba_s{s}_final", "R3-B pat. + mass + calm, plain alt (CTRL-191)"))
+	("ctrl191r3qa_s{s}_final", "R3-Q pat. + path calm, plain alt (CTRL-191)"), ("ctrl191r3ba_s{s}_final", "R3-B pat. + mass + calm, plain alt (CTRL-191)"),
+	("ctrl194r3qh_s{s}_15k", "R3-Q 15k + path calm, heading 10° (CTRL-194)"), ("ctrl194r3bh_s{s}_15k", "R3-B 15k + mass + calm, heading 10° (CTRL-194)"),
+	("ctrl194r3qh_s{s}_final", "R3-Q pat. + path calm, heading 10° (CTRL-194)"), ("ctrl194r3bh_s{s}_final", "R3-B pat. + mass + calm, heading 10° (CTRL-194)"))
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
 TEACHER_FREE_NOTE = ("R3-Q / R3-B 15k (CTRL-170): trained from the reward alone, no teacher, at heading weight 3, 15 000 it on holds and "

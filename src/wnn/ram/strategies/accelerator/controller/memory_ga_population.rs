@@ -12,6 +12,7 @@
 //! Teacher-free by construction: the template's packed config passes `teacher_guard::teacher_free`
 //! (teacher_free_regime) and every flight here is a StudentFlight; no teacher can be built.
 
+use crate::heading_term::HeadingTerm;
 use crate::controller::WnnController;
 use crate::dagger_train::RewardGatedConfigPacked;
 use crate::memory_ga_env::{genome_controller, StudentFitnessEnv};
@@ -49,7 +50,7 @@ impl MemoryGaPopulation
 	{
 		StudentFitnessEnv {
 			template: &self.template,
-			flight: StudentFlight { cfg: &self.cfg, tilt_rad: self.tilt_rad, steps: self.steps, stop_at_loss: true, heading_w: 0.0, rate: None },
+			flight: StudentFlight { cfg: &self.cfg, tilt_rad: self.tilt_rad, steps: self.steps, stop_at_loss: true, heading: HeadingTerm::OFF, rate: None },
 			unwritten,
 			score_seed,
 			score_episodes,
@@ -124,7 +125,7 @@ impl MemoryGaPopulation
 	{
 		let env = StudentFitnessEnv {
 			template: &self.template,
-			flight: StudentFlight { cfg: &self.cfg, tilt_rad: self.tilt_rad, steps: self.steps, stop_at_loss: true, heading_w: 0.0, rate: None },
+			flight: StudentFlight { cfg: &self.cfg, tilt_rad: self.tilt_rad, steps: self.steps, stop_at_loss: true, heading: HeadingTerm::OFF, rate: None },
 			unwritten: self.ga.unwritten_value(),
 			score_seed: 0,
 			score_episodes: 1,

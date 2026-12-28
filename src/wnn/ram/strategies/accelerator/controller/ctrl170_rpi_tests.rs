@@ -7,6 +7,7 @@
 //!   (d) no teacher is built (the guard's per-thread counter stays 0);
 //!   (e) a sub-step delta and a vote share on QUAD are refused.
 
+use crate::heading_term::HeadingTerm;
 use crate::controller::WnnController;
 use crate::ctrl147_tests::{rw_cfg, rw_student, rw_student_levels};
 use crate::reward_writes::{teacher_free_regime, FlightSink, StudentFlight};
@@ -34,7 +35,7 @@ fn ctrl170_rpi_snapshot_branch_zero_is_the_greedy_suffix()
 {
 	let c = rw_student(QUAD_WEIGHTED, 0x1707);
 	let free = teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
-	let flight = StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading_w: 0.0, rate: None };
+	let flight = StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading: HeadingTerm::OFF, rate: None };
 	let mut checked = 0;
 	for ep in [3u64, 5, 9]
 	{

@@ -1,0 +1,30 @@
+# CTRL-194 (docs/ctrl170_prereg.md section 32): R3-B's adopted recipe (CTRL-187) with the heading term paying half at 10 deg instead of 40. VAL only.
+# Flown by scripts/ctrl194_heading_half.sh b. Wheel: wnn7/site118_hhalf.
+
+[experiment]
+story = "CTRL-194"
+log_tag = "C194B"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bh:1", "r3bh:2", "r3bh:3"]
+need_gb = 6
+est_hours = 1.5
+nice = 15
+end_note = "VAL only, heading term half at 10 deg, calm against the path weight 1 half 0.3, mass +-38 %, patience 6, cap 25 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bh"
+registry_arm = "ctrl194r3bh"
+what = "R3-B with the heading reward sharpened to half at 10 deg: does it hold its heading closer to 0 without losing anything else?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--heading-half-deg", "10", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl194/data"]
+
+[invariants]
+require = ["--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--heading-half-deg 10", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg"]

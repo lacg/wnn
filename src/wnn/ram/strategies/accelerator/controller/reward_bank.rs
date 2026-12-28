@@ -19,6 +19,7 @@ use crate::bank_reward_env::BankRewardEnv;
 use crate::binary_credit::BinaryCredit;
 use crate::controller::WnnController;
 use crate::dagger_train::RewardGatedConfigPacked;
+use crate::heading_term::HeadingTerm;
 use crate::output_cell_store::OutputCellStore;
 use crate::rate_term::{RateAgainst, RateTerm};
 use crate::reward_evidence::evidence_dict;
@@ -31,16 +32,16 @@ use ram_core::learn::{perturb_write_iteration, EvidenceLedger, EvidenceParams, E
 /// = the bank perturbation in raw decode units.
 pub(crate) fn bank_write_iteration_core(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams, delta: f32, e: &EvidenceParams, ledger: &mut EvidenceLedger) -> Result<(RwStats, EvidenceStats), String>
 {
-	bank_write_iteration_heading(c, cfg, p, delta, 0.0, None, BinaryCredit::Window, e, ledger)
+	bank_write_iteration_heading(c, cfg, p, delta, HeadingTerm::OFF, None, BinaryCredit::Window, e, ledger)
 }
 
-/// `bank_write_iteration_core` with the heading term in the paid reward (sf_reward.rs `heading_reward` at weight
-/// `heading_w`; 0 = the declared R3, bit-identical), the rate term (`rate_reward`; None = off) and the BINARY credit rule (`Window` = the declared R3).
-pub(crate) fn bank_write_iteration_heading(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams, delta: f32, heading_w: f32, rate: Option<RateTerm>, credit: BinaryCredit, e: &EvidenceParams, ledger: &mut EvidenceLedger) -> Result<(RwStats, EvidenceStats), String>
+/// `bank_write_iteration_core` with the heading term in the paid reward (sf_reward.rs `heading_reward`;
+/// OFF = the declared R3, bit-identical), the rate term (`rate_reward`; None = off) and the BINARY credit rule (`Window` = the declared R3).
+pub(crate) fn bank_write_iteration_heading(c: &WnnController, cfg: &RewardGatedConfigPacked, p: &RwParams, delta: f32, heading: HeadingTerm, rate: Option<RateTerm>, credit: BinaryCredit, e: &EvidenceParams, ledger: &mut EvidenceLedger) -> Result<(RwStats, EvidenceStats), String>
 {
-	if !(heading_w.is_finite() && heading_w >= 0.0)
+	if !(heading.weight.is_finite() && heading.weight >= 0.0)
 	{
-		return Err(format!("R3: heading_weight {heading_w} must be finite and >= 0"));
+		return Err(format!("R3: heading_weight {} must be finite and >= 0", heading.weight));
 	}
 	checked_output_trainer(c, p)?;
 	if credit != BinaryCredit::Window && c.memory_mode_u8() != ram_core::neuron_memory::BINARY
@@ -61,7 +62,7 @@ pub(crate) fn bank_write_iteration_heading(c: &WnnController, cfg: &RewardGatedC
 	let free = teacher_free_regime(c, cfg, p.steps)?;
 	let env = BankRewardEnv {
 		c,
-		flight: StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true, heading_w, rate },
+		flight: StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true, heading, rate },
 		num_out: c.num_motors() * c.levels_per_motor(),
 		delta,
 		credit,
@@ -104,8 +105,9 @@ pub fn output_bank_asymmetry(controller: PyRef<'_, WnnController>) -> Vec<f64>
 /// rad/s (needed > 0 with a weight); weight 0 = off.
 /// `rate_against` (`rest` | `path`, CTRL-187, wheel capability `R3_RATE_PATH`): the rate itself, or its distance from the rate the
 /// target path needs (path_rate.rs).
+/// `heading_half` (rad, CTRL-194, wheel capability `R3_HEADING_HALF`): where the heading term pays half; 0 = its first form, e^(-|heading|).
 #[pyfunction]
-#[pyo3(signature = (controller, cfg, ledger, iteration, seed, n_ics = 32, bank_delta = 0.0625, gamma = 0.99, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2, write_cap = 0.01, z_commit = 3.0, min_iters = 100, diag_z = 2.0, diag = false, step_evidence = "reset", heading_weight = 0.0, binary_credit = "window", rate_weight = 0.0, rate_half = 0.0, rate_against = "rest"))]
+#[pyo3(signature = (controller, cfg, ledger, iteration, seed, n_ics = 32, bank_delta = 0.0625, gamma = 0.99, w_scale = 4.0, w_max = 8, episode_steps = 5000, tilt_deg = None, threads = 2, write_cap = 0.01, z_commit = 3.0, min_iters = 100, diag_z = 2.0, diag = false, step_evidence = "reset", heading_weight = 0.0, binary_credit = "window", rate_weight = 0.0, rate_half = 0.0, rate_against = "rest", heading_half = 0.0))]
 #[allow(clippy::too_many_arguments)]
 pub fn reward_write_iteration_bank<'py>(
 	py: Python<'py>,
@@ -133,6 +135,7 @@ pub fn reward_write_iteration_bank<'py>(
 	rate_weight: f32,
 	rate_half: f32,
 	rate_against: &str,
+	heading_half: f32,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>>
 {
 	let tilt_rad = tilt_deg.unwrap_or(cfg.full_tilt_deg).to_radians();
@@ -141,9 +144,10 @@ pub fn reward_write_iteration_bank<'py>(
 	let step = StepEvidence::parse(step_evidence).map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let credit = BinaryCredit::parse(binary_credit).map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let rate = RateAgainst::parse(rate_against).and_then(|a| RateTerm::new(rate_weight, rate_half, a)).map_err(pyo3::exceptions::PyValueError::new_err)?;
+	let heading = HeadingTerm::new(heading_weight, heading_half).map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let e = EvidenceParams { z_commit, min_iters, diag_z, diag, step };
 	let c: &WnnController = &controller;
 	let l: &mut EvidenceLedger = &mut ledger.ledger;
-	let (st, ev) = py.allow_threads(|| bank_write_iteration_heading(c, &cfg, &p, bank_delta, heading_weight, rate, credit, &e, l)).map_err(pyo3::exceptions::PyValueError::new_err)?;
+	let (st, ev) = py.allow_threads(|| bank_write_iteration_heading(c, &cfg, &p, bank_delta, heading, rate, credit, &e, l)).map_err(pyo3::exceptions::PyValueError::new_err)?;
 	evidence_dict(py, &st, &ev)
 }

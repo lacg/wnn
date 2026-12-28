@@ -4,6 +4,9 @@ SimpleFlight's reward (controller/sf_reward.rs) pays position, uprightness and a
 heading_weight * exp(-|heading|), gated by the position term (sf_reward.rs `heading_reward`); 0 = the declared R3. It lives
 here, not in wnn.control, because src/wnn/control is pinned while the CTRL-167 paper set flies.
 
+heading_half_deg (CTRL-194, section 32): the heading term's curve; None = that e^(-|heading|), which pays half only at 40 deg, a number =
+2^(-|heading| / heading_half_deg), the GA fitness's own curve (controller/heading_term.rs). The weight and the position gate stay.
+
 start_yaw_deg (docs/ctrl170_prereg.md section 11): the TRAINING episodes start with a heading drawn within +- this angle; None =
 the paired run's own start (+- 5 deg). The learning curve's episodes start the same way; the ladder, VAL and TEST do not move.
 
@@ -53,11 +56,14 @@ class HeadingRewardConfig(RewardWriteConfig):
 	rate_against: str = "rest"
 	tilt_inputs: str = "law"
 	alt_inputs: str = "law"
+	heading_half_deg: float | None = None
 
 	def __post_init__(self):
 		super().__post_init__()
 		if not 0.0 < float(self.heading_weight) < float("inf"):
 			raise ValueError(f"heading arm: heading_weight {self.heading_weight} must be finite and > 0 (0 = plain R3: RewardWriteConfig)")
+		if self.heading_half_deg is not None and not 0.0 < float(self.heading_half_deg) <= 180.0:
+			raise ValueError(f"heading arm: heading_half_deg {self.heading_half_deg} must be in (0, 180] (None = e^(-|heading|))")
 		if self.start_yaw_deg is not None and not 0.0 < float(self.start_yaw_deg) <= 180.0:
 			raise ValueError(f"heading arm: start_yaw_deg {self.start_yaw_deg} must be in (0, 180] (None = the paired run's own start)")
 		if self.binary_credit not in ("window", "bank"):

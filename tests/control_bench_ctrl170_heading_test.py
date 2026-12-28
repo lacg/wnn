@@ -24,7 +24,7 @@ def test_the_heading_arm_changes_only_the_weight():
 	d = dc.asdict(cfg)
 	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d.pop("binary_credit") == "window" and d.pop("train_mix") == "hold"
 	assert d.pop("train_mass_jitter") is None and d.pop("patience") == 0 and d.pop("patience_gain_pct") == 0.2 and d.pop("compare_at") is None
-	assert d.pop("rate_weight") == 0.0 and d.pop("rate_half") is None and d.pop("rate_against") == "rest" and d.pop("tilt_inputs") == "law" and d.pop("alt_inputs") == "law" and d == dc.asdict(plain)
+	assert d.pop("rate_weight") == 0.0 and d.pop("rate_half") is None and d.pop("rate_against") == "rest" and d.pop("tilt_inputs") == "law" and d.pop("alt_inputs") == "law" and d.pop("heading_half_deg") is None and d == dc.asdict(plain)
 
 
 def test_refusals():
@@ -228,3 +228,34 @@ def test_val_gate_hands_the_rate_term_to_the_trainer(monkeypatch):
 	monkeypatch.setattr(sys, "argv", ["val_gate", "--arm", "r3q", "--seed", "1", "--rate-weight", "1", "--rate-half", "0.35"])
 	with pytest.raises(SystemExit):
 		V.main()
+
+
+def test_the_heading_half_moves_only_itself_and_reaches_the_rust_call(monkeypatch):
+	import math, sys
+	import wnn.control._accel as A
+	from wnn.control_bench.teacher_free import val_gate as V
+	own, sharp = R.config_of(R.parse(HEAD)), R.config_of(R.parse(HEAD + ["--heading-half-deg", "10"]))
+	assert dc.replace(sharp, heading_half_deg=None) == own
+	assert "heading term half at 10 deg" in R.rule_tag(sharp) and "heading term half" not in R.rule_tag(own)
+	monkeypatch.setattr(A, "R3_HEADING", True, raising=False)
+	monkeypatch.setattr(A, "R3_HEADING_HALF", True, raising=False)
+	for cfg, want in ((sharp, math.radians(10.0)), (own, None)):   # None is not sent: an older wheel still flies the first form
+		seen = {}
+		monkeypatch.setattr(A, "reward_write_iteration_bank", lambda *a, **k: seen.update(k) or {})
+		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), cfg).step(0)
+		assert seen.get("heading_half") == want and seen["heading_weight"] == 3.0
+	monkeypatch.setattr(A, "R3_HEADING_HALF", False, raising=False)
+	with pytest.raises(SystemExit):   # a wheel without it
+		HeadingRewardTrainer(None, type("P", (), dict(dt=0.001))(), sharp)
+	for bad in (0.0, -1.0, 181.0, float("nan")):
+		with pytest.raises(ValueError):
+			HeadingRewardConfig.for_arm("r3q", heading_weight=3.0, heading_half_deg=bad)
+	with pytest.raises(SystemExit):
+		R.config_of(R.parse(BASE + ["--heading-half-deg", "10"]))
+	got = []
+	monkeypatch.setattr(R, "train", lambda o, log=None: got.append(o) or (_ for _ in ()).throw(KeyboardInterrupt))
+	for extra, want in ((["--heading-half-deg", "10"], 10.0), ([], None)):
+		monkeypatch.setattr(sys, "argv", ["val_gate", "--arm", "r3q", "--seed", "1", "--out-dir", "/nonexistent"] + HEAD[4:] + extra)
+		with pytest.raises(KeyboardInterrupt):
+			V.main()
+		assert got[-1].heading_half_deg == want

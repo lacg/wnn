@@ -64,6 +64,7 @@ def add_rate(ap) -> None:
 	ap.add_argument("--rate-against", choices=("rest", "path"), default="rest", help="with --rate-weight: the rate itself, or its distance from the rate the target path needs")
 	ap.add_argument("--tilt-inputs", choices=("law", "level"), default="law", help="heading arm only (CTRL-188): the roll/pitch error inputs measured against the classical position law's tilt, or level flight")
 	ap.add_argument("--alt-inputs", choices=("law", "plain"), default="law", help="heading arm only (CTRL-191): the altitude-error input with the classical altitude law's integral, or the plain error")
+	ap.add_argument("--heading-half-deg", type=float, default=None, help="heading arm only (CTRL-194): the heading error (deg) where the heading term pays half (default: e^(-|heading|), half at 40)")
 
 
 def parse(argv=None):
@@ -96,7 +97,8 @@ def config_of(o):
 		                                  start_yaw_deg=o.start_yaw_deg, binary_credit=o.binary_credit,
 		                                  train_mix=o.train_mix, train_mass_jitter=o.train_mass_jitter, patience=o.patience,
 		                                  compare_at=o.compare_at, rate_weight=o.rate_weight, rate_half=o.rate_half,
-		                                  rate_against=o.rate_against, tilt_inputs=o.tilt_inputs, alt_inputs=o.alt_inputs, **over)
+		                                  rate_against=o.rate_against, tilt_inputs=o.tilt_inputs, alt_inputs=o.alt_inputs,
+		                                  heading_half_deg=o.heading_half_deg, **over)
 	if o.train_mass_jitter is not None or o.patience or o.compare_at is not None:
 		raise SystemExit("--train-mass-jitter / --patience / --compare-at: the heading arm only (needs --heading-weight > 0)")
 	if o.rate_weight or o.rate_half is not None or o.rate_against != "rest":
@@ -105,6 +107,8 @@ def config_of(o):
 		raise SystemExit("--tilt-inputs: the heading arm only (needs --heading-weight > 0)")
 	if o.alt_inputs != "law":
 		raise SystemExit("--alt-inputs: the heading arm only (needs --heading-weight > 0)")
+	if o.heading_half_deg is not None:
+		raise SystemExit("--heading-half-deg: the heading arm only (needs --heading-weight > 0)")
 	if o.start_yaw_deg is not None:
 		raise SystemExit("--start-yaw-deg: the heading arm only (needs --heading-weight > 0)")
 	if o.binary_credit != "window":
@@ -145,6 +149,8 @@ def rule_tag(cfg) -> str:
 	"""The commit rule in one phrase: R's kappa, or R2's / R3's accumulated z test."""
 	if cfg.perturb:
 		head = f"heading weight {cfg.heading_weight:g} in the training reward; " if getattr(cfg, "heading_weight", 0.0) else ""
+		if getattr(cfg, "heading_half_deg", None) is not None:
+			head += f"heading term half at {cfg.heading_half_deg:g} deg; "
 		if getattr(cfg, "rate_weight", 0.0):
 			head += f"roll/pitch-rate weight {cfg.rate_weight:g}, half at {cfg.rate_half:g} rad/s{" from the rate the path needs" if cfg.rate_against == "path" else ""}; "
 		if getattr(cfg, "start_yaw_deg", None) is not None:

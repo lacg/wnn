@@ -1,6 +1,7 @@
 //! CTRL-187 (27/12/2026): the calm term measured against the rate the target path needs (path_rate.rs). On a hold it is
 //! CTRL-185's term bit for bit; an aircraft that turns exactly as the path needs earns all of it.
 
+use crate::heading_term::HeadingTerm;
 use crate::bank_reward_env::BankRewardEnv;
 use crate::binary_credit::BinaryCredit;
 use crate::ctrl147_tests::{rw_cfg, rw_student};
@@ -103,7 +104,7 @@ fn ctrl187_a_hold_pays_the_same_bits()
 {
 	let c = rw_student(QUAD_WEIGHTED, 0x1870);
 	let free = teacher_free_regime(&c, &rw_cfg(), 600).unwrap();
-	let fly = |rate| BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: 600, stop_at_loss: true, heading_w: 3.0, rate }, num_out: 4 * c.levels_per_motor(), delta: 0.25, credit: BinaryCredit::Window }.rollout(11, 22, 1).0;
+	let fly = |rate| BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: 600, stop_at_loss: true, heading: HeadingTerm::plain(3.0), rate }, num_out: 4 * c.levels_per_motor(), delta: 0.25, credit: BinaryCredit::Window }.rollout(11, 22, 1).0;
 	let (none, rest, path) = (fly(None), fly(term(RateAgainst::Rest)), fly(term(RateAgainst::Path)));
 	assert_eq!(rest.ret.to_bits(), path.ret.to_bits());
 	assert!(rest.ret > none.ret);

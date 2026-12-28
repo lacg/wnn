@@ -2,6 +2,7 @@
 //! is the declared R3 bit for bit, with and without the heading term; a weight pays more the lower the rate; the curve is
 //! the GA fitness's (ram_core half_life_shape.rs), not a second formula.
 
+use crate::heading_term::HeadingTerm;
 use crate::bank_reward_env::BankRewardEnv;
 use crate::binary_credit::BinaryCredit;
 use crate::ctrl147_tests::{rw_cfg, rw_student};
@@ -62,7 +63,7 @@ fn ctrl185_rate_term_refusals()
 
 fn paid(heading_w: f32, rate: Option<RateTerm>, rp_rate: f32) -> f32
 {
-	let mut e = SfEpisode::with_terms(1.0, heading_w, rate);
+	let mut e = SfEpisode::with_terms(1.0, HeadingTerm::plain(heading_w), rate);
 	e.decision([0.0; 4]);
 	e.post_step(SfSample { d: 0.1, up_z: 1.0, yaw_rate: 0.0, heading: 0.2, rp_rate, unstable: false, boundary: true }).expect("paid")
 }
@@ -75,7 +76,7 @@ fn ctrl185_rate_episode_pays_the_term_only_when_armed()
 	assert!(paid(0.0, t, 0.0) > paid(0.0, t, 0.1) && paid(0.0, t, 0.1) > paid(0.0, t, 1.0) && paid(0.0, t, 1.0) > paid(0.0, None, 1.0));
 	assert_eq!(paid(0.0, t, 0.3), paid(0.0, None, 0.3) + rate_reward(0.1, 0.3, &t.unwrap()));
 	// beside the heading term: both are added
-	assert_eq!(paid(3.0, t, 0.3), paid(0.0, None, 0.3) + heading_reward(0.1, 0.2, 3.0) + rate_reward(0.1, 0.3, &t.unwrap()));
+	assert_eq!(paid(3.0, t, 0.3), paid(0.0, None, 0.3) + heading_reward(0.1, 0.2, &HeadingTerm::plain(3.0)) + rate_reward(0.1, 0.3, &t.unwrap()));
 }
 
 /// The memory and the statistics' bits after 4 loose iterations.
@@ -88,7 +89,7 @@ fn run(mode: u8, heading_w: f32, rate: Option<RateTerm>) -> (Vec<(usize, u64, u8
 	for iteration in 0..4u64
 	{
 		let p = RwParams { iteration, seed: 0x1850, n_ics: 3, eps: 0.0, gamma: 0.99, kappa: 1, w_scale: 4.0, w_max: 8, write_cap: 1.0, steps: STEPS, tilt_rad: 10f64.to_radians(), threads: 2 };
-		let (st, _) = bank_write_iteration_heading(&c, &rw_cfg(), &p, 0.25, heading_w, rate, BinaryCredit::Window, &e, &mut ledger).expect("R3 iteration");
+		let (st, _) = bank_write_iteration_heading(&c, &rw_cfg(), &p, 0.25, HeadingTerm::plain(heading_w), rate, BinaryCredit::Window, &e, &mut ledger).expect("R3 iteration");
 		bits.extend([st.mean_return.to_bits(), st.adv_sd.to_bits(), st.changed as u64]);
 	}
 	(c.export_cells().1, bits)
@@ -113,7 +114,7 @@ fn ctrl185_rate_flight_pays_the_term()
 {
 	let c = rw_student(QUAD_WEIGHTED, 0x1851);
 	let free = teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
-	let fly = |rate| BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading_w: 0.0, rate }, num_out: 4 * c.levels_per_motor(), delta: 0.25, credit: BinaryCredit::Window }.rollout(11, 22, 1).0;
+	let fly = |rate| BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading: HeadingTerm::OFF, rate }, num_out: 4 * c.levels_per_motor(), delta: 0.25, credit: BinaryCredit::Window }.rollout(11, 22, 1).0;
 	let (off, on) = (fly(None), fly(term(1.0, 0.35)));
 	assert_eq!((off.decisions, off.lost), (on.decisions, on.lost), "the reward moved the flight");
 	assert!(on.ret > off.ret && on.ret - off.ret <= 5.0 * on.decisions as f64 + 1e-3);

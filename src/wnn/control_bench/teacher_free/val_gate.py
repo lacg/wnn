@@ -214,6 +214,8 @@ def main():
 		sys.exit("--tilt-inputs: the heading arm only (needs --heading-weight > 0)")
 	if o.alt_inputs != "law" and not o.heading_weight:
 		sys.exit("--alt-inputs: the heading arm only (needs --heading-weight > 0)")
+	if o.heading_half_deg is not None and not o.heading_weight:
+		sys.exit("--heading-half-deg: the heading arm only (needs --heading-weight > 0)")
 	path = o.artifact
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)
@@ -229,7 +231,8 @@ def main():
 		                ("--rate-weight", o.rate_weight or None), ("--rate-half", o.rate_half),
 		                ("--rate-against", None if o.rate_against == "rest" else o.rate_against),
 		                ("--tilt-inputs", None if o.tilt_inputs == "law" else o.tilt_inputs),
-		                ("--alt-inputs", None if o.alt_inputs == "law" else o.alt_inputs)):
+		                ("--alt-inputs", None if o.alt_inputs == "law" else o.alt_inputs),
+		                ("--heading-half-deg", o.heading_half_deg)):
 			if v is not None:
 				argv += [flag, str(v)]
 		targs = R.parse(argv)

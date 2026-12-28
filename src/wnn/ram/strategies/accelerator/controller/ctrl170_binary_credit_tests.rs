@@ -1,6 +1,7 @@
 //! CTRL-170 section 16: the opt-in BINARY credit rule. `Window` is the declared R3 bit for bit; `Bank` credits every
 //! cell both ways (mean 0 over the coin), is thread invariant, and is refused on QUAD.
 
+use crate::heading_term::HeadingTerm;
 use crate::bank_reward_env::BankRewardEnv;
 use crate::binary_credit::{whole_bank_eligibility, BinaryCredit};
 use crate::ctrl147_tests::{rw_cfg, rw_student};
@@ -27,7 +28,7 @@ fn run(credit: Option<BinaryCredit>, threads: usize) -> Vec<(usize, u64, u8)>
 		match credit
 		{
 			None => bank_write_iteration_core(&c, &rw_cfg(), &params(it, threads), 0.125, &LOOSE, &mut ledger),
-			Some(k) => bank_write_iteration_heading(&c, &rw_cfg(), &params(it, threads), 0.125, 0.0, None, k, &LOOSE, &mut ledger),
+			Some(k) => bank_write_iteration_heading(&c, &rw_cfg(), &params(it, threads), 0.125, HeadingTerm::OFF, None, k, &LOOSE, &mut ledger),
 		}
 		.expect("R3 iteration");
 	}
@@ -67,7 +68,7 @@ fn ctrl170_binary_credit_reaches_every_level()
 	let c = rw_student(BINARY, 0x1731);
 	let free = teacher_free_regime(&c, &rw_cfg(), STEPS).unwrap();
 	let units = 4 * c.levels_per_motor();
-	let elig = |credit| BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading_w: 0.0, rate: None }, num_out: units, delta: 0.125, credit }.rollout(11, 22, 1).1.visits.elig;
+	let elig = |credit| BankRewardEnv { c: &c, flight: StudentFlight { cfg: &free, tilt_rad: 10f64.to_radians(), steps: STEPS, stop_at_loss: true, heading: HeadingTerm::OFF, rate: None }, num_out: units, delta: 0.125, credit }.rollout(11, 22, 1).1.visits.elig;
 	let (window, bank) = (elig(BinaryCredit::Window), elig(BinaryCredit::Bank));
 	assert_eq!(window.len(), bank.len());
 	assert!(bank.iter().all(|&e| e != 0));
@@ -78,7 +79,7 @@ fn ctrl170_binary_credit_reaches_every_level()
 #[test]
 fn ctrl170_binary_credit_refusals()
 {
-	let err = bank_write_iteration_heading(&rw_student(QUAD_WEIGHTED, 1), &rw_cfg(), &params(0, 1), 0.25, 0.0, None, BinaryCredit::Bank, &LOOSE, &mut EvidenceLedger::new()).unwrap_err();
+	let err = bank_write_iteration_heading(&rw_student(QUAD_WEIGHTED, 1), &rw_cfg(), &params(0, 1), 0.25, HeadingTerm::OFF, None, BinaryCredit::Bank, &LOOSE, &mut EvidenceLedger::new()).unwrap_err();
 	assert!(err.contains("binary_credit"), "{err}");
 	assert!(BinaryCredit::parse("movable").is_err() && BinaryCredit::parse("bank") == Ok(BinaryCredit::Bank));
 }

@@ -1233,3 +1233,33 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **Expected:** little change, or a small loss in height on light and heavy aircraft, most visible on R3-B (mass +-38 % in training).
 - **Checks done (s1 to s3):** with the default, the ladder equals the one CTRL-187's R3-B memories were trained on; with `plain`, only the altitude-error input's cuts move and the connections are identical.
 - **What flies:** `experiments/controller/ctrl191_alt_{q,b}.toml`, launcher `scripts/ctrl191_alt.sh`, log tags C191Q / C191B, output `logs/controller/ctrl191/data/`. **TEST: not read.**
+
+### 31.1 Result (27/12/2026 22:10 EST, VAL, s1 to s3 at 15 000 it against CTRL-187's runs): R3-B passes every rule, R3-Q does not
+
+| at 15 000 it, s1 / s2 / s3 | lost holds of 6 000 | succ T = 15 s | succ T = 5.5 s | succ T = 3.5 s | hold err (deg) | hold position, succ (m) |
+|---|---|---|---|---|---|---|
+| R3-B parent (CTRL-187) | 0 | 100 / 100 / 100 | 100 / 100 / 100 | 99.50 / 99.20 / 93.20 | 0.687 / 0.612 / 0.584 | 0.096 / 0.087 / 0.077 |
+| R3-B plain altitude error | 2 | 100 / 100 / 100 | 100 / 100 / 99.90 | 98.65 / 99.70 / 91.20 | 0.827 / 0.674 / 0.583 | 0.123 / 0.104 / 0.072 |
+| R3-Q parent (CTRL-187) | 14 | 99.35 / 99.75 / 99.70 | 99.45 / 99.20 / 99.65 | 97.35 / 94.30 / 95.00 | 0.592 / 0.708 / 0.549 | 0.095 / 0.095 / 0.080 |
+| R3-Q plain altitude error | 12 | 98.50 / 99.35 / 99.75 | **96.65** / 99.30 / 99.30 | 92.05 / 97.50 / 96.35 | 0.561 / 0.730 / 0.574 | 0.113 / 0.114 / 0.082 |
+
+- **R3-B:** lost holds +2 (3 allowed); T = 3.5 s 96.52 against 97.30 % on the mean (0.78 points, 1 allowed); hold err 0.695 against 0.628 deg (+0.067, 0.1 allowed); hold position 0.100 against 0.087 m (+0.013, 0.02 allowed). Passes.
+- **R3-Q:** misses one rule, 98 % at 5.5 s on every seed (s1 96.65 %). The others hold: lost holds -2, T = 3.5 s 95.30 against 95.55 %, hold err 0.622 against 0.616 deg, position 0.103 against 0.090 m.
+- **What it costs, on both arms:** height. The x-y RMSE hardly moves, the 3-D one rises: R3-B 0.093 / 0.117 / 0.159 against 0.074 / 0.098 / 0.128 m, R3-Q 0.103 / 0.132 / 0.186 against 0.088 / 0.116 / 0.145 m (T = 15 / 5.5 / 3.5 s).
+- **Reading:** passing means the cost is inside the allowance, not that there is none. The rules had no 3-D RMSE line, so Luiz should weigh that loss. **Luiz rules. TEST: not read.**
+
+## 32. A sharper heading reward (CTRL-194; added 27/12/2026 22:10 EST, before any of its runs; recommended to Luiz 27/12, not yet answered: flown so the machine does not idle, VAL only)
+
+- **Why:** the heading term pays 3 e^(-|heading|), half only at 40 deg. At R3's own errors (hold 0.42 deg, T = 3.5 s 2.6 to 3.7 deg) it hardly tells better from good: 1 deg is worth 1.7 % of the term. MPCOF: 0.12 and 1.44 deg.
+- **The change, one:** `--heading-half-deg 10`: the same weight and position gate, the curve 2^(-|heading| / 10 deg), the GA fitness's own (ram_core half_life_shape.rs). About four times the slope near 0; the most it can pay does not move.
+  10 deg was declared, not tuned. Perfect heading = 0 needs no teacher.
+- **Parents:** CTRL-187's runs of the same arm and seed at 15 000 it, with the inputs they had (neither CTRL-188's, CTRL-190's nor CTRL-191's change). Patience 6, cap 25 000 it, `--compare-at 15000`, s1 to s3, both arms, wheel `wnn7/site118_hhalf`, ABI 118.
+- **Rules, per arm, against the parent.**
+  - **Helps:** the hold heading (CTRL-193 column) and the T = 3.5 s heading (CTRL-192 column) are each lower on the mean and on at least 2 of 3 seeds. Parents, s1 / s2 / s3: hold 0.409 / 0.406 / 0.432 (R3-B) and
+    0.367 / 0.516 / 0.416 deg (R3-Q); T = 3.5 s 2.99 / 2.42 / 2.26 and 3.05 / 4.39 / 3.79 deg.
+  - **Costs nothing that matters:** lost holds, three seeds together, rise by at most 3 of 6 000; succ at least 98 % at 15 and 5.5 s on every seed; succ at 3.5 s falls by at most 1 point on the mean; the mean hold tilt rises by at most
+    0.1 deg (parents 0.370 and 0.340); the mean hold position error of the succ episodes rises by at most 0.02 m; the mean 3-D RMSE at each T rises by at most 0.01 m.
+  - Taken when both hold; Luiz reads the whole vector and rules.
+- **Expected:** a smaller heading error, most on the fast figure-8. **Known risk:** the reward is one sum, so attention paid to heading can come out of position.
+- **Checks done:** without the option the new wheel repeats CTRL-187's logs (both arms, s1) at every logged point to it 500; half 0 trains the same memory bit for bit; hand values of the curve; 53 Rust and 65 Python tests pass.
+- **What flies:** `experiments/controller/ctrl194_heading_half_{q,b}.toml`, launcher `scripts/ctrl194_heading_half.sh`, log tags C194Q / C194B, output `logs/controller/ctrl194/data/`. **TEST: not read.**

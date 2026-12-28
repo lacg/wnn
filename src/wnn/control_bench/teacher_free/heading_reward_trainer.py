@@ -52,6 +52,10 @@ class HeadingRewardTrainer(RewardWriteTrainer):
 		if not getattr(ra, "R3_HEADING", False):
 			raise SystemExit("heading arm: this ram_controller wheel has no heading term (R3_HEADING)")
 		extra = dict(heading_weight=float(self.config.heading_weight))
+		if self.config.heading_half_deg is not None:
+			if not getattr(ra, "R3_HEADING_HALF", False):
+				raise SystemExit("heading arm: this ram_controller wheel has no half-anchored heading term (R3_HEADING_HALF)")
+			extra["heading_half"] = math.radians(float(self.config.heading_half_deg))
 		if self.config.binary_credit != "window":
 			if not getattr(ra, "R3_BINARY_CREDIT", False):
 				raise SystemExit("heading arm: this ram_controller wheel has no binary_credit (R3_BINARY_CREDIT)")

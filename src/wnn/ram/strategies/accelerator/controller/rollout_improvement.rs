@@ -25,6 +25,7 @@
 //! counts 0; the regime is teacher_guard::teacher_free, so a stray teacher call would panic).
 //! Stated assumption (design Rank 1 "Sim resets"): the trainer restores simulator states.
 
+use crate::heading_term::HeadingTerm;
 use crate::bank_perturb::BankPerturb;
 use crate::controller::WnnController;
 use crate::dagger_train::RewardGatedConfigPacked;
@@ -227,7 +228,7 @@ pub(crate) fn rollout_improvement_round_core(c: &mut WnnController, cfg: &Reward
 {
 	checked_round(c, p)?;
 	let free = teacher_free_regime(c, cfg, p.steps)?;
-	let flight = StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true, heading_w: 0.0, rate: None };
+	let flight = StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true, heading: HeadingTerm::OFF, rate: None };
 	let frozen: &WnnController = c;
 	let pts = map_indexed(p.threads, p.points, |i| rpi_point(frozen, &flight, p, i))?;
 	let mut st = round_stats(&pts, p);

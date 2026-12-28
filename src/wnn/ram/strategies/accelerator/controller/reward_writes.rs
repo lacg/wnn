@@ -43,6 +43,7 @@
 //! production decode with each cell's weight replaced by its fired bit. ε = 0 on BINARY is the
 //! greedy read bit for bit; on QUAD E[decode] = the greedy decode while no cell is clamped.
 
+use crate::heading_term::HeadingTerm;
 use crate::binary_credit::{whole_bank_eligibility, BinaryCredit};
 use crate::controller::{AttitudeSim, StepBegin, WnnController};
 use crate::dagger_train::{sim_default, validate_train_regime, RewardGatedConfigPacked};
@@ -153,8 +154,8 @@ pub(crate) struct StudentFlight<'a>
 	pub(crate) tilt_rad: f64,
 	pub(crate) steps: usize,
 	pub(crate) stop_at_loss: bool,
-	/// CTRL-170 heading arm: the weight of sf_reward.rs `heading_reward` in the paid reward; 0 = SimpleFlight's.
-	pub(crate) heading_w: f32,
+	/// CTRL-170 heading arm: the heading term of the paid reward (sf_reward.rs `heading_reward`); OFF = SimpleFlight's.
+	pub(crate) heading: HeadingTerm,
 	/// CTRL-185: the roll/pitch-rate term of the paid reward (sf_reward.rs `rate_reward`); None = no term.
 	pub(crate) rate: Option<RateTerm>,
 }
@@ -181,7 +182,7 @@ impl StudentFlight<'_>
 		FlightState {
 			sim,
 			alt: AltitudeSensing::for_cfg(cfg),
-			sf: SfEpisode::with_terms(SF_RESET_THRES_M, self.heading_w, self.rate),
+			sf: SfEpisode::with_terms(SF_RESET_THRES_M, self.heading, self.rate),
 			coll,
 			t: 0,
 			out: FlightOut::default(),
@@ -258,7 +259,7 @@ impl FlightState
 			d: (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]).sqrt(),
 			up_z: crate::sf_reward::up_z(sim.quaternion()),
 			yaw_rate: sim.omega_rs()[2],
-			heading: if f.heading_w > 0.0 { crate::sf_reward::heading(sim.quaternion()) } else { 0.0 },
+			heading: if f.heading.on() { crate::sf_reward::heading(sim.quaternion()) } else { 0.0 },
 			rp_rate: f.rate.map_or(0.0, |t| t.measure(sim)),
 			unstable: sim.is_unstable(),
 			boundary: ar <= 1 || (t + 1) % ar == 0 || t + 1 == f.steps,
@@ -490,7 +491,7 @@ pub(crate) fn with_reward_env<T>(c: &WnnController, cfg: &RewardGatedConfigPacke
 	let free = teacher_free_regime(c, cfg, p.steps)?;
 	let env = StudentRewardEnv {
 		c,
-		flight: StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true, heading_w: 0.0, rate: None },
+		flight: StudentFlight { cfg: &free, tilt_rad: p.tilt_rad, steps: p.steps, stop_at_loss: true, heading: HeadingTerm::OFF, rate: None },
 		num_out: c.num_motors() * c.levels_per_motor(),
 	};
 	f(&env)
@@ -513,7 +514,7 @@ pub(crate) fn checked_output_trainer(c: &WnnController, p: &RwParams) -> Result<
 pub(crate) fn greedy_eval_core(c: &WnnController, cfg: &RewardGatedConfigPacked, n: usize, seed: u64, steps: usize, tilt_rad: f64, threads: usize) -> Result<Vec<FlightOut>, String>
 {
 	let free = teacher_free_regime(c, cfg, steps)?;
-	let flight = StudentFlight { cfg: &free, tilt_rad, steps, stop_at_loss: true, heading_w: 0.0, rate: None };
+	let flight = StudentFlight { cfg: &free, tilt_rad, steps, stop_at_loss: true, heading: HeadingTerm::OFF, rate: None };
 	map_indexed(threads, n, |i| {
 		let mut cc = c.clone();
 		cc.set_explore(None).expect("disarm");
@@ -530,7 +531,7 @@ pub(crate) fn self_flown_features_core(c: &WnnController, cfg: &RewardGatedConfi
 		return Err(format!("sample_self_flown_features: calibration regime `self` flies the UNTRAINED student (D2) — this one carries {} cells", st.len() + out.len()));
 	}
 	let free = teacher_free_regime(c, cfg, cfg.steps_per_episode)?;
-	let flight = StudentFlight { cfg: &free, tilt_rad: free.full_tilt_deg.to_radians(), steps: free.steps_per_episode, stop_at_loss: false, heading_w: 0.0, rate: None };
+	let flight = StudentFlight { cfg: &free, tilt_rad: free.full_tilt_deg.to_radians(), steps: free.steps_per_episode, stop_at_loss: false, heading: HeadingTerm::OFF, rate: None };
 	let mut cols: Vec<Vec<f32>> = vec![Vec::new(); c.num_features()];
 	for i in 0..n
 	{
@@ -548,7 +549,7 @@ pub(crate) fn self_flown_features_core(c: &WnnController, cfg: &RewardGatedConfi
 pub(crate) fn student_addresses_core(c: &WnnController, cfg: &RewardGatedConfigPacked, n: usize, seed: u64, steps: usize, stop_at_loss: bool, threads: usize) -> Result<Vec<(u32, u64, u32)>, String>
 {
 	let free = teacher_free_regime(c, cfg, steps)?;
-	let flight = StudentFlight { cfg: &free, tilt_rad: free.full_tilt_deg.to_radians(), steps, stop_at_loss, heading_w: 0.0, rate: None };
+	let flight = StudentFlight { cfg: &free, tilt_rad: free.full_tilt_deg.to_radians(), steps, stop_at_loss, heading: HeadingTerm::OFF, rate: None };
 	let parts = map_indexed(threads, n, |i| {
 		let mut cc = c.clone();
 		cc.set_explore(None).expect("disarm");

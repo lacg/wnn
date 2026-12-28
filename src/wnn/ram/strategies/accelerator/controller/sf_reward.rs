@@ -23,6 +23,7 @@
 //! The scorers fly their episodes on regardless (every other metric reads the whole episode):
 //! the return is MEASUREMENT ONLY and never feeds back.
 
+use crate::heading_term::HeadingTerm;
 use crate::rate_term::RateTerm;
 
 /// SimpleFlight's code reward constants (see the ppo_env.rs module doc for each citation).
@@ -61,10 +62,10 @@ pub(crate) fn sf_reward(d: f32, up_z: f32, yaw_rate: f32, du: f32, first: bool) 
 /// CTRL-170 heading arm (23/12/2026, OPT-IN, training reward only): the term SimpleFlight's reward does not have.
 /// `weight` · e^{−|ψ|}, gated by the position term like r_up and r_spin (ψ = the heading error in rad, the target heading
 /// is 0): the same e^{−x} shape as the position term, so at weight 1 near the setpoint 0.17 rad (10°) of heading costs
-/// about what 0.1 m of position costs. Added to `sf_reward`, never inside it: the scorers' `sf_out` stays SimpleFlight's.
-pub(crate) fn heading_reward(d: f32, heading: f32, weight: f32) -> f32
+/// about what 0.1 m of position costs. CTRL-194: `HeadingTerm` may carry the half-anchored curve instead of e^{−|ψ|}. Added to `sf_reward`, never inside it: the scorers' `sf_out` stays SimpleFlight's.
+pub(crate) fn heading_reward(d: f32, heading: f32, term: &HeadingTerm) -> f32
 {
-	SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d) * weight * ram_core::det_math::exp_det(-heading.abs())
+	SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d) * term.weight * term.utility(heading)
 }
 
 /// CTRL-185 (26/12/2026, OPT-IN, training reward only): pay for a low roll/pitch rate, which SimpleFlight's reward does not
@@ -134,8 +135,8 @@ pub(crate) struct SfSample
 pub(crate) struct SfEpisode
 {
 	crash_m: f32,
-	/// CTRL-170 heading arm: the weight of `heading_reward`; 0 = SimpleFlight's reward, bit-identical.
-	heading_w: f32,
+	/// CTRL-170 heading arm: the heading term; OFF = SimpleFlight's reward, bit-identical.
+	heading: HeadingTerm,
 	/// CTRL-185: the rate term; None = no term, bit-identical.
 	rate: Option<RateTerm>,
 	// CTRL-173 (ABI 114): f32, the kernel's sf_ret (the episode return was f64 on the CPU only).
@@ -152,14 +153,14 @@ impl SfEpisode
 {
 	pub(crate) fn new(crash_m: f32) -> Self
 	{
-		SfEpisode::with_terms(crash_m, 0.0, None)
+		SfEpisode::with_terms(crash_m, HeadingTerm::OFF, None)
 	}
 
-	/// The episode of a training reward with the opt-in terms (`heading_reward` at weight `heading_w`, `rate_reward`);
-	/// 0 and None = `new`.
-	pub(crate) fn with_terms(crash_m: f32, heading_w: f32, rate: Option<RateTerm>) -> Self
+	/// The episode of a training reward with the opt-in terms (`heading_reward`, `rate_reward`);
+	/// OFF and None = `new`.
+	pub(crate) fn with_terms(crash_m: f32, heading: HeadingTerm, rate: Option<RateTerm>) -> Self
 	{
-		SfEpisode { crash_m, heading_w, rate, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
+		SfEpisode { crash_m, heading, rate, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
 	}
 
 	/// A decision with normalised setpoint `u` (ctbr_setpoint_norm) was just made.
@@ -194,7 +195,7 @@ impl SfEpisode
 			return None;
 		}
 		let r = sf_reward(s.d, s.up_z, s.yaw_rate, self.du, self.pending_first);
-		let r = if self.heading_w > 0.0 { r + heading_reward(s.d, s.heading, self.heading_w) } else { r };
+		let r = if self.heading.on() { r + heading_reward(s.d, s.heading, &self.heading) } else { r };
 		let r = match &self.rate { Some(t) => r + rate_reward(s.d, s.rp_rate, t), None => r };
 		let r = if r.is_finite() { r } else { 0.0 };
 		self.ret += r;
