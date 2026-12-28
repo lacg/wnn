@@ -20,6 +20,7 @@ from typing import Callable, Optional
 from wnn.io import research_yaml as ry
 from wnn.ram.experiments.flow_dir_name import flow_dir_name
 from wnn.ram.experiments.graft_settings import GRAFT_PREFIX
+from wnn.ram.experiments.phase_checkpoint_file import phase_checkpoint_file
 
 
 @dataclass(frozen=True)
@@ -76,10 +77,7 @@ class GraftSourceLoader:
 
 	def _checkpoint_path(self, flow_name: str, sequence_order: int) -> Path:
 		exp_dir = self._base / flow_dir_name(flow_name) / f"exp_{int(sequence_order):02d}"
-		files = ry.glob(exp_dir, "*.yaml.gz")
-		if not files:
-			raise ValueError(f"graft source: no GA checkpoint in {exp_dir}")
-		return files[0]
+		return phase_checkpoint_file(exp_dir)
 
 	@staticmethod
 	def _read(path: Path) -> tuple:

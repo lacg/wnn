@@ -5,6 +5,7 @@ as the pre-graft tree did (tests/ids86_flag_off_golden.yaml, captured from origi
 Run: PYTHONPATH=src:. python -m pytest tests/test_ids_graft_flag_off.py -q
 """
 
+import os
 from pathlib import Path
 
 from wnn.io import research_yaml as ry
@@ -14,6 +15,8 @@ import pytest
 ram_accelerator = pytest.importorskip("ram_accelerator")
 
 
+# The digest was captured with Metal on. CPU only, CE differs by about 2e-8: the CPU/Metal rounding accepted in IDS-93.
+@pytest.mark.skipif("WNN_NO_METAL" in os.environ, reason="the pinned digest was captured with Metal on (IDS-93 rounding)")
 def test_flag_off_flow_matches_the_pre_graft_tree(monkeypatch):
 	monkeypatch.setenv("WNN_ORDER_INDEPENDENT_TRAIN", "1")
 	monkeypatch.setenv("WNN_GRID_SEARCH_PARALLEL", "1")

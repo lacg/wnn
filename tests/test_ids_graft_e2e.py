@@ -362,8 +362,21 @@ def test_source_loader_reads_and_refuses(ds, evs, tmp_path):
 		mutate(c2)
 		with pytest.raises(ValueError, match=match):
 			GraftSourceLoader(c2, tmp_path / match.replace(" ", "_"), print).load(1, dict(SRC_PARAMS))
-	with pytest.raises(ValueError, match="no GA checkpoint"):
+	with pytest.raises(ValueError, match="no finished-phase checkpoint"):
 		GraftSourceLoader(client, tmp_path / "nowhere", print).load(1, dict(SRC_PARAMS))
+
+
+def test_source_loader_skips_the_ga_mid_run_file(ds, evs, tmp_path):
+	"""IDS-201: a real GA folder also holds the GA's mid-run state, which sorts first and has no phase result."""
+	from wnn.ram.experiments.flow_dir_name import flow_dir_name
+	from wnn.ram.experiments.graft_source_loader import GraftSourceLoader
+	opt, _ = evs
+	client, _ = _source_flow(ds, opt, tmp_path, SRC_PARAMS)
+	folder = tmp_path / flow_dir_name(client.flow["name"]) / "exp_01"
+	ry.dump({"generation": 2, "population": []}, folder / "ga_checkpoint_ga.yaml.gz")
+	assert [f.name for f in ry.glob(folder, "*.yaml.gz")] == ["ga_checkpoint_ga.yaml.gz", "ga_neurons.yaml.gz"]
+	src = GraftSourceLoader(client, tmp_path, print).load(1, dict(SRC_PARAMS))
+	assert src.checkpoint_path.endswith("ga_neurons.yaml.gz") and len(src.population) == 4
 
 
 def test_graft_experiment_from_a_completed_source(ds, evs, tmp_path):
