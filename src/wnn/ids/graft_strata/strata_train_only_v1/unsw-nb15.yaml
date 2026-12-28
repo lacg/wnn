@@ -1,0 +1,23 @@
+version: strata_train_only_v1
+dataset: unsw-nb15
+source: 'IDS-201 (docs/ids201_unsw_graft.md): strata_v2wide with the three features that the train-only top 20 lacks (Spkts,
+  ct_src_dport_ltm, proto) taken out and the two connection counters it has (ct_srv_src, ct_dst_src_ltm) put in. Pockets, anchors
+  and rules unchanged. Chosen on TRAIN of random_3way (5-fold CV inside each pocket).'
+anchor_features: [sttl, ct_state_ttl, dttl]
+strata:
+- name: S
+  rule:
+    sttl: [254]
+    ct_state_ttl: [1]
+  positive: Fuzzers
+  negative: benign
+  feature_sets:
+  - [sbytes, smeansz, dmeansz, ct_srv_dst, ct_srv_src, ct_dst_src_ltm, dur]
+- name: T
+  rule:
+    sttl: [254]
+    ct_state_ttl: [2]
+  positive: Fuzzers
+  negative: benign
+  feature_sets:
+  - [sbytes, smeansz, ct_srv_dst, ct_srv_src, ct_dst_src_ltm, dur]
