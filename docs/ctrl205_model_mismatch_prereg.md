@@ -69,4 +69,4 @@ untuned MPCOF (0 / 24 / 1 140). The launcher repeats the gate and stops if it fa
 ## 7. Files
 
 `src/wnn/control_bench/mismatch/` (levels, plan, readers, tables, chart); the cells resolve through `scoring/stress_cells.py`, whose existing cells do not change; MPCOF flies through the cargo test
-`rival_probe_tests::test_units_b88_mismatch_rows`. Launcher `scripts/ctrl205_mismatch.sh`, from the frozen copy `/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_ctrl205`. Output `logs/controller/ctrl205/`.
+`rival_probe_tests::test_units_b88_mismatch_rows`. Launcher `scripts/ctrl205_mismatch.sh`, from the frozen copy `/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/src_ctrl205_two`, two reads at a time. Output `logs/controller/ctrl205/`.
