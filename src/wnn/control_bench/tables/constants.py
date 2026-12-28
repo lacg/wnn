@@ -141,10 +141,12 @@ TEACHER_FREE_ARMS = (("ctrl170r3ql", "R3-Q 15k (CTRL-170; teacher-free, hold+fig
 TEACHER_FREE_SENSOR, TEACHER_FREE_HORIZON = "mocap", 10.0
 # --split val (Luiz 26/12): the reads on R3's VAL units while its gap to MPCOF is closed (file stem with the seed, label)
 TEACHER_FREE_VAL_SEEDS, TEACHER_FREE_VAL_EPISODES = (1, 2, 3), 2000   # episodes = 20 VAL units × 100, per seed
-# CTRL-187's seeds s4 to s9 have no paired run in the other arms: they enter only the two rows that say so (label -> seeds);
+# Seeds s4 to s9 (CTRL-187, CTRL-190) have no paired run in the other arms: they enter only the rows that say so (label -> seeds);
 # every other row stays on s1 to s3, so any two arms compare on the same seeds in both tables.
 TEACHER_FREE_VAL_ROW_SEEDS = {"R3-Q 15k + path calm, s1-s9 (CTRL-187)": tuple(range(1, 10)),
-	"R3-B 15k + mass + calm, s1-s9 (CTRL-187)": tuple(range(1, 10))}
+	"R3-B 15k + mass + calm, s1-s9 (CTRL-187)": tuple(range(1, 10)),
+	"R3-Q 15k + path calm, 10 s, s1-s9 (CTRL-190)": tuple(range(1, 10)),
+	"R3-B 15k + mass + calm, 10 s, s1-s9 (CTRL-190)": tuple(range(1, 10))}
 TEACHER_FREE_VAL_ARMS = (("ctrl170r3ql_s{s}", "R3-Q 15k (reference)"), ("ctrl170r3bl_s{s}", "R3-B 15k (reference)"),
 	("ctrl186r3qp_s{s}_final", "R3-Q patience (CTRL-186)"),
 	("ctrl184r3qm_s{s}_15k", "R3-Q 15k + mass ±38 % (CTRL-184)"), ("ctrl184r3bm_s{s}_15k", "R3-B 15k + mass ±38 % (CTRL-184)"),
@@ -158,6 +160,7 @@ TEACHER_FREE_VAL_ARMS = (("ctrl170r3ql_s{s}", "R3-Q 15k (reference)"), ("ctrl170
 	("ctrl188r3ql_s{s}_15k", "R3-Q 15k + path calm, level (CTRL-188)"), ("ctrl188r3bl_s{s}_15k", "R3-B 15k + mass + calm, level (CTRL-188)"),
 	("ctrl188r3ql_s{s}_final", "R3-Q patience + path calm, level (CTRL-188)"), ("ctrl188r3bl_s{s}_final", "R3-B pat. + mass + calm, level (CTRL-188)"),
 	("ctrl190r3qt_s{s}_15k", "R3-Q 15k + path calm, 10 s (CTRL-190)"), ("ctrl190r3bt_s{s}_15k", "R3-B 15k + mass + calm, 10 s (CTRL-190)"),
+	("ctrl190r3qt_s{s}_15k", "R3-Q 15k + path calm, 10 s, s1-s9 (CTRL-190)"), ("ctrl190r3bt_s{s}_15k", "R3-B 15k + mass + calm, 10 s, s1-s9 (CTRL-190)"),
 	("ctrl190r3qt_s{s}_final", "R3-Q patience + path calm, 10 s (CTRL-190)"), ("ctrl190r3bt_s{s}_final", "R3-B pat. + mass + calm, 10 s (CTRL-190)"),
 	("ctrl191r3qa_s{s}_15k", "R3-Q 15k + path calm, plain alt (CTRL-191)"), ("ctrl191r3ba_s{s}_15k", "R3-B 15k + mass + calm, plain alt (CTRL-191)"),
 	("ctrl191r3qa_s{s}_final", "R3-Q pat. + path calm, plain alt (CTRL-191)"), ("ctrl191r3ba_s{s}_final", "R3-B pat. + mass + calm, plain alt (CTRL-191)"),

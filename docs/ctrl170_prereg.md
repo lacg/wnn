@@ -1305,3 +1305,12 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **Why:** section 33's seeds widened the T = 3.5 s spread (R3-B s4 84.15 %, R3-Q s5 88.55 %, both below their arm's s1 to s3 range), so three seeds flattered the recipe. Nine seeds give a steadier mean and spread, and count toward the paper's seeds.
 - **What flies:** section 33's recipe, rules and reads unchanged, both arms, seeds 7, 8 and 9. No pass rule, nothing to adopt; every seed is reported.
 - **Files:** `experiments/controller/ctrl187_more_seeds_{q,b}_s7.toml`, launcher `scripts/ctrl187_more_seeds.sh {q,b} 7`, log tags C187Q3 / C187B3. **TEST: not read.**
+
+## 35. 10 s training episodes on six more seeds (CTRL-190, s4 to s9; added 28/12/2026 05:45 EST, before any of these runs; not yet asked of Luiz: flown so the machine does not idle, VAL only)
+
+- **Why:** 10 s episodes raised the succ at T = 3.5 s on both arms at n = 3 (28.1: 98.85 against 97.30 % and 97.03 against 95.55 %), an effect smaller than the seed spread sections 33 and 34 found (R3-B s4 84.15 %, R3-Q s8 77.70 %).
+  CTRL-187 now has s4 to s9, so the same six seeds on 10 s episodes give nine pairs, the weak seeds included. No new code.
+- **What flies:** section 28's recipe, wheel and reads unchanged, both arms, seeds 4 to 9, each against CTRL-187's run of the same arm and seed at 15 000 it.
+- **Read as (n = 9 pairs; section 28.1's verdict at n = 3 stays as written):** *helps* when the mean succ at T = 3.5 s rises and at least 7 of 9 seeds do not fall. *Costs:* lost holds rise by at most 9 of 18 000; succ at least 98 % at 15 and
+  5.5 s on every seed where the parent has it; hold position (succ episodes) and the RMSE at T = 15 s, both worse at n = 3, are reported with their size. Luiz weighs a better fast figure-8 against a looser hover; nothing is taken without that word.
+- **Files:** `experiments/controller/ctrl190_more_seeds_{q,b}.toml`, launcher `scripts/ctrl190_more_seeds.sh {q,b}`, log tags C190Q2 / C190B2, output `logs/controller/ctrl190/data/`. **TEST: not read.**
