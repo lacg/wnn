@@ -94,11 +94,11 @@ def _load_from_huggingface(config: str, raw: bool = False) -> tuple[pd.DataFrame
 		config: HF dataset config name (e.g., "random", "temporal_3way").
 		raw: when True, load NaN/inf-preserving variant (-raw).
 	"""
-	from datasets import load_dataset
+	from .paper_split_store import load_split
 
 	repo_id = HF_DATASET_RAW_ID if raw else HF_DATASET_ID
 	print(f"  Loading from HuggingFace: {repo_id} ({config})...")
-	ds = load_dataset(repo_id, config)
+	ds = load_split(repo_id, config)
 	df_train = ds["train"].to_pandas()
 	df_test = ds["test"].to_pandas()
 	df_val = ds["validation"].to_pandas() if "validation" in ds else None

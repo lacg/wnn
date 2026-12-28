@@ -22,6 +22,7 @@ from wnn.ram.experiments.ids_param_resolution import (
 	resolve_calib_sample,
 	resolve_search_threshold,
 	resolve_cut_method,
+	resolve_k_folds,
 	resolve_kfold_per_gen,
 	resolve_memory_mode,
 	resolve_neuron_cache,
@@ -96,13 +97,15 @@ class IdsEvaluatorSettings:
 
 	@classmethod
 	def from_params(cls, params: dict) -> IdsEvaluatorSettings:
+		from wnn.ids.paper_split import require_paper_split_scope
+		require_paper_split_scope(params)
 		mode_str = resolve_memory_mode(params)
 		return cls(
 			classification=params.get("ids_classification", "binary"),
 			n_bits=params.get("ids_n_bits", 8),
 			val_fraction=params.get("ids_val_fraction", 0.25),
 			num_parts=params.get("ids_num_parts", 5),
-			k_folds=params.get("ids_k_folds", 5),
+			k_folds=resolve_k_folds(params),
 			kfold_per_gen=resolve_kfold_per_gen(params),
 			split=params.get("ids_split", "standard"),
 			seed=int(params.get("seed", 42)),

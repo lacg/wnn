@@ -148,7 +148,7 @@
 	<div class="form-row">
 		<div class="form-group">
 			<label for="idsKFolds">K-Fold CV</label>
-			<input type="number" id="idsKFolds" bind:value={idsKFolds} min="1" max="10" />
+			<input type="number" id="idsKFolds" bind:value={idsKFolds} min="2" max="10" />
 			<span class="field-hint">1 = off, 5 = default (also sets data partitions)</span>
 		</div>
 		<div class="form-group">

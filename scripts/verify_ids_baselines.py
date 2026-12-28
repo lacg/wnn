@@ -40,6 +40,7 @@ from wnn.ids import cicids2017, ciciot2023, dataset as unsw_dataset
 from wnn.ids.cicids2017 import load_cicids2017
 from wnn.ids.ciciot2023 import load_ciciot2023
 from wnn.ids.dataset import load_unsw_nb15
+from wnn.ids.paper_split import require_paper_ranking
 
 # RAW top-20 = the SAME lists the WNN loader resolves for feature_selection="top20"
 # (run_all_baselines.py carries a stale bencorn-era ciciot list with Time_To_Live — not this).
@@ -150,10 +151,10 @@ def _impute(X_train, X_test, X_val):
 
 def _load_raw(dataset: str, split: str):
 	"""RAW numeric top-20 straight from HuggingFace — the comparator the paper's rule 5 uses."""
-	from datasets import load_dataset
+	from wnn.ids.paper_split_store import load_split
 	print(f"\nLoading {dataset} {split} split (top-20 features, RAW numeric) from {HF_REPOS[dataset]}...")
 	t0 = time.time()
-	ds = load_dataset(HF_REPOS[dataset], split)
+	ds = load_split(HF_REPOS[dataset], split)
 	frames = {k: ds[k].to_pandas() for k in ("train", "test", "validation") if k in ds}
 	feats = [f for f in TOP20[dataset] if f in frames["train"].columns]
 	label = "label" if "label" in frames["train"].columns else "Label"
@@ -206,6 +207,7 @@ def main():
 	bad = [m for m in args.models.split(",") if m not in MODELS]
 	if bad:
 		raise SystemExit(f"--models: unknown {bad} (choices {sorted(MODELS)})")
+	require_paper_ranking(args.split, "top20", "legacy")  # this CLI only knows the legacy lists; the paper split uses ids95_seed_baselines.py
 	encoding = "raw numeric" if args.raw else f"{args.n_bits}-bit thermo"
 
 	print("=" * 78)

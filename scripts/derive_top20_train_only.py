@@ -25,6 +25,7 @@ Usage (HF cache; HF_DATASETS_OFFLINE=1 to stay offline; --jobs bounds CPU):
   python scripts/derive_top20_train_only.py unsw-nb15 random_3way
   python scripts/derive_top20_train_only.py cicids2017 random_3way
   python scripts/derive_top20_train_only.py ciciot2023_neto_subsample random_3way
+  (the paper split, IDS-199: the same three datasets with random_3way_paper)
 """
 
 import argparse
@@ -63,6 +64,10 @@ def worker_top20(dataset: str) -> list:
 def load_train(dataset: str, config: str) -> pd.DataFrame:
 	"""The TRAIN split only — test/validation are never materialised."""
 	from datasets import load_dataset
+	from wnn.ids.paper_split import PAPER_SPLIT
+	from wnn.ids.paper_split_store import load_split
+	if config == PAPER_SPLIT:
+		return load_split(REPOS[dataset], config)["train"].to_pandas()
 	return load_dataset(REPOS[dataset], config, split="train").to_pandas()
 
 

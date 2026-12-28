@@ -156,7 +156,7 @@ def _load_from_huggingface_streaming(
 		n_train, n_test, n_val: row counts from HF metadata.
 		common_features: list of feature column names (excludes label cols).
 	"""
-	from datasets import load_dataset
+	from .paper_split_store import load_split
 
 	if dataset_size == "neto_full":
 		repo_id = HF_DATASET_NETO_FULL_ID
@@ -172,7 +172,7 @@ def _load_from_huggingface_streaming(
 	# One-time metadata fetch (small) to get row counts + column names.
 	# Streaming=True doesn't materialize data; the call returns an
 	# IterableDataset whose info has split sizes from the parquet metadata.
-	info_ds = load_dataset(repo_id, config, streaming=True)
+	info_ds = load_split(repo_id, config, streaming=True)
 	has_val = "validation" in info_ds
 
 	def _split_n(split: str) -> int:
@@ -206,7 +206,7 @@ def _load_from_huggingface_streaming(
 		train_chunk loop) can iterate multiple times.
 		"""
 		def factory():
-			ds = load_dataset(repo_id, config, streaming=True)[split]
+			ds = load_split(repo_id, config, streaming=True)[split]
 			for batch in ds.iter(batch_size=chunk_size):
 				# batch is a dict of column → list-of-values; pd.DataFrame
 				# constructs from this efficiently.
@@ -234,7 +234,7 @@ def _load_from_huggingface(config: str, dataset_size: str = "subsample", raw: bo
 		raw: when True, load NaN/inf-preserving variant (-raw or -full-raw).
 			Ignored when dataset_size="canonical" (canonical IS raw by definition).
 	"""
-	from datasets import load_dataset
+	from .paper_split_store import load_split
 
 	if dataset_size == "neto_full":
 		repo_id = HF_DATASET_NETO_FULL_ID  # 46.7M, 46 features, canonical Neto
@@ -247,7 +247,7 @@ def _load_from_huggingface(config: str, dataset_size: str = "subsample", raw: bo
 	else:
 		repo_id = HF_DATASET_FULL_ID if dataset_size == "full" else HF_DATASET_ID
 	print(f"  Loading from HuggingFace: {repo_id} ({config})...")
-	ds = load_dataset(repo_id, config)
+	ds = load_split(repo_id, config)
 	df_train = ds["train"].to_pandas()
 	df_test = ds["test"].to_pandas()
 	df_val = ds["validation"].to_pandas() if "validation" in ds else None

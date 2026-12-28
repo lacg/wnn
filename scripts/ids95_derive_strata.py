@@ -45,6 +45,7 @@ import sys
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
+from wnn.ids.paper_split import is_three_way
 from wnn.io import research_yaml as ry
 from wnn.io.canonical_key import canonical_key_text, canonical_sha256
 
@@ -308,7 +309,7 @@ def host_inputs(flow: int) -> dict:
 	name, status, params = flow_row(flow)
 	if status != "completed":
 		fail(f"host {flow} is {status!r}, not completed")
-	if params.get("ids_dataset") not in DATASETS or not str(params.get("ids_split", "")).endswith("_3way"):
+	if params.get("ids_dataset") not in DATASETS or not is_three_way(params.get("ids_split", "")):
 		fail(f"host {flow}: dataset {params.get('ids_dataset')} / split {params.get('ids_split')} not an IDS-95 _3way host")
 	gh, _ = best_f1_genome(flow)
 	psha = canonical_sha256(params)[:16]  # WNN-14: was sha256(json.dumps(params, sort_keys=True))[:16]

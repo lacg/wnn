@@ -1,0 +1,51 @@
+split: random_3way_paper
+seed: 199
+repos:
+  lacg030175/UNSW-NB15:
+    source_split: random_3way
+    source_sha256:
+      train: 3a91c201366e8a38f3d995b0477f4f676df4bfa2f98803ad32c337f856d09554
+      test: a8d179327552458a281dd1fc668c6e1ad4071861fd5b0f64e1400bfe747f9c43
+      validation: b9f164598a34f21632efed4ee9c6bf65f16f497a22a76f2d15ff7ec43cff2e06
+    parts:
+      train:
+        rows: 1267407
+        sha256: 078edb7f7d49489f47a3e01708ffb8eb05248411443423478bfc052465409bb7
+      test:
+        rows: 158426
+        sha256: fd031c260e2538e873e0b86d7dbb6d07c815a3f51c5e5a230d63c7dcf494a994
+      validation:
+        rows: 158426
+        sha256: f8fb33c41b655105a9bd7c33ece6d64548941df0628c577ec0d2a9f55e106296
+  lacg030175/CIC-IoT-2023-neto-subsample:
+    source_split: random_3way
+    source_sha256:
+      train: bcc477f125aa7cecbeba50cd3b9641e20dcf521e882c437a704f73c30c96b353
+      test: 7fa68eaf0949729b4ea8d72f5ba83ba1bda19d08490f8d0265d397c210f95970
+      validation: fdfecd2a5b8226e7f9ee0c942678f1341f3c0004c5d02bbafe4903de2a543a43
+    parts:
+      train:
+        rows: 1143802
+        sha256: 117c730b71128a0d9ce032efa0b9219d84889ab271adce8693af89fdde036390
+      test:
+        rows: 142975
+        sha256: 458d402dbf6e183a8847b9356a8c24e31ddc56e508452b0a18e68d05555f51b2
+      validation:
+        rows: 142976
+        sha256: 6c03bdef3151f9260568f77e1e9e5282b2e29c65234bc4e2b9c4993c77b12c75
+  lacg030175/CICIDS2017:
+    source_split: random_3way
+    source_sha256:
+      train: 93df29850dea6c167aa3224b18fdf07f740cd07ea4b54a7a182b374a14e66462
+      test: 3c6df934edcb372cd14a5de314a986992994ce96568edb1d2837322b7b5e2a27
+      validation: 8df27d14553ce5d5a2ab06798b9c6cb3a2ba3e146fdb098d99f30b7ae8119b06
+    parts:
+      train:
+        rows: 2262300
+        sha256: 26a4b0d7ebb745740e5a9165180957ce0f20d5b59fdfb744d0f00173ba17ddc2
+      test:
+        rows: 282788
+        sha256: d1d54886d8ed947602797b624e1bf3e8da4128904e1c4629e0756d5642897207
+      validation:
+        rows: 282788
+        sha256: 924954686b28a336544b809ee5a5bd18a4abd59ce2c2446242faadb4d3b5dcc7

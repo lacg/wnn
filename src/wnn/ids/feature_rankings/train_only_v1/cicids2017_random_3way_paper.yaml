@@ -1,0 +1,174 @@
+dataset: cicids2017
+config: random_3way_paper
+partition: train
+rows: 2262300
+method: RandomForestClassifier(n_estimators=100, random_state=42), median-imputed, sorted columns
+excluded: [Label, label]
+top20: [Average Packet Size, Bwd Packet Length Std, Destination Port, Avg Bwd Segment Size, Bwd Packet Length Mean, Bwd Packet
+    Length Max, Packet Length Mean, Packet Length Std, Subflow Bwd Bytes, Packet Length Variance, Total Length of Fwd Packets,
+  Init_Win_bytes_forward, Total Length of Bwd Packets, Subflow Fwd Bytes, Init_Win_bytes_backward, Fwd Header Length, Flow
+    IAT Max, Bwd Header Length, Flow IAT Std, Total Backward Packets]
+worker_top20: [Bwd Packet Length Std, Destination Port, Packet Length Std, Bwd Packet Length Max, Avg Bwd Segment Size, Bwd
+    Packet Length Mean, Fwd IAT Std, Average Packet Size, Packet Length Variance, Flow IAT Max, Packet Length Mean, Init_Win_bytes_forward,
+  Idle Min, Idle Mean, Fwd IAT Max, Flow IAT Std, Flow Packets/s, Flow IAT Mean, Fwd Header Length, Bwd Header Length]
+overlap_with_worker: 14
+added_vs_worker: [Subflow Bwd Bytes, Total Length of Fwd Packets, Total Length of Bwd Packets, Subflow Fwd Bytes, Init_Win_bytes_backward,
+  Total Backward Packets]
+dropped_vs_worker: [Fwd IAT Std, Idle Min, Idle Mean, Fwd IAT Max, Flow Packets/s, Flow IAT Mean]
+ranking:
+- feature: Average Packet Size
+  importance: 0.06929405532708416
+- feature: Bwd Packet Length Std
+  importance: 0.05473268586567536
+- feature: Destination Port
+  importance: 0.05344455243343412
+- feature: Avg Bwd Segment Size
+  importance: 0.048072719457874474
+- feature: Bwd Packet Length Mean
+  importance: 0.04503433202841856
+- feature: Bwd Packet Length Max
+  importance: 0.044347123215497296
+- feature: Packet Length Mean
+  importance: 0.043832991499572156
+- feature: Packet Length Std
+  importance: 0.041898083141019206
+- feature: Subflow Bwd Bytes
+  importance: 0.03691809565081387
+- feature: Packet Length Variance
+  importance: 0.03491785462175382
+- feature: Total Length of Fwd Packets
+  importance: 0.03019677870475258
+- feature: Init_Win_bytes_forward
+  importance: 0.028779401833035803
+- feature: Total Length of Bwd Packets
+  importance: 0.028157862480732886
+- feature: Subflow Fwd Bytes
+  importance: 0.0222265025964956
+- feature: Init_Win_bytes_backward
+  importance: 0.019464011780702554
+- feature: Fwd Header Length
+  importance: 0.018337165520328123
+- feature: Flow IAT Max
+  importance: 0.017189156162876792
+- feature: Bwd Header Length
+  importance: 0.016416791414567446
+- feature: Flow IAT Std
+  importance: 0.015735117138976434
+- feature: Total Backward Packets
+  importance: 0.015613695952989582
+- feature: Fwd Packet Length Max
+  importance: 0.0151210985459272
+- feature: Avg Fwd Segment Size
+  importance: 0.014886744475254052
+- feature: Fwd Header Length.1
+  importance: 0.014877255256841422
+- feature: Max Packet Length
+  importance: 0.014804018470904696
+- feature: Fwd Packet Length Mean
+  importance: 0.014487022629878778
+- feature: min_seg_size_forward
+  importance: 0.014333786020806842
+- feature: Flow IAT Mean
+  importance: 0.013560380876141233
+- feature: PSH Flag Count
+  importance: 0.01287429269875739
+- feature: Fwd IAT Min
+  importance: 0.01251653599246512
+- feature: Fwd IAT Max
+  importance: 0.012043283417059751
+- feature: Total Fwd Packets
+  importance: 0.01117368914962376
+- feature: Subflow Fwd Packets
+  importance: 0.01072584585798134
+- feature: Fwd IAT Std
+  importance: 0.009781971587651483
+- feature: Bwd Packets/s
+  importance: 0.009580284559745746
+- feature: Flow Packets/s
+  importance: 0.009247787150350777
+- feature: act_data_pkt_fwd
+  importance: 0.00909216464143295
+- feature: Fwd IAT Total
+  importance: 0.00845339653870646
+- feature: Bwd Packet Length Min
+  importance: 0.008220263543908393
+- feature: Flow Duration
+  importance: 0.007901606062888214
+- feature: Fwd IAT Mean
+  importance: 0.007696373492171176
+- feature: Min Packet Length
+  importance: 0.0076924116231134486
+- feature: Subflow Bwd Packets
+  importance: 0.007662247542114622
+- feature: Fwd Packets/s
+  importance: 0.007575318077025434
+- feature: Flow IAT Min
+  importance: 0.006898973072138561
+- feature: Flow Bytes/s
+  importance: 0.006497659599932363
+- feature: Idle Mean
+  importance: 0.006289198236612475
+- feature: Idle Min
+  importance: 0.0051113516468919255
+- feature: ACK Flag Count
+  importance: 0.00444336123080428
+- feature: Fwd Packet Length Min
+  importance: 0.00408913414022539
+- feature: Bwd IAT Mean
+  importance: 0.003598773661379643
+- feature: Active Max
+  importance: 0.0033778730631224456
+- feature: URG Flag Count
+  importance: 0.003148639093697118
+- feature: Down/Up Ratio
+  importance: 0.003082078572150466
+- feature: Bwd IAT Total
+  importance: 0.001993869134974086
+- feature: Bwd IAT Max
+  importance: 0.001912228689554355
+- feature: Bwd IAT Min
+  importance: 0.0018479553775089688
+- feature: Idle Max
+  importance: 0.0016589146550301179
+- feature: Fwd Packet Length Std
+  importance: 0.0013776794884706829
+- feature: FIN Flag Count
+  importance: 0.0013527309501536505
+- feature: Active Mean
+  importance: 0.001137538634926153
+- feature: Active Min
+  importance: 0.0009248578851988684
+- feature: Bwd IAT Std
+  importance: 0.0008538029943875193
+- feature: Active Std
+  importance: 0.0005132341692551866
+- feature: SYN Flag Count
+  importance: 0.0005099533742126624
+- feature: Fwd PSH Flags
+  importance: 0.00034407146657307916
+- feature: Idle Std
+  importance: 9.319581014679689e-05
+- feature: Fwd URG Flags
+  importance: 1.4444870218277813e-05
+- feature: CWE Flag Count
+  importance: 1.1725145083691562e-05
+- feature: Bwd Avg Bulk Rate
+  importance: 0.0
+- feature: Bwd Avg Bytes/Bulk
+  importance: 0.0
+- feature: Bwd Avg Packets/Bulk
+  importance: 0.0
+- feature: Bwd PSH Flags
+  importance: 0.0
+- feature: Bwd URG Flags
+  importance: 0.0
+- feature: ECE Flag Count
+  importance: 0.0
+- feature: Fwd Avg Bulk Rate
+  importance: 0.0
+- feature: Fwd Avg Bytes/Bulk
+  importance: 0.0
+- feature: Fwd Avg Packets/Bulk
+  importance: 0.0
+- feature: RST Flag Count
+  importance: 0.0

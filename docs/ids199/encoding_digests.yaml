@@ -1,0 +1,13 @@
+# scripts/ids199_encoding_digest.py on base commit 89b6cda24 and on the IDS-199 branch: line per split, identical = true
+- split: unsw-nb15 random_3way 64 legacy info_gain_mc
+  identical: true
+  digest: 'features=c199916dad4c1e10 train=1267407x1104:8bccee68f83e4996:a88fb15968481a84:604c62ecfdcb711c test=158426x1104:bf067b3e5201f186:4fca534af5595932:d762b931928f009a val=158426x1104:85455b98ddb0891e:9c0ecd4be807d035:621f7fc7a8952e74'
+- split: unsw-nb15 temporal_3way 16 legacy info_gain_mc
+  identical: true
+  digest: 'features=c199916dad4c1e10 train=175341x288:8ddaa5dae23fc74c:8d917650e1a0ff47:af2a80585a3e857f test=41166x288:c3a51093128244ab:4d8620cf815e4be0:a0bfd59dbf9c2bdc val=41166x288:ff02dff2cc5504c3:8eb4fb5155ce0bbf:2d07730098bed2b3'
+- split: ciciot2023_neto_subsample random_3way 64 train_only info_gain_mc
+  identical: true
+  digest: 'features=fcdb3bf2b6a8694b train=1143802x1237:8523df0d56d83f91:ddf292e1a2e78ae7:139f6f7427c19b96 test=142975x1237:9f1e0c84dfa8a0bd:b23b949a88f9fe93:e7ef2495b37826b7 val=142976x1237:9c5a99c6a4bc6337:af143143308b4f54:ece8e04c43b40a6a'
+- split: cicids2017 random_3way 64 train_only info_gain_mc
+  identical: true
+  digest: 'features=760a518ee2a6a9aa train=2262300x1280:bd876d358ee2c3e2:3841a20850a62bf2:d7c03c2ee6917db6 test=282788x1280:c8a244315413cc9b:ab43aafaf9a0897a:66ef350fbf841703 val=282788x1280:2bdd8eb3a2eeca47:9318aed887111bca:60525e0fc8a95283'

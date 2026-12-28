@@ -1,0 +1,166 @@
+repo: lacg030175/CIC-IoT-2023-neto-subsample
+counts_old:
+  train:
+    rows: 1143802
+    benign: 160000
+    attack: 983802
+    attack_pct: 86.0116
+  test:
+    rows: 142975
+    benign: 20000
+    attack: 122975
+    attack_pct: 86.0115
+  validation:
+    rows: 142976
+    benign: 20000
+    attack: 122976
+    attack_pct: 86.0116
+counts_new:
+  train:
+    rows: 1143802
+    benign: 160000
+    attack: 983802
+    attack_pct: 86.0116
+  test:
+    rows: 142975
+    benign: 20000
+    attack: 122975
+    attack_pct: 86.0115
+  validation:
+    rows: 142976
+    benign: 20000
+    attack: 122976
+    attack_pct: 86.0116
+categories_new:
+  train:
+    DDoS: 442130
+    Benign: 160000
+    DoS: 159858
+    Recon: 151832
+    Mirai: 119978
+    Spoofing: 79824
+    Web-based: 19776
+    BruteForce: 10404
+  test:
+    DDoS: 54888
+    DoS: 20102
+    Benign: 20000
+    Recon: 18897
+    Mirai: 14934
+    Spoofing: 10259
+    Web-based: 2526
+    BruteForce: 1369
+  validation:
+    DDoS: 55198
+    DoS: 20040
+    Benign: 20000
+    Recon: 18915
+    Mirai: 15088
+    Spoofing: 9917
+    Web-based: 2527
+    BruteForce: 1291
+categories_old_test:
+  DDoS: 55140
+  DoS: 20121
+  Benign: 20000
+  Recon: 18999
+  Mirai: 15014
+  Spoofing: 9937
+  Web-based: 2457
+  BruteForce: 1307
+same_columns_and_types:
+  train: true
+  test: true
+  validation: true
+identity:
+  new_files_equal_pool_rows:
+    train: true
+    test: true
+    validation: true
+  shared_row_ids:
+    train/test: 0
+    train/validation: 0
+    test/validation: 0
+  old_test_or_val_rows_in_new_test: 0
+  old_test_or_val_rows_in_new_val: 0
+  old_test_and_val_rows_in_new_train: 285951
+legacy_random:
+  train_equals_old_train: true
+  test_same_rows_as_old_test_plus_val: true
+copies:
+  all_features:
+    columns: 46
+    old_test_in_old_train:
+      rows: 5735
+      attack_rows: 5735
+      all_pct: 4.01
+      attack_pct: 4.66
+      benign_pct: 0.0
+    new_test_in_new_train:
+      rows: 5849
+      attack_rows: 5849
+      all_pct: 4.09
+      attack_pct: 4.76
+      benign_pct: 0.0
+    new_val_in_new_train:
+      rows: 5727
+      attack_rows: 5727
+      all_pct: 4.01
+      attack_pct: 4.66
+      benign_pct: 0.0
+    new_test_in_old_test:
+      rows: 1303
+      attack_rows: 1303
+      all_pct: 0.91
+      attack_pct: 1.06
+      benign_pct: 0.0
+    new_test_in_old_test_or_val:
+      rows: 2197
+      attack_rows: 2197
+      all_pct: 1.54
+      attack_pct: 1.79
+      benign_pct: 0.0
+    new_test_in_new_val:
+      rows: 1367
+      attack_rows: 1367
+      all_pct: 0.96
+      attack_pct: 1.11
+      benign_pct: 0.0
+  model_top20:
+    columns: 20
+    old_test_in_old_train:
+      rows: 5736
+      attack_rows: 5736
+      all_pct: 4.01
+      attack_pct: 4.66
+      benign_pct: 0.0
+    new_test_in_new_train:
+      rows: 5852
+      attack_rows: 5852
+      all_pct: 4.09
+      attack_pct: 4.76
+      benign_pct: 0.0
+    new_val_in_new_train:
+      rows: 5728
+      attack_rows: 5728
+      all_pct: 4.01
+      attack_pct: 4.66
+      benign_pct: 0.0
+    new_test_in_old_test:
+      rows: 1304
+      attack_rows: 1304
+      all_pct: 0.91
+      attack_pct: 1.06
+      benign_pct: 0.0
+    new_test_in_old_test_or_val:
+      rows: 2199
+      attack_rows: 2199
+      all_pct: 1.54
+      attack_pct: 1.79
+      benign_pct: 0.0
+    new_test_in_new_val:
+      rows: 1368
+      attack_rows: 1368
+      all_pct: 0.96
+      attack_pct: 1.11
+      benign_pct: 0.0

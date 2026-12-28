@@ -28,6 +28,7 @@ from .dataset import (
 	_CATEGORY_ALIASES as _UNSW_ALIASES,
 	_load_from_huggingface as _unsw_hf,
 )
+from .paper_split import PAPER_SPLIT, require_paper_ranking
 
 
 @dataclass
@@ -79,6 +80,7 @@ class BaseIDSLoader(ABC):
 		"""The top-N list this flow encodes with — the legacy constant or the
 		train-only ranking (IDS-53) — logged once as provenance."""
 		from .feature_ranking import provenance, train_only_features
+		require_paper_ranking(spec.split, spec.feature_selection, spec.feature_ranking)
 		if spec.feature_ranking == "train_only":
 			feats = train_only_features(self.ranking_key(), spec.split, spec.feature_selection)
 		else:
@@ -125,7 +127,7 @@ class BaseIDSLoader(ABC):
 
 class UNSWLoader(BaseIDSLoader):
 	name = "unsw-nb15"
-	valid_splits = ("temporal", "random", "temporal_3way", "random_3way")
+	valid_splits = ("temporal", "random", "temporal_3way", "random_3way", PAPER_SPLIT)
 	attack_categories = _UNSW_CATS
 	binary_col = "label"
 	multiclass_col = "attack_cat"
@@ -148,7 +150,7 @@ class UNSWLoader(BaseIDSLoader):
 
 class CICIDSLoader(BaseIDSLoader):
 	name = "cicids2017"
-	valid_splits = ("temporal", "random", "temporal_3way", "random_3way")
+	valid_splits = ("temporal", "random", "temporal_3way", "random_3way", PAPER_SPLIT)
 	binary_col = "label"
 	multiclass_col = "Label"
 
@@ -176,7 +178,7 @@ class CICIDSLoader(BaseIDSLoader):
 
 class CICIoTLoader(BaseIDSLoader):
 	name = "ciciot2023"
-	valid_splits = ("random", "random_3way")
+	valid_splits = ("random", "random_3way", PAPER_SPLIT)
 	binary_col = "label"
 	multiclass_col = "attack_class"
 	intrinsically_raw = True        # neto variants preserve NaN/inf by construction

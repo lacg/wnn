@@ -63,6 +63,8 @@ def parse_thermo(enc: str) -> ThermoSpec:
 
 def load_raw(dataset: str, split: str, ranking: str) -> Partitions:
 	"""Raw numeric top-20 from HF; the train_only list swaps in the IDS-53 ranking."""
+	from wnn.ids.paper_split import require_paper_ranking
+	require_paper_ranking(split, "top20", ranking)
 	if ranking == "train_only":
 		from wnn.ids.feature_ranking import train_only_features
 		from wnn.ids.loaders import get_loader

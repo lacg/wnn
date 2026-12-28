@@ -1,0 +1,192 @@
+repo: lacg030175/CICIDS2017
+counts_old:
+  train:
+    rows: 2262300
+    benign: 1817055
+    attack: 445245
+    attack_pct: 19.6811
+  test:
+    rows: 282788
+    benign: 227132
+    attack: 55656
+    attack_pct: 19.6812
+  validation:
+    rows: 282788
+    benign: 227133
+    attack: 55655
+    attack_pct: 19.6808
+counts_new:
+  train:
+    rows: 2262300
+    benign: 1817055
+    attack: 445245
+    attack_pct: 19.6811
+  test:
+    rows: 282788
+    benign: 227132
+    attack: 55656
+    attack_pct: 19.6812
+  validation:
+    rows: 282788
+    benign: 227133
+    attack: 55655
+    attack_pct: 19.6808
+categories_new:
+  train:
+    BENIGN: 1817055
+    DoS Hulk: 184183
+    PortScan: 127085
+    DDoS: 102363
+    DoS GoldenEye: 8223
+    FTP-Patator: 6377
+    SSH-Patator: 4710
+    DoS slowloris: 4611
+    DoS Slowhttptest: 4361
+    Bot: 1575
+    Web Attack � Brute Force: 1182
+    Web Attack � XSS: 519
+    Infiltration: 28
+    Web Attack � Sql Injection: 18
+    Heartbleed: 10
+  test:
+    BENIGN: 227132
+    DoS Hulk: 23032
+    PortScan: 15914
+    DDoS: 12767
+    DoS GoldenEye: 1042
+    FTP-Patator: 734
+    SSH-Patator: 594
+    DoS slowloris: 584
+    DoS Slowhttptest: 555
+    Bot: 204
+    Web Attack � Brute Force: 162
+    Web Attack � XSS: 59
+    Infiltration: 7
+    Web Attack � Sql Injection: 1
+    Heartbleed: 1
+  validation:
+    BENIGN: 227133
+    DoS Hulk: 22909
+    PortScan: 15805
+    DDoS: 12895
+    DoS GoldenEye: 1028
+    FTP-Patator: 824
+    DoS slowloris: 601
+    SSH-Patator: 593
+    DoS Slowhttptest: 583
+    Bot: 177
+    Web Attack � Brute Force: 163
+    Web Attack � XSS: 74
+    Web Attack � Sql Injection: 2
+    Infiltration: 1
+categories_old_test:
+  BENIGN: 227132
+  DoS Hulk: 23112
+  PortScan: 15887
+  DDoS: 12678
+  DoS GoldenEye: 1019
+  FTP-Patator: 860
+  SSH-Patator: 587
+  DoS slowloris: 557
+  DoS Slowhttptest: 547
+  Bot: 196
+  Web Attack � Brute Force: 147
+  Web Attack � XSS: 62
+  Web Attack � Sql Injection: 2
+  Infiltration: 2
+same_columns_and_types:
+  train: true
+  test: true
+  validation: true
+identity:
+  new_files_equal_pool_rows:
+    train: true
+    test: true
+    validation: true
+  shared_row_ids:
+    train/test: 0
+    train/validation: 0
+    test/validation: 0
+  old_test_or_val_rows_in_new_test: 0
+  old_test_or_val_rows_in_new_val: 0
+  old_test_and_val_rows_in_new_train: 565576
+legacy_random:
+  train_equals_old_train: true
+  test_same_rows_as_old_test_plus_val: true
+copies:
+  all_features:
+    columns: 78
+    old_test_in_old_train:
+      rows: 38058
+      attack_rows: 15960
+      all_pct: 13.46
+      attack_pct: 28.68
+      benign_pct: 9.73
+    new_test_in_new_train:
+      rows: 37970
+      attack_rows: 15748
+      all_pct: 13.43
+      attack_pct: 28.3
+      benign_pct: 9.78
+    new_val_in_new_train:
+      rows: 37896
+      attack_rows: 15790
+      all_pct: 13.4
+      attack_pct: 28.37
+      benign_pct: 9.73
+    new_test_in_old_test:
+      rows: 18484
+      attack_rows: 8617
+      all_pct: 6.54
+      attack_pct: 15.48
+      benign_pct: 4.34
+    new_test_in_old_test_or_val:
+      rows: 24200
+      attack_rows: 10631
+      all_pct: 8.56
+      attack_pct: 19.1
+      benign_pct: 5.97
+    new_test_in_new_val:
+      rows: 18377
+      attack_rows: 8522
+      all_pct: 6.5
+      attack_pct: 15.31
+      benign_pct: 4.34
+  model_top20:
+    columns: 20
+    old_test_in_old_train:
+      rows: 44630
+      attack_rows: 19620
+      all_pct: 15.78
+      attack_pct: 35.25
+      benign_pct: 11.01
+    new_test_in_new_train:
+      rows: 44650
+      attack_rows: 19416
+      all_pct: 15.79
+      attack_pct: 34.89
+      benign_pct: 11.11
+    new_val_in_new_train:
+      rows: 44638
+      attack_rows: 19569
+      all_pct: 15.78
+      attack_pct: 35.16
+      benign_pct: 11.04
+    new_test_in_old_test:
+      rows: 21734
+      attack_rows: 10031
+      all_pct: 7.69
+      attack_pct: 18.02
+      benign_pct: 5.15
+    new_test_in_old_test_or_val:
+      rows: 28372
+      attack_rows: 12590
+      all_pct: 10.03
+      attack_pct: 22.62
+      benign_pct: 6.95
+    new_test_in_new_val:
+      rows: 21667
+      attack_rows: 9955
+      all_pct: 7.66
+      attack_pct: 17.89
+      benign_pct: 5.16

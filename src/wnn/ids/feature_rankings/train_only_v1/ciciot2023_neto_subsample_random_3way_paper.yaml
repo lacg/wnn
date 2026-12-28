@@ -1,0 +1,106 @@
+dataset: ciciot2023_neto_subsample
+config: random_3way_paper
+partition: train
+rows: 1143802
+method: RandomForestClassifier(n_estimators=100, random_state=42), median-imputed, sorted columns
+excluded: [Label, Label_orig, attack_class, label]
+top20: [IAT, rst_count, urg_count, flow_duration, Header_Length, HTTPS, Rate, Srate, Duration, Number, Max, Weight, Variance,
+  Magnitue, Std, Tot size, Radius, syn_count, Tot sum, Protocol Type]
+worker_top20: [IAT, rst_count, urg_count, flow_duration, Duration, Number, Weight, Header_Length, Variance, Rate, Srate, Covariance,
+  HTTPS, Tot size, Max, AVG, Radius, Min, Std, Tot sum]
+overlap_with_worker: 17
+added_vs_worker: [Magnitue, syn_count, Protocol Type]
+dropped_vs_worker: [Covariance, AVG, Min]
+ranking:
+- feature: IAT
+  importance: 0.1971060584376653
+- feature: rst_count
+  importance: 0.11528050128375458
+- feature: urg_count
+  importance: 0.10028801031380297
+- feature: flow_duration
+  importance: 0.08995055888145195
+- feature: Header_Length
+  importance: 0.06735716516970097
+- feature: HTTPS
+  importance: 0.04693354173398812
+- feature: Rate
+  importance: 0.03738377829880888
+- feature: Srate
+  importance: 0.03420203164091013
+- feature: Duration
+  importance: 0.03357914799892882
+- feature: Number
+  importance: 0.030725890918016256
+- feature: Max
+  importance: 0.024496941784097306
+- feature: Weight
+  importance: 0.022228493908105586
+- feature: Variance
+  importance: 0.018493350571472517
+- feature: Magnitue
+  importance: 0.015651649007871363
+- feature: Std
+  importance: 0.014944491470350582
+- feature: Tot size
+  importance: 0.01490354402872276
+- feature: Radius
+  importance: 0.014658490589232766
+- feature: syn_count
+  importance: 0.01457954826778913
+- feature: Tot sum
+  importance: 0.014351826521308918
+- feature: Protocol Type
+  importance: 0.013512189756456643
+- feature: AVG
+  importance: 0.013275472133524877
+- feature: ack_flag_number
+  importance: 0.012888101540959715
+- feature: Min
+  importance: 0.012371204246959658
+- feature: Covariance
+  importance: 0.011047724172569981
+- feature: ack_count
+  importance: 0.009658570945106065
+- feature: fin_count
+  importance: 0.00824278688120935
+- feature: HTTP
+  importance: 0.0047562750925852215
+- feature: TCP
+  importance: 0.0027088540141528834
+- feature: psh_flag_number
+  importance: 0.0024700414884519153
+- feature: UDP
+  importance: 0.001081873717984886
+- feature: syn_flag_number
+  importance: 0.0002981450742618517
+- feature: SSH
+  importance: 0.00022990073144420702
+- feature: rst_flag_number
+  importance: 0.00014452534407150526
+- feature: DNS
+  importance: 7.853850573194006e-05
+- feature: IPv
+  importance: 4.788495562918793e-05
+- feature: LLC
+  importance: 4.268763586342622e-05
+- feature: ARP
+  importance: 2.4114968349571447e-05
+- feature: fin_flag_number
+  importance: 4.10038477715303e-06
+- feature: ICMP
+  importance: 1.6873381757201656e-06
+- feature: ece_flag_number
+  importance: 2.2095641303703948e-07
+- feature: cwr_flag_number
+  importance: 7.928934245404334e-08
+- feature: DHCP
+  importance: 0.0
+- feature: Drate
+  importance: 0.0
+- feature: IRC
+  importance: 0.0
+- feature: SMTP
+  importance: 0.0
+- feature: Telnet
+  importance: 0.0

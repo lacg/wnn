@@ -12,6 +12,7 @@ from sklearn.model_selection import train_test_split
 
 from wnn.representations.thermometer import ThermometerEncoder, ThermometerType
 from .duplicate_columns import distinct_columns
+from .paper_split import PAPER_SPLIT, SELECTION_SPLIT
 from .encoded_array import (
 	LazyEncodedArray,
 	InMemoryEncoded,
@@ -871,19 +872,20 @@ def _load_from_huggingface(config: str) -> tuple[pd.DataFrame, pd.DataFrame, lis
 	"""Load train/test(/validation) from our published HuggingFace dataset.
 
 	Configs: "temporal"/"standard" (175K/82K), "random" (90/10 deduped),
-	"temporal_3way"/"random_3way" (80/10/10 with separate validation).
+	"temporal_3way"/"random_3way" (80/10/10 with separate validation),
+	"random_3way_paper" (IDS-199, final paper runs only).
 	"""
-	from datasets import load_dataset
+	from .paper_split_store import load_split
 
 	print(f"  Loading from HuggingFace: {HF_DATASET_ID} ({config})...")
-	ds = load_dataset(HF_DATASET_ID, config)
+	ds = load_split(HF_DATASET_ID, config)
 	df_train = ds["train"].to_pandas()
 	df_test = ds["test"].to_pandas()
 	df_val = ds["validation"].to_pandas() if "validation" in ds else None
 
 	# Features: everything except labels and IDs
 	exclude = {"id", "label", "Label", "attack_cat", "Attack_cat"}
-	if config in ("random", "random_3way"):
+	if config in ("random", SELECTION_SPLIT, PAPER_SPLIT):
 		# Random configs have IP/port columns — drop nominal features
 		exclude |= {"srcip", "dstip", "sport", "dsport"}
 	common_features = sorted((set(df_train.columns) - exclude) & (set(df_test.columns) - exclude))

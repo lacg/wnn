@@ -1,0 +1,96 @@
+dataset: unsw-nb15
+config: random_3way_paper
+partition: train
+rows: 1267407
+method: RandomForestClassifier(n_estimators=100, random_state=42), median-imputed, sorted columns
+excluded: [Ltime, Stime, attack_cat, dsport, dstip, label, sport, srcip]
+top20: [ct_state_ttl, sttl, dttl, tcprtt, Sload, ackdat, Dload, dmeansz, sbytes, smeansz, synack, ct_srv_dst, dbytes, Dintpkt,
+  dur, state, ct_srv_src, Dpkts, ct_dst_src_ltm, Sintpkt]
+worker_top20: [ct_dst_sport_ltm, ct_src_dport_ltm, ct_srv_dst, ct_state_ttl, Dintpkt, dmeansz, Dpkts, dttl, dur, sbytes, Sintpkt,
+  Sjit, smeansz, Spkts, sttl, swin, tcprtt, proto, service, state]
+overlap_with_worker: 13
+added_vs_worker: [Sload, ackdat, Dload, synack, dbytes, ct_srv_src, ct_dst_src_ltm]
+dropped_vs_worker: [ct_dst_sport_ltm, ct_src_dport_ltm, Sjit, Spkts, swin, proto, service]
+ranking:
+- feature: ct_state_ttl
+  importance: 0.1681796142650678
+- feature: sttl
+  importance: 0.16229782155861486
+- feature: dttl
+  importance: 0.08273043227330514
+- feature: tcprtt
+  importance: 0.05107692687120923
+- feature: Sload
+  importance: 0.04652016305795217
+- feature: ackdat
+  importance: 0.045758138844163646
+- feature: Dload
+  importance: 0.0442125573994009
+- feature: dmeansz
+  importance: 0.041812249591663034
+- feature: sbytes
+  importance: 0.03870364196178438
+- feature: smeansz
+  importance: 0.03580242829094183
+- feature: synack
+  importance: 0.028506633885216036
+- feature: ct_srv_dst
+  importance: 0.025961968337091097
+- feature: dbytes
+  importance: 0.023625488336529617
+- feature: Dintpkt
+  importance: 0.022187518593656832
+- feature: dur
+  importance: 0.02132398079775464
+- feature: state
+  importance: 0.01925660011386003
+- feature: ct_srv_src
+  importance: 0.019245305340284995
+- feature: Dpkts
+  importance: 0.014193869552942304
+- feature: ct_dst_src_ltm
+  importance: 0.014189098003583742
+- feature: Sintpkt
+  importance: 0.011256482436388495
+- feature: Djit
+  importance: 0.008378653983166657
+- feature: service
+  importance: 0.00822099255415368
+- feature: Sjit
+  importance: 0.0063366755540051915
+- feature: ct_dst_sport_ltm
+  importance: 0.006064324180411401
+- feature: sloss
+  importance: 0.006048216256317225
+- feature: Spkts
+  importance: 0.005935354973236869
+- feature: stcpb
+  importance: 0.005621883599458366
+- feature: dtcpb
+  importance: 0.005360889847272478
+- feature: ct_src_ltm
+  importance: 0.005232825443783145
+- feature: ct_dst_ltm
+  importance: 0.00435738249453722
+- feature: ct_src_dport_ltm
+  importance: 0.004097168549590174
+- feature: proto
+  importance: 0.003842186362305459
+- feature: dloss
+  importance: 0.003505882564957831
+- feature: swin
+  importance: 0.0031157751405030566
+- feature: ct_ftp_cmd
+  importance: 0.0022799419886425456
+- feature: is_sm_ips_ports
+  importance: 0.0014575647995079765
+- feature: res_bdy_len
+  importance: 0.0013749688204094967
+- feature: ct_flw_http_mthd
+  importance: 0.0009881433455717166
+- feature: trans_depth
+  importance: 0.000694741947808017
+- feature: dwin
+  importance: 0.00014206621326558815
+- feature: is_ftp_login
+  importance: 0.00010344186968505111

@@ -1,0 +1,23 @@
+official:
+  tcp_rows: 112140
+  tcp_attack_rows: 3287
+  attack_rows: 6036
+  in_official_train:
+    rows: 5116
+    attack_rows: 1763
+    all_pct: 4.56
+    attack_pct: 53.64
+    benign_pct: 3.08
+  in_official_test_or_val:
+    rows: 3302
+    attack_rows: 1448
+    all_pct: 2.94
+    attack_pct: 44.05
+    benign_pct: 1.7
+ninety_ten:
+  replay_matches_random_3way: true
+  ninety_ten_test_rows: 158426
+  paper_rows_from_it:
+    train: 126618
+    test: 15985
+    validation: 15823
