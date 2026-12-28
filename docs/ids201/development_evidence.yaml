@@ -1,0 +1,676 @@
+what: IDS-201 development evidence, TRAIN of random_3way only, held-out TRAIN folds 0-2 of 5, CPU only; no VAL, no TEST
+graft_size: S 104 bits x 100, T 80 bits x 32 neurons per class, fixed
+probe:
+- host: legacy_e
+  seed: 20421
+  graft: GW
+  f1_own_threshold: 95.785
+  fpr_own_threshold: 0.267
+  f1_at_fpr_0.26: 95.765
+  fuzzers_caught_S: 62.1
+  fuzzers_caught_T: 63.1
+  false_alarms_S: 1214
+  false_alarms_T: 541
+- host: legacy_e
+  seed: 20421
+  graft: base
+  f1_own_threshold: 95.672
+  fpr_own_threshold: 0.254
+  f1_at_fpr_0.26: 95.665
+  fuzzers_caught_S: 62.9
+  fuzzers_caught_T: 58.4
+  false_alarms_S: 1324
+  false_alarms_T: 419
+- host: legacy_e
+  seed: 20422
+  graft: GW
+  f1_own_threshold: 95.787
+  fpr_own_threshold: 0.269
+  f1_at_fpr_0.26: 95.783
+  fuzzers_caught_S: 63.3
+  fuzzers_caught_T: 61.6
+  false_alarms_S: 1242
+  false_alarms_T: 497
+- host: legacy_e
+  seed: 20422
+  graft: base
+  f1_own_threshold: 95.637
+  fpr_own_threshold: 0.262
+  f1_at_fpr_0.26: 95.634
+  fuzzers_caught_S: 62.8
+  fuzzers_caught_T: 59.2
+  false_alarms_S: 1321
+  false_alarms_T: 432
+- host: legacy_e
+  seed: 20423
+  graft: GW
+  f1_own_threshold: 95.8
+  fpr_own_threshold: 0.265
+  f1_at_fpr_0.26: 95.765
+  fuzzers_caught_S: 62.4
+  fuzzers_caught_T: 61.3
+  false_alarms_S: 1237
+  false_alarms_T: 472
+- host: legacy_e
+  seed: 20423
+  graft: base
+  f1_own_threshold: 95.607
+  fpr_own_threshold: 0.262
+  f1_at_fpr_0.26: 95.593
+  fuzzers_caught_S: 62.0
+  fuzzers_caught_T: 59.5
+  false_alarms_S: 1346
+  false_alarms_T: 416
+- host: legacy_random
+  seed: 20421
+  graft: GW
+  f1_own_threshold: 95.754
+  fpr_own_threshold: 0.274
+  f1_at_fpr_0.26: 95.742
+  fuzzers_caught_S: 64.0
+  fuzzers_caught_T: 57.1
+  false_alarms_S: 1315
+  false_alarms_T: 404
+- host: legacy_random
+  seed: 20421
+  graft: base
+  f1_own_threshold: 95.577
+  fpr_own_threshold: 0.306
+  f1_at_fpr_0.26: 95.502
+  fuzzers_caught_S: 61.8
+  fuzzers_caught_T: 54.5
+  false_alarms_S: 1308
+  false_alarms_T: 387
+- host: legacy_random
+  seed: 20422
+  graft: GW
+  f1_own_threshold: 95.779
+  fpr_own_threshold: 0.262
+  f1_at_fpr_0.26: 95.771
+  fuzzers_caught_S: 64.0
+  fuzzers_caught_T: 58.1
+  false_alarms_S: 1283
+  false_alarms_T: 447
+- host: legacy_random
+  seed: 20422
+  graft: base
+  f1_own_threshold: 95.517
+  fpr_own_threshold: 0.291
+  f1_at_fpr_0.26: 95.514
+  fuzzers_caught_S: 62.4
+  fuzzers_caught_T: 56.9
+  false_alarms_S: 1360
+  false_alarms_T: 421
+- host: legacy_random
+  seed: 20423
+  graft: GW
+  f1_own_threshold: 95.823
+  fpr_own_threshold: 0.257
+  f1_at_fpr_0.26: 95.818
+  fuzzers_caught_S: 64.2
+  fuzzers_caught_T: 60.6
+  false_alarms_S: 1288
+  false_alarms_T: 451
+- host: legacy_random
+  seed: 20423
+  graft: base
+  f1_own_threshold: 95.584
+  fpr_own_threshold: 0.318
+  f1_at_fpr_0.26: 95.5
+  fuzzers_caught_S: 61.4
+  fuzzers_caught_T: 57.0
+  false_alarms_S: 1333
+  false_alarms_T: 421
+- host: new
+  seed: 20421
+  graft: any_bits
+  f1_own_threshold: 95.717
+  fpr_own_threshold: 0.311
+  f1_at_fpr_0.26: 95.643
+  fuzzers_caught_S: 63.7
+  fuzzers_caught_T: 58.8
+  false_alarms_S: 1313
+  false_alarms_T: 470
+- host: new
+  seed: 20421
+  graft: base
+  f1_own_threshold: 95.609
+  fpr_own_threshold: 0.321
+  f1_at_fpr_0.26: 95.526
+  fuzzers_caught_S: 63.1
+  fuzzers_caught_T: 55.0
+  false_alarms_S: 1363
+  false_alarms_T: 365
+- host: new
+  seed: 20421
+  graft: counters
+  f1_own_threshold: 95.981
+  fpr_own_threshold: 0.312
+  f1_at_fpr_0.26: 95.962
+  fuzzers_caught_S: 65.6
+  fuzzers_caught_T: 64.6
+  false_alarms_S: 1191
+  false_alarms_T: 546
+- host: new
+  seed: 20421
+  graft: counters_quota
+  f1_own_threshold: 95.995
+  fpr_own_threshold: 0.28
+  f1_at_fpr_0.26: 95.948
+  fuzzers_caught_S: 64.6
+  fuzzers_caught_T: 65.3
+  false_alarms_S: 1189
+  false_alarms_T: 501
+- host: new
+  seed: 20421
+  graft: survivors
+  f1_own_threshold: 95.772
+  fpr_own_threshold: 0.284
+  f1_at_fpr_0.26: 95.718
+  fuzzers_caught_S: 63.2
+  fuzzers_caught_T: 58.4
+  false_alarms_S: 1242
+  false_alarms_T: 458
+- host: new
+  seed: 20422
+  graft: any_bits
+  f1_own_threshold: 95.696
+  fpr_own_threshold: 0.334
+  f1_at_fpr_0.26: 95.617
+  fuzzers_caught_S: 63.6
+  fuzzers_caught_T: 57.8
+  false_alarms_S: 1343
+  false_alarms_T: 427
+- host: new
+  seed: 20422
+  graft: base
+  f1_own_threshold: 95.629
+  fpr_own_threshold: 0.303
+  f1_at_fpr_0.26: 95.57
+  fuzzers_caught_S: 62.8
+  fuzzers_caught_T: 56.9
+  false_alarms_S: 1314
+  false_alarms_T: 400
+- host: new
+  seed: 20422
+  graft: counters
+  f1_own_threshold: 96.074
+  fpr_own_threshold: 0.328
+  f1_at_fpr_0.26: 96.035
+  fuzzers_caught_S: 67.3
+  fuzzers_caught_T: 62.6
+  false_alarms_S: 1262
+  false_alarms_T: 462
+- host: new
+  seed: 20422
+  graft: counters_quota
+  f1_own_threshold: 96.015
+  fpr_own_threshold: 0.285
+  f1_at_fpr_0.26: 95.987
+  fuzzers_caught_S: 66.8
+  fuzzers_caught_T: 61.3
+  false_alarms_S: 1272
+  false_alarms_T: 433
+- host: new
+  seed: 20422
+  graft: survivors
+  f1_own_threshold: 95.765
+  fpr_own_threshold: 0.262
+  f1_at_fpr_0.26: 95.744
+  fuzzers_caught_S: 65.4
+  fuzzers_caught_T: 55.8
+  false_alarms_S: 1340
+  false_alarms_T: 384
+- host: new
+  seed: 20423
+  graft: any_bits
+  f1_own_threshold: 95.725
+  fpr_own_threshold: 0.343
+  f1_at_fpr_0.26: 95.631
+  fuzzers_caught_S: 63.0
+  fuzzers_caught_T: 59.2
+  false_alarms_S: 1329
+  false_alarms_T: 442
+- host: new
+  seed: 20423
+  graft: base
+  f1_own_threshold: 95.642
+  fpr_own_threshold: 0.332
+  f1_at_fpr_0.26: 95.531
+  fuzzers_caught_S: 62.0
+  fuzzers_caught_T: 55.2
+  false_alarms_S: 1325
+  false_alarms_T: 379
+- host: new
+  seed: 20423
+  graft: counters
+  f1_own_threshold: 96.046
+  fpr_own_threshold: 0.322
+  f1_at_fpr_0.26: 96.022
+  fuzzers_caught_S: 66.6
+  fuzzers_caught_T: 63.5
+  false_alarms_S: 1238
+  false_alarms_T: 481
+- host: new
+  seed: 20423
+  graft: counters_quota
+  f1_own_threshold: 96.015
+  fpr_own_threshold: 0.261
+  f1_at_fpr_0.26: 96.001
+  fuzzers_caught_S: 66.4
+  fuzzers_caught_T: 63.4
+  false_alarms_S: 1252
+  false_alarms_T: 456
+- host: new
+  seed: 20423
+  graft: survivors
+  f1_own_threshold: 95.784
+  fpr_own_threshold: 0.317
+  f1_at_fpr_0.26: 95.734
+  fuzzers_caught_S: 65.0
+  fuzzers_caught_T: 56.4
+  false_alarms_S: 1322
+  false_alarms_T: 423
+pocket_forests:
+- pocket: S
+  features: 'legacy: GW 7'
+  n: 7
+  auc: 77.1
+  caught_at_10: 42.5
+  caught_at_25: 65.6
+- pocket: S
+  features: 'legacy: all'
+  n: 17
+  auc: 77.31
+  caught_at_10: 42.8
+  caught_at_25: 65.7
+- pocket: S
+  features: 'train-only: GW''s survivors'
+  n: 5
+  auc: 76.9
+  caught_at_10: 43.9
+  caught_at_25: 65.7
+- pocket: S
+  features: 'train-only: all'
+  n: 17
+  auc: 79.71
+  caught_at_10: 48.7
+  caught_at_25: 69.8
+- pocket: S
+  features: 'train-only: survivors + ackdat'
+  n: 6
+  auc: 76.36
+  caught_at_10: 42.8
+  caught_at_25: 64.9
+- pocket: S
+  features: 'train-only: survivors + tcprtt'
+  n: 6
+  auc: 76.44
+  caught_at_10: 42.8
+  caught_at_25: 65.3
+- pocket: S
+  features: 'train-only: survivors + Sload'
+  n: 6
+  auc: 76.28
+  caught_at_10: 43.7
+  caught_at_25: 64.5
+- pocket: S
+  features: 'train-only: survivors + Dload'
+  n: 6
+  auc: 76.22
+  caught_at_10: 43.0
+  caught_at_25: 65.4
+- pocket: S
+  features: 'train-only: survivors + synack'
+  n: 6
+  auc: 75.76
+  caught_at_10: 41.9
+  caught_at_25: 63.9
+- pocket: S
+  features: 'train-only: survivors + dbytes'
+  n: 6
+  auc: 76.76
+  caught_at_10: 44.1
+  caught_at_25: 66.0
+- pocket: S
+  features: 'train-only: survivors + Dintpkt'
+  n: 6
+  auc: 76.38
+  caught_at_10: 42.1
+  caught_at_25: 64.6
+- pocket: S
+  features: 'train-only: survivors + ct_srv_src'
+  n: 6
+  auc: 78.04
+  caught_at_10: 45.2
+  caught_at_25: 67.7
+- pocket: S
+  features: 'train-only: survivors + state'
+  n: 6
+  auc: 76.78
+  caught_at_10: 44.1
+  caught_at_25: 65.6
+- pocket: S
+  features: 'train-only: survivors + ct_dst_src_ltm'
+  n: 6
+  auc: 78.57
+  caught_at_10: 48.6
+  caught_at_25: 68.9
+- pocket: S
+  features: 'train-only: survivors + Dpkts'
+  n: 6
+  auc: 76.72
+  caught_at_10: 43.9
+  caught_at_25: 65.9
+- pocket: S
+  features: 'train-only: survivors + Sintpkt'
+  n: 6
+  auc: 76.14
+  caught_at_10: 42.1
+  caught_at_25: 63.9
+- pocket: S
+  features: 'train-only: all but ackdat'
+  n: 16
+  auc: 79.61
+  caught_at_10: 47.9
+  caught_at_25: 69.7
+- pocket: S
+  features: 'train-only: all but tcprtt'
+  n: 16
+  auc: 79.89
+  caught_at_10: 48.8
+  caught_at_25: 70.1
+- pocket: S
+  features: 'train-only: all but Sload'
+  n: 16
+  auc: 79.95
+  caught_at_10: 49.2
+  caught_at_25: 70.2
+- pocket: S
+  features: 'train-only: all but dmeansz'
+  n: 16
+  auc: 79.72
+  caught_at_10: 48.2
+  caught_at_25: 70.1
+- pocket: S
+  features: 'train-only: all but Dload'
+  n: 16
+  auc: 79.81
+  caught_at_10: 48.6
+  caught_at_25: 70.3
+- pocket: S
+  features: 'train-only: all but smeansz'
+  n: 16
+  auc: 78.76
+  caught_at_10: 46.4
+  caught_at_25: 68.5
+- pocket: S
+  features: 'train-only: all but sbytes'
+  n: 16
+  auc: 78.09
+  caught_at_10: 45.3
+  caught_at_25: 67.2
+- pocket: S
+  features: 'train-only: all but synack'
+  n: 16
+  auc: 79.7
+  caught_at_10: 48.6
+  caught_at_25: 69.6
+- pocket: S
+  features: 'train-only: all but ct_srv_dst'
+  n: 16
+  auc: 78.85
+  caught_at_10: 46.7
+  caught_at_25: 68.9
+- pocket: S
+  features: 'train-only: all but dbytes'
+  n: 16
+  auc: 79.83
+  caught_at_10: 49.1
+  caught_at_25: 70.3
+- pocket: S
+  features: 'train-only: all but Dintpkt'
+  n: 16
+  auc: 79.9
+  caught_at_10: 49.3
+  caught_at_25: 69.8
+- pocket: S
+  features: 'train-only: all but dur'
+  n: 16
+  auc: 80.01
+  caught_at_10: 49.1
+  caught_at_25: 70.8
+- pocket: S
+  features: 'train-only: all but ct_srv_src'
+  n: 16
+  auc: 78.34
+  caught_at_10: 45.8
+  caught_at_25: 68.0
+- pocket: S
+  features: 'train-only: all but state'
+  n: 16
+  auc: 79.84
+  caught_at_10: 48.9
+  caught_at_25: 70.5
+- pocket: S
+  features: 'train-only: all but ct_dst_src_ltm'
+  n: 16
+  auc: 77.64
+  caught_at_10: 43.7
+  caught_at_25: 65.7
+- pocket: S
+  features: 'train-only: all but Dpkts'
+  n: 16
+  auc: 79.88
+  caught_at_10: 49.2
+  caught_at_25: 70.5
+- pocket: S
+  features: 'train-only: all but Sintpkt'
+  n: 16
+  auc: 79.94
+  caught_at_10: 49.2
+  caught_at_25: 70.2
+- pocket: T
+  features: 'legacy: GW 7'
+  n: 7
+  auc: 78.97
+  caught_at_10: 48.8
+  caught_at_25: 65.1
+- pocket: T
+  features: 'legacy: all'
+  n: 17
+  auc: 78.72
+  caught_at_10: 47.3
+  caught_at_25: 64.6
+- pocket: T
+  features: 'train-only: GW''s survivors'
+  n: 4
+  auc: 77.52
+  caught_at_10: 45.3
+  caught_at_25: 62.8
+- pocket: T
+  features: 'train-only: all'
+  n: 17
+  auc: 79.17
+  caught_at_10: 48.4
+  caught_at_25: 65.9
+- pocket: T
+  features: 'train-only: survivors + ackdat'
+  n: 5
+  auc: 77.58
+  caught_at_10: 45.3
+  caught_at_25: 63.2
+- pocket: T
+  features: 'train-only: survivors + tcprtt'
+  n: 5
+  auc: 77.58
+  caught_at_10: 45.3
+  caught_at_25: 63.2
+- pocket: T
+  features: 'train-only: survivors + Sload'
+  n: 5
+  auc: 77.32
+  caught_at_10: 44.9
+  caught_at_25: 62.0
+- pocket: T
+  features: 'train-only: survivors + dmeansz'
+  n: 5
+  auc: 77.58
+  caught_at_10: 45.3
+  caught_at_25: 63.2
+- pocket: T
+  features: 'train-only: survivors + Dload'
+  n: 5
+  auc: 77.58
+  caught_at_10: 45.3
+  caught_at_25: 63.2
+- pocket: T
+  features: 'train-only: survivors + synack'
+  n: 5
+  auc: 77.58
+  caught_at_10: 45.3
+  caught_at_25: 63.2
+- pocket: T
+  features: 'train-only: survivors + dbytes'
+  n: 5
+  auc: 77.58
+  caught_at_10: 45.3
+  caught_at_25: 63.2
+- pocket: T
+  features: 'train-only: survivors + Dintpkt'
+  n: 5
+  auc: 77.58
+  caught_at_10: 45.3
+  caught_at_25: 63.2
+- pocket: T
+  features: 'train-only: survivors + ct_srv_src'
+  n: 5
+  auc: 78.56
+  caught_at_10: 46.9
+  caught_at_25: 65.2
+- pocket: T
+  features: 'train-only: survivors + state'
+  n: 5
+  auc: 77.58
+  caught_at_10: 45.3
+  caught_at_25: 63.2
+- pocket: T
+  features: 'train-only: survivors + ct_dst_src_ltm'
+  n: 5
+  auc: 78.36
+  caught_at_10: 47.8
+  caught_at_25: 64.7
+- pocket: T
+  features: 'train-only: survivors + Dpkts'
+  n: 5
+  auc: 77.58
+  caught_at_10: 45.3
+  caught_at_25: 63.2
+- pocket: T
+  features: 'train-only: survivors + Sintpkt'
+  n: 5
+  auc: 77.32
+  caught_at_10: 45.0
+  caught_at_25: 62.0
+- pocket: T
+  features: 'train-only: all but ackdat'
+  n: 16
+  auc: 79.16
+  caught_at_10: 47.6
+  caught_at_25: 66.5
+- pocket: T
+  features: 'train-only: all but tcprtt'
+  n: 16
+  auc: 79.16
+  caught_at_10: 47.6
+  caught_at_25: 66.5
+- pocket: T
+  features: 'train-only: all but Sload'
+  n: 16
+  auc: 79.59
+  caught_at_10: 49.6
+  caught_at_25: 67.5
+- pocket: T
+  features: 'train-only: all but dmeansz'
+  n: 16
+  auc: 79.21
+  caught_at_10: 48.4
+  caught_at_25: 66.0
+- pocket: T
+  features: 'train-only: all but Dload'
+  n: 16
+  auc: 79.21
+  caught_at_10: 48.4
+  caught_at_25: 66.0
+- pocket: T
+  features: 'train-only: all but smeansz'
+  n: 16
+  auc: 79.05
+  caught_at_10: 48.0
+  caught_at_25: 66.3
+- pocket: T
+  features: 'train-only: all but sbytes'
+  n: 16
+  auc: 78.96
+  caught_at_10: 47.9
+  caught_at_25: 66.4
+- pocket: T
+  features: 'train-only: all but synack'
+  n: 16
+  auc: 79.25
+  caught_at_10: 48.5
+  caught_at_25: 66.5
+- pocket: T
+  features: 'train-only: all but ct_srv_dst'
+  n: 16
+  auc: 78.43
+  caught_at_10: 47.3
+  caught_at_25: 64.7
+- pocket: T
+  features: 'train-only: all but dbytes'
+  n: 16
+  auc: 79.13
+  caught_at_10: 47.9
+  caught_at_25: 66.2
+- pocket: T
+  features: 'train-only: all but Dintpkt'
+  n: 16
+  auc: 79.13
+  caught_at_10: 47.9
+  caught_at_25: 66.2
+- pocket: T
+  features: 'train-only: all but dur'
+  n: 16
+  auc: 79.59
+  caught_at_10: 48.2
+  caught_at_25: 67.1
+- pocket: T
+  features: 'train-only: all but ct_srv_src'
+  n: 16
+  auc: 77.34
+  caught_at_10: 46.9
+  caught_at_25: 62.4
+- pocket: T
+  features: 'train-only: all but state'
+  n: 16
+  auc: 79.18
+  caught_at_10: 47.9
+  caught_at_25: 66.4
+- pocket: T
+  features: 'train-only: all but ct_dst_src_ltm'
+  n: 16
+  auc: 77.95
+  caught_at_10: 46.6
+  caught_at_25: 64.1
+- pocket: T
+  features: 'train-only: all but Dpkts'
+  n: 16
+  auc: 79.15
+  caught_at_10: 48.2
+  caught_at_25: 66.0
+- pocket: T
+  features: 'train-only: all but Sintpkt'
+  n: 16
+  auc: 79.51
+  caught_at_10: 48.7
+  caught_at_25: 67.2
