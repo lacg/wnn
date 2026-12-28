@@ -6,7 +6,6 @@ import sys
 
 from wnn.control_bench.mismatch import curves as K
 from wnn.control_bench.mismatch import mpcof_read, plan
-from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.text_renderer import render_text
@@ -15,9 +14,9 @@ TASK_NAMES = {"hold": "hold 10 s", "5.5": "figure-8, T = 5.5 s", "3.5": "figure-
 
 
 def classical_rows() -> list:
-	"""(row name, result name) of MPCOF and of every classical controller already flown (CTRL-204's come in here)."""
-	flown = [k for k in ids.RIVAL_IDS if all(K.classical_read(k, x, t) is not None for x in K.main_levels() for t in plan.TASKS)]
-	return [(K.MPCOF, mpcof_read.NAME)] + [(k, k) for k in flown]
+	"""(row name, result name) of MPCOF and of every one of CTRL-204's rows that has flown the whole grid."""
+	flown = [(name, k) for k, name in plan.CLASSICAL if all(K.classical_read(k, x, t) is not None for x in K.main_levels() for t in plan.TASKS)]
+	return [(K.MPCOF, mpcof_read.NAME)] + flown
 
 
 def r3_rows() -> list:

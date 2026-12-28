@@ -7,7 +7,7 @@ from wnn.control_bench.mismatch import curves as K
 from wnn.control_bench.mismatch import plan
 from wnn.control_bench.mismatch.report import TASK_NAMES, values
 
-COLOURS = ("#222222", "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#8a5cd1")
+COLOURS = ("#222222", "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#8a5cd1", "#c2457e", "#7a7a7a")   # one per row; zip would drop a row without one
 NOMINAL = {"mass": 1.0, "lag": 0.2, "noise": 1.0}
 DESIGN = {"mass": 1.0, "lag": 0.25}
 

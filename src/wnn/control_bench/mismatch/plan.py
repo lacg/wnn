@@ -23,6 +23,14 @@ class Arm:
 R3_ARMS = (Arm("R3-B 10 s flights (CTRL-190)", "ctrl190", "ctrl190r3bt", "", tuple(range(1, 10))), Arm("R3-B (CTRL-187)", "ctrl187", "ctrl187r3bp", "", tuple(range(1, 10))),
 	Arm("R3-B 128 starts (CTRL-196 A)", "ctrl196", "ctrl196r3bn", "hints", (1, 2, 3)))
 
+# CTRL-204's rows (gains frozen in fair/frozen.py), added before they flew: (id, row name)
+CLASSICAL = (("fpid", "PID tuned"), ("fgeo", "Geometric tuned"), ("pidabp", "PID untuned + tilt corr."))
+SENSOR = "+pos-mocap-087307d6"
+
+
+def fair_test_dir():
+	return BenchPaths.from_env().logs / "ctrl204" / "test"
+
 
 def grid() -> list:
 	return [MismatchLevel(axis, float(v)) for axis, values in LEVELS for v in values]
