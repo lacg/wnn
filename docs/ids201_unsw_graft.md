@@ -111,7 +111,7 @@ Reference, legacy list, TEST of `random_3way`, from the database:
 - `src/wnn/ids/graft_strata/strata_train_only_v1/unsw-nb15.yaml`, registered in `STRATA_MAPS`.
 - A map that reads a feature the flow does not encode is now refused when the flow starts. Before, it failed only at the graft, after the 12 h search.
 - The graft loader opened the GA's mid-run file instead of the finished one. Fixed with `phase_checkpoint_file()`; checked on the real folder of flow 7591. Only graft-only flows (the second variant) use this loader.
-- With the graft off, the test flow gives the same digest as main. Its stored digest (`ids86_flag_off_golden.yaml`) is not reproduced in CPU-only mode, on main either, and not even by the source and wheel that made it. So it most likely depends on the GPU; to be confirmed with the GPU free.
+- With the graft off, the test flow gives the stored digest (`ids86_flag_off_golden.yaml`) with the GPU on, on main and on this branch: old flows are unchanged. In CPU-only mode the digest differs because the cross-entropy moves by about 0.00000002, the CPU/GPU rounding accepted in IDS-93; the test is skipped there.
 
 ```
 PYTHONPATH=src wnn/bin/python scripts/ids201_queue_flows.py           # dry run: bodies, checks, reference
