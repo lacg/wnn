@@ -61,7 +61,7 @@ def caller(read: dict):
 	from wnn.control_bench.scoring.published import load_published
 	k, _, named_ai = read["controller"].partition("+ai-")   # a hold read's name carries its altitude integral
 	k, task = TUNED.get(k, k), task_of(read)
-	if k in ids.RIVAL_IDS or k in SC.PROBE_ROWS:
+	if k in ids.RIVAL_IDS + ids.FAIR_IDS + SC.PROBE_ROWS:
 		ai = read.get("alt_integral") or named_ai or ("pi" if "unit_seeds" in read else "off")
 		return lambda u: SC.unit_call(k, read["cell"], task, u, alt_integral=ai), True
 	load = teacher_free_loader(read) if read.get("artifact") else functools.lru_cache(maxsize=1)(load_published)

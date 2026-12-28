@@ -115,6 +115,13 @@ impl RivalPilot
 			Some(cfg) => self.alt_int.shape(cfg.target_altitude - mz, mvz),
 			None => (0.0, 0.0),
 		};
+		// CTRL-204: a fair rival on the probe decides on the same measurements, in the teacher's place.
+		if let (Some(p), Some(cfg)) = (probe.as_deref_mut().filter(|p| p.flies_fair()), s1)
+		{
+			let m = crate::fair_pilot::Measured { q, gyro, s: [mx, my, mz, mvx, mvy, mvz], alt: alt_law, alt_err: cfg.target_altitude - mz, tilt_bias: [0.0; 2] };
+			let c = p.fair_command(law, sim, m)?.expect("armed");
+			return Ok(RivalDecision { pwm: c.map(|v| v as f32), alt_err_eff: alt_law.0, z_meas: mz });
+		}
 		let la = self.last_applied;
 		self.teacher.observe(gyro, [la[0] as f64, la[1] as f64, la[2] as f64, la[3] as f64]);
 		// CTRL-101 (Amendment 1): the tracking command on what it MEASURES (None on the hold task).

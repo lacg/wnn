@@ -11,10 +11,11 @@ from wnn.control_bench.tables.constants import (ALTI, ALTI_LEGEND, EXPERIMENTS, 
 	TRACK_FAILS_I, TRACK_LIT_NOTE, TRACK_LITERATURE, TRACK_MEAN_KEYS, TRACK_MERGED_COLS, TRACK_MLP_ARMS, TRACK_OURS_NOTE,
 	TRACK_RIVALS, TRACK_SHORT, TRACK_SUCC_NOTE)
 from wnn.io import research_yaml as ry
+from wnn.control_bench.tables import fair_rows
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.table_options import TableOptions
-from wnn.control_bench.tables.teacher_free_source import TeacherFreeSource
+from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSource
 
 
 def track_data() -> Path:
@@ -185,8 +186,17 @@ def _track_wnn_arms(sfx: str, t: float, rivals: set) -> tuple:
 
 
 def _one_row(k: str, sx: str, lab: str, t: float) -> list:
-	cells = _track_cells(_track_cache(k, sx, t))
-	return [lab] + [cells[i] if i != TRACK_FAILS_I else cells[i].split("/")[0] for i in range(len(TRACK_COLS))]
+	return [lab] + _single_cells(_track_cache(k, sx, t))
+
+
+def _single_cells(d) -> list:
+	"""One single-score read's cells, fails without its denominator."""
+	cells = _track_cells(d)
+	return [cells[i] if i != TRACK_FAILS_I else cells[i].split("/")[0] for i in range(len(TRACK_COLS))]
+
+
+def _read_cells(p) -> list:
+	return _single_cells(None if p is None else _track_load(p))
 
 
 def _classical_row(k: str, sfx: str, lab: str, t: float) -> list:
@@ -205,7 +215,8 @@ def _track_rows(o: TableOptions, sfx: str, t: float, rivals: set) -> tuple:
 	rows = [_classical_row("mpcofB", sfx, TRACK_SHORT["mpcofB"], t)]
 	rows += [(_track_seed_row if o.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
 	rows += _teacher_free_rows(o, t, seeds)
-	rows += [_classical_row(k, sfx, TRACK_SHORT.get(k, lab), t) for k, lab in TRACK_RIVALS]
+	classical = lambda k, lab: _classical_row(k, sfx, lab, t)  # noqa: E731
+	rows += fair_rows.track_rows(t, classical, _read_cells) if o.split == R3_TEST else [classical(k, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
 	rows += _track_mlp_rows(o, sfx, t, seeds)
 	return rows, seeds
 

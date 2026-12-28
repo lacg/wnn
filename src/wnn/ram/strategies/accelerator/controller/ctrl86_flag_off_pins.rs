@@ -254,6 +254,7 @@ pub(crate) fn rival_kw_lag(
 		None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
 		false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
+		None, // CTRL-204: no fair rival
 	)
 	.map(crate::dagger_train::rival_first8)
 }
