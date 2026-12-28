@@ -13,38 +13,23 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from ids199_build_paper_split import REPOS, source_file
+from ids199_build_paper_split import REPOS
 from wnn.io import research_yaml as ry
 from wnn.ids.feature_ranking import train_only_features
 from wnn.ids.paper_split import PAPER_SPLIT, PARTS, SELECTION_SPLIT, check_row_ids
 from wnn.ids.paper_split_store import PaperSplitStore
+from wnn.ids.row_copies import IP_PORT, LABELS, loader_features, row_hash
+from wnn.ids.split_files import source_file
 
-LABELS = {"id", "label", "Label", "Label_orig", "attack_cat", "Attack_cat", "attack_class"}
-IP_PORT = {"srcip", "dstip", "sport", "dsport"}
 CATEGORY = {"lacg030175/UNSW-NB15": "attack_cat", "lacg030175/CICIDS2017": "Label",
 	"lacg030175/CIC-IoT-2023-neto-subsample": "attack_class"}
 RANKING_KEY = {"lacg030175/UNSW-NB15": "unsw-nb15", "lacg030175/CICIDS2017": "cicids2017",
 	"lacg030175/CIC-IoT-2023-neto-subsample": "ciciot2023_neto_subsample"}
-BLOCK = 8
-
-
-def row_hash(path: Path, columns: list) -> np.ndarray:
-	"""uint64 per row over `columns`, read a few columns at a time to bound memory."""
-	total = None
-	for i in range(0, len(columns), BLOCK):
-		frame = pq.read_table(path, columns=columns[i:i + BLOCK]).to_pandas()
-		for c in frame.columns:
-			numeric = pd.api.types.is_numeric_dtype(frame[c])
-			frame[c] = frame[c].astype(np.float64) + 0.0 if numeric else frame[c].fillna("").astype(str)
-		h = pd.util.hash_pandas_object(frame, index=False).to_numpy()
-		total = h if total is None else total * np.uint64(1000003) + h
-	return total
 
 
 def share(held: np.ndarray, other: np.ndarray, attack: np.ndarray) -> dict:
@@ -100,7 +85,7 @@ def copies(old: dict, new: dict, y_old: dict, y_new: dict) -> dict:
 
 def column_sets(repo: str, columns: list) -> dict:
 	"""all_features = what the loaders keep; with_ip_port = the audit's UNSW rule; model_top20 = what a flow encodes."""
-	full = sorted(set(columns) - LABELS - IP_PORT)
+	full = loader_features(columns)
 	sets = {"all_features": full, "model_top20": sorted(train_only_features(RANKING_KEY[repo], PAPER_SPLIT, "top20"))}
 	if IP_PORT <= set(columns):
 		sets["with_ip_port"] = sorted(set(columns) - LABELS)

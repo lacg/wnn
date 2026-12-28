@@ -12,7 +12,9 @@ Encodings (`enc`):
 	                  (legacy | train_only), _dd = encoding dedupe on
 
 Usage: ids95_seed_baselines.py <dataset> <split> <enc> <models rf,xgb> <seeds 20419,...> <out_dir>
-One YAML record per (seed, model) appended to the stream <out_dir>/bl_<dataset>_<split>_<enc>.yaml."""
+Each record also has `no_copy`: the same predictions on the TEST rows with no copy in TRAIN (IDS-199).
+IDS_BASELINE_JOBS = threads (default 6). One YAML record per (seed, model) appended to the stream <out_dir>/bl_<dataset>_<split>_<enc>.yaml."""
+import os
 import pickle
 import sys
 import time
@@ -25,11 +27,13 @@ from xgboost import XGBClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import verify_ids_baselines as V  # noqa: E402
+from wnn.ids.no_copy_mask import NoCopyMask  # noqa: E402
+from wnn.ids.no_copy_score import main_and_no_copy  # noqa: E402
 from wnn.io import research_yaml as ry
 
 # verify_ids_baselines short keys -> load_ids_dataset names
 DATASETS = {"unsw": "unsw-nb15", "cicids": "cicids2017", "ciciot": "ciciot2023_neto_subsample"}
-N_JOBS = 6
+N_JOBS = int(os.environ.get("IDS_BASELINE_JOBS", "6"))
 
 
 @dataclass
@@ -103,7 +107,16 @@ def node_count(model, key: str) -> int:
 	return int(model.get_booster().trees_to_dataframe().shape[0])
 
 
-def fit_and_score(key: str, seed: int, p: Partitions) -> dict:
+def no_copy_mask(dataset: str, split: str, enc: str) -> NoCopyMask:
+	"""The TEST rows with no copy in TRAIN on the features this encoding reads (IDS-199)."""
+	from wnn.ids.loaders import LoadSpec, get_loader
+	from wnn.ids.no_copy_mask_store import NoCopyMaskStore
+	name, ranking = DATASETS[dataset], "train_only" if "train_only" in enc else "legacy"
+	listed = get_loader(name)._ranked_features(LoadSpec(split=split, feature_selection="top20", feature_ranking=ranking))
+	return NoCopyMaskStore().get(name, split, list(listed)[:20])
+
+
+def fit_and_score(key: str, seed: int, p: Partitions, mask: NoCopyMask) -> dict:
 	model = make_model(key, seed)
 	t0 = time.time()
 	model.fit(p.X_train, p.y_train)
@@ -113,14 +126,19 @@ def fit_and_score(key: str, seed: int, p: Partitions) -> dict:
 	thr = V._val_threshold(p.y_val, pv)
 	f1, fpr, acc, cm = V._score(p.y_test, pt, thr)
 	vf1, vfpr, _, _ = V._score(p.y_val, pv, thr)
+	again = main_and_no_copy(pt >= thr, p.y_test, mask)   # same predictions, same threshold
+	if again["main"]["cm"] != [int(c) for c in cm]:
+		raise RuntimeError(f"{key} s{seed}: the no-copy scorer counts {again['main']['cm']}, the main score {cm}")
 	return dict(model=key, seed=seed, thr=thr, test_f1=f1 * 100, test_fpr=fpr * 100, test_acc=acc * 100,
 		test_cm=[int(c) for c in cm], val_f1=vf1 * 100, val_fpr=vfpr * 100, fit_s=round(fit_s, 1),
-		size_bytes=len(pickle.dumps(model)), nodes=node_count(model, key), n_features=int(p.X_train.shape[1]))
+		size_bytes=len(pickle.dumps(model)), nodes=node_count(model, key), n_features=int(p.X_train.shape[1]),
+		test_recall=again["main"]["recall"], no_copy={**again["no_copy"], "mask": mask.info["key"]})
 
 
 def run(dataset: str, split: str, enc: str, models: list, seeds: list, out_dir: Path) -> None:
 	out_dir.mkdir(parents=True, exist_ok=True)
 	out = out_dir / f"bl_{dataset}_{split}_{enc}.yaml"
+	mask = no_copy_mask(dataset, split, enc)
 	raw = None
 	if enc.startswith("raw_"):
 		raw = load_raw(dataset, split, enc[len("raw_"):])
@@ -129,7 +147,7 @@ def run(dataset: str, split: str, enc: str, models: list, seeds: list, out_dir: 
 		p = raw if raw is not None else load_thermo(dataset, split, parse_thermo(enc), seed)
 		print(f"[{dataset} {split} {enc} s{seed}] shapes {p.X_train.shape} {p.X_test.shape} {p.X_val.shape}", flush=True)
 		for key in models:
-			rec = dict(dataset=dataset, split=split, enc=enc, **fit_and_score(key, seed, p))
+			rec = dict(dataset=dataset, split=split, enc=enc, **fit_and_score(key, seed, p, mask))
 			print(ry.dumps_line(rec), flush=True)
 			ry.append_record(out, rec)
 
