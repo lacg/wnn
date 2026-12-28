@@ -22,6 +22,7 @@ class TableOptions:
 	track_split: bool = False
 	track_seeds: bool = False
 	track_shapes: str = ""        # track (CTRL-146): comma list of path-task shape reads, appended after the figure tables
+	full_kb: bool = False         # all-in summary: KB = the memory with addresses and wiring (full_memory.py), not the cells alone
 	split: str = ""               # which teacher-free reads (teacher_free_source.py): "" = the first TEST read | "r3-test" | "val" (tuning, internal)
 
 	@classmethod
@@ -30,4 +31,4 @@ class TableOptions:
 			horizon=a.horizon, legacy_l2b=a.legacy_l2b, style=a.style, ref=tuple(a.ref), delta=tuple(a.delta), wide=a.wide,
 			pos_sensor=a.pos_sensor or "", focus=a.focus or "", cell=a.cell or "", track_T=a.track_T or "",
 			track_split=a.track_split, track_seeds=a.track_seeds, track_shapes=a.track_shapes or "",
-			split=a.split or "")
+			split=a.split or "", full_kb=a.full_kb)

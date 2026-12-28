@@ -74,6 +74,8 @@ def parser() -> argparse.ArgumentParser:
 		"after the figure tables, one table per shape read (e.g. pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
 	ap.add_argument("--split", choices=(VAL, R3_TEST), help="with --experiment and --pos-sensor mocap: val = the teacher-free arms and the classical rows on "
 		"R3's VAL units (tuning numbers, internal); r3-test = the TEST table with the later R3 arms' TEST reads (what one_table.py joins)")
+	ap.add_argument("--full-kb", action="store_true", help="with --experiment all-in: KB = the full memory with addresses and wiring (CTRL-203; the one "
+		"table asks for it), not the 2-bit cells alone")
 	ap.add_argument("--yaml", action="store_true", help="CTRL-124 / WNN-17: print the report as the dashboard YAML document instead of text")
 	return ap
 
