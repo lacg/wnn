@@ -1,0 +1,78 @@
+---
+model: wnn
+flow: 7669
+seed: 20421
+dataset: unsw-nb15
+split: random_3way
+phase: graft
+genome_hash: e33e82b604e04baa
+mask: b1b46035806107b7
+main:
+  rows: 158426
+  f1: 95.6114045235928
+  recall: 89.38038436050364
+  fpr: 0.23295491830172582
+  acc: 99.37131531440546
+  cm: [152035, 355, 641, 5395]
+no_copy:
+  rows: 141128
+  f1: 94.62164905550075
+  recall: 87.88177339901478
+  fpr: 0.24878162663787318
+  acc: 99.40975568278442
+  cm: [136727, 341, 492, 3568]
+no_copy_rows_with_a_train_code:
+  benign: 123245
+  attack: 624
+---
+model: wnn
+flow: 7747
+seed: 20421
+dataset: cicids2017
+split: random_3way
+phase: ga_neurons
+genome_hash: 0ef013d265358d46
+mask: ac486d6275289213
+main:
+  rows: 282788
+  f1: 99.7019822543004
+  recall: 99.30286042834555
+  fpr: 0.06339925681982284
+  acc: 99.8118732053694
+  cm: [226988, 144, 388, 55268]
+no_copy:
+  rows: 238158
+  f1: 99.63581892202885
+  recall: 98.97047397047398
+  fpr: 0.036116800744105046
+  acc: 99.81356914317386
+  cm: [202049, 73, 371, 35665]
+no_copy_rows_with_a_train_code:
+  benign: 175385
+  attack: 33435
+---
+model: wnn
+flow: 7771
+seed: 20421
+dataset: ciciot2023_neto_subsample
+split: random_3way
+phase: ga_neurons
+genome_hash: 26291ad4531be0a4
+mask: 87497bde5f9afc0c
+main:
+  rows: 142975
+  f1: 93.69758945479809
+  recall: 97.51656840821306
+  fpr: 7.145
+  acc: 96.86448679839133
+  cm: [18571, 1429, 3054, 119921]
+no_copy:
+  rows: 137239
+  f1: 93.65239052660385
+  recall: 97.39506478219705
+  fpr: 7.145
+  acc: 96.7334358309227
+  cm: [18571, 1429, 3054, 114185]
+no_copy_rows_with_a_train_code:
+  benign: 747
+  attack: 47751

@@ -21,15 +21,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from wnn.io import research_yaml as ry
 from wnn.ids.paper_split import PAPER_SPLIT, PAPER_SPLIT_SEED, PARTS, SELECTION_SPLIT, check_row_ids, draw_paper_split
 from wnn.ids.paper_split_store import DEFAULT_ROOT, MANIFEST, file_sha256
+from wnn.ids.split_files import source_file
 
 REPOS = ("lacg030175/UNSW-NB15", "lacg030175/CICIDS2017", "lacg030175/CIC-IoT-2023-neto-subsample")
-
-
-def source_file(repo: str, config: str, part: str) -> Path:
-	"""The cached Hugging Face file (never downloads)."""
-	from huggingface_hub import hf_hub_download
-	name = f"{config}/{part}-00000-of-00001.parquet"
-	return Path(hf_hub_download(repo, name, repo_type="dataset", local_files_only=True))
 
 
 def write_parts(repo: str, ids: dict, folder: Path) -> dict:
