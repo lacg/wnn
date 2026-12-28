@@ -1,5 +1,5 @@
-# CTRL-196 (docs/ctrl170_prereg.md section 37), lane a: R3-B with 128 start positions per iteration (the arm's 32), the rest is ctrl187_path_b.toml's recipe unchanged. VAL only.
-# Flown by scripts/ctrl196_starts.sh a; the other lane flies the other seeds beside it. Wheel: wnn7/site118_path.
+# CTRL-196 (docs/ctrl170_prereg.md section 37.1), arm A: R3-B with 128 start positions per iteration (CTRL-187 flew 32), with both hints; the rest is ctrl187_path_b.toml's recipe.
+# rw_train, not val_gate: no VAL read. The launcher, scripts/ctrl196_starts.sh a, reads the 15 000 it memory on TEST. Wheel: wnn7/site118_path.
 
 [experiment]
 story = "CTRL-196"
@@ -8,11 +8,11 @@ kind = "teacher_free"
 prereg = "docs/ctrl170_prereg.md"
 abi = 118
 slots = 2
-queue = ["r3bn:1", "r3bn:3", "r3bn:5", "r3bn:7", "r3bn:9"]
+queue = ["r3bn:1", "r3bn:2", "r3bn:3"]
 need_gb = 6
 est_hours = 2.6
 nice = 15
-end_note = "VAL only, 128 start positions per iteration, calm against the path weight 1 half 0.3, mass +-38 %, patience 6, cap 25 000 it, ABI 118"
+end_note = "with both hints, 128 start positions per iteration, calm against the path weight 1 half 0.3, mass +-38 %, patience 6, cap 25 000 it, scored on TEST by the launcher, ABI 118"
 
 [lineage]
 parent_abi = 118
@@ -22,9 +22,9 @@ tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the 
 [[arm]]
 id = "r3bn"
 registry_arm = "ctrl196r3bn"
-what = "R3-B with 128 start positions per iteration instead of 32, on CTRL-187's recipe: does four times the evidence fill the memory better and save the fast figure-8?"
-command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--n-ics", "128", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl196/data"]
+what = "R3-B with 128 start positions per iteration, with both hints: does four times the evidence fill the memory better and save the fast figure-8?"
+command = ["wnn.control_bench.teacher_free.rw_train", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--n-ics", "128", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl196/data/hints"]
 
 [invariants]
 require = ["--n-ics 128", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
-forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--episode-s"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--episode-s", "--tilt-inputs", "--alt-inputs"]

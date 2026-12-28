@@ -173,8 +173,9 @@ R3_TEST_RUNS = (("ctrl187r3bp", "R3-B", "(CTRL-187)"), ("ctrl187r3qp", "R3-Q", "
 	("ctrl190r3bt", "R3-B 10 s flights", "(CTRL-190)"), ("ctrl190r3qt", "R3-Q 10 s flights", "(CTRL-190)"),
 	("ctrl191r3ba", "R3-B no height hint", "(CTRL-191)"), ("ctrl191r3qa", "R3-Q no height hint", "(CTRL-191)"),
 	("ctrl194r3bh", "R3-B sharper heading", "(CTRL-194)"), ("ctrl194r3qh", "R3-Q sharper heading", "(CTRL-194)"),
-	("ctrl196r3bn", "R3-B 128 starts", "(CTRL-196)"))
-R3_TEST_ARMS = tuple((f"{run}_s{{s}}_{end}", f"{name}{more} {story}") for run, name, story in R3_TEST_RUNS for end, more in (("15k", ""), ("final", ", patience")))
+	("ctrl196r3bn", "R3-B 128 starts", "(CTRL-196)"), ("ctrl196r3bnh", "R3-B 128 starts, no hints", "(CTRL-196)"))
+R3_TEST_ARMS = tuple((f"{run}_s{{s}}_{end}", f"{name}{more} {story}") for run, name, story in R3_TEST_RUNS for end, more in (("15k", ""), ("final", ", patience"))
+	if end == "15k" or story != "(CTRL-196)")   # CTRL-196 reads its 15 000 it memories only (section 37.1)
 R3_TEST_NOTE = "R3 rows: trained from the reward alone, no teacher; one TEST read per seed (docs/ctrl170_prereg.md section 38)"
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")

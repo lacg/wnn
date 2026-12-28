@@ -1409,6 +1409,24 @@ Match = the share of the variation of MPCOF's command that is reproduced (R2; 1 
 - **Files:** `experiments/controller/ctrl196_starts_{a,b}.toml` (a = s1, 3, 5, 7, 9; b = s2, 4, 6, 8), launcher `scripts/ctrl196_starts.sh {a,b}`, attitude columns `scripts/ctrl196_attitude.sh`, log tags C196A / C196B, runs `ctrl196r3bn_s1` to `s9`,
   output `logs/controller/ctrl196/data/`. Each lane starts when a CTRL-190 launcher ends. **TEST: not read.**
 
+### 37.1 Amended before any run (28/12/2026 10:07 EST; Luiz's word, 28/12 about 10:00): an A/B on three seeds, decided on TEST
+
+The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, and ended without starting a training. What follows replaces 37's parents, rules, files and "TEST: not read"; the reason and the change to 128 start positions stand.
+
+- **Arm A, with both hints:** CTRL-187's R3-B recipe and inputs, `--n-ics 128`. **Arm B, without both hints:** A with `--tilt-inputs level` (the lean hint out, as CTRL-188: the roll / pitch errors and their two integrals against level flight, not
+  against the tilt a classical position law asks for) and `--alt-inputs plain` (the height integral out, as CTRL-191). Everything else, the attitude-bias prediction input included, stays in both.
+- **Why B:** each hint alone cost something at 32 start positions (27.1, 31.1). If the memory was short of evidence, it may do without them at 128. B changes two things at once, so a loss does not say which hint is missed.
+- **Seeds:** s1 to s3, A and B of the same seed side by side. Seeds 4 and 5, then 6 to 9, only for an arm that looks good on TEST at n = 3 and only on Luiz's word; they are not queued.
+- **Scoring:** the 15 000 it memory gets the standard TEST read (section 38's: hold and figure-8, 35 drones x 100 episodes, then the attitude columns). No VAL read: the training is started without val_gate. The final memory is kept, not read.
+- **Read as (TEST, n = 3, 10 500 holds and 10 500 figure-8s per period and arm):** A against CTRL-187's R3-B s1 to s3 on TEST; B against A. Reported: succ at T = 3.5 s and failed holds, seed by seed, then the full row. Luiz rules on the whole row.
+  There is no pass mark; three seeds are few against the spread seen between seeds, which is said beside the result.
+- **The price, plainly:** arms are now chosen on the TEST drones. The chosen arm's TEST number is therefore no longer an untouched one, and the paper's number for it needs fresh drones that nobody has looked at.
+- **Checks done:** the two input changes add up and nothing else moves. On s1 to s3 the lean flag moves the cuts of the roll / pitch errors and their integrals only, the height flag those of the altitude error only, and B's cuts are exactly the two
+  put together; input names, wiring and every other setting equal A's. A 200 it trial of B trains, and the TEST reader takes both settings from the saved memory. The untrained greedy flight of s4 is the same at 32 and 128 start positions, so the
+  curve patience reads does not depend on them.
+- **Files:** `experiments/controller/ctrl196_starts_{a,b}.toml` (one arm each), launcher `scripts/ctrl196_starts.sh {a,b}`, log tags C196A / C196B, runs `ctrl196r3bn_s1` to `s3` (A) and `ctrl196r3bnh_s1` to `s3` (B), memories
+  `logs/controller/ctrl196/data/{hints,nohints}/`, reads `logs/controller/ctrl196/data/test/`, attitude columns from `scripts/ctrl170_test_attitude.sh`. Each lane starts when a CTRL-190 launcher ends.
+
 ## 38. TEST reads of the R3 contenders (added 28/12/2026 10:03 EST, before any of these reads; Luiz, 28/12: calculate TEST results and use them)
 
 - **What changes:** from now on R3's variants are compared on TEST, the 35 drones the standard tables use, no longer on VAL. This ends the "TEST: not read" of sections 25 to 35 for the memories below. Their VAL results are known, so nothing
