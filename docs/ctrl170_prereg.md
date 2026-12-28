@@ -1287,3 +1287,9 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **Pairing:** the paired base run (TRPL2H5OTB10) flew only s1 to s3. Its seeds differ in `--base-seed` (31337000 + N) and the save paths alone, so s4 to s6 take s1's settings with the seed moved (`run_log.seed_argv`).
   Checked: s2 and s3 rebuilt this way equal the flown ones exactly; the 20 VAL units of every seed s1 to s6 are disjoint from each other and from TEST; a 200 it smoke of s4 trains and reads on both arms.
 - **Files:** `experiments/controller/ctrl187_more_seeds_{q,b}.toml`, launcher `scripts/ctrl187_more_seeds.sh`, log tags C187Q2 / C187B2, output `logs/controller/ctrl187/data/`. **TEST: not read.**
+
+## 34. Three more seeds again (CTRL-187, s7 to s9; added 28/12/2026 03:10 EST, before any of these runs; not yet asked of Luiz: flown so the machine does not idle, VAL only)
+
+- **Why:** section 33's seeds widened the T = 3.5 s spread (R3-B s4 84.15 %, R3-Q s5 88.55 %, both below their arm's s1 to s3 range), so three seeds flattered the recipe. Nine seeds give a steadier mean and spread, and count toward the paper's seeds.
+- **What flies:** section 33's recipe, rules and reads unchanged, both arms, seeds 7, 8 and 9. No pass rule, nothing to adopt; every seed is reported.
+- **Files:** `experiments/controller/ctrl187_more_seeds_{q,b}_s7.toml`, launcher `scripts/ctrl187_more_seeds.sh {q,b} 7`, log tags C187Q3 / C187B3. **TEST: not read.**
