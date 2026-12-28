@@ -40,7 +40,7 @@ for s in 7 8 9; do
 			[ $alive = 1 ] || break
 			sleep 30
 		done
-		[ -e "$C/ctrl190/ctrl190r3${a}t_s$s.done" ] && four ctrl190 "ctrl190r3${a}t" "r3$a" "$s" 15k | fly || say "ctrl190r3${a}t s$s: not trained, not read"
+		if [ -e "$C/ctrl190/ctrl190r3${a}t_s$s.done" ]; then four ctrl190 "ctrl190r3${a}t" "r3$a" "$s" 15k | fly; else say "ctrl190r3${a}t s$s: not trained, not read"; fi
 	done
 done
 touch "$L/reads_done"; say "done, failed: $(cat "$L/failed" 2> /dev/null | wc -l)"
