@@ -16,7 +16,7 @@ from wnn.io import research_yaml as ry
 def _artifact_size(path: Path) -> tuple:
 	"""(stored cells, training minutes) of a teacher-free memory; the file lists its written cells only."""
 	with np.load(path, allow_pickle=False) as z:
-		return len(z["output_cells"]), ry.loads(str(z["meta"]))["train_s"] / 60
+		return len(z["output_cells"]), ry.loads_scalar(str(z["meta"]), "train_s") / 60
 
 
 def artifact_path(live_repo: Path, recorded: str) -> Path:

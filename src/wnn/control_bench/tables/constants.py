@@ -321,3 +321,27 @@ SHAPE_HEAD = ("PATH TASKS (CTRL-146, {sfx}) — every column a SUCCESS % (higher
 SHAPE_NOTE = ("succ % = no D7 loss (> 1 m off the reference) and no divergence; succ@d = succ AND the episode's max 3-D error over "
 	"the scored window <= d (the per-episode max is in the cache: ep_max3). mission@r = no D7 loss AND every waypoint "
 	"settled (within r m for the dwell, inside its slot); settle = mean time from the slot start (settled waypoints).")
+
+# THE one table (tables/one_table.py; Luiz 28/12/2026). Columns by the names the two standard reads print them under.
+ONE_HOLD_COLS = ("n", "succ %", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "KB")
+ONE_FIG8_COLS = ("succ %", "RMSExyz m", "tilt vs path °", "heading °")
+ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$"),
+	("TWTMMW2 (contender)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$"),
+	("PAPER TWTMMG BINARY (CTRL-167)", r"_gt_ps167_twtmmg_bin_full_s{s}$"), ("PAPER TWTMMG QUAD (CTRL-167)", r"_gt_ps167_twtmmg_quad_full_s{s}$"),
+	("PAPER TWTMMW2 BINARY (CTRL-167)", r"_gt_ps167_twtmmw2_bin_full_s{s}$"), ("PAPER TWTMMW2 QUAD (CTRL-167)", r"_gt_ps167_twtmmw2_quad_full_s{s}$"))
+ONE_TEST_DROP = tuple(lab for _, lab in TEACHER_FREE_ARMS)   # R3's first recipe: its one TEST read stays in the prereg, it is no contender
+ONE_R3_STORIES, ONE_R3_MIN_SEEDS = ("CTRL-187", "CTRL-190", "CTRL-191", "CTRL-194"), 3
+ONE_REFERENCE = "MPCOF tuned"   # the one classical row of the VAL part
+ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, TRACK_SHORT["mpcofA"]: "MPCOF est-fed", "est-fed": "MPCOF est-fed",
+	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
+	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",
+	"SF-PPO 3×256 (SimpleFlight reward, final ckpt)": "SF-PPO 3×256 (final ckpt)"}
+# An R3 label drops the recipe every contender shares (the note under the table names it); the story number keeps the rows apart.
+ONE_R3_SHORTER = ((" + mass ±38 %", ""), (" + mass", ""), (" + path calm", ""), (" + calm", ""), ("patience", "pat."))
+ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together; every perturbation at once, mocap sensing; a cell is the mean over the arm's n seeds",
+	"TEST = the final numbers, 35 drones x 100 flights per seed. VAL = tuning numbers of R3, 20 other drones x 100 flights per seed, never reported: compare a "
+	"VAL row with the VAL MPCOF row only, never with a TEST row.",
+	"succ % = never more than 1 m off. stable % = ended the hold within 5° of level; fails = the flights that did not. err / tilt / heading: a perfect hover is 0. "
+	"tilt vs path / heading on the figure-8: a perfect drone is 0. pos m = hold, every flight. RMSExyz = figure-8 distance from the path, flights that succeeded.",
+	"R3 rows: only CTRL-187 / 190 / 191 / 194 with 0 failed holds on at least three seeds (Luiz 28/12); the others are still printed by "
+	"scripts/ctrl_seed_table.py --split val. All train with the calm-flight reward, R3-B also with the mass varied ±38 %; 15k / pat. = training stopped at 15 000 it / by patience.")

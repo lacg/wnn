@@ -4,7 +4,7 @@ Documents:
 	dump(obj, path)        write one document (atomic: tmp + rename; .gz -> gzip)
 	load(path)             read one document; path may name the .yaml or the legacy .json —
 	                       the .yaml is preferred, the legacy name read while it is unconverted
-	dumps(obj) / loads(text)   the same as text; dumps_line(obj) = one-line flow YAML (log/IPC lines)
+	dumps(obj) / loads(text)   the same as text; loads_scalar(text, key) = one top-level value, cheaply; dumps_line(obj) = one-line flow YAML (log/IPC lines)
 Streams (the old .jsonl: one record per '---' document):
 	append_record(path, rec, lock=False)   lock=True: exclusive flock + fsync (shared registries)
 	load_records(path)     legacy .jsonl lines first, then the .yaml stream's documents
@@ -116,6 +116,42 @@ def dumps_line(obj, sort_keys: bool = False) -> str:
 def loads(text: str):
 	"""Parse one YAML (or legacy JSON) document."""
 	return yaml.load(text, Loader=ResearchLoader)
+
+
+def loads_scalar(text: str, key: str):
+	"""loads(text)[key] for a scalar under a top-level key, parsing no further than that key: a trained memory's meta carries its whole
+	training history (1.5 MB, 2 s to load) behind the few numbers a table needs."""
+	loader = ResearchLoader(text)
+	try:
+		return _scalar_at(loader, key)
+	finally:
+		loader.dispose()
+
+
+def _scalar_at(loader, key: str):
+	"""Walk the parse events; depth 1 = the top-level mapping, whose scalars alternate key, value."""
+	depth, name = 0, None
+	while loader.check_event():
+		event = loader.get_event()
+		if isinstance(event, yaml.CollectionEndEvent):
+			depth -= 1
+		elif depth == 1 and name is None and isinstance(event, yaml.ScalarEvent):
+			name = event.value
+			continue
+		elif depth == 1 and name == key:
+			return _scalar_value(loader, event, key)
+		elif isinstance(event, yaml.CollectionStartEvent):
+			depth += 1
+		if depth == 1:
+			name = None   # the value just ended
+	raise KeyError(key)
+
+
+def _scalar_value(loader, event, key: str):
+	if not isinstance(event, yaml.ScalarEvent):
+		raise ValueError(f"{key} is not a scalar")
+	tag = event.tag or loader.resolve(yaml.ScalarNode, event.value, event.implicit)
+	return loader.construct_object(yaml.ScalarNode(tag, event.value))
 
 
 # ---- documents ---------------------------------------------------------------------------------

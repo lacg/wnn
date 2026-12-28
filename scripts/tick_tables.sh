@@ -28,7 +28,8 @@ emit()
 	fi
 }
 
-emit ctrl '' scripts/ctrl_tick_table.sh --pos-sensor mocap
+# THE one controller table (Luiz 28/12); every column of the old two tables: scripts/ctrl_tick_table.sh --pos-sensor mocap
+emit ctrl '' scripts/ctrl_one_table.sh
 emit ids 's/flying [0-9.]+h/flying/' python3 scripts/ids_width_tick_table.py
 # cicids / ciciot hosts + IDS-97 arms (the width table above is unswr only)
 emit ids95 '' python3 scripts/ids95_tick_table.py
