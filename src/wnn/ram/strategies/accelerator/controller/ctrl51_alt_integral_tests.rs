@@ -223,6 +223,7 @@ fn rival_of(
 			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
 		false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
+		None, // CTRL-204: no fair rival
 	)
 }
 
@@ -280,6 +281,7 @@ fn rival_droop_is_removed_on_the_translating_plant()
 			None, None, "led", None, 1.0, None, None, None, // CTRL-119: no trace
 		0.0, // CTRL-152 (ABI 97): teacher_pos_omega off
 		false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
+		None, // CTRL-204: no fair rival
 	)
 	.is_err(), "alt_integral without translation must be refused");
 }

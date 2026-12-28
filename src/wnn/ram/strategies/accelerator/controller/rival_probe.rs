@@ -136,6 +136,8 @@ pub(crate) struct RivalProbe
 	pos_eps: usize,
 	/// ABI 53 per-axis split (axis_split::AxisAcc, hold policy ReachedOnly — this scorer's).
 	axes: AxisAcc,
+	/// CTRL-204: a fair rival (fair_pilot.rs) flies in the teacher's place; None = the shipped rivals.
+	fair: Option<crate::fair_pilot::FairPilot>,
 }
 
 // Built only by the cargo tests (the pyfunction passes no probe).
@@ -165,6 +167,30 @@ impl RivalProbe
 	{
 		self.bias_comp = true;
 		self
+	}
+
+	/// CTRL-204: fly `f` instead of the call's teacher.
+	pub(crate) fn with_fair(mut self, f: crate::fair_pilot::FairPilot) -> Self
+	{
+		self.fair = Some(f);
+		self
+	}
+
+	pub(crate) fn flies_fair(&self) -> bool
+	{
+		self.fair.is_some()
+	}
+
+	/// The fair rival's command: the tilt correction first (0 without bias_comp), then its law. None ⇒ no fair rival is armed.
+	pub(crate) fn fair_command(&mut self, law: &crate::rival_pilot::RivalLaw, sim: &AttitudeSim, mut m: crate::fair_pilot::Measured) -> Result<Option<[f64; 4]>, String>
+	{
+		if self.fair.is_none()
+		{
+			return Ok(None);
+		}
+		let b = self.compensated_target([0.0; 3], [m.s[3], m.s[4]], m.q);
+		m.tilt_bias = [b[0], b[1]];
+		self.fair.as_mut().expect("checked").decide(law, sim.reference(), &m).map(Some)
 	}
 
 	/// Fly the label through the student's output alphabet (see StudentAlphabet).
@@ -246,6 +272,10 @@ impl RivalProbe
 		if let Some(p) = self.abp.as_mut()
 		{
 			p.reset();
+		}
+		if let Some(f) = self.fair.as_mut()
+		{
+			f.reset();
 		}
 		self.last_pred = [0.0; 2];
 		self.fed_bias = [0.0; 2];

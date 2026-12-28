@@ -111,6 +111,13 @@ mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference ta
 mod track_trace; // CTRL-101 (ABI 79): opt-in per-physical-step diagnostic trace of selected tracking episodes (CPU scorer)
 mod episode_arm; // CTRL-172 (ABI 109): ONE episode arming of a scorer plant (WNN + rival scorers, the flight stack)
 mod wnn_pilot; // CTRL-172: the WNN's episode start + per-step decision (CPU scorer + flight stack)
+mod fair_outer; // CTRL-204: the fair PID / geometric rivals' position loop
+mod fair_pilot; // CTRL-204: one flight of a fair rival, hung on the rival probe
+mod fair_rival; // CTRL-204: the fair rivals' typed configuration (score_classical_baseline(fair_rival=))
+#[cfg(test)]
+mod fair_rival_tests;
+mod firmware_position; // CTRL-204: the stock Crazyflie position PID
+mod geometric_att; // CTRL-204: Lee's attitude law on SO(3) with the Goodarzi integral
 mod rival_pilot; // CTRL-172: a classical rival's episode start + per-step decision (rival scorer + flight stack)
 mod trace_score; // CTRL-172: THE trace scorer (per-episode values from trace rows; promoted from ctrl103 tests)
 mod flight_stack_shared; // CTRL-172: what a flight stack's worlds share (the scorer call's parsed configuration)
@@ -2289,6 +2296,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add_class::<controller::AttitudeSim>()?;
 	m.add_class::<controller::WnnController>()?;
 	m.add_class::<ctbr::CtbrSpec>()?; // ABI 38: the cascade contract
+	m.add_class::<fair_rival::FairRival>()?; // CTRL-204: a fair PID / geometric rival of score_classical_baseline
 	m.add_class::<ppo_env::PpoEnvBatch>()?; // CTRL-110 Step 2 (ABI 84): the vectorised PPO env
 	// CTRL-147 (ABI 91): the teacher-free paths (reward_writes.rs).
 	m.add_function(wrap_pyfunction!(reward_writes::reward_write_iteration, m)?)?;

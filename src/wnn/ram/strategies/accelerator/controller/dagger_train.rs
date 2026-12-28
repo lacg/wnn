@@ -4465,6 +4465,9 @@ pub fn eval_ensemble_closed_loop(
 	flight_stack_out = None,
 	// CTRL-175 (ABI 116): fly ONLY the traced episodes, in parallel (score_controllers_cpu's twin); the row is NaN.
 	track_trace_only = false,
+	// CTRL-204: a fair_rival.rs FairRival (PID cascade / geometric / stock firmware position PID) flies in the teacher's place
+	// (teacher 0, motor level); probe_bias_comp = its tilt correction. None (default) ⇒ the shipped rivals, bit for bit.
+	fair_rival = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4547,15 +4550,43 @@ pub fn score_classical_baseline(
 	probe_observer_gain: Option<f64>,
 	flight_stack_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_trace_only: bool,
+	fair_rival: Option<crate::fair_rival::FairRival>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
+	let fair = match fair_rival
+	{
+		None => None,
+		Some(_) if teacher_id != 0 || ctbr_outer_hold != 0 || !translation || s2_init_x.is_empty() || !(af_pid_hover_n > 0.0) || !use_estimator =>
+		{
+			return Err(pyo3::exceptions::PyValueError::new_err(
+				"score_classical_baseline: fair_rival flies teacher 0 at motor level (ctbr_outer_hold 0), estimator-fed, on the full position task with the airframe's hover thrust",
+			));
+		}
+		Some(cfg) => Some(crate::fair_pilot::FairPilot::new(cfg, crate::fair_pilot::NominalPlant {
+			dt: af_dt as f64,
+			gravity: af_gravity as f64,
+			hover_n: af_pid_hover_n,
+			hover_pwm: nominal_hover_pwm(af_pid_hover_n, 0.0, af_gravity, af_k_thrust),
+			k_thrust: af_k_thrust as f64,
+			k_drag: af_k_drag as f64,
+			arm: af_arm_length as f64,
+			inertia: af_inertia.map(|x| x as f64),
+			rotor_drag: rotor_drag as f64,
+			max_tilt: pos_max_tilt_rad,
+			pid_att: af_pid_att,
+			pid_rate: af_pid_rate,
+			pid_out_limit_n: af_pid_out_limit_n,
+			pid_hz: af_pid_attitude_hz,
+			pid_lpf_hz: af_pid_lpf_hz,
+		}).map_err(pyo3::exceptions::PyValueError::new_err)?),
+	};
 	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_classical_baseline").map_err(pyo3::exceptions::PyValueError::new_err)?;
 	crate::track_trace::TrackTrace::require_pair(translation, track_trace_out.is_some(), track_trace_eps.is_some(), "score_classical_baseline")
 		.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(0, eps));
 	let mut tfail = (fail_out.is_some() || lit_out.is_some()).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
 	// CTRL-172: a probe is built when the axis split OR a row-B / B88 option asks for one.
-	let probe_asked = probe_bias_comp || probe_mpc_weights.is_some() || probe_observer_gain.is_some();
+	let probe_asked = probe_bias_comp || probe_mpc_weights.is_some() || probe_observer_gain.is_some() || fair.is_some();
 	let mut probe = (axis_out.is_some() || probe_asked).then(|| {
 		let mut p = crate::rival_probe::RivalProbe::measure_only();
 		if let Some((qa, qr, r)) = probe_mpc_weights
@@ -4569,6 +4600,10 @@ pub fn score_classical_baseline(
 		if probe_bias_comp
 		{
 			p = p.with_bias_comp();
+		}
+		if let Some(f) = fair
+		{
+			p = p.with_fair(f);
 		}
 		p
 	});
@@ -5881,6 +5916,7 @@ mod rival_plant_tests
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
 			false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
+			None, // CTRL-204: no fair rival
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6732,6 +6768,7 @@ mod motor_lag_axis_f_tests
 			false, None, None, // CTRL-92: not privileged, no episode output; CTRL-100: no position sensor
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
 			false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
+			None, // CTRL-204: no fair rival
 		)
 		.map(rival_first8)
 		.expect("baseline scores")
