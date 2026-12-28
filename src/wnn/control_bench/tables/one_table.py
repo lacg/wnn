@@ -6,7 +6,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOTES, ONE_R3_FLYING, ONE_R3_KEPT, ONE_R3_MIN_SEEDS,
+from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOTES, ONE_PRINTED, ONE_R3_FLYING, ONE_R3_KEPT, ONE_R3_MIN_SEEDS,
 	ONE_TEST_ARMS)
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
@@ -18,7 +18,7 @@ from wnn.io import research_yaml as ry
 def read_command(experiment: str) -> list:
 	cmd = [sys.executable, "-m", "wnn.control_bench.tables", "--experiment", experiment, "--pos-sensor", "mocap", "--split", R3_TEST, "--yaml"]
 	arms = [x for lab, pattern in ONE_TEST_ARMS for x in ("--arm", f"{lab}={pattern}")]
-	return cmd + (["--seeds", "1-30", *arms] if experiment == "all-in" else [])
+	return cmd + (["--seeds", "1-30", "--full-kb", *arms] if experiment == "all-in" else [])
 
 
 def _read(experiment: str) -> dict:
@@ -75,7 +75,7 @@ def shown_rows(rows: list) -> list:
 def one_table(hold: dict, fig8: dict) -> TableBlock:
 	rows = shown_rows(join(hold, fig8))
 	r3 = [i for i, r in enumerate(rows) if is_r3(r)]
-	return TableBlock(style="plain", header=("arm", *ONE_HOLD_COLS, *ONE_FIG8_COLS), rows=tuple(rows), title=ONE_NOTES[0], notes=ONE_NOTES[1:],
+	return TableBlock(style="plain", header=("arm", *(ONE_PRINTED.get(c, c) for c in ONE_HOLD_COLS), *ONE_FIG8_COLS), rows=tuple(rows), title=ONE_NOTES[0], notes=ONE_NOTES[1:],
 		seps=(1, *((r3[0], r3[-1] + 1) if r3 else ())), lead=2,
 		groups=(("HOLD 10 s", 0), ("FIGURE-8, T = 15 s | 5.5 s | 3.5 s", len(ONE_HOLD_COLS) - 1)))
 

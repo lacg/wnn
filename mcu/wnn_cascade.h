@@ -23,14 +23,17 @@
  *                        rad/s) AS IT STANDS BEFORE this tick's rate update — the
  *                        error its P-term used at its last update (pid.error; 0 after
  *                        reset) — ABI 62 / CTRL-69 rate-error input
+ *   ref                  [ev_x, ev_y, ar_x, ar_y] = v_ref - v and a_ref(t + lead), world —
+ *                        the CTRL-101 tracking rows (0 on a hold)
  * Inputs a model does not use are ignored (the header's WNN_OBS_* flags say which).
  *
  * BIT PARITY. Every operation mirrors the Rust source in order and precision
  * (f32 features, f64 rate-I / d-hat observer; the Mahony estimator f32 from ABI 61,
  * f64 before — WNN_EST_F32 below). Build with
  * -ffp-contract=off: Rust never fuses a*b+c, so a fused C build is NOT the same
- * function. Transcendentals (atan2f, powf, sqrt) come from the platform libm, so
- * bit parity is a HOST claim (mcu/parity/); an MCU libm may differ in the last ulp.
+ * function. From ABI 114 (WNN_DET_MATH, emitted by the exporter) there is no libm left
+ * but sqrtf, so the board gives the simulator's bits; older headers take atan2f / powf
+ * from the platform libm, where bit parity is a HOST claim (mcu/parity/).
  */
 #ifndef WNN_CASCADE_H
 #define WNN_CASCADE_H
@@ -90,6 +93,26 @@
  *   WNN_DELTA_LEAK_YAW      ABI 63 (CTRL-74): the yaw bank's own output leak
  *   WNN_YAW_INTEGRAL_LEAK   ARM 3: the yaw integrals' own leak
  * A refusal in scripts/export_controller_c.py is lifted only for what is ported here. */
+/* CTRL-202 (R3-B on board), each emitted only when used:
+ *   WNN_DET_MATH            ABI 114: atan2 / pow of the controller are det_math.h's
+ *   WNN_OBS_VEL_ERR_XY      CTRL-101 (ABI 78): rows ev = v_ref - v; the tilt reference is then
+ *                           the exact tracking law (tilt_ref_err.rs tilt_ref_track)
+ *   WNN_OBS_ACC_REF_XY      CTRL-101: rows ar = a_ref(t + lead), added to that law
+ *   WNN_OBS_OUTER_TWINS_INIT CTRL-132 (ABI 86): the source row of every outer-range twin (last rows)
+ *   WNN_KEY_FORMAT_RANK     the memory as per-neuron ranks (mcu/wnn_rank.h), not wnn_keys
+ *   WNN_LEAN_HOLD           hold ticks update the state only (features[] is then stale between decisions) */
+#ifndef WNN_DET_MATH
+#define WNN_DET_MATH 0
+#endif
+#ifndef WNN_OBS_VEL_ERR_XY
+#define WNN_OBS_VEL_ERR_XY 0
+#endif
+#ifndef WNN_OBS_ACC_REF_XY
+#define WNN_OBS_ACC_REF_XY 0
+#endif
+#ifndef WNN_LEAN_HOLD
+#define WNN_LEAN_HOLD 0
+#endif
 #ifndef WNN_OBS_ATT_BIAS_PRED
 #define WNN_OBS_ATT_BIAS_PRED 0
 #endif
@@ -139,7 +162,14 @@ typedef struct
 	double rate_integ[3];
 	float applied_prev[4];
 	double rate_err[3];
+	float ref[4];
 } wnn_tick_in_t;
+
+/* This tick's attitude, from wnn_attitude or the firmware's own estimator (the heading is wnn_ctrl_t.yaw_heading). */
+typedef struct
+{
+	float q[4], up[3], roll, pitch;
+} wnn_attitude_t;
 
 /* Mahony estimator precision. WNN_EST_F32 1 (emitted by the exporter when the wheel's
  * ram_controller.ATT_EST_PRECISION is "f32", ABI >= 61): the f32 filter + heading of
@@ -165,13 +195,10 @@ typedef struct
 
 #define WNN_MAX_INTEGRALS 5
 
-/* att_bias_pred.rs AttBiasPredictor (f32): eps/j = the linearised Mahony error
- * dynamics (body x, y), v_prev = last horizontal velocity. */
-typedef struct
-{
-	float eps[2], j[2], v_prev[2];
-	int have_prev;
-} wnn_abp_t;
+#include "att_bias_pred.h"
+#ifdef WNN_KEY_FORMAT_RANK
+#include "wnn_rank_state.h"
+#endif
 
 typedef struct
 {
@@ -191,9 +218,13 @@ typedef struct
 	uint32_t step_counter;
 	/* Telemetry of the last tick (the parity test reads these). */
 	float features[WNN_FEATURES];
+#ifdef WNN_KEY_FORMAT_RANK
+	wnn_rank_t rank;
+#else
 	uint8_t frame[WNN_INPUT_BITS];
 	uint32_t addr[WNN_NEURONS];
 	uint8_t fired[WNN_NEURONS];
+#endif
 	float decoded[4];
 } wnn_ctrl_t;
 
@@ -205,5 +236,8 @@ void wnn_reset(wnn_ctrl_t *c, float init_yaw, const float q0[4]);
 /* One physical tick. Writes the HELD setpoint [coll dev, p, q, r] to sp and returns
  * 1 on a decision tick (the setpoint may have changed), 0 on a hold tick. */
 int wnn_tick(wnn_ctrl_t *c, const wnn_tick_in_t *in, float sp[4]);
+/* Its two halves: the attitude (estimator, roll / pitch, heading), then everything the controller itself costs. */
+void wnn_attitude(wnn_ctrl_t *c, const wnn_tick_in_t *in, wnn_attitude_t *att);
+int wnn_tick_att(wnn_ctrl_t *c, const wnn_tick_in_t *in, const wnn_attitude_t *att, float sp[4]);
 
 #endif /* WNN_CASCADE_H */

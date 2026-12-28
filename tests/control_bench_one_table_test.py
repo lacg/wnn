@@ -6,7 +6,8 @@ import pytest
 from wnn.control_bench.tables import one_table as T
 from wnn.control_bench.tables.cli import parser
 from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOTES, ONE_R3_KEPT, ONE_REFERENCE, ONE_TEST_ARMS, R3_TEST_ARMS,
-	RIVAL_ROWS, TEACHER_FREE_ARMS, TRACK_MLP_ARMS, TRACK_SHORT, TUNED_LABEL)
+	RIVAL_ROWS, SUMMARY_KEYS, TEACHER_FREE_ARMS, TRACK_MLP_ARMS, TRACK_SHORT, TUNED_LABEL)
+from wnn.control_bench.tables.full_memory import plain_bytes
 from wnn.control_bench.tables.table_options import TableOptions
 from wnn.control_bench.tables.teacher_free_rows import teacher_free_summaries
 from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSource
@@ -144,6 +145,21 @@ def test_the_figure8_row_pools_the_same_seeds(reads):
 	o = TableOptions.from_args(parser().parse_args(["--experiment", "track", "--pos-sensor", "mocap", "--split", R3_TEST]))
 	row = _teacher_free_rows(o, 5.5, [1])
 	assert row[0][:2] == [f"{BASE} μn=2", "94.0"] and "?" in row[0]   # the mean of s1 and s7; no attitude read
+
+
+def test_kb_full_counts_addresses_and_only_the_one_table_asks_for_it(reads):
+	np.savez(reads.parents[2] / "m.npz", output_cells=np.array([[n, a, 1] for n in range(4) for a in range(2000)], np.int64),
+		output_conns=np.zeros(4 * 24, np.int64), thresholds=np.zeros(370, np.float32), meta=ry.dumps(dict(train_s=1200.0)))
+	source, kb = TeacherFreeSource(R3_TEST), 1 + SUMMARY_KEYS.index("kb") + 1
+	full = 8000 * 4 + 5 * 4 + 96 * 2 + 370 * 4
+	assert teacher_free_summaries([1], "mocap", 10.0, source)[0][kb] == "2"   # 8000 cells x 2 bits
+	assert teacher_free_summaries([1], "mocap", 10.0, source, True)[0][kb] == "%.0f" % (full / 1024)
+	assert "--full-kb" in T.read_command("all-in") and "--full-kb" not in T.read_command("track")
+	assert not parser().parse_args(["--experiment", "all-in"]).full_kb
+
+
+def test_quad_memories_pay_for_their_values():
+	assert plain_bytes(1000, 4, 96, 0, True) - plain_bytes(1000, 4, 96, 0, False) == 250
 
 
 @pytest.mark.parametrize("value", (1254.4, 7, "a word", None, True, 1e-07))

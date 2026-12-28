@@ -3,7 +3,7 @@
  * keep the operation ORDER — the parity test asserts bit equality in double, and a
  * reassociated sum is a different function. Build with -ffp-contract=off. */
 #include "mpcof_cascade.h"
-#include "mpcof_model.h"
+#include MPCOF_MODEL_HEADER
 
 #include <math.h>
 #include <string.h>
@@ -72,11 +72,9 @@ void mpcof_quat_to_euler(const float q[4], mpc_real e[3])
 	quat_to_euler(q, e);
 }
 
-/* optimal.rs state_error: [wrapped Euler error x3, gyro x3]. */
-static void state_error(const float q[4], const float gyro[3], const float target[3], mpc_real x[6])
+/* optimal.rs state_error past its Euler conversion: [wrapped Euler error x3, gyro x3]. */
+static void state_error(const mpc_real e[3], const float gyro[3], const float target[3], mpc_real x[6])
 {
-	mpc_real e[3];
-	quat_to_euler(q, e);
 	for (int a = 0; a < 3; a++) x[a] = wrap_angle(e[a] - (mpc_real)target[a]);
 	for (int a = 0; a < 3; a++) x[3 + a] = (mpc_real)gyro[a];
 }
@@ -361,11 +359,11 @@ static void start_state(const mpcof_t *m, int a, const mpc_real x[6], const cdha
 }
 
 /* CtbrMpcOf::decide. */
-static void decide(mpcof_t *m, const float q[4], const float gyro[3], const float target[3])
+static void decide(mpcof_t *m, const mpc_real euler[3], const float gyro[3], const float target[3])
 {
 	mpc_real x[6], s0[NS], xss[NS], xt[NS];
 	cdhat_real ua[3];
-	state_error(q, gyro, target, x);
+	state_error(euler, gyro, target, x);
 	int phase = (int)(m->shadow.tick % m->shadow.decimation);
 	int have_ua = cdhat_measured_force(&m->obs, ua);
 	memset(&m->last, 0, sizeof m->last);
@@ -408,19 +406,30 @@ void mpcof_observe(mpcof_t *m, const float gyro[3], const float applied_prev[4])
 	cdhat_observe(&m->obs, gyro, applied_prev);
 }
 
-int mpcof_decide_if_due(mpcof_t *m, const float q[4], const float gyro[3], const float target[3])
+int mpcof_due(const mpcof_t *m)
 {
-	int due = (m->tick % MPCOF_N_O) == 0;
-	if (due) decide(m, q, gyro, target);
+	return (m->tick % MPCOF_N_O) == 0;
+}
+
+int mpcof_decide_euler_if_due(mpcof_t *m, const mpc_real euler[3], const float gyro[3], const float target[3])
+{
+	int due = mpcof_due(m);
+	if (due) decide(m, euler, gyro, target);
 	m->tick++;
 	return due;
 }
 
+int mpcof_decide_if_due(mpcof_t *m, const float q[4], const float gyro[3], const float target[3])
+{
+	mpc_real e[3] = {0, 0, 0};
+	if (mpcof_due(m)) quat_to_euler(q, e);
+	return mpcof_decide_euler_if_due(m, e, gyro, target);
+}
+
 void mpcof_shadow_step(mpcof_t *m, const float gyro[3])
 {
-	double sp[3] = {(double)m->held[0], (double)m->held[1], (double)m->held[2]};
-	double g[3] = {(double)gyro[0], (double)gyro[1], (double)gyro[2]};
-	wnn_ratefw_update(&m->shadow, sp, g);
+	float sp[3] = {(float)m->held[0], (float)m->held[1], (float)m->held[2]};   /* RateStageFw::update */
+	wnn_ratefw_update(&m->shadow, sp, gyro);
 }
 
 int mpcof_label(mpcof_t *m, const float q[4], const float gyro[3], const float target[3], mpc_real sp[3])

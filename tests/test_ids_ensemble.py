@@ -119,6 +119,7 @@ def _checkpoint(tmp_path, name, seq, genomes):
 	d = tmp_path / flow_dir_name(name) / f"exp_{seq:02d}"
 	d.mkdir(parents=True)
 	ry.dump({"phase_result": res.to_phase_result().serialize(), "_metadata": {}}, d / "focused_graft.yaml.gz")
+	ry.dump({"generation": 3}, d / "ga_checkpoint_ga.yaml.gz")   # a GA phase keeps its mid-run state here; it must be skipped
 
 
 def _member_flow(tmp_path, flow_id, seed, genome, total_bits, modes, cells=1000):

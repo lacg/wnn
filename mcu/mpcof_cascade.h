@@ -1,5 +1,5 @@
 /* On-board MPCOF cascade OUTER loop — the C twin of ram_controller ctbr_mpcof.rs
- * (CtbrMpcOf, ABI 39-49): the offset-free MPC whose prediction model is the closed
+ * (CtbrMpcOf, ABI 39-118; the shadow rate stage is f32 since ABI 114): the offset-free MPC whose prediction model is the closed
  * inner loop (firmware rate PID + motor lag + rigid body) and whose decision is the
  * body-rate setpoint [p, q, r] it hands that loop. CTRL-51 (10/11/2026): ported to
  * measure what the teacher costs on the same Cortex-M4 bench as the WNN cascade.
@@ -31,8 +31,12 @@
 #include "cascade_dhat.h"
 #include "wnn_ratefw.h"
 
+/* The offline tables: CTRL-51's shipped planner, or another design's (mcu/ctrl202: the tuned row of the tables). */
+#ifndef MPCOF_MODEL_HEADER
+#define MPCOF_MODEL_HEADER "mpcof_model.h"
+#endif
 #define MPCOF_MODEL_MACROS_ONLY
-#include "mpcof_model.h"
+#include MPCOF_MODEL_HEADER
 #undef MPCOF_MODEL_MACROS_ONLY
 
 #ifdef MPCOF_F32
@@ -93,6 +97,9 @@ int mpcof_label(mpcof_t *m, const float q[4], const float gyro[3], const float t
 
 /* The two halves of mpcof_label, for the benchmark's cost split. */
 int mpcof_decide_if_due(mpcof_t *m, const float q[4], const float gyro[3], const float target[3]);
+/* 1 when this tick decides; the same decision from roll / pitch / yaw the firmware's attitude task hands over. */
+int mpcof_due(const mpcof_t *m);
+int mpcof_decide_euler_if_due(mpcof_t *m, const mpc_real euler[3], const float gyro[3], const float target[3]);
 void mpcof_shadow_step(mpcof_t *m, const float gyro[3]);
 /* The benchmark's attitude split (22/11/2026): the decision's quaternion -> Euler
  * conversion alone (controller.rs quat_to_euler_f64; what a firmware attitude task

@@ -64,7 +64,7 @@ Share of new TEST rows that have a copy among the **old TEST or VAL** rows:
 | CICIDS2017 | 8.6 % | 19.1 % | 10.0 % | 22.6 % |
 | CIC-IoT subsample | 1.5 % | 1.8 % | 1.5 % | 1.8 % |
 
-**Recommendation:** keep the copies; they are in the public data and every published random split has them. Report the main number on the whole TEST and, beside it, the same number on the TEST rows with no copy in TRAIN, for the WNN, RF and XGBoost. That second score needs a small addition to the scorer; it is not built.
+**Recommendation:** keep the copies; they are in the public data and every published random split has them. Report the main number on the whole TEST and, beside it, the same number on the TEST rows with no copy in TRAIN, for the WNN, RF and XGBoost. That second score is built, see section 7.
 
 ## 3. What leak is left
 
@@ -110,7 +110,7 @@ To be agreed and written down before the first final run.
 | Hours per seed | 12.6 | 15.2 | 20.2 |
 
 - **Common settings:** BINARY memory, vote rule with share 0.02, up to 250 neurons per class, 64 bits per feature with the `info_gain_mc` cuts, 5 folds, population 50.
-- **Reported:** F1, FPR and accuracy, mean and SD over all seeds, no seed dropped; also the TEST rows with no copy in TRAIN.
+- **Reported:** F1, recall, FPR and accuracy, mean and SD over all seeds, no seed dropped; the same on the TEST rows with no copy in TRAIN (section 7).
 - **Seeds:** at least 10 per dataset; Luiz plans 100. New seed numbers, not the development ones (20419 to 20430). At about 48 h per seed over the three datasets, 10 seeds take 20 days and 100 seeds take 200 days on one worker.
 - **After the first final run nothing changes.** Whatever comes out is reported.
 
@@ -139,4 +139,61 @@ Upload, only with Luiz's go and while the IDS worker is idle. Without `--upload`
 python scripts/ids199_upload_paper_split.py lacg030175/UNSW-NB15 --upload
 python scripts/ids199_upload_paper_split.py lacg030175/CICIDS2017 --upload
 python scripts/ids199_upload_paper_split.py lacg030175/CIC-IoT-2023-neto-subsample --upload
+```
+
+## 7. The no-copy score
+
+The same predictions at the same threshold, scored on only the TEST rows that have no exact copy in TRAIN. Nothing is refitted, and the main score does not change.
+
+**Rule.** A TEST row is a copy when its stored values on the 20 features the model reads, before encoding, equal those of any TRAIN row, whatever the label. One mask per dataset, split and feature list, used for the WNN, RF and XGBoost.
+
+- *Not on all features:* a row that differs only in a column no model reads is still a copy for the model. On UNSW that would leave most copies in (0.7 % of rows found instead of 7.5 %).
+- *Not after encoding:* the encoding belongs to the WNN and changes with its cuts, so the models would be scored on different rows. It would also remove most of the benign TEST rows: among the no-copy rows of the trial, 90 % of the UNSW and 87 % of the CICIDS benign rows have the same 64-bit code as some TRAIN row. **So "no copy" means no copy in the data, not that the WNN never saw that code.**
+- *Whatever the label:* dropping only the copies with the same label would use the TEST label to choose the rows.
+- *Stored precision:* the trees read 32-bit numbers. On CICIDS another 2,309 of 282,788 TEST rows equal a TRAIN row at that precision; on the other two datasets none does. They stay in.
+
+The row hash was checked against an exact join on all three datasets: no difference.
+
+**Rows left**
+
+| Dataset, feature list | Split | Rows left | Benign left | Attack left | Attack share, before and after |
+|---|---|---|---|---|---|
+| UNSW-NB15, legacy | `random_3way` | 141,128 of 158,426 | 137,068 of 152,390 | 4,060 of 6,036 | 3.81 %, 2.88 % |
+| UNSW-NB15, train-only | `random_3way` | 146,479 of 158,426 | 142,718 of 152,390 | 3,761 of 6,036 | 3.81 %, 2.57 % |
+| | `random_3way_paper` | 146,592 of 158,426 | 142,873 of 152,390 | 3,719 of 6,036 | 3.81 %, 2.54 % |
+| CICIDS2017, train-only | `random_3way` | 238,158 of 282,788 | 202,122 of 227,132 | 36,036 of 55,656 | 19.68 %, 15.13 % |
+| | `random_3way_paper` | 238,138 of 282,788 | 201,898 of 227,132 | 36,240 of 55,656 | 19.68 %, 15.22 % |
+| CIC-IoT subsample, train-only | `random_3way` | 137,239 of 142,975 | 20,000 of 20,000 | 117,239 of 122,975 | 86.01 %, 85.43 % |
+| | `random_3way_paper` | 137,123 of 142,975 | 20,000 of 20,000 | 117,123 of 122,975 | 86.01 %, 85.41 % |
+
+F1 and accuracy move with the attack share, so recall and FPR are always given beside them. CIC-IoT has no benign copy, so its FPR cannot change.
+
+**Trial on TEST of `random_3way`** (development evidence, one seed, 20421; percent; not a ranking of the models)
+
+| Dataset | Model | F1 all | F1 no-copy | Recall all | Recall no-copy | FPR all | FPR no-copy | Acc all | Acc no-copy |
+|---|---|---|---|---|---|---|---|---|---|
+| UNSW-NB15 | WNN (GW, flow 7669) | 95.61 | 94.62 | 89.38 | 87.88 | 0.23 | 0.25 | 99.37 | 99.41 |
+| | RF | 95.82 | 94.70 | 92.10 | 89.90 | 0.32 | 0.31 | 99.39 | 99.41 |
+| | XGBoost | 95.60 | 94.35 | 93.51 | 91.13 | 0.43 | 0.40 | 99.34 | 99.35 |
+| CICIDS2017 | WNN (E, flow 7747) | 99.70 | 99.64 | 99.30 | 98.97 | 0.06 | 0.04 | 99.81 | 99.81 |
+| | RF | 99.86 | 99.87 | 99.90 | 99.91 | 0.08 | 0.06 | 99.91 | 99.93 |
+| | XGBoost | 99.73 | 99.68 | 99.46 | 99.20 | 0.08 | 0.05 | 99.83 | 99.84 |
+| CIC-IoT subsample | WNN (P, flow 7771) | 93.70 | 93.65 | 97.52 | 97.40 | 7.15 | 7.15 | 96.86 | 96.73 |
+| | RF | 95.81 | 95.79 | 98.59 | 98.52 | 5.88 | 5.88 | 97.96 | 97.88 |
+| | XGBoost | 94.70 | 94.66 | 98.28 | 98.20 | 7.89 | 7.89 | 97.42 | 97.31 |
+
+UNSW uses the legacy list, as the adopted recipe does; RF and XGBoost read the raw features. All main scores equal the stored ones, count for count.
+
+**How it is computed.** No worker wheel, database or dashboard change.
+
+- `scripts/ids199_no_copy_wnn.py` works on any finished two-cluster flow with a VAL part. It retrains the reported network, predicts TEST at the stored threshold, and refuses the flow unless the whole-TEST result equals the stored one exactly.
+- **On the CPU some flows are refused.** CPU and Metal scores can differ in the last digit (accepted, IDS-93), which matters when many rows tie on the threshold. The CIC-IoT P48 flows 7772 and 7775 were refused for this; they need `--gpu`. The final runs should use `--gpu`.
+- `scripts/ids95_seed_baselines.py` now writes `no_copy` in every new RF and XGBoost record.
+- Masks and per-row WNN predictions: `/Volumes/20260401-WDBlack-SN850X-2TB/wnn/ids_no_copy/`. The trial's RF and XGBoost records are there too. WNN results: `docs/ids199/no_copy_wnn_random_3way.yaml`.
+- **Memory and time on the CPU, 3 to 4 threads:** CIC-IoT 6.6 GB and about 2 min, CICIDS 9.9 GB and about 4 min.
+- `random_3way_paper` is refused without `--final-runs`. Only its rows were counted; no model was scored on it.
+
+```
+nice -n 15 python scripts/ids199_no_copy_wnn.py <flow ids> --out docs/ids199/no_copy_wnn_random_3way.yaml
+python scripts/ids199_no_copy_table.py docs/ids199/no_copy_wnn_random_3way.yaml <baseline streams>
 ```

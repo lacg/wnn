@@ -5,8 +5,10 @@
  * (attitude_pid_controller.c, 500 Hz) is the inner loop; the WNN only hands it the
  * CTBR setpoint and reads its integrator (pid.integ) for the CTRL-38 rate-I input.
  * This port exists so the host parity test (and a firmware without a rate loop)
- * can close the cascade exactly as the simulator does. All arithmetic is f64, in
- * the Rust operation order. */
+ * can close the cascade exactly as the simulator does. Since ABI 114 (CTRL-173) the
+ * Rust state and arithmetic are f32, as in the firmware (pid.c, filter.c), and so is
+ * this file; gains arrive in f64 and are rounded once. CTRL-202: the f64 port this
+ * replaces no longer matched the simulator. */
 #ifndef WNN_RATEFW_H
 #define WNN_RATEFW_H
 
@@ -14,14 +16,14 @@
 
 typedef struct
 {
-	double b0, b1, b2, a1, a2, d1, d2;
+	float b0, b1, b2, a1, a2, d1, d2;
 } wnn_lpf2p_t;
 
 typedef struct
 {
-	double kp, ki, kd, i_limit;
-	double integ, prev_measured;
-	double last_err; /* ABI 62: setpoint - measured at the last update (PidCh::last_err) */
+	float kp, ki, kd, i_limit;
+	float integ, prev_measured;
+	float last_err; /* ABI 62: setpoint - measured at the last update (PidCh::last_err) */
 	int first;
 	wnn_lpf2p_t filt;
 } wnn_pidch_t;
@@ -30,10 +32,15 @@ typedef struct
 {
 	wnn_pidch_t ax[3];
 	int has_filt;
-	double dt, out_limit, hover_n, k_thrust, transport;
+	float dt, out_limit, hover_n, k_thrust, transport;
 	uint32_t decimation, tick;
-	double held[3];
+	float held[3];
 } wnn_ratefw_t;
+
+/* PidCh::update: one update of one axis (filt 0 = the D term is not filtered; wrap = yaw of the attitude stage). */
+float wnn_pidch_update(wnn_pidch_t *p, int has_filt, float dt, float out_limit, float setpoint, float measured, int wrap);
+/* PidCh::reset. */
+void wnn_pidch_reset(wnn_pidch_t *p);
 
 /* RateStageFw::from_si_arrays: gains [roll,pitch,yaw] x [kp,ki,kd,i_limit] (SI). */
 void wnn_ratefw_init(wnn_ratefw_t *r, const double gains[12], double out_limit_n,
@@ -59,8 +66,10 @@ void wnn_ratefw_fly(wnn_ratefw_t *r, const float sp[4], const float gyro[3], flo
 /* RateStageFw::step minus the mixer: the rate PID update on update ticks
  * (tick % decimation == 0) and the tick count. What the MPCOF shadow needs — its
  * caller discards the pwm, and this does not compute it. */
-void wnn_ratefw_update(wnn_ratefw_t *r, const double sp[3], const double gyro[3]);
+void wnn_ratefw_update(wnn_ratefw_t *r, const float sp[3], const float gyro[3]);
+/* RateStageFw::step(sp, gyro, coll_dev): the update and the mixer. */
+void wnn_ratefw_step(wnn_ratefw_t *r, const float sp[3], const float gyro[3], float coll_dev, float pwm[4]);
 /* RateStageFw::hover_pwm. */
-double wnn_ratefw_hover_pwm(const wnn_ratefw_t *r);
+float wnn_ratefw_hover_pwm(const wnn_ratefw_t *r);
 
 #endif /* WNN_RATEFW_H */

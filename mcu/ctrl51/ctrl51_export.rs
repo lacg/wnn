@@ -26,21 +26,33 @@ use crate::dagger_train::{AirframeRs, RewardGatedConfigPacked};
 use crate::optimal::{condense_horizon, dare_doubling, Mat};
 use crate::pid_firmware::RateStageFw;
 
-const N_O: usize = 10;
+pub(crate) const N_O: usize = 10;
+
+/// What the planner and its observer are designed for. SHIPPED = the CTRL-51 port (ABI 49); CTRL-202 exports the
+/// tuned rival of the tables (mcu/ctrl202/rival_export.rs).
+#[derive(Clone, Copy)]
+pub(crate) struct Design
+{
+	pub(crate) lag_s: f32,
+	pub(crate) weights: crate::ctbr_axis_mpc::AxisWeights,
+	pub(crate) l_gain: f64,
+}
+
+const SHIPPED: Design = Design { lag_s: 0.20, weights: CTBR_MPC_WEIGHTS, l_gain: CTBR_MPC_L_GAIN };
 
 fn bits(v: &[f64]) -> String
 {
 	v.iter().map(|x| format!("{:016x}", x.to_bits())).collect::<Vec<_>>().join(" ")
 }
 
-fn line(out: &mut String, key: &str, v: &[f64])
+pub(crate) fn line(out: &mut String, key: &str, v: &[f64])
 {
 	writeln!(out, "{key} {} {}", v.len(), bits(v)).unwrap();
 }
 
 /// The production-shaped cascade config: cf21 stage 2, mpcof teacher, lag 0.20,
 /// L4C weather, the a49 recipe's plant (specific-force IMU, rotor drag 0.78).
-fn cfg(steps: usize) -> RewardGatedConfigPacked
+pub(crate) fn cfg(steps: usize) -> RewardGatedConfigPacked
 {
 	let mut c = crate::abi38_tests::l4c_cfg(0.20, 4);
 	c.imu_specific_force = true;
@@ -50,9 +62,9 @@ fn cfg(steps: usize) -> RewardGatedConfigPacked
 }
 
 /// CtbrMpcOf::new's per-axis plant, field for field.
-fn axis_plants(rate: &RateStageFw, af: &AirframeRs) -> [AxisPlant; 3]
+fn axis_plants(rate: &RateStageFw, af: &AirframeRs, d: &Design) -> [AxisPlant; 3]
 {
-	let alpha = crate::actuator_lag::motor_lag_alpha(af.motor_lag_s, af.dt);
+	let alpha = crate::actuator_lag::motor_lag_alpha(d.lag_s, af.dt);
 	let c = crate::cascade_dhat::torque_gains(af.arm_length, af.k_drag, af.inertia);
 	std::array::from_fn(|i| {
 		let g = rate.axis_gains(i);
@@ -71,9 +83,8 @@ fn axis_plants(rate: &RateStageFw, af: &AirframeRs) -> [AxisPlant; 3]
 }
 
 /// CtbrAxisMpc::build's offline matrices (H, g_map, ustar_map) for one axis/phase.
-fn condensed(p: &AxisPlant, phase: u32) -> [Vec<f64>; 3]
+fn condensed(p: &AxisPlant, phase: u32, w: crate::ctbr_axis_mpc::AxisWeights) -> [Vec<f64>; 3]
 {
-	let w = CTBR_MPC_WEIGHTS;
 	let (a, b) = p.outer_map(N_O, phase);
 	let mut qm = Mat::zeros(NS, NS);
 	qm.set(0, 0, w.q_att);
@@ -85,9 +96,9 @@ fn condensed(p: &AxisPlant, phase: u32) -> [Vec<f64>; 3]
 	[ch.h.data().to_vec(), ch.g_map.data().to_vec(), ch.ustar_map.data().to_vec()]
 }
 
-fn write_tables(dir: &str, af: &AirframeRs, rate: &RateStageFw)
+pub(crate) fn tables(af: &AirframeRs, rate: &RateStageFw, d: &Design) -> String
 {
-	let plants = axis_plants(rate, af);
+	let plants = axis_plants(rate, af, d);
 	let mut s = String::new();
 	writeln!(s, "n_o {N_O}\nhorizon {CTBR_MPC_HORIZON}\nns {NS}\ndecimation {}", rate.decimation()).unwrap();
 	line(&mut s, "rate_max", &CTBR_MPC_RATE_MAX);
@@ -98,19 +109,19 @@ fn write_tables(dir: &str, af: &AirframeRs, rate: &RateStageFw)
 	{
 		for (a, p) in plants.iter().enumerate()
 		{
-			let [h, g, u] = condensed(p, phase);
+			let [h, g, u] = condensed(p, phase, d.weights);
 			line(&mut s, &format!("H_{phase}_{a}"), &h);
 			line(&mut s, &format!("G_{phase}_{a}"), &g);
 			line(&mut s, &format!("U_{phase}_{a}"), &u);
 		}
 	}
-	write_observer(&mut s, af, rate);
+	write_observer(&mut s, af, rate, d);
 	write_rate_stage(&mut s, rate);
-	std::fs::write(format!("{dir}/tables.txt"), s).unwrap();
+	s
 }
 
 /// CascadeDhat::new(torque_gains, k_thrust, dt, motor_lag, out_limit) constants.
-fn write_observer(s: &mut String, af: &AirframeRs, rate: &RateStageFw)
+fn write_observer(s: &mut String, af: &AirframeRs, rate: &RateStageFw, d: &Design)
 {
 	let c = crate::cascade_dhat::torque_gains(af.arm_length, af.k_drag, af.inertia);
 	let out = rate.out_limit_n();
@@ -118,8 +129,8 @@ fn write_observer(s: &mut String, af: &AirframeRs, rate: &RateStageFw)
 	line(s, "obs_clamp", &[c[0] * out, c[1] * out, c[2] * out]);
 	line(s, "obs_kt", &[af.k_thrust as f64]);
 	line(s, "obs_dt", &[af.dt as f64]);
-	line(s, "obs_alpha", &[crate::actuator_lag::motor_lag_alpha(af.motor_lag_s, af.dt)]);
-	line(s, "obs_l", &[CTBR_MPC_L_GAIN]);
+	line(s, "obs_alpha", &[crate::actuator_lag::motor_lag_alpha(d.lag_s, af.dt)]);
+	line(s, "obs_l", &[d.l_gain]);
 }
 
 /// The shadow firmware rate stage (RateStageFw) as built: gains, limits, filter.
@@ -201,7 +212,7 @@ fn ctrl51_export_mpcof_reference()
 	let rate = af.pid_fw.as_ref().expect("cf21 firmware cascade").rate_stage();
 	eprintln!("[ctrl51] airframe arm {} kt {} kd {} J {:?} lag {} rate dec {} dt_rate {}",
 		af.arm_length, af.k_thrust, af.k_drag, af.inertia, af.motor_lag_s, rate.decimation(), rate.dt_rate());
-	write_tables(&dir, &af, &rate);
+	std::fs::write(format!("{dir}/tables.txt"), tables(&af, &rate, &SHIPPED)).unwrap();
 	write_regime(&dir, "nominal", 20, 5.0, cfg.max_initial_body_rate, 0xC751_0001);
 	write_regime(&dir, "stress", 10, 30.0, 2.0, 0xC751_0002);
 	// Worst-case probe: large upsets drive the plan into the rate box, so the exact
