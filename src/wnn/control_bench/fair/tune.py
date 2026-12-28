@@ -1,9 +1,9 @@
 """CTRL-204: tune one fair rival on the CTRL-88 tuning drones (docs/ctrl204_fair_pid_prereg.md). Tuning numbers, never reported.
 
-  ALLIN_POS_SENSOR=mocap python -m wnn.control_bench.fair.tune --controller pid|geometric --out FILE.yaml [--workers 4]
+  ALLIN_POS_SENSOR=mocap python -m wnn.control_bench.fair.tune --controller pid|geometric --out FILE.yaml [--workers 2]
 
 160 candidates on the first SCREEN_UNITS drones (64 space-filling, then three rounds of 32 around the best three so far, narrower each
-round), then the best FINALISTS on all 20 drones x 100 flights; the lowest score there wins."""
+round; a stopped run continues after its last finished batch), then the best FINALISTS on all 20 drones x 100 flights; the lowest score there wins."""
 import argparse, os, time
 from multiprocessing import get_context
 
@@ -35,15 +35,27 @@ class Tuning:
 	def __init__(self, pool, controller: str, out: str):
 		self.pool, self.forms, self.out, self.log, self.t0 = pool, S.CONTROLLERS[controller], out, [], time.time()
 		self.controller, self.rng = controller, np.random.default_rng(SEED)
+		self.saved = ry.load(out)["candidates"] if ry.exists(out) else []   # a stopped run's finished batches
 
 	def fly(self, cands: list, units: list, stage: str) -> list:
-		res = F.evaluate(self.pool, [S.recipe(f, v) for f, v in cands], units)
-		rows = [record(f, v, r, stage) for (f, v), r in zip(cands, res)]
+		rows = self.flown_before(cands, stage) or self.flown_now(cands, units, stage)
 		self.log += rows
 		best = min(rows, key=lambda r: r["score"])
 		print(f"[tune {self.controller}] {stage}: {len(rows)} candidates, best {best['score']:.4f} {best['form']} {best['values']} "
 			f"{ {t: (round(s['succ'], 2), round(s['pos'], 4)) for t, s in best['tasks'].items()} } | {time.time() - self.t0:.0f} s", flush=True)
-		self.save()
+		if len(self.log) > len(self.saved):   # a replay must not shorten the file
+			self.save()
+		return rows
+
+	def flown_now(self, cands: list, units: list, stage: str) -> list:
+		return [record(f, v, r, stage) for (f, v), r in zip(cands, F.evaluate(self.pool, [S.recipe(f, v) for f, v in cands], units))]
+
+	def flown_before(self, cands: list, stage: str) -> list:
+		"""The batch as saved, [] when it was not flown; the search is deterministic, so other candidates mean another search: refused."""
+		rows = [r for r in self.saved if r["stage"] == stage]
+		want = [(f, record(f, v, (0.0, {}), stage)["values"]) for f, v in cands]
+		if rows and [(r["form"], r["values"]) for r in rows] != want:
+			raise SystemExit(f"tune: {self.out} holds another {stage}: remove it to start over")
 		return rows
 
 	def save(self):
@@ -71,7 +83,7 @@ def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("--controller", choices=tuple(S.CONTROLLERS), required=True)
 	ap.add_argument("--out", required=True)
-	ap.add_argument("--workers", type=int, default=4)
+	ap.add_argument("--workers", type=int, default=2)
 	o = ap.parse_args()
 	if os.environ.get("ALLIN_POS_SENSOR") != "mocap":
 		raise SystemExit("tune: set ALLIN_POS_SENSOR=mocap (the standard read)")

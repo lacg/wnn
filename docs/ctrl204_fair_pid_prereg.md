@@ -48,6 +48,8 @@ these. The drag constant could matter, so section 5 reads the rows without it to
 - **Budget:** 160 settings per controller, as MPCOF had: 64 space-filling (Halton; the geometric controller 32 per inner loop; the first is the
   shipped or hand-set one), then three rounds of 32 around the best three (step 15 %, 8 %, 4 % of each range). These fly the first 5 drones x 100
   flights x 4 tasks. The best 16 then fly all 20 drones; the lowest score there is the choice. No other rule, no hand edits.
+- **Workers (added 28/12 17:03 EST, during the PID's round 2):** 2 processes instead of 4 because the box was overloaded. The search is deterministic and was
+  continued from its saved rounds; settings and flights are unchanged.
 - **Edges:** if the choice sits on the end of a range that is not a natural limit (0, or the 0.15 s lead), one extra round of 32 with that range
   doubled is flown and the final repeated; it is reported.
 - **Ranges** (`fair/search_space.py`): position loop 0.8 to 6 rad/s, damping 0.6 to 1.6, integral 0 to 0.4 (of w^3), lead 0 to 0.15 s, rate feed-forward 0 to 1,
