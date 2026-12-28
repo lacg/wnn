@@ -52,11 +52,14 @@ byte. --key-format pef64 replaces wnn_keys with a partitioned Elias-Fano store
 (blocks of 64 keys + a block index; scripts/pef_encoder.py, decoded by
 mcu/wnn_pef.h): wnn_pef_blk/first/meta/data, wnn_off kept, and the header
 defines WNN_KEY_FORMAT_PEF64 so the C lookup switches. Lossless, ~0.4x the bytes.
+rank (28/12/2026, CTRL-203) and rank_small re-key every neuron by thermometer LEVEL
+(scripts/rank_tables.py, mcu/wnn_rank.h): lossless, smaller and with far fewer
+instructions per decision; they replace the wiring and the thresholds as well.
 
 Usage:
   PYTHONPATH=src/wnn python scripts/export_controller_c.py \
       --winner <winner.yaml.gz | stageN.yaml.gz> --out mcu/wnn_model.h \
-      [--run-argv <run.out | argv.txt>] [--tables-only] [--key-format {uint32,pef64}]
+      [--run-argv <run.out | argv.txt>] [--tables-only] [--key-format {uint32,pef64,rank,rank_small}]
 """
 
 import argparse
@@ -68,6 +71,8 @@ from pathlib import Path
 import numpy as np
 
 from pef_encoder import PefEncoder
+from rank_encoder import RankEncoder
+from rank_tables import RankTables
 
 # neuron_memory.rs: FALSE=0, TRUE=1, EMPTY=2. BINARY weighs TRUE 1.0, all else 0.0.
 TRUE_CELL = 1
@@ -75,9 +80,11 @@ TRUE_CELL = 1
 # every OTHER value carries information and must be stored (value 1 is WEAK_FALSE there, not TRUE).
 QUAD_TRUE_CELL = 3
 QUAD_UNWRITTEN_CELL = 2
+# CTRL-173: from this ABI the controller's atan2 / pow are ram_core det_math, not libm.
+DET_MATH_ABI = 114
 # The C keys are uint32 and the address is built in a uint32.
 MAX_C_BITS = 32
-KEY_FORMATS = ("uint32", "pef64")
+KEY_FORMATS = ("uint32", "pef64", "rank", "rank_small")
 
 
 @dataclass
@@ -105,7 +112,8 @@ def parse_args():
 	                help="lookup tables only, for the instruction-count benches (NOT runnable)")
 	ap.add_argument("--key-format", choices=KEY_FORMATS, default="uint32",
 	                help="TRUE-key storage: uint32 sorted arrays (default) or pef64 "
-	                     "(partitioned Elias-Fano, B=64; mcu/wnn_pef.h)")
+	                     "(partitioned Elias-Fano, B=64; mcu/wnn_pef.h), or rank / rank_small "
+	                     "(keys by thermometer level, fast / small; mcu/wnn_rank.h)")
 	return ap.parse_args()
 
 
@@ -266,18 +274,14 @@ def _feature_refusals(spec) -> list:
 # CTRL-48 block 10 / levers (ABI 50-58). PORTED 22/11/2026 (Y+F+L on board, host + M4
 # parity): obs_att_bias_pred, obs_tilt_ref_err, obs_yaw_from_att_est, yaw_trim_ff,
 # delta_max_yaw, delta_leak_yaw (ABI 63), yaw_integral_leak — wnn_cascade.c computes them from the constants
-# wheel_block_constants() reads off the wheel. Still NOT ported (refused):
+# wheel_block_constants() reads off the wheel. CTRL-202 (28/12/2026, R3-B) added the tracking rows (obs_vel_err_xy,
+# obs_acc_ref_xy: the caller hands in ref = [v_ref - v, a_ref(t + lead)]) and the outer-range twins. Still NOT ported (refused):
 _UNPORTED_BOOL = (
 	("obs_yaw_trim_err", "L2y trim-referenced yaw error (yaw_trim_err.rs)"),
 	("obs_yaw_trim_err_p", "L2y' trim-referenced proportional yaw error (yaw_trim_err.rs)"),
 	("obs_yaw_lead", "CTRL-80 yaw lead input yaw_err - tau*gyro_z (yaw_lead.rs, ABI 64)"),
-	# CTRL-101 (ABI 78): the tracking rows need the on-board reference table + lead read (track_obs.rs).
-	("obs_vel_err_xy", "CTRL-101 tracking velocity-error rows v_ref - v (track_obs.rs, ABI 78)"),
-	("obs_acc_ref_xy", "CTRL-101 tracking feed-forward rows a_ref(t + lead) (track_obs.rs, ABI 78)"),
-	# CTRL-131/132/144 (ABI 86): the extra tail rows after the tracking rows (tail_extra.rs). The on-board C
-	# has no tail block, so a winner carrying them must be REFUSED, never exported with the rows dropped.
+	# CTRL-131/144 (ABI 86): the other tail rows (tail_extra.rs) are not in the on-board C, so a winner carrying them must be REFUSED, never exported with the rows dropped.
 	("obs_pos_err_xy_i", "CTRL-131 leaky position-error integral rows e_x_i / e_y_i (tail_extra.rs, ABI 86)"),
-	("obs_outer_twins", "CTRL-132 outer-range twin rows <row>_o (tail_extra.rs, ABI 86)"),
 	("obs_accz_twin", "CTRL-144 g-centred acc_z twin row acc_z_o (tail_extra.rs, ABI 86)"),
 	("obs_thrust_err", "CTRL-144 B thrust-error row fz_err (tail_extra.rs, ABI 88)"),
 )
@@ -386,6 +390,10 @@ def wheel_block_constants(spec, thresholds, conn) -> dict:
 	# ABI 61: the wheel's estimator precision (a wheel without the constant is f64).
 	est_f32 = getattr(ra, "ATT_EST_PRECISION", "f64") == "f32"
 	return dict(est_f32=est_f32,
+	            det_math=int(getattr(ra, "ABI_VERSION", 0)) >= DET_MATH_ABI,
+	            vel_err_xy=bool(getattr(spec, "obs_vel_err_xy", False)),
+	            acc_ref_xy=bool(getattr(spec, "obs_acc_ref_xy", False)),
+	            outer_twins=[int(i) for i in (getattr(c, "obs_outer_twins", None) or [])],
 	            rate_err=wheel_rate_err_consts(spec),
 	            att_bias_pred=bool(c.obs_att_bias_pred),
 	            tilt_ref_shape=None if tilt is None else [float(v) for v in tilt],
@@ -561,6 +569,14 @@ def render_block_macros(m: ExportModel) -> list:
 	out = []
 	if b.get("est_f32") and getattr(m.spec, "obs_att_estimator", False):
 		out.append("#define WNN_EST_F32 1  /* ABI 61: f32 Mahony estimator + heading (mahony_f32.rs) */")
+	if b.get("det_math"):
+		out.append("#define WNN_DET_MATH 1  /* ABI 114: det_math.h, no libm */")
+	if b.get("vel_err_xy"):
+		out.append("#define WNN_OBS_VEL_ERR_XY 1  /* CTRL-101 tracking rows, exact tilt law */")
+	if b.get("acc_ref_xy"):
+		out.append("#define WNN_OBS_ACC_REF_XY 1")
+	if b.get("outer_twins"):
+		out.append(f"#define WNN_OBS_OUTER_TWINS_INIT {{{', '.join(str(i) for i in b['outer_twins'])}}}  /* CTRL-132: source row of each twin */")
 	if b.get("att_bias_pred"):
 		out.append("#define WNN_OBS_ATT_BIAS_PRED 1  /* CTRL-46 Mahony-bias predictor */")
 	if b.get("tilt_ref_shape") is not None:
@@ -591,6 +607,18 @@ def render_cascade_macros(m: ExportModel) -> list:
 	        + render_block_macros(m))
 
 
+def render_rank_macros(rank: RankTables) -> list:
+	return ["#define WNN_KEY_FORMAT_RANK 1  /* memory, wiring and cuts: mcu/wnn_rank.h */",
+	        f"#define WNN_RANK_SMALL {int(rank.small)}",
+	        f"#define WNN_RANK_BLOCK {rank.block}u",
+	        f"#define WNN_RANK_SOURCES {len(rank.get('wnn_rk_src'))}"]
+
+
+def render_rank_tables(rank: RankTables) -> list:
+	return [emit_array(name, ctype, [f32_lit(v) for v in values] if ctype == "float" else [f"{v}u" for v in values], 12)
+	        for name, ctype, values in rank.arrays]
+
+
 def render_key_tables(o: dict, pef) -> list:
 	"""uint32: the sorted keys + offsets. pef64: offsets + the PEF arrays."""
 	if pef is None:
@@ -608,12 +636,16 @@ def render_key_tables(o: dict, pef) -> list:
 def render_pef_macros(pef) -> list:
 	if pef is None:
 		return []
+	if isinstance(pef, RankTables):
+		return render_rank_macros(pef)
 	return ["#define WNN_KEY_FORMAT_PEF64 1  /* keys: mcu/wnn_pef.h, not wnn_keys */",
 	        f"#define WNN_PEF_BLOCK {pef.block}u",
 	        f"#define WNN_PEF_NUM_BLOCKS {pef.num_blocks()}u"]
 
 
 def render_tables(o: dict, thresholds, pef=None) -> list:
+	if isinstance(pef, RankTables):
+		return render_rank_tables(pef)
 	out = [emit_array("wnn_conn", "wnn_conn_t", o["conn"], 24)] + render_key_tables(o, pef)
 	if variable_width(o):
 		out.append(emit_array("wnn_width", "uint8_t", o["widths"], 24))
@@ -651,8 +683,12 @@ def write_header(out: str, text: str):
 	p.write_text(text)
 
 
-def encode_keys(o: dict, key_format: str):
-	"""The PefTables for pef64, None for uint32."""
+def encode_keys(o: dict, key_format: str, model=None):
+	"""The PefTables for pef64, the RankTables for rank / rank_small, None for uint32."""
+	if key_format.startswith("rank"):
+		if model is None:
+			raise SystemExit("--key-format rank needs the thresholds: not with --tables-only")
+		return RankEncoder(key_format == "rank_small").encode(o, model.thresholds, (model.blocks or {}).get("outer_twins", []))
 	return PefEncoder().encode(o["keys"], o["off"]) if key_format == "pef64" else None
 
 
@@ -661,7 +697,9 @@ def report(out: str, o: dict, model, pef=None):
 	kind = "CASCADE (runnable)" if model else "TABLES ONLY (bench)"
 	print(f"wrote {out}  [{kind}] neurons={o['neurons']} bits={o['bits']} in_bits={o['in_bits']} "
 	      f"features={o['features']}x{o['bits_per_feature']} keys={len(o['keys'])}  (~{kb:.0f} KB of .rodata)")
-	if pef is not None:
+	if isinstance(pef, RankTables):
+		print(f"  key format rank (small={pef.small}): {pef.nbytes() / 1024:.1f} KB with wiring and cuts")
+	elif pef is not None:
 		pkb = (pef.nbytes() + len(o["conn"])) / 1024
 		print(f"  key format pef64 (B={pef.block}, {pef.num_blocks()} blocks): ~{pkb:.0f} KB of .rodata "
 		      f"({pkb / kb:.3f}x the uint32 keys+conn)")
@@ -688,7 +726,7 @@ def main():
 		model = model_from_checkpoint(args.winner, args.run_argv)
 		check_threshold_count(model)
 		onset = model.onset
-	pef = encode_keys(onset, args.key_format)
+	pef = encode_keys(onset, args.key_format, model)
 	write_header(args.out, render_header(onset, args.winner, model, pef))
 	report(args.out, onset, model, pef)
 

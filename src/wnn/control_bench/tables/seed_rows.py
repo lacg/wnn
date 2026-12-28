@@ -8,6 +8,7 @@ from wnn.control_bench.tables.constants import (ALTI, COLUMNS, EXP_COLUMNS, MLP_
 	SIZE_COLS, SUMMARY_KEYS, TIEBREAK, TUNED_LABEL, TUNED_REF_ROW, UNIT, UNITS_EPS)
 from wnn.control_bench.tables.formatting import (att_fail_pct, fmt_cell, fmt_tb, mean_or_dash, mean_tb, opt, pooled_succ,
 	raw_of, stable_pct, succ_pct, track_fail_pct)
+from wnn.control_bench.tables.full_memory import mean_full_kb
 from wnn.control_bench.tables.mlp_size import kb_of_cells
 from wnn.control_bench.tables.run_index import lookup
 
@@ -28,7 +29,7 @@ def seed_values(arms, seed, log):
 			row = raw_of(exp[tag])
 		else:
 			row = ends[tag]
-		out.append({**fmt_cell(row), **fmt_tb(cells.get(tag), minutes.get(tag))})
+		out.append({**fmt_cell(row), **fmt_tb(cells.get(tag), minutes.get(tag)), "tag": tag})
 	return out
 
 
@@ -221,8 +222,9 @@ def rival_summaries(by_k):
 	return out
 
 
-def summary_cells(cells, seed_eps: int = UNITS_EPS):
-	"""One arm's compact summary: n, then the mean of each metric over its finished seeds (seed_eps episodes each)."""
+def summary_cells(cells, seed_eps: int = UNITS_EPS, full_kb: bool = False):
+	"""One arm's compact summary: n, then the mean of each metric over its finished seeds (seed_eps episodes each).
+	full_kb: KB = the memory with addresses and wiring (full_memory.py) instead of the cells alone."""
 	done = [c for c in cells if "raw" in c]
 	fly = sum(1 for c in cells if c.get("state") == "f")
 	n = "%d%s" % (len(done), "+f" if fly else "")
@@ -235,7 +237,7 @@ def summary_cells(cells, seed_eps: int = UNITS_EPS):
 	lost = None if None in tf else sum(tf)
 	return [n] + level_vals([c["raw"] for c in done], eps) + [
 		succ_pct(lost, eps), track_fail_pct(lost, eps), opt(pooled_succ([c["raw"] for c in done], 8), "%.3f"),
-		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_or_dash([kb_of_cells(x) for x in tb(0)], "%.0f"), "–",
+		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_full_kb(done) if full_kb else mean_or_dash([kb_of_cells(x) for x in tb(0)], "%.0f"), "–",
 		mean_or_dash(tb(1), "%.0f")]
 
 

@@ -6,6 +6,7 @@ from wnn.control_bench.tables.constants import (ALTI_LEGEND, DEFAULT_ARMS, EXP_C
 	MLP_ARMS, OURS_NOTE, POS_ARMS, POS_MLP_ARMS, REF_ROW, RIVAL_ROWS, SEED_KEYS, SIZE_COLS, SUMMARY_BLOCKS, SUMMARY_HEAD, SUMMARY_KEYS, UNIT)
 from wnn.control_bench.tables.experiment_cache import experiment_header, experiment_label, load_experiment
 from wnn.control_bench.tables.formatting import parse_seeds
+from wnn.control_bench.tables.full_memory import winner_bytes
 from wnn.control_bench.tables.mlp_size import mlp_size_cells, mlp_train_minutes
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.run_index import load_cells, lookup, parse_log
@@ -20,6 +21,7 @@ SUMMARY_TITLE = ("SUMMARY — mean over each arm's finished seeds (n; +f = one f
 	"means pooled over the seeds' successful episodes; cells, min = tie-breakers; cells = stored cells (BINARY: TRUE; QUAD: all but WEAK_TRUE, "
 	"the unwritten value); KB = WNN cells x 2 bits, addresses not included, "
 	"MLP params x 4 B (fp32), DWC its whole circuit (truth tables, wiring, thresholds, action table); params = MLP parameter count; min = wall training minutes")
+FULL_KB_TITLE = SUMMARY_TITLE.replace("KB = WNN cells x 2 bits, addresses not included, ", "KB = WNN full memory with addresses and wiring, plain layout, ")
 PER_SEED_TITLE = "PER SEED — arms in the current read (--focus to change); f = flying, p = score pending, – = not flown"
 
 
@@ -40,16 +42,18 @@ def summary_table(o: TableOptions, arms, seeds, per_arm, by_k, horizon) -> Table
 	h = ["arm", "n"] + [SUMMARY_HEAD[k] for k in SUMMARY_KEYS]
 	rows = ref_summaries(by_k)
 	nref = len(rows)
-	rows += [[lab] + summary_cells(per_arm[i]) for i, (lab, _) in enumerate(arms)]
+	if o.full_kb:
+		per_arm = [[{**c, "full_bytes": winner_bytes(c["tag"])} if "tag" in c else c for c in cells] for cells in per_arm]
+	rows += [[lab] + summary_cells(per_arm[i], full_kb=o.full_kb) for i, (lab, _) in enumerate(arms)]
 	source = TeacherFreeSource(o.split)
-	free = teacher_free_summaries(seeds, o.pos_sensor, horizon, source)
+	free = teacher_free_summaries(seeds, o.pos_sensor, horizon, source, o.full_kb)
 	rows += free + rival_summaries(by_k)
 	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if o.pos_sensor else MLP_ARMS
 	rows += mlp_summaries(mlp_arms, seeds, by_k, mlp_train_minutes(o.log))
 	groups = tuple((b[0], SUMMARY_KEYS.index(b[1])) for b in SUMMARY_BLOCKS)
-	return TableBlock(style="plain", header=tuple(h), rows=tuple(rows), title=SUMMARY_TITLE, caption=(LEVEL_NOTE, LIT_COMPACT_NOTE, ALTI_LEGEND) + ((source.hold_note,) if free else ()),
+	return TableBlock(style="plain", header=tuple(h), rows=tuple(rows), title=FULL_KB_TITLE if o.full_kb else SUMMARY_TITLE, caption=(LEVEL_NOTE, LIT_COMPACT_NOTE, ALTI_LEGEND) + ((source.hold_note,) if free else ()),
 		seps=tuple(dict.fromkeys((nref, nref + len(arms), nref + len(arms) + len(free)))), groups=groups, lead=2)
 
 

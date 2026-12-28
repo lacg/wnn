@@ -1,14 +1,26 @@
 /* On-board cascade WNN controller. Every function names the Rust it mirrors
  * (ram_controller @ ABI 41; the CTRL-48 residual @ ABI 45; the block-10 / lever
  * set of the Y+F+L base @ ABI 60; the f32 Mahony estimator + heading @ ABI 61; the
- * CTRL-69 rate-error input + rate-I axis subsets @ ABI 62); keep the operation ORDER when editing — the parity
+ * CTRL-69 rate-error input + rate-I axis subsets @ ABI 62; the det math of ABI 114, the
+ * tracking rows and outer-range twins of ABI 78 / 86 @ ABI 118, CTRL-202); keep the operation ORDER when editing — the parity
  * test (mcu/parity/) asserts bit equality, and a reassociated sum is a different
  * function. See wnn_cascade.h for the firmware contract. */
 #include "wnn_cascade.h"
 #include WNN_MODEL_HEADER
 
+#include "det_math.h"
+
 #include <math.h>
 #include <string.h>
+
+/* ABI 114 (CTRL-173): the errors and the delta law's gamma use det_math, not libm. */
+#if WNN_DET_MATH
+#define C_ATAN2 atan2_det
+#define C_POW pow_det
+#else
+#define C_ATAN2 atan2f
+#define C_POW powf
+#endif
 
 static const float wnn_ctbr_range[4] = WNN_CTBR_RANGE_INIT;
 static const float wnn_ctbr_gamma[4] = WNN_CTBR_GAMMA_INIT;
@@ -23,10 +35,8 @@ static const float wnn_tilt_ref_shape[4] = WNN_TILT_REF_SHAPE_INIT;
 static const float wnn_rate_err_inv[3] = WNN_RATE_ERR_INV_INIT;
 #endif
 
-/* att_bias_pred.rs ABP_GRAVITY: the nominal g the predictor scales the velocity
- * difference by (a Rust source constant, not a run parameter). */
-#ifndef WNN_ABP_GRAVITY
-#define WNN_ABP_GRAVITY 9.81f
+#ifdef WNN_OBS_OUTER_TWINS_INIT
+static const uint8_t wnn_twin_src[] = WNN_OBS_OUTER_TWINS_INIT;
 #endif
 
 /* ------------------------------------------------------------ helpers ---- */
@@ -211,35 +221,6 @@ static void resid_init(wnn_ctrl_t *ctl)
 #if WNN_OBS_YAW_FROM_ATT_EST
 #if WNN_EST_F32
 
-/* mahony_f32.rs atan01_det / atan2_det: IEEE basic ops only (no libm), so Rust, Metal
- * and this C give the same bits. Taylor to t^15 after one tan(pi/8) reduction. */
-static float atan01_det(float a)
-{
-	float base = 0.0f, t = a;
-	if (a > 0.41421357f)
-	{
-		base = 0.7853982f;
-		t = (a - 1.0f) / (a + 1.0f);
-	}
-	float s = t * t;
-	float p = ((((((-0.06666667f * s + 0.07692308f) * s + -0.09090909f) * s + 0.11111111f) * s + -0.14285715f) * s + 0.2f) * s)
-		+ -0.33333334f;
-	return base + (t + (t * s) * p);
-}
-
-static float atan2_det(float y, float x)
-{
-	float ax = fabsf(x), ay = fabsf(y);
-	if (ax == 0.0f && ay == 0.0f) return 0.0f;
-	int swap = ay > ax;
-	float a = swap ? (ax / ay) : (ay / ax);
-	float r = atan01_det(a);
-	if (swap) r = 1.5707964f - r;
-	if (x < 0.0f) r = 3.1415927f - r;
-	if (y < 0.0f) r = -r;
-	return r;
-}
-
 /* ABI 61 mahony_heading_f32: yaw_det(q) unwrapped onto h, f32 (wrap_angle_f32). */
 static float mahony_heading(float h, const float q[4])
 {
@@ -276,59 +257,44 @@ static float mahony_heading(float h, const float q[4])
 #endif /* WNN_EST_F32 */
 #endif /* WNN_OBS_YAW_FROM_ATT_EST */
 
-/* ------------------ Mahony-bias predictor (att_bias_pred.rs, CTRL-46) ---- */
-#if WNN_OBS_ATT_BIAS_PRED
-
-/* rot_t_xy: body x, y of R^T (wx, wy, 0), q = (w, x, y, z), f32. */
-static void rot_t_xy(const float q[4], float wx, float wy, float out[2])
-{
-	float w = q[0], x = q[1], y = q[2], z = q[3];
-	float r00 = 1.0f - 2.0f * (y * y + z * z);
-	float r01 = 2.0f * (x * y - w * z);
-	float r10 = 2.0f * (x * y + w * z);
-	float r11 = 1.0f - 2.0f * (x * x + z * z);
-	out[0] = r00 * wx + r10 * wy;
-	out[1] = r01 * wx + r11 * wy;
-}
-
-/* AttBiasPredictor::step(v_world, q_est) -> [abp_r, abp_p] (f32; kp, ki, dt are the
- * estimator's own: enable_att_bias_pred). */
-static void abp_step(wnn_abp_t *p, float vx, float vy, const float q[4], float out[2])
-{
-	float ux = 0.0f, uy = 0.0f, d[2];
-	if (p->have_prev)
-	{
-		ux = (vx - p->v_prev[0]) / WNN_ABP_GRAVITY;
-		uy = (vy - p->v_prev[1]) / WNN_ABP_GRAVITY;
-	}
-	p->v_prev[0] = vx;
-	p->v_prev[1] = vy;
-	p->have_prev = 1;
-	rot_t_xy(q, ux, uy, d);
-	for (int a = 0; a < 2; a++)
-	{
-		float innov = d[a] - WNN_DT * p->eps[a];
-		p->eps[a] += WNN_EST_KP * innov + WNN_DT * p->j[a];
-		p->j[a] += WNN_EST_KI * innov;
-	}
-	out[0] = p->eps[1];
-	out[1] = -p->eps[0];
-}
-#endif
-
 /* -------------------- tilt-reference error (tilt_ref_err.rs, block 10 L1) */
 
 #if WNN_OBS_TILT_REF_ERR
-/* TiltRefErr::effective_target: (target + tilt_ref(horiz)) + abp, roll and pitch. */
-static void tilt_ref_target(const float target[3], const float h[4], const float abp[2], float out[2])
+#if WNN_OBS_VEL_ERR_XY
+/* ideal_tilt.rs accel: (ar + w2*e) + c2*ev, without the ar rows w2*e + c2*ev. */
+static float track_accel(float w2, float c2, float e, float ev, float ar)
 {
-	const float *s = wnn_tilt_ref_shape; /* b_xy, omega_n, zeta, max_tilt */
+	float a = WNN_OBS_ACC_REF_XY ? ar + w2 * e : w2 * e;
+	return a + c2 * ev;
+}
+
+/* TiltRefErr::tilt_ref_track (TiltLaw::Exact): [roll, pitch]. */
+static void tilt_ref(const wnn_tick_in_t *in, float rp[2])
+{
+	const float *s = wnn_tilt_ref_shape, *h = in->horiz, *r = in->ref;
+	float w2 = s[1] * s[1], c2 = 2.0f * s[2] * s[1], g = s[0];
+	float ax = track_accel(w2, c2, h[0], r[0], r[2]), ay = track_accel(w2, c2, h[1], r[1], r[3]);
+	rp[0] = clampf_rs(atan2_det(-ay, sqrtf(ax * ax + g * g)), -s[3], s[3]);
+	rp[1] = clampf_rs(atan2_det(ax, g), -s[3], s[3]);
+}
+#else
+/* TiltRefErr::tilt_ref (TiltLaw::Simple): [roll, pitch]. */
+static void tilt_ref(const wnn_tick_in_t *in, float rp[2])
+{
+	const float *s = wnn_tilt_ref_shape, *h = in->horiz; /* b_xy, omega_n, zeta, max_tilt */
 	float w2 = s[1] * s[1];
 	float c2 = 2.0f * s[2] * s[1];
-	float pitch = clampf_rs((w2 * h[0] - c2 * h[2]) / s[0], -s[3], s[3]);
-	float roll = clampf_rs(-(w2 * h[1] - c2 * h[3]) / s[0], -s[3], s[3]);
-	out[0] = (target[0] + roll) + abp[0];
-	out[1] = (target[1] + pitch) + abp[1];
+	rp[1] = clampf_rs((w2 * h[0] - c2 * h[2]) / s[0], -s[3], s[3]);
+	rp[0] = clampf_rs(-(w2 * h[1] - c2 * h[3]) / s[0], -s[3], s[3]);
+}
+#endif
+
+/* TiltRefErr::effective_target_track: (target + tilt reference) + abp, roll and pitch. */
+static void tilt_ref_target(const wnn_tick_in_t *in, const float abp[2], float out[2])
+{
+	float rp[2];
+	tilt_ref(in, rp);
+	for (int i = 0; i < 2; i++) out[i] = (in->target[i] + rp[i]) + abp[i];
 }
 #endif
 
@@ -364,33 +330,42 @@ static void attitude_targets(wnn_ctrl_t *c, const wnn_tick_in_t *in, const float
 	tgt[0] = in->target[0];
 	tgt[1] = in->target[1];
 #if WNN_OBS_ATT_BIAS_PRED
-	abp_step(&c->abp, in->horiz[2], in->horiz[3], q, c->abp_last);
+	abp_step(&c->abp, WNN_EST_KP, WNN_EST_KI, WNN_DT, in->horiz[2], in->horiz[3], q, c->abp_last);
 #if WNN_OBS_TILT_REF_ERR
-	tilt_ref_target(in->target, in->horiz, c->abp_last, tgt);
+	tilt_ref_target(in, c->abp_last, tgt);
 #endif
 #else
 	(void)c; (void)q;
 #endif
 }
 
-/* Derived attitude errors: the estimator's (or the accel's) "up", atan2 forms. */
-static wnn_att_t attitude_errors(wnn_ctrl_t *c, const wnn_tick_in_t *in)
+/* The attitude part of compute_features: the estimator, roll / pitch from its "up" (or the accel's) and the
+ * heading. What a firmware's own attitude task already hands over. */
+void wnn_attitude(wnn_ctrl_t *c, const wnn_tick_in_t *in, wnn_attitude_t *att)
 {
-	float src[3] = {in->accel[0], in->accel[1], in->accel[2]};
-	float q[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+	static const float id[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+	memcpy(att->up, in->accel, sizeof att->up);
+	memcpy(att->q, id, sizeof att->q);
 #if WNN_OBS_ATT_EST
-	mahony_update(&c->est, in->gyro, in->accel, q);
-	up_from_quat(q, src);
+	mahony_update(&c->est, in->gyro, in->accel, att->q);
+	up_from_quat(att->q, att->up);
 #endif
-	float ax = src[0], ay = src[1], az = src[2];
-	float roll_est = atan2f(ay, az), pitch_est = atan2f(-ax, sqrtf(ay * ay + az * az));
-	advance_heading(c, in, q);
+	float ax = att->up[0], ay = att->up[1], az = att->up[2];
+	att->roll = C_ATAN2(ay, az);
+	att->pitch = C_ATAN2(-ax, sqrtf(ay * ay + az * az));
+	advance_heading(c, in, att->q);
+}
+
+/* Derived attitude errors against this tick's attitude. */
+static wnn_att_t attitude_errors(wnn_ctrl_t *c, const wnn_tick_in_t *in, const wnn_attitude_t *att)
+{
+	float ax = att->up[0], ay = att->up[1], az = att->up[2];
 	float tgt[2];
-	attitude_targets(c, in, q, tgt);
+	attitude_targets(c, in, att->q, tgt);
 	wnn_att_t a;
-	a.tilt = atan2f(sqrtf(ax * ax + ay * ay), az);
-	a.roll_err = tgt[0] - roll_est;
-	a.pitch_err = tgt[1] - pitch_est;
+	a.tilt = (WNN_OBS_TILT_P || WNN_OBS_TILT_I) ? C_ATAN2(sqrtf(ax * ax + ay * ay), az) : 0.0f;
+	a.roll_err = tgt[0] - att->roll;
+	a.pitch_err = tgt[1] - att->pitch;
 	a.yaw_err = in->target[2] - c->yaw_heading;
 	return a;
 }
@@ -494,23 +469,56 @@ static int att_bias_block(wnn_ctrl_t *c, int fi)
 	return fi;
 }
 
+/* track_obs.rs append: [ev_x, ev_y], [ar_x, ar_y]. */
+static int track_block(wnn_ctrl_t *c, int fi, const wnn_tick_in_t *in)
+{
+	for (int i = 0; WNN_OBS_VEL_ERR_XY && i < 2; i++) c->features[fi++] = in->ref[i];
+	for (int i = 2; WNN_OBS_ACC_REF_XY && i < 4; i++) c->features[fi++] = in->ref[i];
+	return fi;
+}
+
+/* tail_extra.rs: an outer-range twin repeats its source row (it has its own cuts). */
+static void twin_block(wnn_ctrl_t *c, int fi)
+{
+#ifdef WNN_OBS_OUTER_TWINS_INIT
+	for (unsigned i = 0; i < sizeof wnn_twin_src; i++) c->features[fi++] = c->features[wnn_twin_src[i]];
+#else
+	(void)c; (void)fi;
+#endif
+}
+
+/* A hold tick that decides nothing only has to move the state: the bias predictor and the leaky integrals. The rows
+ * no one reads keep their last value. Not with a cascade block (its observer / filter run in compute_features). */
+#define WNN_CAN_SKIP_HOLD (WNN_LEAN_HOLD && WNN_FEATURES > 9 && !WNN_OBS_OBSERVER && !WNN_OBS_RATE_I && !WNN_OBS_RATE_ERR)
+
 /* compute_features: 9 raw sensors, then the enabled blocks. */
-static void compute_features(wnn_ctrl_t *c, const wnn_tick_in_t *in)
+static void compute_features(wnn_ctrl_t *c, const wnn_tick_in_t *in, const wnn_attitude_t *att, int decide)
 {
 	int fi = 0;
+	if (WNN_CAN_SKIP_HOLD && !decide)
+	{
+		wnn_att_t h = attitude_errors(c, in, att);
+		(void)attitude_block(c, 9, &h);
+		return;
+	}
 	for (int i = 0; i < 3; i++) c->features[fi++] = in->gyro[i];
 	for (int i = 0; i < 3; i++) c->features[fi++] = in->accel[i];
 	for (int i = 0; i < 3; i++) c->features[fi++] = in->target[i];
 	if (WNN_FEATURES == 9) return;
-	wnn_att_t a = attitude_errors(c, in);
+	wnn_att_t a = attitude_errors(c, in, att);
 	fi = attitude_block(c, fi, &a);
 	fi = translation_block(c, fi, in);
 	fi = cascade_block(c, fi, in);
-	(void)att_bias_block(c, fi);
+	fi = att_bias_block(c, fi);
+	fi = track_block(c, fi, in);
+	twin_block(c, fi);
 }
 
 /* ------------------------------------------ encode + output layer -------- */
 
+#ifdef WNN_KEY_FORMAT_RANK
+#include "wnn_rank.h"
+#else
 /* Thermometer: bit = feature >= threshold. */
 static void encode_frame(wnn_ctrl_t *c)
 {
@@ -576,11 +584,13 @@ static float bank_decode(const wnn_ctrl_t *c, int m)
 	return clampf_rs(0.5f + (sum_e - sum_i) / (float)WNN_LEVELS, 0.0f, 1.0f);
 }
 
+#endif /* WNN_KEY_FORMAT_RANK */
+
 /* controller.rs shape_gamma + decoded_to_delta. */
 static float decoded_to_delta(float decoded, float delta_max, float n, float gamma)
 {
 	float t = (decoded >= n) ? (decoded - n) / (1.0f - n) : (decoded - n) / n;
-	if (gamma != 1.0f) t = copysignf(powf(fabsf(t), gamma), t);
+	if (gamma != 1.0f) t = copysignf(C_POW(fabsf(t), gamma), t);
 	return t * delta_max;
 }
 
@@ -654,18 +664,21 @@ void wnn_reset(wnn_ctrl_t *c, float init_yaw, const float q0[4])
 	memset(c->setpoint_prev, 0, sizeof c->setpoint_prev);
 	c->yaw_heading = (WNN_OBS_YAW_ERR || WNN_OBS_YAW_ERR_I) ? init_yaw : 0.0f;
 	c->step_counter = 0;
+#ifdef WNN_KEY_FORMAT_RANK
+	rank_reset(&c->rank);
+#endif
 }
 
-/* WnnController::step, minus the inner rate loop (the firmware's). */
-int wnn_tick(wnn_ctrl_t *c, const wnn_tick_in_t *in, float sp[4])
+/* WnnController::step, minus the inner rate loop and the attitude (both the firmware's). */
+int wnn_tick_att(wnn_ctrl_t *c, const wnn_tick_in_t *in, const wnn_attitude_t *att, float sp[4])
 {
-	compute_features(c, in);
 	int decide = 1;
 	if (WNN_ACTION_REPEAT > 1)
 	{
 		decide = (c->step_counter % WNN_ACTION_REPEAT) == 0;
 		c->step_counter++;
 	}
+	compute_features(c, in, att, decide);
 	if (decide)
 	{
 		encode_frame(c);
@@ -674,4 +687,11 @@ int wnn_tick(wnn_ctrl_t *c, const wnn_tick_in_t *in, float sp[4])
 	}
 	memcpy(sp, c->held, sizeof c->held);
 	return decide;
+}
+
+int wnn_tick(wnn_ctrl_t *c, const wnn_tick_in_t *in, float sp[4])
+{
+	wnn_attitude_t att;
+	wnn_attitude(c, in, &att);
+	return wnn_tick_att(c, in, &att, sp);
 }
