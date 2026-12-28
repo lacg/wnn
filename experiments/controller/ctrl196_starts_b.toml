@@ -1,0 +1,30 @@
+# CTRL-196 (docs/ctrl170_prereg.md section 37), lane b: R3-B with 128 start positions per iteration (the arm's 32), the rest is ctrl187_path_b.toml's recipe unchanged. VAL only.
+# Flown by scripts/ctrl196_starts.sh b; the other lane flies the other seeds beside it. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-196"
+log_tag = "C196B"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bn:2", "r3bn:4", "r3bn:6", "r3bn:8"]
+need_gb = 6
+est_hours = 2.6
+nice = 15
+end_note = "VAL only, 128 start positions per iteration, calm against the path weight 1 half 0.3, mass +-38 %, patience 6, cap 25 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bn"
+registry_arm = "ctrl196r3bn"
+what = "R3-B with 128 start positions per iteration instead of 32, on CTRL-187's recipe: does four times the evidence fill the memory better and save the fast figure-8?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--n-ics", "128", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl196/data"]
+
+[invariants]
+require = ["--n-ics 128", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--episode-s"]

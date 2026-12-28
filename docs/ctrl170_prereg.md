@@ -1357,7 +1357,7 @@ Every term of R3's training reward worked out on recorded flights, R3-B s1 to s3
   More than one can hold; the largest is named, with what would overturn it, and ONE change is recommended to Luiz (more than three seeds, Luiz's ruling 28/12). Nothing is built from this section.
 - **Files:** `logs/controller/ctrl170/data/diag/learner_2812`.
 
-### 36.1 Result (28/12/2026 08:45 EST; n = 9 seeds per arm unless said; mean over seeds): the memory limits R3 most, because the evidence to write it comes too slowly
+### 36.1 Result (28/12/2026 08:32 EST; n = 9 seeds per arm unless said; mean over seeds): the memory limits R3 most, because the evidence to write it comes too slowly
 
 Match = the share of the variation of MPCOF's command that is reproduced (R2; 1 = all of it, 0 or less = none). Flights: 64 figure-8s at T = 3.5 s and 32 holds per memory. The rebuilt decode equals the flown one exactly on the four memories checked.
 
@@ -1393,3 +1393,18 @@ Match = the share of the variation of MPCOF's command that is reproduced (R2; 1 
   Four times the evidence per iteration doubles each cell's z for the same effect, without lowering the bar of 3. Paired with CTRL-187 on s1 to s9, never on three seeds. Cost: a run trained for about 36 min at 32, so up to about 2.4 h each.
   Second, if that does not help: extra tilt and heading cuts inside the gaps above.
 - **Files:** `ana.py`, `agg.py`, `traces.py`, `onebit.py`, `agree.py`, `longer.py`; `out/summary.yaml` and one YAML per memory. **Nothing trained, TEST not read.**
+
+## 37. Four times the flights per iteration (CTRL-196, R3-B, s1 to s9; added 28/12/2026 09:54 EST, before any of its runs; Luiz: yes, 28/12)
+
+- **Why:** by 36.1 the memory limits R3 most: 91 to 94 % of the cells an iteration visits never gather enough evidence to be written, and MPCOF's answers filled into the same cells show they can hold clearly more.
+- **The change, one:** `--n-ics 128`, 128 start positions per iteration instead of 32 (256 flights instead of 64, each start is flown twice with opposite coins). R3-B only. The rest is CTRL-187's recipe: 5 s episodes, mass +-38 %, calm against the path,
+  heading weight 3, the bar |z| >= 3, patience 6, cap 25 000 it, `--compare-at 15000`, wheel `wnn7/site118_path`. The learning curve that patience reads stays its own 32 fixed episodes.
+- **What it tests:** more evidence, not a free gain. At the same 15 000 it a run flies four times the time, and nearly four times the machine time. A gain does not say that 32 start positions flown four times as long would not reach it too
+  (36.1 saw almost none from up to 4 500 more it, but nearly all of that was R3-Q).
+- **Parents:** CTRL-187's R3-B run of the same seed at 15 000 it, s1 to s9: nine pairs. Theirs: mean succ at T = 3.5 s 95.57 %, the worst seed 84.15 % (34.1).
+- **Read as (n = 9 pairs):** *helps* when the mean succ at T = 3.5 s rises AND at least 7 of 9 seeds do not fall. *Costs:* lost holds rise by at most 9 of 18 000; succ at least 98 % at T = 15 and 5.5 s on every seed where the parent has it;
+  hold position (succ episodes) and the RMSE at T = 15 s are reported with their size. Luiz reads the whole vector and rules; nothing is taken without that word.
+- **After it, either way:** the match with MPCOF's command and the share of visited cells that pass |z| >= 3 are measured again as in 36.1. An iteration also visits more different cells (about 1.7 times as many in a trial on a trained memory), so that
+  share is read beside the count of cells. **If neither the match nor the succ rises, the amount of evidence was not the limit and the suspicion moves to the credit sharing** (one coin per bank, shared by its 64 neurons).
+- **Files:** `experiments/controller/ctrl196_starts_{a,b}.toml` (a = s1, 3, 5, 7, 9; b = s2, 4, 6, 8), launcher `scripts/ctrl196_starts.sh {a,b}`, attitude columns `scripts/ctrl196_attitude.sh`, log tags C196A / C196B, runs `ctrl196r3bn_s1` to `s9`,
+  output `logs/controller/ctrl196/data/`. Each lane starts when a CTRL-190 launcher ends. **TEST: not read.**
