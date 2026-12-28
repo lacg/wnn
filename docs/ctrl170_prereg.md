@@ -1341,3 +1341,18 @@ Every term of R3's training reward worked out on recorded flights, R3-B s1 to s3
 - **Read as (n = 9 pairs; section 28.1's verdict at n = 3 stays as written):** *helps* when the mean succ at T = 3.5 s rises and at least 7 of 9 seeds do not fall. *Costs:* lost holds rise by at most 9 of 18 000; succ at least 98 % at 15 and
   5.5 s on every seed where the parent has it; hold position (succ episodes) and the RMSE at T = 15 s, both worse at n = 3, are reported with their size. Luiz weighs a better fast figure-8 against a looser hover; nothing is taken without that word.
 - **Files:** `experiments/controller/ctrl190_more_seeds_{q,b}.toml`, launcher `scripts/ctrl190_more_seeds.sh {q,b}`, log tags C190Q2 / C190B2, output `logs/controller/ctrl190/data/`. **TEST: not read.**
+
+## 36. What limits the learner: inputs, commands or memory (CTRL-195; added 28/12/2026, before any of its measurements; Luiz: yes, 28/12, instead of a path-tilt reward)
+
+- **Why:** the training reward already ranks MPCOF's fast figure-8 above R3-B's (34.2), so the reward's ranking is not the bottleneck there. Three places are left in the learner. Known when this was written: section 34's results and
+  the cuts and wiring of R3-B s1 (printed to build the scripts); no flight had been measured.
+- **On what:** CTRL-187's memories at 15 000 it, R3-B and R3-Q, s1 to s9. **Nothing is trained, TEST is not read,** `src/wnn/control` is not touched, everything counts as tuning (VAL).
+  The scorer's traces hold no inputs, so (a) and (c) fly each memory on the training simulator with fresh episode seeds, 10 s, all figure-8s at T = 3.5 s or all holds, mass +-38 %. That is NOT the standard VAL cell (no latency or inertia
+  spread, for example) and none of its succ numbers is compared with the tables. (b) also uses the VAL traces of 34.2.
+- **(a) Inputs:** per input, the share of decisions that fall in each gap between two cuts, and the gap's width against the typical size of that input. Then, held out by episode: how well MPCOF's command at the same moment can be predicted from the
+  inputs' real values and from their cuts alone. The difference is what the cuts lose. A diagnosis only: MPCOF's command is never a training target.
+- **(b) Commands:** the smallest step of each output, the steps used in flight, and the change MPCOF asks for at the same moments.
+- **(c) Memory:** the share of cell reads that hit a written cell, on kept and lost flights; the share of distinct cells read that were written; from the training logs, the share of visited cells per iteration that pass |z| >= 3.
+- **Read as:** inputs are the limit if the cuts alone predict clearly worse than the values; commands if the step is not small against the change MPCOF asks for; memory if most reads hit unwritten cells while the cuts carry the information.
+  More than one can hold; the largest is named, with what would overturn it, and ONE change is recommended to Luiz (more than three seeds, Luiz's ruling 28/12). Nothing is built from this section.
+- **Files:** `logs/controller/ctrl170/data/diag/learner_2812`.
