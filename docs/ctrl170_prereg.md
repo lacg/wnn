@@ -1517,4 +1517,5 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **CTRL-191, no height hint:** NOT ADOPTED on either arm (n = 3; 3-D RMSE at 3.5 s 0.156 against 0.127 m on R3-B, 0.180 against 0.143 m on R3-Q). CTRL-196's arm without both hints answers the question.
 - **CTRL-194, sharper heading reward:** R3-Q: NOT ADOPTED (succ at 3.5 s 92.58 against 95.19 %). R3-B: not yet; on TEST the fast heading is better on 3 of 3 seeds (1.97 against 2.53 deg) at no visible cost, which VAL did not show (section 32.1).
   To be tried again on top of the winning recipe.
-- **CTRL-188, no lean hint:** NOT ADOPTED, agreed on the first TEST seed (R3-B s1, succ at 3.5 s 76.49 against 98.60 %). The other TEST reads go on and are added here; if they contradict s1, the ruling goes back to Luiz.
+- **CTRL-188, no lean hint:** NOT ADOPTED (Luiz, 28/12, on three R3-B TEST seeds). Succ at 3.5 s 76.49 / 93.80 / 97.26 against 98.60 / 99.09 / 90.71 %, mean 89.18 against 96.13 %: s3 is better, s1 and s2 worse. 3-D RMSE at 3.5 s
+  0.357 / 0.291 / 0.315 against 0.136 / 0.126 / 0.121 m, more than twice as large on every seed. The R3-Q reads still run and are added for the record.
