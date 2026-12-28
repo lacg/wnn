@@ -212,6 +212,8 @@ def main():
 		sys.exit("--rate-weight / --rate-half / --rate-against: the heading arm only (needs --heading-weight > 0)")
 	if o.tilt_inputs != "law" and not o.heading_weight:
 		sys.exit("--tilt-inputs: the heading arm only (needs --heading-weight > 0)")
+	if o.alt_inputs != "law" and not o.heading_weight:
+		sys.exit("--alt-inputs: the heading arm only (needs --heading-weight > 0)")
 	path = o.artifact
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)
@@ -226,13 +228,14 @@ def main():
 		                ("--train-mass-jitter", o.train_mass_jitter), ("--patience", o.patience or None), ("--compare-at", o.compare_at),
 		                ("--rate-weight", o.rate_weight or None), ("--rate-half", o.rate_half),
 		                ("--rate-against", None if o.rate_against == "rest" else o.rate_against),
-		                ("--tilt-inputs", None if o.tilt_inputs == "law" else o.tilt_inputs)):
+		                ("--tilt-inputs", None if o.tilt_inputs == "law" else o.tilt_inputs),
+		                ("--alt-inputs", None if o.alt_inputs == "law" else o.alt_inputs)):
 			if v is not None:
 				argv += [flag, str(v)]
 		targs = R.parse(argv)
 		_, _, _, path = R.train(targs, log=log)
 	with TeacherFreeGuard() as guard:
-		run = S.setup(o.arm, o.seed, log=log, tilt_inputs=S.tilt_inputs_of(path))
+		run = S.setup(o.arm, o.seed, log=log, **S.inputs_of(path))
 		genome, meta = trained_genome(run, path)
 		units = T.val_units(run.tag)[: (o.val_units or 20)]
 		eps = int(o.val_episodes or run.a.test_episodes)

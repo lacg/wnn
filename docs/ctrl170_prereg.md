@@ -1193,6 +1193,16 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
 - **What flies:** `experiments/controller/ctrl190_ten_{q,b}.toml`, launcher `scripts/ctrl190_ten.sh`, log tags C190Q / C190B, output `logs/controller/ctrl190/data/`; each arm starts when its CTRL-188 launcher ends. **TEST: not read.**
 - **After it:** CTRL-191, R3 without the classical altitude law in its altitude-error input (Luiz: yes, 27/12, as its own test).
 
+### 28.1 Result (27/12/2026 18:07 EST, VAL, s1 to s3 at 15 000 it against CTRL-187's runs): NOT passed, on either arm
+
+- **R3-B:** succ at 3.5 s 99.70 / 99.60 / 97.25 against 99.50 / 99.20 / 93.20 %, mean 98.85 against 97.30 (helps, no seed falls); hold lost episodes 1 against 0 of 6 000 (passes); succ 100 % at 15 and 5.5 s on every seed (passes);
+  mean steady err 1.281 against 0.728 deg (**fails**, 0.1 allowed; 1.246 / 0.696 / 1.900).
+- **R3-Q:** succ at 3.5 s 99.35 / 96.85 / 94.90 against 97.35 / 94.30 / 95.00 %, mean 97.03 against 95.55 (helps, the worst seed falls 0.1 point); hold lost episodes 7 against 14 of 6 000 (passes); succ at least 99.2 % at 15 and 5.5 s
+  on every seed (passes); mean steady err 0.923 against 0.736 deg (**fails**, 0.1 allowed; 0.703 / 0.991 / 1.075).
+- **The columns that came after the rules** (CTRL-193, perfect = 0) agree for R3-B, hold err 0.891 against 0.628 deg, and not for R3-Q, 0.632 against 0.616 deg.
+- **Position got worse on both arms:** hold 0.124 against 0.087 m (R3-B) and 0.134 against 0.090 m (R3-Q), RMSE at T = 15 s (x-y) 0.095 against 0.064 m and 0.114 against 0.080 m.
+- **Reading:** later practice does lift the fast figure-8, at the price of a looser hover and slow path. By the rules it is not taken; Luiz rules on the whole vector. Recommendation: keep 5 s episodes. **TEST: not read.**
+
 ## 29. The figure-8 attitude columns (CTRL-192; Luiz 27/12/2026: fix them so that perfect is 0, and remove the misleading ones)
 
 - **Out of the standard figure-8 table:** trk-stbl %, err, steady (all three rest on the led classical reference). They stay in the stored reads.
@@ -1209,3 +1219,17 @@ Final memories, s1 / s2 / s3 (stopped at 15 000 / 18 500 / 15 000 it):
   (Luiz's word covers the columns; no choice is made on them, tuning stays on VAL).
 - **Rules of sections 27 and 28 are unchanged:** they read the old steady err from the stored reads (`steady`), never from the table.
 - **First values (VAL):** MPCOF err 0.192, tilt 0.125, heading 0.121 deg; CTRL-187 R3-B s1 to s3 err 0.687 / 0.612 / 0.584, tilt 0.445 / 0.357 / 0.308, heading 0.409 / 0.406 / 0.432; stable 100 % for all.
+
+## 31. The altitude-error input without the classical altitude law (CTRL-191; added 27/12/2026, before any of its runs; Luiz: yes, as its own test, 27/12)
+
+- **Why:** Luiz wants no teacher anywhere. The altitude-error input is the error plus an integral whose weight comes from the classical altitude law (`--alt-integral pi`, k_i = w^3/4); apart from the position law in the tilt inputs
+  (section 27, Luiz's ruling pending) it is the last teacher-shaped input known.
+- **The change, one:** `--alt-inputs plain`: that input is the measured altitude error alone. Number and order of the inputs, the connections of each seed, the reward and the training are the parent's; the cuts of that one input are
+  fitted again on the untrained student's own flights. The input loses its memory of past error; the output is a change of the command (delta law), so a constant offset can still be flown away.
+- **Parents:** CTRL-187's runs of the same arm and seed at 15 000 it (neither CTRL-188's nor CTRL-190's change is included). Patience 6, cap 25 000 it, `--compare-at 15000`, s1 to s3, both arms, wheel `wnn7/site118_path`.
+- **Rules, per arm, against the parent.** Taken when it costs nothing that matters: hold lost episodes, three seeds together, do not rise by more than 3 of 6 000; succ at least 98 % at 15 and 5.5 s on every seed; succ at 3.5 s falls by at
+  most 1 point on the mean; the mean hold err rises by at most 0.1 deg (the CTRL-193 column, perfect = 0, not the old steady err); the mean hold position error of the succ episodes rises by at most 0.02 m, since height is
+  where this input could cost. Parents: hold err 0.628 (R3-B) and 0.616 deg (R3-Q), position 0.087 and 0.090 m. Luiz reads the whole vector and rules.
+- **Expected:** little change, or a small loss in height on light and heavy aircraft, most visible on R3-B (mass +-38 % in training).
+- **Checks done (s1 to s3):** with the default, the ladder equals the one CTRL-187's R3-B memories were trained on; with `plain`, only the altitude-error input's cuts move and the connections are identical.
+- **What flies:** `experiments/controller/ctrl191_alt_{q,b}.toml`, launcher `scripts/ctrl191_alt.sh`, log tags C191Q / C191B, output `logs/controller/ctrl191/data/`. **TEST: not read.**

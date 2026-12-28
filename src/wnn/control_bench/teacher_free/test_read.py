@@ -49,7 +49,7 @@ def fly(controller, units):
 def teacher_free(o):
 	from wnn.control_bench.teacher_free import run_setup as S
 	from wnn.control_bench.teacher_free.val_gate import trained_genome
-	run = S.setup(o.arm, o.seed, log=log, tilt_inputs=S.tilt_inputs_of(o.artifact))
+	run = S.setup(o.arm, o.seed, log=log, **S.inputs_of(o.artifact))
 	return published(run, trained_genome(run, o.artifact)[0])
 
 

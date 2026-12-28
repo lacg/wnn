@@ -1,0 +1,30 @@
+# CTRL-191 (docs/ctrl170_prereg.md section 31): R3-Q's adopted recipe (CTRL-187, mass +-15 %) with the plain altitude error as input, without the classical altitude law's integral. VAL only.
+# Flown by scripts/ctrl191_alt.sh q. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-191"
+log_tag = "C191Q"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3qa:1", "r3qa:2", "r3qa:3"]
+need_gb = 6
+est_hours = 1.5
+nice = 15
+end_note = "VAL only, plain altitude-error input, calm against the path, mass +-15 %, patience 6, cap 25 000 it, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3qa"
+registry_arm = "ctrl191r3qa"
+what = "R3-Q without the classical altitude law's integral in its altitude-error input: does it cost anything?"
+command = ["wnn.control_bench.teacher_free.val_gate", "--arm", "r3q", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--train-mix", "base", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--alt-inputs", "plain", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl191/data"]
+
+[invariants]
+require = ["--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--alt-inputs plain", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--patience 6", "--compare-at 15000"]
+forbid = ["--train-mass-jitter", "--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--binary-credit"]

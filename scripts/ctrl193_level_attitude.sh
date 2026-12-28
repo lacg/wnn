@@ -12,7 +12,7 @@ shopt -s nullglob; cd "$REPO" || exit 2
 T=$L/ctrl176/allin; P=__all+pos-mocap-087307d6__10s.yaml
 reads() {
 	if [ "$LANE" = val ]; then
-		printf '%s\n' "$L"/r3_val/classical/*+ai-pi__all*__10s.yaml "$L"/ctrl187/data/val/*r3bp*__10s__val.yaml "$L"/ctrl1{88,90}/data/val/*__10s__val.yaml \
+		printf '%s\n' "$L"/r3_val/classical/*+ai-pi__all*__10s.yaml "$L"/ctrl187/data/val/*r3bp*__10s__val.yaml "$L"/ctrl1{88,90,91}/data/val/*__10s__val.yaml \
 			"$L"/ctrl187/data/val/*__10s__val.yaml "$L"/ctrl1{84,85,86,89}/data/val/*__10s__val.yaml "$L"/ctrl170/data/hold_val/*__10s*.yaml
 	else
 		printf '%s\n' "$T"/*+ai-pi$P "$L"/ctrl170/data/test/ctrl170r3[qb]l_s*__10s.yaml "$T"/l2bnmp*$P "$T"/ps167*$P "$T"/mlpdwcb[12]_s*$P \

@@ -62,7 +62,7 @@ def subject(o) -> tuple:
 	from wnn.control_bench.teacher_free.val_gate import trained_genome
 	if o.artifact is None:
 		raise SystemExit("attitude_split: a probe row needs --artifact (its trained .npz)")
-	run = S.setup(o.row, o.seed, log=log, tilt_inputs=S.tilt_inputs_of(o.artifact))
+	run = S.setup(o.row, o.seed, log=log, **S.inputs_of(o.artifact))
 	return run, trained_genome(run, o.artifact)[0], f"{o.row} s{o.seed}"
 
 
