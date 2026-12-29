@@ -107,6 +107,18 @@ impl TiltRefErr
 		(s + self.b_xy * self.b_xy).sqrt()
 	}
 
+	/// CTRL-221: the law's own tilt (without target and bias) stands at its limit on this step's rows.
+	#[inline]
+	pub(crate) fn at_limit(&self, horiz: [f32; 4], track: Option<([f32; 2], Option<[f32; 2]>)>) -> bool
+	{
+		let tilt = match track
+		{
+			Some((ev, ar)) => self.tilt_ref_track(horiz, ev, ar),
+			None => self.tilt_ref(horiz),
+		};
+		crate::sideways_integral::at_tilt_limit(tilt, self.max_tilt)
+	}
+
 	/// effective_target with the tracking branch when the student reads a velocity error
 	/// (`track` = TrackObs::law_ref); None ⇒ effective_target, bit for bit.
 	#[inline]

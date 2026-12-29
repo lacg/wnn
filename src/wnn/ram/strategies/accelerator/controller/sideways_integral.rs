@@ -4,6 +4,11 @@
 //!   a_i = k_i·∫e,   k_i = ki_ratio·omega³,   |a_i| <= I_ACCEL_MAX per axis
 //!
 //! It is summed once per outer decision and waits while the tilt limit binds. ki_ratio 0 sums nothing.
+//!
+//! CTRL-221: `bounded_add` and `at_tilt_limit` are that sum's two rules. The student's own sum (tail_extra.rs, an INPUT, no gain) uses the same two in f32,
+//! and controller_rollout.metal `xt_apply` is their bit-identical twin.
+
+use std::ops::{Add, Mul, Neg};
 
 use crate::position_loop::PositionLoop;
 use crate::ref_table::RefTable;
@@ -11,6 +16,35 @@ use crate::track_law::{TrackCmd, TrackLaw};
 
 /// The most horizontal acceleration the integral may ask for (m/s²).
 const I_ACCEL_MAX: f64 = 2.0;
+
+/// sum + e·h, kept within ±lim: a product, a sum, two comparisons (no fused multiply-add).
+#[inline]
+pub(crate) fn bounded_add<T>(sum: T, e: T, h: T, lim: T) -> T
+where
+	T: Copy + PartialOrd + Add<Output = T> + Mul<Output = T> + Neg<Output = T>,
+{
+	let s = sum + e * h;
+	if s < -lim
+	{
+		-lim
+	}
+	else if s > lim
+	{
+		lim
+	}
+	else
+	{
+		s
+	}
+}
+
+/// The wanted (roll, pitch) stands at the tilt limit: the sum waits.
+#[inline]
+pub(crate) fn at_tilt_limit<T: Copy + PartialOrd + Neg<Output = T>>(tilt: (T, T), max_tilt: T) -> bool
+{
+	let over = |v: T| v >= max_tilt || v <= -max_tilt;
+	over(tilt.0) || over(tilt.1)
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SidewaysIntegral
@@ -43,14 +77,14 @@ impl SidewaysIntegral
 	/// One outer decision's error, after the tilt it led to: nothing is summed at the tilt limit.
 	pub(crate) fn add(&mut self, e: [f64; 2], tilt: (f64, f64), max_tilt: f64)
 	{
-		if self.ki == 0.0 || tilt.0.abs() >= max_tilt || tilt.1.abs() >= max_tilt
+		if self.ki == 0.0 || at_tilt_limit(tilt, max_tilt)
 		{
 			return;
 		}
 		let lim = I_ACCEL_MAX / self.ki;
 		for i in 0..2
 		{
-			self.sum[i] = (self.sum[i] + e[i] * self.h).clamp(-lim, lim);
+			self.sum[i] = bounded_add(self.sum[i], e[i], self.h, lim);
 		}
 	}
 

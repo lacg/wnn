@@ -2470,7 +2470,10 @@ impl WnnController
 		thresholds: Vec<f32>,
 	) -> Result<(), String>
 	{
-		let t = self.thrust_err_block(crate::tail_extra::TailExtra::new(posi_leak, twins, self.num_features)?, thrust_err)?;
+		// CTRL-221: a number below 0 is the plain sum's bound with its sign turned (m·s), not a leak.
+		let sum = posi_leak.filter(|&l| l < 0.0);
+		let rows = crate::tail_extra::TailExtra::new(posi_leak.filter(|_| sum.is_none()), twins, self.num_features)?;
+		let t = self.thrust_err_block(match sum { Some(l) => rows.with_sum(-l, self.dt)?, None => rows }, thrust_err)?;
 		if !t.any()
 		{
 			return if thresholds.is_empty() { Ok(()) } else { Err("tail extra: thresholds given with every row off".into()) };
@@ -5475,6 +5478,7 @@ impl WnnController
 		obs_acc_ref_xy: bool,
 		// CTRL-131 (ABI 86, --obs-pos-err-xy-i): the leak of the student's leaky position-error
 		// integral [e_x_i, e_y_i], after the tracking rows (tail_extra.rs). None ⇒ off.
+		// CTRL-221: −B (below 0) = the same rows as the plain sum of e·dt, bounded at B m·s.
 		obs_pos_err_xy_i: Option<f32>,
 		// CTRL-132 (ABI 86, --obs-outer-twins): the source row index of every outer twin, after
 		// the integral pair. Empty ⇒ off.
@@ -5655,11 +5659,11 @@ impl WnnController
 		self.tail_extra.thrust_err()
 	}
 
-	/// CTRL-131 (ABI 86): the --obs-pos-err-xy-i leak (None when off).
+	/// CTRL-131 (ABI 86): the --obs-pos-err-xy-i leak (None when off); CTRL-221: −bound when the rows are the plain sum.
 	#[getter]
 	pub fn obs_pos_err_xy_i(&self) -> Option<f32>
 	{
-		self.tail_extra.posi().map(|(l, _)| l)
+		self.tail_extra.posi()
 	}
 
 	/// CTRL-132 (ABI 86): the --obs-outer-twins source rows (empty when off).
@@ -6198,7 +6202,7 @@ impl WnnController
 	/// upstream, so in practice neither fires — this is the belt-and-suspenders,
 	/// now in one place.
 	#[pyo3(signature = (state_cells, output_cells))]
-	fn load_cells(
+	pub(crate) fn load_cells(
 		&mut self,
 		state_cells: Vec<(usize, i128, u8)>,
 		output_cells: Vec<(usize, i128, u8)>,
@@ -8094,7 +8098,9 @@ impl WnnController
 		self.append_cascade_features(&mut feats, gyro, cas_early);
 		self.append_att_bias_features(&mut feats, abp_early);
 		self.track_obs.append(&mut feats, self.ref_obs);
-		self.tail_extra.append(&mut feats, self.horiz_obs, self.track_obs.law_ref(self.ref_obs));
+		let law_ref = self.track_obs.law_ref(self.ref_obs);
+		let wait = self.tail_extra.sums() && self.tilt_ref_err.is_some_and(|law| law.at_limit(self.horiz_obs, law_ref));
+		self.tail_extra.append(&mut feats, self.horiz_obs, law_ref, wait);
 		self.last_feature_vector.clone_from(&feats);
 		feats
 	}

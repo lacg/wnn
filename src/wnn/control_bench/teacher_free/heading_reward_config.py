@@ -58,6 +58,10 @@ ordinary_day (CTRL-219, ordinary_day/condition.py): the name of the flight condi
 drones, the motors, the battery and the sensors' errors, so it replaces train_mass_jitter and the train_ ranges, and it needs the nominal hover command.
 Learning curve too; the ladder does not move.
 
+sideways_sum (CTRL-221, sideways_sum.py): two more inputs, the running sum of the measured sideways position error, world x and world y: near = cuts for
+5 s training flights, wide = for 15 s; none = the paired
+run's own inputs. The scorers read it from the artifact.
+
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
 without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
 (it equals the memory of a run of exactly that length), and patience does not stop the run before it.
@@ -67,6 +71,7 @@ from dataclasses import dataclass
 from wnn.control.reward_write_config import RewardWriteConfig
 from wnn.control_bench.teacher_free.finer_cuts import FINER_CUTS
 from wnn.control_bench.teacher_free.nominal_hover import HOVER_COMMANDS
+from wnn.control_bench.teacher_free.sideways_sum import SIDEWAYS_SUMS
 
 
 @dataclass(frozen=True)
@@ -96,6 +101,7 @@ class HeadingRewardConfig(RewardWriteConfig):
 	start_tilt_every: int | None = None
 	hover_command: str = "varied"
 	ordinary_day: str | None = None
+	sideways_sum: str = "none"
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -135,6 +141,8 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be one of {FINER_CUTS}")
 		if self.hover_command not in HOVER_COMMANDS:
 			raise ValueError(f"heading arm: hover_command {self.hover_command!r} must be one of {HOVER_COMMANDS}")
+		if self.sideways_sum not in SIDEWAYS_SUMS:
+			raise ValueError(f"heading arm: sideways_sum {self.sideways_sum!r} must be one of {SIDEWAYS_SUMS}")
 		self._check_drones()
 		self._check_ordinary_day()
 		self._check_tilted_starts()

@@ -124,7 +124,7 @@ def inputs_of(artifact: str) -> dict:
 	from wnn.io import research_yaml as ry
 	with np.load(artifact, allow_pickle=False) as z:
 		config = ry.loads(str(z["meta"])).get("config") or {}
-	return {name: config.get(name, default) for name, default in (("tilt_inputs", "law"), ("alt_inputs", "law"), ("finer_cuts", "none"), ("hover_command", "varied"))}
+	return {name: config.get(name, default) for name, default in (("tilt_inputs", "law"), ("alt_inputs", "law"), ("finer_cuts", "none"), ("hover_command", "varied"), ("sideways_sum", "none"))}
 
 
 def parse_run(arm: str, seed: int, hold: bool | None = None, tilt_inputs: str = "law", alt_inputs: str = "law"):
@@ -195,14 +195,17 @@ def fresh_genome(spec, sn: int, bits: int, on: int, seed: int):
 
 
 def setup(arm: str, seed: int, log=print, hold: bool | None = None, tilt_inputs: str = "law",
-          alt_inputs: str = "law", finer_cuts: str = "none", hover_command: str = "varied") -> TeacherFreeRun:
+          alt_inputs: str = "law", finer_cuts: str = "none", hover_command: str = "varied", sideways_sum: str = "none") -> TeacherFreeRun:
 	"""The run of `arm` sN; `hold` (default: the arm is a HOLD arm) flies its episodes in the HOLD regime — True on a
 	CTRL-147 arm re-scores its artifact on the CTRL-170 HOLD cell (ref_score.py; the ladder and connections do not move). `tilt_inputs`: level_argv; `alt_inputs`: plain_alt_argv;
 	`finer_cuts` (CTRL-198, CTRL-208, CTRL-212): finer_cuts.refine on the finished run; `hover_command` (CTRL-218): nominal_hover.with_hover_command,
-	before the finer cuts, so that an arm with both differs from the nominal run by its cuts alone."""
+	before the finer cuts, so that an arm with both differs from the nominal run by its cuts alone; `sideways_sum` (CTRL-221): sideways_sum.with_sideways_sum, last."""
 	from wnn.control.controller_grid_search import grid_point_spec
 	from wnn.control_bench.teacher_free.finer_cuts import FINER_CUTS, refine
 	from wnn.control_bench.teacher_free.nominal_hover import HOVER_COMMANDS, with_hover_command
+	from wnn.control_bench.teacher_free.sideways_sum import SIDEWAYS_SUMS, with_sideways_sum
+	if sideways_sum not in SIDEWAYS_SUMS:
+		raise ValueError(f"sideways_sum {sideways_sum!r} must be one of {SIDEWAYS_SUMS}")
 	if finer_cuts not in FINER_CUTS:
 		raise ValueError(f"finer_cuts {finer_cuts!r} must be one of {FINER_CUTS}")
 	if hover_command not in HOVER_COMMANDS:
@@ -225,7 +228,7 @@ def setup(arm: str, seed: int, log=print, hold: bool | None = None, tilt_inputs:
 	spec = grid_point_spec(a, ec0, sn, bits, bits, on)
 	genome = fresh_genome(spec, sn, bits, on, seeds.train)
 	run = TeacherFreeRun(tag, arm, seed, argv, a, ec0, seeds, spec, genome, list(thr), constant)
-	return refine(with_hover_command(run, hover_command), finer_cuts)
+	return with_sideways_sum(refine(with_hover_command(run, hover_command), finer_cuts), sideways_sum)
 
 
 def build(run: TeacherFreeRun, output_cells=None):

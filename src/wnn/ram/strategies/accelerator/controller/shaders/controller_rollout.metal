@@ -1673,6 +1673,8 @@ struct FwdParams
 	float xt_fz_bxy;
 	float xt_fz_omega;
 	float xt_fz_zeta;
+	// CTRL-221: 1 => the plain sum waits on this step (the tilt law stands at its limit), set by tilt_ref_err_target.
+	uint xt_wait;
 };
 
 // ABI 61's atan01_det / atan2_det live in common.metal since CTRL-173 (wnn_det_atan01 / wnn_det_atan2).
@@ -1745,12 +1747,33 @@ inline float xt_fz_ref(thread const FwdParams &P)
 // then each outer twin copies its source slot, then (CTRL-144 B) fz_err = acc_z (slot 5) −
 // xt_fz_ref. Called at the end of derive_features (every physical step, holds included — the
 // CPU compute_features cadence; this step's tracking rows are already in F via trk_apply).
+// CTRL-221, xt_posi 2: the plain sum S ← S + e·dt within ±bound (xt_gain = dt, xt_leak = bound), held under xt_wait — the twin of
+// sideways_integral.rs bounded_add in f32.
+inline float xt_bounded_add(float sum, float e, float h, float lim)
+{
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
+	float d = e * h;
+	float s = sum + d;
+	return s < -lim ? -lim : (s > lim ? lim : s);
+}
+
 inline void xt_apply(thread float *sensors, thread const FwdParams &P, thread float *integ)
 {
 #pragma METAL fp math_mode(safe)
 #pragma METAL fp contract(off)
 	uint fi = P.num_features - P.xt_n;
-	if (P.xt_posi != 0u)
+	if (P.xt_posi == 2u)
+	{
+		if (P.xt_wait == 0u)
+		{
+			integ[5] = xt_bounded_add(integ[5], P.horiz_err_x, P.xt_gain, P.xt_leak);
+			integ[6] = xt_bounded_add(integ[6], P.horiz_err_y, P.xt_gain, P.xt_leak);
+		}
+		sensors[fi++] = integ[5];
+		sensors[fi++] = integ[6];
+	}
+	else if (P.xt_posi != 0u)
 	{
 		float ax = P.xt_leak * integ[5];
 		float bx = P.xt_gain * P.horiz_err_x;
@@ -1956,6 +1979,8 @@ inline void tilt_ref_err_target(thread FwdParams &F, float target0, float target
 									? tilt_ref_rp_track(F.horiz_err_x, F.horiz_err_y, F.trk_evx, F.trk_evy, F.trk_arx, F.trk_ary, F.trk_ar != 0u,
 																			bxy, omega, zeta, max_tilt)
 									: tilt_ref_rp(F.horiz_err_x, F.horiz_vx, F.horiz_err_y, F.horiz_vy, bxy, omega, zeta, max_tilt);
+	if (XT)
+		F.xt_wait = (fabs(rp.x) >= max_tilt || fabs(rp.y) >= max_tilt) ? 1u : 0u; // tilt_ref_err.rs at_limit
 	uint te = trk_tail(F.num_features, F.trk_n);
 	F.target0 = (target0 + rp.x) + sensors[te - 2u];
 	F.target1 = (target1 + rp.y) + sensors[te - 1u];
