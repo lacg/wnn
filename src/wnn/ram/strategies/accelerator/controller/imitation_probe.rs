@@ -508,7 +508,7 @@ pub(crate) fn closed_loop_scorer(cfg: &RewardGatedConfigPacked, c: &WnnControlle
 		);
 		q0.extend_from_slice(&q);
 		w0.extend_from_slice(&w);
-		mass.push(cfg.af_mass * (1.0 + jitter_sym(&mut rng, cfg.mass_jitter)));
+		mass.push(crate::train_mass_range::draw_mass(cfg, &mut rng));
 		z.push(jitter_sym(&mut rng, cfg.alt_offset));
 		vz.push(jitter_sym(&mut rng, cfg.init_vz));
 		coll.push(jitter_sym(&mut rng, cfg.collective_jitter));

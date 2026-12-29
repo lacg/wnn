@@ -24,6 +24,7 @@
 //! the return is MEASUREMENT ONLY and never feeds back.
 
 use crate::heading_term::HeadingTerm;
+use crate::near_term::NearTerm;
 use crate::rate_term::RateTerm;
 
 /// SimpleFlight's code reward constants (see the ppo_env.rs module doc for each citation).
@@ -79,6 +80,19 @@ pub(crate) fn rate_reward(d: f32, rate: f32, term: &RateTerm) -> f32
 		return 0.0;
 	}
 	SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d) * term.weight * term.curve.utility(rate)
+}
+
+/// CTRL-209 (28/12/2026, OPT-IN, training reward only): pay for the last centimetres, where the position term is nearly flat.
+/// `weight` · 2^(−d / half), under the position term like `heading_reward` (`d` = the TRUE 3-D distance to the path, m; the curve is the GA
+/// fitness's, ram_core half_life_shape.rs). In [0, 5·weight], never a cost: a crash never earns more than flying on. Added to `sf_reward`,
+/// never inside it. A non-finite distance earns nothing.
+pub(crate) fn near_reward(d: f32, term: &NearTerm) -> f32
+{
+	if !d.is_finite()
+	{
+		return 0.0;
+	}
+	SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d) * term.weight * term.curve.utility(d)
 }
 
 /// ω_rp: the norm of the body roll and pitch rates (rad/s).
@@ -139,6 +153,8 @@ pub(crate) struct SfEpisode
 	heading: HeadingTerm,
 	/// CTRL-185: the rate term; None = no term, bit-identical.
 	rate: Option<RateTerm>,
+	/// CTRL-209: the near-path term; None = no term, bit-identical.
+	near: Option<NearTerm>,
 	// CTRL-173 (ABI 114): f32, the kernel's sf_ret (the episode return was f64 on the CPU only).
 	ret: f32,
 	paid: u32,
@@ -153,14 +169,14 @@ impl SfEpisode
 {
 	pub(crate) fn new(crash_m: f32) -> Self
 	{
-		SfEpisode::with_terms(crash_m, HeadingTerm::OFF, None)
+		SfEpisode::with_terms(crash_m, HeadingTerm::OFF, None, None)
 	}
 
-	/// The episode of a training reward with the opt-in terms (`heading_reward`, `rate_reward`);
+	/// The episode of a training reward with the opt-in terms (`heading_reward`, `rate_reward`, `near_reward`);
 	/// OFF and None = `new`.
-	pub(crate) fn with_terms(crash_m: f32, heading: HeadingTerm, rate: Option<RateTerm>) -> Self
+	pub(crate) fn with_terms(crash_m: f32, heading: HeadingTerm, rate: Option<RateTerm>, near: Option<NearTerm>) -> Self
 	{
-		SfEpisode { crash_m, heading, rate, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
+		SfEpisode { crash_m, heading, rate, near, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
 	}
 
 	/// A decision with normalised setpoint `u` (ctbr_setpoint_norm) was just made.
@@ -197,6 +213,7 @@ impl SfEpisode
 		let r = sf_reward(s.d, s.up_z, s.yaw_rate, self.du, self.pending_first);
 		let r = if self.heading.on() { r + heading_reward(s.d, s.heading, &self.heading) } else { r };
 		let r = match &self.rate { Some(t) => r + rate_reward(s.d, s.rp_rate, t), None => r };
+		let r = match &self.near { Some(t) => r + near_reward(s.d, t), None => r };
 		let r = if r.is_finite() { r } else { 0.0 };
 		self.ret += r;
 		self.paid += 1;

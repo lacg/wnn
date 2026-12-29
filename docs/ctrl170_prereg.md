@@ -1532,3 +1532,101 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **CTRL-188, no lean hint:** NOT ADOPTED (Luiz, 28/12, on three R3-B TEST seeds). Succ at 3.5 s 76.49 / 93.80 / 97.26 against 98.60 / 99.09 / 90.71 %, mean 89.18 against 96.13 %: s3 is better, s1 and s2 worse. 3-D RMSE at 3.5 s
   0.357 / 0.291 / 0.315 against 0.136 / 0.126 / 0.121 m, more than twice as large on every seed. R3-Q, read afterwards, says the same:
   succ at 3.5 s 55.89 / 92.29 / 86.37 against 96.11 / 93.71 / 95.74 %, mean 78.18 against 95.19 %; at 5.5 s 86.24 against 98.44 %; at 15 s 92.81 against 99.17 %; 3-D RMSE at 3.5 s 0.334 against 0.143 m.
+
+## 42. More varied drones in training (CTRL-207, R3-B, s1 to s3; added 28/12/2026 22:15 EST, before any of its runs; Luiz: build and runs approved, 28/12)
+
+- **Why:** CTRL-205 flew R3-B on drones that differ from the one it knows (`docs/ctrl205_model_mismatch_prereg.md`, section 9). It does not hold up better than MPCOF in general. Training shows it a mass of x0.62 to 1.38, always the same motor lag
+  (0.20 s) and never a command delay. It loses flights on the fast figure-8 from 16 ms of delay, and at x0.5 and x1.6 of the mass in every task.
+- **The change, one: the drones of the training flights.** Every flight draws its own drone; the two flights of a pair (opposite coins) fly the same one. In place of `--train-mass-jitter 0.38`:
+
+  | | parent | this arm | flags |
+  |---|---|---|---|
+  | mass, x nominal | 0.62 to 1.38, even | **0.5 to 1.6, even** | `--train-mass-range 0.5 1.6` |
+  | motor lag | 0.20 s | **0.20 to 0.80 s** | `--train-lag-range 0.2 0.8` |
+  | command delay | none | **0 to 24 ms, whole physics steps (1 ms)** | `--train-delay-ms 0 24` |
+  | lag and delay together | – | **slow motors only with short delays** | `--train-lag-delay-trade` |
+
+- **How the mass is drawn.** The range is not symmetric, so it is one even draw between the two ends, not nominal +- a spread: every mass is equally likely. 69 % of the flights stay in the parent's range, 11 % are lighter and 20 % heavier; the mean
+  is x1.05. It takes the place of the parent's one draw, so start, thrust error, path and wear of an episode keep their values.
+- **Why these ends.** Mass: the CTRL-205 levels where the parent starts to lose. Lag: 0.80 s is the largest level CTRL-205 flew, 0.20 s the nominal motor. Delay: the parent's losses at T = 3.5 s begin at 16 ms; at 24 ms the tuned PID and geometric rows
+  still fly every task, so it can be flown; at 32 ms nobody flies. TEST itself has 8 to 12 ms.
+- **Why lag and delay are not drawn independently.** Both use up the same margin of the fixed firmware rate loop, which the controller cannot change. Measured before any run (holds of 10 s for the classical rows, 60 flights per cell; 5 s for the
+  parent's three memories, 600 flights per cell; private seeds, neither VAL nor TEST), flights kept, %, at 0 / 8 / 16 / 24 ms of delay:
+
+  | motor lag | PID + tilt correction | PID tuned | Geometric tuned | R3-B, the parent |
+  |---|---|---|---|---|
+  | 0.20 s | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 | 99.5 / 99.5 / 98.5 / 91.5 |
+  | 0.40 s | 100 / 100 / 0 / 0 | 100 / 98 / 73 / 0 | 100 / 100 / 82 / 0 | 96.7 / 94.8 / 86.7 / 41.7 |
+  | 0.60 s | 100 / 100 / 0 / 0 | 58 / 15 / 0 / 0 | 75 / 60 / 0 / 0 | 83.2 / 75.0 / 43.0 / 0 |
+  | 0.80 s | 100 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | 15 / 0 / 0 / 0 | 59.2 / 33.3 / 2.5 / 0 |
+
+  So slow motors and a long delay together cannot be flown. The pairs are therefore drawn evenly under the straight line from (0.80 s, 0 ms) to (0.20 s, 24 ms): the two even draws stand if they fall under it, otherwise both are mirrored through the
+  middle of their ranges. On every tested point of that line at least one controller flies. Of 150 drones drawn this way 94 % are held by at least one of the three classical rows, against 54 % with independent draws. The mean lag becomes 0.40 s,
+  the mean delay 8 ms.
+- **Can the lightest and the heaviest be flown with R3-B's thrust?** Its thrust command moves at most 0.25 around a start value that is off by up to 10 %; both stay as they are. Worked out over 2 million draws with the motor wear: 1.0 % of the drones
+  cannot balance their weight (0.44 % too light, 0.60 % too heavy; none in the parent's range); 3.6 % cannot push up 10 % more than their weight. The first affected masses are x0.63 and x1.35, in the worst wear and thrust error.
+- **What was done about the drones that cannot be flown:** the lag and delay corner is left out, as above. The rest, about 6 % by the count over the three classical rows (nearly all lighter than x0.6 or heavier than x1.35), stays in. Such drones exist, both
+  flights of a pair fail in the same way, so they give little false credit, and cutting them out would need a rule that knows the drawn mass, wear and thrust error at once. They cost some training flights.
+- **What the controller knows:** nothing new. No input is added and no drawn value is given to it: its thrust starts from the nominal mass and its own motor model stays at 0.20 s without delay. No teacher, no observer.
+- **What does not move:** the cuts are set on the paired run's own drone, before the change; reward, starts (128), figure-8s, thrust error, motor wear and torque spread stay. The learning curve flies the new drones too, so its return is lower than the
+  parent's and patience reads it against itself. How hard the new mix is today: the parent's memories keep 81.8 / 79.3 / 78.7 % of such training flights, against 99.8 / 99.7 / 99.7 % of their own.
+- **Parent: CTRL-196 arm A** (section 37.1), same seeds, 15 000 it. Its TEST numbers, s1 / s2 / s3 (35 drones x 100 flights):
+
+  | | hold | T = 15 s | T = 5.5 s | T = 3.5 s |
+  |---|---|---|---|---|
+  | succ % | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 100 / 100 | 99.90 / 99.83 / 98.71 |
+  | hold pos (succ), or RMSExyz, m | 0.099 / 0.122 / 0.109 | 0.134 / 0.106 / 0.140 | 0.146 / 0.104 / 0.108 | 0.121 / 0.100 / 0.110 |
+  | hold err, or tilt vs path, deg | 0.52 / 0.60 / 0.60 | 1.48 / 0.87 / 1.34 | 2.66 / 2.81 / 2.69 | 3.78 / 3.75 / 4.27 |
+  | heading, deg | 0.38 / 0.34 / 0.33 | 0.52 / 0.48 / 0.47 | 0.72 / 0.72 / 0.71 | 1.78 / 1.92 / 1.90 |
+
+  And on CTRL-205's levels, succ %, s1 / s2 / s3 (35 drones x 20 flights):
+
+  | level | hold | T = 5.5 s | T = 3.5 s |
+  |---|---|---|---|
+  | mass x0.5 | 73.7 / 17.9 / 51.9 | 74.3 / 0 / 44.7 | 75.4 / 1.9 / 40.7 |
+  | mass x1.6 | 94.6 / 93.9 / 96.3 | 89.3 / 90.6 / 89.6 | 8.3 / 43.9 / 41.3 |
+  | lag 0.6 s | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 99.9 / 94.9 |
+  | lag 0.8 s | 99.7 / 99.9 / 99.7 | 99.9 / 100 / 99.1 | 97.9 / 97.0 / 53.7 |
+  | delay 16 ms | 100 / 100 / 100 | 100 / 100 / 100 | 95.3 / 99.7 / 68.0 |
+  | delay 24 ms | 100 / 100 / 99.7 | 100 / 98.4 / 97.7 | 0 / 0 / 0 |
+  | everything x1.25 | 99.4 / 99.3 / 99.4 | 99.4 / 98.9 / 99.0 | 96.4 / 95.0 / 89.1 |
+  | everything x1.5 | 94.1 / 93.0 / 93.7 | 93.4 / 91.1 / 91.9 | 75.7 / 74.6 / 58.9 |
+
+- **Expected:** on CTRL-205's levels more flights kept at x0.5, x1.6, 0.8 s, 16 and 24 ms and "everything" from x1.25, most at T = 3.5 s. On the standard TEST about the same succ; position and attitude may get a little worse, because one memory must
+  serve more drones and 36.1 found that its cells already get too little evidence.
+- **Read as (TEST, n = 3, 15 000 it):** first the standard cell (hold, T = 15, 5.5 and 3.5 s), seed by seed, then the whole row, as section 39. Then CTRL-205's whole grid is repeated with these memories (`mismatch/r3_read.py --story ctrl207`, 35
+  drones x 20 flights per level; each memory must first repeat its own standard read) against the parent's rows above; mass, lag, delay and everything at once are the levels this arm is about, wear, noise and push only show whether something got worse.
+  No pass mark; Luiz rules. No VAL read.
+- **Limits:** three seeds, and the parent's own seeds differ a lot at the edges (x0.5 on the hold: 17.9 to 73.7 %). The ranges were chosen after CTRL-205's TEST levels were read, so a gain on those levels is a gain on what was trained for, on
+  drones already looked at; a published claim needs the 35 new drones (38). "Flyable" means flown by one of three classical controllers on a hold, not a proof for the rest.
+  Two flights of equal seed in this arm and in the parent differ in the drone, so the runs are paired by seed, not flight by flight. The stars in CTRL-205's tables (outside R3-B's training) are the parent's ranges, not this arm's.
+- **Checks done before the runs:** without the flags a 200 it training of CTRL-196's recipe gives the same memory cell for cell and the same log as the parent's wheel. Tests: off is the old draw bit for bit; only the drone of an episode moves; the
+  three draws are even; every lag and delay pair lies under the line; the two flights of a pair share the drone. A 200 it trial trains and both TEST readers load its memory (nothing of TEST was flown).
+- **Files:** `controller/train_mass_range.rs`, `controller/lag_delay_trade.rs`; `experiments/controller/ctrl207_drones_{a,b}.toml`; launcher `scripts/ctrl207_drones.sh {a,b}` (a = s1, s3; b = s2); log tags C207A / C207B; runs `ctrl207r3bv_s1` to `s3`;
+  memories `logs/controller/ctrl207/data/varied/`, reads `logs/controller/ctrl207/data/test/`, levels in `logs/controller/ctrl205/data/`; stop file `logs/controller/ctrl207/stop`. Trainings on wheel `wnn7/site207_209` (ABI 118), reads on `wnn7/site118_path`.
+
+## 44. A reward for the last centimetres (CTRL-209, R3-B, s1 to s3; added 28/12/2026 22:15 EST, before any of its runs; Luiz: build and runs approved, 28/12)
+
+- **Why:** R3-B flies 0.10 to 0.15 m from the path on TEST, the tuned PID 0.017 to 0.042 m. The training reward hardly sees the difference: its position term is 5 e^(-d), so 0.1 m off still earns 90 % of it.
+- **The change, one:** `--near-weight 1 --near-half-m 0.08`, a term of the training reward only: 5 e^(-d) x 1 x 2^(-d / 0.08 m), d = the true 3-D distance to the path. On the path it pays 5 per decision, at 0.08 m half of that (times e^(-d)). It is never
+  negative and never above 5, so no crash can earn more than flying on.
+- **Why half pay at 0.08 m, chosen before any run.** A term of this shape pulls hardest at the distance d when its half point is d x ln 2. The parent's 3-D error on TEST, mean of three seeds, is 0.110 m (hold), 0.127 (T = 15 s), 0.119 (5.5 s) and
+  0.110 (3.5 s), about 0.117 m, which gives 0.081 m. There it pays 1.6 of its 5 today; at the tuned PID's error it would pay 3.3 to 4.2. A half point of 0.05 m would pay R3-B 0.9 and pull less where it flies now; 0.10 m pulls almost the same there and less near the path.
+- **Why weight 1:** the same size as the position term. All the parent's terms that hang on the distance together change by about 27 per metre at R3-B's error; the new term adds 15 to 17 there, and 41 at the PID's best error, where the others give about 30. So near the
+  path the pull becomes 1.6 to 2.4 times as strong, and beyond 0.5 m it is unchanged (the term pays under 0.05).
+- **How it meets the other terms:** up, spin, heading and calm are all multiplied by the position term e^(-d), and so is this one. None of them is changed or replaced. The best a decision can earn rises from 32 to 37, so each other term is a
+  smaller share of the whole (heading 15 of 37 instead of 15 of 32). The likely price is calm: getting closer needs more tilt changes, and the calm term (up to 5) now stands against up to 5 for being close.
+- **Nothing else moves:** the flags are the parent's. The scorers' reward column, the learning curve and patience stay SimpleFlight's return, without this term. No new input, no teacher, no observer (the training reward already uses the true distance).
+- **Parent: CTRL-196 arm A**, same seeds, 15 000 it; its TEST numbers per seed are in section 42's first table. The distances again, s1 / s2 / s3, m: hold pos (succ) 0.099 / 0.122 / 0.109; RMSExyz 0.134 / 0.106 / 0.140 (T = 15 s), 0.146 / 0.104 / 0.108 (5.5 s),
+  0.121 / 0.100 / 0.110 (3.5 s).
+- **Expected:** hold pos and RMSExyz smaller, most at T = 15 s and on the hold; tilt vs path and hold err the same or slightly worse; succ the same.
+- **Read as (TEST, n = 3, 15 000 it, 35 drones x 100 flights):** hold pos and RMSExyz seed by seed, with succ at T = 3.5 s and failed holds as the guard, then the whole row. No pass mark; Luiz rules. No VAL read.
+- **Limits, said before the runs:**
+  - The reward may not be what holds it back. 34.2 found that on the figure-8 the reward already pays MPCOF more, and R3-B does not reach what it is already paid for; CTRL-194 changed only the reward and was not adopted.
+  - The inputs may stop it first: on s1 the position input has no cut between -0.13 and 0.20 m sideways, nor between -0.25 and 0.08 m along the path. The tilt-error input, which carries the position too, has cuts up to 0.0079 rad, about 0.08 m, and then
+    none before 0.31 rad. So below about 0.08 m the memory can hardly tell distances apart. If this arm does not get closer, finer position cuts are the next thing to try.
+  - The position sensor and the estimator have their own error; a term on the true distance cannot remove it. One setting is flown, three seeds; no sweep.
+- **Checks done before the runs:** without the flags a 200 it training of CTRL-196's recipe gives the same memory cell for cell and the same log as the parent's wheel; weight 0 gives the same memory in both memory modes. Tests: hand values, bounds, a non-finite
+  distance pays nothing, the scorers' episode pays SimpleFlight's reward to the bit. A 200 it trial trains and both TEST readers load its memory (nothing of TEST was flown).
+- **Files:** `controller/near_term.rs`, `controller/sf_reward.rs` (`near_reward`); `experiments/controller/ctrl209_near_{a,b}.toml`; launcher `scripts/ctrl209_near.sh {a,b}` (a = s1, s3; b = s2); log tags C209A / C209B; runs `ctrl209r3bc_s1` to `s3`;
+  memories `logs/controller/ctrl209/data/near/`, reads `logs/controller/ctrl209/data/test/`; stop file `logs/controller/ctrl209/stop`. Trainings on wheel `wnn7/site207_209` (ABI 118), reads on `wnn7/site118_path`.
