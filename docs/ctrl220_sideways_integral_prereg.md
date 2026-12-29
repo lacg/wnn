@@ -82,6 +82,7 @@ These tunings take the place of the three in CTRL-219's section 7, point 3.
 | `pidabp` | 2.5 s | 340 | 14 min |
 | `mpcof` | 3.1 s | 1440 | 73 min |
 | `pid` | 2.5 s | 1440 | 61 min |
+| `geometric` | xy_omega 4.13869, xy_zeta 1.01371, xy_ki 0.32506, lead_s 0.03661, rate_ff 0.57142, z_omega 5.95964, att_omega 7.76615, att_ki 0.26564, yaw_omega 6.19709, rate_gain 0.71752 | xy_omega 4.1765, xy_zeta 0.9377, xy_ki 0, lead_s 0.02761, rate_ff 0.52855, z_omega 6, att_omega 7.73634, att_ki 0.35742, yaw_omega 3.80599, rate_gain 0.68617 | without | 1a312cdcef40 | FROZEN 29/12/2026 |
 | `geometric` | 2.7 s | 1440 | 65 min |
 
 Together about 3 h 35 min, measured with 8 settings spread over the search on 2 private drones while the other trainings ran.

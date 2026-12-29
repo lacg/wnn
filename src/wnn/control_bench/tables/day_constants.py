@@ -5,8 +5,7 @@ from wnn.control_bench.tables.day_row import CLASSICAL, R3, RIVAL, DayRow
 
 DAY_TILT_STABLE = "tilt stable %"
 DAY_HOLD_COLS = tuple(x for c in ONE_HOLD_COLS for x in ((c, DAY_TILT_STABLE) if c == "stable %" else (c,)))
-# The classical rows are the paper versions frozen by their tuning score in docs/ctrl220_sideways_integral_prereg.md section 8. An empty run = read, but that choice is
-# not written there yet: write "geometric_with" or "geometric_without" here together with it.
+# The classical rows are the paper versions frozen by their tuning score in docs/ctrl220_sideways_integral_prereg.md section 8.
 DAY_ROWS = (
 	DayRow(f"{ONE_REFERENCE} (CTRL-220)", CLASSICAL, "ctrl220", "mpcof_with"),
 	DayRow("R3-B on the ordinary day (CTRL-219)", R3, "ctrl219", "ctrl219r3bd_s{s}_15k"),
@@ -15,7 +14,7 @@ DAY_ROWS = (
 	DayRow("R3-B 15 s flights, sideways sum (CTRL-221)", R3, "ctrl221", "ctrl221r3bds_s{s}_15k"),
 	DayRow("PID tuned (CTRL-220)", CLASSICAL, "ctrl220", "pid_with"),
 	DayRow("PID + tilt correction (CTRL-220)", CLASSICAL, "ctrl220", "pidabp_with"),
-	DayRow("Geometric tuned (CTRL-220)", CLASSICAL, "ctrl220", ""),
+	DayRow("Geometric tuned (CTRL-220)", CLASSICAL, "ctrl220", "geometric_without"),
 	DayRow("LQI untuned (CTRL-219)", CLASSICAL, "ctrl219", "lqi"),
 	DayRow("MLP 2×555 (CTRL-219)", RIVAL, "ctrl219", "mlpdayc5_s{s}"),
 	DayRow("SF-PPO 3×256 (CTRL-219)", RIVAL, "ctrl219", "mlpdayr_s{s}"),
@@ -35,4 +34,4 @@ DAY_NOTES = (
 	"KB full = the whole memory in flash: a WNN row with its addresses and wiring, an MLP or SF-PPO its parameters, a DWC its circuit. training = mean wall-clock time of one seed. n = the seeds read in full. ? = not measured yet, or not known. – = none.",
 	"CTRL-219 is the R3-B base: learned from the reward alone, no teacher, 5 s training flights. CTRL-216 changes one thing in it. The two CTRL-221 rows train on 15 s flights, "
 	"one without and one with a running sum of the sideways position error as an input.",
-	"MPCOF and PID tuned: gains chosen on the ordinary day, on 20 other drones, with a sideways sum. PID + tilt correction: the old gains; only the gain of its sideways sum was chosen.")
+	"MPCOF and PID tuned: gains chosen on the ordinary day, on 20 other drones, with a sideways sum. Geometric tuned: the same tuning, which chose no sideways sum. PID + tilt correction: the old gains; only the gain of its sideways sum was chosen.")
