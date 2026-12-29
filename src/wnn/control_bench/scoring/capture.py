@@ -31,6 +31,7 @@ class Capture:
 		import wnn.control._accel as A
 		self.A, self.name, self.real, self.calls = A, name, getattr(A, name), []
 		self.floor, self.role, self.kept = (C.floor_of(cell) if cell else None), role, []
+		self.episodes = C.episodes_of(cell) if cell else C.N_EPISODES
 		self.fl, self.lit = [], []
 		setattr(A, name, self)
 
@@ -50,7 +51,7 @@ class Capture:
 
 	def _select(self, aa, kk):
 		names = list(inspect.signature(self.real).parameters)
-		out, kept = C.floor_args(bound(self.real, aa, kk), self.role, self.floor)
+		out, kept = C.floor_args(bound(self.real, aa, kk), self.role, self.floor, self.episodes)
 		self.kept.append(kept)
 		return tuple(out[names[i]] for i in range(len(aa))), {k: out[k] for k in kk}
 

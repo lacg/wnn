@@ -186,7 +186,7 @@ _FLOOR_ROLE = {
 
 def floor_of(cell_id):
 	"""The cell's T/W floor (None = no floor: the call is untouched)."""
-	f = CELL_LEVELS.get(cell_id, {}).get("tw_floor")
+	f = levels_of(cell_id).get("tw_floor")
 	return None if f is None else float(f)
 
 
@@ -313,9 +313,32 @@ CELL_LEVELS = {"all": ALL_LEVELS, "all_a70": ALL_LEVELS_A70, "all_a69": ALL_LEVE
 # The lag range each joint cell draws per episode (cell_score.py G3).
 CELL_LAG_RANGE = {c: L["lag_range"] for c, L in CELL_LEVELS.items()}
 
+def mismatch_level(cell_id):
+	"""CTRL-205: the MismatchLevel an `mm_...` id names (mismatch/level.py), None for every cell of CELLS."""
+	from wnn.control_bench.mismatch.level import MismatchLevel
+	return MismatchLevel.from_cell(cell_id) if cell_id not in CELL and MismatchLevel.is_cell(cell_id) else None
+
+
+def levels_of(cell_id):
+	"""The LEVELS dict of a cell ({} for a one-factor cell of CELLS)."""
+	m = mismatch_level(cell_id)
+	return CELL_LEVELS.get(cell_id, {}) if m is None else m.levels()
+
+
+def episodes_of(cell_id):
+	"""Flights per unit a floored cell keeps."""
+	m = mismatch_level(cell_id)
+	return N_EPISODES if m is None else m.episodes
+
+
+def transform_of(cell_id):
+	m = mismatch_level(cell_id)
+	return CELL[cell_id][4] if m is None else m.transform
+
+
 def jitter_levels(cell_id):
 	"""{scorer kwarg: level} of the CTRL-89 inertia / latency stress a joint cell carries (empty = none)."""
-	L = CELL_LEVELS.get(cell_id, {})
+	L = levels_of(cell_id)
 	out = {}
 	if "inertia" in L:
 		out["inertia_jitter"] = float(L["inertia"])
@@ -327,7 +350,7 @@ def jitter_levels(cell_id):
 def apply(cell_id, ec):
 	# CTRL-100: the scoring position sensor comes ONLY from ALLIN_POS_SENSOR, never from the run's
 	# training argv (a sensor-trained arm is scored like every other controller of the cell).
-	return read_err_ref(with_pos_sensor(hold_reference(common_tilt_clamp(CELL[cell_id][4](ec)))))
+	return read_err_ref(with_pos_sensor(hold_reference(common_tilt_clamp(transform_of(cell_id)(ec)))))
 
 
 def err_ref_mode():
