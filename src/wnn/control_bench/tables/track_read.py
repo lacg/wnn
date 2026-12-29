@@ -254,6 +254,13 @@ def _track_merged_rows(per_t: list) -> list:
 	        for k in order]
 
 
+def merged_mean_cells(per_period: list) -> dict:
+	"""label -> {column: cell} of stored reads, each the mean over the row's seeds, the periods side by side. per_period: one {label: {seed: file}} per period."""
+	rows = [[_track_mean_row(lab, {s: _track_load(p) for s, p in files.items()}, list(files)) for lab, files in by_label.items()] for by_label in per_period]
+	columns = [c.split(" ", 1)[1] for c, _ in TRACK_MERGED_COLS]   # without the block's name, LIT or OURS
+	return {_track_key(r[0]): dict(zip(columns, r[1:])) for r in _track_merged_rows(rows)}
+
+
 def _track_head(o: TableOptions, sfx: str, rivals: set, split: bool) -> str:
 	return (f"experiment: track ({sfx}), {EXPERIMENTS['track']['desc']}; success-conditioned means, fails = lost track (D7 1.0 m) or sim diverged, "
 	      f"out of {TeacherFreeSource(o.split).seed_episodes} episodes per seed{' (VAL)' if TeacherFreeSource(o.split).is_val else ''}; " + ("WNN rows list seeds as " + " | ".join(f"s{s}" for s in _track_all_seeds(sfx, rivals)) if o.track_seeds

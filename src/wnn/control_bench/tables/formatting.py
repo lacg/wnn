@@ -31,9 +31,9 @@ def opt(v, fmt) -> str:
 
 def raw_of(d) -> tuple:
 	"""The per-row raw tuple: (err, steady, pos, fails, pos_ok, track_fail, n_succ, tilt_succ, pos_succ), then the CTRL-193 level
-	attitude (fails, err, tilt, heading; None = not flown). The first four are the classical-law read (runs.log, --wide)."""
+	attitude (fails, err, tilt, heading; None = not flown). An ordinary-day read has no steady. The first four are the classical-law read (runs.log, --wide)."""
 	level = d.get("level") or {}
-	return (d["err"], d["steady"], d["pos"], d["fails"], d.get("pos_ok"), d.get("track_fail"), d.get("n_succ"),
+	return (d["err"], d.get("steady"), d["pos"], d["fails"], d.get("pos_ok"), d.get("track_fail"), d.get("n_succ"),
 		d.get("tilt_succ"), d.get("pos_succ"), *(level.get(k) for k in ("fails", "err", "tilt", "heading")))
 
 
@@ -89,7 +89,7 @@ def fmt_cell(row) -> dict:
 	at = lambda i: row[i] if len(row) > i else None  # noqa: E731
 	return {"raw": row, "pos_ok": opt(at(4), "%.3f"), "track_fail": track_fail_pct(at(5), UNITS_EPS),
 		"stable": "%.1f" % stable_pct(fails, UNITS_EPS, 1), "att_fail": "%.1f" % att_fail_pct(fails, UNITS_EPS, 1),
-		"err": "%.2f" % err, "steady": "%.2f" % steady, "pos": "%.3f" % pos, "fails": "%d" % fails,
+		"err": opt(err, "%.2f"), "steady": opt(steady, "%.2f"), "pos": "%.3f" % pos, "fails": "%d" % fails,
 		"pos_succ": opt(at(8), "%.3f"), "tilt": opt(at(7), "%.2f")}
 
 
