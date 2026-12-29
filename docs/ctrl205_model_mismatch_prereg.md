@@ -148,11 +148,11 @@ CTRL-187 and CTRL-196, against 36.6 %). At T = 3.5 s R3-B falls earlier, at x1.2
 - **The old PID with only the tilt correction does as well as any row.** It never falls earlier than MPCOF, and in "everything at once" from x1 to x1.5 it has the highest succ % in all three tasks. Compared with
   CTRL-196 A, R3-B's best arm, it falls later in 4 comparisons, at the same level in 20 and never earlier.
 - **Tuning traded away tolerance.** The tuned PID and geometric rows fall first with slow motors (0.6 s: 60.0 and 63.4 % on the hold, every other row 100) and with a steady push. Their fast height loop pays with a wrong mass.
-- **Nobody separates on sensor noise below T = 3.5 s**, and nobody flies a push of 20 mm.
+- **Sensor noise separates nobody on the hold or at T = 5.5 s** (100 % everywhere), and nobody flies a push of 20 mm.
 - **Seeds differ a lot at the edge.** At T = 3.5 s, noise x8, CTRL-187's nine memories keep 0.4 to 100 %. CTRL-196 A is steadier there (99.9 to 100 %) but has only 3 seeds.
 
 **The height-loop prediction of section 7: confirmed for MPCOF.** `pidabp`, which has MPCOF's height loop and no planner, falls with it: x0.5 0.0 % for both in all tasks; x1.6 12.9 / 29.0 / 66.1 % against MPCOF's
-13.1 / 32.6 / 68.1 %. So R3-B's lead over MPCOF at x0.5 and x1.6 is a lead over that height loop, not over predictive control, and it must be written that way. `fgeo` holds x0.5 and x0.4 (99.9 % or more), `fpid` holds x1.6 (100 %); `fgeo` at
+13.1 / 32.6 / 68.1 %. So R3-B's lead over MPCOF at x0.5 (all tasks) and x1.6 (hold, T = 5.5 s; at T = 3.5 s MPCOF leads) is a lead over that height loop, not over predictive control, and it must be written that way. `fgeo` holds x0.5 and x0.4 (99.9 % or more), `fpid` holds x1.6 (100 %); `fgeo` at
 x1.8 and `fpid` at x0.4 keep none, past their thrust limits as computed. Not predicted: `fpid` loses flights at x0.5 (79.1 / 74.7 / 60.6 %) and `fgeo` at x1.6 on the hold (88.1 %) and at T = 5.5 s (94.1 %); the height law does not
 explain these and the cause was not looked for.
 
