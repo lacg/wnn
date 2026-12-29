@@ -178,9 +178,10 @@ R3_TEST_RUNS = (("ctrl187r3bp", "R3-B", "(CTRL-187)"), ("ctrl187r3qp", "R3-Q", "
 	("ctrl207r3bv", "R3-B 128 starts, varied drones", "(CTRL-207)"), ("ctrl208r3bq", "R3-B position cuts, 128 starts", "(CTRL-208)"),
 	("ctrl209r3bc", "R3-B 128 starts, near reward", "(CTRL-209)"), ("ctrl216r3bf", "R3-B 128 starts, tilt cuts", "(CTRL-216)"),
 	("ctrl211r3bu", "R3-B 128 starts, tilted starts", "(CTRL-211)"),
-	("ctrl212r3bz", "R3-B height cuts, 128 starts", "(CTRL-212)"), ("ctrl212r3bqz", "R3-B height+position cuts", "(CTRL-212)"))
+	("ctrl212r3bz", "R3-B height cuts, 128 starts", "(CTRL-212)"), ("ctrl212r3bqz", "R3-B height+position cuts", "(CTRL-212)"),
+	("ctrl218r3bo", "R3-B 128 starts, nominal hover", "(CTRL-218)"))   # its reads carry no hover thrust error (…__noerr…)
 R3_TEST_ARMS = tuple((f"{run}_s{{s}}_{end}", f"{name}{more} {story}") for run, name, story in R3_TEST_RUNS for end, more in (("15k", ""), ("final", ", patience"))
-	if end == "15k" or story not in ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)"))   # these read their 15 000 it memories only (sections 37.1, 39, 40, 42 to 47)
+	if end == "15k" or story not in ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)", "(CTRL-218)"))   # these read their 15 000 it memories only (sections 37.1, 39, 40, 42 to 48)
 R3_TEST_NOTE = "R3 rows: trained from the reward alone, no teacher; one TEST read per seed (docs/ctrl170_prereg.md section 38)"
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
