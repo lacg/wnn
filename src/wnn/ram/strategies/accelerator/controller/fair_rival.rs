@@ -67,6 +67,16 @@ pub struct FairRival
 	pub(crate) law: FairLaw,
 }
 
+impl FairRival
+{
+	/// CTRL-215: the thrust is a feed-forward from the assumed hover command (hover_error.rs). Not the moment law (its thrust is a force) nor the
+	/// stock firmware (its own thrust base).
+	pub(crate) fn assumes_hover_command(&self) -> bool
+	{
+		matches!(self.law, FairLaw::Pid(_) | FairLaw::GeometricRate(..))
+	}
+}
+
 fn non_negative(name: &str, v: f64) -> PyResult<f64>
 {
 	if v.is_finite() && v >= 0.0 { Ok(v) } else { Err(PyValueError::new_err(format!("FairRival: {name} must be finite and >= 0, got {v}"))) }

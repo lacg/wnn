@@ -7,6 +7,7 @@
 use crate::fair_outer::{FairOuter, OuterCmd};
 use crate::fair_rival::{CascadeGains, FairLaw, FairRival, GeometricGains};
 use crate::firmware_position::{FirmwarePosition, EVERY_S};
+use crate::hover_error::HoverError;
 use crate::geometric_att::{errors, rot_zyx, GeometricAtt, Mat3};
 use crate::pid_firmware::{quat_to_euler_f32, AttitudePidFirmwareRs, RateStageFw};
 use crate::ref_table::RefTable;
@@ -75,6 +76,8 @@ pub(crate) struct FairPilot
 	rate_sp: [f64; 3],
 	motors: [f64; 4],
 	target: [f32; 2],
+	/// CTRL-215: the wrong hover thrust guess of this flight; None = the exact nominal hover.
+	hover_error: Option<HoverError>,
 }
 
 /// The most the rate setpoint's integral may ask for (rad/s): the firmware's attitude integral limit, 20 deg·s × ki 3.
@@ -149,7 +152,7 @@ impl FairPilot
 		let every = if cfg.law == FairLaw::Firmware { (EVERY_S / plant.dt).round() as usize } else { cfg.outer.every };
 		Ok(FairPilot {
 			outer: FairOuter::new(cfg.outer, plant.gravity, plant.max_tilt, plant.rotor_drag, plant.dt)?,
-			plant, every, att, rate: cascade.rate_stage(), tick: 0, att_every, cmd: None, coll: 0.0, rate_sp: [0.0; 3], motors: [plant.hover_pwm; 4], target: [0.0; 2],
+			plant, every, att, rate: cascade.rate_stage(), tick: 0, att_every, cmd: None, coll: 0.0, rate_sp: [0.0; 3], motors: [plant.hover_pwm; 4], target: [0.0; 2], hover_error: None,
 		})
 	}
 
@@ -169,6 +172,19 @@ impl FairPilot
 			}
 		}
 		(self.tick, self.cmd, self.coll, self.rate_sp, self.motors, self.target) = (0, None, 0.0, [0.0; 3], [self.plant.hover_pwm; 4], [0.0; 2]);
+	}
+
+	/// This episode's hover thrust error, set after reset (RivalProbe::begin_hover_error).
+	pub(crate) fn set_hover_error(&mut self, e: Option<HoverError>)
+	{
+		self.hover_error = e;
+	}
+
+	/// The collective (pwm around the inner stage's hover) this rival believes delivers specific thrust `n`.
+	fn feed_forward(&self, n: f64) -> f64
+	{
+		let ff = self.outer.collective(self.plant.hover_pwm, n);
+		self.hover_error.map_or(ff, |e| ff + e.shift(ff))
 	}
 
 	/// One physical tick → 4 pwm.
@@ -215,7 +231,7 @@ impl FairPilot
 		if matches!(self.att, Attitude::Pid(_))
 		{
 			let c = self.outer.decide(reference, m.s, 0.0);
-			self.coll = pd.delta(m.alt.0 as f64, m.alt.1 as f64) + self.outer.collective(self.plant.hover_pwm, c.tilt.n);
+			self.coll = pd.delta(m.alt.0 as f64, m.alt.1 as f64) + self.feed_forward(c.tilt.n);
 			self.target = [c.tilt.roll as f32, c.tilt.pitch as f32];
 			self.cmd = Some(c);
 			return Ok(());
@@ -280,6 +296,6 @@ impl FairPilot
 				self.rate_sp[i] = w_d[i] - k[i] * e_r[i] - integral[i];
 			}
 		}
-		self.coll = self.outer.collective(self.plant.hover_pwm, n);
+		self.coll = self.feed_forward(n);
 	}
 }
