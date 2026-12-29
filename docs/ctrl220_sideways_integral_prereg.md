@@ -129,3 +129,6 @@ lower tuning score of the two becomes the paper's PID row.
 |---|---|---|---|---|---|
 | `pidabp` | xy_ki 0.3 | xy_ki 0 (as shipped) | with | ce506125c6d6 | FROZEN 29/12/2026 |
 | `mpcof` | model_lag_s 0.22447, att_weight 116.63033, rate_weight 0.89637, observer_gain 0.02052, xy_ki 0.31042 | model_lag_s 0.19389, att_weight 124.028, rate_weight 0.78372, observer_gain 0.02, xy_ki 0 | with | a8c56c3ae140 | FROZEN 29/12/2026 |
+| `pid` | xy_omega 3.94505, xy_zeta 1.48618, xy_ki 0.28436, lead_s 0.1179, rate_ff 0.50535, z_omega 5.45504, att_kp 0.7905, att_ki 0, yaw_kp 0.58749, rate_gain 0.52595 | xy_omega 3.94505, xy_zeta 1.48618, xy_ki 0, lead_s 0.1179, rate_ff 0.50535, z_omega 5.45504, att_kp 0.7905, att_ki 0, yaw_kp 0.58749, rate_gain 0.52595 | with | 3a6a6741678e | FROZEN 29/12/2026 |
+
+The paper's PID row, by the lower tuning score of the two candidates: **`pid`**, decided before `pid` was read on TEST (`pidabp` had been read at 16:08; the rule was written before either).
