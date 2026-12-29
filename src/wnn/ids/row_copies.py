@@ -1,4 +1,4 @@
-"""Which rows of one part have an exact copy in another: a 64-bit hash of each row over chosen columns (IDS-199).
+"""Which rows of one part have an exact copy in another: a 64-bit hash of each row over chosen columns (IDS-103).
 
 Values are compared as stored (float64), before any encoding. A missing value equals a missing value, -0.0 equals
 0.0, text is compared as text. The label is never part of the row."""

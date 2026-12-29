@@ -1,4 +1,4 @@
-"""The no-copy score (IDS-199): the reported predictions, scored again on the TEST rows without a copy in TRAIN.
+"""The no-copy score (IDS-103): the reported predictions, scored again on the TEST rows without a copy in TRAIN.
 
 Predictions come in, so the model, its threshold and the main score are untouched. Metrics are the worker's own
 (Rust multiclass_metrics_from_predictions), for the WNN and for the trees alike."""

@@ -1,7 +1,7 @@
-"""IDS-201 development analysis: shared loaders (UNSW random_3way, TRAIN and VAL only).
+"""IDS-104 development analysis: shared loaders (UNSW random_3way, TRAIN and VAL only).
 
 TEST never enters a model or a Rust cache here: the report slot of every evaluator holds held-out TRAIN rows or VAL.
-CPU only (WNN_NO_METAL), 4 threads. Nothing is written to the database; outputs go to IDS201_OUT.
+CPU only (WNN_NO_METAL), 4 threads. Nothing is written to the database; outputs go to IDS104_OUT.
 """
 import os
 import sys
@@ -18,7 +18,7 @@ import numpy as np
 
 import ids57_abi_equivalence as H
 
-OUT = Path(os.environ.get("IDS201_OUT", "/Users/lacg/wnn/logs/ids/ids201"))
+OUT = Path(os.environ.get("IDS104_OUT", "/Users/lacg/wnn/logs/ids/ids201"))   # the real folder: filed as IDS-201 until 28/12/2026
 OUT.mkdir(parents=True, exist_ok=True)
 SPLIT = "random_3way"
 E_FLOW = 7593                                   # the adopted E recipe (legacy list)
@@ -60,6 +60,6 @@ def regions(dataset) -> dict:
 def random_genome(seed: int, total_bits: int):
 	"""A 2 x 250 x 80-bit network with random distinct connections (a stand-in host, no search)."""
 	from wnn.ram.genome import ClusterGenome
-	rng = np.random.default_rng([201, seed])
+	rng = np.random.default_rng([201, seed])   # 201 is part of the seed of the stored results: never change it
 	conns = [int(b) for _ in range(2 * NEURONS) for b in rng.choice(total_bits, WIDTH, replace=False)]
 	return ClusterGenome(bits_per_neuron=[WIDTH] * (2 * NEURONS), neurons_per_cluster=[NEURONS] * 2, connections=conns)

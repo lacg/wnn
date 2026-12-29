@@ -238,7 +238,7 @@ KNOWN_PARAMS: frozenset[str] = frozenset({
 	# through the after-graft test checkpoint. ids_graft_strata_map "off" (default — no graft
 	# object, no RNG draw, bit-identical) | "strata_v1" | "strata_t1" (IDS-87b, unswt TRAIN-derived)
 	# | "strata_v2wide" (IDS-88) | "strata_x1" (IDS-95 cicids/ciciot, range rules)
-	# | "strata_train_only_v1" (IDS-201, UNSW with the train-only top 20); graft_settings.STRATA_MAPS. Every other ids_graft_* key is
+	# | "strata_train_only_v1" (IDS-104, UNSW with the train-only top 20); graft_settings.STRATA_MAPS. Every other ids_graft_* key is
 	# refused with the map off. ids_graft_source_flow: graft a COMPLETED flow's GA winners
 	# (read-only; the new flow holds only the graft phase).
 	"ids_graft_strata_map", "ids_graft_strata", "ids_graft_bit_rule", "ids_graft_widths", "ids_graft_qs",

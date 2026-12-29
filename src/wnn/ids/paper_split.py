@@ -1,8 +1,8 @@
-"""The paper split (IDS-199): a second 80/10/10 split per dataset, for the final numbers only.
+"""The paper split (IDS-103): a second 80/10/10 split per dataset, for the final numbers only.
 
 `random_3way` is where recipes are chosen. `random_3way_paper` has the same row pool, but its TEST and
 VAL are drawn only from the old TRAIN rows; every old TEST and VAL row sits in the new TRAIN. See
-docs/ids199_paper_split.md. This module holds the name and the pure draw; paper_split_store.py reads the files.
+docs/ids103_paper_split.md. This module holds the name and the pure draw; paper_split_store.py reads the files.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import numpy as np
 
 SELECTION_SPLIT = "random_3way"
 PAPER_SPLIT = "random_3way_paper"
-PAPER_SPLIT_SEED = 199
+PAPER_SPLIT_SEED = 199   # the story's old number; the split is drawn, so it never changes
 PARTS = ("train", "test", "validation")
 THREE_WAY_SPLITS = ("temporal_3way", SELECTION_SPLIT, PAPER_SPLIT)
 

@@ -1,4 +1,6 @@
-# IDS-199: the paper split
+Filed as IDS-199 until 28/12/2026.
+
+# IDS-103: the paper split
 
 Luiz, 28/12/2026: "we have 1 3-way to select, and another for the paper". `random_3way` stays the split where recipes are chosen. **`random_3way_paper`** is the second one, for the final numbers only. Same name for UNSW-NB15, CICIDS2017 and the CIC-IoT-2023 subsample (`CIC-IoT-2023-neto-subsample`, the set flow 7778 uses). UNSW temporal has none: its TEST is the official file.
 
@@ -8,7 +10,7 @@ Status: built and checked locally. Nothing uploaded, no flow created, no model s
 
 - Same rows as `random_3way`, same part sizes, stratified on the binary label like the old split.
 - The new TEST and VAL are drawn only from the old TRAIN rows. All old TEST and VAL rows go to the new TRAIN.
-- Seed 199 (the story number), one draw, never redrawn. The new TRAIN is shuffled with the same seed.
+- Seed 199 (the story's old number; it stays), one draw, never redrawn. The new TRAIN is shuffled with the same seed.
 - A row is identified by its position in the old files (TRAIN, then TEST, then VAL), not by its content.
 - Files: `/Volumes/20260401-WDBlack-SN850X-2TB/wnn/ids_paper_split/<repository>/random_3way_paper/`, with `row_ids.npz` beside them. The folder also holds a loading cache (3.3 GB in all).
 - `src/wnn/ids/paper_split_manifest.yaml` (in git) pins the hash and row count of every file. A changed file is refused.
@@ -26,17 +28,17 @@ Status: built and checked locally. Nothing uploaded, no flow created, no model s
 | | TEST | 142,975 | 20,000 | 122,975 | 86.01 % |
 | | VAL | 142,976 | 20,000 | 122,976 | 86.01 % |
 
-The counts equal the old split's. Attack types are not stratified (nor were they before), so rare CICIDS types vary: Heartbleed has 1 TEST row, Sql Injection 1, Infiltration 7. Counts per type are in `docs/ids199/*.yaml`.
+The counts equal the old split's. Attack types are not stratified (nor were they before), so rare CICIDS types vary: Heartbleed has 1 TEST row, Sql Injection 1, Infiltration 7. Counts per type are in `docs/ids103/*.yaml`.
 
 ## 2. Checks
 
-All passed on the three datasets (`docs/ids199/unsw-nb15.yaml`, `cicids2017.yaml`, `ciciot2023_neto_subsample.yaml`).
+All passed on the three datasets (`docs/ids103/unsw-nb15.yaml`, `cicids2017.yaml`, `ciciot2023_neto_subsample.yaml`).
 
 - **No overlap by row:** TRAIN/TEST, TRAIN/VAL and TEST/VAL share 0 row ids, and together they cover every row once.
 - **No old TEST or VAL row in the new TEST or VAL:** 0. All of them are in the new TRAIN (UNSW 316,852; CICIDS 565,576; CIC-IoT 285,951).
 - **The files hold the rows the ids name:** every row hash matches. Columns and types are unchanged.
 - **The two-way `random` TEST is old TEST + VAL,** and its TRAIN is the old TRAIN. Confirmed row for row, so it is excluded too.
-- **Existing splits unchanged:** encoded bits, labels and feature lists hash the same before and after this code, for UNSW `random_3way` and `temporal_3way`, CICIDS and CIC-IoT `random_3way` (`docs/ids199/encoding_digests.yaml`).
+- **Existing splits unchanged:** encoded bits, labels and feature lists hash the same before and after this code, for UNSW `random_3way` and `temporal_3way`, CICIDS and CIC-IoT `random_3way` (`docs/ids103/encoding_digests.yaml`).
 
 ### Copies
 
@@ -69,7 +71,7 @@ Share of new TEST rows that have a copy among the **old TEST or VAL** rows:
 ## 3. What leak is left
 
 - **The recipes were developed with these rows in TRAIN.** The searches and the UNSW graft design saw them. The final networks start from zero and never see their own TEST rows, but the recipe has, indirectly.
-- **UNSW is not fully fresh** (`docs/ids199/unsw_history.yaml`):
+- **UNSW is not fully fresh** (`docs/ids103/unsw_history.yaml`):
   - 15,985 of the 158,426 new TEST rows (10 %) were TEST rows of the first UNSW `random` split, a 90/10 split used until 09/04/2026.
   - The official UNSW files come from the same capture. Of the 3,287 TCP attack rows in the new TEST, 1,448 (44 %) are connections in the official TEST, where the UNSW temporal choices were made; another 1,763 (54 %) are in the official TRAIN. The other 2,749 attack rows are not TCP and could not be matched.
   - The clean statement is therefore: "no TEST row was a TEST or VAL row of the split the recipe was selected on". It is not "never scored before".
@@ -126,9 +128,9 @@ Either of the first two changes the recipe, so it needs development runs on `ran
 
 ```
 export PYTHONPATH=src
-python scripts/ids199_build_paper_split.py lacg030175/UNSW-NB15
-python scripts/ids199_check_paper_split.py lacg030175/UNSW-NB15 --out docs/ids199/unsw-nb15.yaml
-python scripts/ids199_unsw_history.py --out docs/ids199/unsw_history.yaml
+python scripts/ids103_build_paper_split.py lacg030175/UNSW-NB15
+python scripts/ids103_check_paper_split.py lacg030175/UNSW-NB15 --out docs/ids103/unsw-nb15.yaml
+python scripts/ids103_unsw_history.py --out docs/ids103/unsw_history.yaml
 python scripts/derive_top20_train_only.py unsw-nb15 random_3way_paper --jobs 3
 python scripts/ids95_seed_baselines.py unsw random_3way_paper raw_train_only rf,xgb <seeds> <folder>   # final runs only
 ```
@@ -136,9 +138,9 @@ python scripts/ids95_seed_baselines.py unsw random_3way_paper raw_train_only rf,
 Upload, only with Luiz's go and while the IDS worker is idle. Without `--upload` it prints and sends nothing:
 
 ```
-python scripts/ids199_upload_paper_split.py lacg030175/UNSW-NB15 --upload
-python scripts/ids199_upload_paper_split.py lacg030175/CICIDS2017 --upload
-python scripts/ids199_upload_paper_split.py lacg030175/CIC-IoT-2023-neto-subsample --upload
+python scripts/ids103_upload_paper_split.py lacg030175/UNSW-NB15 --upload
+python scripts/ids103_upload_paper_split.py lacg030175/CICIDS2017 --upload
+python scripts/ids103_upload_paper_split.py lacg030175/CIC-IoT-2023-neto-subsample --upload
 ```
 
 ## 7. The no-copy score
@@ -186,14 +188,14 @@ UNSW uses the legacy list, as the adopted recipe does; RF and XGBoost read the r
 
 **How it is computed.** No worker wheel, database or dashboard change.
 
-- `scripts/ids199_no_copy_wnn.py` works on any finished two-cluster flow with a VAL part. It retrains the reported network, predicts TEST at the stored threshold, and refuses the flow unless the whole-TEST result equals the stored one exactly.
+- `scripts/ids103_no_copy_wnn.py` works on any finished two-cluster flow with a VAL part. It retrains the reported network, predicts TEST at the stored threshold, and refuses the flow unless the whole-TEST result equals the stored one exactly.
 - **On the CPU some flows are refused.** CPU and Metal scores can differ in the last digit (accepted, IDS-93), which matters when many rows tie on the threshold. The CIC-IoT P48 flows 7772 and 7775 were refused for this; they need `--gpu`. The final runs should use `--gpu`.
 - `scripts/ids95_seed_baselines.py` now writes `no_copy` in every new RF and XGBoost record.
-- Masks and per-row WNN predictions: `/Volumes/20260401-WDBlack-SN850X-2TB/wnn/ids_no_copy/`. The trial's RF and XGBoost records are there too. WNN results: `docs/ids199/no_copy_wnn_random_3way.yaml`.
+- Masks and per-row WNN predictions: `/Volumes/20260401-WDBlack-SN850X-2TB/wnn/ids_no_copy/`. The trial's RF and XGBoost records are there too. WNN results: `docs/ids103/no_copy_wnn_random_3way.yaml`.
 - **Memory and time on the CPU, 3 to 4 threads:** CIC-IoT 6.6 GB and about 2 min, CICIDS 9.9 GB and about 4 min.
 - `random_3way_paper` is refused without `--final-runs`. Only its rows were counted; no model was scored on it.
 
 ```
-nice -n 15 python scripts/ids199_no_copy_wnn.py <flow ids> --out docs/ids199/no_copy_wnn_random_3way.yaml
-python scripts/ids199_no_copy_table.py docs/ids199/no_copy_wnn_random_3way.yaml <baseline streams>
+nice -n 15 python scripts/ids103_no_copy_wnn.py <flow ids> --out docs/ids103/no_copy_wnn_random_3way.yaml
+python scripts/ids103_no_copy_table.py docs/ids103/no_copy_wnn_random_3way.yaml <baseline streams>
 ```

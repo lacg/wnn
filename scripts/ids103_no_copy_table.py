@@ -1,6 +1,6 @@
-"""IDS-199: main TEST score beside the no-copy score, one row per model, mean and SD over the seeds. TEST only.
+"""IDS-103: main TEST score beside the no-copy score, one row per model, mean and SD over the seeds. TEST only.
 
-  python scripts/ids199_no_copy_table.py <WNN stream> <baseline stream> ...
+  python scripts/ids103_no_copy_table.py <WNN stream> <baseline stream> ...
 """
 
 import statistics as st
@@ -36,7 +36,7 @@ def main(paths: list) -> None:
 	groups = {}
 	for path in paths:
 		for record in ry.load_records(Path(path)):
-			if "no_copy" in record:   # streams written before IDS-199 have none
+			if "no_copy" in record:   # streams written before IDS-103 have none
 				groups.setdefault(group_key(record), []).append(both_scores(record))
 	head = " | ".join(f"{m.upper():>6} all  {m.upper():>6} no-copy" for m in METRICS)
 	print(f"{'dataset / split':<42} {'model':<5} {'input':<20} {'n':>2} | {head} | mask")

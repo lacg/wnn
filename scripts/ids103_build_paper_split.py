@@ -1,11 +1,11 @@
-"""IDS-199: build the paper split of one dataset, on the WD drive only (no upload).
+"""IDS-103: build the paper split of one dataset, on the WD drive only (no upload).
 
 Reads the cached random_3way parquet files, draws the new parts (wnn/ids/paper_split.py), writes them with the
 same columns and types, saves the row ids, and records hashes and counts in the manifest that git tracks.
 
-  nice -n 15 python scripts/ids199_build_paper_split.py lacg030175/UNSW-NB15
-  nice -n 15 python scripts/ids199_build_paper_split.py lacg030175/CICIDS2017
-  nice -n 15 python scripts/ids199_build_paper_split.py lacg030175/CIC-IoT-2023-neto-subsample
+  nice -n 15 python scripts/ids103_build_paper_split.py lacg030175/UNSW-NB15
+  nice -n 15 python scripts/ids103_build_paper_split.py lacg030175/CICIDS2017
+  nice -n 15 python scripts/ids103_build_paper_split.py lacg030175/CIC-IoT-2023-neto-subsample
 """
 
 import argparse

@@ -12,7 +12,7 @@ Encodings (`enc`):
 	                  (legacy | train_only), _dd = encoding dedupe on
 
 Usage: ids95_seed_baselines.py <dataset> <split> <enc> <models rf,xgb> <seeds 20419,...> <out_dir>
-Each record also has `no_copy`: the same predictions on the TEST rows with no copy in TRAIN (IDS-199).
+Each record also has `no_copy`: the same predictions on the TEST rows with no copy in TRAIN (IDS-103).
 IDS_BASELINE_JOBS = threads (default 6). One YAML record per (seed, model) appended to the stream <out_dir>/bl_<dataset>_<split>_<enc>.yaml."""
 import os
 import pickle
@@ -108,7 +108,7 @@ def node_count(model, key: str) -> int:
 
 
 def no_copy_mask(dataset: str, split: str, enc: str) -> NoCopyMask:
-	"""The TEST rows with no copy in TRAIN on the features this encoding reads (IDS-199)."""
+	"""The TEST rows with no copy in TRAIN on the features this encoding reads (IDS-103)."""
 	from wnn.ids.loaders import LoadSpec, get_loader
 	from wnn.ids.no_copy_mask_store import NoCopyMaskStore
 	name, ranking = DATASETS[dataset], "train_only" if "train_only" in enc else "legacy"

@@ -1,4 +1,4 @@
-"""IDS-199, the no-copy score: the copy rule, the cached mask, the alignment guard and the shared scorer. Tiny files only."""
+"""IDS-103, the no-copy score: the copy rule, the cached mask, the alignment guard and the shared scorer. Tiny files only."""
 
 import sys
 from pathlib import Path
@@ -103,7 +103,7 @@ def test_rows_in_another_order_are_refused():
 
 
 def test_wnn_script_refuses_the_paper_split():
-	import ids199_no_copy_wnn as W
+	import ids103_no_copy_wnn as W
 	flow = {"ids_split": PAPER_SPLIT, "ids_single_cluster": False}
 	with pytest.raises(SystemExit, match="final runs only"):
 		W.check_scope(flow, False)
@@ -116,7 +116,7 @@ def test_wnn_script_refuses_the_paper_split():
 
 def test_wnn_script_refuses_a_main_score_that_differs():
 	from types import SimpleNamespace
-	import ids199_no_copy_wnn as W
+	import ids103_no_copy_wnn as W
 	pred, y, _ = random_case()
 	main = score_rows(pred, y)
 	tn, fp, fn, tp = main["cm"]
@@ -130,7 +130,7 @@ def test_wnn_script_refuses_a_main_score_that_differs():
 
 
 def test_table_reads_both_record_kinds(tmp_path, capsys):
-	import ids199_no_copy_table as T
+	import ids103_no_copy_table as T
 	from wnn.io import research_yaml as ry
 	score = {"f1": 90.0, "recall": 80.0, "fpr": 1.0, "acc": 95.0}
 	wnn = {"model": "wnn", "dataset": "cicids2017", "split": "random_3way", "mask": "m1", "main": score, "no_copy": {**score, "f1": 88.0}}

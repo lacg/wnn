@@ -873,7 +873,7 @@ def _load_from_huggingface(config: str) -> tuple[pd.DataFrame, pd.DataFrame, lis
 
 	Configs: "temporal"/"standard" (175K/82K), "random" (90/10 deduped),
 	"temporal_3way"/"random_3way" (80/10/10 with separate validation),
-	"random_3way_paper" (IDS-199, final paper runs only).
+	"random_3way_paper" (IDS-103, final paper runs only).
 	"""
 	from .paper_split_store import load_split
 
