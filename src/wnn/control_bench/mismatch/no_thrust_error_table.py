@@ -9,6 +9,7 @@ from wnn.control_bench.tables.formatting import with_level
 from wnn.control_bench.tables.track_read import _track_load
 from wnn.io import research_yaml as ry
 
+STORIES = ("ctrl196", "ctrl187", "ctrl190")
 PERIODS = ("15", "5.5", "3.5")
 HOLD = (("succ %", 2), ("stable %", 2), ("err °", 3), ("tilt °", 3), ("heading °", 3), ("pos m", 3))
 FIG8 = (("succ %", 2), ("RMSExyz m", 3), ("tilt vs path °", 2), ("heading °", 2))
@@ -84,7 +85,7 @@ def main():
 	rivals = {lab: rival(h, t) for lab, h, t in RIVALS}
 	print("CTRL-210: R3-B on the standard TEST, 35 drones x 100 flights per seed and task, with and without the random +-10 % error on its hover thrust. The rivals never carry it.\n"
 		"better on = seeds that are better without the error ('=k': k seeds the same). explained = the share of the gap to that rival that goes when the error goes; – = no gap, more than 100 % = R3-B is then ahead.")
-	for arm in reversed(plan.R3_ARMS):
+	for arm in (a for story in STORIES for a in plan.R3_ARMS if a.story == story):
 		found = pairs(arm)
 		print("\n" + ("\n".join(table(arm, found, rivals)) if found else f"{arm.name}: no seed complete"))
 
