@@ -19,12 +19,17 @@ def unit_call(task: str, unit: int, cell: str = "all", row: str = "pid"):
 	return SC.unit_call(row, cell, t, unit, alt_integral="pi")
 
 
+def row_of(recipe) -> str:
+	"""The classical row whose call carries the recipe."""
+	return "mpcofA" if isinstance(recipe, MpcofRecipe) else "pid"
+
+
 def fly(recipe: "FairRecipe | MpcofRecipe", task: str, unit: int, cell: str = "all") -> tuple:
 	"""(episodes, kept, summed position error of the kept ones in m) on one drone: the table's succ % and pos / RMSExyz."""
 	from wnn.control.tracking import summarize_sink
 	lit, sink = [], []
 	extra = {"lit_out": lit} if task == "hold" else {"track_out": sink}
-	row = unit_call(task, unit, cell, "mpcofA" if isinstance(recipe, MpcofRecipe) else "pid").reissue({**recipe.scorer_kwargs(), **extra})
+	row = unit_call(task, unit, cell, row_of(recipe)).reissue({**recipe.scorer_kwargs(), **extra})
 	if task == "hold":
 		return 100, int(lit[0]), float(lit[3])
 	del row

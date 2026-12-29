@@ -1,0 +1,223 @@
+# CTRL-219: the ordinary day, one set of flight conditions for every row (prereg)
+
+**Written 29/12/2026, before any training on these conditions and before any VAL or TEST flight on them.** Every number in sections 4 and 5 comes from
+private drones (seeds from 219500001 on) that no training, VAL or TEST pool uses. Luiz ruled the points marked "ruled" on 29/12/2026.
+
+The ordinary day replaces the present stress condition as the paper's result. There is no separate stress test. Nothing moves unless it is asked for: with the option
+off, every trainer and scorer gives the same bits as before.
+
+## 1. The conditions
+
+Sources: **KTH** = Sanchez Roncero 2026, arXiv 2609.37316, Table II. **Graefe** = arXiv 2603.05944, section VI. Both flew a brushless Crazyflie. The rule is the wider range of
+the two, unless ruled otherwise. "+-x %" is an even draw. "Shared" is one draw for the four motors, "per motor" is four draws on top of it.
+
+| item | value | source | drawn |
+|---|---|---|---|
+| mass | +-10 % | Graefe (KTH 5 %) | per flight |
+| inertia | +-20 % | both | per flight |
+| thrust error, shared; per motor | +-5 %; +-3 % | KTH, ruled (Graefe 20 %) | per flight |
+| motor wear, loss of thrust | 0 to 15 % per motor, even | **our assumption, no source**, ruled | training per flight, reading per drone |
+| motor speed per command, shared; per motor | +-3 %; +-2 % | KTH | per flight |
+| reaction torque, shared; per motor | +-20 %; +-5 % | Graefe; KTH | per flight |
+| motor lag (nominal 0.20 s to settle), shared; per motor | +-20 %; +-5 % | Graefe; KTH (KTH's shared is 15 %) | per flight |
+| centre of gravity, forward and sideways | +-2 mm each | Graefe's check on his real drone, ruled (section 2) | per flight |
+| drag, forward; sideways | +-13.6 %; +-14.3 % | KTH | per flight |
+| command delay | 8 to 12 ms | Graefe 8 ms, KTH 10 ms | per flight |
+| attitude error: roll, pitch, heading | mean 0.3, 0, 0; std 0.8, 0.6, 6; at most 1.8, 1.5, 10 deg | KTH, ruled (Graefe +-15 deg each) | constant through a flight |
+| velocity error: forward, sideways, up | mean 0, 0, -0.051; std 0.02, 0.02, 0.005 m/s | KTH | constant through a flight |
+| battery | on; starts at 3.45 to 4.20 V | KTH's model and training range | per flight |
+| sensor noise | today's, x1.0 | neither paper varies it | per step |
+| hover command | nominal, no error | CTRL-218 | - |
+
+- **The battery is simulated on its own.** The charge and the current pull the voltage down, and the firmware's voltage compensation is in the loop. At hover a start at 3.45, 3.70 or
+  4.20 V gives 3.20, 3.46 and 3.98 V under load, and the compensation holds the motor speed within 0.2 %.
+- **The attitude error is for every row**, the classical ones included, in training and on TEST.
+- **Training and TEST use the same ranges** (ruled), with other drones and other seeds. **The result therefore holds for drones inside these ranges; it says nothing about drones outside them.**
+- No controller is told any of these draws, and every model keeps its design values.
+- There is no floor on thrust to weight. In 200 000 draws a full battery gives at least 1.38 (median 1.81) and a tired one at least 1.21 (median 1.59), so every drawn drone can hover.
+- The older per-axis torque error is off: the errors of the single motors take its place.
+
+## 2. Graefe gives some numbers twice
+
+He uses two sets for two purposes. The small set is his check of the model against a real drone (section V: 4096 simulated drones around a measured flight). The large set is what
+he trains with (section VI).
+
+| item | check against his drone | training |
+|---|---|---|
+| centre of gravity | at most 2 mm | +-1 cm |
+| inertia | at most 2 % | +-20 % |
+| motor thrust and torque | at most 2 % | +-20 % |
+| mass | at most 2 % (only in the caption of his Fig. 3) | +-10 % |
+| motor dynamics | - | +-20 % |
+| attitude | noise of 0.001 rad/s per 4 ms step | +-15 deg, constant |
+| velocity | noise of 0.001 m/s per 4 ms step | - |
+
+- Luiz ruled 2 mm for the centre of gravity. For inertia, mass and reaction torque we keep the training numbers. That is a choice: with his small set they would be 2 %.
+- "Motor dynamics" may mean the lag, the speed per command, or both. We read it as the lag; the speed per command is KTH's.
+- He does not say why he chose 20 %. He recommends +-10 to 20 % for mass, inertia and the motor model.
+- He does not name the axes of the centre of gravity. We draw forward and sideways.
+
+## 3. Today's conditions, for comparison
+
+Read from the runs' own command lines.
+
+| item | R3-B training (CTRL-196 / 218) | DWC, MLP, SF-PPO training (paper set) | TEST today |
+|---|---|---|---|
+| mass | +-38 % | +-38 %, and 30 % of the flights at thrust to weight above 2.5 | +-38 % |
+| motors | x0.80 to 1.20 each | the same | x0.64 to 1.00, per drone |
+| lag; inertia; delay | 0.20 s; nominal; none | the same | 0.16 to 0.24 s; +-20 %; 8 to 12 ms |
+| noise; torque error per axis | x1.0; +-20 % | the same | x1.2; +-20 % |
+| hover command error | +-10 % (none in CTRL-218) | +-10 % | +-10 % |
+| least thrust to weight | none | none | 1.44 |
+
+The day replaces all of it for every row. The high thrust-to-weight share of the learned rivals goes too, so all rows train on the same draws.
+
+What the simulator had before: mass, joint inertia, shared lag, delay, wear per drone. The per-axis torque error existed with another meaning. New (Rust, CPU and Metal bit-identical):
+lag per motor, speed per command, thrust, reaction torque, centre of gravity, drag, attitude and velocity errors, battery.
+
+## 4. What the conditions do to the classical rows
+
+The ordinary day with today's gains, 35 private drones x 100 flights. Tuning has not been repeated.
+
+| row | hold succ % | stable % | tilt stable % | pos, m | tilt, deg | heading, deg | figure-8 succ % T = 15 / 5.5 / 3.5 s | RMSExyz, m |
+|---|---|---|---|---|---|---|---|---|
+| MPCOF tuned | 100.00 | 59.0 | 100.00 | 0.205 | 0.16 | 4.61 | 100.00 / 100.00 / 100.00 | 0.175 / 0.188 / 0.211 |
+| PID + tilt correction | 100.00 | 58.5 | 100.00 | 0.206 | 0.08 | 4.65 | 100.00 / 100.00 / 100.00 | 0.174 / 0.189 / 0.201 |
+| geometric tuned | 100.00 | 58.3 | 100.00 | 0.054 | 0.20 | 4.68 | 100.00 / 100.00 / 99.97 | 0.029 / 0.037 / 0.050 |
+| LQI | 50.57 | 43.1 | 84.91 | 1.032 | 3.85 | 4.88 | 46.83 / 0.00 / 0.00 | 0.299 / none / none |
+
+LQI has no correction of the tilt sensor's own error, which the other three rows have (CTRL-204, section 1).
+
+**One item at a time** (20 private drones x 100 flights). Every flight is kept in every line of this table. Hold pos ; RMSExyz at T = 3.5 s, m:
+
+| conditions | MPCOF tuned | PID + tilt correction |
+|---|---|---|
+| the ordinary day | 0.206 ; 0.211 | 0.207 ; 0.201 |
+| without the attitude error | 0.141 ; 0.147 | 0.142 ; 0.137 |
+| without the velocity error | 0.205 ; 0.208 | 0.205 ; 0.198 |
+| without the battery | 0.206 ; 0.211 | 0.206 ; 0.200 |
+| without the wear | 0.201 ; 0.210 | 0.201 ; 0.199 |
+| without the thrust error | 0.205 ; 0.209 | 0.206 ; 0.199 |
+| without the centre-of-gravity error | 0.206 ; 0.209 | 0.206 ; 0.200 |
+| without the mass error | 0.201 ; 0.206 | 0.202 ; 0.196 |
+| without the delay | 0.206 ; 0.210 | 0.207 ; 0.201 |
+| without the lag error | 0.206 ; 0.210 | 0.207 ; 0.201 |
+| without speed, torque, drag and inertia errors | 0.203 ; 0.206 | 0.205 ; 0.197 |
+| none of the errors | 0.107 ; 0.121 | 0.109 ; 0.110 |
+
+**The decided points, and what the other choice would have done** (same drones; succ % hold ; T = 3.5 s, then pos ; RMSExyz):
+
+| choice | MPCOF tuned | PID + tilt correction |
+|---|---|---|
+| **as ruled** | 100.00 ; 100.00, 0.206 ; 0.211 | 100.00 ; 100.00, 0.207 ; 0.201 |
+| shared thrust error +-20 % (Graefe) | 100.00 ; 99.90, 0.223 ; 0.230 | 100.00 ; 99.90, 0.222 ; 0.218 |
+| wear up to 10 % | 100.00 ; 100.00, 0.203 ; 0.208 | 100.00 ; 100.00, 0.203 ; 0.198 |
+| attitude error +-15 deg (Graefe) | 11.65 ; 7.60, 1.507 ; 0.574 | 11.55 ; 8.75, 1.507 ; 0.597 |
+| no attitude error | 100.00 ; 100.00, 0.141 ; 0.147 | 100.00 ; 100.00, 0.142 ; 0.137 |
+| centre of gravity +-5 mm | 100.00 ; 99.90, 0.207 ; 0.219 | 100.00 ; 100.00, 0.209 ; 0.203 |
+| centre of gravity +-1 cm (Graefe's training) | 98.30 ; 92.80, 0.330 ; 0.234 | 98.70 ; 96.45, 0.241 ; 0.226 |
+| battery starts at 3.70 V or more (KTH's evaluation) | 100.00 ; 100.00, 0.206 ; 0.211 | 100.00 ; 100.00, 0.207 ; 0.201 |
+
+- Only the attitude error moves the classical rows much. **The day is mild for a corrected classical controller:** succ % will hardly separate the rows, the distances will.
+- **stable % falls for every row because of the heading error alone** (without the attitude error it is 100 %). No row can see it, and it counts in the 5 deg bar. Its mean size is 4.7 deg. The column stays as it is. Beside it
+  stands **tilt stable %**: the same rule on the tilt alone (mean tilt of the last 2 s at most 5 deg, and not diverged).
+- The geometric row stands closer to the target because its position loop is three times faster. The offset of section 5 shrinks with the square of that speed.
+
+## 5. The drift of an R3-B that was not trained for the day
+
+CTRL-196's memories (s1, s2, s3; trained on today's conditions) on the hold, 20 private drones x 100 flights, 10 s. All flights are kept in every line. Mean distance from the target, m:
+
+| conditions | R3-B s1 | s2 | s3 | PID + tilt correction |
+|---|---|---|---|---|
+| the ordinary day | 0.132 | 0.158 | 0.145 | 0.207 |
+| without the attitude error | 0.108 | 0.130 | 0.111 | 0.142 |
+| without the velocity error | 0.131 | 0.159 | 0.145 | 0.205 |
+| without the centre-of-gravity error | 0.131 | 0.158 | 0.145 | 0.206 |
+| without the battery | 0.132 | 0.157 | 0.145 | 0.206 |
+| without the thrust error | 0.131 | 0.158 | 0.145 | 0.206 |
+| without the wear | 0.130 | 0.156 | 0.145 | 0.201 |
+| none of the errors | 0.108 | 0.127 | 0.120 | 0.109 |
+| only the attitude error | 0.129 | 0.163 | 0.147 | 0.187 |
+
+- **The attitude error causes it.** Every other item taken out alone changes R3-B by 0.002 m or less.
+- An earlier look showed R3-B metres away. That was an average over a few lost flights that flew off about 100 m, all of them with the +-1 cm centre of gravity (hold succ 93.30, 91.00, 92.70 %;
+  100 % for all three without it).
+- **It is a standing offset, not a drift.** A wrong level is a constant sideways push. A 1 rad/s position law stops where its own pull equals it, about 0.17 m away per degree.
+  In 20 s flights (60 per seed) R3-B's offset at 8 to 10 s and at 18 to 20 s agree: 0.105 and 0.102 m for s1 (correlation 0.96), 0.131 and 0.133 m for s2 (0.90).
+
+**Would a plain integral carry the information?** The integral here is the measured sideways position minus the path, summed over time and clamped. No observer.
+
+- Yes for the offset. It is constant within a flight and visible in the measured position. A controller without memory of it can only cancel the push by standing off. The sum keeps the
+  value once the position error is gone.
+- Checked on the PID + tilt correction, whose firmware-style position law has such a term (gain 0.2 against 0): with only the attitude error the offset at 18 to 20 s goes from 0.148 to 0.007 m.
+
+| PID + tilt correction on the day, 10 private drones, every flight kept | hold pos, m | RMSExyz T = 15 | 5.5 | 3.5 |
+|---|---|---|---|---|
+| no integral | 0.205 | 0.173 | 0.188 | 0.200 |
+| integral, gain 0.1 | 0.181 | 0.081 | 0.135 | 0.163 |
+| integral, gain 0.2 | 0.175 | 0.076 | 0.124 | 0.152 |
+
+- The limit: the sum also collects the way in from the start, about 1 m s. So it settles in 10 to 20 s and helps a 10 s hold only partly. A clamp near +-2 m s covers the values seen (95 % below 1.4 m s with the
+  loop closed).
+- What is not shown: that R3-B learns to use such an input. Without it a base trained on the day should keep its flights and carry this offset.
+
+## 6. What must be tuned or trained again
+
+A row tuned or trained on the old conditions is not a fair row on the new ones.
+
+| row | tuned or trained on | needed for the day | program | time |
+|---|---|---|---|---|
+| R3-B | today's training conditions | train s1, s2, s3 | `scripts/ctrl219_ordinary_day.sh a`, `b` | 151 to 175 min per seed at 15 000 it before; about 1.25 times that (0.164 against 0.131 s/it at the start) |
+| MPCOF tuned | CTRL-88, old conditions | tune | `fair.tune --controller mpcof --cell day` | about 65 min with 2 processes (estimate: 7.1 s per setting and drone) |
+| PID tuned | CTRL-204, old conditions | tune | `fair.tune --controller pid --cell day` | about 50 min (5.6 s per setting and drone) |
+| geometric tuned | CTRL-204, old conditions | tune | `fair.tune --controller geometric --cell day` | 41 min measured on the old conditions |
+| PID + tilt correction | shipped gains, never tuned | nothing | - | - |
+| LQI | never tuned; has no tilt correction | nothing | - | - |
+| MLP (`c5`) | paper set | train s1, s2, s3, 8 settings each, pick on VAL | `rivals.mlp_trainer --pair day --arm c5` | 44 to 47 min per seed |
+| SF-PPO (`r`) | paper set | train s1, s2, s3 | `rivals.ppo_trainer --pair day --arm r --iterations 15000` | 1.8 to 2.3 h per seed |
+| DWC, largest circuit (`b1x`) | paper set | train s1, s2, s3 | `rivals.dwc_trainer dagger --pair day --arm b1x --device mps` | 241 and 246 min per seed, on the GPU |
+
+- The learned rivals' times are from the old conditions; the day adds at most a quarter.
+- `b1x` needs about 100 GB for its snapshots (`--snapshot-root`). The smaller DWC (`b1`, 636 min and more) and SAC (`b2`, 678 to 770 min) are wired too and not needed for one row per rival.
+- The MLP and the DWC learn from the MPCOF teacher that reads the true drone. That teacher now also reads the true motors of the day. The centre of gravity and the battery are left to its own observer.
+- **Tuning:** CTRL-204's procedure and score, unchanged: 160 settings, 5 then 20 of the tuning drones 1761778187 to 1761778206, the same four tasks. MPCOF gets the same procedure over the ranges of its
+  CTRL-88 grid, starting from its present gains. That score takes 1 % of lost flights for 1 cm; CTRL-204's result says so and it stays.
+- The input ladders of the learned controllers are fitted before the day is applied and are not refitted.
+
+## 7. The runs and the reads, exactly
+
+Site for all: `/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site219_day2` (ABI 118). `PYTHONPATH=<site>:<repo>/src WNN_CTRL_SITE=<site> ALLIN_POS_SENSOR=mocap`.
+
+1. **R3-B base.** `scripts/detach_launch.py /dev/null REPO -- scripts/ctrl219_ordinary_day.sh a PID...` (s1, s3) and `b` (s2). The spec is CTRL-218's without `--train-mass-jitter 0.38` and with
+   `--ordinary-day day`. Each 15 000 it memory is read once on TEST. The launcher does it. No VAL read.
+2. **The waiting R3-B arms** (CTRL-208, 216, 212, 211, 209). In `experiments/controller/r3b_arms.toml`: `spec = "ctrl219_ordinary_day"`, `site` = the site above,
+   `reader = "wnn.control_bench.ordinary_day.read"`, `read_tag = "day"`. The reader writes the names that launcher waits for, attitude columns included. CTRL-211 brings its own wheel for training; that wheel must be
+   rebuilt with this code first.
+3. **Three tunings**, each `python -m wnn.control_bench.fair.tune --controller C --cell day --out logs/controller/ctrl219/tune_C.yaml`. The choice is frozen in a commit before its TEST read.
+4. **Learned rivals**, nine trainings, as in section 6.
+5. **The TEST read**, once per row and task, 35 drones x 100 flights: `python -m wnn.control_bench.ordinary_day.read --task hold|15|5.5|3.5 --out-dir logs/controller/ctrl219/data/test` with
+   - `--id pidabp`, `--id lqi`;
+   - `--name mpcof_day --tuned .../tune_mpcof.yaml`, `--name fpid_day --tuned .../tune_pid.yaml`, `--name fgeo_day --tuned .../tune_geometric.yaml`;
+   - `--id mlpdayc5_sN`, `mlpdayr_sN`, `mlpdayb1x_sN`.
+
+   That is 5 classical rows and 9 learned heads: 56 reads, about 1 to 5 min each on one core, besides R3-B's 12.
+   The reader refuses a second read, a row trained or tuned elsewhere, and on TEST every condition but this one.
+
+One paper row per rival kind (ruled 29/12). **Proposed, not ruled:** which of the two PID rows stands in the table is decided on the tuning drones, not on TEST, by the lower tuning score.
+The final paper numbers follow the standing rule: freeze the winner, then one read on 35 fresh drones.
+
+## 8. Limits
+
+- Our mocap gives no heading. The heading is set at the start and carried by the gyro, so KTH's heading error is a wrong start heading that nobody can see. It stays (ruled).
+- The simulator has no drag along the vertical, so KTH's +-40 % there has no place. Its thrust is a square law; Graefe's is a cubic (about 5 % in motor speed at hover).
+- An offset centre of gravity acts from the first instant of an in-air start, with an untrimmed integral. A real drone trims on the ground and in the climb.
+- In training the wear is drawn per flight, on TEST once per drone.
+- KTH flew its own evaluation from 3.70 V. We use its training range for both. It makes no difference (section 4).
+- The check in the second simulator (Crazyflow) does not carry the day yet, and refuses it.
+
+## 9. Checks
+
+- Rust: 978 tests, 939 passed, 0 failed, 39 ignored (the same 39 as before). They include the flag-off pins (off = the earlier bits) and CPU against Metal, bit for bit, for the day and for the new tilt values.
+- Python: the 404 tests of `tests/control_bench_*` pass, 16 of them for the day.
+- `src/wnn/control` is untouched (tree 355feb44), so the running queues' pin holds.
+- A two-round MLP and an SF-PPO environment were built on the day as plumbing, on private seeds, and thrown away. No training was launched; no VAL or TEST drone was flown.

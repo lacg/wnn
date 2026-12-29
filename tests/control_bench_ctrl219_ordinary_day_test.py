@@ -90,7 +90,7 @@ def test_a_memory_trained_elsewhere_and_a_second_read_are_refused(tmp_path):
 	with pytest.raises(SystemExit, match="trained on"):
 		D.check(D.parse(argv))
 	D.check(D.parse(argv + ["--trained-elsewhere"]))
-	ry.dump({}, tmp_path / "m__day__hold.yaml")
+	ry.dump({}, tmp_path / "m__day+pos-mocap__10s.yaml")
 	with pytest.raises(SystemExit, match="read once"):
 		D.check(D.parse(argv + ["--trained-elsewhere"]))
 	with pytest.raises(SystemExit):
@@ -148,3 +148,34 @@ def test_a_learned_row_trained_elsewhere_is_refused(tmp_path):
 	for bad in ("twtmmg_s1", "mlpdwcb1_s1"):
 		with pytest.raises(SystemExit, match="not trained"):
 			D.check(D.parse(argv + [bad]))
+
+
+@pytest.mark.parametrize("task", ("hold", "3.5"))
+def test_a_read_writes_the_files_the_launchers_and_tables_look_for(tmp_path, task):
+	from wnn.io import research_yaml as ry
+	o = D.parse(["--id", "pidabp", "--task", task, "--out-dir", str(tmp_path), "--private", "1"])
+	D.read(o)
+	stem, kind = ("pidabp__day+pos-mocap__10s__private", "level") if task == "hold" else ("pidabp__track_day+pos-mocap_fig8_T3.5__private", "path")
+	main, att = ry.load(tmp_path / f"{stem}.yaml"), ry.load(tmp_path / f"{kind}_attitude" / f"{stem}.yaml")
+	assert main["episodes"] == att["episodes"] == 100 and att["heading"] == main["heading"]
+	wanted = ("n_succ", "track_fail", "pos_succ") if task == "hold" else ("fails", "track_fail", "rmse3", "rmse_xy", "med3", "max3", "success_pct")
+	assert all(k in main for k in wanted) and ("tilt_stable_pct" in att if task == "hold" else "tilt_path" in att)
+
+
+def test_a_tuned_row_is_read_with_the_chosen_gains(tmp_path):
+	from wnn.control_bench.fair import tune as T
+	from wnn.io import research_yaml as ry
+	f = tmp_path / "tune_mpcof.yaml"
+	row = dict(form="mpcof", values=T.START["mpcof"])
+	ry.dump(dict(cell="day", candidates=[dict(row, stage="fill", score=0.0), dict(row, stage="final", score=0.2)]), f)
+	argv = ["--tuned", str(f), "--name", "mpcof_day", "--task", "hold", "--out-dir", str(tmp_path), "--private", "1"]
+	D.check(D.parse(argv))
+	assert D.read(D.parse(argv))["pos"] == pooled_pos("mpcofB88")
+	ry.dump(dict(candidates=[]), f)
+	with pytest.raises(SystemExit, match="not tuned"):
+		D.check(D.parse(argv + ["--name", "another"]))
+
+
+def pooled_pos(row):
+	u, _ = Flyer(row).fly("day", "hold", DRONE)
+	return u["pos"]

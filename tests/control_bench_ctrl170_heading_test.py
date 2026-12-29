@@ -24,7 +24,7 @@ def test_the_heading_arm_changes_only_the_weight():
 	d = dc.asdict(cfg)
 	assert d.pop("heading_weight") == 1.0 and d.pop("start_yaw_deg") is None and d.pop("binary_credit") == "window" and d.pop("train_mix") == "hold"
 	assert d.pop("train_mass_jitter") is None and d.pop("patience") == 0 and d.pop("patience_gain_pct") == 0.2 and d.pop("compare_at") is None
-	assert d.pop("rate_weight") == 0.0 and d.pop("rate_half") is None and d.pop("rate_against") == "rest" and d.pop("tilt_inputs") == "law" and d.pop("alt_inputs") == "law" and d.pop("heading_half_deg") is None and d.pop("finer_cuts") == "none" and all(d.pop(k) is None for k in ("train_mass_range", "train_lag_range", "train_delay_ms", "near_half_m", "start_tilt_deg", "start_tilt_every")) and d.pop("near_weight") == 0.0 and d.pop("train_lag_delay_trade") is False and d.pop("hover_command") == "varied" and d == dc.asdict(plain)
+	assert d.pop("rate_weight") == 0.0 and d.pop("rate_half") is None and d.pop("rate_against") == "rest" and d.pop("tilt_inputs") == "law" and d.pop("alt_inputs") == "law" and d.pop("heading_half_deg") is None and d.pop("finer_cuts") == "none" and all(d.pop(k) is None for k in ("train_mass_range", "train_lag_range", "train_delay_ms", "near_half_m", "start_tilt_deg", "start_tilt_every")) and d.pop("near_weight") == 0.0 and d.pop("train_lag_delay_trade") is False and d.pop("hover_command") == "varied" and d.pop("ordinary_day") is None and d == dc.asdict(plain)
 
 
 def test_refusals():
