@@ -51,4 +51,4 @@ def test_an_arm_that_reads_itself_without_the_error_is_found_in_its_own_folder(l
 def test_the_waiter_reads_every_contender_of_the_one_table():
 	script = (REPO_ROOT / "scripts" / "ctrl217_no_thrust_error.sh").read_text()
 	stories = re.search(r'^STORIES="([^"]+)"$', script, re.M).group(1).split()
-	assert sorted(stories) == sorted(c.strip("()").lower().replace("-", "") for c in ONE_R3_CONTENDERS if c != "(CTRL-218)")   # CTRL-218 reads itself without the error; a story that is missing there never gets a row
+	assert sorted(set(stories) - {"ctrl207"}) == sorted(c.strip("()").lower().replace("-", "") for c in ONE_R3_CONTENDERS if c != "(CTRL-218)")   # CTRL-218 reads itself without the error; a story that is missing there never gets a row; CTRL-207 was not adopted (29/12) after its waiter had started

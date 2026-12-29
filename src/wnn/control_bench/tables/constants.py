@@ -352,7 +352,7 @@ ONE_REFERENCE = "MPCOF tuned"
 # Which rows show (Luiz 29/12/2026: "the new base and then the new contenders only"; of the classical ones "only the ones we want to leave"). Every other read stays stored
 # and prints in the standard tables and on its flow page. A new arm: add its story to ONE_R3_CONTENDERS and to STORIES in scripts/ctrl217_no_thrust_error.sh, which reads it without the thrust error (else it gets no row; not needed when its own launcher does, as CTRL-218); one that Luiz turned down: take it out.
 ONE_R3_BASE = "R3-B 128 starts (CTRL-196)"
-ONE_R3_CONTENDERS = ("(CTRL-218)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)")
+ONE_R3_CONTENDERS = ("(CTRL-218)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)")
 ONE_NOT_SHOWN = ("MPCOF est-fed", "PID tuned", "PID stock firmware",   # shown: the paper's MPCOF tuned, Geometric tuned and PID + tilt correction, and LQI (Luiz)
 	*(lab for lab, _ in ONE_TEST_ARMS),                                 # trained by a teacher: the paper is about R3
 	"MLP (c) 2×555 (paired TR)", "SF-PPO 3×256 (final ckpt)", "DWC 2×1024 LUT-6 (DAgger, pilot)", "DWC 2×1024 LUT-6 (SAC, pilot)")   # pilots of the paper set's rows
