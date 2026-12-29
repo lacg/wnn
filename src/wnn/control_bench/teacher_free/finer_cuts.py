@@ -12,40 +12,51 @@ same for every seed. Every old cut stays, copied from the paired run's own setup
 Wiring: neurons and address bits per neuron stay, so a neuron can read a new bit only in place of an old one. Each neuron starts from the
 paired run's wires and lets the new bits in by reservoir sampling, inside its family and among its cross wires apart: the result is a
 uniform draw from the larger pool that keeps as many old wires as such a draw can.
+
+CTRL-208 (section 43), mode `position`: the same for the two sideways position-error inputs, e_x and e_y, whose cuts leave about 0.33 m around
+zero in one interval:
+  e_x_m, e_y_m              --obs-mid-twins pos=0.005:0.25
 """
 import dataclasses
 
 import numpy as np
 
-FINER_CUTS = ("none", "tilt_heading")
+FINER_CUTS = ("none", "tilt_heading", "position")
 TILT_GAP = (0.00785, 0.2011)        # rad: roll_err / pitch_err, 0.45 to 11.5 deg
 HEADING_GAP = (0.0044, 0.126)       # rad: yaw_err, 0.25 to 7.2 deg
+POSITION_GAP = (0.005, 0.25)        # m: e_x / e_y, from the sensor's noise and delay to just past the old gap's edge (0.16 m on average)
 UNREAD, UNREAD_SOURCE = "yaw_i_pa", "yaw_err_i"
 YAW_OFF, YAW_ON = "--no-obs-peraxis-yaw", "--obs-peraxis-yaw"
 MID_FLAG = "--obs-mid-twins"
 RNG_TAG = 198
 
 
-def finer_argv(argv: list) -> list:
+def finer_argv(argv: list, mode: str) -> list:
 	"""The paired run's argv with the extra rows on."""
-	if YAW_OFF not in argv or MID_FLAG in argv or "--obs-yaw-err-i" not in argv:
-		raise SystemExit(f"CTRL-198: the paired run must carry {YAW_OFF} and --obs-yaw-err-i, and no {MID_FLAG}")
+	if MID_FLAG in argv:
+		raise SystemExit(f"finer cuts: the paired run already carries {MID_FLAG}")
+	if mode == "position":
+		return [*argv, MID_FLAG, f"pos={POSITION_GAP[0]:g}:{POSITION_GAP[1]:g}"]
+	if YAW_OFF not in argv or "--obs-yaw-err-i" not in argv:
+		raise SystemExit(f"CTRL-198: the paired run must carry {YAW_OFF} and --obs-yaw-err-i")
 	return [YAW_ON if tok == YAW_OFF else tok for tok in argv] + [MID_FLAG, f"att={TILT_GAP[0]:g}:{TILT_GAP[1]:g}"]
 
 
-def new_rows(bpf: int) -> dict:
+def new_rows(bpf: int, mode: str) -> dict:
 	"""The rows the neurons may read -> their cuts."""
 	from wnn.control.mid_twins import MidTwins
-	gaps = {"roll_err_m": TILT_GAP, "pitch_err_m": TILT_GAP, "yaw_err_pa": HEADING_GAP}
+	gaps = {"tilt_heading": {"roll_err_m": TILT_GAP, "pitch_err_m": TILT_GAP, "yaw_err_pa": HEADING_GAP},
+	        "position": {"e_x_m": POSITION_GAP, "e_y_m": POSITION_GAP}}[mode]
 	return {name: MidTwins.cuts(lo, hi, bpf) for name, (lo, hi) in gaps.items()}
 
 
-def ladder(thresholds: list, old: list, new: list, bpf: int) -> list:
+def ladder(thresholds: list, old: list, new: list, bpf: int, mode: str) -> list:
 	"""The paired run's cuts row by row in the new layout, plus the new rows' cuts (the unread copy: its source's)."""
-	extra = new_rows(bpf)
-	extra[UNREAD] = thresholds[old.index(UNREAD_SOURCE) * bpf:][:bpf]
+	extra = new_rows(bpf, mode)
+	if mode == "tilt_heading":
+		extra[UNREAD] = thresholds[old.index(UNREAD_SOURCE) * bpf:][:bpf]
 	if set(new) - set(old) != set(extra) or set(old) - set(new):
-		raise SystemExit(f"CTRL-198: unexpected layout change {sorted(set(new) ^ set(old))}")
+		raise SystemExit(f"finer cuts: unexpected layout change {sorted(set(new) ^ set(old))}")
 	rows = {name: thresholds[i * bpf:(i + 1) * bpf] for i, name in enumerate(old)}
 	return [float(t) for name in new for t in (extra[name] if name in extra else rows[name])]
 
@@ -87,19 +98,21 @@ def genome_of(run, spec, old: list, new: list):
 	return dataclasses.replace(g, shape=arch_shape_from_spec(spec), output_sampled=wired)
 
 
-def refine(run):
-	"""The TeacherFreeRun `run` (law / plain inputs as it was set up) with the extra cuts."""
+def refine(run, mode: str):
+	"""The TeacherFreeRun `run` (law / plain inputs as it was set up) with the extra cuts of `mode`; none = the run itself."""
+	if mode == "none":
+		return run
 	from wnn.control.controller_grid_search import grid_point_spec
 	from wnn.control.feature_layout import feature_names
 	from wnn.control_bench.teacher_free import run_setup as S
-	argv = finer_argv(run.argv)
+	argv = finer_argv(run.argv, mode)
 	a, ec0, seeds = S.parse_argv(argv)
-	a._drop_auto = tuple(getattr(run.a, "_drop_auto", ())) + (UNREAD,)
+	a._drop_auto = tuple(getattr(run.a, "_drop_auto", ())) + ((UNREAD,) if mode == "tilt_heading" else ())
 	sn, bits, on = S.grid_point(a)
 	spec = grid_point_spec(a, ec0, sn, bits, bits, on)
 	old, new = feature_names(run.spec), feature_names(spec)
 	return dataclasses.replace(run, argv=argv, a=a, ec0=ec0, seeds=seeds, spec=spec, genome=genome_of(run, spec, old, new),
-	                           thresholds=ladder(run.thresholds, old, new, int(spec.bits_per_feature)),
+	                           thresholds=ladder(run.thresholds, old, new, int(spec.bits_per_feature), mode),
 	                           constant=tuple(new.index(old[f]) for f in run.constant))
 
 

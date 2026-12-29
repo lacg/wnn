@@ -10,6 +10,9 @@ import re
 
 FLIGHTS = 20             # per unit and level (35 units: 700 flights, one flight = 0.14 points of succ %)
 GRAVITY_CENTRE_MM = 1e-3
+# The steady command's jitter, not 0: at 0 training.py's sample_vertical_ics_flat skips the draw, so the MASS drawn right after it would be another
+# one and the flights would not be the same. hover x (1 + 1e-300 u) is the hover thrust to the last bit.
+NO_THRUST_ERROR = 1e-300
 CELL_RX = re.compile(r"^mm_([a-z]+)_([0-9.]+)(_c0)?(?:_e(\d+))?$")
 AXES = ("nominal", "mass", "wear", "lag", "delay", "noise", "push", "all")
 
@@ -45,7 +48,7 @@ class MismatchLevel:
 	def transform(self, ec):
 		"""The scored config: `ec` = a run's own nominal TEST config."""
 		ec = self._joint(ec) if self.axis == "all" else self._one_factor(exact_nominal(ec))
-		return dc.replace(ec, collective_cmd_jitter=0.0) if self.steady_command else ec
+		return dc.replace(ec, collective_cmd_jitter=NO_THRUST_ERROR) if self.steady_command else ec
 
 	def _joint(self, ec):
 		from wnn.control_bench.scoring import stress_cells as C

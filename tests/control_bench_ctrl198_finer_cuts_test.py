@@ -92,3 +92,46 @@ def test_letting_bits_in_is_a_uniform_draw():
 		seen.update(F.admit(list(rng.choice(6, 4, replace=False)), 6, [6, 7, 8, 9], rng))
 	share = np.array([seen[b] for b in range(10)]) / 6000
 	assert abs(share - 0.4).max() < 0.03
+
+
+# CTRL-208 (section 43): ten more cuts on each sideways position-error input.
+
+@pytest.fixture(scope="module")
+def position(pair):
+	return pair[0], S.setup("r3b", 1, log=silent, hold=False, finer_cuts="position")
+
+
+def test_position_adds_two_rows_and_nothing_else(position):
+	import dataclasses
+	(run, fine), (old, new) = position, map(rows, position)
+	assert all(new[n] == old[n] for n in old) and set(new) - set(old) == {"e_x_m", "e_y_m"} and new["e_x_m"] == new["e_y_m"]
+	assert fine.ec0 == run.ec0 and fine.seeds == run.seeds and fine.tag == run.tag
+	assert {f.name for f in dataclasses.fields(run.spec) if getattr(run.spec, f.name) != getattr(fine.spec, f.name)} == {"obs_mid_twins"}
+
+
+def test_the_position_cuts_lie_above_the_noise_and_inside_the_mean_gap():
+	cuts = F.new_rows(10, "position")["e_x_m"]
+	assert len(set(cuts)) == 10 and np.allclose(cuts, -np.array(cuts)[::-1])
+	assert F.POSITION_GAP[0] < min(map(abs, cuts)) and max(cuts) < 0.16
+
+
+def test_position_wires_move_only_into_the_new_rows(position):
+	old, new = map(named_wires, position)
+	assert (len(new), len(new[0])) == (256, 24) and all(len(set(w)) == 24 for w in new)
+	assert all(b[0] in ("e_x_m", "e_y_m") for x, y in zip(old, new) for a, b in zip(x, y) if a != b)
+	moved = [sum(a != b for a, b in zip(x, y)) for x, y in zip(old, new)]
+	assert 0 < np.mean(moved) < 2
+
+
+def test_the_position_copies_carry_their_source_value(position):
+	from wnn.control.evaluator import _feature_controller, reference_packed_config
+	import ram_controller as rc
+	fine = position[1]
+	v = dict(zip(rows(fine), rc.sample_self_flown_features(_feature_controller(fine.spec), reference_packed_config(fine.ec0), 2, 7), strict=True))
+	for copy, source in (("e_x_m", "e_x"), ("e_y_m", "e_y")):
+		assert len(set(v[source])) > 10 and list(v[copy]) == list(v[source])
+
+
+def test_position_reaches_the_config():
+	cfg = R.config_of(R.parse(BASE + ["--heading-weight", "3", "--finer-cuts", "position"]))
+	assert cfg.finer_cuts == "position" and "sideways position-error" in R.rule_tag(cfg)

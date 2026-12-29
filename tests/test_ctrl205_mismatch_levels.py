@@ -45,3 +45,13 @@ def test_where_a_controller_falls():
 	assert curves.fall([100.0, 95.0, 94.9], levels) == (1.2, 1.38)
 	assert curves.fall([100.0, 99.0, 96.0], levels) == (1.38, None)
 	assert curves.fall([90.0, 99.0, 96.0], levels) == (None, 1.0)
+
+
+def test_the_steady_command_moves_no_other_draw():
+	"""The mass is drawn right after the thrust error, from the same stream: a skipped draw would fly another mass (CTRL-210)."""
+	from wnn.control.training import sample_vertical_ics_flat
+	ec = nominal_test_config()
+	z, vz, error, mass = sample_vertical_ics_flat(911, 40, MismatchLevel("all", 1.0).transform(ec))
+	z0, vz0, error0, mass0 = sample_vertical_ics_flat(911, 40, MismatchLevel("all", 1.0, True).transform(ec))
+	assert (z0, vz0, mass0) == (z, vz, mass) and max(map(abs, error)) > 0.05
+	assert all(1.0 + e == 1.0 for e in error0)

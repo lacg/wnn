@@ -33,6 +33,7 @@ alt_inputs (CTRL-191, section 31): the altitude-error input; law = the error plu
 (--alt-integral pi, the paired run's own), plain = the measured error alone. The scorers read it from the artifact.
 
 finer_cuts (CTRL-198, section 39, finer_cuts.py): tilt_heading = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero;
+position (CTRL-208, section 43) = ten more cuts on each sideways position-error input;
 none = the paired run's own cuts. The scorers read it from the artifact.
 
 train_mass_range, train_lag_range, train_delay_ms (CTRL-207, section 42): the drones of the TRAINING episodes, each a (lowest, highest) pair drawn
@@ -112,8 +113,8 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: tilt_inputs {self.tilt_inputs!r} must be law or level")
 		if self.alt_inputs not in ("law", "plain"):
 			raise ValueError(f"heading arm: alt_inputs {self.alt_inputs!r} must be law or plain")
-		if self.finer_cuts not in ("none", "tilt_heading"):
-			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be none or tilt_heading")
+		if self.finer_cuts not in ("none", "tilt_heading", "position"):
+			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be none, tilt_heading or position")
 		self._check_drones()
 		if not 0.0 <= float(self.near_weight) < float("inf"):
 			raise ValueError(f"heading arm: near_weight {self.near_weight} must be finite and >= 0 (0 = no near-path term)")
