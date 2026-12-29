@@ -176,9 +176,9 @@ R3_TEST_RUNS = (("ctrl187r3bp", "R3-B", "(CTRL-187)"), ("ctrl187r3qp", "R3-Q", "
 	("ctrl196r3bn", "R3-B 128 starts", "(CTRL-196)"), ("ctrl196r3bnh", "R3-B 128 starts, no hints", "(CTRL-196)"),
 	("ctrl198r3bf", "R3-B finer cuts", "(CTRL-198)"), ("ctrl200r3bfn", "R3-B finer cuts, 128 starts", "(CTRL-200)"),
 	("ctrl207r3bv", "R3-B 128 starts, varied drones", "(CTRL-207)"), ("ctrl208r3bq", "R3-B position cuts, 128 starts", "(CTRL-208)"),
-	("ctrl209r3bc", "R3-B 128 starts, near reward", "(CTRL-209)"))
+	("ctrl209r3bc", "R3-B 128 starts, near reward", "(CTRL-209)"), ("ctrl216r3bf", "R3-B 128 starts, tilt cuts", "(CTRL-216)"))
 R3_TEST_ARMS = tuple((f"{run}_s{{s}}_{end}", f"{name}{more} {story}") for run, name, story in R3_TEST_RUNS for end, more in (("15k", ""), ("final", ", patience"))
-	if end == "15k" or story not in ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)"))   # these read their 15 000 it memories only (sections 37.1, 39, 40, 42, 43, 44)
+	if end == "15k" or story not in ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-216)"))   # these read their 15 000 it memories only (sections 37.1, 39, 40, 42, 43, 44, 47)
 R3_TEST_NOTE = "R3 rows: trained from the reward alone, no teacher; one TEST read per seed (docs/ctrl170_prereg.md section 38)"
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
@@ -346,7 +346,7 @@ ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10tw
 	("PAPER TWTMMW2 BINARY (CTRL-167)", r"_gt_ps167_twtmmw2_bin_full_s{s}$"), ("PAPER TWTMMW2 QUAD (CTRL-167)", r"_gt_ps167_twtmmw2_quad_full_s{s}$"))
 ONE_REFERENCE = "MPCOF tuned"
 # Of the R3 arms (R3_TEST_ARMS): the base, the 10 s flights (Luiz 28/12, 16 failed holds known) and the experiments flying now always show, the others with 0 failed holds on at least three seeds.
-ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)", "R3-B 10 s flights (CTRL-190)"), ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)"), 3
+ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)", "R3-B 10 s flights (CTRL-190)"), ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-216)"), 3
 ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, TRACK_SHORT["mpcofA"]: "MPCOF est-fed", "est-fed": "MPCOF est-fed",
 	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
 	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",

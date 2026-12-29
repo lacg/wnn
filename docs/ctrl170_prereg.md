@@ -1752,3 +1752,31 @@ s1 / s2 / s3 at 15 000 it; figure-8 cells are T = 15 | 5.5 | 3.5 s.
   distance pays nothing, the scorers' episode pays SimpleFlight's reward to the bit. A 200 it trial trains and both TEST readers load its memory (nothing of TEST was flown).
 - **Files:** `controller/near_term.rs`, `controller/sf_reward.rs` (`near_reward`); `experiments/controller/ctrl209_near_{a,b}.toml`; launcher `scripts/ctrl209_near.sh {a,b}` (a = s1, s3; b = s2); log tags C209A / C209B; runs `ctrl209r3bc_s1` to `s3`;
   memories `logs/controller/ctrl209/data/near/`, reads `logs/controller/ctrl209/data/test/`; stop file `logs/controller/ctrl209/stop`. Trainings on wheel `wnn7/site207_209` (ABI 118), reads on `wnn7/site118_path`.
+
+## 47. The finer tilt and heading cuts on the new base (CTRL-216, R3-B, s1 to s3; added 29/12/2026 11:01 EST, before any of its runs; Luiz: yes, 29/12)
+
+- **Why:** CTRL-198 (39.1) flies steadier than its parent CTRL-190 on 3 of 3 seeds, but it lost holds and was not adopted (41.1). CTRL-198 and CTRL-200 both trained on 10 s flights; the base, CTRL-196 arm A, trains on 5 s flights. Its cuts on that base have never flown.
+  Mean of s1 to s3 on TEST:
+
+  | | hold succ % | hold pos m | tilt vs path deg, T = 15 / 5.5 / 3.5 s | heading deg, T = 15 / 5.5 / 3.5 s |
+  |---|---|---|---|---|
+  | CTRL-190: 10 s flights, 32 starts | 100.00 | 0.124 | 1.15 / 2.72 / 4.11 | 0.51 / 0.83 / 2.39 |
+  | CTRL-198: the same and the cuts | 99.86 | 0.153 | 0.69 / 1.73 / 3.89 | 0.42 / 0.55 / 1.65 |
+  | CTRL-200: the same, the cuts and 128 starts | 99.74 | 0.283 | 1.46 / 2.55 / 4.73 | 0.39 / 0.67 / 1.61 |
+  | CTRL-196 arm A, the parent: 5 s flights, 128 starts | 100.00 | 0.110 | 1.23 / 2.72 / 3.93 | 0.49 / 0.72 / 1.87 |
+
+- **The change, one against CTRL-196 arm A:** `--finer-cuts tilt_heading`, section 39's ten more cuts on each of the roll, pitch and heading error inputs, the same numbers for every seed (0.77 to 6.71 deg and 0.44 to 4.13 deg on each side). No new code, no new input, no teacher, no observer.
+- **What else moves:** as in section 39. 256 neurons and 24 address bits stay, so a new bit comes in only in place of an old one. Wires replaced per neuron, of 24, s1 / s2 / s3: thrust 0.33 / 0.42 / 0.48, roll 1.75 / 2.08 / 1.70, pitch 1.67 / 1.66 / 1.73, heading 5.39 / 5.06 / 5.17. Every old cut stays.
+- **Evidence against it, said before the runs:**
+  - **CTRL-200** has the same cuts and the same 128 starts, on 10 s flights. Against CTRL-198 it was worse on 3 of 3 seeds in hold position, path error and tilt vs path at every period (40.1), and against the base its hold position is 0.283 against 0.110 m.
+    Only the length of the training flights separates it from this arm. If that length is not the cause, this arm will look like CTRL-200.
+  - **Both flown arms with these cuts lost holds on every seed** (15 and 27 of 10 500 left the 1 m), their parents none. Finer cuts split the same flights over more cells (39: 24 % more on the hold), and 36.1 found that cells already get too little evidence.
+- **Recipe and parent:** CTRL-196's arm A (R3-B, both hints, 128 start positions, 5 s training episodes, mass +-38 %, calm against the path, heading weight 3, patience 6, cap 25 000 it, `--compare-at 15000`), wheel `wnn7/site118_path`, `wnn.control` as pinned.
+  Paired with CTRL-196 arm A of the same seed at 15 000 it; its TEST numbers per seed are in section 43's last table.
+- **Expected:** tilt vs path and heading better than the parent at every figure-8 period.
+- **Guard:** hold succ, stable holds and hold position not worse.
+- **Read as (TEST, n = 3, 10 500 holds and 10 500 figure-8s per period):** the expected columns and the guard, seed by seed, then the whole row. Against CTRL-200 of the same seed it also says what the 10 s flights did to these cuts. No pass mark; Luiz rules. The parent's hold succ
+  is at its ceiling, so it can only show harm. Three seeds are few against the spread between seeds (35.1). Arms are chosen on these TEST drones, so the chosen one still needs the 35 new drones (38). No VAL read.
+- **Checks done before the runs:** CTRL-196's saved cuts and wires equal the set-up's on s1 to s3. A 200 it trial of the arm trains, and both TEST readers fly its memory (one drone from outside the TEST set, numbers discarded). The cuts' own checks are section 39's.
+- **Files:** `finer_cuts.py` (unchanged); `experiments/controller/ctrl216_cuts_{a,b}.toml`; launcher `scripts/ctrl216_cuts.sh {a,b}` (a = s1, s3; b = s2; TEST reads and attitude columns after each 15 000 it memory); log tags C216A / C216B; runs `ctrl216r3bf_s1` to `s3`;
+  memories `logs/controller/ctrl216/data/cuts/`, reads `logs/controller/ctrl216/data/test/`; stop file `logs/controller/ctrl216/stop`.

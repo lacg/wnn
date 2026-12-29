@@ -1,0 +1,30 @@
+# CTRL-216 (docs/ctrl170_prereg.md section 47), lane a, s1 and s3: R3-B with CTRL-198's ten more cuts on each of the roll, pitch and heading error inputs; the rest is ctrl196_starts_a.toml's recipe.
+# rw_train, not val_gate: no VAL read. The launcher, scripts/ctrl216_cuts.sh a, reads the 15 000 it memory on TEST. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-216"
+log_tag = "C216A"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bf:1", "r3bf:3"]
+need_gb = 6
+est_hours = 2.6
+nice = 15
+end_note = "ten more cuts on each of the roll, pitch and heading error inputs, both hints, 128 start positions per iteration, calm against the path, mass +-38 %, patience 6, cap 25 000 it, scored on TEST by the launcher, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bf"
+registry_arm = "ctrl216r3bf"
+what = "R3-B with 128 start positions and ten more cuts on each of the roll, pitch and heading error inputs, on 5 s flights: is it steadier, with every hold kept?"
+command = ["wnn.control_bench.teacher_free.rw_train", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--finer-cuts", "tilt_heading", "--n-ics", "128", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl216/data/cuts"]
+
+[invariants]
+require = ["--n-ics 128", "--finer-cuts tilt_heading", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--episode-s", "--tilt-inputs", "--alt-inputs", "--heading-half-deg", "--start-tilt-deg", "--start-tilt-every", "--train-mass-range", "--train-lag-range", "--train-delay-ms", "--train-lag-delay-trade", "--near-weight", "--near-half-m"]
