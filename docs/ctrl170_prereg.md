@@ -1535,7 +1535,7 @@ s1 / s2 / s3 at 15 000 it, against CTRL-190 of the same seed; figure-8 cells are
 - **Files:** `experiments/controller/ctrl200_cuts_starts_{a,b}.toml`; launcher `scripts/ctrl200_cuts_starts.sh {a,b}` (a = s1, s3, after CTRL-198's lane a; b = s2, after its lane b); log tags C200A / C200B; runs `ctrl200r3bfn_s1` to `s3`;
   memories `logs/controller/ctrl200/data/cuts_starts/`, reads `logs/controller/ctrl200/data/test/`; stop file `logs/controller/ctrl200/stop`.
 
-### 40.1 Result on TEST (complete 29/12/2026 08:09 EST; not ruled yet)
+### 40.1 Result on TEST (complete 29/12/2026 08:09 EST; NOT ADOPTED, Luiz 29/12/2026)
 
 s1 / s2 / s3 at 15 000 it; figure-8 cells are T = 15 | 5.5 | 3.5 s.
 
@@ -1559,6 +1559,13 @@ s1 / s2 / s3 at 15 000 it; figure-8 cells are T = 15 | 5.5 | 3.5 s.
 - **CTRL-188, no lean hint:** NOT ADOPTED (Luiz, 28/12, on three R3-B TEST seeds). Succ at 3.5 s 76.49 / 93.80 / 97.26 against 98.60 / 99.09 / 90.71 %, mean 89.18 against 96.13 %: s3 is better, s1 and s2 worse. 3-D RMSE at 3.5 s
   0.357 / 0.291 / 0.315 against 0.136 / 0.126 / 0.121 m, more than twice as large on every seed. R3-Q, read afterwards, says the same:
   succ at 3.5 s 55.89 / 92.29 / 86.37 against 96.11 / 93.71 / 95.74 %, mean 78.18 against 95.19 %; at 5.5 s 86.24 against 98.44 %; at 15 s 92.81 against 99.17 %; 3-D RMSE at 3.5 s 0.334 against 0.143 m.
+
+### 41.1 Rulings of 29/12/2026 (Luiz, on TEST numbers)
+
+- **CTRL-196 arm A (R3-B, 128 start positions, both hints): ADOPTED as the new R3-B base.** New R3-B arms start from it and are paired with it, seed by seed. (n = 3: succ at T = 3.5 s 99.90 / 99.83 / 98.71 against CTRL-187's 98.60 / 99.09 / 90.71 %; no hold lost.)
+- **CTRL-200 (finer cuts with 128 starts): NOT ADOPTED.**
+- **To be built:** starts tilted up to 60 deg (CTRL-211); finer height cuts, alone (A) and with CTRL-208's sideways cuts (A+B) (CTRL-212). CTRL-208 is B.
+- **Open:** CTRL-198.
 
 ## 42. More varied drones in training (CTRL-207, R3-B, s1 to s3; added 28/12/2026 22:15 EST, before any of its runs; Luiz: build and runs approved, 28/12)
 
