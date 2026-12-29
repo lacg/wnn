@@ -54,6 +54,10 @@ starts, so it and patience compare with the other runs; the ladder, VAL and TEST
 hover_command (CTRL-218, section 48, nominal_hover.py): the hover command the controller assumes; varied = wrong by up to +-10 % per flight and told to
 it as an input (the paired run's own), nominal = the nominal one in every flight, and no such input. The scorers read it from the artifact.
 
+ordinary_day (CTRL-219, ordinary_day/condition.py): the name of the flight conditions of the TRAINING episodes; None = the paired run's own. It sets the
+drones, the motors, the battery and the sensors' errors, so it replaces train_mass_jitter and the train_ ranges, and it needs the nominal hover command.
+Learning curve too; the ladder does not move.
+
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
 without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
 (it equals the memory of a run of exactly that length), and patience does not stop the run before it.
@@ -91,6 +95,7 @@ class HeadingRewardConfig(RewardWriteConfig):
 	start_tilt_deg: float | None = None
 	start_tilt_every: int | None = None
 	hover_command: str = "varied"
+	ordinary_day: str | None = None
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -131,6 +136,7 @@ class HeadingRewardConfig(RewardWriteConfig):
 		if self.hover_command not in HOVER_COMMANDS:
 			raise ValueError(f"heading arm: hover_command {self.hover_command!r} must be one of {HOVER_COMMANDS}")
 		self._check_drones()
+		self._check_ordinary_day()
 		self._check_tilted_starts()
 		if not 0.0 <= float(self.near_weight) < float("inf"):
 			raise ValueError(f"heading arm: near_weight {self.near_weight} must be finite and >= 0 (0 = no near-path term)")
@@ -141,6 +147,18 @@ class HeadingRewardConfig(RewardWriteConfig):
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
 
+
+	def _check_ordinary_day(self) -> None:
+		if self.ordinary_day is None:
+			return
+		from wnn.control_bench.ordinary_day.cells import CONDITIONS
+		if self.ordinary_day not in CONDITIONS:
+			raise ValueError(f"heading arm: ordinary_day {self.ordinary_day!r} must be one of {tuple(CONDITIONS)}")
+		own = [n for n in ("train_mass_jitter", "train_mass_range", "train_lag_range", "train_delay_ms") if getattr(self, n) is not None]
+		if own:
+			raise ValueError(f"heading arm: ordinary_day sets the training drones; leave out {own}")
+		if self.hover_command != "nominal":
+			raise ValueError("heading arm: ordinary_day needs the nominal hover command (its readers fly no other)")
 
 	def _check_tilted_starts(self) -> None:
 		if (self.start_tilt_deg is None) != (self.start_tilt_every is None):

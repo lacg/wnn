@@ -33,6 +33,9 @@ class HeadingRewardTrainer(RewardWriteTrainer):
 			if not hasattr(packed_cfg, "set_train_lag_delay_trade"):
 				raise SystemExit("heading arm: this ram_controller wheel cannot trade the training lag against the delay (TRAIN_LAG_DELAY_TRADE)")
 			packed_cfg.set_train_lag_delay_trade()
+		if config.ordinary_day is not None:
+			from wnn.control_bench.ordinary_day.cells import CONDITIONS
+			packed_cfg.set_ordinary_day(CONDITIONS[config.ordinary_day].fields(wear_per_flight=True))
 		super().__init__(controller, packed_cfg, config, log=log)
 		self.patience = ReturnPatience(config.patience, config.patience_gain_pct, log=log) if config.patience else None
 		self.on_compare = None
