@@ -100,6 +100,7 @@ fn rival_jl(
 		false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 		None, // CTRL-204: no fair rival
 		false, // CTRL-215: the exact hover thrust
+		None, // CTRL-219: no ordinary day
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")
@@ -168,7 +169,7 @@ fn ctrl89_zeros_spelled_out_are_the_abi68_lineage()
 fn ctrl89_trivial_draws_are_the_fixed_plant()
 {
 	let (c, _) = trained_on(&l2b_cfg(4, Spelling::Legacy));
-	let trivial = EpisodePlant { inertia_scale: vec![1.0; EPS], latency_steps: vec![0; EPS] };
+	let trivial = EpisodePlant { inertia_scale: vec![1.0; EPS], latency_steps: vec![0; EPS], days: Vec::new() };
 	let s1 = episodes(trivial);
 	assert!(s1.ep_jit_on() && s1.gpu_stride() == 8);
 	assert_eq!(rows_digest(&cpu_rows_lag(&mut c.clone(), &s1, STEPS, LAG)), ABI64_CF21[2], "CPU scorer, s = 1, n = 0");

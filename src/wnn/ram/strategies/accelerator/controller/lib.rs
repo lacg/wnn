@@ -18,6 +18,11 @@ mod train_lag_range; // CTRL-87 (ABI 68): per-episode TRAINING motor-lag spread 
 mod tw_tail; // ABI 89 (T/W-tail training): TRAINING-only thrust-to-weight tail mix (rejection-sampled plant)
 mod pos_sensor; // CTRL-100 (ABI 75): position / velocity / altitude MEASUREMENT model (noise, delay, hold, drift, drops)
 mod plant_jitter; // CTRL-89 (ABI 70): per-episode plant inertia scale + control latency (stress cell + training spread)
+mod battery; // CTRL-219: the load-transient battery + firmware voltage compensation (ordinary_day.rs), twin in ordinary_day.metal
+mod day_plant; // CTRL-219: one flight's ordinary day: true drone, measurement errors, the kernel's record
+mod ordinary_day; // CTRL-219 (opt-in): the flight conditions every controller trains and flies on
+#[cfg(test)]
+mod ordinary_day_tests;
 mod altitude_integrator; // L3 (ABI 51): altitude integrator in front of the altitude PD (--alt-integral)
 mod altitude_pd; // scope C stage 1: outer altitude loop handing a collective to a teacher
 mod box_qp; // exact box-QP solver for the MPC teachers (PDAS + primal active-set)
@@ -2504,6 +2509,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	)?)?;
 
 	m.add_function(wrap_pyfunction!(ideal_tilt::ideal_tilt, m)?)?;
+	m.add_function(wrap_pyfunction!(ordinary_day::ordinary_day_fields, m)?)?;
 
 	// Cooperative cancellation — the controller's OWN flag (separate process from
 	// the worker, so ram_core::cancel's static is an independent copy here).

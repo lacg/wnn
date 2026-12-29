@@ -83,6 +83,7 @@ fn regime(xy: f32, steps: usize, expert_drives: bool) -> RewardGatedConfigPacked
 		teacher_pos_omega: 0.0,
 		train_mass_range: None,
 		train_lag_delay_trade: false,
+		ordinary_day: None,
 	}
 }
 

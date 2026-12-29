@@ -224,8 +224,9 @@ impl CalibEpisode<'_>
 		// ABI 89: + the T/W-tail mix (off ⇒ exactly draw_translation_episode + apply_cfg_disturbance).
 		let collective = draw_training_episode(sim, cfg, rng);
 		teacher.reset();
-		controller.reset(yaw_from_quat_rs(init_q));
-		controller.seed_att_estimator(init_q); // ABI 32 (no-op when off)
+		let seen = sim.measured_attitude(init_q); // CTRL-219
+		controller.reset(yaw_from_quat_rs(seen));
+		controller.seed_att_estimator(seen); // ABI 32 (no-op when off)
 		anchor_controller(controller, cfg, collective);
 		// CTRL-92: the privileged teacher flies this episode's true plant (the teacher
 		// flies here through ExpertPilot — no transport, so it rides the inner hover).

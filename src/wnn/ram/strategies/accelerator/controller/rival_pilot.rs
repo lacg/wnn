@@ -101,7 +101,7 @@ impl RivalPilot
 		let q = match self.est.as_mut()
 		{
 			Some(e) => e.update(gyro, accel),
-			None => sim.quaternion(),
+			None => sim.measured_attitude(sim.quaternion()),
 		};
 		if let Some(p) = probe.as_deref_mut()
 		{

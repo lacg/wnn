@@ -286,8 +286,9 @@ pub(crate) fn start_student_episode(
 	);
 	sim.reset(Some(q), Some(w));
 	let coll = draw_training_episode(sim, cfg, rng);
-	c.reset(crate::controller::yaw_from_quat_rs(q));
-	c.seed_att_estimator(q);
+	let seen = sim.measured_attitude(q); // CTRL-219: `q` without an ordinary day
+	c.reset(crate::controller::yaw_from_quat_rs(seen));
+	c.seed_att_estimator(seen);
 	anchor_controller(c, cfg, coll);
 	coll
 }

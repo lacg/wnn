@@ -168,12 +168,25 @@ impl Driver<'_>
 					|| c.cfg.train_motor_lag_range.is_some()
 					|| !c.cfg.plant_jitter().is_off()
 					|| c.cfg.pos_sensor.is_some()
-					|| c.cfg.train_tw_tail.is_some())
+					|| c.cfg.train_tw_tail.is_some()
+					|| c.cfg.ordinary_day.is_some())
 			{
 				// ABI 89: a T/W-tail episode flies the mix's wear (None ⇒ the seed's draw).
 				let seed = crate::controller::disturbance_episode_seed(RECORDER_WEATHER_SALT, ep as u64);
 				crate::dagger_train::arm_cfg_disturbance_wear(sim, c.cfg, seed, tail.map(|t| t.wear));
 			}
+		}
+	}
+
+	/// CTRL-219: the attitude recorder episode `ep` starts from as measured (the day arm_weather arms); `q` without one.
+	fn measured_attitude(&self, ep: usize, q: [f32; 4]) -> [f32; 4]
+	{
+		match self
+		{
+			Driver::Cascade(c) => c.cfg.ordinary_day.map_or(q, |d| {
+				d.draw(crate::controller::disturbance_episode_seed(RECORDER_WEATHER_SALT, ep as u64)).measured_attitude(q)
+			}),
+			_ => q,
 		}
 	}
 
@@ -338,8 +351,9 @@ fn run_episode<F: FnMut(&WnnController, &[f32])>(
 	driver.reset();
 	// The cascade (translating) recorder seeds the heading from the episode's true
 	// yaw like the trainer and scorer; the legacy drivers keep the 0.0 seed.
-	c.reset(if driver.is_cascade() { yaw_from_quat_rs(q0) } else { 0.0 });
-	c.seed_att_estimator(q0); // ABI 32: warm-start like the rivals (no-op when off)
+	let seen = driver.measured_attitude(ep, q0);
+	c.reset(if driver.is_cascade() { yaw_from_quat_rs(seen) } else { 0.0 });
+	c.seed_att_estimator(seen); // ABI 32: warm-start like the rivals (no-op when off)
 	// STAGE 1: per-episode PLANT draw + vertical ICs, in cpu_score::score_one's
 	// EXACT order — set_translation AFTER reset (reset zeroes z/vz), then the
 	// anchor AFTER c.reset (which seeds the accumulators from the current

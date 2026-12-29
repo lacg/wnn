@@ -2416,6 +2416,15 @@ kernel void controller_rollout(
 	// CTRL-175: from the VERBATIM q0, as the CPU hosts seed WnnController::reset(yaw(init_q)) (the renormalised q until
 	// ABI 115, an ulp off on some episodes).
 	float4 q_raw = float4(q0[e * 4 + 0], q0[e * 4 + 1], q0[e * 4 + 2], q0[e * 4 + 3]);
+	// CTRL-219: the episode's ordinary day, after its other records; every controller starts from the MEASURED attitude.
+	uint day_v = (P.dist_ep_offset + e) * ((EP_LAG ? 7u : 6u) + (EP_JIT ? 2u : 0u) + (DAY ? DAY_FLOATS : 0u)) + (EP_LAG ? 7u : 6u) + (EP_JIT ? 2u : 0u);
+	device const float *day_r = ep_vert + (DAY ? day_v : 0u);
+	DayState day_s; // dead-stripped unless DAY
+	if (DAY)
+	{
+		q_raw = float4(day_r[32], day_r[33], day_r[34], day_r[35]);
+		day_start(day_r, day_s);
+	}
 	float yaw_heading = (P.obs_yaw_err != 0u || P.obs_yaw_err_i != 0u) ? yaw_from_quat(q_raw) : 0.0f;
 
 	// L1 d̂ observer — per-episode state, zeroed exactly like integ[] (controller.rs reset()).
@@ -2520,7 +2529,7 @@ kernel void controller_rollout(
 	// Indexing it by the chunk-local e (until 09/11/2026) replayed episodes
 	// 0..chunk-1's z/vz/mass/collective/x/y in every later chunk — the GPU scored
 	// only `chunk` (25) distinct translational draws, the CPU scorer all of them.
-	uint ep_v = (P.dist_ep_offset + e) * ((EP_LAG ? 7u : 6u) + (EP_JIT ? 2u : 0u)); // CTRL-87 +1, CTRL-89 +2
+	uint ep_v = (P.dist_ep_offset + e) * ((EP_LAG ? 7u : 6u) + (EP_JIT ? 2u : 0u) + (DAY ? DAY_FLOATS : 0u)); // CTRL-87 +1, CTRL-89 +2, CTRL-219
 	// CTRL-87 (ABI 68): this episode's PLANT lag — the host-drawn T_e of a training-spread
 	// search pool (EP_LAG is only ever set with translation), else the fixed settling time.
 	float plant_settling_s = EP_LAG ? ep_vert[ep_v + 6u] : P.motor_settling_time_s;
@@ -2861,6 +2870,13 @@ kernel void controller_rollout(
 			sensors[4] = sf_body.y;
 			sensors[5] = sf_body.z;
 		}
+		if (DAY)
+		{
+			float3 a_seen = day_measured_force(day_r, float3(sensors[3], sensors[4], sensors[5]));
+			sensors[3] = a_seen.x;
+			sensors[4] = a_seen.y;
+			sensors[5] = a_seen.z;
+		}
 		sensors[6] = P.target0;
 		sensors[7] = P.target1;
 		sensors[8] = P.target2;
@@ -2963,6 +2979,9 @@ kernel void controller_rollout(
 			float ps_io[6] = {xpos, ypos, zpos, vxh, vyh, vz};
 			if (PSENS)
 				ps_step(P, ps_s, ps_ring, t, ps_io);
+			if (DAY)
+				for (uint a3 = 0u; a3 < 3u; a3++)
+					ps_io[3u + a3] += day_r[29u + a3];
 			if (MLPX)
 				for (uint i = 0u; i < 6u; i++)
 					mlpx_m[i] = ps_io[i];
@@ -3503,7 +3522,13 @@ kernel void controller_rollout(
 		// the coefficient carries the 4 (4dt/T == dt/tau).
 		if (XP_HOME)
 			plant_settling_s = xp_p[6];
-		if (plant_settling_s > 0.0f && !XP_CF)
+		if (DAY)
+		{
+			for (uint m = 0u; m < 4u; m++)
+				pwm[m] = clamp(pwm[m], P.pwm_min, 1.0f);
+			day_actuate(day_r, day_s, pwm, plant_settling_s, (P.motor_settling_time_down_s > 0.0f) ? P.motor_settling_time_down_s : plant_settling_s, P.dt);
+		}
+		else if (plant_settling_s > 0.0f && !XP_CF)
 		{
 			float t_eff = max(plant_settling_s, 4.0f * P.dt);
 			float a_lag = 4.0f * P.dt / t_eff;
@@ -3588,7 +3613,17 @@ kernel void controller_rollout(
 		float pl_kd = XP_HOME ? xp_p[5] : P.k_drag;
 		float pl_drag = XP_HOME ? xp_p[8] : P.rotor_drag;
 		float3 torque;
-		if (USE_GEOMETRY)
+		float day_f[4], day_q[4];
+		if (DAY)
+		{
+			float day_a[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+			if (dist_on)
+				for (uint m = 0u; m < 4u; m++)
+					day_a[m] = d_asym[m];
+			day_forces(day_r, pwm, day_a, pl_kt, day_f, day_q);
+			torque = day_torque(day_r, day_f, day_q, P.arm_length, pl_kd);
+		}
+		else if (USE_GEOMETRY)
 		{
 			// Overactuated generic path: r x F + spin drag, accumulation order
 			// mirrors overactuated.rs body_torque_asym exactly (parity gate).
@@ -3672,6 +3707,8 @@ kernel void controller_rollout(
 			// the quaternion's x,y are q.y,q.z — see yaw_from_quat. Using
 			// q.x,q.y here reads (w,x) instead and silently mis-scales lift;
 			// the two-sided parity test caught exactly that on 13/08/2026.
+			if (DAY)
+				total_thrust = day_f[0] + day_f[1] + day_f[2] + day_f[3];
 			float cos_tilt = 1.0f - 2.0f * (q.y * q.y + q.z * q.z);
 			float a_over_m = total_thrust / ep_mass_kg;
 			// STAGE 2: the horizontal components of the rotated thrust vector,
@@ -3688,7 +3725,7 @@ kernel void controller_rollout(
 				// velocity, rotated back to world. k_d = 0 never enters here, so
 				// the legacy float ops below stay bit-identical.
 				float3 vb = rotate_world_to_body(q, float3(vxh, vyh, vz));
-				float3 db = float3(-pl_drag * vb.x, -pl_drag * vb.y, 0.0f);
+				float3 db = float3(-(DAY ? pl_drag * day_r[18] : pl_drag) * vb.x, -(DAY ? pl_drag * day_r[19] : pl_drag) * vb.y, 0.0f);
 				float3 dw = rotate_body_to_world(q, db);
 				sf_body = float3(db.x, db.y, a_over_m);
 				float azd = a_over_m * cos_tilt + dw.z - P.gravity;

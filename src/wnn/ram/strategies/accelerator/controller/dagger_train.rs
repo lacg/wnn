@@ -499,6 +499,8 @@ pub struct RewardGatedConfigPacked
 	/// CTRL-207 (OPT-IN, `set_train_lag_delay_trade`): the training motor lag and command delay as a traded pair
 	/// (lag_delay_trade.rs). false ⇒ the two independent draws, bit for bit.
 	pub(crate) train_lag_delay_trade: bool,
+	/// CTRL-219 (OPT-IN, `set_ordinary_day`): every training episode's ordinary day (ordinary_day.rs), from its weather seed. None ⇒ nothing.
+	pub(crate) ordinary_day: Option<crate::ordinary_day::OrdinaryDay>,
 }
 
 #[pymethods]
@@ -774,6 +776,7 @@ impl RewardGatedConfigPacked
 			teacher_pos_omega,
 			train_mass_range: None,
 			train_lag_delay_trade: false,
+			ordinary_day: None,
 		};
 		cfg.validate_teacher_pos_omega().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_tw_tail().map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -824,6 +827,22 @@ impl RewardGatedConfigPacked
 	{
 		crate::lag_delay_trade::validate(self.lag_range(), &self.plant_jitter()).map_err(pyo3::exceptions::PyValueError::new_err)?;
 		self.train_lag_delay_trade = true;
+		Ok(())
+	}
+
+	/// CTRL-219: fly every training episode on an ordinary day; `fields` = the scorers' `ordinary_day` kwarg (ordinary_day_fields()).
+	fn set_ordinary_day(&mut self, fields: Vec<f32>) -> PyResult<()>
+	{
+		let refuse = |e: String| pyo3::exceptions::PyValueError::new_err(e);
+		if !(self.translation && self.dist_enabled)
+		{
+			return Err(refuse("ordinary_day needs translation and the weather on (its per-episode seed keys the draws)".into()));
+		}
+		if self.teacher_privileged
+		{
+			return Err(refuse("ordinary_day: the privileged teacher reads the plant without the day's motors, battery and centre of gravity; the two are not combined".into()));
+		}
+		self.ordinary_day = crate::ordinary_day::OrdinaryDay::from_kwarg(Some(&fields), self.dt as f32, self.af_k_thrust).map_err(refuse)?;
 		Ok(())
 	}
 
@@ -2035,6 +2054,10 @@ pub(crate) fn arm_cfg_disturbance_wear(sim: &mut AttitudeSim, cfg: &RewardGatedC
 	// CTRL-100 (ABI 75): the student's position sensor, from the same weather seed (None ⇒
 	// the truth). The teachers read the sim's truth directly (episode_regime::OuterLoops).
 	sim.arm_pos_sensor(cfg.pos_sensor, ep_seed);
+	if let Some(d) = cfg.ordinary_day
+	{
+		d.arm(sim, ep_seed);
+	}
 }
 
 fn teacher_default(id: u8, cfg: &RewardGatedConfigPacked) -> Teacher
@@ -2308,11 +2331,12 @@ pub(crate) fn rollout_and_label_inner(
 	teacher.reset();
 	// Yaw-anchor: seed the controller's heading to this episode's true initial yaw so
 	// the GENERATING rollout's obs_yaw_err matches what training/scoring will see.
-	let init_yaw = yaw_from_quat_rs(init_q);
+	let seen = sim.measured_attitude(init_q); // CTRL-219: init_q without an ordinary day
+	let init_yaw = yaw_from_quat_rs(seen);
 	controller.reset(init_yaw);
 	// ABI 32: warm-start the student's attitude estimator from this episode's
 	// initial attitude, like the rivals' (no-op when obs_att_estimator is off).
-	controller.seed_att_estimator(init_q);
+	controller.seed_att_estimator(seen);
 	// STAGE 1: anchor the delta accumulator at the commanded collective AFTER
 	// reset (reset seeds from whatever anchor is current), so the episode opens
 	// at hover rather than free-falling from the legacy 0.5 neutral.
@@ -2949,8 +2973,9 @@ pub fn eval_closed_loop_rs(
 		// is a TRAINING episode (off ⇒ no draw, byte-identical).
 		let ep_collective_pwm = draw_training_episode(sim, cfg, rng);
 		// Yaw-anchor: seed the eval rollout's heading from this episode's true initial yaw.
-		controller.reset(yaw_from_quat_rs(init_q));
-		controller.seed_att_estimator(init_q); // ABI 32 (no-op when off)
+		let seen = sim.measured_attitude(init_q); // CTRL-219
+		controller.reset(yaw_from_quat_rs(seen));
+		controller.seed_att_estimator(seen); // ABI 32 (no-op when off)
 		// STAGE 1: the episode opens at its commanded collective (after reset).
 		anchor_controller(controller, cfg, ep_collective_pwm);
 		// L3: the student's alt_err observation is its integrator's shaping of the
@@ -4523,6 +4548,8 @@ pub fn eval_ensemble_closed_loop(
 	// CTRL-215 (hover_error.rs): the rival's assumed hover command is multiplied by (1 + s1_collective_frac[episode]), the error the learned
 	// controllers start every flight with. The MPCOF cascade, and the fair PID / geometric (over the rate PID). false (default) ⇒ the draws are ignored.
 	hover_thrust_error = false,
+	// CTRL-219 (ordinary_day.rs), translation + weather only: the ordinary day's fields (ordinary_day_fields(), in order). None (default) ⇒ the row bit for bit.
+	ordinary_day = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4607,6 +4634,7 @@ pub fn score_classical_baseline(
 	track_trace_only: bool,
 	fair_rival: Option<crate::fair_rival::FairRival>,
 	hover_thrust_error: bool,
+	ordinary_day: Option<Vec<f32>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	if hover_thrust_error && (!translation || teacher_privileged || !(af_pid_hover_n > 0.0) || !fair_rival.map_or(ctbr_outer_hold > 0, |f| f.assumes_hover_command()))
@@ -4737,7 +4765,7 @@ pub fn score_classical_baseline(
 		(motor_lag_down_s, pwm_min),
 		stress_kw,
 		train_motor_lag_range,
-		(inertia_jitter, control_latency_ms),
+		crate::plant_jitter::JitterKw { inertia: inertia_jitter, latency_ms: control_latency_ms, day: ordinary_day.as_deref() },
 		pos_sensor.as_deref(),
 		probe,
 		teacher_privileged,
@@ -5000,7 +5028,7 @@ pub(crate) fn rival_flown_omega(pos_omega_n: f64, teacher_pos_omega: f64, horizo
 /// CTRL-92 (ABI 72): `score_classical_baseline_probed` + the privileged teacher and the
 /// per-episode output. `privileged = false, ep_out = None` IS the probed scorer.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn score_classical_baseline_core(
+pub(crate) fn score_classical_baseline_core<'a>(
 	teacher_id: u8,
 	init_qs: Vec<f32>,     // 4 floats per episode (w, x, y, z)
 	init_omegas: Vec<f32>, // 3 floats per episode
@@ -5064,7 +5092,8 @@ pub(crate) fn score_classical_baseline_core(
 	// CTRL-83 cell `all` (ABI 69): the per-episode plant-lag range; None ⇒ the ABI-68 row.
 	ep_lag_range: Option<(f32, f32)>,
 	// CTRL-89 (ABI 70): (inertia_jitter, control_latency_ms); (0.0, None) ⇒ the ABI-68 row.
-	jitter_kw: (f32, Option<(f32, f32)>),
+	// CTRL-219: + the ordinary day (JitterKw.day; the tuple has none).
+	jitter_kw: impl Into<crate::plant_jitter::JitterKw<'a>>,
 	// CTRL-100 (ABI 75): the position-sensor kwarg; None ⇒ the ABI-74 row.
 	pos_sensor: Option<&[f32]>,
 	mut probe: Option<&mut crate::rival_probe::RivalProbe>,
@@ -5140,9 +5169,10 @@ pub(crate) fn score_classical_baseline_core(
 	)
 	.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	// CTRL-89: the SAME per-episode draws the WNN scorers make from the same kwargs.
-	let ep_plant = crate::plant_jitter::scorer_episode_plant(
-		jitter_kw.0,
-		jitter_kw.1,
+	let jitter_kw: crate::plant_jitter::JitterKw<'a> = jitter_kw.into();
+	let mut ep_plant = crate::plant_jitter::scorer_episode_plant(
+		jitter_kw.inertia,
+		jitter_kw.latency_ms,
 		af_dt,
 		translation,
 		dist_enabled,
@@ -5151,6 +5181,14 @@ pub(crate) fn score_classical_baseline_core(
 		"score_classical_baseline",
 	)
 	.map_err(pyo3::exceptions::PyValueError::new_err)?;
+	ep_plant.days = crate::ordinary_day::scorer_days(jitter_kw.day, af_dt, af_k_thrust, translation, dist_enabled, dist_seed, num_episodes, "score_classical_baseline")
+		.map_err(pyo3::exceptions::PyValueError::new_err)?;
+	if !ep_plant.days.is_empty() && (privileged || stack_out.is_some())
+	{
+		return Err(pyo3::exceptions::PyValueError::new_err(
+			"score_classical_baseline: ordinary_day flies this simulator (no flight_stack_out) and no row that reads the true plant (teacher_privileged)",
+		));
+	}
 	let pos_sensor = crate::pos_sensor::scorer_spec(pos_sensor, af_dt, translation, dist_enabled, "score_classical_baseline")
 		.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	// SCOPE C STAGE 1 (14/08/2026): fly the rival on the SAME randomized plant
@@ -5416,7 +5454,7 @@ pub(crate) fn score_classical_baseline_core(
 			continue;
 		}
 		let (init_q, init_omega) = crate::episode_arm::episode_ic(&init_qs, &init_omegas, ep);
-		pilot.begin_episode(init_q);
+		pilot.begin_episode(s1.as_ref().map_or(init_q, |s| s.ep_plant.measured_attitude(ep, init_q)));
 		crate::episode_arm::arm_sim_episode(&mut sim, s1.as_ref(), ep, init_q, init_omega, dist.as_ref(), dist_seed);
 		// CTRL-92: the privileged rival reads this episode's TRUE plant (every draw above
 		// is in) and flies through CtbrOverRate — no transport, so it rides the inner hover.
@@ -5988,6 +6026,7 @@ mod rival_plant_tests
 			false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 			None, // CTRL-204: no fair rival
 			false, // CTRL-215: the exact hover thrust
+			None, // CTRL-219: no ordinary day
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6209,6 +6248,7 @@ mod d0_hover_anchor_tests
 			teacher_pos_omega: 0.0,
 			train_mass_range: None,
 			train_lag_delay_trade: false,
+			ordinary_day: None,
 		}
 	}
 
@@ -6756,6 +6796,7 @@ mod motor_lag_axis_f_tests
 			teacher_pos_omega: 0.0,
 			train_mass_range: None,
 			train_lag_delay_trade: false,
+			ordinary_day: None,
 		}
 	}
 
@@ -6845,6 +6886,7 @@ mod motor_lag_axis_f_tests
 			false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 			None, // CTRL-204: no fair rival
 			false, // CTRL-215: the exact hover thrust
+			None, // CTRL-219: no ordinary day
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

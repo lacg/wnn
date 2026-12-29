@@ -1040,6 +1040,8 @@ pub(crate) fn rollout_one_sf(
 	// controller is appended — this call's parsed configuration (plant, episodes, draws, sensors, reference,
 	// anchor) for an external simulator to drive (flight_stack_batch.rs). The rows come back empty.
 	flight_stack_out = None,
+	// CTRL-219 (ordinary_day.rs), translation + weather only: the ordinary day's fields (ordinary_day_fields(), in order). None (default) ⇒ the row bit for bit.
+	ordinary_day = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_cpu(
@@ -1135,6 +1137,7 @@ pub fn score_controllers_cpu(
 	sf_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	tilt_wobble_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	flight_stack_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	ordinary_day: Option<Vec<f32>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	if controllers.is_empty()
@@ -1174,7 +1177,7 @@ pub fn score_controllers_cpu(
 		"score_controllers_cpu",
 	)
 	.map_err(verr)?;
-	let ep_plant = crate::plant_jitter::scorer_episode_plant(
+	let mut ep_plant = crate::plant_jitter::scorer_episode_plant(
 		inertia_jitter,
 		control_latency_ms,
 		dt,
@@ -1185,6 +1188,11 @@ pub fn score_controllers_cpu(
 		"score_controllers_cpu",
 	)
 	.map_err(verr)?;
+	ep_plant.days = crate::ordinary_day::scorer_days(ordinary_day.as_deref(), dt, k_thrust, translation, dist_enabled, dist_seed, num_episodes, "score_controllers_cpu").map_err(verr)?;
+	if !ep_plant.days.is_empty() && (geometry.is_some() || flight_stack_out.is_some())
+	{
+		return Err(verr("score_controllers_cpu: ordinary_day flies this simulator's quad (no N-rotor geometry, no external simulator)".to_string()));
+	}
 	if att_ref.is_tilt() && !translation
 	{
 		return Err(verr("score_controllers_cpu: att_err_tilt_ref needs translation=True".to_string()));

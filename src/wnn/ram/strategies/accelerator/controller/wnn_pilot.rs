@@ -26,8 +26,9 @@ pub(crate) struct WnnAnchor
 /// Independent of the sim's arming (episode_arm::arm_sim_episode): the two may run in either order.
 pub(crate) fn begin_wnn_episode(c: &mut WnnController, s1: Option<&Stage1Cfg>, ep: usize, q: [f32; 4], dist_seed: u64, anchor: WnnAnchor)
 {
-	c.reset(yaw_from_quat_rs(q));
-	c.seed_att_estimator(q);
+	let seen = s1.map_or(q, |s| s.ep_plant.measured_attitude(ep, q)); // CTRL-219: `q` without an ordinary day
+	c.reset(yaw_from_quat_rs(seen));
+	c.seed_att_estimator(seen);
 	c.set_decode_seed(disturbance_episode_seed(dist_seed, ep as u64));
 	if let Some(s1) = s1
 	{

@@ -295,6 +295,17 @@ impl Stage1Cfg
 	/// the CTRL-89 plant jitter (FC_EP_JIT).
 	pub fn gpu_stride(&self) -> usize
 	{
+		self.day_offset() + if self.day_on() { crate::day_plant::DAY_FLOATS } else { 0 }
+	}
+
+	/// CTRL-219: an ordinary day per episode (FC_DAY), its record at `day_offset` in the episode's.
+	pub fn day_on(&self) -> bool
+	{
+		!self.ep_plant.days.is_empty()
+	}
+
+	pub fn day_offset(&self) -> usize
+	{
 		6 + self.ep_lag_on() as usize + 2 * self.ep_jit_on() as usize
 	}
 
@@ -327,6 +338,10 @@ impl Stage1Cfg
 				let (s, n) = self.ep_plant.at(ep);
 				out.push(s);
 				out.push(n as f32);
+			}
+			if let Some(d) = self.ep_plant.days.get(ep)
+			{
+				out.extend(d.flat());
 			}
 		}
 		out
