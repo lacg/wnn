@@ -30,7 +30,7 @@ def test_the_scorers_read_the_setting_from_the_artifact(tmp_path):
 	for i, (config, want) in enumerate((({}, ("law", "law")), ({"tilt_inputs": "level"}, ("level", "law")), ({"alt_inputs": "plain"}, ("law", "plain")))):
 		p = tmp_path / f"{i}.npz"
 		np.savez(p, meta=ry.dumps(dict(config=config)))
-		assert S.inputs_of(str(p)) == dict(zip(("tilt_inputs", "alt_inputs"), want), finer_cuts="none")
+		assert S.inputs_of(str(p)) == dict(zip(("tilt_inputs", "alt_inputs"), want), finer_cuts="none", hover_command="varied")
 
 
 def test_plain_altitude_drops_the_integral_and_nothing_else():

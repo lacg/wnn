@@ -70,7 +70,8 @@ def add_rate(ap) -> None:
 
 
 def add_drones_and_near(ap) -> None:
-	"""CTRL-207 / CTRL-209 / CTRL-211, heading arm only (heading_reward_config.py); val_gate passes them through."""
+	"""CTRL-207 / CTRL-209 / CTRL-211 / CTRL-218, heading arm only (heading_reward_config.py); val_gate passes them through."""
+	from wnn.control_bench.teacher_free.nominal_hover import HOVER_COMMANDS
 	ap.add_argument("--train-mass-range", type=float, nargs=2, metavar=("LO", "HI"), default=None, help="heading arm only (CTRL-207): TRAINING mass drawn evenly between LO and HI x the nominal mass; replaces --train-mass-jitter")
 	ap.add_argument("--train-lag-range", type=float, nargs=2, metavar=("LO", "HI"), default=None, help="heading arm only (CTRL-207): TRAINING motor lag (s) drawn evenly per episode (default: the paired run's one lag)")
 	ap.add_argument("--train-delay-ms", type=float, nargs=2, metavar=("LO", "HI"), default=None, help="heading arm only (CTRL-207): TRAINING command delay (ms, whole physics steps) drawn evenly per episode (default: none)")
@@ -79,13 +80,15 @@ def add_drones_and_near(ap) -> None:
 	ap.add_argument("--near-half-m", type=float, default=None, help="heading arm only (CTRL-209): the distance to the path (m) where the near-path term pays half (needed with --near-weight)")
 	ap.add_argument("--start-tilt-deg", type=float, default=None, help="heading arm only (CTRL-211): the tilted iterations' TRAINING episodes start with a roll and a pitch within +- this angle each (the others: the paired run's own +-30)")
 	ap.add_argument("--start-tilt-every", type=int, default=None, help="with --start-tilt-deg: one iteration in this many flies the tilted starts")
+	ap.add_argument("--hover-command", choices=HOVER_COMMANDS, default="varied", help="heading arm only (CTRL-218): the hover command the controller assumes: wrong by up to +-10 percent per flight and told to it as an input, or the nominal one in every flight and no such input")
 
 
 def drones_and_near(o) -> dict:
 	"""Those flags as the config's fields."""
 	pair = lambda v: None if v is None else tuple(float(x) for x in v)
 	return dict(train_mass_range=pair(o.train_mass_range), train_lag_range=pair(o.train_lag_range), train_delay_ms=pair(o.train_delay_ms), train_lag_delay_trade=o.train_lag_delay_trade,
-	            near_weight=o.near_weight, near_half_m=o.near_half_m, start_tilt_deg=o.start_tilt_deg, start_tilt_every=o.start_tilt_every)
+	            near_weight=o.near_weight, near_half_m=o.near_half_m, start_tilt_deg=o.start_tilt_deg, start_tilt_every=o.start_tilt_every,
+	            hover_command=o.hover_command)
 
 
 def drones_and_near_argv(o) -> list[str]:
@@ -94,7 +97,8 @@ def drones_and_near_argv(o) -> list[str]:
 	for flag, v in (("--train-mass-range", o.train_mass_range), ("--train-lag-range", o.train_lag_range), ("--train-delay-ms", o.train_delay_ms)):
 		out += [] if v is None else [flag, *(str(x) for x in v)]
 	out += ["--train-lag-delay-trade"] if o.train_lag_delay_trade else []
-	for flag, v in (("--near-weight", o.near_weight or None), ("--near-half-m", o.near_half_m), ("--start-tilt-deg", o.start_tilt_deg), ("--start-tilt-every", o.start_tilt_every)):
+	for flag, v in (("--near-weight", o.near_weight or None), ("--near-half-m", o.near_half_m), ("--start-tilt-deg", o.start_tilt_deg), ("--start-tilt-every", o.start_tilt_every),
+	                ("--hover-command", None if o.hover_command == "varied" else o.hover_command)):
 		out += [] if v is None else [flag, str(v)]
 	return out
 
@@ -133,7 +137,7 @@ def config_of(o):
 		                                  rate_against=o.rate_against, tilt_inputs=o.tilt_inputs, alt_inputs=o.alt_inputs,
 		                                  heading_half_deg=o.heading_half_deg, finer_cuts=o.finer_cuts, **drones_and_near(o), **over)
 	if drones_and_near_argv(o):
-		raise SystemExit("--train-mass-range / --train-lag-range / --train-delay-ms / --near-weight / --near-half-m / --start-tilt-deg / --start-tilt-every: the heading arm only (needs --heading-weight > 0)")
+		raise SystemExit("--train-mass-range / --train-lag-range / --train-delay-ms / --near-weight / --near-half-m / --start-tilt-deg / --start-tilt-every / --hover-command: the heading arm only (needs --heading-weight > 0)")
 	if o.train_mass_jitter is not None or o.patience or o.compare_at is not None:
 		raise SystemExit("--train-mass-jitter / --patience / --compare-at: the heading arm only (needs --heading-weight > 0)")
 	if o.rate_weight or o.rate_half is not None or o.rate_against != "rest":
@@ -218,6 +222,8 @@ def rule_tag(cfg) -> str:
 			head += {"tilt_heading": "ten more cuts on the roll, pitch and heading error inputs; ", "position": "ten more cuts on each sideways position-error input; ",
 			         "height": "the height-error input's ten cuts within 0.6 m; ",
 			         "position_height": "ten more cuts on each sideways position-error input, the height-error input's ten cuts within 0.6 m; "}[cfg.finer_cuts]
+		if getattr(cfg, "hover_command", "varied") != "varied":
+			head += "the nominal hover command in every flight, not an input; "
 		if getattr(cfg, "patience", 0):
 			head += f"patience {cfg.patience} checks of 500 it at {cfg.patience_gain_pct:g} % more return; "
 		return (head + f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells, step evidence {cfg.step_evidence}; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "
@@ -236,7 +242,7 @@ def train(o, log=log):
 	with TeacherFreeGuard() as guard:
 		run = S.setup(o.arm, o.seed, log=log, hold=False if getattr(cfg, "train_mix", "hold") == "base" else None,
 		              tilt_inputs=getattr(cfg, "tilt_inputs", "law"), alt_inputs=getattr(cfg, "alt_inputs", "law"),
-		              finer_cuts=getattr(cfg, "finer_cuts", "none"))
+		              finer_cuts=getattr(cfg, "finer_cuts", "none"), hover_command=getattr(cfg, "hover_command", "varied"))
 		if getattr(cfg, "train_mass_jitter", None) is not None:
 			run.ec0 = dc.replace(run.ec0, train_mass_jitter=float(cfg.train_mass_jitter))   # after setup: the ladder does not move
 		if getattr(cfg, "train_lag_range", None) is not None:

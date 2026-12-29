@@ -1844,3 +1844,72 @@ s1 / s2 / s3 at 15 000 it; figure-8 cells are T = 15 | 5.5 | 3.5 s.
 - **Checks done before the runs:** CTRL-196's saved cuts and wires equal the set-up's on s1 to s3. A 200 it trial of the arm trains, and both TEST readers fly its memory (one drone from outside the TEST set, numbers discarded). The cuts' own checks are section 39's.
 - **Files:** `finer_cuts.py` (unchanged); `experiments/controller/ctrl216_cuts_{a,b}.toml`; launcher `scripts/ctrl216_cuts.sh {a,b}` (a = s1, s3; b = s2; TEST reads and attitude columns after each 15 000 it memory); log tags C216A / C216B; runs `ctrl216r3bf_s1` to `s3`;
   memories `logs/controller/ctrl216/data/cuts/`, reads `logs/controller/ctrl216/data/test/`; stop file `logs/controller/ctrl216/stop`.
+
+## 48. The nominal hover command, and no input for its error (CTRL-218, R3-B, s1 to s3; added 29/12/2026, before any of its runs; Luiz: a new base candidate, 29/12)
+
+- **Why:** the parent starts every flight, and measures every thrust command, from an assumed hover command that is wrong by a random amount of up to +-10 % (-19 to +21 % of thrust), and its input `coll_cmd` tells it that command. No real drone knows this error,
+  the other controllers never carry it, and mass (+-38 %) and motor wear already cover the thrust errors measured on real drones (`docs/ctrl215_thrust_error_realism.md`).
+- **The change, `--hover-command nominal`, two parts of one thing:**
+  - **The input goes.** The rows go from 37 to 36; the row's ten cuts go with it. Every other cut stays: the ladder is the parent's own, not fitted again.
+  - **The error goes, in training and in the TEST reads.** Every flight assumes the hover command of the nominal mass. Mass +-38 %, wear and everything else stay, and the controller is told none of them.
+- **The same training flights as the parent:** the simulator draws the error before the path and the weather, and at exactly 0 it would skip that number and draw other ones. The error is therefore 1e-30, which leaves the hover command the nominal one to the last bit.
+- **The wires that read the input** are drawn again by the set-up's own rule for an input no neuron may read (the one it uses for the three constant target rows): evenly from the bits of the neuron's own axis that it does not hold yet. 256 neurons and 24 address bits stay, no bit is left on a constant, and
+  no other wire moves. Wires moved per neuron, of 24 (in brackets the bank's total, of 1 536):
+
+  | bank | s1 | s2 | s3 |
+  |---|---|---|---|
+  | thrust | 2.83 (181) | 2.64 (169) | 2.70 (173) |
+  | roll | 0.33 (21) | 0.25 (16) | 0.23 (15) |
+  | pitch | 0.22 (14) | 0.17 (11) | 0.20 (13) |
+  | heading | 0.17 (11) | 0.16 (10) | 0.16 (10) |
+
+  96.3 to 96.6 % of all wires stay. The thrust neurons' go to the vertical acceleration, the height error, the vertical speed and its wide twin, and the two planned path accelerations, 0.3 to 0.6 wires per neuron each.
+- **What else moves:** the thrust neurons see their other inputs 13 % more finely. Flights that differed only in the told command now share their cells, so a cell can get more evidence, which 36.1 found short.
+- **No other path gives R3-B the error or the true mass** (read in the code): the hover command is computed from the nominal mass (`--anchor-mass nominal`); the height hint's integral uses the measured height and the nominal mass; the lean hint uses the measured position and speed, the planned path and g;
+  the heading input has no hint in it; the set-up has no previous-command and no motor-command input. The training reward reads the true position, attitude and rates, never the mass or the command's error, and is not there in flight.
+- **The inputs that remain** (36 rows; "wide twin" = the same value with its own outer cuts):
+
+  | input | from | can a real drone compute it? |
+  |---|---|---|
+  | body rates x, y, z; wide twins of x, y | gyro | yes |
+  | acceleration x, y, z; wide twins of x, y | accelerometer | yes |
+  | target roll, pitch, heading | constant 0, no neuron reads them | yes |
+  | roll and pitch error, their integrals; wide twins of all four | attitude filter (gyro, accelerometer) against the lean hint | yes; see the start below |
+  | heading error and its integral | the same filter's heading | yes, if the start heading is known; see below |
+  | height error with the hint's integral | mocap height | yes |
+  | vertical speed; wide twin | mocap | yes |
+  | position error x, y; speed x, y | mocap | yes |
+  | predicted tilt error of the filter, roll and pitch | mocap speed, the filter's own attitude and gains, g | yes |
+  | speed error x, y | mocap speed and the planned path | yes |
+  | planned path acceleration x, y, 0.15 s ahead | the planned path | yes |
+
+- **One thing a real drone does not have exactly, found and NOT changed:** at the start of each flight the attitude filter, and with it the heading, is set to the TRUE attitude. After that it runs on the sensors alone. A real drone gets the tilt from its filter at rest on the ground and the heading from the mocap or by calling the
+  take-off heading zero, each with an error. The classical rows start the same way, so no row gains on another.
+- **Evidence against it, said before the runs:**
+  - **The error may have been useful practice.** Without it the hover thrust in training is less often far off (in the standard drones' draw the spread falls from 19.7 to 15.7 %, `ctrl215_thrust_error_realism.md` section 3), and nothing replaces it. Hold err and tilt of the parent are a little worse without the error on 3 of 3 seeds.
+  - **CTRL-210 leaves little to gain on TEST:** taking the error away from the trained parent moved no column by more than 0.006 m or 0.05 deg on the mean. The reason for this arm is an honest input list, not a better number.
+  - **11 to 12 % of the thrust neurons' wires read something else**, so the memory differs from the parent's from the first iteration: seed noise alone will move the columns.
+- **Recipe and parent:** CTRL-196's arm A (R3-B, both hints, 128 start positions, 5 s training episodes, mass +-38 %, calm against the path, heading weight 3, patience 6, cap 25 000 it, `--compare-at 15000`), wheel `wnn7/site118_path`, `wnn.control` as pinned.
+  Paired with CTRL-196 arm A of the same seed at 15 000 it, **read without the error too** (CTRL-210's reads, already done). The parent on TEST without the error:
+
+  | column | s1 | s2 | s3 | mean |
+  |---|---|---|---|---|
+  | hold: succ % / stable % | 100.00 / 100.00 | 100.00 / 100.00 | 100.00 / 100.00 | 100.00 / 100.00 |
+  | hold: err / tilt / heading, deg | 0.524 / 0.299 / 0.374 | 0.611 / 0.437 / 0.338 | 0.618 / 0.445 / 0.331 | 0.584 / 0.394 / 0.348 |
+  | hold: pos, m | 0.100 | 0.124 | 0.111 | 0.112 |
+  | T = 15 s: succ % / RMSExyz / RMSExy, m | 100.00 / 0.139 / 0.135 | 100.00 / 0.110 / 0.104 | 100.00 / 0.140 / 0.139 | 100.00 / 0.130 / 0.126 |
+  | T = 15 s: tilt vs path / heading, deg | 1.51 / 0.53 | 0.86 / 0.48 | 1.38 / 0.48 | 1.25 / 0.50 |
+  | T = 5.5 s: succ % / RMSExyz / RMSExy, m | 100.00 / 0.156 / 0.150 | 100.00 / 0.110 / 0.105 | 100.00 / 0.108 / 0.106 | 100.00 / 0.125 / 0.120 |
+  | T = 5.5 s: tilt vs path / heading, deg | 2.74 / 0.72 | 2.82 / 0.71 | 2.74 / 0.72 | 2.77 / 0.72 |
+  | T = 3.5 s: succ % / RMSExyz / RMSExy, m | 99.91 / 0.123 / 0.108 | 99.91 / 0.100 / 0.088 | 98.71 / 0.109 / 0.103 | 99.51 / 0.111 / 0.100 |
+  | T = 3.5 s: tilt vs path / heading, deg | 3.86 / 1.78 | 3.60 / 1.88 | 4.29 / 1.86 | 3.91 / 1.84 |
+- **Expected:** level with the parent: every column inside the spread of its three seeds. If anything moves, height and hold position.
+- **Guard:** succ at T = 3.5 s, hold succ and stable holds not worse.
+- **Read as (TEST without the hover thrust error, n = 3, 10 500 holds and 10 500 figure-8s per period):** the guard, seed by seed, then the whole row, against the parent's table above. No pass mark; Luiz rules. Level is enough for a new base, because this one has no input a real drone could not have. The hold's succ is at its ceiling, so it can only show harm.
+  Three seeds are few against the spread between seeds (35.1), so "level" cannot be proven, only not contradicted. Arms are chosen on these TEST drones, so the chosen one still needs the 35 new drones (38). No VAL read.
+- **Checks done before the runs:** without the flag nothing moves: the set-up of nine runs (parent, all four finer-cuts modes, no hints, hold only, R3-Q; cuts, wires, every setting) is identical to main's (47e06a6d3), and 200 it trainings of the parent's recipe (s1, s3) give the same cells, wires,
+  cuts, curve and log as main's code; the saved settings only gain the new entry. With it: the path of every flight is the parent's (and is another one at exactly 0), the hover command is one constant, every remaining input reads the values it reads with the row present. A 200 it trial of the arm trains; reader and
+  attitude columns run on its memory (one drone from outside the TEST set, numbers discarded). The launcher's order of steps was run with stand-in programs.
+- **Files:** `nominal_hover.py`, `run_setup.py`, `heading_reward_config.py`, `rw_train.py`; the reader `mismatch/no_thrust_error_memory.py` (CTRL-210's read for a memory given by its file); `experiments/controller/ctrl218_nominal_hover_{a,b}.toml`; launcher `scripts/ctrl218_nominal_hover.sh {a,b}`
+  (a = s1, s3; b = s2; TEST reads and attitude columns after each 15 000 it memory); log tags C218A / C218B; runs `ctrl218r3bo_s1` to `s3`; memories `logs/controller/ctrl218/data/nominal/`, reads `logs/controller/ctrl218/data/test/` (`..._15k__noerr+pos-mocap__10s`, `..._15k__track_noerr+pos-mocap_fig8_T..`);
+  stop file `logs/controller/ctrl218/stop`.

@@ -1,0 +1,30 @@
+# CTRL-218 (docs/ctrl170_prereg.md section 48), lane a, s1 and s3: R3-B that assumes the nominal hover command in every flight and has no input for it; the rest is ctrl196_starts_a.toml's recipe.
+# rw_train, not val_gate: no VAL read. The launcher, scripts/ctrl218_nominal_hover.sh a, reads the 15 000 it memory on TEST without the hover thrust error. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-218"
+log_tag = "C218A"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bo:1", "r3bo:3"]
+need_gb = 6
+est_hours = 2.6
+nice = 15
+end_note = "the nominal hover command in every flight and no input for it, both hints, 128 start positions per iteration, calm against the path, mass +-38 %, patience 6, cap 25 000 it, scored on TEST without the hover thrust error by the launcher, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bo"
+registry_arm = "ctrl218r3bo"
+what = "R3-B with 128 start positions, the nominal hover command in every flight and no input for it: does it lose anything by not being told what no real drone knows?"
+command = ["wnn.control_bench.teacher_free.rw_train", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--hover-command", "nominal", "--n-ics", "128", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl218/data/nominal"]
+
+[invariants]
+require = ["--n-ics 128", "--hover-command nominal", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--finer-cuts", "--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--episode-s", "--tilt-inputs", "--alt-inputs", "--heading-half-deg", "--start-tilt-deg", "--start-tilt-every", "--train-mass-range", "--train-lag-range", "--train-delay-ms", "--train-lag-delay-trade", "--near-weight", "--near-half-m"]

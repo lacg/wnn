@@ -51,6 +51,9 @@ start_tilt_deg, start_tilt_every (CTRL-211, section 45): every start_tilt_every-
 drawn within +- start_tilt_deg each, in place of the paired run's own +-30; given together, None = never. The learning curve keeps the paired run's
 starts, so it and patience compare with the other runs; the ladder, VAL and TEST do not move.
 
+hover_command (CTRL-218, section 48, nominal_hover.py): the hover command the controller assumes; varied = wrong by up to +-10 % per flight and told to
+it as an input (the paired run's own), nominal = the nominal one in every flight, and no such input. The scorers read it from the artifact.
+
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
 without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
 (it equals the memory of a run of exactly that length), and patience does not stop the run before it.
@@ -59,6 +62,7 @@ from dataclasses import dataclass
 
 from wnn.control.reward_write_config import RewardWriteConfig
 from wnn.control_bench.teacher_free.finer_cuts import FINER_CUTS
+from wnn.control_bench.teacher_free.nominal_hover import HOVER_COMMANDS
 
 
 @dataclass(frozen=True)
@@ -86,6 +90,7 @@ class HeadingRewardConfig(RewardWriteConfig):
 	near_half_m: float | None = None
 	start_tilt_deg: float | None = None
 	start_tilt_every: int | None = None
+	hover_command: str = "varied"
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -123,6 +128,8 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: alt_inputs {self.alt_inputs!r} must be law or plain")
 		if self.finer_cuts not in FINER_CUTS:
 			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be one of {FINER_CUTS}")
+		if self.hover_command not in HOVER_COMMANDS:
+			raise ValueError(f"heading arm: hover_command {self.hover_command!r} must be one of {HOVER_COMMANDS}")
 		self._check_drones()
 		self._check_tilted_starts()
 		if not 0.0 <= float(self.near_weight) < float("inf"):
