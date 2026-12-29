@@ -5,7 +5,7 @@ import pytest
 
 from wnn.control_bench.tables import one_table as T
 from wnn.control_bench.tables.cli import parser
-from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOTES, ONE_R3_KEPT, ONE_REFERENCE, ONE_TEST_ARMS, R3_TEST_ARMS,
+from wnn.control_bench.tables.constants import (ONE_FAIR_ROWS, ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOT_SHOWN, ONE_NOTES, ONE_R3_BASE, ONE_R3_CONTENDERS, ONE_REFERENCE, ONE_TEST_ARMS, R3_TEST_ARMS,
 	RIVAL_ROWS, SUMMARY_KEYS, TEACHER_FREE_ARMS, TRACK_MLP_ARMS, TRACK_SHORT, TUNED_LABEL)
 from wnn.control_bench.tables.full_memory import plain_bytes
 from wnn.control_bench.tables.run_index import finished_minutes
@@ -16,10 +16,11 @@ from wnn.control_bench.tables.track_read import _teacher_free_rows
 from wnn.io import research_yaml as ry
 
 BASE, OTHER = "R3-B (CTRL-187)", "R3-B no height hint (CTRL-191)"
-FLYING = ("R3-B 128 starts (CTRL-196)", "R3-B 128 starts, no hints (CTRL-196)", "R3-B finer cuts (CTRL-198)", "R3-B finer cuts, 128 starts (CTRL-200)",
-	"R3-B 128 starts, varied drones (CTRL-207)", "R3-B position cuts, 128 starts (CTRL-208)",
-	"R3-B 128 starts, near reward (CTRL-209)", "R3-B 128 starts, tilt cuts (CTRL-216)",
-	"R3-B 128 starts, tilted starts (CTRL-211)", "R3-B height cuts, 128 starts (CTRL-212)", "R3-B height+position cuts (CTRL-212)")
+NEW_BASE = "R3-B 128 starts (CTRL-196)"
+CONTENDERS = ("R3-B 128 starts, varied drones (CTRL-207)", "R3-B position cuts, 128 starts (CTRL-208)", "R3-B 128 starts, near reward (CTRL-209)",
+	"R3-B 128 starts, tilt cuts (CTRL-216)", "R3-B 128 starts, tilted starts (CTRL-211)", "R3-B height cuts, 128 starts (CTRL-212)", "R3-B height+position cuts (CTRL-212)")
+NOT_SHOWN = (BASE, OTHER, "R3-B 10 s flights (CTRL-190)", "R3-B 128 starts, no hints (CTRL-196)", "R3-B finer cuts (CTRL-198)", "R3-B finer cuts, 128 starts (CTRL-200)",
+	"MPCOF est-fed", "PID tuned", "PID stock firmware", "LQI")
 
 
 def hold_doc(*rows, minutes="156"):
@@ -30,7 +31,7 @@ def hold_doc(*rows, minutes="156"):
 
 
 def fig8_doc(*labels):
-	lit = {"type": "table", "header": ["controller", "succ %", "RMSExy m", "RMSExyz m"], "rows": [[lab, "s " + lab, "r2", "r3"] for lab in labels]}
+	lit = {"type": "table", "header": ["controller", "succ %", "RMSExy m", "RMSExyz m", "MEDxy m"], "rows": [[lab, "s " + lab, "r2", "r3", "m"] for lab in labels]}
 	att = {"type": "table", "header": ["controller", "tilt vs path °", "heading °"], "rows": [[lab, "t", "h"] for lab in labels]}
 	other = {"type": "table", "header": ["controller", "succ %"], "rows": [["a third table", "never read"]]}
 	return {"blocks": [lit, att, other]}
@@ -46,26 +47,26 @@ def labels(*rows):
 
 
 def test_hold_and_figure8_stand_on_one_row():
-	t = table(hold_doc((TUNED_LABEL, "1", "0/3500", "0.150"), (BASE, "9", "5/31500", "0.087"), ("PID", "1", "3/3500", "0.2")),
-		fig8_doc(TRACK_SHORT["mpcofB"], BASE + " μn=9"))
+	t = table(hold_doc((TUNED_LABEL, "1", "0/3500", "0.150"), (NEW_BASE, "9", "5/31500", "0.087"), ("PID", "1", "3/3500", "0.2")),
+		fig8_doc(TRACK_SHORT["mpcofB"], NEW_BASE + " μn=9"))
 	cell = {r[0]: dict(zip(t.header[1:11], r[1:11])) | {"fig8": r[11:]} for r in t.rows}
-	assert list(cell) == ["MPCOF tuned", BASE, "PID"] and t.seps == (1, 1, 2)
+	assert list(cell) == ["MPCOF tuned", NEW_BASE, "PID"] and t.seps == (1, 1, 2)
 	assert cell["MPCOF tuned"]["pos m"] == "0.150"   # the first of the two pos columns
 	assert cell["PID"]["fig8"] == ("–",) * len(ONE_FIG8_COLS)
-	assert cell[BASE]["fig8"] == (f"s {BASE} μn=9", "r3", "r2", "t", "h")
+	assert cell[NEW_BASE]["fig8"] == (f"s {NEW_BASE} μn=9", "r3", "r2", "m", "t", "h")
 	assert all(len(r) == len(t.header) for r in t.rows)
 
 
 @pytest.mark.parametrize("minutes, printed", [("156", "2.6 h"), ("6", "0.1 h"), ("", "–"), ("–", "–"), ("?", "?")])
 def test_training_is_printed_in_hours(minutes, printed):
-	t = table(hold_doc((BASE, "9", "0/31500", "0.1"), minutes=minutes), fig8_doc())
+	t = table(hold_doc((NEW_BASE, "9", "0/31500", "0.1"), minutes=minutes), fig8_doc())
 	assert t.rows[0][t.header.index("training")] == printed
 
 
 def test_the_new_columns_stand_beside_the_old_ones():
 	assert ONE_HOLD_COLS[:-1] == ("n", "succ %", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "KB") and ONE_HOLD_COLS[-1] == "min"
-	assert tuple(c for c in ONE_FIG8_COLS if c != "RMSExy m") == ("succ %", "RMSExyz m", "tilt vs path °", "heading °")
-	assert "RMSExy = " in " ".join(ONE_NOTES) and "training = " in " ".join(ONE_NOTES)
+	assert tuple(c for c in ONE_FIG8_COLS if c not in ("RMSExy m", "MEDxy m")) == ("succ %", "RMSExyz m", "tilt vs path °", "heading °")
+	assert "RMSExy = " in " ".join(ONE_NOTES) and "MEDxy = " in " ".join(ONE_NOTES) and "training = " in " ".join(ONE_NOTES)
 
 
 def test_run_minutes_count_from_the_last_start():
@@ -90,31 +91,29 @@ def test_both_reads_name_a_classical_row_the_same():
 def test_every_label_is_short_and_names_one_row():
 	printed = [lab for _, lab in (*R3_TEST_ARMS, *TRACK_MLP_ARMS)] + [lab for lab, _ in ONE_TEST_ARMS]
 	assert len({T._label(lab) for lab in printed}) == len(printed)
-	assert all(len(T._label(lab)) <= 41 for lab in printed) and set(ONE_R3_KEPT) <= set(printed)
+	assert all(len(T._label(lab)) <= 41 for lab in printed)
 
 
-@pytest.mark.parametrize("n, fails, shown", [("3", "0/10500", True), ("9", "0/31500", True), ("3", "1/10500", False), ("3", "10/10500", False), ("2", "0/7000", False),
-                                             ("3", "?", False), ("3", "–", False), ("0", "–", False), ("?", "0/10500", False)])
-def test_contender_rule(n, fails, shown):
-	assert len(labels((OTHER, n, fails, "0.1"))) == shown
-
-
-@pytest.mark.parametrize("label", (*ONE_R3_KEPT, *FLYING))
+@pytest.mark.parametrize("label", (NEW_BASE, *CONTENDERS, "Geometric tuned", "PID + tilt correction"))
 @pytest.mark.parametrize("n, fails", [("9", "5/31500"), ("1", "3/3500"), ("1", "?")])
-def test_the_base_and_the_flying_arms_always_show(label, n, fails):
+def test_the_base_the_contenders_and_the_papers_classical_rows_always_show(label, n, fails):
 	assert labels((label, n, fails, "0.1")) == [label]
 
 
-def test_a_row_without_a_cell_is_no_contender():
+@pytest.mark.parametrize("label", NOT_SHOWN)
+def test_a_superseded_or_unchosen_row_is_never_shown(label):
+	assert labels((label, "9", "0/31500", "0.1")) == []
+
+
+def test_every_name_in_the_row_rule_is_a_real_row():
+	r3 = [lab for _, lab in R3_TEST_ARMS]
+	assert ONE_R3_BASE in r3 and all(any(story in lab for lab in r3) for story in ONE_R3_CONTENDERS)
+	assert set(ONE_NOT_SHOWN) <= {T._label(lab) for _, lab in (*RIVAL_ROWS, *ONE_FAIR_ROWS)}
+
+
+def test_a_row_without_a_cell_shows_dashes():
 	row = T.join({OTHER: {"n": "3"}}, {})[0]
 	assert row[1:] == ("3",) + ("–",) * (len(ONE_HOLD_COLS) + len(ONE_FIG8_COLS) - 1)
-	assert not T.is_contender(row)
-
-
-def test_identical_r3_rows_are_printed_once():
-	pat = "R3-B, patience (CTRL-187)"
-	assert labels((BASE, "3", "0/10500", "0.1"), (pat, "3", "0/10500", "0.1"), (OTHER, "3", "0/10500", "0.2")) == [BASE, OTHER]
-	assert labels(("PID", "1", "0/3500", "0.1"), ("LQI", "1", "0/3500", "0.1")) == ["PID", "LQI"]   # only R3 rows are merged
 
 
 def test_r3s_first_recipe_and_an_unscored_arm_have_no_row():

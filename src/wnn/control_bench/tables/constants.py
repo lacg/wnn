@@ -341,14 +341,17 @@ SHAPE_NOTE = ("succ % = no D7 loss (> 1 m off the reference) and no divergence; 
 # THE one table (tables/one_table.py; Luiz 28/12/2026). Columns by the names the two standard reads print them under.
 ONE_HOLD_COLS = ("n", "succ %", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "KB", "min")
 ONE_PRINTED = {"KB": "KB full", "min": "training"}   # CTRL-203: the one table reads --full-kb (tables/full_memory.py); the cell-only KB stays in the standard tables
-ONE_FIG8_COLS = ("succ %", "RMSExyz m", "RMSExy m", "tilt vs path °", "heading °")
+ONE_FIG8_COLS = ("succ %", "RMSExyz m", "RMSExy m", "MEDxy m", "tilt vs path °", "heading °")
 ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$"),
 	("TWTMMW2 (contender)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$"),
 	("PAPER TWTMMG BINARY (CTRL-167)", r"_gt_ps167_twtmmg_bin_full_s{s}$"), ("PAPER TWTMMG QUAD (CTRL-167)", r"_gt_ps167_twtmmg_quad_full_s{s}$"),
 	("PAPER TWTMMW2 BINARY (CTRL-167)", r"_gt_ps167_twtmmw2_bin_full_s{s}$"), ("PAPER TWTMMW2 QUAD (CTRL-167)", r"_gt_ps167_twtmmw2_quad_full_s{s}$"))
 ONE_REFERENCE = "MPCOF tuned"
-# Of the R3 arms (R3_TEST_ARMS): the base, the 10 s flights (Luiz 28/12, 16 failed holds known) and the experiments flying now always show, the others with 0 failed holds on at least three seeds.
-ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)", "R3-B 10 s flights (CTRL-190)"), ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)"), 3
+# Which rows show (Luiz 29/12/2026: "the new base and then the new contenders only"; of the classical ones "only the ones we want to leave"). Every other read stays stored
+# and prints in the standard tables and on its flow page. A new arm: add its story to ONE_R3_CONTENDERS; one that Luiz turned down: take it out.
+ONE_R3_BASE = "R3-B 128 starts (CTRL-196)"
+ONE_R3_CONTENDERS = ("(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)")
+ONE_NOT_SHOWN = ("MPCOF est-fed", "PID tuned", "PID stock firmware", "LQI")   # the paper's classical rows: MPCOF tuned, Geometric tuned, PID + tilt correction
 ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, TRACK_SHORT["mpcofA"]: "MPCOF est-fed", "est-fed": "MPCOF est-fed",
 	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
 	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",
@@ -362,10 +365,9 @@ ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together;
 	"? = not measured yet. KB full = the whole memory in flash: a WNN row's addresses, wiring and cuts in the plain layout, an MLP's parameters. R3-B also packs into "
 	"about 50 KB with the same commands (docs/ctrl202_203_chip_cost.md); without addresses its cells alone are about 10 KB.",
 	"RMSExy = the same distance seen from above, without the height error. Both are averaged the same way: one RMS per flight, then the mean over the flights that succeeded. "
+	"MEDxy = the plain mean distance seen from above, on the same flights: it counts large errors less than RMSE does. "
 	"training = mean wall-clock time of one seed's training, with other jobs running beside it: a WNN or R3 run from its START to its END (an R3 run ends when patience stops it, on some seeds a "
 	"little after the 15 000 it memory scored here), an MLP or DWC by its trainer's own clock, its search over settings included. – = not trained; ? = not known.",
-	"R3 = learned from the reward alone, no teacher. CTRL-187 was its first base, CTRL-190 the same recipe on 10 s flights; since 29/12 CTRL-196 (128 start positions) is the base. CTRL-198 (finer tilt and heading cuts) and CTRL-200 (those and 128 starts), both on 10 s flights, were not adopted. CTRL-207 (more varied training drones), CTRL-208 (finer position cuts), CTRL-209 (more reward close to the path), CTRL-211 (some training starts tilted up to 60 deg), CTRL-212 (finer height cuts, alone and with the position cuts) and CTRL-216 (CTRL-198's cuts), all on the base, are the current experiments; any other R3 arm shows only with 0 failed holds on at "
-	"least three seeds.",
-	"MPCOF, PID and Geometric tuned: gains chosen on 20 other drones (160 settings each); all three get the path ahead and the tilt-sensor-error correction, as R3 does. They use the "
-	"nominal mass, thrust and drag; R3 gets only the nominal hover thrust, with a random error of up to 10 % per flight that the classical rows do not carry. "
-	"PID + tilt correction: the old PID gains, untuned, with the correction added. MPCOF est-fed and LQI: untuned, without the correction. PID stock firmware: the drone's own position PID as shipped (20 deg limit, no path ahead).")
+	"R3 = learned from the reward alone, no teacher. CTRL-196 (128 start positions) is the base; the other R3 rows are the same recipe with one change each. A row appears once its first seed is scored on TEST.",
+	"MPCOF and Geometric tuned: gains chosen on 20 other drones (160 settings each); PID + tilt correction: the old PID gains, untuned. All three get the path ahead and the tilt-sensor-error "
+	"correction, as R3 does. They use the nominal mass, thrust and drag; R3 gets only the nominal hover thrust, with a random error of up to 10 % per flight that the classical rows do not carry.")

@@ -42,7 +42,7 @@ def score(paths, periods=("15", "5.5", "3.5")):
 	ry.dump(dict(fails=1, err=2.102, tilt=1.944, heading=0.392), str(d / "level_attitude" / hold))
 	for t in periods:
 		name = f"ctrl200r3bfn_s2_15k__track_all+pos-mocap_fig8_T{t}.yaml"
-		ry.dump(dict(success_pct=99.7, rmse3=0.137, rmse_xy=0.129, fails=9, episodes=3500, track_fail_pct=0.26), str(d / name))
+		ry.dump(dict(success_pct=99.7, rmse3=0.137, rmse_xy=0.129, med_xy=0.118, fails=9, episodes=3500, track_fail_pct=0.26), str(d / name))
 		ry.dump(dict(tilt_path=4.95, heading=1.33), str(d / "path_attitude" / name))
 	return d
 
@@ -74,7 +74,7 @@ def test_a_scored_flow_shows_its_arm_its_parent_and_mpcof(bench):
 	assert p["config"]["params"]["results"][0]["n"] == "3" and "VAL" not in str(p["reports"]) + p["config"]["params"]["end_note"]
 	done, flying = (dict(zip(runs["header"][:10], r)) for r in runs["rows"])
 	assert (done["TEST read"], done["training"], done["peak GB"], done["succ %"], done["err °"], done["pos m"]) == ("done", "4.5 h", "2.2", "99.97", "2.102", "0.331")
-	assert runs["rows"][0][-3] == "0.129 | 0.129 | 0.129" and flying["TEST read"] == "no END yet" and flying["succ %"] == "–"
+	assert runs["rows"][0][-4:-2] == ["0.129 | 0.129 | 0.129", "0.118 | 0.118 | 0.118"] and flying["TEST read"] == "no END yet" and flying["succ %"] == "–"
 
 
 def test_a_run_row_carries_its_cost_and_test_numbers(bench):
@@ -101,7 +101,7 @@ def test_the_arms_row_shows_while_only_another_lane_is_scored(bench):
 def test_a_half_flown_figure8_is_unknown_not_missing(bench):
 	score(bench, periods=("3.5",))
 	row = blocks(payload(bench))[1]["rows"][0]
-	assert row[1] == "hold only" and row[-3] == "? | ? | 0.129"
+	assert row[1] == "hold only" and row[-4] == "? | ? | 0.129" and row[-3] == "? | ? | 0.118"
 
 
 def test_peak_memory_of_an_older_run_comes_from_its_out(bench):
@@ -134,7 +134,8 @@ def test_the_real_pages_print_the_one_tables_rows(monkeypatch):
 	reads = R.TeacherFreeReads(paths)
 	with F.score_caches(F.RESCORE_ABI, paths):
 		one = R.one_table.build_one().tables()[0]
-		printed = {r[0]: list(r) for r in one.rows}
+		printed = {lab: list(r) for lab, r in reads.one_rows.items()}   # the arms the one table no longer shows keep their numbers on their pages
+		assert all(printed[r[0]] == list(r) for r in one.rows)
 		for p in importer.runs_log_payloads({"C196A", "C198B", "C200B"}, True, paths):
 			table = blocks(p)[0]
 			assert table["header"] == list(one.header) and len(table["rows"]) == 3

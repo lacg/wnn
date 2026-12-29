@@ -37,8 +37,8 @@ NO_ROW = "This arm has no row in the controller table; each run's own TEST read 
 NEVER = "These runs were not scored on TEST, so they have no row in the controller table."
 RUN_HOLD = ("succ", "stable", "err", "tilt", "heading", "pos")                       # keys of the hold read's summary
 RUN_HOLD_HEAD = ("succ %", "stable %", "err °", "tilt °", "heading °", "pos m")
-RUN_FIG8 = ("succ %", "RMSE3 m", "RMSExy m", "tilt vs path °", "heading °")          # columns of the figure-8 read
-RUN_FIG8_HEAD = ("succ %", "RMSExyz m", "RMSExy m", "tilt vs path °", "heading °")
+RUN_FIG8 = ("succ %", "RMSE3 m", "RMSExy m", "MEDxy m", "tilt vs path °", "heading °")          # columns of the figure-8 read
+RUN_FIG8_HEAD = ("succ %", "RMSExyz m", "RMSExy m", "MEDxy m", "tilt vs path °", "heading °")
 RUN_LEAD = ("run", "TEST read", "training", "peak GB")
 RUNS_TITLE = "PER RUN: each seed's own TEST read (35 drones x 100 flights); training = START to END; peak GB = most memory it held"
 PEAK = re.compile(r"(\d+)\s+peak memory footprint")

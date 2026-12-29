@@ -6,7 +6,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOTES, ONE_PRINTED, ONE_R3_FLYING, ONE_R3_KEPT, ONE_R3_MIN_SEEDS,
+from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOT_SHOWN, ONE_NOTES, ONE_PRINTED, ONE_R3_BASE, ONE_R3_CONTENDERS,
 	ONE_TEST_ARMS)
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
@@ -62,23 +62,16 @@ def is_r3(row: tuple) -> bool:
 	return row[0].startswith("R3-")
 
 
-def is_contender(row: tuple) -> bool:
-	"""Luiz 28/12: R3's base arm, the arms in ONE_R3_KEPT and the experiments flying now always show; any other R3 arm only with 0 failed holds on at least three seeds.
-	A count that is not known ('?', '–') is not 0 fails."""
-	if row[0] in ONE_R3_KEPT or any(story in row[0] for story in ONE_R3_FLYING):
-		return True
-	cell = dict(zip(ONE_HOLD_COLS, row[1:]))
-	return cell["n"].isdigit() and int(cell["n"]) >= ONE_R3_MIN_SEEDS and cell["fails"].split("/")[0] == "0"
+def is_shown(row: tuple) -> bool:
+	"""Luiz 29/12: R3's base and the contenders of the experiments under way; every other controller but those in ONE_NOT_SHOWN."""
+	if is_r3(row):
+		return row[0] == ONE_R3_BASE or any(story in row[0] for story in ONE_R3_CONTENDERS)
+	return row[0] not in ONE_NOT_SHOWN
 
 
 def shown_rows(rows: list) -> list:
-	"""Every scored controller, of the R3 arms the contenders; two R3 rows with the same numbers (patience stopped at 15 000 it) are printed once."""
-	out = []
-	for r in rows:
-		twin = is_r3(r) and any(is_r3(o) and o[1:] == r[1:] for o in out)
-		if r[1] != "0" and not twin and (not is_r3(r) or is_contender(r)):
-			out.append(r)
-	return out
+	"""The scored controllers the table shows, in the hold read's order."""
+	return [r for r in rows if r[1] != "0" and is_shown(r)]
 
 
 def table_of(rows: list, title: str, notes: tuple, seps: tuple) -> TableBlock:
