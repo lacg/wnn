@@ -99,7 +99,9 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
 AS OF 26/12/2026 15:45 EST (self-contained; supersedes every entry below) — THE PAPER SET (C167P, CTRL-167) IS STOPPED by Luiz at 42/120 scored: the paper's direction
-29/12 14:45 EST: NEWEST (wins over every line below). CTRL-207 NOT ADOPTED (Luiz). FLYING: C216B (CTRL-216 lane b, r3bf s2) and C219A (CTRL-219 lane a, r3bd s1 then s3): the NEW R3-B BASE on the ordinary day, logs ctrl219/ctrl219r3bd_s<N>.out,
+29/12 16:25 EST: NEWEST (wins over every line below). C216B is DONE and read; C219B (r3bd s2) flies since 15:00 beside C219A (s1). DWC under the old conditions ends after s3's scoring (Luiz: s4, s5 skipped; the stop file stop_b1x is on purpose). Then scripts/ctrl219_dwc.sh:
+     mlpdayb1x_s1-3 on the ordinary day, GPU, needs 38 GB free to start (ctrl219/driver_dwc.out); IDS 7777 and 7778 wait for its three seeds. CTRL-220: mpcof and pidabp are read on TEST (ctrl220/reads.out); pid, geometric tune. The CTRL-217 waiter was ended, its work is done.
+29/12 14:45 EST: CTRL-207 NOT ADOPTED (Luiz). FLYING: C216B (CTRL-216 lane b, r3bf s2) and C219A (CTRL-219 lane a, r3bd s1 then s3): the NEW R3-B BASE on the ordinary day, logs ctrl219/ctrl219r3bd_s<N>.out,
      drivers ctrl219/driver_{a,b}.out, reads ctrl219/data/test/ (names with __day). NEXT: C219B (s2) after C216B; then CTRL-218 a after C219A, b after C219B (its s1 was stopped on purpose at it 1200 at 14:39, no result: never `!!` it).
      ALSO: CTRL-220 tunings (ctrl220/driver.out: pidabp, mpcof), then scripts/ctrl219_rivals.sh (ctrl219/driver_rivals.out: tunings pid + geometric, then MLP mlpdayc5_s1-3, SF-PPO mlpdayr_s1-3, each read on TEST). Tuning scores are VAL: never print them.
 29/12 13:00 EST: THE QUEUE CHANGED (this line wins over the lines below about CTRL-207 to 216). FLYING: C207A (CTRL-207 lane a, r3bv s3) and C216B (CTRL-216 lane b, r3bf s2). ARMED NEXT: CTRL-218 lane a (s1, s3, PID 75220, after 11693) and
