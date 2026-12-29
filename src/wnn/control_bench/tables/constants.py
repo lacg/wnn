@@ -351,7 +351,7 @@ ONE_REFERENCE = "MPCOF tuned"
 # and prints in the standard tables and on its flow page. A new arm: add its story to ONE_R3_CONTENDERS; one that Luiz turned down: take it out.
 ONE_R3_BASE = "R3-B 128 starts (CTRL-196)"
 ONE_R3_CONTENDERS = ("(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)")
-ONE_NOT_SHOWN = ("MPCOF est-fed", "PID tuned", "PID stock firmware", "LQI")   # the paper's classical rows: MPCOF tuned, Geometric tuned, PID + tilt correction
+ONE_NOT_SHOWN = ("MPCOF est-fed", "PID tuned", "PID stock firmware")   # shown: the paper's MPCOF tuned, Geometric tuned and PID + tilt correction, and LQI (Luiz)
 ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, TRACK_SHORT["mpcofA"]: "MPCOF est-fed", "est-fed": "MPCOF est-fed",
 	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
 	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",
@@ -369,5 +369,5 @@ ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together;
 	"training = mean wall-clock time of one seed's training, with other jobs running beside it: a WNN or R3 run from its START to its END (an R3 run ends when patience stops it, on some seeds a "
 	"little after the 15 000 it memory scored here), an MLP or DWC by its trainer's own clock, its search over settings included. – = not trained; ? = not known.",
 	"R3 = learned from the reward alone, no teacher. CTRL-196 (128 start positions) is the base; the other R3 rows are the same recipe with one change each. A row appears once its first seed is scored on TEST.",
-	"MPCOF and Geometric tuned: gains chosen on 20 other drones (160 settings each); PID + tilt correction: the old PID gains, untuned. All three get the path ahead and the tilt-sensor-error "
-	"correction, as R3 does. They use the nominal mass, thrust and drag; R3 gets only the nominal hover thrust, with a random error of up to 10 % per flight that the classical rows do not carry.")
+	"MPCOF and Geometric tuned: gains chosen on 20 other drones (160 settings each); PID + tilt correction: the old PID gains, untuned. These three get the path ahead and the tilt-sensor-error "
+	"correction, as R3 does. They use the nominal mass, thrust and drag; R3 gets only the nominal hover thrust, with a random error of up to 10 % per flight that the classical rows do not carry. LQI: untuned, without the correction.")

@@ -20,7 +20,7 @@ NEW_BASE = "R3-B 128 starts (CTRL-196)"
 CONTENDERS = ("R3-B 128 starts, varied drones (CTRL-207)", "R3-B position cuts, 128 starts (CTRL-208)", "R3-B 128 starts, near reward (CTRL-209)",
 	"R3-B 128 starts, tilt cuts (CTRL-216)", "R3-B 128 starts, tilted starts (CTRL-211)", "R3-B height cuts, 128 starts (CTRL-212)", "R3-B height+position cuts (CTRL-212)")
 NOT_SHOWN = (BASE, OTHER, "R3-B 10 s flights (CTRL-190)", "R3-B 128 starts, no hints (CTRL-196)", "R3-B finer cuts (CTRL-198)", "R3-B finer cuts, 128 starts (CTRL-200)",
-	"MPCOF est-fed", "PID tuned", "PID stock firmware", "LQI")
+	"MPCOF est-fed", "PID tuned", "PID stock firmware")
 
 
 def hold_doc(*rows, minutes="156"):
@@ -94,7 +94,7 @@ def test_every_label_is_short_and_names_one_row():
 	assert all(len(T._label(lab)) <= 41 for lab in printed)
 
 
-@pytest.mark.parametrize("label", (NEW_BASE, *CONTENDERS, "Geometric tuned", "PID + tilt correction"))
+@pytest.mark.parametrize("label", (NEW_BASE, *CONTENDERS, "Geometric tuned", "PID + tilt correction", "LQI"))
 @pytest.mark.parametrize("n, fails", [("9", "5/31500"), ("1", "3/3500"), ("1", "?")])
 def test_the_base_the_contenders_and_the_papers_classical_rows_always_show(label, n, fails):
 	assert labels((label, n, fails, "0.1")) == [label]
