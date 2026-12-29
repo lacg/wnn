@@ -20,7 +20,7 @@ NEW_BASE = "R3-B 128 starts (CTRL-196)"
 CONTENDERS = ("R3-B 128 starts, varied drones (CTRL-207)", "R3-B position cuts, 128 starts (CTRL-208)", "R3-B 128 starts, near reward (CTRL-209)",
 	"R3-B 128 starts, tilt cuts (CTRL-216)", "R3-B 128 starts, tilted starts (CTRL-211)", "R3-B height cuts, 128 starts (CTRL-212)", "R3-B height+position cuts (CTRL-212)")
 NOT_SHOWN = (BASE, OTHER, "R3-B 10 s flights (CTRL-190)", "R3-B 128 starts, no hints (CTRL-196)", "R3-B finer cuts (CTRL-198)", "R3-B finer cuts, 128 starts (CTRL-200)",
-	"MPCOF est-fed", "PID tuned", "PID stock firmware")
+	*ONE_NOT_SHOWN)
 
 
 def hold_doc(*rows, minutes="156"):
@@ -108,7 +108,7 @@ def test_a_superseded_or_unchosen_row_is_never_shown(label):
 def test_every_name_in_the_row_rule_is_a_real_row():
 	r3 = [lab for _, lab in R3_TEST_ARMS]
 	assert ONE_R3_BASE in r3 and all(any(story in lab for lab in r3) for story in ONE_R3_CONTENDERS)
-	assert set(ONE_NOT_SHOWN) <= {T._label(lab) for _, lab in (*RIVAL_ROWS, *ONE_FAIR_ROWS)}
+	assert set(ONE_NOT_SHOWN) <= {T._label(lab) for _, lab in (*RIVAL_ROWS, *ONE_FAIR_ROWS, *TRACK_MLP_ARMS)} | {lab for lab, _ in ONE_TEST_ARMS}
 
 
 def test_a_row_without_a_cell_shows_dashes():

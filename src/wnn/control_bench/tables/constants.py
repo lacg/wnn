@@ -351,7 +351,9 @@ ONE_REFERENCE = "MPCOF tuned"
 # and prints in the standard tables and on its flow page. A new arm: add its story to ONE_R3_CONTENDERS; one that Luiz turned down: take it out.
 ONE_R3_BASE = "R3-B 128 starts (CTRL-196)"
 ONE_R3_CONTENDERS = ("(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)")
-ONE_NOT_SHOWN = ("MPCOF est-fed", "PID tuned", "PID stock firmware")   # shown: the paper's MPCOF tuned, Geometric tuned and PID + tilt correction, and LQI (Luiz)
+ONE_NOT_SHOWN = ("MPCOF est-fed", "PID tuned", "PID stock firmware",   # shown: the paper's MPCOF tuned, Geometric tuned and PID + tilt correction, and LQI (Luiz)
+	*(lab for lab, _ in ONE_TEST_ARMS),                                 # trained by a teacher: the paper is about R3
+	"MLP (c) 2×555 (paired TR)", "SF-PPO 3×256 (final ckpt)", "DWC 2×1024 LUT-6 (DAgger, pilot)", "DWC 2×1024 LUT-6 (SAC, pilot)")   # pilots of the paper set's rows
 ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, TRACK_SHORT["mpcofA"]: "MPCOF est-fed", "est-fed": "MPCOF est-fed",
 	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
 	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",

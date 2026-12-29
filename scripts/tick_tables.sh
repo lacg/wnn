@@ -29,7 +29,10 @@ emit()
 }
 
 # THE one controller table (Luiz 28/12); every column of the old two tables: scripts/ctrl_tick_table.sh --pos-sensor mocap
-emit ctrl '' scripts/ctrl_one_table.sh
+# It is too wide for the chat (Luiz 29/12): the tick prints only its changed rows; the whole table is $DIR/ctrl.txt, read with scripts/ctrl_table_view.sh
+cp "$DIR/ctrl.txt" "$DIR/ctrl.prev" 2>/dev/null
+emit ctrl '' scripts/ctrl_one_table.sh > "$DIR/ctrl.emit"
+[ -s "$DIR/ctrl.emit" ] && { printf 'ctrl (changed rows):\n```\n'; python3 scripts/ctrl_changed_rows.py "$DIR/ctrl.prev" "$DIR/ctrl.txt" 2>&1; printf '```\n'; }
 emit ids 's/flying [0-9.]+h/flying/' python3 scripts/ids_width_tick_table.py
 # cicids / ciciot hosts + IDS-97 arms (the width table above is unswr only)
 emit ids95 '' python3 scripts/ids95_tick_table.py
