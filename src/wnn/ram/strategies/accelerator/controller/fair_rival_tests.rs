@@ -14,7 +14,7 @@ const OUTER: OuterGains = OuterGains { omega: 2.0, zeta: 1.0, ki_ratio: 0.1, lea
 const GEO: GeometricGains = GeometricGains { omega: 12.0, zeta: 0.8, ki_ratio: 0.1, yaw_omega: 5.0 };
 const SHIPPED: CascadeGains = CascadeGains { att_kp: 1.0, att_ki: 1.0, yaw_kp: 1.0, rate: 1.0 };
 
-fn plant() -> NominalPlant
+pub(crate) fn plant() -> NominalPlant
 {
 	use crate::abi38_pins::{ARM, INERTIA, KD, KT, PID_ATT, PID_ATT_HZ, PID_HOVER_N, PID_LPF_HZ, PID_OUT_LIMIT_N, PID_RATE};
 	NominalPlant {

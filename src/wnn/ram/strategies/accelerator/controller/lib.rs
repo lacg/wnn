@@ -118,6 +118,9 @@ mod track_pyapi; // CTRL-101 Phase A (ABI 78): PyO3 builders of the reference ta
 mod track_trace; // CTRL-101 (ABI 79): opt-in per-physical-step diagnostic trace of selected tracking episodes (CPU scorer)
 mod episode_arm; // CTRL-172 (ABI 109): ONE episode arming of a scorer plant (WNN + rival scorers, the flight stack)
 mod wnn_pilot; // CTRL-172: the WNN's episode start + per-step decision (CPU scorer + flight stack)
+mod hover_error; // CTRL-215: the learned controllers' hover thrust error for the classical rivals (score_classical_baseline(hover_thrust_error=))
+#[cfg(test)]
+mod hover_error_tests;
 mod fair_outer; // CTRL-204: the fair PID / geometric rivals' position loop
 mod fair_pilot; // CTRL-204: one flight of a fair rival, hung on the rival probe
 mod fair_rival; // CTRL-204: the fair rivals' typed configuration (score_classical_baseline(fair_rival=))

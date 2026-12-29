@@ -4520,6 +4520,9 @@ pub fn eval_ensemble_closed_loop(
 	// CTRL-204: a fair_rival.rs FairRival (PID cascade / geometric / stock firmware position PID) flies in the teacher's place
 	// (teacher 0, motor level); probe_bias_comp = its tilt correction. None (default) ⇒ the shipped rivals, bit for bit.
 	fair_rival = None,
+	// CTRL-215 (hover_error.rs): the rival's assumed hover command is multiplied by (1 + s1_collective_frac[episode]), the error the learned
+	// controllers start every flight with. The MPCOF cascade, and the fair PID / geometric (over the rate PID). false (default) ⇒ the draws are ignored.
+	hover_thrust_error = false,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4603,8 +4606,15 @@ pub fn score_classical_baseline(
 	flight_stack_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	track_trace_only: bool,
 	fair_rival: Option<crate::fair_rival::FairRival>,
+	hover_thrust_error: bool,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
+	if hover_thrust_error && (!translation || teacher_privileged || !(af_pid_hover_n > 0.0) || !fair_rival.map_or(ctbr_outer_hold > 0, |f| f.assumes_hover_command()))
+	{
+		return Err(pyo3::exceptions::PyValueError::new_err(
+			"score_classical_baseline: hover_thrust_error needs translation, the airframe's hover thrust and a rival with a hover feed-forward: a cascade (ctbr_outer_hold > 0, not privileged) or a fair PID / geometric over the rate PID",
+		));
+	}
 	let fair = match fair_rival
 	{
 		None => None,
@@ -4638,7 +4648,7 @@ pub fn score_classical_baseline(
 	let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(0, eps));
 	let mut tfail = (fail_out.is_some() || lit_out.is_some()).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
 	// CTRL-172: a probe is built when the axis split OR a row-B / B88 option asks for one.
-	let probe_asked = probe_bias_comp || probe_mpc_weights.is_some() || probe_observer_gain.is_some() || fair.is_some();
+	let probe_asked = probe_bias_comp || probe_mpc_weights.is_some() || probe_observer_gain.is_some() || fair.is_some() || hover_thrust_error;
 	let mut probe = (axis_out.is_some() || probe_asked).then(|| {
 		let mut p = crate::rival_probe::RivalProbe::measure_only();
 		if let Some((qa, qr, r)) = probe_mpc_weights
@@ -4656,6 +4666,10 @@ pub fn score_classical_baseline(
 		if let Some(f) = fair
 		{
 			p = p.with_fair(f);
+		}
+		if hover_thrust_error
+		{
+			p = p.with_hover_error(nominal_hover_pwm(af_pid_hover_n, 0.0, af_gravity, af_k_thrust));
 		}
 		p
 	});
@@ -5417,6 +5431,10 @@ pub(crate) fn score_classical_baseline_core(
 		if let Some(p) = probe.as_deref_mut()
 		{
 			p.begin_episode();
+			if let Some(cfg) = s1.as_ref()
+			{
+				p.begin_hover_error(cfg.collective_frac[ep]);
+			}
 		}
 		// MPCOF observer needs the action applied LAST step; 0.5 hover on step 0
 		// (matches the training loop's last_applied init) — pilot.last_applied (begin_episode).
@@ -5969,6 +5987,7 @@ mod rival_plant_tests
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
 			false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 			None, // CTRL-204: no fair rival
+			false, // CTRL-215: the exact hover thrust
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6825,6 +6844,7 @@ mod motor_lag_axis_f_tests
 			None, None, "led", None, 1.0, None, None, None, 0.0, // CTRL-119: no trace; CTRL-152: rival flies pos_omega_n
 			false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 			None, // CTRL-204: no fair rival
+			false, // CTRL-215: the exact hover thrust
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

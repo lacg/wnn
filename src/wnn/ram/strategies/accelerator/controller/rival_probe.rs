@@ -138,6 +138,8 @@ pub(crate) struct RivalProbe
 	axes: AxisAcc,
 	/// CTRL-204: a fair rival (fair_pilot.rs) flies in the teacher's place; None = the shipped rivals.
 	fair: Option<crate::fair_pilot::FairPilot>,
+	/// CTRL-215: the wrong hover thrust guess (hover_error.rs); None = the exact nominal hover.
+	hover_error: Option<crate::hover_error::HoverError>,
 }
 
 // Built only by the cargo tests (the pyfunction passes no probe).
@@ -174,6 +176,32 @@ impl RivalProbe
 	{
 		self.fair = Some(f);
 		self
+	}
+
+	/// CTRL-215: the flown rival's hover command is wrong by each episode's collective_frac.
+	pub(crate) fn with_hover_error(mut self, hover_pwm: f64) -> Self
+	{
+		self.hover_error = Some(crate::hover_error::HoverError::new(hover_pwm));
+		self
+	}
+
+	/// This episode's error, after begin_episode. Nothing without with_hover_error.
+	pub(crate) fn begin_hover_error(&mut self, frac: f32)
+	{
+		if let Some(e) = self.hover_error.as_mut()
+		{
+			e.begin_episode(frac);
+		}
+		if let Some(f) = self.fair.as_mut()
+		{
+			f.set_hover_error(self.hover_error);
+		}
+	}
+
+	/// The cascade's collective deviation under the error; `ff` = its tilt feed-forward (0 on the hold). `coll` itself without one.
+	pub(crate) fn erred_collective(&self, coll: f64, ff: f64) -> f64
+	{
+		self.hover_error.map_or(coll, |e| coll + e.shift(ff))
 	}
 
 	pub(crate) fn flies_fair(&self) -> bool

@@ -154,6 +154,8 @@ impl RivalPilot
 					}
 					_ => (0.0, law.target),
 				};
+				// Probe only (CTRL-215): the wrong hover thrust guess, on the thrust feed-forward.
+				let coll = probe.as_deref().map_or(coll, |p| p.erred_collective(coll, trk_cmd.map_or(0.0, |c| c.coll_ff)));
 				// Probe only (F1): the reference shifted by the predicted Mahony bias.
 				let tgt = match probe.as_deref_mut()
 				{

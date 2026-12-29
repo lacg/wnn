@@ -47,6 +47,10 @@ perturbation, mocap. Through the wheel's own scorer call (`crossflow/stack_call.
 - **(c) It reaches the motors.** The first command of a flight, with and without: the difference must be `c h sqrt(n/g)` on every motor.
 - R3-B's published read repeats on the new wheel (CTRL-187 s3, hold and T = 3.5 s), so nothing else moved.
 
+Added 29/12/2026 11:05 EST, before any flight with the error was read: the first try of gate (c) stopped on its own limits, not on the controllers. It allowed MPCOF's shift a relative error of 5e-6, less than
+the rounding of a 32-bit command, and it did not expect how large `n` is at the start of a flight for the geometric controller: its stiff height loop asks for up to 1.75 g there, so its shift is up to 1.32 times the
+level one for a moment. The gate now compares within rounding, leaves out a motor at its limit, and asks for the same sqrt(n/g) under another `c`. First try: `ctrl215/gates_first_try.out`.
+
 ## 5. Expected, computed from the height law before any flight
 
 The shift is worth `2 g c`, up to 1.96 m/s² of vertical acceleration. Without its integral a height loop of w rad/s would park the drone `2 g c / w²` off: up to **0.49 m** for MPCOF and the PID (w = 2),

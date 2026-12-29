@@ -116,6 +116,7 @@ impl StackWorld
 				if let Some(pr) = probe.as_mut()
 				{
 					pr.begin_episode();
+					pr.begin_hover_error(s1.collective_frac[ep]);
 				}
 			}
 			_ => unreachable!("a world's pilot always matches its stack's kind"),
