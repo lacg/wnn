@@ -119,3 +119,13 @@ What counts as a difference, per row, *with* against *without* on the same drone
 - Six rows (MPCOF tuned, PID + tilt correction, PID tuned, geometric tuned, LQI, a trained WNN), hold and T=3.5, day and the old conditions: the new wheel and CTRL-219's give the same bits.
 - The classical rows are flown on the CPU only; there is no Metal path for them. The learned controllers' CPU and Metal paths are not touched, and their parity tests pass.
 - Python: the 431 tests of `tests/control_bench_*` pass, 16 of them in the new file. `src/wnn/control` is untouched.
+
+## 8. Frozen choices, before their TEST read
+
+Lowest tuning score of each version (section 4). "Paper version" = the lower of the two scores. `scripts/ctrl220_test_reads.sh` reads only rows marked here. `pidabp` is one of two PID candidates: `pid` is still tuning, and the
+lower tuning score of the two becomes the paper's PID row.
+
+| row | with the sum | without it | lower score | tuning file, sha256 | status |
+|---|---|---|---|---|---|
+| `pidabp` | xy_ki 0.3 | xy_ki 0 (as shipped) | with | ce506125c6d6 | FROZEN 29/12/2026 |
+| `mpcof` | model_lag_s 0.22447, att_weight 116.63033, rate_weight 0.89637, observer_gain 0.02052, xy_ki 0.31042 | model_lag_s 0.19389, att_weight 124.028, rate_weight 0.78372, observer_gain 0.02, xy_ki 0 | with | a8c56c3ae140 | FROZEN 29/12/2026 |
