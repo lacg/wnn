@@ -1,5 +1,5 @@
 """CTRL-213's numbers from the probe's files (docs/ctrl213_hold_tilt_no_thrust_error.md section 3). Reads files only.
-  python -m wnn.control_bench.mismatch.thrust_error_report FLIGHTS_DIR OUT.yaml"""
+  python -m wnn.control_bench.mismatch.thrust_error_report DIR OUT.yaml      DIR holds flights/ and cells/"""
 import sys
 from pathlib import Path
 
@@ -36,6 +36,10 @@ class Memory:
 		z = np.load(path)
 		self.name, self.stats = path.stem, [str(s) for s in z["stats"]]
 		self.cond = {k[2:]: z[k] for k in z.files if k.startswith("c_")}
+		extra = path.with_name(path.stem + "__banks.npz")
+		if extra.exists():
+			b = np.load(extra)
+			self.cond |= {k[2:]: b[k] for k in b.files if k.startswith("c_")}
 		self.cuts, self.hover, self.error, self.mass, self.wear = z["cuts"], float(z["hover"]), z["error"], z["mass"], z["wear"]
 
 	def get(self, cond, stat="tilt"):
@@ -54,6 +58,10 @@ class Memory:
 		out["effect"] = dict(flights_worse=float((d[np.isfinite(d)] > 0).mean()), median=float(np.nanmedian(d)), without_largest_5pc=trimmed(d.ravel()), drones_worse=int((np.nanmean(d, 1) > 0).sum()))
 		out["parts"] = {s: {c: float(np.nanmean(self.get(c, s))) for c in "ABCD"} for s in self.stats[1:]}
 		return out
+
+	def banks(self) -> dict:
+		"""The shown zero given to the thrust neurons only (E) or to all others only (F), against the standard A."""
+		return {name: dict(zip(("mean", "low", "high"), drone_interval(self.get(c) - self.get("A")), strict=True)) for name, c in (("thrust neurons (E - A)", "E"), ("other neurons (F - A)", "F"), ("all (C - A)", "C"))}
 
 	def shown(self) -> dict:
 		k, w = len(self.cuts) + 1, interval_weights(self.cuts, self.hover)
@@ -90,11 +98,20 @@ class Memory:
 		return out
 
 
+def cells(path: Path) -> dict:
+	c = ry.load(path)
+	return dict(wired=c["neurons_wired_to_coll_cmd"], **{f"{k}_{w}": c[w][k] for w in ("with", "without") for k in ("written_share", "distinct_cells")})
+
+
 def main():
-	out = {}
-	for f in sorted(Path(sys.argv[1]).glob("*.npz")):
+	out, top = {}, Path(sys.argv[1])
+	for f in sorted(p for p in (top / "flights").glob("*.npz") if not p.stem.endswith("__banks")):
 		m = Memory(f)
-		out[m.name] = dict(core=m.core(), mismatch=m.mismatch()) | (dict(shown=m.shown(), sweep=m.sweep()) if "shown_0" in m.cond else {})
+		out[m.name] = dict(core=m.core(), mismatch=m.mismatch(), cells=cells(top / "cells" / f"{f.stem}.yaml"))
+		if "shown_0" in m.cond:
+			out[m.name] |= dict(shown=m.shown(), sweep=m.sweep())
+		if "E" in m.cond:
+			out[m.name]["banks"] = m.banks()
 	ry.dump(out, sys.argv[2])
 	print(f"[ctrl213] {len(out)} memories -> {sys.argv[2]}")
 
