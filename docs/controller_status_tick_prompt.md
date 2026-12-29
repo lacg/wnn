@@ -99,6 +99,9 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
 AS OF 26/12/2026 15:45 EST (self-contained; supersedes every entry below) — THE PAPER SET (C167P, CTRL-167) IS STOPPED by Luiz at 42/120 scored: the paper's direction
+29/12 13:00 EST: THE QUEUE CHANGED (this line wins over the lines below about CTRL-207 to 216). FLYING: C207A (CTRL-207 lane a, r3bv s3) and C216B (CTRL-216 lane b, r3bf s2). ARMED NEXT: CTRL-218 lane a (s1, s3, PID 75220, after 11693) and
+     lane b (s2, PID 75222, after 1680): R3-B with 128 starts, the nominal hover command and no input for it; runs ctrl218r3bo_s1 to s3, logs ctrl218/ctrl218r3bo_s<N>.out, drivers ctrl218/driver_{a,b}.out, reads ctrl218/data/test/ (names with __noerr, parent = CTRL-196 A read without the error, CTRL-210).
+     HELD by Luiz, launchers taken down before any run: the rest of CTRL-208, 209, 211, 212, 216 (scripts/r3b_arms.sh), until the ordinary-day conditions (CTRL-219) and their new R3-B base. CTRL-217 = second TEST reads without the thrust error (scripts/ctrl217_no_thrust_error.sh).
 is now the teacher-free R3 (CTRL-170). Run 43 (TWTMMW2 BINARY s11) `END rc=143` at 15:07 EST and the `C167P STOPPED` line are INTENDED: never `!!` them.
 CONTROLLER LINES: lever = `R3 gap to MPCOF (CTRL-170, first priority) · DWC 16k (CTRL-181, second)`. No phased_ga run is expected; count the teacher-free runs as the controllers.
 Also in the air:
