@@ -18,12 +18,13 @@ def task_of(task: str):
 @dc.dataclass(frozen=True)
 class Flyer:
 	"""`controller`: a registry id, a classical row's id, or any name with `arm`, `seed` and `artifact` = a teacher-free memory's file, or
-	with `tuned` = the outcome of fair/tune.py, a classical row whose gains it chose."""
+	with `tuned` = the outcome of fair/tune.py, a classical row whose gains it chose (`with_sum`: CTRL-220's choice with / without the sideways integral, None = the lower score)."""
 	controller: str
 	arm: str = "r3b"
 	seed: int = 0
 	artifact: str | None = None
 	tuned: str | None = None
+	with_sum: bool | None = None
 
 	def is_classical(self) -> bool:
 		from wnn.control_bench.registry import controller_ids as ids
@@ -34,7 +35,7 @@ class Flyer:
 		if self.artifact is not None:
 			return SC.wnn_call(self.controller, cell, task_of(task), unit, published=lambda _: _memory(self.arm, self.seed, self.artifact))
 		if self.tuned is not None:
-			recipe = chosen(self.tuned)
+			recipe = chosen(self.tuned, self.with_sum)
 			base = F.unit_call(task, unit, cell, F.row_of(recipe))
 			return dc.replace(base, kwargs={**base.kwargs, **recipe.scorer_kwargs()})
 		return SC.unit_call(self.controller, cell, task_of(task), unit, alt_integral="pi" if self.is_classical() else "off")
@@ -70,14 +71,16 @@ def _memory(arm: str, seed: int, artifact: str):
 
 
 @functools.lru_cache(maxsize=2)
-def chosen(path: str):
-	"""The recipe a finished tuning chose: the lowest score of its last stage."""
-	from wnn.control_bench.fair import search_space as S
+def chosen(path: str, with_sum: "bool | None" = None):
+	"""The recipe a finished tuning chose (fair/tune.py best_of)."""
+	from wnn.control_bench.fair import search_space as S, tune
 	from wnn.io import research_yaml as ry
-	last = [c for c in ry.load(path)["candidates"] if c["stage"] == "final"]
-	if not last:
+	log = ry.load(path)["candidates"]
+	forms = {c["form"] for c in log}
+	last = "final" if forms <= set(S.GRID) else "without"
+	if not any(c["stage"] == last for c in log):
 		raise SystemExit(f"ordinary day: the tuning {path} has not finished")
-	best = min(last, key=lambda c: c["score"])
+	best = tune.best_of(log, with_sum)
 	return S.recipe(best["form"], best["values"])
 
 

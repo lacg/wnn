@@ -56,7 +56,7 @@ def test_no_test_drone_is_tuned_on():
 
 
 @needs_wheel
-@pytest.mark.parametrize("controller", tuple(S.CONTROLLERS))
+@pytest.mark.parametrize("controller", tuple(c for c in S.CONTROLLERS if c not in S.GRID))
 def test_the_budget_is_160_settings_inside_the_ranges(controller):
 	t = T.Tuning(None, controller, "unused")
 	first = t.first()

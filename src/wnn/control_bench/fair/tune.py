@@ -1,9 +1,11 @@
 """CTRL-204: tune one fair rival on the CTRL-88 tuning drones (docs/ctrl204_fair_pid_prereg.md). Tuning numbers, never reported.
 
-  ALLIN_POS_SENSOR=mocap python -m wnn.control_bench.fair.tune --controller pid|geometric|mpcof --out FILE.yaml [--workers 2] [--cell day]
+  ALLIN_POS_SENSOR=mocap python -m wnn.control_bench.fair.tune --controller pid|geometric|mpcof|pidabp --out FILE.yaml [--workers 2] [--cell day]
 
 160 candidates on the first SCREEN_UNITS drones (64 space-filling, then three rounds of 32 around the best three so far, narrower each
-round; a stopped run continues after its last finished batch), then the best FINALISTS on all 20 drones x 100 flights; the lowest score there wins."""
+round; a stopped run continues after its last finished batch), then the best FINALISTS on all 20 drones x 100 flights; the lowest score there wins.
+CTRL-220: the finalists then fly once more with no sideways integral (stage "without"), so the row with and without it is chosen the same way. pidabp has one
+gain, that integral: a grid with 0 in it, straight on all 20 drones."""
 import argparse, os, time
 from multiprocessing import get_context
 
@@ -22,13 +24,22 @@ START = {
 	"pid": dict(xy_omega=1.0, xy_zeta=1.0, xy_ki=0.0, lead_s=0.15, rate_ff=0.0, z_omega=2.0, att_kp=1.0, att_ki=1.0, yaw_kp=1.0, rate_gain=1.0),
 	"moment": dict(xy_omega=2.0, xy_zeta=1.0, xy_ki=0.1, lead_s=0.15, rate_ff=0.0, z_omega=2.0, att_omega=25.0, att_zeta=0.8, att_ki=0.3, yaw_omega=10.0),
 	"rate": dict(xy_omega=2.0, xy_zeta=1.0, xy_ki=0.1, lead_s=0.15, rate_ff=0.0, z_omega=2.0, att_omega=8.0, att_ki=0.1, yaw_omega=5.0, rate_gain=1.0),
-	"mpcof": dict(model_lag_s=0.25, att_weight=100.0, rate_weight=0.125, observer_gain=0.02),   # CTRL-88's choice
+	"mpcof": dict(model_lag_s=0.25, att_weight=100.0, rate_weight=0.125, observer_gain=0.02, xy_ki=0.0),   # CTRL-88's choice
 }
 
 
 def record(form: str, values: dict, result: tuple, stage: str) -> dict:
 	return dict(stage=stage, form=form, values={k: round(float(v), 5) for k, v in values.items()}, score=float(result[0]),
 		tasks={t: {k: float(v) for k, v in s.items()} for t, s in result[1].items()})
+
+
+def best_of(log: list, with_sum: "bool | None" = None) -> dict:
+	"""The choice of a finished tuning, on all tuning drones: the lowest score. with_sum True = the search's own choice (its integral gain may still be 0),
+	False = the best without the integral, None = the lower of the two."""
+	last = [r for r in log if r["stage"] in ("final", "without")]
+	if with_sum is not None:
+		last = [r for r in last if (r["stage"] == "final" if with_sum else r["values"][S.SUM] == 0.0)]
+	return min(last, key=lambda r: r["score"])
 
 
 class Tuning:
@@ -82,12 +93,18 @@ class Tuning:
 		return [(r["form"], v) for r, n in zip(top, share) for v in S.near(r["form"], r["values"], n, spread, self.rng)]
 
 	def run(self) -> dict:
+		if self.controller in S.GRID:
+			self.fly([(self.controller, v) for v in S.grid(self.controller)], list(VAL_UNITS), "final")
+			return best_of(self.log)
 		screen = list(VAL_UNITS[:SCREEN_UNITS])
 		self.fly(self.first(), screen, "fill")
 		for i, spread in enumerate(ROUNDS):
 			self.fly(self.around_best(spread), screen, f"round {i + 1}")
 		top = sorted(self.log, key=lambda r: r["score"])[:FINALISTS]
-		return min(self.fly([(r["form"], r["values"]) for r in top], list(VAL_UNITS), "final"), key=lambda r: r["score"])
+		finalists = [(r["form"], r["values"]) for r in top]
+		self.fly(finalists, list(VAL_UNITS), "final")
+		self.fly(S.without_sum(finalists), list(VAL_UNITS), "without")
+		return best_of(self.log)
 
 
 def main():
@@ -100,7 +117,11 @@ def main():
 	if os.environ.get("ALLIN_POS_SENSOR") != "mocap":
 		raise SystemExit("tune: set ALLIN_POS_SENSOR=mocap (the standard read)")
 	with get_context("spawn").Pool(o.workers) as pool:
-		best = Tuning(pool, o.controller, o.out, o.cell).run()
+		run = Tuning(pool, o.controller, o.out, o.cell)
+		best = run.run()
+	for name, with_sum in (("with the sideways integral", True), ("without it", False)):
+		b = best_of(run.log, with_sum)
+		print(f"[tune {o.controller}] {name}: {b['score']:.4f} {b['form']} {b['values']}", flush=True)
 	print(f"[tune {o.controller}] CHOSEN {best}", flush=True)
 
 

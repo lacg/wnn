@@ -167,7 +167,7 @@ def test_a_tuned_row_is_read_with_the_chosen_gains(tmp_path):
 	from wnn.io import research_yaml as ry
 	f = tmp_path / "tune_mpcof.yaml"
 	row = dict(form="mpcof", values=T.START["mpcof"])
-	ry.dump(dict(cell="day", candidates=[dict(row, stage="fill", score=0.0), dict(row, stage="final", score=0.2)]), f)
+	ry.dump(dict(cell="day", candidates=[dict(row, stage="fill", score=0.0), dict(row, stage="final", score=0.2), dict(row, stage="without", score=0.2)]), f)
 	argv = ["--tuned", str(f), "--name", "mpcof_day", "--task", "hold", "--out-dir", str(tmp_path), "--private", "1"]
 	D.check(D.parse(argv))
 	assert D.read(D.parse(argv))["pos"] == pooled_pos("mpcofB88")
