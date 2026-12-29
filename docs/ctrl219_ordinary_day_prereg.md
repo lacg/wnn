@@ -223,3 +223,13 @@ The final paper numbers follow the standing rule: freeze the winner, then one re
 - Python: the 404 tests of `tests/control_bench_*` pass, 16 of them for the day.
 - `src/wnn/control` is untouched (tree 355feb44), so the running queues' pin holds.
 - A two-round MLP and an SF-PPO environment were built on the day as plumbing, on private seeds, and thrown away. No training was launched; no VAL or TEST drone was flown.
+
+## 10. CTRL-216 on this base (added 29/12/2026 17:30 EST, before its first run)
+
+Luiz, 29/12: CTRL-216 flies on the ordinary day, s1 to s3, in the place of CTRL-218, which is dropped (this base already flies without the hover input). CTRL-211 is dropped. CTRL-208 waits for CTRL-216's check.
+
+- **One change against `r3bd`:** `--finer-cuts tilt_heading`, ten more cuts on each of the roll, pitch and heading error inputs. Run names `ctrl216r3bfd_s1` to `s3`, specs `experiments/controller/ctrl216r3bfd_a.toml` and `_b.toml`, launcher `scripts/r3b_arms.sh 216 a|b`.
+- **Why:** on the old conditions these cuts flew steadier and closer but lost holds: a too strong first turn on drones with uneven wear and a command delay the arm had never trained with (docs/ctrl216_finer_cuts_holds.md). This base trains with that delay.
+- **Expected:** tilt vs path, heading and RMSExyz better at every figure-8 period. **Guard:** hold success, tilt stable % and hold position not worse.
+- **The check TEST is too small for,** on private drones, for each memory and its base of the same seed: `mismatch.tilted_holds --sweep delay` (0 lost at 8 and 12 ms, at 16 ms no more than the base) and `mismatch.day_push_holds` (at most 1 lost of 20 000).
+- Read against `r3bd` of the same seed at 15 000 it, on the whole row. No VAL read.

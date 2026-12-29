@@ -99,7 +99,9 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
 AS OF 26/12/2026 15:45 EST (self-contained; supersedes every entry below) — THE PAPER SET (C167P, CTRL-167) IS STOPPED by Luiz at 42/120 scored: the paper's direction
-29/12 17:20 EST: NEWEST (wins over every line below). CTRL-221 (Luiz: B): R3-B on the ordinary day with 15 s training flights, with the sideways sum (`sum`, C221S, ctrl221r3bds) and without it (`base`, C221L, ctrl221r3bdl), seed 1 of each first, about 9 h a run; drivers
+29/12 17:35 EST: NEWEST (wins over every line below). CTRL-218 and CTRL-211 are DROPPED (Luiz); nothing of them is armed, that is right. CTRL-216 flies again on the ordinary day (r3bfd, C216DA s1 s3, C216DB s2; drivers ctrl216/driver_ctrl216r3bfd_{a,b}.out). CTRL-208 waits for its check.
+     ORDER: C219A s1, s3 -> C221S s1 -> C216DA; C219B s2 -> C216DB s2 -> C221L s1.
+29/12 17:20 EST: CTRL-221 (Luiz: B): R3-B on the ordinary day with 15 s training flights, with the sideways sum (`sum`, C221S, ctrl221r3bds) and without it (`base`, C221L, ctrl221r3bdl), seed 1 of each first, about 9 h a run; drivers
      ctrl221/driver_{sum,base}.out, logs ctrl221/ctrl221r3b{ds,dl}_s1.out. ORDER: C219A s1, s3 -> C221S -> C218A (s1, s3); C219B s2 -> C218B (s2) -> C221L. CTRL-220 pid is read on TEST; geometric tunes.
 29/12 16:25 EST: C216B is DONE and read; C219B (r3bd s2) flies since 15:00 beside C219A (s1). DWC under the old conditions ends after s3's scoring (Luiz: s4, s5 skipped; the stop file stop_b1x is on purpose). Then scripts/ctrl219_dwc.sh:
      mlpdayb1x_s1-3 on the ordinary day, GPU, needs 38 GB free to start (ctrl219/driver_dwc.out); IDS 7777 and 7778 wait for its three seeds. CTRL-220: mpcof and pidabp are read on TEST (ctrl220/reads.out); pid, geometric tune. The CTRL-217 waiter was ended, its work is done.

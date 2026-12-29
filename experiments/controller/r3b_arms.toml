@@ -1,14 +1,14 @@
 # The R3-B arms that wait for the new base (docs/ctrl170_prereg.md section 49; Luiz, 29/12/2026: they fly on CTRL-219's flight conditions, paired with a base trained on them).
 # "" = not decided yet: nothing can be written or flown before it is filled in. The conditions are not listed: every flag of the base's own spec comes with it.
 # Then: python -m wnn.control_bench.experiment.write_arm_specs write STORY..., commit the specs, and scripts/r3b_arms.sh STORY a|b PID...
-# Flight order: 208, 216, 212, 211, 209.
+# Luiz, 29/12/2026: 216 flies first; 208 (and 212 `both`) wait for its check on private drones (docs/ctrl216_finer_cuts_holds.md); 211 is dropped, tilted starts do not cure the lost holds.
 
 [base]
-spec = ""       # stem of the base's two spec files here, e.g. ctrl218_nominal_hover
-suffix = ""     # letters added to every arm id and log tag; new for each base
-site = ""       # the wheel's folder on the WD drive
-reader = ""     # module of the TEST read on the same conditions, called like wnn.control_bench.mismatch.no_thrust_error_memory
-read_tag = ""   # how the reader's files name the cell, e.g. noerr
+spec = "ctrl219_ordinary_day"       # stem of the base's two spec files here, e.g. ctrl218_nominal_hover
+suffix = "d"     # letters added to every arm id and log tag; new for each base
+site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site219_day2"       # the wheel's folder on the WD drive
+reader = "wnn.control_bench.ordinary_day.read"     # module of the TEST read on the same conditions, called like wnn.control_bench.mismatch.no_thrust_error_memory
+read_tag = "day"   # how the reader's files name the cell, e.g. noerr
 
 [[arm]]
 story = "208"
