@@ -62,6 +62,11 @@ def ladder(thresholds: list, old: list, new: list, bpf: int, mode: str) -> list:
 	extra = new_rows(bpf, mode)
 	if mode == "tilt_heading":
 		extra[UNREAD] = thresholds[old.index(UNREAD_SOURCE) * bpf:][:bpf]
+	return laid_out(thresholds, old, new, bpf, extra)
+
+
+def laid_out(thresholds: list, old: list, new: list, bpf: int, extra: dict) -> list:
+	"""The cuts row by row in the new layout: an old row keeps its own, the new ones take `extra`'s."""
 	if set(new) - set(old) != set(extra) or set(old) - set(new):
 		raise SystemExit(f"finer cuts: unexpected layout change {sorted(set(new) ^ set(old))}")
 	rows = {name: thresholds[i * bpf:(i + 1) * bpf] for i, name in enumerate(old)}
@@ -91,12 +96,12 @@ def rewire(wires: list, masks: list, fresh: set, family: int, bpf: int, rng) -> 
 	return out
 
 
-def genome_of(run, spec, old: list, new: list):
-	"""The paired run's genome on the new layout, the fresh bits let in."""
+def genome_of(run, spec, old: list, new: list, tag: int = RNG_TAG):
+	"""The paired run's genome on the new layout, the fresh bits let in (`tag`: the draw's own number)."""
 	from wnn.control.arch_strategy import default_controller_arch_config
 	from wnn.control.evaluator import arch_shape_from_spec
 	bpf, config = int(spec.bits_per_feature), default_controller_arch_config(spec)
-	rng = np.random.default_rng([int(run.seeds.train), RNG_TAG])
+	rng = np.random.default_rng([int(run.seeds.train), tag])
 	fresh = {f for f, name in enumerate(new) if name not in old}
 	g = run.genome.clone()
 	per_bank = len(g.output_sampled) // len(config.rf_bank_masks)
@@ -106,10 +111,15 @@ def genome_of(run, spec, old: list, new: list):
 
 
 def height_cuts(bpf: int) -> list:
-	"""The height row's cuts: bpf // 2 per side from HEIGHT_CUTS[0] to HEIGHT_CUTS[1], both included, in log steps."""
+	"""The height row's cuts."""
+	return log_cuts(*HEIGHT_CUTS, bpf)
+
+
+def log_cuts(inner: float, outer: float, bpf: int) -> list:
+	"""bpf // 2 cuts per side from `inner` to `outer`, both included, in log steps."""
 	if bpf % 2:
 		raise SystemExit(f"finer cuts: {bpf} cuts per input do not split into two sides")
-	side = np.geomspace(*HEIGHT_CUTS, bpf // 2)
+	side = np.geomspace(inner, outer, bpf // 2)
 	return [float(x) for x in np.concatenate([-side[::-1], side])]
 
 
@@ -141,4 +151,4 @@ def refine(run, mode: str):
 	                           constant=tuple(new.index(old[f]) for f in run.constant))
 
 
-__all__ = ["FINER_CUTS", "refine", "refine_height", "height_cuts", "finer_argv", "new_rows", "ladder", "admit", "rewire", "genome_of"]
+__all__ = ["FINER_CUTS", "refine", "refine_height", "height_cuts", "log_cuts", "finer_argv", "new_rows", "ladder", "laid_out", "admit", "rewire", "genome_of"]

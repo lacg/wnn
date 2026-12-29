@@ -104,7 +104,7 @@ fn close(gpu: f64, cpu: f64, rel: f64, floor: f64, what: &str)
 }
 
 /// CPU rows + per-episode sink (rollout_one_core) for one controller on `s1`.
-fn cpu_with_sink(c: &WnnController, s1: &Stage1Cfg, steps: usize) -> (Vec<f64>, Vec<f64>)
+pub(crate) fn cpu_with_sink(c: &WnnController, s1: &Stage1Cfg, steps: usize) -> (Vec<f64>, Vec<f64>)
 {
 	let (q0, w0) = ics();
 	let mut cc = c.clone();

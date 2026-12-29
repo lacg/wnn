@@ -130,6 +130,8 @@ mod fair_outer; // CTRL-204: the fair PID / geometric rivals' position loop
 mod sideways_integral; // CTRL-220: the clamped sum of the sideways position error, for the fair rivals and (opt-in) the MPCOF cascade
 #[cfg(test)]
 mod sideways_integral_tests;
+#[cfg(test)]
+mod ctrl221_sideways_sum_tests; // CTRL-221: that sum as the student's input — measured error, wait, bound, CPU / Metal parity
 mod fair_pilot; // CTRL-204: one flight of a fair rival, hung on the rival probe
 mod fair_rival; // CTRL-204: the fair rivals' typed configuration (score_classical_baseline(fair_rival=))
 #[cfg(test)]
@@ -2261,6 +2263,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add("TRAIN_MASS_RANGE", true)?; // CTRL-207: RewardGatedConfigPacked.set_train_mass_range(lo, hi), opt-in; no ABI move (default bit-identical)
 	m.add("TRAIN_LAG_DELAY_TRADE", true)?; // CTRL-207: RewardGatedConfigPacked.set_train_lag_delay_trade(), opt-in; no ABI move (default bit-identical)
 	m.add("R3_NEAR", true)?; // CTRL-209: reward_write_iteration_bank(near_weight=, near_half=), opt-in; no ABI move (default bit-identical)
+	m.add("SIDEWAYS_SUM", true)?; // CTRL-221: WnnController(obs_pos_err_xy_i=-B) = the plain bounded sum of the sideways position error, opt-in; no ABI move (default bit-identical; older wheels refuse a value below 0)
 	m.add("R3_HEADING_HALF", true)?; // CTRL-194: reward_write_iteration_bank(heading_half=), opt-in; no ABI move (default bit-identical)
 	m.add("TRACK_SINK", crate::ref_table::TRACK_SINK)?; // ABI 94: floats per episode of track_out (before any mission record)
 	m.add("TRACK_TRACE_ROW", crate::track_trace::TRACE_ROW)?; // ABI 79 (37 since ABI 82)
