@@ -15,7 +15,7 @@ from wnn.control_bench.tables import fair_rows
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.table_options import TableOptions
-from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSource
+from wnn.control_bench.tables.teacher_free_source import TeacherFreeSource
 
 
 def track_data() -> Path:
@@ -221,7 +221,7 @@ def _track_rows(o: TableOptions, sfx: str, t: float, rivals: set) -> tuple:
 	rows += [(_track_seed_row if o.track_seeds else _track_mean_row)(lab, arms[lab], seeds) for lab in order]
 	rows += _teacher_free_rows(o, t, seeds)
 	classical = lambda k, lab: _classical_row(k, sfx, lab, t)  # noqa: E731
-	rows += fair_rows.track_rows(t, classical, _read_cells) if o.split == R3_TEST else [classical(k, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
+	rows += fair_rows.track_rows(t, classical, _read_cells) if TeacherFreeSource(o.split).is_r3_test else [classical(k, TRACK_SHORT.get(k, lab)) for k, lab in TRACK_RIVALS]
 	rows += _track_mlp_rows(o, sfx, t, seeds)
 	return rows, seeds
 

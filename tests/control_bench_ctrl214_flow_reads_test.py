@@ -32,16 +32,16 @@ def bench(tmp_path, monkeypatch):
 	return paths
 
 
-def score(paths, periods=("15", "5.5", "3.5")):
-	d = paths.logs / "ctrl200" / "data" / "test"
+def score(paths, periods=("15", "5.5", "3.5"), no_error=False, pos=0.331):
+	d, read = (paths.r3_no_thrust_error, "noerr") if no_error else (paths.logs / "ctrl200" / "data" / "test", "all")
 	for sub in ("level_attitude", "path_attitude"):
 		(d / sub).mkdir(parents=True, exist_ok=True)
 	np.savez(paths.logs / "m.npz", output_cells=np.zeros((8000, 3), np.int64), meta=ry.dumps(dict(train_s=1.0)))
-	hold = "ctrl200r3bfn_s2_15k__all+pos-mocap__10s.yaml"
-	ry.dump(dict(err=3.2, steady=1.0, pos=0.331, fails=15, episodes=3500, track_fail=1, n_succ=3499, tilt_succ=2.0, pos_succ=0.1, artifact="m.npz"), str(d / hold))
+	hold = f"ctrl200r3bfn_s2_15k__{read}+pos-mocap__10s.yaml"
+	ry.dump(dict(err=3.2, steady=1.0, pos=pos, fails=15, episodes=3500, track_fail=1, n_succ=3499, tilt_succ=2.0, pos_succ=0.1, artifact="m.npz"), str(d / hold))
 	ry.dump(dict(fails=1, err=2.102, tilt=1.944, heading=0.392), str(d / "level_attitude" / hold))
 	for t in periods:
-		name = f"ctrl200r3bfn_s2_15k__track_all+pos-mocap_fig8_T{t}.yaml"
+		name = f"ctrl200r3bfn_s2_15k__track_{read}+pos-mocap_fig8_T{t}.yaml"
 		ry.dump(dict(success_pct=99.7, rmse3=0.137, rmse_xy=0.129, med3=0.118, fails=9, episodes=3500, track_fail_pct=0.26), str(d / name))
 		ry.dump(dict(tilt_path=4.95, heading=1.33), str(d / "path_attitude" / name))
 	return d
@@ -51,14 +51,15 @@ def one_row(label, n="3"):
 	return (label, n, *(f"{label}:{c}" for c in (*ONE_HOLD_COLS[1:], *ONE_FIG8_COLS)))
 
 
-def reads_of(paths, n="3"):
+def reads_of(paths, n="3", no_error=()):
 	r = R.TeacherFreeReads(paths)
-	r.__dict__["one_rows"] = {x[0]: x for x in (one_row(ONE_REFERENCE), one_row(R.LABELS[ARM], n), one_row(R.LABELS[PARENT]))}
+	r.__dict__["rows"] = {R.R3_NO_ERROR: {x[0]: x for x in (one_row(ONE_REFERENCE), *no_error)},
+		R.R3_TEST: {x[0]: x for x in (one_row(ONE_REFERENCE), one_row(R.LABELS[ARM], n), one_row(R.LABELS[PARENT]))}}
 	return r
 
 
-def payload(paths, n="3"):
-	return F.build_payload(parse_history(LOG, "C200B")["C200B"], None, False, True, paths, reads=reads_of(paths, n))
+def payload(paths, n="3", no_error=()):
+	return F.build_payload(parse_history(LOG, "C200B")["C200B"], None, False, True, paths, reads=reads_of(paths, n, no_error))
 
 
 def blocks(p):
@@ -69,10 +70,13 @@ def test_a_scored_flow_shows_its_arm_its_parent_and_mpcof(bench):
 	score(bench)
 	p = payload(bench)
 	table, runs = blocks(p)
-	assert [r[0] for r in table["rows"]] == [ONE_REFERENCE, R.LABELS[PARENT] + ", parent", R.LABELS[ARM]]
-	assert table["rows"][2] == list(one_row(R.LABELS[ARM]))   # the one table's cells, untouched
+	assert [r[0] for r in table["rows"]] == [ONE_REFERENCE, R.LABELS[PARENT] + R.WITH_ERROR + ", parent", R.LABELS[ARM] + R.WITH_ERROR]
+	assert table["rows"][2][1:] == list(one_row(R.LABELS[ARM]))[1:]   # the one table's cells, untouched
+	assert R.ERROR_NOTE in str(table) and R.ONE_THRUST_NOTE not in str(table) and "WITH the random" in p["config"]["params"]["end_note"]
+	assert p["config"]["params"]["results"][0]["arm"].endswith(R.WITH_ERROR)
 	assert p["config"]["params"]["results"][0]["n"] == "3" and "VAL" not in str(p["reports"]) + p["config"]["params"]["end_note"]
-	done, flying = (dict(zip(runs["header"][:10], r)) for r in runs["rows"])
+	done, flying = (dict(zip(runs["header"][:11], r)) for r in runs["rows"])
+	assert (done["thrust error"], flying["thrust error"]) == ("yes", "–")
 	assert (done["TEST read"], done["training"], done["peak GB"], done["succ %"], done["err °"], done["pos m"]) == ("done", "4.5 h", "2.2", "99.97", "2.102", "0.331")
 	assert runs["rows"][0][-4:-2] == ["0.118 | 0.118 | 0.118", "0.129 | 0.129 | 0.129"] and flying["TEST read"] == "no END yet" and flying["succ %"] == "–"
 
@@ -89,19 +93,42 @@ def test_a_run_row_carries_its_cost_and_test_numbers(bench):
 def test_an_unscored_run_says_so_and_keeps_its_cost(bench):
 	p = payload(bench, n="0")
 	assert blocks(p)[0] == {"type": "text", "text": R.NOT_YET} and p["config"]["params"]["end_note"] == R.NOT_YET
-	assert blocks(p)[1]["rows"][0][1:4] == ["not scored", "4.5 h", "2.2"] and p["config"]["params"]["results"] == []
+	assert blocks(p)[1]["rows"][0][1:5] == ["not scored", "–", "4.5 h", "2.2"] and p["config"]["params"]["results"] == []
 	assert p["experiments"][0]["extra_metrics"]["wall_min"] == MINUTES and "stable" not in p["experiments"][0]["extra_metrics"]
 
 
 def test_the_arms_row_shows_while_only_another_lane_is_scored(bench):
 	text, table, runs = blocks(payload(bench))
-	assert text["text"] == R.NOT_YET and table["rows"][2][0] == R.LABELS[ARM] and runs["rows"][0][1] == "not scored"
+	assert text["text"] == R.NOT_YET and table["rows"][2][0] == R.LABELS[ARM] + R.WITH_ERROR and runs["rows"][0][1] == "not scored"
 
 
 def test_a_half_flown_figure8_is_unknown_not_missing(bench):
 	score(bench, periods=("3.5",))
 	row = blocks(payload(bench))[1]["rows"][0]
 	assert row[1] == "hold only" and row[-3] == "? | ? | 0.129" and row[-4] == "? | ? | 0.118"
+
+
+def test_the_read_without_the_error_replaces_the_other_one(bench):
+	score(bench), score(bench, no_error=True, pos=0.222)
+	p = payload(bench, no_error=(one_row(R.LABELS[ARM], "1"),))
+	table, runs = blocks(p)
+	assert [r[0] for r in table["rows"]] == [ONE_REFERENCE, R.LABELS[PARENT] + R.WITH_ERROR + ", parent", R.LABELS[ARM]]   # the parent was never read without it: it says so
+	done = dict(zip(runs["header"][:11], runs["rows"][0]))
+	assert (done["thrust error"], done["pos m"]) == ("no", "0.222") and p["experiments"][0]["extra_metrics"]["pos"] == 0.222
+	assert p["config"]["params"]["end_note"].endswith("without the random hover thrust error") and p["config"]["params"]["results"][0]["n"] == "1"
+
+
+def test_a_half_done_read_without_the_error_is_not_shown(bench):
+	score(bench), score(bench, periods=("3.5",), no_error=True, pos=0.222)
+	assert payload(bench)["experiments"][0]["extra_metrics"]["pos"] == 0.331
+
+
+def test_a_parent_is_shown_in_its_arms_condition(bench):
+	r = reads_of(bench, no_error=(one_row(R.LABELS[PARENT]),))
+	assert [x[0] for x in r._arm_rows([ARM], "")] == [ONE_REFERENCE, R.LABELS[PARENT] + R.WITH_ERROR + ", parent", R.LABELS[ARM] + R.WITH_ERROR]
+	r = reads_of(bench, no_error=(one_row(R.LABELS[ARM]), one_row(R.LABELS[PARENT])))
+	rows = r._arm_rows([ARM], "")
+	assert [x[0] for x in rows] == [ONE_REFERENCE, R.LABELS[PARENT] + ", parent", R.LABELS[ARM]] and R.NO_ERROR_NOTE in R.page_notes(rows)
 
 
 def test_peak_memory_of_an_older_run_comes_from_its_out(bench):
@@ -134,12 +161,13 @@ def test_the_real_pages_print_the_one_tables_rows(monkeypatch):
 	reads = R.TeacherFreeReads(paths)
 	with F.score_caches(F.RESCORE_ABI, paths):
 		one = R.one_table.build_one().tables()[0]
-		printed = {lab: list(r) for lab, r in reads.one_rows.items()}   # the arms the one table no longer shows keep their numbers on their pages
+		printed = {lab: list(r) for lab, r in reads.rows_of(R.R3_NO_ERROR).items()}   # the arms the one table no longer shows keep their numbers on their pages
+		with_error = {lab + R.WITH_ERROR: list(r) for lab, r in reads.rows_of(R.R3_TEST).items()}
 		assert all(printed[r[0]] == list(r) for r in one.rows)
 		for p in importer.runs_log_payloads({"C196A", "C198B", "C200B"}, True, paths):
 			table = blocks(p)[0]
 			assert table["header"] == list(one.header) and len(table["rows"]) == 3
 			for r in table["rows"]:
 				lab = r[0].removesuffix(", parent")
-				assert r[1:] == printed[lab][1:], lab
+				assert r[1:] == (printed | with_error)[lab][1:], lab
 	assert reads.minutes["ctrl200r3bfn_s2"] > 200

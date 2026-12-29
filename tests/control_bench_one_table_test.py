@@ -5,19 +5,19 @@ import pytest
 
 from wnn.control_bench.tables import one_table as T
 from wnn.control_bench.tables.cli import parser
-from wnn.control_bench.tables.constants import (ONE_FAIR_ROWS, ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOT_SHOWN, ONE_NOTES, ONE_R3_BASE, ONE_R3_CONTENDERS, ONE_REFERENCE, ONE_TEST_ARMS, R3_TEST_ARMS,
+from wnn.control_bench.tables.constants import (ONE_FAIR_ROWS, ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOT_SHOWN, ONE_NOTES, ONE_R3_BASE, ONE_R3_CONTENDERS, ONE_REFERENCE, ONE_TEST_ARMS, ONE_THRUST_NOTE, R3_TEST_ARMS,
 	RIVAL_ROWS, SUMMARY_KEYS, TEACHER_FREE_ARMS, TRACK_MLP_ARMS, TRACK_SHORT, TUNED_LABEL)
 from wnn.control_bench.tables.full_memory import plain_bytes
 from wnn.control_bench.tables.run_index import finished_minutes
 from wnn.control_bench.tables.table_options import TableOptions
 from wnn.control_bench.tables.teacher_free_rows import teacher_free_summaries
-from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSource
+from wnn.control_bench.tables.teacher_free_source import R3_NO_ERROR, R3_TEST, TeacherFreeSource
 from wnn.control_bench.tables.track_read import _teacher_free_rows
 from wnn.io import research_yaml as ry
 
 BASE, OTHER = "R3-B (CTRL-187)", "R3-B no height hint (CTRL-191)"
 NEW_BASE = "R3-B 128 starts (CTRL-196)"
-CONTENDERS = ("R3-B 128 starts, varied drones (CTRL-207)", "R3-B position cuts, 128 starts (CTRL-208)", "R3-B 128 starts, near reward (CTRL-209)",
+CONTENDERS = ("R3-B 128 starts, nominal hover (CTRL-218)", "R3-B 128 starts, varied drones (CTRL-207)", "R3-B position cuts, 128 starts (CTRL-208)", "R3-B 128 starts, near reward (CTRL-209)",
 	"R3-B 128 starts, tilt cuts (CTRL-216)", "R3-B 128 starts, tilted starts (CTRL-211)", "R3-B height cuts, 128 starts (CTRL-212)", "R3-B height+position cuts (CTRL-212)")
 NOT_SHOWN = (BASE, OTHER, "R3-B 10 s flights (CTRL-190)", "R3-B 128 starts, no hints (CTRL-196)", "R3-B finer cuts (CTRL-198)", "R3-B finer cuts, 128 starts (CTRL-200)",
 	*ONE_NOT_SHOWN)
@@ -146,6 +146,39 @@ def reads(tmp_path, monkeypatch):
 		for t in periods:
 			ry.dump(dict(success_pct=90.0 + s, rmse3=0.2, fails=10, episodes=3500, track_fail_pct=1.0), str(d / f"{name}__track_all+pos-mocap_fig8_T{t}.yaml"))
 	return d
+
+
+def without_error(d, s, pos=0.3, periods=("15", "5.5", "3.5")):
+	new = d.parents[2] / "ctrl210" / "reads"
+	new.mkdir(parents=True, exist_ok=True)
+	ry.dump(ry.load(d / f"ctrl187r3bp_s{s}_15k__all+pos-mocap__10s.yaml") | dict(pos=pos), str(new / f"ctrl187r3bp_s{s}_15k__noerr+pos-mocap__10s.yaml"))
+	for t in periods:
+		ry.dump(dict(success_pct=50.0, rmse3=0.2, fails=10, episodes=3500, track_fail_pct=1.0), str(new / f"ctrl187r3bp_s{s}_15k__track_noerr+pos-mocap_fig8_T{t}.yaml"))
+
+
+def test_the_one_table_asks_for_the_reads_without_the_thrust_error():
+	assert all(T.read_command(e)[T.read_command(e).index("--split") + 1] == R3_NO_ERROR for e in ("all-in", "track"))
+	assert ONE_THRUST_NOTE in ONE_NOTES and "that the classical rows do not carry" not in " ".join(ONE_NOTES)
+
+
+def test_an_arm_never_read_without_the_error_has_no_row(reads):
+	assert teacher_free_summaries([1], "mocap", 10.0, TeacherFreeSource(R3_NO_ERROR)) == []
+
+
+def test_the_two_conditions_are_never_in_one_mean(reads):
+	without_error(reads, 1), without_error(reads, 7, periods=("15",))   # s7 is half read
+	o = TableOptions.from_args(parser().parse_args(["--experiment", "track", "--pos-sensor", "mocap", "--split", R3_NO_ERROR]))
+	hold, fig8 = teacher_free_summaries([1], "mocap", 10.0, TeacherFreeSource(R3_NO_ERROR))[0], _teacher_free_rows(o, 5.5, [1])[0]
+	assert hold[:2] == [BASE, "1"] and "0.300" in hold and fig8[:2] == [f"{BASE} μn=1", "50.0"]
+	assert "0.200" in teacher_free_summaries([1], "mocap", 10.0, TeacherFreeSource(R3_TEST))[0]
+
+
+def test_a_seed_that_waits_for_its_read_is_named(reads, monkeypatch):
+	monkeypatch.setattr(T, "ONE_R3_BASE", BASE)
+	without_error(reads, 1)
+	assert T.waiting().endswith(f": {BASE} s7.")
+	without_error(reads, 7)
+	assert T.waiting() == ""
 
 
 def _attitude(d, *seeds):

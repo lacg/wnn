@@ -144,3 +144,5 @@ succ % on the figure-8 is computed here from the exact flight counts. The read f
 ### 6.4 What follows
 
 The standard table keeps the error on. These numbers stand beside it as a second condition, not as new rows.
+
+**Changed on 29/12/2026 (Luiz, CTRL-217):** the one table now shows the reads without the error, for every row; see `docs/ctrl217_no_thrust_error_table.md`.

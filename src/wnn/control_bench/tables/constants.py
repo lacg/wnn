@@ -183,6 +183,7 @@ R3_TEST_RUNS = (("ctrl187r3bp", "R3-B", "(CTRL-187)"), ("ctrl187r3qp", "R3-Q", "
 R3_TEST_ARMS = tuple((f"{run}_s{{s}}_{end}", f"{name}{more} {story}") for run, name, story in R3_TEST_RUNS for end, more in (("15k", ""), ("final", ", patience"))
 	if end == "15k" or story not in ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)", "(CTRL-218)"))   # these read their 15 000 it memories only (sections 37.1, 39, 40, 42 to 48)
 R3_TEST_NOTE = "R3 rows: trained from the reward alone, no teacher; one TEST read per seed (docs/ctrl170_prereg.md section 38)"
+R3_NO_ERROR_NOTE = R3_TEST_NOTE + "; read without the random hover thrust error (CTRL-217)"
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
 TEACHER_FREE_NOTE = ("R3-Q / R3-B 15k (CTRL-170): trained from the reward alone, no teacher, at heading weight 3, 15 000 it on holds and "
@@ -349,9 +350,9 @@ ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10tw
 	("PAPER TWTMMW2 BINARY (CTRL-167)", r"_gt_ps167_twtmmw2_bin_full_s{s}$"), ("PAPER TWTMMW2 QUAD (CTRL-167)", r"_gt_ps167_twtmmw2_quad_full_s{s}$"))
 ONE_REFERENCE = "MPCOF tuned"
 # Which rows show (Luiz 29/12/2026: "the new base and then the new contenders only"; of the classical ones "only the ones we want to leave"). Every other read stays stored
-# and prints in the standard tables and on its flow page. A new arm: add its story to ONE_R3_CONTENDERS; one that Luiz turned down: take it out.
+# and prints in the standard tables and on its flow page. A new arm: add its story to ONE_R3_CONTENDERS and to STORIES in scripts/ctrl217_no_thrust_error.sh, which reads it without the thrust error (else it gets no row; not needed when its own launcher does, as CTRL-218); one that Luiz turned down: take it out.
 ONE_R3_BASE = "R3-B 128 starts (CTRL-196)"
-ONE_R3_CONTENDERS = ("(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)")
+ONE_R3_CONTENDERS = ("(CTRL-218)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)")
 ONE_NOT_SHOWN = ("MPCOF est-fed", "PID tuned", "PID stock firmware",   # shown: the paper's MPCOF tuned, Geometric tuned and PID + tilt correction, and LQI (Luiz)
 	*(lab for lab, _ in ONE_TEST_ARMS),                                 # trained by a teacher: the paper is about R3
 	"MLP (c) 2×555 (paired TR)", "SF-PPO 3×256 (final ckpt)", "DWC 2×1024 LUT-6 (DAgger, pilot)", "DWC 2×1024 LUT-6 (SAC, pilot)")   # pilots of the paper set's rows
@@ -361,6 +362,9 @@ ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, 
 	"SF-PPO 3×256 (SimpleFlight reward, final ckpt)": "SF-PPO 3×256 (final ckpt)"}
 # CTRL-204: the one table's PID / geometric rows (fair_rows.py; docs/ctrl204_fair_pid_prereg.md); they stand where the old PID row was.
 ONE_FAIR_ROWS = (("fpid", "PID tuned"), ("fgeo", "Geometric tuned"), ("pidabp", "PID + tilt correction"), ("fwpid", "PID stock firmware"))
+# CTRL-217 (Luiz 29/12/2026: the random hover thrust error is 0 % for every row; docs/ctrl215_thrust_error_realism.md)
+ONE_THRUST_NOTE = ("No row carries a random hover thrust error. The R3 rows were trained with one of up to 10 %, and with an input that tells them its size; only CTRL-218 trains without both. "
+	"An R3 row counts only the seeds read without the error.")
 ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together; every perturbation at once, mocap sensing; a cell is the mean over the arm's n seeds, "
 	"35 drones x 100 flights per seed",
 	"succ % = never more than 1 m off. stable % = ended the hold within 5° of level; fails = the flights that did not. err / tilt / heading: a perfect hover is 0. "
@@ -372,5 +376,6 @@ ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together;
 	"training = mean wall-clock time of one seed's training, with other jobs running beside it: a WNN or R3 run from its START to its END (an R3 run ends when patience stops it, on some seeds a "
 	"little after the 15 000 it memory scored here), an MLP or DWC by its trainer's own clock, its search over settings included. – = not trained; ? = not known.",
 	"R3 = learned from the reward alone, no teacher. CTRL-196 (128 start positions) is the base; the other R3 rows are the same recipe with one change each. A row appears once its first seed is scored on TEST.",
+	ONE_THRUST_NOTE,
 	"MPCOF and Geometric tuned: gains chosen on 20 other drones (160 settings each); PID + tilt correction: the old PID gains, untuned. These three get the path ahead and the tilt-sensor-error "
-	"correction, as R3 does. They use the nominal mass, thrust and drag; R3 gets only the nominal hover thrust, with a random error of up to 10 % per flight that the classical rows do not carry. LQI: untuned, without the correction.")
+	"correction, as R3 does. They use the nominal mass, thrust and drag; R3 gets only the nominal hover thrust. LQI: untuned, without the correction.")

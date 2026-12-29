@@ -15,7 +15,7 @@ from wnn.control_bench.crossflow import roster as R
 from wnn.control_bench.dashboard import out_tail, progress
 from wnn.control_bench.dashboard.queue_driver import driver_alive
 from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
-from wnn.control_bench.dashboard.teacher_free_reads import END_NOTE, TeacherFreeReads, without_val
+from wnn.control_bench.dashboard.teacher_free_reads import TeacherFreeReads, without_val
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.allin_read import build_allin
 from wnn.control_bench.tables.yaml_renderer import report_doc
@@ -276,7 +276,7 @@ def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: Be
 	reports = [{"kind": "runs_log", "json": {"lines": [{"ts": ts, "text": without_val(t)} for ts, t in h.lines]}}]
 	free = is_teacher_free(h)
 	if free:
-		params["end_note"] = reads.missing(h, arms, params["log_status"] == "running") or END_NOTE
+		params["end_note"] = reads.missing(h, arms, params["log_status"] == "running") or reads.end_note(h.runs)
 	with score_caches(RESCORE_ABI if free else params["abi"], paths):
 		docs = [] if not tables else teacher_free_reports(h, arms, params, reads) if free else table_reports(h, arms, params["parent_arm"], story_seeds, paths, spec)
 	params["progress"] = progress.run_parts(rows, arms, spec, params["log_status"] == "running")
