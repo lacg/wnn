@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from wnn.control_bench.fair.mpcof_recipe import MpcofRecipe
 from wnn.control_bench.fair.recipe import FairRecipe
 
 PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
@@ -34,14 +35,18 @@ SPACES = {
 	"pid": OUTER + (Axis("att_kp", 0.5, 4.0, True), Axis("att_ki", 0.0, 4.0), Axis("yaw_kp", 0.3, 3.0, True), Axis("rate_gain", 0.5, 2.5, True)),
 	"moment": OUTER + (Axis("att_omega", 8.0, 45.0, True), Axis("att_zeta", 0.5, 1.6), Axis("att_ki", 0.05, 1.0), Axis("yaw_omega", 3.0, 25.0, True)),
 	"rate": OUTER + (Axis("att_omega", 3.0, 24.0, True), Axis("att_ki", 0.0, 0.4), Axis("yaw_omega", 1.5, 12.0, True), Axis("rate_gain", 0.5, 2.5, True)),
+	# CTRL-219: CTRL-88's four knobs over its grid's ranges (docs/ctrl88_mpcof_tuning_prereg.md section 1.1).
+	"mpcof": (Axis("model_lag_s", 0.05, 0.25), Axis("att_weight", 50.0, 400.0, True), Axis("rate_weight", 0.125, 1.0, True), Axis("observer_gain", 0.02, 0.05, True)),
 }
 # "moment" and "rate" are the geometric controller's two inner loops, searched as one controller; what each does not use:
 FIXED = {"pid": {}, "moment": {"rate_gain": 0.0}, "rate": {"att_zeta": 1.0}}
 KIND = {"pid": "pid", "moment": "geometric", "rate": "geometric"}
-CONTROLLERS = {"pid": ("pid",), "geometric": ("moment", "rate")}
+CONTROLLERS = {"pid": ("pid",), "geometric": ("moment", "rate"), "mpcof": ("mpcof",)}
 
 
-def recipe(form: str, values: dict) -> FairRecipe:
+def recipe(form: str, values: dict) -> "FairRecipe | MpcofRecipe":
+	if form == "mpcof":
+		return MpcofRecipe(**{k: round(v, 5) for k, v in values.items()})
 	gains = {**FIXED[form], **{k: round(v, 5) for k, v in values.items()}}
 	z = gains.pop("z_omega")
 	return FairRecipe(kind=KIND[form], gains=tuple(gains.items()), z_omega=z)

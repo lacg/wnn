@@ -64,7 +64,7 @@ def test_the_budget_is_160_settings_inside_the_ranges(controller):
 	t.log = [T.record(f, v, (1.0 + i, {}), "fill") for i, (f, v) in enumerate(first)]
 	for form, values in first + t.around_best(T.ROUNDS[0]):
 		assert all(a.lo - 1e-6 <= values[a.name] <= a.hi + 1e-6 for a in S.SPACES[form]), (form, values)
-		assert S.recipe(form, values).rival() is not None   # Rust accepts it
+		assert S.recipe(form, values).scorer_kwargs()   # Rust accepts it
 
 
 def test_a_lost_flight_costs_a_metre():
