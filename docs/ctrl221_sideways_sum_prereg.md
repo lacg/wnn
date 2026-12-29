@@ -1,6 +1,6 @@
 # CTRL-221: R3-B with the running sum of its sideways position error (prereg)
 
-**Status: DRAFT** (29/12/2026). Not frozen: section 5 needs Luiz's ruling. Nothing has been trained beyond 200-iteration smoke tests, and no VAL or TEST drone has flown.
+**Status: FROZEN** (29/12/2026 17:20 EST). Luiz ruled (b): 15 s training flights with the wide cuts, and a base with 15 s flights and no sum. Nothing had been trained beyond 200-iteration smoke tests, and no VAL or TEST drone flown with it, when it froze.
 
 Every number in sections 3 to 6 comes from **private drones** (seeds from 221500001 on) that no training, tuning, VAL or TEST pool uses, or from the smoke tests.
 
@@ -85,7 +85,7 @@ Other options of the arm:
 - **Figure-8:** no conflict. The sum takes the path minus the measured position. On T=15 the uncorrected sum passes the bound of 1 for 62 % of the values.
 - **Finer cuts:** the two work together (tested); not used here.
 
-## 5. For Luiz to rule
+## 5. Ruled: (b)
 
 1. **The training flight.** (a) Fly `near` with 5 s as specified: one change against CTRL-219, but a "no" would not say whether the sum fails or the flight is too short.
    (b) The smallest fix: `--episode-s 15 --sideways-sum wide`. This is a second change, so it needs its own base, CTRL-219 with `--episode-s 15`, three seeds. Proposed: (b).
@@ -103,13 +103,16 @@ Not proposed either: starting the sum at a drawn value in training. A drawn sum 
 
 The smoke tests are plumbing: at 200 iterations most flights are still lost, so the 15 s run is not yet three times longer. After them come four TEST reads per seed, as in CTRL-219.
 
-## 7. The run, if (a) is ruled
+## 7. The run
 
-- Specs `experiments/controller/ctrl221_sideways_sum_a.toml` (s1, s3) and `_b.toml` (s2). Launcher `scripts/ctrl221_sideways_sum.sh a|b PID...`; `dry a|b` shows the plan and flies nothing.
-- If (b) is ruled, the specs need the two flags and a base arm; the code needs nothing.
+Two arms on the ordinary day, both CTRL-219's R3-B with `--episode-s 15`; one of them also `--sideways-sum wide`. Sections 1 to 4 describe the option; where section 2 says `near`, the run uses `wide` (bound 2 m s).
+
+- Specs `experiments/controller/ctrl221_sum.toml` (`ctrl221r3bds`) and `ctrl221_base.toml` (`ctrl221r3bdl`). Launcher `scripts/ctrl221_sideways_sum.sh sum|base PID...`; `dry sum|base` shows the plan and flies nothing.
+- **Seed 1 of both first.** Seeds 2 and 3 of both fly only if the sum helps on seed 1: hold position or an RMSExyz better, success no worse. Then the queue lines of the specs become s2, s3.
+- They start after CTRL-219's three seeds.
 - Wheel `/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site221_sum`, ABI 118. `src/wnn/control` stays at tree 355feb44d7adef3ba2c1c96aee06674342066535.
-- 25 000 iterations at most, patience 6, the 15 000-iteration memory is read once on TEST in the four tasks, next to CTRL-219's R3-B of the same seed. No VAL read.
-- Judged on the whole row, three seeds: success, position error or RMSExyz, tilt, heading.
+- 25 000 iterations at most, patience 6; the 15 000-iteration memory is read once on TEST in the four tasks. No VAL read.
+- Compared: with the sum against without it at 15 s, the same seed; and the 15 s base against CTRL-219 (5 s), which says what longer flights do. Judged on the whole row: success, position error or RMSExyz, tilt, heading.
 
 ## 8. Checks
 

@@ -1,0 +1,31 @@
+# CTRL-221, the base of the sum: CTRL-219's R3-B with one change, --episode-s 15.
+# rw_train, not val_gate: no VAL read. The launcher, scripts/ctrl221_sideways_sum.sh, reads the 15 000 it memory on TEST on the same conditions. Wheel: wnn7/site221_sum.
+# s1 first; s2 and s3 join the queue only if the sum helps (docs/ctrl221_sideways_sum_prereg.md, section 7).
+
+[experiment]
+story = "CTRL-221"
+log_tag = "C221L"
+kind = "teacher_free"
+prereg = "docs/ctrl221_sideways_sum_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bdl:1"]
+need_gb = 6
+est_hours = 9
+nice = 15
+end_note = "R3-B on the ordinary day without the sum, 15 s training flights: nominal hover command and no input for it, both hints, 128 start positions, calm against the path, patience 6, cap 25 000 it, scored on TEST on the same conditions by the launcher, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bdl"
+registry_arm = "ctrl221r3bdl"
+what = "R3-B on the ordinary day with 15 s training flights and no sum, the base of CTRL-221: what do longer flights change by themselves?"
+command = ["wnn.control_bench.teacher_free.rw_train", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--hover-command", "nominal", "--ordinary-day", "day", "--episode-s", "15", "--n-ics", "128", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl221/data/base"]
+
+[invariants]
+require = ["--n-ics 128", "--hover-command nominal", "--ordinary-day day", "--episode-s 15", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--train-mass-jitter", "--finer-cuts", "--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--sideways-sum", "--tilt-inputs", "--alt-inputs", "--heading-half-deg", "--start-tilt-deg", "--start-tilt-every", "--train-mass-range", "--train-lag-range", "--train-delay-ms", "--train-lag-delay-trade", "--near-weight", "--near-half-m"]
