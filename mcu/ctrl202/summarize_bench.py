@@ -13,7 +13,7 @@ EPISODE_TICKS = {"hold": 10_000, "fig8_3.5": 15_000, "nominal": 2_000, "upset": 
 # symbols that are the replay, not the controller (constants of the other rows, checks, the inner loop)
 HARNESS = re.compile(r"^(tick|run|init|init_rate|replay|main|start|report|millionths|differ|check_pwm|fill|fired_word|io_|sh_|put_|stack_|state_bytes|"
                      r"Reset_Handler|vectors|euler_f32|wnn_ratefw_(fly|step|init|set_anchor|hover_pwm|integ|err)|rival_rate_gains|rate_gains|mahony|wnn_attitude|"
-                     r"mpcof_quat_to_euler|quat_to_euler|outer_init|outer_from|mpcof_init|mpcof_row_init|pid_row_init|cdhat_init|wnn_init)")
+                     r"mpcof_quat_to_euler|quat_to_euler|outer_init|outer_from|mpcof_init|mpcof_row_init|pid_row_init|fair_row_init|init_pid|init_geometric|cdhat_init|wnn_init)")
 LIBRARY = re.compile(r"^(__aeabi|__|_)|^(sqrt|asin|acos|cos|sin|tan|atan|atan2|sqrtf|cosf|atan2f|mem|str)")
 
 

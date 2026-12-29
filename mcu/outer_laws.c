@@ -75,7 +75,7 @@ void alt_int_shape(alt_int_t *a, float alt_err, float vz, float out[2])
 }
 
 /* AltitudePd::delta. */
-static out_real alt_pd(const outer_laws_t *o, out_real alt_err, out_real vz)
+out_real outer_alt_pd(const outer_laws_t *o, out_real alt_err, out_real vz)
 {
 	out_real az = o->alt_w * o->alt_w * alt_err - O(2.0) * o->alt_zeta * o->alt_w * vz;
 	return clamp_o(az / o->b_z, -o->alt_max, o->alt_max);
@@ -91,23 +91,36 @@ static void hold_tilt(const outer_laws_t *o, const outer_in_t *in, float tgt[2])
 	tgt[1] = (float)clamp_o(ax / o->g, -o->max_tilt, o->max_tilt);
 }
 
+/* PositionLoop::tilt_ref_track: the exact tilt of a wanted horizontal acceleration under a vertical gz, both clamped. */
+out_real outer_exact_tilt(const outer_laws_t *o, out_real ax, out_real ay, out_real gz, out_real tilt[2])
+{
+	out_real roll = clamp_o(O_ASIN(-ay / O_SQRT(ax * ax + ay * ay + gz * gz)), -o->max_tilt, o->max_tilt);
+	out_real pitch = clamp_o(O_ATAN2(ax, gz), -o->max_tilt, o->max_tilt);
+	tilt[0] = roll;
+	tilt[1] = pitch;
+	return gz / (O_COS(roll) * O_COS(pitch));
+}
+
+out_real outer_collective_ff(const outer_laws_t *o, out_real n)
+{
+	return o->anchor_pwm * (O_SQRT(n / o->g) - O(1.0));
+}
+
 /* TrackLaw::command (PositionLoop::tilt_ref_track with az = 0, then collective_ff). */
 static out_real track_tilt(const outer_laws_t *o, const outer_in_t *in, float tgt[2])
 {
-	out_real w2 = o->pos_w * o->pos_w, c2 = O(2.0) * o->pos_zeta * o->pos_w, g = o->g;
+	out_real w2 = o->pos_w * o->pos_w, c2 = O(2.0) * o->pos_zeta * o->pos_w, tilt[2];
 	out_real ax = (O(in->ff[0]) + w2 * O(in->e[0])) + c2 * O(in->ev[0]);
 	out_real ay = (O(in->ff[1]) + w2 * O(in->e[1])) + c2 * O(in->ev[1]);
-	out_real roll = clamp_o(O_ASIN(-ay / O_SQRT(ax * ax + ay * ay + g * g)), -o->max_tilt, o->max_tilt);
-	out_real pitch = clamp_o(O_ATAN2(ax, g), -o->max_tilt, o->max_tilt);
-	out_real n = g / (O_COS(roll) * O_COS(pitch));
-	tgt[0] = (float)roll;
-	tgt[1] = (float)pitch;
-	return o->anchor_pwm * (O_SQRT(n / g) - O(1.0));
+	out_real n = outer_exact_tilt(o, ax, ay, o->g, tilt);
+	tgt[0] = (float)tilt[0];
+	tgt[1] = (float)tilt[1];
+	return outer_collective_ff(o, n);
 }
 
 out_real outer_command(const outer_laws_t *o, const outer_in_t *in, const float shaped[2], float tgt[2])
 {
-	out_real coll = alt_pd(o, O(shaped[0]), O(shaped[1]));
+	out_real coll = outer_alt_pd(o, O(shaped[0]), O(shaped[1]));
 	if (in->track) return coll + track_tilt(o, in, tgt);
 	hold_tilt(o, in, tgt);
 	return coll;

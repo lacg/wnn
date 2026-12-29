@@ -73,13 +73,13 @@ def flip_ticks(source: Path, out: Path, ticks: int = 2000):
 def main():
 	ap = argparse.ArgumentParser(description=__doc__)
 	ap.add_argument("--ticks", type=Path, required=True)
-	ap.add_argument("--rival", type=Path, required=True)
+	ap.add_argument("--rival", type=Path, required=True, help="the flights from the starts (record_ticks.py --starts)")
 	ap.add_argument("--out", type=Path, required=True)
 	o = ap.parse_args()
 	o.out.mkdir(parents=True, exist_ok=True)
 	for name in sorted({f.name.rsplit("_u", 1)[0] for f in o.ticks.glob("*.f64")}):
 		pack(sorted(o.ticks.glob(f"{name}_u*.f64")), o.out / f"{name}.bin")
-	for f in sorted(o.rival.glob("mpcof_*.f64")):
+	for f in sorted(o.rival.glob("*.f64")):
 		pack([f], o.out / f"{f.stem}.bin")
 	for f in sorted(o.out.glob("r3b*_hold.bin")):
 		flip_ticks(f, o.out / f.name.replace("_hold", "_flip"))

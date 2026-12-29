@@ -43,4 +43,12 @@ void alt_int_shape(alt_int_t *a, float alt_err, float vz, float out[2]);
 /* The attitude target [roll, pitch] and the collective deviation (pwm) from the shaped altitude inputs. */
 out_real outer_command(const outer_laws_t *o, const outer_in_t *in, const float shaped[2], float tgt[2]);
 
+/* The parts of it, for a controller that composes them itself (fair_rows.c). */
+/* AltitudePd::delta: the collective deviation (pwm) of the altitude law. */
+out_real outer_alt_pd(const outer_laws_t *o, out_real alt_err, out_real vz);
+/* PositionLoop::tilt_ref_track on a wanted acceleration: tilt = [roll, pitch] (rad); returns the specific thrust n. */
+out_real outer_exact_tilt(const outer_laws_t *o, out_real ax, out_real ay, out_real gz, out_real tilt[2]);
+/* PositionLoop::collective_ff: the pwm around the anchor that delivers n. */
+out_real outer_collective_ff(const outer_laws_t *o, out_real n);
+
 #endif /* OUTER_LAWS_H */

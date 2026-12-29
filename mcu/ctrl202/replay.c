@@ -3,7 +3,9 @@
  *
  *   -DREPLAY_WNN    wnn_cascade.c on a model header: features (decision ticks), fired cells, setpoint, motor command
  *   -DREPLAY_MPCOF  rival_rows.c, the tuned MPCOF row: altitude input, attitude target, setpoint, collective, motors
- *   -DREPLAY_PID    rival_rows.c, the PID row: altitude input, attitude target, motors
+ *   -DREPLAY_PID    rival_rows.c, the old PID row: altitude input, attitude target, motors
+ *   -DREPLAY_FAIR=fair_pidabp (fair_model.h)  fair_rows.c, a CTRL-204 rival: altitude input, target, rate setpoint and
+ *                   collective, motors
  *
  * One marked region per tick = everything the controller is charged for (docs/ctrl202_203_chip_cost.md). Outside it, for
  * every controller: the attitude (estimator, Euler angles, heading), the reference rows, the inner rate loop, the checks.
@@ -150,15 +152,26 @@ static void fill(outer_in_t *in, const rec_t *r)
 	}
 }
 
-static void init_rate(void)
+static void init_rate(double gain)
 {
-	wnn_ratefw_init(&g_rate, rival_rate_gains, RIVAL_OUT_LIMIT_N, RIVAL_HOVER_N, RIVAL_K_THRUST, RIVAL_MAIN_LOOP_HZ, RIVAL_ATTITUDE_HZ, RIVAL_LPF_HZ);
+	double gains[12];
+	for (int i = 0; i < 12; i++) gains[i] = i % 4 == 3 ? rival_rate_gains[i] : rival_rate_gains[i] * gain;
+	wnn_ratefw_init(&g_rate, gains, RIVAL_OUT_LIMIT_N, RIVAL_HOVER_N, RIVAL_K_THRUST, RIVAL_MAIN_LOOP_HZ, RIVAL_ATTITUDE_HZ, RIVAL_LPF_HZ);
 }
 
 static void check_pwm(const float pwm[4], const rec_t *r)
 {
 	bad_pwm += memcmp(pwm, r->pwm, 4 * sizeof(float)) != 0;
 	for (int i = 0; i < 4; i++) differ(pwm[i], r->pwm[i], &max_pwm);
+}
+
+/* pid_firmware.rs quat_to_euler_f32: what the firmware's attitude task hands over. */
+__attribute__((unused)) static void euler_f32(const float q[4], float e[3])
+{
+	float w = q[0], x = q[1], y = q[2], z = q[3], s = 2.0f * (w * y - z * x);
+	e[0] = atan2_det(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
+	e[1] = (s >= 1.0f) ? DET_PI_2_F : (s <= -1.0f) ? -DET_PI_2_F : asin_det(s);
+	e[2] = atan2_det(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
 }
 
 #ifdef REPLAY_MPCOF
@@ -209,12 +222,55 @@ static void tick(const rec_t *r)
 static void init(void)
 {
 	mpcof_row_init(&g_m, OUTER_CONSTANTS, rival_est);
-	init_rate();
+	init_rate(1.0);
 }
 
 static uint32_t state_bytes(void)
 {
 	return (uint32_t)sizeof(mpcof_row_t);
+}
+#elif defined(REPLAY_FAIR)
+#include "fair_model.h"
+
+static fair_row_t g_f;
+
+static void start(const head_t *h)
+{
+	(void)h;
+	fair_row_reset(&g_f);
+	wnn_ratefw_reset(&g_rate);
+}
+
+/* The recorder writes the rate setpoint and the collective in `applied`, the feed-forward one decision ago in `label`. */
+static void tick(const rec_t *r)
+{
+	fair_in_t in;
+	float euler[3], pwm[4];
+	fill(&in.in, r);
+	for (int a = 0; a < 2; a++) in.ff_before[a] = (out_real)r->label[a];
+	euler_f32(r->q, euler);
+	MARK_BEGIN();
+	int due = fair_row_tick(&g_f, r->q, euler, &in);
+	MARK_END();
+	wnn_ratefw_step(&g_rate, g_f.sp, r->gyro, (float)g_f.coll, pwm);
+	float coll = (float)g_f.coll;
+	n_ticks++;
+	n_dec += (uint32_t)due;
+	bad_in += memcmp(&g_f.shaped[0], &r->alt_shaped, 4) != 0 || memcmp(g_f.tgt, r->target, 8) != 0;
+	bad_sp += memcmp(g_f.sp, r->applied, 12) != 0 || memcmp(&coll, &r->applied[3], 4) != 0;
+	for (int i = 0; i < 3; i++) differ(g_f.sp[i], r->applied[i], &max_sp);
+	check_pwm(pwm, r);
+}
+
+static void init(void)
+{
+	fair_row_init(&g_f, &REPLAY_FAIR, rival_outer, rival_att_gains, rival_est, (uint32_t)(RIVAL_MAIN_LOOP_HZ / RIVAL_ATTITUDE_HZ), 1.0 / RIVAL_ATTITUDE_HZ);
+	init_rate(REPLAY_FAIR.rate_gain);
+}
+
+static uint32_t state_bytes(void)
+{
+	return (uint32_t)sizeof(fair_row_t);
 }
 #else
 static pid_row_t g_p;
@@ -224,15 +280,6 @@ static void start(const head_t *h)
 	(void)h;
 	pid_row_reset(&g_p);
 	wnn_ratefw_reset(&g_rate);
-}
-
-/* pid_firmware.rs quat_to_euler_f32: what the firmware's attitude task hands over. */
-static void euler_f32(const float q[4], float e[3])
-{
-	float w = q[0], x = q[1], y = q[2], z = q[3], s = 2.0f * (w * y - z * x);
-	e[0] = atan2_det(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
-	e[1] = (s >= 1.0f) ? DET_PI_2_F : (s <= -1.0f) ? -DET_PI_2_F : asin_det(s);
-	e[2] = atan2_det(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
 }
 
 static void tick(const rec_t *r)
@@ -261,7 +308,7 @@ static void tick(const rec_t *r)
 static void init(void)
 {
 	pid_row_init(&g_p, OUTER_CONSTANTS, rival_att_gains, 2u, 1.0 / RIVAL_ATTITUDE_HZ);
-	init_rate();
+	init_rate(1.0);
 }
 
 static uint32_t state_bytes(void)

@@ -8,7 +8,7 @@ Two things live here:
 2. **The instruction-count harness** (`bench.c`, `bench_inc.c`): per-step cost of
    the WNN lookup vs PID vs MLP under QEMU (`mps2-an386`), on synthetic inputs.
 
-3. **R3-B, MPCOF and PID as complete on-board controllers** (`ctrl202/`, `rival_rows.[ch]`, `outer_laws.[ch]`, `wnn_rank.h`): recorded
+3. **R3-B, MPCOF, PID and geometric as complete on-board controllers** (`ctrl202/`, `rival_rows.[ch]`, `fair_rows.[ch]`, `outer_laws.[ch]`, `wnn_rank.h`): recorded
    flights replayed bit for bit on the host and the M4, with instruction counts. Results and how to run:
    `docs/ctrl202_203_chip_cost.md`.
 
