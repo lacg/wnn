@@ -121,11 +121,11 @@ So it belongs to the memory, not to the drones: the stored TEST reads and 35 oth
   - The steps lie at the cuts (CTRL-190 s7: 2.12 to 1.78 at +3.4 %, 1.88 to 2.22 at -3.9 %). With zero shown, really flying -10 to +10 % moves the tilt of s7 by 0.07 deg in all, against 0.55 for the shown value.
   - Zero's interval is above the memory's own average on 8 of 9 memories, and is the worst on none (5th to 10th of 11 from the best).
 - **The mean over +-10 %:** the 11 intervals weighted by their width give 0.749 / 0.432 / 1.088 / 1.586 / 1.943 on CTRL-190 against 0.739 / 0.431 / 1.093 / 1.591 / 1.979 for the standard condition on the same flights. It reproduces the standard number.
-- **Average or a few flights?** The average. 54 to 60 % of the flights are worse on the CTRL-190 memories, on 26 to 35 of 35 drones; without the 5 % largest changes 56 to 112 % of the effect stays.
+- **Average or a few flights?** The average. 54 to 60 % of the flights are worse on the CTRL-190 memories, on 26 to 35 of 35 drones; without the 5 % largest changes 55 to 112 % of the effect stays.
 - **Lean or oscillation?** Oscillation. s7: the rms around the mean goes from 2.28 to 2.56 deg, the mean lean from 0.37 to 0.39. The main frequency is 1.1 to 1.9 Hz on CTRL-190 (2.3 to 2.4 Hz on CTRL-196 A s1) and does not change. It is the slow wobble already known, a little larger; not a new one, and here not at 3 Hz.
-- **When?** Not at the start: in the first two seconds B is equal or slightly better. The difference appears after 2 to 4 s, when the wobble is all that is left, and stays to the end.
+- **When?** Not at the start: in the first two seconds B is within 0.07 deg, mostly slightly better. The difference appears after 2 to 4 s, when the wobble is all that is left, and stays to the end.
 - **Mass and wear:** no. The tilt change from flying the error (C - B) does not follow how much of the mismatch between start thrust and needed thrust the error removes (correlation -0.05 to +0.11). A non-zero error does not cancel anything that matters after 8 s: the height loop has long corrected the thrust.
-- **Cells:** without the error the hold visits FEWER distinct cells (13 to 29 % fewer), but not less written ones: 0.1 to 1.1 points MORE of the reads hit a written cell, on 9 of 9 memories. So "less trained cells at zero" is ruled out.
+- **Cells:** without the error the hold visits FEWER distinct cells (17 to 29 % fewer), but not less written ones: 0.1 to 1.1 points MORE of the reads hit a written cell, on 9 of 9 memories. So "less trained cells at zero" is ruled out.
 
 ### 6.4 Measured and inferred
 
