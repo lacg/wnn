@@ -340,7 +340,7 @@ SHAPE_NOTE = ("succ % = no D7 loss (> 1 m off the reference) and no divergence; 
 	"the scored window <= d (the per-episode max is in the cache: ep_max3). mission@r = no D7 loss AND every waypoint "
 	"settled (within r m for the dwell, inside its slot); settle = mean time from the slot start (settled waypoints).")
 
-# THE one table (tables/one_table.py; Luiz 28/12/2026). Columns by the names the two standard reads print them under.
+# THE one table on the conditions before the ordinary day (tables/one_table.py; Luiz 28/12/2026); the ordinary day's rows are in day_constants.py. Columns by the names the two standard reads print them under.
 ONE_HOLD_COLS = ("n", "succ %", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "KB", "min")
 ONE_PRINTED = {"KB": "KB full", "min": "training"}   # CTRL-203: the one table reads --full-kb (tables/full_memory.py); the cell-only KB stays in the standard tables
 ONE_FIG8_COLS = ("succ %", "RMSExyz m", "MEDxyz m", "RMSExy m", "tilt vs path °", "heading °")
@@ -350,9 +350,9 @@ ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10tw
 	("PAPER TWTMMW2 BINARY (CTRL-167)", r"_gt_ps167_twtmmw2_bin_full_s{s}$"), ("PAPER TWTMMW2 QUAD (CTRL-167)", r"_gt_ps167_twtmmw2_quad_full_s{s}$"))
 ONE_REFERENCE = "MPCOF tuned"
 # Which rows show (Luiz 29/12/2026: "the new base and then the new contenders only"; of the classical ones "only the ones we want to leave"). Every other read stays stored
-# and prints in the standard tables and on its flow page. A new arm: add its story to ONE_R3_CONTENDERS and to STORIES in scripts/ctrl217_no_thrust_error.sh, which reads it without the thrust error (else it gets no row; not needed when its own launcher does, as CTRL-218); one that Luiz turned down: take it out.
+# and prints in the standard tables and on its flow page. A new arm: add its story to ONE_R3_CONTENDERS and to STORIES in scripts/ctrl217_no_thrust_error.sh, which reads it without the thrust error (else it gets no row); one that Luiz turned down: take it out.
 ONE_R3_BASE = "R3-B 128 starts (CTRL-196)"
-ONE_R3_CONTENDERS = ("(CTRL-218)", "(CTRL-208)", "(CTRL-209)", "(CTRL-211)", "(CTRL-212)", "(CTRL-216)")
+ONE_R3_CONTENDERS = ("(CTRL-208)", "(CTRL-209)", "(CTRL-212)", "(CTRL-216)")   # CTRL-211 and CTRL-218: dropped (Luiz, 29/12/2026)
 ONE_NOT_SHOWN = ("MPCOF est-fed", "PID tuned", "PID stock firmware",   # shown: the paper's MPCOF tuned, Geometric tuned and PID + tilt correction, and LQI (Luiz)
 	*(lab for lab, _ in ONE_TEST_ARMS),                                 # trained by a teacher: the paper is about R3
 	"MLP (c) 2×555 (paired TR)", "SF-PPO 3×256 (final ckpt)", "DWC 2×1024 LUT-6 (DAgger, pilot)", "DWC 2×1024 LUT-6 (SAC, pilot)")   # pilots of the paper set's rows
@@ -363,7 +363,7 @@ ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, 
 # CTRL-204: the one table's PID / geometric rows (fair_rows.py; docs/ctrl204_fair_pid_prereg.md); they stand where the old PID row was.
 ONE_FAIR_ROWS = (("fpid", "PID tuned"), ("fgeo", "Geometric tuned"), ("pidabp", "PID + tilt correction"), ("fwpid", "PID stock firmware"))
 # CTRL-217 (Luiz 29/12/2026: the random hover thrust error is 0 % for every row; docs/ctrl215_thrust_error_realism.md)
-ONE_THRUST_NOTE = ("No row carries a random hover thrust error. The R3 rows were trained with one of up to 10 %, and with an input that tells them its size; only CTRL-218 trains without both. "
+ONE_THRUST_NOTE = ("No row carries a random hover thrust error. The R3 rows were trained with one of up to 10 %, and with an input that tells them its size. "
 	"An R3 row counts only the seeds read without the error.")
 ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together; every perturbation at once, mocap sensing; a cell is the mean over the arm's n seeds, "
 	"35 drones x 100 flights per seed",

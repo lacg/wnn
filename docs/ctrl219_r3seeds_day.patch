@@ -1,0 +1,30 @@
+--- a/r3seeds.py
++++ b/r3seeds.py
+@@ -1,17 +1,20 @@
+-import glob,os,re
++import os,re
++from wnn.control_bench.tables.day_constants import DAY_ROWS
++from wnn.control_bench.tables.day_row import R3
+ from wnn.io import research_yaml as ry
+ L="/Users/lacg/wnn/logs/controller/"
++D=[(r.run.split("_s{s}")[0],r.label,"day") for r in DAY_ROWS if r.kind==R3]   # the ordinary day, the arms of the one table
+ A=[("ctrl187r3bp","R3-B (CTRL-187)"),("ctrl190r3bt","R3-B 10 s flights (CTRL-190)"),("ctrl191r3ba","R3-B no height hint (CTRL-191)"),("ctrl194r3bh","R3-B sharper heading (CTRL-194)"),("ctrl187r3qp","R3-Q (CTRL-187)"),("ctrl190r3qt","R3-Q 10 s flights (CTRL-190)"),("ctrl191r3qa","R3-Q no height hint (CTRL-191)"),("ctrl194r3qh","R3-Q sharper heading (CTRL-194)"),("ctrl196r3bnh","R3-B 128 starts, no hints (CTRL-196)"),("ctrl196r3bn","R3-B 128 starts, both hints (CTRL-196)"),("ctrl198r3bf","R3-B finer cuts, 10 s flights (CTRL-198)"),("ctrl200r3bfn","R3-B finer cuts, 128 starts, 10 s flights (CTRL-200)"),("ctrl207r3bv","R3-B 128 starts, varied drones (CTRL-207)"),("ctrl208r3bq","R3-B 128 starts, finer position cuts (CTRL-208)"),("ctrl209r3bc","R3-B 128 starts, near reward (CTRL-209)"),("ctrl216r3bf","R3-B 128 starts, tilt and heading cuts (CTRL-216)"),("ctrl211r3bu","R3-B 128 starts, tilted starts (CTRL-211)"),("ctrl212r3bz","R3-B 128 starts, finer height cuts (CTRL-212)"),("ctrl212r3bqz","R3-B 128 starts, finer height and position cuts (CTRL-212)")]
+ f=lambda v,d:"?" if v is None else f"{v:.{d}f}"
+-print("R3 on TEST, per seed: figure-8, 35 drones x 100 flights; cells = T 15 s | 5.5 s | 3.5 s; ? = not measured yet; hold succ % and pos m = 10 s hold\n")
+-for a,lab in A:
+-	print(lab); print(f"{'seed':<5}{'hold succ %':>12}{'pos m':>8}   {'figure-8 succ %':^24}{'RMSExyz m':^25}{'tilt vs path °':^22}{'heading °':^20}")
++print("R3 on TEST, per seed: figure-8, 35 drones x 100 flights; cells = T 15 s | 5.5 s | 3.5 s; ? = not measured yet; hold succ % and pos m = 10 s hold\nThe ordinary day first (CTRL-219), then the old conditions; never compare a row of one with a row of the other.\n")
++for a,lab,c in D+[(a,lab+", old conditions","all") for a,lab in A]:
++	print(lab); print(f"{'seed':<5}{'hold succ %':>12}{'tilt stable %':>15}{'pos m':>8}   {'figure-8 succ %':^24}{'RMSExyz m':^25}{'tilt vs path °':^22}{'heading °':^20}")
+ 	for s in range(1,10):
+-		d=L+a[:7]+"/data/test/"; h=d+f"{a}_s{s}_15k__all+pos-mocap__10s.yaml"
+-		T=[d+f"{a}_s{s}_15k__track_all+pos-mocap_fig8_T{t}.yaml" for t in ("15","5.5","3.5")]
++		d=L+a[:7]+"/data/test/"; h=d+f"{a}_s{s}_15k__{c}+pos-mocap__10s.yaml"
++		T=[d+f"{a}_s{s}_15k__track_{c}+pos-mocap_fig8_T{t}.yaml" for t in ("15","5.5","3.5")]
+ 		if not all(map(os.path.exists,[h]+T)): continue
+ 		H=ry.load(h); t=[ry.load(x) for x in T]
+ 		p=[d+"path_attitude/"+os.path.basename(x) for x in T]; p=[ry.load(x) if os.path.exists(x) else {} for x in p]
+ 		j=lambda r,k,n:" | ".join(f(x.get(k),n) for x in r)
+-		print(f"s{s:<4}{100*(1-H['track_fail']/H['episodes']):>12.2f}{H['pos']:>8.3f}   {j(t,'success_pct',2):^24}{j(t,'rmse3',3):^25}{j(p,'tilt_path',2):^22}{j(p,'heading',2):^20}")
++		print(f"s{s:<4}{100*(1-H['track_fail']/H['episodes']):>12.2f}{f(H.get('tilt_stable_pct'),2):>15}{H['pos']:>8.3f}   {j(t,'success_pct',2):^24}{j(t,'rmse3',3):^25}{j(p,'tilt_path',2):^22}{j(p,'heading',2):^20}")
+ 	print()

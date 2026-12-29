@@ -6,7 +6,7 @@
 # Per memory: the gate (the same reader with the error ON repeats the published read on all four tasks, bit for bit), the four reads, their attitude columns.
 # A failure is listed in `failed` and that memory is left alone until its line is taken out. Log: logs/controller/ctrl217/waiter.out. Stop before the next flight: touch logs/controller/ctrl217/stop
 set -uo pipefail
-STORIES="ctrl207 ctrl208 ctrl209 ctrl216 ctrl211 ctrl212"
+STORIES="ctrl207 ctrl208 ctrl209 ctrl216 ctrl212"
 MODE=${1:-}; case $MODE in now|wait) ;; *) echo "now or wait" >&2; exit 2 ;; esac
 REPO=$(cd "$(dirname "$0")/.." && pwd); W=/Volumes/20260401-WDBlack-SN850X-2TB SITE=/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site118_path
 C=/Users/lacg/wnn/logs/controller; L=$C/ctrl217 R=$C/ctrl210/reads HOLD=__all+pos-mocap__10s.yaml; mkdir -p "$L/gate" "$R"

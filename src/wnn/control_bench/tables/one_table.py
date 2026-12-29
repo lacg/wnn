@@ -1,6 +1,7 @@
 """THE one controller table (Luiz 28/12/2026: "let's merge those tables to have only one now"; TEST only, no VAL number is ever shown): the hold and
 the figure-8 of one arm on one row. Nothing is computed here: the two standard TEST reads (scripts/ctrl_seed_table.py, all-in and track, with the R3
-arms' TEST reads without the hover thrust error) run side by side and their printed cells are joined.
+arms' TEST reads without the hover thrust error) run side by side and their printed cells are joined. These are the conditions before the ordinary day;
+the ordinary day's table is day_table.py, with this layout.
   python -m wnn.control_bench.tables.one_table"""
 import subprocess
 import sys
@@ -49,13 +50,13 @@ def training_cell(minutes: str) -> str:
 	return "%.1f h" % (float(minutes) / 60) if minutes.isdigit() else minutes or "–"
 
 
-def hold_cells(h: dict) -> tuple:
-	return tuple(training_cell(h.get(c, "–")) if c == "min" else h.get(c, "–") for c in ONE_HOLD_COLS)
+def hold_cells(h: dict, columns: tuple) -> tuple:
+	return tuple(training_cell(h.get(c, "–")) if c == "min" else h.get(c, "–") for c in columns)
 
 
-def join(hold: dict, fig8: dict) -> list:
+def join(hold: dict, fig8: dict, hold_cols: tuple = ONE_HOLD_COLS) -> list:
 	"""One row per controller of the hold read, in its order; '–' where a read has no cell."""
-	return [(lab, *hold_cells(h), *(fig8.get(lab, {}).get(c, "–") for c in ONE_FIG8_COLS)) for lab, h in hold.items()]
+	return [(lab, *hold_cells(h, hold_cols), *(fig8.get(lab, {}).get(c, "–") for c in ONE_FIG8_COLS)) for lab, h in hold.items()]
 
 
 def is_r3(row: tuple) -> bool:
@@ -74,10 +75,10 @@ def shown_rows(rows: list) -> list:
 	return [r for r in rows if r[1] != "0" and is_shown(r)]
 
 
-def table_of(rows: list, title: str, notes: tuple, seps: tuple) -> TableBlock:
+def table_of(rows: list, title: str, notes: tuple, seps: tuple, hold_cols: tuple = ONE_HOLD_COLS) -> TableBlock:
 	"""The one table's layout over these joined rows (the dashboard prints an experiment's own rows with it)."""
-	return TableBlock(style="plain", header=("arm", *(ONE_PRINTED.get(c, c) for c in ONE_HOLD_COLS), *ONE_FIG8_COLS), rows=tuple(rows), title=title, notes=notes,
-		seps=seps, lead=2, groups=(("HOLD 10 s", 0), ("FIGURE-8, T = 15 s | 5.5 s | 3.5 s", len(ONE_HOLD_COLS) - 1)))
+	return TableBlock(style="plain", header=("arm", *(ONE_PRINTED.get(c, c) for c in hold_cols), *ONE_FIG8_COLS), rows=tuple(rows), title=title, notes=notes,
+		seps=seps, lead=2, groups=(("HOLD 10 s", 0), ("FIGURE-8, T = 15 s | 5.5 s | 3.5 s", len(hold_cols) - 1)))
 
 
 def waiting() -> str:
@@ -88,10 +89,15 @@ def waiting() -> str:
 	return text and f"Scored on TEST, but not yet read without the thrust error, so not counted above: {text}."
 
 
+def rules_of(rows: list) -> tuple:
+	"""A rule below the reference and around the R3 rows."""
+	r3 = [i for i, r in enumerate(rows) if is_r3(r)]
+	return (1, *((r3[0], r3[-1] + 1) if r3 else ()))
+
+
 def one_table(hold: dict, fig8: dict, extra: tuple = ()) -> TableBlock:
 	rows = shown_rows(join(hold, fig8))
-	r3 = [i for i, r in enumerate(rows) if is_r3(r)]
-	return table_of(rows, ONE_NOTES[0], (*ONE_NOTES[1:], *extra), (1, *((r3[0], r3[-1] + 1) if r3 else ())))
+	return table_of(rows, ONE_NOTES[0], (*ONE_NOTES[1:], *extra), rules_of(rows))
 
 
 def read_both(split: str = R3_NO_ERROR) -> tuple:

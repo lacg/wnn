@@ -1,0 +1,38 @@
+"""The ordinary day's table (day_table.py; CTRL-219, Luiz 29/12/2026): its rows in printed order, its column set and its footer. Every read is the one TEST read of
+ordinary_day/read.py. A new arm: add its line here; it has no row until a seed of it is read in full. One that Luiz turned down: take it out."""
+from wnn.control_bench.tables.constants import ONE_HOLD_COLS, ONE_REFERENCE
+from wnn.control_bench.tables.day_row import CLASSICAL, R3, RIVAL, DayRow
+
+DAY_TILT_STABLE = "tilt stable %"
+DAY_HOLD_COLS = tuple(x for c in ONE_HOLD_COLS for x in ((c, DAY_TILT_STABLE) if c == "stable %" else (c,)))
+# The classical rows are the paper versions frozen by their tuning score in docs/ctrl220_sideways_integral_prereg.md section 8. An empty run = read, but that choice is
+# not written there yet: write "geometric_with" or "geometric_without" here together with it.
+DAY_ROWS = (
+	DayRow(f"{ONE_REFERENCE} (CTRL-220)", CLASSICAL, "ctrl220", "mpcof_with"),
+	DayRow("R3-B on the ordinary day (CTRL-219)", R3, "ctrl219", "ctrl219r3bd_s{s}_15k"),
+	DayRow("R3-B tilt and heading cuts (CTRL-216)", R3, "ctrl216", "ctrl216r3bfd_s{s}_15k"),
+	DayRow("R3-B 15 s flights (CTRL-221)", R3, "ctrl221", "ctrl221r3bdl_s{s}_15k"),
+	DayRow("R3-B 15 s flights, sideways sum (CTRL-221)", R3, "ctrl221", "ctrl221r3bds_s{s}_15k"),
+	DayRow("PID tuned (CTRL-220)", CLASSICAL, "ctrl220", "pid_with"),
+	DayRow("PID + tilt correction (CTRL-220)", CLASSICAL, "ctrl220", "pidabp_with"),
+	DayRow("Geometric tuned (CTRL-220)", CLASSICAL, "ctrl220", ""),
+	DayRow("LQI untuned (CTRL-219)", CLASSICAL, "ctrl219", "lqi"),
+	DayRow("MLP 2×555 (CTRL-219)", RIVAL, "ctrl219", "mlpdayc5_s{s}"),
+	DayRow("SF-PPO 3×256 (CTRL-219)", RIVAL, "ctrl219", "mlpdayr_s{s}"),
+	DayRow("DWC 2×16384 + robust (CTRL-219)", RIVAL, "ctrl219", "mlpdayb1x_s{s}"))
+DAY_TITLE = ("THE controller table, on the ordinary day: one row per arm, hold and figure-8 together, mocap sensing. TEST: 35 drones x 100 flights per seed; "
+	"a cell is the mean over the arm's n seeds")
+DAY_NOTES = (
+	"The ordinary day is drawn new for each flight: mass ±10 %, inertia ±20 %, thrust ±5 % shared by the four motors plus ±3 % per motor, motor speed ±3 % shared plus ±2 % per motor, "
+	"reaction torque and motor lag ±20 % shared plus ±5 % per motor, centre of gravity ±2 mm forward and sideways, drag ±13.6 % forward and ±14.3 % sideways, command delay 8 to 12 ms, "
+	"a battery that starts at 3.45 to 4.20 V. Motor wear takes 0 to 15 % of the thrust, per motor; on TEST it is drawn once per drone.",
+	"Every row, the classical ones too, reads a wrong attitude that stays the same through a flight: roll 0.3° on average, spread 0.8°, at most 1.8°; pitch spread 0.6°, at most 1.5°; "
+	"heading spread 6°, at most 10°. The velocity it reads is wrong too: spread 0.02 m/s forward and sideways; upward 0.05 m/s off on average.",
+	"No row can see its heading error, and that error counts in the 5° of stable %. So stable % is low for every row. tilt stable % is the same rule on the tilt alone, without the heading.",
+	"Training and TEST use the same ranges, on different drones. The numbers hold for drones inside these ranges and say nothing about drones outside them.",
+	"succ % = never more than 1 m off. stable % = ended the hold within 5° of level; fails = the flights that did not. err / tilt / heading: a perfect hover is 0. pos m = hold, every flight. "
+	"RMSExyz = figure-8 distance from the path, MEDxyz = its plain mean, RMSExy = seen from above; all three over the flights that succeeded. tilt vs path / heading: a perfect drone is 0.",
+	"KB full = the whole memory in flash: a WNN row with its addresses and wiring, an MLP or SF-PPO its parameters, a DWC its circuit. training = mean wall-clock time of one seed. n = the seeds read in full. ? = not measured yet, or not known. – = none.",
+	"CTRL-219 is the R3-B base: learned from the reward alone, no teacher, 5 s training flights. CTRL-216 changes one thing in it. The two CTRL-221 rows train on 15 s flights, "
+	"one without and one with a running sum of the sideways position error as an input.",
+	"MPCOF and PID tuned: gains chosen on the ordinary day, on 20 other drones, with a sideways sum. PID + tilt correction: the old gains; only the gain of its sideways sum was chosen.")

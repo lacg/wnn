@@ -21,6 +21,17 @@ def mlp_train_minutes(log_path) -> dict:
 	return {m.group(1) or m.group(2): float(m.group(3)) for m in MLP_MIN_RE.finditer(text)}
 
 
+def trainer_minutes(k: str) -> "float | None":
+	"""A learned rival's wall training minutes by its trainer's own clock, its search over settings included; None while its record is not written. For the
+	heads whose launcher writes no line to runs.log (CTRL-219); only the seconds are read from that record."""
+	from wnn.control_bench.registry import mlp_ids
+	from wnn.io import research_yaml as ry
+	d = ry.load_or(mlp_ids.payload_path(k).removesuffix(".npz") + "__val.yaml", None)
+	if d is None:
+		return None
+	return (d.get("train_s", 0.0) + sum(r.get("train_s", 0.0) + r["val_s"] for r in d["rows"])) / 60
+
+
 def circuit_bytes(k: str):
 	"""The deployed bytes of a DWC head (its payload's own cost record: tables, wiring, thresholds, action table); None for
 	an MLP or when the payload is not on disk. A DWC has no fp32 parameters, so its `params` stay blank."""
