@@ -49,3 +49,9 @@ If the finer cuts lose more of them from the same tilt, the weak return is a cau
 ### 4.2 Added 29/12/2026, after the repairs, before its own flights
 
 Without the command delay almost no lost flight stays lost, and these arms never saw a delay in training (TEST: 8 to 12 ms). So: the losses against the delay itself, 0 to 16 ms, the same for every flight, on the 40 of the 200 new drones with the most uneven wear about roll and pitch (chosen by wear alone, `tilted_holds --sweep delay`).
+
+### 4.3 Added 29/12/2026 15:30 EST, asked by the coordinator, before its own flights
+
+The next arms train and are read on CTRL-219's ordinary day: a delay of 8 to 12 ms in training too, wear of 0 to 15 % per motor, a centre of gravity up to 2 mm off. Two questions: how large is the constant roll and pitch push there, and do the memories we HAVE, trained without a delay, still lose holds under it?
+`mismatch/day_push_holds.py`: the 200 new drones again, with the ordinary day's push, mass and exact hover command; the parts it does not carry are named in the file.
+If they lose none, the milder drones alone remove the losses, and the hold there cannot tell whether the delay in training was needed.

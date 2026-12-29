@@ -39,3 +39,11 @@ def test_fresh_drones_are_outside_the_test_drones():
 def test_uneven_wear_is_about_roll_and_pitch_only():
 	assert np.allclose(tilted_holds.uneven([[1, 1, 1, 1], [0.7, 1, 0.7, 1]]), 0)   # the second turns the drone about yaw, not roll or pitch
 	assert tilted_holds.uneven([[1, 1, 1, 0.6]])[0] > 0.1
+
+
+def test_day_factors_stay_in_the_ordinary_days_range():
+	from wnn.control_bench.mismatch.day_push_holds import day_factors
+	a = day_factors(range(2000))
+	assert a.shape == (2000, 4) and 0.7 < a.min() and a.max() < 1.17
+	assert np.array_equal(a[:5], day_factors(range(5)))
+	assert np.median(tilted_holds.uneven(a)) < 0.083   # milder than the standard read's drones (their median)
