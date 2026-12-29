@@ -493,6 +493,12 @@ pub struct RewardGatedConfigPacked
 	/// priority), the scorers' reference. 0.0 ⇒ follows pos_omega: the ABI-96 trainer, bit-identical.
 	#[pyo3(get)]
 	pub teacher_pos_omega: f32,
+	/// CTRL-207 (OPT-IN, `set_train_mass_range`): the training episodes' mass as a uniform draw between two factors of af_mass
+	/// (train_mass_range.rs) in place of af_mass·(1 ± mass_jitter). None ⇒ the symmetric draw, bit for bit.
+	pub(crate) train_mass_range: Option<crate::train_mass_range::TrainMassRange>,
+	/// CTRL-207 (OPT-IN, `set_train_lag_delay_trade`): the training motor lag and command delay as a traded pair
+	/// (lag_delay_trade.rs). false ⇒ the two independent draws, bit for bit.
+	pub(crate) train_lag_delay_trade: bool,
 }
 
 #[pymethods]
@@ -766,6 +772,8 @@ impl RewardGatedConfigPacked
 			track_att_ref,
 			train_tw_tail,
 			teacher_pos_omega,
+			train_mass_range: None,
+			train_lag_delay_trade: false,
 		};
 		cfg.validate_teacher_pos_omega().map_err(pyo3::exceptions::PyValueError::new_err)?;
 		cfg.validate_tw_tail().map_err(pyo3::exceptions::PyValueError::new_err)?;
@@ -791,6 +799,46 @@ impl RewardGatedConfigPacked
 			)));
 		}
 		Ok(cfg)
+	}
+
+	/// CTRL-207: the training mass drawn uniformly in [lo, hi) x the nominal mass (train_mass_range.rs). A setter, not a constructor
+	/// argument, so every existing call builds the same config.
+	fn set_train_mass_range(&mut self, lo: f32, hi: f32) -> PyResult<()>
+	{
+		let refuse = |e: String| pyo3::exceptions::PyValueError::new_err(e);
+		let range = crate::train_mass_range::TrainMassRange::new(lo, hi).map_err(refuse)?;
+		if !self.translation
+		{
+			return Err(refuse("train_mass_range needs translation (the mass is a plant draw)".into()));
+		}
+		if self.train_tw_tail.is_some()
+		{
+			return Err(refuse("train_mass_range: the T/W-tail mix samples the symmetric mass prior (tw_tail.rs); the two are not combined".into()));
+		}
+		self.train_mass_range = Some(range);
+		Ok(())
+	}
+
+	/// CTRL-207: slow motors only with short delays (lag_delay_trade.rs); needs both training ranges.
+	fn set_train_lag_delay_trade(&mut self) -> PyResult<()>
+	{
+		crate::lag_delay_trade::validate(self.lag_range(), &self.plant_jitter()).map_err(pyo3::exceptions::PyValueError::new_err)?;
+		self.train_lag_delay_trade = true;
+		Ok(())
+	}
+
+	/// CTRL-207: whether the training lag and delay are a traded pair.
+	#[getter]
+	fn train_lag_delay_trade(&self) -> bool
+	{
+		self.train_lag_delay_trade
+	}
+
+	/// CTRL-207: the training mass range (factors of the nominal mass); None = the symmetric draw.
+	#[getter]
+	fn train_mass_range(&self) -> Option<(f32, f32)>
+	{
+		self.train_mass_range.map(|r| r.kwarg())
 	}
 
 	/// CTRL-101 (ABI 78): the TRAIN tracking spec as its 7 kwarg floats (None = off).
@@ -1980,6 +2028,10 @@ pub(crate) fn arm_cfg_disturbance_wear(sim: &mut AttitudeSim, cfg: &RewardGatedC
 	// the same weather seed. The teachers (AirframeRs, nominal inertia) and the student's
 	// twins never read the sim's inertia or see the delayed command. OFF calls nothing.
 	cfg.plant_jitter().arm(sim, ep_seed);
+	if cfg.train_lag_delay_trade
+	{
+		crate::lag_delay_trade::arm(sim, cfg.lag_range(), &cfg.plant_jitter(), ep_seed);
+	}
 	// CTRL-100 (ABI 75): the student's position sensor, from the same weather seed (None ⇒
 	// the truth). The teachers read the sim's truth directly (episode_regime::OuterLoops).
 	sim.arm_pos_sensor(cfg.pos_sensor, ep_seed);
@@ -6136,6 +6188,8 @@ mod d0_hover_anchor_tests
 			track_att_ref: crate::track_att_ref::TrackAttRef::Led,
 			train_tw_tail: None,
 			teacher_pos_omega: 0.0,
+			train_mass_range: None,
+			train_lag_delay_trade: false,
 		}
 	}
 
@@ -6681,6 +6735,8 @@ mod motor_lag_axis_f_tests
 			track_att_ref: crate::track_att_ref::TrackAttRef::Led,
 			train_tw_tail: None,
 			teacher_pos_omega: 0.0,
+			train_mass_range: None,
+			train_lag_delay_trade: false,
 		}
 	}
 

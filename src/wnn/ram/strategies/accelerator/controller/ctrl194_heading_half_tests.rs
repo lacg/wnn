@@ -51,7 +51,7 @@ fn ctrl194_refusals_and_the_default()
 fn ctrl194_episode_pays_the_anchored_term()
 {
 	let paid = |t: HeadingTerm| {
-		let mut e = SfEpisode::with_terms(1.0, t, None);
+		let mut e = SfEpisode::with_terms(1.0, t, None, None);
 		e.decision([0.0; 4]);
 		e.post_step(SfSample { d: 0.1, up_z: 1.0, yaw_rate: 0.0, heading: 0.1, rp_rate: 0.0, unstable: false, boundary: true }).expect("paid")
 	};
@@ -68,7 +68,7 @@ fn run(mode: u8, heading: HeadingTerm) -> (Vec<(usize, u64, u8)>, Vec<u64>)
 	for iteration in 0..4u64
 	{
 		let p = RwParams { iteration, seed: 0x1940, n_ics: 3, eps: 0.0, gamma: 0.99, kappa: 1, w_scale: 4.0, w_max: 8, write_cap: 1.0, steps: 600, tilt_rad: 10f64.to_radians(), threads: 2 };
-		let (st, _) = bank_write_iteration_heading(&c, &rw_cfg(), &p, 0.25, heading, None, BinaryCredit::Window, &e, &mut ledger).expect("R3 iteration");
+		let (st, _) = bank_write_iteration_heading(&c, &rw_cfg(), &p, 0.25, heading, None, None, BinaryCredit::Window, &e, &mut ledger).expect("R3 iteration");
 		bits.extend([st.mean_return.to_bits(), st.adv_sd.to_bits(), st.changed as u64]);
 	}
 	(c.export_cells().1, bits)

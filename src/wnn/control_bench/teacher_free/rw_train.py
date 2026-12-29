@@ -68,6 +68,34 @@ def add_rate(ap) -> None:
 	ap.add_argument("--heading-half-deg", type=float, default=None, help="heading arm only (CTRL-194): the heading error (deg) where the heading term pays half (default: e^(-|heading|), half at 40)")
 
 
+def add_drones_and_near(ap) -> None:
+	"""CTRL-207 / CTRL-209, heading arm only (heading_reward_config.py); val_gate passes them through."""
+	ap.add_argument("--train-mass-range", type=float, nargs=2, metavar=("LO", "HI"), default=None, help="heading arm only (CTRL-207): TRAINING mass drawn evenly between LO and HI x the nominal mass; replaces --train-mass-jitter")
+	ap.add_argument("--train-lag-range", type=float, nargs=2, metavar=("LO", "HI"), default=None, help="heading arm only (CTRL-207): TRAINING motor lag (s) drawn evenly per episode (default: the paired run's one lag)")
+	ap.add_argument("--train-delay-ms", type=float, nargs=2, metavar=("LO", "HI"), default=None, help="heading arm only (CTRL-207): TRAINING command delay (ms, whole physics steps) drawn evenly per episode (default: none)")
+	ap.add_argument("--train-lag-delay-trade", action="store_true", help="with both ranges (CTRL-207): slow motors only with short delays; the two at their high end together no controller flies")
+	ap.add_argument("--near-weight", type=float, default=0.0, help="heading arm only (CTRL-209): the near-path term of the TRAINING reward; 0 = off")
+	ap.add_argument("--near-half-m", type=float, default=None, help="heading arm only (CTRL-209): the distance to the path (m) where the near-path term pays half (needed with --near-weight)")
+
+
+def drones_and_near(o) -> dict:
+	"""Those flags as the config's fields."""
+	pair = lambda v: None if v is None else tuple(float(x) for x in v)
+	return dict(train_mass_range=pair(o.train_mass_range), train_lag_range=pair(o.train_lag_range), train_delay_ms=pair(o.train_delay_ms), train_lag_delay_trade=o.train_lag_delay_trade,
+	            near_weight=o.near_weight, near_half_m=o.near_half_m)
+
+
+def drones_and_near_argv(o) -> list[str]:
+	"""Those flags as given on a command line (val_gate hands them to this trainer)."""
+	out = []
+	for flag, v in (("--train-mass-range", o.train_mass_range), ("--train-lag-range", o.train_lag_range), ("--train-delay-ms", o.train_delay_ms)):
+		out += [] if v is None else [flag, *(str(x) for x in v)]
+	out += ["--train-lag-delay-trade"] if o.train_lag_delay_trade else []
+	for flag, v in (("--near-weight", o.near_weight or None), ("--near-half-m", o.near_half_m)):
+		out += [] if v is None else [flag, str(v)]
+	return out
+
+
 def parse(argv=None):
 	from wnn.control.reward_write_config import ARMS
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -83,6 +111,7 @@ def parse(argv=None):
 	ap.add_argument("--train-mix", choices=("hold", "base"), default="hold", help="heading arm only: TRAINING episodes all holds, or the paired run's own mix of holds and figure-8s")
 	add_length_and_mass(ap)
 	add_rate(ap)
+	add_drones_and_near(ap)
 	ap.add_argument("--out-dir", default=None, help="default: logs/controller/<story>/data")
 	ap.add_argument("--dry-run", action="store_true")
 	return ap.parse_args(argv)
@@ -99,7 +128,9 @@ def config_of(o):
 		                                  train_mix=o.train_mix, train_mass_jitter=o.train_mass_jitter, patience=o.patience,
 		                                  compare_at=o.compare_at, rate_weight=o.rate_weight, rate_half=o.rate_half,
 		                                  rate_against=o.rate_against, tilt_inputs=o.tilt_inputs, alt_inputs=o.alt_inputs,
-		                                  heading_half_deg=o.heading_half_deg, finer_cuts=o.finer_cuts, **over)
+		                                  heading_half_deg=o.heading_half_deg, finer_cuts=o.finer_cuts, **drones_and_near(o), **over)
+	if drones_and_near_argv(o):
+		raise SystemExit("--train-mass-range / --train-lag-range / --train-delay-ms / --near-weight / --near-half-m: the heading arm only (needs --heading-weight > 0)")
 	if o.train_mass_jitter is not None or o.patience or o.compare_at is not None:
 		raise SystemExit("--train-mass-jitter / --patience / --compare-at: the heading arm only (needs --heading-weight > 0)")
 	if o.rate_weight or o.rate_half is not None or o.rate_against != "rest":
@@ -164,6 +195,16 @@ def rule_tag(cfg) -> str:
 			head += "training on the paired run's mix of holds and figure-8s; "
 		if getattr(cfg, "train_mass_jitter", None) is not None:
 			head += f"training mass +-{100 * cfg.train_mass_jitter:g} %; "
+		if getattr(cfg, "train_mass_range", None) is not None:
+			head += "training mass x{:g} to x{:g}, drawn evenly; ".format(*cfg.train_mass_range)
+		if getattr(cfg, "train_lag_range", None) is not None:
+			head += "training motor lag {:g} to {:g} s; ".format(*cfg.train_lag_range)
+		if getattr(cfg, "train_delay_ms", None) is not None:
+			head += "training command delay {:g} to {:g} ms; ".format(*cfg.train_delay_ms)
+		if getattr(cfg, "train_lag_delay_trade", False):
+			head += "slow motors only with short delays; "
+		if getattr(cfg, "near_weight", 0.0):
+			head += f"near-path weight {cfg.near_weight:g}, half at {cfg.near_half_m:g} m; "
 		if getattr(cfg, "tilt_inputs", "law") != "law":
 			head += "roll/pitch error inputs against level flight; "
 		if getattr(cfg, "alt_inputs", "law") != "law":
@@ -191,6 +232,10 @@ def train(o, log=log):
 		              finer_cuts=getattr(cfg, "finer_cuts", "none"))
 		if getattr(cfg, "train_mass_jitter", None) is not None:
 			run.ec0 = dc.replace(run.ec0, train_mass_jitter=float(cfg.train_mass_jitter))   # after setup: the ladder does not move
+		if getattr(cfg, "train_lag_range", None) is not None:
+			run.ec0 = dc.replace(run.ec0, train_motor_lag_range=cfg.train_lag_range)
+		if getattr(cfg, "train_delay_ms", None) is not None:
+			run.ec0 = dc.replace(run.ec0, train_latency_ms=cfg.train_delay_ms)
 		c = S.build(run)
 		packed = S.train_evaluator(run).packed_train_config()
 		tr = trainer_of(cfg)(c, packed, cfg, log=log)

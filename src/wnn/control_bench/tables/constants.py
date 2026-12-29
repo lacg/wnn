@@ -174,9 +174,10 @@ R3_TEST_RUNS = (("ctrl187r3bp", "R3-B", "(CTRL-187)"), ("ctrl187r3qp", "R3-Q", "
 	("ctrl191r3ba", "R3-B no height hint", "(CTRL-191)"), ("ctrl191r3qa", "R3-Q no height hint", "(CTRL-191)"),
 	("ctrl194r3bh", "R3-B sharper heading", "(CTRL-194)"), ("ctrl194r3qh", "R3-Q sharper heading", "(CTRL-194)"),
 	("ctrl196r3bn", "R3-B 128 starts", "(CTRL-196)"), ("ctrl196r3bnh", "R3-B 128 starts, no hints", "(CTRL-196)"),
-	("ctrl198r3bf", "R3-B finer cuts", "(CTRL-198)"), ("ctrl200r3bfn", "R3-B finer cuts, 128 starts", "(CTRL-200)"))
+	("ctrl198r3bf", "R3-B finer cuts", "(CTRL-198)"), ("ctrl200r3bfn", "R3-B finer cuts, 128 starts", "(CTRL-200)"),
+	("ctrl207r3bv", "R3-B 128 starts, varied drones", "(CTRL-207)"), ("ctrl209r3bc", "R3-B 128 starts, near reward", "(CTRL-209)"))
 R3_TEST_ARMS = tuple((f"{run}_s{{s}}_{end}", f"{name}{more} {story}") for run, name, story in R3_TEST_RUNS for end, more in (("15k", ""), ("final", ", patience"))
-	if end == "15k" or story not in ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)"))   # these read their 15 000 it memories only (sections 37.1, 39, 40)
+	if end == "15k" or story not in ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-209)"))   # these read their 15 000 it memories only (sections 37.1, 39, 40, 42, 44)
 R3_TEST_NOTE = "R3 rows: trained from the reward alone, no teacher; one TEST read per seed (docs/ctrl170_prereg.md section 38)"
 TEACHER_FREE_VAL_NOTE = ("split VAL: tuning numbers, never reported and never beside a TEST row. 20 VAL units × 100 episodes per R3 seed; the "
 	"classical rows fly the VAL units of all three seeds (60 units, 6 000 episodes; scoring/val_reference.py)")
@@ -344,7 +345,7 @@ ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10tw
 	("PAPER TWTMMW2 BINARY (CTRL-167)", r"_gt_ps167_twtmmw2_bin_full_s{s}$"), ("PAPER TWTMMW2 QUAD (CTRL-167)", r"_gt_ps167_twtmmw2_quad_full_s{s}$"))
 ONE_REFERENCE = "MPCOF tuned"
 # Of the R3 arms (R3_TEST_ARMS): the base, the 10 s flights (Luiz 28/12, 16 failed holds known) and the experiments flying now always show, the others with 0 failed holds on at least three seeds.
-ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)", "R3-B 10 s flights (CTRL-190)"), ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)"), 3
+ONE_R3_KEPT, ONE_R3_FLYING, ONE_R3_MIN_SEEDS = ("R3-B (CTRL-187)", "R3-B 10 s flights (CTRL-190)"), ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-209)"), 3
 ONE_LABELS = {TUNED_LABEL: ONE_REFERENCE, TRACK_SHORT["mpcofB"]: ONE_REFERENCE, TRACK_SHORT["mpcofA"]: "MPCOF est-fed", "est-fed": "MPCOF est-fed",
 	TRACK_SHORT["pid"]: "PID", TRACK_SHORT["lqi"]: "LQI", "TWTMMW2 (CTRL-161 W2 + mid twins; contender)": "TWTMMW2 (contender)",
 	"MLP (c) 2×555 (= TR compact size)": "MLP (c) 2×555 (paired TR)", "DWC 2×16384 LUT-6 + robust scaling (DAgger)": "DWC 2×16384 + robust (DAgger)",
@@ -357,7 +358,7 @@ ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together;
 	"tilt vs path / heading on the figure-8: a perfect drone is 0. pos m = hold, every flight. RMSExyz = figure-8 distance from the path, flights that succeeded. "
 	"? = not measured yet. KB full = the whole memory in flash: a WNN row's addresses, wiring and cuts in the plain layout, an MLP's parameters. R3-B also packs into "
 	"about 50 KB with the same commands (docs/ctrl202_203_chip_cost.md); without addresses its cells alone are about 10 KB.",
-	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-190 the same recipe on 10 s flights, CTRL-196 (more start positions), CTRL-198 (finer cuts, on 10 s flights) and CTRL-200 (both, on 10 s flights) the current experiments; any other R3 arm shows only with 0 failed holds on at "
+	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-190 the same recipe on 10 s flights, CTRL-196 (more start positions), CTRL-198 (finer cuts, on 10 s flights), CTRL-200 (both, on 10 s flights), CTRL-207 (128 starts, more varied training drones) and CTRL-209 (128 starts, more reward close to the path) the current experiments; any other R3 arm shows only with 0 failed holds on at "
 	"least three seeds.",
 	"MPCOF, PID and Geometric tuned: gains chosen on 20 other drones (160 settings each); all three get the path ahead and the tilt-sensor-error correction, as R3 does. They use the "
 	"nominal mass, thrust and drag; R3 gets only the nominal hover thrust, with a random error of up to 10 % per flight that the classical rows do not carry. "

@@ -35,6 +35,16 @@ alt_inputs (CTRL-191, section 31): the altitude-error input; law = the error plu
 finer_cuts (CTRL-198, section 39, finer_cuts.py): tilt_heading = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero;
 none = the paired run's own cuts. The scorers read it from the artifact.
 
+train_mass_range, train_lag_range, train_delay_ms (CTRL-207, section 42): the drones of the TRAINING episodes, each a (lowest, highest) pair drawn
+evenly per episode, both flights of a pair on one drone: the mass as factors of the nominal one (controller/train_mass_range.rs; the range need
+not be symmetric, so it replaces train_mass_jitter), the motor lag in s, the command delay in ms (whole physics steps). None = the paired run's
+own (one lag, no delay). train_lag_delay_trade: slow motors only with short delays (controller/lag_delay_trade.rs; together no controller flies them),
+the pair even under the line from (slowest, least delay) to (quickest, longest delay); False = independent draws. The controller is told none of them. Learning curve too; the ladder, VAL and TEST do not move.
+
+near_weight, near_half_m (CTRL-209, section 44): a term of the TRAINING reward for the last centimetres, near_weight * 2^(-distance / near_half_m),
+gated by the position term (sf_reward.rs `near_reward`). near_half_m = the 3-D distance to the path (m) where it pays half, needed with a weight;
+weight 0 = off. The learning curve, VAL and TEST do not move.
+
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
 without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
 (it equals the memory of a run of exactly that length), and patience does not stop the run before it.
@@ -61,6 +71,12 @@ class HeadingRewardConfig(RewardWriteConfig):
 	alt_inputs: str = "law"
 	heading_half_deg: float | None = None
 	finer_cuts: str = "none"
+	train_mass_range: tuple[float, float] | None = None
+	train_lag_range: tuple[float, float] | None = None
+	train_delay_ms: tuple[float, float] | None = None
+	train_lag_delay_trade: bool = False
+	near_weight: float = 0.0
+	near_half_m: float | None = None
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -98,8 +114,29 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: alt_inputs {self.alt_inputs!r} must be law or plain")
 		if self.finer_cuts not in ("none", "tilt_heading"):
 			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be none or tilt_heading")
+		self._check_drones()
+		if not 0.0 <= float(self.near_weight) < float("inf"):
+			raise ValueError(f"heading arm: near_weight {self.near_weight} must be finite and >= 0 (0 = no near-path term)")
+		if self.near_weight and not (self.near_half_m is not None and 0.0 < float(self.near_half_m) < float("inf")):
+			raise ValueError(f"heading arm: near_half_m {self.near_half_m} m must be finite and > 0 with a near_weight")
+		if self.near_half_m is not None and not self.near_weight:
+			raise ValueError("heading arm: near_half_m needs a near_weight > 0")
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
+
+
+	def _check_drones(self) -> None:
+		for name, least in (("train_mass_range", None), ("train_lag_range", 0.0), ("train_delay_ms", 0.0)):
+			pair = getattr(self, name)
+			if pair is None:
+				continue
+			lo, hi = (float(v) for v in pair)
+			if not ((lo > 0.0 if least is None else lo >= least) and lo < hi < float("inf")):
+				raise ValueError(f"heading arm: {name} {pair} must be (lowest, highest), finite and not negative")
+		if self.train_lag_delay_trade and (self.train_lag_range is None or self.train_delay_ms is None):
+			raise ValueError("heading arm: train_lag_delay_trade needs a train_lag_range and a train_delay_ms")
+		if self.train_mass_range is not None and self.train_mass_jitter is not None:
+			raise ValueError("heading arm: train_mass_range replaces train_mass_jitter; give one of them")
 
 
 __all__ = ["HeadingRewardConfig"]
