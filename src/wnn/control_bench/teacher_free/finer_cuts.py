@@ -12,18 +12,24 @@ same for every seed. Every old cut stays, copied from the paired run's own setup
 Wiring: neurons and address bits per neuron stay, so a neuron can read a new bit only in place of an old one. Each neuron starts from the
 paired run's wires and lets the new bits in by reservoir sampling, inside its family and among its cross wires apart: the result is a
 uniform draw from the larger pool that keeps as many old wires as such a draw can.
+
+CTRL-208 (section 43), mode `height`: finer cuts on the height-error input, IN its own row. No second row and no moved wire: that row's ten cuts
+came from the spread of an untrained drone that falls (out to +-10 m), so on trained flights one or two of them are ever crossed. Its ten cuts
+are replaced by HEIGHT_CUTS, the same numbers for every seed; everything else of the run stays, wires included.
 """
 import dataclasses
 
 import numpy as np
 
-FINER_CUTS = ("none", "tilt_heading")
+FINER_CUTS = ("none", "tilt_heading", "height")
 TILT_GAP = (0.00785, 0.2011)        # rad: roll_err / pitch_err, 0.45 to 11.5 deg
 HEADING_GAP = (0.0044, 0.126)       # rad: yaw_err, 0.25 to 7.2 deg
 UNREAD, UNREAD_SOURCE = "yaw_i_pa", "yaw_err_i"
 YAW_OFF, YAW_ON = "--no-obs-peraxis-yaw", "--obs-peraxis-yaw"
 MID_FLAG = "--obs-mid-twins"
 RNG_TAG = 198
+HEIGHT_ROW = "alt_err"
+HEIGHT_CUTS = (0.01, 0.6)           # m: the innermost and the outermost cut of each side, five per side, log steps
 
 
 def finer_argv(argv: list) -> list:
@@ -87,8 +93,29 @@ def genome_of(run, spec, old: list, new: list):
 	return dataclasses.replace(g, shape=arch_shape_from_spec(spec), output_sampled=wired)
 
 
-def refine(run):
-	"""The TeacherFreeRun `run` (law / plain inputs as it was set up) with the extra cuts."""
+def height_cuts(bpf: int) -> list:
+	"""The height row's cuts: bpf // 2 per side from HEIGHT_CUTS[0] to HEIGHT_CUTS[1], both included, in log steps."""
+	if bpf % 2:
+		raise SystemExit(f"CTRL-208: {bpf} cuts per input do not split into two sides")
+	side = np.geomspace(*HEIGHT_CUTS, bpf // 2)
+	return [float(x) for x in np.concatenate([-side[::-1], side])]
+
+
+def refine_height(run):
+	"""The TeacherFreeRun `run` with the height row's ten cuts replaced; no other cut, no wire and no setting moves."""
+	from wnn.control.feature_layout import feature_names
+	bpf = int(run.spec.bits_per_feature)
+	at = feature_names(run.spec).index(HEIGHT_ROW) * bpf
+	return dataclasses.replace(run, thresholds=[*run.thresholds[:at], *height_cuts(bpf), *run.thresholds[at + bpf:]])
+
+
+def refine(run, mode: str):
+	"""The TeacherFreeRun `run` (law / plain inputs as it was set up) with the finer cuts of `mode`."""
+	return {"none": lambda r: r, "tilt_heading": refine_tilt_heading, "height": refine_height}[mode](run)
+
+
+def refine_tilt_heading(run):
+	"""`run` with the ten extra cuts on each of the roll, pitch and heading error inputs."""
 	from wnn.control.controller_grid_search import grid_point_spec
 	from wnn.control.feature_layout import feature_names
 	from wnn.control_bench.teacher_free import run_setup as S
@@ -103,4 +130,4 @@ def refine(run):
 	                           constant=tuple(new.index(old[f]) for f in run.constant))
 
 
-__all__ = ["FINER_CUTS", "refine", "finer_argv", "new_rows", "ladder", "admit", "rewire", "genome_of"]
+__all__ = ["FINER_CUTS", "refine", "refine_height", "refine_tilt_heading", "height_cuts", "finer_argv", "new_rows", "ladder", "admit", "rewire", "genome_of"]

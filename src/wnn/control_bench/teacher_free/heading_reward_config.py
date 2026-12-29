@@ -33,6 +33,7 @@ alt_inputs (CTRL-191, section 31): the altitude-error input; law = the error plu
 (--alt-integral pi, the paired run's own), plain = the measured error alone. The scorers read it from the artifact.
 
 finer_cuts (CTRL-198, section 39, finer_cuts.py): tilt_heading = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero;
+height (CTRL-208, section 43) = the ten cuts of the height-error input moved to where trained flights are, no wire moves;
 none = the paired run's own cuts. The scorers read it from the artifact.
 
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
@@ -96,8 +97,8 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: tilt_inputs {self.tilt_inputs!r} must be law or level")
 		if self.alt_inputs not in ("law", "plain"):
 			raise ValueError(f"heading arm: alt_inputs {self.alt_inputs!r} must be law or plain")
-		if self.finer_cuts not in ("none", "tilt_heading"):
-			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be none or tilt_heading")
+		if self.finer_cuts not in ("none", "tilt_heading", "height"):
+			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be none, tilt_heading or height")
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
 

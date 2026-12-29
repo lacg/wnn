@@ -92,3 +92,32 @@ def test_letting_bits_in_is_a_uniform_draw():
 		seen.update(F.admit(list(rng.choice(6, 4, replace=False)), 6, [6, 7, 8, 9], rng))
 	share = np.array([seen[b] for b in range(10)]) / 6000
 	assert abs(share - 0.4).max() < 0.03
+
+
+# CTRL-208 (section 43): the height row's own ten cuts, no second row and no moved wire.
+
+@pytest.fixture(scope="module")
+def height(pair):
+	return S.setup("r3b", 1, log=silent, hold=False, finer_cuts="height")
+
+
+def test_height_replaces_one_rows_cuts_and_nothing_else(pair, height):
+	import dataclasses
+	old, new = rows(pair[0]), rows(height)
+	assert list(new) == list(old) and {n for n in old if new[n] != old[n]} == {F.HEIGHT_ROW}
+	moved = {f.name for f in dataclasses.fields(height) if f.name not in ("genome", "a") and getattr(height, f.name) != getattr(pair[0], f.name)}
+	assert moved == {"thresholds"} and vars(height.a) == vars(pair[0].a)
+	assert height.genome.to_connections() == pair[0].genome.to_connections()
+
+
+def test_the_height_cuts_are_the_same_for_every_seed_and_stay_below_a_lost_flight():
+	cuts = F.height_cuts(10)
+	assert cuts == sorted(cuts) and cuts == [-c for c in reversed(cuts)] and len(set(cuts)) == 10
+	assert (cuts[5], cuts[-1]) == pytest.approx(F.HEIGHT_CUTS) and cuts[-1] < 1.0
+	with pytest.raises(SystemExit):
+		F.height_cuts(9)
+
+
+def test_height_reaches_the_config():
+	cfg = R.config_of(R.parse(BASE + ["--heading-weight", "3", "--finer-cuts", "height"]))
+	assert cfg.finer_cuts == "height" and "height-error" in R.rule_tag(cfg)
