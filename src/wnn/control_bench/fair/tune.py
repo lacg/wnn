@@ -1,6 +1,6 @@
 """CTRL-204: tune one fair rival on the CTRL-88 tuning drones (docs/ctrl204_fair_pid_prereg.md). Tuning numbers, never reported.
 
-  ALLIN_POS_SENSOR=mocap python -m wnn.control_bench.fair.tune --controller pid|geometric --out FILE.yaml [--workers 2]
+  ALLIN_POS_SENSOR=mocap python -m wnn.control_bench.fair.tune --controller pid|geometric|mpcof --out FILE.yaml [--workers 2] [--cell day]
 
 160 candidates on the first SCREEN_UNITS drones (64 space-filling, then three rounds of 32 around the best three so far, narrower each
 round; a stopped run continues after its last finished batch), then the best FINALISTS on all 20 drones x 100 flights; the lowest score there wins."""
@@ -22,6 +22,7 @@ START = {
 	"pid": dict(xy_omega=1.0, xy_zeta=1.0, xy_ki=0.0, lead_s=0.15, rate_ff=0.0, z_omega=2.0, att_kp=1.0, att_ki=1.0, yaw_kp=1.0, rate_gain=1.0),
 	"moment": dict(xy_omega=2.0, xy_zeta=1.0, xy_ki=0.1, lead_s=0.15, rate_ff=0.0, z_omega=2.0, att_omega=25.0, att_zeta=0.8, att_ki=0.3, yaw_omega=10.0),
 	"rate": dict(xy_omega=2.0, xy_zeta=1.0, xy_ki=0.1, lead_s=0.15, rate_ff=0.0, z_omega=2.0, att_omega=8.0, att_ki=0.1, yaw_omega=5.0, rate_gain=1.0),
+	"mpcof": dict(model_lag_s=0.25, att_weight=100.0, rate_weight=0.125, observer_gain=0.02),   # CTRL-88's choice
 }
 
 
@@ -32,10 +33,20 @@ def record(form: str, values: dict, result: tuple, stage: str) -> dict:
 
 class Tuning:
 	"""One controller's search: the candidates so far, best first on demand."""
-	def __init__(self, pool, controller: str, out: str):
+	def __init__(self, pool, controller: str, out: str, cell: str = "all"):
+		self.cell = cell
 		self.pool, self.forms, self.out, self.log, self.t0 = pool, S.CONTROLLERS[controller], out, [], time.time()
 		self.controller, self.rng = controller, np.random.default_rng(SEED)
-		self.saved = ry.load(out)["candidates"] if ry.exists(out) else []   # a stopped run's finished batches
+		self.saved = self.finished(out)
+
+	def finished(self, out: str) -> list:
+		"""A stopped run's finished batches."""
+		if not ry.exists(out):
+			return []
+		d = ry.load(out)
+		if d.get("cell", "all") != self.cell:
+			raise SystemExit(f"tune: {out} was flown on {d.get('cell', 'all')}, not on {self.cell}")
+		return d["candidates"]
 
 	def fly(self, cands: list, units: list, stage: str) -> list:
 		rows = self.flown_before(cands, stage) or self.flown_now(cands, units, stage)
@@ -48,7 +59,7 @@ class Tuning:
 		return rows
 
 	def flown_now(self, cands: list, units: list, stage: str) -> list:
-		return [record(f, v, r, stage) for (f, v), r in zip(cands, F.evaluate(self.pool, [S.recipe(f, v) for f, v in cands], units))]
+		return [record(f, v, r, stage) for (f, v), r in zip(cands, F.evaluate(self.pool, [S.recipe(f, v) for f, v in cands], units, self.cell))]
 
 	def flown_before(self, cands: list, stage: str) -> list:
 		"""The batch as saved, [] when it was not flown; the search is deterministic, so other candidates mean another search: refused."""
@@ -59,7 +70,7 @@ class Tuning:
 		return rows
 
 	def save(self):
-		ry.dump(dict(split="tuning drones (never reported)", controller=self.controller, units=list(VAL_UNITS), screen_units=SCREEN_UNITS, candidates=self.log), self.out)
+		ry.dump(dict(split="tuning drones (never reported)", controller=self.controller, units=list(VAL_UNITS), screen_units=SCREEN_UNITS, **({} if self.cell == "all" else {"cell": self.cell}), candidates=self.log), self.out)
 
 	def first(self) -> list:
 		each = FILL // len(self.forms)
@@ -84,11 +95,12 @@ def main():
 	ap.add_argument("--controller", choices=tuple(S.CONTROLLERS), required=True)
 	ap.add_argument("--out", required=True)
 	ap.add_argument("--workers", type=int, default=2)
+	ap.add_argument("--cell", choices=("all", "day"), default="all", help="the flight conditions; day = CTRL-219's")
 	o = ap.parse_args()
 	if os.environ.get("ALLIN_POS_SENSOR") != "mocap":
 		raise SystemExit("tune: set ALLIN_POS_SENSOR=mocap (the standard read)")
 	with get_context("spawn").Pool(o.workers) as pool:
-		best = Tuning(pool, o.controller, o.out).run()
+		best = Tuning(pool, o.controller, o.out, o.cell).run()
 	print(f"[tune {o.controller}] CHOSEN {best}", flush=True)
 
 

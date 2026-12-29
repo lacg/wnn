@@ -30,7 +30,9 @@ PLANT_MAP = {
 	                  "train_motor_lag_range",
 	                  # ABI 70 (CTRL-89): the per-episode joint inertia scale + control latency (cells `all`,
 	                  # `allz90`). Both sides draw them from dist_seed per episode, so equal kwargs = equal draws.
-	                  "inertia_jitter", "control_latency_ms")},
+	                  "inertia_jitter", "control_latency_ms",
+	                  # CTRL-219: the ordinary day, drawn from dist_seed per episode on both sides.
+	                  "ordinary_day")},
 	"target_altitude": "s1_target_altitude", "init_z": "s1_init_z", "init_vz": "s1_init_vz",
 	"ep_mass": "s1_mass", "ep_collective_frac": "s1_collective_frac", "init_x": "s2_init_x",
 	"init_y": "s2_init_y", "pos_omega": "pos_omega_n",

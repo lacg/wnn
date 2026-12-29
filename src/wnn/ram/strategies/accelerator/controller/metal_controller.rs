@@ -717,7 +717,7 @@ pub struct ControllerRolloutEvaluator
 	// ABI 91: keyed (.., sf) — FC_SF_REWARD(15) composes (CTRL-147, the SimpleFlight return).
 	// ABI 98: keyed (.., wob) — FC_TILT_WOBBLE(16) composes (CTRL-151, the hold tilt wobble trace).
 	// ABI 114: keyed (.., trj) — FC_TRAJ(18) composes (CTRL-173, the test-only trajectory trace).
-	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<([bool; 19], u32), ComputePipelineState>>,
+	cascade_obs_pipeline: std::cell::RefCell<std::collections::HashMap<([bool; 20], u32), ComputePipelineState>>,
 	/// TEST-ONLY (ABI 38 label-replay identity on the GPU): Some(firmware attitude
 	/// gains) ⇒ a CTBR population's outer setpoint is the in-kernel firmware attitude
 	/// half (ctbr_outer_pid) instead of the WNN decode.
@@ -855,6 +855,8 @@ impl ControllerRolloutEvaluator
 		"\n",
 		include_str!("shaders/mlp_head_ext.metal"),
 		"\n", // CTRL-175: the foreign plant (FC_XPLANT)
+		include_str!("shaders/ordinary_day.metal"),
+		"\n",
 		include_str!("shaders/controller_rollout.metal"),
 	);
 
@@ -967,10 +969,11 @@ impl ControllerRolloutEvaluator
 		trj: bool,
 		ain: bool,
 		mlpx: bool,
+		day: bool,
 		xp: u32,
 	) -> Result<ComputePipelineState, String>
 	{
-		let key = ([cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc, trj, ain, mlpx], xp);
+		let key = ([cas, abp, ytp, rlo, ylead, act_ext, ep_lag, ep_jit, mlp, psens, trk, xt, mis, sf, wob, dwc, trj, ain, mlpx, day], xp);
 		if let Some(p) = self.cascade_obs_pipeline.borrow().get(&key)
 		{
 			return Ok(p.clone());
@@ -1069,6 +1072,11 @@ impl ControllerRolloutEvaluator
 		if mlpx
 		{
 			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 21);
+		}
+		// CTRL-219: the ordinary day (set ONLY when on, so every earlier key is the earlier pipeline).
+		if day
+		{
+			fcv.set_constant_value_at_index(&on as *const bool as *const _, MTLDataType::Bool, 22);
 		}
 		// CTRL-175 (ABI 116): the cross-simulator plant (set ONLY when on).
 		if xp != 0
@@ -1587,6 +1595,12 @@ impl ControllerRolloutEvaluator
 		{
 			return Err("score_controllers_metal: inertia_jitter / control_latency_ms are not carried by the N-rotor geometry pipeline".into());
 		}
+		// CTRL-219: an ordinary day per episode, at day_offset of buffer 30's record; quad only, this simulator only.
+		let day_on = stage1.is_some_and(|s| s.day_on());
+		if day_on && (geometry.is_some() || xp.is_some())
+		{
+			return Err("score_controllers_metal: ordinary_day is not carried by the N-rotor geometry or the cross-simulator pipelines".into());
+		}
 		// ABI 71 (CTRL-84): a population of MLP heads (uniform shape) or none; quad only.
 		let mlp = mlp_population(controllers)?;
 		if mlp.is_some() && geometry.is_some()
@@ -1694,7 +1708,7 @@ impl ControllerRolloutEvaluator
 		let geom_pipeline = match geometry
 		{
 			Some(rotors) => Some(self.geometry_pipeline(rotors.len() as u32, abp_on, ain_on)?),
-			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || mlp_on || psens || trk_on || xt_on || sf_on || wob_on || trj_on || ain_on || xp_kind != 0 =>
+			None if cas_on || abp_on || ylead_on || act_ext || ep_lag || ep_jit || day_on || mlp_on || psens || trk_on || xt_on || sf_on || wob_on || trj_on || ain_on || xp_kind != 0 =>
 			{
 				Some(self.cascade_obs_pipeline(
 					cas_on,
@@ -1716,6 +1730,7 @@ impl ControllerRolloutEvaluator
 					trj_on,
 					ain_on,
 					mlp.as_ref().is_some_and(|m| m.ext.is_some()),
+					day_on,
 					xp_kind,
 				)?)
 			}
@@ -1739,6 +1754,10 @@ impl ControllerRolloutEvaluator
 		// translation OFF, so the kernel never reads it — a 4-float pad, exactly
 		// the alloc_tab idiom.
 		let mut vert_blob: Vec<f32> = stage1.map_or_else(|| vec![0.0f32; 6], |s| s.to_gpu_blob());
+		if let Some(s) = stage1.filter(|s| s.day_on())
+		{
+			crate::day_plant::fill_start_attitudes(&mut vert_blob, s.gpu_stride(), s.day_offset(), &s.ep_plant.days, q0);
+		}
 		// ABI 78: the reference table(s) ride AFTER the per-episode records (trk_off).
 		let trk_off = vert_blob.len() as u32;
 		if let Some(t) = trk
@@ -2543,6 +2562,10 @@ pub(crate) fn e5_residual_cfg(residual_scale: f32, residual_clamp: f32, pid_gain
 	// the f32 per-episode sums, the host folds them with the CPU's own aggregation — byte-identical to
 	// score_controllers_cpu on the same episodes. Measurement only. None ⇒ the ABI-111 pipeline.
 	axis_out = None, fail_out = None, fail_m = crate::track_fail::TRACK_FAIL_M, lit_out = None,
+	// CTRL-219 (ordinary_day.rs), translation + weather only: the ordinary day's fields (ordinary_day_fields(), in order). None (default) ⇒ the row bit for bit.
+	ordinary_day = None,
+	// CTRL-219: tilt_episodes_out: a list => each episode's mean tilt err (degrees, lit_out's own), controllers in order. None (default) builds nothing.
+	tilt_episodes_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_metal(
@@ -2638,6 +2661,8 @@ pub fn score_controllers_metal(
 	fail_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	fail_m: f64,
 	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	ordinary_day: Option<Vec<f32>>,
+	tilt_episodes_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	let verr = pyo3::exceptions::PyValueError::new_err;
@@ -2674,7 +2699,7 @@ pub fn score_controllers_metal(
 		"score_controllers_metal",
 	)
 	.map_err(verr)?;
-	let ep_plant = crate::plant_jitter::scorer_episode_plant(
+	let mut ep_plant = crate::plant_jitter::scorer_episode_plant(
 		inertia_jitter,
 		control_latency_ms,
 		dt,
@@ -2685,6 +2710,11 @@ pub fn score_controllers_metal(
 		"score_controllers_metal",
 	)
 	.map_err(verr)?;
+	ep_plant.days = crate::ordinary_day::scorer_days(ordinary_day.as_deref(), dt, k_thrust, translation, dist_enabled, dist_seed, num_episodes, "score_controllers_metal").map_err(verr)?;
+	if !ep_plant.days.is_empty() && (geometry.is_some())
+	{
+		return Err(verr("score_controllers_metal: ordinary_day flies this simulator's quad (no N-rotor geometry, no external simulator)".to_string()));
+	}
 	if att_ref.is_tilt() && !translation
 	{
 		return Err(verr("score_controllers_metal: att_err_tilt_ref needs translation=True".to_string()));
@@ -2842,7 +2872,7 @@ pub fn score_controllers_metal(
 			"score_controllers_metal: tilt_wobble_out and sf_out are not combined in one call (CTRL-151 §Raised) — score them separately"));
 	}
 	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_controllers_metal").map_err(verr)?;
-	let want_ain = axis_out.is_some() || fail_out.is_some() || lit_out.is_some();
+	let want_ain = axis_out.is_some() || fail_out.is_some() || lit_out.is_some() || tilt_episodes_out.is_some();
 	if per_episode || episode_errs || track_out.is_some() || sf_out.is_some() || tilt_wobble_out.is_some() || want_ain
 	{
 		if sf_out.is_some()
@@ -2911,6 +2941,10 @@ pub fn score_controllers_metal(
 				{
 					list.append(v)?;
 				}
+			}
+			if let Some(list) = tilt_episodes_out
+			{
+				list.call_method1("extend", (ain.tilts_deg(gi).to_vec(),))?;
 			}
 		}
 		if let Some(list) = tilt_wobble_out
@@ -3569,6 +3603,8 @@ impl ControllerTrainer
 			include_str!("shaders/crazyflow.metal"),
 		"\n",
 		include_str!("shaders/mlp_head_ext.metal"),
+			"\n",
+			include_str!("shaders/ordinary_day.metal"),
 			"\n",
 			include_str!("shaders/controller_rollout.metal"),
 		);

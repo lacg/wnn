@@ -32,12 +32,12 @@ class Capture:
 		self.A, self.name, self.real, self.calls = A, name, getattr(A, name), []
 		self.floor, self.role, self.kept = (C.floor_of(cell) if cell else None), role, []
 		self.episodes = C.episodes_of(cell) if cell else C.N_EPISODES
+		self.extra = C.scorer_kwargs(cell) if cell else {}
 		self.fl, self.lit = [], []
 		setattr(A, name, self)
 
 	def __call__(self, *aa, **kk):
-		if self.floor is not None:
-			aa, kk = self._select(aa, kk)
+		aa, kk = self._prepared(aa, kk)
 		self.calls.append((aa, kk))
 		return self.real(*aa, **kk)
 
@@ -48,6 +48,11 @@ class Capture:
 
 	def restore(self):
 		setattr(self.A, self.name, self.real)
+
+	def _prepared(self, aa, kk):
+		"""The call as the cell flies it: its own kwargs added (CTRL-219; none on every other cell), then the T/W floor's selection."""
+		kk = {**kk, **self.extra}
+		return (aa, kk) if self.floor is None else self._select(aa, kk)
 
 	def _select(self, aa, kk):
 		names = list(inspect.signature(self.real).parameters)
@@ -61,8 +66,7 @@ class RecordCall(Capture):
 	shape, which the caller must discard. For callers that only want the call to re-issue it (crossflow/stack_call.py):
 	flying it there cost one full single-thread scoring per TEST unit."""
 	def __call__(self, *aa, **kk):
-		if self.floor is not None:
-			aa, kk = self._select(aa, kk)
+		aa, kk = self._prepared(aa, kk)
 		self.calls.append((aa, kk))
 		if self.role == "rival":
 			return (0.0,) * RIVAL_ROW
@@ -72,8 +76,7 @@ class RecordCall(Capture):
 class LitCapture(Capture):
 	"""Capture whose flown call carries the CTRL-114 literature sinks (the recorded call stays the plain one)."""
 	def __call__(self, *aa, **kk):
-		if self.floor is not None:
-			aa, kk = self._select(aa, kk)
+		aa, kk = self._prepared(aa, kk)
 		self.calls.append((aa, kk))
 		return self.tapped(*aa, **kk)
 
@@ -88,8 +91,7 @@ class OneCall(Capture):
 	pinned in Rust: the 20 metrics are unchanged). The evaluator gets the standard 20-metric row; the full row and the
 	axis split are kept. Halves the WNN cost vs score + re-issue."""
 	def __call__(self, *aa, **kk):
-		if self.floor is not None:
-			aa, kk = self._select(aa, kk)
+		aa, kk = self._prepared(aa, kk)
 		self.calls.append((aa, kk))
 		self.ax, self.fl, self.lit = [], [], []
 		self.rows = self.real(*aa, **{**kk, "axis_out": self.ax, "episode_errs": True, "tail_diverged_err_deg": SENT,
@@ -113,8 +115,7 @@ class SinkCall:
 		self.sink, self.ep_errs = [], []
 
 	def __call__(self, *aa, **kk):
-		if self.cap.floor is not None:
-			aa, kk = self.cap._select(aa, kk)
+		aa, kk = self.cap._prepared(aa, kk)
 		self.cap.calls.append((aa, kk))
 		if self._wnn() and kk.get("episode_errs"):
 			raise RuntimeError("SinkCall: the evaluator armed its own episode-tail export; the track call cannot carry both")

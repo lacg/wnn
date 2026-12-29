@@ -36,13 +36,15 @@ def window_start(steps: int) -> int:
 	return math.ceil(steps * 0.8)
 
 
-def fly(call, rival: bool, steps: int) -> dict:
-	"""One unit flown for `steps`, attitude against level: per-episode mean err (deg, NaN = diverged) and the run sums."""
+def fly(call, rival: bool, steps: int, tilts: bool = False) -> dict:
+	"""One unit flown for `steps`, attitude against level: per-episode mean err (deg, NaN = diverged) and the run sums. `tilts` (CTRL-219): each episode's own mean tilt too."""
 	from wnn.control.classical_baseline import AXIS_FIELDS
 	from wnn.control_bench.scoring.capture import N_MET
-	axes, lit, eps = [], [], []
+	axes, lit, eps, per_flight = [], [], [], []
 	extra = {"steps": steps, "att_err_tilt_ref": False, "axis_out": axes, "lit_out": lit}
 	extra.update({"episode_out": eps, "stable_deg": 1e9} if rival else {"episode_errs": True, "tail_diverged_err_deg": DIVERGED})
+	if tilts:
+		extra["tilt_episodes_out"] = per_flight
 	named = inspect.signature(call.real).bind(*call.args, **call.kwargs).arguments   # by name, the call's own arguments only
 	row = call.real(**{**named, **extra})
 	if len(axes) != len(AXIS_FIELDS) or len(lit) != 4:
@@ -53,7 +55,8 @@ def fly(call, rival: bool, steps: int) -> dict:
 	else:
 		err = np.array(row[0][N_MET + 1:], float)
 		err = np.where(err < DIVERGED, err, np.nan)
-	return dict(err=err, axes=dict(zip(AXIS_FIELDS, axes, strict=True)), n_succ=lit[0], tilt=math.degrees(lit[1]), pos_succ=lit[3])
+	return dict(err=err, axes=dict(zip(AXIS_FIELDS, axes, strict=True)), n_succ=lit[0], tilt=math.degrees(lit[1]), pos_succ=lit[3],
+	            tilts=np.array(per_flight, float) if tilts else None)
 
 
 def window(long: dict, short: dict, steps: int, start: int) -> dict:
@@ -65,6 +68,12 @@ def window(long: dict, short: dict, steps: int, start: int) -> dict:
 	return dict(episodes=len(err), fails=int(len(err) - (flown <= BAR_DEG).sum()), diverged=int(len(err) - len(flown)), err_sum=float(flown.sum()),
 	            tilt=(steps * long["tilt"] - start * short["tilt"]) / (steps - start) / len(err), heading=math.degrees(long["axes"]["hold_yaw"]),
 	            n_succ=long["n_succ"], pos_succ=long["pos_succ"])
+
+
+def tilt_stable(long: dict, short: dict, steps: int, start: int) -> int:
+	"""CTRL-219: the flights stable by the same rule on the tilt alone: not diverged, and a mean tilt of at most BAR_DEG over the window."""
+	tilt = (steps * long["tilts"] - start * short["tilts"]) / (steps - start)
+	return int((np.isfinite(long["err"]) & (tilt <= BAR_DEG)).sum())
 
 
 def moved(stored: dict, n_succ: float, pos_succ: float) -> list:

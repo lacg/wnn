@@ -61,13 +61,13 @@ def build_env(ev, spec, arm, cfg_ppo, seed):
 	return env, c
 
 
-def late_collapse_check(a, ec0, spec, thr, ckpts, units, v_eps):
+def late_collapse_check(a, ec0, spec, thr, ckpts, units, v_eps, day=None):
 	"""Score the last checkpoints on VAL — a LOGGED diagnostic only (ruling §3.1): it never picks the head."""
 	from wnn.control.mlp_payload import MlpPayload
 	rows = []
 	for i, (it, path) in enumerate(ckpts):
 		t0 = time.time()
-		val = B.summary(B.score_units(a, ec0, spec, thr, MlpPayload.load(path), units, v_eps))
+		val = B.summary(B.score_units(a, ec0, spec, thr, MlpPayload.load(path), units, v_eps, day))
 		rows.append(dict(hp=i, cfg=dict(iteration=it), val=val, val_s=round(time.time() - t0, 1)))
 		n = len(units) * v_eps
 		log(f"  [late-collapse check] ckpt it {it}: VAL pos {val['pos']:.4f} track-fail {val['track_fail']}/{n} | "
@@ -124,7 +124,7 @@ def main():
 	    f"deploys the FINAL checkpoint (declared budget {declared}) | "
 	    f"threads env {cfg_ppo.threads} torch {cfg_ppo.torch_threads} | device {cfg_ppo.device} (GPU <= {cfg_ppo.gpu_util_max:g}%)"
 	    + (" | SMOKE (shrunk; not a cohort result)" if smoke else ""))
-	log(f"  training conditions (= {P['base_arm']}): {spread}")
+	log(f"  training conditions (= {P['base_arm']}): {spread}" + (f", flown on the ordinary day ({P['ordinary_day']})" if P.get("ordinary_day") else ""))
 	if o.dry_run:
 		log("dry run: nothing trained or scored")
 		return
@@ -135,13 +135,14 @@ def run(o, cfg_ppo, arm, cid, out, tag, a, ec0, spec, seeds, units, v_eps, smoke
 	from wnn.control.ppo_trainer import PpoTrainer
 	os.makedirs(out, exist_ok=True)
 	thr = B.thresholds_for(a, ec0, spec, seeds)
-	ev = B.train_evaluator(a, ec0, spec, seeds, thr)
+	day = M.PAIRS[o.pair].get("ordinary_day")
+	ev = B.train_evaluator(a, ec0, spec, seeds, thr, day)
 	env, c = build_env(ev, spec, arm, cfg_ppo, seeds.train * 100 + 77)
 	tr = PpoTrainer(env, cfg_ppo, float(c.neutral_decode), c.mlp_head_obs(), log=log)
 	ckpts = []
 
 	def on_ckpt(it, payload):
-		payload.meta.update(dict(cid=cid, paired=tag, smoke=smoke, ppo=dc.asdict(cfg_ppo)))
+		payload.meta.update(dict(cid=cid, paired=tag, smoke=smoke, ppo=dc.asdict(cfg_ppo), **({"ordinary_day": day} if day else {})))
 		path = os.path.join(out, f"{cid}__ckpt{it}.npz")
 		payload.save(path)
 		ckpts.append((it, path))
@@ -159,7 +160,7 @@ def run(o, cfg_ppo, arm, cid, out, tag, a, ec0, spec, seeds, units, v_eps, smoke
 	sel.meta["selected_on"] = f"FINAL checkpoint at the declared budget ({cfg_ppo.iterations} iterations; ruling §3.1)"
 	sel.save(os.path.join(out, f"{cid}.npz"))
 	checked = ckpts[-int(o.check_last):]
-	rows = late_collapse_check(a, ec0, spec, thr, checked, units, v_eps)
+	rows = late_collapse_check(a, ec0, spec, thr, checked, units, v_eps, day)
 	ry.dump(dict(cid=cid, paired=tag, val_units=units, val_episodes=v_eps, smoke=smoke, selected=len(rows) - 1,
 	             selection="final checkpoint at the declared budget; rows = the late-collapse check (never selects)",
 	             declared_iterations=cfg_ppo.iterations, rows=rows, grid=[r["cfg"] for r in rows], train_s=round(t_train, 1)),

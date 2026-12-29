@@ -244,6 +244,8 @@ fn rival_ctbr_res(teacher: u8, lag: f32, hold: usize) -> pyo3::PyResult<(f64, f6
 		false, None, None, None, false, // CTRL-172 (ABI 110): no probe options, no flight stack; CTRL-175: no trace-only
 		None, // CTRL-204: no fair rival
 		false, // CTRL-215: the exact hover thrust
+		None, // CTRL-219: no ordinary day
+		None,
 	)
 	.map(crate::dagger_train::rival_first8)
 }

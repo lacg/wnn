@@ -29,6 +29,7 @@ struct AllinRecord
 	axes: [f64; 14],
 	fail: [f64; 2],
 	lit: [f64; 4],
+	tilts: Vec<f64>,
 }
 
 impl AllinRecord
@@ -37,7 +38,7 @@ impl AllinRecord
 	fn bits(&self) -> Vec<u64>
 	{
 		let canon = |v: &f64| if v.is_nan() { f64::NAN.to_bits() } else { v.to_bits() };
-		self.row.iter().chain(&self.tail).chain(&self.axes).chain(&self.fail).chain(&self.lit).map(canon).collect()
+		self.row.iter().chain(&self.tail).chain(&self.axes).chain(&self.fail).chain(&self.lit).chain(&self.tilts).map(canon).collect()
 	}
 }
 
@@ -62,6 +63,7 @@ fn cpu_record(c: &WnnController, f: &Fixture, fail_m: f64) -> AllinRecord
 		axes: axes.split(HoldPolicy::FallbackWhole).flat(),
 		fail: fail.flat(),
 		lit: fail.lit_flat(),
+		tilts: fail.tilts_deg().to_vec(),
 	}
 }
 
@@ -82,6 +84,7 @@ fn gpu_record(c: &WnnController, f: &Fixture, fail_m: f64) -> Option<AllinRecord
 		axes: ain.axis_flat(0),
 		fail: ain.fail_flat(0),
 		lit: ain.lit_flat(0),
+		tilts: ain.tilts_deg(0).to_vec(),
 	})
 }
 
@@ -98,6 +101,8 @@ fn assert_allin_identical(name: &str, c: &WnnController, f: &Fixture)
 			return;
 		};
 		assert_eq!(cpu.tail.len(), f.eps, "{name}: CPU episode tail length");
+		assert_eq!(cpu.tilts.len(), f.eps, "{name}: one tilt per episode");
+		assert!((cpu.tilts.iter().sum::<f64>() - cpu.lit[1].to_degrees()).abs() < 1e-9, "{name}: the tilts are lit_out's own");
 		assert_eq!(cpu.bits(), gpu.bits(), "{name} fail_m {fail_m}: the all-in record differs\n CPU {cpu:?}\n GPU {gpu:?}");
 		eprintln!("[ctrl173] {name} fail_m {fail_m}: all-in record bit-identical (row {}, tail {}, axes 14, fail 2, lit 4); fail {:?}, lit {:?}",
 			cpu.row.len(), cpu.tail.len(), cpu.fail, cpu.lit);

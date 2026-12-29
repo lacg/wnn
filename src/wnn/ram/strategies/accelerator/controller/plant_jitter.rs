@@ -173,6 +173,7 @@ impl PlantJitter
 		EpisodePlant {
 			inertia_scale: if self.inertia_on() { seeds.clone().map(|s| self.inertia_scale(s)).collect() } else { Vec::new() },
 			latency_steps: if self.latency_on() { seeds.map(|s| self.latency_steps(s)).collect() } else { Vec::new() },
+			days: Vec::new(),
 		}
 	}
 }
@@ -190,12 +191,15 @@ pub struct EpisodePlant
 {
 	pub inertia_scale: Vec<f32>,
 	pub latency_steps: Vec<u32>,
+	/// CTRL-219: every episode's ordinary day (ordinary_day.rs scorer_days); empty = off.
+	pub days: Vec<crate::day_plant::DayPlant>,
 }
 
 impl EpisodePlant
 {
-	pub const OFF: EpisodePlant = EpisodePlant { inertia_scale: Vec::new(), latency_steps: Vec::new() };
+	pub const OFF: EpisodePlant = EpisodePlant { inertia_scale: Vec::new(), latency_steps: Vec::new(), days: Vec::new() };
 
+	/// The inertia scale or the latency is on (the days have their own switch).
 	pub fn is_on(&self) -> bool
 	{
 		!self.inertia_scale.is_empty() || !self.latency_steps.is_empty()
@@ -203,7 +207,7 @@ impl EpisodePlant
 
 	pub fn validate(&self, num_episodes: usize) -> Result<(), String>
 	{
-		for (name, len) in [("inertia_scale", self.inertia_scale.len()), ("latency_steps", self.latency_steps.len())]
+		for (name, len) in [("inertia_scale", self.inertia_scale.len()), ("latency_steps", self.latency_steps.len()), ("days", self.days.len())]
 		{
 			if len != 0 && len != num_episodes
 			{
@@ -234,6 +238,12 @@ impl EpisodePlant
 		self.latency_steps.extend_from_slice(&other.latency_steps);
 	}
 
+	/// CTRL-219: the attitude episode `ep`'s controllers start from when the true one is `q`.
+	pub(crate) fn measured_attitude(&self, ep: usize, q: [f32; 4]) -> [f32; 4]
+	{
+		self.days.get(ep).map_or(q, |d| d.measured_attitude(q))
+	}
+
 	/// Arm episode `ep` on a scorer's sim (after its reset). Off calls nothing.
 	pub fn apply(&self, sim: &mut AttitudeSim, ep: usize)
 	{
@@ -245,6 +255,27 @@ impl EpisodePlant
 		{
 			sim.set_control_latency_core(n);
 		}
+		if let Some(d) = self.days.get(ep)
+		{
+			sim.arm_day(*d);
+		}
+	}
+}
+
+/// The classical scorer's per-episode plant arguments as one value (CTRL-219: with the ordinary day's kwarg).
+#[derive(Clone, Copy, Debug)]
+pub struct JitterKw<'a>
+{
+	pub inertia: f32,
+	pub latency_ms: Option<(f32, f32)>,
+	pub day: Option<&'a [f32]>,
+}
+
+impl From<(f32, Option<(f32, f32)>)> for JitterKw<'_>
+{
+	fn from(v: (f32, Option<(f32, f32)>)) -> Self
+	{
+		JitterKw { inertia: v.0, latency_ms: v.1, day: None }
 	}
 }
 

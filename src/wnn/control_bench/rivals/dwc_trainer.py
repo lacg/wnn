@@ -32,7 +32,7 @@ from wnn.control_bench.rivals import mlp_trainer as B
 from wnn.control_bench.rivals.dwc import dwc_hp_grid as G
 from wnn.io import research_yaml as ry
 
-PAIRS = ("dwc", "dwcp")                         # the paper set (default) | the CTRL-172 pilot seeds (amendment A3)
+PAIRS = ("dwc", "dwcp", "day")                  # the paper set (default) | the CTRL-172 pilot seeds (amendment A3) | CTRL-219, the ordinary day
 DECLARED_SAC_STEPS = 1_000_000                  # the paper's budget (Kresse & Lampert 2026 Sec. 4, CleanRL SAC)
 PICK_FILE = "dwcb1_pick.yaml"
 
@@ -49,10 +49,15 @@ def base_arm(o) -> str:
 	return arm
 
 
-def paired(seed: int, arm: str):
+def day_of(o):
+	"""CTRL-219: the flight conditions the pair names; None = the paired run's own."""
+	return M.PAIRS[o.pair].get("ordinary_day")
+
+
+def paired(seed: int, arm: str, day=None):
 	tag, a, ec0, spec, seeds = B.load_pair(seed, arm)
 	thr = B.thresholds_for(a, ec0, spec, seeds)
-	return tag, a, ec0, spec, seeds, thr, B.train_evaluator(a, ec0, spec, seeds, thr)
+	return tag, a, ec0, spec, seeds, thr, B.train_evaluator(a, ec0, spec, seeds, thr, day)
 
 
 def resolve_device(want: str, gpu_util_max: float) -> str:
@@ -107,7 +112,7 @@ def run_dagger(o):
 	if o.dry_run:
 		return
 	t0 = time.time()
-	tag, a, ec0, spec, seeds, thr, ev = paired(o.seed, arm)
+	tag, a, ec0, spec, seeds, thr, ev = paired(o.seed, arm, day_of(o))
 	units = T.val_units(tag)[: (o.val_units or 20)]
 	v_eps = int(o.val_episodes or a.test_episodes)
 	folds = [seeds.train * 100 + k for k in range(int(a.num_eval_folds))][: (o.folds or int(a.num_eval_folds))]
@@ -133,10 +138,10 @@ def train_one(o, cid, tag, i, cfgs, ev, folds, val_ctx, smoke) -> dict:
 	t0 = time.time()
 	payload, stats, fitter = DwcDaggerTrainer(ev, cfgs[0], cfgs[1], o.rounds, o.episodes).train(folds, log=log)
 	t_train = time.time() - t0
-	payload.meta.update(dict(cid=cid, hp=i, paired=tag, smoke=smoke, cost=payload.cost()))
+	payload.meta.update(dict(cid=cid, hp=i, paired=tag, smoke=smoke, cost=payload.cost(), **({"ordinary_day": day_of(o)} if day_of(o) else {})))
 	payload.save(os.path.join(o.out_dir, f"{cid}__hp{i}.npz"))
 	t1 = time.time()
-	val = B.summary(B.score_units(a, ec0, spec, thr, payload, units, v_eps))
+	val = B.summary(B.score_units(a, ec0, spec, thr, payload, units, v_eps, day_of(o)))
 	n = len(units) * v_eps
 	log(f"  hp{i} {G.GRIDS[o.arm][i]}: VAL stable {val['stable']:.2f} err {val['err']:.3f} steady {val['steady']:.3f} pos {val['pos']:.4f} "
 	    f"fails {val['fails']}/{n} track-fail {val['track_fail']}/{n} | train {t_train:.0f}s val {time.time() - t1:.0f}s")
@@ -184,14 +189,14 @@ def run_sac(o):
 	if o.dry_run:
 		return
 	t0 = time.time()
-	tag, a, ec0, spec, seeds, thr, ev = paired(o.seed, arm)
+	tag, a, ec0, spec, seeds, thr, ev = paired(o.seed, arm, day_of(o))
 	c = template_controller(ev, spec)
 	cfg = ev.packed_train_config()
 	env = PpoEnvBatch(c, cfg, sac.n_envs, seeds.train * 100 + 77, episode_steps=int(round(sac.episode_s / float(cfg.dt))),
 	                  tilt_deg=sac.tilt_deg, crash_m=sac.crash_m, threads=sac.threads)
 	sac = dc.replace(sac, device=resolve_device(o.device, sac.gpu_util_max))
 	os.makedirs(o.out_dir, exist_ok=True)
-	meta = dict(cid=cid, paired=tag, smoke=smoke, arch=dc.asdict(arch), sac=dc.asdict(sac))
+	meta = dict(cid=cid, paired=tag, smoke=smoke, arch=dc.asdict(arch), sac=dc.asdict(sac), **({"ordinary_day": day_of(o)} if day_of(o) else {}))
 
 	def on_ckpt(step, payload):
 		payload.meta.update(meta)

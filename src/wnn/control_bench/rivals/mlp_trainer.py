@@ -41,6 +41,7 @@ from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.registry import controller_ids as ids
 from wnn.control_bench.registry import mlp_ids as M
 from wnn.control_bench.registry import run_log as T
+from wnn.control_bench.rivals import day_plant
 from wnn.io import research_yaml as ry
 
 # Pre-declared HP grid (docs/ctrl84_mlp_baseline_prereg.md §HP grid). Index = config id.
@@ -75,13 +76,16 @@ def thresholds_for(a, ec0, spec, seeds):
 	return _test_thresholds(a, ec0, spec, 99990101, seeds.train, use_score=True)
 
 
-def train_evaluator(a, ec0, spec, seeds, thr):
+def train_evaluator(a, ec0, spec, seeds, thr, day=None):
+	"""`day` (CTRL-219): the conditions of the training flights; None = the paired run's own."""
 	from wnn.control.evaluator import ControllerEvaluator
 	from wnn.control.phased_ga import _rg_config
-	return ControllerEvaluator(spec, num_eval_episodes=a.eval_episodes, seed=seeds.train, episode_config=ec0,
+	ec0 = day_plant.training_config(ec0, day)
+	ev = ControllerEvaluator(spec, num_eval_episodes=a.eval_episodes, seed=seeds.train, episode_config=ec0,
 	                           thresholds=thr, rg_config=_rg_config(a, ec0, seeds.train), max_train_workers=1,
 	                           num_eval_folds=a.num_eval_folds, score_crn=True, max_eval_workers_gpu=False,
 	                           train_spread=True)  # the WNN's SEARCH evaluator construction (phased_ga, CTRL-87)
+	return day_plant.armed(ev, day)
 
 
 # U columns (score_units): 0 unit, 1 stable, 2 err, 3 steady, 4 pos, 5 alt, 6 pos_hold, 7 fails, then (CTRL-110)
@@ -94,12 +98,15 @@ class ScorerTap:
 	"""CTRL-110: arm the CPU scorer's measurement-only outputs (fail_out = track-fail, axis_out = the per-axis err
 	split) on every call made inside the `with` block. The rows are unchanged by them (pinned in cargo:
 	ctrl110_track_fail_tests, ctrl56_axis_split_tests), so the scored metrics are the untapped call's."""
+	def __init__(self, extra: "dict | None" = None):
+		self.extra = extra or {}
+
 	def __enter__(self):
 		import wnn.control._accel as A
 		self.A, self.real, self.fail, self.axes = A, A.score_controllers_cpu, [], []
 
 		def tapped(*aa, **kk):
-			return self.real(*aa, **{**kk, "fail_out": self.fail, "axis_out": self.axes})
+			return self.real(*aa, **{**kk, **self.extra, "fail_out": self.fail, "axis_out": self.axes})
 		A.score_controllers_cpu = tapped
 		return self
 
@@ -113,19 +120,20 @@ class ScorerTap:
 		return self.fail[0], [math.degrees(v) for v in self.axes[:3]]
 
 
-def score_units(a, ec0, spec, thr, payload, units, episodes):
+def score_units(a, ec0, spec, thr, payload, units, episodes, day=None):
 	"""Per unit [unit, stable, err, steady, pos, alt, pos_hold, fails, track_fail, err_roll, err_pitch, err_yaw] —
-	the TEST evaluator construction (scoring/cell_score.py score_wnn) on these units."""
+	the TEST evaluator construction (scoring/cell_score.py score_wnn) on these units. `day` (CTRL-219): the conditions the VAL flights fly."""
 	from wnn.control.evaluator import ControllerEvaluator
 	from wnn.control.phased_ga import _rg_config
 	from wnn.control.mlp_payload import with_preview_tail
+	ec0 = day_plant.val_config(ec0, day)
 	ec0 = with_preview_tail(ec0, payload)   # CTRL-110: a preview head's VAL tables carry its tail
 	U = []
 	for unit in units:
 		ev = ControllerEvaluator(spec, num_eval_episodes=episodes, seed=unit, episode_config=ec0, thresholds=thr,
 		                         rg_config=_rg_config(a, ec0, unit), max_train_workers=1, num_eval_folds=a.num_eval_folds,
 		                         max_eval_workers_gpu=False)
-		with ScorerTap() as tap:
+		with ScorerTap(day_plant.scorer_kwargs(day)) as tap:
 			m = ev.score_mlp([payload])[0]
 		lost, axes = tap.one()
 		st = float(m.stable_rate)
@@ -183,6 +191,7 @@ def main():
 	from wnn.control.mlp_payload import param_count, layer_norm
 	tag, a, ec0, spec, seeds = load_pair(o.seed, base_arm)
 	spread = M.pair_train_conditions(o.pair, ec0) if pair else M.check_base_train(ec0)
+	day = pair.get("ordinary_day") if pair else None
 	val_units = T.val_units(tag)
 	K = int(a.num_eval_folds)
 	fold_seeds = [seeds.train * 100 + k for k in range(K)][: (o.folds or K)]
@@ -202,6 +211,8 @@ def main():
 	    f"train/VAL/TEST plant wear +-{float(ec0.disturbance.motor_asym_mag):.2f}, lag {float(ec0.motor_lag_s):.2f} s")
 	if pair:
 		log(f"  paired run's own argv (verbatim): pos sensor {spread['pos_sensor']} | track {spread['track']}")
+	if day:
+		log(f"  the flights are the ordinary day's ({day}), in training and on VAL (rivals/day_plant.py)")
 	if o.dry_run:
 		for i in hps:
 			log(f"  hp{i}: {HP_GRID[i]} batch {BATCH}")
@@ -211,7 +222,7 @@ def main():
 	from wnn.control.mlp_fitter import MlpFitConfig
 	os.makedirs(o.out_dir, exist_ok=True)
 	thr = thresholds_for(a, ec0, spec, seeds)
-	ev = train_evaluator(a, ec0, spec, seeds, thr)
+	ev = train_evaluator(a, ec0, spec, seeds, thr, day)
 	rows = []
 	for i in hps:
 		hp = HP_GRID[i]
@@ -221,10 +232,10 @@ def main():
 		tr = MlpDaggerTrainer(ev, fc, num_rounds=o.rounds, episodes_per_round=o.episodes)
 		payload, stats, fitter = tr.train(fold_seeds, log=log)
 		t_train = time.time() - t0
-		payload.meta.update(dict(cid=cid, hp=i, paired=tag, smoke=smoke, cost=payload.cost()))
+		payload.meta.update(dict(cid=cid, hp=i, paired=tag, smoke=smoke, cost=payload.cost(), **({"ordinary_day": day} if day else {})))
 		payload.save(os.path.join(o.out_dir, f"{cid}__hp{i}.npz"))
 		t1 = time.time()
-		U = score_units(a, ec0, spec, thr, payload, units, v_eps)
+		U = score_units(a, ec0, spec, thr, payload, units, v_eps, day)
 		val = summary(U)
 		rows.append(dict(hp=i, cfg=hp, val=val, train_s=round(t_train, 1), val_s=round(time.time() - t1, 1),
 		                 records=fitter.n_records, fit_log=fitter.fit_log[-3:], folds=stats))

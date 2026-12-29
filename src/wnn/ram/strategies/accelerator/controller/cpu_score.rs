@@ -1040,6 +1040,10 @@ pub(crate) fn rollout_one_sf(
 	// controller is appended — this call's parsed configuration (plant, episodes, draws, sensors, reference,
 	// anchor) for an external simulator to drive (flight_stack_batch.rs). The rows come back empty.
 	flight_stack_out = None,
+	// CTRL-219 (ordinary_day.rs), translation + weather only: the ordinary day's fields (ordinary_day_fields(), in order). None (default) ⇒ the row bit for bit.
+	ordinary_day = None,
+	// CTRL-219: tilt_episodes_out: a list => each episode's mean tilt err (degrees, lit_out's own), controllers in order. None (default) builds nothing.
+	tilt_episodes_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_cpu(
@@ -1135,6 +1139,8 @@ pub fn score_controllers_cpu(
 	sf_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	tilt_wobble_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	flight_stack_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	ordinary_day: Option<Vec<f32>>,
+	tilt_episodes_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	if controllers.is_empty()
@@ -1174,7 +1180,7 @@ pub fn score_controllers_cpu(
 		"score_controllers_cpu",
 	)
 	.map_err(verr)?;
-	let ep_plant = crate::plant_jitter::scorer_episode_plant(
+	let mut ep_plant = crate::plant_jitter::scorer_episode_plant(
 		inertia_jitter,
 		control_latency_ms,
 		dt,
@@ -1185,6 +1191,11 @@ pub fn score_controllers_cpu(
 		"score_controllers_cpu",
 	)
 	.map_err(verr)?;
+	ep_plant.days = crate::ordinary_day::scorer_days(ordinary_day.as_deref(), dt, k_thrust, translation, dist_enabled, dist_seed, num_episodes, "score_controllers_cpu").map_err(verr)?;
+	if !ep_plant.days.is_empty() && (geometry.is_some() || flight_stack_out.is_some())
+	{
+		return Err(verr("score_controllers_cpu: ordinary_day flies this simulator's quad (no N-rotor geometry, no external simulator)".to_string()));
+	}
 	if att_ref.is_tilt() && !translation
 	{
 		return Err(verr("score_controllers_cpu: att_err_tilt_ref needs translation=True".to_string()));
@@ -1386,6 +1397,8 @@ pub fn score_controllers_cpu(
 	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_controllers_cpu").map_err(verr)?;
 	let want_fail = fail_out.is_some();
 	let want_lit = lit_out.is_some();
+	let want_tilts = tilt_episodes_out.is_some();
+	let mut tilt_rows: Vec<f64> = Vec::new();
 	let mut fail_rows: Vec<f64> = Vec::new();
 	let mut lit_rows: Vec<f64> = Vec::new();
 	// CTRL-173 (ABI 115): the residual baseline's refusals, score_controllers_metal's own — the two scorers refuse
@@ -1455,7 +1468,7 @@ pub fn score_controllers_cpu(
 		// Clone THIS chunk under the GIL, roll it out GIL-free, drop the clones before
 		// the next chunk → peak clone memory = chunk × per-genome, not N × per-genome.
 		let mut owned: Vec<WnnController> = chunk_ctrls.iter().map(|c| (**c).clone()).collect();
-		type ChunkRow = (Vec<f64>, [f64; 14], Vec<f64>, Vec<f64>, [f64; 2], [f64; crate::track_fail::LIT_FLOATS], [f64; crate::sf_reward::SF_FLOATS], Vec<f64>);
+		type ChunkRow = (Vec<f64>, [f64; 14], Vec<f64>, Vec<f64>, [f64; 2], [f64; crate::track_fail::LIT_FLOATS], [f64; crate::sf_reward::SF_FLOATS], Vec<f64>, Vec<f64>);
 		let chunk_rows: Vec<ChunkRow> = py.allow_threads(|| {
 			owned
 				.par_iter_mut()
@@ -1465,14 +1478,14 @@ pub fn score_controllers_cpu(
 					// whole rollout (13-wide zero row, discarded on the unwinding resume).
 					if ram_core::cancel::check_cancel()
 					{
-						return (vec![0.0f64; 14], [f64::NAN; 14], Vec::new(), Vec::new(), [f64::NAN; 2], [f64::NAN; crate::track_fail::LIT_FLOATS], [f64::NAN; crate::sf_reward::SF_FLOATS], Vec::new());
+						return (vec![0.0f64; 14], [f64::NAN; 14], Vec::new(), Vec::new(), [f64::NAN; 2], [f64::NAN; crate::track_fail::LIT_FLOATS], [f64::NAN; crate::sf_reward::SF_FLOATS], Vec::new(), Vec::new());
 					}
 
 					let mut acc = want_axes.then(crate::axis_split::AxisAcc::default);
 					let mut tail = episode_errs.then(|| crate::episode_tail::EpisodeErrSink::new(tail_diverged_err_deg));
 					let mut tsink = want_track.then(Vec::new);
 					let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(chunk_idx * chunk + i, eps));
-					let mut tfail = (want_fail || want_lit).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
+					let mut tfail = (want_fail || want_lit || want_tilts).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
 					let mut sfs = want_sf.then(|| crate::sf_reward::SfSum::new(crate::sf_reward::SF_RESET_THRES_M));
 					let mut wobs = want_wob.then(crate::tilt_wobble::WobbleSink::default);
 					let row = rollout_one_sf(
@@ -1527,16 +1540,21 @@ pub fn score_controllers_cpu(
 						None => row,
 					};
 					let flat = acc.map_or([f64::NAN; 14], |a| a.split(crate::axis_split::HoldPolicy::FallbackWhole).flat());
-					let fl = tfail.map_or([f64::NAN; 2], |f| f.flat());
+					let tilts = tfail.as_ref().map(|f| f.tilts_deg().to_vec()).unwrap_or_default();
+					let fl = tfail.as_ref().map_or([f64::NAN; 2], |f| f.flat());
 					let lit = tfail.map_or([f64::NAN; crate::track_fail::LIT_FLOATS], |f| f.lit_flat());
 					let sfl = sfs.map_or([f64::NAN; crate::sf_reward::SF_FLOATS], |s| s.flat());
 					let wv = wobs.map(|w| w.into_values()).unwrap_or_default();
-					(row, flat, tsink.unwrap_or_default(), ttrace.map(|t| t.into_rows()).unwrap_or_default(), fl, lit, sfl, wv)
+					(row, flat, tsink.unwrap_or_default(), ttrace.map(|t| t.into_rows()).unwrap_or_default(), fl, lit, sfl, wv, tilts)
 				})
 				.collect()
 		});
-		for (row, flat, trk, trc, fl, lit, sfl, wv) in chunk_rows
+		for (row, flat, trk, trc, fl, lit, sfl, wv, tilts) in chunk_rows
 		{
+			if want_tilts
+			{
+				tilt_rows.extend(tilts);
+			}
 			wob_rows.extend(wv);
 			if want_sf
 			{
@@ -1579,6 +1597,10 @@ pub fn score_controllers_cpu(
 		{
 			list.append(*v)?;
 		}
+	}
+	if let Some(list) = tilt_episodes_out
+	{
+		list.call_method1("extend", (tilt_rows,))?;
 	}
 	if let Some(list) = lit_out
 	{

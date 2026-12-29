@@ -270,6 +270,9 @@ def _noise(k):
 	return f
 
 
+# The three pieces another condition builds on (CTRL-219, ordinary_day/condition.py).
+wear_between, noise_times, require_nominal_lag = _wear_range, _noise, _check_joint_plant
+
 # (cell id, axis, level label, primary?, transform). Order = the interleaving order.
 # primary? (Amendment 2, 28/11): True ONLY for the reported cells — `all` (THE headline) and `nom`
 # (in-range reference + G4). The former primary one-factor cells (wear30 .. noise2) are diagnostic.
@@ -319,8 +322,23 @@ def mismatch_level(cell_id):
 	return MismatchLevel.from_cell(cell_id) if cell_id not in CELL and MismatchLevel.is_cell(cell_id) else None
 
 
+def ordinary_day(cell_id):
+	"""CTRL-219: the OrdinaryDay a `day...` id names (ordinary_day/cells.py), None for every other cell."""
+	from wnn.control_bench.ordinary_day.cells import condition
+	return condition(cell_id)
+
+
+def scorer_kwargs(cell_id) -> dict:
+	"""What a cell adds to a scorer call beyond its config (CTRL-219); scoring/capture.py puts it on the recorded and the flown call."""
+	from wnn.control_bench.ordinary_day.cells import scorer_kwargs as extra
+	return extra(cell_id)
+
+
 def levels_of(cell_id):
 	"""The LEVELS dict of a cell ({} for a one-factor cell of CELLS)."""
+	day = ordinary_day(cell_id)
+	if day is not None:
+		return day.levels()
 	m = mismatch_level(cell_id)
 	return CELL_LEVELS.get(cell_id, {}) if m is None else m.levels()
 
@@ -332,6 +350,9 @@ def episodes_of(cell_id):
 
 
 def transform_of(cell_id):
+	day = ordinary_day(cell_id)
+	if day is not None:
+		return day.scored
 	m = mismatch_level(cell_id)
 	return CELL[cell_id][4] if m is None else m.transform
 

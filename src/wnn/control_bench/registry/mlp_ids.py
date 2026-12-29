@@ -129,7 +129,12 @@ PAIRS["ps"] = dict(base_arm=PAPER_SET_ARM, arms={"c5": PAIRS["tr"]["arms"]["c5"]
                    seeds=PAPER_SET_RIVAL_SEEDS, pos_sensor="mocap", label="MLP (c) 2×555 (paper set)")
 PAIRS["pssf"] = dict(base_arm=PAPER_SET_ARM, arms={"r": PAIRS["trsf"]["arms"]["r"]}, data=CTRL167_DATA,
                      seeds=PAPER_SET_RIVAL_SEEDS, pos_sensor="mocap", label="SF-PPO 3×256 (paper set)")
-TRACKING_PAIRS = ("tr", "trsf", "ps", "pssf")   # pairs whose base is a tracking run (pair_train_conditions checks --track)
+# CTRL-219 (docs/ctrl219_ordinary_day_prereg.md): the same recipes trained, tuned on VAL and read on the ordinary day. The paired run gives its argv, seeds and VAL
+# drones; the flight conditions are ordinary_day/condition.py's (rivals/day_plant.py). Nothing else of a recipe moves.
+CTRL219_DATA = os.environ.get("CTRL219_DATA", os.path.join(SHARED_LOGS, "ctrl219", "data"))
+PAIRS["day"] = dict(base_arm=PAPER_SET_ARM, data=CTRL219_DATA, seeds=PAPER_SET_SEEDS, pos_sensor="mocap", label="on the ordinary day", ordinary_day="day",
+                    arms={"c5": PAIRS["ps"]["arms"]["c5"], "r": PAIRS["pssf"]["arms"]["r"], **PAIRS["dwc"]["arms"]})
+TRACKING_PAIRS = ("tr", "trsf", "ps", "pssf", "day")   # pairs whose base is a tracking run (pair_train_conditions checks --track)
 
 
 def arm_seeds(P: dict, arm: str) -> tuple:

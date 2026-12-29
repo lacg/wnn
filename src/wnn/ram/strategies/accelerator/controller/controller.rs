@@ -147,7 +147,7 @@ const NUM_FEATURES: usize = 9;
 // =============================================================================
 
 #[inline]
-fn q_normalize(q: [f32; 4]) -> [f32; 4]
+pub(crate) fn q_normalize(q: [f32; 4]) -> [f32; 4]
 {
 	let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
 	if n > 0.0
@@ -168,7 +168,7 @@ fn q_conjugate(q: [f32; 4]) -> [f32; 4]
 
 /// Hamilton product a ⊗ b (in w, x, y, z order).
 #[inline]
-fn q_multiply(a: [f32; 4], b: [f32; 4]) -> [f32; 4]
+pub(crate) fn q_multiply(a: [f32; 4], b: [f32; 4]) -> [f32; 4]
 {
 	let (aw, ax, ay, az) = (a[0], a[1], a[2], a[3]);
 	let (bw, bx, by, bz) = (b[0], b[1], b[2], b[3]);
@@ -183,7 +183,7 @@ fn q_multiply(a: [f32; 4], b: [f32; 4]) -> [f32; 4]
 /// Rotate a 3-vector v in WORLD frame to BODY frame using q (body-to-world).
 /// v_body = q* · v_world · q  (with v promoted to pure quaternion (0, vx, vy, vz)).
 #[inline]
-fn rotate_world_to_body(q: [f32; 4], v: [f32; 3]) -> [f32; 3]
+pub(crate) fn rotate_world_to_body(q: [f32; 4], v: [f32; 3]) -> [f32; 3]
 {
 	let v_q = [0.0, v[0], v[1], v[2]];
 	let tmp = q_multiply(q_conjugate(q), v_q);
@@ -599,6 +599,9 @@ pub struct AttitudeSim
 	// position-hold task (target = origin), every host on its pre-tracking path. Armed per
 	// episode by the hosts AFTER reset (reset() disarms it).
 	reference: Option<std::sync::Arc<crate::ref_table::RefTable>>,
+	// CTRL-219: this episode's ordinary day (day_plant.rs): the true drone's motors, centre of gravity, drag and battery, and the constant
+	// errors on the measured attitude and velocity. None ⇒ every path below is the earlier one. Armed per episode AFTER reset.
+	day: Option<crate::day_plant::DayState>,
 }
 
 // Overactuated Phase-1 core (plain Rust, String errors): keeps the fallible
@@ -712,11 +715,31 @@ impl AttitudeSim
 	/// the truth, bit for bit, when no sensor is armed).
 	pub(crate) fn pos_obs(&self) -> crate::pos_sensor::PosState
 	{
-		match self.pos_sensor.as_ref()
+		let mut m = match self.pos_sensor.as_ref()
 		{
 			None => self.pos_truth(),
 			Some(p) => p.observe(self.step_idx, self.pos_truth()),
+		};
+		if let Some(d) = self.day.as_ref()
+		{
+			for a in 0..3
+			{
+				m[3 + a] += d.plant.velocity[a];
+			}
 		}
+		m
+	}
+
+	/// CTRL-219: this episode's ordinary day (ordinary_day.rs). Call after reset.
+	pub(crate) fn arm_day(&mut self, plant: crate::day_plant::DayPlant)
+	{
+		self.day = Some(plant.start());
+	}
+
+	/// CTRL-219: the attitude a controller is told when the true one is `q`: `q` itself without an ordinary day.
+	pub(crate) fn measured_attitude(&self, q: [f32; 4]) -> [f32; 4]
+	{
+		self.day.as_ref().map_or(q, |d| d.plant.measured_attitude(q))
 	}
 
 	/// CTRL-100: arm (Some) or disarm (None) this episode's position sensor, keyed on the
@@ -843,8 +866,15 @@ impl AttitudeSim
 	//     SAME per-thread ring/freeze state — no recompute; bit-equal by
 	//     construction in the one-read-per-step regime both scorers run). ---
 
-	/// Clean IMU reading of the CURRENT state (the exact legacy read_imu math).
+	/// Clean IMU reading of the CURRENT state, under an ordinary day in the measured body frame (CTRL-219).
 	fn imu_base(&self) -> ([f32; 3], [f32; 3])
+	{
+		let (gyro, accel) = self.imu_true();
+		(gyro, self.day.as_ref().map_or(accel, |d| d.plant.measured_force(accel)))
+	}
+
+	/// The exact legacy read_imu math.
+	fn imu_true(&self) -> ([f32; 3], [f32; 3])
 	{
 		let gyro = self.omega;
 		// ABI 32: a free-flying vehicle's accelerometer reads specific force.
@@ -1354,6 +1384,7 @@ impl AttitudeSim
 			rotor_asym: None,
 			pos_sensor: None,
 			reference: None,
+			day: None,
 		}
 	}
 
@@ -1372,6 +1403,7 @@ impl AttitudeSim
 		self.step_idx = 0;
 		// CTRL-101: the reference is episode-scoped; the host re-arms it after reset.
 		self.reference = None;
+		self.day = None; // CTRL-219: episode-scoped like the reference
 		// Motor-lag filter is episode-scoped: re-seeded on the first step of the
 		// next episode (see apply_motor_lag), so no cross-episode carry.
 		self.motor_filt = [0.0; 8];
@@ -1588,10 +1620,14 @@ impl AttitudeSim
 		// D7 episode torque scale multiplies the TOTAL (guarded, 0 ⇒ no multiply).
 		let torque = match self.dist
 		{
-			None => self.body_torque(pwm),
+			None => match self.day.as_ref()
+			{
+				None => self.body_torque(pwm),
+				Some(_) => self.day_torque(pwm, [1.0; 4]),
+			},
 			Some(d) =>
 			{
-				let base = self.body_torque_asym(pwm, d.motor_asym);
+				let base = if self.day.is_some() { self.day_torque(pwm, d.motor_asym) } else { self.body_torque_asym(pwm, d.motor_asym) };
 				let mut tq = [
 					base[0] + d.tau_bias[0] + self.gust[0],
 					base[1] + d.tau_bias[1] + self.gust[1],
@@ -4285,6 +4321,11 @@ impl AttitudeSim
 		// command (which every controller has already recorded) and the actuator.
 		let motor_pwm = if self.cmd_delay_steps > 0 { self.delay_command(motor_pwm) } else { motor_pwm };
 		let cmd = motor_pwm.map(|p| p.clamp(self.pwm_min, 1.0));
+		if let Some(d) = self.day.as_mut()
+		{
+			let down = if self.motor_settling_time_down_s > 0.0 { self.motor_settling_time_down_s } else { self.motor_settling_time_s };
+			return d.actuate(cmd, (self.motor_settling_time_s, down), self.dt);
+		}
 		let lagged = self.apply_motor_lag(&cmd, 4);
 		[lagged[0], lagged[1], lagged[2], lagged[3]]
 	}
@@ -4373,7 +4414,7 @@ impl AttitudeSim
 			Some(d) => (d.motor_asym, if d.torque_scale_jitter != 0.0 { self.torque_scale } else { [1.0; 3] }),
 			None => ([1.0; 4], [1.0; 3]),
 		};
-		crate::privileged::TruePlant {
+		let truth = crate::privileged::TruePlant {
 			factor: factor.map(|v| v as f64),
 			mass: self.mass as f64,
 			actuator: self.actuator(),
@@ -4383,7 +4424,9 @@ impl AttitudeSim
 			k_drag: self.k_drag,
 			k_thrust: self.k_thrust as f64,
 			gravity: self.gravity as f64,
-		}
+		};
+		// CTRL-219: with the day's motors; None ⇒ untouched.
+		self.day.as_ref().map_or(truth, |d| d.plant.as_true_plant(truth))
 	}
 
 	/// The actuator this plant flies (lag up/down + idle floor) — what every twin of
@@ -4486,11 +4529,19 @@ impl AttitudeSim
 	fn step_translation(&mut self, pwm: [f32; 4])
 	{
 		let asym = self.dist.map_or([1.0f32; 4], |d| d.motor_asym);
-		let total_thrust = self.k_thrust
+		let total_thrust = match self.day.as_ref()
+		{
+			None => self.k_thrust
 			* (asym[0] * pwm[0] * pwm[0]
 				+ asym[1] * pwm[1] * pwm[1]
 				+ asym[2] * pwm[2] * pwm[2]
-				+ asym[3] * pwm[3] * pwm[3]);
+				+ asym[3] * pwm[3] * pwm[3]),
+			Some(_) =>
+			{
+				let f = self.day_forces(pwm, asym).0;
+				f[0] + f[1] + f[2] + f[3]
+			}
+		};
 		let (qw, qx, qy, qz) = (self.q[0], self.q[1], self.q[2], self.q[3]);
 		let r13 = 2.0 * (qx * qz + qw * qy);
 		let r23 = 2.0 * (qy * qz - qw * qx);
@@ -4501,7 +4552,8 @@ impl AttitudeSim
 			// ABI 32 rotor drag: f_body = −k_d·(v_bx, v_by, 0) per unit mass, rotated
 			// back to the world frame. Guarded so k_d = 0 keeps the legacy float ops.
 			let vb = rotate_world_to_body(self.q, [self.vx, self.vy, self.vz]);
-			let db = [-self.rotor_drag * vb[0], -self.rotor_drag * vb[1], 0.0];
+			let kd = self.day.as_ref().map_or([self.rotor_drag; 2], |d| d.plant.drag.map(|f| self.rotor_drag * f));
+			let db = [-kd[0] * vb[0], -kd[1] * vb[1], 0.0];
 			let dw = rotate_body_to_world(self.q, db);
 			self.spec_force_body = [db[0], db[1], a_over_m];
 			let az = a_over_m * r33 + dw[2] - self.gravity;
@@ -4551,6 +4603,24 @@ impl AttitudeSim
 		let l = self.arm_length;
 		let k = self.k_drag;
 		[l * (-t1 + t3), l * (-t0 + t2), k * (t0 - t1 + t2 - t3)]
+	}
+
+	/// CTRL-219: per motor (thrust, reaction torque over k_drag) at rotor speeds `w`; `asym` = the call's wear, in both.
+	fn day_forces(&self, w: [f32; 4], asym: [f32; 4]) -> ([f32; 4], [f32; 4])
+	{
+		let p = &self.day.as_ref().expect("armed").plant;
+		let t: [f32; 4] = std::array::from_fn(|m| self.k_thrust * asym[m] * w[m] * w[m]);
+		(std::array::from_fn(|m| t[m] * p.thrust[m]), std::array::from_fn(|m| t[m] * p.torque[m]))
+	}
+
+	/// CTRL-219: the motors' torque about a centre of gravity off their centre by (cx, cy): −c × F on top of the '+' mixer.
+	fn day_torque(&self, w: [f32; 4], asym: [f32; 4]) -> [f32; 3]
+	{
+		let (f, r) = self.day_forces(w, asym);
+		let c = self.day.as_ref().expect("armed").plant.cog;
+		let total = f[0] + f[1] + f[2] + f[3];
+		let l = self.arm_length;
+		[l * (-f[1] + f[3]) - c[1] * total, l * (-f[0] + f[2]) + c[0] * total, self.k_drag * (r[0] - r[1] + r[2] - r[3])]
 	}
 
 	/// Compute (dω/dt, dq/dt) given (omega, q, body_torque).
