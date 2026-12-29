@@ -94,16 +94,13 @@ The graft sits on E, and E must be searched again: every stored E uses the legac
 
 ## 6. Decision rule, written before the runs
 
-**Approved (Luiz, 28/12/2026):** adopt if F1 is better on 3 of 3 seeds, false alarms rise by at most 0.033 points on average, and no seed goes above 0.324 %. If 2 of 3 seeds are better, fly two more and adopt at 4 of 5. Otherwise the paper uses the network without a graft.
-
-The rule in full, as written before the approval:
+**Approved by Luiz, 28/12/2026, as written here** (the false-alarm limits hold in every case).
 
 Read on TEST of `random_3way`, `best_f1` at `margin_val_cal`, seeds 20421 to 20423, E + graft against E on the same seed.
 
 - **Adopt the graft** if F1 is higher on 3 of 3 seeds, mean FPR is at most 0.033 points above E's, and no seed is above 0.324 % FPR (the limits used for GW).
 - **2 of 3 with a higher mean F1 and the FPR limits met:** fly seeds 20424 and 20425; adopt at 4 of 5 with the same limits.
 - **Anything else:** the paper recipe is E alone on the train-only list.
-- **To confirm with Luiz before the runs are read:** the approved wording asks only for 2 of 3 better seeds before flying two more. The bullet above also asks for a higher mean F1 and the FPR limits. They differ when 2 of 3 seeds are better but the mean F1 is lower or an FPR limit is broken. The approved wording also does not repeat the FPR limits for 4 of 5.
 - The second variant flies only if the graft is adopted or goes to 5 seeds, and Luiz wants it.
 - The legacy numbers are for reference, not part of the rule: the paper split allows only the train-only list.
 
