@@ -8,6 +8,7 @@ from wnn.control_bench.tables.cli import parser
 from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_LABELS, ONE_NOTES, ONE_R3_KEPT, ONE_REFERENCE, ONE_TEST_ARMS, R3_TEST_ARMS,
 	RIVAL_ROWS, SUMMARY_KEYS, TEACHER_FREE_ARMS, TRACK_MLP_ARMS, TRACK_SHORT, TUNED_LABEL)
 from wnn.control_bench.tables.full_memory import plain_bytes
+from wnn.control_bench.tables.run_index import finished_minutes
 from wnn.control_bench.tables.table_options import TableOptions
 from wnn.control_bench.tables.teacher_free_rows import teacher_free_summaries
 from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSource
@@ -20,15 +21,15 @@ FLYING = ("R3-B 128 starts (CTRL-196)", "R3-B 128 starts, no hints (CTRL-196)", 
 	"R3-B 128 starts, near reward (CTRL-209)")
 
 
-def hold_doc(*rows):
+def hold_doc(*rows, minutes="156"):
 	"""A hold read: rows = (label, n, fails, pos). 'pos m' is printed twice, as in the standard table (every episode, then the successful ones)."""
-	header = ["arm", "n", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "succ %", "pos m", "KB"]
-	body = [[lab, n, "99.9", "0.1", "0.2", "0.3", pos, fails, "100.0", "9.999", "10"] for lab, n, fails, pos in rows]
+	header = ["arm", "n", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "succ %", "pos m", "KB", "min"]
+	body = [[lab, n, "99.9", "0.1", "0.2", "0.3", pos, fails, "100.0", "9.999", "10", minutes] for lab, n, fails, pos in rows]
 	return {"blocks": [{"type": "text"}, {"type": "table", "header": header, "rows": body}]}
 
 
 def fig8_doc(*labels):
-	lit = {"type": "table", "header": ["controller", "succ %", "RMSExyz m"], "rows": [[lab, "s " + lab, "r"] for lab in labels]}
+	lit = {"type": "table", "header": ["controller", "succ %", "RMSExy m", "RMSExyz m"], "rows": [[lab, "s " + lab, "r2", "r3"] for lab in labels]}
 	att = {"type": "table", "header": ["controller", "tilt vs path °", "heading °"], "rows": [[lab, "t", "h"] for lab in labels]}
 	other = {"type": "table", "header": ["controller", "succ %"], "rows": [["a third table", "never read"]]}
 	return {"blocks": [lit, att, other]}
@@ -46,12 +47,31 @@ def labels(*rows):
 def test_hold_and_figure8_stand_on_one_row():
 	t = table(hold_doc((TUNED_LABEL, "1", "0/3500", "0.150"), (BASE, "9", "5/31500", "0.087"), ("PID", "1", "3/3500", "0.2")),
 		fig8_doc(TRACK_SHORT["mpcofB"], BASE + " μn=9"))
-	cell = {r[0]: dict(zip(t.header[1:10], r[1:10])) | {"fig8": r[10:]} for r in t.rows}
+	cell = {r[0]: dict(zip(t.header[1:11], r[1:11])) | {"fig8": r[11:]} for r in t.rows}
 	assert list(cell) == ["MPCOF tuned", BASE, "PID"] and t.seps == (1, 1, 2)
 	assert cell["MPCOF tuned"]["pos m"] == "0.150"   # the first of the two pos columns
 	assert cell["PID"]["fig8"] == ("–",) * len(ONE_FIG8_COLS)
-	assert cell[BASE]["fig8"] == (f"s {BASE} μn=9", "r", "t", "h")
+	assert cell[BASE]["fig8"] == (f"s {BASE} μn=9", "r3", "r2", "t", "h")
 	assert all(len(r) == len(t.header) for r in t.rows)
+
+
+@pytest.mark.parametrize("minutes, printed", [("156", "2.6 h"), ("6", "0.1 h"), ("", "–"), ("–", "–"), ("?", "?")])
+def test_training_is_printed_in_hours(minutes, printed):
+	t = table(hold_doc((BASE, "9", "0/31500", "0.1"), minutes=minutes), fig8_doc())
+	assert t.rows[0][t.header.index("training")] == printed
+
+
+def test_the_new_columns_stand_beside_the_old_ones():
+	assert ONE_HOLD_COLS[:-1] == ("n", "succ %", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "KB") and ONE_HOLD_COLS[-1] == "min"
+	assert tuple(c for c in ONE_FIG8_COLS if c != "RMSExy m") == ("succ %", "RMSExyz m", "tilt vs path °", "heading °")
+	assert "RMSExy = " in " ".join(ONE_NOTES) and "training = " in " ".join(ONE_NOTES)
+
+
+def test_run_minutes_count_from_the_last_start():
+	log = ["2026-12-28T10:00:00Z START ctrl187r3bp_s1 [x] (ABI 118)", "2026-12-28T12:00:00Z START ctrl187r3bp_s1 [x] (ABI 118)",
+		"2026-12-28T12:36:00Z END ctrl187r3bp_s1 rc=0 [x] 5  peak memory footprint", "2026-12-28T13:00:00Z START ctrl187r3bp_s2 [x] (ABI 118)",
+		"2026-12-28T13:10:00Z END ctrl187r3bp_s2 rc=1 [x]", "2026-12-28T14:00:00Z END ctrl187r3bp_s3 rc=0 [x]"]
+	assert finished_minutes(log) == {"ctrl187r3bp_s1": 36.0}
 
 
 def test_nothing_of_val_is_read_or_printed():
@@ -141,6 +161,12 @@ def test_a_row_pools_every_seed_read_in_full(reads):
 	assert [r[:2] for r in row] == [[BASE, "2"]] and "?" in row[0] and not any("/7000" in c for c in row[0])   # s7's attitude is missing: unknown, not partial
 	_attitude(reads, 7)
 	assert "8/7000" in teacher_free_summaries([1], "mocap", 10.0, source)[0]
+
+
+def test_training_minutes_are_the_runs_and_never_a_partial_mean(reads):
+	source, at = TeacherFreeSource(R3_TEST), 1 + 1 + SUMMARY_KEYS.index("min")
+	cell = lambda minutes: teacher_free_summaries([1], "mocap", 10.0, source, False, minutes)[0][at]  # noqa: E731
+	assert cell({"ctrl187r3bp_s1": 30.0, "ctrl187r3bp_s7": 40.0}) == "35" and cell({"ctrl187r3bp_s1": 30.0}) == "?" and cell(None) == "?"
 
 
 def test_the_figure8_row_pools_the_same_seeds(reads):

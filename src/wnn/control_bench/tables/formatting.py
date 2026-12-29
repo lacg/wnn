@@ -65,6 +65,11 @@ def mean_or_dash(vals, fmt):
 	return fmt % statistics.mean(vals) if vals else "–"
 
 
+def mean_min(vals: list) -> str:
+	"""The mean training minutes of a row's seeds; '?' when one is not known (never a partial mean)."""
+	return "?" if not vals or None in vals else mean_or_dash(vals, "%.0f")
+
+
 def fmt_tb(cells, mins) -> dict:
 	"""Formatted tie-breaker cells: '?' when the value is unknown."""
 	return {"tb": (cells, mins), "cells": "?" if cells is None else "%.3f" % (cells / 1e6),

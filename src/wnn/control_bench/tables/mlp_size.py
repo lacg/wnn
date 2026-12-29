@@ -3,7 +3,7 @@ cells, the MLP's parameter count / KB from its deployed payload and its wall tra
 from pathlib import Path
 
 from wnn.control_bench.tables.constants import CELL_BITS, MLP_MIN_RE
-from wnn.control_bench.tables.formatting import mean_or_dash
+from wnn.control_bench.tables.formatting import mean_min, mean_or_dash
 
 FP32_BYTES = 4
 
@@ -50,5 +50,4 @@ def mlp_size_cells(ids, minutes: dict) -> list:
 	"""The size / cost block of one MLP row (cells M, KB, params, min): cells n/a, the seeds' mean params / KB / minutes."""
 	ps = [p for p in (mlp_params(k) for k in ids) if p is not None]
 	kbs = [p * FP32_BYTES / 1024 for p in ps] + [b / 1024 for b in map(circuit_bytes, ids) if b is not None]
-	mins = [minutes[k] for k in ids if k in minutes]
-	return ["–", mean_or_dash(kbs, "%.0f"), mean_or_dash(ps, "%.0f"), mean_or_dash(mins, "%.0f")]
+	return ["–", mean_or_dash(kbs, "%.0f"), mean_or_dash(ps, "%.0f"), mean_min([minutes.get(k) for k in ids])]

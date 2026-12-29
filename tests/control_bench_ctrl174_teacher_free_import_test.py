@@ -61,22 +61,31 @@ def test_teacher_free_runs_are_imported():
 
 
 def test_hold_verdict_and_gated_numbers():
-	m = _payload()[1]["experiments"][2]["extra_metrics"]
+	m = _payload()[0].runs[2].metrics
 	want = dict(gate="hold", gate_verdict="PASS", smoke=False, sf_return=4996.79, sf_empty_mean=840.44, sf_empty_sd=14.81,
 		sf_bar=884.87, gate_a=True, succ=94.7, succ_min=80.0, gate_b=True, pos_median=0.228, pos_median_max=0.5, gate_c=True,
-		err_ref=25.87, stable_ref=10.0, end_note="VAL only, s1 feasibility probe", rc=0)
+		err_ref=25.87, stable_ref=10.0, end_note="VAL only, s1 feasibility probe")
 	assert m == want, m
-	fail = _payload()[1]["experiments"][1]["extra_metrics"]
+	fail = _payload()[0].runs[1].metrics
 	assert (fail["gate_verdict"], fail["gate_b"], fail["gate_c"], fail["succ"]) == ("FAIL", False, False, 5.7), fail
 
 
 def test_reference_smoke_and_d4_lines():
-	rows = _payload()[1]["experiments"]
-	ref, smoke, d4 = rows[0]["extra_metrics"], rows[3]["extra_metrics"], rows[4]["extra_metrics"]
+	h, p = _payload()
+	rows = p["experiments"]
+	ref, smoke, d4 = (h.runs[i].metrics for i in (0, 3, 4))
 	assert (ref["gate_verdict"], ref["gate"], ref["err_ref"]) == ("REFERENCE", "hold", 1.31), ref
 	assert (smoke["gate_verdict"], smoke["smoke"]) == ("PASS", True), smoke
 	assert (d4["gate"], d4["track_fail"], d4["gate_b"], d4["stable_ref"], d4["gate_c"]) == ("d4", 0.1, True, 9.7, False), d4
 	assert all("stable" not in r["extra_metrics"] and r["best_accuracy"] is None for r in rows), "no house END field invented"
+
+
+def test_no_gate_number_reaches_the_page():
+	"""The gate is read on VAL, and no VAL number is shown (Luiz 28/12/2026)."""
+	p = _payload()[1]
+	assert all(set(e["extra_metrics"]) == {"rc"} for e in p["experiments"]), p["experiments"]
+	log = str(p["reports"][0]["json"])
+	assert "sf_return" not in log and "median" not in log and "VAL only" not in log and "s1 feasibility probe" in log
 
 
 def test_real_runs_log_c170t():
@@ -94,5 +103,6 @@ if __name__ == "__main__":
 	test_teacher_free_runs_are_imported()
 	test_hold_verdict_and_gated_numbers()
 	test_reference_smoke_and_d4_lines()
+	test_no_gate_number_reaches_the_page()
 	test_real_runs_log_c170t()
 	print("CTRL-174 teacher-free import: OK")

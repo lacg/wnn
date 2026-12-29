@@ -1,6 +1,6 @@
 """The flow page's tables (24/12/2026, Luiz: '-' in every cell and 'ps167_twtmmg_bin' as the label): the paper set reads the
 CTRL-176 re-score caches under its spec's position sensor, its rows carry the reader's labels, an unscored parent has no row, and a
-VAL-only teacher-free flow shows a note, reads 'running' while it flies. Hermetic but for the last test (real caches, skipped off-host)."""
+unscored teacher-free flow says so, reads 'running' while it flies. Hermetic but for the last test (real caches, skipped off-host)."""
 import os
 import sys
 import tomllib
@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from wnn.control_bench.dashboard import flow_payload as F  # noqa: E402
 from wnn.control_bench.dashboard import progress  # noqa: E402
 from wnn.control_bench.dashboard.run_history import parse_history  # noqa: E402
+from wnn.control_bench.dashboard.teacher_free_reads import NOT_YET  # noqa: E402
 from wnn.control_bench.paths import BenchPaths  # noqa: E402
 
 SPEC = tomllib.loads((ROOT / "experiments/controller/ctrl167_paper.toml").read_text())
@@ -59,7 +60,7 @@ def test_teacher_free_flow_runs_and_has_a_note(tmp_path):
 	d = F.build_payload(h, None, False, True, p)
 	params = d["config"]["params"]
 	assert params["log_status"] == "running" and "iteration 200 done" in params["note"], params
-	assert [r["kind"] for r in d["reports"]] == ["runs_log", "allin"] and "VAL only" in d["reports"][1]["json"]["blocks"][0]["text"]
+	assert [r["kind"] for r in d["reports"]] == ["runs_log", "allin"] and d["reports"][1]["json"]["blocks"][0]["text"] == NOT_YET
 
 
 def test_real_paper_flow_shows_numbers():

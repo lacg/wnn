@@ -1,6 +1,7 @@
 """The teacher-free arms' rows of the all-in SUMMARY (CTRL-170; Luiz 25/12/2026: R3-Q and R3-B beside the paper arms). The
 scores are the arms' ONE TEST read (teacher_free/test_read.py, docs/ctrl170_prereg.md sections 13 and 17), the standard
 all-in cell under the mocap sensor; nothing is scored here. An arm without a read has no row."""
+import re
 from pathlib import Path
 
 import numpy as np
@@ -13,11 +14,13 @@ from wnn.control_bench.tables.seed_rows import summary_cells
 from wnn.control_bench.tables.teacher_free_source import TeacherFreeSource
 from wnn.io import research_yaml as ry
 
+RUN_TAG = re.compile(r"^.+?_s\d+")   # 'ctrl187r3bp_s1_15k' is a memory of the run 'ctrl187r3bp_s1'
 
-def _artifact_size(path: Path) -> tuple:
-	"""(stored cells, training minutes) of a teacher-free memory; the file lists its written cells only."""
+
+def _stored_cells(path: Path) -> int:
+	"""The cells of a teacher-free memory; the file lists its written cells only."""
 	with np.load(path, allow_pickle=False) as z:
-		return len(z["output_cells"]), ry.loads_scalar(str(z["meta"]), "train_s") / 60
+		return len(z["output_cells"])
 
 
 def artifact_path(live_repo: Path, recorded: str) -> Path:
@@ -27,23 +30,24 @@ def artifact_path(live_repo: Path, recorded: str) -> Path:
 	return live_repo.joinpath(*parts[parts.index("logs"):]) if "logs" in parts else live_repo / recorded
 
 
-def _seed_cell(source: TeacherFreeSource, name: str, full_kb: bool) -> "dict | None":
-	"""One seed's read as a seed_values cell; None when it was not read."""
+def seed_cell(source: TeacherFreeSource, name: str, full_kb: bool, minutes: dict) -> "dict | None":
+	"""One seed's read as a seed_values cell (minutes: run tag -> START..END, run_index.finished_minutes); None when it was not read."""
 	p = source.hold_file(name)
 	if not ry.exists(p):
 		return None
 	d = with_level(ry.load(p), p)
 	memory = artifact_path(BenchPaths.from_env().live_repo, d["artifact"])
-	return {**fmt_cell(raw_of(d)), **fmt_tb(*_artifact_size(memory)), "full_bytes": artifact_bytes(memory) if full_kb else None}
+	return {**fmt_cell(raw_of(d)), **fmt_tb(_stored_cells(memory), minutes.get(RUN_TAG.match(name).group(0))), "full_bytes": artifact_bytes(memory) if full_kb else None}
 
 
-def teacher_free_summaries(seeds, sensor: "str | None", horizon: float, source: TeacherFreeSource = TeacherFreeSource(), full_kb: bool = False) -> list:
+def teacher_free_summaries(seeds, sensor: "str | None", horizon: float, source: TeacherFreeSource = TeacherFreeSource(), full_kb: bool = False,
+		minutes: "dict | None" = None) -> list:
 	"""One summary row per teacher-free arm read on this experiment (its own sensor and horizon only)."""
 	if sensor != TEACHER_FREE_SENSOR or horizon != TEACHER_FREE_HORIZON:
 		return []
 	rows = []
 	for arm, label in source.arms():
-		cells = [c for c in (_seed_cell(source, arm.format(s=s), full_kb) for s in source.row_seeds(label, seeds)) if c is not None]
+		cells = [c for c in (seed_cell(source, arm.format(s=s), full_kb, minutes or {}) for s in source.row_seeds(label, seeds)) if c is not None]
 		if cells:
 			rows.append([label] + summary_cells(cells, source.seed_episodes, full_kb))
 	return rows
