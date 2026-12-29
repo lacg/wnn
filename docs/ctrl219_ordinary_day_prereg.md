@@ -193,7 +193,7 @@ Site for all: `/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site219_day2` (ABI 118)
 2. **The waiting R3-B arms** (CTRL-208, 216, 212, 211, 209). In `experiments/controller/r3b_arms.toml`: `spec = "ctrl219_ordinary_day"`, `site` = the site above,
    `reader = "wnn.control_bench.ordinary_day.read"`, `read_tag = "day"`. The reader writes the names that launcher waits for, attitude columns included. CTRL-211 brings its own wheel for training; that wheel must be
    rebuilt with this code first.
-3. **Three tunings**, each `python -m wnn.control_bench.fair.tune --controller C --cell day --out logs/controller/ctrl219/tune_C.yaml`. The choice is frozen in a commit before its TEST read.
+3. **Three tunings** (since CTRL-220 done by `scripts/ctrl220_sideways_integral.sh`, with and without a sideways integral; docs/ctrl220_sideways_integral_prereg.md), each `python -m wnn.control_bench.fair.tune --controller C --cell day --out logs/controller/ctrl219/tune_C.yaml`. The choice is frozen in a commit before its TEST read.
 4. **Learned rivals**, nine trainings, as in section 6.
 5. **The TEST read**, once per row and task, 35 drones x 100 flights: `python -m wnn.control_bench.ordinary_day.read --task hold|15|5.5|3.5 --out-dir logs/controller/ctrl219/data/test` with
    - `--id pidabp`, `--id lqi`;
