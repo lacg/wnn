@@ -15,14 +15,14 @@ from wnn.control_bench.tables.text_renderer import render_text
 from wnn.io import research_yaml as ry
 
 
-def read_command(experiment: str) -> list:
-	cmd = [sys.executable, "-m", "wnn.control_bench.tables", "--experiment", experiment, "--pos-sensor", "mocap", "--split", R3_TEST, "--yaml"]
+def read_command(experiment: str, split: str = R3_TEST) -> list:
+	cmd = [sys.executable, "-m", "wnn.control_bench.tables", "--experiment", experiment, "--pos-sensor", "mocap", "--yaml", *(["--split", split] if split else [])]
 	arms = [x for lab, pattern in ONE_TEST_ARMS for x in ("--arm", f"{lab}={pattern}")]
 	return cmd + (["--seeds", "1-30", "--full-kb", *arms] if experiment == "all-in" else [])
 
 
-def _read(experiment: str) -> dict:
-	return ry.loads(subprocess.run(read_command(experiment), check=True, stdout=subprocess.PIPE, text=True).stdout)   # a failed read shows its error
+def _read(experiment: str, split: str = R3_TEST) -> dict:
+	return ry.loads(subprocess.run(read_command(experiment, split), check=True, stdout=subprocess.PIPE, text=True).stdout)   # a failed read shows its error
 
 
 def _label(printed: str) -> str:
@@ -44,9 +44,18 @@ def cells_by_label(doc: dict, columns: tuple, tables: int) -> dict:
 	return out
 
 
+def training_cell(minutes: str) -> str:
+	"""The hold read's 'min' cell in hours: '' = a classical row, nothing is trained; '–' (no seed scored) stays."""
+	return "%.1f h" % (float(minutes) / 60) if minutes.isdigit() else minutes or "–"
+
+
+def hold_cells(h: dict) -> tuple:
+	return tuple(training_cell(h.get(c, "–")) if c == "min" else h.get(c, "–") for c in ONE_HOLD_COLS)
+
+
 def join(hold: dict, fig8: dict) -> list:
 	"""One row per controller of the hold read, in its order; '–' where a read has no cell."""
-	return [(lab, *(h.get(c, "–") for c in ONE_HOLD_COLS), *(fig8.get(lab, {}).get(c, "–") for c in ONE_FIG8_COLS)) for lab, h in hold.items()]
+	return [(lab, *hold_cells(h), *(fig8.get(lab, {}).get(c, "–") for c in ONE_FIG8_COLS)) for lab, h in hold.items()]
 
 
 def is_r3(row: tuple) -> bool:
@@ -72,19 +81,28 @@ def shown_rows(rows: list) -> list:
 	return out
 
 
+def table_of(rows: list, title: str, notes: tuple, seps: tuple) -> TableBlock:
+	"""The one table's layout over these joined rows (the dashboard prints an experiment's own rows with it)."""
+	return TableBlock(style="plain", header=("arm", *(ONE_PRINTED.get(c, c) for c in ONE_HOLD_COLS), *ONE_FIG8_COLS), rows=tuple(rows), title=title, notes=notes,
+		seps=seps, lead=2, groups=(("HOLD 10 s", 0), ("FIGURE-8, T = 15 s | 5.5 s | 3.5 s", len(ONE_HOLD_COLS) - 1)))
+
+
 def one_table(hold: dict, fig8: dict) -> TableBlock:
 	rows = shown_rows(join(hold, fig8))
 	r3 = [i for i, r in enumerate(rows) if is_r3(r)]
-	return TableBlock(style="plain", header=("arm", *(ONE_PRINTED.get(c, c) for c in ONE_HOLD_COLS), *ONE_FIG8_COLS), rows=tuple(rows), title=ONE_NOTES[0], notes=ONE_NOTES[1:],
-		seps=(1, *((r3[0], r3[-1] + 1) if r3 else ())), lead=2,
-		groups=(("HOLD 10 s", 0), ("FIGURE-8, T = 15 s | 5.5 s | 3.5 s", len(ONE_HOLD_COLS) - 1)))
+	return table_of(rows, ONE_NOTES[0], ONE_NOTES[1:], (1, *((r3[0], r3[-1] + 1) if r3 else ())))
+
+
+def read_both(split: str = R3_TEST) -> tuple:
+	"""(hold, figure-8) cells by label of the two standard TEST reads."""
+	with ThreadPoolExecutor(2) as pool:
+		hold, fig8 = pool.map(_read, ("all-in", "track"), (split, split))
+	return cells_by_label(hold, ONE_HOLD_COLS, 1), cells_by_label(fig8, ONE_FIG8_COLS, 2)
 
 
 def build_one() -> Report:
-	with ThreadPoolExecutor(2) as pool:
-		hold, fig8 = pool.map(_read, ("all-in", "track"))
 	report = Report("one")
-	report.table(one_table(cells_by_label(hold, ONE_HOLD_COLS, 1), cells_by_label(fig8, ONE_FIG8_COLS, 2)))
+	report.table(one_table(*read_both()))
 	return report
 
 

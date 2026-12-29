@@ -10,7 +10,7 @@ from wnn.control_bench.tables.full_memory import winner_bytes
 from wnn.control_bench.tables.mlp_size import mlp_size_cells, mlp_train_minutes
 from wnn.control_bench.tables import fair_rows
 from wnn.control_bench.tables.report import Report
-from wnn.control_bench.tables.run_index import load_cells, lookup, parse_log
+from wnn.control_bench.tables.run_index import finished_minutes, load_cells, lookup, parse_log
 from wnn.control_bench.tables.seed_rows import (build_rows_arms, focus_arms, mlp_cell, mlp_rows, per_seed_rows,
 	ref_summaries, rival_summaries, seed_values, single_row, summary_cells)
 from wnn.control_bench.tables.table_block import TableBlock
@@ -47,7 +47,7 @@ def summary_table(o: TableOptions, arms, seeds, per_arm, by_k, horizon) -> Table
 		per_arm = [[{**c, "full_bytes": winner_bytes(c["tag"])} if "tag" in c else c for c in cells] for cells in per_arm]
 	rows += [[lab] + summary_cells(per_arm[i], full_kb=o.full_kb) for i, (lab, _) in enumerate(arms)]
 	source = TeacherFreeSource(o.split)
-	free = teacher_free_summaries(seeds, o.pos_sensor, horizon, source, o.full_kb)
+	free = teacher_free_summaries(seeds, o.pos_sensor, horizon, source, o.full_kb, finished_minutes(Path(o.log).read_text(errors="replace").splitlines()))
 	rows += free + (fair_rows.hold_rows(by_k, horizon) if o.split == R3_TEST else rival_summaries(by_k))
 	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
 	# trained under that sensor (paired with a sensor-trained base)

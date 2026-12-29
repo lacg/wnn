@@ -8,6 +8,8 @@ from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.constants import END_RE, RECALC_END_RE, START_RE, TS_RE
 from wnn.io import research_yaml as ry
 
+END_OK_RE = re.compile(r"^\S+ END (\S+) rc=0\b")
+
 
 def stamp(line: str):
 	m = TS_RE.match(line)
@@ -30,6 +32,18 @@ def parse_log(lines):
 		if m:
 			starts[m.group(1)] = stamp(line)
 	return ends, starts, minutes
+
+
+def finished_minutes(lines) -> dict:
+	"""{run tag: wall minutes START..END} of every run that ended rc=0, teacher-free ones included (their END has no house fields, so
+	parse_log does not see it). The latest START before the END counts: a stopped attempt's hours are not the run's."""
+	starts, minutes = {}, {}
+	for line in lines:
+		if m := START_RE.search(line):
+			starts[m.group(1)] = stamp(line)
+		elif (m := END_OK_RE.search(line)) and starts.get(m.group(1)) and stamp(line):
+			minutes[m.group(1)] = (stamp(line) - starts[m.group(1)]).total_seconds() / 60
+	return minutes
 
 
 def lookup(pattern: str, seed: int, ends: dict, starts: dict):

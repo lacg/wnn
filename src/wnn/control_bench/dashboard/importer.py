@@ -8,7 +8,7 @@ runs.log / the caches moved. runs.log, the registry and the caches stay the sour
 
 C172P (the CTRL-172 Crazyflow pilot) has no runs.log lines: its flow comes from crossflow_payload (progress + the rendered readout).
 --live = the refresh of the hourly tick (scripts/dashboard_ctrl_refresh.sh): the runs.log tags with a line in the last
-LIVE_HOURS or a run still flying, plus C172P; no catalog.
+LIVE_HOURS, a teacher-free TEST read written in them, or a run still flying, plus C172P; no catalog.
 
   python -m wnn.control_bench.dashboard.importer [--url https://127.0.0.1:3000] [--tags C116Q,C121Q | --live] [--dry-run]
 """
@@ -24,6 +24,7 @@ from wnn.control_bench.dashboard.planned import build_planned
 from wnn.control_bench.dashboard.out_tail import TS_FMT
 from wnn.control_bench.dashboard.run_history import TagHistory, parse_history
 from wnn.control_bench.dashboard.sink import DEFAULT_URL, DashboardSink
+from wnn.control_bench.dashboard.teacher_free_reads import TeacherFreeReads, newest_read
 from wnn.control_bench.paths import BenchPaths, live_root
 from wnn.io import research_yaml as ry
 
@@ -38,8 +39,9 @@ def read_history(paths: BenchPaths) -> dict:
 
 
 def is_live(h: TagHistory, paths: BenchPaths, now: datetime) -> bool:
-	"""A line in the last LIVE_HOURS, or its latest run still flying."""
+	"""A runs.log line or a TEST read of its arms in the last LIVE_HOURS (a read may come days after the last line), or its latest run still flying."""
 	last = datetime.strptime(h.lines[-1][0], TS_FMT).replace(tzinfo=timezone.utc)
+	last = max(last, datetime.fromtimestamp(newest_read(h, paths), timezone.utc))
 	return now - last < timedelta(hours=LIVE_HOURS) or bool(h.runs) and run_status(h.runs[-1], True, paths)[0] == "running"
 
 
@@ -62,7 +64,8 @@ def runs_log_payloads(tags: set, tables: bool, paths: BenchPaths) -> list:
 	seeds = {}
 	for t, h in history.items():
 		seeds.setdefault(story_of(h, specs.get(t)), set()).update(r.seed for r in h.runs)
-	return [build_payload(history[t], specs.get(t), i >= gens_from, tables, paths, seeds[story_of(history[t], specs.get(t))])
+	reads = TeacherFreeReads(paths)
+	return [build_payload(history[t], specs.get(t), i >= gens_from, tables, paths, seeds[story_of(history[t], specs.get(t))], reads)
 		for i, t in enumerate(order) if not tags or t in tags]
 
 

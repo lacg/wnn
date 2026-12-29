@@ -337,9 +337,9 @@ SHAPE_NOTE = ("succ % = no D7 loss (> 1 m off the reference) and no divergence; 
 	"settled (within r m for the dwell, inside its slot); settle = mean time from the slot start (settled waypoints).")
 
 # THE one table (tables/one_table.py; Luiz 28/12/2026). Columns by the names the two standard reads print them under.
-ONE_HOLD_COLS = ("n", "succ %", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "KB")
-ONE_PRINTED = {"KB": "KB full"}   # CTRL-203: the one table reads --full-kb (tables/full_memory.py); the cell-only KB stays in the standard tables
-ONE_FIG8_COLS = ("succ %", "RMSExyz m", "tilt vs path °", "heading °")
+ONE_HOLD_COLS = ("n", "succ %", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "KB", "min")
+ONE_PRINTED = {"KB": "KB full", "min": "training"}   # CTRL-203: the one table reads --full-kb (tables/full_memory.py); the cell-only KB stays in the standard tables
+ONE_FIG8_COLS = ("succ %", "RMSExyz m", "RMSExy m", "tilt vs path °", "heading °")
 ONE_TEST_ARMS = (("TWTMMG (base)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmg_full_s{s}$"),
 	("TWTMMW2 (contender)", r"_a10[0-9]_.*_gt_l2bnmp_mocap_trpl2h5otb10twtmmw2_full_s{s}$"),
 	("PAPER TWTMMG BINARY (CTRL-167)", r"_gt_ps167_twtmmg_bin_full_s{s}$"), ("PAPER TWTMMG QUAD (CTRL-167)", r"_gt_ps167_twtmmg_quad_full_s{s}$"),
@@ -359,6 +359,9 @@ ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together;
 	"tilt vs path / heading on the figure-8: a perfect drone is 0. pos m = hold, every flight. RMSExyz = figure-8 distance from the path, flights that succeeded. "
 	"? = not measured yet. KB full = the whole memory in flash: a WNN row's addresses, wiring and cuts in the plain layout, an MLP's parameters. R3-B also packs into "
 	"about 50 KB with the same commands (docs/ctrl202_203_chip_cost.md); without addresses its cells alone are about 10 KB.",
+	"RMSExy = the same distance seen from above, without the height error. Both are averaged the same way: one RMS per flight, then the mean over the flights that succeeded. "
+	"training = mean wall-clock time of one seed's training, with other jobs running beside it: a WNN or R3 run from its START to its END (an R3 run ends when patience stops it, on some seeds a "
+	"little after the 15 000 it memory scored here), an MLP or DWC by its trainer's own clock, its search over settings included. – = not trained; ? = not known.",
 	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-190 the same recipe on 10 s flights, CTRL-196 (more start positions), CTRL-198 (finer cuts, on 10 s flights), CTRL-200 (both, on 10 s flights), CTRL-207 (128 starts, more varied training drones), CTRL-208 (128 starts, finer position cuts) and CTRL-209 (128 starts, more reward close to the path) the current experiments; any other R3 arm shows only with 0 failed holds on at "
 	"least three seeds.",
 	"MPCOF, PID and Geometric tuned: gains chosen on 20 other drones (160 settings each); all three get the path ahead and the tilt-sensor-error correction, as R3 does. They use the "

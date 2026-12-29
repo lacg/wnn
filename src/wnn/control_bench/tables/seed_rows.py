@@ -6,7 +6,7 @@ import statistics
 from wnn.control_bench.tables.classical import classical
 from wnn.control_bench.tables.constants import (ALTI, COLUMNS, EXP_COLUMNS, MLP_ARMS, RAW_I, REF_ROW, RIVAL_ROWS, SEED_KEYS,
 	SIZE_COLS, SUMMARY_KEYS, TIEBREAK, TUNED_LABEL, TUNED_REF_ROW, UNIT, UNITS_EPS)
-from wnn.control_bench.tables.formatting import (att_fail_pct, fmt_cell, fmt_tb, mean_or_dash, mean_tb, opt, pooled_succ,
+from wnn.control_bench.tables.formatting import (att_fail_pct, fmt_cell, fmt_tb, mean_min, mean_or_dash, mean_tb, opt, pooled_succ,
 	raw_of, stable_pct, succ_pct, track_fail_pct)
 from wnn.control_bench.tables.full_memory import mean_full_kb
 from wnn.control_bench.tables.mlp_size import kb_of_cells
@@ -238,7 +238,7 @@ def summary_cells(cells, seed_eps: int = UNITS_EPS, full_kb: bool = False):
 	return [n] + level_vals([c["raw"] for c in done], eps) + [
 		succ_pct(lost, eps), track_fail_pct(lost, eps), opt(pooled_succ([c["raw"] for c in done], 8), "%.3f"),
 		mean_or_dash([x / 1e6 for x in tb(0)], "%.3f"), mean_full_kb(done) if full_kb else mean_or_dash([kb_of_cells(x) for x in tb(0)], "%.0f"), "–",
-		mean_or_dash(tb(1), "%.0f")]
+		mean_min([c["tb"][1] if c.get("tb") else None for c in done])]
 
 
 def focus_arms(arms, per_arm, focus):

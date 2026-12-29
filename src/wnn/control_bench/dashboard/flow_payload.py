@@ -15,6 +15,7 @@ from wnn.control_bench.crossflow import roster as R
 from wnn.control_bench.dashboard import out_tail, progress
 from wnn.control_bench.dashboard.queue_driver import driver_alive
 from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
+from wnn.control_bench.dashboard.teacher_free_reads import END_NOTE, TeacherFreeReads, without_val
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.allin_read import build_allin
 from wnn.control_bench.tables.yaml_renderer import report_doc
@@ -25,8 +26,6 @@ FLYING_FRESH_S = 1800        # a run with no END is flying only if its .out was 
 RESCORE_ABI = 117             # CTRL-176: from this ABI on every read (WNN, references, rivals) lives in the re-score caches the tick reads
 TEACHER_FREE_TAG = re.compile(r"^ctrl(\d{3})[a-z]")
 RW_ITERATION = re.compile(r"\[rw\] it (\d+):")
-VAL_ONLY_NOTE = ("VAL only: these runs are not in the standard TEST tables. Each run's gate result (succ, position, attitude error, "
-	"stable) is in the runs table below; the per-seed reads, and the TEST read where one was declared, are in the preregistration.")
 PREREG = re.compile(r"\b(docs/\S+?_prereg\.md)")
 
 
@@ -84,19 +83,29 @@ def scoring_doc(run: RunAttempt):
 	return {"kind": "scoring", "blocks": [{"type": "text", "text": "%s  %s" % (ts, t.split(" ", 1)[1])} for ts, t in run.scoring]}
 
 
-def run_row(run: RunAttempt, last: bool, gens: bool, paths: BenchPaths) -> dict:
+def is_teacher_free(h: TagHistory) -> bool:
+	return bool(h.runs) and all(TEACHER_FREE_TAG.match(r.tag) for r in h.runs)
+
+
+def run_metrics(run: RunAttempt, paths: BenchPaths, reads: TeacherFreeReads) -> dict:
+	"""The run row's END numbers: a house run's END line, a teacher-free run's TEST read (its END line holds VAL gate numbers)."""
+	return reads.run_metrics(run, run_out(run.tag, paths)) if TEACHER_FREE_TAG.match(run.tag) else run.metrics
+
+
+def run_row(run: RunAttempt, last: bool, gens: bool, paths: BenchPaths, reads: TeacherFreeReads) -> dict:
 	status, msg = run_status(run, last, paths)
 	text = paths.run_out(run.tag).read_text(errors="replace") if last and gens and paths.run_out(run.tag).exists() else ""
 	stage = out_tail.stage_table_doc(text) if text else None
-	scoring = scoring_doc(run)
+	scoring = reads.run_report(run) if TEACHER_FREE_TAG.match(run.tag) else scoring_doc(run)
+	metrics = run_metrics(run, paths, reads) if run.rc is not None else {}
 	reports = [{"kind": "stage_table", "json": stage}] if stage else []
 	reports += [{"kind": "scoring", "json": scoring}] if scoring else []
 	return {"name": "%s s%d%s" % (run.arm, run.seed, " #%d" % run.attempt if run.attempt > 1 else ""),
 		"experiment_type": "controller_run", "status": status, "started_at": run.started, "ended_at": run.ended or None,
-		"status_message": msg, "best_accuracy": run.metrics.get("stable"),
+		"status_message": msg, "best_accuracy": metrics.get("stable"),
 		"params": {"tag": run.tag, "arm": run.arm, "seed": run.seed, "log_tag": run.log_tag, "abi": run.abi, "what": run.what,
 			"attempt": run.attempt, "base_seed": run.base_seed, "kind": run.kind, "void": bool(run.void)},
-		"extra_metrics": {**run.metrics, "rc": run.rc} if run.rc is not None else None,
+		"extra_metrics": {**metrics, "rc": run.rc} if run.rc is not None else None,
 		"iterations": out_tail.iterations(text, run.started) if text else [],
 		"reports": reports}
 
@@ -161,8 +170,6 @@ def table_reports(h: TagHistory, arms: list, parent: str, story_seeds: set, path
 	"""The standard reads for this flow's arms (+ the parent) over every seed the STORY flew (s1-s3 and their s4, s5 extension
 	are two log tags of one experiment; the read is the mean over all of them): hold all-in at 10 s (mocap when the arms flew it), and
 	the figure-8 track read under mocap. ONE compute path (wnn.control_bench.tables)."""
-	if h.runs and all(TEACHER_FREE_TAG.match(r.tag) for r in h.runs):
-		return [{"kind": "allin", "json": {"kind": "all-in", "blocks": [{"type": "text", "text": VAL_ONLY_NOTE}]}}]
 	sensor = pos_sensor_of(h, spec)
 	seeds = sorted(story_seeds | {r.seed for r in h.runs})
 	labels = [(progress.short_label(a["registry_arm"]), arm_pattern(a["registry_arm"])) for a in arms]
@@ -175,6 +182,11 @@ def table_reports(h: TagHistory, arms: list, parent: str, story_seeds: set, path
 		out.append({"kind": "track", "json": named_like_the_hold_table(report_doc(build_track(TableOptions(log=str(paths.runs_log),
 			experiment="track", pos_sensor=sensor))), arms)})
 	return out
+
+
+def teacher_free_reports(h: TagHistory, arms: list, params: dict, reads: TeacherFreeReads) -> list:
+	"""A teacher-free flow's one report: its arms in the one controller table's layout, and its runs."""
+	return [{"kind": "allin", "json": reads.flow_report(h, arms, params["parent_arm"], params["log_status"] == "running")}]
 
 
 def log_status(h: TagHistory, rows: list, alive: bool) -> str:
@@ -250,23 +262,29 @@ def generation(tag: str, paths: BenchPaths) -> str:
 	return "generation %d of %d done" % (gens[-1]["gen"], gens[-1]["gens"]) if gens else "no generation done yet"
 
 
-def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: BenchPaths, story_seeds: set = frozenset()) -> dict:
-	"""story_seeds = every seed flown under this story (all its log tags). gens = parse the .out gen lines of each run tag's final attempt (Q99 on, D6); tables = the standard reads."""
+def build_payload(h: TagHistory, spec_entry, gens: bool, tables: bool, paths: BenchPaths, story_seeds: set = frozenset(),
+		reads: TeacherFreeReads = None) -> dict:
+	"""story_seeds = every seed flown under this story (all its log tags). gens = parse the .out gen lines of each run tag's final attempt (Q99 on, D6); tables = the standard reads;
+	reads = the teacher-free TEST reads, shared by the flows of one importer pass."""
+	reads = reads or TeacherFreeReads(paths)
 	spec = spec_entry[1] if spec_entry else None
 	arms = arms_of(h, spec)
 	final = {r.tag: r for r in h.runs}
-	rows = [run_row(r, final[r.tag] is r, gens, paths) for r in h.runs]
+	rows = [run_row(r, final[r.tag] is r, gens, paths, reads) for r in h.runs]
 	alive = driver_alive(h)
 	params = {**flow_params(h, spec_entry, arms), "log_status": log_status(h, rows, alive)}
-	reports = [{"kind": "runs_log", "json": {"lines": [{"ts": ts, "text": t} for ts, t in h.lines]}}]
-	with score_caches(params["abi"], paths):
-		reads = table_reports(h, arms, params["parent_arm"], story_seeds, paths, spec) if tables else []
+	reports = [{"kind": "runs_log", "json": {"lines": [{"ts": ts, "text": without_val(t)} for ts, t in h.lines]}}]
+	free = is_teacher_free(h)
+	if free:
+		params["end_note"] = reads.missing(h, arms, params["log_status"] == "running") or END_NOTE
+	with score_caches(RESCORE_ABI if free else params["abi"], paths):
+		docs = [] if not tables else teacher_free_reports(h, arms, params, reads) if free else table_reports(h, arms, params["parent_arm"], story_seeds, paths, spec)
 	params["progress"] = progress.run_parts(rows, arms, spec, params["log_status"] == "running")
 	flying = flying_note(rows, paths)
 	if flying:
 		params["note"] = "Flying now: %s. A seed counts as done when its run ends." % flying
-	params["results"] = progress.headline(reads[0]["json"], arms) if reads else []
-	reports += reads
+	params["results"] = [] if not docs else reads.headline(arms, progress.short_label) if free else progress.headline(docs[0]["json"], arms)
+	reports += docs
 	name = "%s %s" % (params["story"], h.log_tag) if params["story"] else h.log_tag
 	return {"name": name, "description": "controller experiment imported from ctrl48/runs.log (log tag %s)" % h.log_tag,
 		"config": {"template": "controller-import", "params": params}, "status": flow_status(params["log_status"]),

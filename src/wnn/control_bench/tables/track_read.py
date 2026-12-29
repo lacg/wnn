@@ -156,6 +156,11 @@ def _track_mlp_rows(o: TableOptions, sfx: str, t: float, seeds: list) -> list:
 	return rows
 
 
+def teacher_free_seed_cells(p: Path) -> dict:
+	"""One stored figure-8 read as {TRACK_COLS name: printed cell}."""
+	return dict(zip(TRACK_COLS, _track_cells(_track_load(p))))
+
+
 def _teacher_free_rows(o: TableOptions, t: float, seeds: list) -> list:
 	"""CTRL-170 (Luiz 25/12): one row per teacher-free arm with a figure-8 TEST read (teacher_free/track_test_read.py), on
 	that read's own cell only; the same mean / per-seed layout as a WNN arm."""
