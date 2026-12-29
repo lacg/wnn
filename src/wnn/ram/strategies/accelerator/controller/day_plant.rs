@@ -63,6 +63,19 @@ impl DayPlant
 		self.tilt.map(|r| r[0] * a[0] + r[1] * a[1] + r[2] * a[2])
 	}
 
+	/// What the privileged teacher may read (privileged.rs) with this day's motors: thrust and speed gain per motor, reaction torque, mean lag. The
+	/// centre of gravity and the sagging battery are left to its disturbance observer, as every steady torque and slow gain is.
+	pub(crate) fn as_true_plant(&self, truth: crate::privileged::TruePlant) -> crate::privileged::TruePlant
+	{
+		let mean = |v: [f32; 4]| v.iter().sum::<f32>() / 4.0;
+		let mut out = truth;
+		out.factor = std::array::from_fn(|m| truth.factor[m] * (self.thrust[m] * self.gain[m] * self.gain[m]) as f64);
+		out.torque_scale[2] *= (mean(self.torque) / mean(self.thrust)) as f64;
+		out.actuator.lag_up_s *= mean(self.lag);
+		out.actuator.lag_down_s *= mean(self.lag);
+		out
+	}
+
 	pub(crate) fn start(&self) -> DayState
 	{
 		DayState { plant: *self, rotors: None, battery: self.battery.start(self.v_reset.unwrap_or(4.2)) }

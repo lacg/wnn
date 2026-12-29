@@ -4414,7 +4414,7 @@ impl AttitudeSim
 			Some(d) => (d.motor_asym, if d.torque_scale_jitter != 0.0 { self.torque_scale } else { [1.0; 3] }),
 			None => ([1.0; 4], [1.0; 3]),
 		};
-		crate::privileged::TruePlant {
+		let truth = crate::privileged::TruePlant {
 			factor: factor.map(|v| v as f64),
 			mass: self.mass as f64,
 			actuator: self.actuator(),
@@ -4424,7 +4424,9 @@ impl AttitudeSim
 			k_drag: self.k_drag,
 			k_thrust: self.k_thrust as f64,
 			gravity: self.gravity as f64,
-		}
+		};
+		// CTRL-219: with the day's motors; None ⇒ untouched.
+		self.day.as_ref().map_or(truth, |d| d.plant.as_true_plant(truth))
 	}
 
 	/// The actuator this plant flies (lag up/down + idle floor) — what every twin of

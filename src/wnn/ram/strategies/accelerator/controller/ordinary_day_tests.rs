@@ -299,3 +299,32 @@ fn ctrl219_the_trainers_draw_the_scorers_day()
 	let (_, off) = trained_on(&l2b_cfg(4, Spelling::Legacy));
 	assert_ne!(off, trained_on(&cfg).1, "the day reaches the trainer's memory");
 }
+
+/// The privileged teacher's plant is the one that flies: its hover command, and not the nominal one, neither climbs nor sinks.
+#[test]
+fn ctrl219_the_privileged_teacher_reads_the_days_motors()
+{
+	let climb = |day: DayPlant, cmd: f32| {
+		let mut sim = sim_on(day);
+		(0..1500).for_each(|_| sim.step([cmd; 4]));
+		let v = sim.pos_truth()[5];
+		(0..100).for_each(|_| sim.step([cmd; 4]));
+		(sim.pos_truth()[5] - v) / (100.0 * DT)
+	};
+	let shared = fields(&[("thrust_shared", 0.05), ("gain_shared", 0.03), ("torque_shared", 0.20), ("lag_shared", 0.20)]);
+	let nominal = (0.0393f32 * 9.81 / (4.0 * KT)).sqrt();
+	for day in days(&shared, 6)
+	{
+		let truth = sim_on(day).true_plant();
+		let (own, blind) = (climb(day, truth.hover_pwm() as f32), climb(day, nominal));
+		assert!(own.abs() < 0.01 && blind.abs() > own.abs(), "climb rate change {own} against {blind} m/s2");
+		assert!((truth.torque_scale[2] - (day.torque[0] / day.thrust[0]) as f64).abs() < 1e-6 && truth.torque_scale[..2] == [1.0, 1.0]);
+		assert_eq!(truth.actuator.lag_up_s, sim_on(days(&fields(&[]), 1)[0]).true_plant().actuator.lag_up_s * day.lag[0]);
+	}
+	let each = days(&everything(), 1)[0];
+	let factor = sim_on(each).true_plant().factor;
+	assert!((0..4).all(|m| (factor[m] - (each.thrust[m] * each.gain[m] * each.gain[m]) as f64).abs() < 1e-6));
+	let mut sim = sim_on(each);
+	sim.reset(None, None);
+	assert_eq!(sim.true_plant().factor, [1.0; 4], "a reset forgets the day");
+}

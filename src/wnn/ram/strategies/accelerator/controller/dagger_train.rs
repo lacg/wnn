@@ -838,10 +838,6 @@ impl RewardGatedConfigPacked
 		{
 			return Err(refuse("ordinary_day needs translation and the weather on (its per-episode seed keys the draws)".into()));
 		}
-		if self.teacher_privileged
-		{
-			return Err(refuse("ordinary_day: the privileged teacher reads the plant without the day's motors, battery and centre of gravity; the two are not combined".into()));
-		}
 		self.ordinary_day = crate::ordinary_day::OrdinaryDay::from_kwarg(Some(&fields), self.dt as f32, self.af_k_thrust).map_err(refuse)?;
 		Ok(())
 	}
@@ -5183,11 +5179,9 @@ pub(crate) fn score_classical_baseline_core<'a>(
 	.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	ep_plant.days = crate::ordinary_day::scorer_days(jitter_kw.day, af_dt, af_k_thrust, translation, dist_enabled, dist_seed, num_episodes, "score_classical_baseline")
 		.map_err(pyo3::exceptions::PyValueError::new_err)?;
-	if !ep_plant.days.is_empty() && (privileged || stack_out.is_some())
+	if !ep_plant.days.is_empty() && stack_out.is_some()
 	{
-		return Err(pyo3::exceptions::PyValueError::new_err(
-			"score_classical_baseline: ordinary_day flies this simulator (no flight_stack_out) and no row that reads the true plant (teacher_privileged)",
-		));
+		return Err(pyo3::exceptions::PyValueError::new_err("score_classical_baseline: ordinary_day flies this simulator (no flight_stack_out)"));
 	}
 	let pos_sensor = crate::pos_sensor::scorer_spec(pos_sensor, af_dt, translation, dist_enabled, "score_classical_baseline")
 		.map_err(pyo3::exceptions::PyValueError::new_err)?;
