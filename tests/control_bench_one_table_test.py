@@ -31,7 +31,7 @@ def hold_doc(*rows, minutes="156"):
 
 
 def fig8_doc(*labels):
-	lit = {"type": "table", "header": ["controller", "succ %", "RMSExy m", "RMSExyz m", "MEDxy m"], "rows": [[lab, "s " + lab, "r2", "r3", "m"] for lab in labels]}
+	lit = {"type": "table", "header": ["controller", "succ %", "RMSExy m", "RMSExyz m", "MEDxyz m"], "rows": [[lab, "s " + lab, "r2", "r3", "m"] for lab in labels]}
 	att = {"type": "table", "header": ["controller", "tilt vs path °", "heading °"], "rows": [[lab, "t", "h"] for lab in labels]}
 	other = {"type": "table", "header": ["controller", "succ %"], "rows": [["a third table", "never read"]]}
 	return {"blocks": [lit, att, other]}
@@ -53,7 +53,7 @@ def test_hold_and_figure8_stand_on_one_row():
 	assert list(cell) == ["MPCOF tuned", NEW_BASE, "PID"] and t.seps == (1, 1, 2)
 	assert cell["MPCOF tuned"]["pos m"] == "0.150"   # the first of the two pos columns
 	assert cell["PID"]["fig8"] == ("–",) * len(ONE_FIG8_COLS)
-	assert cell[NEW_BASE]["fig8"] == (f"s {NEW_BASE} μn=9", "r3", "r2", "m", "t", "h")
+	assert cell[NEW_BASE]["fig8"] == (f"s {NEW_BASE} μn=9", "r3", "m", "r2", "t", "h")
 	assert all(len(r) == len(t.header) for r in t.rows)
 
 
@@ -65,8 +65,8 @@ def test_training_is_printed_in_hours(minutes, printed):
 
 def test_the_new_columns_stand_beside_the_old_ones():
 	assert ONE_HOLD_COLS[:-1] == ("n", "succ %", "stable %", "err °", "tilt °", "heading °", "pos m", "fails", "KB") and ONE_HOLD_COLS[-1] == "min"
-	assert tuple(c for c in ONE_FIG8_COLS if c not in ("RMSExy m", "MEDxy m")) == ("succ %", "RMSExyz m", "tilt vs path °", "heading °")
-	assert "RMSExy = " in " ".join(ONE_NOTES) and "MEDxy = " in " ".join(ONE_NOTES) and "training = " in " ".join(ONE_NOTES)
+	assert tuple(c for c in ONE_FIG8_COLS if c not in ("RMSExy m", "MEDxyz m")) == ("succ %", "RMSExyz m", "tilt vs path °", "heading °")
+	assert "RMSExy = " in " ".join(ONE_NOTES) and "MEDxyz = " in " ".join(ONE_NOTES) and "training = " in " ".join(ONE_NOTES)
 
 
 def test_run_minutes_count_from_the_last_start():
