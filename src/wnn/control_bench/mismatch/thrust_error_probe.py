@@ -7,6 +7,7 @@ ep_collective_frac. Shown: the cuts of `coll_cmd` are pushed to -+BIG so the inp
 all-in scorer call. One npz per memory: per condition a (flights, STATS) array, flights = drones x flights in order, plus the flights' draws.
 """
 import argparse
+import copy
 import dataclasses as dc
 import os
 import time
@@ -80,6 +81,7 @@ class Prober:
 		self.pc = teacher_free(argparse.Namespace(arm="r3b", seed=seed, artifact=plan.artifact(plan.arm_of(story), seed)))
 		names, thr = feature_names(self.pc.spec), np.asarray(self.pc.thr, dtype=float)
 		self.k, self.at = len(thr) // len(names), names.index("coll_cmd")
+		self.spare = names.index("tgt_r")
 		self.cuts = thr[self.at * self.k:(self.at + 1) * self.k]
 		af = self.pc.ec0.airframe
 		self.hover = float(np.sqrt(af.mass * af.gravity / (4 * af.k_thrust)))
@@ -88,14 +90,24 @@ class Prober:
 	def interval(self, error: float) -> int:
 		return interval_of(self.cuts, self.hover * (1 + error))
 
+	def split_input(self, shown: tuple):
+		"""The memory with its thrust neurons reading `coll_cmd` as shown[0] and all others as shown[1]: their wires go to the row of tgt_r, a constant no neuron reads."""
+		thr, genome, a, b = list(self.pc.thr), copy.deepcopy(self.pc.genome), self.at * self.k, self.spare * self.k
+		if any(b <= w < b + self.k for s in genome.output_sampled for w in s):
+			raise SystemExit("thrust_error_probe: tgt_r is read")
+		for s in genome.output_sampled[:len(genome.output_sampled) // 4]:
+			s[:] = [w - a + b if a <= w < a + self.k else w for w in s]
+		thr[b:b + self.k], thr[a:a + self.k] = pinned(self.cuts, shown[0]), pinned(self.cuts, shown[1])
+		return dc.replace(self.pc, thr=thr, genome=genome)
+
 	def call(self, unit: int, shown):
-		"""The captured scorer call of a drone; shown None = the policy's own cuts, else one pinned interval."""
+		"""The captured scorer call of a drone; shown None = the policy's own cuts, an int = one pinned interval, a pair = split_input."""
 		from wnn.control_bench.crossflow import stack_call as SC
 		if (unit, shown) not in self.calls:
 			thr = list(self.pc.thr)
-			if shown is not None:
+			if isinstance(shown, int):
 				thr[self.at * self.k:(self.at + 1) * self.k] = pinned(self.cuts, shown)
-			pc = dc.replace(self.pc, thr=thr)
+			pc = self.split_input(shown) if isinstance(shown, tuple) else dc.replace(self.pc, thr=thr)
 			self.calls[unit, shown] = SC.wnn_call("probe", CELL, SC.Task("hold", SECONDS), unit, published=lambda _: pc)
 		return self.calls[unit, shown]
 
@@ -127,15 +139,15 @@ def refuse_used(units, val, train) -> None:
 		raise SystemExit(f"thrust_error_probe: {bad} are TEST, VAL or training seeds")
 
 
-def check_units(tag: str, a) -> None:
+def check_units(tag: str, a, units=UNITS) -> None:
 	from wnn.control_bench.registry import run_log
 	from wnn.control.val_units import _pools
 	from wnn.control_bench.scoring.published import UNITS as TEST
 	from wnn.seeds import resolve_seed_set
 	s = resolve_seed_set(base=a.base_seed, run_index=0, train=a.train_seed, test=a.test_seed, val=a.val_seed)
 	val = run_log.val_units(tag)
-	refuse_used(UNITS, val, (s.train, s.test, s.val))
-	if _pools(UNITS, a.num_eval_folds) & _pools([*TEST, *val, s.train, s.test], a.num_eval_folds):
+	refuse_used(units, val, (s.train, s.test, s.val))
+	if _pools(units, a.num_eval_folds) & _pools([*TEST, *val, s.train, s.test], a.num_eval_folds):
 		raise SystemExit("thrust_error_probe: an episode pool is shared with TEST, VAL or training")
 
 
@@ -146,7 +158,8 @@ def gate(p: Prober, unit: int) -> None:
 	a = p.fly(unit, d["error"], None, eps)
 	std = LA.window(LA.fly(c, False, 10000), LA.fly(c, False, 8000), 10000, 8000)["tilt"]
 	b = p.fly(unit, d["error"], [p.interval(e) for e in d["error"]], eps)
-	same = np.array_equal(a, b, equal_nan=True)
+	s = p.fly(unit, d["error"], [(p.interval(e),) * 2 for e in d["error"]], eps)
+	same = np.array_equal(a, b, equal_nan=True) and np.array_equal(a, s, equal_nan=True)
 	print(f"[ctrl213] GATE u{unit}: traced tilt {np.nanmean(a[:, 0]):.6f}, standard reader {std:.6f}; pinned to the true interval: {'IDENTICAL' if same else 'DIFFERENT'}", flush=True)
 	if not same or abs(np.nanmean(a[:, 0]) - std) > 1e-4:
 		raise SystemExit(2)
@@ -164,6 +177,12 @@ def conditions(p: Prober, d: dict, core_only: bool) -> dict:
 	return out
 
 
+def by_bank(p: Prober, d: dict) -> dict:
+	"""The error flown; only the thrust neurons (E), or only the others (F), are shown zero."""
+	true, zero, all_ = [p.interval(e) for e in d["error"]], p.interval(0.0), list(range(CORE))
+	return {"E": (d["error"], [(zero, t) for t in true], all_), "F": (d["error"], [(t, zero) for t in true], all_)}
+
+
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("--story", required=True)
@@ -171,6 +190,7 @@ def main():
 	ap.add_argument("--out", required=True)
 	ap.add_argument("--core-only", action="store_true")
 	ap.add_argument("--gate", action="store_true")
+	ap.add_argument("--banks", action="store_true", help="conditions E and F only")
 	o = ap.parse_args()
 	if os.environ.get("ALLIN_POS_SENSOR") != "mocap":
 		raise SystemExit("thrust_error_probe: set ALLIN_POS_SENSOR=mocap (the standard read)")
@@ -178,19 +198,19 @@ def main():
 	check_units(p.pc.tag, p.pc.a)
 	if o.gate:
 		return gate(p, UNITS[0])
-	path = os.path.join(o.out, f"{o.story}_s{o.seed}.npz")
+	path = os.path.join(o.out, f"{o.story}_s{o.seed}" + ("__banks" if o.banks else "") + ".npz")
 	if os.path.exists(path):
 		raise SystemExit(f"thrust_error_probe: {path} exists")
 	found, draws = {}, []
 	for u in UNITS:
 		d = p.draws(u)
 		draws.append(d)
-		for name, (errors, shown, eps) in conditions(p, d, o.core_only).items():
+		for name, (errors, shown, eps) in (by_bank(p, d) if o.banks else conditions(p, d, o.core_only)).items():
 			found.setdefault(name, []).append(p.fly(u, errors, shown, eps))
 		p.calls.clear()
 	per = lambda k: np.array([d[k] for d in draws])  # noqa: E731
 	np.savez(path, stats=STATS, units=UNITS, cuts=p.cuts, hover=p.hover, error=per("error"), mass=per("mass"), wear=per("wear"), weakest=per("weakest"), **{f"c_{k}": np.stack(v) for k, v in found.items()})
-	tilt = {k: float(np.nanmean(np.stack(found[k])[:, :, 0])) for k in "ABCD"}
+	tilt = {k: float(np.nanmean(np.stack(found[k])[:, :, 0])) for k in ("EF" if o.banks else "ABCD")}
 	print(f"[ctrl213] {o.story} s{o.seed}: tilt " + " ".join(f"{k} {v:.4f}" for k, v in tilt.items()) + f" | {time.time() - t0:.0f} s", flush=True)
 
 
