@@ -24,8 +24,8 @@ def hold_cells(path) -> dict:
 
 
 def fig8_cells(path, t: str) -> dict:
-	d = _track_load(path)
-	return dict(zip(((t, c) for c, _ in FIG8), (d["success_pct"], d["rmse3"], d["tilt_path"], d["heading"]), strict=True))
+	d = _track_load(path)   # its success_pct is rounded near 100 (2 lost of 3500 = 99.9), so the exact count is used
+	return dict(zip(((t, c) for c, _ in FIG8), (100 * (1 - d["fails"] / d["episodes"]), d["rmse3"], d["tilt_path"], d["heading"]), strict=True))
 
 
 def cells(hold, fig8) -> "dict | None":

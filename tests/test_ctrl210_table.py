@@ -23,3 +23,8 @@ def test_the_table_counts_the_better_and_the_equal_seeds():
 	lines = T.table(Arm, {1: (row, better), 2: (row, row)}, {"rival": row | {("hold", "pos m"): 0.5}})
 	pos = next(l for l in lines if l.startswith("hold") and "pos m" in l)
 	assert "1/2 =1" in pos and pos.rstrip().endswith("50 %") and len(lines) == 2 + len(T.COLUMNS)
+
+
+def test_the_figure8_succ_comes_from_the_exact_count_not_the_rounded_field(monkeypatch):
+	monkeypatch.setattr(T, "_track_load", lambda _: dict(success_pct=99.9, fails=2, episodes=3500, rmse3=0.1, tilt_path=1.0, heading=1.0))
+	assert T.fig8_cells("any", "5.5")["5.5", "succ %"] == pytest.approx(100 - 200 / 3500)
