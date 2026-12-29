@@ -1,0 +1,68 @@
+# The R3-B arms that wait for the new base (docs/ctrl170_prereg.md section 49; Luiz, 29/12/2026: they fly on CTRL-219's flight conditions, paired with a base trained on them).
+# "" = not decided yet: nothing can be written or flown before it is filled in. The conditions are not listed: every flag of the base's own spec comes with it.
+# Then: python -m wnn.control_bench.experiment.write_arm_specs write STORY..., commit the specs, and scripts/r3b_arms.sh STORY a|b PID...
+# Flight order: 208, 216, 212, 211, 209.
+
+[base]
+spec = ""       # stem of the base's two spec files here, e.g. ctrl218_nominal_hover
+suffix = ""     # letters added to every arm id and log tag; new for each base
+site = ""       # the wheel's folder on the WD drive
+reader = ""     # module of the TEST read on the same conditions, called like wnn.control_bench.mismatch.no_thrust_error_memory
+read_tag = ""   # how the reader's files name the cell, e.g. noerr
+
+[[arm]]
+story = "208"
+name = "position"
+id = "r3bq"
+tag = "C208"
+change = "ten more cuts on each sideways position-error input"
+what = "ten more cuts on each sideways position-error input: does it hold and track closer once it can tell small sideways errors apart?"
+flags = ["--finer-cuts", "position"]
+
+[[arm]]
+story = "216"
+name = "cuts"
+id = "r3bf"
+tag = "C216"
+change = "ten more cuts on each of the roll, pitch and heading error inputs"
+what = "ten more cuts on each of the roll, pitch and heading error inputs: is it steadier, with every hold kept?"
+flags = ["--finer-cuts", "tilt_heading"]
+
+[[arm]]
+story = "212"
+name = "height"
+id = "r3bz"
+tag = "C212H"
+change = "the height-error input's ten cuts within 0.6 m"
+what = "the height-error input's ten cuts within 0.6 m: does it hold its height and its position better once it can tell small height errors apart?"
+flags = ["--finer-cuts", "height"]
+
+[[arm]]
+story = "212"
+name = "both"
+id = "r3bqz"
+tag = "C212P"
+change = "the height-error input's ten cuts within 0.6 m and ten more cuts on each sideways position-error input"
+what = "the height-error input's ten cuts within 0.6 m and ten more cuts on each sideways position-error input: do the two add up?"
+flags = ["--finer-cuts", "position_height"]
+
+[[arm]]
+story = "211"
+name = "tilted"
+id = "r3bu"
+tag = "C211"
+change = "one iteration in four from starts tilted up to 60 deg in roll and in pitch"
+what = "one iteration in four from starts tilted up to 60 deg in roll and in pitch: does it keep more flights from a 60 deg start, at no cost on the standard TEST?"
+flags = ["--start-tilt-deg", "60", "--start-tilt-every", "4"]
+starts_build = ""         # the start flights rebuilt on the new conditions (mcu/ctrl202), in a folder of its own on the WD drive
+starts_controllers = ""   # the base and this arm of the same seed, as fly_ticks.py names them, e.g. r3b:219:{seed},r3b:211x:{seed}
+
+[[arm]]
+story = "209"
+name = "near"
+id = "r3bc"
+tag = "C209"
+change = "a reward term for the last centimetres, weight 1, half pay at 0.08 m"
+what = "a reward term for the last centimetres (weight 1, half pay at 0.08 m from the path): does it fly closer to the path?"
+flags = ["--near-weight", "1", "--near-half-m", "0.08"]
+train_site = ""           # a wheel with this term (wnn7/site207_209 has it) AND the new conditions

@@ -1913,3 +1913,31 @@ s1 / s2 / s3 at 15 000 it; figure-8 cells are T = 15 | 5.5 | 3.5 s.
 - **Files:** `nominal_hover.py`, `run_setup.py`, `heading_reward_config.py`, `rw_train.py`; the reader `mismatch/no_thrust_error_memory.py` (CTRL-210's read for a memory given by its file); `experiments/controller/ctrl218_nominal_hover_{a,b}.toml`; launcher `scripts/ctrl218_nominal_hover.sh {a,b}`
   (a = s1, s3; b = s2; TEST reads and attitude columns after each 15 000 it memory); log tags C218A / C218B; runs `ctrl218r3bo_s1` to `s3`; memories `logs/controller/ctrl218/data/nominal/`, reads `logs/controller/ctrl218/data/test/` (`..._15k__noerr+pos-mocap__10s`, `..._15k__track_noerr+pos-mocap_fig8_T..`);
   stop file `logs/controller/ctrl218/stop`.
+
+## 49. DRAFT, not ready to fly: CTRL-208, 209, 211, 212 and 216 on the next R3-B base (added 29/12/2026, before any of these runs; Luiz, 29/12: they wait for CTRL-219's flight conditions)
+
+- **What is decided:** sections 43 to 47 ask the same five questions again, with the same changes, on a new R3-B base trained on CTRL-219's flight conditions. The same conditions hold in training and on TEST. Each run is paired with that base at the same seed and 15 000 it, not with CTRL-196 and not with CTRL-218.
+  The launchers of sections 43 to 47 were stopped before their remaining runs. What they had flown or were flying on the old base (s2 of CTRL-208, 209 and 216) stays stored under its own names and is not mixed with the new runs.
+- **The arms, one change each against the new base, in flight order:**
+
+  | story | the change | flags | why | expected | guard |
+  |---|---|---|---|---|---|
+  | CTRL-208 | ten more cuts on each sideways position-error input | `--finer-cuts position` | 43 | RMSExy at T = 15 and 5.5 s and hold pos better | succ at T = 3.5 s and stable holds not worse |
+  | CTRL-216 | ten more cuts on each of the roll, pitch and heading error inputs | `--finer-cuts tilt_heading` | 47 | tilt vs path and heading better at every figure-8 period | hold succ, stable holds and hold pos not worse |
+  | CTRL-212 A | the height-error input's ten cuts within 0.6 m | `--finer-cuts height` | 46 | hold pos and RMSExyz a little better through the height part | succ at T = 3.5 s, hold succ and stable holds not worse |
+  | CTRL-212 A+B | those and CTRL-208's | `--finer-cuts position_height` | 46 | that, and what CTRL-208 expects | the same |
+  | CTRL-211 | one iteration in four from starts tilted up to 60 deg | `--start-tilt-deg 60 --start-tilt-every 4` | 45 | more of the 1000 hard starts kept than the base of the same seed, above all beyond 42 deg | the standard TEST row not worse |
+  | CTRL-209 | a reward term for the last centimetres | `--near-weight 1 --near-half-m 0.08` | 44 | hold pos and RMSExyz smaller, most at T = 15 s and on the hold | succ at T = 3.5 s and failed holds |
+
+  CTRL-209 flies last: on the old base its s2 was no closer to the path and less steady.
+- **An arm cannot differ from its base by accident:** no flag of the conditions is written in an arm. Its spec is made from the base's own spec file plus the flags above, under a name no earlier run has. A flag the base already has is refused.
+- **Read as:** as in sections 43 to 47: the expected columns and the guard, seed by seed, then the whole row, s1 to s3. No pass mark; Luiz rules. No VAL read. Arms are chosen on these TEST drones, so the chosen one still needs the 35 new drones (38).
+- **Still open, and needed before the first run:**
+  - The settings in `experiments/controller/r3b_arms.toml`: the base's spec, the letters added to the names, the wheel, the TEST reader and the name it gives its files. While one is empty, the specs cannot be written and the launcher refuses to start.
+  - The base's TEST numbers per seed, for the table each arm is read against.
+  - Whether the numbers of sections 43 to 46 still suit the new conditions. The places of the finer cuts were chosen on recordings of the old ones, and the half point of 0.08 m from the old base's distance to the path. If the base's inputs differ, the wires each arm moves are counted again.
+  - CTRL-209: a wheel with both its reward term (`wnn7/site207_209` has it) and the new conditions.
+  - CTRL-211: whether its 1000 start flights also take the new conditions. If so, `mcu/ctrl202/` needs a change and a build of its own, and MPCOF's and the PIDs' start flights must be flown again. CTRL-202's stored flights, which the launcher compares with, would no longer apply.
+  - A 200 it trial of each arm and of the TEST reader (one drone from outside the TEST set, numbers discarded), and the arms' rows in the tables.
+- **Files:** `experiments/controller/r3b_arms.toml` (the settings and the arms); `write_arm_specs.py`, `arm_on_base.py`, `base_settings.py`; launcher `scripts/r3b_arms.sh STORY {a,b}` (a = s1, s3; b = s2; TEST reads and attitude columns after each 15 000 it memory); memories `logs/controller/ctrlSTORY/data/<run name>/`,
+  reads `logs/controller/ctrlSTORY/data/test/`; stop file per story `logs/controller/ctrlSTORY/stop`.
