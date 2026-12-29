@@ -35,7 +35,7 @@ def test_the_fair_rows_stand_where_the_old_pid_was(test_reads):
 	assert [r[0] for r in rows] == ["est-fed", *(lab for _, lab in ONE_FAIR_ROWS), "LQI"]
 	assert "0.111" in rows[1] and rows[2][2] == "pending"
 	fig8 = fair_rows.track_rows(5.5, lambda k, lab: [k], lambda p: ["–"] if p is None else [ry.load(p)["rmse3"]])
-	assert fig8 == [["mpcofA"], ["PID tuned", 0.123], ["Geometric tuned", "–"], ["PID stock firmware", "–"], ["lqi"]]
+	assert fig8 == [["mpcofA"], ["PID tuned", 0.123], ["Geometric tuned", "–"], ["PID + tilt correction", "–"], ["PID stock firmware", "–"], ["lqi"]]
 
 
 def test_two_reads_of_one_rival_are_refused(test_reads):
