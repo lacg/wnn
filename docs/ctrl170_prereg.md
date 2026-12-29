@@ -1448,6 +1448,18 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **Files:** `experiments/controller/ctrl196_starts_{a,b}.toml` (one arm each), launcher `scripts/ctrl196_starts.sh {a,b}`, log tags C196A / C196B, runs `ctrl196r3bn_s1` to `s3` (A) and `ctrl196r3bnh_s1` to `s3` (B), memories
   `logs/controller/ctrl196/data/{hints,nohints}/`, reads `logs/controller/ctrl196/data/test/`, attitude columns from `scripts/ctrl170_test_attitude.sh`. Each lane starts when a CTRL-190 launcher ends.
 
+### 37.2 Result (TEST, 28/12/2026 21:12 EST; s1 to s3 at 15 000 it; mean of the three seeds unless said)
+
+| arm | hold succ % | hold pos m | fig-8 succ %, T = 15 / 5.5 / 3.5 s | 3-D RMSE m | succ % at 3.5 s, s1 / s2 / s3 |
+|---|---|---|---|---|---|
+| CTRL-187, 32 starts, both hints (parent) | 99.99 | 0.094 | 99.97 / 99.93 / 96.13 | 0.073 / 0.098 / 0.128 | 98.60 / 99.09 / 90.71 |
+| **128 starts, both hints** | 100.00 | 0.110 | 100.00 / 100.00 / 99.48 | 0.127 / 0.119 / 0.110 | 99.90 / 99.83 / 98.71 |
+| 128 starts, no hints | 99.99 | 0.130 | 100.00 / 100.00 / 97.71 | 0.124 / 0.128 / 0.217 | 99.90 / 99.69 / 93.54 |
+
+- **More starts help the fast figure-8** on 3 of 3 seeds, and no hold was lost in 10 500. The price is the slow path: the 3-D RMSE is larger at T = 15 s on 3 of 3 seeds.
+- **The hints are still worth having:** without them the drone flies about twice as far from the fast path on 3 of 3 seeds.
+- Three seeds, on drones already used to compare arms. Recommended to Luiz: 128 starts with both hints becomes R3-B's base. **Not ruled yet.**
+
 ## 38. TEST reads of the R3 contenders (added 28/12/2026 10:03 EST, before any of these reads; Luiz, 28/12: calculate TEST results and use them)
 
 - **What changes:** from now on R3's variants are compared on TEST, the 35 drones the standard tables use, no longer on VAL. This ends the "TEST: not read" of sections 25 to 35 for the memories below. Their VAL results are known, so nothing
