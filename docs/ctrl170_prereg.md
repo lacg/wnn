@@ -1510,6 +1510,19 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **Files:** `finer_cuts.py`; `experiments/controller/ctrl198_cuts_{a,b}.toml`; launcher `scripts/ctrl198_cuts.sh {a,b}` (a = s1, s3, after CTRL-196's lane a; b = s2, after its lane b; the attitude columns follow each read); log tags C198A / C198B; runs
   `ctrl198r3bf_s1` to `s3`; memories `logs/controller/ctrl198/data/cuts/`, reads `logs/controller/ctrl198/data/test/`; the cut comparison `logs/controller/ctrl198/diag/`.
 
+### 39.1 Result on TEST (complete 28/12/2026; written 29/12/2026; not ruled yet)
+
+s1 / s2 / s3 at 15 000 it, against CTRL-190 of the same seed; figure-8 cells are T = 15 | 5.5 | 3.5 s.
+
+| | hold succ % | hold pos m | succ % | RMSExyz m | tilt vs path deg | heading deg |
+|---|---|---|---|---|---|---|
+| s1 | 99.83 | 0.165 | 99.86, 99.83, 99.37 | 0.103, 0.087, 0.109 | 0.70, 1.66, 3.80 | 0.42, 0.54, 1.59 |
+| s2 | 99.89 | 0.161 | 100, 99.90, 99.74 | 0.098, 0.097, 0.112 | 0.71, 1.92, 3.78 | 0.41, 0.64, 1.63 |
+| s3 | 99.86 | 0.132 | 100, 99.86, 97.83 | 0.115, 0.100, 0.116 | 0.67, 1.61, 4.10 | 0.42, 0.48, 1.72 |
+
+- Succ at T = 3.5 s is better on 3 of 3 seeds (99.37 / 99.74 / 97.83 against 99.31 / 99.51 / 96.89 %), and so are tilt vs path (3.80 / 3.78 / 4.10 against 3.89 / 3.90 / 4.55 deg) and heading there (1.59 / 1.63 / 1.72 against 2.14 / 2.70 / 2.34 deg).
+- The hold is a little less reliable: 7 of 10 500 flights did not end level, against 0 for the parent's same three seeds. Hold position is worse on s1 and s2, better on s3. The expected better hold did not come.
+
 ## 40. Finer cuts with 128 start positions (CTRL-200, R3-B, s1 to s3; added 28/12/2026 16:10 EST, before any run of CTRL-198 or of this; Luiz: queue it after CTRL-198, 28/12)
 
 - **Why:** section 39's risk. Finer cuts split the same flights over more cells, and 36.1 found that cells already get too little evidence. Four times the start positions per iteration give four times the evidence. CTRL-196's first pair (s1)
@@ -1521,6 +1534,20 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **Read as:** as section 39: succ at T = 3.5 s and failed holds, seed by seed, then the whole row. No pass mark; Luiz rules. Three seeds are few against the spread between seeds. No VAL read.
 - **Files:** `experiments/controller/ctrl200_cuts_starts_{a,b}.toml`; launcher `scripts/ctrl200_cuts_starts.sh {a,b}` (a = s1, s3, after CTRL-198's lane a; b = s2, after its lane b); log tags C200A / C200B; runs `ctrl200r3bfn_s1` to `s3`;
   memories `logs/controller/ctrl200/data/cuts_starts/`, reads `logs/controller/ctrl200/data/test/`; stop file `logs/controller/ctrl200/stop`.
+
+### 40.1 Result on TEST (complete 29/12/2026 08:09 EST; not ruled yet)
+
+s1 / s2 / s3 at 15 000 it; figure-8 cells are T = 15 | 5.5 | 3.5 s.
+
+| | hold succ % | hold pos m | succ % | RMSExyz m | tilt vs path deg | heading deg |
+|---|---|---|---|---|---|---|
+| s1 | 99.83 | 0.309 | 99.83, 99.86, 99.71 | 0.145, 0.112, 0.130 | 1.65, 2.47, 4.69 | 0.38, 0.51, 1.26 |
+| s2 | 99.63 | 0.331 | 99.83, 99.83, 99.74 | 0.148, 0.132, 0.137 | 1.26, 2.68, 4.95 | 0.40, 0.53, 1.33 |
+| s3 | 99.77 | 0.208 | 99.74, 99.63, 99.11 | 0.171, 0.122, 0.132 | 1.48, 2.51, 4.56 | 0.39, 0.98, 2.24 |
+
+- Against CTRL-198 (the same cuts, 32 starts), worse on 3 of 3 seeds: hold position, path error and tilt vs path at every period. Hold tilt 1.94 against 0.72 deg (mean); 26 against 7 of 10 500 holds did not end level.
+- Succ at T = 3.5 s is equal or better (99.71 / 99.74 / 99.11 against 99.37 / 99.74 / 97.83 %). Heading there is better on s1 and s2, worse on s3.
+- So four times the flights did not fill the extra cells to any use here. Why 128 starts help the plain recipe (CTRL-196) and not this one is not known: this arm also trains on 10 s flights, CTRL-196 does not, so the two are not a clean pair.
 
 ## 41. Luiz's rulings on CTRL-188, 190, 191 and 194 (28/12/2026, on the TEST numbers of section 38)
 
