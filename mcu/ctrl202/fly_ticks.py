@@ -11,7 +11,8 @@ LOGS = "/Users/lacg/wnn/logs/controller"
 # memory of a story: (artifact, stored TEST name)
 R3B = {"187": ("ctrl187/data/ctrl170r3b_s{s}__it15000.npz", "ctrl187/data/test/ctrl187r3bp_s{s}_15k"),
        "190": ("ctrl190/data/ctrl170r3b_s{s}__it15000.npz", "ctrl190/data/test/ctrl190r3bt_s{s}_15k"),
-       "196": ("ctrl196/data/hints/ctrl170r3b_s{s}__it15000.npz", "ctrl196/data/test/ctrl196r3bn_s{s}_15k")}
+       "196": ("ctrl196/data/hints/ctrl170r3b_s{s}__it15000.npz", "ctrl196/data/test/ctrl196r3bn_s{s}_15k"),
+       "211": ("ctrl211/data/tilted/ctrl170r3b_s{s}__it15000.npz", "ctrl211/data/test/ctrl211r3bu_s{s}_15k")}
 FAIR = ("pidabp", "fpid", "fgeo")   # CTRL-204 (fair/frozen.py): the old PID gains + the tilt correction, tuned PID, geometric
 FAIR_HOLD = "ctrl204/test/allin/{name}+ai-pi__all+pos-mocap-087307d6__10s.npz"
 B88 = dict(probe_bias_comp=True, probe_mpc_weights=(100.0, 0.125, 1.0), probe_observer_gain=0.02, model_motor_lag_s=0.25)

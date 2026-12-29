@@ -1,0 +1,30 @@
+# CTRL-211 (docs/ctrl170_prereg.md section 45), lane a, s1 and s3: R3-B with one iteration in four flown from starts tilted up to 60 deg in roll and in pitch; the rest is ctrl196_starts_a.toml's recipe.
+# rw_train, not val_gate: no VAL read. The launcher, scripts/ctrl211_tilted.sh a, reads the 15 000 it memory on TEST. Wheel: wnn7/site118_path.
+
+[experiment]
+story = "CTRL-211"
+log_tag = "C211A"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bu:1", "r3bu:3"]
+need_gb = 6
+est_hours = 2.6
+nice = 15
+end_note = "one iteration in four from starts tilted up to 60 deg, both hints, 128 start positions per iteration, calm against the path, mass +-38 %, patience 6, cap 25 000 it, scored on TEST by the launcher, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bu"
+registry_arm = "ctrl211r3bu"
+what = "R3-B with 128 start positions, one iteration in four from starts tilted up to 60 deg in roll and in pitch: does it keep more flights from a 60 deg start, at no cost on the standard TEST?"
+command = ["wnn.control_bench.teacher_free.rw_train", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-jitter", "0.38", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--start-tilt-deg", "60", "--start-tilt-every", "4", "--n-ics", "128", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl211/data/tilted"]
+
+[invariants]
+require = ["--n-ics 128", "--start-tilt-deg 60", "--start-tilt-every 4", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-jitter 0.38", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--episode-s", "--tilt-inputs", "--alt-inputs", "--heading-half-deg", "--finer-cuts", "--train-mass-range", "--train-lag-range", "--train-delay-ms", "--train-lag-delay-trade", "--near-weight", "--near-half-m"]

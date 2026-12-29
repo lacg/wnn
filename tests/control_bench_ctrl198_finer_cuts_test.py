@@ -135,3 +135,50 @@ def test_the_position_copies_carry_their_source_value(position):
 def test_position_reaches_the_config():
 	cfg = R.config_of(R.parse(BASE + ["--heading-weight", "3", "--finer-cuts", "position"]))
 	assert cfg.finer_cuts == "position" and "sideways position-error" in R.rule_tag(cfg)
+
+
+# CTRL-212 (section 46): the height row's own ten cuts, no second row and no moved wire; alone, and together with `position`.
+
+@pytest.fixture(scope="module")
+def height(pair):
+	return S.setup("r3b", 1, log=silent, hold=False, finer_cuts="height")
+
+
+@pytest.fixture(scope="module")
+def both(pair):
+	return S.setup("r3b", 1, log=silent, hold=False, finer_cuts="position_height")
+
+
+def moved_fields(a, b):
+	import dataclasses
+	return {f.name for f in dataclasses.fields(a) if f.name not in ("genome", "a") and getattr(a, f.name) != getattr(b, f.name)}
+
+
+def test_height_replaces_one_rows_cuts_and_nothing_else(pair, height):
+	old, new = rows(pair[0]), rows(height)
+	assert list(new) == list(old) and {n for n in old if new[n] != old[n]} == {F.HEIGHT_ROW}
+	assert moved_fields(pair[0], height) == {"thresholds"} and vars(height.a) == vars(pair[0].a)
+	assert height.genome.to_connections() == pair[0].genome.to_connections()
+
+
+def test_both_is_exactly_position_plus_height(position, height, both):
+	b, h, two = rows(position[1]), rows(height), rows(both)
+	assert list(two) == list(b) and two[F.HEIGHT_ROW] == h[F.HEIGHT_ROW] and all(two[n] == b[n] for n in b if n != F.HEIGHT_ROW)
+	assert moved_fields(position[1], both) == {"thresholds"} and vars(both.a) == vars(position[1].a)
+	assert both.genome.to_connections() == position[1].genome.to_connections()
+
+
+def test_the_height_cuts_are_the_declared_ones_and_stay_below_a_lost_flight():
+	cuts = F.height_cuts(10)
+	assert cuts == sorted(cuts) and np.allclose(cuts, -np.array(cuts)[::-1]) and len(set(cuts)) == 10
+	assert np.round(cuts[5:], 4).tolist() == [0.01, 0.0278, 0.0775, 0.2156, 0.6] and cuts[-1] < 1.0
+	with pytest.raises(SystemExit):
+		F.height_cuts(9)
+
+
+def test_the_height_modes_reach_the_config():
+	for mode, sideways in (("height", False), ("position_height", True)):
+		cfg = R.config_of(R.parse(BASE + ["--heading-weight", "3", "--finer-cuts", mode]))
+		assert cfg.finer_cuts == mode and "height-error" in R.rule_tag(cfg) and ("sideways" in R.rule_tag(cfg)) == sideways
+	with pytest.raises(SystemExit):
+		R.parse(BASE + ["--finer-cuts", "speed"])

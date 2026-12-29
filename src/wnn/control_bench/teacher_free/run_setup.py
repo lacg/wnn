@@ -198,7 +198,7 @@ def setup(arm: str, seed: int, log=print, hold: bool | None = None, tilt_inputs:
           alt_inputs: str = "law", finer_cuts: str = "none") -> TeacherFreeRun:
 	"""The run of `arm` sN; `hold` (default: the arm is a HOLD arm) flies its episodes in the HOLD regime — True on a
 	CTRL-147 arm re-scores its artifact on the CTRL-170 HOLD cell (ref_score.py; the ladder and connections do not move). `tilt_inputs`: level_argv; `alt_inputs`: plain_alt_argv;
-	`finer_cuts` (CTRL-198, CTRL-208): finer_cuts.refine on the finished run."""
+	`finer_cuts` (CTRL-198, CTRL-208, CTRL-212): finer_cuts.refine on the finished run."""
 	from wnn.control.controller_grid_search import grid_point_spec
 	from wnn.control_bench.teacher_free.finer_cuts import FINER_CUTS, refine
 	if finer_cuts not in FINER_CUTS:

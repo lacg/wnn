@@ -18,7 +18,8 @@ from wnn.io import research_yaml as ry
 BASE, OTHER = "R3-B (CTRL-187)", "R3-B no height hint (CTRL-191)"
 FLYING = ("R3-B 128 starts (CTRL-196)", "R3-B 128 starts, no hints (CTRL-196)", "R3-B finer cuts (CTRL-198)", "R3-B finer cuts, 128 starts (CTRL-200)",
 	"R3-B 128 starts, varied drones (CTRL-207)", "R3-B position cuts, 128 starts (CTRL-208)",
-	"R3-B 128 starts, near reward (CTRL-209)", "R3-B 128 starts, tilt cuts (CTRL-216)")
+	"R3-B 128 starts, near reward (CTRL-209)", "R3-B 128 starts, tilt cuts (CTRL-216)",
+	"R3-B 128 starts, tilted starts (CTRL-211)", "R3-B height cuts, 128 starts (CTRL-212)", "R3-B height+position cuts (CTRL-212)")
 
 
 def hold_doc(*rows, minutes="156"):

@@ -59,30 +59,33 @@ def add_length_and_mass(ap) -> None:
 
 def add_rate(ap) -> None:
 	"""CTRL-185, heading arm only (heading_reward_config.py); val_gate passes them through."""
+	from wnn.control_bench.teacher_free.finer_cuts import FINER_CUTS
 	ap.add_argument("--rate-weight", type=float, default=0.0, help="heading arm only: the roll/pitch-rate term of the TRAINING reward; 0 = off")
 	ap.add_argument("--rate-half", type=float, default=None, help="heading arm only: the roll/pitch rate (rad/s) where the rate term pays half (needed with --rate-weight)")
 	ap.add_argument("--rate-against", choices=("rest", "path"), default="rest", help="with --rate-weight: the rate itself, or its distance from the rate the target path needs")
 	ap.add_argument("--tilt-inputs", choices=("law", "level"), default="law", help="heading arm only (CTRL-188): the roll/pitch error inputs measured against the classical position law's tilt, or level flight")
 	ap.add_argument("--alt-inputs", choices=("law", "plain"), default="law", help="heading arm only (CTRL-191): the altitude-error input with the classical altitude law's integral, or the plain error")
-	ap.add_argument("--finer-cuts", choices=("none", "tilt_heading", "position"), default="none", help="heading arm only: tilt_heading (CTRL-198) = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero; position (CTRL-208) = ten more on each sideways position-error input, inside its wide gap")
+	ap.add_argument("--finer-cuts", choices=FINER_CUTS, default="none", help="heading arm only: tilt_heading (CTRL-198) = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero; position (CTRL-208) = ten more on each sideways position-error input, inside its wide gap; height (CTRL-212) = the height-error input's ten cuts moved to within 0.6 m; position_height = both")
 	ap.add_argument("--heading-half-deg", type=float, default=None, help="heading arm only (CTRL-194): the heading error (deg) where the heading term pays half (default: e^(-|heading|), half at 40)")
 
 
 def add_drones_and_near(ap) -> None:
-	"""CTRL-207 / CTRL-209, heading arm only (heading_reward_config.py); val_gate passes them through."""
+	"""CTRL-207 / CTRL-209 / CTRL-211, heading arm only (heading_reward_config.py); val_gate passes them through."""
 	ap.add_argument("--train-mass-range", type=float, nargs=2, metavar=("LO", "HI"), default=None, help="heading arm only (CTRL-207): TRAINING mass drawn evenly between LO and HI x the nominal mass; replaces --train-mass-jitter")
 	ap.add_argument("--train-lag-range", type=float, nargs=2, metavar=("LO", "HI"), default=None, help="heading arm only (CTRL-207): TRAINING motor lag (s) drawn evenly per episode (default: the paired run's one lag)")
 	ap.add_argument("--train-delay-ms", type=float, nargs=2, metavar=("LO", "HI"), default=None, help="heading arm only (CTRL-207): TRAINING command delay (ms, whole physics steps) drawn evenly per episode (default: none)")
 	ap.add_argument("--train-lag-delay-trade", action="store_true", help="with both ranges (CTRL-207): slow motors only with short delays; the two at their high end together no controller flies")
 	ap.add_argument("--near-weight", type=float, default=0.0, help="heading arm only (CTRL-209): the near-path term of the TRAINING reward; 0 = off")
 	ap.add_argument("--near-half-m", type=float, default=None, help="heading arm only (CTRL-209): the distance to the path (m) where the near-path term pays half (needed with --near-weight)")
+	ap.add_argument("--start-tilt-deg", type=float, default=None, help="heading arm only (CTRL-211): the tilted iterations' TRAINING episodes start with a roll and a pitch within +- this angle each (the others: the paired run's own +-30)")
+	ap.add_argument("--start-tilt-every", type=int, default=None, help="with --start-tilt-deg: one iteration in this many flies the tilted starts")
 
 
 def drones_and_near(o) -> dict:
 	"""Those flags as the config's fields."""
 	pair = lambda v: None if v is None else tuple(float(x) for x in v)
 	return dict(train_mass_range=pair(o.train_mass_range), train_lag_range=pair(o.train_lag_range), train_delay_ms=pair(o.train_delay_ms), train_lag_delay_trade=o.train_lag_delay_trade,
-	            near_weight=o.near_weight, near_half_m=o.near_half_m)
+	            near_weight=o.near_weight, near_half_m=o.near_half_m, start_tilt_deg=o.start_tilt_deg, start_tilt_every=o.start_tilt_every)
 
 
 def drones_and_near_argv(o) -> list[str]:
@@ -91,7 +94,7 @@ def drones_and_near_argv(o) -> list[str]:
 	for flag, v in (("--train-mass-range", o.train_mass_range), ("--train-lag-range", o.train_lag_range), ("--train-delay-ms", o.train_delay_ms)):
 		out += [] if v is None else [flag, *(str(x) for x in v)]
 	out += ["--train-lag-delay-trade"] if o.train_lag_delay_trade else []
-	for flag, v in (("--near-weight", o.near_weight or None), ("--near-half-m", o.near_half_m)):
+	for flag, v in (("--near-weight", o.near_weight or None), ("--near-half-m", o.near_half_m), ("--start-tilt-deg", o.start_tilt_deg), ("--start-tilt-every", o.start_tilt_every)):
 		out += [] if v is None else [flag, str(v)]
 	return out
 
@@ -130,7 +133,7 @@ def config_of(o):
 		                                  rate_against=o.rate_against, tilt_inputs=o.tilt_inputs, alt_inputs=o.alt_inputs,
 		                                  heading_half_deg=o.heading_half_deg, finer_cuts=o.finer_cuts, **drones_and_near(o), **over)
 	if drones_and_near_argv(o):
-		raise SystemExit("--train-mass-range / --train-lag-range / --train-delay-ms / --near-weight / --near-half-m: the heading arm only (needs --heading-weight > 0)")
+		raise SystemExit("--train-mass-range / --train-lag-range / --train-delay-ms / --near-weight / --near-half-m / --start-tilt-deg / --start-tilt-every: the heading arm only (needs --heading-weight > 0)")
 	if o.train_mass_jitter is not None or o.patience or o.compare_at is not None:
 		raise SystemExit("--train-mass-jitter / --patience / --compare-at: the heading arm only (needs --heading-weight > 0)")
 	if o.rate_weight or o.rate_half is not None or o.rate_against != "rest":
@@ -205,12 +208,16 @@ def rule_tag(cfg) -> str:
 			head += "slow motors only with short delays; "
 		if getattr(cfg, "near_weight", 0.0):
 			head += f"near-path weight {cfg.near_weight:g}, half at {cfg.near_half_m:g} m; "
+		if getattr(cfg, "start_tilt_deg", None) is not None:
+			head += f"1 iteration in {cfg.start_tilt_every} starts within +-{cfg.start_tilt_deg:g} deg of roll and of pitch; "
 		if getattr(cfg, "tilt_inputs", "law") != "law":
 			head += "roll/pitch error inputs against level flight; "
 		if getattr(cfg, "alt_inputs", "law") != "law":
 			head += "plain altitude-error input, no integral; "
 		if getattr(cfg, "finer_cuts", "none") != "none":
-			head += {"tilt_heading": "ten more cuts on the roll, pitch and heading error inputs; ", "position": "ten more cuts on each sideways position-error input; "}[cfg.finer_cuts]
+			head += {"tilt_heading": "ten more cuts on the roll, pitch and heading error inputs; ", "position": "ten more cuts on each sideways position-error input; ",
+			         "height": "the height-error input's ten cuts within 0.6 m; ",
+			         "position_height": "ten more cuts on each sideways position-error input, the height-error input's ten cuts within 0.6 m; "}[cfg.finer_cuts]
 		if getattr(cfg, "patience", 0):
 			head += f"patience {cfg.patience} checks of 500 it at {cfg.patience_gain_pct:g} % more return; "
 		return (head + f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells, step evidence {cfg.step_evidence}; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "

@@ -5,7 +5,10 @@ with the plain R3 runs number for number.
 
 CTRL-186: with config.patience the run may stop before config.iterations (return_patience.py); `on_compare` is called once, at
 config.compare_at, with the memory as it then stands. Neither touches the iterations themselves.
+
+CTRL-211: config.start_tilt_deg = the tilted starts of every config.start_tilt_every-th iteration; the seeds and every other draw stay.
 """
+import dataclasses
 import math
 from functools import partial
 from types import SimpleNamespace
@@ -33,6 +36,7 @@ class HeadingRewardTrainer(RewardWriteTrainer):
 		super().__init__(controller, packed_cfg, config, log=log)
 		self.patience = ReturnPatience(config.patience, config.patience_gain_pct, log=log) if config.patience else None
 		self.on_compare = None
+		self.tilted = dataclasses.replace(config, tilt_deg=float(config.start_tilt_deg)) if config.start_tilt_deg is not None else None
 		self.out_of_patience = False
 
 	def greedy(self, label: int) -> dict:
@@ -47,6 +51,15 @@ class HeadingRewardTrainer(RewardWriteTrainer):
 		if self.out_of_patience and it >= int(self.config.compare_at or 0):
 			raise _PatienceOut
 		return super().step(it)
+
+	def _accumulate(self, it: int, eps: float):
+		if self.tilted is None or not self.config.flies_tilted(it):
+			return super()._accumulate(it, eps)
+		own, self.config = self.config, self.tilted
+		try:
+			return {**super()._accumulate(it, eps), "start_tilt_deg": self.tilted.tilt_deg}   # the history's mark of a tilted iteration
+		finally:
+			self.config = own
 
 	def train(self) -> list:
 		try:

@@ -1753,6 +1753,70 @@ s1 / s2 / s3 at 15 000 it; figure-8 cells are T = 15 | 5.5 | 3.5 s.
 - **Files:** `controller/near_term.rs`, `controller/sf_reward.rs` (`near_reward`); `experiments/controller/ctrl209_near_{a,b}.toml`; launcher `scripts/ctrl209_near.sh {a,b}` (a = s1, s3; b = s2); log tags C209A / C209B; runs `ctrl209r3bc_s1` to `s3`;
   memories `logs/controller/ctrl209/data/near/`, reads `logs/controller/ctrl209/data/test/`; stop file `logs/controller/ctrl209/stop`. Trainings on wheel `wnn7/site207_209` (ABI 118), reads on `wnn7/site118_path`.
 
+## 45. Training starts tilted up to 60 deg (CTRL-211, R3-B, s1 to s3; added 29/12/2026 11:09 EST, before any of its runs; Luiz: to be built, 29/12)
+
+- **Why:** the base does not recover from a strong tilt it never started from. Today every training flight starts with roll and pitch each drawn evenly within +-30 deg, so at most 41.4 deg of tilt in all. CTRL-202's hard start draws each within +-60 deg (up to 75 deg in all) and adds body rates up to +-8 rad/s.
+  CTRL-202 flew 20 such flights; the same draw was now flown 1000 times (10 s hold, no TEST drone; the first 20 flights are CTRL-202's own). Flights that stay within 1 m, %, by the tilt at the start:
+
+  | controller | all | below 30 deg (198) | 30 to 42 (183) | 42 to 50 (177) | 50 to 60 (263) | above 60 (179) | CTRL-202's 20 |
+  |---|---|---|---|---|---|---|---|
+  | the parent s1 | 77.6 | 98.5 | 97.3 | 88.7 | 67.7 | 38.0 | 95 |
+  | the parent s2 | 67.6 | 99.0 | 97.3 | 83.1 | 47.1 | 17.3 | 85 |
+  | the parent s3 | 73.0 | 99.0 | 98.9 | 84.7 | 55.1 | 32.4 | 90 |
+  | MPCOF tuned, true state | 99.3 | 100.0 | 100.0 | 100.0 | 99.2 | 97.2 | |
+  | MPCOF tuned, estimator-fed | 98.4 | 100.0 | 100.0 | 100.0 | 97.7 | 94.4 | |
+
+  The parent holds 97 to 99 % up to the edge of its own training starts and falls off beyond it. MPCOF shows that nearly all of these flights can be saved. From the normal start (+-5 deg) all of them keep 1000 of 1000.
+- **The change, one:** `--start-tilt-deg 60 --start-tilt-every 4`: one training iteration in four draws roll and pitch each within +-60 deg; the other three stay as they are. Body rates, yaw, position, height, speed, reward and drones are drawn as before. No new input, no teacher, no observer, no new wheel, no edit in the pinned `wnn.control` tree.
+- **Why one in four:** in a tilted iteration 75 % of the starts are beyond 30 deg on at least one axis, so 19 % of all training flights are new and 81 % are like today's. On average 96 normal starts per iteration remain; CTRL-187 had 32.
+- **Why whole iterations:** each iteration's credit is divided by the spread of its own returns. Mixed into one iteration, the lost tilted flights would raise that spread and shrink the credit of the normal flights.
+- **What else moves:** the learning curve and the patience rule still judge normal starts only, so the stop point means what it meant.
+- **Evidence against it, said before the runs:**
+  - Normal flight gets a quarter fewer iterations, and 36.1 found that cells already get too little evidence. 128 starts were adopted for exactly that.
+  - Tilted flights end early and visit cells normal flight hardly uses, so the memory can grow with little evidence per cell.
+  - The +-8 rad/s spin of the hard start is not trained. In the training simulator (private seeds, 600 flights of 5 s) the parent keeps 91.5 / 83.8 / 90.8 % at +-60 deg with today's body rates and 80.8 / 75.3 / 79.3 % with +-8 rad/s: tilt does most of the harm, spin adds 8 to 12 points.
+- **Recipe and parent:** CTRL-196's arm A (R3-B, both hints, 128 start positions, 5 s training episodes, mass +-38 %, calm against the path, heading weight 3, patience 6, cap 25 000 it, `--compare-at 15000`), wheel `wnn7/site118_path`, `wnn.control` as pinned.
+  Paired with CTRL-196 arm A of the same seed at 15 000 it; its TEST numbers per seed are in section 43's last table.
+- **Expected:** more of the 1000 hard starts kept than the parent of the same seed, above all beyond 42 deg.
+- **Guard:** the standard TEST row not worse: hold succ, stable holds and hold position, succ at T = 3.5 s, tilt vs path and heading.
+- **Read as:** two reads per seed. (1) TEST as always (n = 3, 10 500 holds and 10 500 figure-8s per period). (2) The 1000 hard and 1000 normal starts, the same flights for the arm and its parent, on a drone that is not a TEST drone. The launcher flies the parent again and refuses the read if its flights differ from
+  CTRL-202's stored ones. 20 flights are too few: the parent has 1 to 3 to gain there. The classical rows get the same 1000 starts. No pass mark; Luiz rules. Three seeds are few against the spread between seeds (35.1). Arms are chosen on these TEST drones, so the chosen one still needs the 35 new drones (38). No VAL read.
+- **Checks done before the runs:** without the flags nothing moves: the set-up of 11 runs is identical to main's (d0ce183e2), and 200 it trainings of the CTRL-196 (s1), 207 (s3), 208 (s1) and 209 (s2) recipes give the same cells, wires, cuts, curve and log as main's code; the saved settings only gain the two new entries, empty.
+  A 200 it trial of the arm flies 50 tilted iterations, and both TEST readers fly its memory (one drone from outside the TEST set, numbers discarded). The extended start flights repeat CTRL-202's stored ones for the parent s1, both starts.
+- **Files:** `heading_reward_config.py`, `heading_reward_trainer.py`, `rw_train.py`; `mcu/ctrl202/` (`start_flights.rs`, `record_ticks.py`, `fly_ticks.py`, `starts_table.py`); `experiments/controller/ctrl211_tilted_{a,b}.toml`; launcher `scripts/ctrl211_tilted.sh {a,b}` (a = s1, s3; b = s2, then the classical rows' starts);
+  log tags C211A / C211B; runs `ctrl211r3bu_s1` to `s3`; memories `logs/controller/ctrl211/data/tilted/`, reads `logs/controller/ctrl211/data/test/`, starts `logs/controller/ctrl211/data/starts/`; the flights of the table above `/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/ctrl211/`; stop file `logs/controller/ctrl211/stop`.
+
+## 46. Finer cuts on the height-error input, alone and with the sideways ones (CTRL-212, R3-B, s1 to s3 each; added 29/12/2026 11:09 EST, before any of its runs; Luiz: A and A+B to be built, 29/12)
+
+- **Why:** 43.1. The ten cuts of the height-error input reach +-8 to 11 m, because they were taken from an untrained drone that falls. A flight more than 1 m off is lost, so on the hold only one or two of them are ever crossed.
+- **The change, one per arm:**
+  - **A, `--finer-cuts height`:** the ten cuts of the height-error input are replaced by +-0.010, 0.0278, 0.0775, 0.2156 and 0.600 m, the same for every seed. No wire moves, no row is added.
+  - **A+B, `--finer-cuts position_height`:** A's cuts and CTRL-208's ten more cuts on each sideways position-error input (section 43). The wires are exactly CTRL-208's; the rows go from 37 to 39.
+  - B alone is CTRL-208, already flying, not repeated. With the parent that makes the four corners: neither, A, B, both.
+- **What it displaces:** in A only the old height cuts, so the new ones cannot tell 0.6 m from 5 m; the old ones could. The thrust neurons read this input with 2.8 of their 24 wires, the others with 0.05 to 0.2. In A+B, besides, what CTRL-208 displaces (43).
+- **What the check says** (39's: the same neurons filled by majority vote of what MPCOF asked, judged on held-out flights, mean of nine seeds; MPCOF is only the ruler, never a training target; training simulator, no VAL or TEST drone):
+
+  | cuts | thrust match, fig-8 3.5 s / hold | cells visited, fig-8 / hold |
+  |---|---|---|
+  | the parent | 0.486 / 0.092 | 225 000 / 34 400 |
+  | A | 0.690 / 0.447 | 256 000 / 38 700 |
+  | height and sideways together (nearest set measured: height 0.020 to 0.600 m) | 0.685 / 0.429 | 296 100 / 45 900 |
+
+  Roll, pitch and heading do not gain. The input carries the classical height law's integral, and so does MPCOF's command, so the ruler flatters this input.
+- **Evidence against it, said before the runs:**
+  - Height is not where the parent is weak: its height error on the figure-8 is already smaller than MPCOF's (43.1). A better match to MPCOF's thrust need not show on TEST.
+  - The cells visited grow by 14 % and 12 % in A, by 32 % and 33 % in A+B, and 36.1 found that cells already get too little evidence.
+  - CTRL-198 and CTRL-200, the two arms with more cuts read so far, both lost holds (39.1, 40.1). Those were cuts on tilt and heading.
+- **Recipe and parent:** CTRL-196's arm A, as in section 45, same wheel, `wnn.control` as pinned. Paired with CTRL-196 arm A of the same seed at 15 000 it (section 43's last table); A+B also with CTRL-208 and with A of the same seed.
+- **Expected:** A: hold position and RMSExyz a little better through the height part, the sideways part (RMSExy), tilt and heading unchanged. A+B: that, and what section 43 expects of the sideways cuts, RMSExy at T = 15 and 5.5 s and hold position better.
+- **Guard:** succ at T = 3.5 s, hold succ and stable holds not worse.
+- **Read as (TEST, n = 3, 10 500 holds and 10 500 figure-8s per period):** the expected columns and the guard, seed by seed, then the whole row, the four corners side by side. No pass mark; Luiz rules. The hold's succ is at its ceiling, so it can only show harm. Three seeds are few against the spread between seeds (35.1);
+  they will not show whether the two sets of cuts help or hinder each other unless the effect is large. Arms are chosen on these TEST drones, so the chosen one still needs the 35 new drones (38). No VAL read.
+- **Checks done before the runs:** `position` and `tilt_heading` give the set-up they gave on main, s1 to s3 (section 45's comparison). In A every wire equals the parent's; in A+B every wire equals CTRL-208's. CTRL-196's saved cuts and wires equal the set-up's on s1 to s3. A 200 it trial of each arm trains, and both TEST
+  readers fly its memory (one drone from outside the TEST set, numbers discarded).
+- **Files:** `finer_cuts.py`; `experiments/controller/ctrl212_{height,both}_{a,b}.toml`; launcher `scripts/ctrl212_cuts.sh {a,b}` (a = s1, s3; b = s2; A first, then A+B; TEST reads and attitude columns after each 15 000 it memory); log tags C212HA / C212HB (A), C212PA / C212PB (A+B); runs `ctrl212r3bz_s1` to `s3` (A),
+  `ctrl212r3bqz_s1` to `s3` (A+B); memories `logs/controller/ctrl212/data/height/` and `data/both/`, reads `logs/controller/ctrl212/data/test/`; stop file `logs/controller/ctrl212/stop`.
+
 ## 47. The finer tilt and heading cuts on the new base (CTRL-216, R3-B, s1 to s3; added 29/12/2026 11:01 EST, before any of its runs; Luiz: yes, 29/12)
 
 - **Why:** CTRL-198 (39.1) flies steadier than its parent CTRL-190 on 3 of 3 seeds, but it lost holds and was not adopted (41.1). CTRL-198 and CTRL-200 both trained on 10 s flights; the base, CTRL-196 arm A, trains on 5 s flights. Its cuts on that base have never flown.

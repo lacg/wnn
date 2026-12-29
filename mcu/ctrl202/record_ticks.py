@@ -93,6 +93,8 @@ def main():
 	ap.add_argument("--units", default="99990101,99990118")
 	ap.add_argument("--episodes", type=int, default=4, help="episodes recorded per unit (every one of the 100 is flown)")
 	ap.add_argument("--starts", type=Path, help="where the flights from the starts go (<name>_nominal|upset.f64, starts.yaml); default --out")
+	ap.add_argument("--start-episodes", type=int, default=20, help="flights per start (CTRL-211: more; the first 20 are always CTRL-202's)")
+	ap.add_argument("--start-records", type=int, default=20, help="how many of them are recorded tick by tick")
 	ap.add_argument("--keep-workspace", action="store_true")
 	o = ap.parse_args()
 	rs = o.work / "rs"
@@ -106,7 +108,8 @@ def main():
 	env = dict(os.environ, CARGO_TARGET_DIR=str(rs / "target"), CARGO_BUILD_JOBS="2", PYO3_PYTHON=str(VENV / "bin/python"), PYTHONHOME=home,
 	           PYTHONPATH=f"{REPO / 'src'}:{REPO / 'src/wnn'}:{site}", RAYON_NUM_THREADS="1", WNN_CONTROLLER_GPU_EVAL="0", ALLIN_POS_SENSOR="mocap",
 	           C202_SCRIPT=str(HERE / "fly_ticks.py"), C202_OUT=str(o.out), C202_CONTROLLERS=o.controllers, C202_CELLS=o.cells,
-	           C202_UNITS=o.units, C202_EPS=str(o.episodes if not o.rival_export else 1000), C202_RIVAL_DIR=str(o.starts or o.out))
+	           C202_UNITS=o.units, C202_EPS=str(o.episodes if not o.rival_export else 1000), C202_RIVAL_DIR=str(o.starts or o.out),
+	           C202_START_EPISODES=str(o.start_episodes), C202_START_RECORDS=str(o.start_records))
 	test = "c202_export_rivals" if o.rival_export else "c202_run_script"
 	cmd = ["nice", "-n", "15", "cargo", "test", "--release", "-p", "ram_controller", "--lib", "--no-default-features", test, "--", "--nocapture"]
 	raise SystemExit(subprocess.run(cmd, cwd=rs, env=env).returncode)

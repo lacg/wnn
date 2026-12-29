@@ -1,6 +1,6 @@
 //! CTRL-202: the two starts the scorers do not fly (nominal: 5 deg; upset: 60 deg, 8 rad/s), flown by EVERY controller from the same episodes (added by
 //! record_ticks.py to the workspace COPY only). The drone, the initial state and the weather of an episode come from the regime's
-//! seed and its number alone (nothing is drawn while flying), so each controller meets the same 20. Every flight lasts 10 s; the
+//! seed and its number alone (nothing is drawn while flying), so each controller meets the same 20 ($C202_START_EPISODES = more of them, CTRL-211: the first 20 stay the same). Every flight lasts 10 s; the
 //! first RECORDED ticks are written as tick_rec rows, and how the flight went goes to $C202_RIVAL_DIR/starts.yaml.
 //!
 //! Cost recordings, not a TEST read: these are CTRL-51's episodes, on no TEST unit.
@@ -19,6 +19,7 @@ use crate::stage1::Stage1Cfg;
 
 const STEPS: usize = 10_000;
 const RECORDED: usize = 2_000;
+/// CTRL-202's flights per start, and how many of them are recorded tick by tick.
 const EPISODES: usize = 20;
 /// Name, largest tilt (deg), largest body rate (rad/s; None = the config's), seed.
 const STARTS: [(&str, f64, Option<f64>, u64); 2] = [("nominal", 5.0, None, 0xC751_0001), ("upset", 60.0, Some(8.0), 0xC751_0003)];
@@ -27,6 +28,17 @@ pub(crate) const EST: (f32, f32) = (2.0, 0.1);
 fn var(k: &str) -> String
 {
 	std::env::var(k).unwrap_or_default()
+}
+
+fn count(k: &str) -> usize
+{
+	let v = var(k);
+	if v.is_empty() { EPISODES } else { v.parse().expect(k) }
+}
+
+fn episodes() -> usize
+{
+	count("C202_START_EPISODES")
 }
 
 pub(crate) trait StartPilot
@@ -130,7 +142,7 @@ fn fly(p: &mut dyn StartPilot, ep: usize, sim: &mut AttitudeSim, collective: f32
 pub(crate) fn fly_all(name: &str, p: &mut dyn StartPilot, nominal_anchor: bool)
 {
 	let (dir, eps, file) = (var("C202_RIVAL_DIR"), var("C202_EPS"), var("C202_FILE"));
-	std::env::set_var("C202_EPS", EPISODES.to_string());
+	std::env::set_var("C202_EPS", count("C202_START_RECORDS").to_string());
 	let mut c = config();
 	c.anchor_nominal_mass = nominal_anchor;
 	let af = AirframeRs::from_cfg(&c);
@@ -142,7 +154,7 @@ pub(crate) fn fly_all(name: &str, p: &mut dyn StartPilot, nominal_anchor: bool)
 		std::env::set_var("C202_FILE", &path);
 		report += &format!("---\ncontroller: {name}\nstart: {start}\nflights:\n");
 		let mut rng = SmallRng::seed_from_u64(seed);
-		for ep in 0..EPISODES
+		for ep in 0..episodes()
 		{
 			let (mut sim, collective) = arm(&c, &af, &mut rng, tilt, rate.unwrap_or(c.max_initial_body_rate));
 			report += &fly(p, ep, &mut sim, collective, c.target_altitude).yaml(ep);
@@ -203,8 +215,8 @@ pub(crate) fn wnn_starts(c: &WnnController, s1: Option<&Stage1Cfg>, target: [f32
 	let cfg = config();
 	let mut s1 = s1.expect("a translating scorer call").clone();
 	s1.target_altitude = cfg.target_altitude;
-	s1.mass = vec![cfg.af_mass; EPISODES];
-	s1.collective_frac = vec![0.0; EPISODES];
+	s1.mass = vec![cfg.af_mass; episodes()];
+	s1.collective_frac = vec![0.0; episodes()];
 	let hold = s1.track.take().expect("R3-B's hold carries a path").for_episode(0);
 	assert!((0..hold.len()).all(|k| hold.row(k) == [0.0; 6]), "the starts are flown from a hold call");
 	let alt_int = s1.alt_int;

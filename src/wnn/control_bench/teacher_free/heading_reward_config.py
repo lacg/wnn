@@ -34,6 +34,7 @@ alt_inputs (CTRL-191, section 31): the altitude-error input; law = the error plu
 
 finer_cuts (CTRL-198, section 39, finer_cuts.py): tilt_heading = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero;
 position (CTRL-208, section 43) = ten more cuts on each sideways position-error input;
+height (CTRL-212, section 46) = the ten cuts of the height-error input moved to within 0.6 m, no wire moves; position_height = both;
 none = the paired run's own cuts. The scorers read it from the artifact.
 
 train_mass_range, train_lag_range, train_delay_ms (CTRL-207, section 42): the drones of the TRAINING episodes, each a (lowest, highest) pair drawn
@@ -46,6 +47,10 @@ near_weight, near_half_m (CTRL-209, section 44): a term of the TRAINING reward f
 gated by the position term (sf_reward.rs `near_reward`). near_half_m = the 3-D distance to the path (m) where it pays half, needed with a weight;
 weight 0 = off. The learning curve, VAL and TEST do not move.
 
+start_tilt_deg, start_tilt_every (CTRL-211, section 45): every start_tilt_every-th iteration flies ALL its TRAINING episodes from a roll and a pitch
+drawn within +- start_tilt_deg each, in place of the paired run's own +-30; given together, None = never. The learning curve keeps the paired run's
+starts, so it and patience compare with the other runs; the ladder, VAL and TEST do not move.
+
 patience (CTRL-186, return_patience.py): `iterations` is then a cap, and the run stops after this many checks of 500 iterations
 without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at that iteration is saved beside the final one
 (it equals the memory of a run of exactly that length), and patience does not stop the run before it.
@@ -53,6 +58,7 @@ without patience_gain_pct more greedy return; 0 = off. compare_at: the memory at
 from dataclasses import dataclass
 
 from wnn.control.reward_write_config import RewardWriteConfig
+from wnn.control_bench.teacher_free.finer_cuts import FINER_CUTS
 
 
 @dataclass(frozen=True)
@@ -78,6 +84,8 @@ class HeadingRewardConfig(RewardWriteConfig):
 	train_lag_delay_trade: bool = False
 	near_weight: float = 0.0
 	near_half_m: float | None = None
+	start_tilt_deg: float | None = None
+	start_tilt_every: int | None = None
 
 	def __post_init__(self):
 		super().__post_init__()
@@ -113,9 +121,10 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: tilt_inputs {self.tilt_inputs!r} must be law or level")
 		if self.alt_inputs not in ("law", "plain"):
 			raise ValueError(f"heading arm: alt_inputs {self.alt_inputs!r} must be law or plain")
-		if self.finer_cuts not in ("none", "tilt_heading", "position"):
-			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be none, tilt_heading or position")
+		if self.finer_cuts not in FINER_CUTS:
+			raise ValueError(f"heading arm: finer_cuts {self.finer_cuts!r} must be one of {FINER_CUTS}")
 		self._check_drones()
+		self._check_tilted_starts()
 		if not 0.0 <= float(self.near_weight) < float("inf"):
 			raise ValueError(f"heading arm: near_weight {self.near_weight} must be finite and >= 0 (0 = no near-path term)")
 		if self.near_weight and not (self.near_half_m is not None and 0.0 < float(self.near_half_m) < float("inf")):
@@ -125,6 +134,22 @@ class HeadingRewardConfig(RewardWriteConfig):
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
 
+
+	def _check_tilted_starts(self) -> None:
+		if (self.start_tilt_deg is None) != (self.start_tilt_every is None):
+			raise ValueError("heading arm: start_tilt_deg and start_tilt_every go together")
+		if self.start_tilt_deg is None:
+			return
+		if not 0.0 < float(self.start_tilt_deg) < 90.0:
+			raise ValueError(f"heading arm: start_tilt_deg {self.start_tilt_deg} must be in (0, 90)")
+		if int(self.start_tilt_every) < 1:
+			raise ValueError(f"heading arm: start_tilt_every {self.start_tilt_every} must be >= 1")
+
+	def flies_tilted(self, it: int) -> bool:
+		"""Whether iteration `it` (from 0) flies the tilted starts: the second of every start_tilt_every, so that with 4 the rows the trainer logs (every
+		100th) stay the paired run's own starts."""
+		every = self.start_tilt_every
+		return every is not None and it % int(every) == 1 % int(every)
 
 	def _check_drones(self) -> None:
 		for name, least in (("train_mass_range", None), ("train_lag_range", 0.0), ("train_delay_ms", 0.0)):
