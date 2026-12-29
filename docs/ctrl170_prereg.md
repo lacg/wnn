@@ -1510,7 +1510,7 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **Files:** `finer_cuts.py`; `experiments/controller/ctrl198_cuts_{a,b}.toml`; launcher `scripts/ctrl198_cuts.sh {a,b}` (a = s1, s3, after CTRL-196's lane a; b = s2, after its lane b; the attitude columns follow each read); log tags C198A / C198B; runs
   `ctrl198r3bf_s1` to `s3`; memories `logs/controller/ctrl198/data/cuts/`, reads `logs/controller/ctrl198/data/test/`; the cut comparison `logs/controller/ctrl198/diag/`.
 
-### 39.1 Result on TEST (complete 28/12/2026; written 29/12/2026; not ruled yet)
+### 39.1 Result on TEST (complete 28/12/2026; written 29/12/2026; NOT ADOPTED, Luiz 29/12/2026, see 41.1)
 
 s1 / s2 / s3 at 15 000 it, against CTRL-190 of the same seed; figure-8 cells are T = 15 | 5.5 | 3.5 s.
 
@@ -1565,7 +1565,9 @@ s1 / s2 / s3 at 15 000 it; figure-8 cells are T = 15 | 5.5 | 3.5 s.
 - **CTRL-196 arm A (R3-B, 128 start positions, both hints): ADOPTED as the new R3-B base.** New R3-B arms start from it and are paired with it, seed by seed. (n = 3: succ at T = 3.5 s 99.90 / 99.83 / 98.71 against CTRL-187's 98.60 / 99.09 / 90.71 %; no hold lost.)
 - **CTRL-200 (finer cuts with 128 starts): NOT ADOPTED.**
 - **To be built:** starts tilted up to 60 deg (CTRL-211); finer height cuts, alone (A) and with CTRL-208's sideways cuts (A+B) (CTRL-212). CTRL-208 is B.
-- **Open:** CTRL-198.
+- **CTRL-198 (finer tilt and heading cuts, 10 s flights): NOT ADOPTED**, but its steadier flight is wanted. CTRL-216 looks for the cause of its lost holds and flies its cuts on the new base.
+- **Rows for the paper, one per kind:** PID + tilt correction, MPCOF tuned, and the geometric controller. The stock firmware PID gets one sentence. Every other read stays stored.
+- **The random hover thrust error:** the classical rows are to be flown with it too (CTRL-215).
 
 ## 42. More varied drones in training (CTRL-207, R3-B, s1 to s3; added 28/12/2026 22:15 EST, before any of its runs; Luiz: build and runs approved, 28/12)
 
