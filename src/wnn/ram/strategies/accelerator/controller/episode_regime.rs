@@ -209,7 +209,7 @@ pub(crate) fn draw_translation_episode_at(
 	{
 		return 0.0;
 	}
-	let drawn = cfg.af_mass * (1.0 + jitter_sym(rng, cfg.mass_jitter));
+	let drawn = crate::train_mass_range::draw_mass(cfg, rng);
 	let m = mass.unwrap_or(drawn);
 	sim
 		.set_translation_core(m)

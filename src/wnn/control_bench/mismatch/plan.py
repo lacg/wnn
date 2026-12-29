@@ -21,7 +21,8 @@ class Arm:
 
 
 R3_ARMS = (Arm("R3-B 10 s flights (CTRL-190)", "ctrl190", "ctrl190r3bt", "", tuple(range(1, 10))), Arm("R3-B (CTRL-187)", "ctrl187", "ctrl187r3bp", "", tuple(range(1, 10))),
-	Arm("R3-B 128 starts (CTRL-196 A)", "ctrl196", "ctrl196r3bn", "hints", (1, 2, 3)))
+	Arm("R3-B 128 starts (CTRL-196 A)", "ctrl196", "ctrl196r3bn", "hints", (1, 2, 3)),
+	Arm("R3-B varied drones (CTRL-207)", "ctrl207", "ctrl207r3bv", "varied", (1, 2, 3)))   # trained wider than the stars of report.py say: mass x0.5 to 1.6, lag 0.20 to 0.80 s, delay 0 to 24 ms
 
 # CTRL-204's rows (gains frozen in fair/frozen.py), added before they flew: (id, row name)
 CLASSICAL = (("fpid", "PID tuned"), ("fgeo", "Geometric tuned"), ("pidabp", "PID untuned + tilt corr."))

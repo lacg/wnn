@@ -22,6 +22,14 @@ class HeadingRewardTrainer(RewardWriteTrainer):
 	def __init__(self, controller, packed_cfg, config, log=print):
 		if config.start_yaw_deg is not None:
 			packed_cfg.max_initial_yaw_rad = math.radians(float(config.start_yaw_deg))
+		if config.train_mass_range is not None:
+			if not hasattr(packed_cfg, "set_train_mass_range"):
+				raise SystemExit("heading arm: this ram_controller wheel has no uneven training mass range (TRAIN_MASS_RANGE)")
+			packed_cfg.set_train_mass_range(*(float(v) for v in config.train_mass_range))
+		if config.train_lag_delay_trade:
+			if not hasattr(packed_cfg, "set_train_lag_delay_trade"):
+				raise SystemExit("heading arm: this ram_controller wheel cannot trade the training lag against the delay (TRAIN_LAG_DELAY_TRADE)")
+			packed_cfg.set_train_lag_delay_trade()
 		super().__init__(controller, packed_cfg, config, log=log)
 		self.patience = ReturnPatience(config.patience, config.patience_gain_pct, log=log) if config.patience else None
 		self.on_compare = None
@@ -68,6 +76,10 @@ class HeadingRewardTrainer(RewardWriteTrainer):
 				if not getattr(ra, "R3_RATE_PATH", False):
 					raise SystemExit("heading arm: this ram_controller wheel cannot measure the rate against the path (R3_RATE_PATH)")
 				extra["rate_against"] = self.config.rate_against
+		if self.config.near_weight:
+			if not getattr(ra, "R3_NEAR", False):
+				raise SystemExit("heading arm: this ram_controller wheel has no near-path term (R3_NEAR)")
+			extra.update(near_weight=float(self.config.near_weight), near_half=float(self.config.near_half_m))
 		names = ("RewardEvidenceLedger", "output_bank_asymmetry")
 		return SimpleNamespace(**{n: getattr(ra, n) for n in names},
 		                       reward_write_iteration_bank=partial(ra.reward_write_iteration_bank, **extra))

@@ -1,0 +1,30 @@
+# CTRL-207 (docs/ctrl170_prereg.md section 42), lane a, s1 and s3: ctrl196_starts_a.toml's R3-B (128 start positions, both hints) with one change, more varied training drones: mass x0.5 to x1.6, motor lag 0.20 to 0.80 s and command delay 0 to 24 ms, slow motors only with short delays.
+# rw_train, not val_gate: no VAL read. The launcher, scripts/ctrl207_drones.sh a, reads the 15 000 it memory on TEST. Wheel: wnn7/site207_209 for the training, the reads keep site118_path.
+
+[experiment]
+story = "CTRL-207"
+log_tag = "C207A"
+kind = "teacher_free"
+prereg = "docs/ctrl170_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bv:1", "r3bv:3"]
+need_gb = 6
+est_hours = 2.6
+nice = 15
+end_note = "more varied training drones, both hints, 128 start positions per iteration, calm against the path weight 1 half 0.3, patience 6, cap 25 000 it, scored on TEST by the launcher, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"   # HEAD:src/wnn/control, the tree the section 19 runs flew
+
+[[arm]]
+id = "r3bv"
+registry_arm = "ctrl207r3bv"
+what = "R3-B with 128 start positions, trained on more varied drones (mass x0.5 to x1.6, lag 0.20 to 0.80 s traded against delay 0 to 24 ms): does it keep more flights on drones that differ from the model, at no cost on the standard TEST?"
+command = ["wnn.control_bench.teacher_free.rw_train", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--train-mass-range", "0.5", "1.6", "--train-lag-range", "0.2", "0.8", "--train-delay-ms", "0", "24", "--train-lag-delay-trade", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--n-ics", "128", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl207/data/varied"]
+
+[invariants]
+require = ["--n-ics 128", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--train-mass-range 0.5 1.6", "--train-lag-range 0.2 0.8", "--train-delay-ms 0 24", "--train-lag-delay-trade", "--patience 6", "--compare-at 15000", "--binary-credit bank"]
+forbid = ["--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--episode-s", "--tilt-inputs", "--alt-inputs", "--heading-half-deg", "--finer-cuts", "--train-mass-jitter", "--near-weight", "--near-half-m"]
