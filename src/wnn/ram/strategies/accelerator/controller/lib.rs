@@ -127,6 +127,9 @@ mod hover_error; // CTRL-215: the learned controllers' hover thrust error for th
 #[cfg(test)]
 mod hover_error_tests;
 mod fair_outer; // CTRL-204: the fair PID / geometric rivals' position loop
+mod sideways_integral; // CTRL-220: the clamped sum of the sideways position error, for the fair rivals and (opt-in) the MPCOF cascade
+#[cfg(test)]
+mod sideways_integral_tests;
 mod fair_pilot; // CTRL-204: one flight of a fair rival, hung on the rival probe
 mod fair_rival; // CTRL-204: the fair rivals' typed configuration (score_classical_baseline(fair_rival=))
 #[cfg(test)]

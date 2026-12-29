@@ -140,6 +140,8 @@ pub(crate) struct RivalProbe
 	fair: Option<crate::fair_pilot::FairPilot>,
 	/// CTRL-215: the wrong hover thrust guess (hover_error.rs); None = the exact nominal hover.
 	hover_error: Option<crate::hover_error::HoverError>,
+	/// CTRL-220: the sideways position integral on the MPCOF cascade's outer law; None = its shipped law.
+	sideways: Option<crate::sideways_integral::SidewaysIntegral>,
 }
 
 // Built only by the cargo tests (the pyfunction passes no probe).
@@ -183,6 +185,21 @@ impl RivalProbe
 	{
 		self.hover_error = Some(crate::hover_error::HoverError::new(hover_pwm));
 		self
+	}
+
+	/// CTRL-220: the cascade's outer law sums the measured sideways position error (sideways_integral.rs).
+	pub(crate) fn with_sideways_integral(mut self, i: crate::sideways_integral::SidewaysIntegral) -> Self
+	{
+		self.sideways = Some(i);
+		self
+	}
+
+	/// The cascade's outer command with the sideways integral at tick `t`. None ⇒ no integral is armed: the shipped law flies.
+	pub(crate) fn sideways_command(&mut self, law: &crate::rival_pilot::RivalLaw, sim: &AttitudeSim, s: [f32; 6], t: usize) -> Option<crate::track_law::TrackCmd>
+	{
+		let (i, hold) = (self.sideways.as_mut()?, law.pos_loop.as_ref()?);
+		let track = law.track_law.as_ref().and_then(|l| sim.reference().map(|(tab, k)| (l, tab, k)));
+		Some(i.command(track, hold, s, t))
 	}
 
 	/// This episode's error, after begin_episode. Nothing without with_hover_error.
@@ -304,6 +321,10 @@ impl RivalProbe
 		if let Some(f) = self.fair.as_mut()
 		{
 			f.reset();
+		}
+		if let Some(i) = self.sideways.as_mut()
+		{
+			i.reset();
 		}
 		self.last_pred = [0.0; 2];
 		self.fed_bias = [0.0; 2];

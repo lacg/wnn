@@ -126,6 +126,8 @@ impl RivalPilot
 		self.teacher.observe(gyro, [la[0] as f64, la[1] as f64, la[2] as f64, la[3] as f64]);
 		// CTRL-101 (Amendment 1): the tracking command on what it MEASURES (None on the hold task).
 		let trk_cmd = law.track_law.as_ref().and_then(|l| sim.reference().map(|(tab, k)| l.command(tab, k, [mx, my, mz, mvx, mvy, mvz], 0.0)));
+		// Probe only (CTRL-220): the same outer law with the sideways position integral, the hold's too (its coll_ff is then 0).
+		let trk_cmd = probe.as_deref_mut().and_then(|p| p.sideways_command(law, sim, [mx, my, mz, mvx, mvy, mvz], t)).or(trk_cmd);
 		let cmd = match self.over_rate.as_mut()
 		{
 			Some(o) =>

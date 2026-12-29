@@ -4548,6 +4548,9 @@ pub fn eval_ensemble_closed_loop(
 	ordinary_day = None,
 	// CTRL-219: tilt_episodes_out: a list => each episode's mean tilt err (degrees, lit_out's own), controllers in order. None (default) builds nothing.
 	tilt_episodes_out = None,
+	// CTRL-220 (sideways_integral.rs): the MPCOF cascade's outer position law also sums the measured sideways position error, k_i = this times
+	// pos_omega³. 0 (default) builds nothing: the shipped law, bit for bit. A fair_rival has its own (xy_ki).
+	probe_xy_ki = 0.0,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4634,8 +4637,15 @@ pub fn score_classical_baseline(
 	hover_thrust_error: bool,
 	ordinary_day: Option<Vec<f32>>,
 	tilt_episodes_out: Option<&Bound<'_, pyo3::types::PyList>>,
+	probe_xy_ki: f64,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
+	if probe_xy_ki != 0.0 && (!(probe_xy_ki.is_finite() && probe_xy_ki > 0.0) || ctbr_outer_hold == 0 || !translation || s2_init_x.is_empty() || fair_rival.is_some())
+	{
+		return Err(pyo3::exceptions::PyValueError::new_err(
+			"score_classical_baseline: probe_xy_ki must be finite and >= 0, and sums the position error of a cascade (ctbr_outer_hold > 0) on the full position task; a fair_rival has its own xy_ki",
+		));
+	}
 	if hover_thrust_error && (!translation || teacher_privileged || !(af_pid_hover_n > 0.0) || !fair_rival.map_or(ctbr_outer_hold > 0, |f| f.assumes_hover_command()))
 	{
 		return Err(pyo3::exceptions::PyValueError::new_err(
@@ -4675,7 +4685,7 @@ pub fn score_classical_baseline(
 	let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(0, eps));
 	let mut tfail = (fail_out.is_some() || lit_out.is_some() || tilt_episodes_out.is_some()).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
 	// CTRL-172: a probe is built when the axis split OR a row-B / B88 option asks for one.
-	let probe_asked = probe_bias_comp || probe_mpc_weights.is_some() || probe_observer_gain.is_some() || fair.is_some() || hover_thrust_error;
+	let probe_asked = probe_bias_comp || probe_mpc_weights.is_some() || probe_observer_gain.is_some() || fair.is_some() || hover_thrust_error || probe_xy_ki > 0.0;
 	let mut probe = (axis_out.is_some() || probe_asked).then(|| {
 		let mut p = crate::rival_probe::RivalProbe::measure_only();
 		if let Some((qa, qr, r)) = probe_mpc_weights
@@ -4689,6 +4699,11 @@ pub fn score_classical_baseline(
 		if probe_bias_comp
 		{
 			p = p.with_bias_comp();
+		}
+		if probe_xy_ki > 0.0
+		{
+			let omega = if teacher_pos_omega > 0.0 { teacher_pos_omega } else { pos_omega_n };
+			p = p.with_sideways_integral(crate::sideways_integral::SidewaysIntegral::new(probe_xy_ki, omega, ctbr_outer_hold, af_dt as f64));
 		}
 		if let Some(f) = fair
 		{
@@ -6029,6 +6044,7 @@ mod rival_plant_tests
 			false, // CTRL-215: the exact hover thrust
 			None, // CTRL-219: no ordinary day
 			None,
+			0.0, // CTRL-220: no sideways integral
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6890,6 +6906,7 @@ mod motor_lag_axis_f_tests
 			false, // CTRL-215: the exact hover thrust
 			None, // CTRL-219: no ordinary day
 			None,
+			0.0, // CTRL-220: no sideways integral
 		)
 		.map(rival_first8)
 		.expect("baseline scores")
