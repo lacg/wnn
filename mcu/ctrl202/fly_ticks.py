@@ -1,5 +1,6 @@
 """CTRL-202: the driver record_ticks.py runs inside the recording build (env C202_*). It flies the standard scorers on
-TEST units and compares each unit with the stored read, so the recorded ticks are those of the tables' flights."""
+TEST units and compares each unit with the stored read, so the recorded ticks are those of the tables' flights. An R3-B
+memory or a CTRL-204 rival, once built by its scorer, first flies the starts of start_flights.rs."""
 import functools
 import os
 
@@ -11,6 +12,8 @@ LOGS = "/Users/lacg/wnn/logs/controller"
 R3B = {"187": ("ctrl187/data/ctrl170r3b_s{s}__it15000.npz", "ctrl187/data/test/ctrl187r3bp_s{s}_15k"),
        "190": ("ctrl190/data/ctrl170r3b_s{s}__it15000.npz", "ctrl190/data/test/ctrl190r3bt_s{s}_15k"),
        "196": ("ctrl196/data/hints/ctrl170r3b_s{s}__it15000.npz", "ctrl196/data/test/ctrl196r3bn_s{s}_15k")}
+FAIR = ("pidabp", "fpid", "fgeo")   # CTRL-204 (fair/frozen.py): the old PID gains + the tilt correction, tuned PID, geometric
+FAIR_HOLD = "ctrl204/test/allin/{name}+ai-pi__all+pos-mocap-087307d6__10s.npz"
 B88 = dict(probe_bias_comp=True, probe_mpc_weights=(100.0, 0.125, 1.0), probe_observer_gain=0.02, model_motor_lag_s=0.25)
 
 
@@ -28,6 +31,11 @@ def done(name, verdict):
 	print(f"[c202] {name}: {verdict}", flush=True)
 
 
+def starts_first(name, nominal_anchor=False):
+	"""The next scorer call of this controller (its hold: no path) flies the starts before its own episodes; "" = none."""
+	os.environ["C202_START"], os.environ["C202_NOMINAL_ANCHOR"] = name, str(int(nominal_anchor))
+
+
 def r3b(story, seed):
 	import argparse
 	from wnn.control_bench.teacher_free import test_read as TR
@@ -38,6 +46,7 @@ def r3b(story, seed):
 def fly_r3b(name, pc, stored, cell):
 	from wnn.io import research_yaml as ry
 	from wnn.control_bench.teacher_free import test_read as TR, track_read as VR
+	starts_first(name if cell == "hold" else "", pc.ec0.anchor_nominal())
 	for unit in UNITS:
 		to_file(f"{name}_{cell}_u{unit}")
 		if cell == "hold":
@@ -59,11 +68,18 @@ def tuned(real, extra):
 	return call
 
 
+def stored_hold(name, unit, got):
+	old = np.load(os.path.join(LOGS, FAIR_HOLD.format(name=name)))["units"]
+	same = np.array_equal(got, old[old[:, 0] == unit][0], equal_nan=True)
+	return " IDENTICAL to the stored TEST read" if same else " DIFFERENT from the stored TEST read"
+
+
 def fly_rival(name, cell):
 	from wnn.control import _accel as A
 	from wnn.control_bench.scoring import long_score as LS, track
 	from wnn.control_bench.scoring.rival_variant import RivalVariant
-	key, extra = ("mpcofA", B88) if name == "mpcof" else ("pid", {})
+	key, extra = ("mpcofA", B88) if name == "mpcof" else (name, {})
+	starts_first(name if name in FAIR and cell == "hold" else "")
 	real = A.score_classical_baseline
 	A.score_classical_baseline = tuned(real, extra)
 	try:
@@ -72,7 +88,7 @@ def fly_rival(name, cell):
 			if cell == "hold":
 				LS.UNITS = [unit]
 				got = LS.score_rival(key, "all", 10.0, RivalVariant(ai="pi"))[3][0]
-				done(f"{name} hold unit {unit}", f"stable {got[1]} err {got[2]:.4f} pos {got[8]:.4f}")
+				done(f"{name} hold unit {unit}", f"stable {got[1]} err {got[2]:.4f} pos {got[8]:.4f}" + (stored_hold(name, unit, got) if name in FAIR else ""))
 				continue
 			t = float(cell.split("_")[1])
 			track.scored_units = lambda unit=unit: [unit]

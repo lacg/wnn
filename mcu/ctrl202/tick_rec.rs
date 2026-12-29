@@ -7,6 +7,7 @@
 //!   1: gyro3 accel3 target3 | coll alt_raw vz alt_shaped | horiz4 | ref4 | decision | cells (8 x 32 fired bits) | sp4 | pwm4 | nf, feats
 //!   2: ep, q0 x4
 //!   3: gyro3 accel3 q4 applied_prev4 | alt_raw vz | x y vx vy | tracking e2 ev2 ff2 | target3 as planned | coll p q r | pwm4 | alt_shaped
+//! A fair rival (start_flights.rs fair_tick) writes kind 3 with applied_prev = its rate setpoint and collective, coll p = the feed-forward one decision ago.
 //! Only episodes below $C202_EPS are written, to $C202_FILE (append); one rayon thread, so the order is the scorer's.
 
 use std::cell::RefCell;
@@ -143,6 +144,12 @@ pub(crate) fn rival_tick(r: RivalTick)
 	v.extend(wide(&r.pwm));
 	v.push(r.alt_shaped as f64);
 	push(&v);
+}
+
+/// The rest of this episode is not recorded.
+pub(crate) fn stop()
+{
+	ON.with(|o| o.borrow_mut().0 = false);
 }
 
 /// End of a scorer call: the last episode's rows.

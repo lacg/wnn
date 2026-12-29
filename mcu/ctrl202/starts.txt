@@ -1,0 +1,17 @@
+start    controller|succ %   back % |worst tilt     far m | end dist m   end tilt
+nominal  r3b187s1  |   100      100 |       5.8      0.56 |      0.061       0.53
+nominal  r3b190s1  |   100      100 |       5.8      0.56 |      0.124       1.45
+nominal  r3b196s1  |   100      100 |       5.8      0.56 |      0.065       0.30
+nominal  pidabp    |   100      100 |       5.8      0.56 |      0.018       0.02
+nominal  fpid      |   100      100 |       5.8      0.56 |      0.002       0.02
+nominal  fgeo      |   100      100 |       5.8      0.56 |      0.001       0.02
+nominal  mpcof     |   100      100 |       5.8      0.56 |      0.025       0.02
+nominal  mpcofest  |   100      100 |       5.8      0.56 |      0.025       0.02
+upset    r3b187s1  |    85       90 |      59.9     19.69 |      0.068       0.57
+upset    r3b190s1  |    80       90 |      59.9     16.05 |      0.119       0.65
+upset    r3b196s1  |    95      100 |      59.9      1.13 |      0.068       0.20
+upset    pidabp    |   100      100 |      59.9      0.85 |      0.026       0.03
+upset    fpid      |   100      100 |      59.9      0.72 |      0.002       0.03
+upset    fgeo      |   100      100 |      59.9      0.72 |      0.001       0.02
+upset    mpcof     |   100      100 |      59.9      0.77 |      0.025       0.02
+upset    mpcofest  |   100      100 |      59.9      0.83 |      0.028       0.03
