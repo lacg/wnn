@@ -21,7 +21,7 @@ class OrdinaryDay:
 	lag_shared: float = 0.20             # Graefe: of the nominal lag (KTH 0.15)
 	lag_motor: float = 0.05              # KTH
 	wear: float = 0.15                   # ours, no source: each motor loses 0 to this share of its thrust, drawn evenly
-	centre_of_gravity_m: tuple = (0.01, 0.01)   # Graefe: forward and sideways, m
+	centre_of_gravity_m: tuple = (0.002, 0.002)   # Graefe's check of the model against his drone (Luiz 29/12): forward and sideways, m; his training range is +-1 cm
 	drag: tuple = (0.136, 0.143)         # KTH: forward and sideways
 	mass: float = 0.10                   # Graefe (KTH 0.05)
 	inertia: float = 0.20                # both
@@ -70,10 +70,11 @@ class OrdinaryDay:
 		return C.wear_between(round(1.0 - self.wear, 6), 1.0)(C.noise_times(self.noise)(self._no_axis_jitter(ec)))
 
 	def trained(self, ec):
-		"""The training plant: the same ranges. The packed config also needs set_ordinary_day(fields(True))."""
+		"""The training plant: the same ranges and no other (a paired run's T/W tail or wear spread goes). The packed config also needs set_ordinary_day(fields(True))."""
 		ec = self._no_axis_jitter(ec)
 		return dc.replace(ec, disturbance=dc.replace(ec.disturbance, motor_asym_mag=0.0), train_mass_jitter=self.mass, train_inertia_jitter=self.inertia, train_latency_ms=self.delay_ms,
-			train_noise_scale=None if self.noise == 1.0 else self.noise)
+			train_noise_scale=None if self.noise == 1.0 else self.noise,
+			train_tw_tail=None, train_motor_asym_mag=None, train_motor_asym_range=None, train_motor_lag_range=None)
 
 	def _no_axis_jitter(self, ec):
 		if ec.disturbance is None:

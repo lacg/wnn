@@ -43,7 +43,9 @@ class Flyer:
 		steps, lost = int(inspect.signature(call.real).bind(*call.args, **call.kwargs).arguments["steps"]), []
 		row = call.reissue({"fail_out": lost})
 		pos = row[RIVAL_POS] if self.is_classical() else row[0][WNN_POS]
-		return dict(lost=int(lost[0]), pos=float(pos), **LA.window(LA.fly(call, self.is_classical(), steps), LA.fly(call, self.is_classical(), LA.window_start(steps)), steps, LA.window_start(steps)))
+		start = LA.window_start(steps)
+		long, short = (LA.fly(call, self.is_classical(), n, tilts=True) for n in (steps, start))
+		return dict(lost=int(lost[0]), pos=float(pos), **LA.window(long, short, steps, start), tilt_stable=LA.tilt_stable(long, short, steps, start))
 
 	def _fig8(self, call) -> tuple:
 		from wnn.control.tracking import summarize_sink
@@ -67,7 +69,8 @@ def pooled(task: str, units: list, sinks: list) -> dict:
 	out = dict(episodes=n, lost=lost, success_pct=100.0 * (n - lost) / n)
 	if task == "hold":
 		fails, flown = sum(u["fails"] for u in units), n - sum(u["diverged"] for u in units)
-		return dict(out, stable_pct=100.0 * (n - fails) / n, err=sum(u["err_sum"] for u in units) / flown if flown else None, pos=sum(u["pos"] for u in units) / len(units), **mean)
+		kept = sum(u["n_succ"] for u in units)
+		return dict(out, stable_pct=100.0 * (n - fails) / n, tilt_stable_pct=100.0 * sum(u["tilt_stable"] for u in units) / n, pos_kept=sum(u["pos_succ"] for u in units) / kept if kept else None, err=sum(u["err_sum"] for u in units) / flown if flown else None, pos=sum(u["pos"] for u in units) / len(units), **mean)
 	from wnn.control.tracking import summarize_sink
 	s = summarize_sink([x for k in sinks for x in k])
 	return dict(out, **{k: s[k] for k in ("rmse3", "rmse_xy", "med3", "max3")}, **mean)

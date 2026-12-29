@@ -226,6 +226,7 @@ fn rival_of(
 		None, // CTRL-204: no fair rival
 		false, // CTRL-215: the exact hover thrust
 		None, // CTRL-219: no ordinary day
+		None,
 	)
 }
 
@@ -286,6 +287,7 @@ fn rival_droop_is_removed_on_the_translating_plant()
 		None, // CTRL-204: no fair rival
 		false, // CTRL-215: the exact hover thrust
 		None, // CTRL-219: no ordinary day
+		None,
 	)
 	.is_err(), "alt_integral without translation must be refused");
 }

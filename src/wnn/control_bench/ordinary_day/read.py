@@ -40,13 +40,23 @@ def trained_on(artifact) -> "str | None":
 		return (ry.loads(str(z["meta"])).get("config") or {}).get("ordinary_day")
 
 
+def check_id(o) -> None:
+	"""A learned row by its id: only the pair trained on this condition; the classical rows are trained on nothing."""
+	from wnn.control_bench.registry import mlp_ids as M
+	pair = M.pair_of(o.id)
+	if not Flyer(o.id).is_classical() and (pair is None or M.PAIRS[pair].get("ordinary_day") != o.cell):
+		raise SystemExit(f"ordinary day: {o.id} was not trained on {o.cell} (--trained-elsewhere if that is meant)")
+
+
 def check(o) -> None:
 	if os.environ.get("ALLIN_POS_SENSOR") != "mocap":
 		raise SystemExit("ordinary day: set ALLIN_POS_SENSOR=mocap (the standard read)")
 	if ry.exists(out_path(o)):
 		raise SystemExit(f"ordinary day: {out_path(o)} exists: a row is read once")
-	if o.artifact is None or o.trained_elsewhere:
+	if o.trained_elsewhere:
 		return
+	if o.artifact is None:
+		return check_id(o)
 	if trained_on(o.artifact) != o.cell:
 		raise SystemExit(f"ordinary day: {o.artifact} was trained on {trained_on(o.artifact) or 'the paired run conditions'}, not on {o.cell} (--trained-elsewhere if that is meant)")
 

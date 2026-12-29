@@ -4546,6 +4546,8 @@ pub fn eval_ensemble_closed_loop(
 	hover_thrust_error = false,
 	// CTRL-219 (ordinary_day.rs), translation + weather only: the ordinary day's fields (ordinary_day_fields(), in order). None (default) ⇒ the row bit for bit.
 	ordinary_day = None,
+	// CTRL-219: tilt_episodes_out: a list => each episode's mean tilt err (degrees, lit_out's own), controllers in order. None (default) builds nothing.
+	tilt_episodes_out = None,
 	))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_classical_baseline(
@@ -4631,6 +4633,7 @@ pub fn score_classical_baseline(
 	fair_rival: Option<crate::fair_rival::FairRival>,
 	hover_thrust_error: bool,
 	ordinary_day: Option<Vec<f32>>,
+	tilt_episodes_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<(f64, f64, f64, f64, f64, f64, f64, f64, f64, f64)>
 {
 	if hover_thrust_error && (!translation || teacher_privileged || !(af_pid_hover_n > 0.0) || !fair_rival.map_or(ctbr_outer_hold > 0, |f| f.assumes_hover_command()))
@@ -4670,7 +4673,7 @@ pub fn score_classical_baseline(
 	crate::track_trace::TrackTrace::require_pair(translation, track_trace_out.is_some(), track_trace_eps.is_some(), "score_classical_baseline")
 		.map_err(pyo3::exceptions::PyValueError::new_err)?;
 	let mut ttrace = track_trace_eps.as_deref().map(|eps| crate::track_trace::TrackTrace::new(0, eps));
-	let mut tfail = (fail_out.is_some() || lit_out.is_some()).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
+	let mut tfail = (fail_out.is_some() || lit_out.is_some() || tilt_episodes_out.is_some()).then(|| crate::track_fail::TrackFailAcc::new(fail_m));
 	// CTRL-172: a probe is built when the axis split OR a row-B / B88 option asks for one.
 	let probe_asked = probe_bias_comp || probe_mpc_weights.is_some() || probe_observer_gain.is_some() || fair.is_some() || hover_thrust_error;
 	let mut probe = (axis_out.is_some() || probe_asked).then(|| {
@@ -4832,6 +4835,10 @@ pub fn score_classical_baseline(
 		{
 			list.append(x)?;
 		}
+	}
+	if let (Some(list), Some(f)) = (tilt_episodes_out, tfail.as_ref())
+	{
+		list.call_method1("extend", (f.tilts_deg().to_vec(),))?;
 	}
 	if let (Some(list), Some(p)) = (axis_out, probe.as_ref())
 	{
@@ -6021,6 +6028,7 @@ mod rival_plant_tests
 			None, // CTRL-204: no fair rival
 			false, // CTRL-215: the exact hover thrust
 			None, // CTRL-219: no ordinary day
+			None,
 		)
 		.map(rival_first8)
 		.expect("scorer must accept a well-formed plant")
@@ -6881,6 +6889,7 @@ mod motor_lag_axis_f_tests
 			None, // CTRL-204: no fair rival
 			false, // CTRL-215: the exact hover thrust
 			None, // CTRL-219: no ordinary day
+			None,
 		)
 		.map(rival_first8)
 		.expect("baseline scores")

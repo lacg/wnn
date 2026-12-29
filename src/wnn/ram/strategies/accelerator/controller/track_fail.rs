@@ -81,7 +81,7 @@ impl FailEp
 
 /// The run accumulator: per-episode f32 sums (FailEp), folded in f64 by `push_episode` (the ONE host
 /// aggregation the CPU scorers and the Metal readback share).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct TrackFailAcc
 {
 	fail_m: f32,
@@ -92,13 +92,15 @@ pub(crate) struct TrackFailAcc
 	n_succ: usize,
 	tilt_succ: f64,
 	pos_succ: f64,
+	/// CTRL-219: every episode's own mean tilt err, degrees (`tilt_episodes_out`).
+	tilts: Vec<f64>,
 }
 
 impl TrackFailAcc
 {
 	pub(crate) fn new(fail_m: f64) -> Self
 	{
-		TrackFailAcc { fail_m: fail_m as f32, ep: FailEp::default(), lost: 0, episodes: 0, tilt_all: 0.0, n_succ: 0, tilt_succ: 0.0, pos_succ: 0.0 }
+		TrackFailAcc { fail_m: fail_m as f32, ep: FailEp::default(), lost: 0, episodes: 0, tilt_all: 0.0, n_succ: 0, tilt_succ: 0.0, pos_succ: 0.0, tilts: Vec::new() }
 	}
 
 	pub(crate) fn check_m(fail_m: f64, who: &str) -> Result<(), String>
@@ -163,6 +165,7 @@ impl TrackFailAcc
 		let tilt = if ep.tilt_n > 0 { (ep.tilt / ep.tilt_n as f32) as f64 } else { 0.0 };
 		let pos = if ep.pos_n > 0 { (ep.pos / ep.pos_n as f32) as f64 } else { 0.0 };
 		self.tilt_all += tilt;
+		self.tilts.push(tilt.to_degrees());
 		if !ep.lost
 		{
 			self.n_succ += 1;
@@ -176,6 +179,12 @@ impl TrackFailAcc
 	pub(crate) fn lit_flat(&self) -> [f64; LIT_FLOATS]
 	{
 		[self.n_succ as f64, self.tilt_all, self.tilt_succ, self.pos_succ]
+	}
+
+	/// One value per episode, in episode order: the mean tilt err over the steps it flew, degrees.
+	pub(crate) fn tilts_deg(&self) -> &[f64]
+	{
+		&self.tilts
 	}
 
 	pub(crate) fn flat(&self) -> [f64; 2]

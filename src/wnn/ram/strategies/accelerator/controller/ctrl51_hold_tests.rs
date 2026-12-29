@@ -90,6 +90,7 @@ fn rival_first_eight_values_are_the_pinned_row()
 			None, // CTRL-204: no fair rival
 			false, // CTRL-215: the exact hover thrust
 			None, // CTRL-219: no ordinary day
+			None,
 		)
 		.expect("rival must score");
 		assert_eq!(format!("{:?}", crate::dagger_train::rival_first8(now)), format!("{pinned:?}"), "teacher {teacher}");

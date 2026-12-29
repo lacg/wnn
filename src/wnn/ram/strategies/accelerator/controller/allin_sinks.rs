@@ -60,6 +60,11 @@ impl AllinSinks
 		self.fail[gi].lit_flat()
 	}
 
+	pub(crate) fn tilts_deg(&self, gi: usize) -> &[f64]
+	{
+		self.fail[gi].tilts_deg()
+	}
+
 	pub(crate) fn genomes(&self) -> usize
 	{
 		self.axes.len()

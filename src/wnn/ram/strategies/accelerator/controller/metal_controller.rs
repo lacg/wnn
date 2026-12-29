@@ -2564,6 +2564,8 @@ pub(crate) fn e5_residual_cfg(residual_scale: f32, residual_clamp: f32, pid_gain
 	axis_out = None, fail_out = None, fail_m = crate::track_fail::TRACK_FAIL_M, lit_out = None,
 	// CTRL-219 (ordinary_day.rs), translation + weather only: the ordinary day's fields (ordinary_day_fields(), in order). None (default) ⇒ the row bit for bit.
 	ordinary_day = None,
+	// CTRL-219: tilt_episodes_out: a list => each episode's mean tilt err (degrees, lit_out's own), controllers in order. None (default) builds nothing.
+	tilt_episodes_out = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn score_controllers_metal(
@@ -2660,6 +2662,7 @@ pub fn score_controllers_metal(
 	fail_m: f64,
 	lit_out: Option<&Bound<'_, pyo3::types::PyList>>,
 	ordinary_day: Option<Vec<f32>>,
+	tilt_episodes_out: Option<&Bound<'_, pyo3::types::PyList>>,
 ) -> PyResult<Vec<Vec<f64>>>
 {
 	let verr = pyo3::exceptions::PyValueError::new_err;
@@ -2869,7 +2872,7 @@ pub fn score_controllers_metal(
 			"score_controllers_metal: tilt_wobble_out and sf_out are not combined in one call (CTRL-151 §Raised) — score them separately"));
 	}
 	crate::track_fail::TrackFailAcc::check_m(fail_m, "score_controllers_metal").map_err(verr)?;
-	let want_ain = axis_out.is_some() || fail_out.is_some() || lit_out.is_some();
+	let want_ain = axis_out.is_some() || fail_out.is_some() || lit_out.is_some() || tilt_episodes_out.is_some();
 	if per_episode || episode_errs || track_out.is_some() || sf_out.is_some() || tilt_wobble_out.is_some() || want_ain
 	{
 		if sf_out.is_some()
@@ -2938,6 +2941,10 @@ pub fn score_controllers_metal(
 				{
 					list.append(v)?;
 				}
+			}
+			if let Some(list) = tilt_episodes_out
+			{
+				list.call_method1("extend", (ain.tilts_deg(gi).to_vec(),))?;
 			}
 		}
 		if let Some(list) = tilt_wobble_out

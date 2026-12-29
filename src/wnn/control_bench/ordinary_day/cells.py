@@ -8,6 +8,7 @@ DAY = OrdinaryDay()
 CONDITIONS = {
 	"day": DAY,
 	"day_thrust20": dc.replace(DAY, thrust_shared=0.20),                                  # (a) Graefe's thrust error
+	"day_cog10mm": dc.replace(DAY, centre_of_gravity_m=(0.01, 0.01)),                    # Graefe's training range
 	"day_wear10": dc.replace(DAY, wear=0.10),                                             # (b) Luiz's lower bound
 	"day_att15": dc.replace(DAY, attitude_mean_deg=(0.0, 0.0, 0.0), attitude_std_deg=(0.0, 0.0, 0.0), attitude_half_deg=(15.0, 15.0, 15.0)),   # (c) Graefe's
 	"day_noatt": dc.replace(DAY, attitude_mean_deg=(0.0, 0.0, 0.0), attitude_std_deg=(0.0, 0.0, 0.0)),                                       # (c) none

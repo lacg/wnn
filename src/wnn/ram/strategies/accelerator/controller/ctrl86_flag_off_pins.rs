@@ -257,6 +257,7 @@ pub(crate) fn rival_kw_lag(
 		None, // CTRL-204: no fair rival
 		false, // CTRL-215: the exact hover thrust
 		None, // CTRL-219: no ordinary day
+		None,
 	)
 	.map(crate::dagger_train::rival_first8)
 }
