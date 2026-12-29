@@ -23,7 +23,7 @@ class TableOptions:
 	track_seeds: bool = False
 	track_shapes: str = ""        # track (CTRL-146): comma list of path-task shape reads, appended after the figure tables
 	full_kb: bool = False         # all-in summary: KB = the memory with addresses and wiring (full_memory.py), not the cells alone
-	split: str = ""               # which teacher-free reads (teacher_free_source.py): "" = the first TEST read | "r3-test" | "val" (tuning, internal)
+	split: str = ""               # which teacher-free reads (teacher_free_source.py): "" = the first TEST read | "r3-no-error" | "r3-test" | "val" (tuning, internal)
 
 	@classmethod
 	def from_args(cls, a) -> "TableOptions":

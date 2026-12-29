@@ -16,7 +16,7 @@ from wnn.control_bench.tables.seed_rows import (build_rows_arms, focus_arms, mlp
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.table_options import TableOptions
 from wnn.control_bench.tables.teacher_free_rows import teacher_free_summaries
-from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSource
+from wnn.control_bench.tables.teacher_free_source import TeacherFreeSource
 
 SUMMARY_TITLE = ("SUMMARY — mean over each arm's finished seeds (n; +f = one flying); fails = total / episodes; LITERATURE succ "
 	"means pooled over the seeds' successful episodes; cells, min = tie-breakers; cells = stored cells (BINARY: TRUE; QUAD: all but WEAK_TRUE, "
@@ -48,7 +48,7 @@ def summary_table(o: TableOptions, arms, seeds, per_arm, by_k, horizon) -> Table
 	rows += [[lab] + summary_cells(per_arm[i], full_kb=o.full_kb) for i, (lab, _) in enumerate(arms)]
 	source = TeacherFreeSource(o.split)
 	free = teacher_free_summaries(seeds, o.pos_sensor, horizon, source, o.full_kb, finished_minutes(Path(o.log).read_text(errors="replace").splitlines()))
-	rows += free + (fair_rows.hold_rows(by_k, horizon) if o.split == R3_TEST else rival_summaries(by_k))
+	rows += free + (fair_rows.hold_rows(by_k, horizon) if source.is_r3_test else rival_summaries(by_k))
 	# the CTRL-84/97 MLPs were trained and scored on the truth; under a position sensor the rows are the CTRL-108 MLPs
 	# trained under that sensor (paired with a sensor-trained base)
 	mlp_arms = POS_MLP_ARMS if o.pos_sensor else MLP_ARMS
@@ -74,7 +74,7 @@ def compact(o: TableOptions, arms, seeds, log, by_k, horizon, report: Report) ->
 	report.text(experiment_header(o.experiment, horizon, o.pos_sensor, o.split))
 	report.table(summary_table(o, arms, seeds, per_arm, by_k, horizon))
 	if o.split:
-		return report   # VAL has no paired WNN arm to list per seed; r3-test feeds the one table, which has no per-seed part
+		return report   # VAL has no paired WNN arm to list per seed; the R3 splits feed the one table, which has no per-seed part
 	report.text("")
 	report.table(per_seed_table(o, arms, seeds, per_arm))
 	return report

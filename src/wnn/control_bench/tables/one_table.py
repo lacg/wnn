@@ -1,6 +1,6 @@
 """THE one controller table (Luiz 28/12/2026: "let's merge those tables to have only one now"; TEST only, no VAL number is ever shown): the hold and
 the figure-8 of one arm on one row. Nothing is computed here: the two standard TEST reads (scripts/ctrl_seed_table.py, all-in and track, with the R3
-arms' TEST reads) run side by side and their printed cells are joined.
+arms' TEST reads without the hover thrust error) run side by side and their printed cells are joined.
   python -m wnn.control_bench.tables.one_table"""
 import subprocess
 import sys
@@ -10,18 +10,18 @@ from wnn.control_bench.tables.constants import (ONE_FIG8_COLS, ONE_HOLD_COLS, ON
 	ONE_TEST_ARMS)
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
-from wnn.control_bench.tables.teacher_free_source import R3_TEST
+from wnn.control_bench.tables.teacher_free_source import R3_NO_ERROR, R3_TEST, TeacherFreeSource
 from wnn.control_bench.tables.text_renderer import render_text
 from wnn.io import research_yaml as ry
 
 
-def read_command(experiment: str, split: str = R3_TEST) -> list:
+def read_command(experiment: str, split: str = R3_NO_ERROR) -> list:
 	cmd = [sys.executable, "-m", "wnn.control_bench.tables", "--experiment", experiment, "--pos-sensor", "mocap", "--yaml", *(["--split", split] if split else [])]
 	arms = [x for lab, pattern in ONE_TEST_ARMS for x in ("--arm", f"{lab}={pattern}")]
 	return cmd + (["--seeds", "1-30", "--full-kb", *arms] if experiment == "all-in" else [])
 
 
-def _read(experiment: str, split: str = R3_TEST) -> dict:
+def _read(experiment: str, split: str = R3_NO_ERROR) -> dict:
 	return ry.loads(subprocess.run(read_command(experiment, split), check=True, stdout=subprocess.PIPE, text=True).stdout)   # a failed read shows its error
 
 
@@ -80,13 +80,21 @@ def table_of(rows: list, title: str, notes: tuple, seps: tuple) -> TableBlock:
 		seps=seps, lead=2, groups=(("HOLD 10 s", 0), ("FIGURE-8, T = 15 s | 5.5 s | 3.5 s", len(ONE_HOLD_COLS) - 1)))
 
 
-def one_table(hold: dict, fig8: dict) -> TableBlock:
+def waiting() -> str:
+	"""The shown R3 seeds that have their normal TEST read but none without the thrust error yet, in one sentence; '' = none."""
+	new, old = TeacherFreeSource(R3_NO_ERROR), TeacherFreeSource(R3_TEST)
+	missing = [(lab, sorted(set(old.read_seeds(lab)) - set(new.read_seeds(lab)))) for _, lab in new.arms() if is_shown((lab,))]
+	text = "; ".join(f"{lab} s{', s'.join(map(str, seeds))}" for lab, seeds in missing if seeds)
+	return text and f"Scored on TEST, but not yet read without the thrust error, so not counted above: {text}."
+
+
+def one_table(hold: dict, fig8: dict, extra: tuple = ()) -> TableBlock:
 	rows = shown_rows(join(hold, fig8))
 	r3 = [i for i, r in enumerate(rows) if is_r3(r)]
-	return table_of(rows, ONE_NOTES[0], ONE_NOTES[1:], (1, *((r3[0], r3[-1] + 1) if r3 else ())))
+	return table_of(rows, ONE_NOTES[0], (*ONE_NOTES[1:], *extra), (1, *((r3[0], r3[-1] + 1) if r3 else ())))
 
 
-def read_both(split: str = R3_TEST) -> tuple:
+def read_both(split: str = R3_NO_ERROR) -> tuple:
 	"""(hold, figure-8) cells by label of the two standard TEST reads."""
 	with ThreadPoolExecutor(2) as pool:
 		hold, fig8 = pool.map(_read, ("all-in", "track"), (split, split))
@@ -95,7 +103,7 @@ def read_both(split: str = R3_TEST) -> tuple:
 
 def build_one() -> Report:
 	report = Report("one")
-	report.table(one_table(*read_both()))
+	report.table(one_table(*read_both(), tuple(filter(None, (waiting(),)))))
 	return report
 
 

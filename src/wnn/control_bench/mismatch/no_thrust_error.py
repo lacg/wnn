@@ -2,14 +2,16 @@
 MPCOF, the PIDs and the geometric controller never carry. REPORT-ONLY, nothing trained.
 
   ALLIN_POS_SENSOR=mocap python -m wnn.control_bench.mismatch.no_thrust_error --story ctrl187 --seed 1 --task hold|15|5.5|3.5
+  ... --name ctrl207r3bv_s1_15k --task ..     any memory that has its normal TEST read: that read names the file (CTRL-217)
   ... --parity     the same reader with the error ON against the memory's published read, exit 2 when anything differs
 
 The cell is CTRL-205's: `mm_all_1` = the all-in cell (its parity gate), `_c0` = the thrust error off (mismatch/level.py). The flights are the
 standard readers' (test_read.py, track_read.py: 35 TEST units x 100), the files have their shape, so scoring/level_attitude.py and
-path_attitude.py repeat them for the attitude columns. Written below logs/controller/ctrl210, which no table scans. One read per memory.
+path_attitude.py repeat them for the attitude columns. Written to logs/controller/ctrl210/reads, which feeds the R3 rows of the one table (CTRL-217). One read per memory.
 """
 import argparse
 import os
+import re
 import time
 
 os.environ.setdefault("WNN_CONTROLLER_GPU_EVAL", "0")
@@ -18,6 +20,7 @@ from wnn.control_bench.mismatch import plan, result  # noqa: E402
 from wnn.control_bench.mismatch.level import MismatchLevel  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
 
+MEMORY = re.compile(r"^ctrl170(r3\w)_s(\d+)__it15000\.npz$")
 TASKS = ("hold", "15", "5.5", "3.5")
 WITH, WITHOUT = MismatchLevel("all", 1.0, False, 100), MismatchLevel("all", 1.0, True, 100)
 KEPT = ("success_pct", "fails", "episodes", "rmse3", "rmse_xy", "med3", "max3")   # the figure-8 numbers the parity gate compares beside the drones
@@ -29,7 +32,21 @@ def stem(name: str, task: str) -> str:
 
 
 def out_dir() -> str:
-	return os.environ.get("CTRL210_DATA") or os.path.join(str(plan.BenchPaths.from_env().logs), "ctrl210", "reads")
+	return os.environ.get("CTRL210_DATA") or str(plan.BenchPaths.from_env().r3_no_thrust_error)
+
+
+def published_of(name: str) -> str:
+	"""The stem of a memory's normal TEST read; its story is the start of its name."""
+	return str(plan.BenchPaths.from_env().logs / name[:7] / "data" / "test" / name)
+
+
+def memory_of(name: str) -> tuple:
+	"""(R3 arm, seed, memory file) as the normal TEST read of `name` stored them."""
+	npz = ry.load(f"{published_of(name)}__all+pos-mocap__10s.yaml")["artifact"]
+	m = MEMORY.match(os.path.basename(npz))
+	if m is None or f"_s{m.group(2)}_" not in name or not name.endswith("_15k"):
+		raise SystemExit(f"no_thrust_error: {name} names {npz}, not the 15 000 it memory of that seed")
+	return m.group(1), int(m.group(2)), npz
 
 
 def fly_hold(controller, level) -> tuple:
@@ -102,21 +119,30 @@ def parity(controller, name: str, published: str, task: str) -> None:
 		raise SystemExit(2)
 
 
-def main():
-	from wnn.control_bench.teacher_free.test_read import teacher_free
+def options():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument("--story", required=True, choices=[a.story for a in plan.R3_ARMS])
-	ap.add_argument("--seed", type=int, required=True)
+	which = ap.add_mutually_exclusive_group(required=True)
+	which.add_argument("--story", choices=[a.story for a in plan.R3_ARMS], help="with --seed: one of CTRL-205's memories")
+	which.add_argument("--name", help="the memory's name in its normal TEST read, e.g. ctrl207r3bv_s1_15k")
+	ap.add_argument("--seed", type=int)
 	ap.add_argument("--task", required=True, choices=TASKS)
 	ap.add_argument("--parity", action="store_true")
 	o = ap.parse_args()
+	if (o.story is None) != (o.seed is None):
+		ap.error("--seed goes with --story")
+	return o
+
+
+def main():
+	from wnn.control_bench.teacher_free.test_read import teacher_free
+	o = options()
 	if os.environ.get("ALLIN_POS_SENSOR") != "mocap":
 		raise SystemExit("no_thrust_error: set ALLIN_POS_SENSOR=mocap (the standard read)")
-	arm = plan.arm_of(o.story)
-	name, npz = f"{arm.registry}_s{o.seed}_15k", plan.artifact(arm, o.seed)
-	controller = teacher_free(argparse.Namespace(arm="r3b", seed=o.seed, artifact=npz))
+	name = o.name or f"{plan.arm_of(o.story).registry}_s{o.seed}_15k"
+	arm, seed, npz = memory_of(name)
+	controller = teacher_free(argparse.Namespace(arm=arm, seed=seed, artifact=npz))
 	if o.parity:
-		parity(controller, name, plan.published_stem(arm, o.seed), o.task)
+		parity(controller, name, published_of(name), o.task)
 	else:
 		read(controller, name, npz, o.task)
 

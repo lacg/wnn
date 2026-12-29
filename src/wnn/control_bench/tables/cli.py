@@ -44,7 +44,7 @@ from wnn.control_bench.tables.legacy_read import build_seeds
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.shape_read import build_shapes
 from wnn.control_bench.tables.table_options import TableOptions
-from wnn.control_bench.tables.teacher_free_source import R3_TEST, VAL
+from wnn.control_bench.tables.teacher_free_source import R3_SPLITS, VAL
 from wnn.control_bench.tables.text_renderer import render_text
 from wnn.control_bench.tables.track_read import build_track
 from wnn.control_bench.tables.yaml_renderer import render_yaml
@@ -72,8 +72,9 @@ def parser() -> argparse.ArgumentParser:
 	ap.add_argument("--track-seeds", action="store_true", help="with --experiment track: per-seed cells (s1 | s2 | ...) instead of the mean (Luiz 03/12: mean by default)")
 	ap.add_argument("--track-shapes", metavar="S1,S2,..", help="with --experiment track (CTRL-146): ADD the path-task block "
 		"after the figure tables, one table per shape read (e.g. pentagram:0.5,pentagram:1,zigzag,poly,waypoints)")
-	ap.add_argument("--split", choices=(VAL, R3_TEST), help="with --experiment and --pos-sensor mocap: val = the teacher-free arms and the classical rows on "
-		"R3's VAL units (tuning numbers, internal); r3-test = the TEST table with the later R3 arms' TEST reads (what one_table.py joins)")
+	ap.add_argument("--split", choices=(VAL, *R3_SPLITS), help="with --experiment and --pos-sensor mocap: val = the teacher-free arms and the classical rows on "
+		"R3's VAL units (tuning numbers, internal); r3-no-error = the TEST table with the later R3 arms' TEST reads without the hover "
+		"thrust error (what one_table.py joins); r3-test = the same with that error")
 	ap.add_argument("--full-kb", action="store_true", help="with --experiment all-in: KB = the full memory with addresses and wiring (CTRL-203; the one "
 		"table asks for it), not the 2-bit cells alone")
 	ap.add_argument("--yaml", action="store_true", help="CTRL-124 / WNN-17: print the report as the dashboard YAML document instead of text")

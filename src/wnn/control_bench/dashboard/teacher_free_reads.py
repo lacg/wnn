@@ -3,6 +3,8 @@
   flow_report   the flow's own arms, their parent and MPCOF tuned in the one controller table's layout and cells
                 (tables/one_table.py, so a page can not disagree with it), then one row per run
   run_metrics   one run's duration, peak memory and hold numbers for the page's Runs table
+CTRL-217 (Luiz 29/12/2026): an arm, a parent or a run is shown WITHOUT the random hover thrust error where that read exists, else with it, and then its label says so. A row is one
+condition, never a mean over both.
 Every number is TEST. The gate numbers an older END line carries are VAL tuning numbers: they never leave this module."""
 import re
 from functools import cached_property
@@ -10,14 +12,14 @@ from functools import cached_property
 from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables import one_table
-from wnn.control_bench.tables.constants import (ONE_NOTES, ONE_REFERENCE, R3_TEST_PERIODS, R3_TEST_RUNS, SUMMARY_KEYS, TEACHER_FREE_ARMS)
+from wnn.control_bench.tables.constants import (ONE_NOTES, ONE_REFERENCE, ONE_THRUST_NOTE, R3_TEST_PERIODS, R3_TEST_RUNS, SUMMARY_KEYS, TEACHER_FREE_ARMS)
 from wnn.control_bench.tables.formatting import floor_to, stable_pct
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.run_index import finished_minutes
 from wnn.control_bench.tables.seed_rows import summary_cells
 from wnn.control_bench.tables.table_block import TableBlock
 from wnn.control_bench.tables.teacher_free_rows import seed_cell
-from wnn.control_bench.tables.teacher_free_source import R3_TEST, TeacherFreeSource
+from wnn.control_bench.tables.teacher_free_source import R3_NO_ERROR, R3_TEST, TeacherFreeSource
 from wnn.control_bench.tables.track_read import teacher_free_seed_cells
 from wnn.control_bench.tables.yaml_renderer import report_doc
 from wnn.io import research_yaml as ry
@@ -32,6 +34,11 @@ R3_PARENTS = {"ctrl187r3bp": "", "ctrl187r3qp": "", "ctrl190r3bt": "ctrl187r3bp"
 LABELS = {**dict(TEACHER_FREE_ARMS), **{run: f"{name} {story}" for run, name, story in R3_TEST_RUNS}}
 END_NOTE = ("TEST read after training: 35 drones x 100 flights of 10 s; stable %, err and fails against level flight at the end of the hold, "
 	"pos over every flight; maxrss = the run's peak memory")
+FIRST = ""                   # CTRL-170's own reads: with the error
+WITH_ERROR = ", with thrust error"
+NO_ERROR_NOTE = "No row carries a random hover thrust error."
+ERROR_NOTE = ("A row marked 'with thrust error' flew the TEST with a random hover thrust error of up to 10 %, which the classical rows do not carry: "
+	"it, or the arm it is compared with, has no read without the error yet. The other rows flew without the error.")
 NOT_YET = "Not scored on TEST yet: each run is read on TEST after its END."
 NO_ROW = "This arm has no row in the controller table; each run's own TEST read is below."
 NEVER = "These runs were not scored on TEST, so they have no row in the controller table."
@@ -39,7 +46,7 @@ RUN_HOLD = ("succ", "stable", "err", "tilt", "heading", "pos")                  
 RUN_HOLD_HEAD = ("succ %", "stable %", "err °", "tilt °", "heading °", "pos m")
 RUN_FIG8 = ("succ %", "RMSE3 m", "MEDxyz m", "RMSExy m", "tilt vs path °", "heading °")          # columns of the figure-8 read
 RUN_FIG8_HEAD = ("succ %", "RMSExyz m", "MEDxyz m", "RMSExy m", "tilt vs path °", "heading °")
-RUN_LEAD = ("run", "TEST read", "training", "peak GB")
+RUN_LEAD = ("run", "TEST read", "thrust error", "training", "peak GB")
 RUNS_TITLE = "PER RUN: each seed's own TEST read (35 drones x 100 flights); training = START to END; peak GB = most memory it held"
 PEAK = re.compile(r"(\d+)\s+peak memory footprint")
 VAL_GATE = re.compile(r"^(END \S+ rc=0 \[.*?\]) .*\(a\) sf_return .*$")
@@ -64,7 +71,8 @@ def peak_gb(run: RunAttempt, out) -> "float | None":
 
 def newest_read(h: TagHistory, paths: BenchPaths) -> float:
 	"""When a TEST read of one of the flow's arms was last written (epoch s, 0 = none): any seed, for the arm's row pools them all."""
-	files = [p for a in {r.arm for r in h.runs} for p in (paths.logs / a[:7] / "data" / "test").glob(f"**/{a}_s*.yaml*")]
+	folders = lambda a: (paths.logs / a[:7] / "data" / "test", paths.r3_no_thrust_error)  # noqa: E731
+	files = [p for a in {r.arm for r in h.runs} for d in folders(a) for p in d.glob(f"**/{a}_s*.yaml*")]
 	return max((p.stat().st_mtime for p in files), default=0.0)
 
 
@@ -79,29 +87,43 @@ class TeacherFreeReads:
 		return finished_minutes(self.paths.runs_log.read_text(errors="replace").splitlines()) if self.paths.runs_log.exists() else {}
 
 	@cached_property
-	def one_rows(self) -> dict:
-		"""label -> the one table's row, the R3 arms it hides included."""
-		return {r[0]: r for r in one_table.join(*one_table.read_both())}
+	def rows(self) -> dict:
+		"""split -> {label -> the one table's row, the R3 arms it hides included}, filled as the splits are asked for."""
+		return {}
 
-	@cached_property
-	def first_rows(self) -> dict:
-		"""The same for CTRL-170's first recipe, which left the one table."""
-		return {r[0]: r for r in one_table.join(*one_table.read_both(""))}
+	def rows_of(self, split: str) -> dict:
+		if split not in self.rows:
+			self.rows[split] = {r[0]: r for r in one_table.join(*one_table.read_both(split))}
+		return self.rows[split]
 
-	def row(self, arm: str) -> "tuple | None":
-		"""The arm's row of the one table; None while no seed of it is read in full."""
-		rows = {} if arm not in LABELS else self.first_rows if arm.startswith(FIRST_STORY) else self.one_rows
-		r = rows.get(LABELS.get(arm))
-		return r if r and r[1] != "0" else None
+	def split_of(self, arm: str, first: str = R3_NO_ERROR) -> "str | None":
+		"""Which read the arm's row comes from, `first` where it exists; None while no seed of it is read in full."""
+		splits = () if arm not in LABELS else (FIRST,) if arm.startswith(FIRST_STORY) else (first, R3_NO_ERROR, R3_TEST)
+		return next((s for s in splits if self.rows_of(s).get(LABELS[arm], ("", "0"))[1] != "0"), None)
+
+	def row(self, arm: str, first: str = R3_NO_ERROR) -> "tuple | None":
+		"""The arm's row of the one table, its label with the condition when that is not the one table's."""
+		split = self.split_of(arm, first)
+		if split is None:
+			return None
+		label, *cells = self.rows_of(split)[LABELS[arm]]
+		return (label if split == R3_NO_ERROR else label + WITH_ERROR, *cells)
 
 	def hold(self, tag: str) -> "dict | None":
 		"""One run's hold read as a seed cell; None = not scored."""
-		source, name = _file_of(tag)
+		source, name = self.file_of(tag)
 		return seed_cell(source, name, False, self.minutes)
+
+	def file_of(self, tag: str) -> tuple:
+		"""(source, file stem) of the TEST read a run's row shows: the one without the thrust error once all its four tasks are read."""
+		if tag.startswith(FIRST_STORY):
+			return TeacherFreeSource(FIRST), tag
+		name, source = f"{tag}_15k", TeacherFreeSource(R3_NO_ERROR)
+		return (source if source.is_read(name) else TeacherFreeSource(R3_TEST)), name
 
 	def fig8(self, tag: str) -> list:
 		"""Per period, one run's figure-8 read as {column: cell}; None where it was not flown."""
-		source, name = _file_of(tag)
+		source, name = self.file_of(tag)
 		files = [source.track_file(name, "all", t) for t in R3_TEST_PERIODS]
 		return [teacher_free_seed_cells(p) if ry.exists(p) else None for p in files]
 
@@ -117,14 +139,23 @@ class TeacherFreeReads:
 			return {}
 		_, _, pos, _, _, lost, _, _, _, fails, err, tilt, heading = cell["raw"]
 		eps = TeacherFreeSource(R3_TEST).seed_episodes
-		return {"end_note": END_NOTE, "pos": pos, "err": err, "tilt": tilt, "heading": heading, "stable_fail": fails, "n_eps": None if fails is None else eps,
+		return {"end_note": self.end_note([run]), "pos": pos, "err": err, "tilt": tilt, "heading": heading, "stable_fail": fails, "n_eps": None if fails is None else eps,
 			"stable": None if fails is None else stable_pct(fails, eps, 1), "succ": None if lost is None else floor_to(100.0 * (1 - lost / eps), 1)}
+
+	def no_error(self, tag: str) -> bool:
+		return self.file_of(tag)[0].split == R3_NO_ERROR
+
+	def end_note(self, runs: list) -> str:
+		"""What the END numbers of these runs are, with the condition they were read in."""
+		found = {self.no_error(r.tag) for r in runs if r.rc == 0 and not r.void and self.hold(r.tag)}
+		said = {(True,): "without the random hover thrust error", (False,): "WITH the random hover thrust error of up to 10 %"}
+		return f"{END_NOTE}; " + said.get(tuple(found), "some runs with the random hover thrust error, some without: the table of the runs says which")
 
 	def headline(self, arms: list, label_of) -> list:
 		"""[{arm, n, stable, err, pos, succ}] of the flow's arms, the table's own cells (progress.headline's shape)."""
 		at = {f: 1 + one_table.ONE_HOLD_COLS.index(c) for f, c in (("n", "n"), ("stable", "stable %"), ("err", "err °"), ("pos", "pos m"), ("succ", "succ %"))}
 		rows = [(a["registry_arm"], self.row(a["registry_arm"])) for a in arms]
-		return [{"arm": label_of(a), **{f: r[i] for f, i in at.items()}} for a, r in rows if r]
+		return [{"arm": label_of(a) + (WITH_ERROR if r[0].endswith(WITH_ERROR) else ""), **{f: r[i] for f, i in at.items()}} for a, r in rows if r]
 
 	def missing(self, h: TagHistory, arms: list, live: bool) -> str:
 		"""Why the flow has no TEST numbers, in one sentence; '' when a run of it is scored."""
@@ -149,18 +180,18 @@ class TeacherFreeReads:
 		if missing or not rows:
 			report.text(missing or NO_ROW)
 		if rows:   # also from the arm's seeds another lane flew
-			report.table(one_table.table_of(rows, ONE_NOTES[0], ONE_NOTES[1:], (1,)))
+			report.table(one_table.table_of(rows, ONE_NOTES[0], page_notes(rows), (1,)))
 		if runs:
 			report.table(self._runs_table(runs))
 		return report_doc(report)
 
 	def _arm_rows(self, arms: list, spec_parent: str) -> list:
-		"""MPCOF tuned, each arm's parent, the arms; [] when none of the arms has a row."""
+		"""MPCOF tuned, each arm's parent in the arm's own condition where it was read so, the arms; [] when none of the arms has a row."""
 		own = [r for r in map(self.row, arms) if r]
 		if not own:
 			return []
-		parents = dict.fromkeys(p for p in (parent_of(a, spec_parent) for a in arms) if p and p not in arms)
-		return [self.one_rows[ONE_REFERENCE], *((f"{r[0]}, parent", *r[1:]) for r in map(self.row, parents) if r), *own]
+		parents = dict.fromkeys(self.row(p, self.split_of(a)) for a in arms if self.split_of(a) is not None for p in [parent_of(a, spec_parent)] if p and p not in arms)
+		return [self.rows_of(R3_NO_ERROR)[ONE_REFERENCE], *((f"{r[0]}, parent", *r[1:]) for r in parents if r), *own]
 
 	def _runs_table(self, runs: list) -> TableBlock:
 		return TableBlock(style="plain", header=RUN_LEAD + RUN_HOLD_HEAD + RUN_FIG8_HEAD, rows=tuple(self._run_line(r) for r in runs), title=RUNS_TITLE,
@@ -170,7 +201,8 @@ class TeacherFreeReads:
 		m = self.run_metrics(run, self.paths.logs / run.tag[:7] / f"{run.tag}.out")
 		hold = self.hold(run.tag) if run.rc == 0 else None
 		cost = ("%.1f h" % (m["wall_min"] / 60) if "wall_min" in m else "–", "%.1f" % m["maxrss_gb"] if "maxrss_gb" in m else "–")
-		return (f"{run.arm} s{run.seed}", _read_state(run, hold, self.fig8(run.tag) if hold else []), *cost, *self._run_values(run, hold))
+		error = "–" if hold is None else "no" if self.no_error(run.tag) else "yes"
+		return (f"{run.arm} s{run.seed}", _read_state(run, hold, self.fig8(run.tag) if hold else []), error, *cost, *self._run_values(run, hold))
 
 	def _run_values(self, run: RunAttempt, hold: "dict | None") -> tuple:
 		if hold is None:
@@ -180,9 +212,10 @@ class TeacherFreeReads:
 		return (*(cells[k] for k in RUN_HOLD), *(" | ".join("?" if t is None else t[c] for t in fig8) for c in RUN_FIG8))
 
 
-def _file_of(tag: str) -> tuple:
-	"""(source, file stem) of a run's TEST read."""
-	return (TeacherFreeSource(), tag) if tag.startswith(FIRST_STORY) else (TeacherFreeSource(R3_TEST), f"{tag}_15k")
+def page_notes(rows: list) -> tuple:
+	"""The one table's notes, its sentence on the thrust error replaced by what holds for these rows."""
+	mixed = any(WITH_ERROR in r[0] for r in rows)
+	return tuple((ERROR_NOTE if mixed else NO_ERROR_NOTE) if n == ONE_THRUST_NOTE else n for n in ONE_NOTES[1:])
 
 
 def parent_of(arm: str, spec_parent: str) -> str:
