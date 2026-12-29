@@ -115,6 +115,7 @@ def test_perfect_sensing_keeps_the_physics_draws(controller):
 
 def test_gh1b_passes_on_the_perfect_cell_and_beyond_32_episodes():
 	"""G-H1b re-issues the scorer trace in chunks of TRACE_MAX_EPS: 40 episodes in one batch must match bit for bit."""
+	pytest.importorskip("crazyflow")
 	call = unit_call("pid", "all", SHORT, UNITS[0], "off", "perfect")
 	rec = S.fly_unit(call, "home", 40, 40, verify=True)
 	assert len(rec["episode_scores"]) == 40

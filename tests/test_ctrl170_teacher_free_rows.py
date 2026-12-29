@@ -29,7 +29,8 @@ def logs(tmp_path, monkeypatch):
 
 
 def test_row_is_the_mean_of_the_read_seeds(logs):
-	rows = teacher_free_summaries([1, 2, 3], "mocap", 10.0)
+	arm = TEACHER_FREE_ARMS[1][0]
+	rows = teacher_free_summaries([1, 2, 3], "mocap", 10.0, minutes={f"{arm}_s1": 15.0, f"{arm}_s2": 25.0})   # START to END of the run log
 	assert [r[0] for r in rows] == [TEACHER_FREE_ARMS[1][1]]   # the other arm has no read: no row
 	row = dict(zip(("arm", "n") + SUMMARY_KEYS, rows[0]))
 	assert (row["n"], row["stable"], row["err"], row["fails"], row["succ"]) == ("2", "99.50", "3.500", "35/7000", "99.80")

@@ -53,4 +53,4 @@ def test_dwc_size_is_its_whole_circuit(tmp_path, monkeypatch):
 	from wnn.control_bench.tables.mlp_size import mlp_size_cells
 	np.savez(tmp_path / "h.npz", wiring0=np.zeros(1), meta="{cost: {luts: 99, table_bytes: 1024, wiring_bytes: 2048}}")
 	monkeypatch.setattr(mlp_ids, "payload_path", lambda k: tmp_path / "h.npz")
-	assert mlp_size_cells(["mlpdwcpb1_s1"], {}) == ["–", "3", "–", "–"]
+	assert mlp_size_cells(["mlpdwcpb1_s1"], {}) == ["–", "3", "–", "?"]   # ? = its training time is not known

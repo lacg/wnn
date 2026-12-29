@@ -36,8 +36,8 @@ def test_missing_unit_or_length_fails():
 	assert "floats" in gb88.trace_diff({1: a[:4]}, {1: a})
 
 
-def test_probe_venv_guard(monkeypatch):
-	monkeypatch.setenv("WNN_CTRL_PYTHON", "/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python")
+def test_probe_venv_guard(monkeypatch, tmp_path):
+	monkeypatch.setenv("WNN_CTRL_PYTHON", str(tmp_path / "bin" / "python"))   # another venv than the one running this
 	with pytest.raises(SystemExit, match="WNN_CTRL_PYTHON"):
 		gb88.require_probe_python()
 
