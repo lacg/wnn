@@ -92,11 +92,11 @@ class Prober:
 
 	def split_input(self, shown: tuple):
 		"""The memory with its thrust neurons reading `coll_cmd` as shown[0] and all others as shown[1]: their wires go to the row of tgt_r, a constant no neuron reads."""
-		thr, genome, a, b = list(self.pc.thr), copy.deepcopy(self.pc.genome), self.at * self.k, self.spare * self.k
+		thr, genome, a, b = list(self.pc.thr), copy.copy(self.pc.genome), self.at * self.k, self.spare * self.k
 		if any(b <= w < b + self.k for s in genome.output_sampled for w in s):
 			raise SystemExit("thrust_error_probe: tgt_r is read")
-		for s in genome.output_sampled[:len(genome.output_sampled) // 4]:
-			s[:] = [w - a + b if a <= w < a + self.k else w for w in s]
+		thrust = len(genome.output_sampled) // 4
+		genome.output_sampled = [[w - a + b if i < thrust and a <= w < a + self.k else w for w in s] for i, s in enumerate(genome.output_sampled)]
 		thr[b:b + self.k], thr[a:a + self.k] = pinned(self.cuts, shown[0]), pinned(self.cuts, shown[1])
 		return dc.replace(self.pc, thr=thr, genome=genome)
 

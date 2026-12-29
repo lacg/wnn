@@ -56,7 +56,7 @@ Input route = C - A and B - D. Thrust route = B - C and D - A.
 
 Files: `mismatch/thrust_error_probe.py` (flights), `mismatch/thrust_error_report.py` (numbers), output `logs/controller/ctrl213/`. Wheel `wnn7/site118_path`, CPU only, nice 15, one process, 4 threads.
 
-### 5.1 Added 29/12/2026 13:20 EST, after the flights of section 4 were read, before its own flights
+### 5.1 Added 29/12/2026 12:58 EST, after the flights of section 4 were read, before its own flights
 
 - Section 4's list was cut to nine memories to save time: CTRL-196 A s1 to s3, CTRL-190 s1 to s4 and s7 (s7 in place of s5, because it carries the largest effect in CTRL-210), CTRL-187 s1.
 - The input route won in the arms that show the effect, so one more pair of conditions asks WHICH neurons carry it: the random error flown, and only the thrust neurons shown zero (E), or only the roll, pitch and heading neurons (F). Against A and C.
