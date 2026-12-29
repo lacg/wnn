@@ -65,3 +65,87 @@ The shift is worth `2 g c`, up to 1.96 m/s² of vertical acceleration. Without i
 The standard columns with and without the error, side by side, beside R3-B 128 starts (CTRL-196 arm A, n = 3) and R3-B 10 s flights (CTRL-190, n = 9), which carry it. One question: **does a comparison
 between R3-B and a classical row change its direction when both carry the error?** Each classical row is one deterministic controller: 35 drones, not 3 500 independent trials; beside the totals, on how
 many drones it got worse. No bar, no adoption. The published rows stay as they are until Luiz decides.
+
+## 7. Gates, as they came out (29/12/2026, 11:05 to 11:17 EST)
+
+- **(a) Factor 1: identical on all twelve** (3 rows x 4 tasks), to the last bit of every number that was stored. Lost: MPCOF 0 / 0 / 5 / 18, PID 0 / 0 / 0 / 0, geometric 14 / 13 / 19 / 32 (hold, T = 15, 5.5, 3.5 s), as published.
+  MPCOF's published hold position is known to 6 decimals only, and agrees to them.
+- **(b) The factors: identical** on 14 000 flights x 3 rows, 1 + c from 0.9001 to 1.1000. Drone 99990101, flights 0 to 4: 1.011231, 0.968814, 1.036995, 0.974729, 1.022726. Drone 99990102: 1.071589, 0.993223, 1.040479, 1.002660, 0.954175.
+- **(c) It reaches the motors: passed on the second try**, after the gate's own limits were corrected (section 4). Drone 99990101, flight 1, c = -3.1 %: MPCOF's first command goes from 0.654 / 0.697 / 0.704 / 0.718 to 0.633 / 0.675 / 0.683 / 0.696.
+- R3-B's published read (CTRL-187 s3, hold and T = 3.5 s) repeats on every drone on the new wheel.
+
+## 8. Result (29/12/2026, 11:18 to 11:27 EST, one read; `mismatch/classical_thrust_error_table.py`)
+
+```
+CTRL-215: standard TEST, 35 drones x 100 flights per task. exact = the published row; error = its assumed hover command x (1 + c), the c of R3-B's flight. R3-B always carries c. PID = PID + tilt correction.
+task  column               MPCOF tuned, exact      MPCOF tuned, error              PID, exact              PID, error  Geometric tuned, exact  Geometric tuned, error     R3-B 128 starts n=3   R3-B 10 s flights n=9
+hold  succ %                           100.00                   99.97                  100.00                  100.00                   99.60                   99.46                  100.00                   99.96
+hold  stable %                         100.00                  100.00                  100.00                  100.00                   99.89                   99.71                  100.00                   99.95
+hold  err °                             0.216                   0.216                   0.261                   0.261                   0.928                   0.996                   0.575                   1.023
+hold  tilt °                            0.142                   0.142                   0.078                   0.078                   0.273                   0.322                   0.382                   0.765
+hold  heading °                         0.133                   0.133                   0.238                   0.238                   0.827                   0.859                   0.349                   0.468
+hold  pos m                             0.150                   0.162                   0.146                   0.158                   0.051                   0.084                   0.110                   0.137
+15    succ %                           100.00                   99.97                  100.00                  100.00                   99.63                   99.40                  100.00                   99.95
+15    RMSExyz m                         0.075                   0.083                   0.068                   0.076                   0.013                   0.014                   0.127                   0.117
+15    RMSExy m                          0.058                   0.058                   0.048                   0.048                   0.012                   0.013                   0.123                   0.111
+15    tilt vs path °                     0.18                    0.18                    0.15                    0.15                    0.43                    0.54                    1.23                    1.15
+15    heading °                          0.37                    0.37                    0.47                    0.47                    0.78                    0.84                    0.49                    0.55
+5.5   succ %                            99.86                   99.74                  100.00                   99.97                   99.46                   99.23                  100.00                   99.93
+5.5   RMSExyz m                         0.116                   0.129                   0.116                   0.128                   0.031                   0.035                   0.119                   0.122
+5.5   RMSExy m                          0.084                   0.084                   0.084                   0.084                   0.030                   0.033                   0.114                   0.115
+5.5   tilt vs path °                     0.70                    0.68                    0.74                    0.74                    1.15                    1.36                    2.72                    2.76
+5.5   heading °                          0.27                    0.27                    0.51                    0.51                    1.23                    1.30                    0.71                    0.98
+3.5   succ %                            99.49                   99.23                  100.00                   99.89                   99.09                   99.09                   99.49                   98.82
+3.5   RMSExyz m                         0.168                   0.183                   0.154                   0.170                   0.052                   0.059                   0.110                   0.131
+3.5   RMSExy m                          0.130                   0.130                   0.111                   0.111                   0.051                   0.058                   0.099                   0.116
+3.5   tilt vs path °                     2.74                    2.74                    1.55                    1.55                    3.30                    3.66                    3.94                    4.21
+3.5   heading °                          1.44                    1.44                    1.48                    1.48                    2.36                    2.41                    1.87                    2.37
+
+MPCOF tuned, with the error against without, drone by drone
+hold  fewer kept on  1, more on  0, same on 34 | further off on 35 of 35
+15    fewer kept on  1, more on  0, same on 34 | further off on 35 of 35 | succ % for c in [-0.10, -0.05) 99.89, [-0.05, +0.00) 100.00, [+0.00, +0.05) 100.00, [+0.05, +0.10) 100.00
+5.5   fewer kept on  4, more on  0, same on 31 | further off on 35 of 35 | succ % for c in [-0.10, -0.05) 99.77, [-0.05, +0.00) 99.88, [+0.00, +0.05) 99.77, [+0.05, +0.10) 99.54
+3.5   fewer kept on  5, more on  0, same on 30 | further off on 35 of 35 | succ % for c in [-0.10, -0.05) 99.66, [-0.05, +0.00) 99.88, [+0.00, +0.05) 98.98, [+0.05, +0.10) 98.38
+
+PID + tilt correction, with the error against without, drone by drone
+hold  fewer kept on  0, more on  0, same on 35 | further off on 35 of 35
+15    fewer kept on  0, more on  0, same on 35 | further off on 35 of 35 | succ % for c in [-0.10, -0.05) 100.00, [-0.05, +0.00) 100.00, [+0.00, +0.05) 100.00, [+0.05, +0.10) 100.00
+5.5   fewer kept on  1, more on  0, same on 34 | further off on 35 of 35 | succ % for c in [-0.10, -0.05) 100.00, [-0.05, +0.00) 100.00, [+0.00, +0.05) 100.00, [+0.05, +0.10) 99.88
+3.5   fewer kept on  3, more on  0, same on 32 | further off on 35 of 35 | succ % for c in [-0.10, -0.05) 100.00, [-0.05, +0.00) 100.00, [+0.00, +0.05) 100.00, [+0.05, +0.10) 99.54
+
+Geometric tuned, with the error against without, drone by drone
+hold  fewer kept on  4, more on  1, same on 30 | further off on 35 of 35
+15    fewer kept on  4, more on  0, same on 31 | further off on 34 of 35 | succ % for c in [-0.10, -0.05) 99.66, [-0.05, +0.00) 99.88, [+0.00, +0.05) 99.21, [+0.05, +0.10) 98.85
+5.5   fewer kept on  5, more on  1, same on 29 | further off on 35 of 35 | succ % for c in [-0.10, -0.05) 99.66, [-0.05, +0.00) 99.77, [+0.00, +0.05) 98.64, [+0.05, +0.10) 98.85
+3.5   fewer kept on  2, more on  2, same on 31 | further off on 35 of 35 | succ % for c in [-0.10, -0.05) 99.55, [-0.05, +0.00) 99.54, [+0.00, +0.05) 98.42, [+0.05, +0.10) 98.85
+```
+
+**Flights lost of 3 500, without and with the error** (hold, T = 15, 5.5, 3.5 s): MPCOF 0 to 1, 0 to 1, 5 to 9, 18 to 27. PID + tilt correction 0 to 0, 0 to 0, 0 to 1, 0 to 4. Geometric 14 to 19, 13 to 21, 19 to 27, 32 to 32.
+
+**In words**
+
+1. The error costs the classical rows little. MPCOF and the PID stand 0.8 to 1.6 cm further off on every task; at most 0.26 points of succ go. It is all height: RMSExy and the attitude columns do not move.
+2. The geometric controller, unlike the other two, also gets a little worse in attitude. Its hold position goes from 0.051 to 0.084 m because of 5 more lost flights that fly far away; over the kept flights it is 0.036 to 0.037 m.
+3. **What changes side against R3-B:** at T = 5.5 s MPCOF and the PID were 3 to 5 mm better than both R3-B arms in RMSExyz and are now 7 to 10 mm worse. At T = 3.5 s MPCOF kept exactly as many as R3-B 128 starts (99.49 %) and
+   now keeps fewer (99.23 %). Three more succ cells were a tie at 100 % with R3-B 128 starts and are now one flight below it, and the geometric controller's heading at T = 3.5 s crosses R3-B 10 s flights by 0.05 deg.
+   Those are all: 9 of 126 comparisons (3 rows x 21 columns x 2 arms). R3-B is still clearly behind MPCOF and the PID in RMSExy at T = 15 and 5.5 s and in every tilt column, and the PID still keeps the most fast figure-8s (99.89 %).
+
+**Against the expectation (section 5):** right for the hold position, for height against RMSExy, and for the small size with MPCOF and the PID. Wrong twice. Lost flights were expected at negative `c` (too little thrust); on the fast figure-8
+they are more frequent at positive `c`. And the geometric controller was expected to be almost unchanged; it loses more flights than the PID does. Neither was investigated.
+
+**Limits:** each classical row is one controller on 35 drones; its extra lost flights sit on 1 to 6 drones, so differences of a few flights are not firm. The position shift is: further off on 34 or 35 of 35 drones in every task. The rows were
+tuned (MPCOF, geometric) without the error, R3-B was trained with it and is shown its value. Whether +-10 % of the command is a realistic size was not examined here.
+
+## 9. Recommendation, for Luiz to decide
+
+**The standard table should carry the error for every row**, or for none; one condition for all is what makes the rows comparable, and with it for all nothing already read of R3-B is lost. The learned rows get it from the same scorer
+argument as R3-B. State it as "the hover command is wrong by up to 10 %, the thrust by -19 to +21 %".
+
+Cost: the three rows here are done. PID tuned and MPCOF est-fed fly with the same switch, about 6 minutes each with their gate. PID stock firmware and LQI have no switch yet (the scorer refuses them): a small Rust addition and a wheel.
+Then the table's readers must point to the new files. For the final read on 35 new drones it costs nothing more: the option is on in the call.
+
+## 10. Files
+
+`controller/hover_error.rs` (+ `hover_error_tests.rs`), `mismatch/classical_thrust_error.py` (reader, gates), `mismatch/classical_thrust_error_table.py`, `scripts/ctrl215_classical_thrust_error.sh`, tests
+`tests/control_bench_ctrl215_classical_thrust_error_test.py`. Wheel `wnn7/site215_hover_error`. Reads, gates and logs `logs/controller/ctrl215/`.
+Tests: cargo 733 passed (200 Metal / GPU tests skipped on purpose: no GPU while two trainings fly; no Metal code changed), control_bench 406 passed.
