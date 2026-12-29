@@ -1,15 +1,15 @@
 #!/bin/bash
-# CTRL-208 (docs/ctrl170_prereg.md section 43): CTRL-196's R3-B (128 start positions, both hints) with the height-error input's ten cuts within 0.6 m. Lane a = s1 then s3, b = s2.
+# CTRL-208 (docs/ctrl170_prereg.md section 43): CTRL-196's R3-B (128 start positions, both hints) with ten more cuts on each sideways position-error input. Lane a = s1 then s3, b = s2.
 # Each 15 000 it memory gets its TEST read (hold and figure-8) as soon as it is saved, then its attitude columns, while the training may go on. No VAL read.
 # Starts when every PID in the arguments has ended.
-#   scripts/detach_launch.py /dev/null REPO -- scripts/ctrl208_height.sh a PID...      Stop both lanes before their next run: touch logs/controller/ctrl208/stop
+#   scripts/detach_launch.py /dev/null REPO -- scripts/ctrl208_position.sh a PID...      Stop both lanes before their next run: touch logs/controller/ctrl208/stop
 # The driver is started as experiment.__main__ for the reason given in scripts/ctrl184_mass.sh. One log tag, so one driver lock, per lane; slots = 2 keeps
 # at most two trainings on the machine. ctrl170_test_attitude.sh's own loop does not look at this story, so the columns are asked for here, file by file.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 A=${1:-}; case $A in a) SEEDS="1 3" ;; b) SEEDS="2" ;; *) echo "lane a or b" >&2; exit 2 ;; esac
 shift; SITE=/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site118_path PY=/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python
-REG=ctrl208r3bnz L=$PWD/logs/controller/ctrl208; D=$L/data/height T=$L/data/test; mkdir -p "$D" "$T"
+REG=ctrl208r3bq L=$PWD/logs/controller/ctrl208; D=$L/data/position T=$L/data/test; mkdir -p "$D" "$T"
 export PYTHONPATH=$SITE:$PWD/src WNN_CTRL_SITE=$SITE WNN_CONTROLLER_GPU_EVAL=0 ALLIN_POS_SENSOR=mocap
 exec >> "$L/driver_$A.out" 2>&1
 say() { echo "[ctrl208] lane $A: $* $(date '+%d/%m/%Y %H:%M:%S %Z')"; }
@@ -17,7 +17,7 @@ count() { ls "$@" 2> /dev/null | wc -l | tr -d ' '; }
 say "armed, seeds $SEEDS, after $*"
 for p in "$@"; do while kill -0 "$p" 2> /dev/null; do sleep 20; done; done
 [ -e "$L/stop" ] && { say "stop file, nothing flown"; exit 0; }
-nice -n 15 "$PY" -u -m wnn.control_bench.experiment.__main__ "experiments/controller/ctrl208_height_$A.toml" & DRV=$!
+nice -n 15 "$PY" -u -m wnn.control_bench.experiment.__main__ "experiments/controller/ctrl208_position_$A.toml" & DRV=$!
 n=0 want=0
 for s in $SEEDS; do
 	m=$D/ctrl170r3b_s${s}__it15000.npz want=$((want + 1))

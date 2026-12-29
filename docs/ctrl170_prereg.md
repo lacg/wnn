@@ -1605,38 +1605,55 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
 - **Files:** `controller/train_mass_range.rs`, `controller/lag_delay_trade.rs`; `experiments/controller/ctrl207_drones_{a,b}.toml`; launcher `scripts/ctrl207_drones.sh {a,b}` (a = s1, s3; b = s2); log tags C207A / C207B; runs `ctrl207r3bv_s1` to `s3`;
   memories `logs/controller/ctrl207/data/varied/`, reads `logs/controller/ctrl207/data/test/`, levels in `logs/controller/ctrl205/data/`; stop file `logs/controller/ctrl207/stop`. Trainings on wheel `wnn7/site207_209` (ABI 118), reads on `wnn7/site118_path`.
 
-## 43. Finer cuts on the height-error input (CTRL-208, R3-B, s1 to s3; added 28/12/2026 22:23 EST, before any of its runs; Luiz: finer cuts on the position input, build approved, 28/12)
+## 43. Finer cuts on the sideways position-error inputs (CTRL-208, R3-B, s1 to s3; rewritten 28/12/2026 22:51 EST, before any of its runs; Luiz: finer cuts on the position input, build approved, 28/12)
 
-- **Why:** the position inputs have wide gaps between their cuts, and inside a gap the memory sees one and the same input. Share of the decisions that fall in the widest-used gap, 36's recordings (R3-B of CTRL-187, s1 to s9):
-  sideways x and y 69 to 72 % on the fast figure-8 and 86 to 92 % on the hold; height error 43 to 58 % and 52 to 75 %. The height cuts sit at up to +-8 to 11 m, because they were taken from an untrained drone that falls. A flight more than
-  1 m off is lost, so on the hold only one or two of the ten height cuts are ever crossed.
-- **The change, one:** `--finer-cuts height`: the ten cuts of the height-error input are replaced by +-0.010, 0.0278, 0.0775, 0.2156 and 0.600 m (log steps), the same numbers for every seed. The input is the parent's own: the measured height
-  error with the classical altitude integral, so it is not the bare height error. No new input, no teacher, no observer.
-- **What it displaces:** only the ten old cuts of that one input, most of them beyond 1 m. No wire moves, no row is added, no other cut changes: 256 neurons, 24 address bits and 37 rows stay. The thrust neurons read this input with 2.8 of
-  their 24 wires, the others with 0.1 to 0.2. The new cuts cannot tell 0.6 m from 5 m; the old ones could.
-- **Two differences from the request, stated:** (1) it is the height input and not sideways x and y, whose 0.33 m gap started this; (2) old cuts are replaced, while CTRL-198 kept them all. A second row for the height would need an edit in the pinned
-  `wnn.control` tree, and on the ruler it is worth little more (last row of the table).
-- **How it was chosen (36's recordings: training simulator, fresh episode seeds; no VAL or TEST drone, nothing trained):** 39's check, the same neurons filled by majority vote of what MPCOF asked on 75 % of the flights and judged on the other
-  25 %. MPCOF is only the ruler here, never a training target. Match, mean of nine seeds; in brackets the seeds better than the parent:
+(A first version of this section, 28/12/2026 22:23 EST, proposed the height input instead. It never flew; what it found is in 43.1.)
 
-  | cuts | fig-8 3.5 s: thrust | roll | pitch | hold: thrust | roll | pitch | cells visited, fig-8 / hold |
-  |---|---|---|---|---|---|---|---|
-  | the parent | 0.486 | 0.836 | 0.824 | 0.092 | 0.595 | 0.600 | 225 000 / 34 400 |
-  | sideways x, y: ten more each, 0.005 to 0.2 m | 0.482 (1) | 0.833 (2) | 0.822 (3) | 0.099 (5) | 0.581 (2) | 0.600 (5) | 263 800 / 41 600 |
-  | sideways speed: ten more each | 0.484 (3) | 0.830 (1) | 0.818 (1) | 0.099 (5) | 0.589 (3) | 0.603 (6) | 231 500 / 38 900 |
-  | **height, own cuts, 0.010 to 0.600 m (flown)** | 0.690 (9) | 0.835 (1) | 0.823 (2) | 0.447 (9) | 0.594 (3) | 0.598 (3) | 256 000 / 38 700 |
-  | height, own cuts, 0.010 to 0.400 m | 0.693 (9) | 0.835 (2) | 0.823 (2) | 0.450 (9) | 0.594 (3) | 0.599 (3) | 258 700 / 38 900 |
-  | height, own cuts, 0.020 to 0.600 m | 0.688 (9) | 0.835 (1) | 0.823 (2) | 0.434 (8) | 0.596 (4) | 0.598 (3) | 255 900 / 38 400 |
-  | height, ten more cuts, 0.005 to 0.2 m | 0.697 (9) | 0.834 (1) | 0.823 (4) | 0.497 (9) | 0.594 (4) | 0.598 (2) | 241 700 / 38 500 |
+- **Why:** the parent flies too far beside the path. Its sideways error (RMSExy) at T = 15 s is 0.129 / 0.101 / 0.139 m on s1 to s3 against MPCOF's 0.058 m; at T = 5.5 s 0.139 / 0.099 / 0.105 against 0.084 m. Its two sideways position-error inputs have no cut
+  between, on average, -0.16 and +0.16 m (the edges differ per seed and axis; the gap is 0.33 m wide on average), and one interval holds 93 % of the parent's decisions at T = 15 s and 96 % on the hold. On these two inputs, errors of 0.02 m and 0.10 m look the same.
+- **The lean hint does not fill that gap for small errors:** it asks for a lean of (error / 9.81 m) rad, so 77 mm of sideways error moves the roll or pitch error input by 0.45 deg, which is the distance from zero to where that input's own wide gap starts (0.45 to 11.5 deg).
+  The parent also settles off the target by an amount that is the same in every flight of a seed (flight means on 36's kind of recording, T = 15 s: 0.09 / 0.09 / 0.12 m), all inside the gap.
+- **The change, one:** `--finer-cuts position`, ten more cuts on each of the two sideways position-error inputs, the same numbers for every seed: +-0.0096, 0.0184, 0.0354, 0.0679 and 0.1303 m (log steps, `--obs-mid-twins pos=0.005:0.25`). As in section 39 they sit on second rows with the same
+  value. Every old cut stays. No new input, no teacher, no observer, no edit in the pinned `wnn.control` tree.
+- **How the places were chosen, from physics and the recordings; MPCOF was not used:**
+  - **Inner end:** the position sensor has 1 mm of white noise and reads 10 ms late, which at T = 15 s (0.42 m/s on average) is another 4 mm along the path. 5 mm is therefore the floor, and the first cut, 9.6 mm, stands clear of it.
+  - **Outer end:** the last cut, 0.130 m, lies just inside the average edge of the gap, where the old cuts take over.
+  - **Between:** log steps, as in section 39, so the drone sees finer the closer it is.
+  - **Every new interval is used.** Share of the decisions by distance from zero, x and y together (training simulator, fresh episode seeds; no VAL or TEST drone; before a loss):
 
-  - **Sideways x and y:** 14 placements were tried (log, even and square-root steps, 0.002 to 0.3 m). None raises roll or pitch on the figure-8 and none does clearly on the hold. The likely reason: the parent's roll and pitch error inputs are
-    measured against the tilt the classical 1 rad/s position law asks for, so they already carry the sideways error. The same check on CTRL-196's own flights (s1 to s3, hold and T = 15 s) gives mixed signs and at most +0.017. CTRL-158
-    (teacher-trained WNN) also added finer sideways cuts, at 0.008 to 0.06 m, and was not adopted.
-  - **Speed:** v_x and v_y are as coarse (77 to 80 % in one gap on the hold), but the speed-error inputs already have fine cuts near zero, and extra cuts add nothing consistent.
-  - **0.6 m and not 0.4 m** as the outer cut: the difference on the ruler is 0.003, and 0.6 m still sees a flight that has to recover (4 % of the fast figure-8's decisions are beyond it).
-- **The limit of this evidence, said before the runs:** the ruler says what the cells could hold if they copied MPCOF; R3-B learns from the reward. And height is not where the parent is weak. Its height error on the figure-8 is already smaller than MPCOF's
-  (s1 to s3, T = 15 s: 0.036 / 0.031 / 0.019 against 0.048 m; T = 5.5 s: 0.044 / 0.032 / 0.024 against 0.080 m); what is larger is the sideways error at T = 15 s (0.129 / 0.101 / 0.139 against 0.058 m), and this change does not aim at it.
-  The cells visited grow by 14 % (figure-8) and 12 % (hold), and 36.1 found that cells already get too little evidence, so the arm can also be no better, or worse.
+    | recording | below 9.6 mm | to 18 | to 35 | to 68 | to 130 | beyond 130 mm | fullest interval, before / after |
+    |---|---|---|---|---|---|---|---|
+    | parent, T = 15 s (s1 to s3) | 8 % | 7 % | 13 % | 23 % | 30 % | 20 % | 93 / 27 % |
+    | parent, hold (s1 to s3) | 9 % | 8 % | 16 % | 34 % | 26 % | 8 % | 96 / 44 % |
+    | CTRL-187, hold (s1 to s9) | 22 % | 18 % | 22 % | 20 % | 11 % | 8 % | 89 / 25 % |
+    | CTRL-187, T = 3.5 s (s1 to s9) | 6 % | 6 % | 11 % | 19 % | 28 % | 31 % | 70 / 16 % |
+
+    The emptiest single interval (one side of zero) holds 2.5 to 3.8 % of the decisions in every set. Outer ends of 0.2 and 0.3 m and inner ends of 1, 2.5 and 10 mm were compared; 0.2 to 0.3 m differ little, 1 and 2.5 mm put cuts at the noise, and 10 mm leaves 37 % of CTRL-187's hold in one interval.
+- **What it displaces:** 256 neurons and 24 address bits per neuron stay, so a new bit comes in only in place of an old one, at the rate a fresh uniform draw would give. Wires replaced per neuron, of 24:
+
+  | bank | s1 | s2 | s3 |
+  |---|---|---|---|
+  | thrust | 0.20 | 0.30 | 0.34 |
+  | roll | 1.44 | 1.97 | 1.53 |
+  | pitch | 1.81 | 1.61 | 1.64 |
+  | heading | 0.11 | 0.17 | 0.25 |
+
+  96 % of all wires stay. A roll neuron then reads e_y's new row with 1.3 to 1.8 wires and a pitch neuron e_x's with 1.4 to 1.6. The loss is spread thin: no single input loses more than 0.3 wires per neuron. The rows go from 37 to 39. Untouched: the old cuts, the reward, the training episodes and their seeds.
+- **Evidence against it, said before the runs:**
+  - **The majority-fill check** (39's: the same neurons filled by majority vote of what MPCOF asked, judged on held-out flights, mean of nine seeds; in brackets the seeds better than the parent) shows no gain. The two ranges on either side of the flown one:
+
+    | cuts | fig-8 3.5 s: roll | pitch | hold: roll | pitch | cells visited, fig-8 / hold |
+    |---|---|---|---|---|---|
+    | the parent | 0.836 | 0.824 | 0.595 | 0.600 | 225 000 / 34 400 |
+    | sideways, 0.005 to 0.2 m | 0.833 (2) | 0.822 (3) | 0.581 (2) | 0.600 (5) | 263 800 / 41 600 |
+    | sideways, 0.005 to 0.3 m | 0.832 (1) | 0.822 (4) | 0.576 (3) | 0.596 (4) | 262 000 / 41 300 |
+
+    None of the 14 placements tried gains on the figure-8.
+  - **Why that does not settle it:** the ruler is MPCOF's command, and MPCOF gets its lean from the sideways error through the same 1 rad/s law as the lean hint. The parent's roll and pitch error inputs already carry that term, so the check gives the sideways inputs almost no credit. R3-B is not trained to
+    copy that command: it learns from the reward, which pays for being close to the path.
+  - **CTRL-158** (`docs/ctrl158_hold_offset_prereg.md`; the teacher-trained WNN, cuts at 0.011 to 0.043 m) tried the same kind of second rows on two parents, three seeds each. NOT ADOPTED twice. On the second parent hold position and RMSExy at T = 15 s were worse on 3 of 3 seeds, RMSExy at 5.5 and 3.5 s better on
+    3 of 3, and the standing offset did not go away. That WNN copied a teacher; R3-B learns from the reward, and here the cuts reach 0.13 m.
+  - **Less evidence per cell:** about 17 % more cells on the figure-8 and 21 % more on the hold, and 36.1 found that cells already get too little. If memory is the only limit, this arm can be no better, or worse.
 - **Recipe and parent:** CTRL-196's arm A (R3-B, both hints, 128 start positions, 5 s training episodes, mass +-38 %, calm against the path, heading weight 3, patience 6, cap 25 000 it, `--compare-at 15000`), wheel `wnn7/site118_path`, `wnn.control` as pinned.
   CTRL-198's cuts are not in it. Paired with CTRL-196 arm A of the same seed at 15 000 it. The parent on TEST:
 
@@ -1652,15 +1669,27 @@ The nine-seed queue was armed for about two minutes, waiting behind CTRL-190, an
   | T = 5.5 s: tilt vs path / heading, deg | 2.66 / 0.72 | 2.81 / 0.72 | 2.69 / 0.71 | 2.72 / 0.71 |
   | T = 3.5 s: succ % / RMSExyz m | 99.90 / 0.121 | 99.83 / 0.100 | 98.71 / 0.110 | 99.48 / 0.110 |
   | T = 3.5 s: tilt vs path / heading, deg | 3.78 / 1.78 | 3.75 / 1.92 | 4.27 / 1.90 | 3.94 / 1.87 |
+  | RMSExy, m: T = 15 s | 0.129 | 0.101 | 0.139 | 0.123 |
+  | RMSExy, m: T = 5.5 s | 0.139 | 0.099 | 0.105 | 0.114 |
+  | RMSExy, m: T = 3.5 s | 0.105 | 0.089 | 0.103 | 0.099 |
 
-- **Expected:** hold pos and RMSExyz a little better through the height part; succ at T = 3.5 s at least as good; tilt and heading unchanged.
-- **Read as (TEST, n = 3, 10 500 holds and 10 500 figure-8s per period):** succ at T = 3.5 s and stable holds, seed by seed, then the whole row. No pass mark; Luiz rules. The hold's succ is already at its ceiling, so it can only show harm. Three seeds are few
-  against the spread between seeds (35.1). Arms are chosen on these TEST drones, so the chosen one still needs the 35 new drones (38). No VAL read.
-- **Checks done before the runs:** without the flag nothing moves: the set-up of five runs (cuts, wires, every setting) is identical to main's, and a 600 it training of the parent's recipe (s1) gives the same memory cell for cell and the same log as main's code
-  (main b15f76165); after CTRL-207 and CTRL-209 came in, the set-ups are still identical and a 200 it training matches again (main f96c4b20b).
-  CTRL-196's saved cuts and wires equal the set-up's on s1 to s3, and the arm differs from it only in the ten cuts. A 200 it trial of the arm trains, and both TEST readers fly its memory (one drone from outside the TEST set, numbers discarded).
-- **Files:** `finer_cuts.py`; `experiments/controller/ctrl208_height_{a,b}.toml`; launcher `scripts/ctrl208_height.sh {a,b}` (a = s1, s3; b = s2; TEST reads and attitude columns after each 15 000 it memory); log tags C208A / C208B; runs
-  `ctrl208r3bnz_s1` to `s3`; memories `logs/controller/ctrl208/data/height/`, reads `logs/controller/ctrl208/data/test/`; the cut comparison `logs/controller/ctrl208/diag/`; stop file `logs/controller/ctrl208/stop`.
+- **Expected:** RMSExy at T = 15 and 5.5 s and hold pos better.
+- **Guard:** succ at T = 3.5 s and stable holds not worse.
+- **Read as (TEST, n = 3, 10 500 holds and 10 500 figure-8s per period):** the expected columns and the guard, seed by seed, then the whole row. No pass mark; Luiz rules. The hold's succ is already at its ceiling, so it can only show harm. Three seeds are few against the spread between seeds (35.1).
+  Arms are chosen on these TEST drones, so the chosen one still needs the 35 new drones (38). No VAL read.
+- **Checks done before the runs:** without the flag nothing moves: the set-up of five runs (cuts, wires, every setting) is identical to main's (f96c4b20b), and a 600 it training of the parent's recipe (s1) gives the same 13 186 cells and the same log as main's code (b15f76165).
+  CTRL-198's `tilt_heading` set-up is identical to main's too (s1 to s3). CTRL-196's saved cuts and wires equal the set-up's on s1 to s3. The two second rows equal their input at every flown step. A 200 it trial of the arm trains, and both TEST readers fly its memory (one drone from
+  outside the TEST set, numbers discarded).
+- **Files:** `finer_cuts.py`; `experiments/controller/ctrl208_position_{a,b}.toml`; launcher `scripts/ctrl208_position.sh {a,b}` (a = s1, s3; b = s2; TEST reads and attitude columns after each 15 000 it memory); log tags C208A / C208B; runs `ctrl208r3bq_s1` to `s3`; memories
+  `logs/controller/ctrl208/data/position/`, reads `logs/controller/ctrl208/data/test/`; the shares and the ruler `logs/controller/ctrl208/diag/`; stop file `logs/controller/ctrl208/stop`.
+
+### 43.1 The height-error input: a possible later arm, not part of this one (needs its own story and Luiz's word)
+
+- **The finding:** the ten cuts of the height-error input reach +-8 to 11 m, because they were taken from an untrained drone that falls; a flight more than 1 m off is lost, so on the hold only one or two of them are ever crossed. On the majority-fill check, replacing them by +-0.010, 0.0278, 0.0775, 0.2156 and 0.600 m
+  raises the thrust match from 0.486 to 0.690 on the fast figure-8 and from 0.092 to 0.447 on the hold, on 9 of 9 seeds both times. Roll, pitch and heading do not move, and no wire has to.
+- **The same caution applies:** the input carries the classical height law's integral, and the ruler is again MPCOF's command, which uses such an integral too.
+- **Why it is not flown here:** height is not where the parent is weak. Its height error on the figure-8 is already smaller than MPCOF's (T = 15 s: 0.036 / 0.031 / 0.019 against 0.048 m; T = 5.5 s: 0.044 / 0.032 / 0.024 against 0.080 m). The code for it was taken out again; commit 335563e10 has it.
+- **Sideways speed:** its cuts are as coarse (77 to 80 % of the hold's decisions in one gap), but the speed-error inputs already have fine cuts near zero, and more cuts add nothing consistent on the same check.
 
 ## 44. A reward for the last centimetres (CTRL-209, R3-B, s1 to s3; added 28/12/2026 22:15 EST, before any of its runs; Luiz: build and runs approved, 28/12)
 

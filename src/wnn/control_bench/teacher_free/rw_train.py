@@ -64,7 +64,7 @@ def add_rate(ap) -> None:
 	ap.add_argument("--rate-against", choices=("rest", "path"), default="rest", help="with --rate-weight: the rate itself, or its distance from the rate the target path needs")
 	ap.add_argument("--tilt-inputs", choices=("law", "level"), default="law", help="heading arm only (CTRL-188): the roll/pitch error inputs measured against the classical position law's tilt, or level flight")
 	ap.add_argument("--alt-inputs", choices=("law", "plain"), default="law", help="heading arm only (CTRL-191): the altitude-error input with the classical altitude law's integral, or the plain error")
-	ap.add_argument("--finer-cuts", choices=("none", "tilt_heading", "height"), default="none", help="heading arm only: tilt_heading (CTRL-198) = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero; height (CTRL-208) = the height-error input's ten cuts moved to within 0.6 m")
+	ap.add_argument("--finer-cuts", choices=("none", "tilt_heading", "position"), default="none", help="heading arm only: tilt_heading (CTRL-198) = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero; position (CTRL-208) = ten more on each sideways position-error input, inside its wide gap")
 	ap.add_argument("--heading-half-deg", type=float, default=None, help="heading arm only (CTRL-194): the heading error (deg) where the heading term pays half (default: e^(-|heading|), half at 40)")
 
 
@@ -210,7 +210,7 @@ def rule_tag(cfg) -> str:
 		if getattr(cfg, "alt_inputs", "law") != "law":
 			head += "plain altitude-error input, no integral; "
 		if getattr(cfg, "finer_cuts", "none") != "none":
-			head += {"tilt_heading": "ten more cuts on the roll, pitch and heading error inputs; ", "height": "the height-error input's ten cuts within 0.6 m; "}[cfg.finer_cuts]
+			head += {"tilt_heading": "ten more cuts on the roll, pitch and heading error inputs; ", "position": "ten more cuts on each sideways position-error input; "}[cfg.finer_cuts]
 		if getattr(cfg, "patience", 0):
 			head += f"patience {cfg.patience} checks of 500 it at {cfg.patience_gain_pct:g} % more return; "
 		return (head + f"R3 bank coin +-{cfg.bank_delta:g} (raw decode), greedy cells, step evidence {cfg.step_evidence}; accumulate: |S|/sqrt(Q) >= {cfg.z_commit:g} "

@@ -175,7 +175,7 @@ R3_TEST_RUNS = (("ctrl187r3bp", "R3-B", "(CTRL-187)"), ("ctrl187r3qp", "R3-Q", "
 	("ctrl194r3bh", "R3-B sharper heading", "(CTRL-194)"), ("ctrl194r3qh", "R3-Q sharper heading", "(CTRL-194)"),
 	("ctrl196r3bn", "R3-B 128 starts", "(CTRL-196)"), ("ctrl196r3bnh", "R3-B 128 starts, no hints", "(CTRL-196)"),
 	("ctrl198r3bf", "R3-B finer cuts", "(CTRL-198)"), ("ctrl200r3bfn", "R3-B finer cuts, 128 starts", "(CTRL-200)"),
-	("ctrl207r3bv", "R3-B 128 starts, varied drones", "(CTRL-207)"), ("ctrl208r3bnz", "R3-B height cuts, 128 starts", "(CTRL-208)"),
+	("ctrl207r3bv", "R3-B 128 starts, varied drones", "(CTRL-207)"), ("ctrl208r3bq", "R3-B position cuts, 128 starts", "(CTRL-208)"),
 	("ctrl209r3bc", "R3-B 128 starts, near reward", "(CTRL-209)"))
 R3_TEST_ARMS = tuple((f"{run}_s{{s}}_{end}", f"{name}{more} {story}") for run, name, story in R3_TEST_RUNS for end, more in (("15k", ""), ("final", ", patience"))
 	if end == "15k" or story not in ("(CTRL-196)", "(CTRL-198)", "(CTRL-200)", "(CTRL-207)", "(CTRL-208)", "(CTRL-209)"))   # these read their 15 000 it memories only (sections 37.1, 39, 40, 42, 43, 44)
@@ -359,7 +359,7 @@ ONE_NOTES = ("THE controller table: one row per arm, hold and figure-8 together;
 	"tilt vs path / heading on the figure-8: a perfect drone is 0. pos m = hold, every flight. RMSExyz = figure-8 distance from the path, flights that succeeded. "
 	"? = not measured yet. KB full = the whole memory in flash: a WNN row's addresses, wiring and cuts in the plain layout, an MLP's parameters. R3-B also packs into "
 	"about 50 KB with the same commands (docs/ctrl202_203_chip_cost.md); without addresses its cells alone are about 10 KB.",
-	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-190 the same recipe on 10 s flights, CTRL-196 (more start positions), CTRL-198 (finer cuts, on 10 s flights), CTRL-200 (both, on 10 s flights), CTRL-207 (128 starts, more varied training drones), CTRL-208 (128 starts, finer height cuts) and CTRL-209 (128 starts, more reward close to the path) the current experiments; any other R3 arm shows only with 0 failed holds on at "
+	"R3 = learned from the reward alone, no teacher. CTRL-187 is its base, CTRL-190 the same recipe on 10 s flights, CTRL-196 (more start positions), CTRL-198 (finer cuts, on 10 s flights), CTRL-200 (both, on 10 s flights), CTRL-207 (128 starts, more varied training drones), CTRL-208 (128 starts, finer position cuts) and CTRL-209 (128 starts, more reward close to the path) the current experiments; any other R3 arm shows only with 0 failed holds on at "
 	"least three seeds.",
 	"MPCOF, PID and Geometric tuned: gains chosen on 20 other drones (160 settings each); all three get the path ahead and the tilt-sensor-error correction, as R3 does. They use the "
 	"nominal mass, thrust and drag; R3 gets only the nominal hover thrust, with a random error of up to 10 % per flight that the classical rows do not carry. "
