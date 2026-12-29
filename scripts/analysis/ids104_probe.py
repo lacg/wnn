@@ -1,11 +1,11 @@
-"""IDS-201 development probe: out-of-fold scores of hosts with and without a graft (TRAIN of random_3way only).
+"""IDS-104 development probe: out-of-fold scores of hosts with and without a graft (TRAIN of random_3way only).
 
 Fold k trains on the other four TRAIN folds and scores fold k; the graft's bit pools are fitted on those four folds,
 as in the flow. One fixed graft size (S 104 bits x 100, T 80 bits x 32 neurons per class), so nothing is searched.
 Hosts: the stored E networks (legacy list) or random 2 x 250 x 80-bit networks (no search), three of each.
 
-	PYTHONPATH=src nice -n 15 <python> scripts/analysis/ids201_probe.py legacy_e|legacy_random|new|new_<variant> <fold> [fold ...]
-	PYTHONPATH=src <python> scripts/analysis/ids201_probe.py read
+	PYTHONPATH=src nice -n 15 <python> scripts/analysis/ids104_probe.py legacy_e|legacy_random|new|new_<variant> <fold> [fold ...]
+	PYTHONPATH=src <python> scripts/analysis/ids104_probe.py read
 """
 import sqlite3
 import sys
@@ -13,7 +13,7 @@ import time
 
 import numpy as np
 
-import ids201_common as C
+import ids104_common as C
 import ids57_abi_equivalence as H
 
 WIDTHS, QS = (104, 80), (100, 32)
@@ -59,7 +59,7 @@ def grafter(dataset, name: str, seed: int):
 def hosts(kind: str, dataset) -> list:
 	if kind != "legacy_e":
 		return [(s, C.random_genome(s, dataset.X_train.total_bits)) for s in SEEDS]
-	from ids201_gw_role import final_genome
+	from ids104_gw_role import final_genome
 	db = sqlite3.connect(H.DB_URI, uri=True)
 	return [(s, final_genome(db, ef, "ga_neurons")) for s, (ef, _) in zip(SEEDS, C.GW_PAIRS)]
 

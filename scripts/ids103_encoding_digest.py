@@ -1,9 +1,9 @@
-"""IDS-199: one hash per encoded partition, to prove that a code change leaves the existing splits bit-identical.
+"""IDS-103: one hash per encoded partition, to prove that a code change leaves the existing splits bit-identical.
 
 Loads a split the way a flow does (IdsEvaluatorFactory.load) and hashes the packed bits, labels and feature names.
 Run it under two source trees (PYTHONPATH) and compare the lines. No model, no score.
 
-  PYTHONPATH=<tree>/src nice -n 15 python scripts/ids199_encoding_digest.py unsw-nb15 random_3way 64 legacy info_gain_mc
+  PYTHONPATH=<tree>/src nice -n 15 python scripts/ids103_encoding_digest.py unsw-nb15 random_3way 64 legacy info_gain_mc
 """
 
 import hashlib

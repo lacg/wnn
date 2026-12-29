@@ -1,6 +1,6 @@
-"""IDS-201: the UNSW graft map for the train-only top 20 (docs/ids201_unsw_graft.md).
+"""IDS-104: the UNSW graft map for the train-only top 20 (docs/ids104_unsw_graft.md).
 
-Run: PYTHONPATH=src:. python -m pytest tests/test_ids201_train_only_graft.py -q
+Run: PYTHONPATH=src:. python -m pytest tests/test_ids104_train_only_graft.py -q
 """
 
 from types import SimpleNamespace
@@ -32,7 +32,7 @@ def _used(m):
 
 
 def _params(version):
-	from scripts.ids201_queue_flows import GRAFT
+	from scripts.ids104_queue_flows import GRAFT
 	return {"ids_dataset": "unsw-nb15", "seed": 20421, "min_bits": 80, "max_bits": 80, "max_neurons": 250, "ids_k_folds": 5,
 		"ids_classification": "binary", **GRAFT, "ids_graft_strata_map": version}
 

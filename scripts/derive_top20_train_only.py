@@ -25,7 +25,7 @@ Usage (HF cache; HF_DATASETS_OFFLINE=1 to stay offline; --jobs bounds CPU):
   python scripts/derive_top20_train_only.py unsw-nb15 random_3way
   python scripts/derive_top20_train_only.py cicids2017 random_3way
   python scripts/derive_top20_train_only.py ciciot2023_neto_subsample random_3way
-  (the paper split, IDS-199: the same three datasets with random_3way_paper)
+  (the paper split, IDS-103: the same three datasets with random_3way_paper)
 """
 
 import argparse

@@ -1,4 +1,4 @@
-# scripts/ids199_encoding_digest.py on base commit 89b6cda24 and on the IDS-199 branch: line per split, identical = true
+# scripts/ids103_encoding_digest.py on base commit 89b6cda24 and on the IDS-103 branch: line per split, identical = true
 - split: unsw-nb15 random_3way 64 legacy info_gain_mc
   identical: true
   digest: 'features=c199916dad4c1e10 train=1267407x1104:8bccee68f83e4996:a88fb15968481a84:604c62ecfdcb711c test=158426x1104:bf067b3e5201f186:4fca534af5595932:d762b931928f009a val=158426x1104:85455b98ddb0891e:9c0ecd4be807d035:621f7fc7a8952e74'

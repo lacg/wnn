@@ -398,7 +398,7 @@ def resolve_neuron_cache_gb(params: dict) -> float:
 
 def resolve_k_folds(params: dict) -> int:
 	"""ids_k_folds, at least 2. With one fold a flat flow has no held-out fold, so the GA
-	would score every genome on the dataset's TEST rows (IDS-199). No completed flow used it."""
+	would score every genome on the dataset's TEST rows (IDS-103). No completed flow used it."""
 	folds = params.get("ids_k_folds", 5)
 	if not isinstance(folds, int) or folds < 2:
 		raise ValueError(f"ids_k_folds={folds!r} is refused: with fewer than 2 folds the search would score genomes on the "

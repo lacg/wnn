@@ -1,4 +1,4 @@
-"""PaperSplitStore: reads the paper split (IDS-199) from the WD drive, or from Hugging Face once uploaded."""
+"""PaperSplitStore: reads the paper split (IDS-103) from the WD drive, or from Hugging Face once uploaded."""
 
 from __future__ import annotations
 

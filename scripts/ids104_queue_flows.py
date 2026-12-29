@@ -1,4 +1,4 @@
-"""IDS-201 development flows (docs/ids201_unsw_graft.md): UNSW random_3way on the train-only top 20.
+"""IDS-104 development flows (docs/ids104_unsw_graft.md): UNSW random_3way on the train-only top 20.
 
 Batch "main" (default): 3 flows, seeds 20421-20423, three experiments each (grid search, GA, graft). One flow gives both
 arms: its GA rows are E train-only, its graft rows are E train-only + the new graft, on the same network.
@@ -10,8 +10,8 @@ key changed: ids_graft_strata_map. The quota variant adds ids_graft_feature_quot
 DRY RUN by default: prints the bodies, the checks and the reference numbers. --post creates and queues the flows; only
 with Luiz's go. Every body is checked before anything is sent; a name already posted is skipped.
 
-	PYTHONPATH=src wnn/bin/python scripts/ids201_queue_flows.py
-	PYTHONPATH=src wnn/bin/python scripts/ids201_queue_flows.py --batch quota --source 20421=<flow> [...]
+	PYTHONPATH=src wnn/bin/python scripts/ids104_queue_flows.py
+	PYTHONPATH=src wnn/bin/python scripts/ids104_queue_flows.py --batch quota --source 20421=<flow> [...]
 """
 
 import argparse
@@ -47,13 +47,13 @@ def stem(seed: int) -> str:
 
 
 def main_body(seed: int) -> dict:
-	return {"name": f"IDS201-ETG-{stem(seed)}", "config": {"template": flow_row(TEMPLATE)[2], "params": {**host_params(seed), **GRAFT}},
+	return {"name": f"IDS104-ETG-{stem(seed)}", "config": {"template": flow_row(TEMPLATE)[2], "params": {**host_params(seed), **GRAFT}},
 		"experiments": HOST_EXPS + [GRAFT_EXP]}
 
 
 def quota_body(seed: int, source: int) -> dict:
 	params = {**host_params(seed), **GRAFT, **QUOTA, "ids_graft_source_flow": source}
-	return {"name": f"IDS201-TGQ-{stem(seed)}-src{source}", "config": {"template": flow_row(TEMPLATE)[2], "params": params},
+	return {"name": f"IDS104-TGQ-{stem(seed)}-src{source}", "config": {"template": flow_row(TEMPLATE)[2], "params": params},
 		"experiments": [GRAFT_EXP]}
 
 

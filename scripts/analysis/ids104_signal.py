@@ -1,15 +1,15 @@
-"""IDS-201: where the GW signal lives in the 20 train-only features (TRAIN of random_3way, 5-fold CV inside each pocket).
+"""IDS-104: where the GW signal lives in the 20 train-only features (TRAIN of random_3way, 5-fold CV inside each pocket).
 
 Fuzzers against normal rows, a 200-tree forest on the encoded buckets the network sees. Reads: AUC, and Fuzzers recall
 at 10 % and 25 % false alarms inside the pocket. `forward` grows the set one feature at a time (AUC, 3 forest seeds).
 
-	PYTHONPATH=src nice -n 15 <python> scripts/analysis/ids201_signal.py sets|forward|proxy
+	PYTHONPATH=src nice -n 15 <python> scripts/analysis/ids104_signal.py sets|forward|proxy
 """
 import sys
 
 import numpy as np
 
-import ids201_common as C
+import ids104_common as C
 
 THREADS = 2
 KEPT = ("sbytes", "smeansz", "dmeansz", "ct_srv_dst", "dur")                 # GW features still in the list (S)

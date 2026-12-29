@@ -1,4 +1,4 @@
-"""IDS-199: the no-copy score of stored WNN runs, after the fact. No flow and no database row is touched.
+"""IDS-103: the no-copy score of stored WNN runs, after the fact. No flow and no database row is touched.
 
 Per flow: the reported network (final best_f1 of the last phase) is retrained as the worker does and its TEST rows are
 predicted at the STORED margin_val_cal threshold. On all rows these predictions must give the stored result exactly,
@@ -7,7 +7,7 @@ only. Per-row predictions are kept on the WD drive, so another row selection nee
 CPU by default (WNN_NO_METAL=1). CPU and Metal scores can differ in the last float32 digit (IDS-93); if that moves a row
 across the threshold the flow is refused: rerun it with --gpu. The paper split is refused without --final-runs.
 
-  RAYON_NUM_THREADS=4 nice -n 15 python scripts/ids199_no_copy_wnn.py 7669 7747 7772 --out docs/ids199/no_copy_wnn_random_3way.yaml
+  RAYON_NUM_THREADS=4 nice -n 15 python scripts/ids103_no_copy_wnn.py 7669 7747 7772 --out docs/ids103/no_copy_wnn_random_3way.yaml
 """
 
 import argparse

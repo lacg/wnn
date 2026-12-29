@@ -1,8 +1,10 @@
-# IDS-201: a new graft for UNSW random on the train-only features
+Filed as IDS-201 until 28/12/2026.
 
-Luiz, 28/12/2026. The adopted UNSW recipe (network E, then the GW graft) reads `ct_src_dport_ltm`, `Spkts` and `proto`. They are not in the train-only top 20, so it cannot run on the paper split (IDS-199).
+# IDS-104: a new graft for UNSW random on the train-only features
 
-Status: designed, coded and tested. **No flow created.** Everything below marked *development* uses TRAIN rows of `random_3way` only. No VAL or TEST row was used for the design, and `random_3way_paper` was not scored.
+Luiz, 28/12/2026. The adopted UNSW recipe (network E, then the GW graft) reads `ct_src_dport_ltm`, `Spkts` and `proto`. They are not in the train-only top 20, so it cannot run on the paper split (IDS-103).
+
+Status: designed, coded and tested. The three flows and the adoption rule are **approved** (Luiz, 28/12/2026; sections 5 and 6). **No flow created yet.** Everything below marked *development* uses TRAIN rows of `random_3way` only. No VAL or TEST row was used for the design, and `random_3way_paper` was not scored.
 
 ## 1. What GW does
 
@@ -74,7 +76,7 @@ No E network exists yet on the train-only list, so the hosts are three random ne
 - **Expect less in the real flows.** On the legacy list GW gained 0.27 on random networks and 0.14 on searched ones. Whether a searched E keeps the same share of this gain is what the flows must show.
 - The features were chosen on the same TRAIN rows that these folds hold out, so the numbers lean a little in our favour.
 
-Per network: `docs/ids201/development_evidence.yaml`.
+Per network: `docs/ids104/development_evidence.yaml`.
 
 ## 5. The chain and its cost
 
@@ -83,15 +85,25 @@ The graft sits on E, and E must be searched again: every stored E uses the legac
 1. Grid search and GA of E on the train-only list: about 12.1 h (mean of flows 7591 to 7593).
 2. Graft: about 0.5 h (GW flows took 0.3 to 0.7 h).
 
-**12.6 h per seed, about 38 h for 3 seeds.** Each flow gives both results, E alone and E + graft, on the same network. The second variant would add about 0.5 h per seed. IDS has no cores until the controller work is done, so nothing starts before that.
+**12.6 h per seed, about 38 h for 3 seeds.** Each flow gives both results, E alone and E + graft, on the same network. The second variant would add about 0.5 h per seed.
+
+**Approved (Luiz, 28/12/2026): the three flows, about 38 h in total.** They are created only when both hold:
+
+1. the controller work is done;
+2. the IDS worker has been restarted since this code reached main (a running worker keeps the code it started with).
 
 ## 6. Decision rule, written before the runs
+
+**Approved (Luiz, 28/12/2026):** adopt if F1 is better on 3 of 3 seeds, false alarms rise by at most 0.033 points on average, and no seed goes above 0.324 %. If 2 of 3 seeds are better, fly two more and adopt at 4 of 5. Otherwise the paper uses the network without a graft.
+
+The rule in full, as written before the approval:
 
 Read on TEST of `random_3way`, `best_f1` at `margin_val_cal`, seeds 20421 to 20423, E + graft against E on the same seed.
 
 - **Adopt the graft** if F1 is higher on 3 of 3 seeds, mean FPR is at most 0.033 points above E's, and no seed is above 0.324 % FPR (the limits used for GW).
 - **2 of 3 with a higher mean F1 and the FPR limits met:** fly seeds 20424 and 20425; adopt at 4 of 5 with the same limits.
 - **Anything else:** the paper recipe is E alone on the train-only list.
+- **To confirm with Luiz before the runs are read:** the approved wording asks only for 2 of 3 better seeds before flying two more. The bullet above also asks for a higher mean F1 and the FPR limits. They differ when 2 of 3 seeds are better but the mean F1 is lower or an FPR limit is broken. The approved wording also does not repeat the FPR limits for 4 of 5.
 - The second variant flies only if the graft is adopted or goes to 5 seeds, and Luiz wants it.
 - The legacy numbers are for reference, not part of the rule: the paper split allows only the train-only list.
 
@@ -114,6 +126,6 @@ Reference, legacy list, TEST of `random_3way`, from the database:
 - With the graft off, the test flow gives the stored digest (`ids86_flag_off_golden.yaml`) with the GPU on, on main and on this branch: old flows are unchanged. In CPU-only mode the digest differs because the cross-entropy moves by about 0.00000002, the CPU/GPU rounding accepted in IDS-93; the test is skipped there.
 
 ```
-PYTHONPATH=src wnn/bin/python scripts/ids201_queue_flows.py           # dry run: bodies, checks, reference
-PYTHONPATH=src wnn/bin/python scripts/ids201_queue_flows.py --post    # only with Luiz's go
+PYTHONPATH=src wnn/bin/python scripts/ids104_queue_flows.py           # dry run: bodies, checks, reference
+PYTHONPATH=src wnn/bin/python scripts/ids104_queue_flows.py --post    # approved; only when both conditions in section 5 hold
 ```

@@ -1,10 +1,10 @@
-"""IDS-199: publish the paper split of one dataset to its Hugging Face repository. NEEDS LUIZ'S GO.
+"""IDS-103: publish the paper split of one dataset to its Hugging Face repository. NEEDS LUIZ'S GO.
 
 Without --upload it only prints what it would do (no network). With --upload it adds one commit: three parquet
 files under random_3way_paper/ plus the config entry in README.md. Existing files are not touched. Run it while the
 IDS worker is idle.
 
-  python scripts/ids199_upload_paper_split.py lacg030175/UNSW-NB15 [--upload]
+  python scripts/ids103_upload_paper_split.py lacg030175/UNSW-NB15 [--upload]
 """
 
 import argparse

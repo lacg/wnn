@@ -1,11 +1,11 @@
-"""IDS-199: how often UNSW-NB15 rows of the paper TEST were scored under OTHER splits. Counts only, no model.
+"""IDS-103: how often UNSW-NB15 rows of the paper TEST were scored under OTHER splits. Counts only, no model.
 
   official   connections of the official (temporal) files, matched by both TCP base sequence numbers, bytes and TTLs
              (the two releases format other columns differently, so whole rows cannot be compared; TCP rows only)
   ninety_ten the `random` split before 09/04/2026 was 90/10; random_3way was drawn from its concatenation with
              random_state=42, so replaying that draw gives the origin of every row
 
-  nice -n 15 python scripts/ids199_unsw_history.py --out docs/ids199/unsw_history.yaml
+  nice -n 15 python scripts/ids103_unsw_history.py --out docs/ids103/unsw_history.yaml
 """
 
 import argparse
@@ -18,8 +18,8 @@ import pyarrow.parquet as pq
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from ids199_build_paper_split import source_file
-from ids199_check_paper_split import row_hash, share
+from ids103_build_paper_split import source_file
+from ids103_check_paper_split import row_hash, share
 from wnn.ids.paper_split import PARTS, SELECTION_SPLIT
 from wnn.ids.paper_split_store import PaperSplitStore
 from wnn.io import research_yaml as ry

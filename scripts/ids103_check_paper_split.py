@@ -1,11 +1,11 @@
-"""IDS-199: data checks of the paper split of one dataset. Counts, overlaps and copies only: no model, no score.
+"""IDS-103: data checks of the paper split of one dataset. Counts, overlaps and copies only: no model, no score.
 
   identity   every new file row equals the pool row its id names; the parts are disjoint and cover the pool; no old
              TEST / VAL row is in the new TEST / VAL
   legacy     the two-way `random` files equal old TRAIN and old TEST + VAL, row for row
   copies     share of held-out rows whose exact values also occur elsewhere, for three column sets (column_sets)
 
-  nice -n 15 python scripts/ids199_check_paper_split.py lacg030175/UNSW-NB15 --out docs/ids199/unsw-nb15.yaml
+  nice -n 15 python scripts/ids103_check_paper_split.py lacg030175/UNSW-NB15 --out docs/ids103/unsw-nb15.yaml
 """
 
 import argparse
@@ -18,7 +18,7 @@ import pyarrow.parquet as pq
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from ids199_build_paper_split import REPOS
+from ids103_build_paper_split import REPOS
 from wnn.io import research_yaml as ry
 from wnn.ids.feature_ranking import train_only_features
 from wnn.ids.paper_split import PAPER_SPLIT, PARTS, SELECTION_SPLIT, check_row_ids

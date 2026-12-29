@@ -1,16 +1,16 @@
-"""IDS-201: what the GW neurons read, and which errors they repair.
+"""IDS-104: what the GW neurons read, and which errors they repair.
 
 read   : feature counts of the neurons GW adds to E (stored genomes, best_f1).
 repair : E and GW trained on 4 of the 5 TRAIN folds, scored on the fifth (out of fold), errors by pocket and type.
 
-	PYTHONPATH=src nice -n 15 <python> scripts/analysis/ids201_gw_role.py read|repair [folds]
+	PYTHONPATH=src nice -n 15 <python> scripts/analysis/ids104_gw_role.py read|repair [folds]
 """
 import sqlite3
 import sys
 
 import numpy as np
 
-import ids201_common as C
+import ids104_common as C
 import ids57_abi_equivalence as H
 from ids_graft_gap_common import f1_opt_tau, macro_f1
 

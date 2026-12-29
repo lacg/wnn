@@ -367,7 +367,7 @@ def test_source_loader_reads_and_refuses(ds, evs, tmp_path):
 
 
 def test_source_loader_skips_the_ga_mid_run_file(ds, evs, tmp_path):
-	"""IDS-201: a real GA folder also holds the GA's mid-run state, which sorts first and has no phase result."""
+	"""IDS-104: a real GA folder also holds the GA's mid-run state, which sorts first and has no phase result."""
 	from wnn.ram.experiments.flow_dir_name import flow_dir_name
 	from wnn.ram.experiments.graft_source_loader import GraftSourceLoader
 	opt, _ = evs
