@@ -1,5 +1,7 @@
 # CTRL-219: the ordinary day, one set of flight conditions for every row (prereg)
 
+**Status: FROZEN** (29/12/2026 14:45 EST, Luiz approved the plan of section 7). Nothing had been trained on these conditions, and no VAL or TEST drone flown on them, when it froze.
+
 **Written 29/12/2026, before any training on these conditions and before any VAL or TEST flight on them.** Every number in sections 4 and 5 comes from
 private drones (seeds from 219500001 on) that no training, VAL or TEST pool uses. Luiz ruled the points marked "ruled" on 29/12/2026.
 
@@ -203,7 +205,7 @@ Site for all: `/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site219_day2` (ABI 118)
    That is 5 classical rows and 9 learned heads: 56 reads, about 1 to 5 min each on one core, besides R3-B's 12.
    The reader refuses a second read, a row trained or tuned elsewhere, and on TEST every condition but this one.
 
-One paper row per rival kind (ruled 29/12). **Proposed, not ruled:** which of the two PID rows stands in the table is decided on the tuning drones, not on TEST, by the lower tuning score.
+One paper row per rival kind (ruled 29/12). **Ruled 29/12:** which of the two PID rows stands in the table is decided on the tuning drones, not on TEST, by the lower tuning score; the number printed is its TEST read.
 The final paper numbers follow the standing rule: freeze the winner, then one read on 35 fresh drones.
 
 ## 8. Limits
