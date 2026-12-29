@@ -45,3 +45,7 @@ The improvement: tilt vs path 0.69 / 1.73 / 3.89 deg against CTRL-190's 1.15 / 2
 
 The traces suggest two parts: a larger first turn, and a weak return from a large tilt. In the traces the second is mixed with the first, so one more test: both policies start AT the target, not rotating, tilted by 0 to 60 deg (`mismatch/tilted_holds.py`, 20 of the new drones x 100 flights per tilt), CTRL-198, CTRL-200, CTRL-208, their parents, and CTRL-207 (more varied training drones).
 If the finer cuts lose more of them from the same tilt, the weak return is a cause of its own; if not, only the first turn is.
+
+### 4.2 Added 29/12/2026, after the repairs, before its own flights
+
+Without the command delay almost no lost flight stays lost, and these arms never saw a delay in training (TEST: 8 to 12 ms). So: the losses against the delay itself, 0 to 16 ms, the same for every flight, on the 40 of the 200 new drones with the most uneven wear about roll and pitch (chosen by wear alone, `tilted_holds --sweep delay`).

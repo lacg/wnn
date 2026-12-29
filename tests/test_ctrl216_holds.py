@@ -34,3 +34,8 @@ def test_a_repair_replaces_an_argument_passed_by_position():
 
 def test_fresh_drones_are_outside_the_test_drones():
 	assert not set(lost_holds.FRESH) & set(range(99990101, 99990401))
+
+
+def test_uneven_wear_is_about_roll_and_pitch_only():
+	assert np.allclose(tilted_holds.uneven([[1, 1, 1, 1], [0.7, 1, 0.7, 1]]), 0)   # the second turns the drone about yaw, not roll or pitch
+	assert tilted_holds.uneven([[1, 1, 1, 0.6]])[0] > 0.1
