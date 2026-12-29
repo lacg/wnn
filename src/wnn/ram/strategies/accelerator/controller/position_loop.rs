@@ -110,6 +110,16 @@ impl PositionLoop
 		TiltLaw::Simple.tilt(ax, ay, self.b_xy, self.max_tilt)
 	}
 
+	/// CTRL-220: `tilt_ref` with a wanted acceleration `a` (m/s², WORLD xy) added, for the sideways position integral
+	/// (sideways_integral.rs). `e` = target − position, `v` = the velocity. a = 0 is `tilt_ref`.
+	#[inline]
+	pub fn tilt_ref_plus(&self, e: [f64; 2], v: [f64; 2], a: [f64; 2]) -> (f64, f64)
+	{
+		let (w2, c2) = self.gains();
+		let (ax, ay) = (accel(w2, c2, e[0], -v[0], Some(a[0])), accel(w2, c2, e[1], -v[1], Some(a[1])));
+		TiltLaw::Simple.tilt(ax, ay, self.b_xy, self.max_tilt)
+	}
+
 	/// CTRL-101 TT-0 (docs/ctrl101_trajectory_tracking_design.md §3): the tracking tilt
 	/// reference by the EXACT flatness map, yaw 0, ZYX Euler.
 	///

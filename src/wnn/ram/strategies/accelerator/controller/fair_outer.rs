@@ -4,26 +4,23 @@
 //!
 //! k_p = omega², k_v = 2·zeta·omega, k_i = ki_ratio·omega³; k_d = the NOMINAL rotor drag (track_law.rs, MPCOF's own term).
 //! On the hold there is no reference: e = -position, ev = -velocity, no feed-forward. The integral waits while the tilt
-//! limit binds and may never ask for more than I_ACCEL_MAX.
+//! limit binds and may never ask for more than sideways_integral.rs allows.
 
 use crate::fair_rival::OuterGains;
 use crate::position_loop::{PositionLoop, TrackTilt};
 use crate::ref_table::RefTable;
-
-/// The most horizontal acceleration the integral may ask for (m/s²).
-const I_ACCEL_MAX: f64 = 2.0;
+use crate::sideways_integral::SidewaysIntegral;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FairOuter
 {
 	pl: PositionLoop,
-	ki: f64,
 	rate_ff: f64,
 	k_d: f64,
 	lead: usize,
 	every: usize,
 	dt: f64,
-	integral: [f64; 2],
+	integral: SidewaysIntegral,
 }
 
 /// One outer decision.
@@ -43,19 +40,18 @@ impl FairOuter
 	{
 		Ok(FairOuter {
 			pl: PositionLoop::from_plant(gravity, g.omega, g.zeta, max_tilt)?,
-			ki: g.ki_ratio * g.omega.powi(3),
 			rate_ff: g.rate_ff,
 			k_d: if g.drag { k_d } else { 0.0 },
 			lead: (g.lead_s / dt).round() as usize,
 			every: g.every,
 			dt,
-			integral: [0.0; 2],
+			integral: SidewaysIntegral::new(g.ki_ratio, g.omega, g.every, dt),
 		})
 	}
 
 	pub(crate) fn reset(&mut self)
 	{
-		self.integral = [0.0; 2];
+		self.integral.reset();
 	}
 
 	pub(crate) fn lead(&self) -> usize
@@ -95,24 +91,11 @@ impl FairOuter
 			}
 			None => ([-(s[0] as f64), -(s[1] as f64)], [-(s[3] as f64), -(s[4] as f64)], [0.0; 2], [0.0; 3]),
 		};
-		let a = [ff[0] + self.ki * self.integral[0], ff[1] + self.ki * self.integral[1]];
+		let i = self.integral.accel();
+		let a = [ff[0] + i[0], ff[1] + i[1]];
 		let tilt = self.pl.tilt_ref_track(e, ev, a, az);
-		self.integrate(e, tilt);
+		self.integral.add(e, (tilt.roll, tilt.pitch), self.pl.shape().3);
 		OuterCmd { tilt, rate }
-	}
-
-	fn integrate(&mut self, e: [f64; 2], tilt: TrackTilt)
-	{
-		let max_tilt = self.pl.shape().3;
-		if self.ki == 0.0 || tilt.roll.abs() >= max_tilt || tilt.pitch.abs() >= max_tilt
-		{
-			return;
-		}
-		let (h, lim) = (self.every as f64 * self.dt, I_ACCEL_MAX / self.ki);
-		for i in 0..2
-		{
-			self.integral[i] = (self.integral[i] + e[i] * h).clamp(-lim, lim);
-		}
 	}
 
 	/// The collective (pwm around `anchor`) that delivers specific thrust `n`.

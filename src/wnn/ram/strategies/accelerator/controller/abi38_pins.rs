@@ -269,6 +269,7 @@ pub(crate) fn rival(teacher: u8, lag: f32) -> (f64, f64, f64, f64, f64, f64, f64
 		false, // CTRL-215: the exact hover thrust
 		None, // CTRL-219: no ordinary day
 		None,
+		0.0, // CTRL-220: no sideways integral
 	)
 	.map(crate::dagger_train::rival_first8)
 	.expect("rival must score")

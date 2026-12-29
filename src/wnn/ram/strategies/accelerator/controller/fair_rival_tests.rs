@@ -80,11 +80,22 @@ fn firmware_position_numbers()
 /// A long motor-level flight on the abi38 fixture with `probe`: (survival-style first8 tuple).
 fn fly(probe: Option<&mut RivalProbe>) -> pyo3::PyResult<[f64; 8]>
 {
+	fly_as(0, 0, probe)
+}
+
+/// The same flight by the MPCOF cascade over the rate PID, one decision per 10 ms (sideways_integral_tests.rs).
+pub(crate) fn fly_cascade(probe: Option<&mut RivalProbe>) -> pyo3::PyResult<[f64; 8]>
+{
+	fly_as(4, 10, probe)
+}
+
+fn fly_as(teacher: u8, hold: usize, probe: Option<&mut RivalProbe>) -> pyo3::PyResult<[f64; 8]>
+{
 	use crate::abi38_pins::*;
 	let (q0, w0) = ics();
 	let s1 = stage2();
 	crate::dagger_train::score_classical_baseline_probed(
-		0, q0, w0, 3000, 5.0,
+		teacher, q0, w0, 3000, 5.0,
 		true, [0.0; 3], 0.0, 0.1, ASYM, 0.0107, 0.0, 0.0, 777, 0.0, 0, 0, 0.2,
 		ARM, KT, KD, INERTIA, G, DT,
 		PID_ATT, PID_RATE, PID_OUT_LIMIT_N, PID_HOVER_N, PID_ATT_HZ, PID_LPF_HZ,
@@ -92,7 +103,7 @@ fn fly(probe: Option<&mut RivalProbe>) -> pyo3::PyResult<[f64; 8]>
 		true, 0.0, s1.init_z.clone(), s1.init_vz.clone(), s1.mass.clone(), s1.collective_frac.clone(),
 		2.0, 1.0, 0.25,
 		s1.init_x.clone(), s1.init_y.clone(), 1.0, 1.0, 0.5236,
-		0.20, true, 0.0, true, 0,
+		0.20, true, 0.0, true, hold,
 		0, (0.0, 0.0), crate::stress_opts::StressKwargs::OFF, None, (0.0, None), None,
 		probe, &None, None, None,
 	)

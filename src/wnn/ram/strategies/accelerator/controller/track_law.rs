@@ -68,6 +68,14 @@ impl TrackLaw
 		let tt = self.tilt(tab, k, s);
 		TrackCmd { target: [tt.roll as f32, tt.pitch as f32, yaw_ref], coll_ff: self.pl.collective_ff(self.anchor_pwm, tt.n) }
 	}
+
+	/// CTRL-220: the command with `a` (m/s², WORLD xy) added to the wanted acceleration, and its tilt before the f32 rounding.
+	pub(crate) fn command_plus(&self, tab: &RefTable, k: usize, s: [f32; 6], yaw_ref: f32, a: [f64; 2]) -> (TrackTilt, TrackCmd)
+	{
+		let ((e, ev), ff) = (tab.errors(k, s), tab.feed_forward(k, self.k_d));
+		let tt = self.pl.tilt_ref_track(e, ev, [ff[0] + a[0], ff[1] + a[1]], 0.0);
+		(tt, TrackCmd { target: [tt.roll as f32, tt.pitch as f32, yaw_ref], coll_ff: self.pl.collective_ff(self.anchor_pwm, tt.n) })
+	}
 }
 
 #[cfg(test)]

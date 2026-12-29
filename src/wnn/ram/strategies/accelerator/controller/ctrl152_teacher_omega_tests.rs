@@ -129,6 +129,7 @@ fn rival(pos_omega_n: f64, tpo: f64) -> [f64; 10]
 		false, // CTRL-215: the exact hover thrust
 		None, // CTRL-219: no ordinary day
 		None,
+		0.0, // CTRL-220: no sideways integral
 	)
 	.expect("rival must score");
 	[r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9]

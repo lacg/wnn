@@ -227,6 +227,7 @@ fn rival_of(
 		false, // CTRL-215: the exact hover thrust
 		None, // CTRL-219: no ordinary day
 		None,
+		0.0, // CTRL-220: no sideways integral
 	)
 }
 
@@ -288,6 +289,7 @@ fn rival_droop_is_removed_on_the_translating_plant()
 		false, // CTRL-215: the exact hover thrust
 		None, // CTRL-219: no ordinary day
 		None,
+		0.0, // CTRL-220: no sideways integral
 	)
 	.is_err(), "alt_integral without translation must be refused");
 }

@@ -17,6 +17,7 @@ from wnn.control_bench.ordinary_day.cells import CONDITIONS  # noqa: E402
 from wnn.control_bench.ordinary_day.flyer import TASKS, Flyer, pooled  # noqa: E402
 from wnn.io import research_yaml as ry  # noqa: E402
 
+SUMS = {None: None, "with": True, "without": False}   # --sum -> the flyer's with_sum
 PRIVATE_FIRST = 219_500_001   # drones no training, VAL or TEST pool uses
 
 
@@ -81,14 +82,14 @@ def check(o) -> None:
 
 def read(o) -> dict:
 	import ram_controller
-	flyer, t0, units, sinks = Flyer(o.id or o.name, o.arm, o.seed, o.artifact, o.tuned), time.time(), [], []
+	flyer, t0, units, sinks = Flyer(o.id or o.name, o.arm, o.seed, o.artifact, o.tuned, SUMS[o.sum]), time.time(), [], []
 	for unit in drones(o.private):
 		u, sink = flyer.fly(o.cell, o.task, unit)
 		units.append(u)
 		sinks.append(sink)
 	row = pooled(o.task, units, sinks)
 	extra, attitude = for_the_tables(o.task, row)
-	out = dict(controller=o.name, cell=o.cell, task=o.task, split="private" if o.private else "TEST", unit_seeds=drones(o.private), artifact=o.artifact, tuned=o.tuned, **{**row, **extra},
+	out = dict(controller=o.name, cell=o.cell, task=o.task, split="private" if o.private else "TEST", unit_seeds=drones(o.private), artifact=o.artifact, tuned=o.tuned, sideways_integral=o.sum, **{**row, **extra},
 		per_unit=units, settings=[float(x) for x in CONDITIONS[o.cell].fields(wear_per_flight=False)], wall_s=round(time.time() - t0, 1), abi=int(ram_controller.ABI_VERSION))
 	os.makedirs(os.path.dirname(attitude_path(o)), exist_ok=True)
 	ry.dump(dict(controller=o.name, source=out_path(o), **attitude), attitude_path(o))
@@ -101,6 +102,7 @@ def parse(argv=None):
 	ap.add_argument("--id", default=None, help="a classical row or a registry id")
 	ap.add_argument("--artifact", default=None, help="a teacher-free memory's file")
 	ap.add_argument("--tuned", default=None, help="the outcome of a tuning on this condition (fair/tune.py); needs --name")
+	ap.add_argument("--sum", choices=("with", "without"), default=None, help="with --tuned: the tuning's choice with or without the sideways position integral (CTRL-220; default: the lower score)")
 	ap.add_argument("--arm", choices=("r3q", "r3b"), default="r3b")
 	ap.add_argument("--seed", type=int, default=0, help="the memory's seed")
 	ap.add_argument("--name", default=None, help="the file's stem (default: the id)")
@@ -112,6 +114,8 @@ def parse(argv=None):
 	o = ap.parse_args(argv)
 	if sum(x is not None for x in (o.id, o.artifact, o.tuned)) != 1:
 		ap.error("--id, --artifact or --tuned, one of them")
+	if o.sum is not None and o.tuned is None:
+		ap.error("--sum needs --tuned")
 	if o.tuned is not None and not o.name:
 		ap.error("--tuned needs --name")
 	if o.artifact is not None and (not o.seed or not o.name):
