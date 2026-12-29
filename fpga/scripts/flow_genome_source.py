@@ -4,16 +4,17 @@ The row lives in `test_summaries` (renamed from validation_summaries, column
 validation_point -> test_point, in acc14738 on 12/11/2026).
 
 Read from the dashboard DB through a read-only URI (the exporter never writes the
-DB). The recorded `threshold_metadata` is what the fidelity gate must reproduce.
+DB). Its columns hold YAML (WNN-12); older JSON text reads the same. The recorded `threshold_metadata` is what the fidelity gate must reproduce.
 Phase matching is by `experiments.phase_type` (works for PUB50 "Grid Search
 (neurons x bits)" and single-genome flows alike); default prefers ga_neurons.
 """
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from dataclasses import dataclass
+
+from wnn.io import research_yaml as ry
 
 PHASES = ("ga_neurons", "grid_search")
 
@@ -51,11 +52,11 @@ class FlowGenomeSource:
 		finally:
 			con.close()
 		genome_hash, phase_name, tiers_json, connections_json, metadata_json, worker_abi = row
-		tiers = json.loads(tiers_json)
+		tiers = ry.loads(tiers_json)
 		return cls(
 			flow_id=flow_id, params=params, genome_hash=genome_hash, phase_name=phase_name,
 			bits_per_neuron=list(tiers["bits_per_neuron"]), neurons_per_cluster=list(tiers["neurons_per_cluster"]),
-			connections=cls._connections(connections_json), threshold_metadata=json.loads(metadata_json or "{}"),
+			connections=cls._connections(connections_json), threshold_metadata=ry.loads(metadata_json or "{}"),
 			worker_abi=worker_abi,
 		)
 
@@ -64,7 +65,7 @@ class FlowGenomeSource:
 		row = con.execute("SELECT config_json FROM flows WHERE id = ?", (flow_id,)).fetchone()
 		if row is None:
 			raise ValueError(f"Flow {flow_id} not found")
-		return json.loads(row[0])["params"]
+		return ry.loads(row[0])["params"]
 
 	@staticmethod
 	def _row(con, flow_id: int, genome_type: str, phase: str | None, point: str) -> tuple:
@@ -79,7 +80,7 @@ class FlowGenomeSource:
 	@staticmethod
 	def _connections(raw: str) -> list[int]:
 		raw = raw.strip()
-		return [int(c) for c in (json.loads(raw) if raw.startswith("[") else raw.split(","))]
+		return [int(c) for c in (ry.loads(raw) if raw.startswith(("[", "-")) else raw.split(","))]
 
 	def genome(self):
 		from wnn.ram.genome import ClusterGenome
