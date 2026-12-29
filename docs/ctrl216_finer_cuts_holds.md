@@ -40,3 +40,8 @@ The improvement: tilt vs path 0.69 / 1.73 / 3.89 deg against CTRL-190's 1.15 / 2
 ## 4. Files
 
 `mismatch/lost_holds.py` (flights, repairs, traces), output `logs/controller/ctrl216/`; wheel `wnn7/site118_path`, CPU, nice 15, one process, 4 threads.
+
+### 4.1 Added 29/12/2026, after the first traces, before its own flights
+
+The traces suggest two parts: a larger first turn, and a weak return from a large tilt. In the traces the second is mixed with the first, so one more test: both policies start AT the target, not rotating, tilted by 0 to 60 deg (`mismatch/tilted_holds.py`, 20 of the new drones x 100 flights per tilt), CTRL-198, CTRL-200, CTRL-208, their parents, and CTRL-207 (more varied training drones).
+If the finer cuts lose more of them from the same tilt, the weak return is a cause of its own; if not, only the first turn is.

@@ -7,6 +7,7 @@
 A memory is STORY:FOLDER:SEED below logs/controller. `fly` uses drones outside TEST, VAL and training. Lost = more than 1 m from the target at any step.
 """
 import argparse
+import inspect
 import os
 
 import numpy as np
@@ -59,8 +60,10 @@ class Holds:
 	@staticmethod
 	def sink(c, change=None) -> np.ndarray:
 		"""(flights, 8): the per-flight tracking sink; [4] lost, [5] the step it was lost at, [3] the largest distance."""
-		out = []
-		c.real(*c.args, **{**c.kwargs, **(change or {}), "track_out": out})
+		out, change = [], dict(change or {})
+		names = list(inspect.signature(c.real).parameters)
+		args = [change.pop(names[i], a) for i, a in enumerate(c.args)]   # some of the changed ones are passed by position
+		c.real(*args, **{**c.kwargs, **change, "track_out": out})
 		return np.array(out).reshape(-1, SINK)
 
 	@staticmethod
