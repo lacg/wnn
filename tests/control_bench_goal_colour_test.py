@@ -13,6 +13,11 @@ def test_grade(value, goal, higher, name):
 	assert G.grade(value, goal, higher) == name
 
 
+@pytest.mark.parametrize("value, name", [("0.156", G.BETTER), ("0.269", G.SAME), ("0.769", G.WORSE_10), ("0.996", G.WORSE_50), ("2.769", G.WORSE_50), ("3.201", G.WORSE)])
+def test_an_angle_is_measured_against_the_5_degree_limit(value, name):
+	assert G.cell_grades(("arm", "tilt °"), ("x", value), ("goal", "0.269"), 1) == [name]
+
+
 def test_a_failure_share_takes_its_partners_colour():
 	header, goal, row = ("controller", "succ %", "track-fail %"), ("goal", "100.0 | 100.0", "0.00 | 0.00"), ("x", "100.0 |  99.9", "0.00 | 0.09")
 	assert G.cell_grades(header, row, goal, 2) == G.cell_grades(header, row, goal, 1) == [G.SAME, G.WORSE_10]

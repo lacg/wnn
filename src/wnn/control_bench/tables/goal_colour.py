@@ -1,5 +1,5 @@
 """Colours over the printed usual tables (Luiz 30/12/2026): the first row, MPCOF tuned, is the goal, and every other number is coloured by how far it lies from it, in percent of
-the goal's number: better by more than 10 % bold green, better green, the same uncoloured, worse by up to 10 % yellow, up to 50 % light red, more bold red. Colour is laid over the
+the goal's number, for an angle in percent of the 5° limit of stable % (MPCOF's own tilt is near 0, so a percent of it says little): better by more than 10 % bold green, better green, the same uncoloured, worse by up to 10 % yellow, up to 50 % light red, more bold red. Colour is laid over the
 finished text: without the colour codes it is the plain table, character for character."""
 import html
 import re
@@ -13,19 +13,21 @@ ANSI = {BETTER_10: "1;38;5;46", BETTER: "38;5;71", WORSE_10: "38;5;220", WORSE_5
 CSS = {"1;38;5;46": "color:#00ff00;font-weight:bold", "38;5;71": "color:#5faf5f", "38;5;220": "color:#ffd700", "38;5;210": "color:#ff8787", "1;38;5;196": "color:#ff0000;font-weight:bold"}
 HIGHER_IS_BETTER = ("stable %", "tilt stable %", "succ %")
 MIRROR = {"att-fail %": "stable %", "fails": "stable %", "track-fail %": "succ %"}   # the rest of 100 %: the goal's 0 has no percent of its own, so it takes its partner's colour
+ANGLE_LIMIT = 5.0   # degrees; the columns ending in ° (Luiz 30/12/2026)
 NOT_RATED = ("arm", "controller", "n", "cells M", "KB", "params", "min")   # the goal has no number there
 CODE = re.compile(r"\x1b\[([\d;]*)m")
 
 
-def grade(value: str, goal: str, higher: bool):
-	"""The colour's name for one printed number against the goal's; None = not a number."""
+def grade(value: str, goal: str, higher: bool, scale: float = None):
+	"""The colour's name for one printed number against the goal's; None = not a number. scale: what the gap is a percent of, the goal's number when not given."""
 	try:
 		v, g = float(value), float(goal)
 	except ValueError:
 		return None
 	if v == g:
 		return SAME
-	gap = abs(v - g) / abs(g) if g else float("inf")
+	of = scale or abs(g)
+	gap = abs(v - g) / of if of else float("inf")
 	if (v > g) == higher:
 		return BETTER_10 if gap > 0.1 + 1e-9 else BETTER
 	return WORSE_10 if gap <= 0.1 + 1e-9 else WORSE_50 if gap <= 0.5 + 1e-9 else WORSE
@@ -37,7 +39,8 @@ def cell_grades(header: tuple, row: tuple, goal: tuple, i: int) -> list:
 	at = header.index(MIRROR[name]) if name in MIRROR else i
 	if name in NOT_RATED:
 		return []
-	return [grade(v, g, header[at] in HIGHER_IS_BETTER) for v, g in zip(row[at].split("|"), goal[at].split("|"))]
+	scale = ANGLE_LIMIT if name.endswith("°") else None
+	return [grade(v, g, header[at] in HIGHER_IS_BETTER, scale) for v, g in zip(row[at].split("|"), goal[at].split("|"))]
 
 
 def paint(part: str, name) -> str:
@@ -68,7 +71,7 @@ def paint_table(t: TableBlock) -> str:
 
 
 def legend() -> str:
-	return "goal = MPCOF tuned; each number against the goal's: " + ", ".join([paint(n, n) for n in ANSI][:2] + [f"{SAME} (no colour)"] + [paint(n, n) for n in ANSI][2:]) + "\n"
+	return "goal = MPCOF tuned; each number against the goal's: " + ", ".join([paint(n, n) for n in ANSI][:2] + [f"{SAME} (no colour)"] + [paint(n, n) for n in ANSI][2:]) + f"; angles in percent of {ANGLE_LIMIT:g}°\n"
 
 
 def coloured(report: Report) -> str:
