@@ -227,7 +227,8 @@ def rule_tag(cfg) -> str:
 			head += {"tilt_heading": "ten more cuts on the roll, pitch and heading error inputs; ", "position": "ten more cuts on each sideways position-error input; ",
 			         "height": "the height-error input's ten cuts within 0.6 m; ",
 			         "position_height": "ten more cuts on each sideways position-error input, the height-error input's ten cuts within 0.6 m; ",
-			         "tilt_heading_position": "ten more cuts on the roll, pitch and heading error inputs and on each sideways position-error input; "}[cfg.finer_cuts]
+			         "tilt_heading_position": "ten more cuts on the roll, pitch and heading error inputs and on each sideways position-error input; ",
+			         "tilt_heading_position_rate": "ten more cuts on the roll, pitch and heading error inputs, on each sideways position-error input and on the roll and pitch turn rates; "}[cfg.finer_cuts]
 		if getattr(cfg, "hover_command", "varied") != "varied":
 			head += "the nominal hover command in every flight, not an input; "
 		if getattr(cfg, "ordinary_day", None) is not None:

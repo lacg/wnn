@@ -35,6 +35,7 @@ alt_inputs (CTRL-191, section 31): the altitude-error input; law = the error plu
 finer_cuts (CTRL-198, section 39, finer_cuts.py): tilt_heading = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero;
 position (CTRL-208, section 43) = ten more cuts on each sideways position-error input;
 height (CTRL-212, section 46) = the ten cuts of the height-error input moved to within 0.6 m, no wire moves; position_height = both; tilt_heading_position (CTRL-223) = the first two;
+tilt_heading_position_rate (CTRL-224) = those and ten more cuts on each of the roll and pitch turn-rate inputs;
 none = the paired run's own cuts. The scorers read it from the artifact.
 
 train_mass_range, train_lag_range, train_delay_ms (CTRL-207, section 42): the drones of the TRAINING episodes, each a (lowest, highest) pair drawn

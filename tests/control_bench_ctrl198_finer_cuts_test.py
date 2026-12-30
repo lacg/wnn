@@ -219,3 +219,44 @@ def test_together_reaches_the_config_and_nothing_goes_on_top_of_position(positio
 	assert cfg.finer_cuts == "tilt_heading_position" and "heading error inputs and on each sideways" in R.rule_tag(cfg)
 	with pytest.raises(SystemExit):
 		F.refine(position[1], "tilt_heading")
+
+
+# CTRL-224: CTRL-223's run as it is, then the turn-rate cuts on it.
+
+@pytest.fixture(scope="module")
+def with_rate():
+	return S.setup("r3b", 1, log=silent, hold=False, finer_cuts="tilt_heading_position_rate")
+
+
+def test_the_rate_cuts_fill_the_gap_and_every_other_cut_stays(together, with_rate):
+	old, new = rows(together), rows(with_rate)
+	assert set(new) - set(old) == {"gyro_x_m", "gyro_y_m"} and all(new[n] == old[n] for n in old)
+	assert with_rate.ec0 == together.ec0 and with_rate.seeds == together.seeds and with_rate.tag == together.tag
+	for n in ("gyro_x", "gyro_y"):
+		inside = [c for c in new[n + "_m"] if c > 0]
+		assert len(inside) == 5 and new[n + "_m"] == pytest.approx([-c for c in reversed(new[n + "_m"])])
+		assert min(inside) > 0.026 and max(inside) < 0.8 and not any(0.0261 < abs(c) < 0.799 for c in old[n])
+
+
+def test_the_rate_cuts_move_wires_only_into_their_rows(together, with_rate):
+	old, new = named_wires(together), named_wires(with_rate)
+	assert (len(new), len(new[0])) == (256, 24) and all(len(set(w)) == 24 for w in new)
+	assert all(b[0] in ("gyro_x_m", "gyro_y_m") for x, y in zip(old, new) for a, b in zip(x, y) if a != b)
+	assert 0 < np.mean([sum(a != b for a, b in zip(x, y)) for x, y in zip(old, new)]) < 3
+	assert not any(n == F.UNREAD for w in new for n, _ in w)
+
+
+def test_the_rate_copies_carry_the_turn_rate(with_rate):
+	from wnn.control.evaluator import _feature_controller, reference_packed_config
+	import ram_controller as rc
+	v = dict(zip(rows(with_rate), rc.sample_self_flown_features(_feature_controller(with_rate.spec), reference_packed_config(with_rate.ec0), 2, 7), strict=True))
+	for n in ("gyro_x", "gyro_y"):
+		assert len(set(v[n])) > 10 and list(v[n + "_m"]) == list(v[n])
+
+
+def test_the_rate_mode_reaches_the_config_and_goes_on_ctrl223_only(pair, with_rate):
+	cfg = R.config_of(R.parse(BASE + ["--heading-weight", "3", "--finer-cuts", "tilt_heading_position_rate"]))
+	assert cfg.finer_cuts == "tilt_heading_position_rate" and "turn rates" in R.rule_tag(cfg)
+	for run in (*pair, with_rate):
+		with pytest.raises(SystemExit):
+			F.refine(run, "rate")

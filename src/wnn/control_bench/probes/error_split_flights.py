@@ -24,7 +24,7 @@ START = ({"x": "init_x", "y": "init_y", "z": "init_z", "vz": "init_vz", "q": "q0
 LOGS = "/Users/lacg/wnn/logs/controller/"
 WHO = {**{f"ctrl216_s{s}": Flyer(f"ctrl216_s{s}", seed=s, artifact=f"{LOGS}ctrl216/data/ctrl216r3bfd/ctrl170r3b_s{s}__it15000.npz") for s in (1, 2, 3)},
 	**{f"ctrl219_s{s}": Flyer(f"ctrl219_s{s}", seed=s, artifact=f"{LOGS}ctrl219/data/day/ctrl170r3b_s{s}__it15000.npz") for s in (1, 2, 3)},
-	**{f"{story}_s{s}": Flyer(f"{story}_s{s}", seed=s, artifact=f"{LOGS}{story}/data/{arm}/ctrl170r3b_s{s}__it15000.npz") for story, arm in (("ctrl208", "ctrl208r3bqd"), ("ctrl223", "ctrl223r3bfqd")) for s in (1, 2, 3)},
+	**{f"{story}_s{s}": Flyer(f"{story}_s{s}", seed=s, artifact=f"{LOGS}{story}/data/{arm}/ctrl170r3b_s{s}__it15000.npz") for story, arm in (("ctrl208", "ctrl208r3bqd"), ("ctrl223", "ctrl223r3bfqd"), ("ctrl224", "ctrl224r3bfqgd")) for s in (1, 2, 3)},
 	"mpcof": Flyer("mpcof", tuned=f"{LOGS}ctrl220/tune_mpcof.yaml", with_sum=True), "pid": Flyer("pid", tuned=f"{LOGS}ctrl220/tune_pid.yaml", with_sum=True),
 	"pid_nosum": Flyer("pid_nosum", tuned=f"{LOGS}ctrl220/tune_pid.yaml", with_sum=False)}
 

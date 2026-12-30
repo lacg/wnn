@@ -38,6 +38,15 @@ what = "ten more cuts on each of the roll, pitch and heading error inputs (CTRL-
 flags = ["--finer-cuts", "tilt_heading_position"]
 
 [[arm]]
+story = "224"
+name = "cuts_position_rate"
+id = "r3bfqg"
+tag = "C224"
+change = "ten more cuts on each of the roll and pitch turn-rate inputs, on top of CTRL-223's cuts"
+what = "CTRL-223's cuts and ten more on each of the roll and pitch turn-rate inputs, between 0.026 and 0.80 rad/s: does it sway and lean less once it can tell a slow turn from a fast one?"
+flags = ["--finer-cuts", "tilt_heading_position_rate"]
+
+[[arm]]
 story = "212"
 name = "height"
 id = "r3bz"

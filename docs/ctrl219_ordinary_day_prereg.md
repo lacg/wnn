@@ -267,3 +267,19 @@ Luiz, 30/12, after CTRL-208 s1 was read: "yes, fly both sets of cuts together". 
 - **Expected:** RMSExyz and hold position near CTRL-208's, tilt vs path and hold tilt near CTRL-216's. **Guard:** hold success, T = 3.5 s success and tilt stable % not worse than CTRL-216's.
 - **A risk known beforehand:** the neurons keep 24 address bits, so the two sets of new cuts share the same wires and each gets fewer than it did alone.
 - Read against `ctrl216r3bfd` (the base) and `ctrl208r3bqd` of the same seed at 15 000 it, on the whole row. No VAL read.
+
+## 14. CTRL-224: finer turn-rate cuts on CTRL-223 (FROZEN 30/12/2026, before its first run)
+
+Luiz, 30/12, after CTRL-223 s1 and s2 were read: yes to the turn-rate cuts on CTRL-223, three seeds, alone.
+
+- **Why:** the roll and pitch turn-rate inputs have no cut between 0.026 and 0.80 rad/s. On private drones CTRL-223 s1 and s2 spend about two thirds of the hold in that gap, on one side or the other, so the memory knows which way it turns but not
+  how fast. CTRL-222 found that most of the hold's tilt is R3-B's own slow swinging, not sensor noise. That the coarse turn rate causes it is inferred; this arm tests it.
+- **One change against `ctrl223r3bfqd`:** ten more cuts on each of the two inputs, five per side, in log steps inside the gap: +-0.046, 0.082, 0.144, 0.255, 0.452 rad/s (`--finer-cuts tilt_heading_position_rate`). Every old cut stays. The wiring starts
+  from CTRL-223's of the same seed, and only the wires that go to the two new rows differ. Neurons and address bits stay.
+- **Run names** `ctrl224r3bfqgd_s1` to `s3`, launcher `scripts/r3b_arms.sh 224 a|b`. One run at a time, lane b after lane a (Luiz, 30/12: IDS may fly beside one controller run, never beside two).
+- **Expected:** lower tilt in the hold and at T = 15 s, less gain at T = 5.5 and 3.5 s, where much of the tilt error repeats with the path. **Guard:** hold success, T = 3.5 s success, hold position and RMSExyz not worse than CTRL-223's.
+- **A risk known beforehand:** finer cuts spread the same flights over more cells, and the neurons keep 24 address bits, so the new cuts take wires from the old inputs.
+- Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The slow swinging is then measured on private drones with CTRL-222's probes.
+
+**IDS beside the controller (Luiz, 30/12/2026, evening):** IDS may fly beside ONE controller run; with two controller runs IDS waits. This replaces the last line of section 12. Flows 7777 and 7778 were released at 18:21 EST beside CTRL-223 s3, and
+`scripts/ids_release_after_ctrl208.sh` is removed. The other paused flows stay paused.

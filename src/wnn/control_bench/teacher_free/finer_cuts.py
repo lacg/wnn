@@ -23,16 +23,22 @@ replaced by HEIGHT_CUTS, the same numbers for every seed. Mode `position_height`
 
 CTRL-223, mode `tilt_heading_position`: the `tilt_heading` run as it is, then `position` on it: the same cuts as each alone, and against
 CTRL-216's run only the wires that go to the two new position rows move.
+
+CTRL-224, mode `tilt_heading_position_rate`: CTRL-223's run as it is, then ten more cuts on each of the roll and pitch turn-rate inputs, whose
+own cuts leave 0.026 to 0.80 rad/s on each side in one interval:
+  gyro_x_m, gyro_y_m        --obs-mid-twins gyro=0.026:0.8
 """
 import dataclasses
 
 import numpy as np
 
-FINER_CUTS = ("none", "tilt_heading", "position", "height", "position_height", "tilt_heading_position")
+FINER_CUTS = ("none", "tilt_heading", "position", "height", "position_height", "tilt_heading_position", "tilt_heading_position_rate")
+ON_TOP = {"tilt_heading_position": ("tilt_heading", "position"), "tilt_heading_position_rate": ("tilt_heading_position", "rate")}   # mode -> the run it starts from, the cuts added to it
 WITH_HEIGHT = {"height": "none", "position_height": "position"}   # the modes that replace the height row's cuts -> the rest of the mode
 TILT_GAP = (0.00785, 0.2011)        # rad: roll_err / pitch_err, 0.45 to 11.5 deg
 HEADING_GAP = (0.0044, 0.126)       # rad: yaw_err, 0.25 to 7.2 deg
 POSITION_GAP = (0.005, 0.25)        # m: e_x / e_y, from the sensor's noise and delay to just past the old gap's edge (0.16 m on average)
+RATE_GAP = (0.026, 0.8)             # rad/s: gyro_x / gyro_y, between the third and the fourth cut of each side
 UNREAD, UNREAD_SOURCE = "yaw_i_pa", "yaw_err_i"
 YAW_OFF, YAW_ON = "--no-obs-peraxis-yaw", "--obs-peraxis-yaw"
 MID_FLAG = "--obs-mid-twins"
@@ -43,14 +49,17 @@ HEIGHT_CUTS = (0.01, 0.6)           # m: the innermost and the outermost cut of 
 
 def finer_argv(argv: list, mode: str) -> list:
 	"""The paired run's argv with the extra rows on."""
-	tilt, sideways = f"att={TILT_GAP[0]:g}:{TILT_GAP[1]:g}", f"pos={POSITION_GAP[0]:g}:{POSITION_GAP[1]:g}"
+	tilt, sideways, rate = (f"{group}={lo:g}:{hi:g}" for group, (lo, hi) in (("att", TILT_GAP), ("pos", POSITION_GAP), ("gyro", RATE_GAP)))
+	under = {"position": (tilt, sideways), "rate": (f"{tilt},{sideways}", rate)}   # what may lie under it, and what it adds (CTRL-223, CTRL-224)
 	if MID_FLAG in argv:
 		at = argv.index(MID_FLAG) + 1
-		if mode != "position" or argv[at] != tilt:   # position on top of tilt_heading (CTRL-223) and nothing else
+		if mode not in under or argv[at] != under[mode][0]:
 			raise SystemExit(f"finer cuts: the paired run already carries {MID_FLAG}")
-		return [*argv[:at], f"{tilt},{sideways}", *argv[at + 1:]]
+		return [*argv[:at], f"{argv[at]},{under[mode][1]}", *argv[at + 1:]]
 	if mode == "position":
 		return [*argv, MID_FLAG, sideways]
+	if mode == "rate":
+		raise SystemExit("finer cuts: the turn-rate cuts go on CTRL-223's run only")
 	if YAW_OFF not in argv or "--obs-yaw-err-i" not in argv:
 		raise SystemExit(f"CTRL-198: the paired run must carry {YAW_OFF} and --obs-yaw-err-i")
 	return [YAW_ON if tok == YAW_OFF else tok for tok in argv] + [MID_FLAG, tilt]
@@ -60,7 +69,7 @@ def new_rows(bpf: int, mode: str) -> dict:
 	"""The rows the neurons may read -> their cuts."""
 	from wnn.control.mid_twins import MidTwins
 	gaps = {"tilt_heading": {"roll_err_m": TILT_GAP, "pitch_err_m": TILT_GAP, "yaw_err_pa": HEADING_GAP},
-	        "position": {"e_x_m": POSITION_GAP, "e_y_m": POSITION_GAP}}[mode]
+	        "position": {"e_x_m": POSITION_GAP, "e_y_m": POSITION_GAP}, "rate": {"gyro_x_m": RATE_GAP, "gyro_y_m": RATE_GAP}}[mode]
 	return {name: MidTwins.cuts(lo, hi, bpf) for name, (lo, hi) in gaps.items()}
 
 
@@ -142,8 +151,9 @@ def refine(run, mode: str):
 	"""The TeacherFreeRun `run` (law / plain inputs as it was set up) with the finer cuts of `mode`; none = the run itself."""
 	if mode in WITH_HEIGHT:
 		return refine(refine_height(run), WITH_HEIGHT[mode])
-	if mode == "tilt_heading_position":
-		return refine(refine(run, "tilt_heading"), "position")
+	if mode in ON_TOP:
+		under, added = ON_TOP[mode]
+		return refine(refine(run, under), added)
 	if mode == "none":
 		return run
 	from wnn.control.controller_grid_search import grid_point_spec
