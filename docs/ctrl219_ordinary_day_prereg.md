@@ -245,3 +245,12 @@ Luiz, 29/12: CTRL-208 is held until CTRL-216 passes its check on private drones.
 - **A limit known beforehand:** part of the offset comes from the constant attitude error, which finer position cuts cannot see. They can only make the drone answer to a smaller offset.
 - Read against `r3bd` of the same seed at 15 000 it, on the whole row. No VAL read.
 - **Trial:** 200 iterations of s1 ran; the memory has the base's 36 rows unchanged plus the two new ones. Its numbers are discarded.
+
+## 12. Rulings of 30/12/2026 (Luiz)
+
+- **CTRL-216 is ADOPTED** (ten more cuts on each of the roll, pitch and heading error inputs), on its three TEST seeds against `r3bd`: hold position 0.125 against 0.135 m, RMSExyz 0.126 / 0.122 / 0.115 against 0.129 / 0.115 / 0.127 m at
+  T = 15 / 5.5 / 3.5 s, hold tilt 1.00 against 1.46 deg, hold success 100 % for both. It is further off at T = 5.5 s, and outside the trained ranges it lost more holds in two private probes (docs/ctrl216_finer_cuts_holds.md, section 9).
+  **It is the R3-B base from here on.** CTRL-208 was already flying on the base before it (section 11) and is still read against `r3bd`.
+- The DWC on the ordinary day is held until closer to the paper. Seed 1 was stopped after 3 of 5 folds and never read.
+- Zhang's wider ranges: once, after the winner is chosen.
+- IDS flows 7777 and 7778 are released once CTRL-208 is done and no controller run is flying or queued (`scripts/ids_release_after_ctrl208.sh`).

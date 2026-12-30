@@ -98,6 +98,10 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 30/12 11:20 EST. **CTRL-216 ADOPTED = the R3-B base** (Luiz, 30/12). CTRL-219 base, CTRL-220, CTRL-216, MLP and SF-PPO are done (3 seeds each); CTRL-221 closed at seed 1. Flying: CTRL-208 on the ordinary day
+(`ctrl208r3bqd`: ten more cuts on each sideways position-error input: does it hold and track closer?), `scripts/r3b_arms.sh 208 a` = s1 then s3 (tag C208DA) and `b` = s2 (C208DB), logs in logs/controller/ctrl208. The ordinary-day DWC is
+stopped on purpose, held until closer to the paper. IDS 7776-7785 paused; `scripts/ids_release_after_ctrl208.sh` releases 7777 and 7778 once CTRL-208 is read and no controller run is flying or queued. Tables: `scripts/ctrl_usual_tables.sh`.
+
 AS OF 26/12/2026 15:45 EST (self-contained; supersedes every entry below) — THE PAPER SET (C167P, CTRL-167) IS STOPPED by Luiz at 42/120 scored: the paper's direction
 29/12 17:35 EST: NEWEST (wins over every line below). CTRL-218 and CTRL-211 are DROPPED (Luiz); nothing of them is armed, that is right. CTRL-216 flies again on the ordinary day (r3bfd, C216DA s1 s3, C216DB s2; drivers ctrl216/driver_ctrl216r3bfd_{a,b}.out). CTRL-208 waits for its check.
      ORDER: C219A s1, s3 -> C221S s1 -> C216DA; C219B s2 -> C216DB s2 -> C221L s1.
