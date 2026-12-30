@@ -1,0 +1,30 @@
+# CTRL-223 (docs/ctrl219_ordinary_day_prereg.md section 49), lane b: ten more cuts on each of the roll, pitch and heading error inputs and on each sideways position-error input, on CTRL-219's base; every other flag is ctrl219_ordinary_day_b.toml's.
+# Written by wnn.control_bench.experiment.write_arm_specs from experiments/controller/r3b_arms.toml: change it there. No VAL read; scripts/r3b_arms.sh 223 b trains it and reads TEST.
+
+[experiment]
+story = "CTRL-223"
+log_tag = "C223DB"
+kind = "teacher_free"
+prereg = "docs/ctrl219_ordinary_day_prereg.md"
+abi = 118
+slots = 2
+queue = ["r3bfqd:2"]
+need_gb = 6
+est_hours = 3.3
+nice = 15
+end_note = "ten more cuts on each of the roll, pitch and heading error inputs and on each sideways position-error input, R3-B on the ordinary day: nominal hover command and no input for it, both hints, 128 start positions, calm against the path, patience 6, cap 25 000 it, scored on TEST on the same conditions by the launcher, ABI 118"
+
+[lineage]
+parent_abi = 118
+mode = "tree"
+tree = "355feb44d7adef3ba2c1c96aee06674342066535"
+
+[[arm]]
+id = "r3bfqd"
+registry_arm = "ctrl223r3bfqd"
+what = "R3-B on CTRL-219's base with ten more cuts on each of the roll, pitch and heading error inputs (CTRL-216) and on each sideways position-error input (CTRL-208): does it fly as close as CTRL-208 and as level as CTRL-216?"
+command = ["wnn.control_bench.teacher_free.rw_train", "--arm", "r3b", "--seed", "{seed}", "--threads", "4", "--iterations", "25000", "--patience", "6", "--compare-at", "15000", "--heading-weight", "3", "--binary-credit", "bank", "--train-mix", "base", "--rate-weight", "1", "--rate-half", "0.3", "--rate-against", "path", "--hover-command", "nominal", "--ordinary-day", "day", "--n-ics", "128", "--finer-cuts", "tilt_heading_position", "--out-dir", "/Users/lacg/wnn/logs/controller/ctrl223/data/ctrl223r3bfqd"]
+
+[invariants]
+require = ["--n-ics 128", "--hover-command nominal", "--ordinary-day day", "--rate-weight 1", "--rate-half 0.3", "--rate-against path", "--heading-weight 3", "--train-mix base", "--iterations 25000", "--patience 6", "--compare-at 15000", "--binary-credit bank", "--finer-cuts tilt_heading_position"]
+forbid = ["--train-mass-jitter", "--val-units", "--val-episodes", "--artifact", "--rounds", "--generations", "--start-yaw-deg", "--episode-s", "--tilt-inputs", "--alt-inputs", "--heading-half-deg", "--start-tilt-deg", "--start-tilt-every", "--train-mass-range", "--train-lag-range", "--train-delay-ms", "--train-lag-delay-trade", "--near-weight", "--near-half-m"]

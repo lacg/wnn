@@ -1,6 +1,7 @@
 #!/bin/bash
 # The R3-B arms that wait for their base (docs/ctrl170_prereg.md section 49), on the base, wheel and TEST reader set in experiments/controller/r3b_arms.toml. One story per call, lane a = s1 then s3, b = s2:
 #   208 ten more cuts on each sideways position-error input | 216 ten more on each tilt and heading error input | 212 the height-error input's cuts within 0.6 m, then those and 208's
+#   223 both 216's and 208's cuts (Luiz, 30/12/2026)
 #   211 one iteration in four from starts tilted up to 60 deg | 209 a reward term for the last centimetres
 # Each 15 000 it memory gets its TEST read (hold and figure-8) as soon as it is saved, then its attitude columns, while the training may go on. No VAL read.
 # 211 also flies CTRL-202's two starts (5 deg; 60 deg and spinning), 1000 flights each, for the memory and its base of the same seed, and lane b for the classical rivals, in a cargo test
@@ -15,7 +16,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 PY=/Volumes/20260401-WDBlack-SN850X-2TB/wnn/venv/bin/python STORED=/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/ctrl202b/starts/starts.yaml
 N=${1:-} A=${2:-}
-case $N in 208|209|211|212|216) ;; *) echo "story 208, 209, 211, 212 or 216" >&2; exit 2 ;; esac
+case $N in 208|209|211|212|216|223) ;; *) echo "story 208, 209, 211, 212, 216 or 223" >&2; exit 2 ;; esac
 case $A in a) SEEDS="1 3" ;; b) SEEDS="2" ;; read) ;; *) echo "lane a or b, or read REGISTRY_ARM MEMORY_DIR SEED TASK" >&2; exit 2 ;; esac
 shift 2; PLAN=${R3B_PLAN:-}   # a lane hands its reads the settings it started with
 [ -n "$PLAN" ] || PLAN=$(PYTHONPATH=$PWD/src "$PY" -m wnn.control_bench.experiment.write_arm_specs plan "$N") || exit 2

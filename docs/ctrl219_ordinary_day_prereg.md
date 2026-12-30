@@ -254,3 +254,14 @@ Luiz, 29/12: CTRL-208 is held until CTRL-216 passes its check on private drones.
 - The DWC on the ordinary day is held until closer to the paper. Seed 1 was stopped after 3 of 5 folds and never read.
 - Zhang's wider ranges: once, after the winner is chosen.
 - IDS flows 7777 and 7778 are released once CTRL-208 is done and no controller run is flying or queued (`scripts/ids_release_after_ctrl208.sh`).
+
+## 13. CTRL-223: both sets of cuts together (FROZEN 30/12/2026, before its first run)
+
+Luiz, 30/12, after CTRL-208 s1 was read: "yes, fly both sets of cuts together". Asked for before s2 and s3 of CTRL-208 were in.
+
+- **One change against the base, `ctrl216r3bfd`:** CTRL-208's ten more cuts on each of the two sideways position-error inputs, on top of CTRL-216's (`--finer-cuts tilt_heading_position`). Same cut places as in each arm alone. The wiring
+  starts from CTRL-216's of the same seed, and only the wires that go to the two new position rows differ from it. Neurons and address bits stay.
+- **Run names** `ctrl223r3bfqd_s1` to `s3`, specs `experiments/controller/ctrl223r3bfqd_a.toml` and `_b.toml`, launcher `scripts/r3b_arms.sh 223 a|b`.
+- **Expected:** RMSExyz and hold position near CTRL-208's, tilt vs path and hold tilt near CTRL-216's. **Guard:** hold success, T = 3.5 s success and tilt stable % not worse than CTRL-216's.
+- **A risk known beforehand:** the neurons keep 24 address bits, so the two sets of new cuts share the same wires and each gets fewer than it did alone.
+- Read against `ctrl216r3bfd` (the base) and `ctrl208r3bqd` of the same seed at 15 000 it, on the whole row. No VAL read.

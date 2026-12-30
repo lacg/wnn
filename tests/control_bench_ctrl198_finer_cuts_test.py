@@ -182,3 +182,40 @@ def test_the_height_modes_reach_the_config():
 		assert cfg.finer_cuts == mode and "height-error" in R.rule_tag(cfg) and ("sideways" in R.rule_tag(cfg)) == sideways
 	with pytest.raises(SystemExit):
 		R.parse(BASE + ["--finer-cuts", "speed"])
+
+
+# CTRL-223: CTRL-216's run as it is, then CTRL-208's cuts on it.
+
+@pytest.fixture(scope="module")
+def together(pair):
+	return S.setup("r3b", 1, log=silent, hold=False, finer_cuts="tilt_heading_position")
+
+
+def test_together_has_the_cuts_of_each_alone(pair, position, together):
+	tilt, sideways, two = rows(pair[1]), rows(position[1]), rows(together)
+	assert set(two) - set(tilt) == {"e_x_m", "e_y_m"} and not set(tilt) - set(two)
+	assert all(two[n] == tilt[n] for n in tilt) and all(two[n] == sideways[n] for n in ("e_x_m", "e_y_m"))
+	assert together.ec0 == pair[1].ec0 and together.seeds == pair[1].seeds and together.tag == pair[1].tag
+
+
+def test_together_moves_wires_only_into_the_position_rows(pair, together):
+	old, new = named_wires(pair[1]), named_wires(together)
+	assert (len(new), len(new[0])) == (256, 24) and all(len(set(w)) == 24 for w in new)
+	assert all(b[0] in ("e_x_m", "e_y_m") for x, y in zip(old, new) for a, b in zip(x, y) if a != b)
+	assert 0 < np.mean([sum(a != b for a, b in zip(x, y)) for x, y in zip(old, new)]) < 2
+	assert not any(n == F.UNREAD for w in new for n, _ in w)
+
+
+def test_the_copies_of_together_carry_their_source_value(together):
+	from wnn.control.evaluator import _feature_controller, reference_packed_config
+	import ram_controller as rc
+	v = dict(zip(rows(together), rc.sample_self_flown_features(_feature_controller(together.spec), reference_packed_config(together.ec0), 2, 7), strict=True))
+	for copy, source in (("roll_err_m", "roll_err"), ("pitch_err_m", "pitch_err"), ("yaw_err_pa", "yaw_err"), ("e_x_m", "e_x"), ("e_y_m", "e_y")):
+		assert len(set(v[source])) > 10 and list(v[copy]) == list(v[source])
+
+
+def test_together_reaches_the_config_and_nothing_goes_on_top_of_position(position):
+	cfg = R.config_of(R.parse(BASE + ["--heading-weight", "3", "--finer-cuts", "tilt_heading_position"]))
+	assert cfg.finer_cuts == "tilt_heading_position" and "heading error inputs and on each sideways" in R.rule_tag(cfg)
+	with pytest.raises(SystemExit):
+		F.refine(position[1], "tilt_heading")

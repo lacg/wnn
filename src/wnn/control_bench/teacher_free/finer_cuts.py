@@ -20,12 +20,15 @@ zero in one interval:
 CTRL-212 (section 46), mode `height`: finer cuts on the height-error input, IN its own row. No second row and no moved wire: that row's ten
 cuts came from the spread of an untrained drone that falls (out to +-8 to 11 m), so trained flights cross only one or two of them. They are
 replaced by HEIGHT_CUTS, the same numbers for every seed. Mode `position_height`: that and `position`, each exactly as alone.
+
+CTRL-223, mode `tilt_heading_position`: the `tilt_heading` run as it is, then `position` on it: the same cuts as each alone, and against
+CTRL-216's run only the wires that go to the two new position rows move.
 """
 import dataclasses
 
 import numpy as np
 
-FINER_CUTS = ("none", "tilt_heading", "position", "height", "position_height")
+FINER_CUTS = ("none", "tilt_heading", "position", "height", "position_height", "tilt_heading_position")
 WITH_HEIGHT = {"height": "none", "position_height": "position"}   # the modes that replace the height row's cuts -> the rest of the mode
 TILT_GAP = (0.00785, 0.2011)        # rad: roll_err / pitch_err, 0.45 to 11.5 deg
 HEADING_GAP = (0.0044, 0.126)       # rad: yaw_err, 0.25 to 7.2 deg
@@ -40,13 +43,17 @@ HEIGHT_CUTS = (0.01, 0.6)           # m: the innermost and the outermost cut of 
 
 def finer_argv(argv: list, mode: str) -> list:
 	"""The paired run's argv with the extra rows on."""
+	tilt, sideways = f"att={TILT_GAP[0]:g}:{TILT_GAP[1]:g}", f"pos={POSITION_GAP[0]:g}:{POSITION_GAP[1]:g}"
 	if MID_FLAG in argv:
-		raise SystemExit(f"finer cuts: the paired run already carries {MID_FLAG}")
+		at = argv.index(MID_FLAG) + 1
+		if mode != "position" or argv[at] != tilt:   # position on top of tilt_heading (CTRL-223) and nothing else
+			raise SystemExit(f"finer cuts: the paired run already carries {MID_FLAG}")
+		return [*argv[:at], f"{tilt},{sideways}", *argv[at + 1:]]
 	if mode == "position":
-		return [*argv, MID_FLAG, f"pos={POSITION_GAP[0]:g}:{POSITION_GAP[1]:g}"]
+		return [*argv, MID_FLAG, sideways]
 	if YAW_OFF not in argv or "--obs-yaw-err-i" not in argv:
 		raise SystemExit(f"CTRL-198: the paired run must carry {YAW_OFF} and --obs-yaw-err-i")
-	return [YAW_ON if tok == YAW_OFF else tok for tok in argv] + [MID_FLAG, f"att={TILT_GAP[0]:g}:{TILT_GAP[1]:g}"]
+	return [YAW_ON if tok == YAW_OFF else tok for tok in argv] + [MID_FLAG, tilt]
 
 
 def new_rows(bpf: int, mode: str) -> dict:
@@ -135,6 +142,8 @@ def refine(run, mode: str):
 	"""The TeacherFreeRun `run` (law / plain inputs as it was set up) with the finer cuts of `mode`; none = the run itself."""
 	if mode in WITH_HEIGHT:
 		return refine(refine_height(run), WITH_HEIGHT[mode])
+	if mode == "tilt_heading_position":
+		return refine(refine(run, "tilt_heading"), "position")
 	if mode == "none":
 		return run
 	from wnn.control.controller_grid_search import grid_point_spec

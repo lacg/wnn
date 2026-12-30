@@ -29,6 +29,15 @@ what = "ten more cuts on each of the roll, pitch and heading error inputs: is it
 flags = ["--finer-cuts", "tilt_heading"]
 
 [[arm]]
+story = "223"
+name = "cuts_position"
+id = "r3bfq"
+tag = "C223"
+change = "ten more cuts on each of the roll, pitch and heading error inputs and on each sideways position-error input"
+what = "ten more cuts on each of the roll, pitch and heading error inputs (CTRL-216) and on each sideways position-error input (CTRL-208): does it fly as close as CTRL-208 and as level as CTRL-216?"
+flags = ["--finer-cuts", "tilt_heading_position"]
+
+[[arm]]
 story = "212"
 name = "height"
 id = "r3bz"

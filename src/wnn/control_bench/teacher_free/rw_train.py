@@ -65,7 +65,7 @@ def add_rate(ap) -> None:
 	ap.add_argument("--rate-against", choices=("rest", "path"), default="rest", help="with --rate-weight: the rate itself, or its distance from the rate the target path needs")
 	ap.add_argument("--tilt-inputs", choices=("law", "level"), default="law", help="heading arm only (CTRL-188): the roll/pitch error inputs measured against the classical position law's tilt, or level flight")
 	ap.add_argument("--alt-inputs", choices=("law", "plain"), default="law", help="heading arm only (CTRL-191): the altitude-error input with the classical altitude law's integral, or the plain error")
-	ap.add_argument("--finer-cuts", choices=FINER_CUTS, default="none", help="heading arm only: tilt_heading (CTRL-198) = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero; position (CTRL-208) = ten more on each sideways position-error input, inside its wide gap; height (CTRL-212) = the height-error input's ten cuts moved to within 0.6 m; position_height = both")
+	ap.add_argument("--finer-cuts", choices=FINER_CUTS, default="none", help="heading arm only: tilt_heading (CTRL-198) = ten more cuts on the roll, pitch and heading error inputs, inside their wide gap near zero; position (CTRL-208) = ten more on each sideways position-error input, inside its wide gap; height (CTRL-212) = the height-error input's ten cuts moved to within 0.6 m; position_height = both; tilt_heading_position (CTRL-223) = tilt_heading, then position on it")
 	ap.add_argument("--heading-half-deg", type=float, default=None, help="heading arm only (CTRL-194): the heading error (deg) where the heading term pays half (default: e^(-|heading|), half at 40)")
 
 
@@ -226,7 +226,8 @@ def rule_tag(cfg) -> str:
 		if getattr(cfg, "finer_cuts", "none") != "none":
 			head += {"tilt_heading": "ten more cuts on the roll, pitch and heading error inputs; ", "position": "ten more cuts on each sideways position-error input; ",
 			         "height": "the height-error input's ten cuts within 0.6 m; ",
-			         "position_height": "ten more cuts on each sideways position-error input, the height-error input's ten cuts within 0.6 m; "}[cfg.finer_cuts]
+			         "position_height": "ten more cuts on each sideways position-error input, the height-error input's ten cuts within 0.6 m; ",
+			         "tilt_heading_position": "ten more cuts on the roll, pitch and heading error inputs and on each sideways position-error input; "}[cfg.finer_cuts]
 		if getattr(cfg, "hover_command", "varied") != "varied":
 			head += "the nominal hover command in every flight, not an input; "
 		if getattr(cfg, "ordinary_day", None) is not None:
