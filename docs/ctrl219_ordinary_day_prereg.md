@@ -254,6 +254,8 @@ Luiz, 29/12: CTRL-208 is held until CTRL-216 passes its check on private drones.
 - The DWC on the ordinary day is held until closer to the paper. Seed 1 was stopped after 3 of 5 folds and never read.
 - Zhang's wider ranges: once, after the winner is chosen.
 - IDS flows 7777 and 7778 are released once CTRL-208 is done and no controller run is flying or queued (`scripts/ids_release_after_ctrl208.sh`).
+- **Hold length:** the 10 s hold stays the standard. Once the winner is frozen, the final paper rows also fly one 20 s hold, on the final run's fresh drones, because at 10 s MPCOF is still on its way in (docs/ctrl222_error_split.md,
+  sections 5 and 11). No table changes; showing the 20 s numbers in a table needs Luiz's yes first.
 
 ## 13. CTRL-223: both sets of cuts together (FROZEN 30/12/2026, before its first run)
 
