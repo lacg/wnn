@@ -122,3 +122,16 @@ Two arms on the ordinary day, both CTRL-219's R3-B with `--episode-s 15`; one of
 - The rows equal the bounded sum of the measured error, and the other inputs read the same with and without them (`tests/control_bench_ctrl221_sideways_sum_test.py`).
 - A wheel without the option refuses it.
 - The Rust suite passes (952 tests, 39 ignored). So do the control bench tests; three older ones list every setting by name and got the new one.
+
+## 9. Result, seed 1 (30/12/2026 04:00 EST; TEST, 35 drones x 100 flights, n = 1)
+
+| | hold succ % | tilt stable % | tilt ° | hold pos m | figure-8 succ %, T = 15 / 5.5 / 3.5 s | RMSExyz m, T = 15 / 5.5 / 3.5 s | training |
+|---|---|---|---|---|---|---|---|
+| 15 s flights with the sum | 100.00 | 92.57 | 3.20 | 0.132 | 100.00 / 100.00 / 99.63 | 0.110 / 0.091 / 0.110 | 6.9 h |
+| 15 s flights, no sum (its base) | 100.00 | 98.69 | 1.27 | 0.218 | 100.00 / 100.00 / 100.00 | 0.206 / 0.159 / 0.139 | 7.2 h |
+| CTRL-219 s1, 5 s flights | 100.00 | 97.69 | 1.90 | 0.121 | 100.00 / 100.00 / 99.94 | 0.110 / 0.109 / 0.140 | |
+
+- **The sum does what it was added for:** against its base it is closer in the hold and on all three paths. It leans more, and the T = 3.5 success is lower.
+- **15 s flights without the sum are further off** than 5 s flights in the hold and at T = 15 and 5.5; at T = 3.5 they are equal.
+- Against the 5 s flights, the sum is closer only at T = 5.5 and 3.5.
+- **The rule of section 7** (position better, success no worse) is not met, because of the T = 3.5 success. Seeds 2 and 3 were not started. Closing the story is Luiz's decision.

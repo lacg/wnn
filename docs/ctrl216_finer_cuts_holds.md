@@ -219,3 +219,17 @@ Before the probes, each memory was flown through the probe's own loader on one d
 - The push probe carries the day's wear and centre of gravity on the old cell's other draws; it is nearer, and still not the day.
 - **On the full ordinary day, the condition that is trained and read, the finer cuts lose none of 20 000 holds.** Tilt stable 100 % against 99.95 %. This test was added after the first two were seen, and it is one seed.
 - So: inside the ruled ranges no lost-hold fault is seen on this seed; outside them the finer cuts are still the weaker of the two.
+
+### Seed 1 (30/12/2026 07:40 EST; private drones, not TEST)
+
+Same three tests, same order. Both memories repeat their TEST read on one drone (11 columns identical).
+
+| probe | CTRL-216 `r3bfd` s1 | CTRL-219 `r3bd` s1 | rule of section 7 |
+|---|---|---|---|
+| delay sweep, lost of 4 000 at 0 / 4 / 8 / 12 / 16 ms | 3 / 6 / 11 / 18 / 37 | 10 / 14 / 17 / 24 / 32 | not passed |
+| ordinary-day push, lost of 20 000 | 4 | 1 | not passed |
+| the full ordinary day, lost of 20 000 | **0** | **1** | added after seed 2's first two results |
+
+- As written, the check is not passed on this seed either. In the delay sweep the finer cuts lose fewer than the coarse twin up to 12 ms and more at 16 ms; on seed 2 they lost more from 4 ms on.
+- On the full ordinary day both seeds lose none of 20 000, the coarse twins one each. One hold in 20 000 is not a difference.
+- Which test decides is an open question to Luiz. Seed 3 is still training.
