@@ -8,13 +8,16 @@ description: THE standard controller table — the "all-in" experiment at 10 s (
 ONE script renders every per-seed controller table: `scripts/ctrl_seed_table.py`. Run it and paste its output
 VERBATIM in a fenced block — never retype numbers, never compute a cell by hand.
 
+**What Luiz gets is the coloured picture (30/12/2026, settled):** `scripts/show_tables.sh ctrl`, then send the file it names with SendUserFile. Never the plain text in the reply. "Paste verbatim" below holds only for the older tables that have no colours.
+
 **No new table and no layout change without Luiz's yes (hard rule, 30/12/2026).** The approved layout is in `.claude/agents/result-tables.md`: tilt stable % beside stable %, and xyz before xy. One record = one line.
 
 ## THE TICK / SCORED-SEED READ (use this first; Luiz 20/12: "stop creating new tables every time I clear the context")
 ```bash
-scripts/tick_tables.sh                       # hourly: prints the tables only when they changed
+scripts/show_tables.sh ctrl                  # THE command: the coloured picture to send
+scripts/tick_tables.sh                       # hourly: SEND lines, only for the tables that changed
 scripts/ctrl_usual_tables.sh                 # the same controller tables on demand: the ordinary day (the paper's conditions), hold + figure-8
-                                             # --colour: against MPCOF tuned, the goal; --html FILE: the coloured page (send logs/controller/tick/ctrl_colour.html when the table changed)
+                                             # (plain text, for checking numbers)
 scripts/ctrl_tick_table.sh --pos-sensor mocap  # the same tables on the conditions before it
 ```
 = all-in SUMMARY (OURS | LITERATURE | size; arm rows = MEAN over the scored seeds, n column) + the figure-8 track

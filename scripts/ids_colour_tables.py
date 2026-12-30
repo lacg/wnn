@@ -2,7 +2,7 @@
 """The usual IDS tables in the colours of the controller tables (Luiz 30/12/2026). Their three scripts print them; this lays colour over that text and changes no character.
 Goal of each table: its classical row with the highest F1 (RF or XGB). F1 and acc: the gap in percent of what the goal misses to 100 %, because one percent of a 95 % F1 says little.
 FPR: in percent of the goal's FPR. Seeds, means and the fixed-threshold columns are all held against that one row. Deltas, sizes and hours are not coloured.
-  scripts/ids_colour_tables.py [--html FILE]"""
+  scripts/ids_colour_tables.py [--html FILE | --png FILE]"""
 import argparse
 import os
 import re
@@ -16,6 +16,7 @@ if os.path.realpath(sys.prefix) != os.path.realpath("/Users/lacg/wnn/wnn"):
 	os.execv(VENV, [VENV, *sys.argv])
 sys.path.insert(0, str(ROOT / "src"))
 from wnn.control_bench.tables.goal_colour import ANSI, CODE, SAME, grade, html_page, paint  # noqa: E402
+from wnn.control_bench.tables.table_picture import picture  # noqa: E402
 
 TABLES = ("ids_width_tick_table.py", "ids95_tick_table.py", "ids_unswt_tick_table.py")
 NUMBER = re.compile(r"(\d+\.\d+)(±\d+\.\d+)?")
@@ -104,12 +105,15 @@ def printed() -> str:
 def main() -> None:
 	p = argparse.ArgumentParser()
 	p.add_argument("--html", type=Path, help="write the coloured tables to this page instead of printing them")
+	p.add_argument("--png", type=Path, help="draw the coloured tables as the picture that goes to Luiz")
 	a = p.parse_args()
 	plain = printed()
 	text = colour(plain)
 	if CODE.sub("", text) != plain:
 		raise SystemExit("the coloured tables are not the plain ones")
-	if a.html:
+	if a.png:
+		picture("IDS tables", text + legend(), a.png)
+	elif a.html:
 		a.html.write_text(html_page("IDS tables", text + legend()))
 	else:
 		sys.stdout.write(text + legend())

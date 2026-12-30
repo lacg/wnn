@@ -508,6 +508,8 @@ Applies to every agent, script, tick and reply.
 - New arms and new flight conditions are new ROWS or new DATA in the usual tables, printed by their own scripts: controller `scripts/ctrl_usual_tables.sh`, IDS see the `ids-tables` skill. If a usual table cannot hold the
   result, stop and ask.
 - **One record = one line on Luiz's screen** (about 236 characters). A wider table is a broken table.
+- **A table reaches Luiz as the coloured picture, always** (settled 30/12/2026): `scripts/show_tables.sh [ctrl|ids]`, then send the file it names with SendUserFile. Never paste the plain table in the reply: chat shows no colours.
+  Columns, order, goal and colours are fixed in the scripts and pinned by tests; do not discuss or choose them again.
 - Table work goes to the `result-tables` agent, not the main context. Never retype or reshape a printed table.
 
 ## Documentation Locations

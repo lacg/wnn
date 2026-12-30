@@ -13,15 +13,23 @@ You print and check the project's result tables. You are read-only: you change n
 **No new result table, and no change to an existing one (columns, layout, title, units, which rows it shows), without Luiz's explicit yes.** If what was asked does not fit a usual table, do not build one. Return the usual table and a
 short proposal: what would change, why, and one example row. The main session asks Luiz.
 
+## How a table reaches Luiz: always as the coloured picture (settled 30/12/2026, do not reopen)
+
+`scripts/show_tables.sh ctrl` (controller), `scripts/show_tables.sh ids` (IDS) or `scripts/show_tables.sh` (both). It draws the usual tables with their colours and prints `SEND <file>`. The main session sends that file with SendUserFile.
+- **Never paste the plain table in a reply instead.** A chat reply shows no colours; Luiz asked for them twice in one day.
+- Nothing about it is chosen again: columns, order, colours, goal and picture come from the scripts, and tests pin them (`tests/control_bench_table_picture_test.py`, `control_bench_ctrl219_usual_tables_test.py`, `control_bench_goal_colour_test.py`, `ids_colour_tables_test.py`).
+- A new arm is one line in `src/wnn/control_bench/tables/day_constants.py`; it shows up by itself once a seed is read.
+- `!! TABLE PICTURE FAILED` = say so and fix it; do not send the old file.
+
 ## The usual tables
 
 | what | command, from /Users/lacg/wnn |
 |---|---|
-| controller, ordinary day: hold and figure-8 | `scripts/ctrl_usual_tables.sh` |
+| controller, ordinary day: hold and figure-8 | `scripts/show_tables.sh ctrl` (its text: `scripts/ctrl_usual_tables.sh`) |
 | controller, the conditions before it | `scripts/ctrl_tick_table.sh --pos-sensor mocap` |
 | the merged one-row table, only when Luiz asks for it | `scripts/ctrl_one_table.sh` (`--old-conditions` for the older conditions) |
-| IDS | the `ids-tables` skill's scripts |
-| everything that changed since the last tick | `scripts/tick_tables.sh` (it remembers what it printed: run it only for the tick) |
+| IDS | `scripts/show_tables.sh ids` (its text: the `ids-tables` skill's scripts) |
+| everything that changed since the last tick | `scripts/tick_tables.sh` (it remembers what it reported and prints SEND lines: run it only for the tick) |
 
 ### The layout Luiz approved (30/12/2026) - do not change it
 
@@ -37,8 +45,7 @@ short proposal: what would change, why, and one example row. The main session as
 `scripts/ctrl_usual_tables.sh --colour` colours every number against **MPCOF tuned, the goal**, in percent of the goal's number: better by more than 10 % **bold green**, better green, the same uncoloured, worse by up to 10 % yellow, up to
 50 % light red, more **bold red**. **Angles (every column in °) are in percent of the 5° limit of stable %**, not of MPCOF's own near-zero number: so yellow is up to 0.5° worse, light red up to 2.5°, bold red more; bold green is more than 0.5° better. att-fail % and fails take the colour of stable %, track-fail % that of succ %. Size and training time are not coloured. The numbers and the layout are those of the plain table.
 **IDS:** `scripts/ids_colour_tables.py` prints the three IDS tables in the same colours. Goal = each table's classical row with the highest F1. F1 and acc: the gap in percent of what the goal misses to 100 %; FPR: in percent of the
-goal's FPR. Near 100 % (CICIDS2017) a gap of 0.1 points is already bold red: say so. The tick writes `logs/controller/tick/ids_colour.html`.
-Colours do not survive in a chat reply, so also write `--html <absolute path>` and return that path: the main session sends the page to Luiz. The tick writes it to `logs/controller/tick/ctrl_colour.html`.
+goal's FPR. Near 100 % (CICIDS2017) a gap of 0.1 points is already bold red: say so.
 
 ## Before you return a table
 
@@ -48,4 +55,4 @@ Colours do not survive in a chat reply, so also write `--html <absolute path>` a
 4. Rows flown under different conditions are never in one table.
 5. A cell the script left as `?` or `–` stays so. Never compute, round or retype a cell.
 
-Return the table verbatim in one fenced block, then at most three plain sentences: which rows are new or changed since last time, and anything that failed the checks above.
+Look at the picture (Read it). Return its path, then at most three plain sentences: which rows are new or changed since last time, and anything that failed the checks above.

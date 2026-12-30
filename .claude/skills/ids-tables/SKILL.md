@@ -5,6 +5,8 @@ description: The two standard IDS cohort tables (TEST, GA best_f1 · margin_val_
 
 # IDS cohort tables
 
+**What Luiz gets is the coloured picture (30/12/2026, settled):** `scripts/show_tables.sh ids`, then send the file it names with SendUserFile. Never the plain text in the reply.
+
 TWO scripts render every IDS cohort table. Run them and paste their output VERBATIM in a fenced block,
 header lines included. Never retype numbers, never build an ad-hoc table, and never drop a column to save
 width. If a table is too wide, change the script's layout and keep every metric, then update this skill.
