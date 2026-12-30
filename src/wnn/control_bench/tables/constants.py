@@ -316,8 +316,8 @@ TRACK_ARM_ORDER = ("TWTMMG (base)", "TWTMMW2 (CTRL-161 W2 + mid twins; contender
 # count were the same number as track-fail % (§1d); --track-split keeps every column.
 # Luiz 04/12: succ % (the original column, MPCOF ~100) is back, first; track-fail % = 100 - succ % sits beside it.
 TRACK_MERGED_COLS = tuple((lab, TRACK_COLS.index(col)) for lab, col in (("LIT succ %", "succ %"),
-	("LIT track-fail %", "track-fail %"), ("LIT RMSExy m", "RMSExy m"), ("LIT RMSExyz m", "RMSE3 m"), ("LIT MEDxy m", "MEDxy m"),
-	("LIT MEDxyz m", "MEDxyz m"),
+	("LIT track-fail %", "track-fail %"), ("LIT RMSExyz m", "RMSE3 m"), ("LIT RMSExy m", "RMSExy m"),
+	("LIT MEDxyz m", "MEDxyz m"), ("LIT MEDxy m", "MEDxy m"),   # xyz first, then xy (Luiz 30/12/2026)
 	("OURS tilt vs path °", "tilt vs path °"), ("OURS heading °", "heading °")))
 TRACK_SUCC_NOTE = ("succ % = the share of episodes that flew the whole figure-8 without ever drifting more than 1 m off the line "
 	"(higher = better, MPCOF ~100). track-fail % = the rest, the episodes that did drift > 1 m or crashed "

@@ -18,7 +18,9 @@ def tables():
 
 def test_the_columns_are_the_usual_ones(tables):
 	hold, lit, att = tables
-	assert hold.header == ("arm", "n", *(SUMMARY_HEAD[k] for k in SUMMARY_KEYS))
+	heads = [SUMMARY_HEAD[k] for k in SUMMARY_KEYS]
+	assert hold.header == ("arm", "n", heads[0], "tilt stable %", *heads[1:])   # Luiz 30/12: beside stable %
+	assert lit.header[3:] == ("RMSExyz m", "RMSExy m", "MEDxyz m", "MEDxy m")   # Luiz 30/12: xyz first, then xy
 	assert (*lit.header[1:], *att.header[1:]) == tuple(c.split(" ", 1)[1] for c, _ in TRACK_MERGED_COLS)
 
 

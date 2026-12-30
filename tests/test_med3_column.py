@@ -29,8 +29,8 @@ def test_medxyz_column_sits_beside_medxy():
 	i = C.TRACK_COLS.index("MEDxy m")
 	assert C.TRACK_COLS[i + 1] == "MEDxyz m" and "RMSE3 m" in C.TRACK_COLS
 	labels = [lab for lab, _ in C.TRACK_MERGED_COLS]
-	j = labels.index("LIT MEDxy m")
-	assert labels[j + 1] == "LIT MEDxyz m" and "LIT RMSExyz m" in labels
+	j = labels.index("LIT MEDxyz m")   # printed xyz first, then xy (Luiz 30/12/2026)
+	assert labels[j + 1] == "LIT MEDxy m" and "LIT RMSExyz m" in labels
 
 
 def test_old_cache_prints_question_mark_new_prints_value():

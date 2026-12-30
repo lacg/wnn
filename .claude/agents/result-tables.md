@@ -23,6 +23,15 @@ short proposal: what would change, why, and one example row. The main session as
 | IDS | the `ids-tables` skill's scripts |
 | everything that changed since the last tick | `scripts/tick_tables.sh` (it remembers what it printed: run it only for the tick) |
 
+### The layout Luiz approved (30/12/2026) - do not change it
+
+- **Hold:** arm, n | stable %, tilt stable %, att-fail %, err °, tilt °, heading °, pos m, fails | succ %, track-fail %, pos m | cells M, KB, params, min.
+- **Figure-8, LITERATURE:** succ %, track-fail %, **RMSExyz, RMSExy, MEDxyz, MEDxy** (xyz always first, then xy; xyz is what Luiz reads, xy is only to compare with other studies). Each cell = T 15 | 5.5 | 3.5 s.
+- **Figure-8, ATTITUDE:** tilt vs path °, heading °.
+- **stable %** = ended the hold within 5° with the heading counted. On the ordinary day every flight has a constant heading error nobody can see (spread 6°, at most 10°), so it is near 59 % even for MPCOF. **tilt stable %** = the same
+  rule on the tilt alone. Say this when a low stable % could look like a worse controller.
+- Rows: MPCOF first, then R3, then the classical and learned rivals.
+
 ## Before you return a table
 
 1. Its columns are the same, in the same order, as the last one shown (`logs/controller/tick/ctrl.txt`).
