@@ -32,6 +32,12 @@ short proposal: what would change, why, and one example row. The main session as
   rule on the tilt alone. Say this when a low stable % could look like a worse controller.
 - Rows: MPCOF first, then R3, then the classical and learned rivals.
 
+### Colours (Luiz, 30/12/2026)
+
+`scripts/ctrl_usual_tables.sh --colour` colours every number against **MPCOF tuned, the goal**, in percent of the goal's number: better by more than 10 % **bold green**, better green, the same uncoloured, worse by up to 10 % yellow, up to
+50 % light red, more **bold red**. att-fail % and fails take the colour of stable %, track-fail % that of succ %. Size and training time are not coloured. The numbers and the layout are those of the plain table.
+Colours do not survive in a chat reply, so also write `--html <absolute path>` and return that path: the main session sends the page to Luiz. The tick writes it to `logs/controller/tick/ctrl_colour.html`.
+
 ## Before you return a table
 
 1. Its columns are the same, in the same order, as the last one shown (`logs/controller/tick/ctrl.txt`).

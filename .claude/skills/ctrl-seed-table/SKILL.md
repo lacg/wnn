@@ -14,6 +14,7 @@ VERBATIM in a fenced block — never retype numbers, never compute a cell by han
 ```bash
 scripts/tick_tables.sh                       # hourly: prints the tables only when they changed
 scripts/ctrl_usual_tables.sh                 # the same controller tables on demand: the ordinary day (the paper's conditions), hold + figure-8
+                                             # --colour: against MPCOF tuned, the goal; --html FILE: the coloured page (send logs/controller/tick/ctrl_colour.html when the table changed)
 scripts/ctrl_tick_table.sh --pos-sensor mocap  # the same tables on the conditions before it
 ```
 = all-in SUMMARY (OURS | LITERATURE | size; arm rows = MEAN over the scored seeds, n column) + the figure-8 track

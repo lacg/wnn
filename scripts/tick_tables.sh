@@ -32,6 +32,7 @@ emit()
 # On demand only: the one merged table on the ordinary day (Luiz 29/12; the old conditions: scripts/ctrl_one_table.sh --old-conditions); every column of the old two tables: scripts/ctrl_tick_table.sh --pos-sensor mocap
 # Printed whole when it changed (Luiz 29/12); scripts/ctrl_table_view.sh shows the same file without wrapped lines
 emit ctrl '' scripts/ctrl_usual_tables.sh
+scripts/ctrl_usual_tables.sh --html "$PWD/logs/controller/tick/ctrl_colour.html"   # the coloured page to send when the table changed
 emit ids 's/flying [0-9.]+h/flying/' python3 scripts/ids_width_tick_table.py
 # cicids / ciciot hosts + IDS-97 arms (the width table above is unswr only)
 emit ids95 '' python3 scripts/ids95_tick_table.py
