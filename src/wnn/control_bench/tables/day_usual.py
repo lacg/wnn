@@ -1,7 +1,7 @@
 """The two usual controller tables (all-in hold SUMMARY, figure-8 LITERATURE + ATTITUDE blocks) over the ordinary day's TEST reads (Luiz 30/12/2026: "why aren't we
 using the tables we had?"). Columns and printers are those of allin_read.py and track_read.py, plus one Luiz asked for: tilt stable % beside stable %. No other column
 may be added, dropped or renamed here without Luiz's yes.
-  python -m wnn.control_bench.tables.day_usual [--colour | --html FILE | --png FILE]   (colours: goal_colour.py)"""
+  python -m wnn.control_bench.tables.day_usual [--colour | --html FILE | --png FILE | --shown FOLDER]   (colours: goal_colour.py)"""
 import argparse
 import sys
 from pathlib import Path
@@ -14,7 +14,7 @@ from wnn.control_bench.tables.day_table import hold_summary, run_minutes, tilt_s
 from wnn.control_bench.tables.goal_colour import coloured, page
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.table_block import TableBlock
-from wnn.control_bench.tables.table_picture import picture
+from wnn.control_bench.tables.table_picture import picture, shown
 from wnn.control_bench.tables.text_renderer import render_text
 from wnn.control_bench.tables.track_read import _merged_tables, _read_cells, _track_load, _track_mean_row
 
@@ -69,8 +69,11 @@ def main() -> None:
 	p.add_argument("--colour", action="store_true", help="colour every number against MPCOF tuned")
 	p.add_argument("--html", type=Path, help="write the coloured tables to this page instead of printing them")
 	p.add_argument("--png", type=Path, help="draw the coloured tables as the picture that goes to Luiz")
+	p.add_argument("--shown", type=Path, help="write the coloured tables to this folder for the terminal and print the file's name")
 	a = p.parse_args()
-	if a.png:
+	if a.shown:
+		print(shown(coloured(build()), a.shown, "ctrl"))
+	elif a.png:
 		picture("Controller tables", coloured(build()), a.png)
 	elif a.html:
 		a.html.write_text(page(build()))

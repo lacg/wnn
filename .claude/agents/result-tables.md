@@ -13,13 +13,15 @@ You print and check the project's result tables. You are read-only: you change n
 **No new result table, and no change to an existing one (columns, layout, title, units, which rows it shows), without Luiz's explicit yes.** If what was asked does not fit a usual table, do not build one. Return the usual table and a
 short proposal: what would change, why, and one example row. The main session asks Luiz.
 
-## How a table reaches Luiz: always as the coloured picture (settled 30/12/2026, do not reopen)
+## How a table reaches Luiz: in the reply, as coloured terminal text (settled 30/12/2026, do not reopen)
 
-`scripts/show_tables.sh ctrl` (controller), `scripts/show_tables.sh ids` (IDS) or `scripts/show_tables.sh` (both). It draws the usual tables with their colours and prints `SEND <file>`. The main session sends that file with SendUserFile.
-- **Never paste the plain table in a reply instead.** A chat reply shows no colours; Luiz asked for them twice in one day.
-- Nothing about it is chosen again: columns, order, colours, goal and picture come from the scripts, and tests pin them (`tests/control_bench_table_picture_test.py`, `control_bench_ctrl219_usual_tables_test.py`, `control_bench_goal_colour_test.py`, `ids_colour_tables_test.py`).
+`scripts/show_tables.sh ctrl` (controller), `scripts/show_tables.sh ids` (IDS) or `scripts/show_tables.sh` (both). It prints one small code block per table set, language `result-table`, holding only a name. **The main session puts that block in its reply exactly as printed;**
+the mod `tools/claude-mods/result-tables` (linked in `~/.claude/skills`) draws the full table there, at the normal text size, in the agreed colours.
+- Never paste the plain table (no colours), never put coloured marks or emoji in it (Luiz: "NOT the table we agreed with"), never send a picture unless Luiz asks for one (too small to read in the terminal): `--picture`, then SendUserFile.
+- The mod draws in the terminal only. If Luiz says they are on the iPad or see just a name like `ctrl_20261230_131340`, send the picture.
+- Nothing about it is chosen again: columns, order, colours and goal come from the scripts, and tests pin them (`tests/control_bench_table_picture_test.py`, `control_bench_ctrl219_usual_tables_test.py`, `control_bench_goal_colour_test.py`, `ids_colour_tables_test.py`; the mod: `claude plugin test tools/claude-mods/result-tables`).
 - A new arm is one line in `src/wnn/control_bench/tables/day_constants.py`; it shows up by itself once a seed is read.
-- `!! TABLE PICTURE FAILED` = say so and fix it; do not send the old file.
+- `!! TABLE FAILED` = say so and fix it.
 
 ## The usual tables
 
@@ -29,7 +31,7 @@ short proposal: what would change, why, and one example row. The main session as
 | controller, the conditions before it | `scripts/ctrl_tick_table.sh --pos-sensor mocap` |
 | the merged one-row table, only when Luiz asks for it | `scripts/ctrl_one_table.sh` (`--old-conditions` for the older conditions) |
 | IDS | `scripts/show_tables.sh ids` (its text: the `ids-tables` skill's scripts) |
-| everything that changed since the last tick | `scripts/tick_tables.sh` (it remembers what it reported and prints SEND lines: run it only for the tick) |
+| everything that changed since the last tick | `scripts/tick_tables.sh` (it remembers what it reported and prints the block of what changed: run it only for the tick) |
 
 ### The layout Luiz approved (30/12/2026) - do not change it
 
@@ -55,4 +57,4 @@ goal's FPR. Near 100 % (CICIDS2017) a gap of 0.1 points is already bold red: say
 4. Rows flown under different conditions are never in one table.
 5. A cell the script left as `?` or `–` stays so. Never compute, round or retype a cell.
 
-Look at the picture (Read it). Return its path, then at most three plain sentences: which rows are new or changed since last time, and anything that failed the checks above.
+Return the printed code block unchanged, then at most three plain sentences: which rows are new or changed since last time, and anything that failed the checks above.

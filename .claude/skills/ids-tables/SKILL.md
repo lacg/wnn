@@ -5,7 +5,7 @@ description: The two standard IDS cohort tables (TEST, GA best_f1 · margin_val_
 
 # IDS cohort tables
 
-**What Luiz gets is the coloured picture (30/12/2026, settled):** `scripts/show_tables.sh ids`, then send the file it names with SendUserFile. Never the plain text in the reply.
+**What Luiz gets is the coloured table in the reply (30/12/2026, settled):** run `scripts/show_tables.sh ids` and put the code block it prints in the reply exactly as printed; the terminal draws the table there. Never the plain text, never emoji marks, a picture only when asked.
 
 TWO scripts render every IDS cohort table. Run them and paste their output VERBATIM in a fenced block,
 header lines included. Never retype numbers, never build an ad-hoc table, and never drop a column to save

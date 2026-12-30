@@ -16,7 +16,7 @@ if os.path.realpath(sys.prefix) != os.path.realpath("/Users/lacg/wnn/wnn"):
 	os.execv(VENV, [VENV, *sys.argv])
 sys.path.insert(0, str(ROOT / "src"))
 from wnn.control_bench.tables.goal_colour import ANSI, CODE, SAME, grade, html_page, paint  # noqa: E402
-from wnn.control_bench.tables.table_picture import picture  # noqa: E402
+from wnn.control_bench.tables.table_picture import picture, shown  # noqa: E402
 
 TABLES = ("ids_width_tick_table.py", "ids95_tick_table.py", "ids_unswt_tick_table.py")
 NUMBER = re.compile(r"(\d+\.\d+)(±\d+\.\d+)?")
@@ -106,12 +106,15 @@ def main() -> None:
 	p = argparse.ArgumentParser()
 	p.add_argument("--html", type=Path, help="write the coloured tables to this page instead of printing them")
 	p.add_argument("--png", type=Path, help="draw the coloured tables as the picture that goes to Luiz")
+	p.add_argument("--shown", type=Path, help="write the coloured tables to this folder for the terminal and print the file's name")
 	a = p.parse_args()
 	plain = printed()
 	text = colour(plain)
 	if CODE.sub("", text) != plain:
 		raise SystemExit("the coloured tables are not the plain ones")
-	if a.png:
+	if a.shown:
+		print(shown(text + legend(), a.shown, "ids"))
+	elif a.png:
 		picture("IDS tables", text + legend(), a.png)
 	elif a.html:
 		a.html.write_text(html_page("IDS tables", text + legend()))

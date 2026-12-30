@@ -8,14 +8,14 @@ description: THE standard controller table — the "all-in" experiment at 10 s (
 ONE script renders every per-seed controller table: `scripts/ctrl_seed_table.py`. Run it and paste its output
 VERBATIM in a fenced block — never retype numbers, never compute a cell by hand.
 
-**What Luiz gets is the coloured picture (30/12/2026, settled):** `scripts/show_tables.sh ctrl`, then send the file it names with SendUserFile. Never the plain text in the reply. "Paste verbatim" below holds only for the older tables that have no colours.
+**What Luiz gets is the coloured table in the reply (30/12/2026, settled):** run `scripts/show_tables.sh ctrl` and put the code block it prints in the reply exactly as printed; the terminal draws the table there. Never the plain text, never emoji marks, a picture only when asked. "Paste verbatim" below holds only for the older tables that have no colours.
 
 **No new table and no layout change without Luiz's yes (hard rule, 30/12/2026).** The approved layout is in `.claude/agents/result-tables.md`: tilt stable % beside stable %, and xyz before xy. One record = one line.
 
 ## THE TICK / SCORED-SEED READ (use this first; Luiz 20/12: "stop creating new tables every time I clear the context")
 ```bash
-scripts/show_tables.sh ctrl                  # THE command: the coloured picture to send
-scripts/tick_tables.sh                       # hourly: SEND lines, only for the tables that changed
+scripts/show_tables.sh ctrl                  # THE command: the block to put in the reply
+scripts/tick_tables.sh                       # hourly: the same block, only for the tables that changed
 scripts/ctrl_usual_tables.sh                 # the same controller tables on demand: the ordinary day (the paper's conditions), hold + figure-8
                                              # (plain text, for checking numbers)
 scripts/ctrl_tick_table.sh --pos-sensor mocap  # the same tables on the conditions before it

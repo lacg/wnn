@@ -1,7 +1,8 @@
-"""The coloured usual tables as one picture, the form in which they reach Luiz (30/12/2026: a chat reply shows no colours). Long note lines wrap at the tables' width; a table line never does.
+"""The coloured usual tables as they reach Luiz (30/12/2026): as terminal text the result-tables mod draws inside the reply (`shown`), or on request as one picture (`picture`). Long note lines wrap at the tables' width; a table line never does.
 Sizes come from the text itself, so a new row makes the picture taller and nothing is cut off."""
 import subprocess
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 from wnn.control_bench.tables.goal_colour import CODE, html_page
@@ -37,6 +38,14 @@ def fitted(text: str) -> list:
 	if tables and max(tables) > MOST:
 		raise ValueError(f"a table line of {max(tables)} characters, at most {MOST}")
 	return [part for x in lines for part in wrapped(x, max(tables, default=MOST))]
+
+
+def shown(text: str, folder: Path, name: str) -> str:
+	"""Coloured text -> a new file of its own in `folder` for the terminal (tools/claude-mods/result-tables draws it in the reply); its name. Never rewritten: an old reply keeps its table."""
+	folder.mkdir(parents=True, exist_ok=True)
+	stem = f"{name}_{datetime.now():%Y%m%d_%H%M%S}"
+	(folder / f"{stem}.ansi").write_text("\n".join(fitted(text)) + "\n")
+	return stem
 
 
 def picture(title: str, text: str, png: Path) -> Path:

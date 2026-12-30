@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Hourly tick tables (Luiz 05/12 "tables only when changed", 15/12 tick slimming).
 # Runs each tick table, keeps the previous copy in logs/controller/tick/, and prints
-# a line per table ONLY when it changed, then "SEND <picture>": the coloured picture is what Luiz gets (30/12/2026; a chat reply shows no colours).
+# a line per table ONLY when it changed, then the code block of scripts/show_tables.sh: put in the reply as it is, the terminal draws the coloured table there (30/12/2026).
 # The plain text stays in logs/controller/tick/<name>.txt. Unchanged → one line per run.
 # Durable copies (logs/ is on the WD volume, untracked) survive /clear and restarts.
 set -u
