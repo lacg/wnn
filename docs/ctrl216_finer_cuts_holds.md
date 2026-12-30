@@ -203,3 +203,19 @@ No training, private drones only, one process with 4 threads, about 10 minutes p
 - **Not settled:** whether finer cuts keep their gain once they learn the softer first turn (all CTRL-207 evidence is with coarse cuts); which part of CTRL-207 matters; losses on the figure-8, not looked at; whether SF-PPO's losses are the same mechanism.
 - CTRL-208, and CTRL-200 and CTRL-190 s4 on the ordinary-day push, are one seed.
 
+
+## 9. The check on the first ordinary-day pair, seed 2 (29/12/2026 21:40 EST; private drones, not TEST)
+
+Before the probes, each memory was flown through the probe's own loader on one drone of its TEST read: all 11 columns identical, so the probes fly the published memory.
+
+| probe | CTRL-216 `r3bfd` s2 | CTRL-219 `r3bd` s2 | rule of section 7 |
+|---|---|---|---|
+| delay sweep, lost of 4 000 at 0 / 4 / 8 / 12 / 16 ms | 7 / 15 / 29 / 41 / 68 | 12 / 12 / 20 / 29 / 40 | not passed |
+| ordinary-day push, lost of 20 000 | 4 | 1 | not passed |
+| **the full ordinary day** (`ordinary_day.read --task hold --private 200`), lost of 20 000 | **0** | **1** | added after the two results above |
+
+- **The check as written is not passed.** The finer cuts lose more than their coarse twin in both probes.
+- **The delay sweep no longer asks the right question.** It flies the old standard cell (motor wear up to 36 %, picked for the most uneven drones, thrust error and wider mass), and these memories trained on wear up to 15 %. The coarse twin loses 12 without any delay, where the old coarse memory of the same seed (CTRL-190) lost none: this is wear outside the training range, not the delay.
+- The push probe carries the day's wear and centre of gravity on the old cell's other draws; it is nearer, and still not the day.
+- **On the full ordinary day, the condition that is trained and read, the finer cuts lose none of 20 000 holds.** Tilt stable 100 % against 99.95 %. This test was added after the first two were seen, and it is one seed.
+- So: inside the ruled ranges no lost-hold fault is seen on this seed; outside them the finer cuts are still the weaker of the two.
