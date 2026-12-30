@@ -10,6 +10,7 @@ DAY_ROWS = (
 	DayRow(f"{ONE_REFERENCE} (CTRL-220)", CLASSICAL, "ctrl220", "mpcof_with"),
 	DayRow("R3-B on the ordinary day (CTRL-219)", R3, "ctrl219", "ctrl219r3bd_s{s}_15k"),
 	DayRow("R3-B tilt and heading cuts (CTRL-216)", R3, "ctrl216", "ctrl216r3bfd_s{s}_15k"),
+	DayRow("R3-B position cuts (CTRL-208)", R3, "ctrl208", "ctrl208r3bqd_s{s}_15k"),
 	DayRow("R3-B 15 s flights (CTRL-221)", R3, "ctrl221", "ctrl221r3bdl_s{s}_15k"),
 	DayRow("R3-B 15 s flights, sideways sum (CTRL-221)", R3, "ctrl221", "ctrl221r3bds_s{s}_15k"),
 	DayRow("PID tuned (CTRL-220)", CLASSICAL, "ctrl220", "pid_with"),
@@ -32,6 +33,6 @@ DAY_NOTES = (
 	"succ % = never more than 1 m off. stable % = ended the hold within 5° of level; fails = the flights that did not. err / tilt / heading: a perfect hover is 0. pos m = hold, every flight. "
 	"RMSExyz = figure-8 distance from the path, MEDxyz = its plain mean, RMSExy = seen from above; all three over the flights that succeeded. tilt vs path / heading: a perfect drone is 0.",
 	"KB full = the whole memory in flash: a WNN row with its addresses and wiring, an MLP or SF-PPO its parameters, a DWC its circuit. training = mean wall-clock time of one seed. n = the seeds read in full. ? = not measured yet, or not known. – = none.",
-	"CTRL-219 is the R3-B base: learned from the reward alone, no teacher, 5 s training flights. CTRL-216 changes one thing in it. The two CTRL-221 rows train on 15 s flights, "
+	"CTRL-219 is the R3-B base: learned from the reward alone, no teacher, 5 s training flights. CTRL-216 and CTRL-208 each change one thing in it. The two CTRL-221 rows train on 15 s flights, "
 	"one without and one with a running sum of the sideways position error as an input.",
 	"MPCOF and PID tuned: gains chosen on the ordinary day, on 20 other drones, with a sideways sum. Geometric tuned: the same tuning, which chose no sideways sum. PID + tilt correction: the old gains; only the gain of its sideways sum was chosen.")

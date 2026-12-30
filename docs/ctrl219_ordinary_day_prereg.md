@@ -233,3 +233,15 @@ Luiz, 29/12: CTRL-216 flies on the ordinary day, s1 to s3, in the place of CTRL-
 - **Expected:** tilt vs path, heading and RMSExyz better at every figure-8 period. **Guard:** hold success, tilt stable % and hold position not worse.
 - **The check TEST is too small for,** on private drones, for each memory and its base of the same seed: `mismatch.tilted_holds --sweep delay` (0 lost at 8 and 12 ms, at 16 ms no more than the base) and `mismatch.day_push_holds` (at most 1 lost of 20 000).
 - Read against `r3bd` of the same seed at 15 000 it, on the whole row. No VAL read.
+
+## 11. CTRL-208 on this base (FROZEN 30/12/2026, before its first run)
+
+Luiz, 29/12: CTRL-208 is held until CTRL-216 passes its check on private drones. It passed on all three seeds (docs/ctrl216_finer_cuts_holds.md, section 9).
+
+- **One change against `r3bd`:** `--finer-cuts position`, ten more cuts on each of the two sideways position-error inputs, at +-0.0096, 0.0184, 0.0354, 0.0679 and 0.1303 m. CTRL-216's cuts are NOT in it. Run names `ctrl208r3bqd_s1` to `s3`,
+  specs `experiments/controller/ctrl208r3bqd_a.toml` and `_b.toml`, launcher `scripts/r3b_arms.sh 208 a|b`.
+- **The places are those of docs/ctrl170_prereg.md section 43,** chosen on recordings of the old conditions and not chosen again. The base's hold position on this day, 0.12 to 0.15 m, sits at their outer end.
+- **Expected:** RMSExyz at T = 15 and 5.5 s and hold position better. **Guard:** hold success, T = 3.5 s success and tilt stable % not worse.
+- **A limit known beforehand:** part of the offset comes from the constant attitude error, which finer position cuts cannot see. They can only make the drone answer to a smaller offset.
+- Read against `r3bd` of the same seed at 15 000 it, on the whole row. No VAL read.
+- **Trial:** 200 iterations of s1 ran; the memory has the base's 36 rows unchanged plus the two new ones. Its numbers are discarded.

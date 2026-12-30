@@ -232,4 +232,15 @@ Same three tests, same order. Both memories repeat their TEST read on one drone 
 
 - As written, the check is not passed on this seed either. In the delay sweep the finer cuts lose fewer than the coarse twin up to 12 ms and more at 16 ms; on seed 2 they lost more from 4 ms on.
 - On the full ordinary day both seeds lose none of 20 000, the coarse twins one each. One hold in 20 000 is not a difference.
-- **Ruled (Luiz, 30/12/2026): the full ordinary day decides**, 200 private drones, at most 1 lost hold of 20 000 on each seed. The two probes stay on record, and we do not claim the finer cuts are safe on more worn drones. Seeds 1 and 2 pass. Seed 3 is still training; CTRL-208 waits for it.
+- **Ruled (Luiz, 30/12/2026): the full ordinary day decides**, 200 private drones, at most 1 lost hold of 20 000 on each seed. The two probes stay on record, and we do not claim the finer cuts are safe on more worn drones. Seeds 1 and 2 pass. Seed 3 passes as well (below), so CTRL-208 is released.
+
+### Seed 3 (30/12/2026; private drones, not TEST)
+
+| probe | CTRL-216 `r3bfd` s3 | CTRL-219 `r3bd` s3 | |
+|---|---|---|---|
+| **the full ordinary day, lost of 20 000 (decides)** | **0** | **1** | passed |
+| delay sweep, lost of 4 000 at 0 / 4 / 8 / 12 / 16 ms | 9 / 12 / 17 / 29 / 57 | 12 / 16 / 18 / 21 / 35 | on record |
+| ordinary-day push, lost of 20 000 | 7 | 0 | on record |
+
+- **The check is passed on all three seeds.** Tilt stable 99.45 % against 99.39 %.
+- On all three seeds the finer cuts lose more than the base in the push probe and at 16 ms of the delay sweep. Both fly drones outside the trained ranges. The paper must not call the finer cuts safer there.
