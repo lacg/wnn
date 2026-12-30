@@ -98,6 +98,10 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 30/12 18:25 EST. **IDS may fly beside ONE controller run, never beside two** (Luiz, 30/12). IDS 7777 RUNNING since 18:21, 7778 queued behind it; 7776 and 7779-7785 stay paused; the release waiter is gone (known, no `!!`). CTRL-208 is done (3 of 3 read).
+CTRL-223: s1, s2 read, s3 flies on lane a (`scripts/r3b_arms.sh 223 a`), stops at it 15000 at the earliest. **CTRL-224 armed** (`ctrl224r3bfqgd`: CTRL-223's cuts and ten more on the roll and pitch turn rates; does it sway and lean less?), compared with CTRL-223 of the same seed:
+lane a = s1, s3 after CTRL-223, lane b = s2 after lane a, so one run at a time on purpose; logs `logs/controller/ctrl224/`, prereg section 14.
+
 AS OF 30/12 13:15 EST. **CTRL-223 armed** (Luiz, 30/12): CTRL-216's and CTRL-208's cuts together, `ctrl223r3bfqd`, 3 seeds, launcher `scripts/r3b_arms.sh 223 a|b` (lane b = s2 after CTRL-208's lane b, lane a = s1, s3 after its lane a), logs `logs/controller/ctrl223/`, prereg section 13. The IDS release waiter keeps waiting until it is done too. State before it, 11:20 EST: **CTRL-216 ADOPTED = the R3-B base** (Luiz, 30/12). CTRL-219 base, CTRL-220, CTRL-216, MLP and SF-PPO are done (3 seeds each); CTRL-221 closed at seed 1. Flying: CTRL-208 on the ordinary day
 (`ctrl208r3bqd`: ten more cuts on each sideways position-error input: does it hold and track closer?), `scripts/r3b_arms.sh 208 a` = s1 then s3 (tag C208DA) and `b` = s2 (C208DB), logs in logs/controller/ctrl208. The ordinary-day DWC is
 stopped on purpose, held until closer to the paper. IDS 7776-7785 paused; `scripts/ids_release_after_ctrl208.sh` releases 7777 and 7778 once CTRL-208 is read and no controller run is flying or queued. Tables: `scripts/ctrl_usual_tables.sh`.
