@@ -134,4 +134,4 @@ Two arms on the ordinary day, both CTRL-219's R3-B with `--episode-s 15`; one of
 - **The sum does what it was added for:** against its base it is closer in the hold and on all three paths. It leans more, and the T = 3.5 success is lower.
 - **15 s flights without the sum are further off** than 5 s flights in the hold and at T = 15 and 5.5; at T = 3.5 they are equal.
 - Against the 5 s flights, the sum is closer only at T = 5.5 and 3.5.
-- **The rule of section 7** (position better, success no worse) is not met, because of the T = 3.5 success. Seeds 2 and 3 were not started. Closing the story is Luiz's decision.
+- **The rule of section 7** (position better, success no worse) is not met, because of the T = 3.5 success. Seeds 2 and 3 were not started. **Closed at seed 1, not adopted (Luiz, 30/12/2026).**

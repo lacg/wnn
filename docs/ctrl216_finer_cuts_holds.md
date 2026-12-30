@@ -232,4 +232,4 @@ Same three tests, same order. Both memories repeat their TEST read on one drone 
 
 - As written, the check is not passed on this seed either. In the delay sweep the finer cuts lose fewer than the coarse twin up to 12 ms and more at 16 ms; on seed 2 they lost more from 4 ms on.
 - On the full ordinary day both seeds lose none of 20 000, the coarse twins one each. One hold in 20 000 is not a difference.
-- Which test decides is an open question to Luiz. Seed 3 is still training.
+- **Ruled (Luiz, 30/12/2026): the full ordinary day decides**, 200 private drones, at most 1 lost hold of 20 000 on each seed. The two probes stay on record, and we do not claim the finer cuts are safe on more worn drones. Seeds 1 and 2 pass. Seed 3 is still training; CTRL-208 waits for it.
