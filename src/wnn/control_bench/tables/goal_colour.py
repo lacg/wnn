@@ -81,8 +81,12 @@ def coloured(report: Report) -> str:
 	return text + legend()
 
 
-def page(report: Report) -> str:
-	"""The coloured tables as one HTML page, for where a terminal's colours do not show."""
-	body = CODE.sub(lambda m: "</span>" if m[1] == "0" else f'<span style="{CSS[m[1]]}">', html.escape(coloured(report)))
-	return ('<!DOCTYPE html><meta charset="utf-8"><title>Controller tables</title><body style="background:#1e1e1e;color:#d0d0d0">'
+def html_page(title: str, text: str) -> str:
+	"""Coloured text as one HTML page, for where a terminal's colours do not show."""
+	body = CODE.sub(lambda m: "</span>" if m[1] == "0" else f'<span style="{CSS[m[1]]}">', html.escape(text))
+	return (f'<!DOCTYPE html><meta charset="utf-8"><title>{title}</title><body style="background:#1e1e1e;color:#d0d0d0">'
 		f'<pre style="font:13px Menlo,monospace;line-height:1.25">{body}</pre></body>\n')
+
+
+def page(report: Report) -> str:
+	return html_page("Controller tables", coloured(report))

@@ -36,6 +36,8 @@ short proposal: what would change, why, and one example row. The main session as
 
 `scripts/ctrl_usual_tables.sh --colour` colours every number against **MPCOF tuned, the goal**, in percent of the goal's number: better by more than 10 % **bold green**, better green, the same uncoloured, worse by up to 10 % yellow, up to
 50 % light red, more **bold red**. **Angles (every column in °) are in percent of the 5° limit of stable %**, not of MPCOF's own near-zero number: so yellow is up to 0.5° worse, light red up to 2.5°, bold red more; bold green is more than 0.5° better. att-fail % and fails take the colour of stable %, track-fail % that of succ %. Size and training time are not coloured. The numbers and the layout are those of the plain table.
+**IDS:** `scripts/ids_colour_tables.py` prints the three IDS tables in the same colours. Goal = each table's classical row with the highest F1. F1 and acc: the gap in percent of what the goal misses to 100 %; FPR: in percent of the
+goal's FPR. Near 100 % (CICIDS2017) a gap of 0.1 points is already bold red: say so. The tick writes `logs/controller/tick/ids_colour.html`.
 Colours do not survive in a chat reply, so also write `--html <absolute path>` and return that path: the main session sends the page to Luiz. The tick writes it to `logs/controller/tick/ctrl_colour.html`.
 
 ## Before you return a table
