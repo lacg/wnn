@@ -65,6 +65,12 @@ def fig8_by_label(rows: list) -> dict:
 	return merged_mean_cells([{r.label: {s: r.track_file(r.name(s), t) for s in r.seeds()} for r in rows} for t in R3_TEST_PERIODS])
 
 
+def read_both() -> tuple:
+	"""(hold, figure-8) cells by label of the day's rows that have a seed read in full: the dashboard's pages print their arms' rows from these."""
+	rows = [r for r in DAY_ROWS if r.seeds()]
+	return (hold_by_label(rows), fig8_by_label(rows)) if rows else ({}, {})
+
+
 def waiting() -> str:
 	"""The classical rows whose version is not chosen yet, in one sentence; '' = none."""
 	labels = [r.label for r in DAY_ROWS if not r.run]
@@ -72,12 +78,12 @@ def waiting() -> str:
 
 
 def build_day() -> Report:
-	rows = [r for r in DAY_ROWS if r.seeds()]
+	hold, fig8 = read_both()
 	report = Report("day")
-	if not rows:
+	if not hold:
 		report.text("The ordinary day: no row is read on TEST yet.")
 		return report
-	joined = one_table.join(hold_by_label(rows), fig8_by_label(rows), DAY_HOLD_COLS)
+	joined = one_table.join(hold, fig8, DAY_HOLD_COLS)
 	report.table(one_table.table_of(joined, DAY_TITLE, tuple(filter(None, (*DAY_NOTES, waiting()))), one_table.rules_of(joined), DAY_HOLD_COLS))
 	return report
 

@@ -5,14 +5,17 @@
   run_metrics   one run's duration, peak memory and hold numbers for the page's Runs table
 CTRL-217 (Luiz 29/12/2026): an arm, a parent or a run is shown WITHOUT the random hover thrust error where that read exists, else with it, and then its label says so. A row is one
 condition, never a mean over both.
+The ordinary day (CTRL-219): an arm of day_constants.DAY_ROWS has only reads of that day, in files of their own; its page takes the day table's rows, reference and notes, in the page's own columns.
 Every number is TEST. The gate numbers an older END line carries are VAL tuning numbers: they never leave this module."""
 import re
 from functools import cached_property
 
 from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
 from wnn.control_bench.paths import BenchPaths
-from wnn.control_bench.tables import one_table
+from wnn.control_bench.tables import day_table, one_table
 from wnn.control_bench.tables.constants import (ONE_NOTES, ONE_REFERENCE, ONE_THRUST_NOTE, R3_TEST_PERIODS, R3_TEST_RUNS, SUMMARY_KEYS, TEACHER_FREE_ARMS)
+from wnn.control_bench.tables.day_constants import DAY_NOTES, DAY_ROWS, DAY_TITLE
+from wnn.control_bench.tables.day_row import R3, DayRow
 from wnn.control_bench.tables.formatting import floor_to, stable_pct
 from wnn.control_bench.tables.report import Report
 from wnn.control_bench.tables.run_index import finished_minutes
@@ -31,7 +34,13 @@ R3_BASE = "ctrl196r3bn"
 R3_PARENTS = {"ctrl187r3bp": "", "ctrl187r3qp": "", "ctrl190r3bt": "ctrl187r3bp", "ctrl190r3qt": "ctrl187r3qp", "ctrl191r3ba": "ctrl187r3bp",
 	"ctrl191r3qa": "ctrl187r3qp", "ctrl194r3bh": "ctrl187r3bp", "ctrl194r3qh": "ctrl187r3qp", R3_BASE: "ctrl187r3bp",
 	"ctrl196r3bnh": R3_BASE, "ctrl198r3bf": "ctrl190r3bt", "ctrl200r3bfn": "ctrl198r3bf"}
-LABELS = {**dict(TEACHER_FREE_ARMS), **{run: f"{name} {story}" for run, name, story in R3_TEST_RUNS}}
+DAY = "day"                  # the split of the ordinary day's reads
+DAY_ARMS = {r.run.removesuffix("_s{s}_15k"): r for r in DAY_ROWS if r.kind == R3}
+DAY_BASE = "ctrl219r3bd"
+DAY_PARENTS = {DAY_BASE: "", "ctrl223r3bfqd": "ctrl216r3bfd"}     # an arm that is not here was started from DAY_BASE
+DAY_REFERENCE = DAY_ROWS[0].label
+DAY_PAGE_NOTES = tuple(n.replace(" tilt stable % is the same rule on the tilt alone, without the heading.", "") for n in DAY_NOTES)   # the page has no such column
+LABELS = {**dict(TEACHER_FREE_ARMS), **{run: f"{name} {story}" for run, name, story in R3_TEST_RUNS}, **{arm: r.label for arm, r in DAY_ARMS.items()}}
 END_NOTE = ("TEST read after training: 35 drones x 100 flights of 10 s; stable %, err and fails against level flight at the end of the hold, "
 	"pos over every flight; maxrss = the run's peak memory")
 FIRST = ""                   # CTRL-170's own reads: with the error
@@ -93,12 +102,12 @@ class TeacherFreeReads:
 
 	def rows_of(self, split: str) -> dict:
 		if split not in self.rows:
-			self.rows[split] = {r[0]: r for r in one_table.join(*one_table.read_both(split))}
+			self.rows[split] = {r[0]: r for r in one_table.join(*(day_table.read_both() if split == DAY else one_table.read_both(split)))}
 		return self.rows[split]
 
 	def split_of(self, arm: str, first: str = R3_NO_ERROR) -> "str | None":
 		"""Which read the arm's row comes from, `first` where it exists; None while no seed of it is read in full."""
-		splits = () if arm not in LABELS else (FIRST,) if arm.startswith(FIRST_STORY) else (first, R3_NO_ERROR, R3_TEST)
+		splits = () if arm not in LABELS else (DAY,) if arm in DAY_ARMS else (FIRST,) if arm.startswith(FIRST_STORY) else (first, R3_NO_ERROR, R3_TEST)
 		return next((s for s in splits if self.rows_of(s).get(LABELS[arm], ("", "0"))[1] != "0"), None)
 
 	def row(self, arm: str, first: str = R3_NO_ERROR) -> "tuple | None":
@@ -107,7 +116,7 @@ class TeacherFreeReads:
 		if split is None:
 			return None
 		label, *cells = self.rows_of(split)[LABELS[arm]]
-		return (label if split == R3_NO_ERROR else label + WITH_ERROR, *cells)
+		return (label if split in (R3_NO_ERROR, DAY) else label + WITH_ERROR, *cells)
 
 	def hold(self, tag: str) -> "dict | None":
 		"""One run's hold read as a seed cell; None = not scored."""
@@ -118,13 +127,15 @@ class TeacherFreeReads:
 		"""(source, file stem) of the TEST read a run's row shows: the one without the thrust error once all its four tasks are read."""
 		if tag.startswith(FIRST_STORY):
 			return TeacherFreeSource(FIRST), tag
+		if day_row(tag):
+			return day_row(tag), f"{tag}_15k"
 		name, source = f"{tag}_15k", TeacherFreeSource(R3_NO_ERROR)
 		return (source if source.is_read(name) else TeacherFreeSource(R3_TEST)), name
 
 	def fig8(self, tag: str) -> list:
 		"""Per period, one run's figure-8 read as {column: cell}; None where it was not flown."""
 		source, name = self.file_of(tag)
-		files = [source.track_file(name, "all", t) for t in R3_TEST_PERIODS]
+		files = [source.track_file(name, t) if day_row(tag) else source.track_file(name, "all", t) for t in R3_TEST_PERIODS]
 		return [teacher_free_seed_cells(p) if ry.exists(p) else None for p in files]
 
 	def run_metrics(self, run: RunAttempt, out) -> dict:
@@ -142,13 +153,14 @@ class TeacherFreeReads:
 		return {"end_note": self.end_note([run]), "pos": pos, "err": err, "tilt": tilt, "heading": heading, "stable_fail": fails, "n_eps": None if fails is None else eps,
 			"stable": None if fails is None else stable_pct(fails, eps, 1), "succ": None if lost is None else floor_to(100.0 * (1 - lost / eps), 1)}
 
-	def no_error(self, tag: str) -> bool:
-		return self.file_of(tag)[0].split == R3_NO_ERROR
+	def thrust_error(self, tag: str) -> str:
+		"""The run's cell in the thrust error column; the ordinary day has its own thrust ranges."""
+		return DAY if day_row(tag) else "no" if self.file_of(tag)[0].split == R3_NO_ERROR else "yes"
 
 	def end_note(self, runs: list) -> str:
 		"""What the END numbers of these runs are, with the condition they were read in."""
-		found = {self.no_error(r.tag) for r in runs if r.rc == 0 and not r.void and self.hold(r.tag)}
-		said = {(True,): "without the random hover thrust error", (False,): "WITH the random hover thrust error of up to 10 %"}
+		found = {self.thrust_error(r.tag) for r in runs if r.rc == 0 and not r.void and self.hold(r.tag)}
+		said = {("no",): "without the random hover thrust error", ("yes",): "WITH the random hover thrust error of up to 10 %", (DAY,): "flown on the ordinary day (CTRL-219)"}
 		return f"{END_NOTE}; " + said.get(tuple(found), "some runs with the random hover thrust error, some without: the table of the runs says which")
 
 	def headline(self, arms: list, label_of) -> list:
@@ -180,7 +192,8 @@ class TeacherFreeReads:
 		if missing or not rows:
 			report.text(missing or NO_ROW)
 		if rows:   # also from the arm's seeds another lane flew
-			report.table(one_table.table_of(rows, ONE_NOTES[0], page_notes(rows), (1,)))
+			title, notes = (DAY_TITLE, DAY_PAGE_NOTES) if rows[0][0] == DAY_REFERENCE else (ONE_NOTES[0], page_notes(rows))
+			report.table(one_table.table_of(rows, title, notes, (1,)))
 		if runs:
 			report.table(self._runs_table(runs))
 		return report_doc(report)
@@ -191,7 +204,8 @@ class TeacherFreeReads:
 		if not own:
 			return []
 		parents = dict.fromkeys(self.row(p, self.split_of(a)) for a in arms if self.split_of(a) is not None for p in [parent_of(a, spec_parent)] if p and p not in arms)
-		return [self.rows_of(R3_NO_ERROR)[ONE_REFERENCE], *((f"{r[0]}, parent", *r[1:]) for r in parents if r), *own]
+		reference = self.rows_of(DAY)[DAY_REFERENCE] if any(a in DAY_ARMS for a in arms) else self.rows_of(R3_NO_ERROR)[ONE_REFERENCE]
+		return [reference, *((f"{r[0]}, parent", *r[1:]) for r in parents if r), *own]
 
 	def _runs_table(self, runs: list) -> TableBlock:
 		return TableBlock(style="plain", header=RUN_LEAD + RUN_HOLD_HEAD + RUN_FIG8_HEAD, rows=tuple(self._run_line(r) for r in runs), title=RUNS_TITLE,
@@ -201,7 +215,7 @@ class TeacherFreeReads:
 		m = self.run_metrics(run, self.paths.logs / run.tag[:7] / f"{run.tag}.out")
 		hold = self.hold(run.tag) if run.rc == 0 else None
 		cost = ("%.1f h" % (m["wall_min"] / 60) if "wall_min" in m else "–", "%.1f" % m["maxrss_gb"] if "maxrss_gb" in m else "–")
-		error = "–" if hold is None else "no" if self.no_error(run.tag) else "yes"
+		error = "–" if hold is None else self.thrust_error(run.tag)
 		return (f"{run.arm} s{run.seed}", _read_state(run, hold, self.fig8(run.tag) if hold else []), error, *cost, *self._run_values(run, hold))
 
 	def _run_values(self, run: RunAttempt, hold: "dict | None") -> tuple:
@@ -218,7 +232,14 @@ def page_notes(rows: list) -> tuple:
 	return tuple((ERROR_NOTE if mixed else NO_ERROR_NOTE) if n == ONE_THRUST_NOTE else n for n in ONE_NOTES[1:])
 
 
+def day_row(tag: str) -> "DayRow | None":
+	"""The ordinary day's row of this run's arm; None = an arm of the old conditions."""
+	return DAY_ARMS.get(tag.rsplit("_s", 1)[0])
+
+
 def parent_of(arm: str, spec_parent: str) -> str:
+	if arm in DAY_ARMS:   # only an arm of the same day
+		return spec_parent if spec_parent in DAY_ARMS else DAY_PARENTS.get(arm, DAY_BASE)
 	return spec_parent or ("" if arm.startswith(FIRST_STORY) or arm not in LABELS else R3_PARENTS.get(arm, R3_BASE))
 
 

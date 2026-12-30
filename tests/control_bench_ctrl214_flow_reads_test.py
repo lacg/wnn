@@ -171,3 +171,42 @@ def test_the_real_pages_print_the_one_tables_rows(monkeypatch):
 				lab = r[0].removesuffix(", parent")
 				assert r[1:] == (printed | with_error)[lab][1:], lab
 	assert reads.minutes["ctrl200r3bfn_s2"] > 200
+
+
+DAY_ARM = "ctrl223r3bfqd"
+DAY_LOG = [x.replace("ctrl200r3bfn", DAY_ARM).replace("C200B", "C223DB") for x in LOG]
+
+
+def score_day(paths, periods=("15", "5.5", "3.5")):
+	"""The same made-up reads under the ordinary day's names."""
+	old, new = score(paths, periods), paths.logs / "ctrl223" / "data" / "test"
+	for p in old.glob("**/*.yaml"):
+		q = new / p.relative_to(old).parent / p.name.replace("ctrl200r3bfn", DAY_ARM).replace("__all+", "__day+").replace("track_all+", "track_day+")
+		q.parent.mkdir(parents=True, exist_ok=True)
+		p.rename(q)
+
+
+def day_payload(paths, scored=True):
+	reads, day = R.TeacherFreeReads(paths), [one_row(R.DAY_REFERENCE), one_row(R.LABELS["ctrl216r3bfd"])]
+	reads.__dict__["rows"] = {R.DAY: {x[0]: x for x in day + ([one_row(R.LABELS[DAY_ARM], "1")] if scored else [])}}   # a row of the old conditions would be a KeyError
+	return F.build_payload(parse_history(DAY_LOG, "C223DB")["C223DB"], None, False, True, paths, reads=reads)
+
+
+def test_an_ordinary_day_flow_shows_its_reads_beside_the_days_rows(bench):
+	score_day(bench)
+	p = day_payload(bench)
+	table, runs = blocks(p)
+	assert [r[0] for r in table["rows"]] == [R.DAY_REFERENCE, R.LABELS["ctrl216r3bfd"] + ", parent", R.LABELS[DAY_ARM]]
+	assert len(table["header"]) == 1 + len(ONE_HOLD_COLS) + len(ONE_FIG8_COLS) and "tilt stable" not in str(table)   # the page's own columns
+	done = dict(zip(runs["header"][:11], runs["rows"][0]))
+	assert (done["TEST read"], done["thrust error"], done["succ %"], done["pos m"]) == ("done", R.DAY, "99.97", "0.331")
+	assert p["config"]["params"]["end_note"].endswith("ordinary day (CTRL-219)") and R.NOT_YET not in str(p)
+
+
+def test_an_ordinary_day_run_not_read_yet_says_so(bench):
+	assert blocks(day_payload(bench, scored=False))[0]["text"] == R.NOT_YET
+
+
+def test_the_days_parents():
+	assert R.parent_of("ctrl208r3bqd", "") == R.DAY_BASE and R.parent_of(R.DAY_BASE, "") == "" and R.parent_of(DAY_ARM, "") == "ctrl216r3bfd"
+	assert set(R.DAY_PARENTS) <= set(R.DAY_ARMS) and not set(R.DAY_ARMS) & {run for run, _, _ in R.R3_TEST_RUNS}
