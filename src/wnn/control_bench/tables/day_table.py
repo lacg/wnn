@@ -34,10 +34,10 @@ def hold_reads(row: DayRow) -> dict:
 	return {name: with_level(ry.load(p), p) for name, p in files.items()}
 
 
-def hold_summary(row: DayRow, minutes: dict) -> list:
+def hold_summary(row: DayRow, minutes: dict, full_kb: bool = True) -> list:
 	"""The row in the all-in summary's own cells: label, n, SUMMARY_KEYS."""
 	if row.kind == R3:
-		return [row.label] + summary_cells([seed_cell(row, row.name(s), True, minutes) for s in row.seeds()], full_kb=True)
+		return [row.label] + summary_cells([seed_cell(row, row.name(s), True, minutes) for s in row.seeds()], full_kb=full_kb)
 	reads = hold_reads(row)
 	if row.kind == CLASSICAL:
 		return single_summary(row.label, *reads.values())

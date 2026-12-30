@@ -500,6 +500,16 @@ pub struct SparseGpuExport {
 
 - **Font size**: Always use `1rem` as the base font-size for text, labels, inputs, badges, hints, etc. This is an accessibility requirement — never use smaller sizes like `0.875rem` or `0.75rem` for body content
 
+## Result tables: no new table without Luiz's yes (hard rule, Luiz 30/12/2026)
+
+Applies to every agent, script, tick and reply.
+- **Never create a new result table, and never change an existing one** (columns, layout, title, units, which rows it shows) without first suggesting it and getting Luiz's explicit yes. A yes to an experiment plan is not a yes
+  to a new table.
+- New arms and new flight conditions are new ROWS or new DATA in the usual tables, printed by their own scripts: controller `scripts/ctrl_usual_tables.sh`, IDS see the `ids-tables` skill. If a usual table cannot hold the
+  result, stop and ask.
+- **One record = one line on Luiz's screen** (about 236 characters). A wider table is a broken table.
+- Table work goes to the `result-tables` agent, not the main context. Never retype or reshape a printed table.
+
 ## Documentation Locations
 
 - **`wnn/docs/`** — Code documentation, architecture, usage guides, design inspiration. For detailed research, link to llm-optimizer

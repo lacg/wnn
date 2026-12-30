@@ -28,9 +28,10 @@ emit()
 	fi
 }
 
-# THE one controller table, on the ordinary day (Luiz 29/12; the old conditions: scripts/ctrl_one_table.sh --old-conditions); every column of the old two tables: scripts/ctrl_tick_table.sh --pos-sensor mocap
+# The two usual controller tables (all-in hold, figure-8) with the ordinary day's reads (Luiz 30/12: the tables we had, one record on one line, no new table without his yes).
+# On demand only: the one merged table on the ordinary day (Luiz 29/12; the old conditions: scripts/ctrl_one_table.sh --old-conditions); every column of the old two tables: scripts/ctrl_tick_table.sh --pos-sensor mocap
 # Printed whole when it changed (Luiz 29/12); scripts/ctrl_table_view.sh shows the same file without wrapped lines
-emit ctrl '' scripts/ctrl_one_table.sh
+emit ctrl '' scripts/ctrl_usual_tables.sh
 emit ids 's/flying [0-9.]+h/flying/' python3 scripts/ids_width_tick_table.py
 # cicids / ciciot hosts + IDS-97 arms (the width table above is unswr only)
 emit ids95 '' python3 scripts/ids95_tick_table.py
