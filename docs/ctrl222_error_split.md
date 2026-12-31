@@ -178,3 +178,17 @@ Same probes, same private drones, 5 x 32 holds of 20 s, no flight lost. CTRL-208
   both axes. Inside about 0.03 m it is still weak (0.05 rad/s or less).
 - **What is left is movement.** About three quarters of CTRL-208's mean square error at 15 to 20 s is no longer standing. So once CTRL-223 is read, the slow swinging (section 9, point 3) is the larger part, and the running sum
   (point 2) has little left to remove.
+
+## 12. CTRL-223 s1 to s3 and CTRL-208 s3 (added 30/12/2026, 21:00 EST)
+
+Same probes, same private drones, 5 x 32 holds of 20 s as flown, no flight lost. "Without attitude and velocity error" was not run for these four.
+
+| 15-20 s of the hold, m | whole position error, rms | standing part |
+|---|---|---|
+| CTRL-208 s3 | 0.036 | 0.028 |
+| CTRL-223 s1, s2, s3 | 0.046, 0.053, 0.039 | 0.022, 0.030, 0.018 |
+
+- **CTRL-223 keeps CTRL-208's gain on all three seeds:** the standing part stays at 0.018 to 0.030 m, against 0.094 to 0.126 m for CTRL-216.
+- **The pull crosses zero within about 0.01 m of the target** on both axes in all three seeds, and at 0.1 m off the ordered rate changes by 0.12 to 0.32 rad/s, always towards the target.
+- **What is left in CTRL-223 is mostly movement:** the standing part is 20 to 32 % of its mean square error at 15 to 20 s. CTRL-208 s3 is the exception (about 60 % standing, with the smallest whole error).
+- So the next target is the slow swinging (section 9, point 3). CTRL-224 tests whether the coarse turn-rate cuts cause it.

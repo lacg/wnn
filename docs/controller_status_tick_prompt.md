@@ -98,6 +98,9 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 30/12 21:05 EST. **CTRL-223 is done: 3 of 3 read on TEST** (s3 at 20:56); Luiz decides on adoption. **CTRL-224 s1 RUNNING since 20:56** (`ctrl224r3bfqgd`: ten more cuts on the roll and pitch turn rates; does it sway and lean less?) on lane a (then s3),
+lane b = s2 waits for lane a, one run at a time on purpose; logs `logs/controller/ctrl224/`. IDS as below: 7777 RUNNING, 7778 queued, 7776 and 7779-7785 paused; worker ABI 39. "completed" counts all IDS flows, not IDS97 alone.
+
 AS OF 30/12 18:25 EST. **IDS may fly beside ONE controller run, never beside two** (Luiz, 30/12). IDS 7777 RUNNING since 18:21, 7778 queued behind it; 7776 and 7779-7785 stay paused; the release waiter is gone (known, no `!!`). CTRL-208 is done (3 of 3 read).
 CTRL-223: s1, s2 read, s3 flies on lane a (`scripts/r3b_arms.sh 223 a`), stops at it 15000 at the earliest. **CTRL-224 armed** (`ctrl224r3bfqgd`: CTRL-223's cuts and ten more on the roll and pitch turn rates; does it sway and lean less?), compared with CTRL-223 of the same seed:
 lane a = s1, s3 after CTRL-223, lane b = s2 after lane a, so one run at a time on purpose; logs `logs/controller/ctrl224/`, prereg section 14.
