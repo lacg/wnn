@@ -298,6 +298,9 @@ Luiz, 31/12, after CTRL-223 and CTRL-224 were read on three seeds: yes, fly it.
 - **A risk known beforehand:** a steeper reward pays almost nothing for fast turns, so early in training, and at T = 3.5 s, it may guide less than the wide one; and turning less can mean correcting the position later.
 - Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The slow sway is then measured on private drones with CTRL-222's probes.
 
+**Ruling (Luiz, 31/12/2026): CTRL-225 is not adopted; CTRL-223 stays the R3-B base.** TEST, three seeds, CTRL-225 | CTRL-223: hold tilt 1.30 | 1.57 deg; tilt vs path 1.59, 2.84, 5.90 | 1.62, 2.44, 4.75 deg (worse at T = 5.5 and 3.5 s on every seed);
+RMSExyz .045, .045, .066 | .047, .048, .068 m; hold success 99.99 | 99.98 %.
+
 ## 16. CTRL-226: calm reward weight 3 on CTRL-223 (FROZEN 31/12/2026, before its first run)
 
 Luiz, 31/12, after CTRL-225 s1 and s3 were read: yes, queue it behind CTRL-225 s2.

@@ -233,3 +233,17 @@ Path-shaped = size, late and shape together: the part that goes with the lap.
   (0.6 to 1.0), and they do so for MPCOF too (3.3 to 0.7). The path leans up to 18 deg on x and 31 deg on y at once, so the likely cause is how the two axes act together at large lean. That is inferred.
 - **CTRL-225** has more fast and more path-shaped tilt at T = 3.5 than CTRL-223 on both seeds.
 - Numbers and scripts: `logs/controller/ctrl222/path_tilt/` (`sp.py` the split, `why.py` the causes).
+
+## 15. CTRL-225: the stricter calm reward calms the hold a little and shakes more at speed (added 31/12/2026, 17:10 EST)
+
+Private drones, 5 x 32 flights per seed; tilt vs path, rms deg; the hold is split over 5 to 10 s. Seeds in the order s1, s2, s3.
+
+| part | CTRL-223 | CTRL-225 |
+|---|---|---|
+| hold, slow (below 1 Hz) | 1.60, 1.70, 1.63 | 1.50, 1.48, 1.05 |
+| T = 5.5, fast (above 1 Hz) | 1.29, 1.19, 1.27 | 1.86, 1.55, 1.78 |
+| T = 3.5, fast (above 1 Hz) | 2.30, 2.23, 2.41 | 3.73, 3.63, 3.60 |
+| T = 3.5, path-shaped | 4.14, 3.86, 4.13 | 5.45, 4.50, 4.33 |
+
+- **Measured:** the slow sway in the hold is smaller on all three seeds, so the reward can move it. At T = 5.5 and 3.5 s the fast shaking is larger on all three.
+- **Inferred:** far from the needed turn rate the strict reward is nearly flat, so it guides little there. CTRL-226 (weight 3, half still at 0.3 rad/s) tests that.
