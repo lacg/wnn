@@ -12,6 +12,7 @@ from wnn.control_bench.dashboard import teacher_free_reads as R
 from wnn.control_bench.dashboard.run_history import parse_history
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables.constants import ONE_FIG8_COLS, ONE_HOLD_COLS, ONE_REFERENCE
+from wnn.control_bench.tables.day_constants import DAY_DROPPED, DAY_ROWS
 from wnn.io import research_yaml as ry
 
 ARM, PARENT = "ctrl200r3bfn", "ctrl198r3bf"
@@ -205,6 +206,11 @@ def test_an_ordinary_day_flow_shows_its_reads_beside_the_days_rows(bench):
 
 def test_an_ordinary_day_run_not_read_yet_says_so(bench):
 	assert blocks(day_payload(bench, scored=False))[0]["text"] == R.NOT_YET
+
+
+def test_an_arm_dropped_from_the_tables_keeps_its_pages():
+	dropped = {r.run.removesuffix("_s{s}_15k") for r in DAY_DROPPED}
+	assert "ctrl224r3bfqgd" in dropped <= set(R.DAY_ARMS) and not {r.run for r in DAY_DROPPED} & {r.run for r in DAY_ROWS}
 
 
 def test_the_days_parents():

@@ -65,9 +65,9 @@ def fig8_by_label(rows: list) -> dict:
 	return merged_mean_cells([{r.label: {s: r.track_file(r.name(s), t) for s in r.seeds()} for r in rows} for t in R3_TEST_PERIODS])
 
 
-def read_both() -> tuple:
-	"""(hold, figure-8) cells by label of the day's rows that have a seed read in full: the dashboard's pages print their arms' rows from these."""
-	rows = [r for r in DAY_ROWS if r.seeds()]
+def read_both(among: tuple = DAY_ROWS) -> tuple:
+	"""(hold, figure-8) cells by label of these rows that have a seed read in full: the dashboard's pages print their arms' rows from these."""
+	rows = [r for r in among if r.seeds()]
 	return (hold_by_label(rows), fig8_by_label(rows)) if rows else ({}, {})
 
 

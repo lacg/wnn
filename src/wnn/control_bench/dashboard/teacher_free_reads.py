@@ -5,7 +5,7 @@
   run_metrics   one run's duration, peak memory and hold numbers for the page's Runs table
 CTRL-217 (Luiz 29/12/2026): an arm, a parent or a run is shown WITHOUT the random hover thrust error where that read exists, else with it, and then its label says so. A row is one
 condition, never a mean over both.
-The ordinary day (CTRL-219): an arm of day_constants.DAY_ROWS has only reads of that day, in files of their own; its page takes the day table's rows, reference and notes, in the page's own columns.
+The ordinary day (CTRL-219): an arm of day_constants.DAY_ROWS or DAY_DROPPED has only reads of that day, in files of their own; its page takes the day table's rows, reference and notes, in the page's own columns.
 Every number is TEST. The gate numbers an older END line carries are VAL tuning numbers: they never leave this module."""
 import re
 from functools import cached_property
@@ -14,7 +14,7 @@ from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables import day_table, one_table
 from wnn.control_bench.tables.constants import (ONE_NOTES, ONE_REFERENCE, ONE_THRUST_NOTE, R3_TEST_PERIODS, R3_TEST_RUNS, SUMMARY_KEYS, TEACHER_FREE_ARMS)
-from wnn.control_bench.tables.day_constants import DAY_NOTES, DAY_ROWS, DAY_TITLE
+from wnn.control_bench.tables.day_constants import DAY_DROPPED, DAY_NOTES, DAY_ROWS, DAY_TITLE
 from wnn.control_bench.tables.day_row import R3, DayRow
 from wnn.control_bench.tables.formatting import floor_to, stable_pct
 from wnn.control_bench.tables.report import Report
@@ -35,7 +35,7 @@ R3_PARENTS = {"ctrl187r3bp": "", "ctrl187r3qp": "", "ctrl190r3bt": "ctrl187r3bp"
 	"ctrl191r3qa": "ctrl187r3qp", "ctrl194r3bh": "ctrl187r3bp", "ctrl194r3qh": "ctrl187r3qp", R3_BASE: "ctrl187r3bp",
 	"ctrl196r3bnh": R3_BASE, "ctrl198r3bf": "ctrl190r3bt", "ctrl200r3bfn": "ctrl198r3bf"}
 DAY = "day"                  # the split of the ordinary day's reads
-DAY_ARMS = {r.run.removesuffix("_s{s}_15k"): r for r in DAY_ROWS if r.kind == R3}
+DAY_ARMS = {r.run.removesuffix("_s{s}_15k"): r for r in (*DAY_ROWS, *DAY_DROPPED) if r.kind == R3}
 DAY_BASE = "ctrl219r3bd"
 DAY_PARENTS = {DAY_BASE: "", "ctrl223r3bfqd": "ctrl216r3bfd", "ctrl224r3bfqgd": "ctrl223r3bfqd", "ctrl225r3bfqcd": "ctrl223r3bfqd"}     # an arm that is not here was started from DAY_BASE
 DAY_REFERENCE = DAY_ROWS[0].label
@@ -102,7 +102,7 @@ class TeacherFreeReads:
 
 	def rows_of(self, split: str) -> dict:
 		if split not in self.rows:
-			self.rows[split] = {r[0]: r for r in one_table.join(*(day_table.read_both() if split == DAY else one_table.read_both(split)))}
+			self.rows[split] = {r[0]: r for r in one_table.join(*(day_table.read_both((*DAY_ROWS, *DAY_DROPPED)) if split == DAY else one_table.read_both(split)))}
 		return self.rows[split]
 
 	def split_of(self, arm: str, first: str = R3_NO_ERROR) -> "str | None":

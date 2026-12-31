@@ -1,5 +1,6 @@
 """The ordinary day's table (day_table.py; CTRL-219, Luiz 29/12/2026): its rows in printed order, its column set and its footer. Every read is the one TEST read of
-ordinary_day/read.py. A new arm: add its line here; it has no row until a seed of it is read in full. One that Luiz turned down: take it out."""
+ordinary_day/read.py. A new arm: add its line here; it has no row until a seed of it is read in full. One that Luiz wants out of the tables: move its line to DAY_DROPPED, so that
+its dashboard pages keep their numbers."""
 from wnn.control_bench.tables.constants import ONE_HOLD_COLS, ONE_REFERENCE
 from wnn.control_bench.tables.day_row import CLASSICAL, R3, RIVAL, DayRow
 
@@ -12,7 +13,6 @@ DAY_ROWS = (
 	DayRow("R3-B tilt and heading cuts (CTRL-216)", R3, "ctrl216", "ctrl216r3bfd_s{s}_15k"),
 	DayRow("R3-B position cuts (CTRL-208)", R3, "ctrl208", "ctrl208r3bqd_s{s}_15k"),
 	DayRow("R3-B both sets of cuts (CTRL-223)", R3, "ctrl223", "ctrl223r3bfqd_s{s}_15k"),
-	DayRow("R3-B both sets + turn-rate cuts (CTRL-224)", R3, "ctrl224", "ctrl224r3bfqgd_s{s}_15k"),
 	DayRow("R3-B both sets + strict calm (CTRL-225)", R3, "ctrl225", "ctrl225r3bfqcd_s{s}_15k"),
 	DayRow("R3-B 15 s flights (CTRL-221)", R3, "ctrl221", "ctrl221r3bdl_s{s}_15k"),
 	DayRow("R3-B 15 s flights, sideways sum (CTRL-221)", R3, "ctrl221", "ctrl221r3bds_s{s}_15k"),
@@ -23,6 +23,8 @@ DAY_ROWS = (
 	DayRow("MLP 2×555 (CTRL-219)", RIVAL, "ctrl219", "mlpdayc5_s{s}"),
 	DayRow("SF-PPO 3×256 (CTRL-219)", RIVAL, "ctrl219", "mlpdayr_s{s}"),
 	DayRow("DWC 2×16384 + robust (CTRL-219)", RIVAL, "ctrl219", "mlpdayb1x_s{s}"))
+# Not in any table; the dashboard still shows their own flows' reads.
+DAY_DROPPED = (DayRow("R3-B both sets + turn-rate cuts (CTRL-224)", R3, "ctrl224", "ctrl224r3bfqgd_s{s}_15k"),)
 DAY_TITLE = ("THE controller table, on the ordinary day: one row per arm, hold and figure-8 together, mocap sensing. TEST: 35 drones x 100 flights per seed; "
 	"a cell is the mean over the arm's n seeds")
 DAY_NOTES = (
