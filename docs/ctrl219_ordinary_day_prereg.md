@@ -337,5 +337,5 @@ Luiz, 31/12: queue the 1024 and the 16k, the 16k with lower priority, one story 
 - **CTRL-229, DWC 2x1024** (`mlpdayb1_s1` to `s3`): `rivals.dwc_trainer dagger --pair day --arm b1 --device cpu`, the four settings per seed, then `pick` (private VAL, pooled over the three seeds), as on the old conditions, which also ran on the CPU. TEST is read after the pick.
 - **CTRL-230, DWC 2x16384** (`mlpdayb1x_s1` to `s3`): the one declared setting, on the GPU. It starts after CTRL-229 and only when no IDS flow is running or queued and 28 GB are free. The stopped seed of 30/12 starts again from zero.
 - **Reads:** once per seed, hold and figure-8 at T = 15, 5.5 and 3.5 s, `site219_day2`, same drones and flights as every row. Launcher `scripts/dwc_ordinary_day.sh 229|230`.
-- **Order:** after CTRL-227 and CTRL-226, one controller run at a time beside IDS.
+- **Order:** after CTRL-227 and CTRL-226, one controller run at a time beside IDS. New R3-B runs go between two DWC seeds (Luiz, 31/12): the launcher starts no seed while an R3-B lane is flying or armed.
 - **For the paper:** one DWC row, as for every rival. My recommendation to Luiz is the better of the two; not ruled yet.

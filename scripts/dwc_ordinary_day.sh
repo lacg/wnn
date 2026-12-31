@@ -2,6 +2,7 @@
 # The DWC on the ordinary day (docs/ctrl219_ordinary_day_prereg.md, section 18), seeds 1 to 3 one at a time, each read once on TEST (hold, figure-8 at 3 speeds). Luiz, 31/12/2026.
 #   229 = 2x1024 (b1): on the CPU, so it may fly beside IDS. Four settings per seed; `pick` takes one over the three seeds, so the reads come after all three.
 #   230 = 2x16384 (b1x): on the GPU, so it waits until no IDS flow is running or queued, and for 28 GB. Each seed is read right after its training.
+# R3-B goes first (Luiz, 31/12/2026): no seed starts while an r3b_arms.sh lane is flying or armed. To let an arm in, arm its lane behind the PID of the DWC trainer in the air.
 # Starts when every PID in the arguments has ended. A finished training or read is not repeated.
 #   scripts/detach_launch.py /dev/null REPO -- scripts/dwc_ordinary_day.sh 229|230 PID...      Stop before the next training or read: touch logs/controller/ctrl<story>/stop
 set -uo pipefail
@@ -14,7 +15,7 @@ say() { echo "[ctrl$N dwc $ARM] $* $(date '+%d/%m/%Y %H:%M:%S %Z')"; }
 stopped() { [ -e "$L/stop" ]; }
 export PYTHONPATH=$SITE:$PWD/src WNN_CTRL_SITE=$SITE WNN_CONTROLLER_GPU_EVAL=0 ALLIN_POS_SENSOR=mocap
 ids_idle() { ! pgrep -f '[-]m wnn.ram.experiments.flow_runne[r] ' > /dev/null && [ "$(sqlite3 "file:$WD/db/wnn.db?mode=ro" "select count(*) from flows where status in ('running','queued')")" = 0 ]; }
-ready() { ! pgrep -f '[r]ivals.dwc_trainer' > /dev/null && ! pgrep -f '[t]eacher_free.rw_train' > /dev/null && { [ $DEV = cpu ] || ids_idle; } && "$PY" -c 'import sys
+ready() { ! pgrep -f '[r]ivals.dwc_trainer' > /dev/null && ! pgrep -f '[t]eacher_free.rw_train' > /dev/null && ! pgrep -f '[r]3b_arms.sh' > /dev/null && { [ $DEV = cpu ] || ids_idle; } && "$PY" -c 'import sys
 from wnn.control_bench.experiment import host_guard as H
 sys.exit(H.avail_gb() < float(sys.argv[1]))' $GB; }
 train() {
