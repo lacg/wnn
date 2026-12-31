@@ -98,6 +98,9 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 31/12 06:10 EST. **CTRL-224 is done: 3 of 3 read on TEST** (s2 at 06:00). **No controller run is flying or queued, on purpose** (known, no `!!`): Luiz decides on CTRL-223's adoption, on CTRL-224 and on the next arm.
+IDS 7777 RUNNING since 30/12 18:21, 7778 queued; 7776 and 7779-7785 paused; worker ABI 39. "completed" counts all IDS flows. ETA for 7777 and 7778 only: 7777's start + 2 x 16.3 h.
+
 AS OF 30/12 21:05 EST. **CTRL-223 is done: 3 of 3 read on TEST** (s3 at 20:56); Luiz decides on adoption. **CTRL-224 s1 RUNNING since 20:56** (`ctrl224r3bfqgd`: ten more cuts on the roll and pitch turn rates; does it sway and lean less?) on lane a (then s3),
 lane b = s2 waits for lane a, one run at a time on purpose; logs `logs/controller/ctrl224/`. IDS as below: 7777 RUNNING, 7778 queued, 7776 and 7779-7785 paused; worker ABI 39. "completed" counts all IDS flows, not IDS97 alone.
 

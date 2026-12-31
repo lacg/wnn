@@ -192,3 +192,22 @@ Same probes, same private drones, 5 x 32 holds of 20 s as flown, no flight lost.
 - **The pull crosses zero within about 0.01 m of the target** on both axes in all three seeds, and at 0.1 m off the ordered rate changes by 0.12 to 0.32 rad/s, always towards the target.
 - **What is left in CTRL-223 is mostly movement:** the standing part is 20 to 32 % of its mean square error at 15 to 20 s. CTRL-208 s3 is the exception (about 60 % standing, with the smallest whole error).
 - So the next target is the slow swinging (section 9, point 3). CTRL-224 tests whether the coarse turn-rate cuts cause it.
+
+## 13. CTRL-224: finer turn-rate cuts do not calm the sway (added 31/12/2026, 06:10 EST)
+
+Private drones, 5 x 32 holds. The tilt split covers 5 to 10 s of the hold, as in section 4; the standing part is the 15 to 20 s window of the 20 s holds.
+
+| seed | arm | hold tilt rms, deg (world x, y) | below 1 Hz, deg | above 1 Hz, deg | standing position part, m |
+|---|---|---|---|---|---|
+| s1 | CTRL-223 | 1.67 (1.24, 1.12) | 1.60 | 0.47 | 0.022 |
+| s1 | CTRL-224 | 2.57 (2.24, 1.26) | 2.45 | 0.72 | 0.020 |
+| s2 | CTRL-223 | 1.76 (1.44, 1.01) | 1.70 | 0.40 | 0.030 |
+| s2 | CTRL-224 | 1.60 (1.16, 1.11) | 1.55 | 0.41 | 0.027 |
+| s3 | CTRL-223 | 1.71 (0.65, 1.58) | 1.63 | 0.49 | 0.018 |
+| s3 | CTRL-224 | 2.75 (2.43, 1.29) | 2.65 | 0.70 | 0.015 |
+
+- **Measured:** the sway below 1 Hz is 91 to 94 % of the hold tilt's mean square in both arms. The finer turn-rate cuts made it larger on s1 and s3, almost all on world x, and slightly smaller on s2. TEST has the same order on each seed.
+- **So the coarse turn-rate cuts are not shown to cause the sway.** Finer cuts alone do not remove it.
+- **Not known:** why world x grew on two seeds. A possible reason, named before the runs: the new cuts take wires from the old inputs (24 address bits per neuron stay).
+- The small standing offset stays in all three seeds.
+- Numbers: `logs/controller/ctrl222/after_223/` and `settling_ctrl224_s{1,2,3}.yaml`.
