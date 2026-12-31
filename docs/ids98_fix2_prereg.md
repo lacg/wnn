@@ -38,6 +38,8 @@ train partition: no val and no test row is read in the search. Fitness weights, 
   with P48 hosts flown on those seeds). <= 1/3 or mean dF1 <= 0 -> NOT ADOPTED.
 - Beside every verdict: Acc, margin_fixed0, logical_neurons / logical_cells, gens and hours (descriptive).
 
+**Released 31/12/2026 10:29 EST (Luiz: yes):** 7783, 7784, 7785 run after 7778, beside one controller run at a time. Known at the release: the two finished P48 hosts score, TEST macro F1 / FPR, 95.03 / 7.42 after the grid and 92.85 / 2.19 after the GA. The arm, its rule and its reading are unchanged.
+
 ## What will not be claimed
 n=3, one dataset (CIC-IoT), one arm. A TEST number is only reported from test_summaries, never the K-fold search
 metric. The single-cluster path of fix 2 is not tested here. No val number is reported.

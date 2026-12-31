@@ -100,7 +100,8 @@ STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
 AS OF 31/12 08:03 EST. **CTRL-223 ADOPTED = the R3-B base** (Luiz, 31/12). **CTRL-225 armed** (Luiz: yes; `ctrl225r3bfqcd`: CTRL-223 with the turn-rate reward paying half at 0.1 rad/s instead of 0.3; does it sway and lean less?), compared with CTRL-223 of the same seed:
 lane a = s1 then s3, lane b = s2 waits for lane a, one run at a time on purpose so IDS flies beside it; `scripts/r3b_arms.sh 225 a|b`, logs `logs/controller/ctrl225/`, prereg section 15. A seed takes about 3 h (training 2 h 55, TEST read 8 min). CTRL-224 is done, 3 of 3 read, NOT ADOPTED (Luiz, 31/12); no ruling is pending.
-IDS 7777 RUNNING since 30/12 18:21, 7778 queued; 7776 and 7779-7785 paused on purpose; worker ABI 39. "completed" counts all IDS flows. ETA for 7777 and 7778 only: 7777's earliest stop from its generation, patience and pace, plus 16.3 h. Write succ %, never lost or fail counts.
+IDS 7777 RUNNING since 30/12 18:21, then 7778, then **7783, 7784, 7785 (IDS-98, F2P48: P48 whose search judges each network at its held-out best-F1 threshold; released by Luiz 31/12 10:29)**, all queued in id order; 7776 and 7779-7782 paused on purpose; worker ABI 39. "completed" counts all IDS flows.
+ETA over 7777, 7778, 7783-7785: 7777's earliest stop from its generation, patience and pace, plus 16.3 h for 7778 and about 20 h for each of the three IDS-98 flows; give the IDS97 and the IDS98 end apart. Write succ %, never lost or fail counts.
 
 AS OF 31/12 06:10 EST. **CTRL-224 is done: 3 of 3 read on TEST** (s2 at 06:00). **No controller run is flying or queued, on purpose** (known, no `!!`): Luiz decides on CTRL-223's adoption, on CTRL-224 and on the next arm.
 IDS 7777 RUNNING since 30/12 18:21, 7778 queued; 7776 and 7779-7785 paused; worker ABI 39. "completed" counts all IDS flows. ETA for 7777 and 7778 only: 7777's start + 2 x 16.3 h.
