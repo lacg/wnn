@@ -19,7 +19,7 @@ FILE = "r3b_arms.toml"
 def load(folder: Path) -> tuple:
 	"""(BaseSettings, [ArmOnBase]); an unknown key is refused by the dataclasses."""
 	d = tomllib.loads((folder / FILE).read_text())
-	return BaseSettings(**d["base"]), [ArmOnBase(**{**a, "flags": tuple(a["flags"])}) for a in d["arm"]]
+	return BaseSettings(**d["base"]), [ArmOnBase(**{**a, "flags": tuple(a["flags"]), "replaces": tuple(a.get("replaces", ()))}) for a in d["arm"]]
 
 
 def filled(base: BaseSettings, arms: list) -> None:

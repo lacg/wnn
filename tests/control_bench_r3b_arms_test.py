@@ -13,7 +13,7 @@ from wnn.control_bench.experiment.spec import load
 ROOT = Path(__file__).resolve().parents[1]
 SPECS = ROOT / "experiments/controller"
 OLD = {"position": "ctrl208_position", "cuts": "ctrl216_cuts", "height": "ctrl212_height", "both": "ctrl212_both", "tilted": "ctrl211_tilted", "near": "ctrl209_near"}
-STORIES = ["208", "209", "211", "212", "216", "223", "224"]
+STORIES = ["208", "209", "211", "212", "216", "223", "224", "225"]
 FILL = dict(spec="ctrl218_nominal_hover", suffix="o", site="/wheel/base", reader="some.reader", read_tag="noerr", starts_build="/starts", starts_controllers="r3b:218:{seed}", train_site="/wheel/near")
 
 
@@ -38,10 +38,10 @@ def flags(command):
 
 
 def test_each_arm_is_the_base_plus_the_flags_its_old_spec_had(folder):
-	assert len(W.write(folder, STORIES)) == 16
+	assert len(W.write(folder, STORIES)) == 18
 	base, arms = W.load(folder)
-	assert {a.name for a in arms} == {*OLD, "cuts_position", "cuts_position_rate"}
-	for a in (x for x in arms if x.name in OLD):   # CTRL-223 and 224 have no older spec
+	assert {a.name for a in arms} == {*OLD, "cuts_position", "cuts_position_rate", "cuts_position_calm"}
+	for a in (x for x in arms if x.name in OLD):   # CTRL-223 to 225 have no older spec
 		for lane, seeds in (("a", ["1", "3"]), ("b", ["2"])):
 			d, parent, old = (tomllib.loads(p.read_text()) for p in (folder / f"{a.stem(base, lane)}.toml", folder / f"{base.spec}_{lane}.toml", SPECS / f"{OLD[a.name]}_{lane}.toml"))
 			(f, out), (p, base_out), (g, old_out) = (flags(x["arm"][0]["command"]) for x in (d, parent, old))
@@ -58,7 +58,7 @@ def test_no_name_of_the_specs_in_the_repo_comes_back(folder):
 	old = [tomllib.loads(p.read_text()) for p in SPECS.glob("ctrl2*.toml")]
 	names = lambda ds, get: [get(d) for d in ds]
 	for get in (lambda d: d["experiment"]["log_tag"], lambda d: (d["arm"][0]["registry_arm"], tuple(d["experiment"]["queue"]))):
-		assert len(set(names(new, get))) == 16 and not set(names(new, get)) & set(names(old, get))
+		assert len(set(names(new, get))) == 18 and not set(names(new, get)) & set(names(old, get))
 
 
 def test_the_driver_reads_the_written_specs(folder):
@@ -81,6 +81,25 @@ def test_an_open_setting_stops_only_the_stories_that_need_it(folder):
 def test_the_plan_is_what_the_launcher_reads(folder):
 	assert W.plan(folder, "212") == ["site /wheel/base", "train /wheel/base", "reader some.reader", "read_tag noerr", "arm height ctrl212r3bzo", "arm both ctrl212r3bqzo"]
 	assert W.plan(folder, "209")[1] == "train /wheel/near" and W.plan(folder, "211")[-1] == "starts_controllers r3b:218:{seed}"
+
+
+def test_an_arm_can_give_a_flag_of_the_base_another_value(folder):
+	"""CTRL-225 is CTRL-223 with --rate-half 0.1, in the command and in what the driver checks; nothing else moves."""
+	W.write(folder, ["223", "225"])
+	for lane in "ab":
+		old, new = (tomllib.loads((folder / f"ctrl{n}_{lane}.toml").read_text()) for n in ("223r3bfqo", "225r3bfqco"))
+		(f, _), (g, _) = (flags(d["arm"][0]["command"]) for d in (old, new))
+		assert f["--rate-half"] == ["0.3"] and g == {**f, "--rate-half": ["0.1"]}
+		assert new["invariants"]["require"] == [r.replace("--rate-half 0.3", "--rate-half 0.1") for r in old["invariants"]["require"]] != old["invariants"]["require"]
+		assert new["invariants"]["forbid"] == old["invariants"]["forbid"]
+
+
+@pytest.mark.parametrize("bad", ('["--rate-half", "0.3"]', '["--near-weight", "1"]', '["--rate-half"]'))
+def test_a_value_that_replaces_nothing_is_refused(folder, bad):
+	p = folder / W.FILE
+	p.write_text(p.read_text().replace('replaces = ["--rate-half", "0.1"]', f"replaces = {bad}"))
+	with pytest.raises(ValueError, match="replace"):
+		W.write(folder, ["225"])
 
 
 def test_a_written_spec_is_never_rewritten(folder):

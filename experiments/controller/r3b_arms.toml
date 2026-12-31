@@ -47,6 +47,16 @@ what = "CTRL-223's cuts and ten more on each of the roll and pitch turn-rate inp
 flags = ["--finer-cuts", "tilt_heading_position_rate"]
 
 [[arm]]
+story = "225"
+name = "cuts_position_calm"
+id = "r3bfqc"
+tag = "C225"
+change = "the turn-rate reward pays half at 0.1 rad/s instead of 0.3, on top of CTRL-223's cuts"
+what = "CTRL-223's cuts and a turn-rate reward that pays half at 0.1 rad/s from the rate the path needs, instead of 0.3: does it sway and lean less once slow turns cost it reward?"
+flags = ["--finer-cuts", "tilt_heading_position"]
+replaces = ["--rate-half", "0.1"]       # flags of the base that take another value
+
+[[arm]]
 story = "212"
 name = "height"
 id = "r3bz"

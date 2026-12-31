@@ -283,3 +283,17 @@ Luiz, 30/12, after CTRL-223 s1 and s2 were read: yes to the turn-rate cuts on CT
 
 **IDS beside the controller (Luiz, 30/12/2026, evening):** IDS may fly beside ONE controller run; with two controller runs IDS waits. This replaces the last line of section 12. Flows 7777 and 7778 were released at 18:21 EST beside CTRL-223 s3, and
 `scripts/ids_release_after_ctrl208.sh` is removed. The other paused flows stay paused.
+
+## 15. CTRL-225: a stricter calm reward on CTRL-223 (FROZEN 31/12/2026, before its first run)
+
+Luiz, 31/12, after CTRL-223 and CTRL-224 were read on three seeds: yes, fly it.
+
+**Ruling (Luiz, 31/12/2026): CTRL-223 is adopted = the R3-B base**, in place of CTRL-216. CTRL-224 is not ruled yet; the recommendation is not to adopt it.
+
+- **Why:** most of the hold's tilt is a slow sway below 1 Hz (CTRL-222), and CTRL-224 showed that seeing slow turns better does not calm it. The turn-rate reward pays half at 0.3 rad/s from the rate the path needs. A sway that slow turns at only
+  a few hundredths of a rad/s, where the reward still pays most of its value, so there is little to gain from stopping it. That this is why it sways is inferred; this arm tests it.
+- **One change against `ctrl223r3bfqd`:** `--rate-half 0.1` instead of 0.3. The weight stays 1, the inputs, cuts, wiring and starts stay CTRL-223's. The value 0.1 is chosen by reasoning, not tuned.
+- **Run names** `ctrl225r3bfqcd_s1` to `s3`, launcher `scripts/r3b_arms.sh 225 a|b`. One run at a time, lane b after lane a, so IDS flies beside it.
+- **Expected:** lower tilt in the hold and lower tilt against the path at T = 15 s. **Guard:** hold success, T = 3.5 s success, hold position and RMSExyz not worse than CTRL-223's.
+- **A risk known beforehand:** a steeper reward pays almost nothing for fast turns, so early in training, and at T = 3.5 s, it may guide less than the wide one; and turning less can mean correcting the position later.
+- Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The slow sway is then measured on private drones with CTRL-222's probes.
