@@ -210,7 +210,7 @@ def test_an_ordinary_day_run_not_read_yet_says_so(bench):
 
 def test_an_arm_dropped_from_the_tables_keeps_its_pages():
 	dropped = {r.run.removesuffix("_s{s}_15k") for r in DAY_DROPPED}
-	assert "ctrl224r3bfqgd" in dropped <= set(R.DAY_ARMS) and not {r.run for r in DAY_DROPPED} & {r.run for r in DAY_ROWS}
+	assert {"ctrl224r3bfqgd", "ctrl225r3bfqcd"} <= dropped <= set(R.DAY_ARMS) and not {r.run for r in DAY_DROPPED} & {r.run for r in DAY_ROWS}
 
 
 def test_the_days_parents():
