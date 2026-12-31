@@ -18,7 +18,8 @@ DAY_ROWS = (
 	DayRow("LQI untuned (CTRL-219)", CLASSICAL, "ctrl219", "lqi"),
 	DayRow("MLP 2×555 (CTRL-219)", RIVAL, "ctrl219", "mlpdayc5_s{s}"),
 	DayRow("SF-PPO 3×256 (CTRL-219)", RIVAL, "ctrl219", "mlpdayr_s{s}"),
-	DayRow("DWC 2×16384 + robust (CTRL-219)", RIVAL, "ctrl219", "mlpdayb1x_s{s}"))
+	DayRow("DWC 2×1024 (CTRL-229)", RIVAL, "ctrl229", "mlpdayb1_s{s}"),
+	DayRow("DWC 2×16384 + robust (CTRL-230)", RIVAL, "ctrl230", "mlpdayb1x_s{s}"))
 # Not in any table; the dashboard still shows their own flows' reads.
 DAY_DROPPED = (
 	DayRow("R3-B on the ordinary day (CTRL-219)", R3, "ctrl219", "ctrl219r3bd_s{s}_15k"),

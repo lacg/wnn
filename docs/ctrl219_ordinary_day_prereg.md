@@ -251,7 +251,7 @@ Luiz, 29/12: CTRL-208 is held until CTRL-216 passes its check on private drones.
 - **CTRL-216 is ADOPTED** (ten more cuts on each of the roll, pitch and heading error inputs), on its three TEST seeds against `r3bd`: hold position 0.125 against 0.135 m, RMSExyz 0.126 / 0.122 / 0.115 against 0.129 / 0.115 / 0.127 m at
   T = 15 / 5.5 / 3.5 s, hold tilt 1.00 against 1.46 deg, hold success 100 % for both. It is further off at T = 5.5 s, and outside the trained ranges it lost more holds in two private probes (docs/ctrl216_finer_cuts_holds.md, section 9).
   **It is the R3-B base from here on.** CTRL-208 was already flying on the base before it (section 11) and is still read against `r3bd`.
-- The DWC on the ordinary day is held until closer to the paper. Seed 1 was stopped after 3 of 5 folds and never read.
+- The DWC on the ordinary day is held until closer to the paper. Seed 1 was stopped after 3 of 5 folds and never read. (Lifted by Luiz on 31/12/2026: section 18.)
 - Zhang's wider ranges: once, after the winner is chosen.
 - IDS flows 7777 and 7778 are released once CTRL-208 is done and no controller run is flying or queued (`scripts/ids_release_after_ctrl208.sh`).
 - **Hold length:** the 10 s hold stays the standard. Once the winner is frozen, the final paper rows also fly one 20 s hold, on the final run's fresh drones, because at 10 s MPCOF is still on its way in (docs/ctrl222_error_split.md,
@@ -328,3 +328,14 @@ Luiz, 31/12: focus on the tilt vs path gap to MPCOF; yes, build and queue it aft
 - Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The split of section 14 is then repeated on private drones.
 
 **CTRL-228 (finer cuts on the path's acceleration input) is not built and not queued:** the check before it, on private drones, did not support its reason (`docs/ctrl222_error_split.md` section 14).
+
+## 18. CTRL-229 and CTRL-230: the DWC on the ordinary day, both sizes (FROZEN 31/12/2026, before their first run)
+
+Luiz, 31/12: queue the 1024 and the 16k, the 16k with lower priority, one story each. This lifts the hold of section 12.
+
+- **Why both:** on the old conditions the 1024 did better overall than the 16k, so showing only the 16k could look like picking the weaker DWC.
+- **CTRL-229, DWC 2x1024** (`mlpdayb1_s1` to `s3`): `rivals.dwc_trainer dagger --pair day --arm b1 --device cpu`, the four settings per seed, then `pick` (private VAL, pooled over the three seeds), as on the old conditions, which also ran on the CPU. TEST is read after the pick.
+- **CTRL-230, DWC 2x16384** (`mlpdayb1x_s1` to `s3`): the one declared setting, on the GPU. It starts after CTRL-229 and only when no IDS flow is running or queued and 28 GB are free. The stopped seed of 30/12 starts again from zero.
+- **Reads:** once per seed, hold and figure-8 at T = 15, 5.5 and 3.5 s, `site219_day2`, same drones and flights as every row. Launcher `scripts/dwc_ordinary_day.sh 229|230`.
+- **Order:** after CTRL-227 and CTRL-226, one controller run at a time beside IDS.
+- **For the paper:** one DWC row, as for every rival. My recommendation to Luiz is the better of the two; not ruled yet.
