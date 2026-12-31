@@ -14,7 +14,7 @@ from wnn.control_bench.dashboard.run_history import RunAttempt, TagHistory
 from wnn.control_bench.paths import BenchPaths
 from wnn.control_bench.tables import day_table, one_table
 from wnn.control_bench.tables.constants import (ONE_NOTES, ONE_REFERENCE, ONE_THRUST_NOTE, R3_TEST_PERIODS, R3_TEST_RUNS, SUMMARY_KEYS, TEACHER_FREE_ARMS)
-from wnn.control_bench.tables.day_constants import DAY_DROPPED, DAY_NOTES, DAY_ROWS, DAY_TITLE
+from wnn.control_bench.tables.day_constants import DAY_DROPPED, DAY_DROPPED_NOTE, DAY_NOTES, DAY_ROWS, DAY_TITLE
 from wnn.control_bench.tables.day_row import R3, DayRow
 from wnn.control_bench.tables.formatting import floor_to, stable_pct
 from wnn.control_bench.tables.report import Report
@@ -39,7 +39,7 @@ DAY_ARMS = {r.run.removesuffix("_s{s}_15k"): r for r in (*DAY_ROWS, *DAY_DROPPED
 DAY_BASE = "ctrl219r3bd"
 DAY_PARENTS = {DAY_BASE: "", "ctrl223r3bfqd": "ctrl216r3bfd", "ctrl224r3bfqgd": "ctrl223r3bfqd", "ctrl225r3bfqcd": "ctrl223r3bfqd"}     # an arm that is not here was started from DAY_BASE
 DAY_REFERENCE = DAY_ROWS[0].label
-DAY_PAGE_NOTES = tuple(n.replace(" tilt stable % is the same rule on the tilt alone, without the heading.", "") for n in DAY_NOTES)   # the page has no such column
+DAY_PAGE_NOTES = tuple(n.replace(" tilt stable % is the same rule on the tilt alone, without the heading.", "") for n in (*DAY_NOTES, DAY_DROPPED_NOTE))   # the page has no such column
 LABELS = {**dict(TEACHER_FREE_ARMS), **{run: f"{name} {story}" for run, name, story in R3_TEST_RUNS}, **{arm: r.label for arm, r in DAY_ARMS.items()}}
 END_NOTE = ("TEST read after training: 35 drones x 100 flights of 10 s; stable %, err and fails against level flight at the end of the hold, "
 	"pos over every flight; maxrss = the run's peak memory")
