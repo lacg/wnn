@@ -306,7 +306,7 @@ Luiz, 31/12, after CTRL-225 s1 and s3 were read: yes, queue it behind CTRL-225 s
   (0.99 against 1.52). Inferred: its reward, half at 0.1 rad/s, pays almost nothing once the turn rate is far from what the path needs, so it guides little at speed.
 - **One change against `ctrl223r3bfqd`:** `--rate-weight 3` instead of 1; `--rate-half` stays 0.3. The term is weight * 2^(-|error| / half), so its slope near zero equals CTRL-225's, and at every rate it is three times CTRL-223's. The value 3 is
   chosen by this reasoning, not tuned. No R3-B arm has flown a weight other than 0 or 1.
-- **Run names** `ctrl226r3bfqwd_s1` to `s3`, launcher `scripts/r3b_arms.sh 226 a|b`. One run at a time, after CTRL-225 lane b, so IDS flies beside it.
+- **Run names** `ctrl226r3bfqwd_s1` to `s3`, launcher `scripts/r3b_arms.sh 226 a|b`. One run at a time, after CTRL-227 (Luiz, 31/12, 16:30: CTRL-227 flies first), so IDS flies beside it.
 - **Expected:** lower tilt in the hold and lower tilt against the path at all three speeds. **Guard:** hold success, T = 3.5 s success, hold position and RMSExyz not worse than CTRL-223's.
 - **A risk known beforehand:** position and heading count for less beside a calm term of weight 3, so the drone may hold and follow the path less closely.
 - Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The slow sway is then measured on private drones with CTRL-222's probes.
@@ -319,7 +319,7 @@ Luiz, 31/12: focus on the tilt vs path gap to MPCOF; yes, build and queue it aft
 - **One change against `ctrl223r3bfqd`:** `--lean-weight 1 --lean-half-deg 3`: weight * 2^(-angle / half), under the position term like the other terms. The angle is between the true thrust axis and the one the path's acceleration, the nominal drag and
   gravity ask for (`lean_term.rs`), the angle the tilt vs path column scores. In a hold it is the tilt from level. No controller, no teacher and no new input. Weight and half are chosen by reasoning, not tuned.
 - **Wheel:** trained on `wnn7/site227_lean`, built from this commit's Rust, ABI 118. With the term off, 250 iterations of seed 1 give the same memory as `site219_day2`, bit for bit. TEST is read on `site219_day2`, like CTRL-223.
-- **Run names** `ctrl227r3bfqld_s1` to `s3`, launcher `scripts/r3b_arms.sh 227 a|b`. One run at a time, after CTRL-226, so IDS flies beside it.
+- **Run names** `ctrl227r3bfqld_s1` to `s3`, launcher `scripts/r3b_arms.sh 227 a|b`. One run at a time, after CTRL-225 and before CTRL-226 (Luiz, 31/12, 16:30), so IDS flies beside it.
 - **Expected:** lower tilt against the path at all three speeds and lower tilt in the hold. **Guard:** hold success and T = 3.5 s success not worse than CTRL-223's.
 - **A cost known beforehand:** CTRL-223 leans to correct its position, so less tilt may mean more position error. Hold position and RMSExyz are read beside the tilt, and Luiz weighs the two.
 - Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The split of section 14 is then repeated on private drones.
