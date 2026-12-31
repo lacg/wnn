@@ -211,3 +211,23 @@ Private drones, 5 x 32 holds. The tilt split covers 5 to 10 s of the hold, as in
 - **Not known:** why world x grew on two seeds. A possible reason, named before the runs: the new cuts take wires from the old inputs (24 address bits per neuron stay).
 - The small standing offset stays in all three seeds.
 - Numbers: `logs/controller/ctrl222/after_223/` and `settling_ctrl224_s{1,2,3}.yaml`.
+
+## 14. What makes the tilt vs path of CTRL-223 (added 31/12/2026, 16:10 EST)
+
+Private drones. Split: 5 x 32 flights per seed and speed. Causes: 3 x 16 flights; T = 5.5 for s1 and s3 only, T = 15 for s1 only. CTRL-225 has two seeds here. These are not TEST numbers.
+
+| tilt vs path, rms deg (parts in % of the mean square) | T = 15 | T = 5.5 | T = 3.5 |
+|---|---|---|---|
+| CTRL-223, three seeds | 1.57 to 1.84 (slow 83 to 89, fast 8 to 10, path-shaped 4 to 7) | 2.43 to 2.62 (slow 32 to 35, fast 24 to 28, path-shaped 40 to 42) | 4.96 to 5.22 (slow 15 to 18, fast 19 to 21, path-shaped 61 to 63) |
+| MPCOF | 0.48 | 0.88 | 2.53 |
+
+Path-shaped = size, late and shape together: the part that goes with the lap.
+
+- **Measured: the reward has no term for it.** Position, heading, a low yaw rate, small action changes and the turn rate against the path's are paid; the angle to the lean the path needs is not. SimpleFlight's upright term is almost flat (tiltage 0.015 at 10 deg).
+- **Measured: much of it goes with correcting position.** CTRL-223 leans 0.33 to 0.82 deg more towards the path per cm off it, MPCOF 0.02 to 0.07. A straight-line fit on the position and velocity errors explains 62 to 63 % of the tilt error at T = 15,
+  39 to 49 % at 5.5 and 27 to 50 % at 3.5. That a softer correction would cost position is inferred; in the TEST table MPCOF and the PID with tilt correction, the two with the least tilt, are also 0.12 to 0.15 m off at T = 5.5 and 3.5.
+- **Measured: it does turn with the path.** The ordered turn rate carries 0.89 to 1.04 of the rate the path needs, so a missing lead is not the main cause.
+- **Measured at T = 3.5:** on world x an error of 2.9 to 3.4 deg at three times the lap frequency comes back in every flight and in all three seeds (MPCOF 1.0). On y the part at twice the lap frequency is 2.1 to 2.6 deg, and MPCOF has it too (2.25).
+- **Inferred:** that error on x comes from the coarse cuts on the path's acceleration input (0.71, 2.15 and 6.5 m/s2). A staircase makes a third harmonic. Not tested.
+- **CTRL-225** has more fast and more path-shaped tilt at T = 3.5 than CTRL-223 on both seeds.
+- Numbers and scripts: `logs/controller/ctrl222/path_tilt/` (`sp.py` the split, `why.py` the causes).
