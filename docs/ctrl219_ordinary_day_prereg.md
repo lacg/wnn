@@ -288,7 +288,7 @@ Luiz, 30/12, after CTRL-223 s1 and s2 were read: yes to the turn-rate cuts on CT
 
 Luiz, 31/12, after CTRL-223 and CTRL-224 were read on three seeds: yes, fly it.
 
-**Ruling (Luiz, 31/12/2026): CTRL-223 is adopted = the R3-B base**, in place of CTRL-216. CTRL-224 is not ruled yet; the recommendation is not to adopt it.
+**Ruling (Luiz, 31/12/2026): CTRL-223 is adopted = the R3-B base**, in place of CTRL-216. **CTRL-224 is not adopted** (Luiz, 31/12/2026): more tilt in the hold than CTRL-223 (2.15 against 1.57 deg, three seeds) and no closer at any speed.
 
 - **Why:** most of the hold's tilt is a slow sway below 1 Hz (CTRL-222), and CTRL-224 showed that seeing slow turns better does not calm it. The turn-rate reward pays half at 0.3 rad/s from the rate the path needs. A sway that slow turns at only
   a few hundredths of a rad/s, where the reward still pays most of its value, so there is little to gain from stopping it. That this is why it sways is inferred; this arm tests it.
