@@ -148,7 +148,7 @@ fn ctrl207_the_twins_share_the_drone()
 {
 	let c = rw_student(BINARY, 0x2070);
 	let free = teacher_free_regime(&c, &varied(), 600).unwrap();
-	let flight = StudentFlight { cfg: &free, tilt_rad: 0.1, steps: 600, stop_at_loss: true, heading: HeadingTerm::OFF, rate: None, near: None };
+	let flight = StudentFlight { cfg: &free, tilt_rad: 0.1, steps: 600, stop_at_loss: true, heading: HeadingTerm::OFF, rate: None, near: None, lean: None };
 	let mut plants = Vec::new();
 	for ep in 0..20u64
 	{

@@ -98,6 +98,10 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 31/12 16:30 EST. **CTRL-227 armed behind CTRL-226** (Luiz, 31/12: yes; `ctrl227r3bfqld`: CTRL-223 with a reward for the lean the path needs, weight 1, half at 3 deg; does it tilt less against the path at every speed, and what does that cost in position?),
+compared with CTRL-223 of the same seed; lane a = s1 then s3 waits for CTRL-226 lane b, lane b = s2 waits for lane a; `scripts/r3b_arms.sh 227 a|b`, logs `logs/controller/ctrl227/`, prereg section 17; trained on wheel `site227_lean`, read on `site219_day2`, on purpose (no `!!`).
+Order: CTRL-225 s2, CTRL-226 s1, s3, s2, CTRL-227 s1, s3, s2, one at a time. CTRL-228 is not queued. IDS, the ETA rule and the rest as in the 15:15 entry below, which still holds.
+
 AS OF 31/12 15:15 EST. **CTRL-226 armed behind CTRL-225** (Luiz, 31/12: yes; `ctrl226r3bfqwd`: CTRL-223 with the turn-rate reward weighing 3 instead of 1, half point still 0.3 rad/s; does it sway and lean less, at speed too?), compared with CTRL-223 (the R3-B base) of the same seed:
 lane a = s1 then s3, waits for CTRL-225 lane b; lane b = s2 waits for lane a, one run at a time on purpose so IDS flies beside it; `scripts/r3b_arms.sh 226 a|b`, logs `logs/controller/ctrl226/`, prereg section 16. A seed takes about 3 h (training 2 h 50, TEST read 8 min).
 **CTRL-225** (half pay at 0.1 rad/s): s1 and s3 read on TEST, s2 RUNNING since 13:55, read about 17:00, logs `logs/controller/ctrl225/`; Luiz decides on adoption after s2.

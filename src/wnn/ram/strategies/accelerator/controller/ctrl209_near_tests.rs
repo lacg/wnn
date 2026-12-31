@@ -49,7 +49,7 @@ fn ctrl209_refusals_and_off()
 
 fn sample(d: f32) -> SfSample
 {
-	SfSample { d, up_z: 0.98, yaw_rate: 0.1, heading: 0.0, rp_rate: 0.0, unstable: false, boundary: true }
+	SfSample { d, up_z: 0.98, yaw_rate: 0.1, heading: 0.0, rp_rate: 0.0, lean: 0.0, unstable: false, boundary: true }
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn ctrl209_an_episode_pays_it_on_top_and_the_scorers_reward_never_does()
 	};
 	let sf = sf_reward(0.05, 0.98, 0.1, 0.0, true);
 	assert_eq!(paid(SfEpisode::new(1.0)).to_bits(), sf.to_bits(), "the scorers' episode is SimpleFlight's reward alone");
-	assert_eq!(paid(SfEpisode::with_terms(1.0, HeadingTerm::OFF, None, Some(term()))), sf + near_reward(0.05, &term()));
+	assert_eq!(paid(SfEpisode::with_terms(1.0, HeadingTerm::OFF, None, Some(term()), None)), sf + near_reward(0.05, &term()));
 }
 
 /// The memory and the statistics' bits after 4 loose iterations; `None` = through the entry point without the opt-in terms.
@@ -77,7 +77,7 @@ fn run(mode: u8, near: Option<Option<NearTerm>>) -> (Vec<(usize, u64, u8)>, Vec<
 		let (st, _) = match near
 		{
 			None => bank_write_iteration_core(&c, &rw_cfg(), &p, 0.25, &e, &mut ledger),
-			Some(n) => bank_write_iteration_heading(&c, &rw_cfg(), &p, 0.25, HeadingTerm::OFF, None, n, BinaryCredit::Window, &e, &mut ledger),
+			Some(n) => bank_write_iteration_heading(&c, &rw_cfg(), &p, 0.25, HeadingTerm::OFF, None, n, None, BinaryCredit::Window, &e, &mut ledger),
 		}
 		.expect("R3 iteration");
 		bits.extend([st.mean_return.to_bits(), st.adv_sd.to_bits(), st.changed as u64]);

@@ -228,6 +228,8 @@ Path-shaped = size, late and shape together: the part that goes with the lap.
   39 to 49 % at 5.5 and 27 to 50 % at 3.5. That a softer correction would cost position is inferred; in the TEST table MPCOF and the PID with tilt correction, the two with the least tilt, are also 0.12 to 0.15 m off at T = 5.5 and 3.5.
 - **Measured: it does turn with the path.** The ordered turn rate carries 0.89 to 1.04 of the rate the path needs, so a missing lead is not the main cause.
 - **Measured at T = 3.5:** on world x an error of 2.9 to 3.4 deg at three times the lap frequency comes back in every flight and in all three seeds (MPCOF 1.0). On y the part at twice the lap frequency is 2.1 to 2.6 deg, and MPCOF has it too (2.25).
-- **Inferred:** that error on x comes from the coarse cuts on the path's acceleration input (0.71, 2.15 and 6.5 m/s2). A staircase makes a third harmonic. Not tested.
+- **Tested and not supported: that the coarse cuts on the path's acceleration input (0.71, 2.15 and 6.5 m/s2) make that error** (`third.py`, 2 x 12 flights per seed). If they did, steps at those cuts would describe the ordered turn rate better than
+  a smooth curve. They do not: on x the left-over at three times the lap is 1.4 to 2.1 deg/s with the steps and 0.2 to 1.8 with a smooth cubic, and the fits are equally good (R2 within 0.01). Products of the two leans take out most of it
+  (0.6 to 1.0), and they do so for MPCOF too (3.3 to 0.7). The path leans up to 18 deg on x and 31 deg on y at once, so the likely cause is how the two axes act together at large lean. That is inferred.
 - **CTRL-225** has more fast and more path-shaped tilt at T = 3.5 than CTRL-223 on both seeds.
 - Numbers and scripts: `logs/controller/ctrl222/path_tilt/` (`sp.py` the split, `why.py` the causes).

@@ -13,7 +13,7 @@ from wnn.control_bench.experiment.spec import load
 ROOT = Path(__file__).resolve().parents[1]
 SPECS = ROOT / "experiments/controller"
 OLD = {"position": "ctrl208_position", "cuts": "ctrl216_cuts", "height": "ctrl212_height", "both": "ctrl212_both", "tilted": "ctrl211_tilted", "near": "ctrl209_near"}
-STORIES = ["208", "209", "211", "212", "216", "223", "224", "225", "226"]
+STORIES = ["208", "209", "211", "212", "216", "223", "224", "225", "226", "227"]
 FILL = dict(spec="ctrl218_nominal_hover", suffix="o", site="/wheel/base", reader="some.reader", read_tag="noerr", starts_build="/starts", starts_controllers="r3b:218:{seed}", train_site="/wheel/near")
 
 
@@ -22,7 +22,7 @@ def folder(tmp_path):
 	"""The settings filled in, and the stand-in base's two specs."""
 	text = (SPECS / W.FILE).read_text()
 	for key, value in FILL.items():
-		text, n = re.subn(rf'(?m)^{key} = "[^"]*"', f'{key} = "{value}"', text)
+		text, n = re.subn(rf'(?m)^{key} = "{"" if key == "train_site" else "[^\"]*"}"', f'{key} = "{value}"', text)   # CTRL-227's own wheel stays
 		assert n == 1, key
 	(tmp_path / W.FILE).write_text(text)
 	for lane in "ab":
@@ -38,10 +38,10 @@ def flags(command):
 
 
 def test_each_arm_is_the_base_plus_the_flags_its_old_spec_had(folder):
-	assert len(W.write(folder, STORIES)) == 20
+	assert len(W.write(folder, STORIES)) == 22
 	base, arms = W.load(folder)
-	assert {a.name for a in arms} == {*OLD, "cuts_position", "cuts_position_rate", "cuts_position_calm", "cuts_position_calm_weight"}
-	for a in (x for x in arms if x.name in OLD):   # CTRL-223 to 226 have no older spec
+	assert {a.name for a in arms} == {*OLD, "cuts_position", "cuts_position_rate", "cuts_position_calm", "cuts_position_calm_weight", "cuts_position_path_lean"}
+	for a in (x for x in arms if x.name in OLD):   # CTRL-223 to 227 have no older spec
 		for lane, seeds in (("a", ["1", "3"]), ("b", ["2"])):
 			d, parent, old = (tomllib.loads(p.read_text()) for p in (folder / f"{a.stem(base, lane)}.toml", folder / f"{base.spec}_{lane}.toml", SPECS / f"{OLD[a.name]}_{lane}.toml"))
 			(f, out), (p, base_out), (g, old_out) = (flags(x["arm"][0]["command"]) for x in (d, parent, old))
@@ -58,7 +58,7 @@ def test_no_name_of_the_specs_in_the_repo_comes_back(folder):
 	old = [tomllib.loads(p.read_text()) for p in SPECS.glob("ctrl2*.toml")]
 	names = lambda ds, get: [get(d) for d in ds]
 	for get in (lambda d: d["experiment"]["log_tag"], lambda d: (d["arm"][0]["registry_arm"], tuple(d["experiment"]["queue"]))):
-		assert len(set(names(new, get))) == 20 and not set(names(new, get)) & set(names(old, get))
+		assert len(set(names(new, get))) == 22 and not set(names(new, get)) & set(names(old, get))
 
 
 def test_the_driver_reads_the_written_specs(folder):
@@ -81,6 +81,7 @@ def test_an_open_setting_stops_only_the_stories_that_need_it(folder):
 def test_the_plan_is_what_the_launcher_reads(folder):
 	assert W.plan(folder, "212") == ["site /wheel/base", "train /wheel/base", "reader some.reader", "read_tag noerr", "arm height ctrl212r3bzo", "arm both ctrl212r3bqzo"]
 	assert W.plan(folder, "209")[1] == "train /wheel/near" and W.plan(folder, "211")[-1] == "starts_controllers r3b:218:{seed}"
+	assert W.plan(folder, "227")[:2] == ["site /wheel/base", "train /Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site227_lean"]   # trained on the wheel with the term, read on the base's
 
 
 @pytest.mark.parametrize("story, stem, flag, was, now", (("225", "225r3bfqco", "--rate-half", "0.3", "0.1"), ("226", "226r3bfqwo", "--rate-weight", "1", "3")))

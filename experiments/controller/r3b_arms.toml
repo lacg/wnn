@@ -67,6 +67,16 @@ flags = ["--finer-cuts", "tilt_heading_position"]
 replaces = ["--rate-weight", "3"]
 
 [[arm]]
+story = "227"
+name = "cuts_position_path_lean"
+id = "r3bfql"
+tag = "C227"
+change = "a reward term for the lean the path needs (weight 1, half at 3 deg), on top of CTRL-223's cuts"
+what = "CTRL-223's cuts and a reward term that pays for the lean the path needs (weight 1, half at 3 deg off it): does it tilt less against the path at every speed, and what does that cost in position?"
+flags = ["--finer-cuts", "tilt_heading_position", "--lean-weight", "1", "--lean-half-deg", "3"]
+train_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site227_lean"       # the base's wheel has no lean term; TEST is read on the base's wheel
+
+[[arm]]
 story = "212"
 name = "height"
 id = "r3bz"

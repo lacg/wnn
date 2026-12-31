@@ -93,6 +93,7 @@ mod binary_credit; // CTRL-170 section 16: which cells a BINARY R3 decision cred
 mod heading_term;
 mod rate_term; // CTRL-185: the opt-in roll/pitch-rate term of the R3 training reward (weight + the GA fitness's curve)
 mod near_term; // CTRL-209: the opt-in near-path term of the R3 training reward (weight + the GA fitness's curve)
+mod lean_term; // CTRL-227: the opt-in lean term of the R3 training reward (the angle off the lean the path needs)
 mod lag_delay_trade; // CTRL-207: slow motors only with short delays in TRAINING, opt-in
 mod train_mass_range; // CTRL-207: the opt-in uneven TRAINING mass range
 mod path_rate; // CTRL-187: the roll/pitch rate the target path needs (rate_against = path)
@@ -104,6 +105,8 @@ mod ctrl194_heading_half_tests;
 mod ctrl207_varied_drones_tests;
 #[cfg(test)]
 mod ctrl209_near_tests;
+#[cfg(test)]
+mod ctrl227_lean_tests;
 mod reward_bank; // CTRL-170 R3 (ABI 103): perturbation reward writes (ram_core::learn::perturb_write_iteration adapter)
 mod output_visit_write; // CTRL-170 (ABI 103): ONE DAgger output-cell visit (vote tally or nudge), shared by the DAgger walk and route 1
 mod rpi_params; // CTRL-170 route 1 (ABI 103): rollout policy improvement parameters
@@ -2263,6 +2266,7 @@ fn ram_controller(m: &Bound<'_, PyModule>) -> PyResult<()>
 	m.add("TRAIN_MASS_RANGE", true)?; // CTRL-207: RewardGatedConfigPacked.set_train_mass_range(lo, hi), opt-in; no ABI move (default bit-identical)
 	m.add("TRAIN_LAG_DELAY_TRADE", true)?; // CTRL-207: RewardGatedConfigPacked.set_train_lag_delay_trade(), opt-in; no ABI move (default bit-identical)
 	m.add("R3_NEAR", true)?; // CTRL-209: reward_write_iteration_bank(near_weight=, near_half=), opt-in; no ABI move (default bit-identical)
+	m.add("R3_LEAN", true)?; // CTRL-227: reward_write_iteration_bank(lean_weight=, lean_half=), opt-in; no ABI move (default bit-identical)
 	m.add("SIDEWAYS_SUM", true)?; // CTRL-221: WnnController(obs_pos_err_xy_i=-B) = the plain bounded sum of the sideways position error, opt-in; no ABI move (default bit-identical; older wheels refuse a value below 0)
 	m.add("R3_HEADING_HALF", true)?; // CTRL-194: reward_write_iteration_bank(heading_half=), opt-in; no ABI move (default bit-identical)
 	m.add("TRACK_SINK", crate::ref_table::TRACK_SINK)?; // ABI 94: floats per episode of track_out (before any mission record)

@@ -24,6 +24,7 @@
 //! the return is MEASUREMENT ONLY and never feeds back.
 
 use crate::heading_term::HeadingTerm;
+use crate::lean_term::LeanTerm;
 use crate::near_term::NearTerm;
 use crate::rate_term::RateTerm;
 
@@ -95,6 +96,18 @@ pub(crate) fn near_reward(d: f32, term: &NearTerm) -> f32
 	SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d) * term.weight * term.curve.utility(d)
 }
 
+/// CTRL-227 (31/12/2026, OPT-IN, training reward only): pay for the lean the path needs, which no other term does.
+/// `weight` · 2^(−lean / half), gated by the position term like `heading_reward` (`lean` = `LeanTerm::measure`, rad). In [0, 5·weight], never a
+/// cost: a crash never earns more than flying on. Added to `sf_reward`, never inside it. A non-finite angle earns nothing.
+pub(crate) fn lean_reward(d: f32, lean: f32, term: &LeanTerm) -> f32
+{
+	if !lean.is_finite()
+	{
+		return 0.0;
+	}
+	SF_DISTANCE_SCALE * ram_core::det_math::exp_det(-d) * term.weight * term.curve.utility(lean)
+}
+
 /// ω_rp: the norm of the body roll and pitch rates (rad/s).
 #[inline]
 pub(crate) fn roll_pitch_rate(omega: [f32; 3]) -> f32
@@ -138,6 +151,8 @@ pub(crate) struct SfSample
 	pub(crate) heading: f32,
 	/// `RateTerm::measure` (rad/s); read only by the CTRL-185 rate term (0 = not measured).
 	pub(crate) rp_rate: f32,
+	/// `LeanTerm::measure` (rad); read only by the CTRL-227 lean term (0 = not measured).
+	pub(crate) lean: f32,
 	/// The sim's own instability verdict on this post-step state.
 	pub(crate) unstable: bool,
 	/// The next physical step is a decision, or this was the episode's last step.
@@ -155,6 +170,8 @@ pub(crate) struct SfEpisode
 	rate: Option<RateTerm>,
 	/// CTRL-209: the near-path term; None = no term, bit-identical.
 	near: Option<NearTerm>,
+	/// CTRL-227: the lean term; None = no term, bit-identical.
+	lean: Option<LeanTerm>,
 	// CTRL-173 (ABI 114): f32, the kernel's sf_ret (the episode return was f64 on the CPU only).
 	ret: f32,
 	paid: u32,
@@ -169,14 +186,14 @@ impl SfEpisode
 {
 	pub(crate) fn new(crash_m: f32) -> Self
 	{
-		SfEpisode::with_terms(crash_m, HeadingTerm::OFF, None, None)
+		SfEpisode::with_terms(crash_m, HeadingTerm::OFF, None, None, None)
 	}
 
-	/// The episode of a training reward with the opt-in terms (`heading_reward`, `rate_reward`, `near_reward`);
+	/// The episode of a training reward with the opt-in terms (`heading_reward`, `rate_reward`, `near_reward`, `lean_reward`);
 	/// OFF and None = `new`.
-	pub(crate) fn with_terms(crash_m: f32, heading: HeadingTerm, rate: Option<RateTerm>, near: Option<NearTerm>) -> Self
+	pub(crate) fn with_terms(crash_m: f32, heading: HeadingTerm, rate: Option<RateTerm>, near: Option<NearTerm>, lean: Option<LeanTerm>) -> Self
 	{
-		SfEpisode { crash_m, heading, rate, near, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
+		SfEpisode { crash_m, heading, rate, near, lean, ret: 0.0, paid: 0, alive: true, pending: false, pending_first: false, du: 0.0, u_prev: [0.0; 4] }
 	}
 
 	/// A decision with normalised setpoint `u` (ctbr_setpoint_norm) was just made.
@@ -214,6 +231,7 @@ impl SfEpisode
 		let r = if self.heading.on() { r + heading_reward(s.d, s.heading, &self.heading) } else { r };
 		let r = match &self.rate { Some(t) => r + rate_reward(s.d, s.rp_rate, t), None => r };
 		let r = match &self.near { Some(t) => r + near_reward(s.d, t), None => r };
+		let r = match &self.lean { Some(t) => r + lean_reward(s.d, s.lean, t), None => r };
 		let r = if r.is_finite() { r } else { 0.0 };
 		self.ret += r;
 		self.paid += 1;
@@ -314,7 +332,7 @@ mod tests
 
 	fn s(d: f32, boundary: bool) -> SfSample
 	{
-		SfSample { d, up_z: 1.0, yaw_rate: 0.0, heading: 0.0, rp_rate: 0.0, unstable: false, boundary }
+		SfSample { d, up_z: 1.0, yaw_rate: 0.0, heading: 0.0, rp_rate: 0.0, lean: 0.0, unstable: false, boundary }
 	}
 
 	/// The hand values of the reward (CTRL-110's pins, kept with the definition).

@@ -48,6 +48,10 @@ near_weight, near_half_m (CTRL-209, section 44): a term of the TRAINING reward f
 gated by the position term (sf_reward.rs `near_reward`). near_half_m = the 3-D distance to the path (m) where it pays half, needed with a weight;
 weight 0 = off. The learning curve, VAL and TEST do not move.
 
+lean_weight, lean_half_deg (CTRL-227): a term of the TRAINING reward for the lean the path needs, lean_weight * 2^(-angle / lean_half_deg), gated by the
+position term (sf_reward.rs `lean_reward`; the angle: lean_term.rs, the one the tilt vs path column scores; on a hold the tilt from level). lean_half_deg = where
+it pays half, needed with a weight; weight 0 = off. The learning curve, VAL and TEST do not move.
+
 start_tilt_deg, start_tilt_every (CTRL-211, section 45): every start_tilt_every-th iteration flies ALL its TRAINING episodes from a roll and a pitch
 drawn within +- start_tilt_deg each, in place of the paired run's own +-30; given together, None = never. The learning curve keeps the paired run's
 starts, so it and patience compare with the other runs; the ladder, VAL and TEST do not move.
@@ -98,6 +102,8 @@ class HeadingRewardConfig(RewardWriteConfig):
 	train_lag_delay_trade: bool = False
 	near_weight: float = 0.0
 	near_half_m: float | None = None
+	lean_weight: float = 0.0
+	lean_half_deg: float | None = None
 	start_tilt_deg: float | None = None
 	start_tilt_every: int | None = None
 	hover_command: str = "varied"
@@ -153,6 +159,12 @@ class HeadingRewardConfig(RewardWriteConfig):
 			raise ValueError(f"heading arm: near_half_m {self.near_half_m} m must be finite and > 0 with a near_weight")
 		if self.near_half_m is not None and not self.near_weight:
 			raise ValueError("heading arm: near_half_m needs a near_weight > 0")
+		if not 0.0 <= float(self.lean_weight) < float("inf"):
+			raise ValueError(f"heading arm: lean_weight {self.lean_weight} must be finite and >= 0 (0 = no lean term)")
+		if self.lean_weight and not (self.lean_half_deg is not None and 0.0 < float(self.lean_half_deg) < float("inf")):
+			raise ValueError(f"heading arm: lean_half_deg {self.lean_half_deg} must be finite and > 0 with a lean_weight")
+		if self.lean_half_deg is not None and not self.lean_weight:
+			raise ValueError("heading arm: lean_half_deg needs a lean_weight > 0")
 		if not self.perturb:
 			raise ValueError(f"heading arm: only R3 carries the heading term, not arm {self.arm!r}")
 

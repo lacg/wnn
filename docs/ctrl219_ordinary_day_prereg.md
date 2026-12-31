@@ -310,3 +310,18 @@ Luiz, 31/12, after CTRL-225 s1 and s3 were read: yes, queue it behind CTRL-225 s
 - **Expected:** lower tilt in the hold and lower tilt against the path at all three speeds. **Guard:** hold success, T = 3.5 s success, hold position and RMSExyz not worse than CTRL-223's.
 - **A risk known beforehand:** position and heading count for less beside a calm term of weight 3, so the drone may hold and follow the path less closely.
 - Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The slow sway is then measured on private drones with CTRL-222's probes.
+
+## 17. CTRL-227: a reward for the lean the path needs, on CTRL-223 (FROZEN 31/12/2026, before its first run)
+
+Luiz, 31/12: focus on the tilt vs path gap to MPCOF; yes, build and queue it after CTRL-226.
+
+- **Why:** no term of the training reward pays for the lean the path needs (`docs/ctrl222_error_split.md` section 14). In the TEST table CTRL-223 is 1.62, 2.44 and 4.75 deg off it, MPCOF 0.32, 0.80 and 2.42.
+- **One change against `ctrl223r3bfqd`:** `--lean-weight 1 --lean-half-deg 3`: weight * 2^(-angle / half), under the position term like the other terms. The angle is between the true thrust axis and the one the path's acceleration, the nominal drag and
+  gravity ask for (`lean_term.rs`), the angle the tilt vs path column scores. In a hold it is the tilt from level. No controller, no teacher and no new input. Weight and half are chosen by reasoning, not tuned.
+- **Wheel:** trained on `wnn7/site227_lean`, built from this commit's Rust, ABI 118. With the term off, 250 iterations of seed 1 give the same memory as `site219_day2`, bit for bit. TEST is read on `site219_day2`, like CTRL-223.
+- **Run names** `ctrl227r3bfqld_s1` to `s3`, launcher `scripts/r3b_arms.sh 227 a|b`. One run at a time, after CTRL-226, so IDS flies beside it.
+- **Expected:** lower tilt against the path at all three speeds and lower tilt in the hold. **Guard:** hold success and T = 3.5 s success not worse than CTRL-223's.
+- **A cost known beforehand:** CTRL-223 leans to correct its position, so less tilt may mean more position error. Hold position and RMSExyz are read beside the tilt, and Luiz weighs the two.
+- Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The split of section 14 is then repeated on private drones.
+
+**CTRL-228 (finer cuts on the path's acceleration input) is not built and not queued:** the check before it, on private drones, did not support its reason (`docs/ctrl222_error_split.md` section 14).

@@ -96,6 +96,10 @@ class HeadingRewardTrainer(RewardWriteTrainer):
 			if not getattr(ra, "R3_NEAR", False):
 				raise SystemExit("heading arm: this ram_controller wheel has no near-path term (R3_NEAR)")
 			extra.update(near_weight=float(self.config.near_weight), near_half=float(self.config.near_half_m))
+		if self.config.lean_weight:
+			if not getattr(ra, "R3_LEAN", False):
+				raise SystemExit("heading arm: this ram_controller wheel has no lean term (R3_LEAN)")
+			extra.update(lean_weight=float(self.config.lean_weight), lean_half=math.radians(float(self.config.lean_half_deg)))
 		names = ("RewardEvidenceLedger", "output_bank_asymmetry")
 		return SimpleNamespace(**{n: getattr(ra, n) for n in names},
 		                       reward_write_iteration_bank=partial(ra.reward_write_iteration_bank, **extra))

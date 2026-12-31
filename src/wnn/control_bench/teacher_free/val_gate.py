@@ -220,7 +220,7 @@ def main():
 	if o.heading_half_deg is not None and not o.heading_weight:
 		sys.exit("--heading-half-deg: the heading arm only (needs --heading-weight > 0)")
 	if R.drones_and_near_argv(o) and not o.heading_weight:
-		sys.exit("--train-mass-range / --train-lag-range / --train-delay-ms / --near-weight / --near-half-m / --start-tilt-deg / --start-tilt-every: the heading arm only (needs --heading-weight > 0)")
+		sys.exit("--train-mass-range / --train-lag-range / --train-delay-ms / --near-weight / --near-half-m / --lean-weight / --lean-half-deg / --start-tilt-deg / --start-tilt-every: the heading arm only (needs --heading-weight > 0)")
 	path = o.artifact
 	if path is None and o.arm.startswith("g"):
 		path = train_g(o, out_dir)

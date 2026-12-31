@@ -1,4 +1,4 @@
-"""CTRL-207 (varied training drones) and CTRL-209 (the near-path term): each flag moves only itself, reaches the plant draw or the Rust call, and
+"""CTRL-207 (varied training drones), CTRL-209 (the near-path term) and CTRL-227 (the lean term): each flag moves only itself, reaches the plant draw or the Rust call, and
 is refused without the heading arm or on a wheel that lacks it."""
 import dataclasses as dc
 import sys
@@ -14,6 +14,7 @@ BASE = ["--arm", "r3b", "--seed", "1", "--iterations", "5000"]
 HEAD = BASE + ["--heading-weight", "3"]
 DRONES = ["--train-mass-range", "0.5", "1.6", "--train-lag-range", "0.2", "0.8", "--train-delay-ms", "0", "24", "--train-lag-delay-trade"]
 NEAR = ["--near-weight", "1", "--near-half-m", "0.08"]
+LEAN = ["--lean-weight", "1", "--lean-half-deg", "3"]
 
 
 class Packed:
@@ -30,17 +31,19 @@ class Packed:
 
 
 def test_each_change_moves_only_its_own_fields():
-	own, drones, near = (R.config_of(R.parse(HEAD + x)) for x in ([], DRONES, NEAR))
+	own, drones, near, lean = (R.config_of(R.parse(HEAD + x)) for x in ([], DRONES, NEAR, LEAN))
 	assert (drones.train_mass_range, drones.train_lag_range, drones.train_delay_ms) == ((0.5, 1.6), (0.2, 0.8), (0.0, 24.0))
 	assert dc.replace(drones, train_mass_range=None, train_lag_range=None, train_delay_ms=None, train_lag_delay_trade=False) == own
 	assert dc.replace(near, near_weight=0.0, near_half_m=None) == own
+	assert dc.replace(lean, lean_weight=0.0, lean_half_deg=None) == own
+	assert "lean weight 1, half at 3 deg off the lean the path needs" in R.rule_tag(lean)
 	assert "mass x0.5 to x1.6, drawn evenly; training motor lag 0.2 to 0.8 s; training command delay 0 to 24 ms; slow motors only with short delays" in R.rule_tag(drones)
 	assert "near-path weight 1, half at 0.08 m" in R.rule_tag(near)
-	assert not any(w in R.rule_tag(own) for w in ("near-path", "motor lag", "delay", "mass"))
+	assert not any(w in R.rule_tag(own) for w in ("near-path", "lean weight", "motor lag", "delay", "mass"))
 
 
 def test_the_heading_arms_only():
-	for extra in (DRONES, NEAR, ["--train-delay-ms", "0", "24"], ["--near-half-m", "0.08"]):
+	for extra in (DRONES, NEAR, LEAN, ["--lean-half-deg", "3"], ["--train-delay-ms", "0", "24"], ["--near-half-m", "0.08"]):
 		with pytest.raises(SystemExit):
 			R.config_of(R.parse(BASE + extra))
 
@@ -49,7 +52,7 @@ def test_the_heading_arms_only():
 	dict(train_mass_range=(0.5, 1.6), train_mass_jitter=0.38), dict(train_lag_range=(-0.1, 0.8)), dict(train_lag_range=(0.8, 0.8)), dict(train_delay_ms=(-1.0, 24.0)),
 	dict(train_lag_delay_trade=True), dict(train_lag_delay_trade=True, train_lag_range=(0.2, 0.8)),
 	dict(near_weight=1.0), dict(near_weight=1.0, near_half_m=0.0), dict(near_weight=-1.0, near_half_m=0.08), dict(near_weight=float("nan"), near_half_m=0.08),
-	dict(near_half_m=0.08)))
+	dict(near_half_m=0.08), dict(lean_weight=1.0), dict(lean_weight=1.0, lean_half_deg=0.0), dict(lean_weight=-1.0, lean_half_deg=3.0), dict(lean_weight=float("nan"), lean_half_deg=3.0), dict(lean_half_deg=3.0)))
 def test_refusals(bad):
 	with pytest.raises(ValueError):
 		HeadingRewardConfig.for_arm("r3b", heading_weight=3.0, **bad)
@@ -58,7 +61,7 @@ def test_refusals(bad):
 @pytest.fixture
 def wheel(monkeypatch):
 	import wnn.control._accel as A
-	for flag in ("R3_HEADING", "R3_NEAR"):
+	for flag in ("R3_HEADING", "R3_NEAR", "R3_LEAN"):
 		monkeypatch.setattr(A, flag, True, raising=False)
 	return A
 
@@ -72,6 +75,17 @@ def test_the_near_term_reaches_the_rust_call(wheel, monkeypatch):
 	monkeypatch.setattr(wheel, "R3_NEAR", False)
 	with pytest.raises(SystemExit):
 		HeadingRewardTrainer(None, Packed(), R.config_of(R.parse(HEAD + NEAR)))
+
+
+def test_the_lean_term_reaches_the_rust_call_in_radians(wheel, monkeypatch):
+	for extra, want in ((LEAN, (1.0, pytest.approx(0.0523598776))), ([], (None, None))):   # off is not sent
+		seen = {}
+		monkeypatch.setattr(wheel, "reward_write_iteration_bank", lambda *a, **k: seen.update(k) or {})
+		HeadingRewardTrainer(None, Packed(), R.config_of(R.parse(HEAD + extra))).step(0)
+		assert (seen.get("lean_weight"), seen.get("lean_half")) == want and "near_weight" not in seen
+	monkeypatch.setattr(wheel, "R3_LEAN", False)
+	with pytest.raises(SystemExit):
+		HeadingRewardTrainer(None, Packed(), R.config_of(R.parse(HEAD + LEAN)))
 
 
 def test_the_mass_range_reaches_the_plant_draw(wheel):
@@ -105,7 +119,7 @@ def test_the_lag_and_the_delay_enter_after_the_setup(monkeypatch):
 def test_val_gate_hands_them_to_the_trainer(monkeypatch):
 	seen = []
 	monkeypatch.setattr(R, "train", lambda o, log=None: seen.append(o) or (_ for _ in ()).throw(KeyboardInterrupt))
-	for extra in (DRONES, NEAR, []):
+	for extra in (DRONES, NEAR, LEAN, []):
 		monkeypatch.setattr(sys, "argv", ["val_gate", "--arm", "r3b", "--seed", "1", "--out-dir", "/nonexistent"] + HEAD[6:] + extra)
 		with pytest.raises(KeyboardInterrupt):
 			V.main()
