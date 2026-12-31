@@ -297,3 +297,16 @@ Luiz, 31/12, after CTRL-223 and CTRL-224 were read on three seeds: yes, fly it.
 - **Expected:** lower tilt in the hold and lower tilt against the path at T = 15 s. **Guard:** hold success, T = 3.5 s success, hold position and RMSExyz not worse than CTRL-223's.
 - **A risk known beforehand:** a steeper reward pays almost nothing for fast turns, so early in training, and at T = 3.5 s, it may guide less than the wide one; and turning less can mean correcting the position later.
 - Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The slow sway is then measured on private drones with CTRL-222's probes.
+
+## 16. CTRL-226: calm reward weight 3 on CTRL-223 (FROZEN 31/12/2026, before its first run)
+
+Luiz, 31/12, after CTRL-225 s1 and s3 were read: yes, queue it behind CTRL-225 s2.
+
+- **Why:** CTRL-225 s1 and s3 tilt more against the path than CTRL-223 at T = 5.5 and 3.5 s (s1 3.01 and 6.43 against 2.37 and 4.81 deg, s3 2.88 and 5.60 against 2.53 and 4.80). In the hold s1 leans the same (1.52 against 1.53 deg) and s3 less
+  (0.99 against 1.52). Inferred: its reward, half at 0.1 rad/s, pays almost nothing once the turn rate is far from what the path needs, so it guides little at speed.
+- **One change against `ctrl223r3bfqd`:** `--rate-weight 3` instead of 1; `--rate-half` stays 0.3. The term is weight * 2^(-|error| / half), so its slope near zero equals CTRL-225's, and at every rate it is three times CTRL-223's. The value 3 is
+  chosen by this reasoning, not tuned. No R3-B arm has flown a weight other than 0 or 1.
+- **Run names** `ctrl226r3bfqwd_s1` to `s3`, launcher `scripts/r3b_arms.sh 226 a|b`. One run at a time, after CTRL-225 lane b, so IDS flies beside it.
+- **Expected:** lower tilt in the hold and lower tilt against the path at all three speeds. **Guard:** hold success, T = 3.5 s success, hold position and RMSExyz not worse than CTRL-223's.
+- **A risk known beforehand:** position and heading count for less beside a calm term of weight 3, so the drone may hold and follow the path less closely.
+- Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The slow sway is then measured on private drones with CTRL-222's probes.

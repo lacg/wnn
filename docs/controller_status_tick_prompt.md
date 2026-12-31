@@ -98,6 +98,12 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 31/12 15:15 EST. **CTRL-226 armed behind CTRL-225** (Luiz, 31/12: yes; `ctrl226r3bfqwd`: CTRL-223 with the turn-rate reward weighing 3 instead of 1, half point still 0.3 rad/s; does it sway and lean less, at speed too?), compared with CTRL-223 (the R3-B base) of the same seed:
+lane a = s1 then s3, waits for CTRL-225 lane b; lane b = s2 waits for lane a, one run at a time on purpose so IDS flies beside it; `scripts/r3b_arms.sh 226 a|b`, logs `logs/controller/ctrl226/`, prereg section 16. A seed takes about 3 h (training 2 h 50, TEST read 8 min).
+**CTRL-225** (half pay at 0.1 rad/s): s1 and s3 read on TEST, s2 RUNNING since 13:55, read about 17:00, logs `logs/controller/ctrl225/`; Luiz decides on adoption after s2.
+IDS 7777 RUNNING since 30/12 18:21, then 7778, 7783, 7784, 7785 queued in id order; 7776 and 7779-7782 paused on purpose; worker ABI 39. "completed" counts all IDS flows.
+ETA: 7777's earliest stop from its generation, patience and pace, plus 16.3 h for 7778 (IDS97), plus about 20 h for each of the three IDS-98 flows (IDS98). Write succ %, never lost or fail counts.
+
 AS OF 31/12 08:03 EST. **CTRL-223 ADOPTED = the R3-B base** (Luiz, 31/12). **CTRL-225 armed** (Luiz: yes; `ctrl225r3bfqcd`: CTRL-223 with the turn-rate reward paying half at 0.1 rad/s instead of 0.3; does it sway and lean less?), compared with CTRL-223 of the same seed:
 lane a = s1 then s3, lane b = s2 waits for lane a, one run at a time on purpose so IDS flies beside it; `scripts/r3b_arms.sh 225 a|b`, logs `logs/controller/ctrl225/`, prereg section 15. A seed takes about 3 h (training 2 h 55, TEST read 8 min). CTRL-224 is done, 3 of 3 read, NOT ADOPTED (Luiz, 31/12); no ruling is pending.
 IDS 7777 RUNNING since 30/12 18:21, then 7778, then **7783, 7784, 7785 (IDS-98, F2P48: P48 whose search judges each network at its held-out best-F1 threshold; released by Luiz 31/12 10:29)**, all queued in id order; 7776 and 7779-7782 paused on purpose; worker ABI 39. "completed" counts all IDS flows.

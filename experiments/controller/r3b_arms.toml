@@ -57,6 +57,16 @@ flags = ["--finer-cuts", "tilt_heading_position"]
 replaces = ["--rate-half", "0.1"]       # flags of the base that take another value
 
 [[arm]]
+story = "226"
+name = "cuts_position_calm_weight"
+id = "r3bfqw"
+tag = "C226"
+change = "the turn-rate reward weighs 3 instead of 1, on top of CTRL-223's cuts"
+what = "CTRL-223's cuts and a turn-rate reward of weight 3 instead of 1, still paying half at 0.3 rad/s from the rate the path needs: does it sway and lean less, at speed too?"
+flags = ["--finer-cuts", "tilt_heading_position"]
+replaces = ["--rate-weight", "3"]
+
+[[arm]]
 story = "212"
 name = "height"
 id = "r3bz"
