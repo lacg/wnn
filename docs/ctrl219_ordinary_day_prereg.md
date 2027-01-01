@@ -314,7 +314,9 @@ Luiz, 31/12, after CTRL-225 s1 and s3 were read: yes, queue it behind CTRL-225 s
 - **A risk known beforehand:** position and heading count for less beside a calm term of weight 3, so the drone may hold and follow the path less closely.
 - Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The slow sway is then measured on private drones with CTRL-222's probes.
 - **TEST, seed 1 (read 01/01/2027, 04:31), CTRL-226 | CTRL-223, one pair, direction only:** hold succ 100.00 | 99.97 %, tilt stable 100 | 100 %, hold tilt 1.91 | 1.53 deg, hold position 0.103 | 0.068 m. Figure-8 at T = 15, 5.5, 3.5 s:
-  succ 100, 100, 99.89 | 100, 100, 99.94 %; tilt vs path 1.73, 2.55, 5.29 | 1.53, 2.37, 4.81 deg; RMSExyz 0.073, 0.073, 0.109 | 0.048, 0.052, 0.076 m. Worse on tilt and on position. Seeds 3 and 2 follow.
+  succ 100, 100, 99.89 | 100, 100, 99.94 %; tilt vs path 1.73, 2.55, 5.29 | 1.53, 2.37, 4.81 deg; RMSExyz 0.073, 0.073, 0.109 | 0.048, 0.052, 0.076 m. Worse on tilt and on position.
+- **TEST, seed 3 (read 01/01/2027, 07:16), CTRL-226 | CTRL-223:** hold succ 100.00 | 100.00 %, tilt stable 100 | 100 %, hold position 0.087 | 0.058 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 100, 100, 99.97 | 100, 100, 99.86 %;
+  tilt vs path 1.67, 2.26, 4.80 | 1.75, 2.53, 4.80 deg; RMSExyz 0.062, 0.060, 0.107 | 0.039, 0.040, 0.058 m. Tilt equal or a little better, position worse. Seed 2 follows.
 
 ## 17. CTRL-227: a reward for the lean the path needs, on CTRL-223 (FROZEN 31/12/2026, before its first run)
 
