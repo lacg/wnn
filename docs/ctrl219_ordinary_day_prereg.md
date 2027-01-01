@@ -369,4 +369,6 @@ Luiz, 01/01/2027: agreed, test the mix. CTRL-227 is the R3-B base since the same
 - **A risk known beforehand:** CTRL-226 seed 1 lost 21 to 35 mm of position. Hold position and RMSExyz are read beside the tilt, and Luiz weighs them.
 - Read against `ctrl227r3bfqld` of the same seed at 15 000 it, on the whole row. No VAL read. The split is then repeated on private drones.
 - **TEST, seed 1 (read 01/01/2027, 13:05), CTRL-231 | CTRL-227, one pair, direction only:** hold succ 100.00 | 100.00 %, tilt stable 100 | 100 %, hold tilt 0.66 | 1.14 deg, hold position 0.097 | 0.075 m. Figure-8 at T = 15, 5.5, 3.5 s:
-  succ 100 | 100 % at all three; tilt vs path 0.98, 1.92, 3.22 | 1.25, 1.84, 3.01 deg; RMSExyz 0.069, 0.064, 0.089 | 0.055, 0.059, 0.078 m. Less tilt in the hold and at T = 15 s, a little more at speed, position worse. Seeds 3 and 2 follow.
+  succ 100 | 100 % at all three; tilt vs path 0.98, 1.92, 3.22 | 1.25, 1.84, 3.01 deg; RMSExyz 0.069, 0.064, 0.089 | 0.055, 0.059, 0.078 m. Less tilt in the hold and at T = 15 s, a little more at speed, position worse.
+- **TEST, seed 3 (read 01/01/2027, 15:50), CTRL-231 | CTRL-227:** hold succ 99.97 | 100.00 %, tilt stable 100 | 100 %, hold tilt 1.04 | 0.71 deg, hold position 0.078 | 0.060 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 100, 100, 100 | 100, 100, 99.97 %;
+  tilt vs path 1.05, 1.98, 3.27 | 0.88, 1.89, 3.30 deg; RMSExyz 0.051, 0.054, 0.079 | 0.039, 0.044, 0.067 m. More tilt in the hold, unlike seed 1; position worse again. Seed 2 follows.
