@@ -329,7 +329,11 @@ Luiz, 31/12: focus on the tilt vs path gap to MPCOF; yes, build and queue it aft
 - **TEST, seed 1 (read 31/12, 19:51), CTRL-227 | CTRL-223, one pair, direction only:** hold succ 100.00 | 99.97 %, tilt stable 100 | 100 %, hold tilt 1.14 | 1.53 deg, hold position 0.075 | 0.068 m. Figure-8 at T = 15, 5.5, 3.5 s:
   succ 100, 100, 100 | 100, 100, 99.94 %; tilt vs path 1.25, 1.84, 3.01 | 1.53, 2.37, 4.81 deg; RMSExyz 0.055, 0.059, 0.078 | 0.048, 0.052, 0.076 m. Less tilt everywhere, 2 to 7 mm more position error.
 - **TEST, seed 3 (read 31/12, 22:40), CTRL-227 | CTRL-223:** hold succ 100.00 | 100.00 %, tilt stable 100 | 100 %, hold tilt 0.71 | 1.52 deg, hold position 0.060 | 0.058 m. Figure-8 at T = 15, 5.5, 3.5 s:
-  succ 100, 100, 99.97 | 100, 100, 99.86 %; tilt vs path 0.88, 1.89, 3.30 | 1.75, 2.53, 4.80 deg; RMSExyz 0.039, 0.044, 0.067 | 0.039, 0.040, 0.058 m. Same direction as seed 1. Seed 2 follows.
+  succ 100, 100, 99.97 | 100, 100, 99.86 %; tilt vs path 0.88, 1.89, 3.30 | 1.75, 2.53, 4.80 deg; RMSExyz 0.039, 0.044, 0.067 | 0.039, 0.040, 0.058 m. Same direction as seed 1.
+- **TEST, seed 2 (read 01/01/2027, 01:37), CTRL-227 | CTRL-223:** hold succ 99.97 | 99.97 %, tilt stable 100 | 100 %, hold tilt 1.05 | 1.65 deg, hold position 0.071 | 0.068 m. Figure-8 at T = 15, 5.5, 3.5 s:
+  succ 100, 100, 100 | 99.94, 99.94, 99.83 %; tilt vs path 1.03, 1.74, 3.08 | 1.58, 2.40, 4.64 deg; RMSExyz 0.052, 0.053, 0.075 | 0.053, 0.052, 0.068 m.
+- **Three seeds, means, CTRL-227 | CTRL-223:** hold succ 99.99 | 99.98 %, hold tilt 0.97 | 1.57 deg, hold heading 3.59 | 3.37 deg, stable 71.6 | 72.6 %, hold position 0.069 | 0.065 m; tilt vs path 1.06, 1.82, 3.13 | 1.62, 2.44, 4.75 deg;
+  RMSExyz 0.048, 0.052, 0.073 | 0.047, 0.048, 0.068 m. Tilt is lower on all three seeds in the hold and at all three speeds; the guard holds. Recommended for adoption; Luiz rules. Split: `docs/ctrl222_error_split.md` section 16.
 
 **CTRL-228 (finer cuts on the path's acceleration input) is not built and not queued:** the check before it, on private drones, did not support its reason (`docs/ctrl222_error_split.md` section 14).
 

@@ -247,3 +247,17 @@ Private drones, 5 x 32 flights per seed; tilt vs path, rms deg; the hold is spli
 
 - **Measured:** the slow sway in the hold is smaller on all three seeds, so the reward can move it. At T = 5.5 and 3.5 s the fast shaking is larger on all three.
 - **Inferred:** far from the needed turn rate the strict reward is nearly flat, so it guides little there. CTRL-226 (weight 3, half still at 0.3 rad/s) tests that.
+
+## 16. CTRL-227: the reward for the path's lean shrinks every large part (added 01/01/2027, 02:10 EST)
+
+Private drones, 5 x 32 flights per seed; tilt vs path, rms deg, mean over three seeds; the hold is split over 5 to 10 s. Cells: CTRL-227 / CTRL-223.
+
+| flight | all | path-shaped | slow (below 1 Hz) | fast (above 1 Hz) |
+|---|---|---|---|---|
+| hold | 1.13 / 1.71 | - | 1.03 / 1.64 | 0.44 / 0.45 |
+| T = 15 | 1.16 / 1.68 | 0.42 / 0.36 | 0.96 / 1.56 | 0.47 / 0.50 |
+| T = 5.5 | 1.88 / 2.50 | 1.26 / 1.61 | 0.87 / 1.45 | 1.08 / 1.25 |
+| T = 3.5 | 3.35 / 5.13 | 2.54 / 4.04 | 1.29 / 2.07 | 1.70 / 2.31 |
+
+- **Measured:** the slow sway shrinks in every flight, and at T = 5.5 and 3.5 s the path-shaped and the fast parts shrink too. Unlike CTRL-225, nothing shakes more at speed.
+- **Left:** at T = 3.5 s the path-shaped part is still the largest. In the hold and at T = 15 s it is the slow sway.
