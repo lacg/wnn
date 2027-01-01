@@ -10,7 +10,6 @@ DAY_HOLD_COLS = tuple(x for c in ONE_HOLD_COLS for x in ((c, DAY_TILT_STABLE) if
 DAY_ROWS = (
 	DayRow(f"{ONE_REFERENCE} (CTRL-220)", CLASSICAL, "ctrl220", "mpcof_with"),
 	DayRow("R3-B both sets + path lean (CTRL-227)", R3, "ctrl227", "ctrl227r3bfqld_s{s}_15k"),
-	DayRow("R3-B path lean + calm weight 2 (CTRL-231)", R3, "ctrl231", "ctrl231r3bfqmd_s{s}_15k"),
 	DayRow("R3-B path lean weight 1.5 (CTRL-232)", R3, "ctrl232", "ctrl232r3bfqlhd_s{s}_15k"),
 	DayRow("R3-B path lean weight 2 (CTRL-233)", R3, "ctrl233", "ctrl233r3bfqltd_s{s}_15k"),
 	DayRow("PID tuned (CTRL-220)", CLASSICAL, "ctrl220", "pid_with"),
@@ -31,7 +30,8 @@ DAY_DROPPED = (
 	DayRow("R3-B both sets of cuts (CTRL-223)", R3, "ctrl223", "ctrl223r3bfqd_s{s}_15k"),
 	DayRow("R3-B both sets + turn-rate cuts (CTRL-224)", R3, "ctrl224", "ctrl224r3bfqgd_s{s}_15k"),
 	DayRow("R3-B both sets + strict calm (CTRL-225)", R3, "ctrl225", "ctrl225r3bfqcd_s{s}_15k"),
-	DayRow("R3-B both sets + calm weight 3 (CTRL-226)", R3, "ctrl226", "ctrl226r3bfqwd_s{s}_15k"))
+	DayRow("R3-B both sets + calm weight 3 (CTRL-226)", R3, "ctrl226", "ctrl226r3bfqwd_s{s}_15k"),
+	DayRow("R3-B path lean + calm weight 2 (CTRL-231)", R3, "ctrl231", "ctrl231r3bfqmd_s{s}_15k"))
 DAY_TITLE = ("THE controller table, on the ordinary day: one row per arm, hold and figure-8 together, mocap sensing. TEST: 35 drones x 100 flights per seed; "
 	"a cell is the mean over the arm's n seeds")
 DAY_NOTES = (
@@ -47,5 +47,5 @@ DAY_NOTES = (
 	"KB full = the whole memory in flash: a WNN row with its addresses and wiring, an MLP or SF-PPO its parameters, a DWC its circuit. training = mean wall-clock time of one seed. n = the seeds read in full. ? = not measured yet, or not known. – = none.",
 	"R3-B learns from the reward alone, no teacher, on 5 s training flights. CTRL-227, the R3-B base, has more cuts on the roll, pitch, heading and sideways position-error inputs, and a reward for the lean the path needs.",
 	"MPCOF and PID tuned: gains chosen on the ordinary day, on 20 other drones, with a sideways sum. Geometric tuned: the same tuning, which chose no sideways sum. PID + tilt correction: the old gains; only the gain of its sideways sum was chosen.")
-DAY_DROPPED_NOTE = ("CTRL-219 is R3-B without the added cuts; CTRL-216 (tilt and heading) and CTRL-208 (sideways position) each add one set, CTRL-223 adds both, CTRL-224 adds turn-rate cuts to CTRL-223, CTRL-225 makes CTRL-223's reward stricter on turning when the path needs no turn, CTRL-226 makes that reward weigh 3 instead of 1. The two CTRL-221 rows are "
+DAY_DROPPED_NOTE = ("CTRL-219 is R3-B without the added cuts; CTRL-216 (tilt and heading) and CTRL-208 (sideways position) each add one set, CTRL-223 adds both, CTRL-224 adds turn-rate cuts to CTRL-223, CTRL-225 makes CTRL-223's reward stricter on turning when the path needs no turn, CTRL-226 makes that reward weigh 3 instead of 1, CTRL-231 makes it weigh 2 on CTRL-227. The two CTRL-221 rows are "
 	"CTRL-219 on 15 s training flights, one without and one with a running sum of the sideways position error as an input.")   # on the dashboard's pages only

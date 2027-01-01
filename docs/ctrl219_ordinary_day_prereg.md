@@ -375,7 +375,7 @@ Luiz, 01/01/2027: agreed, test the mix. CTRL-227 is the R3-B base since the same
 - **TEST, seed 2 (read 01/01/2027, 18:44), CTRL-231 | CTRL-227:** hold succ 99.97 | 99.97 %, tilt stable 100 | 100 %, hold tilt 1.67 | 1.05 deg, hold position 0.102 | 0.071 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 100, 100, 99.97 | 100, 100, 100 %;
   tilt vs path 1.39, 1.87, 3.17 | 1.03, 1.74, 3.08 deg; RMSExyz 0.075, 0.062, 0.084 | 0.052, 0.053, 0.075 m. Worse on tilt and on position.
 - **Three-seed means, CTRL-231 | CTRL-227:** hold succ 99.98 | 99.99 %, hold tilt 1.12 | 0.97 deg, stable 69.7 | 71.6 %, hold position 0.092 | 0.069 m; tilt vs path 1.14, 1.92, 3.22 | 1.06, 1.82, 3.13 deg; RMSExyz 0.065, 0.060, 0.084 |
-  0.048, 0.052, 0.073 m. The expected lower tilt at speed did not come, the guard on hold tilt fails on two of three seeds, and position is worse on all three. Recommended: not adopted; Luiz's ruling is open. Split: `docs/ctrl222_error_split.md` section 18.
+  0.048, 0.052, 0.073 m. The expected lower tilt at speed did not come, the guard on hold tilt fails on two of three seeds, and position is worse on all three. **NOT ADOPTED (Luiz, 01/01/2027); its row is out of the table, its dashboard pages stay.** Split: `docs/ctrl222_error_split.md` section 18.
 
 ## 20. CTRL-232 and CTRL-233: the lean reward at weight 1.5 and 2 on CTRL-227 (FROZEN 01/01/2027, before their first run)
 
