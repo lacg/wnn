@@ -37,7 +37,7 @@ R3_PARENTS = {"ctrl187r3bp": "", "ctrl187r3qp": "", "ctrl190r3bt": "ctrl187r3bp"
 DAY = "day"                  # the split of the ordinary day's reads
 DAY_ARMS = {r.run.removesuffix("_s{s}_15k"): r for r in (*DAY_ROWS, *DAY_DROPPED) if r.kind == R3}
 DAY_BASE = "ctrl219r3bd"
-DAY_PARENTS = {DAY_BASE: "", "ctrl223r3bfqd": "ctrl216r3bfd", "ctrl224r3bfqgd": "ctrl223r3bfqd", "ctrl225r3bfqcd": "ctrl223r3bfqd", "ctrl226r3bfqwd": "ctrl223r3bfqd", "ctrl227r3bfqld": "ctrl223r3bfqd"}     # an arm that is not here was started from DAY_BASE
+DAY_PARENTS = {DAY_BASE: "", "ctrl223r3bfqd": "ctrl216r3bfd", "ctrl224r3bfqgd": "ctrl223r3bfqd", "ctrl225r3bfqcd": "ctrl223r3bfqd", "ctrl226r3bfqwd": "ctrl223r3bfqd", "ctrl227r3bfqld": "ctrl223r3bfqd", "ctrl231r3bfqmd": "ctrl227r3bfqld"}     # an arm that is not here was started from DAY_BASE
 DAY_REFERENCE = DAY_ROWS[0].label
 DAY_PAGE_NOTES = tuple(n.replace(" tilt stable % is the same rule on the tilt alone, without the heading.", "") for n in (*DAY_NOTES, DAY_DROPPED_NOTE))   # the page has no such column
 LABELS = {**dict(TEACHER_FREE_ARMS), **{run: f"{name} {story}" for run, name, story in R3_TEST_RUNS}, **{arm: r.label for arm, r in DAY_ARMS.items()}}

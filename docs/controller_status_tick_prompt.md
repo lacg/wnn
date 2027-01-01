@@ -98,6 +98,14 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 01/01/2027 08:00 EST. **CTRL-227 ADOPTED = the R3-B base** (Luiz, 01/01), in place of CTRL-223; 3 of 3 read. **Order, one run at a time on purpose so IDS flies beside it: CTRL-226 s3, s2, then CTRL-231 s1, s3, s2, then the DWC.** A seed takes about 3 h (training 2 h 50, TEST read 8 min).
+**CTRL-226** (`ctrl226r3bfqwd`): CTRL-223 with the turn-rate reward weighing 3 instead of 1; does it sway and lean less, at speed too? s1 read 01/01 04:31. Compared with CTRL-223 of the same seed. Lane a = s1, s3, lane b = s2; logs `logs/controller/ctrl226/`, prereg section 16.
+**CTRL-231** (`ctrl231r3bfqmd`; Luiz, 01/01: test it): CTRL-227 with the turn-rate reward weighing 2 instead of 1; does it shake less at speed and keep CTRL-227's smaller path error? Compared with CTRL-227 of the same seed. Lane a = s1, s3 waits for CTRL-226 lane b, lane b = s2 waits for lane a; `scripts/r3b_arms.sh 231 a|b`,
+logs `logs/controller/ctrl231/`, prereg section 19; trained on wheel `site227_lean`, read on `site219_day2`, on purpose (no `!!`).
+**DWC on the ordinary day (prereg section 18):** CTRL-229 (2x1024, CPU, 11 to 13 h per seed, all TEST reads after the third seed) starts when no R3-B lane flies or is armed; CTRL-230 (2x16384, GPU) after CTRL-229 and when no IDS flow runs or is queued. Waiting is on purpose (no `!!`). Logs `logs/controller/ctrl229/`, `ctrl230/`. Never show the VAL numbers there.
+IDS 7778 RUNNING since 31/12 19:42, then 7783, 7784, 7785 queued in id order; 7776 and 7779-7782 paused on purpose; worker ABI 39. "completed" counts all IDS flows.
+ETA: 7778's earliest stop from its generation, patience and pace (IDS97), plus about 20 h for each of the three IDS-98 flows (IDS98). Write succ %, never lost or fail counts. Put "—" for elite and offspring; never show the training log's own numbers.
+
 AS OF 31/12 17:45 EST. **CTRL-227 s1 RUNNING since 16:56. Order (Luiz, 31/12): CTRL-227 s1, s3, s2, then CTRL-226 s1, s3, s2**, one at a time on purpose so IDS flies beside it; each lane waits for the one before it. A seed takes about 3 h (training 2 h 50, TEST read 8 min). All are compared with CTRL-223 (the R3-B base) of the same seed.
 **CTRL-225** (`ctrl225r3bfqcd`, half pay at 0.1 rad/s): done, 3 of 3 read on TEST, NOT ADOPTED (Luiz, 31/12); no ruling is pending.
 **CTRL-227** (`ctrl227r3bfqld`): CTRL-223 with a reward for the lean the path needs, weight 1, half at 3 deg; does it tilt less against the path at every speed, and what does that cost in position? Lane a = s1, s3, lane b = s2; `scripts/r3b_arms.sh 227 a|b`, logs `logs/controller/ctrl227/`, prereg section 17; trained on wheel `site227_lean`, read on `site219_day2`, on purpose (no `!!`).

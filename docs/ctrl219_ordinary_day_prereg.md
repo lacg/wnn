@@ -335,7 +335,7 @@ Luiz, 31/12: focus on the tilt vs path gap to MPCOF; yes, build and queue it aft
 - **TEST, seed 2 (read 01/01/2027, 01:37), CTRL-227 | CTRL-223:** hold succ 99.97 | 99.97 %, tilt stable 100 | 100 %, hold tilt 1.05 | 1.65 deg, hold position 0.071 | 0.068 m. Figure-8 at T = 15, 5.5, 3.5 s:
   succ 100, 100, 100 | 99.94, 99.94, 99.83 %; tilt vs path 1.03, 1.74, 3.08 | 1.58, 2.40, 4.64 deg; RMSExyz 0.052, 0.053, 0.075 | 0.053, 0.052, 0.068 m.
 - **Three seeds, means, CTRL-227 | CTRL-223:** hold succ 99.99 | 99.98 %, hold tilt 0.97 | 1.57 deg, hold heading 3.59 | 3.37 deg, stable 71.6 | 72.6 %, hold position 0.069 | 0.065 m; tilt vs path 1.06, 1.82, 3.13 | 1.62, 2.44, 4.75 deg;
-  RMSExyz 0.048, 0.052, 0.073 | 0.047, 0.048, 0.068 m. Tilt is lower on all three seeds in the hold and at all three speeds; the guard holds. Recommended for adoption; Luiz rules. Split: `docs/ctrl222_error_split.md` section 16.
+  RMSExyz 0.048, 0.052, 0.073 | 0.047, 0.048, 0.068 m. Tilt is lower on all three seeds in the hold and at all three speeds; the guard holds. **ADOPTED as the R3-B base (Luiz, 01/01/2027)**, in place of CTRL-223. Split: `docs/ctrl222_error_split.md` section 16.
 
 **CTRL-228 (finer cuts on the path's acceleration input) is not built and not queued:** the check before it, on private drones, did not support its reason (`docs/ctrl222_error_split.md` section 14).
 
@@ -349,3 +349,16 @@ Luiz, 31/12: queue the 1024 and the 16k, the 16k with lower priority, one story 
 - **Reads:** once per seed, hold and figure-8 at T = 15, 5.5 and 3.5 s, `site219_day2`, same drones and flights as every row. Launcher `scripts/dwc_ordinary_day.sh 229|230`.
 - **Order:** after CTRL-227 and CTRL-226, one controller run at a time beside IDS. New R3-B runs go between two DWC seeds (Luiz, 31/12): the launcher starts no seed while an R3-B lane is flying or armed.
 - **For the paper:** one DWC row, as for every rival. My recommendation to Luiz is the better of the two; not ruled yet.
+
+## 19. CTRL-231: calm reward weight 2 on CTRL-227 (FROZEN 01/01/2027, before its first run)
+
+Luiz, 01/01/2027: agreed, test the mix. CTRL-227 is the R3-B base since the same day.
+
+- **Why:** on private drones CTRL-227 shrinks the error that repeats with the path (`docs/ctrl222_error_split.md` section 16). CTRL-226 seed 1 (calm weight 3, no lean reward) shakes less than CTRL-223 above 1 Hz at T = 5.5 and 3.5 s (1.04 and 1.45 against 1.29 and 2.30 deg),
+  but its path-shaped error and its position error grow. Inferred: the lean reward may hold the path error down while the calm reward takes the shaking out. Written with only seed 1 of CTRL-226 read.
+- **One change against `ctrl227r3bfqld`:** `--rate-weight 2` instead of 1; half stays 0.3 rad/s. The value 2 lies between CTRL-227's 1 and CTRL-226's 3; it is chosen by this reasoning, not tuned.
+- **Wheel:** trained on `wnn7/site227_lean`, TEST read on `site219_day2`, both as CTRL-227.
+- **Run names** `ctrl231r3bfqmd_s1` to `s3`, launcher `scripts/r3b_arms.sh 231 a|b`. One run at a time, after CTRL-226, so IDS flies beside it. The DWC of section 18 has no seed in the air then and waits for it, by its launcher's rule (R3-B first).
+- **Expected:** lower tilt against the path than CTRL-227 at T = 5.5 and 3.5 s. **Guard:** hold success, T = 3.5 s success and hold tilt not worse than CTRL-227's.
+- **A risk known beforehand:** CTRL-226 seed 1 lost 21 to 35 mm of position. Hold position and RMSExyz are read beside the tilt, and Luiz weighs them.
+- Read against `ctrl227r3bfqld` of the same seed at 15 000 it, on the whole row. No VAL read. The split is then repeated on private drones.

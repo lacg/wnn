@@ -77,6 +77,17 @@ flags = ["--finer-cuts", "tilt_heading_position", "--lean-weight", "1", "--lean-
 train_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site227_lean"       # the base's wheel has no lean term; TEST is read on the base's wheel
 
 [[arm]]
+story = "231"
+name = "cuts_position_lean_calm"
+id = "r3bfqm"
+tag = "C231"
+change = "the turn-rate reward weighs 2 instead of 1, on top of CTRL-227's reward for the lean the path needs"
+what = "CTRL-227's cuts and its reward for the lean the path needs, with a turn-rate reward of weight 2 instead of 1: does it shake less at speed and keep CTRL-227's smaller path error?"
+flags = ["--finer-cuts", "tilt_heading_position", "--lean-weight", "1", "--lean-half-deg", "3"]
+replaces = ["--rate-weight", "2"]
+train_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site227_lean"       # as CTRL-227
+
+[[arm]]
 story = "212"
 name = "height"
 id = "r3bz"
