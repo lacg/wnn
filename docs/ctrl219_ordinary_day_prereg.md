@@ -320,7 +320,7 @@ Luiz, 31/12, after CTRL-225 s1 and s3 were read: yes, queue it behind CTRL-225 s
 - **TEST, seed 2 (read 01/01/2027, 10:11), CTRL-226 | CTRL-223:** hold succ 100.00 | 99.97 %, tilt stable 100 | 100 %, hold position 0.101 | 0.068 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 99.97, 99.97, 99.77 | 99.94, 99.94, 99.83 %;
   tilt vs path 1.54, 2.15, 4.60 | 1.58, 2.40, 4.64 deg; RMSExyz 0.078, 0.066, 0.101 | 0.053, 0.052, 0.068 m. Tilt a little better, position worse.
 - **Three-seed means, CTRL-226 | CTRL-223:** hold succ 100.00 | 99.98 %, tilt stable 100 | 100 %, hold tilt 1.70 | 1.57 deg, hold position 0.097 | 0.065 m; tilt vs path 1.65, 2.32, 4.89 | 1.62, 2.44, 4.75 deg; RMSExyz 0.071, 0.066, 0.106 |
-  0.047, 0.048, 0.068 m. The expected lower tilt did not come, and the guard on position fails in all three seeds. CTRL-227, the base since 01/01, is better on tilt and on position. Recommended: not adopted; Luiz's ruling is open.
+  0.047, 0.048, 0.068 m. The expected lower tilt did not come, and the guard on position fails in all three seeds. CTRL-227, the base since 01/01, is better on tilt and on position. **NOT ADOPTED (Luiz, 01/01/2027); its row is out of the table, its dashboard pages stay.**
 
 ## 17. CTRL-227: a reward for the lean the path needs, on CTRL-223 (FROZEN 31/12/2026, before its first run)
 
