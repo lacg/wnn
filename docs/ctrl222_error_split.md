@@ -261,3 +261,17 @@ Private drones, 5 x 32 flights per seed; tilt vs path, rms deg, mean over three 
 
 - **Measured:** the slow sway shrinks in every flight, and at T = 5.5 and 3.5 s the path-shaped and the fast parts shrink too. Unlike CTRL-225, nothing shakes more at speed.
 - **Left:** at T = 3.5 s the path-shaped part is still the largest. In the hold and at T = 15 s it is the slow sway.
+
+## 17. CTRL-226: a calm reward of weight 3 calms the fast shaking but the path-shaped error grows (added 01/01/2027)
+
+Private drones, as in section 16; mean over three seeds. Cells: CTRL-226 / CTRL-223.
+
+| flight | all | path-shaped | slow (below 1 Hz) | fast (above 1 Hz) |
+|---|---|---|---|---|
+| hold | 1.91 / 1.71 | - | 1.86 / 1.64 | 0.43 / 0.45 |
+| T = 15 | 1.76 / 1.68 | 0.90 / 0.36 | 1.45 / 1.56 | 0.42 / 0.50 |
+| T = 5.5 | 2.42 / 2.50 | 1.79 / 1.61 | 1.29 / 1.45 | 0.98 / 1.25 |
+| T = 3.5 | 5.38 / 5.13 | 4.73 / 4.04 | 1.85 / 2.07 | 1.56 / 2.31 |
+
+- **Measured:** in the figure-8s the fast and the slow parts shrink and the path-shaped part grows, so the whole stays about the same. In the hold the slow sway grows.
+- **For CTRL-231:** CTRL-227's reward shrinks the path-shaped part at T = 5.5 and 3.5 s, so the mix is still worth its test; the position cost seen here (prereg, section 16) is its risk.

@@ -316,7 +316,11 @@ Luiz, 31/12, after CTRL-225 s1 and s3 were read: yes, queue it behind CTRL-225 s
 - **TEST, seed 1 (read 01/01/2027, 04:31), CTRL-226 | CTRL-223, one pair, direction only:** hold succ 100.00 | 99.97 %, tilt stable 100 | 100 %, hold tilt 1.91 | 1.53 deg, hold position 0.103 | 0.068 m. Figure-8 at T = 15, 5.5, 3.5 s:
   succ 100, 100, 99.89 | 100, 100, 99.94 %; tilt vs path 1.73, 2.55, 5.29 | 1.53, 2.37, 4.81 deg; RMSExyz 0.073, 0.073, 0.109 | 0.048, 0.052, 0.076 m. Worse on tilt and on position.
 - **TEST, seed 3 (read 01/01/2027, 07:16), CTRL-226 | CTRL-223:** hold succ 100.00 | 100.00 %, tilt stable 100 | 100 %, hold position 0.087 | 0.058 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 100, 100, 99.97 | 100, 100, 99.86 %;
-  tilt vs path 1.67, 2.26, 4.80 | 1.75, 2.53, 4.80 deg; RMSExyz 0.062, 0.060, 0.107 | 0.039, 0.040, 0.058 m. Tilt equal or a little better, position worse. Seed 2 follows.
+  tilt vs path 1.67, 2.26, 4.80 | 1.75, 2.53, 4.80 deg; RMSExyz 0.062, 0.060, 0.107 | 0.039, 0.040, 0.058 m. Tilt equal or a little better, position worse.
+- **TEST, seed 2 (read 01/01/2027, 10:11), CTRL-226 | CTRL-223:** hold succ 100.00 | 99.97 %, tilt stable 100 | 100 %, hold position 0.101 | 0.068 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 99.97, 99.97, 99.77 | 99.94, 99.94, 99.83 %;
+  tilt vs path 1.54, 2.15, 4.60 | 1.58, 2.40, 4.64 deg; RMSExyz 0.078, 0.066, 0.101 | 0.053, 0.052, 0.068 m. Tilt a little better, position worse.
+- **Three-seed means, CTRL-226 | CTRL-223:** hold succ 100.00 | 99.98 %, tilt stable 100 | 100 %, hold tilt 1.70 | 1.57 deg, hold position 0.097 | 0.065 m; tilt vs path 1.65, 2.32, 4.89 | 1.62, 2.44, 4.75 deg; RMSExyz 0.071, 0.066, 0.106 |
+  0.047, 0.048, 0.068 m. The expected lower tilt did not come, and the guard on position fails in all three seeds. CTRL-227, the base since 01/01, is better on tilt and on position. Recommended: not adopted; Luiz's ruling is open.
 
 ## 17. CTRL-227: a reward for the lean the path needs, on CTRL-223 (FROZEN 31/12/2026, before its first run)
 
