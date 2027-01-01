@@ -88,6 +88,26 @@ replaces = ["--rate-weight", "2"]
 train_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site227_lean"       # as CTRL-227
 
 [[arm]]
+story = "232"
+name = "cuts_position_lean_1_5"
+id = "r3bfqlh"
+tag = "C232"
+change = "the reward term for the lean the path needs weighs 1.5 instead of 1 (half at 3 deg), on CTRL-227"
+what = "CTRL-227's cuts, with its reward for the lean the path needs at weight 1.5 instead of 1: does it tilt less still against the path and in the hold, and what does that cost in position?"
+flags = ["--finer-cuts", "tilt_heading_position", "--lean-weight", "1.5", "--lean-half-deg", "3"]
+train_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site227_lean"       # as CTRL-227
+
+[[arm]]
+story = "233"
+name = "cuts_position_lean_2"
+id = "r3bfqlt"
+tag = "C233"
+change = "the reward term for the lean the path needs weighs 2 instead of 1 (half at 3 deg), on CTRL-227"
+what = "CTRL-227's cuts, with its reward for the lean the path needs at weight 2 instead of 1: does it tilt less still against the path and in the hold, and what does that cost in position?"
+flags = ["--finer-cuts", "tilt_heading_position", "--lean-weight", "2", "--lean-half-deg", "3"]
+train_site = "/Volumes/20260401-WDBlack-SN850X-2TB/wnn7/site227_lean"       # as CTRL-227
+
+[[arm]]
 story = "212"
 name = "height"
 id = "r3bz"

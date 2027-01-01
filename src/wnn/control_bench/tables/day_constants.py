@@ -11,6 +11,8 @@ DAY_ROWS = (
 	DayRow(f"{ONE_REFERENCE} (CTRL-220)", CLASSICAL, "ctrl220", "mpcof_with"),
 	DayRow("R3-B both sets + path lean (CTRL-227)", R3, "ctrl227", "ctrl227r3bfqld_s{s}_15k"),
 	DayRow("R3-B path lean + calm weight 2 (CTRL-231)", R3, "ctrl231", "ctrl231r3bfqmd_s{s}_15k"),
+	DayRow("R3-B path lean weight 1.5 (CTRL-232)", R3, "ctrl232", "ctrl232r3bfqlhd_s{s}_15k"),
+	DayRow("R3-B path lean weight 2 (CTRL-233)", R3, "ctrl233", "ctrl233r3bfqltd_s{s}_15k"),
 	DayRow("PID tuned (CTRL-220)", CLASSICAL, "ctrl220", "pid_with"),
 	DayRow("PID + tilt correction (CTRL-220)", CLASSICAL, "ctrl220", "pidabp_with"),
 	DayRow("Geometric tuned (CTRL-220)", CLASSICAL, "ctrl220", "geometric_without"),

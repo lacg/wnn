@@ -372,3 +372,17 @@ Luiz, 01/01/2027: agreed, test the mix. CTRL-227 is the R3-B base since the same
   succ 100 | 100 % at all three; tilt vs path 0.98, 1.92, 3.22 | 1.25, 1.84, 3.01 deg; RMSExyz 0.069, 0.064, 0.089 | 0.055, 0.059, 0.078 m. Less tilt in the hold and at T = 15 s, a little more at speed, position worse.
 - **TEST, seed 3 (read 01/01/2027, 15:50), CTRL-231 | CTRL-227:** hold succ 99.97 | 100.00 %, tilt stable 100 | 100 %, hold tilt 1.04 | 0.71 deg, hold position 0.078 | 0.060 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 100, 100, 100 | 100, 100, 99.97 %;
   tilt vs path 1.05, 1.98, 3.27 | 0.88, 1.89, 3.30 deg; RMSExyz 0.051, 0.054, 0.079 | 0.039, 0.044, 0.067 m. More tilt in the hold, unlike seed 1; position worse again. Seed 2 follows.
+
+## 20. CTRL-232 and CTRL-233: the lean reward at weight 1.5 and 2 on CTRL-227 (FROZEN 01/01/2027, before their first run)
+
+Luiz, 01/01/2027: yes, weights 1.5 and 2, three seeds each, one story each.
+
+- **Why:** CTRL-227's reward for the lean the path needs lowered the tilt in the hold and at all three speeds on all three seeds, for about 4 mm of position (section 17). Its weight, 1, was chosen by reasoning and never tuned. The calm rewards
+  (CTRL-225, 226 and seeds 1 and 3 of 231) did not lower the tilt reliably. The weight is raised, not the half made stricter: CTRL-225's stricter calm reward shook more at speed.
+- **One change each against `ctrl227r3bfqld`:** `--lean-weight 1.5` (CTRL-232) and `--lean-weight 2` (CTRL-233) instead of 1; half stays 3 deg. Both values are set beforehand, not tuned.
+- **Wheel:** trained on `wnn7/site227_lean`, TEST read on `site219_day2`, both as CTRL-227.
+- **Run names** `ctrl232r3bfqlhd_s1` to `s3` and `ctrl233r3bfqltd_s1` to `s3`, launcher `scripts/r3b_arms.sh 232|233 a|b`. One run at a time beside IDS, in the order 233 s2, 232 s2, 233 s1, 233 s3, 232 s1, 232 s3, so both weights have a seed early. The DWC of section 18 waits for
+  them, by its launcher's rule.
+- **Expected:** lower tilt against the path than CTRL-227 at all three speeds and lower tilt in the hold, more so at weight 2. **Guard:** hold success and T = 3.5 s success not worse than CTRL-227's.
+- **A cost known beforehand:** correcting the position needs some lean, so hold position and RMSExyz may get worse. They are read beside the tilt, and Luiz weighs them.
+- Read against `ctrl227r3bfqld` of the same seed at 15 000 it, on the whole row, and against each other. No VAL read. The split is then repeated on private drones.
