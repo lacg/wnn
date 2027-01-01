@@ -9,9 +9,8 @@ DAY_HOLD_COLS = tuple(x for c in ONE_HOLD_COLS for x in ((c, DAY_TILT_STABLE) if
 # The classical rows are the paper versions frozen by their tuning score in docs/ctrl220_sideways_integral_prereg.md section 8.
 DAY_ROWS = (
 	DayRow(f"{ONE_REFERENCE} (CTRL-220)", CLASSICAL, "ctrl220", "mpcof_with"),
-	DayRow("R3-B both sets of cuts (CTRL-223)", R3, "ctrl223", "ctrl223r3bfqd_s{s}_15k"),
-	DayRow("R3-B both sets + calm weight 3 (CTRL-226)", R3, "ctrl226", "ctrl226r3bfqwd_s{s}_15k"),
 	DayRow("R3-B both sets + path lean (CTRL-227)", R3, "ctrl227", "ctrl227r3bfqld_s{s}_15k"),
+	DayRow("R3-B both sets + calm weight 3 (CTRL-226)", R3, "ctrl226", "ctrl226r3bfqwd_s{s}_15k"),
 	DayRow("R3-B path lean + calm weight 2 (CTRL-231)", R3, "ctrl231", "ctrl231r3bfqmd_s{s}_15k"),
 	DayRow("PID tuned (CTRL-220)", CLASSICAL, "ctrl220", "pid_with"),
 	DayRow("PID + tilt correction (CTRL-220)", CLASSICAL, "ctrl220", "pidabp_with"),
@@ -28,6 +27,7 @@ DAY_DROPPED = (
 	DayRow("R3-B position cuts (CTRL-208)", R3, "ctrl208", "ctrl208r3bqd_s{s}_15k"),
 	DayRow("R3-B 15 s flights (CTRL-221)", R3, "ctrl221", "ctrl221r3bdl_s{s}_15k"),
 	DayRow("R3-B 15 s flights, sideways sum (CTRL-221)", R3, "ctrl221", "ctrl221r3bds_s{s}_15k"),
+	DayRow("R3-B both sets of cuts (CTRL-223)", R3, "ctrl223", "ctrl223r3bfqd_s{s}_15k"),
 	DayRow("R3-B both sets + turn-rate cuts (CTRL-224)", R3, "ctrl224", "ctrl224r3bfqgd_s{s}_15k"),
 	DayRow("R3-B both sets + strict calm (CTRL-225)", R3, "ctrl225", "ctrl225r3bfqcd_s{s}_15k"))
 DAY_TITLE = ("THE controller table, on the ordinary day: one row per arm, hold and figure-8 together, mocap sensing. TEST: 35 drones x 100 flights per seed; "

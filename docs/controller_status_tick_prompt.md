@@ -98,7 +98,7 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
-AS OF 01/01/2027 08:00 EST. **CTRL-227 ADOPTED = the R3-B base** (Luiz, 01/01), in place of CTRL-223; 3 of 3 read. **Order, one run at a time on purpose so IDS flies beside it: CTRL-226 s3, s2, then CTRL-231 s1, s3, s2, then the DWC.** A seed takes about 3 h (training 2 h 50, TEST read 8 min).
+AS OF 01/01/2027 08:00 EST. **CTRL-227 ADOPTED = the R3-B base** (Luiz, 01/01), in place of CTRL-223; 3 of 3 read. The tables show CTRL-227 in CTRL-223's place (Luiz, 01/01); CTRL-223's per-seed TEST numbers, needed beside CTRL-226, are in `logs/controller/tick/helpers/r3_test_per_seed_01012027_0800.txt` (its stable, err and hold tilt: its own read files in `logs/controller/ctrl223/data/test/`). **Order, one run at a time on purpose so IDS flies beside it: CTRL-226 s3, s2, then CTRL-231 s1, s3, s2, then the DWC.** A seed takes about 3 h (training 2 h 50, TEST read 8 min).
 **CTRL-226** (`ctrl226r3bfqwd`): CTRL-223 with the turn-rate reward weighing 3 instead of 1; does it sway and lean less, at speed too? s1 read 01/01 04:31. Compared with CTRL-223 of the same seed. Lane a = s1, s3, lane b = s2; logs `logs/controller/ctrl226/`, prereg section 16.
 **CTRL-231** (`ctrl231r3bfqmd`; Luiz, 01/01: test it): CTRL-227 with the turn-rate reward weighing 2 instead of 1; does it shake less at speed and keep CTRL-227's smaller path error? Compared with CTRL-227 of the same seed. Lane a = s1, s3 waits for CTRL-226 lane b, lane b = s2 waits for lane a; `scripts/r3b_arms.sh 231 a|b`,
 logs `logs/controller/ctrl231/`, prereg section 19; trained on wheel `site227_lean`, read on `site219_day2`, on purpose (no `!!`).

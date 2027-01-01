@@ -15,7 +15,7 @@ from wnn.control_bench.tables.text_renderer import render_text
 from wnn.io import research_yaml as ry
 
 PERIODS = ("15", "5.5", "3.5")
-MPCOF, BASE, PID, MLP = (next(r for r in DAY_ROWS if r.label.startswith(x)) for x in ("MPCOF", "R3-B both sets of cuts", "PID tuned", "MLP"))
+MPCOF, BASE, PID, MLP = (next(r for r in DAY_ROWS if r.label.startswith(x)) for x in ("MPCOF", "R3-B both sets + path lean", "PID tuned", "MLP"))
 
 
 @pytest.fixture
