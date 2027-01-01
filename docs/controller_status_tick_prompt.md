@@ -98,6 +98,13 @@ The agent returns ONLY: the six lines, RUN EVENTS, the IDS block and any `!!` li
 
 STATE (01/09/2026 23:0x UTC — refresh this block when the programme changes).
 
+AS OF 01/01/2027 18:45 EST. **CTRL-227 = the R3-B base** (Luiz, 01/01). **CTRL-231** (CTRL-227 with calm reward weight 2): s1, s3 read; s2's TEST read ends about 18:47; Luiz rules on adoption after it.
+**CTRL-233** (`ctrl233r3bfqltd`) and **CTRL-232** (`ctrl232r3bfqlhd`; Luiz, 01/01: yes, 3 seeds each): CTRL-227 with the lean reward at weight 2 and at 1.5 instead of 1; does it tilt less still, and what does that cost in position? Compared with CTRL-227 of the same seed. One run at a time, on purpose, each lane waiting for the one before:
+233 b (s2, PID 32129), 232 b (s2, 32137), 233 a (s1, s3, 32145), 232 a (s1, s3, 32153). A seed takes about 3 h (training 2 h 50, TEST read 8 min). Logs `logs/controller/ctrl233/`, `ctrl232/`, prereg section 20; trained on wheel `site227_lean`, read on `site219_day2`, on purpose (no `!!`).
+**DWC on the ordinary day (prereg section 18):** CTRL-229 (2x1024, CPU, 11 to 13 h per seed, all TEST reads after the third seed) starts when no R3-B lane flies or is armed, so after CTRL-232; CTRL-230 (2x16384, GPU) after CTRL-229 and when no IDS flow runs or is queued. Waiting is on purpose (no `!!`). Logs `logs/controller/ctrl229/`, `ctrl230/`. Never show the VAL numbers there.
+IDS 7783 RUNNING since 01/01 10:57, then 7784, 7785 queued in id order; 7776 and 7779-7782 paused on purpose; worker ABI 39. "completed" counts all IDS flows.
+ETA (IDS98): 7783's earliest stop from its generation, patience and pace, plus about 20 h each for 7784 and 7785. Write succ %, never lost or fail counts. Put "—" for elite and offspring; never show the training log's own numbers.
+
 AS OF 01/01/2027 10:30 EST. **CTRL-227 = the R3-B base** (Luiz, 01/01). **CTRL-226 is done, 3 of 3 read on TEST, NOT ADOPTED** (Luiz, 01/01); its row is out of the table; no ruling is pending.
 **CTRL-231 s1 RUNNING since 10:11** (`ctrl231r3bfqmd`): CTRL-227 with the turn-rate reward weighing 2 instead of 1; does it shake less at speed and keep CTRL-227's smaller path error? Compared with CTRL-227 of the same seed. Lane a = s1, s3, lane b = s2 waits for lane a; a seed takes about 3 h (training 2 h 50, TEST read 8 min);
 logs `logs/controller/ctrl231/`, prereg section 19; trained on wheel `site227_lean`, read on `site219_day2`, on purpose (no `!!`).
