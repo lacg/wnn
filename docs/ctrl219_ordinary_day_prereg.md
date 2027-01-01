@@ -327,7 +327,9 @@ Luiz, 31/12: focus on the tilt vs path gap to MPCOF; yes, build and queue it aft
 - **A cost known beforehand:** CTRL-223 leans to correct its position, so less tilt may mean more position error. Hold position and RMSExyz are read beside the tilt, and Luiz weighs the two.
 - Read against `ctrl223r3bfqd` of the same seed at 15 000 it, on the whole row. No VAL read. The split of section 14 is then repeated on private drones.
 - **TEST, seed 1 (read 31/12, 19:51), CTRL-227 | CTRL-223, one pair, direction only:** hold succ 100.00 | 99.97 %, tilt stable 100 | 100 %, hold tilt 1.14 | 1.53 deg, hold position 0.075 | 0.068 m. Figure-8 at T = 15, 5.5, 3.5 s:
-  succ 100, 100, 100 | 100, 100, 99.94 %; tilt vs path 1.25, 1.84, 3.01 | 1.53, 2.37, 4.81 deg; RMSExyz 0.055, 0.059, 0.078 | 0.048, 0.052, 0.076 m. Less tilt everywhere, 2 to 7 mm more position error. Seeds 3 and 2 follow.
+  succ 100, 100, 100 | 100, 100, 99.94 %; tilt vs path 1.25, 1.84, 3.01 | 1.53, 2.37, 4.81 deg; RMSExyz 0.055, 0.059, 0.078 | 0.048, 0.052, 0.076 m. Less tilt everywhere, 2 to 7 mm more position error.
+- **TEST, seed 3 (read 31/12, 22:40), CTRL-227 | CTRL-223:** hold succ 100.00 | 100.00 %, tilt stable 100 | 100 %, hold tilt 0.71 | 1.52 deg, hold position 0.060 | 0.058 m. Figure-8 at T = 15, 5.5, 3.5 s:
+  succ 100, 100, 99.97 | 100, 100, 99.86 %; tilt vs path 0.88, 1.89, 3.30 | 1.75, 2.53, 4.80 deg; RMSExyz 0.039, 0.044, 0.067 | 0.039, 0.040, 0.058 m. Same direction as seed 1. Seed 2 follows.
 
 **CTRL-228 (finer cuts on the path's acceleration input) is not built and not queued:** the check before it, on private drones, did not support its reason (`docs/ctrl222_error_split.md` section 14).
 
