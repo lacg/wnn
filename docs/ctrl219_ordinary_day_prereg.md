@@ -390,3 +390,7 @@ Luiz, 01/01/2027: yes, weights 1.5 and 2, three seeds each, one story each.
 - **Expected:** lower tilt against the path than CTRL-227 at all three speeds and lower tilt in the hold, more so at weight 2. **Guard:** hold success and T = 3.5 s success not worse than CTRL-227's.
 - **A cost known beforehand:** correcting the position needs some lean, so hold position and RMSExyz may get worse. They are read beside the tilt, and Luiz weighs them.
 - Read against `ctrl227r3bfqld` of the same seed at 15 000 it, on the whole row, and against each other. No VAL read. The split is then repeated on private drones.
+- **TEST, CTRL-233 (weight 2) seed 2 (read 01/01/2027, 21:40), CTRL-233 | CTRL-227, one pair, direction only:** hold succ 99.97 | 99.97 %, tilt stable 100 | 100 %, hold tilt 0.49 | 1.05 deg, stable 70.3 | 69.9 %, err 3.86 | 4.01 deg, hold position
+  0.083 | 0.071 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 100, 99.97, 99.97 | 100, 100, 100 %; tilt vs path 0.70, 1.75, 2.76 | 1.03, 1.74, 3.08 deg; RMSExyz 0.059, 0.064, 0.083 | 0.052, 0.053, 0.075 m. Less tilt in the hold and at T = 15 and
+  3.5 s, the same at T = 5.5 s; position 7 to 12 mm worse. Private-drone split of this seed (all / path-shaped / slow / fast, deg): hold 0.65 / - / 0.58 / 0.28 against 1.19 / - / 1.13 / 0.37; T = 15: 0.77 / 0.42 / 0.55 / 0.32 against
+  1.10 / 0.51 / 0.89 / 0.39; T = 5.5: 1.81 / 1.33 / 0.73 / 0.97 against 1.78 / 1.23 / 0.84 / 0.96; T = 3.5: 3.01 / 2.33 / 1.14 / 1.49 against 3.28 / 2.43 / 1.36 / 1.65. The slow sway shrinks in all four flights.
