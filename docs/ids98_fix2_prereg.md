@@ -40,6 +40,9 @@ train partition: no val and no test row is read in the search. Fitness weights, 
 
 **Released 31/12/2026 10:29 EST (Luiz: yes):** 7783, 7784, 7785 run after 7778, beside one controller run at a time. Known at the release: the two finished P48 hosts score, TEST macro F1 / FPR, 95.03 / 7.42 after the grid and 92.85 / 2.19 after the GA. The arm, its rule and its reading are unchanged.
 
+**TEST, seed r20421 (7783, done 01/01/2027 23:30 EST, GA stopped at gen 130), 7783 | 7772, best_f1 at margin_val_cal:** after the GA F1 93.20 | 92.82 %, FPR 2.49 | 2.01 %, acc 96.45 | 96.22 %; after the grid F1 94.98 | 95.00 %, FPR 7.53 | 7.12 %.
+dF1 +0.39, dFPR +0.49: F1 is better, FPR misses the +0.25 limit, so "all 3 seeds" can no longer be met. Primary: the GA still ends below its own grid on F1 (93.20 against 94.98).
+
 ## What will not be claimed
 n=3, one dataset (CIC-IoT), one arm. A TEST number is only reported from test_summaries, never the K-fold search
 metric. The single-cluster path of fix 2 is not tested here. No val number is reported.
