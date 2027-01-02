@@ -394,3 +394,7 @@ Luiz, 01/01/2027: yes, weights 1.5 and 2, three seeds each, one story each.
   0.083 | 0.071 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 100, 99.97, 99.97 | 100, 100, 100 %; tilt vs path 0.70, 1.75, 2.76 | 1.03, 1.74, 3.08 deg; RMSExyz 0.059, 0.064, 0.083 | 0.052, 0.053, 0.075 m. Less tilt in the hold and at T = 15 and
   3.5 s, the same at T = 5.5 s; position 7 to 12 mm worse. Private-drone split of this seed (all / path-shaped / slow / fast, deg): hold 0.65 / - / 0.58 / 0.28 against 1.19 / - / 1.13 / 0.37; T = 15: 0.77 / 0.42 / 0.55 / 0.32 against
   1.10 / 0.51 / 0.89 / 0.39; T = 5.5: 1.81 / 1.33 / 0.73 / 0.97 against 1.78 / 1.23 / 0.84 / 0.96; T = 3.5: 3.01 / 2.33 / 1.14 / 1.49 against 3.28 / 2.43 / 1.36 / 1.65. The slow sway shrinks in all four flights.
+- **TEST, CTRL-232 (weight 1.5) seed 2 (read 02/01/2027, 00:35), CTRL-232 | CTRL-227, one pair, direction only:** hold succ 100.00 | 99.97 %, tilt stable 100 | 100 %, hold tilt 1.11 | 1.05 deg, stable 71.5 | 69.9 %, err 3.89 | 4.01 deg, hold
+  position 0.076 | 0.071 m. Figure-8 at T = 15, 5.5, 3.5 s: succ 100, 99.97, 99.94 | 100, 100, 100 %; tilt vs path 0.98, 1.69, 2.89 | 1.03, 1.74, 3.08 deg; RMSExyz 0.057, 0.059, 0.082 | 0.052, 0.053, 0.075 m. A little less tilt against the
+  path at all three speeds, no gain in the hold; position 5 to 7 mm worse. Private-drone split of this seed (all / path-shaped / slow / fast, deg): hold 1.28 / - / 1.23 / 0.36; T = 15: 1.06 / 0.51 / 0.87 / 0.35; T = 5.5: 1.75 / 1.22 / 0.77 / 0.97;
+  T = 3.5: 2.98 / 2.17 / 1.24 / 1.56. CTRL-227's are in the line above.
