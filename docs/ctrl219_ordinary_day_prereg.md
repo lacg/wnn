@@ -402,3 +402,9 @@ Luiz, 01/01/2027: yes, weights 1.5 and 2, three seeds each, one story each.
   Figure-8 at T = 15, 5.5, 3.5 s: succ 100 | 100 % at all three; tilt vs path 0.75, 1.69, 2.89 | 1.25, 1.84, 3.01 deg; RMSExyz 0.058, 0.064, 0.090 | 0.055, 0.059, 0.078 m. Less tilt in the hold and at all three speeds, position 3 to 12 mm
   worse. The halved hold tilt of seed 2 repeats. Private-drone split of this seed (all / path-shaped / slow / fast, deg), CTRL-233 against CTRL-227: hold 0.81 / - / 0.50 / 0.64 against 1.31 / - / 1.22 / 0.46; T = 15: 0.84 / 0.37 / 0.55 / 0.51
   against 1.40 / 0.40 / 1.24 / 0.50; T = 5.5: 1.80 / 1.28 / 0.67 / 1.07 against 1.90 / 1.27 / 0.92 / 1.07; T = 3.5: 3.05 / 2.35 / 1.11 / 1.52 against 3.15 / 2.33 / 1.30 / 1.59. Only the slow sway shrinks; the path-shaped error does not.
+- **TEST, CTRL-233 (weight 2) seed 3 (read 02/01/2027, 06:16), CTRL-233 | CTRL-227:** hold succ 100.00 | 100.00 %, tilt stable 100 | 100 %, hold tilt 0.81 | 0.71 deg, stable 69.6 | 72.1 %, err 3.95 | 3.79 deg, hold position 0.074 | 0.060 m.
+  Figure-8 at T = 15, 5.5, 3.5 s: succ 100, 100, 100 | 100, 100, 99.97 %; tilt vs path 0.77, 1.73, 3.07 | 0.88, 1.89, 3.30 deg; RMSExyz 0.048, 0.050, 0.082 | 0.039, 0.044, 0.067 m. Less tilt at all three speeds, a little more in the hold,
+  position 6 to 15 mm worse.
+- **CTRL-233 complete. Three-seed means, CTRL-233 | CTRL-227:** hold succ 99.99 | 99.99 %, tilt stable 100 | 100 %, hold tilt 0.64 | 0.97 deg (lower on two of three seeds), stable 71.7 | 71.6 %, hold position 0.079 | 0.069 m; tilt vs path
+  0.74, 1.72, 2.91 | 1.06, 1.82, 3.13 deg (lower on 8 of 9 pairs, equal within 0.01 deg on the ninth); RMSExyz 0.055, 0.060, 0.085 | 0.048, 0.052, 0.073 m (worse on all nine). The expectation is met at speed on the mean, in the hold on two
+  of three seeds; both guards hold. Heading at T = 3.5 s 3.22 | 2.91 deg. Ruling open, to be taken with CTRL-232's three seeds. Split: `docs/ctrl222_error_split.md` section 19.

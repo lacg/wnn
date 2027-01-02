@@ -289,3 +289,17 @@ Private drones, as in section 16; mean over three seeds. Cells: CTRL-231 / CTRL-
 
 - **Measured:** at T = 5.5 and 3.5 s the fast part shrinks a little and the path-shaped part grows, as in CTRL-226 (section 17). The lean reward at weight 1 does not stop that.
 - **Next:** CTRL-232 and CTRL-233 raise the lean reward itself and leave the calm reward at 1.
+
+## 19. CTRL-233: the lean reward at weight 2 shrinks the slow sway, not the path-shaped error (added 02/01/2027)
+
+Private drones, as in section 16; mean over three seeds. Cells: CTRL-233 / CTRL-227.
+
+| flight | all | path-shaped | slow (below 1 Hz) | fast (above 1 Hz) |
+|---|---|---|---|---|
+| hold | 0.80 / 1.13 | - | 0.58 / 1.03 | 0.53 / 0.44 |
+| T = 15 | 0.82 / 1.16 | 0.38 / 0.42 | 0.54 / 0.96 | 0.47 / 0.47 |
+| T = 5.5 | 1.81 / 1.88 | 1.30 / 1.26 | 0.70 / 0.87 | 1.03 / 1.08 |
+| T = 3.5 | 3.18 / 3.35 | 2.48 / 2.54 | 1.12 / 1.29 | 1.60 / 1.70 |
+
+- **Measured:** the slow part shrinks in all four flights on all three seeds. The path-shaped part, the largest at T = 5.5 and 3.5 s, moves by 0.06 deg or less on the mean.
+- **Read as:** a stronger lean reward calms the sway. What is left at speed repeats with the path and needs another lever.
